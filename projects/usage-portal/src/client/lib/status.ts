@@ -21,6 +21,7 @@ export type StatusInput = {
   errorCode: string | null;
   limitReached: boolean;
   usedPercents: number[];
+  refreshing?: boolean;
 };
 
 export function deriveProviderStatus(input: StatusInput): ProviderStatus {
@@ -44,6 +45,10 @@ export function deriveProviderStatus(input: StatusInput): ProviderStatus {
     case "error":
       return { label: "取得エラー", tone: "attention", symbol: "■", mark: "brand" };
     case "stale":
+      if (input.refreshing && input.errorCode === null) {
+        return { label: "更新中", tone: "neutral", symbol: "○", mark: "brand" };
+      }
+
       return { label: "更新停止", tone: "attention", symbol: "▲", mark: "brand" };
     default:
       break;

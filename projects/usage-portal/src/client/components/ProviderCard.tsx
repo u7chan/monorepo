@@ -26,18 +26,21 @@ export function ProviderCard(props: {
   generatedAt: number | null;
   /** 推移を省いてカードを短くする。3 件をスクロールせず見たいときの表示。 */
   compact?: boolean;
+  refreshing?: boolean;
   /** provider ごとの操作（編集・削除など）。見出しの右に置く。 */
   headerMenu?: ComponentChildren;
   /** provider ごとの詳細。フッターの下に開く。 */
   children?: ComponentChildren;
 }) {
   const { source } = props;
+  const refreshingStale = props.refreshing === true && source.state === "stale" && source.error === null;
   const status = deriveProviderStatus({
     provider: source.provider,
     state: source.state,
     errorCode: source.error?.code ?? null,
     limitReached: source.limitReached,
     usedPercents: source.windows.map((window) => window.usedPercent),
+    refreshing: refreshingStale,
   });
   const showMeters = showsWindows(source.state) && source.windows.length > 0;
   const chartWindows = showMeters ? source.windows : [];
@@ -130,7 +133,7 @@ export function ProviderCard(props: {
               : `${formatClock(capturedAt)} に取得した値を表示しています。`}
           </p>
           {source.error ? <p class="up-caption">{source.error.message}</p> : null}
-          <p class="up-caption">{hint}</p>
+          <p class="up-caption">{refreshingStale ? "最新の利用枠を取得しています…" : hint}</p>
         </div>
       ) : null}
 

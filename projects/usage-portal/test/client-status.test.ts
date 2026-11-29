@@ -46,6 +46,21 @@ describe("deriveProviderStatus", () => {
     expect(status({ state: "error", usedPercents: [] }).symbol).toBe("■");
   });
 
+  test("古い値の更新中は中立の表示にし、失敗や更新終了後の警告は残す", () => {
+    expect(status({ provider: "gemini", state: "stale", refreshing: true })).toEqual({
+      label: "更新中",
+      tone: "neutral",
+      symbol: "○",
+      mark: "brand",
+    });
+    expect(status({ provider: "gemini", state: "stale", refreshing: false }).label).toBe("更新停止");
+    expect(status({ provider: "gemini", state: "stale", refreshing: true, errorCode: "upstream" }).label).toBe(
+      "更新停止",
+    );
+    expect(status({ provider: "gemini", state: "error", refreshing: true }).label).toBe("取得エラー");
+    expect(status({ provider: "gemini", state: "ok", refreshing: true }).label).toBe("利用可能");
+  });
+
   test("未接続は provider を問わず state より先に見る", () => {
     expect(status({ state: "error", errorCode: "not_connected", usedPercents: [] })).toEqual({
       label: "未接続",
