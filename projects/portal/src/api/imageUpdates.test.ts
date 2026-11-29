@@ -65,6 +65,9 @@ function updatesRequest(
 }
 
 describe("collectImageUpdates", () => {
+  // docker ps の CreatedAt の形。NOW より 2 日前で、一覧の最長の古さ（5 分）より十分前。
+  const OLD_CREATED = "2026-11-27 10:15:30 +0900 JST";
+  const NOW = Date.parse("2026-11-29T03:00:00Z");
   const tagsByProject = new Map<string, readonly ImageTagOption[]>([["app", TAGS]]);
 
   test("稼働中のタグより新しいビルドがあれば、そのタグと日時を返す", () => {
@@ -87,7 +90,10 @@ describe("collectImageUpdates", () => {
 
   test("Deploy を出さないコンテナは、新しいビルドがあっても返さない", () => {
     const containers = [
-      container({ canDeploy: false, image: "ghcr.io/u7chan/monorepo/app:sha-old" }),
+      container({
+        canDeploy: false,
+        image: "ghcr.io/u7chan/monorepo/app:sha-old",
+      }),
     ];
 
     expect(collectImageUpdates(containers, tagsByProject)).toEqual([]);
@@ -99,24 +105,91 @@ describe("collectImageUpdates", () => {
     expect(collectImageUpdates(containers, tagsByProject)).toEqual([]);
   });
 
-  test("現在のタグが一覧に無い、または digest 参照なら返さない", () => {
+  test("latest や digest 参照は、どのビルドか分からないので返さない", () => {
     const containers = [
-      container({ id: "latest", image: "ghcr.io/u7chan/monorepo/app:latest" }),
-      container({ id: "digest", image: "ghcr.io/u7chan/monorepo/app@sha256:abc123" }),
+      container({
+        id: "latest",
+        image: "ghcr.io/u7chan/monorepo/app:latest",
+        created: OLD_CREATED,
+      }),
+      container({
+        id: "digest",
+        image: "ghcr.io/u7chan/monorepo/app@sha256:abc123",
+        created: OLD_CREATED,
+      }),
       container({
         id: "tagged-digest",
         image: "ghcr.io/u7chan/monorepo/app:sha-old@sha256:abc123",
+        created: OLD_CREATED,
       }),
-      container({ id: "gone", image: "ghcr.io/u7chan/monorepo/app:sha-gone" }),
     ];
 
-    expect(collectImageUpdates(containers, tagsByProject)).toEqual([]);
+    expect(collectImageUpdates(containers, tagsByProject, NOW)).toEqual([]);
+  });
+
+  describe("現在のタグが世代の保持で一覧から消えているとき", () => {
+    const gone = (overrides: Partial<Container> = {}) =>
+      container({
+        image: "ghcr.io/u7chan/monorepo/app:sha-gone",
+        ...overrides,
+      });
+    const latest = {
+      containerId: "abc123",
+      latestTag: "sha-new",
+      createdAt: "2026-11-13T13:06:22Z",
+    };
+
+    test("一覧の取得より前に作られたコンテナは、一覧の最新を新着として返す", () => {
+      expect(collectImageUpdates([gone({ created: OLD_CREATED })], tagsByProject, NOW)).toEqual([
+        latest,
+      ]);
+    });
+
+    test("ISO 8601 の作成日時でも判定する", () => {
+      expect(
+        collectImageUpdates([gone({ created: "2026-11-27T01:15:30Z" })], tagsByProject, NOW),
+      ).toEqual([latest]);
+    });
+
+    test("一覧の最長の古さ以内に作られたコンテナは、新しいタグで動いている可能性があるので返さない", () => {
+      const justCreated = new Date(NOW - 60 * 1000).toISOString();
+
+      expect(collectImageUpdates([gone({ created: justCreated })], tagsByProject, NOW)).toEqual([]);
+    });
+
+    test("作成日時が無い、または読めないコンテナは返さない", () => {
+      const containers = [
+        gone({ id: "missing" }),
+        gone({ id: "empty", created: "" }),
+        gone({ id: "broken", created: "yesterday-ish" }),
+      ];
+
+      expect(collectImageUpdates(containers, tagsByProject, NOW)).toEqual([]);
+    });
+
+    test("一覧が空なら返さない", () => {
+      const empty = new Map<string, readonly ImageTagOption[]>([["app", []]]);
+
+      expect(collectImageUpdates([gone({ created: OLD_CREATED })], empty, NOW)).toEqual([]);
+    });
+
+    test("一覧の日時を読めなければ返さない", () => {
+      const undated = new Map<string, readonly ImageTagOption[]>([
+        ["app", [{ tag: "sha-new" }, { tag: "sha-bad", createdAt: "not-a-date" }]],
+      ]);
+
+      expect(collectImageUpdates([gone({ created: OLD_CREATED })], undated, NOW)).toEqual([]);
+    });
   });
 
   test("タグが取れなかった project は、その project のコンテナだけ返さない", () => {
     const containers = [
       container({ id: "app", image: "ghcr.io/u7chan/monorepo/app:sha-old" }),
-      container({ id: "other", name: "other", image: "ghcr.io/u7chan/monorepo/other:sha-old" }),
+      container({
+        id: "other",
+        name: "other",
+        image: "ghcr.io/u7chan/monorepo/other:sha-old",
+      }),
     ];
 
     expect(collectImageUpdates(containers, tagsByProject)).toEqual([
@@ -250,12 +323,18 @@ describe("getImageUpdates", () => {
   test("新着のあるコンテナだけを 200 で返す", async () => {
     const containers = [
       container({ id: "newer", image: "ghcr.io/u7chan/monorepo/app:sha-old" }),
-      container({ id: "current", image: "ghcr.io/u7chan/monorepo/app:sha-new" }),
+      container({
+        id: "current",
+        image: "ghcr.io/u7chan/monorepo/app:sha-new",
+      }),
       container({ id: "other", image: "nginx:alpine", canDeploy: false }),
     ];
 
     const response = await updatesRequest(loaderFor(...containers));
-    const body = (await response.json()) as { updates: unknown[]; timestamp: string };
+    const body = (await response.json()) as {
+      updates: unknown[];
+      timestamp: string;
+    };
 
     expect(response.status).toBe(200);
     expect(body.updates).toEqual([
@@ -283,7 +362,9 @@ describe("getImageUpdates", () => {
     });
 
     expect(response.status).toBe(500);
-    expect(await response.json()).toMatchObject({ error: "Failed to fetch image updates" });
+    expect(await response.json()).toMatchObject({
+      error: "Failed to fetch image updates",
+    });
   });
 
   test("モックモードではモックのタグで判定する", async () => {

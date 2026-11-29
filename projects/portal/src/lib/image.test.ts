@@ -4,6 +4,7 @@ import { describe, expect, test } from "bun:test";
 import {
   describeImage,
   findNewerImageTag,
+  findNewestImageTag,
   hasImageDigest,
   isDeployableImageTag,
   isOlderImageTag,
@@ -83,7 +84,11 @@ describe("describeImage", () => {
   });
 
   test("タグも digest も無いイメージは、識別子を空にする", () => {
-    expect(describeImage("redis")).toEqual({ prefix: "", name: "redis", version: "" });
+    expect(describeImage("redis")).toEqual({
+      prefix: "",
+      name: "redis",
+      version: "",
+    });
   });
 
   test("digest は algorithm を残して先頭 12 桁に短縮する", () => {
@@ -264,6 +269,24 @@ describe("findNewerImageTag", () => {
 
   test("一覧が空なら undefined", () => {
     expect(findNewerImageTag([], "sha-old")).toBeUndefined();
+  });
+});
+
+describe("findNewestImageTag", () => {
+  test("日時を解析できるタグのうち、最も新しいものを返す", () => {
+    const tags = [
+      { tag: "sha-old", createdAt: "2026-11-12T09:00:00Z" },
+      { tag: "sha-new", createdAt: "2026-11-13T13:06:22Z" },
+      { tag: "sha-unknown" },
+      { tag: "sha-broken", createdAt: "not-a-date" },
+    ];
+
+    expect(findNewestImageTag(tags)?.tag).toBe("sha-new");
+  });
+
+  test("一覧が空、または日時を解析できるタグが無ければ undefined", () => {
+    expect(findNewestImageTag([])).toBeUndefined();
+    expect(findNewestImageTag([{ tag: "sha-unknown" }])).toBeUndefined();
   });
 });
 
