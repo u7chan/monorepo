@@ -151,8 +151,9 @@ function tagBuiltAt(tags: readonly ImageTagOption[], tag: string): number | unde
 /**
  * 稼働中のタグより後にビルドされたタグのうち、最新のものを返す。
  *
- * Why not: 現在のタグが一覧に無いときは比較しない。latest やダイジェスト参照は
- * どのビルドが動いているかを portal が知らないため、「新着」と断定できない。
+ * Why not: 現在のタグが一覧に無いときは、この関数では比較しない。latest やダイジェスト
+ * 参照はどのビルドが動いているかを portal が知らないため、「新着」と断定できない。
+ * 世代の保持で消えたタグを古いと扱えるかは、一覧の鮮度に依るので呼び出し側で決める。
  * 同じビルドの sha-* と manual-* は createdAt が同じなので、新着にはしない。
  */
 export function findNewerImageTag(
@@ -164,8 +165,23 @@ export function findNewerImageTag(
     return undefined;
   }
 
+  return newestImageTagBuiltAfter(tags, current);
+}
+
+/**
+ * 一覧に残っている中で最も新しいビルドのタグ。日時を解析できるタグが無ければ undefined。
+ * 現在のタグが世代の保持で一覧から消えたとき、残っているどのタグより古いと扱うために使う。
+ */
+export function findNewestImageTag(tags: readonly ImageTagOption[]): ImageTagOption | undefined {
+  return newestImageTagBuiltAfter(tags, Number.NEGATIVE_INFINITY);
+}
+
+function newestImageTagBuiltAfter(
+  tags: readonly ImageTagOption[],
+  threshold: number,
+): ImageTagOption | undefined {
   let newest: ImageTagOption | undefined;
-  let newestTime = current;
+  let newestTime = threshold;
 
   for (const option of tags) {
     const time = builtAt(option.createdAt);

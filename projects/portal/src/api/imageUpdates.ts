@@ -4,7 +4,9 @@
 
 import {
   findNewerImageTag,
+  findNewestImageTag,
   hasImageDigest,
+  isDeployableImageTag,
   monorepoProject,
   parseImageReference,
 } from "../lib/image";
@@ -87,6 +89,41 @@ function deployableProjects(containers: readonly Container[]): string[] {
   return [...projects];
 }
 
+// docker ps の CreatedAt は "2026-11-27 10:15:30 +0900 JST" の形で、Date.parse が読めない。
+const DOCKER_CREATED_AT_PATTERN = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2}) ([+-]\d{4})\b/;
+
+function containerCreatedAt(created: string | undefined): number | undefined {
+  if (!created) {
+    return undefined;
+  }
+
+  const docker = DOCKER_CREATED_AT_PATTERN.exec(created);
+  const time = Date.parse(docker ? `${docker[1]}T${docker[2]}${docker[3]}` : created);
+  return Number.isNaN(time) ? undefined : time;
+}
+
+/**
+ * 現在のタグが、世代の保持で GHCR から消えたものか。消えたタグは残っているどのタグより古い。
+ *
+ * Why not: 一覧の取得より後に作られたコンテナは、まだ一覧に載っていない新しいタグで
+ * 動いている可能性があるため、消えたと断定しない。一覧は最長で TAG_CACHE_TTL_MS 古いので、
+ * それより前に作られたコンテナなら、一覧の取得はコンテナの作成より後になる。
+ * 作成日時を読めないときも断定しない。誤って New を出すより、出さない方を選ぶ。
+ */
+function isPrunedTag(
+  tags: readonly ImageTagOption[],
+  currentTag: string,
+  container: Container,
+  now: number,
+): boolean {
+  if (!isDeployableImageTag(currentTag) || tags.some((option) => option.tag === currentTag)) {
+    return false;
+  }
+
+  const createdAt = containerCreatedAt(container.created);
+  return createdAt !== undefined && createdAt <= now - TAG_CACHE_TTL_MS;
+}
+
 /**
  * 取得済みのタグ一覧から、新着のあるコンテナだけを選ぶ。
  * タグが取れなかった project は空の一覧として渡され、印を出さない。
@@ -94,6 +131,7 @@ function deployableProjects(containers: readonly Container[]): string[] {
 export function collectImageUpdates(
   containers: readonly Container[],
   tagsByProject: ReadonlyMap<string, readonly ImageTagOption[]>,
+  now: number = Date.now(),
 ): ImageUpdate[] {
   const updates: ImageUpdate[] = [];
 
@@ -118,12 +156,18 @@ export function collectImageUpdates(
       continue;
     }
 
-    const newer = findNewerImageTag(tags, currentTag);
+    const newer = isPrunedTag(tags, currentTag, container, now)
+      ? findNewestImageTag(tags)
+      : findNewerImageTag(tags, currentTag);
     if (!newer) {
       continue;
     }
 
-    updates.push({ containerId: container.id, latestTag: newer.tag, createdAt: newer.createdAt });
+    updates.push({
+      containerId: container.id,
+      latestTag: newer.tag,
+      createdAt: newer.createdAt,
+    });
   }
 
   return updates;
