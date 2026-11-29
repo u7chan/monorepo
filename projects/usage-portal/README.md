@@ -95,6 +95,7 @@ Claude と Gemini のカードは周期取得を持たないため、取得の�
 一度も押していなければ何も出さず、0 件と取得失敗は別の文言にする。
 未接続のあいだはカードを出さず、全体メニューの「Claude」に同じ手順と「接続を確認」を置く（[docs/adr/claude-integration.md](docs/adr/claude-integration.md)）。
 Gemini も同じく、未接続のあいだはカードを出さず、全体メニューの「Gemini」に手順と「接続を確認」を置く（[docs/adr/gemini-integration.md](docs/adr/gemini-integration.md)）。
+Gemini の値が古い場合、取得中は前回の値と取得時刻を残して「更新中」と出す。取得後も古いまま、または取得に失敗した場合は警告を出す。
 Gemini の `usedPercent` は `remaining_fraction` から求め、`reset_time` を読めない・1970-01-01 のときも窓は残して「リセット時刻は不明」と出す。
 カードは Codex → Claude → Gemini → 登録順のアカウントで並び、見出しの左に provider のマークを置く（[docs/adr/provider-marks.md](docs/adr/provider-marks.md)）。
 すべての窓を使い切ったアカウントのカードは、一覧の末尾に回る。使い切っていない OpenCode Go のカードは、

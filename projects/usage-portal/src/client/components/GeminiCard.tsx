@@ -15,6 +15,7 @@ export function GeminiCard(props: {
   now: number;
   generatedAt: number | null;
   compact?: boolean;
+  refreshing: boolean;
   onRefresh: () => Promise<GeminiRefreshOutcome | null>;
   onLogout: () => Promise<GeminiLogoutOutcome>;
 }) {
@@ -83,6 +84,7 @@ export function GeminiCard(props: {
       now={props.now}
       generatedAt={props.generatedAt}
       compact={props.compact}
+      refreshing={props.refreshing}
       headerMenu={<OverflowMenu label="Gemini の操作" items={items} />}
     >
       <p class="up-caption">{GEMINI_SCOPE_NOTE}</p>

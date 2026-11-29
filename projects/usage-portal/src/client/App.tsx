@@ -176,6 +176,8 @@ function Dashboard(props: {
   onLoggedOut: () => void | Promise<void>;
 }) {
   const [usage, setUsage] = useState<UsagePayload | null>(null);
+  // 初回取得の開始前に、保存済みの値を一瞬「更新停止」と出さない。
+  const [geminiRefreshing, setGeminiRefreshing] = useState(true);
   const [codex, setCodex] = useState<CodexAuthState | null>(null);
   const [accounts, setAccounts] = useState<AccountsState>({ status: "loading", accounts: [] });
   const [probe, setProbe] = useState<CodexProbeConfig | null>(null);
@@ -200,6 +202,7 @@ function Dashboard(props: {
   const accountsGeneration = useRef(0);
   const usageGeneration = useRef(0);
   const intervalsGeneration = useRef(0);
+  const geminiRefreshCount = useRef(0);
 
   // 「あと N 日」と期限バナーを操作なしでも進める。
   useEffect(() => {
@@ -452,34 +455,39 @@ function Dashboard(props: {
     [loadUsage, onUnauthorized],
   );
 
-  // Claude と同じ契機・同じ応答。取得を試したときだけ取り直す。
   const refreshGemini = useCallback(
     async (mode: GeminiRefreshMode): Promise<GeminiRefreshOutcome | null> => {
       setPageNotice(null);
-
-      let outcome: Awaited<ReturnType<typeof refreshGeminiUsage>>;
+      geminiRefreshCount.current += 1;
+      setGeminiRefreshing(true);
 
       try {
-        outcome = await refreshGeminiUsage(mode);
+        const outcome = await refreshGeminiUsage(mode);
+
+        if (outcome === null) {
+          return null;
+        }
+
+        if ("unauthorized" in outcome) {
+          onUnauthorized();
+
+          return null;
+        }
+
+        if (outcome.state !== "skipped") {
+          await loadUsage();
+        }
+
+        return outcome;
       } catch {
         return null;
+      } finally {
+        geminiRefreshCount.current -= 1;
+
+        if (geminiRefreshCount.current === 0) {
+          setGeminiRefreshing(false);
+        }
       }
-
-      if (outcome === null) {
-        return null;
-      }
-
-      if ("unauthorized" in outcome) {
-        onUnauthorized();
-
-        return null;
-      }
-
-      if (outcome.state !== "skipped") {
-        await loadUsage();
-      }
-
-      return outcome;
     },
     [loadUsage, onUnauthorized],
   );
@@ -874,6 +882,7 @@ function Dashboard(props: {
                 now={clock}
                 generatedAt={usage?.generatedAt ?? null}
                 compact={compact}
+                refreshing={geminiRefreshing}
                 onRefresh={() => refreshGemini("manual")}
                 onLogout={signOutGemini}
               />
