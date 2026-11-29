@@ -88,12 +88,28 @@ describe("collectImageUpdates", () => {
     expect(collectImageUpdates(containers, tagsByProject)).toEqual([]);
   });
 
-  test("Deploy を出さないコンテナは、新しいビルドがあっても返さない", () => {
+  test("現在のタグが一覧にあれば、コンテナが古くても、そのタグの作成日時との比較だけで決める", () => {
     const containers = [
       container({
-        canDeploy: false,
-        image: "ghcr.io/u7chan/monorepo/app:sha-old",
+        id: "running-latest",
+        image: "ghcr.io/u7chan/monorepo/app:sha-new",
+        created: OLD_CREATED,
       }),
+      container({
+        id: "running-old",
+        image: "ghcr.io/u7chan/monorepo/app:sha-old",
+        created: OLD_CREATED,
+      }),
+    ];
+
+    expect(collectImageUpdates(containers, tagsByProject, NOW)).toEqual([
+      { containerId: "running-old", latestTag: "sha-new", createdAt: "2026-11-13T13:06:22Z" },
+    ]);
+  });
+
+  test("Deploy を出さないコンテナは、新しいビルドがあっても返さない", () => {
+    const containers = [
+      container({ canDeploy: false, image: "ghcr.io/u7chan/monorepo/app:sha-old" }),
     ];
 
     expect(collectImageUpdates(containers, tagsByProject)).toEqual([]);
@@ -185,11 +201,7 @@ describe("collectImageUpdates", () => {
   test("タグが取れなかった project は、その project のコンテナだけ返さない", () => {
     const containers = [
       container({ id: "app", image: "ghcr.io/u7chan/monorepo/app:sha-old" }),
-      container({
-        id: "other",
-        name: "other",
-        image: "ghcr.io/u7chan/monorepo/other:sha-old",
-      }),
+      container({ id: "other", name: "other", image: "ghcr.io/u7chan/monorepo/other:sha-old" }),
     ];
 
     expect(collectImageUpdates(containers, tagsByProject)).toEqual([
@@ -323,18 +335,12 @@ describe("getImageUpdates", () => {
   test("新着のあるコンテナだけを 200 で返す", async () => {
     const containers = [
       container({ id: "newer", image: "ghcr.io/u7chan/monorepo/app:sha-old" }),
-      container({
-        id: "current",
-        image: "ghcr.io/u7chan/monorepo/app:sha-new",
-      }),
+      container({ id: "current", image: "ghcr.io/u7chan/monorepo/app:sha-new" }),
       container({ id: "other", image: "nginx:alpine", canDeploy: false }),
     ];
 
     const response = await updatesRequest(loaderFor(...containers));
-    const body = (await response.json()) as {
-      updates: unknown[];
-      timestamp: string;
-    };
+    const body = (await response.json()) as { updates: unknown[]; timestamp: string };
 
     expect(response.status).toBe(200);
     expect(body.updates).toEqual([
@@ -362,9 +368,7 @@ describe("getImageUpdates", () => {
     });
 
     expect(response.status).toBe(500);
-    expect(await response.json()).toMatchObject({
-      error: "Failed to fetch image updates",
-    });
+    expect(await response.json()).toMatchObject({ error: "Failed to fetch image updates" });
   });
 
   test("モックモードではモックのタグで判定する", async () => {

@@ -84,11 +84,7 @@ describe("describeImage", () => {
   });
 
   test("タグも digest も無いイメージは、識別子を空にする", () => {
-    expect(describeImage("redis")).toEqual({
-      prefix: "",
-      name: "redis",
-      version: "",
-    });
+    expect(describeImage("redis")).toEqual({ prefix: "", name: "redis", version: "" });
   });
 
   test("digest は algorithm を残して先頭 12 桁に短縮する", () => {
