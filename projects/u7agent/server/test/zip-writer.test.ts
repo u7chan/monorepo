@@ -7,8 +7,9 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { Readable } from "node:stream";
 import { crc32, createZipStream, zipCompressionFor, type ZipEntry } from "../src/sandbox/zip";
-import { extractZipEntry, readZipArchive } from "../src/sandbox/zip-read";
+import { extractZipEntry, openZipEntryStream, readZipArchive } from "../src/sandbox/zip-read";
 import { parseZip } from "./zip-reader";
 
 function makeRoot(prefix: string): string {
@@ -157,4 +158,118 @@ test("data で渡した内容は一時ファイル無しで書き、readZipArchi
   const extracted = await extractZipEntry({ archive, entry, target, dataLimit: read.dataLimit });
   assert.equal(extracted.size, payload.length);
   assert.equal(readFileSync(target, "utf8"), payload.toString("utf8"));
+});
+
+async function* asyncEntries(entries: readonly ZipEntry[]): AsyncGenerator<ZipEntry> {
+  for (const entry of entries) {
+    // 生成側が非同期でも、消費の速度に合わせて 1 件ずつ受け取れる
+    await new Promise((resolve) => setImmediate(resolve));
+    yield entry;
+  }
+}
+
+test("AsyncIterable のエントリと stream の口から書ける", async () => {
+  const entries: ZipEntry[] = [
+    { name: "dir/", mtime: new Date(2024, 0, 2, 3, 4, 6) },
+    { name: "dir/a.txt", stream: () => Readable.from([Buffer.from("hello "), Buffer.from("stream")]) },
+    { name: "dir/b.txt", data: new TextEncoder().encode("data") },
+  ];
+  const parsed = parseZip(await collect(createZipStream(asyncEntries(entries))));
+  assert.deepEqual(
+    parsed.map((entry) => [entry.name, entry.data.toString("utf8"), entry.crcMatches, entry.descriptorMatches]),
+    [
+      ["dir/", "", true, true],
+      ["dir/a.txt", "hello stream", true, true],
+      ["dir/b.txt", "data", true, true],
+    ],
+  );
+});
+
+test("stream の口が途中で失敗したらストリームも失敗する", async () => {
+  const failing = () =>
+    new Readable({
+      read() {
+        this.destroy(new Error("broken source"));
+      },
+    });
+  await assert.rejects(collect(createZipStream([{ name: "a.txt", stream: failing }])));
+});
+
+test("件数と内容バイト数の上限を送出中に数え、越えたら 413 で打ち切る", async () => {
+  const many = Array.from({ length: 3 }, (_, index) => ({ name: `d${index}/` }));
+  await assert.rejects(collect(createZipStream(many, { maxEntries: 2 })), (error: unknown) => {
+    assert.equal((error as { statusCode?: number }).statusCode, 413);
+    return true;
+  });
+
+  const big = [
+    { name: "a.bin", data: new Uint8Array(10) },
+    { name: "b.bin", data: new Uint8Array(10) },
+  ];
+  await assert.rejects(collect(createZipStream(big, { maxBytes: 15 })), (error: unknown) => {
+    assert.equal((error as { statusCode?: number }).statusCode, 413);
+    return true;
+  });
+  // 上限ちょうどは通る
+  const parsed = parseZip(await collect(createZipStream(big, { maxBytes: 20 })));
+  assert.equal(parsed.length, 2);
+});
+
+test("Zip64 を書かない境界 (65,534 件) を越える前に打ち切る", async () => {
+  async function* directories(count: number): AsyncGenerator<ZipEntry> {
+    for (let index = 0; index < count; index += 1) yield { name: `d/${index}/` };
+  }
+  // 65,535 件目で初めて失敗する (65,534 件までは EOCD が Zip64 の目印 0xffff にならない)
+  await assert.rejects(collect(createZipStream(directories(0xffff))), (error: unknown) => {
+    assert.equal((error as { statusCode?: number }).statusCode, 413);
+    assert.match((error as Error).message, /max 65534/);
+    return true;
+  });
+});
+
+test("readZipArchive は DOS 時刻を mtime に読み、openZipEntryStream は展開結果をファイルを介さず返す", async () => {
+  const root = makeRoot("stream-read");
+  const mtime = new Date(2024, 4, 6, 7, 8, 10);
+  const big = "0123456789".repeat(50_000);
+  const entries = writeEntries(root, { "a.txt": "hello", "big.txt": big, "empty.txt": "" }, mtime);
+  const archive = join(root, "out.zip");
+  writeFileSync(archive, await collect(createZipStream(entries)));
+
+  const read = await readZipArchive(archive, { maxBytes: 10_000_000, maxEntries: 100 });
+  const byName = new Map(read.entries.map((entry) => [entry.name, entry]));
+  assert.equal(byName.get("a.txt")?.mtime?.getTime(), mtime.getTime());
+
+  for (const [name, expected] of [
+    ["a.txt", "hello"],
+    ["big.txt", big],
+    ["empty.txt", ""],
+  ] as const) {
+    const entry = byName.get(name);
+    assert.ok(entry);
+    const stream = openZipEntryStream({ archive, entry, dataLimit: read.dataLimit });
+    const chunks: Buffer[] = [];
+    for await (const chunk of stream) chunks.push(Buffer.from(chunk));
+    assert.equal(Buffer.concat(chunks).toString("utf8"), expected, name);
+  }
+});
+
+test("openZipEntryStream は本文が壊れていたらストリームを失敗させる", async () => {
+  const root = makeRoot("stream-corrupt");
+  const entries = writeEntries(root, { "a.txt": "hello world" }, new Date(2024, 0, 1, 0, 0, 0));
+  const bytes = Buffer.from(await collect(createZipStream(entries)));
+  const archive = join(root, "bad.zip");
+  const read = await (async () => {
+    writeFileSync(archive, bytes);
+    return readZipArchive(archive, { maxBytes: 1_000_000, maxEntries: 10 });
+  })();
+  const entry = read.entries[0];
+  assert.ok(entry);
+  // store ではなく deflate なので、本文 (ローカルヘッダの直後) の 1 バイトを書き換えると展開か CRC が失敗する
+  bytes[30 + entry.name.length + 1] ^= 0xff;
+  writeFileSync(archive, bytes);
+  await assert.rejects(async () => {
+    for await (const _chunk of openZipEntryStream({ archive, entry, dataLimit: read.dataLimit })) {
+      // 読み切るまで検証される
+    }
+  });
 });

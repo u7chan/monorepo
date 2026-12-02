@@ -39,6 +39,17 @@ const MAX_COMMENT_BYTES = 0xffff;
 const ZIP64_SENTINEL_16 = 0xffff;
 const ZIP64_SENTINEL_32 = 0xffffffff;
 
+/** DOS の時刻 / 日付を Date にする。書き手 (zip.ts) と同じくタイムゾーンの無いローカル時刻として読む */
+function dosDateTimeToDate(time: number, date: number): Date | undefined {
+  const month = (date >> 5) & 0x0f;
+  const day = date & 0x1f;
+  const hours = (time >> 11) & 0x1f;
+  const minutes = (time >> 5) & 0x3f;
+  const seconds = (time & 0x1f) * 2;
+  if (month < 1 || month > 12 || day < 1 || day > 31 || hours > 23 || minutes > 59 || seconds > 59) return undefined;
+  return new Date(((date >> 9) & 0x7f) + 1980, month - 1, day, hours, minutes, seconds);
+}
+
 /** 不正なアーカイブは 400 (形式の検証) で断る。上限超過だけは呼び出し側が 413 にする */
 export function zipReadError(message: string): Error & { statusCode: number } {
   return Object.assign(new Error(message), { statusCode: 400 });
@@ -81,6 +92,8 @@ export interface ZipReadEntry {
   size: number;
   /** ローカルヘッダのファイル位置 */
   localHeaderOffset: number;
+  /** 中央ディレクトリの DOS 時刻 (ローカル時刻として読む)。範囲外の値は undefined */
+  mtime: Date | undefined;
   /** 中央ディレクトリの external attributes の上位 16bit (version made by が UNIX のときだけ)。symlink の判定に使う */
   unixMode: number | undefined;
 }
@@ -218,6 +231,8 @@ async function readCentralDirectory(handle: FileHandle, limits: ArchiveLimits): 
     const versionMadeBy = central.readUInt16LE(offset + 4);
     const flags = central.readUInt16LE(offset + 8);
     const compression = central.readUInt16LE(offset + 10);
+    const dosTime = central.readUInt16LE(offset + 12);
+    const dosDate = central.readUInt16LE(offset + 14);
     const crc = central.readUInt32LE(offset + 16);
     const compressedSize = central.readUInt32LE(offset + 20);
     const size = central.readUInt32LE(offset + 24);
@@ -265,6 +280,7 @@ async function readCentralDirectory(handle: FileHandle, limits: ArchiveLimits): 
       compressedSize,
       size,
       localHeaderOffset,
+      mtime: dosDateTimeToDate(dosTime, dosDate),
       unixMode,
     });
     if (!isDirectory) bytes += size;
@@ -401,8 +417,14 @@ export async function extractZipEntry(input: ExtractZipEntryInput): Promise<ZipE
   }
 }
 
-/** 開いたアーカイブの 1 エントリを展開する (I/O の失敗は extractZipEntry が固定文言に写す) */
-async function extractZipEntryWith(handle: FileHandle, input: ExtractZipEntryInput): Promise<ZipExtractedEntry> {
+/**
+ * ローカルヘッダと data descriptor を中央ディレクトリと突き合わせ、本文の範囲 (`dataStart` から `dataEnd` の手前)
+ * を返す。展開と、ファイルを介さないストリーム読み出しが同じ検証を通る。
+ */
+async function locateEntryData(
+  handle: FileHandle,
+  input: { entry: ZipReadEntry; dataLimit: number },
+): Promise<{ dataStart: number; dataEnd: number }> {
   const { entry } = input;
   const fileSize = (await handle.stat()).size;
   const local = await readExact(handle, LOCAL_FILE_HEADER_SIZE, entry.localHeaderOffset);
@@ -442,6 +464,13 @@ async function extractZipEntryWith(handle: FileHandle, input: ExtractZipEntryInp
   } else {
     await verifyDataDescriptor(handle, entry, dataEnd, fileSize);
   }
+  return { dataStart, dataEnd };
+}
+
+/** 開いたアーカイブの 1 エントリを展開する (I/O の失敗は extractZipEntry が固定文言に写す) */
+async function extractZipEntryWith(handle: FileHandle, input: ExtractZipEntryInput): Promise<ZipExtractedEntry> {
+  const { entry } = input;
+  const { dataStart, dataEnd } = await locateEntryData(handle, input);
 
   const hash = createHash("sha256");
   const verified = await streamEntryData({
@@ -465,4 +494,64 @@ async function extractZipEntryWith(handle: FileHandle, input: ExtractZipEntryInp
     throw zipReadError(`Invalid ZIP archive: the CRC-32 does not match: ${entry.name}`);
   }
   return { digest: hash.digest("hex"), size: verified.size };
+}
+
+/**
+ * 1 エントリの展開結果を、ファイルへ出さずにストリームで返す (外側の ZIP へ再パックする用途)。
+ * ヘッダの検証は最初の読み出しの前に済ませ、サイズと CRC-32 は最後のチャンクの後で確かめて、
+ * 不一致ならストリームを失敗させる (壊れたエントリを正常終了として渡さない)。ディレクトリには使わない。
+ */
+export function openZipEntryStream(input: { archive: string; entry: ZipReadEntry; dataLimit: number }): Readable {
+  const { entry } = input;
+  const out = new PassThrough();
+  void (async () => {
+    try {
+      const handle = await open(input.archive, "r").catch((error: unknown) => rethrowArchiveIoFailure(error));
+      let located: { dataStart: number; dataEnd: number };
+      try {
+        located = await locateEntryData(handle, input);
+      } catch (error) {
+        rethrowArchiveIoFailure(error);
+      } finally {
+        await handle.close().catch(() => {});
+      }
+      if (entry.compressedSize === 0) {
+        if (entry.size !== 0 || entry.crc32 !== 0)
+          throw zipReadError(`Invalid ZIP archive: the entry is empty: ${entry.name}`);
+        out.end();
+        return;
+      }
+      const state = { size: 0, crc: 0 };
+      const verifier = new Transform({
+        transform(chunk: Buffer, _encoding, callback) {
+          state.size += chunk.length;
+          if (state.size > entry.size) {
+            callback(zipReadError(`Invalid ZIP archive: the entry expands beyond its size: ${entry.name}`));
+            return;
+          }
+          state.crc = crc32(chunk, state.crc);
+          callback(null, chunk);
+        },
+        flush(callback) {
+          if (state.size !== entry.size) {
+            callback(zipReadError(`Invalid ZIP archive: the entry size does not match: ${entry.name}`));
+          } else if (state.crc !== entry.crc32) {
+            callback(zipReadError(`Invalid ZIP archive: the CRC-32 does not match: ${entry.name}`));
+          } else {
+            callback();
+          }
+        },
+      });
+      const decoder = entry.compression === METHOD_DEFLATE ? createInflateRaw() : new PassThrough();
+      await pipeline(
+        createReadStream(input.archive, { start: located.dataStart, end: located.dataEnd - 1 }),
+        decoder,
+        verifier,
+        out,
+      );
+    } catch (error) {
+      out.destroy(error instanceof Error ? error : new Error(String(error)));
+    }
+  })();
+  return out;
 }

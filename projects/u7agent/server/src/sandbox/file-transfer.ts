@@ -23,6 +23,7 @@ import {
   resolveWorkspaceDirectory,
   resolveWorkspaceEntry,
   workspaceEntryName,
+  type ResolveWorkspaceEntryOptions,
 } from "./fs-path";
 import {
   rawContentType,
@@ -45,7 +46,11 @@ interface DownloadTarget {
 
 type DownloadPlan = ({ kind: "file" } & DownloadTarget) | ({ kind: "archive"; walk: ArchivePlan } & DownloadTarget);
 
-async function resolveDownloadTarget(rootCwd: string, requestedRaw: string): Promise<DownloadTarget> {
+async function resolveDownloadTarget(
+  rootCwd: string,
+  requestedRaw: string,
+  options: ResolveWorkspaceEntryOptions,
+): Promise<DownloadTarget> {
   // 末尾の区切りは同じ対象を指すため落とす (`..` の適用順を変える字句正規化はしない)
   const requested = requestedRaw.replace(/\/+$/, "");
   if (!requested || requested === ".") {
@@ -61,6 +66,7 @@ async function resolveDownloadTarget(rootCwd: string, requestedRaw: string): Pro
     name,
     "file or directory",
     "Symbolic links cannot be downloaded",
+    options,
   );
   if (kind === "regular file") return { kind: "file", name, target, size: targetStat.size };
   return { kind: "archive", name, target, size: 0 };
@@ -78,8 +84,12 @@ export async function planDownload(input: {
   planLimits?: ArchivePlanLimits;
   /** このサイズを超えたファイルを oversizeFiles に載せる (省略時は個別サイズを見ない) */
   maxFileBytes?: number;
+  /** 親セグメントの symlink を辿らない (`.u7agent` 配下のように、差し替えが他の領域へ波及する対象向け) */
+  noFollowParents?: boolean;
 }): Promise<DownloadPlan> {
-  const target = await resolveDownloadTarget(input.rootCwd, input.requested);
+  const target = await resolveDownloadTarget(input.rootCwd, input.requested, {
+    noFollowParents: input.noFollowParents === true,
+  });
   if (target.kind === "file") {
     if (target.size > input.limits.maxBytes) throw archiveTooLargeError(input.limits.maxBytes);
     return { ...target, kind: "file" };

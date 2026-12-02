@@ -1164,3 +1164,90 @@ test("パスの符号化に失敗しても同期例外ではなく Promise の�
   await assert.rejects(client.listFiles("\ud800"), URIError);
   assert.equal(calls.length, 0);
 });
+
+test("deleteDirectory / checkDownload / downloadEntry は noFollowParents を query に載せ、指定が無ければ載せない", async () => {
+  const { calls, impl } = stubFetch((call) => {
+    if (call.url.includes("/v1/files/download/check")) {
+      return new Response(JSON.stringify({ kind: "archive", name: "a.zip", bytes: 1, entries: 1, skipped: [] }), {
+        status: 200,
+      });
+    }
+    if (call.url.includes("/v1/files/download?")) {
+      return new Response(new Uint8Array([1]), { status: 200, headers: { "Content-Type": "application/zip" } });
+    }
+    return new Response(null, { status: 204 });
+  });
+  const client = createSandboxToolClient({ baseUrl: "http://sandbox.test", token: TOKEN, fetchImpl: impl });
+
+  await client.deleteDirectory(".u7agent/sessions/abc0123456", { noFollowParents: true });
+  await client.deleteDirectory("plain");
+  await client.checkDownload(".u7agent/uploads/abc0123456", [], { noFollowParents: true });
+  await client.checkDownload("plain", []);
+  const downloaded = await client.downloadEntry(".u7agent/uploads/abc0123456", ["x"], { noFollowParents: true });
+  await downloaded.body?.cancel();
+
+  assert.match(calls[0].url, /\/v1\/dirs\?path=.*&recursive=true&noFollowParents=true$/);
+  assert.doesNotMatch(calls[1].url, /noFollowParents/);
+  assert.match(calls[2].url, /noFollowParents=true$/);
+  assert.doesNotMatch(calls[3].url, /noFollowParents/);
+  assert.match(calls[4].url, /exclude=x&noFollowParents=true$/);
+});
+
+test("deleteDirectory と checkDownload は期限切れを 504、利用者の中断をそのまま伝える", async () => {
+  const hangs = stubFetch(
+    (call) =>
+      new Promise<Response>((_resolve, reject) => {
+        call.init?.signal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+      }),
+  );
+  const client = createSandboxToolClient({ baseUrl: "http://sandbox.test", token: TOKEN, fetchImpl: hangs.impl });
+
+  await assert.rejects(
+    client.deleteDirectory("x", { timeoutMs: 20 }),
+    (error: unknown) => error instanceof SandboxRequestError && error.status === 504,
+  );
+  await assert.rejects(
+    client.checkDownload("x", [], { timeoutMs: 20 }),
+    (error: unknown) => error instanceof SandboxRequestError && error.status === 504,
+  );
+
+  const controller = new AbortController();
+  const pending = client.checkDownload("x", [], { signal: controller.signal });
+  controller.abort();
+  await assert.rejects(pending, (error: unknown) => error instanceof SandboxRequestError && error.status === 502);
+});
+
+test("downloadEntry の期限は応答ヘッダまでで、本文の受信中は適用しない", async () => {
+  const { impl } = stubFetch(() => {
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        setTimeout(() => {
+          controller.enqueue(new Uint8Array([1, 2, 3]));
+          controller.close();
+        }, 60);
+      },
+    });
+    return new Response(stream, { status: 200, headers: { "Content-Type": "application/zip" } });
+  });
+  const client = createSandboxToolClient({ baseUrl: "http://sandbox.test", token: TOKEN, fetchImpl: impl });
+  const file = await client.downloadEntry("x", [], { timeoutMs: 20 });
+  const bytes = new Uint8Array(await new Response(file.body).arrayBuffer());
+  assert.deepEqual([...bytes], [1, 2, 3]);
+});
+
+test("getCapabilities は /healthz の一覧を返し、旧 sandbox の欠落は空配列にする", async () => {
+  const withList = stubFetch(
+    () => new Response(JSON.stringify({ ok: true, capabilities: ["a", 1, "b"] }), { status: 200 }),
+  );
+  const client = createSandboxToolClient({ baseUrl: "http://sandbox.test", token: TOKEN, fetchImpl: withList.impl });
+  assert.deepEqual(await client.getCapabilities(), ["a", "b"]);
+  assert.match(withList.calls[0].url, /\/healthz$/);
+
+  const legacy = stubFetch(() => new Response(JSON.stringify({ ok: true }), { status: 200 }));
+  const legacyClient = createSandboxToolClient({
+    baseUrl: "http://sandbox.test",
+    token: TOKEN,
+    fetchImpl: legacy.impl,
+  });
+  assert.deepEqual(await legacyClient.getCapabilities(), []);
+});

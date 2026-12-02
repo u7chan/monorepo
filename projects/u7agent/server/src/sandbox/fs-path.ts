@@ -240,10 +240,48 @@ export async function resolveWorkspaceDirectory(
   return { root, target };
 }
 
+/**
+ * root 相対パスを字句のまま検証してセグメントへ分ける。`..` を畳むと symlink より先に適用され、
+ * 検査したパスと実際に辿るパスがずれるため、`.` / `..` / 空セグメント / 絶対パス / 区切り違いは断る。
+ */
+function strictRelativeSegments(requested: string): string[] {
+  if (!requested || requested.includes("\\") || requested.startsWith("/") || /^[A-Za-z]:/.test(requested)) {
+    throw pathError(400, `Invalid path: ${requested}`);
+  }
+  const segments = requested.split("/");
+  if (segments.some((segment) => segment === "" || segment === "." || segment === "..")) {
+    throw pathError(400, `Invalid path: ${requested}`);
+  }
+  return segments;
+}
+
+/**
+ * root 配下の親ディレクトリ (最終要素を除く) に symlink が 1 つでもあれば 400 にする。
+ * 通常の解決は親の symlink を root 内に限って辿る契約だが、`.u7agent` 配下は差し替えられるとプロジェクトの
+ * 実ディレクトリへ削除・ダウンロードが波及するため、呼び出し側 (BFF) が指定したときだけ厳格にする。
+ * 実在しない祖先はここでは断らず、後続の解決が 404 を返す。
+ */
+async function assertNoSymlinkParents(rootCwd: string, segments: readonly string[]): Promise<void> {
+  let current = resolve(rootCwd);
+  for (const segment of segments.slice(0, -1)) {
+    current = join(current, segment);
+    const stats = await lstat(current).catch(() => undefined);
+    if (!stats) return;
+    if (stats.isSymbolicLink()) {
+      throw pathError(400, `Symbolic links are not allowed in parent directories: ${segments.join("/")}`);
+    }
+  }
+}
+
 export function workspaceEntryName(requested: string): string | undefined {
   const name = basename(requested);
   if (!requested || requested.endsWith("/") || name === "." || name === "..") return undefined;
   return name;
+}
+
+export interface ResolveWorkspaceEntryOptions {
+  /** 親セグメントの symlink を 1 つでも辿るなら 400 にする (既定は root 内に限って辿る) */
+  noFollowParents?: boolean;
 }
 
 export async function resolveWorkspaceEntry(
@@ -252,9 +290,19 @@ export async function resolveWorkspaceEntry(
   name: string,
   allowedKind: "regular file" | "directory" | "file or directory",
   symlinkError: string,
+  options: ResolveWorkspaceEntryOptions = {},
 ) {
+  const strictSegments = options.noFollowParents ? strictRelativeSegments(requested) : undefined;
+  if (strictSegments) await assertNoSymlinkParents(rootCwd, strictSegments);
   // 親は一覧と同じ解決を通す。字句正規化してしまうと `..` が symlink より先に適用される。
   const parent = await resolveWorkspaceDirectory(rootCwd, dirname(requested));
+  if (strictSegments) {
+    // 検査から解決までの間に親が差し替えられても、実パスが要求どおりの位置でなければ辿らない
+    const expected = strictSegments.slice(0, -1).join("/") || ".";
+    if (relativeToRoot(parent.root, parent.target) !== expected) {
+      throw pathError(400, `Symbolic links are not allowed in parent directories: ${requested}`);
+    }
+  }
   const target = join(parent.target, name);
 
   // 最終要素を realpath で辿ると、リンク先を削除・移動・配信の対象にしてしまう。
