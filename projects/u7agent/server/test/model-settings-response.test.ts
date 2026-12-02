@@ -84,7 +84,7 @@ function inputOf(patch: Partial<ModelSettingsResponseInput> = {}): ModelSettings
     runtime: fakeRuntime([]).view,
     credentialRows: [],
     memos: [],
-    selection: { allowedModels: null, defaultModel: null },
+    selection: { allowedModels: null, defaultModel: null, defaultThinkingLevel: null },
     customRows: [],
     customRegistered: new Set(),
     tombstones: new Map(),
@@ -296,7 +296,11 @@ test("利用可能なモデルは provider/model へ整形し、入力の配列�
   const ignoredEnvironmentVariables = ["PI_MODEL"];
   const response = composeModelSettingsResponse(
     inputOf({
-      selection: { allowedModels: [{ provider: "anthropic", id: "claude-x" }], defaultModel: "anthropic/claude-x" },
+      selection: {
+        allowedModels: [{ provider: "anthropic", id: "claude-x" }],
+        defaultModel: "anthropic/claude-x",
+        defaultThinkingLevel: null,
+      },
       ignoredEnvironmentVariables,
     }),
   );

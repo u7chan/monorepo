@@ -81,12 +81,13 @@ export interface CustomProviderRow extends StoredAppSecret {
 }
 
 /**
- * 利用可能なモデル / アプリ既定モデルの保存行。allowedModels の null は制限なし、
- * defaultModel の null は「既定なし」を表す (候補の先頭では代用しない)
+ * 利用可能なモデル / アプリ既定モデル / 既定 Effort の保存行。allowedModels の null は制限なし、
+ * defaultModel と defaultThinkingLevel の null は「未設定」を表す (候補の先頭や medium では代用しない)
  */
 export interface ModelSettingsRow {
   allowedModels: ModelRef[] | null;
   defaultModel: string | null;
+  defaultThinkingLevel: string | null;
 }
 
 /**
@@ -1291,25 +1292,28 @@ export class AppDb {
       return {
         allowedModels: parsed && parsed.length > 0 ? parsed : null,
         defaultModel: optionalText(row.defaultModel) ?? null,
+        defaultThinkingLevel: optionalText(row.defaultThinkingLevel) ?? null,
       };
     }, "model_settings");
   }
 
-  /** 空配列は制限なしへ正規化する。両方 null になったら行を消して未設定へ戻す */
+  /** 空配列は制限なしへ正規化する。すべて未設定になったら行を消して初期状態へ戻す */
   saveModelSettings(settings: ModelSettingsRow): void {
     const allowedModels = settings.allowedModels && settings.allowedModels.length > 0 ? settings.allowedModels : null;
     const defaultModel = settings.defaultModel || null;
-    if (!allowedModels && !defaultModel) {
+    const defaultThinkingLevel = settings.defaultThinkingLevel || null;
+    if (!allowedModels && !defaultModel && !defaultThinkingLevel) {
       this.resetModelSettings();
       return;
     }
     this.#query((db) =>
       db
         .prepare(
-          `INSERT INTO model_settings (id, allowedModels, defaultModel) VALUES (1, ?, ?)
-           ON CONFLICT(id) DO UPDATE SET allowedModels = excluded.allowedModels, defaultModel = excluded.defaultModel`,
+          `INSERT INTO model_settings (id, allowedModels, defaultModel, defaultThinkingLevel) VALUES (1, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET allowedModels = excluded.allowedModels,
+             defaultModel = excluded.defaultModel, defaultThinkingLevel = excluded.defaultThinkingLevel`,
         )
-        .run(allowedModels ? JSON.stringify(allowedModels) : null, defaultModel),
+        .run(allowedModels ? JSON.stringify(allowedModels) : null, defaultModel, defaultThinkingLevel),
     );
   }
 

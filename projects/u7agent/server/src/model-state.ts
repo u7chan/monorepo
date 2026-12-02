@@ -35,12 +35,13 @@ export const MODEL_UNSET_MESSAGE =
 
 /**
  * 設定 → モデル から保存された実効選択。allowedModels の undefined は制限なし、
- * defaultModel の undefined は「既定が未設定」で、候補の先頭では代用しない。
+ * defaultModel / defaultThinkingLevel の undefined は「未設定」で、候補の先頭や medium では代用しない。
  * 保存の正はアプリ DB で、この値は `ModelSettingsService` が起動時と保存のたびに写す。
  */
 export interface ModelSelection {
   allowedModels: ModelRef[] | undefined;
   defaultModel: ModelRef | undefined;
+  defaultThinkingLevel: ThinkingLevel | undefined;
 }
 
 /**
@@ -54,7 +55,7 @@ export interface ModelCatalogRefreshAttempt {
 }
 
 /** 未知の段階は設定ミスとして例外にする。 */
-function parseThinkingLevel(value: string): ThinkingLevel {
+export function parseThinkingLevel(value: string): ThinkingLevel {
   const parsed = ThinkingLevelSchema.safeParse(value);
   if (!parsed.success) throw new Error(`Effort の値が不正です: ${value}`);
   return parsed.data;

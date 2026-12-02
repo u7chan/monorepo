@@ -1,10 +1,10 @@
 # 利用可能なモデルとプロバイダーAPIキーの設定
 
-設定 → モデル（`/settings/models`）から、**モデル候補（選択リスト）**・**アプリ既定モデル**・**プロバイダーごとのAPIキーとメモ**を GUI で設定する。保存した内容はアプリデータの SQLite に残り（再起動後も使え）、SDK の非永続の runtime overlay と公開 state へ写して起動中のモデル候補へ反映する。プロバイダーの認証に `.env` の環境変数と `~/.pi/agent/auth.json` を使う経路はこれまでどおり使え、GUI はそれらを変更しない。保存と反映の実装は `server/src/model-settings.ts`（キー・メモ・利用可能なモデル・カタログ）と `server/src/custom-provider-settings.ts`（カスタムプロバイダー）、応答 DTO の組み立ては `server/src/model-settings-response.ts`、HTTP 契約は [api-settings.md](api-settings.md#利用可能なモデルとプロバイダーapiキー) を正とする。
+設定 → モデル（`/settings/models`）から、**モデル候補（選択リスト）**・**アプリ既定モデルと既定 Effort**・**プロバイダーごとのAPIキーとメモ**を GUI で設定する。保存した内容はアプリデータの SQLite に残り（再起動後も使え）、SDK の非永続の runtime overlay と公開 state へ写して起動中のモデル候補へ反映する。プロバイダーの認証に `.env` の環境変数と `~/.pi/agent/auth.json` を使う経路はこれまでどおり使え、GUI はそれらを変更しない。保存と反映の実装は `server/src/model-settings.ts`（キー・メモ・利用可能なモデル・カタログ）と `server/src/custom-provider-settings.ts`（カスタムプロバイダー）、応答 DTO の組み立ては `server/src/model-settings-response.ts`、HTTP 契約は [api-settings.md](api-settings.md#利用可能なモデルとプロバイダーapiキー) を正とする。
 
 - 保存の正は **アプリ DB**（`provider_credentials` / `model_settings` / `provider_memos`）。SDK の runtime overlay は実効状態で、再起動で消える
 - APIキーの変更系は「DB を希望状態として先に確定」し、SDK への反映に失敗しても DB を戻さない（補償ロールバックを持たない）。反映できなかった変更は **degraded（保存済み・未反映）** として画面に出し、`resync` / 次回の変更 / 再起動で収束させる
-- 利用可能なモデルとアプリ既定モデルは SDK 呼び出しを含まないため degraded を作らない。「DB 確定 → 公開 state の再計算」だけで効く
+- 利用可能なモデルとアプリ既定（モデル / Effort）は SDK 呼び出しを含まないため degraded を作らない。「DB 確定 → 公開 state の再計算」だけで効く
 - provider メモはキーの登録有無と独立した人間用の任意文字列で、SDK 呼び出しを含まない。`applied` だけを返し、キーを削除しても残る
 
 ## 画面の分離
@@ -12,7 +12,7 @@
 | 画面 | 役割 | 内容 |
 | --- | --- | --- |
 | 設定 → ランタイム（表示専用）。サービス（既定、`/settings/runtime`）/ 環境（`/settings/runtime/environment`）/ 診断（`/settings/runtime/diagnostics`）の 3 タブ | 公開サービスの操作と環境診断 | サービス: 公開中のサービスの確認・停止。環境: 接続状態 / 利用中のモデル / 外部連携 / 実行環境 / 利用可能なコマンド / SDK バージョン。診断: セッション診断 |
-| 設定 → モデル（編集可） | モデルを選ぶ（`/settings/models`。既定）/ プロバイダー（`/settings/models/providers`）の 2 タブ | モデル候補の選択とアプリ既定モデル、provider ごとの認証状態、APIキーの登録・上書き・削除、メモの保存、再同期、カタログの利用可能数。モデル一覧の重複表示は持たない |
+| 設定 → モデル（編集可） | モデルを選ぶ（`/settings/models`。既定）/ プロバイダー（`/settings/models/providers`）の 2 タブ | モデル候補の選択とアプリ既定モデル / 既定 Effort、provider ごとの認証状態、APIキーの登録・上書き・削除、メモの保存、再同期、カタログの利用可能数。モデル一覧の重複表示は持たない |
 | 設定 → コンテンツ生成 | 画像（`/settings/content`）/ TTS（`/settings/content/speech`）/ BGM（`/settings/content/bgm`） | 共有APIキーと画像・TTSの選択、[BGM固定モデルの表示](bgm-generation.md)。タブの語彙の正は `client/src/lib/settingsNav.ts` |
 | 設定 → Web 検索（編集可）（`/settings/web-search`） | 検索の実行時設定 | `web_search` の実行時トグル・既定 provider・provider ごとの APIキー（[web-search.md](web-search.md#実行時トグル)） |
 
@@ -33,8 +33,9 @@ CREATE TABLE IF NOT EXISTS provider_credentials (
 
 CREATE TABLE IF NOT EXISTS model_settings (
   id          INTEGER PRIMARY KEY CHECK (id = 1),
-  allowedModels TEXT,  -- JSON 配列。NULL または空配列 = 制限なし
-  defaultModel  TEXT   -- "provider/model"。NULL = 未設定 (既定なし)
+  allowedModels        TEXT,  -- JSON 配列。NULL または空配列 = 制限なし
+  defaultModel         TEXT,  -- "provider/model"。NULL = 未設定 (既定なし)
+  defaultThinkingLevel TEXT   -- Effort の段階。NULL = 未設定 (PI_THINKING → medium)
 );
 
 CREATE TABLE IF NOT EXISTS provider_memos (
@@ -118,13 +119,14 @@ provider 詳細から Sign in with ChatGPT（SIWC）などをサインイン / �
 
 ## モデル候補（選択）とアプリ既定モデル
 
-`model_settings` は 1 行だけで、**行が無い = 未設定**（制限なし・既定なし）。
+`model_settings` は 1 行だけで、**行が無い = 未設定**（制限なし・既定モデルなし・既定 Effort なし）。
 
-- `allowedModels` は `provider/model`（model id の `/` は許す）の一覧で、API の応答もこの文字列で返す。保存時に**重複を先勝ちで畳み**、**空配列は制限なし（NULL）へ正規化**する。両方が NULL になった保存は行ごと消して未設定へ戻す
+- `allowedModels` は `provider/model`（model id の `/` は許す）の一覧で、API の応答もこの文字列で返す。保存時に**重複を先勝ちで畳み**、**空配列は制限なし（NULL）へ正規化**する。すべて NULL になった保存は行ごと消して未設定へ戻す
 - UI は選択を**常に明示リスト**で扱い、`allowedModels: null`（旧・制限なし）は「利用可能な全モデルが選択済み」として表示する。空配列は API が制限なしへ正規化して意図と逆になるため、選択 0 件の間は保存ボタンを無効にする（`normalizeAllowedModels()` の空→NULL はサーバーと同じ安全網として残す）。候補として扱うのは認証済み provider のモデルとカタログ外の残存だけで、認証が無い provider の選択は候補に行に出さず下書きからも落とす（`pruneAvailabilityDraft()`。保存値に残っていても次の保存では送らない）
 - `defaultModel` は保存値で、`GET /api/settings/models` が返す。**実効値は `GET /api/health` の `model`**（保存値だけ。利用可能な候補があるのに未設定なら候補の先頭で代用せず、`defaultModelUnset: true` を返す。候補 0 件は可用性エラーで、このフラグは立てない）。UI では選択済みモデルを検索できるピッカーで選び、「未設定」を先頭に残す。保存値の `null` 展開時に既定モデルが利用可能な集合に無ければ 1 件だけ足す（別の差分の保存を 400 にしないため）
+- `defaultThinkingLevel` は保存されたアプリ既定 Effort で、`null` は未設定（`PI_THINKING` → `medium` へ落ちる）。UI は既定モデルが扱える段階だけを候補にし、既定モデルを未設定へ戻すと Effort も未設定にする（相手の居ない値を残さない）。既定モデルの能力に無い段階でも保存は拒否せず、セッション作成時に SDK が補正する
 - **選択されているかどうかの正は `GET /api/settings/models` の `allowedModels` だけ**。`GET /api/runtime/models` のカタログは候補の表示と available 判定にしか使わず、同じ情報（`inWhitelist` のような形）を持たない
-- 実効値の向きは「DB を正とする `ModelSettingsService` → pi の state」。`PiBff.setModelSelection({ allowedModels, defaultModel })` で実行時選択を差し替え、`refreshModelState()` を 1 回呼んで公開 state を再計算する。起動時の初回 state は「制限なし・既定は未設定」で立ち、DB を開いた後の `applyStored()` が保存値へ確定させる
+- 実効値の向きは「DB を正とする `ModelSettingsService` → pi の state」。`PiBff.setModelSelection({ allowedModels, defaultModel, defaultThinkingLevel })` で実行時選択を差し替え、`refreshModelState()` を 1 回呼んで公開 state を再計算する。起動時の初回 state は「制限なし・既定は未設定」で立ち、DB を開いた後の `applyStored()` が保存値へ確定させる
 - 絞り込みは `filterModelsByWhitelist()` の 1 箇所だけに保つ（個別にフィルタを足すと `PATCH /api/sessions/:id/settings` の経路から漏れる）
 - 選択リストの変更は**起動中の live セッションのモデルを変えない**。効くのは新しい会話と、未ロードの会話の復元時フォールバックだけ（[model-effort.md](model-effort.md#既存の会話への影響認証の変更)）
 
@@ -135,6 +137,7 @@ provider 詳細から Sign in with ChatGPT（SIWC）などをサインイン / �
 | `allowedModels` の形式 | 各要素が `provider/model` 形式（先頭の `/` で分けた provider / id が非空で、provider に `/` を含まない） | 400 `モデルは provider/model 形式で指定してください` |
 | カタログ | カタログ（`ModelRuntime.getModels()`）にある `provider/model` のみ | 400 `カタログに無いモデルは指定できません: <provider>/<id>` |
 | `defaultModel` | 選択リスト内のみ（制限なしのときはカタログ内） | 400 `既定モデルは利用可能なモデルから選んでください: <provider>/<id>` |
+| `defaultThinkingLevel` | 既知の段階（`off` / `minimal` / `low` / `medium` / `high` / `xhigh` / `max`）。省略は保存値を変えない | 400 `既定 Effort の値が不正です` |
 | 重複 | 正規化（先勝ち）して保存 | — |
 | 空配列 | 制限なしへ正規化 | — |
 | 未認証の既定 | 保存を許す（画面が警告と確認を出す） | — |
@@ -276,8 +279,8 @@ Ollama / LM Studio / vLLM / llama.cpp などの OpenAI 互換エンドポイン�
 
 | メソッド | パス | 説明 |
 | --- | --- | --- |
-| GET | `/api/settings/models` | 保存値（`allowedModels` / `defaultModel` / `ignoredEnvironmentVariables`）と provider 一覧（auth 状態・credentialKind・oauthLoginLabel・hiddenStoredOAuth・canSignInHere・managed・keyUpdatedAt・degraded・orphan）。純粋読取 |
-| PUT | `/api/settings/models/allowed` | 利用可能なモデルとアプリ既定モデルの一括保存。両方 `null` が未設定へ戻す |
+| GET | `/api/settings/models` | 保存値（`allowedModels` / `defaultModel` / `defaultThinkingLevel` / `ignoredEnvironmentVariables`）と provider 一覧（auth 状態・credentialKind・oauthLoginLabel・hiddenStoredOAuth・canSignInHere・managed・keyUpdatedAt・degraded・orphan）。純粋読取 |
+| PUT | `/api/settings/models/allowed` | 利用可能なモデルとアプリ既定モデル / 既定 Effort の一括保存。すべて `null` が未設定へ戻す |
 | PUT | `/api/settings/models/:provider/key` | APIキーを登録（既存は上書き） |
 | PUT | `/api/settings/models/:provider/memo` | provider のメモを保存（`trim` して空なら行を削除）。上限 500 文字 |
 | DELETE | `/api/settings/models/:provider/key` | この画面で登録したキーを削除（行が無ければ 400） |
@@ -297,13 +300,14 @@ Ollama / LM Studio / vLLM / llama.cpp などの OpenAI 互換エンドポイン�
 ## クライアント
 
 - 画面は `/settings/models`（モデルを選ぶ。既定）と `/settings/models/providers`（プロバイダー）のタブ。**タブにするのは同じ対象を別の面から見るとき**で、hook / API が別でも対象が同じか、読み取り専用で面ごとに取得と操作が閉じているならタブにしてよい（設定 → ファイルや[ランタイム](frontend.md#url-と画面の対応)も同じ）。コンテンツ生成はモデルと別セクションに置き、共有行とキーの別の面として画像・TTS・BGMに分ける。Web検索は対象そのものが別なのでルートに置く。タブ語彙は `client/src/lib/settingsNav.ts` が正で、URLと `routePath` が同じ値を使う。旧 `/settings/models/content`・`/settings/models/web-search` のエイリアスは持たず、未知のサブセクションや既定タブの明示は既定へ畳む。タブ行は `client/src/components/SettingsTabs.tsx` と `SettingsPageLayout` の任意スロットを使い、singleColumnでは選択中のタブを可視域に入れる。
-- hook は設定の面ごとにその面のページが持つ（`ModelSettingsPage` は `useModelSettings`、`ContentSettingsPage` は `useContentSettings`、`WebSearchSettingsPage` は `useWebSearchSettings`）。開いたときだけ取得するため、どの画面も他の面の設定を読み込まない。ランタイムの環境タブは設定の面ではなく、専用の読み取り専用 API `GET /api/runtime/in-use` を使う（設定 hook とカタログを再利用しない）。行・状態・文言の正は `client/src/lib/runtimeEnvironment.ts` で、この doc には複製しない。モデル画面の未保存の下書き（モデルの選択・既定モデルと、provider ごとの apiKey / メモ）は `ModelSettingsPage` の親が持ち、タブ切替・provider 切替・検索で再マウントしても下書き・note・カタログを失わない。カタログと設定は独立に取り、片方の失敗で他方を捨てない。面のツールバーの [再読み込み] はその画面の hook だけを取り直し、他の面の注記を消さない。取得中フラグは破棄された要求の完了でも解除する（`createLoadingTracker()`。解除を応答の適用可否で分岐すると、変更操作と重なったときに再読み込みボタンが無効のまま残る）
+- hook は設定の面ごとにその面のページが持つ（`ModelSettingsPage` は `useModelSettings`、`ContentSettingsPage` は `useContentSettings`、`WebSearchSettingsPage` は `useWebSearchSettings`）。開いたときだけ取得するため、どの画面も他の面の設定を読み込まない。ランタイムの環境タブは設定の面ではなく、専用の読み取り専用 API `GET /api/runtime/in-use` を使う（設定 hook とカタログを再利用しない）。行・状態・文言の正は `client/src/lib/runtimeEnvironment.ts` で、この doc には複製しない。モデル画面の未保存の下書き（モデルの選択・既定モデル / 既定 Effort と、provider ごとの apiKey / メモ）は `ModelSettingsPage` の親が持ち、タブ切替・provider 切替・検索で再マウントしても下書き・note・カタログを失わない。カタログと設定は独立に取り、片方の失敗で他方を捨てない。面のツールバーの [再読み込み] はその画面の hook だけを取り直し、他の面の注記を消さない。取得中フラグは破棄された要求の完了でも解除する（`createLoadingTracker()`。解除を応答の適用可否で分岐すると、変更操作と重なったときに再読み込みボタンが無効のまま残る）
 - 面のツールバーの [カタログ更新] は `/settings/models` と `/settings/models/providers` の両方で出し、更新中・ランタイム不可・カタログ取得失敗（編集不可と同じ判定）では無効にする。押下すると応答の一覧をその場で反映し、直後に `GET /api/runtime/models` は取り直さない（二重取得と、直後の取得失敗で反映済みの一覧を消す事故を避ける）。health の再取得は変更系と同じ順序でだけ揃える。結果は 1 行の注記に、成功時は完了文言、失敗時はサーバーが返した文をそのまま出す。HTTP が失敗したとき（503 を含む）は一覧と取得エラーを変えず、注記だけを差し替える
 - 「モデルを選ぶ」タブは、候補を「認証済み provider のカタログ全件」と「カタログ外の残存エントリ」の和集合で組む。認証が設定されていない provider の選択は行に出さず、下書きからも落として保存しない（`pruneAvailabilityDraft()`）。カタログ外の残存だけは保存が 400 になるため、認証が無くても警告付きで出して外せる。折りたたみ中は行を描画せず、既定は全部閉じる（検索中の該当 provider と、警告のある provider だけ開く）。開閉は高さの遷移（`Fold`）で見せ、閉じる側も同じ長さで動かすため行は閉じ切ってから unmount する。検索は DOM ではなくカタログのデータ（provider / モデル名 / ID）に当てて該当 provider を自動展開し、「選択済みのみ」でチェック済みだけに絞る
   - 行の列はモデル名と ID で、ID 列は上流へ送る `model` と同じ**モデル ID だけ**を出す（provider は折りたたみ見出しに出るため ID 列には付けない）。`allowedModels` の `provider/id` は ID 列には表示せず、`title` と検索の対象にだけ残す（`CandidateRow.key` が識別子、`CandidateRow.id` が表示）。カタログ外の残存行はモデル名が分からないので、モデル名の列に `provider/id` を出す。ID 列から provider の接頭辞を外すと、接頭辞の分だけ早く省略されていた長いモデル ID が読めるようになる
   - provider 行はバッジと `利用可能 a/b ・ 選択 c`（a/b はカタログ、c は下書き全体の選択数）を出し、[すべて選択] は認証済み provider だけ、[すべて解除] はカタログに無い provider でも保存済みを外せる。provider 群はカタログ順（「プロバイダー」タブと同じ）で表示する。これは表示順の説明だけで、保存値と既定モデルの解決には関係しない（未設定でもアプリが `getAvailable()` の先頭を既定にすることはない）
   - 未認証の provider はカタログ外の残存があるときだけ警告付きで出し（カタログ全件は出さない）、外せる（`allowedModelsOutsideCatalog()` 相当の判定を `candidateGroups()` が行と警告に写し、認証が無い provider のカタログ内の選択は行に出さない）。選択 0 件は固定バーで保存を無効にし、理由として「空の選択は API で「制限なし（全モデル）」へ正規化されるため、この画面からは送らない」を示す
   - アプリ既定モデルは `ModelDefaultPicker`（native popover + listbox。`composer/AgentPicker.tsx` と同じ組み方）で選び、先頭に「未設定」を残す。選択が 0 件のときは選べない理由をピッカーの下に出す。行は名前と ID を分け、検索は名前 / ID に当てる。ここは provider を跨ぐ平坦な一覧なので、候補行と違って ID に `provider/id` を出す（同名・同 ID のモデルを provider で区別する必要がある）
+  - 既定 Effort は既定モデルの隣の select で選び、既定モデルが扱える段階（`health.modelOptions` の `thinkingLevels`）だけを出す。能力を引けない間は全段階を出し、推論に対応しないモデルでは段階を無効にして「未設定」へ戻す操作だけ残す。既定モデルを未設定へ戻すと Effort も未設定にする。この 2 つは同じ保存で送るため、dirty 判定と保存バーの確認も 1 組で扱う
   - 保存は本文の外に固定した下部バーにまとめ、変更がなければ [モデル候補を保存] を無効にし、差分があれば [変更を破棄] / [モデル候補を保存] を出す。保存で利用可能なモデルが 0 件になるときと既定が未認証のときは、純関数の文言で画面内の確認（[保存する] / [キャンセル]）を出し、後者は保存前から警告を出す（固定バーの中で完結させ、共通の確認ダイアログは使わない。判定は `availabilitySaveOnSubmit()` の純関数で固定し、同意するまで PUT を送らない）。成功時は応答値から下書きを作り直す。設定 API の保存値が実際に変わった場合も下書きを戻すが、配列参照だけが変わって内容が同じ場合は編集中の下書きを保つ。カタログの更新（キー操作での再取得・再取得の失敗で `catalog: null` になる場合）だけでは下書きを置換しない（`availabilityDraftState()` が保存値の変更と、カタログ無しで作った初期値の初回カタログ到着だけを作り直しの条件にし、認証が外れた provider の選択は `pruneAvailabilityDraft()` で下書きと比較基準から落とす）
   - 選択の正は `GET /api/settings/models` の `allowedModels` だけで、カタログは available と候補の表示にしか使わない。カタログを取得できないときは `catalogError` で編集不可を出し、プロバイダータブのキー操作は妨げない（`catalog === null` は初期ロード中も真になるため、編集可否の判定には使わない）
   - 保存後は health とカタログを取り直して、入力欄のモデル候補を追随させる。live の会話のモデルを切り替えないことを画面に注記する（[model-effort.md](model-effort.md#既存の会話への影響認証の変更)）
@@ -331,7 +335,7 @@ Ollama / LM Studio / vLLM / llama.cpp などの OpenAI 互換エンドポイン�
 ## 環境変数からの移行
 
 1. 設定 → モデルで既存と同じキーを登録し、再起動後も使えることを確認する
-2. 設定 → モデル の「利用可能なモデル」で、`PI_MODELS` に入れていた一覧と同じモデルを選び、既定モデルも `PI_MODEL` と同じものを選んで保存する（`PI_MODEL` の `:low` などの Effort サフィックスは `PI_THINKING` へ移す）
+2. 設定 → モデル の「利用可能なモデル」で、`PI_MODELS` に入れていた一覧と同じモデルを選び、既定モデルも `PI_MODEL` と同じものを選んで保存する（`PI_MODEL` の `:low` などの Effort サフィックスは「既定 Effort」として同じ画面で選ぶ）
 3. デプロイ設定（`.env` / マニフェスト / シェル）から `PI_MODELS` / `PI_MODEL` / `PI_PROVIDER` の行を削除する。残すと起動ログと画面（`ignoredEnvironmentVariables`）に警告が出続ける
 4. 確認できたら、サーバーの `.env` からそのキーの行も消す（`PI_APP_CWD` / `PI_SESSION_STORE` など他の設定に `.env` を使っているなら、ファイル自体は消さない）
 5. シェル環境変数やデプロイ設定に残ったキーも同様に見直す（BFF は起動時に環境変数を読み、GUI の登録値は runtime overlay として環境より優先される）
@@ -347,7 +351,7 @@ Ollama / LM Studio / vLLM / llama.cpp などの OpenAI 互換エンドポイン�
 - DB を読めないときは制限が外れた状態（制限なし）で起動する。気付けるのは起動ログの警告・health の `appDb`・設定 API の 503 に限る
 - `PI_SECRET_ENV_VARS` は環境変数名の指定なので、GUI 登録のキーには不要
 - メモは平文で DB に入り、GET 応答にも平文で載る（ログインの無い BFF は LAN 越しに読める）。画面の注意書きと placeholder でキー本体を書かないよう誘導するが、短いメモでも会話表示のマスクは掛からない
-- `models.json` のカスタム provider / baseUrl の編集、既定 Effort（`PI_THINKING`）の GUI 化、プロジェクト / エージェント単位のモデル制限は対象外
+- `models.json` のカスタム provider / baseUrl の編集、プロジェクト / エージェント単位のモデル制限は対象外
 - OAuth サインインは provider 側のフロー次第で失敗する（[OAuth サインイン](#oauth-サインイン)）。この画面は「認可 URL + 貼り付け」と「デバイスコード」だけを扱い、許可リストに無い provider はサインインの操作を出さない。許可リストは SDK の flow の変更に追随しないため、**本当は完了できる provider を隠す**方向にも外れる（見落としは網羅テストが検出するが、分類の見直しは人の判断）。`models.json` で `oauth: "radius"` のように任意の provider へ flow を割り当てた場合も、許可リストに無いので隠れる側に倒れる。組み込み id を `models.json` で上書きしたとき（flow の差し替え / `apiKey` の追加）は許可リストと「行ごと落とす」の前提が崩れるが、実際の表示は DTO のフラグの判定に従う。進行中のサインインは開始から一定時間で自動的に中断され、それまではコールバックの待受（固定ポートの provider は `1455`）を保持する
 - 空タブの自動遷移はブラウザの popup blocker の挙動に依存する（拒否されたときはフォールバックのリンクが出る。リンクも開けない環境では [URL をコピー] が唯一の導線になる）。空タブを開いた直後に provider を切り替えるとそのタブは閉じるが、進行はサーバー側で続き、戻ったときは状態とリンクが出る。貼り付け待ちは SDK が求めた短い間だけなので、折りたたみを開いた時点でフォームが出ていないことがある（そのときは受け付けていないことを出す）
 - `auth.json` の読み取りは表示専用の 1 回読取で、SDK が実際に解決する資格情報と時点がずれ得る（外部の `pi /login` / `logout` の直後など）。種別が変わっても認証の解決結果は変えないので、表示が一時的に古くなるだけで実害はない。`hiddenStoredOAuth` の未知（読取失敗）と「OAuth が無い」は画面では区別しない
@@ -359,8 +363,8 @@ Ollama / LM Studio / vLLM / llama.cpp などの OpenAI 互換エンドポイン�
 
 実 API は呼ばず、ダミーキーと fake / stub で検証する。
 
-- `server/test/app-db.test.ts` — v4 → v5 / v5 → v6 / v6 → v7 の加算移行、`model_settings` の CRUD、空配列 = 制限なしの正規化、両方 NULL の行削除、壊れた JSON の 503、`provider_memos` の CRUD（上書き・削除・空文字行 = 未設定）、`provider_credentials.updatedAt` の移行（既存行は NULL のまま・キーは消えない）と再実行の冪等性、新規 DB の列、`sanitizeError` の境界
-- `server/test/model-settings.test.ts` — GET / PUT / DELETE / resync の契約、DB-first、1 回だけの再試行、`reapplyStoredKey()`（行が無い provider は触らない・SDK の反映失敗と DB の読取失敗は `degraded: "apply"` で例外を出さず、復旧後の resync で解除・成功で解除）、degraded の解除と記録と DTO を組めないときの `managed` の補正、利用可能なモデルの正規化・検証（カタログ外・既定が選択外・形式・重複）と 503、メモの `trim`・空で削除・対象外 400・DB 失敗 503・メモ値を応答とログへ出さないこと・degraded を作らないこと、GET の 4 経路（カタログ / credential 行 / メモ行 / degraded）とメモだけの orphan の扱い、キー削除後もメモが残ること、`keyUpdatedAt` が GET / PUT に載り移行前は null で resync / 削除では変わらないこと、`credentialKind` / `oauthLoginLabel` の写像と `hiddenStoredOAuth` の条件（runtime overlay が保存済み OAuth を覆うときだけ true・読取失敗は false・auth.json を読むのは runtime のときだけ）、起動適用（model_settings と provider_credentials の独立した読取・setter → refresh の順序・マスク登録の順序）、別 provider の並行 PUT の直列化、lock の rejected Promise、キー値を含む例外が応答とログへ漏れないこと、カタログ更新の分類（成功・一部失敗・期限の優先・例外の固定文言と秘密マスク・`PI_OFFLINE`・一覧を返せないときの 503）とキー変更との直列化、期限が取得と再計算で共有され、期限後も一覧を保ってロックを解放すること
+- `server/test/app-db.test.ts` — v4 → v5 / v5 → v6 / v6 → v7 の加算移行、`model_settings` の CRUD、空配列 = 制限なしの正規化、すべて NULL の行削除（既定 Effort だけの行を含む）、壊れた JSON の 503、`provider_memos` の CRUD（上書き・削除・空文字行 = 未設定）、`provider_credentials.updatedAt` の移行（既存行は NULL のまま・キーは消えない）と再実行の冪等性、新規 DB の列、`sanitizeError` の境界
+- `server/test/model-settings.test.ts` — GET / PUT / DELETE / resync の契約、DB-first、1 回だけの再試行、`reapplyStoredKey()`（行が無い provider は触らない・SDK の反映失敗と DB の読取失敗は `degraded: "apply"` で例外を出さず、復旧後の resync で解除・成功で解除）、degraded の解除と記録と DTO を組めないときの `managed` の補正、利用可能なモデルと既定 Effort の正規化・検証（カタログ外・既定が選択外・形式・重複・未知の段階・省略時の据え置き）と 503、メモの `trim`・空で削除・対象外 400・DB 失敗 503・メモ値を応答とログへ出さないこと・degraded を作らないこと、GET の 4 経路（カタログ / credential 行 / メモ行 / degraded）とメモだけの orphan の扱い、キー削除後もメモが残ること、`keyUpdatedAt` が GET / PUT に載り移行前は null で resync / 削除では変わらないこと、`credentialKind` / `oauthLoginLabel` の写像と `hiddenStoredOAuth` の条件（runtime overlay が保存済み OAuth を覆うときだけ true・読取失敗は false・auth.json を読むのは runtime のときだけ）、起動適用（model_settings と provider_credentials の独立した読取・setter → refresh の順序・マスク登録の順序）、別 provider の並行 PUT の直列化、lock の rejected Promise、キー値を含む例外が応答とログへ漏れないこと、カタログ更新の分類（成功・一部失敗・期限の優先・例外の固定文言と秘密マスク・`PI_OFFLINE`・一覧を返せないときの 503）とキー変更との直列化、期限が取得と再計算で共有され、期限後も一覧を保ってロックを解放すること
 - `server/test/model-catalog-refresh.test.ts` — 実 SDK + 隔離した agent dir で、他プロセスが SDK の認証ストアのロックを保持していても状態再計算が期限どおり閉じ、公開 state（一覧）を現在値のまま保つこと（期限が伝わらないとロック待ちで期限を超える）
 - `server/test/model-settings-api.test.ts` — HTTP 契約（200 `applied` / `applied_unsynced`、503 `not_stored`、400）、メモの 200 / 400（500 文字超は route の zod）/ 503 と再起動後の読み出し、再起動後の適用、DB 不通、health とログのマスク、`ignoredEnvironmentVariables`、`keyUpdatedAt` が GET / PUT に載ることと移行前の行が null になること、`auth.json` の保存 OAuth がこの画面のキーに覆われたときだけ `hiddenStoredOAuth` が立ち、削除で戻ること・トークンを応答へ載せないこと、削除が未反映の間は `managed: false` / `degraded: "remove"` のままで実効が runtime に残り（DELETE の再実行は 400）、再同期で保存済み OAuth へ戻ること、カタログ更新（`allowNetwork: true` / `force: true` 付きで 1 回だけ呼ぶこと、一部 provider 失敗・abort・取得の例外・`PI_OFFLINE` が 200 と固定文言になること、生の例外文言を応答へ出さないこと、カタログを返せないときとランタイム無しの 503、キー変更 PUT との直列化、状態再計算が取得と同じ期限を受け取ること）
 - `server/test/custom-providers.test.ts` — カスタムプロバイダーの検証（id の形・baseUrl・モデル・キーの長さ・maxTokens の既定）、保存行と定義 / 要約の変換（要約にキーを載せない・`hasKey` は暗号文の有無）、作成 / 更新 / 削除 / 再同期の順序と degraded（DB 先確定、register / キー適用の失敗は 200 `applied_unsynced`、削除は DB → overlay → 登録の順、後始末失敗は tombstone）、id 衝突（保存済みの行と tombstone を含む）、既存 key / memo の 400、ランタイム無しの GET / 503、所有境界（起動時の id 衝突後に built-in を上書き・削除しない）、起動時の復号失敗と master key 未設定の分類、カスタム行と同じ id の通常キー行を適用しないこと、起動適用の順序、ロックの直列化、`custom: true` と `customProviders` の応答、カスタムでは `auth.json` を読まないこと

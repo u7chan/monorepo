@@ -303,7 +303,11 @@ export async function createPiBff({ cwd = process.cwd() }: { cwd?: string } = {}
 
   // 実効選択は DB を正とする ModelSettingsService が setModelSelection() で写す。ここでは「制限なし・
   // 既定は未設定」で初回 state を立て、DB を開いた後の applyStored() が保存値へ確定させる。
-  const selection: ModelSelection = { allowedModels: undefined, defaultModel: undefined };
+  const selection: ModelSelection = {
+    allowedModels: undefined,
+    defaultModel: undefined,
+    defaultThinkingLevel: undefined,
+  };
   const versions = runtimeVersionInfo();
   const maskError = (error: unknown): string => secretMasker.mask(messageFor(error));
   const hosts: PiBffHosts = {
@@ -369,7 +373,9 @@ export async function createPiBff({ cwd = process.cwd() }: { cwd?: string } = {}
     return { aborted: result.aborted, failedProviders: result.errors.size };
   }
 
-  const defaultThinkingLevel = parseThinkingLevelFromEnv();
+  // 保存された既定 Effort が先。未設定のときだけ PI_THINKING → medium へ落ちる
+  const effectiveDefaultThinkingLevel = (): ThinkingLevel =>
+    selection.defaultThinkingLevel ?? parseThinkingLevelFromEnv();
 
   /**
    * アプリ側のツールの実効。GET /api/agents の `available` とセッション作成の可否を同じ値から引くため、
@@ -498,7 +504,7 @@ export async function createPiBff({ cwd = process.cwd() }: { cwd?: string } = {}
       agentDir,
       modelRuntime,
       model: modelObject,
-      thinkingLevel: (thinkingLevel ?? defaultThinkingLevel) as CreateAgentSessionOptions["thinkingLevel"],
+      thinkingLevel: (thinkingLevel ?? effectiveDefaultThinkingLevel()) as CreateAgentSessionOptions["thinkingLevel"],
       resourceLoader,
       settingsManager,
       // 会話の永続化は BFF (session-store) が担う。SDK 側はファイルを持たず、entries の入れ物として使う。
@@ -645,7 +651,9 @@ export async function createPiBff({ cwd = process.cwd() }: { cwd?: string } = {}
     get modelOptions() {
       return current.value.modelOptions;
     },
-    defaultThinkingLevel,
+    get defaultThinkingLevel() {
+      return effectiveDefaultThinkingLevel();
+    },
     get defaultModelError() {
       return current.value.defaultModelError;
     },
@@ -672,6 +680,7 @@ export async function createPiBff({ cwd = process.cwd() }: { cwd?: string } = {}
     setModelSelection(next) {
       selection.allowedModels = next.allowedModels;
       selection.defaultModel = next.defaultModel;
+      selection.defaultThinkingLevel = next.defaultThinkingLevel;
     },
     get contentGenerationEnabled() {
       return hosts.contentGeneration?.enabled === true;

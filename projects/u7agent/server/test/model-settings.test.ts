@@ -9,6 +9,7 @@ import {
   MODEL_CATALOG_ERROR_TIMEOUT,
   MODEL_CATALOG_ERROR_UNKNOWN,
   MODEL_SELECTION_DEFAULT_NOT_ALLOWED_MESSAGE,
+  MODEL_SELECTION_EFFORT_INVALID_MESSAGE,
   MODEL_SELECTION_FORMAT_MESSAGE,
   MODEL_SELECTION_NOT_IN_CATALOG_MESSAGE,
   MODEL_SELECTION_NOT_STORED_MESSAGE,
@@ -33,6 +34,7 @@ import {
   type CredentialKind,
   type ModelRef,
   type RuntimeModelsResponse,
+  type ThinkingLevel,
 } from "../src/schema";
 import type { CustomProviderRuntimeConfig } from "../src/custom-providers";
 import type { CustomProviderRow, StoredAppSecret } from "../src/app-db";
@@ -202,7 +204,11 @@ function fakeRuntime(
  * DB 面の fake。失敗フラグで AppDb の失敗経路を再現する。
  * 呼び出し側は平文で渡し、行は provider ごとの AAD で暗号化して持つ (DB に平文を置かない)。
  */
-function fakeDb(rows: Record<string, string> = {}, selection?: StoredModelSelection, custom?: CustomProviderRow[]) {
+function fakeDb(
+  rows: Record<string, string> = {},
+  selection?: Partial<StoredModelSelection>,
+  custom?: CustomProviderRow[],
+) {
   const store = new Map(Object.entries(rows).map(([provider, apiKey]) => [provider, secretOf(apiKey, provider)]));
   // API キーの行と保存日時を分ける。移行前の既存行は日時不明 (null) で始まる
   const updatedAtStore = new Map<string, number | null>(Object.keys(rows).map((provider) => [provider, null]));
@@ -232,8 +238,13 @@ function fakeDb(rows: Record<string, string> = {}, selection?: StoredModelSelect
     failDeleteCustom: false,
     error: new Error("sqlite failure"),
   };
-  // 行の有無 = 未設定を保つため、両方 null の保存は行ごと消す (AppDb と同じ正規化)
-  let saved: StoredModelSelection | undefined = selection;
+  // 行の有無 = 未設定を保つため、すべて null の保存は行ごと消す (AppDb と同じ正規化)
+  let saved: StoredModelSelection | undefined = selection && {
+    allowedModels: null,
+    defaultModel: null,
+    defaultThinkingLevel: null,
+    ...selection,
+  };
   const db: ModelSettingsDb = {
     listProviderCredentials: () => {
       if (state.failList) throw state.error;
@@ -287,7 +298,7 @@ function fakeDb(rows: Record<string, string> = {}, selection?: StoredModelSelect
     },
     saveModelSettings: (next) => {
       if (state.failSaveSelection) throw state.error;
-      saved = next.allowedModels || next.defaultModel ? next : undefined;
+      saved = next.allowedModels || next.defaultModel || next.defaultThinkingLevel ? next : undefined;
     },
     listCustomProviders: () => {
       if (state.failListCustom) throw state.error;
@@ -332,7 +343,11 @@ function createService(options: {
 }) {
   const retained = options.retained ?? [];
   const refreshes: number[] = [];
-  const selections: { allowedModels: ModelRef[] | undefined; defaultModel: ModelRef | undefined }[] = [];
+  const selections: {
+    allowedModels: ModelRef[] | undefined;
+    defaultModel: ModelRef | undefined;
+    defaultThinkingLevel: ThinkingLevel | undefined;
+  }[] = [];
   // setter と refresh の順序を検証できるよう、別のログへ積む
   const events: string[] = [];
   const service = new ModelSettingsService({
@@ -1281,7 +1296,11 @@ test("モデル設定の参照は両側の空白を取り除き、ID 内の / �
   );
   assert.deepEqual(response.allowedModels, ["router/vendor/model"]);
   assert.equal(response.defaultModel, "router/vendor/model");
-  assert.deepEqual(db.readSelection(), { allowedModels: [ref], defaultModel: "router/vendor/model" });
+  assert.deepEqual(db.readSelection(), {
+    allowedModels: [ref],
+    defaultModel: "router/vendor/model",
+    defaultThinkingLevel: null,
+  });
 });
 
 test("モデル設定の参照は空白だけの provider や ID を形式エラーにする", async () => {
@@ -1335,6 +1354,7 @@ test("PUT は重複を正規化し、setter → refresh を 1 回ずつ通す", 
       { provider: "anthropic", id: "claude-haiku-4-5" },
     ],
     defaultModel: "anthropic/claude-haiku-4-5",
+    defaultThinkingLevel: null,
   });
   assert.deepEqual(selections, [
     {
@@ -1343,10 +1363,74 @@ test("PUT は重複を正規化し、setter → refresh を 1 回ずつ通す", 
         { provider: "anthropic", id: "claude-haiku-4-5" },
       ],
       defaultModel: { provider: "anthropic", id: "claude-haiku-4-5" },
+      defaultThinkingLevel: undefined,
     },
   ]);
   assert.deepEqual(events, ["set", "refresh"], "公開 state へ効かせるのは refresh で、setter が先");
   assert.equal(refreshCount(), 1, "再計算は 1 回だけ");
+});
+
+test("PUT は既定 Effort を保存し、省略したときは保存値を変えない", async () => {
+  const db = fakeDb(
+    {},
+    { allowedModels: CATALOG, defaultModel: "anthropic/claude-haiku-4-5", defaultThinkingLevel: "high" },
+  );
+  const runtime = fakeRuntime({ catalog: CATALOG });
+  const { service, selections } = createService({ db: db.db, runtime: runtime.runtime });
+
+  const saved = okBody(
+    await service.putModelSelection({
+      allowedModels: null,
+      defaultModel: "anthropic/claude-haiku-4-5",
+      defaultThinkingLevel: "low",
+    }),
+  );
+  assert.equal(saved.defaultThinkingLevel, "low");
+  assert.equal(db.readSelection()?.defaultThinkingLevel, "low");
+  assert.deepEqual(selections.at(-1)?.defaultThinkingLevel, "low");
+
+  // 更新前の画面からの保存 (フィールド無し) は、保存済みの Effort を消さない
+  const kept = okBody(await service.putModelSelection({ allowedModels: null, defaultModel: null }));
+  assert.equal(kept.defaultThinkingLevel, "low");
+  assert.equal(db.readSelection()?.defaultThinkingLevel, "low");
+});
+
+test("PUT は未知の既定 Effort を 400 にし、DB と setter を触らない", async () => {
+  const db = fakeDb();
+  const runtime = fakeRuntime({ catalog: CATALOG });
+  const { service, selections, refreshCount } = createService({ db: db.db, runtime: runtime.runtime });
+
+  await assert.rejects(
+    () => service.putModelSelection({ allowedModels: null, defaultModel: null, defaultThinkingLevel: "warp" }),
+    { statusCode: 400, message: MODEL_SELECTION_EFFORT_INVALID_MESSAGE },
+  );
+  assert.equal(db.readSelection(), undefined);
+  assert.deepEqual(selections, []);
+  assert.equal(refreshCount(), 0);
+});
+
+test("起動適用は手で壊された既定 Effort を未設定として続行する", async () => {
+  const db = fakeDb({}, { allowedModels: null, defaultModel: null, defaultThinkingLevel: "warp" });
+  const runtime = fakeRuntime({ catalog: CATALOG });
+  const { service, selections } = createService({ db: db.db, runtime: runtime.runtime });
+
+  const { logs } = await captureConsole(() => service.applyStored());
+  assert.deepEqual(selections, [
+    { allowedModels: undefined, defaultModel: undefined, defaultThinkingLevel: undefined },
+  ]);
+  assert.ok(logs.join("\n").includes("stored default effort is invalid"));
+});
+
+test("PUT はすべて null へ戻すと既定 Effort の行も消す", async () => {
+  const db = fakeDb({}, { allowedModels: null, defaultModel: null, defaultThinkingLevel: "high" });
+  const runtime = fakeRuntime({ catalog: CATALOG });
+  const { service } = createService({ db: db.db, runtime: runtime.runtime });
+
+  const cleared = okBody(
+    await service.putModelSelection({ allowedModels: null, defaultModel: null, defaultThinkingLevel: null }),
+  );
+  assert.equal(cleared.defaultThinkingLevel, null);
+  assert.equal(db.readSelection(), undefined, "Effort だけの行を残さない");
 });
 
 test("PUT は空配列と両方 null を未設定へ正規化する", async () => {
@@ -1358,7 +1442,11 @@ test("PUT は空配列と両方 null を未設定へ正規化する", async () =
   assert.equal(cleared.allowedModels, null);
   assert.equal(cleared.defaultModel, null);
   assert.equal(db.readSelection(), undefined, "行を消して未設定へ戻す");
-  assert.deepEqual(selections.at(-1), { allowedModels: undefined, defaultModel: undefined });
+  assert.deepEqual(selections.at(-1), {
+    allowedModels: undefined,
+    defaultModel: undefined,
+    defaultThinkingLevel: undefined,
+  });
 
   // 空配列の保存も「制限なし」の 1 行として扱う (明示空と未設定を区別しない)
   const empty = okBody(
@@ -1469,7 +1557,13 @@ test("起動適用は保存値を setter → refresh の順で 1 回ずつ通す
   const { service, selections, events, refreshCount } = createService({ db: db.db, runtime: runtime.runtime });
 
   await service.applyStored();
-  assert.deepEqual(selections, [{ allowedModels: CATALOG, defaultModel: { provider: "openai", id: "gpt-5.6-luna" } }]);
+  assert.deepEqual(selections, [
+    {
+      allowedModels: CATALOG,
+      defaultModel: { provider: "openai", id: "gpt-5.6-luna" },
+      defaultThinkingLevel: undefined,
+    },
+  ]);
   assert.deepEqual(events, ["set", "refresh"]);
   assert.equal(refreshCount(), 1);
 });
@@ -1500,7 +1594,11 @@ test("起動適用は provider キーの読取失敗でも保存値の適用と�
   const { logs } = await captureConsole(() => service.applyStored());
   assert.ok(logs.join("\n").includes("provider credentials unavailable"));
   assert.deepEqual(selections, [
-    { allowedModels: CATALOG, defaultModel: { provider: "anthropic", id: "claude-haiku-4-5" } },
+    {
+      allowedModels: CATALOG,
+      defaultModel: { provider: "anthropic", id: "claude-haiku-4-5" },
+      defaultThinkingLevel: undefined,
+    },
   ]);
   assert.deepEqual(runtime.calls, [], "読めなかった側の SDK 適用はしない");
   assert.equal(refreshCount(), 1);
@@ -1512,7 +1610,9 @@ test("起動適用は手で壊された既定モデルを未設定として続�
   const { service, selections } = createService({ db: db.db, runtime: runtime.runtime });
 
   const { logs } = await captureConsole(() => service.applyStored());
-  assert.deepEqual(selections, [{ allowedModels: undefined, defaultModel: undefined }]);
+  assert.deepEqual(selections, [
+    { allowedModels: undefined, defaultModel: undefined, defaultThinkingLevel: undefined },
+  ]);
   assert.ok(logs.join("\n").includes("stored default model is invalid"));
 });
 

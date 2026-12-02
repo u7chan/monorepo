@@ -133,6 +133,7 @@ function settings(overrides: Partial<ModelsSettingsResponse> = {}): ModelsSettin
     runtimeAvailable: true,
     allowedModels: null,
     defaultModel: null,
+    defaultThinkingLevel: null,
     ignoredEnvironmentVariables: [],
     providers: [],
     customProviders: [],
@@ -451,7 +452,11 @@ test("一覧から落とした provider でも「モデルを選ぶ」タブの�
     ],
   });
   assert.deepEqual(groupProviders(response, catalog).unconfigured, [], "プロバイダータブの一覧からは落とす");
-  const [group] = candidateGroups({ allowed: ["radius/radius-a"], defaultModel: null }, catalog, response);
+  const [group] = candidateGroups(
+    { allowed: ["radius/radius-a"], defaultModel: null, defaultThinkingLevel: null },
+    catalog,
+    response,
+  );
   assert.equal(group?.name, "Radius (legacy)");
   assert.deepEqual(group?.badge, { label: "保存済み（auth.json）: Sign in with Radius", tone: "ok" });
 });
@@ -584,54 +589,85 @@ test("保存値から下書きを作り、null は利用可能な全モデルを
   assert.deepEqual(availabilityDraftFromSettings(settings(), CATALOG), {
     allowed: [KEY_A],
     defaultModel: null,
+    defaultThinkingLevel: null,
   });
   // 既定モデルが available の集合に無い場合は 1 件足す (別の差分の保存を 400 にしない)
   assert.deepEqual(availabilityDraftFromSettings(settings({ defaultModel: KEY_B }), CATALOG), {
     allowed: [KEY_A, KEY_B],
     defaultModel: KEY_B,
+    defaultThinkingLevel: null,
   });
   // カタログを取得できないときは空になるが、既定だけは表示集合に残す
   assert.deepEqual(availabilityDraftFromSettings(settings({ defaultModel: KEY_GHOST }), null), {
     allowed: [KEY_GHOST],
     defaultModel: KEY_GHOST,
+    defaultThinkingLevel: null,
   });
   // 明示リストは available でない選択も保存値のまま保つ (provider が認証済みなら候補に出る)
-  assert.deepEqual(availabilityDraftFromSettings(settings({ allowedModels: [KEY_B], defaultModel: KEY_B }), CATALOG), {
-    allowed: [KEY_B],
-    defaultModel: KEY_B,
-  });
+  assert.deepEqual(
+    availabilityDraftFromSettings(
+      settings({ allowedModels: [KEY_B], defaultModel: KEY_B, defaultThinkingLevel: null }),
+      CATALOG,
+    ),
+    {
+      allowed: [KEY_B],
+      defaultModel: KEY_B,
+      defaultThinkingLevel: null,
+    },
+  );
   // 認証の無い provider の選択と、それを指す既定は下書きから落とす (画面に出ない値を保存しない)
   assert.deepEqual(
     availabilityDraftFromSettings(settings({ allowedModels: [KEY_A, KEY_C], defaultModel: KEY_C }), CATALOG),
-    { allowed: [KEY_A], defaultModel: null },
+    { allowed: [KEY_A], defaultModel: null, defaultThinkingLevel: null },
   );
   // カタログ外の残存エントリは、認証が無くても外せるように残す
   assert.deepEqual(
     availabilityDraftFromSettings(settings({ allowedModels: [KEY_C, KEY_GHOST], defaultModel: null }), CATALOG),
-    { allowed: [KEY_GHOST], defaultModel: null },
+    { allowed: [KEY_GHOST], defaultModel: null, defaultThinkingLevel: null },
+  );
+  // 保存済みの既定 Effort はそのまま下書きへ写す
+  assert.deepEqual(
+    availabilityDraftFromSettings(
+      settings({ allowedModels: [KEY_B], defaultModel: KEY_B, defaultThinkingLevel: "high" }),
+      CATALOG,
+    ),
+    { allowed: [KEY_B], defaultModel: KEY_B, defaultThinkingLevel: "high" },
+  );
+  // 既定モデルが落ちたら、相手の居ない既定 Effort も下書きから落とす
+  assert.deepEqual(
+    availabilityDraftFromSettings(
+      settings({ allowedModels: [KEY_A, KEY_C], defaultModel: KEY_C, defaultThinkingLevel: "high" }),
+      CATALOG,
+    ),
+    { allowed: [KEY_A], defaultModel: null, defaultThinkingLevel: null },
   );
 });
 
 test("下書きの除去は表示と同じ判定で認証済み provider とカタログ外だけを残し、変化が無ければ同じ参照を返す", () => {
-  const draft = { allowed: [KEY_A, KEY_B, KEY_C, KEY_GHOST], defaultModel: KEY_C };
+  const draft = { allowed: [KEY_A, KEY_B, KEY_C, KEY_GHOST], defaultModel: KEY_C, defaultThinkingLevel: null };
   assert.deepEqual(pruneAvailabilityDraft(draft, CATALOG), {
     allowed: [KEY_A, KEY_B, KEY_GHOST],
     defaultModel: null,
+    defaultThinkingLevel: null,
   });
   // 既定が残る選択を指すなら保つ
-  assert.deepEqual(pruneAvailabilityDraft({ ...draft, defaultModel: KEY_A }, CATALOG).defaultModel, KEY_A);
+  const kept = pruneAvailabilityDraft({ ...draft, defaultModel: KEY_A, defaultThinkingLevel: "high" }, CATALOG);
+  assert.equal(kept.defaultModel, KEY_A);
+  assert.equal(kept.defaultThinkingLevel, "high", "既定モデルが残るなら既定 Effort も残す");
+  // 既定モデルを落としたら、相手の居ない既定 Effort も落とす
+  assert.equal(pruneAvailabilityDraft({ ...draft, defaultThinkingLevel: "high" }, CATALOG).defaultThinkingLevel, null);
   // カタログが無いときは判定できないのでそのまま
   assert.equal(pruneAvailabilityDraft(draft, null), draft);
   // 落とすものが無ければ参照を変えない (そのまま再レンダーさせない)
-  const clean = { allowed: [KEY_A], defaultModel: KEY_A };
+  const clean = { allowed: [KEY_A], defaultModel: KEY_A, defaultThinkingLevel: null };
   assert.equal(pruneAvailabilityDraft(clean, CATALOG), clean);
 });
 
 test("下書きの比較基準はカタログの更新では作り直さず、保存値と初回のカタログ到着でだけ作り直す", () => {
-  const nullSettings = { allowedModels: null, defaultModel: null };
+  const nullSettings = { allowedModels: null, defaultModel: null, defaultThinkingLevel: null };
   // カタログ取得前は空。カタログつきで作った印は false
   const pending = availabilityDraftState(null, nullSettings, null);
-  assert.deepEqual(pending.initial, { allowed: [], defaultModel: null });
+  assert.deepEqual(pending.initial, { allowed: [], defaultModel: null, defaultThinkingLevel: null });
   assert.equal(pending.builtWithCatalog, false);
   // カタログが届いたら 1 回だけ展開する
   const expanded = availabilityDraftState(pending, nullSettings, CATALOG);
@@ -640,12 +676,16 @@ test("下書きの比較基準はカタログの更新では作り直さず、�
   assert.equal(expanded.builtWithCatalog, true);
 
   // 明示リストもカタログ取得前に作った初期値は、カタログの到着で 1 回だけ除去して作り直す
-  const listPending = availabilityDraftState(null, { allowedModels: [KEY_C, KEY_A], defaultModel: null }, null);
-  assert.deepEqual(listPending.initial, { allowed: [KEY_C, KEY_A], defaultModel: null });
+  const listPending = availabilityDraftState(
+    null,
+    { allowedModels: [KEY_C, KEY_A], defaultModel: null, defaultThinkingLevel: null },
+    null,
+  );
+  assert.deepEqual(listPending.initial, { allowed: [KEY_C, KEY_A], defaultModel: null, defaultThinkingLevel: null });
   assert.equal(listPending.builtWithCatalog, false);
   const listBuilt = availabilityDraftState(listPending, listPending.settings, CATALOG);
   assert.notEqual(listBuilt, listPending);
-  assert.deepEqual(listBuilt.initial, { allowed: [KEY_A], defaultModel: null });
+  assert.deepEqual(listBuilt.initial, { allowed: [KEY_A], defaultModel: null, defaultThinkingLevel: null });
   assert.equal(listBuilt.builtWithCatalog, true);
 
   // キー登録でカタログに新しい provider が増えても、比較基準は作り直さない (編集中の下書きを置換しない)
@@ -665,13 +705,13 @@ test("下書きの比較基準はカタログの更新では作り直さず、�
   // 再取得に失敗してカタログを失っても作り直さない
   assert.equal(availabilityDraftState(expanded, nullSettings, null), expanded);
   // 保存値が変わったら作り直す
-  const saved = { allowedModels: [KEY_B], defaultModel: KEY_B };
+  const saved = { allowedModels: [KEY_B], defaultModel: KEY_B, defaultThinkingLevel: null };
   const next = availabilityDraftState(expanded, saved, grown);
   assert.notEqual(next, expanded);
-  assert.deepEqual(next.initial, { allowed: [KEY_B], defaultModel: KEY_B });
+  assert.deepEqual(next.initial, { allowed: [KEY_B], defaultModel: KEY_B, defaultThinkingLevel: null });
 
   // 明示リストのときもカタログの更新では作り直さない
-  const listSettings = { allowedModels: [KEY_A], defaultModel: null };
+  const listSettings = { allowedModels: [KEY_A], defaultModel: null, defaultThinkingLevel: null };
   const listState = availabilityDraftState(null, listSettings, CATALOG);
   assert.equal(availabilityDraftState(listState, listSettings, grown), listState);
 });
@@ -696,7 +736,11 @@ test("カタログ外の残存エントリを分ける", () => {
 });
 
 test("候補は認証済み provider のカタログ全件とカタログ外の残存だけで、認証の無い provider は出さない", () => {
-  const groups = candidateGroups({ allowed: [KEY_C, KEY_GHOST], defaultModel: null }, CATALOG, settings());
+  const groups = candidateGroups(
+    { allowed: [KEY_C, KEY_GHOST], defaultModel: null, defaultThinkingLevel: null },
+    CATALOG,
+    settings(),
+  );
   assert.deepEqual(
     groups.map((group) => [group.provider, group.authenticated]),
     [["anthropic", true]],
@@ -715,7 +759,11 @@ test("候補は認証済み provider のカタログ全件とカタログ外の�
   assert.match(anthropic.warning ?? "", /カタログに無いモデル/);
 
   // カタログ外の残存エントリは、認証の無い provider でも外せるように警告付きで出す
-  const staleLocal = candidateGroups({ allowed: [KEY_C, "local/ghost"], defaultModel: null }, CATALOG, settings());
+  const staleLocal = candidateGroups(
+    { allowed: [KEY_C, "local/ghost"], defaultModel: null, defaultThinkingLevel: null },
+    CATALOG,
+    settings(),
+  );
   const local = staleLocal.find((group) => group.provider === "local");
   assert.deepEqual(
     local?.rows.map((row) => row.key),
@@ -727,7 +775,11 @@ test("候補は認証済み provider のカタログ全件とカタログ外の�
   assert.equal(local?.selectedCount, 2, "provider 行の選択数は下書きから数える");
 
   // カタログ外の provider は選択を外せるように警告付きで出す
-  const unknown = candidateGroups({ allowed: ["unknown/x"], defaultModel: null }, CATALOG, settings());
+  const unknown = candidateGroups(
+    { allowed: ["unknown/x"], defaultModel: null, defaultThinkingLevel: null },
+    CATALOG,
+    settings(),
+  );
   assert.deepEqual(
     unknown.map((group) => [group.provider, group.authenticated, group.rows.map((row) => row.key)]),
     [
@@ -745,7 +797,11 @@ test("候補は認証済み provider のカタログ全件とカタログ外の�
 });
 
 test("行の ID は provider を付けないモデル ID にし、検索と操作は full キーを使う", () => {
-  const groups = candidateGroups({ allowed: [KEY_GHOST], defaultModel: null }, CATALOG, settings());
+  const groups = candidateGroups(
+    { allowed: [KEY_GHOST], defaultModel: null, defaultThinkingLevel: null },
+    CATALOG,
+    settings(),
+  );
   assert.deepEqual(
     groups[0].rows.map((row) => [row.key, row.id]),
     [
@@ -787,7 +843,7 @@ test("候補の並びはカタログ順で、プロバイダー一覧と同じ�
       },
     ],
   };
-  const groups = candidateGroups({ allowed: [], defaultModel: null }, catalog, settings());
+  const groups = candidateGroups({ allowed: [], defaultModel: null, defaultThinkingLevel: null }, catalog, settings());
   assert.deepEqual(
     groups.map((group) => [group.provider, group.rows.length]),
     [
@@ -800,7 +856,11 @@ test("候補の並びはカタログ順で、プロバイダー一覧と同じ�
 });
 
 test("検索は provider / モデル名 / ID に当たり、選択済みのみで絞る", () => {
-  const groups = candidateGroups({ allowed: [KEY_A], defaultModel: null }, CATALOG, settings());
+  const groups = candidateGroups(
+    { allowed: [KEY_A], defaultModel: null, defaultThinkingLevel: null },
+    CATALOG,
+    settings(),
+  );
   assert.deepEqual(
     filterCandidateGroups(groups, "ANTHROPIC", false).map((group) => [group.provider, group.rows.length]),
     [["anthropic", 2]],
@@ -818,13 +878,21 @@ test("検索は provider / モデル名 / ID に当たり、選択済みのみ�
   );
   assert.deepEqual(filterCandidateGroups(groups, "missing", false), [], "当たらない provider は残さない");
 
-  const withLocal = candidateGroups({ allowed: [KEY_C], defaultModel: null }, CATALOG, settings());
+  const withLocal = candidateGroups(
+    { allowed: [KEY_C], defaultModel: null, defaultThinkingLevel: null },
+    CATALOG,
+    settings(),
+  );
   assert.deepEqual(
     filterCandidateGroups(withLocal, "local", false),
     [],
     "認証の無い provider は検索でも出さない (検索だけが見えない選択を掘り起こさない)",
   );
-  const withStale = candidateGroups({ allowed: ["local/ghost"], defaultModel: null }, CATALOG, settings());
+  const withStale = candidateGroups(
+    { allowed: ["local/ghost"], defaultModel: null, defaultThinkingLevel: null },
+    CATALOG,
+    settings(),
+  );
   assert.deepEqual(
     filterCandidateGroups(withStale, "local", false).map((group) => group.rows.map((row) => row.key)),
     [["local/ghost"]],
@@ -833,7 +901,11 @@ test("検索は provider / モデル名 / ID に当たり、選択済みのみ�
 });
 
 test("集計は表示集合の利用可能数と選択数を返す", () => {
-  const groups = candidateGroups({ allowed: [KEY_A, KEY_C], defaultModel: null }, CATALOG, settings());
+  const groups = candidateGroups(
+    { allowed: [KEY_A, KEY_C], defaultModel: null, defaultThinkingLevel: null },
+    CATALOG,
+    settings(),
+  );
   assert.deepEqual(
     availabilityCounts(groups),
     { available: 1, selected: 1 },
@@ -843,7 +915,7 @@ test("集計は表示集合の利用可能数と選択数を返す", () => {
 });
 
 test("下書きの未保存判定は選択を集合として比べ、並び順だけの違いは無視する", () => {
-  const initial = { allowed: [KEY_A, KEY_B], defaultModel: KEY_A };
+  const initial = { allowed: [KEY_A, KEY_B], defaultModel: KEY_A, defaultThinkingLevel: null };
   assert.equal(
     availabilityDraftIsDirty({ ...initial, allowed: [KEY_B, KEY_A] }, initial),
     false,
@@ -851,42 +923,56 @@ test("下書きの未保存判定は選択を集合として比べ、並び順�
   );
   assert.equal(availabilityDraftIsDirty({ ...initial, allowed: [KEY_A] }, initial), true, "選択の増減は dirty");
   assert.equal(availabilityDraftIsDirty({ ...initial, defaultModel: null }, initial), true, "既定モデルの差分も dirty");
+  assert.equal(
+    availabilityDraftIsDirty({ ...initial, defaultThinkingLevel: "high" }, initial),
+    true,
+    "既定 Effort だけの差分も dirty",
+  );
   assert.equal(availabilityDraftIsDirty(initial, initial), false);
 });
 
 test("保存値の内容比較は新しい配列参照を無視し、要素の変更を検出する", () => {
   assert.equal(
     sameAvailabilitySettings(
-      { allowedModels: [KEY_A, KEY_B], defaultModel: KEY_A },
-      { allowedModels: [KEY_A, KEY_B], defaultModel: KEY_A },
+      { allowedModels: [KEY_A, KEY_B], defaultModel: KEY_A, defaultThinkingLevel: null },
+      { allowedModels: [KEY_A, KEY_B], defaultModel: KEY_A, defaultThinkingLevel: null },
     ),
     true,
   );
   assert.equal(
     sameAvailabilitySettings(
-      { allowedModels: [KEY_A, KEY_B], defaultModel: KEY_A },
-      { allowedModels: [KEY_A], defaultModel: KEY_A },
+      { allowedModels: [KEY_A, KEY_B], defaultModel: KEY_A, defaultThinkingLevel: null },
+      { allowedModels: [KEY_A], defaultModel: KEY_A, defaultThinkingLevel: null },
     ),
     false,
   );
   assert.equal(
     sameAvailabilitySettings(
-      { allowedModels: [KEY_A], defaultModel: KEY_A },
-      { allowedModels: [KEY_A], defaultModel: KEY_B },
+      { allowedModels: [KEY_A], defaultModel: KEY_A, defaultThinkingLevel: null },
+      { allowedModels: [KEY_A], defaultModel: KEY_B, defaultThinkingLevel: null },
     ),
     false,
+  );
+  assert.equal(
+    sameAvailabilitySettings(
+      { allowedModels: [KEY_A], defaultModel: KEY_A, defaultThinkingLevel: null },
+      { allowedModels: [KEY_A], defaultModel: KEY_A, defaultThinkingLevel: "high" },
+    ),
+    false,
+    "既定 Effort の変更も作り直しの契機にする",
   );
 });
 
 test("provider 単位の一括操作は全カタログ行を重複なく選び、解除では保存済みを外して既定を戻す", () => {
-  const initial = { allowed: [KEY_A, KEY_C], defaultModel: KEY_B };
+  const initial = { allowed: [KEY_A, KEY_C], defaultModel: KEY_B, defaultThinkingLevel: null };
   const selected = setAvailabilityProviderModels(initial, "anthropic", true, CATALOG);
-  assert.deepEqual(selected, { allowed: [KEY_A, KEY_C, KEY_B], defaultModel: KEY_B });
+  assert.deepEqual(selected, { allowed: [KEY_A, KEY_C, KEY_B], defaultModel: KEY_B, defaultThinkingLevel: null });
   assert.equal(selected.allowed.filter((key) => key === KEY_B).length, 1, "利用不可のモデルも追加するが重複は作らない");
 
   assert.deepEqual(setAvailabilityProviderModels(selected, "anthropic", false, CATALOG), {
     allowed: [KEY_C],
     defaultModel: null,
+    defaultThinkingLevel: null,
   });
   assert.deepEqual(
     setAvailabilityProviderModels(initial, "unknown", true, CATALOG),
@@ -894,24 +980,34 @@ test("provider 単位の一括操作は全カタログ行を重複なく選び�
     "カタログに無い provider は追加できない",
   );
   // [すべて解除] はカタログに無い provider でも、下書きの全エントリを外せる
-  const orphan = { allowed: ["ghost/x", "ghost/y"], defaultModel: "ghost/x" };
+  const orphan = { allowed: ["ghost/x", "ghost/y"], defaultModel: "ghost/x", defaultThinkingLevel: null };
   assert.deepEqual(setAvailabilityProviderModels(orphan, "ghost", false, CATALOG), {
     allowed: [],
     defaultModel: null,
+    defaultThinkingLevel: null,
   });
 });
 
 test("既定モデルの選択肢は選択済みだけをカタログの名前つきで返し、カタログ外も残す", () => {
-  const choices = availabilityDefaultChoices({ allowed: [KEY_A, KEY_GHOST], defaultModel: KEY_GHOST }, CATALOG);
+  const choices = availabilityDefaultChoices(
+    { allowed: [KEY_A, KEY_GHOST], defaultModel: KEY_GHOST, defaultThinkingLevel: null },
+    CATALOG,
+  );
   assert.deepEqual(choices, [
     { key: KEY_A, name: "A", available: true, inCatalog: true },
     { key: KEY_GHOST, name: KEY_GHOST, available: false, inCatalog: false },
   ]);
-  assert.deepEqual(availabilityDefaultChoices({ allowed: [], defaultModel: null }, CATALOG), []);
+  assert.deepEqual(
+    availabilityDefaultChoices({ allowed: [], defaultModel: null, defaultThinkingLevel: null }, CATALOG),
+    [],
+  );
 });
 
 test("既定モデルのピッカーは「未設定」を先頭に残し、名前 / ID で検索する", () => {
-  const options = defaultModelOptions({ allowed: [KEY_B, KEY_GHOST], defaultModel: KEY_GHOST }, CATALOG);
+  const options = defaultModelOptions(
+    { allowed: [KEY_B, KEY_GHOST], defaultModel: KEY_GHOST, defaultThinkingLevel: null },
+    CATALOG,
+  );
   assert.deepEqual(
     options.map((option) => [option.key, option.name, option.detail, option.inCatalog]),
     [
@@ -935,24 +1031,33 @@ test("既定モデルのピッカーは「未設定」を先頭に残し、名�
 
 test("保存の確認は利用可能 0 件と既定の未認証を伝え、選択 0 件の理由は扱わない", () => {
   // 選択 0 件はコンポーネントが保存自体を止めるため、ここでは確認を出さない
-  assert.deepEqual(availabilityNotice({ allowed: [], defaultModel: null }, CATALOG), {});
+  assert.deepEqual(availabilityNotice({ allowed: [], defaultModel: null, defaultThinkingLevel: null }, CATALOG), {});
   // 未認証のモデルだけを選択した＝利用可能 0 件
-  const emptyAvailable = availabilityNotice({ allowed: [KEY_B], defaultModel: null }, CATALOG);
+  const emptyAvailable = availabilityNotice(
+    { allowed: [KEY_B], defaultModel: null, defaultThinkingLevel: null },
+    CATALOG,
+  );
   assert.match(emptyAvailable.confirm ?? "", /利用可能なモデルが 0 件/);
   assert.equal(emptyAvailable.warning, undefined, "既定が未認証でなければ警告は出さない");
 
   // 既定が未認証なら警告を常時出し、確認にも含める
-  const unauthenticatedDefault = availabilityNotice({ allowed: [KEY_A, KEY_B], defaultModel: KEY_B }, CATALOG);
+  const unauthenticatedDefault = availabilityNotice(
+    { allowed: [KEY_A, KEY_B], defaultModel: KEY_B, defaultThinkingLevel: null },
+    CATALOG,
+  );
   assert.match(unauthenticatedDefault.warning ?? "", /既定に選んだモデルは現在利用できません/);
   assert.match(unauthenticatedDefault.confirm ?? "", /既定に選んだモデルは現在利用できません/);
   // 利用可能な選択と既定なら警告も確認も無い
-  assert.deepEqual(availabilityNotice({ allowed: [KEY_A], defaultModel: KEY_A }, CATALOG), {});
+  assert.deepEqual(
+    availabilityNotice({ allowed: [KEY_A], defaultModel: KEY_A, defaultThinkingLevel: null }, CATALOG),
+    {},
+  );
   // カタログを取得できないときは判定しない (呼び出し側が編集自体を止める)
-  assert.deepEqual(availabilityNotice({ allowed: [KEY_B], defaultModel: null }, null), {});
+  assert.deepEqual(availabilityNotice({ allowed: [KEY_B], defaultModel: null, defaultThinkingLevel: null }, null), {});
 });
 
 test("利用可能なモデルの保存は確認を画面内で出し、同意したときだけ送る", () => {
-  const notice = availabilityNotice({ allowed: [KEY_B], defaultModel: null }, CATALOG);
+  const notice = availabilityNotice({ allowed: [KEY_B], defaultModel: null, defaultThinkingLevel: null }, CATALOG);
   assert.equal(typeof notice.confirm, "string");
   assert.equal(availabilitySaveConfirmMessage(AVAILABILITY_SAVE_INITIAL, notice), undefined, "普段は確認を出さない");
 
@@ -1054,6 +1159,7 @@ test("応答から provider のサインイン状態だけを取る", () => {
     runtimeAvailable: true,
     allowedModels: null,
     defaultModel: null,
+    defaultThinkingLevel: null,
     ignoredEnvironmentVariables: [],
     customProviders: [],
     providers: [provider({ provider: "openai", supportsOAuth: true, login: running }), provider()],

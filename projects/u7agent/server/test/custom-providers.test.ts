@@ -981,7 +981,11 @@ test("起動時はカスタム provider → モデルの選択 → provider_cred
     custom: [customRowOf("local-llm", KEY)],
     credentials: { anthropic: "sk-ant-dummy-key-a-0123456789" },
   });
-  db.db.readModelSettings = () => ({ allowedModels: null, defaultModel: "local-llm/qwen2.5-coder:7b" });
+  db.db.readModelSettings = () => ({
+    allowedModels: null,
+    defaultModel: "local-llm/qwen2.5-coder:7b",
+    defaultThinkingLevel: null,
+  });
   const service = new ModelSettingsService({
     db: db.db,
     runtime: runtime.service,

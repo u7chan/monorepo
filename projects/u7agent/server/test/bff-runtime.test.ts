@@ -99,8 +99,10 @@ test("ランタイムがあるときは、マスク・登録・実効一覧を p
   const controller = new AbortController();
   await runtime.refreshModelState({ signal: controller.signal });
   assert.equal(stub.modelStateRefreshSignals.at(-1), controller.signal);
-  runtime.setModelSelection({ allowedModels: undefined, defaultModel: undefined });
-  assert.deepEqual(stub.modelSelections, [{ allowedModels: undefined, defaultModel: undefined }]);
+  runtime.setModelSelection({ allowedModels: undefined, defaultModel: undefined, defaultThinkingLevel: undefined });
+  assert.deepEqual(stub.modelSelections, [
+    { allowedModels: undefined, defaultModel: undefined, defaultThinkingLevel: undefined },
+  ]);
   const variablesFor = () => ({});
   runtime.setSessionEnv({ variablesFor });
   assert.deepEqual(stub.sessionEnvs.at(-1), { variablesFor });

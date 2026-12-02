@@ -19,7 +19,7 @@ import {
   requireAppSecretCipher,
   type AppSecretState,
 } from "./app-secrets";
-import type { ModelCatalogRefreshAttempt } from "./model-state";
+import { parseThinkingLevel, type ModelCatalogRefreshAttempt } from "./model-state";
 import { CUSTOM_PROVIDER_KEY_TARGET_MESSAGE, CUSTOM_PROVIDER_MEMO_TARGET_MESSAGE } from "./custom-providers";
 import type { CustomProviderInput, CustomProviderRuntimeConfig, CustomProviderUpdateInput } from "./custom-providers";
 import { CUSTOM_PROVIDER_PROBE_TIMEOUT_MS } from "./custom-provider-probe";
@@ -39,6 +39,7 @@ import {
   type ModelMutationResponse,
   type OAuthLoginState,
   type RuntimeModelsResponse,
+  type ThinkingLevel,
 } from "./schema";
 
 /** SDK 操作の結果。CSE は「commit 済み・同期失敗」、unknown は commit の有無を断定しない。 */
@@ -102,10 +103,14 @@ export interface ModelSettingsDb {
   deleteCustomProvider(provider: string): boolean;
 }
 
-/** 保存値としての利用可能なモデル / アプリ既定モデル。allowedModels の null は制限なし、defaultModel の null は既定なし */
+/**
+ * 保存値としての利用可能なモデル / アプリ既定モデル / 既定 Effort。allowedModels の null は制限なし、
+ * defaultModel と defaultThinkingLevel の null は未設定
+ */
 export interface StoredModelSelection {
   allowedModels: ModelRef[] | null;
   defaultModel: string | null;
+  defaultThinkingLevel: string | null;
 }
 
 export interface ModelSettingsOptions {
@@ -130,9 +135,13 @@ export interface ModelSettingsOptions {
   refreshModelState: (options?: { signal?: AbortSignal }) => Promise<void>;
   /**
    * 保存値の適用。公開 state へ効かせるのは refreshModelState() なので、必ず setter → refresh の順に呼ぶ。
-   * undefined は未設定を表す (allowedModels は制限なし、defaultModel は既定なし)。
+   * undefined は未設定を表す (allowedModels は制限なし、defaultModel / defaultThinkingLevel は既定なし)。
    */
-  setModelSelection: (selection: { allowedModels: ModelRef[] | undefined; defaultModel: ModelRef | undefined }) => void;
+  setModelSelection: (selection: {
+    allowedModels: ModelRef[] | undefined;
+    defaultModel: ModelRef | undefined;
+    defaultThinkingLevel: ThinkingLevel | undefined;
+  }) => void;
   /** 残っていて無視している移行前の環境変数名。画面の注記と起動ログが同じ値を使う */
   ignoredEnvironmentVariables: string[];
   /** SDK 操作の期限。timeout は「未適用」と断定せず unknown に倒す */
@@ -161,6 +170,7 @@ export const MODEL_SELECTION_NOT_STORED_MESSAGE = "利用可能なモデルを�
 export const MODEL_SELECTION_FORMAT_MESSAGE = "モデルは provider/model 形式で指定してください";
 export const MODEL_SELECTION_NOT_IN_CATALOG_MESSAGE = "カタログに無いモデルは指定できません";
 export const MODEL_SELECTION_DEFAULT_NOT_ALLOWED_MESSAGE = "既定モデルは利用可能なモデルから選んでください";
+export const MODEL_SELECTION_EFFORT_INVALID_MESSAGE = "既定 Effort の値が不正です";
 export const MODEL_CATALOG_ERROR_PARTIAL =
   "一部のプロバイダーからモデル一覧を取得できませんでした。取得できた範囲で一覧を更新しています。";
 export const MODEL_CATALOG_ERROR_TIMEOUT =
@@ -215,6 +225,25 @@ function parseStoredDefaultModel(value: string | null): ModelRef | undefined {
   if (!value) return undefined;
   try {
     return parseModelSelectionRef(value);
+  } catch {
+    return undefined;
+  }
+}
+
+/** 画面から来た Effort は未知の段階を 400 にする (保存値の読取と違い、黙って落とさない) */
+function parseThinkingLevelInput(value: string): ThinkingLevel {
+  try {
+    return parseThinkingLevel(value);
+  } catch {
+    throw httpError(400, MODEL_SELECTION_EFFORT_INVALID_MESSAGE);
+  }
+}
+
+/** 保存値の Effort も同じ扱い。無効な値は未設定として読み、PI_THINKING → medium へ落とす */
+function parseStoredThinkingLevel(value: string | null): ThinkingLevel | undefined {
+  if (!value) return undefined;
+  try {
+    return parseThinkingLevel(value);
   } catch {
     return undefined;
   }
@@ -315,7 +344,15 @@ export class ModelSettingsService {
         if (selection.defaultModel && !defaultModel) {
           console.warn(`[u7agent] stored default model is invalid: ${selection.defaultModel}`);
         }
-        this.#setModelSelection({ allowedModels: selection.allowedModels ?? undefined, defaultModel });
+        const defaultThinkingLevel = parseStoredThinkingLevel(selection.defaultThinkingLevel);
+        if (selection.defaultThinkingLevel && !defaultThinkingLevel) {
+          console.warn(`[u7agent] stored default effort is invalid: ${selection.defaultThinkingLevel}`);
+        }
+        this.#setModelSelection({
+          allowedModels: selection.allowedModels ?? undefined,
+          defaultModel,
+          defaultThinkingLevel,
+        });
       }
       let rows: ProviderCredentialRow[];
       try {
@@ -373,11 +410,19 @@ export class ModelSettingsService {
   async putModelSelection(input: {
     allowedModels: string[] | null;
     defaultModel: string | null;
+    /** 省略は「保存値を変えない」。defaultThinkingLevel は null で未設定へ戻す */
+    defaultThinkingLevel?: string | null;
   }): Promise<MutationOutcome> {
     return this.#lock.run(async () => {
       if (!this.#runtime) return this.#runtimeUnavailable(MODEL_SELECTION_RUNTIME_UNAVAILABLE_MESSAGE);
       const allowedModels = normalizeAllowedModels(input.allowedModels);
       const defaultModel = input.defaultModel === null ? null : parseModelSelectionRef(input.defaultModel);
+      const defaultThinkingLevel =
+        input.defaultThinkingLevel === undefined
+          ? this.#readSelection().defaultThinkingLevel
+          : input.defaultThinkingLevel === null
+            ? null
+            : parseThinkingLevelInput(input.defaultThinkingLevel);
       const catalog = new Map(this.#runtime.catalog().map((model) => [modelKey(model), model]));
       for (const model of allowedModels ?? []) {
         if (!catalog.has(modelKey(model))) {
@@ -396,6 +441,7 @@ export class ModelSettingsService {
       const stored: StoredModelSelection = {
         allowedModels,
         defaultModel: defaultModel ? formatModelRef(defaultModel) : null,
+        defaultThinkingLevel,
       };
       try {
         this.#db.saveModelSettings(stored);
@@ -403,7 +449,11 @@ export class ModelSettingsService {
         console.warn("[u7agent] model selection save failed");
         return this.#notStored(MODEL_SELECTION_NOT_STORED_MESSAGE);
       }
-      this.#setModelSelection({ allowedModels: allowedModels ?? undefined, defaultModel: defaultModel ?? undefined });
+      this.#setModelSelection({
+        allowedModels: allowedModels ?? undefined,
+        defaultModel: defaultModel ?? undefined,
+        defaultThinkingLevel: parseStoredThinkingLevel(defaultThinkingLevel),
+      });
       await this.#refresh();
       try {
         return { status: 200, response: { ...this.settings(), state: "applied" } };
@@ -734,7 +784,11 @@ export class ModelSettingsService {
   /** 保存値の読取。行が無ければ未設定 (制限なし・既定なし) */
   #readSelection(): StoredModelSelection {
     const row = this.#db.readModelSettings();
-    return { allowedModels: row?.allowedModels ?? null, defaultModel: row?.defaultModel ?? null };
+    return {
+      allowedModels: row?.allowedModels ?? null,
+      defaultModel: row?.defaultModel ?? null,
+      defaultThinkingLevel: row?.defaultThinkingLevel ?? null,
+    };
   }
 
   /** メモ一覧の読取。組めないときは空で縮退し、次の GET の 503 で気付けるようにする */
@@ -751,7 +805,7 @@ export class ModelSettingsService {
     try {
       return this.#readSelection();
     } catch {
-      return { allowedModels: null, defaultModel: null };
+      return { allowedModels: null, defaultModel: null, defaultThinkingLevel: null };
     }
   }
 

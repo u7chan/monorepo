@@ -15,6 +15,7 @@ import type {
   ProviderAuthSetting,
   RuntimeModelsResponse,
   SessionSummary,
+  ModelOption,
 } from "../src/types";
 
 // api/http.ts (location.origin を読む) を辿るため、node では最小の shim を置いてから読み込む
@@ -89,6 +90,7 @@ const SETTINGS: ModelsSettingsResponse = {
   runtimeAvailable: true,
   allowedModels: ["anthropic/claude-sonnet"],
   defaultModel: null,
+  defaultThinkingLevel: null,
   ignoredEnvironmentVariables: [],
   customProviders: [],
   providers: [
@@ -150,6 +152,7 @@ function render(
     modelsSubsection?: ModelsSubsection;
     sessions?: SessionSummary[];
     sessionsLoaded?: boolean;
+    modelOptions?: ModelOption[];
     onSelectModelsSubsection?: (subsection: ModelsSubsection) => void;
     singleColumn?: boolean;
   } = {},
@@ -163,6 +166,7 @@ function render(
         modelSettings: settings,
         sessions: options.sessions ?? [],
         sessionsLoaded: options.sessionsLoaded ?? false,
+        modelOptions: options.modelOptions ?? [],
         modelsSubsection: options.modelsSubsection ?? "models",
         onSelectModelsSubsection: options.onSelectModelsSubsection ?? (() => {}),
         singleColumn: options.singleColumn,
@@ -229,6 +233,56 @@ test("モデルを選ぶタブは既定モデル・選択数・候補・保存�
   assert.ok(html.includes("未保存の変更はありません"));
   assert.match(html, /<button[^>]*disabled=""[^>]*>(?:(?!<\/button>)[\s\S])*モデル候補を保存<\/button>/);
   assert.ok(html.includes("モデル候補を保存"));
+  // 既定 Effort は既定モデルの隣に出し、既定モデルが未設定なら選べない
+  const effortTag = html.match(/<select[^>]*aria-label="既定 Effort"[^>]*>/)?.[0] ?? "";
+  assert.ok(effortTag.includes(' disabled=""'), "既定モデルが無いときは Effort を選べない");
+  assert.ok(html.includes("既定モデルを選ぶと、そのモデルで扱える Effort を選べます。"));
+});
+
+test("既定 Effort は既定モデルが扱える段階だけを出し、保存値を選んだ状態にする", () => {
+  const html = render(
+    modelSettings({
+      settings: { ...SETTINGS, defaultModel: "anthropic/claude-sonnet", defaultThinkingLevel: "high" },
+    }),
+    {
+      modelOptions: [
+        {
+          provider: "anthropic",
+          id: "claude-sonnet",
+          name: "Claude Sonnet",
+          supportsThinking: true,
+          thinkingLevels: ["low", "medium", "high"],
+        },
+      ],
+    },
+  );
+  const effortTag = html.match(/<select[^>]*aria-label="既定 Effort"[^>]*>/)?.[0] ?? "";
+  assert.equal(effortTag.includes(' disabled=""'), false, "既定モデルが扱えるなら選べる");
+  const options = html.slice(html.indexOf(effortTag), html.indexOf("</select>", html.indexOf(effortTag)));
+  assert.ok(options.includes("未設定（PI_THINKING）"), "未設定へ戻す道を残す");
+  assert.ok(options.includes(">Low<") && options.includes(">Medium<") && options.includes(">High<"));
+  assert.equal(options.includes(">Max<"), false, "モデルが扱えない段階は出さない");
+  assert.match(options, /<option[^>]*value="high"[^>]*selected/);
+  assert.equal(html.includes("既定モデルを選ぶと、そのモデルで扱える Effort を選べます。"), false);
+  assert.ok(html.includes("未設定のときは PI_THINKING、無ければ Medium を使います。"));
+});
+
+test("推論に対応しない既定モデルでは段階を選べず、未設定へだけ戻せる", () => {
+  const html = render(modelSettings({ settings: { ...SETTINGS, defaultModel: "anthropic/claude-sonnet" } }), {
+    modelOptions: [
+      {
+        provider: "anthropic",
+        id: "claude-sonnet",
+        name: "Claude Sonnet",
+        supportsThinking: false,
+        thinkingLevels: ["off"],
+      },
+    ],
+  });
+  const effortTag = html.match(/<select[^>]*aria-label="既定 Effort"[^>]*>/)?.[0] ?? "";
+  assert.equal(effortTag.includes(' disabled=""'), false, "未設定へ戻せるよう入口は閉じない");
+  assert.ok(html.includes("このモデルは推論に対応していないため、既定 Effort は選べません。"));
+  assert.match(html, /<option[^>]*value="off"[^>]*disabled/);
 });
 
 test("既存の null（制限なし）は利用可能な全モデルを選択済みとして表示する", () => {
@@ -1063,6 +1117,7 @@ test("ページ本体は取得前の初期状態 (読み込み中) を出す", (
         onBack: () => {},
         sessions: [],
         sessionsLoaded: false,
+        modelOptions: [],
         modelsSubsection: "models",
         onSelectModelsSubsection: () => {},
       }),

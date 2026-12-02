@@ -288,6 +288,8 @@ export const ModelsSettingsResponseSchema = z.object({
   allowedModels: z.array(z.string()).nullable(),
   /** 保存値。null は未設定 (既定なし)。実効値は health.model */
   defaultModel: z.string().nullable(),
+  /** 保存値の既定 Effort。null は未設定 (PI_THINKING → medium へ落ちる)。実効値は health.defaultThinkingLevel */
+  defaultThinkingLevel: ThinkingLevelSchema.nullable(),
   /** 設定されていても無視する移行前の環境変数名 */
   ignoredEnvironmentVariables: z.array(z.string()),
   providers: z.array(ProviderAuthSettingSchema),
@@ -367,10 +369,14 @@ export const SubmitOAuthLoginCodeBodySchema = z.object({
 export const SubmitOAuthLoginSelectBodySchema = z.object({
   id: z.string().trim().min(1).max(OAUTH_LOGIN_SELECT_ID_MAX_LENGTH),
 });
-/** 利用可能なモデルの一括保存。両方 null が「未設定へ戻す」なので DELETE は持たない */
+/**
+ * 利用可能なモデルと既定モデル / Effort の一括保存。すべて null が「未設定へ戻す」なので DELETE は持たない。
+ * defaultThinkingLevel の省略は保存値を変えない (更新前の画面からの保存で既定 Effort を消さないため)。
+ */
 export const UpdateModelAvailabilityBodySchema = z.object({
   allowedModels: z.array(z.string()).nullable(),
   defaultModel: z.string().nullable(),
+  defaultThinkingLevel: ThinkingLevelSchema.nullable().optional(),
 });
 export type UpdateModelAvailabilityBody = z.infer<typeof UpdateModelAvailabilityBodySchema>;
 /**

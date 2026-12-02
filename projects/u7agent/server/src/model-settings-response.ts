@@ -13,13 +13,15 @@ import {
   type CustomProviderSummarySource,
 } from "./custom-providers";
 import { formatModelRef } from "./model-ref";
-import type {
-  CredentialKind,
-  ModelRef,
-  ModelsSettingsResponse,
-  OAuthLoginState,
-  ProviderAuthSetting,
-  RuntimeAuth,
+import {
+  ThinkingLevelSchema,
+  type CredentialKind,
+  type ModelRef,
+  type ModelsSettingsResponse,
+  type OAuthLoginState,
+  type ProviderAuthSetting,
+  type RuntimeAuth,
+  type ThinkingLevel,
 } from "./schema";
 
 /** 応答に載せる provider の静的 metadata。並びはそのまま `providers[]` の順になる */
@@ -55,8 +57,8 @@ export interface ModelSettingsResponseInput {
   /** `provider_credentials` の生きた行。`managed` はこの行の有無だけで決める */
   credentialRows: ProviderCredentialRow[];
   memos: ProviderMemoRow[];
-  /** 保存値の選択。allowedModels の null は制限なし、defaultModel の null は既定なし */
-  selection: { allowedModels: ModelRef[] | null; defaultModel: string | null };
+  /** 保存値の選択。allowedModels の null は制限なし、defaultModel と defaultThinkingLevel の null は未設定 */
+  selection: { allowedModels: ModelRef[] | null; defaultModel: string | null; defaultThinkingLevel: string | null };
   /** `custom_providers` の生きた行。一覧 (`customProviders[]`) の正はこちらだけにする */
   customRows: CustomProviderRow[];
   /**
@@ -255,10 +257,18 @@ export function composeModelSettingsResponse(input: ModelSettingsResponseInput):
     // 応答は "provider/model" の一覧にする (DB 行は ModelRef の JSON 配列)
     allowedModels: input.selection.allowedModels?.map(formatModelRef) ?? null,
     defaultModel: input.selection.defaultModel,
+    defaultThinkingLevel: storedEffort(input.selection.defaultThinkingLevel),
     ignoredEnvironmentVariables: [...input.ignoredEnvironmentVariables],
     providers: [...providers.values()],
     customProviders: customSummaries(input.customRows, input),
   };
+}
+
+/** 保存行の Effort は画面に出す前に検証し、手で書かれた未知の値は未設定として返す */
+function storedEffort(value: string | null): ThinkingLevel | null {
+  if (!value) return null;
+  const parsed = ThinkingLevelSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
 }
 
 /**

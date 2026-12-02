@@ -669,6 +669,7 @@ test("migrates a v4 db additively and keeps model settings across reopen", () =>
         { provider: "openai", id: "gpt-5.6-luna" },
       ],
       defaultModel: "anthropic/claude-sonnet-4-5",
+      defaultThinkingLevel: "high",
     });
     first.close();
 
@@ -679,10 +680,19 @@ test("migrates a v4 db additively and keeps model settings across reopen", () =>
         { provider: "openai", id: "gpt-5.6-luna" },
       ],
       defaultModel: "anthropic/claude-sonnet-4-5",
+      defaultThinkingLevel: "high",
     });
     // 1 行を上書きする (行を増やさない)
-    second.saveModelSettings({ allowedModels: null, defaultModel: "anthropic/claude-haiku-4-5" });
-    assert.deepEqual(second.readModelSettings(), { allowedModels: null, defaultModel: "anthropic/claude-haiku-4-5" });
+    second.saveModelSettings({
+      allowedModels: null,
+      defaultModel: "anthropic/claude-haiku-4-5",
+      defaultThinkingLevel: null,
+    });
+    assert.deepEqual(second.readModelSettings(), {
+      allowedModels: null,
+      defaultModel: "anthropic/claude-haiku-4-5",
+      defaultThinkingLevel: null,
+    });
     assert.equal(second.resetModelSettings(), true);
     assert.equal(second.readModelSettings(), undefined);
     assert.equal(second.resetModelSettings(), false, "行が無い状態の削除は false");
@@ -701,10 +711,33 @@ test("model settings normalize empty lists and reject a broken JSON value", () =
   try {
     const db = AppDb.open({ storeDir: dir });
     // 空配列は制限なし (NULL) と同じ状態へ正規化する
-    db.saveModelSettings({ allowedModels: [], defaultModel: null });
-    assert.equal(db.readModelSettings(), undefined, "両方が未設定の保存は行ごと消す");
-    db.saveModelSettings({ allowedModels: [], defaultModel: "anthropic/claude-sonnet-4-5" });
-    assert.deepEqual(db.readModelSettings(), { allowedModels: null, defaultModel: "anthropic/claude-sonnet-4-5" });
+    db.saveModelSettings({ allowedModels: [], defaultModel: null, defaultThinkingLevel: null });
+    assert.equal(db.readModelSettings(), undefined, "すべて未設定の保存は行ごと消す");
+    db.saveModelSettings({
+      allowedModels: [],
+      defaultModel: "anthropic/claude-sonnet-4-5",
+      defaultThinkingLevel: null,
+    });
+    assert.deepEqual(db.readModelSettings(), {
+      allowedModels: null,
+      defaultModel: "anthropic/claude-sonnet-4-5",
+      defaultThinkingLevel: null,
+    });
+    // 既定 Effort だけの保存も行として残す (既定モデルを選ばなくても、明示モデルの会話へ効く)
+    db.saveModelSettings({ allowedModels: null, defaultModel: null, defaultThinkingLevel: "low" });
+    assert.deepEqual(db.readModelSettings(), {
+      allowedModels: null,
+      defaultModel: null,
+      defaultThinkingLevel: "low",
+    });
+    db.saveModelSettings({ allowedModels: null, defaultModel: null, defaultThinkingLevel: null });
+    assert.equal(db.readModelSettings(), undefined, "Effort だけの行も未設定へ戻せる");
+    // 以降の壊れた保存値の検査のために、既定モデルの行を残す
+    db.saveModelSettings({
+      allowedModels: [],
+      defaultModel: "anthropic/claude-sonnet-4-5",
+      defaultThinkingLevel: null,
+    });
     db.close();
 
     // 壊れた JSON は黙って既定へ落とさず、他の列と同じく 503 にする
@@ -734,6 +767,7 @@ test("model settings normalize empty lists and reject a broken JSON value", () =
     assert.deepEqual(broken.readModelSettings(), {
       allowedModels: [{ provider: "anthropic", id: "claude-sonnet-4-5" }],
       defaultModel: "anthropic/claude-sonnet-4-5",
+      defaultThinkingLevel: null,
     });
     assert.deepEqual(broken.status(), { path: join(dir, APP_DB_FILENAME), ok: true });
     broken.close();

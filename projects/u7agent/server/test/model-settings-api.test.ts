@@ -21,7 +21,8 @@ import {
   RUNTIME_MODELS_UNAVAILABLE_MESSAGE,
   type RuntimeModelsResponse,
 } from "../src/schema";
-import { jsonBody, jsonPut } from "./http-helpers";
+import type { SandboxWorkspaceClient } from "../src/sandbox/client";
+import { jsonBody, jsonPost, jsonPut } from "./http-helpers";
 import { asPiBff, createStubPi, STUB_MODEL, STUB_PLAIN_MODEL, waitFor, type StubPiOptions } from "./stub-pi";
 
 // アプリ DB の APIキー / Webhook URL は暗号化して保存する。このファイルの BFF には master key を立てて起動する
@@ -526,6 +527,7 @@ test("PUT allowed は保存値を正規化して返し、setter → refresh を 
       assert.deepEqual(pi.modelSelections.at(-1), {
         allowedModels: [{ provider: "stub", id: "stub-model" }],
         defaultModel: { provider: "stub", id: "stub-model" },
+        defaultThinkingLevel: undefined,
       });
       assert.equal(pi.refreshCount, before + 1, "保存 1 回で再計算は 1 回");
       assert.equal(pi.modelStateEvents.at(-1), "refresh");
@@ -534,6 +536,72 @@ test("PUT allowed は保存値を正規化して返し、setter → refresh を 
       const response = await jsonBody(await bff.app.request("/api/settings/models"));
       assert.deepEqual(response.allowedModels, [CATALOG_LABEL]);
       assert.equal(response.defaultModel, CATALOG_LABEL);
+    } finally {
+      await bff.close();
+    }
+  });
+});
+
+test("PUT allowed は既定 Effort を health と新しい会話の既定へ反映し、省略時は保存値を保つ", async () => {
+  await withStoreDir(async (dir) => {
+    const pi = createStubPi(catalogOptions());
+    // 会話の作成は作業フォルダを sandbox に作るため、作成だけを通す最小の stub を渡す
+    const workspace = { createDir: async (path: string) => ({ path }) } as unknown as SandboxWorkspaceClient;
+    const bff = await createBffApp({
+      cwd: "/tmp/project",
+      sessionStoreDir: dir,
+      pi: asPiBff(pi),
+      workspace,
+    });
+    try {
+      const saved = await jsonBody(
+        await bff.app.request(
+          "/api/settings/models/allowed",
+          jsonPut({ allowedModels: [CATALOG_LABEL], defaultModel: CATALOG_LABEL, defaultThinkingLevel: "low" }),
+        ),
+      );
+      assert.equal(saved.defaultThinkingLevel, "low");
+      assert.equal((await jsonBody(await bff.app.request("/api/settings/models"))).defaultThinkingLevel, "low");
+      assert.equal((await jsonBody(await bff.app.request("/api/health"))).defaultThinkingLevel, "low");
+
+      // 作成時に Effort を指定しない新しい会話は、保存した既定を使う
+      const createdResponse = await bff.app.request("/api/sessions", jsonPost({}));
+      const created = await jsonBody(createdResponse);
+      assert.equal(created.thinkingLevel, "low", `${createdResponse.status} ${JSON.stringify(created)}`);
+
+      // 更新前の画面 (フィールド無し) からの保存では、既定 Effort を消さない
+      await bff.app.request(
+        "/api/settings/models/allowed",
+        jsonPut({ allowedModels: [CATALOG_LABEL], defaultModel: CATALOG_LABEL }),
+      );
+      assert.equal((await jsonBody(await bff.app.request("/api/settings/models"))).defaultThinkingLevel, "low");
+
+      // 明示 null は未設定へ戻し、health は起動時の既定 (medium) を返す
+      const cleared = await jsonBody(
+        await bff.app.request(
+          "/api/settings/models/allowed",
+          jsonPut({ allowedModels: [CATALOG_LABEL], defaultModel: CATALOG_LABEL, defaultThinkingLevel: null }),
+        ),
+      );
+      assert.equal(cleared.defaultThinkingLevel, null);
+      assert.equal((await jsonBody(await bff.app.request("/api/health"))).defaultThinkingLevel, "medium");
+    } finally {
+      await bff.close();
+    }
+  });
+});
+
+test("PUT allowed は未知の既定 Effort を 400 にし、何も保存しない", async () => {
+  await withStoreDir(async (dir) => {
+    const pi = createStubPi(catalogOptions());
+    const bff = await createBffApp({ cwd: "/tmp/project", sessionStoreDir: dir, pi: asPiBff(pi), workspace: null });
+    try {
+      const response = await bff.app.request(
+        "/api/settings/models/allowed",
+        jsonPut({ allowedModels: [CATALOG_LABEL], defaultModel: CATALOG_LABEL, defaultThinkingLevel: "warp" }),
+      );
+      assert.equal(response.status, 400);
+      assert.equal((await jsonBody(await bff.app.request("/api/settings/models"))).defaultThinkingLevel, null);
     } finally {
       await bff.close();
     }
@@ -559,7 +627,11 @@ test("PUT allowed は保存値を再起動後も維持し、起動時に適用�
     });
     try {
       assert.deepEqual(second.modelSelections, [
-        { allowedModels: [{ provider: "stub", id: "stub-plain" }], defaultModel: undefined },
+        {
+          allowedModels: [{ provider: "stub", id: "stub-plain" }],
+          defaultModel: undefined,
+          defaultThinkingLevel: undefined,
+        },
       ]);
       assert.equal(second.modelStateEvents.at(-1), "refresh");
       const response = await jsonBody(await restarted.app.request("/api/settings/models"));
@@ -586,7 +658,11 @@ test("PUT allowed は未設定へ戻すと行を消し、両方 null を返す",
       assert.equal(cleared.state, "applied");
       assert.equal(cleared.allowedModels, null);
       assert.equal(cleared.defaultModel, null);
-      assert.deepEqual(pi.modelSelections.at(-1), { allowedModels: undefined, defaultModel: undefined });
+      assert.deepEqual(pi.modelSelections.at(-1), {
+        allowedModels: undefined,
+        defaultModel: undefined,
+        defaultThinkingLevel: undefined,
+      });
     } finally {
       await bff.close();
     }

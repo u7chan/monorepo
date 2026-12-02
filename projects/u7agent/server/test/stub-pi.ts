@@ -1713,13 +1713,18 @@ export function createStubPi(options: StubPiOptions = {}) {
   const sessionEnvs: SessionEnvSource[] = [];
   const gitIdentitySources: GitIdentitySource[] = [];
   let refreshCount = 0;
+  // 実物と同じく、保存された既定 Effort があればそれを使う (未設定は起動時の値へ戻る)
+  const initialThinkingLevel: ThinkingLevel = options.defaultThinkingLevel ?? "medium";
+  let defaultThinkingLevel: ThinkingLevel = initialThinkingLevel;
   return {
     cwd: "/tmp/project",
     agentDir: options.agentDir ?? "/tmp/u7agent-stub-agent",
     selectedModel,
     availableModels: available,
     modelOptions: available.map(modelOptionOf),
-    defaultThinkingLevel: options.defaultThinkingLevel ?? "medium",
+    get defaultThinkingLevel() {
+      return defaultThinkingLevel;
+    },
     defaultModelError: options.defaultModelError,
     defaultModelUnset: options.defaultModelUnset ?? false,
     availabilityError: options.availabilityError,
@@ -1830,6 +1835,7 @@ export function createStubPi(options: StubPiOptions = {}) {
     setModelSelection: (selection: ModelSelection) => {
       modelStateEvents.push("set");
       modelSelections.push(selection);
+      defaultThinkingLevel = selection.defaultThinkingLevel ?? initialThinkingLevel;
     },
     refreshModelState: async (refreshOptions: { signal?: AbortSignal } = {}) => {
       modelStateEvents.push("refresh");
@@ -1887,7 +1893,7 @@ export function createStubPi(options: StubPiOptions = {}) {
       const session = createStubSession({
         ...options,
         model,
-        thinkingLevel: input.thinkingLevel ?? options.defaultThinkingLevel ?? "medium",
+        thinkingLevel: input.thinkingLevel ?? defaultThinkingLevel,
         ...(input.sessionId ? { sessionId: input.sessionId } : {}),
         ...(input.entries ? { entries: input.entries } : {}),
       });
