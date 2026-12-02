@@ -328,7 +328,6 @@ export function Sidebar({
           </p>
         ) : null}
         <div className="text-2xs leading-relaxed text-ink-ghost">
-          <div>ローカル実行 · セッションはサーバーに保存</div>
           {/* どのイメージが動いているかを 1 クリックも挟まず読めるようにする (設定 → ランタイム と同じ値) */}
           {commitHash ? <div className="font-mono">ビルド {commitHash}</div> : null}
         </div>
