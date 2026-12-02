@@ -48,6 +48,14 @@ export type ModalDialogProps = {
   children: ReactNode;
 };
 
+/** 起点が消えたときの戻し先。ConfirmProvider 等の別ツリーでも起点側の親モーダルを拾う */
+export function resolveFallbackFocus(dialog: HTMLElement, previous: Element | null): HTMLElement | null {
+  const fromPrevious = previous?.closest<HTMLElement>("dialog[open]") ?? null;
+  if (fromPrevious !== null && fromPrevious !== dialog) return fromPrevious;
+  const fromTree = dialog.parentElement?.closest<HTMLElement>("dialog") ?? null;
+  return fromTree === dialog ? null : fromTree;
+}
+
 /**
  * 中央モーダルの殻。native `<dialog>` の標準挙動に出入りのアニメと閉じる要求の 1 経路を載せる。
  * `onClosed` は閉じ切った後の後片付けとして扱う (退場は親の unmount 前に待つ)。
@@ -85,9 +93,9 @@ export function ModalDialog({
     const dialog = dialogRef.current;
     if (!dialog) return;
     if (!dialog.open) {
-      previousFocusRef.current = document.activeElement as HTMLElement | null;
-      // 起点が一覧の更新で消えていることがある (QR)。入れ子なら親のモーダルへ戻す
-      fallbackFocusRef.current = dialog.parentElement?.closest<HTMLElement>("dialog") ?? null;
+      const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      previousFocusRef.current = previous;
+      fallbackFocusRef.current = resolveFallbackFocus(dialog, previous);
       dialog.showModal();
     } else if (!dialog.contains(document.activeElement)) {
       // 直前の cleanup でフォーカスが背面へ戻されている (StrictMode)
@@ -100,7 +108,7 @@ export function ModalDialog({
     return () => {
       const previous = previousFocusRef.current;
       if (previous?.isConnected) previous.focus();
-      else fallbackFocusRef.current?.focus();
+      else if (fallbackFocusRef.current?.isConnected) fallbackFocusRef.current.focus();
     };
   }, []);
 

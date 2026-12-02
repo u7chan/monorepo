@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useContentSettings, type ContentSettings } from "../hooks/useContentSettings";
+import { useContentSettings, type ContentKeyActionResult, type ContentSettings } from "../hooks/useContentSettings";
 import { useContentTrials, type ContentTrials } from "../hooks/useContentTrials";
 import {
   contentKeyErrorNotice,
@@ -11,8 +11,8 @@ import {
 import { tabIndicator, trialKindSubsection } from "../lib/contentTrials";
 import { CONTENT_SUBSECTIONS, DEFAULT_CONTENT_SUBSECTION, type ContentSubsection } from "../lib/settingsNav";
 import { ContentCostSection } from "./content-settings/ContentCostSection";
+import { ContentKeyDialog, type ContentKeyRemoveOutcome } from "./content-settings/ContentKeyDialog";
 import { ContentSettingsTab } from "./content-settings/ContentSettingsTab";
-import { ContentKeySection } from "./content-settings/ContentKeySection";
 import { useConfirm } from "./ConfirmProvider";
 import { ProviderBadgeTag } from "./model-settings/ProviderBadgeTag";
 import { ReloadButton } from "./ReloadButton";
@@ -89,14 +89,12 @@ export function ContentSettingsView({
     saveCost,
     refreshCatalog,
   } = contentSettings;
-  // キーの入力は带の下に出し、[変更] で開く。未設定のときは最初から開けて、最初の 1 手を探させない
   const [apiKey, setApiKey] = useState("");
-  const [keyOpenDraft, setKeyOpenDraft] = useState<boolean | null>(null);
+  const [keyDialogOpen, setKeyDialogOpen] = useState(false);
   // コスト URL と ON/OFF は画像・音声で共有するため、タブの外（帯）に置く。null はサーバー値へ追随する
   const [costOpen, setCostOpen] = useState(false);
   const [costDraft, setCostDraft] = useState<{ enabled: boolean; url: string } | null>(null);
   const confirm = useConfirm();
-  const keyOpen = keyOpenDraft ?? settings?.configured === false;
   const providerName = settings === null ? "" : contentProviderLabel(settings.provider);
   const keyError = settings === null ? null : contentKeyErrorNotice(settings);
   // 価格を出す面（画像が OpenRouter のとき / 音声）だけに、コスト表示の入口を出す
@@ -104,14 +102,19 @@ export function ContentSettingsView({
     settings !== null &&
     (contentSubsection === "speech" || (contentSubsection === "image" && settings.image.provider === "openrouter"));
 
-  const submitKey = async () => {
-    setApiKey(keyDraftAfterSave(apiKey, await saveKey(apiKey)));
+  const submitKey = async (): Promise<ContentKeyActionResult> => {
+    const result = await saveKey(apiKey);
+    setApiKey(keyDraftAfterSave(apiKey, result.ok));
+    return result;
   };
 
-  const removeKey = async () => {
-    if (!(await confirm(deleteContentKeyConfirmRequest(providerName)))) return;
+  const removeKey = async (): Promise<ContentKeyRemoveOutcome> => {
+    if (!(await confirm(deleteContentKeyConfirmRequest(providerName)))) return { kind: "cancelled" };
     // 削除できたときだけ入力を捨てる (失敗時に打ちかけの値を消さない)
-    if (await removeKeyFromServer()) setApiKey("");
+    const result = await removeKeyFromServer();
+    if (!result.ok) return { kind: "failed", error: result.error };
+    setApiKey("");
+    return { kind: "removed" };
   };
 
   /** 有効 / 無効はアプリ全体（画像・音声・BGM 共通）の設定なので、タブではなく带に置く */
@@ -157,180 +160,177 @@ export function ContentSettingsView({
       />
     ) : undefined;
   return (
-    <SettingsPageLayout
-      eyebrow="CONTENT"
-      title="コンテンツ生成"
-      caption={
-        contentSubsection === "history"
-          ? "画像・音声・BGM の試行をまとめて確認します。チャットの生成は含みません。"
-          : "画像・音声・BGMの生成に使う OpenRouter のAPIキーとモデルを確認・設定します。"
-      }
-      // タブが無い間も取り直せるよう、面のツールバーは常に出す。帯の左にはどのタブでも同じ「アプリ全体」の
-      // 状態を置き、帯に置く取り直しは [再読み込み] だけにする (上流の更新は各タブのモデル節)
-      toolbar={
-        <div>
-          <TabToolbar
-            context={
-              settings === null ? undefined : (
-                <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
-                  <span className="text-2xs font-semibold tracking-label text-ink-faint uppercase">アプリ全体</span>
-                  {/* 行が無い（未設定）間は保存先が無く、サーバーも 400 を返すため出さない */}
-                  {settings.configured ? (
-                    <ToggleSwitch
-                      size="sm"
-                      checked={settings.enabled}
-                      label={settings.enabled ? "有効" : "無効"}
-                      ariaLabel="コンテンツ生成を有効にする（画像・音声・BGM 共通）"
-                      disabled={saving !== null}
-                      onChange={(next) => void setEnabled(next)}
-                    />
-                  ) : null}
-                  <span aria-hidden="true" className="h-4 w-px bg-line-strong" />
-                  <span className="flex flex-wrap items-center gap-1.5 text-2xs text-ink-soft">
-                    {providerName} キー
-                    <ProviderBadgeTag badge={contentKeyStatusBadge(settings.keyStored, settings.keyAvailable)} />
-                    <button
-                      type="button"
-                      className="link-quiet"
-                      aria-expanded={keyOpen}
-                      aria-label="コンテンツ生成のAPIキーの設定"
-                      onClick={() => setKeyOpenDraft(!keyOpen)}
-                    >
-                      {keyOpen ? "閉じる" : settings.keyStored ? "変更" : "登録"}
-                    </button>
-                  </span>
-                  {showCost ? (
-                    <>
-                      <span aria-hidden="true" className="h-4 w-px bg-line-strong" />
-                      <span className="flex flex-wrap items-center gap-1.5 text-2xs text-ink-soft">
-                        コスト表示
-                        <button
-                          type="button"
-                          className="link-quiet"
-                          aria-expanded={costOpen}
-                          aria-label="コストマスタの設定"
-                          onClick={() => setCostOpen(!costOpen)}
-                        >
-                          {costOpen ? "閉じる" : "設定"}
-                        </button>
-                      </span>
-                    </>
-                  ) : null}
-                </div>
-              )
-            }
-            actions={
-              <ReloadButton
-                onClick={() => {
-                  void reload();
-                  // 試行の一覧も同じ面の操作として取り直す（取得中の試行はポーリングが拾う）
-                  void contentTrials.reload();
-                }}
-                disabled={reloading}
-              >
-                再読み込み
-              </ReloadButton>
-            }
-          />
-          {/* キーの入力は带の下に開く。開閉は高さを取るため、ヒントを読むだけの間は閉じておく */}
-          {settings !== null && keyOpen ? (
-            <div className="border-b border-line bg-soft px-4 py-2.5">
-              {settings.runtimeAvailable ? null : (
-                <p
-                  role="alert"
-                  className="mb-2 rounded-lg border border-warn/40 bg-raised px-2.5 py-2 text-2xs text-warn"
+    <>
+      <SettingsPageLayout
+        eyebrow="CONTENT"
+        title="コンテンツ生成"
+        caption={
+          contentSubsection === "history"
+            ? "画像・音声・BGM の試行をまとめて確認します。チャットの生成は含みません。"
+            : "画像・音声・BGMの生成に使う OpenRouter のAPIキーとモデルを確認・設定します。"
+        }
+        // タブが無い間も取り直せるよう、面のツールバーは常に出す。帯の左にはどのタブでも同じ「アプリ全体」の
+        // 状態を置き、帯に置く取り直しは [再読み込み] だけにする (上流の更新は各タブのモデル節)
+        toolbar={
+          <div>
+            <TabToolbar
+              context={
+                settings === null ? undefined : (
+                  <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+                    <span className="text-2xs font-semibold tracking-label text-ink-faint uppercase">アプリ全体</span>
+                    {/* 行が無い（未設定）間は保存先が無く、サーバーも 400 を返すため出さない */}
+                    {settings.configured ? (
+                      <ToggleSwitch
+                        size="sm"
+                        checked={settings.enabled}
+                        label={settings.enabled ? "有効" : "無効"}
+                        ariaLabel="コンテンツ生成を有効にする（画像・音声・BGM 共通）"
+                        disabled={saving !== null}
+                        onChange={(next) => void setEnabled(next)}
+                      />
+                    ) : null}
+                    <span aria-hidden="true" className="h-4 w-px bg-line-strong" />
+                    <span className="flex flex-wrap items-center gap-1.5 text-2xs text-ink-soft">
+                      {providerName} キー
+                      <ProviderBadgeTag badge={contentKeyStatusBadge(settings.keyStored, settings.keyAvailable)} />
+                      <button
+                        type="button"
+                        className="link-quiet"
+                        aria-haspopup="dialog"
+                        aria-label="コンテンツ生成のAPIキーの設定"
+                        disabled={saving !== null}
+                        onClick={() => setKeyDialogOpen(true)}
+                      >
+                        {settings.keyStored ? "変更" : "登録"}
+                      </button>
+                    </span>
+                    {showCost ? (
+                      <>
+                        <span aria-hidden="true" className="h-4 w-px bg-line-strong" />
+                        <span className="flex flex-wrap items-center gap-1.5 text-2xs text-ink-soft">
+                          コスト表示
+                          <button
+                            type="button"
+                            className="link-quiet"
+                            aria-expanded={costOpen}
+                            aria-label="コストマスタの設定"
+                            onClick={() => setCostOpen(!costOpen)}
+                          >
+                            {costOpen ? "閉じる" : "設定"}
+                          </button>
+                        </span>
+                      </>
+                    ) : null}
+                  </div>
+                )
+              }
+              actions={
+                <ReloadButton
+                  onClick={() => {
+                    void reload();
+                    // 試行の一覧も同じ面の操作として取り直す（取得中の試行はポーリングが拾う）
+                    void contentTrials.reload();
+                  }}
+                  disabled={reloading}
                 >
-                  ランタイムが利用できないため、コンテンツ生成のAPIキーの登録・上書き・削除はできません。サーバーの起動ログを確認してください。
-                </p>
-              )}
-              <ContentKeySection
-                keyStored={settings.keyStored}
-                apiKey={apiKey}
-                busy={saving !== null}
-                runtimeAvailable={settings.runtimeAvailable}
-                providerName={providerName}
-                onChange={setApiKey}
-                onSubmit={submitKey}
-                onRemove={removeKey}
-              />
-            </div>
-          ) : null}
-          {/* コストの設定は帯の下に開く。価格を出さない面では入口ごと出さない（帯の左をタブ依存にしない） */}
-          {settings !== null && showCost && costOpen ? (
-            <div className="border-b border-line bg-soft px-4 py-2.5">
-              <ContentCostSection
-                settings={settings}
-                busy={saving !== null}
-                draft={costDraft}
-                onChangeDraft={setCostDraft}
-                onSave={saveCost}
-              />
-            </div>
-          ) : null}
-          {/* 状態の理由は、開かなくても読めるよう帯の直下に出す（タブを変えても同じ位置） */}
-          {keyError === null ? null : (
-            <p
-              role="alert"
-              className="border-b border-warn/40 bg-raised px-4 py-1.5 text-2xs leading-relaxed break-words text-warn"
-            >
-              {keyError}
-            </p>
-          )}
-          {/* 無効の間は、モデルへ返る文言をどのタブでも同じ位置に出す（理由を探させない） */}
-          {settings !== null && !settings.enabled ? (
-            <p
-              role="status"
-              className="border-b border-warn/40 bg-raised px-4 py-1.5 text-2xs leading-relaxed break-words text-warn"
-            >
-              無効の間、モデルへはこの文言だけが返ります:
-              <span className="text-ink">{settings.disabledMessage}</span>
-            </p>
-          ) : null}
-        </div>
-      }
-      tabs={tabs}
-      // 注記は出どころで分ける。試行の注記をここへ重ねると、消えない試行の注記が設定の失敗を隠す
-      note={note}
-      singleColumn={singleColumn}
-      onOpenNav={onOpenNav}
-      onBack={onBack}
-    >
-      {settings ? (
-        <ContentSettingsTab
-          settings={settings}
-          contentSubsection={contentSubsection}
+                  再読み込み
+                </ReloadButton>
+              }
+            />
+            {/* コストの設定は帯の下に開く。価格を出さない面では入口ごと出さない（帯の左をタブ依存にしない） */}
+            {settings !== null && showCost && costOpen ? (
+              <div className="border-b border-line bg-soft px-4 py-2.5">
+                <ContentCostSection
+                  settings={settings}
+                  busy={saving !== null}
+                  draft={costDraft}
+                  onChangeDraft={setCostDraft}
+                  onSave={saveCost}
+                />
+              </div>
+            ) : null}
+            {/* 状態の理由は、開かなくても読めるよう帯の直下に出す（タブを変えても同じ位置） */}
+            {keyError === null ? null : (
+              <p
+                role="alert"
+                className="border-b border-warn/40 bg-raised px-4 py-1.5 text-2xs leading-relaxed break-words text-warn"
+              >
+                {keyError}
+              </p>
+            )}
+            {/* 無効の間は、モデルへ返る文言をどのタブでも同じ位置に出す（理由を探させない） */}
+            {settings !== null && !settings.enabled ? (
+              <p
+                role="status"
+                className="border-b border-warn/40 bg-raised px-4 py-1.5 text-2xs leading-relaxed break-words text-warn"
+              >
+                無効の間、モデルへはこの文言だけが返ります:
+                <span className="text-ink">{settings.disabledMessage}</span>
+              </p>
+            ) : null}
+          </div>
+        }
+        tabs={tabs}
+        // 注記は出どころで分ける。試行の注記をここへ重ねると、消えない試行の注記が設定の失敗を隠す
+        note={note}
+        singleColumn={singleColumn}
+        onOpenNav={onOpenNav}
+        onBack={onBack}
+      >
+        {settings ? (
+          <ContentSettingsTab
+            settings={settings}
+            contentSubsection={contentSubsection}
+            singleColumn={singleColumn}
+            saving={saving}
+            onSaveImageProvider={async (provider) => {
+              const saved = await saveImageProvider(provider);
+              // 公開するツールが変わるため、保存できたときだけエージェントの一覧を取り直す
+              if (saved) void refreshToolCatalog?.();
+              return saved;
+            }}
+            onSaveSelection={saveSelection}
+            onSaveSpeech={saveSpeech}
+            onRefreshCatalog={() => void refreshCatalog()}
+            trials={contentTrials.trials}
+            onSelectContentSubsection={onSelectContentSubsection}
+            trialDetail={contentTrials.detail}
+            trialHasMore={contentTrials.hasMore}
+            trialLoadingMore={contentTrials.loadingMore}
+            onSelectTrial={contentTrials.selectTrial}
+            onLoadTrial={contentTrials.loadTrialDetail}
+            onLoadMoreTrials={contentTrials.loadMore}
+            trialArtifactUsage={contentTrials.artifactUsage}
+            trialArtifactWarning={contentTrials.artifactWarning}
+            trialNote={contentTrials.note}
+            trialKeyEpoch={trialKeyEpoch}
+            trialBusy={contentTrials.busy}
+            onStartTrial={contentTrials.start}
+            onCancelTrial={contentTrials.cancel}
+            onDeleteTrial={contentTrials.remove}
+            onDeleteAllTrials={contentTrials.removeAll}
+          />
+        ) : (
+          <SettingsPlaceholder label="コンテンツ生成の設定" note={note} />
+        )}
+      </SettingsPageLayout>
+      {settings !== null && keyDialogOpen ? (
+        <ContentKeyDialog
+          keyStored={settings.keyStored}
+          apiKey={apiKey}
+          busy={saving !== null}
+          runtimeAvailable={settings.runtimeAvailable}
+          providerName={providerName}
           singleColumn={singleColumn}
-          saving={saving}
-          onSaveImageProvider={async (provider) => {
-            const saved = await saveImageProvider(provider);
-            // 公開するツールが変わるため、保存できたときだけエージェントの一覧を取り直す
-            if (saved) void refreshToolCatalog?.();
-            return saved;
+          onChange={setApiKey}
+          onSubmit={submitKey}
+          onRemove={removeKey}
+          onClose={() => {
+            setKeyDialogOpen(false);
+            setApiKey("");
           }}
-          onSaveSelection={saveSelection}
-          onSaveSpeech={saveSpeech}
-          onRefreshCatalog={() => void refreshCatalog()}
-          trials={contentTrials.trials}
-          onSelectContentSubsection={onSelectContentSubsection}
-          trialDetail={contentTrials.detail}
-          trialHasMore={contentTrials.hasMore}
-          trialLoadingMore={contentTrials.loadingMore}
-          onSelectTrial={contentTrials.selectTrial}
-          onLoadTrial={contentTrials.loadTrialDetail}
-          onLoadMoreTrials={contentTrials.loadMore}
-          trialArtifactUsage={contentTrials.artifactUsage}
-          trialArtifactWarning={contentTrials.artifactWarning}
-          trialNote={contentTrials.note}
-          trialKeyEpoch={trialKeyEpoch}
-          trialBusy={contentTrials.busy}
-          onStartTrial={contentTrials.start}
-          onCancelTrial={contentTrials.cancel}
-          onDeleteTrial={contentTrials.remove}
-          onDeleteAllTrials={contentTrials.removeAll}
         />
-      ) : (
-        <SettingsPlaceholder label="コンテンツ生成の設定" note={note} />
-      )}
-    </SettingsPageLayout>
+      ) : null}
+    </>
   );
 }

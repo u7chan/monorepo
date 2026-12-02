@@ -77,8 +77,8 @@ function contentSettings(overrides: Partial<ContentSettings> = {}): ContentSetti
     reloading: false,
     reload: async () => {},
     setEnabled: async () => true,
-    saveKey: async () => true,
-    removeKey: async () => true,
+    saveKey: async () => ({ ok: true as const }),
+    removeKey: async () => ({ ok: true as const }),
     saveImageProvider: async () => true,
     saveSelection: async () => true,
     saveSpeech: async () => true,
@@ -236,11 +236,19 @@ test("取り直しはタブ行の下のツールバーへ出し、本文の枠�
   assert.equal((failed.match(/>再読み込み<\/button>/g) ?? []).length, 1, "再読み込みはツールバーに 1 つだけ");
 });
 
-test("未設定ではタブ行を出さず、キー入力だけを出す", () => {
-  const html = render(contentSettings({ settings: { ...CONTENT_SETTINGS, configured: false, provider: null } }));
+test("未設定ではタブ行を出さず、帯にキー登録の導線を出す", () => {
+  const html = render(
+    contentSettings({
+      settings: { ...CONTENT_SETTINGS, configured: false, provider: null, keyStored: false, keyAvailable: false },
+    }),
+  );
   assert.equal(html.includes('role="tablist"'), false, "キーを保存して初めて選べるようになるため出さない");
-  assert.ok(html.includes('type="password"'), "未設定ではキー入力を最初から開く");
-  assert.ok(html.includes(">閉じる<"), "開いていることを示す");
+  assert.equal(html.includes('type="password"'), false, "モーダルは開くまで出さない");
+  assert.match(
+    html,
+    /<button(?=[^>]*aria-label="コンテンツ生成のAPIキーの設定")(?=[^>]*aria-haspopup="dialog")[^>]*>[^<]*登録/,
+    "未設定では帯に [登録] の導線を出す",
+  );
   assert.equal(html.includes('aria-label="コンテンツ生成のモデル"'), false, "面は出さない");
 });
 
@@ -354,7 +362,7 @@ test("無効のときはスイッチを [無効] にし、モデルへ返る文�
   assert.equal(enabled.includes("無効の間、モデルへは"), false, "有効の間は出さない");
 });
 
-test("行が無い（未設定）間は有効 / 無効を出さず、キー入力を最初から開く", () => {
+test("行が無い（未設定）間は有効 / 無効を出さず、帯に [登録] の導線を出す", () => {
   const html = render(
     contentSettings({ settings: { ...CONTENT_SETTINGS, configured: false, keyStored: false, keyAvailable: false } }),
   );
@@ -364,34 +372,46 @@ test("行が無い（未設定）間は有効 / 無効を出さず、キー入�
   assert.ok(html.includes(">未設定<"), "キーの状態は帯が持つ");
   assert.match(
     html,
-    /<button(?=[^>]*aria-label="コンテンツ生成のAPIキーの設定")(?=[^>]*aria-expanded="true")[^>]*>[^<]*閉じる/,
-    "最初から開く",
+    /<button(?=[^>]*aria-label="コンテンツ生成のAPIキーの設定")(?=[^>]*aria-haspopup="dialog")[^>]*>[^<]*登録/,
+    "モーダルを開く導線を出す",
   );
-  assert.ok(html.includes('type="password"'), "キー入力を出す");
-  assert.ok(html.includes(">保存<"), "未設定では新規保存");
-  assert.equal(html.includes(">削除</button>"), false, "削除はキー保存後にだけ出す");
+  assert.equal(html.includes('type="password"'), false, "帯の下に入力欄を出さない");
+  assert.equal(html.includes(">削除</button>"), false, "削除はモーダル内の保存後にだけ出す");
 });
 
-test("キーの入力は [変更] で開き、保存済みの値は欄へ戻さない", () => {
+test("キーの入力は [変更] でモーダルを開き、閉じている間は入力欄を出さない", () => {
   const html = render(contentSettings());
   // 本文の「設定」の畳みも [変更] なので、キーの行は読み上げ名で特定する
   assert.match(
     html,
-    /<button(?=[^>]*aria-label="コンテンツ生成のAPIキーの設定")(?=[^>]*aria-expanded="false")[^>]*>[^<]*変更/,
-    "既定は閉じる",
+    /<button(?=[^>]*aria-label="コンテンツ生成のAPIキーの設定")(?=[^>]*aria-haspopup="dialog")[^>]*>[^<]*変更/,
+    "保存済みは [変更] でモーダルを開く",
   );
   assert.ok(html.includes(">設定済み<"), "状態は帯に出す");
   assert.equal(html.includes('type="password"'), false, "閉じている間は入力欄を出さない");
   assert.equal(html.includes("上書き保存"), false);
 });
 
-test("runtimeAvailable: false ではキーの操作だけを無効化する", () => {
-  // キーの入力は未設定のとき開いているので、その状態で無効化を見る
-  const html = render(
-    contentSettings({ settings: { ...CONTENT_SETTINGS, configured: false, runtimeAvailable: false } }),
+test("別の設定を保存している間は、帯からキーモーダルを開けないようにする", () => {
+  const html = render(contentSettings({ saving: "enabled" }));
+  assert.match(
+    html,
+    /<button(?=[^>]*aria-label="コンテンツ生成のAPIキーの設定")(?=[^>]*disabled="")[^>]*>[^<]*変更/,
+    "保存中はモーダルの入口を無効にする",
   );
-  assert.ok(html.includes("ランタイムが利用できないため"), "変更できないことを先に伝える");
-  assert.match(html, /<input[^>]*type="password"[^>]*disabled=""/, "キー入力を disable する");
+});
+
+test("runtimeAvailable: false でも帯の導線を残し、理由はモーダル側で伝える", () => {
+  const html = render(
+    contentSettings({
+      settings: { ...CONTENT_SETTINGS, configured: false, keyStored: false, runtimeAvailable: false },
+    }),
+  );
+  assert.match(
+    html,
+    /<button(?=[^>]*aria-label="コンテンツ生成のAPIキーの設定")(?=[^>]*aria-haspopup="dialog")[^>]*>[^<]*登録/,
+    "帯の導線は残す（無効化と理由は ContentKeyDialog が担う）",
+  );
 });
 
 test("復号できないキーは、帯の直下に理由を出して [変更] から入れ直させる", () => {
