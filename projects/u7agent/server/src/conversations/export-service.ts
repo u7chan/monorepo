@@ -10,7 +10,7 @@ import { join, posix } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { workspaceAbs } from "../app-paths";
-import { httpError, messageFor } from "../http";
+import { busyError, httpError, messageFor } from "../http";
 import { formatJstDate } from "../jst";
 import type { SecretMasker } from "../redact";
 import { DEFAULT_ARCHIVE_LIMITS } from "../sandbox/archive";
@@ -205,12 +205,12 @@ export function createConversationExport(deps: ConversationExportDeps) {
    * 上限を超えるときは、どのフォルダが大きいかを内訳に付けて 413 にする。
    */
   async function check(request: ExportRequest, signal?: AbortSignal): Promise<ConversationExportCheck> {
-    if (deps.lock.resetting) throw Object.assign(httpError(409, "会話データを削除しています"), { code: "busy" });
+    if (deps.lock.resetting) throw busyError("会話データを削除しています");
     validate(request);
     assertReady();
     const rows = selectRows(request);
     if (request.kind === "session" && isUnavailable(rows[0] as ConversationDataRow)) {
-      throw Object.assign(httpError(409, "実行中・圧縮中・片付け中の会話はエクスポートできません"), { code: "busy" });
+      throw busyError("実行中・圧縮中・片付け中の会話はエクスポートできません");
     }
     const plan = buildPlan(request, rows);
     await assertSandbox(plan, signal);
@@ -523,12 +523,12 @@ export function createConversationExport(deps: ConversationExportDeps) {
     validate(request);
     assertReady();
     const release = deps.lock.tryAcquire("export");
-    if (!release) throw Object.assign(httpError(409, "別の会話データ操作を実行中です"), { code: "busy" });
+    if (!release) throw busyError("別の会話データ操作を実行中です");
     let tmpRoot = "";
     try {
       const rows = selectRows(request);
       if (request.kind === "session" && isUnavailable(rows[0] as ConversationDataRow)) {
-        throw Object.assign(httpError(409, "実行中・圧縮中・片付け中の会話はエクスポートできません"), { code: "busy" });
+        throw busyError("実行中・圧縮中・片付け中の会話はエクスポートできません");
       }
       const masker = deps.buildMasker();
       const plan = buildPlan(request, rows);

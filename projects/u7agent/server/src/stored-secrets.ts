@@ -43,6 +43,11 @@ export interface StoredSecretCiphers {
 
 export interface StoredSecretValues {
   values: string[];
+  /**
+   * `values` のうち、各サービスが起動時にはマスカーへ登録しない分 (環境変数のシークレットと Cloudflare のトークン)。
+   * 他の値は、各サービスが復号の直後に自分で登録するため、ここから登録し直すと順序と件数が変わる。
+   */
+  unretainedAtStartup: string[];
   /** 暗号文があるのに復号できなかった件数 (master key 不在・誤鍵・破損)。値や所有者は載せない */
   undecryptable: number;
 }
@@ -54,6 +59,7 @@ export interface StoredSecretValues {
  */
 export function decryptStoredSecrets(reader: StoredSecretReader, ciphers: StoredSecretCiphers): StoredSecretValues {
   const values: string[] = [];
+  const unretainedAtStartup: string[] = [];
   let undecryptable = 0;
 
   const app = (scope: AppSecretScope, owner: string, secret: StoredAppSecret | null | undefined): void => {
@@ -69,7 +75,9 @@ export function decryptStoredSecrets(reader: StoredSecretReader, ciphers: Stored
     if (!stored) return;
     try {
       if (!ciphers.secret) throw new Error("no cipher");
-      values.push(ciphers.secret.decrypt(kind, name, stored));
+      const value = ciphers.secret.decrypt(kind, name, stored);
+      values.push(value);
+      unretainedAtStartup.push(value);
     } catch {
       undecryptable += 1;
     }
@@ -98,21 +106,22 @@ export function decryptStoredSecrets(reader: StoredSecretReader, ciphers: Stored
     }
     named(row.name, row.kind, { ciphertext: row.ciphertext, nonce: row.nonce, keyVersion: row.keyVersion });
   }
-  return { values, undecryptable };
+  return { values, unretainedAtStartup, undecryptable };
 }
 
 /**
- * 起動時に、保存済みの秘密を稼働中のマスカーへ登録する。環境変数のシークレットと Cloudflare のトークンは、
- * これまで「使った時」にしか登録されず、再起動直後の出力から漏れていた。復号できない値は登録できないので、件数だけを返す。
+ * 起動時に、まだマスカーへ登録されていない保存済みの秘密を登録する。環境変数のシークレットと Cloudflare のトークンは、
+ * これまで「使った時」にしか登録されず、再起動直後の出力から漏れていた。他の値は各サービスが起動時に登録済みなので、
+ * ここで登録し直さない (順序と件数を変えない)。復号できない値は登録できないので、件数だけを返す。
  */
 export function retainStoredSecrets(
   reader: StoredSecretReader,
   ciphers: StoredSecretCiphers,
   retain: (value: string) => void,
 ): { retained: number; undecryptable: number } {
-  const { values, undecryptable } = decryptStoredSecrets(reader, ciphers);
+  const { unretainedAtStartup, undecryptable } = decryptStoredSecrets(reader, ciphers);
   let retained = 0;
-  for (const value of values) {
+  for (const value of unretainedAtStartup) {
     // 短い値は本文を軒並み [REDACTED] にするため登録しない (他のサービスと同じ方針)
     if (value.length < MIN_SECRET_LENGTH) continue;
     retain(value);

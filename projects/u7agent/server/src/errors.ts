@@ -17,6 +17,14 @@ export function httpError(statusCode: number, message: string): HttpError {
 }
 
 /**
+ * 会話データの全削除・エクスポートのように、同時に 1 つしか進められない操作との競合 (409)。
+ * client が画面の文言を分けられるよう `code: "busy"` を持たせる。
+ */
+export function busyError(message: string): HttpError & { code: "busy" } {
+  return Object.assign(httpError(409, message), { code: "busy" as const });
+}
+
+/**
  * サンドボックスのパス検証で使う例外。呼び出し側はこの名前で意図を読むため、`httpError` の別名を残す
  * (文言と statusCode の対応は呼び出し側が決める)。
  */

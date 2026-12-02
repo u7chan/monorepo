@@ -279,6 +279,8 @@ export type BffContext = {
 export type ConversationDataContext = {
   lock: ConversationDataLock;
   exporter: ConversationExport;
+  /** 全削除が `.u7agent` を消す前に機能の有無を確かめる口 (`SpaceStore` は app.ts で作るため、全削除の組み立ては app.ts で行う) */
+  capabilities: SandboxCapabilityClient | null;
 };
 
 export async function createBffContext(opts: CreateBffAppOptions = {}): Promise<BffContext> {
@@ -984,7 +986,7 @@ function createConversationData(input: {
       }),
     lock,
   });
-  return { lock, exporter };
+  return { lock, exporter, capabilities: conversation.capabilitySandbox };
 }
 
 /** 会話ストアへ渡す AI 要約の口。設定は呼び出しのたびに読み、世代の比較はストアが行う */

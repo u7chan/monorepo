@@ -3,13 +3,13 @@ import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { JSONParsed } from "hono/utils/types";
 import type { z } from "zod";
 import { declaredBodyTooLarge, readBodyBytes, readBodyText } from "./bounded-body";
-import { httpError, messageFor, type HttpError } from "./errors";
+import { busyError, httpError, messageFor, type HttpError } from "./errors";
 import { SandboxRequestError, type SandboxDownloadFile } from "./sandbox/client";
 
 /** bodyGuard が読み切って text 化する JSON body の上限 */
 const MAX_BODY_BYTES = 64 * 1024;
 
-export { httpError, messageFor, type HttpError };
+export { busyError, httpError, messageFor, type HttpError };
 
 export function statusCodeOf(error: unknown): number | undefined {
   if (error && typeof error === "object" && "statusCode" in error) {

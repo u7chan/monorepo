@@ -161,9 +161,9 @@ test("起動時の登録は、使われる前の環境変数シークレット�
   const result = retainStoredSecrets(populatedReader(), { app: appCipher, secret: secretCipher }, (value) =>
     retained.push(value),
   );
-  assert.deepEqual(result, { retained: 4, undecryptable: 0 });
-  assert.ok(retained.includes(SERVICE_SECRET));
-  assert.ok(retained.includes(CLOUDFLARE));
+  assert.deepEqual(result, { retained: 2, undecryptable: 0 });
+  assert.deepEqual(retained.toSorted(), [CLOUDFLARE, SERVICE_SECRET].toSorted());
+  assert.equal(retained.includes(PROVIDER_KEY), false, "各サービスが起動時に登録済みの値は、登録し直さない");
   assert.equal(retained.includes(SHORT_SECRET), false, "8 文字未満は本文を軒並み伏せるため登録しない");
 });
 

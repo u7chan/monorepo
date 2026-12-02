@@ -13,7 +13,8 @@ import { mutationOriginGuard, sameOriginOnlyGuard } from "./mutation-origin";
 import { DEFAULT_PREVIEW_PORT } from "./preview-port";
 import { createArchiveRoutes } from "./routes/archive";
 import { createBackupRoutes } from "./routes/backup";
-import { createConversationRoutes } from "./routes/conversations";
+import { createConversationRoutes, resetBlockGuard } from "./routes/conversations";
+import { createConversationReset } from "./conversations/reset-service";
 import { createCatalogRoutes } from "./routes/catalog";
 import { createPromptRoutes } from "./routes/prompts";
 import { createFileRoutes } from "./routes/files";
@@ -53,6 +54,7 @@ import {
   CreatePromptBodySchema,
   CreateSecretBodySchema,
   CreateSessionBodySchema,
+  ConversationResetBodySchema,
   CreateFileSkillBodySchema,
   ClearSessionHistoryBodySchema,
   ForkSessionBodySchema,
@@ -232,8 +234,9 @@ export type AppType = Awaited<ReturnType<typeof createBffApp>>["app"];
 
 /** 0. 全 API の入口ガード。raw 本文のルートにも掛けるので最初に置く */
 function useEntryGuards<E extends Env, S extends Schema>(app: Hono<E, S>, routes: BffRoutes) {
-  const { mutationOrigin, sessionSpace } = routes;
-  return app.use("/api/*", mutationOrigin).use("/api/sessions/*", sessionSpace);
+  const { mutationOrigin, resetBlock, sessionSpace } = routes;
+  // 全削除の実行中は、会話に触れる変更系を入口で断る (オリジンの検証より後、スペースの解決より前)
+  return app.use("/api/*", mutationOrigin).use("/api/*", resetBlock).use("/api/sessions/*", sessionSpace);
 }
 
 /** 1. raw 本文を受けるルート。`bodyGuard` が本文を読み切る前に登録する */
@@ -416,6 +419,15 @@ function registerDomainRoutes<E extends Env, S extends Schema>(app: Hono<E, S>, 
     // 会話データの一方向エクスポート (一括 / 単一)。ZIP は排他を保持したまま流す (docs/conversations-data.md)
     .get("/api/conversations/export/check", appData, conversationRoutes.exportCheck)
     .get("/api/conversations/export", appData, conversationRoutes.exportZip)
+    // 全削除。変更系なので同一オリジンのみ (export / check は読み取り)。503 の `not_stored` はルート側が返す
+    .get("/api/conversations/reset/check", appData, conversationRoutes.resetCheck)
+    .post(
+      "/api/conversations/reset",
+      appDataMutation,
+      sameOriginOnly,
+      jsonBodyValidator(ConversationResetBodySchema, requestBodyValidationHook),
+      (c) => conversationRoutes.reset(c, c.req.valid("json")),
+    )
     .get("/api/sessions/:id/export/check", appData, conversationRoutes.sessionExportCheck)
     .get("/api/sessions/:id/export", appData, conversationRoutes.sessionExportZip)
     .get("/api/sessions", appData, sessionRoutes.list)
@@ -952,7 +964,18 @@ function createBffRoutes(context: Awaited<ReturnType<typeof createBffContext>>, 
   const promptRoutes = createPromptRoutes({ prompts });
   const skillFileRoutes = createSkillFileRoutes({ sandbox: skillSandbox, archive: skillArchiveSandbox });
   const backupRoutes = createBackupRoutes({ backup });
-  const conversationRoutes = createConversationRoutes({ exporter: conversationData.exporter, spaces });
+  // 全削除は会話ストア・スペース・DB・サンドボックス・serve を跨ぐため、`SpaceStore` を作るここで組む
+  const resetter = createConversationReset({
+    store,
+    spaces,
+    db: appDb,
+    workspace,
+    capabilities: conversationData.capabilities,
+    serve,
+    lock: conversationData.lock,
+  });
+  const conversationRoutes = createConversationRoutes({ exporter: conversationData.exporter, resetter, spaces });
+  const resetBlock = resetBlockGuard(conversationData.lock);
   const projectRoutes = createProjectRoutes({ projects, store, workspace });
   const sessionRoutes = createSessionRoutes({ store, workspace, spaces, serve });
   const notificationRoutes = createNotificationRoutes({ notifications });
@@ -990,6 +1013,7 @@ function createBffRoutes(context: Awaited<ReturnType<typeof createBffContext>>, 
     tunnelNoStore,
     appDataMutation,
     mutationOrigin,
+    resetBlock,
     sessionSpace,
     spaceContext,
     sameOriginOnly,
