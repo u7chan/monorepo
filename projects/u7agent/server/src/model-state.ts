@@ -78,16 +78,22 @@ export function filterModelsByWhitelist(models: PiAiModel<Api>[], whitelist: Mod
 }
 
 /**
- * 非同期の再計算の適用順を開始順に固定する。`start()` が返す関数が true のときだけ結果を適用し、
- * 先に始めた遅い再計算が新しい公開 state を上書きしない。
+ * 保存された選択 (既定モデル・許可リスト・Effort) の世代。再計算は開始時の世代を控え、
+ * 完了時に世代が変わっていれば結果を捨てる。別の再計算が進行中でも、選択が変わっていなければ
+ * その結果は適用してよい (進行中の後発に先発の成功を握らせない)。
  */
-export function createRefreshGuard(): { start: () => () => boolean } {
-  let latest = 0;
+export function createSelectionVersion(): {
+  current: () => number;
+  bump: () => void;
+  isCurrent: (version: number) => boolean;
+} {
+  let version = 0;
   return {
-    start() {
-      const id = ++latest;
-      return () => id === latest;
+    current: () => version,
+    bump: () => {
+      version += 1;
     },
+    isCurrent: (candidate) => candidate === version,
   };
 }
 
