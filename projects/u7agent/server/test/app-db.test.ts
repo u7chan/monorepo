@@ -706,6 +706,50 @@ test("migrates a v4 db additively and keeps model settings across reopen", () =>
   }
 });
 
+test("v49 の model_settings は既定 Effort の列を足すだけで、選択と暗号化済みキーを保つ", () => {
+  const dir = tempStoreDir();
+  try {
+    // v50 で作った DB を、列を消して v49 の形へ戻す
+    const first = AppDb.open({ storeDir: dir });
+    first.saveModelSettings({
+      allowedModels: [{ provider: "anthropic", id: "claude-sonnet-4-5" }],
+      defaultModel: "anthropic/claude-sonnet-4-5",
+      defaultThinkingLevel: null,
+    });
+    first.saveProviderCredential("anthropic", storedSecret(1), 100);
+    first.close();
+
+    const raw = new DatabaseSync(join(dir, APP_DB_FILENAME));
+    raw.exec("ALTER TABLE model_settings DROP COLUMN defaultThinkingLevel");
+    raw.exec("PRAGMA user_version = 49");
+    raw.close();
+
+    const migrated = AppDb.open({ storeDir: dir });
+    assert.deepEqual(migrated.readModelSettings(), {
+      allowedModels: [{ provider: "anthropic", id: "claude-sonnet-4-5" }],
+      defaultModel: "anthropic/claude-sonnet-4-5",
+      defaultThinkingLevel: null,
+    });
+    assert.deepEqual(migrated.listProviderCredentials(), [
+      { provider: "anthropic", ...storedSecret(1), updatedAt: 100 },
+    ]);
+    assert.equal(
+      Number(new DatabaseSync(join(dir, APP_DB_FILENAME)).prepare("PRAGMA user_version").get()?.user_version),
+      APP_DB_SCHEMA_VERSION,
+    );
+    // 移行後に既定 Effort を保存できる
+    migrated.saveModelSettings({
+      allowedModels: [{ provider: "anthropic", id: "claude-sonnet-4-5" }],
+      defaultModel: "anthropic/claude-sonnet-4-5",
+      defaultThinkingLevel: "high",
+    });
+    assert.equal(migrated.readModelSettings()?.defaultThinkingLevel, "high");
+    migrated.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("model settings normalize empty lists and reject a broken JSON value", () => {
   const dir = tempStoreDir();
   try {

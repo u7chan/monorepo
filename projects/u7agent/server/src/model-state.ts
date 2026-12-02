@@ -161,11 +161,16 @@ export function deriveRuntimeCatalog(input: RuntimeCatalogInput): RuntimeModelsR
       auth: sanitizeRuntimeAuth(authStatuses.get(provider)),
       models: catalog
         .filter((model) => model.provider === provider)
-        .map((model) => ({
-          id: model.id,
-          name: model.name || formatModelRef(model),
-          available: availableKeys.has(modelKey(model)),
-        })),
+        .map((model) => {
+          const levels = getSupportedThinkingLevels(model) as ThinkingLevel[];
+          return {
+            id: model.id,
+            name: model.name || formatModelRef(model),
+            available: availableKeys.has(modelKey(model)),
+            supportsThinking: levels.some((level) => level !== "off"),
+            thinkingLevels: levels,
+          };
+        }),
     })),
   };
 }
@@ -186,6 +191,8 @@ export interface ModelState {
   availableModels: PiAiModel<Api>[];
   modelOptions: ModelOption[];
   selectedModel?: PiAiModel<Api>;
+  /** 保存された既定 Effort。undefined は未設定で、呼び出し側が PI_THINKING → medium へ落とす */
+  defaultThinkingLevel?: ThinkingLevel;
   defaultModelError?: string;
   /** 候補はあるが保存された既定が無い状態。モデルを選ばずに新規会話を作ると 503 になる */
   defaultModelUnset: boolean;

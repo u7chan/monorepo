@@ -15,7 +15,6 @@ import type {
   ProviderAuthSetting,
   RuntimeModelsResponse,
   SessionSummary,
-  ModelOption,
 } from "../src/types";
 
 // api/http.ts (location.origin を読む) を辿るため、node では最小の shim を置いてから読み込む
@@ -74,8 +73,20 @@ const CATALOG: RuntimeModelsResponse = {
       provider: "anthropic",
       auth: { configured: true, source: "environment", environmentVariables: [] },
       models: [
-        { id: "claude-sonnet", name: "Claude Sonnet", available: true },
-        { id: "claude-haiku", name: "Claude Haiku", available: false },
+        {
+          id: "claude-sonnet",
+          name: "Claude Sonnet",
+          available: true,
+          supportsThinking: true,
+          thinkingLevels: ["low", "medium", "high"],
+        },
+        {
+          id: "claude-haiku",
+          name: "Claude Haiku",
+          available: false,
+          supportsThinking: false,
+          thinkingLevels: ["off"],
+        },
       ],
     },
     {
@@ -152,7 +163,7 @@ function render(
     modelsSubsection?: ModelsSubsection;
     sessions?: SessionSummary[];
     sessionsLoaded?: boolean;
-    modelOptions?: ModelOption[];
+    catalog?: RuntimeModelsResponse;
     onSelectModelsSubsection?: (subsection: ModelsSubsection) => void;
     singleColumn?: boolean;
   } = {},
@@ -163,10 +174,9 @@ function render(
       ConfirmProvider,
       null,
       createElement(ModelSettingsView, {
-        modelSettings: settings,
+        modelSettings: { ...settings, catalog: options.catalog ?? settings.catalog },
         sessions: options.sessions ?? [],
         sessionsLoaded: options.sessionsLoaded ?? false,
-        modelOptions: options.modelOptions ?? [],
         modelsSubsection: options.modelsSubsection ?? "models",
         onSelectModelsSubsection: options.onSelectModelsSubsection ?? (() => {}),
         singleColumn: options.singleColumn,
@@ -244,17 +254,6 @@ test("既定 Effort は既定モデルが扱える段階だけを出し、保存
     modelSettings({
       settings: { ...SETTINGS, defaultModel: "anthropic/claude-sonnet", defaultThinkingLevel: "high" },
     }),
-    {
-      modelOptions: [
-        {
-          provider: "anthropic",
-          id: "claude-sonnet",
-          name: "Claude Sonnet",
-          supportsThinking: true,
-          thinkingLevels: ["low", "medium", "high"],
-        },
-      ],
-    },
   );
   const effortTag = html.match(/<select[^>]*aria-label="既定 Effort"[^>]*>/)?.[0] ?? "";
   assert.equal(effortTag.includes(' disabled=""'), false, "既定モデルが扱えるなら選べる");
@@ -268,21 +267,55 @@ test("既定 Effort は既定モデルが扱える段階だけを出し、保存
 });
 
 test("推論に対応しない既定モデルでは段階を選べず、未設定へだけ戻せる", () => {
-  const html = render(modelSettings({ settings: { ...SETTINGS, defaultModel: "anthropic/claude-sonnet" } }), {
-    modelOptions: [
-      {
-        provider: "anthropic",
-        id: "claude-sonnet",
-        name: "Claude Sonnet",
-        supportsThinking: false,
-        thinkingLevels: ["off"],
+  const html = render(
+    modelSettings({
+      settings: {
+        ...SETTINGS,
+        allowedModels: ["anthropic/claude-haiku"],
+        defaultModel: "anthropic/claude-haiku",
       },
-    ],
-  });
+    }),
+  );
   const effortTag = html.match(/<select[^>]*aria-label="既定 Effort"[^>]*>/)?.[0] ?? "";
   assert.equal(effortTag.includes(' disabled=""'), false, "未設定へ戻せるよう入口は閉じない");
   assert.ok(html.includes("このモデルは推論に対応していないため、既定 Effort は選べません。"));
   assert.match(html, /<option[^>]*value="off"[^>]*disabled/);
+});
+
+test("既定モデルが扱えない保存中の Effort は選べない表示にし、選び直しを促す", () => {
+  const catalog: RuntimeModelsResponse = {
+    ...CATALOG,
+    providers: [
+      {
+        provider: "anthropic",
+        auth: { configured: true, source: "environment", environmentVariables: [] },
+        models: [
+          {
+            id: "claude-sonnet",
+            name: "Claude Sonnet",
+            available: true,
+            supportsThinking: true,
+            thinkingLevels: ["low", "high", "max"],
+          },
+        ],
+      },
+    ],
+  };
+  const html = render(
+    modelSettings({
+      settings: {
+        ...SETTINGS,
+        defaultModel: "anthropic/claude-sonnet",
+        defaultThinkingLevel: "medium",
+      },
+    }),
+    { catalog },
+  );
+  const effortTag = html.match(/<select[^>]*aria-label="既定 Effort"[^>]*>/)?.[0] ?? "";
+  const options = html.slice(html.indexOf(effortTag), html.indexOf("</select>", html.indexOf(effortTag)));
+  assert.match(options, /<option[^>]*value="medium"[^>]*disabled/, "保存値を消さず、扱えない選択として残す");
+  assert.match(options, /<option[^>]*value="medium"[^>]*selected/);
+  assert.ok(html.includes("保存中の Effort（Medium）はこのモデルで扱えません。選び直すか未設定にしてください。"));
 });
 
 test("既存の null（制限なし）は利用可能な全モデルを選択済みとして表示する", () => {
@@ -1117,7 +1150,6 @@ test("ページ本体は取得前の初期状態 (読み込み中) を出す", (
         onBack: () => {},
         sessions: [],
         sessionsLoaded: false,
-        modelOptions: [],
         modelsSubsection: "models",
         onSelectModelsSubsection: () => {},
       }),

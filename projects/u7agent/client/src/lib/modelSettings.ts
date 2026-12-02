@@ -629,6 +629,9 @@ export interface CatalogModelEntry {
   key: string;
   name: string;
   available: boolean;
+  /** モデルの能力。旧 BFF の応答には無い (undefined = 不明として扱う) */
+  supportsThinking?: boolean;
+  thinkingLevels?: ThinkingLevel[];
 }
 
 export function catalogModelEntries(catalog: RuntimeModelsResponse | null): CatalogModelEntry[] {
@@ -637,6 +640,8 @@ export function catalogModelEntries(catalog: RuntimeModelsResponse | null): Cata
       key: modelRefKey({ provider: provider.provider, id: model.id }),
       name: model.name,
       available: model.available,
+      ...(model.supportsThinking === undefined ? {} : { supportsThinking: model.supportsThinking }),
+      ...(model.thinkingLevels === undefined ? {} : { thinkingLevels: model.thinkingLevels }),
     })),
   );
 }

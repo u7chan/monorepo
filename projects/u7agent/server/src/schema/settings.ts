@@ -93,6 +93,12 @@ export const RuntimeCatalogModelSchema = z.object({
   id: z.string(),
   name: z.string(),
   available: z.boolean(),
+  /**
+   * モデルが扱える Effort。設定 → モデルの既定 Effort は保存済み許可リストで絞った health ではなく
+   * このカタログを引くため、whitelist 適用前の全モデルに能力を載せる。旧 BFF の応答には無いため optional
+   */
+  supportsThinking: z.boolean().optional(),
+  thinkingLevels: z.array(ThinkingLevelSchema).optional(),
 });
 export type RuntimeCatalogModel = z.infer<typeof RuntimeCatalogModelSchema>;
 export const RuntimeCatalogProviderSchema = z.object({

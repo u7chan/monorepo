@@ -4,6 +4,7 @@ import { cn } from "../../lib/cn";
 import {
   AVAILABILITY_SAVE_INITIAL,
   availabilityCounts,
+  catalogModelEntries,
   availabilityDraftIsDirty,
   availabilityNotice,
   availabilitySaveConfirmMessage,
@@ -18,7 +19,6 @@ import {
   type CandidateGroup,
 } from "../../lib/modelSettings";
 import type {
-  ModelOption,
   ModelsSettingsResponse,
   RuntimeModelsResponse,
   ThinkingLevel,
@@ -35,8 +35,6 @@ export type ModelsTabProps = {
   settings: ModelsSettingsResponse;
   catalog: RuntimeModelsResponse | null;
   catalogError: string | null;
-  /** 既定 Effort の候補を引くための実効モデル能力。health の modelOptions と同じ出所 */
-  modelOptions: ModelOption[];
   saving: boolean;
   draft: AvailabilityDraft;
   initialDraft: AvailabilityDraft;
@@ -53,7 +51,6 @@ export function ModelsTab({
   settings,
   catalog,
   catalogError,
-  modelOptions,
   saving,
   draft,
   initialDraft,
@@ -81,13 +78,21 @@ export function ModelsTab({
   const canSave = dirty && !saving && !loading && !blocked && !noSelection;
   const confirmMessage = dirty ? availabilitySaveConfirmMessage(saveState, notice) : undefined;
   const authenticatedProviders = groups.filter((group) => group.authenticated).length;
+  // 能力は許可リスト適用前のカタログから引く (health の modelOptions は保存済みの許可リストで絞られる)
   const effortModel = draft.defaultModel
-    ? modelOptions.find((option) => `${option.provider}/${option.id}` === draft.defaultModel)
+    ? catalogModelEntries(catalog).find((entry) => entry.key === draft.defaultModel)
     : undefined;
-  const effortLevels = effortChoices(
-    effortModel?.thinkingLevels ?? ALL_THINKING_LEVELS,
-    draft.defaultThinkingLevel ?? undefined,
-  );
+  const effortLevels = effortModel
+    ? effortChoices(effortModel.thinkingLevels ?? ALL_THINKING_LEVELS, draft.defaultThinkingLevel ?? undefined)
+    : ALL_THINKING_LEVELS;
+  const effortLevelSupported = (level: ThinkingLevel) =>
+    !effortModel ||
+    (effortModel.supportsThinking !== false &&
+      (effortModel.thinkingLevels === undefined || effortModel.thinkingLevels.includes(level)));
+  const effortCurrentUnsupported =
+    draft.defaultThinkingLevel !== null &&
+    effortModel?.thinkingLevels !== undefined &&
+    !effortModel.thinkingLevels.includes(draft.defaultThinkingLevel);
   const effortDisabled = saving || loading || blocked || !draft.defaultModel;
 
   // 下書きが変わったら確認をやり直す (前の内容への同意を、違う内容の保存へ流用しない)
@@ -182,7 +187,7 @@ export function ModelsTab({
                 >
                   <option value="">未設定（PI_THINKING）</option>
                   {effortLevels.map((level) => (
-                    <option key={level} value={level} disabled={effortModel?.supportsThinking === false}>
+                    <option key={level} value={level} disabled={!effortLevelSupported(level)}>
                       {effortLabel(level)}
                     </option>
                   ))}
@@ -196,6 +201,11 @@ export function ModelsTab({
             ) : effortModel?.supportsThinking === false ? (
               <p className="text-2xs leading-relaxed text-ink-muted">
                 このモデルは推論に対応していないため、既定 Effort は選べません。
+              </p>
+            ) : effortCurrentUnsupported && draft.defaultThinkingLevel ? (
+              <p className="text-2xs leading-relaxed text-ink-muted">
+                保存中の Effort（{effortLabel(draft.defaultThinkingLevel)}
+                ）はこのモデルで扱えません。選び直すか未設定にしてください。
               </p>
             ) : (
               <p className="text-2xs leading-relaxed text-ink-muted">

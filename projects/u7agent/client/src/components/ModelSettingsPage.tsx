@@ -10,7 +10,7 @@ import {
   type ProviderDraft,
 } from "../lib/modelSettings";
 import { DEFAULT_MODELS_SUBSECTION, MODELS_SUBSECTIONS, type ModelsSubsection } from "../lib/settingsNav";
-import type { Health, ModelOption, SessionSummary } from "../types";
+import type { Health, SessionSummary } from "../types";
 import { ReloadButton } from "./ReloadButton";
 import { ModelsTab } from "./model-settings/ModelsTab";
 import { ProvidersTab } from "./model-settings/ProvidersTab";
@@ -24,8 +24,6 @@ export type ModelSettingsPageProps = SettingsPageProps & {
   onRefreshHealth: (isCurrent?: () => boolean) => Promise<Health | null>;
   /** 最終使用の導出元。facade が持つセッション一覧を渡す (この画面では取得しない) */
   sessions: SessionSummary[];
-  /** 既定 Effort の候補に使う実効モデル能力 (health の modelOptions) */
-  modelOptions: ModelOption[];
   /** 一覧の初回取得に成功したか。false の間は最終使用の行を出さない */
   sessionsLoaded: boolean;
   /** URL が決めるタブ。既定は「モデルを選ぶ」 */
@@ -46,7 +44,6 @@ export function ModelSettingsPage({
   onOpenNav,
   sessions,
   sessionsLoaded,
-  modelOptions,
 }: ModelSettingsPageProps) {
   const modelSettings = useModelSettings({ onRefreshHealth });
   return (
@@ -56,7 +53,6 @@ export function ModelSettingsPage({
       onSelectModelsSubsection={onSelectModelsSubsection}
       sessions={sessions}
       sessionsLoaded={sessionsLoaded}
-      modelOptions={modelOptions}
       singleColumn={singleColumn}
       onBack={onBack}
       onOpenNav={onOpenNav}
@@ -71,7 +67,6 @@ export function ModelSettingsView({
   modelSettings,
   sessions = [],
   sessionsLoaded = false,
-  modelOptions = [],
   singleColumn = false,
   modelsSubsection = DEFAULT_MODELS_SUBSECTION,
   onSelectModelsSubsection,
@@ -81,7 +76,6 @@ export function ModelSettingsView({
   modelSettings: ModelSettings;
   sessions?: SessionSummary[];
   sessionsLoaded?: boolean;
-  modelOptions?: ModelOption[];
   modelsSubsection?: ModelsSubsection;
   onSelectModelsSubsection?: (subsection: ModelsSubsection) => void;
 }) {
@@ -208,7 +202,6 @@ export function ModelSettingsView({
             settings={settings}
             catalog={catalog}
             catalogError={catalogError}
-            modelOptions={modelOptions}
             saving={savingAvailability}
             draft={draft}
             initialDraft={draftState?.initial ?? draft}

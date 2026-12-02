@@ -146,13 +146,22 @@ TLS 終端をリバースプロキシへ置くと、要求 URL のオリジン�
         "source": "environment",
         "environmentVariables": ["<ENV_VAR_NAME>"]
       },
-      "models": [{ "id": "<id>", "name": "…", "available": true }]
+      "models": [
+        {
+          "id": "<id>",
+          "name": "…",
+          "available": true,
+          "supportsThinking": true,
+          "thinkingLevels": ["off", "low", "medium", "high"]
+        }
+      ]
     }
   ]
 }
 ```
 
 - `available` は SDK `getAvailable()` の結果（認証済みかつ SDK が利用可能とするモデル）。許可リストの適用前で、利用可能かどうかとは独立している
+- `supportsThinking` / `thinkingLevels` は SDK の `getSupportedThinkingLevels` によるモデルの能力で、health の `modelOptions` と同じ値。設定 → モデルの既定 Effort は許可リストの影響を受けないこの応答から能力を引く。旧 BFF の応答にはこの 2 フィールドが無いため optional とし、無い場合は能力不明として扱う
 - 許可されているかどうかの正は [設定 → モデル](api-settings.md#利用可能なモデルとプロバイダーapiキー) の `allowedModels` だけで、この応答には whitelist 系のフィールドを持たせない
 - 認証ソースと `environmentVariables` の公開範囲は `GET /api/health` と同じ。provider の内部設定、キー値、`auth.json` / `models.json` の内容は返さない
 - 200: カタログ応答。0 件でも空の `providers` / count を返す

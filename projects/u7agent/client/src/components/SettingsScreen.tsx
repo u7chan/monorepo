@@ -145,7 +145,6 @@ export function SettingsScreen({
           onRefreshHealth={app.refreshHealth}
           sessions={sessions}
           sessionsLoaded={app.sessionsLoaded}
-          modelOptions={app.health?.modelOptions ?? []}
           modelsSubsection={settingsTabOf(route, "models")}
           onSelectModelsSubsection={(subsection) => onOpenTab("models", subsection)}
         />

@@ -125,7 +125,7 @@ provider 詳細から Sign in with ChatGPT（SIWC）などをサインイン / �
 - UI は選択を**常に明示リスト**で扱い、`allowedModels: null`（旧・制限なし）は「利用可能な全モデルが選択済み」として表示する。空配列は API が制限なしへ正規化して意図と逆になるため、選択 0 件の間は保存ボタンを無効にする（`normalizeAllowedModels()` の空→NULL はサーバーと同じ安全網として残す）。候補として扱うのは認証済み provider のモデルとカタログ外の残存だけで、認証が無い provider の選択は候補に行に出さず下書きからも落とす（`pruneAvailabilityDraft()`。保存値に残っていても次の保存では送らない）
 - `defaultModel` は保存値で、`GET /api/settings/models` が返す。**実効値は `GET /api/health` の `model`**（保存値だけ。利用可能な候補があるのに未設定なら候補の先頭で代用せず、`defaultModelUnset: true` を返す。候補 0 件は可用性エラーで、このフラグは立てない）。UI では選択済みモデルを検索できるピッカーで選び、「未設定」を先頭に残す。保存値の `null` 展開時に既定モデルが利用可能な集合に無ければ 1 件だけ足す（別の差分の保存を 400 にしないため）
 - `defaultThinkingLevel` は保存されたアプリ既定 Effort で、`null` は未設定（`PI_THINKING` → `medium` へ落ちる）。UI は既定モデルが扱える段階だけを候補にし、既定モデルを未設定へ戻すと Effort も未設定にする（相手の居ない値を残さない）。既定モデルの能力に無い段階でも保存は拒否せず、セッション作成時に SDK が補正する
-- **選択されているかどうかの正は `GET /api/settings/models` の `allowedModels` だけ**。`GET /api/runtime/models` のカタログは候補の表示と available 判定にしか使わず、同じ情報（`inWhitelist` のような形）を持たない
+- **選択されているかどうかの正は `GET /api/settings/models` の `allowedModels` だけ**。`GET /api/runtime/models` のカタログは候補の表示・available 判定・モデルの Effort 能力に使い、同じ情報（`inWhitelist` のような形）を持たない
 - 実効値の向きは「DB を正とする `ModelSettingsService` → pi の state」。`PiBff.setModelSelection({ allowedModels, defaultModel, defaultThinkingLevel })` で実行時選択を差し替え、`refreshModelState()` を 1 回呼んで公開 state を再計算する。起動時の初回 state は「制限なし・既定は未設定」で立ち、DB を開いた後の `applyStored()` が保存値へ確定させる
 - 絞り込みは `filterModelsByWhitelist()` の 1 箇所だけに保つ（個別にフィルタを足すと `PATCH /api/sessions/:id/settings` の経路から漏れる）
 - 選択リストの変更は**起動中の live セッションのモデルを変えない**。効くのは新しい会話と、未ロードの会話の復元時フォールバックだけ（[model-effort.md](model-effort.md#既存の会話への影響認証の変更)）
@@ -137,7 +137,7 @@ provider 詳細から Sign in with ChatGPT（SIWC）などをサインイン / �
 | `allowedModels` の形式 | 各要素が `provider/model` 形式（先頭の `/` で分けた provider / id が非空で、provider に `/` を含まない） | 400 `モデルは provider/model 形式で指定してください` |
 | カタログ | カタログ（`ModelRuntime.getModels()`）にある `provider/model` のみ | 400 `カタログに無いモデルは指定できません: <provider>/<id>` |
 | `defaultModel` | 選択リスト内のみ（制限なしのときはカタログ内） | 400 `既定モデルは利用可能なモデルから選んでください: <provider>/<id>` |
-| `defaultThinkingLevel` | 既知の段階（`off` / `minimal` / `low` / `medium` / `high` / `xhigh` / `max`）。省略は保存値を変えない | 400 `既定 Effort の値が不正です` |
+| `defaultThinkingLevel` | 既知の段階（`off` / `minimal` / `low` / `medium` / `high` / `xhigh` / `max`）。省略は保存値を変えない | 400（HTTP は body 検証の共通応答 `Invalid request body`。サービス単体では `既定 Effort の値が不正です` を返す） |
 | 重複 | 正規化（先勝ち）して保存 | — |
 | 空配列 | 制限なしへ正規化 | — |
 | 未認証の既定 | 保存を許す（画面が警告と確認を出す） | — |
@@ -307,7 +307,7 @@ Ollama / LM Studio / vLLM / llama.cpp などの OpenAI 互換エンドポイン�
   - provider 行はバッジと `利用可能 a/b ・ 選択 c`（a/b はカタログ、c は下書き全体の選択数）を出し、[すべて選択] は認証済み provider だけ、[すべて解除] はカタログに無い provider でも保存済みを外せる。provider 群はカタログ順（「プロバイダー」タブと同じ）で表示する。これは表示順の説明だけで、保存値と既定モデルの解決には関係しない（未設定でもアプリが `getAvailable()` の先頭を既定にすることはない）
   - 未認証の provider はカタログ外の残存があるときだけ警告付きで出し（カタログ全件は出さない）、外せる（`allowedModelsOutsideCatalog()` 相当の判定を `candidateGroups()` が行と警告に写し、認証が無い provider のカタログ内の選択は行に出さない）。選択 0 件は固定バーで保存を無効にし、理由として「空の選択は API で「制限なし（全モデル）」へ正規化されるため、この画面からは送らない」を示す
   - アプリ既定モデルは `ModelDefaultPicker`（native popover + listbox。`composer/AgentPicker.tsx` と同じ組み方）で選び、先頭に「未設定」を残す。選択が 0 件のときは選べない理由をピッカーの下に出す。行は名前と ID を分け、検索は名前 / ID に当てる。ここは provider を跨ぐ平坦な一覧なので、候補行と違って ID に `provider/id` を出す（同名・同 ID のモデルを provider で区別する必要がある）
-  - 既定 Effort は既定モデルの隣の select で選び、既定モデルが扱える段階（`health.modelOptions` の `thinkingLevels`）だけを出す。能力を引けない間は全段階を出し、推論に対応しないモデルでは段階を無効にして「未設定」へ戻す操作だけ残す。既定モデルを未設定へ戻すと Effort も未設定にする。この 2 つは同じ保存で送るため、dirty 判定と保存バーの確認も 1 組で扱う
+  - 既定 Effort は既定モデルの隣の select で選び、既定モデルが扱える段階だけを出す。能力は許可リスト適用前の `GET /api/runtime/models` のカタログ（`thinkingLevels` / `supportsThinking`）から引き、保存済みの許可リストで絞られる health の `modelOptions` は使わない（同じ保存で候補へ足したモデルも既定にできるため）。能力を引けない間は全段階を出し、推論に対応しないモデルでは段階を無効にして「未設定」へ戻す操作だけ残す。既定モデルを切り替えて保存中の段階が扱えなくなった場合も、値を消さずに無効な選択肢として出して選び直しを促す。既定モデルを未設定へ戻すと Effort も未設定にする。この 2 つは同じ保存で送るため、dirty 判定と保存バーの確認も 1 組で扱う
   - 保存は本文の外に固定した下部バーにまとめ、変更がなければ [モデル候補を保存] を無効にし、差分があれば [変更を破棄] / [モデル候補を保存] を出す。保存で利用可能なモデルが 0 件になるときと既定が未認証のときは、純関数の文言で画面内の確認（[保存する] / [キャンセル]）を出し、後者は保存前から警告を出す（固定バーの中で完結させ、共通の確認ダイアログは使わない。判定は `availabilitySaveOnSubmit()` の純関数で固定し、同意するまで PUT を送らない）。成功時は応答値から下書きを作り直す。設定 API の保存値が実際に変わった場合も下書きを戻すが、配列参照だけが変わって内容が同じ場合は編集中の下書きを保つ。カタログの更新（キー操作での再取得・再取得の失敗で `catalog: null` になる場合）だけでは下書きを置換しない（`availabilityDraftState()` が保存値の変更と、カタログ無しで作った初期値の初回カタログ到着だけを作り直しの条件にし、認証が外れた provider の選択は `pruneAvailabilityDraft()` で下書きと比較基準から落とす）
   - 選択の正は `GET /api/settings/models` の `allowedModels` だけで、カタログは available と候補の表示にしか使わない。カタログを取得できないときは `catalogError` で編集不可を出し、プロバイダータブのキー操作は妨げない（`catalog === null` は初期ロード中も真になるため、編集可否の判定には使わない）
   - 保存後は health とカタログを取り直して、入力欄のモデル候補を追随させる。live の会話のモデルを切り替えないことを画面に注記する（[model-effort.md](model-effort.md#既存の会話への影響認証の変更)）
