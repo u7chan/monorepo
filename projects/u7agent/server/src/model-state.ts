@@ -77,6 +77,20 @@ export function filterModelsByWhitelist(models: PiAiModel<Api>[], whitelist: Mod
   return models.filter((model) => whitelist.some((ref) => ref.provider === model.provider && ref.id === model.id));
 }
 
+/**
+ * 非同期の再計算の適用順を開始順に固定する。`start()` が返す関数が true のときだけ結果を適用し、
+ * 先に始めた遅い再計算が新しい公開 state を上書きしない。
+ */
+export function createRefreshGuard(): { start: () => () => boolean } {
+  let latest = 0;
+  return {
+    start() {
+      const id = ++latest;
+      return () => id === latest;
+    },
+  };
+}
+
 export interface RuntimeAuthStatusLike {
   configured: boolean;
   source?: string;

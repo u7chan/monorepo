@@ -126,7 +126,7 @@ provider 詳細から Sign in with ChatGPT（SIWC）などをサインイン / �
 - `defaultModel` は保存値で、`GET /api/settings/models` が返す。**実効値は `GET /api/health` の `model`**（保存値だけ。利用可能な候補があるのに未設定なら候補の先頭で代用せず、`defaultModelUnset: true` を返す。候補 0 件は可用性エラーで、このフラグは立てない）。UI では選択済みモデルを検索できるピッカーで選び、「未設定」を先頭に残す。保存値の `null` 展開時に既定モデルが利用可能な集合に無ければ 1 件だけ足す（別の差分の保存を 400 にしないため）
 - `defaultThinkingLevel` は保存されたアプリ既定 Effort で、`null` は未設定（`PI_THINKING` → `medium` へ落ちる）。UI は既定モデルが扱える段階だけを候補にし、既定モデルを未設定へ戻すと Effort も未設定にする（相手の居ない値を残さない）。既定モデルの能力に無い段階でも保存は拒否せず、セッション作成時に SDK が補正する
 - **選択されているかどうかの正は `GET /api/settings/models` の `allowedModels` だけ**。`GET /api/runtime/models` のカタログは候補の表示・available 判定・モデルの Effort 能力に使い、同じ情報（`inWhitelist` のような形）を持たない
-- 実効値の向きは「DB を正とする `ModelSettingsService` → pi の state」。`PiBff.setModelSelection({ allowedModels, defaultModel, defaultThinkingLevel })` で実行時選択を差し替え、`refreshModelState()` を 1 回呼んで公開 state を再計算する。起動時の初回 state は「制限なし・既定は未設定」で立ち、DB を開いた後の `applyStored()` が保存値へ確定させる
+- 実効値の向きは「DB を正とする `ModelSettingsService` → pi の state」。`PiBff.setModelSelection({ allowedModels, defaultModel, defaultThinkingLevel })` で実行時選択を差し替え、`refreshModelState()` を 1 回呼んで公開 state を再計算する。再計算は開始時に選択全体を固定し、開始順の最新だけを適用する（別ロックで動く OAuth の再計算が遅れて終わっても、新しい state を巻き戻さない）。起動時の初回 state は「制限なし・既定は未設定」で立ち、DB を開いた後の `applyStored()` が保存値へ確定させる
 - 絞り込みは `filterModelsByWhitelist()` の 1 箇所だけに保つ（個別にフィルタを足すと `PATCH /api/sessions/:id/settings` の経路から漏れる）
 - 選択リストの変更は**起動中の live セッションのモデルを変えない**。効くのは新しい会話と、未ロードの会話の復元時フォールバックだけ（[model-effort.md](model-effort.md#既存の会話への影響認証の変更)）
 

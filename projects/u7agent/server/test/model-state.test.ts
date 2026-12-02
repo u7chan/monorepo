@@ -5,6 +5,7 @@ import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import {
   AUTH_REQUIRED_MESSAGE,
   MODEL_WHITELIST_EMPTY_MESSAGE,
+  createRefreshGuard,
   deriveModelState,
   filterModelsByWhitelist,
   readModelState,
@@ -213,4 +214,13 @@ test("filterModelsByWhitelist は入力順・重複を保ち、交差なしは�
   );
   assert.deepEqual(filterModelsByWhitelist(available, [{ provider: "stub", id: "ghost" }]), []);
   assert.deepEqual(filterModelsByWhitelist(available, [{ provider: "openai", id: "stub-model" }]), []);
+});
+
+test("再計算は開始順の最新だけを適用し、先行の遅い結果で上書きしない", () => {
+  const guard = createRefreshGuard();
+  const older = guard.start();
+  assert.equal(older(), true, "後続が始まるまでは最新");
+  const newer = guard.start();
+  assert.equal(older(), false, "後続が始まったら先行の結果は捨てる");
+  assert.equal(newer(), true);
 });

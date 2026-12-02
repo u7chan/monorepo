@@ -33,6 +33,7 @@ import { IMAGE_INPUT_UNKNOWN_MESSAGE } from "./image-catalog";
 import {
   AUTH_REQUIRED_MESSAGE,
   MODEL_UNSET_MESSAGE,
+  createRefreshGuard,
   parseThinkingLevelFromEnv,
   readModelState,
   runtimeVersionInfo,
@@ -344,25 +345,29 @@ export async function createPiBff({ cwd = process.cwd() }: { cwd?: string } = {}
   // 環境変数の構文検証は起動時に 1 回だけ行う (getter で毎回読むと health が 500 になる)
   const envDefaultThinkingLevel = parseThinkingLevelFromEnv();
   const current = { value: unavailableModelState() };
+  const refreshGuard = createRefreshGuard();
   /**
    * 公開 state の差し替え。ロックの内側でだけ呼び、例外は出さない (lock を壊さない)。
    * 期限切れの読み取りは現在値を保つ: 期限に当たったのは取得の失敗と同じではなく、一覧を空で確定できないため。
    */
   async function refreshModelState(options: { signal?: AbortSignal } = {}): Promise<void> {
+    const isLatest = refreshGuard.start();
+    // 選択は開始時に固定する (await 中に保存が入っても、読取と適用で別の版を混ぜない)
+    const requested = selection.defaultModel;
+    const whitelist = selection.allowedModels;
+    const thinkingLevel = selection.defaultThinkingLevel;
     const next = await readModelState({
       modelRuntime,
-      requested: selection.defaultModel,
-      whitelist: selection.allowedModels,
+      requested,
+      whitelist,
       versions,
       maskError,
       ...(options.signal ? { signal: options.signal } : {}),
     });
-    if (options.signal?.aborted) return;
+    // 後から始めた再計算があるなら、この古い結果は捨てる (新しい state を巻き戻さない)
+    if (options.signal?.aborted || !isLatest()) return;
     // モデルと Effort は同じ公開スナップショットに載せる (会話作成が別々の版を混ぜない)
-    current.value =
-      selection.defaultThinkingLevel === undefined
-        ? next
-        : { ...next, defaultThinkingLevel: selection.defaultThinkingLevel };
+    current.value = thinkingLevel === undefined ? next : { ...next, defaultThinkingLevel: thinkingLevel };
   }
   await refreshModelState();
 
