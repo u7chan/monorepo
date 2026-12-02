@@ -6,7 +6,7 @@
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { AppDbSchema, APP_DB_SCHEMA_VERSION } from "./app-db-schema";
-import { spaceDirRel } from "./app-paths";
+import { SPACES_DIR_REL, spaceDirRel } from "./app-paths";
 import { jsonArrayColumn, jsonObject, optionalBlob, optionalNumber, optionalText, text, type Row } from "./db-values";
 import { httpError, messageFor } from "./http";
 import {
@@ -880,10 +880,22 @@ const PROVIDER_MEMO_QUERY_FAILED = "provider memo query failed";
  */
 const APP_SECRET_QUERY_FAILED = "app secret query failed";
 
-/** cwd をキーにする行の選択条件。`cwdPrefixes` は前方一致 (末尾 `/` を含む)、`cwds` は完全一致 */
-export interface ConversationCwdSelector {
-  cwdPrefixes: readonly string[];
-  cwds: readonly string[];
+/**
+ * 会話データの全削除が消す、cwd をキーにする行 (secrets / serve_commands) の選択条件。
+ * 登録中のプロジェクトの一覧には依存しない (解除済みのプロジェクトの行も残さないため)。
+ */
+export type ConversationCwdSelector =
+  | { kind: "all" }
+  /** 既定スペース。`.u7agent/spaces/` の外のすべて (プロジェクトの cwd を含む) */
+  | { kind: "outsideSpaces" }
+  | { kind: "withinSpace"; spaceId: string };
+
+/** 前方一致は LIKE ではなく substr (`%` / `_` を含む cwd で別の行を巻き込まない) */
+function cwdPredicate(selector: ConversationCwdSelector): { sql: string; args: string[] } {
+  if (selector.kind === "all") return { sql: "1 = 1", args: [] };
+  const dir = selector.kind === "outsideSpaces" ? `${SPACES_DIR_REL}/` : `${spaceDirRel(selector.spaceId)}/`;
+  const operator = selector.kind === "outsideSpaces" ? "!=" : "=";
+  return { sql: `substr(cwd, 1, length(?)) ${operator} ?`, args: [dir, dir] };
 }
 
 export class AppDb {
@@ -1980,50 +1992,31 @@ export class AppDb {
   }
 
   /**
-   * 会話データの全削除が消す、cwd をキーにする行の件数 (環境変数とシークレットの合計と、serve の起動コマンド)。
-   * 選択の規則は `deleteConversationData` と同じ。前方一致は LIKE ではなく substr (`%` / `_` を含む cwd で別の行を巻き込まない)。
+   * 会話データの全削除が消す環境変数・シークレットの件数。選択の規則は `deleteConversationData` と同じ。
    */
   countConversationCwdRows(selector: ConversationCwdSelector): { variables: number } {
-    return this.#query((db) => {
-      let variables = 0;
-      for (const prefix of selector.cwdPrefixes) {
-        variables += Number(
-          (
-            db
-              .prepare("SELECT COUNT(*) AS n FROM secrets WHERE substr(cwd, 1, length(?)) = ?")
-              .get(prefix, prefix) as Row
-          ).n ?? 0,
-        );
-      }
-      for (const cwd of selector.cwds) {
-        variables += Number((db.prepare("SELECT COUNT(*) AS n FROM secrets WHERE cwd = ?").get(cwd) as Row).n ?? 0);
-      }
-      return { variables };
-    });
+    const { sql, args } = cwdPredicate(selector);
+    return this.#query((db) => ({
+      variables: Number((db.prepare(`SELECT COUNT(*) AS n FROM secrets WHERE ${sql}`).get(...args) as Row).n ?? 0),
+    }));
   }
 
   /**
    * 会話データの全削除の DB 側を 1 トランザクションで行う。プロジェクトは登録を外すだけで、実ディレクトリには触れない。
    * `spaces` の行は `spaceIds` に渡された分だけで、サンドボックス側の削除が成功したときだけ呼び出し側が渡す。
    */
-  deleteConversationData(
-    input: ConversationCwdSelector & {
-      deleteProjects: boolean;
-      deleteAllMetrics: boolean;
-      spaceIds: readonly string[];
-    },
-  ): { projects: number; variables: number; spaces: number } {
+  deleteConversationData(input: {
+    selector: ConversationCwdSelector;
+    deleteProjects: boolean;
+    deleteAllMetrics: boolean;
+    spaceIds: readonly string[];
+  }): { projects: number; variables: number; spaces: number } {
+    const { sql, args } = cwdPredicate(input.selector);
     return this.transaction(() => {
-      const projectCwds = input.deleteProjects ? this.listProjects().map((project) => project.cwd) : [];
-      let variables = 0;
-      const deleteRows = (cwd: string, prefix: boolean): void => {
-        const where = prefix ? "substr(cwd, 1, length(?)) = ?" : "cwd = ?";
-        const args = prefix ? [cwd, cwd] : [cwd];
-        this.#query((db) => db.prepare(`DELETE FROM serve_commands WHERE ${where}`).run(...args));
-        variables += this.#query((db) => Number(db.prepare(`DELETE FROM secrets WHERE ${where}`).run(...args).changes));
-      };
-      for (const prefix of input.cwdPrefixes) deleteRows(prefix, true);
-      for (const cwd of [...input.cwds, ...projectCwds]) deleteRows(cwd, false);
+      this.#query((db) => db.prepare(`DELETE FROM serve_commands WHERE ${sql}`).run(...args));
+      const variables = this.#query((db) =>
+        Number(db.prepare(`DELETE FROM secrets WHERE ${sql}`).run(...args).changes),
+      );
       const projects = input.deleteProjects
         ? this.#query((db) => Number(db.prepare("DELETE FROM projects").run().changes))
         : 0;

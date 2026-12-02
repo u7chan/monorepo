@@ -21,6 +21,7 @@ import { createZipStream, type ZipEntry } from "../sandbox/zip";
 import { openZipEntryStream, readZipArchive } from "../sandbox/zip-read";
 import type { ConversationExportCheck, ConversationExportFolder, Space } from "../schema";
 import type { ConversationDataRow, ConversationExportSnapshot } from "../sessions";
+import { listSessionIds } from "../session-store";
 import { isAppDirPath } from "../app-paths";
 import { isValidAssetPath } from "../shared-contents";
 import type { ConversationDataLock } from "./data-lock";
@@ -136,13 +137,18 @@ export function createConversationExport(deps: ConversationExportDeps) {
   }
 
   /**
-   * タイトルは最初の発話から自動で付くため、登録済みの値を含み得る。フォルダ名・保存名・INDEX・警告へ
-   * 流れる前に、出どころで 1 度だけ伏せる (出力ごとに伏せると取りこぼす)。
+   * タイトルは最初の発話から自動で付くため、登録済みの値を含み得る。プロジェクト名・スペース名も同じ経路で
+   * フォルダ名・保存名・INDEX・警告へ流れる。出力ごとに伏せると取りこぼすので、出どころで 1 度だけ伏せる。
    */
   function selectRows(request: ExportRequest, masker: SecretMasker): ConversationDataRow[] {
-    const rows = deps.store
-      .conversationDataRows()
-      .map((row) => ({ ...row, meta: { ...row.meta, title: masker.mask(row.meta.title) } }));
+    const rows = deps.store.conversationDataRows().map((row) => ({
+      ...row,
+      meta: {
+        ...row.meta,
+        title: masker.mask(row.meta.title),
+        ...(row.meta.projectName === undefined ? {} : { projectName: masker.mask(row.meta.projectName) }),
+      },
+    }));
     if (request.kind === "session") {
       const row = rows.find((candidate) => candidate.id === request.id);
       if (!row) throw httpError(404, "Session not found");
@@ -162,12 +168,12 @@ export function createConversationExport(deps: ConversationExportDeps) {
     }
   }
 
-  function buildPlan(request: ExportRequest, rows: ConversationDataRow[]): ExportPlan {
+  function buildPlan(request: ExportRequest, rows: ConversationDataRow[], masker: SecretMasker): ExportPlan {
     const scope =
       request.kind === "space" ? ({ kind: "space", spaceId: request.spaceId } as const) : ({ kind: "all" } as const);
     return planExport({
       rows,
-      spaces: deps.listSpaces(),
+      spaces: deps.listSpaces().map((space) => ({ ...space, name: masker.mask(space.name) })),
       scope,
       options: request.options,
       layout: request.kind === "session" ? "single" : "bulk",
@@ -214,12 +220,27 @@ export function createConversationExport(deps: ConversationExportDeps) {
     if (deps.lock.resetting) throw busyError("会話データを削除しています");
     validate(request);
     assertReady();
-    const rows = selectRows(request, deps.buildMasker());
+    const masker = deps.buildMasker();
+    const rows = selectRows(request, masker);
+    assertExportable(request, rows);
+    const plan = buildPlan(request, rows, masker);
+    await assertSandbox(plan, signal);
+    return measure(request, plan, signal);
+  }
+
+  /** 単一会話は、実行中・圧縮中・片付け中だと最新の確定内容が揃わないので断る */
+  function assertExportable(request: ExportRequest, rows: ConversationDataRow[]): void {
     if (request.kind === "session" && isUnavailable(rows[0] as ConversationDataRow)) {
       throw busyError("実行中・圧縮中・片付け中の会話はエクスポートできません");
     }
-    const plan = buildPlan(request, rows);
-    await assertSandbox(plan, signal);
+  }
+
+  /** 計画したフォルダの大きさを問い合わせ、上限を超えるなら内訳つきの 413 にする。見積りと送出が同じ計画を使う */
+  async function measure(
+    request: ExportRequest,
+    plan: ExportPlan,
+    signal?: AbortSignal,
+  ): Promise<ConversationExportCheck> {
     const warnings: string[] = [];
     const unavailable = plan.sessions.filter((session) => isUnavailable(session.row)).length;
     if (unavailable > 0 && request.kind !== "session") {
@@ -287,6 +308,17 @@ export function createConversationExport(deps: ConversationExportDeps) {
       fileName: fileNameOf(request, plan),
       warnings,
     };
+  }
+
+  /**
+   * ストアを走査して見つかった履歴フォルダのうち、会話として読み出せなかったもの。一括だけが残存を知らせる。
+   * 走査を先に行い、その後で会話の一覧を読む (走査の後に作られた会話を、読めない会話と取り違えない)。
+   */
+  async function unreadableHistoryIds(): Promise<string[]> {
+    if (!deps.store.storeDir) return [];
+    const ids = await listSessionIds(deps.store.storeDir);
+    const known = new Set(deps.store.conversationDataRows().map((row) => row.id));
+    return ids.filter((id) => !known.has(id));
   }
 
   /** 1 フォルダを一時ファイルへ受け、検証しながら外側の ZIP のエントリとして流す */
@@ -427,7 +459,6 @@ export function createConversationExport(deps: ConversationExportDeps) {
       if (id === undefined) warnings.push(message);
       else sessionWarnings.set(id, [...(sessionWarnings.get(id) ?? []), message]);
     };
-    // 共有の実体 (複数の会話が参照するフォルダ・プロジェクト) を先に 1 回だけ格納する
     const stored = new Set<PlanFolder>();
     async function* storeFolder(folder: PlanFolder, ownerId: string | undefined): AsyncGenerator<ZipEntry> {
       if (stored.has(folder)) return;
@@ -500,7 +531,12 @@ export function createConversationExport(deps: ConversationExportDeps) {
       yield { name: session.metaPath, data: json(meta), mtime };
     }
     if (request.kind !== "session") {
-      // ストア走査で見つかったが meta.json を読めなかった 10 hex フォルダ (一括だけが残存を知らせる)
+      const unreadable = await unreadableHistoryIds();
+      if (unreadable.length > 0) {
+        warnings.push(
+          `読み出せない履歴フォルダが ${unreadable.length} 件あり、含めていません: ${unreadable.join(", ")}`,
+        );
+      }
       yield {
         name: "manifest.json",
         data: json({
@@ -534,13 +570,11 @@ export function createConversationExport(deps: ConversationExportDeps) {
     try {
       const masker = deps.buildMasker();
       const rows = selectRows(request, masker);
-      if (request.kind === "session" && isUnavailable(rows[0] as ConversationDataRow)) {
-        throw busyError("実行中・圧縮中・片付け中の会話はエクスポートできません");
-      }
-      const plan = buildPlan(request, rows);
+      assertExportable(request, rows);
+      const plan = buildPlan(request, rows, masker);
       await assertSandbox(plan, signal);
       // 事前超過は本文を返す前に 413 にする (送出中の打ち切りは壊れた zip になるため)
-      const checked = await check(request, signal);
+      const checked = await measure(request, plan, signal);
       tmpRoot = deps.tmpRoot ?? tmpdir();
       const exportedAt = now();
       const unavailableIds = new Set(

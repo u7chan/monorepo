@@ -472,6 +472,8 @@ export class ServeService {
   #stopTimeoutMs: number;
   #cacheMs: number;
   #lock = new SerialLock();
+  /** 起動を受け付けてから終えるまでの会話 ID (値は並行数)。`runtimeStatus` はロックを待たないため、起動中は到達不可に見える */
+  #starting = new Map<string, number>();
   #cached: ServeObservation | null = null;
   /** デバッグ用のロック。公開枠と共有しない (レンジ走査で公開の起動・停止を待たせない) */
   #debugLock = new SerialLock();
@@ -510,6 +512,11 @@ export class ServeService {
     return this.#composeRuntime(await this.#observe(options));
   }
 
+  /** 起動の受付済みで未完了の会話 ID。公開サービスを触る操作 (全削除など) が、起動中を見落とさないための読み口 */
+  startingSessionIds(): string[] {
+    return [...this.#starting.keys()];
+  }
+
   /** 全体管理からの停止も会話の操作と同じロック・世代照合を通す。 */
   async runtimeStop(input: { generation: string }): Promise<RuntimeServeStatus> {
     return this.#lock.run(async () => {
@@ -535,7 +542,9 @@ export class ServeService {
    */
   async start(sessionId: string, input: { command?: string; generation?: string | null } = {}): Promise<ServeStatus> {
     const view = this.#view(sessionId);
-    return this.#lock.run(async () => this.#compose(view, await this.#startLocked(view, input)));
+    return this.#trackStart(sessionId, () =>
+      this.#lock.run(async () => this.#compose(view, await this.#startLocked(view, input))),
+    );
   }
 
   /**
@@ -544,9 +553,22 @@ export class ServeService {
    */
   async runtimeStart(input: { sessionId: string; generation?: string | null }): Promise<RuntimeServeStatus> {
     const view = this.#view(input.sessionId);
-    return this.#lock.run(async () =>
-      this.#composeRuntime(await this.#startLocked(view, { generation: input.generation ?? null })),
+    return this.#trackStart(input.sessionId, () =>
+      this.#lock.run(async () =>
+        this.#composeRuntime(await this.#startLocked(view, { generation: input.generation ?? null })),
+      ),
     );
+  }
+
+  async #trackStart<T>(sessionId: string, run: () => Promise<T>): Promise<T> {
+    this.#starting.set(sessionId, (this.#starting.get(sessionId) ?? 0) + 1);
+    try {
+      return await run();
+    } finally {
+      const remaining = (this.#starting.get(sessionId) ?? 1) - 1;
+      if (remaining > 0) this.#starting.set(sessionId, remaining);
+      else this.#starting.delete(sessionId);
+    }
   }
 
   /** 起動の本体。呼び出し側がロックを持ち、応答は呼び出し元の面 (会話 / 全体) に合わせて組む */

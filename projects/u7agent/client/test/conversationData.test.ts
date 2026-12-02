@@ -5,6 +5,8 @@ import {
   CONVERSATION_PLAINTEXT_NOTE,
   CONVERSATION_SHARED_CONTENT_NOTE,
   canDeleteSpaces,
+  canIncludeProjects,
+  effectiveExportOptions,
   exportCheckHeadline,
   exportFailureNote,
   exportScopeOf,
@@ -48,6 +50,16 @@ test("スペースの行を消す選択肢は、消せるスペースがある�
   assert.equal(canDeleteSpaces("all", "default", 2), true);
   assert.equal(canDeleteSpaces("space", "default", 2), false);
   assert.equal(canDeleteSpaces("space", "space-a", 0), true);
+});
+
+test("プロジェクトの同梱は、追加スペース 1 つだけの書き出しでは選べず、送る値からも外す", () => {
+  const on = { attachments: true, workspaces: true, projects: true };
+  assert.equal(canIncludeProjects("all", "space-a"), true);
+  assert.equal(canIncludeProjects("space", "default"), true);
+  assert.equal(canIncludeProjects("space", "space-a"), false);
+  assert.deepEqual(effectiveExportOptions(on, "space", "space-a"), { ...on, projects: false });
+  assert.deepEqual(effectiveExportOptions(on, "all", "space-a"), on);
+  assert.deepEqual(effectiveExportOptions(on, "space", "default"), on);
 });
 
 test("削除前の件数は 0 の行を出さない", () => {

@@ -706,6 +706,19 @@ export class SharedContentsService {
     }
   }
 
+  /**
+   * 進行中のジョブが属する会話の ID。`publishing` のまま結果不明で止まった行は、ジョブが走っていないので含めない
+   * (含めると、止められない行が会話データの全削除を恒久的に塞ぐ)。
+   */
+  activeSessionIds(): Set<string> {
+    const ids = new Set<string>();
+    for (const id of this.#active) {
+      const row = this.#store.getSharedContent(id);
+      if (row) ids.add(row.sessionId);
+    }
+    return ids;
+  }
+
   /** テスト / agent tool 用。進行中のジョブが無ければすぐ解決する */
   async waitForIdle(id: string): Promise<void> {
     // ジョブの Promise は #start が持ち、完了時に #active から消える

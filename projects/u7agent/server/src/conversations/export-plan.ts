@@ -106,7 +106,6 @@ export function planExport(input: {
   const spaceById = new Map(input.spaces.map((space) => [space.id, space]));
   const selected = input.rows
     .filter((row) => input.scope.kind === "all" || (row.meta.spaceId ?? "default") === input.scope.spaceId)
-    // 新しい会話を先に出す。同時刻は ID で安定させる
     .sort((a, b) => b.meta.lastUsedAt - a.meta.lastUsedAt || (a.id < b.id ? -1 : 1));
 
   // 実パス → 参照する会話 ID。種別ごとに別の集計にする (同じパスでも作業フォルダと添付は別物)

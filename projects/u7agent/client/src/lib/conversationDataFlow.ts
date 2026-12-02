@@ -74,6 +74,8 @@ export function createConversationDataStore(create: (deps: () => ConversationDat
 export function createConversationData(depsOf: () => ConversationDataDeps): ConversationData {
   let current: ConversationDataState = { exporting: false, reset: { status: "idle" } };
   let generation = 0;
+  /** 結果が届いた後の同期 (一覧の取り直しなど)。閉じる側が、終わるまで切替を待つために持つ */
+  let syncing: Promise<void> | null = null;
   const listeners = new Set<() => void>();
   const publish = (next: ConversationDataState) => {
     current = next;
@@ -126,11 +128,16 @@ export function createConversationData(depsOf: () => ConversationDataDeps): Conv
     try {
       const result = await deps.applyReset(body);
       setReset({ status: "done", body, check, result });
-      try {
-        await deps.afterReset(body, result);
-      } catch (error) {
-        deps.note(messageFor(error), true);
-      }
+      const sync = (async () => {
+        try {
+          await deps.afterReset(body, result);
+        } catch (error) {
+          deps.note(messageFor(error), true);
+        }
+      })();
+      syncing = sync;
+      await sync;
+      if (syncing === sync) syncing = null;
     } catch (error) {
       setReset({ status: "confirm", body, check, error: messageFor(error) });
     }
@@ -141,7 +148,11 @@ export function createConversationData(depsOf: () => ConversationDataDeps): Conv
     if (flow.status === "applying") return;
     generation += 1;
     setReset({ status: "idle" });
-    if (flow.status === "done") depsOf().settle();
+    if (flow.status !== "done") return;
+    // 同期の途中で閉じられても、切替は同期の後 (消えたスペースを控えた後) でないと空振りする
+    const pending = syncing;
+    if (pending) void pending.then(() => depsOf().settle());
+    else depsOf().settle();
   };
 
   return {

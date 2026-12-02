@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { createBffApp } from "../src/app";
-import { SESSION_DIR_REL, UPLOADS_DIR_REL, spaceDirRel } from "../src/app-paths";
+import { SESSION_DIR_REL, SPACES_DIR_REL, UPLOADS_DIR_REL, spaceDirRel } from "../src/app-paths";
 import { SandboxRequestError } from "../src/sandbox/client";
 import type { SandboxWorkspaceClient } from "../src/sandbox/client";
 import type { SessionPayload, Space } from "../src/schema";
@@ -43,7 +43,7 @@ function recordingWorkspace() {
       // `.u7agent` 配下は登録した一覧だけを返し、無ければ存在しない。通常のディレクトリ (プロジェクト) は空で存在する
       const names = listings.get(path) ?? (path.startsWith(".u7agent") ? undefined : []);
       if (!names) throw new SandboxRequestError("not found", 404);
-      return { path, entries: names.map((name) => ({ name, type: "directory" })) as never, truncated: false };
+      return { path, entries: names.map((name) => ({ name, type: "dir" as const })), truncated: false };
     },
     getGitInfo: async () => ({ branch: null }),
     listSkills: async () => ({ skills: [] }),
@@ -123,8 +123,11 @@ async function setup(t: test.TestContext, options: { capabilities?: string[]; ch
       assert.equal(res.status, 201);
       return jsonBody(res);
     },
-    variable: async (sessionId: string, name: string) => {
-      const res = await request("/api/secrets", json({ sessionId, kind: "variable", name, value: `value-${name}` }));
+    variable: async (sessionId: string, name: string, spaceId = "default") => {
+      const res = await request(
+        `/api/secrets?spaceId=${spaceId}`,
+        json({ sessionId, kind: "variable", name, value: `value-${name}` }),
+      );
       assert.equal(res.status, 200);
     },
     listed: async (spaceId: string): Promise<string[]> => {
@@ -204,7 +207,7 @@ test("すべて削除は会話・プロジェクト登録・変数を消し、�
   );
 });
 
-test("スペースも削除すると、その根ごと消して行も消す", async (t) => {
+test("スペースも削除すると、スペースの置き場ごと消して行も消す", async (t) => {
   const f = await setup(t);
   const a = await f.space("デモ A");
   await f.session(a.id);
@@ -213,10 +216,121 @@ test("スペースも削除すると、その根ごと消して行も消す", as
   const body = await jsonBody(res);
   assert.equal(body.complete, true);
   assert.equal(body.deleted.spaces, 1);
-  assert.ok(f.deleted.some((call) => call.path === spaceDirRel(a.id)));
+  assert.deepEqual(
+    f.deleted.map((call) => call.path).sort(),
+    [SESSION_DIR_REL, SPACES_DIR_REL, UPLOADS_DIR_REL].sort(),
+    "行の無い孤児スペースも回収するため、置き場ごと 1 回で消す",
+  );
   assert.deepEqual(
     (await jsonBody(f.request("/api/spaces"))).spaces.map((space: Space) => space.id),
     ["default"],
+  );
+});
+
+test("行の無い孤児スペースは、スペースの行を残す削除でも sessions / uploads を消し、見積りでも残骸にする", async (t) => {
+  const f = await setup(t);
+  const a = await f.space("デモ A");
+  const orphan = "space-0123456789abcdef";
+  f.listings.set(SPACES_DIR_REL, [a.id, orphan, "not-a-space", "default"]);
+
+  const keep = await jsonBody(f.request("/api/conversations/reset/check?scope=all"));
+  assert.equal(keep.orphans, false, "中身の無い孤児スペースは、行を残す削除では回収するものが無い");
+  const drop = await jsonBody(f.request("/api/conversations/reset/check?scope=all&deleteSpaces=true"));
+  assert.equal(drop.orphans, true, "スペースごと消すなら、行の無いディレクトリも残骸");
+
+  const res = await f.request("/api/conversations/reset", reset({ scope: "all" }));
+  assert.equal((await jsonBody(res)).complete, true);
+  assert.deepEqual(
+    f.deleted.map((call) => call.path).sort(),
+    [
+      SESSION_DIR_REL,
+      UPLOADS_DIR_REL,
+      `${spaceDirRel(a.id)}/sessions`,
+      `${spaceDirRel(a.id)}/uploads`,
+      `${spaceDirRel(orphan)}/sessions`,
+      `${spaceDirRel(orphan)}/uploads`,
+    ].sort(),
+    "ID の形をしていない名前と既定は範囲に入れない",
+  );
+});
+
+test("スペースの置き場を一覧できないときは complete:false にして、孤児スペースの取りこぼしを知らせる", async (t) => {
+  const f = await setup(t);
+  await f.space("デモ A");
+  const listFiles = f.workspace.listFiles;
+  f.workspace.listFiles = async (path) => {
+    if (path === SPACES_DIR_REL) throw new SandboxRequestError("boom", 500);
+    return listFiles(path);
+  };
+  const body = await jsonBody(await f.request("/api/conversations/reset", reset({ scope: "all" })));
+  assert.equal(body.complete, false);
+  assert.deepEqual(
+    body.failed.map((item: { target: string }) => item.target),
+    ["作業フォルダ・添付"],
+  );
+});
+
+test("解除済みのプロジェクトの環境変数も、全削除と既定スペースの削除で消し、追加スペースの分は範囲で分ける", async (t) => {
+  const f = await setup(t);
+  const a = await f.space("デモ A");
+  const stale = await f.project("stale-proj");
+  const secret = await f.request(
+    "/api/secrets",
+    json({ projectId: stale.project.id, kind: "variable", name: "STALE", value: "x" }),
+  );
+  assert.equal(secret.status, 200);
+  assert.equal((await f.request(`/api/projects/${stale.project.id}`, { method: "DELETE" })).status, 200);
+  const inA = await f.session(a.id);
+  await f.variable(inA.sessionId, "IN_A", a.id);
+  const count = (selector: Parameters<typeof f.bff.appDb.countConversationCwdRows>[0]) =>
+    f.bff.appDb.countConversationCwdRows(selector).variables;
+  assert.equal(count({ kind: "outsideSpaces" }), 1, "登録を外しても環境変数は残る");
+
+  const check = await jsonBody(f.request("/api/conversations/reset/check?scope=space&spaceId=default"));
+  assert.equal(check.variables, 1, "見積りも、登録の有無に依らず数える");
+  assert.equal(
+    (await jsonBody(await f.request("/api/conversations/reset", reset({ scope: "space", spaceId: "default" })))).deleted
+      .variables,
+    1,
+  );
+  assert.equal(count({ kind: "outsideSpaces" }), 0);
+  assert.equal(
+    count({ kind: "withinSpace", spaceId: a.id }),
+    1,
+    "既定スペースの削除は追加スペースの環境変数に触れない",
+  );
+
+  const all = await jsonBody(await f.request("/api/conversations/reset", reset({ scope: "all" })));
+  assert.equal(all.deleted.variables, 1);
+  assert.equal(count({ kind: "all" }), 0);
+});
+
+test("結果不明で publishing のまま残った共有コンテンツの行は、全削除を止めない", async (t) => {
+  const f = await setup(t);
+  const s1 = await f.session();
+  f.bff.appDb.sharedContents.insertSharedContent({
+    id: "stuck-1",
+    sessionId: s1.sessionId,
+    name: "stuck",
+    sourcePath: "",
+    provider: "cloudflare",
+    providerAccount: "acct",
+    remoteId: "script",
+    publicUrl: null,
+    status: "publishing",
+    createdAt: 1,
+    updatedAt: 1,
+    publishedAt: null,
+    stoppedAt: null,
+    lastError: "公開状態を確認できませんでした",
+  });
+  const res = await f.request("/api/conversations/reset", reset({ scope: "all" }));
+  assert.equal(res.status, 200);
+  assert.equal((await jsonBody(res)).complete, true);
+  assert.equal(
+    f.bff.appDb.sharedContents.listSharedContents().length,
+    1,
+    "共有コンテンツの行は消さない (公開物の停止・削除は対象外)",
   );
 });
 

@@ -9,6 +9,7 @@ import { spaceIdOf } from "./spaces";
 export const APP_DIR_REL = ".u7agent";
 export const SESSION_DIR_REL = `${APP_DIR_REL}/sessions`;
 export const UPLOADS_DIR_REL = `${APP_DIR_REL}/uploads`;
+export const SPACES_DIR_REL = `${APP_DIR_REL}/spaces`;
 /** serve (サービス) の稼働記録とログ。公開枠が 1 本なので固定パス 1 組 */
 export const SERVE_DIR_REL = `${APP_DIR_REL}/serve`;
 export const SERVE_STATE_REL = `${SERVE_DIR_REL}/state.json`;
@@ -49,7 +50,7 @@ export function isAppDirPath(relative: string): boolean {
 /** 追加スペースの根 (root 相対)。既定 (default) は専用の根を持たないので `""`。
  * spaces.ts の `spaceIdOf` が省略だけを寄せ、不正値は 400 にする。 */
 export function spaceDirRel(spaceId = "default"): string {
-  return spaceIdOf(spaceId) === "default" ? "" : `${APP_DIR_REL}/spaces/${spaceId}`;
+  return spaceIdOf(spaceId) === "default" ? "" : `${SPACES_DIR_REL}/${spaceId}`;
 }
 
 /** 未所属セッションのスクラッチ (root 相対)。既定 (default) は `SESSION_DIR_REL` 配下、追加スペースは

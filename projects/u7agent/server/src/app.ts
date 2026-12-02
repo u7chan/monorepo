@@ -932,7 +932,15 @@ function createBffRoutes(context: Awaited<ReturnType<typeof createBffContext>>, 
   // 変更系は「何も保存していない」ことを state でも示す
   const appDataMutation = appDataGuard(appDb, { notStored: true });
   // 削除は会話ストア・ワークスペース・公開サービスの 3 つを跨ぐため、実体をここで組む
-  const spaceDelete = createSpaceDelete({ spaces, store, workspace, serve, appDb });
+  const spaceDelete = createSpaceDelete({
+    spaces,
+    store,
+    workspace,
+    capabilities: conversationData.capabilities,
+    serve,
+    appDb,
+    lock: conversationData.lock,
+  });
 
   const healthRoutes = createHealthRoutes({
     pi,
@@ -969,6 +977,7 @@ function createBffRoutes(context: Awaited<ReturnType<typeof createBffContext>>, 
     store,
     spaces,
     db: appDb,
+    sharedContents,
     workspace,
     capabilities: conversationData.capabilities,
     serve,

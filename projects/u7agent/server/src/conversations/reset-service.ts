@@ -3,16 +3,17 @@
  * 途中で失敗しても再実行で残りだけを回収できるようにする。消す範囲と消さない範囲は docs/conversations-data.md を正とする
  * (プロジェクトの実ディレクトリ・共有コンテンツ・設定・API キーには触れない)。
  */
-import { APP_DIR_REL, SESSION_DIR_REL, UPLOADS_DIR_REL, spaceDirRel } from "../app-paths";
+import { SESSION_DIR_REL, SPACES_DIR_REL, UPLOADS_DIR_REL, spaceDirRel } from "../app-paths";
 import type { ConversationCwdSelector } from "../app-db";
 import { busyError, httpError, messageFor } from "../http";
 import { SandboxRequestError } from "../sandbox/client";
 import type { SandboxCapabilityClient, SandboxWorkspaceClient } from "../sandbox/client";
-import { SANDBOX_NO_FOLLOW_PARENTS_CAPABILITY } from "../sandbox/protocol";
 import type { ConversationResetCheck, ConversationResetResult, Space } from "../schema";
 import type { ConversationDataRow } from "../sessions";
 import { listStoreRemnants, removeStoreRemnant } from "../session-store";
+import { isSpaceId } from "../spaces";
 import type { ConversationDataLock } from "./data-lock";
+import { assertNoFollowParentsSandbox, deleteAppDirectory } from "./sandbox-guard";
 
 export interface ResetRequest {
   scope: "all" | "space";
@@ -41,22 +42,21 @@ export interface ConversationResetDeps {
     listSpaces(): Space[];
     listProjects(): { cwd: string }[];
     countConversationCwdRows(selector: ConversationCwdSelector): { variables: number };
-    deleteConversationData(
-      input: ConversationCwdSelector & {
-        deleteProjects: boolean;
-        deleteAllMetrics: boolean;
-        spaceIds: readonly string[];
-      },
-    ): { projects: number; variables: number; spaces: number };
-    sharedContents: {
-      listSharedContents(): { sessionId: string }[];
-      listPublishingSharedContents(): unknown[];
-    };
+    deleteConversationData(input: {
+      selector: ConversationCwdSelector;
+      deleteProjects: boolean;
+      deleteAllMetrics: boolean;
+      spaceIds: readonly string[];
+    }): { projects: number; variables: number; spaces: number };
+    sharedContents: { listSharedContents(): { sessionId: string }[] };
   };
+  /** 進行中の公開ジョブが属する会話。結果不明で止まった行は含まない */
+  sharedContents: { activeSessionIds(): ReadonlySet<string> };
   workspace: Pick<SandboxWorkspaceClient, "deleteDirectory" | "listFiles"> | null;
   capabilities: SandboxCapabilityClient | null;
   serve: {
     runtimeStatus(options?: { fresh?: boolean }): Promise<{ reachable: boolean; owner?: { spaceId?: string } | null }>;
+    startingSessionIds(): readonly string[];
     discardDebug(sessionId: string): Promise<void>;
     debugServers(): Promise<{ servers: unknown[] }>;
   };
@@ -107,24 +107,74 @@ export function createConversationReset(deps: ConversationResetDeps) {
     return includesDefault(plan);
   }
 
-  /** サンドボックスで消す `.u7agent` 配下のディレクトリ。これ以外 (serve のログなど) には触れない */
-  function sandboxDirs(plan: ResetPlan): string[] {
+  /** 公開中 / 起動中の会話が範囲に入るか。行を持たない会話は範囲を判定できないので、入るものとして扱う */
+  function touchesScope(
+    plan: ResetPlan,
+    sessionIds: Iterable<string>,
+    rows: ReadonlyMap<string, ConversationDataRow>,
+  ): boolean {
+    for (const id of sessionIds) {
+      const row = rows.get(id);
+      if (plan.scope === "all" || row === undefined || inScope(plan, row)) return true;
+    }
+    return false;
+  }
+
+  /** サンドボックスに実在する追加スペースの ID。DB に無い孤児スペースも拾う。一覧できなければ例外 (404 は無し) */
+  async function spaceIdsOnDisk(workspace: NonNullable<ConversationResetDeps["workspace"]>): Promise<string[]> {
+    try {
+      const listing = await workspace.listFiles(SPACES_DIR_REL);
+      return listing.entries
+        .filter((entry) => entry.type === "dir" && entry.symlink !== true && isSpaceId(entry.name))
+        .map((entry) => entry.name)
+        .filter((name) => name !== "default");
+    } catch (error) {
+      if (missing(error)) return [];
+      throw error;
+    }
+  }
+
+  /** 範囲の追加スペース。DB の分に、scope=all では実在するディレクトリを足す (`listed` が false なら DB の分だけ) */
+  async function targetSpaceIds(
+    workspace: NonNullable<ConversationResetDeps["workspace"]>,
+    plan: ResetPlan,
+  ): Promise<{ ids: string[]; onDisk: string[]; listed: boolean }> {
+    const known = extraSpaceIds(plan);
+    if (plan.scope !== "all") return { ids: known, onDisk: [], listed: true };
+    try {
+      const onDisk = await spaceIdsOnDisk(workspace);
+      return { ids: [...new Set([...known, ...onDisk])], onDisk, listed: true };
+    } catch (error) {
+      console.warn(`[u7agent] conversation reset could not list the spaces folder: ${messageFor(error)}`);
+      return { ids: known, onDisk: [], listed: false };
+    }
+  }
+
+  /**
+   * サンドボックスで消す `.u7agent` 配下のディレクトリ。これ以外 (serve のログなど) には触れない。
+   * スペースの行を残す削除では、行の無い孤児スペースの sessions / uploads も範囲に入れる。
+   */
+  async function sandboxDirs(
+    workspace: NonNullable<ConversationResetDeps["workspace"]>,
+    plan: ResetPlan,
+  ): Promise<{ dirs: string[]; listed: boolean }> {
     const dirs: string[] = [];
     if (includesDefault(plan)) dirs.push(SESSION_DIR_REL, UPLOADS_DIR_REL);
-    for (const id of extraSpaceIds(plan)) {
+    if (plan.scope === "all" && plan.deleteSpaces) return { dirs: [...dirs, SPACES_DIR_REL], listed: true };
+    const { ids, listed } = await targetSpaceIds(workspace, plan);
+    for (const id of ids) {
       const root = spaceDirRel(id);
       if (plan.deleteSpaces) dirs.push(root);
       else dirs.push(`${root}/sessions`, `${root}/uploads`);
     }
-    return dirs;
+    return { dirs, listed };
   }
 
   function cwdSelector(plan: ResetPlan): ConversationCwdSelector {
-    const cwdPrefixes: string[] = [];
-    if (includesDefault(plan)) cwdPrefixes.push(`${SESSION_DIR_REL}/`);
-    for (const id of extraSpaceIds(plan)) cwdPrefixes.push(`${spaceDirRel(id)}/`);
-    const cwds = deletesProjects(plan) ? deps.db.listProjects().map((project) => project.cwd) : [];
-    return { cwdPrefixes, cwds };
+    if (plan.scope === "all") return { kind: "all" };
+    return plan.spaceId === "default" || plan.spaceId === undefined
+      ? { kind: "outsideSpaces" }
+      : { kind: "withinSpace", spaceId: plan.spaceId };
   }
 
   function assertStoreReady(): string {
@@ -133,25 +183,20 @@ export function createConversationReset(deps: ConversationResetDeps) {
     return deps.store.storeDir;
   }
 
-  /** `.u7agent` を消すので、親の symlink を辿らない実装のサンドボックスだけを相手にする (fail-closed) */
   async function assertSandboxReady(): Promise<NonNullable<ConversationResetDeps["workspace"]>> {
-    if (!deps.workspace || !deps.capabilities) {
-      throw httpError(503, "サンドボックスが設定されていないため、作業フォルダを削除できません");
-    }
-    let capabilities: readonly string[];
-    try {
-      capabilities = await deps.capabilities.getCapabilities();
-    } catch (error) {
-      throw httpError(503, `サンドボックスの機能を確認できません: ${messageFor(error)}`);
-    }
-    if (!capabilities.includes(SANDBOX_NO_FOLLOW_PARENTS_CAPABILITY)) {
-      throw httpError(503, "サンドボックスが古く、安全にフォルダを削除できません。サンドボックスを更新してください");
-    }
+    if (!deps.workspace) throw httpError(503, "サンドボックスが設定されていないため、作業フォルダを削除できません");
+    await assertNoFollowParentsSandbox(deps.capabilities);
     return deps.workspace;
   }
 
   /** 公開中のサービスがあれば止めない。範囲外のスペースが起動したものは巻き込まない */
-  async function assertNoPublicService(plan: ResetPlan): Promise<void> {
+  async function assertNoPublicService(plan: ResetPlan, rows: ReadonlyMap<string, ConversationDataRow>): Promise<void> {
+    // `runtimeStatus` は起動の完了を待たないため、受け付け済みで未完了の起動は到達不可に見える
+    if (touchesScope(plan, deps.serve.startingSessionIds(), rows)) {
+      throw Object.assign(httpError(409, "公開サービスを起動しています。完了してから削除してください"), {
+        code: "serve_running",
+      });
+    }
     let runtime: Awaited<ReturnType<ConversationResetDeps["serve"]["runtimeStatus"]>>;
     try {
       runtime = await deps.serve.runtimeStatus({ fresh: true });
@@ -169,8 +214,8 @@ export function createConversationReset(deps: ConversationResetDeps) {
     }
   }
 
-  function assertNoPublishing(): void {
-    if (deps.db.sharedContents.listPublishingSharedContents().length > 0) {
+  function assertNoPublishing(plan: ResetPlan, rows: ReadonlyMap<string, ConversationDataRow>): void {
+    if (touchesScope(plan, deps.sharedContents.activeSessionIds(), rows)) {
       throw Object.assign(httpError(409, "共有コンテンツの公開処理が進行中です。完了してから削除してください"), {
         code: "publish_running",
       });
@@ -183,9 +228,12 @@ export function createConversationReset(deps: ConversationResetDeps) {
     rows: readonly ConversationDataRow[],
   ): Promise<boolean> {
     const referenced = new Set(rows.flatMap((row) => [row.workdir, row.uploads]));
+    const { ids, onDisk } = await targetSpaceIds(workspace, plan);
+    // 行の無いスペースのディレクトリは、スペースごと消す削除では残骸になる
+    if (plan.deleteSpaces && onDisk.some((id) => !extraSpaceIds(plan).includes(id))) return true;
     const dirs: string[] = [];
     if (includesDefault(plan)) dirs.push(SESSION_DIR_REL, UPLOADS_DIR_REL);
-    for (const id of extraSpaceIds(plan)) dirs.push(`${spaceDirRel(id)}/sessions`, `${spaceDirRel(id)}/uploads`);
+    for (const id of ids) dirs.push(`${spaceDirRel(id)}/sessions`, `${spaceDirRel(id)}/uploads`);
     for (const dir of dirs) {
       try {
         const listing = await workspace.listFiles(dir);
@@ -207,8 +255,7 @@ export function createConversationReset(deps: ConversationResetDeps) {
     const rows = deps.store.conversationDataRows();
     const scoped = rows.filter((row) => inScope(plan, row));
     const ids = new Set(scoped.map((row) => row.id));
-    const selector = cwdSelector(plan);
-    const { variables } = deps.db.countConversationCwdRows(selector);
+    const { variables } = deps.db.countConversationCwdRows(cwdSelector(plan));
     const projects = deletesProjects(plan) ? deps.db.listProjects().length : 0;
     const sharedContents = deps.db.sharedContents.listSharedContents().filter((item) => ids.has(item.sessionId)).length;
     let debugServers = 0;
@@ -261,23 +308,17 @@ export function createConversationReset(deps: ConversationResetDeps) {
     plan: ResetPlan,
     failed: ConversationResetResult["failed"],
   ): Promise<boolean> {
-    let ok = true;
-    for (const dir of sandboxDirs(plan)) {
-      // `.u7agent` の外は消さない (組み立ての誤りが実プロジェクトを消す事故を、ここで止める)
-      if (dir !== APP_DIR_REL && !dir.startsWith(`${APP_DIR_REL}/`))
-        throw new Error("Refusing to delete outside the app dir");
+    const { dirs, listed } = await sandboxDirs(workspace, plan);
+    let ok = listed;
+    for (const dir of dirs) {
       try {
-        await workspace.deleteDirectory(dir, { noFollowParents: true });
+        await deleteAppDirectory(workspace, dir);
       } catch (error) {
-        // 対象が無い 404 は成功 (再実行を冪等にする)
-        if (missing(error)) continue;
         console.warn(`[u7agent] conversation reset could not delete a folder: ${messageFor(error)}`);
         ok = false;
-        if (!failed.some((item) => item.target === "作業フォルダ・添付")) {
-          failed.push({ target: "作業フォルダ・添付", reason: FAILED_REASON });
-        }
       }
     }
+    if (!ok) failed.push({ target: "作業フォルダ・添付", reason: FAILED_REASON });
     return ok;
   }
 
@@ -295,10 +336,11 @@ export function createConversationReset(deps: ConversationResetDeps) {
       releases.push(deps.spaces.beginReset());
       // 受け付け済みの作成・分岐・履歴クリア・移動・アップロードは、完了してから消し始める
       await deps.store.settleOperations();
-      assertNoPublishing();
+      const rows = new Map(deps.store.conversationDataRows().map((row) => [row.id, row]));
+      assertNoPublishing(plan, rows);
       const storeDir = assertStoreReady();
       const workspace = await assertSandboxReady();
-      await assertNoPublicService(plan);
+      await assertNoPublicService(plan, rows);
 
       const failed: ConversationResetResult["failed"] = [];
       const deleted = { sessions: 0, projects: 0, variables: 0, spaces: 0 };
@@ -323,16 +365,16 @@ export function createConversationReset(deps: ConversationResetDeps) {
       }
       const directoriesRemoved = await removeDirectories(workspace, plan, failed);
       try {
-        const rows = deps.db.deleteConversationData({
-          ...cwdSelector(plan),
+        const removed = deps.db.deleteConversationData({
+          selector: cwdSelector(plan),
           deleteProjects: deletesProjects(plan),
           deleteAllMetrics: plan.scope === "all",
           // スペースの行は、サンドボックスの削除が済んだときだけ消す (行を消すと再試行の足がかりを失う)
           spaceIds: plan.deleteSpaces && directoriesRemoved ? extraSpaceIds(plan) : [],
         });
-        deleted.projects = rows.projects;
-        deleted.variables = rows.variables;
-        deleted.spaces = rows.spaces;
+        deleted.projects = removed.projects;
+        deleted.variables = removed.variables;
+        deleted.spaces = removed.spaces;
       } catch (error) {
         console.warn(`[u7agent] conversation reset could not update app data: ${messageFor(error)}`);
         failed.push({ target: "アプリデータ", reason: FAILED_REASON });

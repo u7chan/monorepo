@@ -93,7 +93,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** ブランチ上の message entry に、context の状態を付ける */
 function classifyBranch(branch: readonly SessionEntryLike[]): BranchMessage[] {
   const edited = new Set<string>();
   let latestCompaction = -1;
@@ -119,7 +118,6 @@ function classifyBranch(branch: readonly SessionEntryLike[]): BranchMessage[] {
   return messages;
 }
 
-/** コードブロックの囲み。本文に含まれる最長のバッククォート列より 1 つ長くする */
 function fenced(text: string, language = ""): string {
   const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
   const fence = "`".repeat(Math.max(3, longest + 1));
@@ -132,7 +130,6 @@ function clip(text: string): string {
   return `${text.slice(0, BLOCK_TEXT_MAX)}\n…（${text.length - BLOCK_TEXT_MAX} 文字を省略）`;
 }
 
-/** `<summary>` へ入れる 1 行。改行と HTML の記号を畳む */
 function summaryLine(text: string): string {
   return text
     .replace(/\s+/g, " ")

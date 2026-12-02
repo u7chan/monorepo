@@ -1,8 +1,8 @@
 /**
- * 会話データ操作 (エクスポート本体・全削除) の排他。1 つだけが動き、競合は呼び出し側が 409 `busy` にする。
- * エクスポートはレスポンスの送出が終わるまで、全削除は完了まで保持する (どちらも会話データを読み続ける / 消し続けるため)。
+ * 会話データ操作 (エクスポート本体・全削除・スペースの削除) の排他。1 つだけが動き、競合は呼び出し側が 409 `busy` にする。
+ * エクスポートはレスポンスの送出が終わるまで、削除は完了まで保持する (どちらも会話データを読み続ける / 消し続けるため)。
  */
-export type ConversationDataOperation = "export" | "reset";
+export type ConversationDataOperation = "export" | "reset" | "space-delete";
 
 export class ConversationDataLock {
   #holder: ConversationDataOperation | undefined;

@@ -5,9 +5,10 @@
  */
 import { spaceDirRel } from "./app-paths";
 import type { AppDb } from "./app-db";
-import { httpError, messageFor, sandboxFailureStatus, SANDBOX_NOT_CONFIGURED_MESSAGE } from "./http";
-import { SandboxRequestError } from "./sandbox/client";
-import type { SandboxWorkspaceClient } from "./sandbox/client";
+import type { ConversationDataLock } from "./conversations/data-lock";
+import { assertNoFollowParentsSandbox, deleteAppDirectory } from "./conversations/sandbox-guard";
+import { busyError, httpError, messageFor, sandboxFailureStatus, SANDBOX_NOT_CONFIGURED_MESSAGE } from "./http";
+import type { SandboxCapabilityClient, SandboxWorkspaceClient } from "./sandbox/client";
 import type { ServeService } from "./serve";
 import type { SessionStore } from "./sessions";
 import type { SpaceStore } from "./spaces";
@@ -16,11 +17,14 @@ export interface SpaceDeleteDeps {
   spaces: SpaceStore;
   store: SessionStore;
   workspace: SandboxWorkspaceClient | null;
+  capabilities: SandboxCapabilityClient | null;
   serve: ServeService;
   appDb: AppDb;
+  /** 全削除・エクスポートと同じ排他。同じ会話データを並行して消さない / 読まない */
+  lock: ConversationDataLock;
 }
 
-export function createSpaceDelete({ spaces, store, workspace, serve, appDb }: SpaceDeleteDeps) {
+export function createSpaceDelete({ spaces, store, workspace, capabilities, serve, appDb, lock }: SpaceDeleteDeps) {
   return {
     /**
      * 追加スペースを会話・履歴・作業フォルダ・cwd キーの行ごと消す。要求の id の検証 (400 / 404 / 409)
@@ -28,8 +32,12 @@ export function createSpaceDelete({ spaces, store, workspace, serve, appDb }: Sp
      */
     async remove(spaceId: string): Promise<void> {
       const id = spaces.claim(spaceId);
+      let release: (() => void) | undefined;
       try {
+        release = lock.tryAcquire("space-delete");
+        if (!release) throw busyError("別の会話データ操作を実行中です");
         if (!workspace) throw httpError(503, SANDBOX_NOT_CONFIGURED_MESSAGE);
+        await assertNoFollowParentsSandbox(capabilities);
         await assertNoPublicService(serve, id);
         assertStoreReady(store);
         // 対象スペースへ向かう受理済みの引っ越しは claim では止まらない。作業フォルダを運んだまま
@@ -50,6 +58,7 @@ export function createSpaceDelete({ spaces, store, workspace, serve, appDb }: Sp
           );
         }
       } finally {
+        release?.();
         spaces.release(id);
       }
     },
@@ -90,9 +99,8 @@ async function removeSessions(store: SessionStore, serve: ServeService, spaceId:
 /** 追加スペースの根をサンドボックスへ消させる。対象が無い 404 は成功 (再試行を冪等にする) */
 async function removeSpaceRoot(workspace: SandboxWorkspaceClient, spaceId: string): Promise<void> {
   try {
-    await workspace.deleteDirectory(spaceDirRel(spaceId));
+    await deleteAppDirectory(workspace, spaceDirRel(spaceId));
   } catch (error) {
-    if (error instanceof SandboxRequestError && error.status === 404) return;
     throw httpError(sandboxFailureStatus(error), messageFor(error));
   }
 }

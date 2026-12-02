@@ -129,6 +129,47 @@ test("全削除は見積り → 確認 → 結果の順に進み、結果が届�
   assert.equal(calls.settled, 1);
 });
 
+test("結果が届いた後の同期の途中で閉じても、切替は同期が終わってから 1 回だけ行う", async () => {
+  let finishSync: () => void = () => {};
+  const order: string[] = [];
+  const { data, calls } = setup({
+    afterReset: () =>
+      new Promise<void>((resolve) => {
+        finishSync = () => {
+          order.push("synced");
+          resolve();
+        };
+      }),
+    settle: () => order.push("settled"),
+  });
+  await data.openReset(body);
+  const applying = data.applyReset();
+  await Promise.resolve();
+  await Promise.resolve();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(data.state().reset.status, "done", "同期の最中でも結果は見える");
+  data.closeReset();
+  assert.deepEqual(order, [], "同期が終わるまで切替えない (消えたスペースを控える前に切替えると空振りする)");
+  finishSync();
+  await applying;
+  await Promise.resolve();
+  assert.deepEqual(order, ["synced", "settled"]);
+  assert.equal(calls.settled, 0, "既定の settle は差し替えているので呼ばれない");
+});
+
+test("同期が失敗しても、閉じたときの切替は行う", async () => {
+  const { data, calls } = setup({
+    afterReset: async () => {
+      throw new Error("一覧を取得できません");
+    },
+  });
+  await data.openReset(body);
+  await data.applyReset();
+  assert.deepEqual(calls.notes, [{ text: "一覧を取得できません", error: true }]);
+  data.closeReset();
+  assert.equal(calls.settled, 1);
+});
+
 test("見積りの失敗は確認を開かず、理由を出す", async () => {
   const { data, calls } = setup({
     checkReset: async () => {

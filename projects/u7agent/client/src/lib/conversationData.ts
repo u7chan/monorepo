@@ -68,6 +68,23 @@ export function exportScopeOf(choice: ConversationDataScopeChoice, spaceId: stri
   return choice === "all" ? { kind: "all" } : { kind: "space", spaceId };
 }
 
+export const CONVERSATION_EXPORT_PROJECTS_UNAVAILABLE_HINT =
+  "追加スペースでは選べません (プロジェクトは既定スペースにだけ属します)";
+
+/** サーバーは、追加スペース 1 つだけの書き出しにプロジェクトを含める要求を 400 で断る */
+export function canIncludeProjects(choice: ConversationDataScopeChoice, spaceId: string): boolean {
+  return choice === "all" || spaceId === "default";
+}
+
+/** 選べない項目が前の選択のまま残っていても、送る値と画面の表示からは外す */
+export function effectiveExportOptions(
+  options: ConversationExportOptions,
+  choice: ConversationDataScopeChoice,
+  spaceId: string,
+): ConversationExportOptions {
+  return canIncludeProjects(choice, spaceId) ? options : { ...options, projects: false };
+}
+
 export function resetBodyOf(
   choice: ConversationDataScopeChoice,
   spaceId: string,
@@ -81,7 +98,6 @@ export function canDeleteSpaces(choice: ConversationDataScopeChoice, spaceId: st
   return choice === "all" ? extraSpaces > 0 : spaceId !== "default";
 }
 
-/** エクスポートの見積りの 1 行目 (件数と容量) */
 export function exportCheckHeadline(check: ConversationExportCheck): string {
   return `${check.conversations} 件の会話 / ${formatBytes(check.bytes)} / ${check.entries} ファイル`;
 }
@@ -117,7 +133,6 @@ export function exportFailureNote(error: unknown): string {
 
 export type ConversationResetRow = { label: string; value: string };
 
-/** 削除前に見せる件数。0 の行は出さない (消えないものを並べない) */
 export function resetCheckRows(check: ConversationResetCheck): ConversationResetRow[] {
   const rows: ConversationResetRow[] = [
     { label: "会話", value: `${check.sessions} 件` },
@@ -128,7 +143,6 @@ export function resetCheckRows(check: ConversationResetCheck): ConversationReset
   return rows.filter((row) => !row.value.startsWith("0 "));
 }
 
-/** 実行前に読ませる注意。件数が 0 のものは出さない */
 export function resetCautions(check: ConversationResetCheck): string[] {
   const cautions: string[] = [];
   if (check.running > 0) cautions.push(`実行中・圧縮中の会話 ${check.running} 件は中断して削除します。`);

@@ -70,6 +70,16 @@ function row(root: string, id: string, overrides: Partial<SessionMeta> = {}, own
   };
 }
 
+function fixtureStore(f: Fixture): ConversationExportDeps["store"] {
+  return {
+    storeDir: "/store",
+    storeError: undefined,
+    rootCwd: f.root,
+    conversationDataRows: () => f.rows,
+    exportSnapshot: async (id) => f.snapshots.get(id),
+  };
+}
+
 function fixture(options: { capabilities?: string[]; limits?: { bytes: number; entries: number } } = {}): Fixture {
   const root = mkdtempSync(join(tmpdir(), "u7agent-export-root-"));
   const tmp = mkdtempSync(join(tmpdir(), "u7agent-export-tmp-"));
@@ -236,6 +246,76 @@ test("タイトルに含まれる秘密値は、フォルダ名・INDEX・保存
   assert.doesNotMatch(fileName, new RegExp(SECRET));
   const checked = await exporter.check({ ...single, options: { ...DEFAULT_EXPORT_OPTIONS, includeProjects: false } });
   assert.doesNotMatch(JSON.stringify(checked), new RegExp(SECRET));
+});
+
+test("プロジェクト名・スペース名に含まれる秘密値も、フォルダ名・INDEX・見積りのラベルへ出さない", async () => {
+  const f = fixture();
+  put(f.root, "proj/readme.txt", "project file");
+  const first = f.rows[0] as ConversationDataRow;
+  first.meta.projectCwd = "proj";
+  first.meta.projectName = `案件 ${SECRET}`;
+  first.meta.spaceId = "space-aaaaaaaaaaaaaaaa";
+  const exporter = f.build({
+    listSpaces: () => [
+      { id: "default", name: "既定", createdAt: 0 },
+      { id: "space-aaaaaaaaaaaaaaaa", name: `部署 ${SECRET}`, createdAt: 1 },
+    ],
+  });
+  const options = { ...DEFAULT_EXPORT_OPTIONS, includeProjects: true };
+
+  const { body } = await exporter.exportZip({ kind: "all", options }, signal());
+  const zip = await unzip(body, f.tmp);
+  assert.ok(
+    zip.names.every((name) => !name.includes(SECRET)),
+    "エントリ名に秘密値を含めない",
+  );
+  assert.ok(
+    zip.names.some((name) => name.startsWith("projects/") && name.endsWith("/readme.txt")),
+    "プロジェクトのフォルダは同梱する",
+  );
+  assert.doesNotMatch(await zip.text("INDEX.md"), new RegExp(SECRET));
+  const checked = await exporter.check({ kind: "all", options });
+  assert.doesNotMatch(JSON.stringify(checked), new RegExp(SECRET));
+});
+
+test("一括では、読み出せなかった履歴フォルダを manifest の警告に ID つきで残し、単一では残さない", async () => {
+  const f = fixture();
+  const storeDir = mkdtempSync(join(tmpdir(), "u7agent-export-store-"));
+  for (const name of [S1, S2, S3, "bbbbbbbbbc", ".fork-tmp", "not-an-id"]) mkdirSync(join(storeDir, name));
+  const exporter = f.build({ store: { ...fixtureStore(f), storeDir } });
+
+  const { body } = await exporter.exportZip(ALL, signal());
+  const manifest = JSON.parse(await (await unzip(body, f.tmp)).text("manifest.json")) as { warnings: string[] };
+  const warning = manifest.warnings.find((text) => text.includes("読み出せない履歴フォルダ"));
+  assert.ok(warning, "警告がある");
+  assert.match(warning, /1 件/);
+  assert.match(warning, /bbbbbbbbbc/);
+  assert.doesNotMatch(warning, /\.fork-tmp|not-an-id/, "履歴フォルダの形をしていない名前は数えない");
+
+  const single = { kind: "session", id: S1, spaceId: "default", options: DEFAULT_EXPORT_OPTIONS } as const;
+  const { body: one } = await exporter.exportZip(single, signal());
+  assert.ok(!(await unzip(one, f.tmp)).names.includes("manifest.json"), "単一には manifest も警告もない");
+});
+
+test("送出は見積りと同じ計画を使い、マスカーの構築もサンドボックスの機能確認も 1 回で済ませる", async () => {
+  const f = fixture();
+  let maskers = 0;
+  let capabilityChecks = 0;
+  const exporter = f.build({
+    buildMasker: () => {
+      maskers += 1;
+      return createSecretMasker([SECRET]);
+    },
+    capabilities: {
+      getCapabilities: async () => {
+        capabilityChecks += 1;
+        return ["no-follow-parents-v1"];
+      },
+    },
+  });
+  await exporter.exportZip(ALL, signal());
+  assert.equal(maskers, 1);
+  assert.equal(capabilityChecks, 1);
 });
 
 test("除外設定は作業フォルダにだけ効き、一時ディレクトリは出力後に残らない", async () => {

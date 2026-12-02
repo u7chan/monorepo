@@ -11,7 +11,6 @@ export const MAX_SEGMENT_BYTES = 255;
 
 const RESERVED_WINDOWS_NAMES = /^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\..*)?$/i;
 
-/** UTF-8 のバイト数で切る。コードポイントの途中では切らない */
 export function truncateUtf8(value: string, maxBytes: number): string {
   if (Buffer.byteLength(value, "utf8") <= maxBytes) return value;
   let result = "";
