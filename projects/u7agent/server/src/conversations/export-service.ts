@@ -135,8 +135,14 @@ export function createConversationExport(deps: ConversationExportDeps) {
     }
   }
 
-  function selectRows(request: ExportRequest): ConversationDataRow[] {
-    const rows = deps.store.conversationDataRows();
+  /**
+   * タイトルは最初の発話から自動で付くため、登録済みの値を含み得る。フォルダ名・保存名・INDEX・警告へ
+   * 流れる前に、出どころで 1 度だけ伏せる (出力ごとに伏せると取りこぼす)。
+   */
+  function selectRows(request: ExportRequest, masker: SecretMasker): ConversationDataRow[] {
+    const rows = deps.store
+      .conversationDataRows()
+      .map((row) => ({ ...row, meta: { ...row.meta, title: masker.mask(row.meta.title) } }));
     if (request.kind === "session") {
       const row = rows.find((candidate) => candidate.id === request.id);
       if (!row) throw httpError(404, "Session not found");
@@ -208,7 +214,7 @@ export function createConversationExport(deps: ConversationExportDeps) {
     if (deps.lock.resetting) throw busyError("会話データを削除しています");
     validate(request);
     assertReady();
-    const rows = selectRows(request);
+    const rows = selectRows(request, deps.buildMasker());
     if (request.kind === "session" && isUnavailable(rows[0] as ConversationDataRow)) {
       throw busyError("実行中・圧縮中・片付け中の会話はエクスポートできません");
     }
@@ -526,11 +532,11 @@ export function createConversationExport(deps: ConversationExportDeps) {
     if (!release) throw busyError("別の会話データ操作を実行中です");
     let tmpRoot = "";
     try {
-      const rows = selectRows(request);
+      const masker = deps.buildMasker();
+      const rows = selectRows(request, masker);
       if (request.kind === "session" && isUnavailable(rows[0] as ConversationDataRow)) {
         throw busyError("実行中・圧縮中・片付け中の会話はエクスポートできません");
       }
-      const masker = deps.buildMasker();
       const plan = buildPlan(request, rows);
       await assertSandbox(plan, signal);
       // 事前超過は本文を返す前に 413 にする (送出中の打ち切りは壊れた zip になるため)

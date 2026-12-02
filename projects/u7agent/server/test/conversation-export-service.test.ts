@@ -216,6 +216,28 @@ test("一括エクスポートは、スペース別の会話フォルダ・INDEX
   assert.equal((manifest.counts as { conversations: number }).conversations, 3);
 });
 
+test("タイトルに含まれる秘密値は、フォルダ名・INDEX・保存名・見積りへも出さない", async () => {
+  const f = fixture();
+  (f.rows[0] as ConversationDataRow).meta.title = `鍵 ${SECRET} の件`;
+  const exporter = f.build();
+
+  const { body } = await exporter.exportZip(ALL, signal());
+  const zip = await unzip(body, f.tmp);
+  assert.ok(
+    zip.names.every((name) => !name.includes(SECRET)),
+    "エントリ名に秘密値を含めない",
+  );
+  const index = await zip.text("INDEX.md");
+  assert.doesNotMatch(index, new RegExp(SECRET));
+  assert.match(index, /REDACTED/);
+
+  const single = { kind: "session", id: S1, spaceId: "default", options: DEFAULT_EXPORT_OPTIONS } as const;
+  const { fileName } = await exporter.exportZip(single, signal());
+  assert.doesNotMatch(fileName, new RegExp(SECRET));
+  const checked = await exporter.check({ ...single, options: { ...DEFAULT_EXPORT_OPTIONS, includeProjects: false } });
+  assert.doesNotMatch(JSON.stringify(checked), new RegExp(SECRET));
+});
+
 test("除外設定は作業フォルダにだけ効き、一時ディレクトリは出力後に残らない", async () => {
   const f = fixture();
   const { body } = await f.build().exportZip(ALL, signal());
