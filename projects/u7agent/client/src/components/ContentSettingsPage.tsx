@@ -10,7 +10,7 @@ import {
 } from "../lib/contentSettings/shared";
 import { tabIndicator, trialKindSubsection } from "../lib/contentTrials";
 import { CONTENT_SUBSECTIONS, DEFAULT_CONTENT_SUBSECTION, type ContentSubsection } from "../lib/settingsNav";
-import { ContentCostSection } from "./content-settings/ContentCostSection";
+import { ContentCostDialog } from "./content-settings/ContentCostDialog";
 import { ContentKeyDialog, type ContentKeyRemoveOutcome } from "./content-settings/ContentKeyDialog";
 import { ContentSettingsTab } from "./content-settings/ContentSettingsTab";
 import { useConfirm } from "./ConfirmProvider";
@@ -91,9 +91,7 @@ export function ContentSettingsView({
   } = contentSettings;
   const [apiKey, setApiKey] = useState("");
   const [keyDialogOpen, setKeyDialogOpen] = useState(false);
-  // コスト URL と ON/OFF は画像・音声で共有するため、タブの外（帯）に置く。null はサーバー値へ追随する
-  const [costOpen, setCostOpen] = useState(false);
-  const [costDraft, setCostDraft] = useState<{ enabled: boolean; url: string } | null>(null);
+  const [costDialogOpen, setCostDialogOpen] = useState(false);
   const confirm = useConfirm();
   const providerName = settings === null ? "" : contentProviderLabel(settings.provider);
   const keyError = settings === null ? null : contentKeyErrorNotice(settings);
@@ -212,11 +210,12 @@ export function ContentSettingsView({
                           <button
                             type="button"
                             className="link-quiet"
-                            aria-expanded={costOpen}
+                            aria-haspopup="dialog"
                             aria-label="コストマスタの設定"
-                            onClick={() => setCostOpen(!costOpen)}
+                            disabled={saving !== null}
+                            onClick={() => setCostDialogOpen(true)}
                           >
-                            {costOpen ? "閉じる" : "設定"}
+                            設定
                           </button>
                         </span>
                       </>
@@ -237,18 +236,6 @@ export function ContentSettingsView({
                 </ReloadButton>
               }
             />
-            {/* コストの設定は帯の下に開く。価格を出さない面では入口ごと出さない（帯の左をタブ依存にしない） */}
-            {settings !== null && showCost && costOpen ? (
-              <div className="border-b border-line bg-soft px-4 py-2.5">
-                <ContentCostSection
-                  settings={settings}
-                  busy={saving !== null}
-                  draft={costDraft}
-                  onChangeDraft={setCostDraft}
-                  onSave={saveCost}
-                />
-              </div>
-            ) : null}
             {/* 状態の理由は、開かなくても読めるよう帯の直下に出す（タブを変えても同じ位置） */}
             {keyError === null ? null : (
               <p
@@ -329,6 +316,15 @@ export function ContentSettingsView({
             setKeyDialogOpen(false);
             setApiKey("");
           }}
+        />
+      ) : null}
+      {settings !== null && showCost && costDialogOpen ? (
+        <ContentCostDialog
+          settings={settings}
+          busy={saving !== null}
+          singleColumn={singleColumn}
+          onSave={saveCost}
+          onClose={() => setCostDialogOpen(false)}
         />
       ) : null}
     </>

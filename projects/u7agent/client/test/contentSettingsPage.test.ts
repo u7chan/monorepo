@@ -82,7 +82,7 @@ function contentSettings(overrides: Partial<ContentSettings> = {}): ContentSetti
     saveImageProvider: async () => true,
     saveSelection: async () => true,
     saveSpeech: async () => true,
-    saveCost: async () => true,
+    saveCost: async () => ({ ok: true as const }),
     refreshCatalog: async () => true,
     ...overrides,
   };
@@ -145,14 +145,28 @@ function render(
   );
 }
 
-test("コスト設定の入口は価格を出す面だけに出す", () => {
-  assert.ok(render(contentSettings(), { contentSubsection: "image" }).includes("コスト表示"));
+test("コスト設定の入口は価格を出す面だけに出し、モーダルを開く", () => {
+  const imageHtml = render(contentSettings(), { contentSubsection: "image" });
+  assert.ok(imageHtml.includes("コスト表示"));
+  assert.match(
+    imageHtml,
+    /<button(?=[^>]*aria-label="コストマスタの設定")(?=[^>]*aria-haspopup="dialog")[^>]*>[^<]*設定/,
+    "帯の [設定] からモーダルを開く",
+  );
+  assert.equal(imageHtml.includes('aria-label="コストマスタのURL"'), false, "帯の下に URL 入力を出さない");
   assert.ok(render(contentSettings(), { contentSubsection: "speech" }).includes("コスト表示"));
   assert.equal(render(contentSettings(), { contentSubsection: "bgm" }).includes("コスト表示"), false);
   const codex = contentSettings({
     settings: { ...CONTENT_SETTINGS, image: { ...CONTENT_SETTINGS.image, provider: "codex" } },
   });
   assert.equal(render(codex, { contentSubsection: "image" }).includes("コスト表示"), false);
+
+  const savingHtml = render(contentSettings({ saving: "enabled" }), { contentSubsection: "image" });
+  assert.match(
+    savingHtml,
+    /<button(?=[^>]*aria-label="コストマスタの設定")(?=[^>]*disabled="")[^>]*>[^<]*設定/,
+    "別の設定を保存中はコスト設定モーダルを開けない",
+  );
 });
 
 test("設定済みでは画像・TTS・BGM・履歴のタブを出し、既定は画像生成", () => {

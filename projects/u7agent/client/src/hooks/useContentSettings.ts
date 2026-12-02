@@ -34,7 +34,8 @@ import type {
 } from "../types";
 import { useSettingsResource } from "./useSettingsResource";
 
-export type ContentKeyActionResult = { ok: true } | { ok: false; error: string };
+export type ContentActionResult = { ok: true } | { ok: false; error: string };
+export type ContentKeyActionResult = ContentActionResult;
 
 /**
  * 設定 → コンテンツ生成の state と操作。GET はこの画面を開いたときだけ取り、変更系の応答は GET と
@@ -161,9 +162,23 @@ export function useContentSettings() {
 
   /** コストマスタの接続先とトグル。取得しないため、保存後に [カタログ更新] を待つ */
   const saveCost = useCallback(
-    (input: UpdateContentCostBody): Promise<boolean> =>
-      runMutation("cost", CONTENT_COST_SAVED_NOTE, () => putContentCost(input)),
-    [runMutation],
+    async (input: UpdateContentCostBody): Promise<ContentActionResult> => {
+      setSaving("cost");
+      try {
+        const response = await putContentCost(input);
+        invalidatePendingLoads();
+        setSettings(response);
+        setNote({ text: CONTENT_COST_SAVED_NOTE, error: false });
+        return { ok: true };
+      } catch (error) {
+        const message = mutationErrorNote(error, isNotStoredError(error));
+        setNote({ text: message, error: true });
+        return { ok: false, error: message };
+      } finally {
+        setSaving(null);
+      }
+    },
+    [invalidatePendingLoads, setNote, setSaving, setSettings],
   );
 
   return {
