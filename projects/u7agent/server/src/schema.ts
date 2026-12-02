@@ -5,6 +5,7 @@
  */
 
 export * from "./schema/common";
+export * from "./schema/conversations";
 export * from "./schema/messages";
 export * from "./schema/spaces";
 export * from "./schema/files";

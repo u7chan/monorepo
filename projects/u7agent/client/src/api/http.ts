@@ -1,6 +1,6 @@
 import { hc } from "hono/client";
 import type { AppType } from "server";
-import type { BackupRestorePlan } from "../types";
+import type { BackupRestorePlan, ConversationExportFolder } from "../types";
 
 export interface ApiErrorDetails {
   /** 変更系の 503 だけが持つ。何も保存されていないことを UI が区別できる */
@@ -9,6 +9,8 @@ export interface ApiErrorDetails {
   code?: string;
   /** バックアップの復元が 409 で返す再 plan。画面はこれを表示に取り込む */
   plan?: BackupRestorePlan;
+  /** 会話のエクスポートが 413 で返す、フォルダ別の大きさ。どれが上限を押し上げているかを画面に出す */
+  folders?: ConversationExportFolder[];
 }
 
 export class ApiError extends Error {
@@ -17,6 +19,7 @@ export class ApiError extends Error {
   public readonly code?: string;
   /** 復元の 409 が添える再 plan。ダイアログの表示を最新にするために使う */
   public readonly plan?: BackupRestorePlan;
+  public readonly folders?: ConversationExportFolder[];
 
   constructor(
     message: string,
@@ -28,6 +31,7 @@ export class ApiError extends Error {
     this.state = details.state;
     this.code = details.code;
     this.plan = details.plan;
+    this.folders = details.folders;
   }
 }
 
@@ -57,10 +61,15 @@ async function apiError(res: Response): Promise<ApiError> {
     typeof body === "object" && body !== null && "plan" in body && typeof body.plan === "object" && body.plan !== null
       ? (body.plan as BackupRestorePlan)
       : undefined;
+  const folders =
+    typeof body === "object" && body !== null && "folders" in body && Array.isArray(body.folders)
+      ? (body.folders as ConversationExportFolder[])
+      : undefined;
   return new ApiError(message, res.status, {
     ...(state === undefined ? {} : { state }),
     ...(code === undefined ? {} : { code }),
     ...(plan === undefined ? {} : { plan }),
+    ...(folders === undefined ? {} : { folders }),
   });
 }
 

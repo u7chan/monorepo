@@ -145,6 +145,7 @@ X-Content-Type-Options: nosniff
   - 名前は UTF-8 で書き、general purpose bit 11 を立てる。サイズを事前に確定できないため data descriptor（bit 3）で CRC / サイズを本文の後に置く
   - 既に圧縮済みの拡張子（`png` / `jpg` / `zip` / `pdf` / `mp3` / `woff2` など）は store（無圧縮）で入れる。それ以外は deflate
   - **Zip64 は書かない**。そのために下記の上限を本文送出前に検査する（[上限](#get-v1filesdownload-の上限)）
+- `noFollowParents=true` は `GET /v1/files/download` と `/check` が受け付け、親のセグメントに symlink が 1 つでもあれば 400 にする（[`DELETE /v1/dirs`](sandbox-api.md#delete-v1dirs) と同じ規則と capability `no-follow-parents-v1`）。BFF は `.u7agent/` 配下を配るときにだけ付ける
 - 検証は削除 / リネームと同じ枠組み（親を realpath → 最終要素は `lstat`）で、**symlink は辿らず 400**（リンク先の内容を配ると root 内に閉じる検証を迂回する）。最終要素の `.` / `..` も 400
 - **除外規則**（`server/src/archive-rules.ts`）はベース名の完全一致・全階層で、ファイルとディレクトリのどちらにも当てる。除外した名前は `check` の `skipped` に実効の規則順で返す
 - **除外名はリクエストごとに `exclude` query の繰り返しで受ける**（サンドボックスは設定を持たない。設定の保存先は BFF のアプリデータ SQLite。[persistence.md](persistence.md#アプリデータsqlite)）

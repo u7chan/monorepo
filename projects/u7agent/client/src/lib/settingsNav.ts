@@ -139,6 +139,19 @@ export const SHARING_SUBSECTIONS: { subsection: SharingSubsection; label: string
 export const DEFAULT_SHARING_SUBSECTION: SharingSubsection = "contents";
 
 /**
+ * 設定 → バックアップ のタブ。定義 (エージェント・定型プロンプト・共通スキル) と会話データは持ち出し先も
+ * 消える範囲も別なので、同じ画面に積まずタブで分ける。既定タブ (definitions) はパスへ出さない。
+ */
+export type BackupSubsection = "definitions" | "conversations";
+
+export const BACKUP_SUBSECTIONS: { subsection: BackupSubsection; label: string }[] = [
+  { subsection: "definitions", label: "定義" },
+  { subsection: "conversations", label: "会話" },
+];
+
+export const DEFAULT_BACKUP_SUBSECTION: BackupSubsection = "definitions";
+
+/**
  * タブ (サブセクション) を持つ設定のセクションと、そのタブの値・`Route` のフィールド名の対応。
  * `Route` のセクションごとのフィールドの型もこの対応で決まる (lib/route.ts)。
  */
@@ -149,6 +162,7 @@ type SettingsTabDefinitions = {
   files: { subsection: FilesSubsection; field: "filesSubsection" };
   sharing: { subsection: SharingSubsection; field: "sharingSubsection" };
   runtime: { subsection: RuntimeSubsection; field: "runtimeSubsection" };
+  backup: { subsection: BackupSubsection; field: "backupSubsection" };
 };
 
 /** タブを持つ設定のセクション */
@@ -182,6 +196,7 @@ export const SETTINGS_TABS: { [S in SettingsTabSection]: SettingsTabSpec<S> } = 
   files: { field: "filesSubsection", items: FILES_SUBSECTIONS, defaultSubsection: DEFAULT_FILES_SUBSECTION },
   sharing: { field: "sharingSubsection", items: SHARING_SUBSECTIONS, defaultSubsection: DEFAULT_SHARING_SUBSECTION },
   runtime: { field: "runtimeSubsection", items: RUNTIME_SUBSECTIONS, defaultSubsection: DEFAULT_RUNTIME_SUBSECTION },
+  backup: { field: "backupSubsection", items: BACKUP_SUBSECTIONS, defaultSubsection: DEFAULT_BACKUP_SUBSECTION },
 };
 
 /** そのセクションがタブを持つかを、表で判定する */

@@ -17,6 +17,7 @@ export type RowMenuActionKind =
   | "handoff"
   | "clear-history"
   | "fork"
+  | "export"
   | "delete"
   | "new-chat";
 

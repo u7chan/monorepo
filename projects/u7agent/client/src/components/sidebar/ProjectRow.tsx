@@ -19,6 +19,7 @@ export function ProjectRow({
   onTogglePinnedSession,
   onHandoffSession,
   onForkSession,
+  onExportSession,
   onClearHistorySession,
   onOpenTitleSummary,
 }: {
@@ -38,6 +39,8 @@ export function ProjectRow({
   onHandoffSession: (sessionId: string) => void;
   /** 会話の分岐。未指定の呼び出し側は行メニューに項目を出さない */
   onForkSession?: (sessionId: string) => void;
+  /** 会話のエクスポート。未指定の呼び出し側は行メニューに項目を出さない */
+  onExportSession?: (sessionId: string) => void;
   /** 会話履歴のクリア。未指定の呼び出し側は行メニューに項目を出さない */
   onClearHistorySession?: (sessionId: string) => void;
   onOpenTitleSummary?: (sessionId: string) => void;
@@ -84,6 +87,7 @@ export function ProjectRow({
                 onTogglePin={onTogglePinnedSession}
                 onHandoff={onHandoffSession}
                 {...(onForkSession ? { onFork: onForkSession } : {})}
+                {...(onExportSession ? { onExport: onExportSession } : {})}
                 {...(onClearHistorySession ? { onClearHistory: onClearHistorySession } : {})}
                 {...(onOpenTitleSummary ? { onOpenTitleSummary } : {})}
               />

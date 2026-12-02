@@ -65,7 +65,7 @@ function fixtureWorkspace() {
   return { workspace, dirs, uploads, skillDirs, deletedDirs, deleteFailures };
 }
 
-async function setup(t: test.TestContext) {
+async function setup(t: test.TestContext, capabilities: string[] = ["no-follow-parents-v1"]) {
   const dir = await mkdtemp(join(tmpdir(), "u7agent-spaces-"));
   const workspace = fixtureWorkspace();
   const pi = createStubPi({ chunkDelayMs: 10 });
@@ -74,6 +74,7 @@ async function setup(t: test.TestContext) {
     cwd: "/tmp/spaces-workspace",
     sessionStoreDir: dir,
     workspace: workspace.workspace,
+    capabilitySandbox: { getCapabilities: async () => capabilities },
     pi: asPiBff(pi),
     serveSandbox: sandbox.sandbox,
     serveProbe: async () => publicListener(sandbox.state) !== null,
@@ -844,4 +845,46 @@ test("削除後に残った会話を回収できないときは 500 で未回収
   assert.match((await jsonBody(response)).error, /スペースは削除しましたが/);
   // 行は既に無いので、再試行は未知の 404 になる
   assert.equal((await deleteSpace(f, space.id)).status, 404);
+});
+
+// `.u7agent` を消す点は全削除と同じ。親の symlink 越しの波及を止める指定と、前提が無いときの 503 を見る (What)
+test("スペースの根の削除は親の symlink を辿らない指定を付け、未対応のサンドボックスは 503 で止める", async (t) => {
+  const f = await setup(t);
+  const space = await f.space("デモ");
+  const flags: Array<boolean | undefined> = [];
+  f.workspace.deleteDirectory = async (path, options) => {
+    f.deletedDirs.push(path);
+    flags.push(options?.noFollowParents);
+  };
+  assert.equal((await deleteSpace(f, space.id)).status, 200);
+  assert.deepEqual(flags, [true]);
+
+  const old = await setup(t, []);
+  const kept = await old.space("デモ");
+  const refused = await deleteSpace(old, kept.id);
+  assert.equal(refused.status, 503);
+  assert.deepEqual(old.deletedDirs, []);
+  assert.equal(((await jsonBody(old.bff.app.request("/api/spaces"))).spaces as Space[]).length, 2, "行は残る");
+});
+
+// 全削除・エクスポートと同じ排他を取る。並行して同じ会話データを消し / 読まないことを見る (What)
+test("スペースの削除中は全削除とエクスポートが 409 busy になり、終われば受け付ける", async (t) => {
+  const f = await setup(t);
+  const space = await f.space("デモ");
+  const during: number[] = [];
+  f.workspace.deleteDirectory = async (path) => {
+    f.deletedDirs.push(path);
+    const reset = await f.bff.app.request("/api/conversations/reset", {
+      ...json({ scope: "all" }),
+      headers: { "Content-Type": "application/json", Origin: "http://localhost" },
+    });
+    during.push(reset.status);
+    during.push((await f.bff.app.request("/api/conversations/export?scope=all")).status);
+  };
+  assert.equal((await deleteSpace(f, space.id)).status, 200);
+  assert.deepEqual(during, [409, 409]);
+
+  // 削除が終われば、全削除も新しい削除も受け付ける
+  const next = await f.space("デモ 2");
+  assert.equal((await deleteSpace(f, next.id)).status, 200);
 });

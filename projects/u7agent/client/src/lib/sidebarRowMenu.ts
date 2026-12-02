@@ -19,7 +19,15 @@ export function projectRowActions(): RowMenuAction<ProjectRowKind>[] {
 }
 
 /** セッション行の ⋯ の種別 (通知のベルとピンは状態の印として行にも残す) */
-export type SessionRowKind = "pin" | "rename" | "title-summary" | "handoff" | "fork" | "clear-history" | "delete";
+export type SessionRowKind =
+  | "pin"
+  | "rename"
+  | "title-summary"
+  | "handoff"
+  | "fork"
+  | "export"
+  | "clear-history"
+  | "delete";
 
 /** セッション行の ⋯ の出し分けに使う状態。省略は「ピン無し / 引き継ぎ不可」 */
 export type SessionRowMenuOptions = {
@@ -32,6 +40,10 @@ export type SessionRowMenuOptions = {
   canFork?: boolean;
   /** 分岐を止める理由。空なら実行できる (引き継ぎと同じ条件) */
   forkBlockedReason?: string;
+  /** エクスポートの受け取りがあるか (未指定 = 項目を出さない) */
+  canExport?: boolean;
+  /** エクスポートを止める理由。空なら実行できる (引き継ぎと同じ扱い) */
+  exportBlockedReason?: string;
   /** 履歴のクリアの受け取りがあるか (未指定 = 項目を出さない) */
   canClearHistory?: boolean;
   /** 履歴のクリアを止める理由。空なら実行できる (引き継ぎと同じ扱い) */
@@ -53,6 +65,8 @@ export function sessionRowActions(options: SessionRowMenuOptions = {}): RowMenuA
     handoffBlockedReason = "",
     canFork = false,
     forkBlockedReason = "",
+    canExport = false,
+    exportBlockedReason = "",
     canClearHistory = false,
     clearHistoryBlockedReason = "",
     titleSummary,
@@ -91,6 +105,17 @@ export function sessionRowActions(options: SessionRowMenuOptions = {}): RowMenuA
         },
       ]
     : [];
+  const exportAction: RowMenuAction<SessionRowKind>[] = canExport
+    ? [
+        {
+          kind: "export",
+          label: "会話をエクスポート",
+          description: exportBlockedReason || "会話と作業フォルダ・添付を ZIP で書き出します。元の会話は変わりません",
+          descriptionKind: "disclosure",
+          disabled: exportBlockedReason !== "",
+        },
+      ]
+    : [];
   const clearHistory: RowMenuAction<SessionRowKind>[] = canClearHistory
     ? [
         {
@@ -110,6 +135,7 @@ export function sessionRowActions(options: SessionRowMenuOptions = {}): RowMenuA
     ...titleSummaryAction,
     ...handoff,
     ...fork,
+    ...exportAction,
     ...clearHistory,
     { kind: "delete", label: "セッションを削除", danger: true },
   ];

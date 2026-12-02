@@ -59,6 +59,7 @@ async function setup() {
     sessionStoreDir: null,
     pi: asPiBff(pi),
     workspace,
+    capabilitySandbox: { getCapabilities: async () => ["no-follow-parents-v1"] },
     serveSandbox: sandbox.sandbox,
     // 稼働判定は待受プロセスの有無 (起動で listen が始まり、停止で消える)
     serveProbe: async () => publicListener(sandbox.state) !== null,
@@ -79,6 +80,7 @@ async function setupWithStore(t: test.TestContext) {
     sessionStoreDir: dir,
     pi: asPiBff(pi),
     workspace,
+    capabilitySandbox: { getCapabilities: async () => ["no-follow-parents-v1"] },
     serveSandbox: sandbox.sandbox,
     serveProbe: async () => publicListener(sandbox.state) !== null,
   });
@@ -358,6 +360,7 @@ test("サンドボックス未設定は 503、プローブの失敗は 502 に�
     sessionStoreDir: null,
     pi: asPiBff(createStubPi()),
     workspace,
+    capabilitySandbox: { getCapabilities: async () => ["no-follow-parents-v1"] },
     serveSandbox: createServeSandboxStub().sandbox,
     // 名前解決できない = BFF からサンドボックスへ届かない障害 (到達不可へ丸めない)
     serveProbe: async () => {

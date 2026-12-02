@@ -16,6 +16,7 @@ import {
 import {
   SETTINGS_SECTIONS,
   type AppearanceSubsection,
+  type BackupSubsection,
   type ContentSubsection,
   type FilesSubsection,
   type ModelsSubsection,
@@ -52,6 +53,13 @@ const modelsTab = (modelsSubsection: ModelsSubsection): Route => ({
   view: "settings",
   section: "models",
   modelsSubsection,
+});
+
+/** 設定 → バックアップのタブ。既定タブ (definitions) は URL のパスに出さない */
+const backupTab = (backupSubsection: BackupSubsection): Route => ({
+  view: "settings",
+  section: "backup",
+  backupSubsection,
 });
 
 /** 設定 → ランタイムのタブ。既定タブ (service) は URL のパスに出さない */
@@ -112,10 +120,14 @@ test("parseRoute は pathname だけで画面を決め、表のとおりに畳�
     ["/s/%E3%82%BB%E3%83%83%E3%82%B7%E3%83%A7%E3%83%B3", sessionUrl("セッション")],
     // 設定 (大文字・末尾スラッシュ・連続スラッシュ・percent encoding は正準形へ畳む)
     ["/settings/files", settings("files")],
-    // 定義の持ち出し / 復元。タブを持たないので /settings/backup だけを入口にする
+    // 設定 → バックアップ。定義 (既定) と会話のタブがあり、既定タブの明示と未知のタブは既定へ畳む
     ["/settings/backup", settings("backup")],
     ["/Settings/BACKUP/", settings("backup")],
-    ["/settings/backup/extra", CHAT_ROUTE],
+    ["/settings/backup/definitions", settings("backup")],
+    ["/settings/backup/conversations", backupTab("conversations")],
+    ["/Settings/BACKUP/CONVERSATIONS/", backupTab("conversations")],
+    ["/settings/backup/extra", settings("backup")],
+    ["/settings/backup/conversations/extra", CHAT_ROUTE],
     ["/settings/content/bgm", contentTab("bgm")],
     // 旧 設定 → ダウンロード (/settings/archive) はファイルの「ダウンロードの除外」タブへ読み替える
     ["/settings/archive", filesTab("archive")],
@@ -264,6 +276,9 @@ test("routePath は正準形を返し、parseRoute と往復する", () => {
   assert.deepEqual(parseRoute("/settings/archive"), filesTab("archive"));
   assert.equal(routePath(parseRoute("/settings/archive")), "/settings/files/archive");
   // ランタイムのタブも同じく既定タブ以外をパスへ出し、既定タブは出さない
+  assert.equal(routePath(backupTab("conversations")), "/settings/backup/conversations");
+  assert.equal(routePath(backupTab("definitions")), "/settings/backup");
+  assert.deepEqual(parseRoute(routePath(backupTab("conversations"))), backupTab("conversations"));
   assert.equal(routePath(runtimeTab("environment")), "/settings/runtime/environment");
   assert.equal(routePath(runtimeTab("diagnostics")), "/settings/runtime/diagnostics");
   assert.equal(routePath(runtimeTab("service")), "/settings/runtime");

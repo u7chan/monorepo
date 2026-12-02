@@ -15,7 +15,15 @@ import {
 const TAB_SECTIONS = Object.keys(SETTINGS_TABS) as SettingsTabSection[];
 
 test("表はタブを持つセクションだけを持ち、既定は一覧の先頭にある", () => {
-  assert.deepEqual([...TAB_SECTIONS].sort(), ["appearance", "content", "files", "models", "runtime", "sharing"]);
+  assert.deepEqual([...TAB_SECTIONS].sort(), [
+    "appearance",
+    "backup",
+    "content",
+    "files",
+    "models",
+    "runtime",
+    "sharing",
+  ]);
   for (const section of TAB_SECTIONS) {
     const spec = settingsTabSpec(section);
     assert.equal(spec.defaultSubsection, spec.items[0].subsection, section);
@@ -30,18 +38,7 @@ test("表はタブを持つセクションだけを持ち、既定は一覧の�
   // タブを持たないセクションは表に無い。タブを持つ画面にするときは表へ足す
   assert.deepEqual(
     SETTINGS_SECTIONS.filter((item) => !isSettingsTabSection(item.section)).map((item) => item.section),
-    [
-      "spaces",
-      "agents",
-      "prompts",
-      "skills",
-      "web-search",
-      "voice-input",
-      "session-title",
-      "notifications",
-      "git",
-      "backup",
-    ],
+    ["spaces", "agents", "prompts", "skills", "web-search", "voice-input", "session-title", "notifications", "git"],
   );
 });
 

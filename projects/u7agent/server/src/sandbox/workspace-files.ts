@@ -8,6 +8,7 @@ import {
   resolveWorkspaceDirectory,
   resolveWorkspaceEntry,
   workspaceEntryName,
+  type ResolveWorkspaceEntryOptions,
 } from "./fs-path";
 import {
   isValidEntryName,
@@ -77,7 +78,12 @@ export async function removeWorkspaceFile(rootCwd: string, requested: string): P
   });
 }
 
-export async function removeWorkspaceDirectory(rootCwd: string, requested: string, recursive: boolean): Promise<void> {
+export async function removeWorkspaceDirectory(
+  rootCwd: string,
+  requested: string,
+  recursive: boolean,
+  options: ResolveWorkspaceEntryOptions = {},
+): Promise<void> {
   const name = workspaceEntryName(requested);
   if (name === undefined) throw pathError(400, `Not a directory: ${requested}`);
   const { target } = await resolveWorkspaceEntry(
@@ -86,6 +92,7 @@ export async function removeWorkspaceDirectory(rootCwd: string, requested: strin
     name,
     "directory",
     "Symbolic links cannot be deleted",
+    options,
   );
 
   if (recursive) {

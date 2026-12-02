@@ -6,7 +6,7 @@
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { AppDbSchema, APP_DB_SCHEMA_VERSION } from "./app-db-schema";
-import { spaceDirRel } from "./app-paths";
+import { SPACES_DIR_REL, spaceDirRel } from "./app-paths";
 import { jsonArrayColumn, jsonObject, optionalBlob, optionalNumber, optionalText, text, type Row } from "./db-values";
 import { httpError, messageFor } from "./http";
 import {
@@ -880,6 +880,24 @@ const PROVIDER_MEMO_QUERY_FAILED = "provider memo query failed";
  */
 const APP_SECRET_QUERY_FAILED = "app secret query failed";
 
+/**
+ * 会話データの全削除が消す、cwd をキーにする行 (secrets / serve_commands) の選択条件。
+ * 登録中のプロジェクトの一覧には依存しない (解除済みのプロジェクトの行も残さないため)。
+ */
+export type ConversationCwdSelector =
+  | { kind: "all" }
+  /** 既定スペース。`.u7agent/spaces/` の外のすべて (プロジェクトの cwd を含む) */
+  | { kind: "outsideSpaces" }
+  | { kind: "withinSpace"; spaceId: string };
+
+/** 前方一致は LIKE ではなく substr (`%` / `_` を含む cwd で別の行を巻き込まない) */
+function cwdPredicate(selector: ConversationCwdSelector): { sql: string; args: string[] } {
+  if (selector.kind === "all") return { sql: "1 = 1", args: [] };
+  const dir = selector.kind === "outsideSpaces" ? `${SPACES_DIR_REL}/` : `${spaceDirRel(selector.spaceId)}/`;
+  const operator = selector.kind === "outsideSpaces" ? "!=" : "=";
+  return { sql: `substr(cwd, 1, length(?)) ${operator} ?`, args: [dir, dir] };
+}
+
 export class AppDb {
   #db: DatabaseSync | null;
   #path: string | null;
@@ -1739,6 +1757,17 @@ export class AppDb {
     return secret;
   }
 
+  /** 登録済みの全プロバイダーのキー (暗号文だけ)。エクスポートのマスカーが全件を復号するために使う */
+  listWebSearchProviderKeys(): { provider: string; secret: StoredAppSecret }[] {
+    return this.#secretQuery((db) =>
+      (db.prepare("SELECT * FROM web_search_provider_keys ORDER BY provider").all() as Row[]).map((row) => {
+        const secret = storedAppSecretOf(row, "web_search_provider_keys");
+        if (!secret) throw new Error("web_search_provider_keys row is incomplete");
+        return { provider: text(row.provider), secret };
+      }),
+    );
+  }
+
   /** 登録と上書きで同じ (provider 主キーの upsert)。値は暗号化済みの保存形だけを受け取る */
   saveWebSearchProviderKey(provider: string, secret: StoredAppSecret): void {
     this.#secretQuery((db) =>
@@ -1959,6 +1988,44 @@ export class AppDb {
       this.#query((db) => db.prepare("DELETE FROM serve_commands WHERE substr(cwd, 1, length(?)) = ?").run(dir, dir));
       this.#query((db) => db.prepare("DELETE FROM secrets WHERE substr(cwd, 1, length(?)) = ?").run(dir, dir));
       return this.#query((db) => db.prepare("DELETE FROM spaces WHERE id = ?").run(id).changes > 0);
+    });
+  }
+
+  /**
+   * 会話データの全削除が消す環境変数・シークレットの件数。選択の規則は `deleteConversationData` と同じ。
+   */
+  countConversationCwdRows(selector: ConversationCwdSelector): { variables: number } {
+    const { sql, args } = cwdPredicate(selector);
+    return this.#query((db) => ({
+      variables: Number((db.prepare(`SELECT COUNT(*) AS n FROM secrets WHERE ${sql}`).get(...args) as Row).n ?? 0),
+    }));
+  }
+
+  /**
+   * 会話データの全削除の DB 側を 1 トランザクションで行う。プロジェクトは登録を外すだけで、実ディレクトリには触れない。
+   * `spaces` の行は `spaceIds` に渡された分だけで、サンドボックス側の削除が成功したときだけ呼び出し側が渡す。
+   */
+  deleteConversationData(input: {
+    selector: ConversationCwdSelector;
+    deleteProjects: boolean;
+    deleteAllMetrics: boolean;
+    spaceIds: readonly string[];
+  }): { projects: number; variables: number; spaces: number } {
+    const { sql, args } = cwdPredicate(input.selector);
+    return this.transaction(() => {
+      this.#query((db) => db.prepare(`DELETE FROM serve_commands WHERE ${sql}`).run(...args));
+      const variables = this.#query((db) =>
+        Number(db.prepare(`DELETE FROM secrets WHERE ${sql}`).run(...args).changes),
+      );
+      const projects = input.deleteProjects
+        ? this.#query((db) => Number(db.prepare("DELETE FROM projects").run().changes))
+        : 0;
+      if (input.deleteAllMetrics) this.#query((db) => db.prepare("DELETE FROM assistant_metrics").run());
+      let spaces = 0;
+      for (const id of input.spaceIds) {
+        spaces += this.#query((db) => Number(db.prepare("DELETE FROM spaces WHERE id = ?").run(id).changes));
+      }
+      return { projects, variables, spaces };
     });
   }
 
@@ -2224,6 +2291,18 @@ export class AppDb {
   listSecrets(cwd: string): SecretRow[] {
     return this.#query((db) =>
       (db.prepare("SELECT * FROM secrets WHERE cwd = ? ORDER BY sortOrder ASC, name ASC").all(cwd) as Row[]).map(
+        secretOf,
+      ),
+    );
+  }
+
+  /**
+   * 暗号化して保存した環境変数 (kind='secret') を全 cwd 分返す。エクスポートのマスカーが、
+   * どの作業フォルダの値も取りこぼさないために使う (SecretService は cwd 単位でしか読まない)。
+   */
+  listAllSecretValueRows(): SecretRow[] {
+    return this.#secretQuery((db) =>
+      (db.prepare("SELECT * FROM secrets WHERE kind = 'secret' ORDER BY cwd, sortOrder, name").all() as Row[]).map(
         secretOf,
       ),
     );

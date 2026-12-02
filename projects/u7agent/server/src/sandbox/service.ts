@@ -44,13 +44,13 @@ import { scanListenerRange, scanListeners } from "./process-scan";
 import {
   DRY_RUN_QUERY_ERROR,
   isValidEntryName,
+  NO_FOLLOW_PARENTS_QUERY_ERROR,
   parseArchiveExcludeQuery,
   parseMaxFileBytesQuery,
   parseRecursiveQuery,
   parseTrueOnlyQuery,
   RECURSIVE_QUERY_ERROR,
-  SANDBOX_EGRESS_POLICY_CAPABILITY,
-  SANDBOX_GIT_CONFIG_CAPABILITY,
+  SANDBOX_CAPABILITIES,
   SANDBOX_MAX_HANDOFF_BYTES,
   SANDBOX_MAX_LISTENER_RANGE_PORTS,
   SANDBOX_MAX_UPLOAD_BYTES,
@@ -175,6 +175,8 @@ export function createSandboxService(options: SandboxServiceOptions): SandboxSer
       tools: tools.listToolNames(),
       cwd: rootCwd,
       runningExecutions: tools.executions.size,
+      // 重い診断 (/v1/runtime/info) を避けて、BFF が機能の有無だけを軽く確かめられるようにする
+      capabilities: [...SANDBOX_CAPABILITIES],
     });
   });
 
@@ -196,7 +198,7 @@ export function createSandboxService(options: SandboxServiceOptions): SandboxSer
       return c.json({
         ...info,
         landlock,
-        capabilities: [SANDBOX_GIT_CONFIG_CAPABILITY, SANDBOX_EGRESS_POLICY_CAPABILITY],
+        capabilities: [...SANDBOX_CAPABILITIES],
         gitConfig: tools.gitConfigStatus(),
       });
     } catch (error) {
@@ -474,6 +476,8 @@ export function createSandboxService(options: SandboxServiceOptions): SandboxSer
   app.get("/v1/files/download/check", async (c) => {
     const exclude = parseArchiveExcludeQuery(c.req.queries("exclude"));
     if (!exclude.ok) return c.json({ error: exclude.message }, 400);
+    const noFollowParents = parseTrueOnlyQuery(c.req.queries("noFollowParents"));
+    if (!noFollowParents.ok) return c.json({ error: NO_FOLLOW_PARENTS_QUERY_ERROR }, 400);
     try {
       const plan = await planDownload({
         rootCwd,
@@ -481,6 +485,7 @@ export function createSandboxService(options: SandboxServiceOptions): SandboxSer
         // param なしは「BFF 未指定」なので既定に倒す（直叩きでも安全側）
         excludeNames: exclude.names ?? DEFAULT_ARCHIVE_EXCLUDE_NAMES,
         limits: archiveLimits,
+        noFollowParents: noFollowParents.value,
       });
       return c.json(downloadCheckFor(plan));
     } catch (error) {
@@ -491,12 +496,15 @@ export function createSandboxService(options: SandboxServiceOptions): SandboxSer
   app.get("/v1/files/download", async (c) => {
     const exclude = parseArchiveExcludeQuery(c.req.queries("exclude"));
     if (!exclude.ok) return c.json({ error: exclude.message }, 400);
+    const noFollowParents = parseTrueOnlyQuery(c.req.queries("noFollowParents"));
+    if (!noFollowParents.ok) return c.json({ error: NO_FOLLOW_PARENTS_QUERY_ERROR }, 400);
     try {
       const plan = await planDownload({
         rootCwd,
         requested: c.req.query("path") ?? "",
         excludeNames: exclude.names ?? DEFAULT_ARCHIVE_EXCLUDE_NAMES,
         limits: archiveLimits,
+        noFollowParents: noFollowParents.value,
       });
       return downloadResponseFor(plan);
     } catch (error) {
@@ -635,9 +643,13 @@ export function createSandboxService(options: SandboxServiceOptions): SandboxSer
   app.delete("/v1/dirs", async (c) => {
     const recursive = parseRecursiveQuery(c.req.queries("recursive"));
     if (!recursive.ok) return c.json({ error: RECURSIVE_QUERY_ERROR }, 400);
+    const noFollowParents = parseTrueOnlyQuery(c.req.queries("noFollowParents"));
+    if (!noFollowParents.ok) return c.json({ error: NO_FOLLOW_PARENTS_QUERY_ERROR }, 400);
     try {
       await withCommonGate(skillCrud, [{ path: c.req.query("path") ?? "", mode: "any" }], () =>
-        removeWorkspaceDirectory(rootCwd, c.req.query("path") ?? "", recursive.recursive),
+        removeWorkspaceDirectory(rootCwd, c.req.query("path") ?? "", recursive.recursive, {
+          noFollowParents: noFollowParents.value,
+        }),
       );
       return c.body(null, 204);
     } catch (error) {

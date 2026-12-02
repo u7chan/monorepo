@@ -68,12 +68,17 @@ export function SpacesApp() {
       current = false;
     };
   }, [reload]);
-  const selected = selectedSpace(spaces, selection.id);
+  // 全削除で選択中のスペースが消えたとき、結果ダイアログを閉じるまで表示を保つための控え
+  const [lingering, setLingering] = useState<Space | null>(null);
+  const lingeringRef = useRef<Space | null>(null);
+  const spacesRef = useRef<Space[]>([]);
+  spacesRef.current = spaces;
+  const selected = selectedSpace(spaces, selection.id) ?? (lingering?.id === selection.id ? lingering : undefined);
   useEffect(() => {
     // リンクで開いたスペースを次の初期表示にする (一覧に無い値は確定しないので保存もしない)
-    if (!selection.fromUrl || !selected) return;
+    if (!selection.fromUrl || !selected || lingering) return;
     spaceSelectionStore.write(selected.id);
-  }, [selection.fromUrl, selected]);
+  }, [selection.fromUrl, selected, lingering]);
   const select = useCallback(
     (id: string) => {
       if (!spaces.some((space) => space.id === id)) return;
@@ -96,6 +101,30 @@ export function SpacesApp() {
         persistSelection: (nextId) => spaceSelectionStore.write(nextId),
         select: (nextId) => applySelection({ id: nextId, fromUrl: false, error: "" }),
       });
+    },
+    [applySelection],
+  );
+  const refreshSpaces = useCallback(async () => {
+    const { spaces: next } = await listSpaces();
+    const selectedId = selectionIdRef.current;
+    const gone = next.some((space) => space.id === selectedId)
+      ? undefined
+      : spacesRef.current.find((space) => space.id === selectedId);
+    setSpaces(next);
+    if (gone === undefined) return { selectionLost: lingeringRef.current !== null };
+    lingeringRef.current = gone;
+    setLingering(gone);
+    spaceSelectionStore.write(DEFAULT_SPACE_ID);
+    return { selectionLost: true };
+  }, []);
+  const settleSelection = useCallback(
+    (onSelectionReset?: () => void): boolean => {
+      if (lingeringRef.current === null) return false;
+      lingeringRef.current = null;
+      onSelectionReset?.();
+      setLingering(null);
+      applySelection({ id: DEFAULT_SPACE_ID, fromUrl: false, error: "" });
+      return true;
     },
     [applySelection],
   );
@@ -163,6 +192,8 @@ export function SpacesApp() {
         rename,
         renameNote,
         clearRenameNote,
+        refreshSpaces,
+        settleSelection,
         api,
       }}
     >

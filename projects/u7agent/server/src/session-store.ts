@@ -714,6 +714,26 @@ export async function removeSessionDir(storeDir: string, id: string): Promise<vo
   await rm(sessionDirPath(storeDir, id), { recursive: true, force: true });
 }
 
+const FORK_TEMP_PATTERN = /^\.fork-[0-9a-f]+$/;
+
+/**
+ * ストア直下に残った、会話の履歴フォルダ (10 hex) と分岐の一時フォルダ (`.fork-*`) の名前。
+ * 許可リストの名前だけを返し、アプリデータ (`u7agent.db*`)・試行 (`trials`)・サムネイル・端末 ID は含めない。
+ */
+export async function listStoreRemnants(storeDir: string): Promise<string[]> {
+  const entries = await readdir(storeDir, { withFileTypes: true }).catch(() => []);
+  return entries
+    .filter((entry) => entry.isDirectory() && (isSessionId(entry.name) || FORK_TEMP_PATTERN.test(entry.name)))
+    .map((entry) => entry.name)
+    .sort();
+}
+
+/** `listStoreRemnants` が返した名前を消す。存在しなければ成功として扱う (再実行を冪等にする) */
+export async function removeStoreRemnant(storeDir: string, name: string): Promise<void> {
+  if (!isSessionId(name) && !FORK_TEMP_PATTERN.test(name)) throw new Error("Not a store remnant");
+  await rm(join(storeDir, name), { recursive: true, force: true });
+}
+
 /**
  * 会話履歴 (session.jsonl / sends.json) だけを消し、meta.json は残す。スペースの引っ越しは
  * 履歴を破棄するが会話そのものは残すため、フォルダごと消す removeSessionDir は使わない。

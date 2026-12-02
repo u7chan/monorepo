@@ -42,6 +42,10 @@ export type SettingsScreenProps = {
   onOpenSession: (sessionId: string, spaceId?: string) => void;
   /** 会話スペースの画面から、会話を持たないチャットへ移る */
   onSelectSpace: () => void;
+  /** 会話の全削除が済んだ直後の取り直し (スペース・プロジェクト・会話の一覧と、開いていた会話) */
+  onConversationsReset: () => Promise<void>;
+  /** 全削除の結果ダイアログを閉じた後。選択中のスペースが消えていたら既定スペースへ切り替える */
+  onConversationsSettled: () => void;
   /** 音声入力のキーの保存 / 削除。入力欄のマイクの可用性を取り直す */
   onVoiceInputKeyChanged: () => void;
 };
@@ -61,6 +65,8 @@ export function SettingsScreen({
   onOpenTab,
   onOpenSession,
   onSelectSpace,
+  onConversationsReset,
+  onConversationsSettled,
   onVoiceInputKeyChanged,
 }: SettingsScreenProps): ReactElement {
   switch (section) {
@@ -113,7 +119,16 @@ export function SettingsScreen({
       return <GitSettingsPage {...page} />;
     case "backup":
       // 復元 / 全削除はカタログ (定義とマスタ) を変えるため、成功後に取り直す
-      return <BackupSettingsPage {...page} refreshCatalog={refreshCatalog} />;
+      return (
+        <BackupSettingsPage
+          {...page}
+          refreshCatalog={refreshCatalog}
+          backupSubsection={settingsTabOf(route, "backup")}
+          onSelectBackupSubsection={(subsection) => onOpenTab("backup", subsection)}
+          onConversationsReset={onConversationsReset}
+          onConversationsSettled={onConversationsSettled}
+        />
+      );
     case "appearance":
       return (
         <AppearancePage

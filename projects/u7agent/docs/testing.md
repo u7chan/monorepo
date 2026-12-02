@@ -323,6 +323,22 @@ GUI は一時ストアと実ファイル fixture で、desktop と singleColumn 
 - スキルだけが失敗した partial の後、再実行で残りが適用される。
 - 狭い幅 / singleColumn でダイアログが全画面になり、`Escape` で背面の設定ページへ戻らず、適用中は閉じない。復元は成功時に閉じ、全削除は完了後にフッターが消えてヘッダーの X だけになる。
 
+## 会話データの受入
+
+自動検証は `server/test/conversation-export-service.test.ts`（計画・共有フォルダの 1 回格納・上限の 413 と内訳・ロック・マスク）、`server/test/conversation-export-api.test.ts`（クエリの 400・未知スペースの 404・ZIP のヘッダ・単一会話の 404 と spaceId・capability 欠落の 503・失敗を添付にしないこと）、`server/test/conversation-reset-api.test.ts`（検証 → ロック → 事前確認 → 削除の順序・部分失敗の `complete: false` と再実行・競合の 409・DB の 1 トランザクション・残存物だけの削除）、`server/test/conversation-export-masker.test.ts`（マスカーの集約と復号不能の 503・起動時の保持）、サンドボックスの `noFollowParents` と ZIP の読み書きのテスト、`client/test/conversationData.test.ts` / `conversationDataFlow.test.ts` / `conversationResetSignal.test.ts` / `sidebarRowMenu.test.ts` / `route.test.ts` / `settingsNav.test.ts`（文言・段階遷移・古い応答の破棄・他タブ通知・行メニューの無効理由・タブの URL）で行う。
+
+GUI は一時ストアと実ファイル fixture（実サンドボックス）で、desktop と singleColumn の両方について次を見る。
+
+- [ ] 設定 → バックアップ → 会話で、範囲と含めるものを変えると見積りが更新され、書き出した ZIP の `manifest.json` と各会話の `conversation.md` が読める。マスク対象の値は `[REDACTED]` になり、作業フォルダの実ファイルはそのまま入っている
+- [ ] 登録済みのシークレット値を含むタイトルの会話は、ZIP のエントリ名・`INDEX.md`・単一エクスポートの保存名にその値が出ない（作業フォルダの `.env` などの実ファイルは平文のまま入る）
+- [ ] 分岐した会話は作業フォルダを `shared/` に 1 回だけ持ち、各会話の Markdown から相対リンクで開ける
+- [ ] 会話行の ⋯ → 会話をエクスポートは、実行中は無効で理由が出る。追加スペースの会話でも書き出せる
+- [ ] 全削除は見積り → 確認（チェック必須）→ 結果の順に進み、会話・プロジェクトの登録・環境変数が消え、実フォルダと共有コンテンツは残る。開いていた会話は新しい会話へ移る
+- [ ] 追加スペースを選択中に「スペース自体も削除」で全削除すると、結果ダイアログを閉じるまでそのスペースの画面が残り、閉じた後に既定スペースへ移る。リロードしても消えたスペースへ戻らない
+- [ ] 別のタブで開いていた画面は、削除の通知で一覧が空になり、開いていた会話から離れる
+- [ ] 一部が残った結果（フォルダを読み取り専用にして再現）は「残りを削除する」で再実行でき、直すと全部消える
+- [ ] 狭い幅 / singleColumn でダイアログが全画面になり、`Escape` で背面へ戻らず、実行中は閉じない。完了後にフッターが消えてヘッダーの X だけになる
+
 ## Git identity の受入
 
 自動検証は `server/test/git-identity.test.ts`（値の規則と INI の quote）、`server/test/git-settings-api.test.ts`（GET / PUT / DELETE・片方だけの 400・DB 永続化・same-origin の 403・DB 障害時の 503 と `null`・壊れた保存値の null 化）、`server/test/sandbox-git-config.test.ts`（固定パスの 0600・原子的な書換・内容一致時の skip と親 symlink の再検査・HOME が write root の内側なら拒否・runtime info の `git-config-v1` と `gitConfig`・global config の実効・未設定時の commit 失敗・repo local の優先・`git config --global` の書込拒否・予約名の剥がしと `gitConfig` の無い実行・準備失敗時の bash だけの fail-closed・`dubious ownership` の cwd 単位の検出とキャッシュ）、`server/test/app-db.test.ts`（v44 → v45 の加算移行、v45 → v46 の初期 identity、明示的に消した行が再起動で戻らないこと）、`server/test/remote-tools.test.ts` と `server/test/sandbox-client.test.ts`（bash だけに `gitConfig` を付け、未設定も `null` で送る）、`client/test/gitSettings.test.ts`（入力規則と保存可否）、`client/test/runtimeEnvironment.test.ts`（未対応 / 準備失敗 / 準備済みと `ownershipWarnings` の診断表示）で行う。

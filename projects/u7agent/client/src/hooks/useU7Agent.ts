@@ -415,6 +415,16 @@ export function useU7Agent({ pendingSessionId }: UseU7AgentOptions = {}) {
   );
 
   /**
+   * 会話の全削除の後に、プロジェクトと会話の一覧を取り直し、開いていた会話が消えていれば表示を移す。
+   * 一覧が取れなければ再選択は次の一覧 (ポーリング / SSE) に任せる (`deleteProject` と同じ)。
+   */
+  const resyncConversations = useCallback(async (): Promise<void> => {
+    await refreshProjects();
+    const list = await refreshSessionsNow();
+    if (list) await reselectIfMissing(list);
+  }, [refreshProjects, refreshSessionsNow, reselectIfMissing]);
+
+  /**
    * まだ解決していない、URL が指定した会話 (`/s/<id>`)。一覧の取得に成功した時点で 1 度だけ解決する。
    * 起動時の取得が失敗しても、次に届いた一覧 (4 秒のポーリング) で解決できるよう URL は保つ。
    */
@@ -575,6 +585,7 @@ export function useU7Agent({ pendingSessionId }: UseU7AgentOptions = {}) {
     renameSession,
     createProject,
     deleteProject,
+    resyncConversations,
     changeModel,
     changeThinkingLevel,
   };

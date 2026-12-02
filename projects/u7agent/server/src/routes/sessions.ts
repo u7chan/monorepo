@@ -444,13 +444,17 @@ export function createSessionRoutes({
         return c.json({ error: `File is too large (max ${MAX_ATTACHMENT_BYTES} bytes)` }, 413);
       }
       const uploadsDirRel = store.uploadsOf(record);
+      // 全削除の実行中は、消える添付置き場へ新しく書かない。受け付けた分は全削除が完了を待つ
+      if (store.isResetting) return c.json({ error: "会話データを削除しています", code: "busy" }, 409);
       try {
-        const uploaded = await workspace.uploadFile({
-          dir: uploadsDirRel,
-          name,
-          body: c.req.raw.body,
-          signal: c.req.raw.signal,
-        });
+        const uploaded = await store.track(() =>
+          workspace.uploadFile({
+            dir: uploadsDirRel,
+            name,
+            body: c.req.raw.body,
+            signal: c.req.raw.signal,
+          }),
+        );
         const parsed = FileUploadSchema.safeParse(uploaded);
         if (!parsed.success) return c.json({ error: "サンドボックスのアップロード応答が不正です" }, 502);
         // サンドボックスは root 相対を返す。保存先の外や別セッションを指す応答は 502 で止める

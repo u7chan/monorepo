@@ -134,6 +134,35 @@ test("出し分け: プロジェクト行とセッション行で必要な操作
   );
 });
 
+test("会話のエクスポートはクリアの手前に出し、止める理由を説明行へ出す", () => {
+  const exportAction = {
+    kind: "export",
+    label: "会話をエクスポート",
+    description: "会話と作業フォルダ・添付を ZIP で書き出します。元の会話は変わりません",
+    descriptionKind: "disclosure",
+    disabled: false,
+  };
+  assert.deepEqual(
+    sessionRowActions({ canExport: true, canClearHistory: true }).map((action) => action.kind),
+    ["pin", "rename", "export", "clear-history", "delete"],
+  );
+  assert.deepEqual(
+    sessionRowActions({ canExport: true }).filter((action) => action.kind === "export"),
+    [exportAction],
+  );
+  assert.deepEqual(
+    sessionRowActions({ canExport: true, exportBlockedReason: "実行中です" }).filter(
+      (action) => action.kind === "export",
+    ),
+    [{ ...exportAction, description: "実行中です", disabled: true }],
+  );
+  // 受け取りの無い呼び出し側には項目を出さない
+  assert.equal(
+    sessionRowActions({}).some((action) => action.kind === "export"),
+    false,
+  );
+});
+
 test("説明の区分: 分類の無い説明は開示として扱う", () => {
   // 今のセッション行に補足は無いが、追加時に singleColumn で勝手に消えないようにする
   assert.equal(rowMenuDescriptionKind({}), "disclosure");

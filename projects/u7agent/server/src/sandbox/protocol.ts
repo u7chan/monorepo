@@ -134,6 +134,20 @@ export const SANDBOX_GIT_CONFIG_CAPABILITY = "git-config-v1";
  */
 export const SANDBOX_EGRESS_POLICY_CAPABILITY = "egress-policy-v1";
 
+/**
+ * `noFollowParents` query を受け付ける capability 名。`.u7agent` 配下の削除・ダウンロードが、親セグメントの
+ * symlink を辿らないことをサンドボックスが保証する。旧 sandbox は query を無視して親の symlink を辿るため、
+ * BFF はこの capability が無いサンドボックスへ `.u7agent` 配下の削除・ダウンロードを送らない (fail-closed)。
+ */
+export const SANDBOX_NO_FOLLOW_PARENTS_CAPABILITY = "no-follow-parents-v1";
+
+/** サンドボックスが返す capability の全体。`/healthz` と `/v1/runtime/info` が同じ一覧を返す */
+export const SANDBOX_CAPABILITIES: readonly string[] = [
+  SANDBOX_GIT_CONFIG_CAPABILITY,
+  SANDBOX_EGRESS_POLICY_CAPABILITY,
+  SANDBOX_NO_FOLLOW_PARENTS_CAPABILITY,
+];
+
 /** bash 実行ごとに受け取る identity。両方揃っているものだけを受け付ける */
 export interface SandboxGitConfig {
   userName: string;
@@ -239,6 +253,9 @@ export function parseRecursiveQuery(values: string[] | undefined): RecursiveQuer
   const parsed = parseTrueOnlyQuery(values);
   return parsed.ok ? { ok: true, recursive: parsed.value } : { ok: false };
 }
+
+/** 不正な `noFollowParents` の説明。親 symlink の拒否を暗黙に無効へ倒さない */
+export const NO_FOLLOW_PARENTS_QUERY_ERROR = 'noFollowParents must be exactly "true" when present';
 
 /** 不正な `recursive` の説明。BFF とサンドボックスで同じ本文を返す */
 export const RECURSIVE_QUERY_ERROR = 'recursive must be exactly "true" when present';

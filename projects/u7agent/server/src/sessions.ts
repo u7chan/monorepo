@@ -36,7 +36,7 @@ import {
   type ForkSessionPort,
 } from "./fork-session";
 import type { AssistantMetricsRow, AssistantMetricsStore, CwdKeyStore } from "./app-db";
-import { httpError, messageFor, type HttpError } from "./errors";
+import { busyError, httpError, messageFor, type HttpError } from "./errors";
 import { sandboxFailureStatus } from "./http";
 import { allowsNaturalInvocation, type AgentCatalog } from "./agents";
 import { createInvestigateRunner, type InvestigateRunner } from "./investigate-runner";
@@ -125,6 +125,7 @@ import {
   writeSessionSends,
   type PromptSnapshot,
   type SessionEntryLike,
+  type UnsentSend,
   type SessionHandoffRecord,
   type SessionMeta,
   type SessionSends,
@@ -221,6 +222,28 @@ function compactionFailure(error: unknown): CompactionFailure {
  * 会話の作業ディレクトリ (root 相対の cwd) から serve の成功実績を引く狭い lookup。
  * AppDb が構造的に満たす (一覧の応答へ実績を載せるためだけに使う)。
  */
+/** 会話データの持ち出し・全削除が読む 1 会話ぶんの行 */
+export interface ConversationDataRow {
+  id: string;
+  meta: SessionMeta;
+  /** 作業フォルダ (root 相対)。プロジェクト所属ならプロジェクトの実ディレクトリ */
+  workdir: string;
+  /** 添付の置き場 (root 相対) */
+  uploads: string;
+  status: RunStatus;
+  /** 引き継ぎ / 履歴クリアの片付け待ち (未ロード側だけが持つ) */
+  cleanupPending: boolean;
+}
+
+/** エクスポートが読む 1 会話の保存内容。片付け待ち・破損は履歴を空にして理由だけを持つ */
+export interface ConversationExportSnapshot {
+  meta: SessionMeta;
+  entries: SessionEntryLike[];
+  damagedReason?: string;
+  historySuppressed?: boolean;
+  unsent: UnsentSend[];
+}
+
 export interface ServeCommandLookup {
   getServeCommand(cwd: string): { cwd: string; command: string } | undefined;
 }
@@ -419,6 +442,10 @@ export class SessionStore {
   >;
   /** in-flight の引っ越し (操作単位)。対象スペースの削除が根を消す前に待つ相手を引く */
   private pendingMoves: Set<PendingMove>;
+  /** 全削除の実行中。新しい作成・送信・分岐・移動などを 409 で断り、進行中の操作だけを待つ */
+  private resetting = false;
+  /** 作成・分岐・履歴クリア・移動・アップロードなど、全削除が完了を待つべき進行中の操作 */
+  private operations: Set<Promise<void>> = new Set();
   /** close 中は新規の利用を受け付けない */
   closing: boolean;
   /** ストアの設定エラー。永続化を有効にできない状態をセッション作成で 503 にする */
@@ -555,14 +582,18 @@ export class SessionStore {
     await this.titleProgress.recoverInterruptedAttempts();
   }
 
-  async create({
+  create(options: CreateSessionOptions = {}): Promise<SessionRecord> {
+    return this.track(() => this.createUntracked(options));
+  }
+
+  private async createUntracked({
     spaceId: requestedSpaceId,
     agentId,
     model,
     thinkingLevel,
     projectId,
     notify,
-  }: CreateSessionOptions = {}): Promise<SessionRecord> {
+  }: CreateSessionOptions): Promise<SessionRecord> {
     const spaceId = spaceIdOf(requestedSpaceId);
     if (spaceId !== "default" && projectId !== undefined)
       throw httpError(400, "追加スペースではプロジェクトを利用できません");
@@ -1288,6 +1319,64 @@ export class SessionStore {
       .sort((a, b) => b.lastUsedAt - a.lastUsedAt);
   }
 
+  /**
+   * 会話データの持ち出し・全削除が使う一覧。SDK のセッションを開かず、live と未ロードを同じ形で返す。
+   * 作業フォルダと添付の置き場 (root 相対) は、分岐した会話では持ち主の会話と同じ値になる。
+   */
+  conversationDataRows(): ConversationDataRow[] {
+    const rows: ConversationDataRow[] = [];
+    const seen = new Set<string>();
+    for (const record of this.records.values()) {
+      seen.add(record.id);
+      const placement = this.placementOf(record.meta);
+      rows.push({
+        id: record.id,
+        meta: record.meta,
+        workdir: record.workdir || placement.workdir,
+        uploads: placement.uploads,
+        status: this.statusOf(record),
+        cleanupPending: false,
+      });
+    }
+    for (const meta of this.descriptors.values()) {
+      if (seen.has(meta.id)) continue;
+      rows.push({
+        id: meta.id,
+        meta,
+        ...this.placementOf(meta),
+        status: "idle",
+        cleanupPending: meta.handoffCleanup === true || meta.historyCleanup === true,
+      });
+    }
+    return rows;
+  }
+
+  /**
+   * エクスポート用の読み取り。live は保存を待ってからファイルを読み、保存に失敗しているときはメモリ上の entry を使う
+   * (ディスクが古いまま出さない)。未ロードは SDK を開かず、ファイルから読む。片付け待ちの旧履歴は読まない。
+   */
+  async exportSnapshot(id: string): Promise<ConversationExportSnapshot | undefined> {
+    const storeDir = this.storeDir;
+    const record = this.records.get(id);
+    const meta = record?.meta ?? this.descriptors.get(id);
+    if (!meta) return undefined;
+    if (!record && (meta.handoffCleanup || meta.historyCleanup)) {
+      return { meta, entries: [], historySuppressed: true, unsent: [] };
+    }
+    if (record) {
+      await this.flush(record);
+      if (record.persistError || !storeDir) {
+        return { meta: record.meta, entries: entriesOf(record.session), unsent: [] };
+      }
+    }
+    if (!storeDir) return { meta, entries: [], unsent: [] };
+    const unsent = readSessionSends(storeDir, id).unsent;
+    const { parsed } = await readSessionFile(storeDir, id);
+    const current = this.records.get(id)?.meta ?? meta;
+    if (parsed.kind === "damaged") return { meta: current, entries: [], damagedReason: parsed.reason, unsent };
+    return { meta: current, entries: parsed.kind === "ok" ? parsed.entries : [], unsent };
+  }
+
   statusOf(record: SessionRecord): RunStatus {
     // 圧縮中の排他は保存待ちも覆うため、キュー待ちより先に見る
     if (record.compacting) return "compacting";
@@ -1307,6 +1396,7 @@ export class SessionStore {
    */
   private assertRecordLive(record: SessionRecord): void {
     if (this.closing) throw httpError(503, "サーバーを終了しています");
+    this.assertNotResetting();
     if (this.records.get(record.id) !== record || record.clearingHistory || this.deleting.has(record.id)) {
       throw httpError(409, "会話の状態が変わったため操作できません。開き直してから、もう一度お試しください");
     }
@@ -2525,6 +2615,8 @@ export class SessionStore {
         this.cancelQuestions(record);
         // 先に task を持ち、abort の後にその settle を待つ (削除中の保存は persist のガードが no-op にする)
         const compaction = record.compactionTask;
+        // 要約の実行中に消すと、消えた会話へタイトルを書き戻す。abort の前に取り消す
+        this.titleProgress.cancel(record);
         if (this.isBusy(record) || record.session.isStreaming) await record.session.abort().catch(() => {});
         await compaction?.catch(() => {});
         await this.flush(record);
@@ -2546,10 +2638,18 @@ export class SessionStore {
    * 同一スペースでも引き継げ、別スペースなら作業フォルダ / 添付 / cwd キーの行を移動先へ移す。メモ
    * (HANDOFF.md) は確定より前に書き、確定後の履歴削除が失敗したときだけ success のまま `cleanupPending` を返す。
    */
-  async move(
+  move(
     id: string,
     targetSpaceId: string,
     options: { agentId?: string; memo?: boolean } = {},
+  ): Promise<SessionMoveResponse | undefined> {
+    return this.track(() => this.moveUntracked(id, targetSpaceId, options));
+  }
+
+  private async moveUntracked(
+    id: string,
+    targetSpaceId: string,
+    options: { agentId?: string; memo?: boolean },
   ): Promise<SessionMoveResponse | undefined> {
     // 削除側が引く引っ越し先は検証済みの値にする (moveSession と同じ正規化をここでも行う)
     const target = spaceIdOf(targetSpaceId);
@@ -2577,6 +2677,51 @@ export class SessionStore {
       this.pendingMoves.delete(pending);
       if (this.lifecycle.get(id) === settled) this.lifecycle.delete(id);
     }
+  }
+
+  /** 全削除の実行中か。HTTP の入口が、会話に触れる変更系を 409 にするのに使う */
+  get isResetting(): boolean {
+    return this.resetting;
+  }
+
+  /**
+   * 全削除の開始。以後の作成・送信・分岐・移動・履歴クリア・圧縮・タイトル要約を 409 `busy` にする。
+   * 戻り値は解除関数 (二重に呼んでも 1 回だけ効く)。
+   */
+  beginReset(): () => void {
+    if (this.resetting) throw busyError("会話データを削除しています");
+    this.resetting = true;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      this.resetting = false;
+    };
+  }
+
+  assertNotResetting(): void {
+    if (this.resetting) throw busyError("会話データを削除しています。完了してからやり直してください");
+  }
+
+  /** 全削除が完了を待つ操作として追跡する。全削除の開始後に新しく始めることはできない */
+  async track<T>(operation: () => Promise<T>): Promise<T> {
+    this.assertNotResetting();
+    let done: () => void = () => {};
+    const settled = new Promise<void>((resolve) => {
+      done = resolve;
+    });
+    this.operations.add(settled);
+    try {
+      return await operation();
+    } finally {
+      this.operations.delete(settled);
+      done();
+    }
+  }
+
+  /** 追跡中の操作 (作成・分岐・履歴クリア・移動・アップロード) がすべて終わるまで待つ */
+  async settleOperations(): Promise<void> {
+    while (this.operations.size > 0) await Promise.all(this.operations);
   }
 
   /**
@@ -2744,7 +2889,14 @@ export class SessionStore {
    * 未送信・生ログ・応答の実測だけを消す。SDK を開くのは live な会話だけで、未ロードは JSONL の
    * 設定記録だけを読む。`expectHistoryGeneration` は確認時点の履歴世代で、変わっていれば 409。
    */
-  async clearHistory(
+  clearHistory(
+    id: string,
+    options: { expectHistoryGeneration: string; expectSpaceId: string },
+  ): Promise<SessionHistoryClearResponse | undefined> {
+    return this.track(() => this.clearHistoryUntracked(id, options));
+  }
+
+  private async clearHistoryUntracked(
     id: string,
     { expectHistoryGeneration, expectSpaceId }: { expectHistoryGeneration: string; expectSpaceId: string },
   ): Promise<SessionHistoryClearResponse | undefined> {
@@ -2962,7 +3114,11 @@ export class SessionStore {
    * 境界として固定する。子は境界までの entry を複製した独立した会話で、以後の追記・要約・マージはしない。
    * 親の meta / 履歴 / 未送信 / タイトル / ピン / 通知は変えない。
    */
-  async fork(parent: SessionRecord, { agentId }: { agentId?: string } = {}): Promise<SessionRecord> {
+  fork(parent: SessionRecord, options: { agentId?: string } = {}): Promise<SessionRecord> {
+    return this.track(() => this.forkUntracked(parent, options));
+  }
+
+  private async forkUntracked(parent: SessionRecord, { agentId }: { agentId?: string }): Promise<SessionRecord> {
     const storeDir = this.storeDir;
     if (this.storeError) throw httpError(503, `会話ストアを利用できません: ${this.storeError}`);
     if (!storeDir) throw httpError(503, "会話の分岐には会話ストアが必要です");
@@ -3325,7 +3481,9 @@ export class SessionStore {
       // 送信は fire-and-forget。run_end の記録・persist・キューの pump を待たせない
       this.notifyCompleted(record, run, bridge.settledAssistantText(), durationMs);
       // タイトルの AI 要約は補助呼び出しで、本文の完了・保存・次の送信を待たせない
-      void this.titleProgress.summarize(record, run, bridge.settledAssistantText()).catch(() => {});
+      // 全削除の最中は、消す会話のために補助モデルを呼ばない
+      if (!this.resetting)
+        void this.titleProgress.summarize(record, run, bridge.settledAssistantText()).catch(() => {});
 
       // 受付処理中の steering が終端後に実キューへ残らないよう、回収を待ってから次を開始する
       void this.recoverSteeringAtFinish(record)
@@ -3423,6 +3581,7 @@ export class SessionStore {
   }
 
   manualSummarizeTitle(record: SessionRecord): Promise<{ title: string; titleSummary: SessionTitleSummary }> {
+    this.assertNotResetting();
     return this.titleProgress.summarizeManually(record);
   }
 

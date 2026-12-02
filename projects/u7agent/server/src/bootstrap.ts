@@ -10,6 +10,9 @@ import { createPromptCatalog } from "./prompts";
 import type { PromptCatalog } from "./prompts";
 import { createArchiveSettings } from "./archive-settings";
 import { createBackupService } from "./backup/service";
+import { ConversationDataLock } from "./conversations/data-lock";
+import { buildExportSecretMasker } from "./conversations/export-masker";
+import { createConversationExport, type ConversationExport } from "./conversations/export-service";
 import type { BackupModelResolver } from "./backup/plan";
 import type { BackupService } from "./backup/service";
 import type { ArchiveSettings } from "./archive-settings";
@@ -39,8 +42,10 @@ import { ModelSettingsService } from "./model-settings";
 import { OAuthLoginService } from "./oauth-login";
 import { NotificationService } from "./notifications";
 import { ProjectStore } from "./projects";
+import { DEFAULT_SPACE } from "./spaces";
 import { createSandboxToolClientFromEnv } from "./sandbox/client";
 import type {
+  SandboxCapabilityClient,
   SandboxDownloadPlanClient,
   SandboxHandoffClient,
   SandboxMoveClient,
@@ -51,6 +56,7 @@ import type {
   SandboxWorkspaceClient,
 } from "./sandbox/client";
 import { SecretService } from "./secrets";
+import { retainStoredSecrets } from "./stored-secrets";
 import { CloudflareApiClient } from "./cloudflare-api";
 import { CloudflareConnectionService } from "./cloudflare-connection";
 import { CloudflareSettingsService, type CloudflareCredential } from "./cloudflare-settings";
@@ -180,6 +186,12 @@ export type CreateBffAppOptions = {
   tunnelDns?: TunnelDnsLookup;
   /** 一時共有の制御。未指定は実体を組む (テストで差し替える) */
   serveTunnel?: ServeTunnelControl;
+  /**
+   * 会話データ (エクスポート・全削除) が、サンドボックスの機能 (`no-follow-parents-v1`) の有無を確かめる口。
+   * 未指定なら env から生成したサンドボックスクライアントを再利用する (workspace を差し替えたテストでは
+   * null = `.u7agent` を読み書きする操作は 503)。
+   */
+  capabilitySandbox?: SandboxCapabilityClient | null;
   /** プローブ先のホスト。未指定は PI_SANDBOX_URL のホスト (同一ホストのサンドボックス) */
   serveHost?: string;
   /**
@@ -259,6 +271,16 @@ export type BffContext = {
   sharedContents: SharedContentsService;
   /** 共有の除外名。プレビューと公開が同じ実効値を取る */
   sharedContentExclusions: SharedContentExclusions;
+  /** 会話データ (エクスポート・全削除) の排他と実体。BFF 内で同時に動かせる操作は 1 つだけ */
+  conversationData: ConversationDataContext;
+};
+
+/** 会話データの操作が共有する実体。排他は 1 つで、エクスポートと全削除が同じものを取り合う */
+export type ConversationDataContext = {
+  lock: ConversationDataLock;
+  exporter: ConversationExport;
+  /** 全削除が `.u7agent` を消す前に機能の有無を確かめる口 (`SpaceStore` は app.ts で作るため、全削除の組み立ては app.ts で行う) */
+  capabilities: SandboxCapabilityClient | null;
 };
 
 export async function createBffContext(opts: CreateBffAppOptions = {}): Promise<BffContext> {
@@ -269,6 +291,7 @@ export async function createBffContext(opts: CreateBffAppOptions = {}): Promise<
   const storage = await openStorage(opts, started);
   // 鍵輪は、アプリ DB に暗号化して保存した行 (シークレット / APIキー / Webhook URL) を読み書きする前に作る。
   const keys = loadMasterKeys();
+  retainStoredSecretsAtStartup({ appDb: storage.appDb, keys, runtime });
   // モデルとサインインは DB を希望状態の正として SDK へ写す。セッション作成の前 (listen 前) に 1 回だけ通す。
   const model = await applyModelSettings({ opts, appDb: storage.appDb, appCipher: keys.appCipher, runtime });
   // コンテンツ生成は provider キーとは別の行なので、モデルの適用が失敗しても独立に適用する。
@@ -305,6 +328,12 @@ export async function createBffContext(opts: CreateBffAppOptions = {}): Promise<
     secrets: integration.secrets,
     cloudflareSettings: integration.cloudflareSettings,
   });
+  const conversationData = createConversationData({
+    appDb: storage.appDb,
+    keys,
+    runtime,
+    conversation,
+  });
   return {
     cwd: started.cwd,
     pi: runtime.pi,
@@ -318,6 +347,7 @@ export async function createBffContext(opts: CreateBffAppOptions = {}): Promise<
     skillSandbox: conversation.skillSandbox,
     skillArchiveSandbox: conversation.skillArchiveSandbox,
     backup: publishing.backup,
+    conversationData,
     sessionStore: conversation.sessionStore,
     appDb: storage.appDb,
     notifications: conversation.notifications,
@@ -405,6 +435,28 @@ async function openStorage(opts: CreateBffAppOptions, { cwd, runtime }: StartedR
     : AppDb.open({ storeDir, sanitizeError: runtime.maskError });
 
   return { appDb, storeDir, sessionStore, sessionStoreError };
+}
+
+/**
+ * 保存済みの秘密を、使われる前にマスカーへ登録する。失敗しても起動は止めない
+ * (読めない値は、エクスポートが 503 で断ることで未マスクの出力を防ぐ)。
+ */
+function retainStoredSecretsAtStartup(input: { appDb: AppDb; keys: KeyStage; runtime: BffRuntime }): void {
+  const { appDb, keys, runtime } = input;
+  try {
+    const { undecryptable } = retainStoredSecrets(
+      appDb,
+      { app: keys.appCipher, secret: keys.cipher },
+      runtime.retainSecret,
+    );
+    if (undecryptable > 0) {
+      console.warn(`[u7agent] ${undecryptable} stored secret(s) could not be decrypted at startup`);
+    }
+  } catch (error) {
+    console.warn(
+      `[u7agent] stored secrets could not be registered for masking: ${runtime.maskError(messageFor(error))}`,
+    );
+  }
 }
 
 /** 段 3: シークレットとアプリ DB の暗号に使うマスターキー輪 */
@@ -664,6 +716,7 @@ type ConversationStage = {
   skillSandbox: SandboxSkillFileClient | null;
   skillArchiveSandbox: SandboxSkillArchiveClient | null;
   previewSandbox: SandboxDownloadPlanClient | null;
+  capabilitySandbox: SandboxCapabilityClient | null;
   store: SessionStore;
   sessionStore: SessionStoreStatus;
 };
@@ -734,6 +787,9 @@ async function openConversation(input: {
   // 共有のプレビューも同じクライアントを狭い IF で注入する (workspace のスタブを広げない)
   const previewSandbox =
     opts.previewSandbox !== undefined ? opts.previewSandbox : sandboxClient !== undefined ? sandboxClient : null;
+  // 機能の確認も同じクライアントを狭い IF で注入する (workspace のスタブを広げない)
+  const capabilitySandbox =
+    opts.capabilitySandbox !== undefined ? opts.capabilitySandbox : sandboxClient !== undefined ? sandboxClient : null;
   const store = new SessionStore({
     pi: runtime.pi,
     catalog,
@@ -778,6 +834,7 @@ async function openConversation(input: {
     skillSandbox,
     skillArchiveSandbox,
     previewSandbox,
+    capabilitySandbox,
     store,
     sessionStore,
   };
@@ -903,6 +960,33 @@ async function startPublishing(input: {
     knownTools: runtime.knownToolNames,
   });
   return { serve, serveTunnel, cloudflared, sharedContents, cloudflareConnection, backup };
+}
+
+/** 会話データの操作。マスカーは 1 回のエクスポートごとに、その時点の稼働値と保存済みの秘密から組む */
+function createConversationData(input: {
+  appDb: AppDb;
+  keys: KeyStage;
+  runtime: BffRuntime;
+  conversation: ConversationStage;
+}): ConversationDataContext {
+  const { appDb, keys, runtime, conversation } = input;
+  const lock = new ConversationDataLock();
+  const exporter = createConversationExport({
+    store: conversation.store,
+    listSpaces: () => [DEFAULT_SPACE, ...appDb.listSpaces()],
+    workspace: conversation.workspace,
+    capabilities: conversation.capabilitySandbox,
+    archiveExcludeNames: () => conversation.archiveSettings.effectiveNames(),
+    buildMasker: () =>
+      buildExportSecretMasker({
+        env: process.env,
+        runtimeSecrets: runtime.secretValues(),
+        reader: appDb,
+        ciphers: { app: keys.appCipher, secret: keys.cipher },
+      }),
+    lock,
+  });
+  return { lock, exporter, capabilities: conversation.capabilitySandbox };
 }
 
 /** 会話ストアへ渡す AI 要約の口。設定は呼び出しのたびに読み、世代の比較はストアが行う */

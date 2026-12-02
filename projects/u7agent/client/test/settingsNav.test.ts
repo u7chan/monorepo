@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   APPEARANCE_SUBSECTIONS,
+  BACKUP_SUBSECTIONS,
   CONTENT_SUBSECTIONS,
+  DEFAULT_BACKUP_SUBSECTION,
   DEFAULT_APPEARANCE_SUBSECTION,
   DEFAULT_CONTENT_SUBSECTION,
   DEFAULT_FILES_SUBSECTION,
@@ -106,6 +108,17 @@ test("設定 → ランタイムのタブは「サービス / 環境 / 診断」
     ],
   );
   assert.equal(DEFAULT_RUNTIME_SUBSECTION, RUNTIME_SUBSECTIONS[0].subsection);
+});
+
+test("設定 → バックアップのタブは「定義 / 会話」の 2 項目で、既定は定義", () => {
+  assert.deepEqual(
+    BACKUP_SUBSECTIONS.map((item) => [item.subsection, item.label]),
+    [
+      ["definitions", "定義"],
+      ["conversations", "会話"],
+    ],
+  );
+  assert.equal(DEFAULT_BACKUP_SUBSECTION, BACKUP_SUBSECTIONS[0].subsection);
 });
 
 test("保存された最後のセクションは既知の値だけを受け、それ以外は既定へ畳む", () => {

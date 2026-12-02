@@ -18,6 +18,7 @@ const EVENT_TYPES: SSEEventType[] = [
   "assistant_end",
   "compaction",
   "resync",
+  "session_deleted",
   "ping",
 ];
 
@@ -132,6 +133,13 @@ export function useSessionEvents({
           } as EventEntry,
           sessionId,
         );
+        // 開いている会話が消えた。再接続の待ち時間 (404 になるまで続く) を挟まず、閉じたときと同じ復帰経路へ移す
+        if (type === "session_deleted") {
+          retryScheduled = true;
+          window.clearInterval(silenceTimer);
+          source.close();
+          handleClosed();
+        }
       });
     }
 

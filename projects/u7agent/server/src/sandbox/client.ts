@@ -146,6 +146,17 @@ export interface SandboxDownloadFile {
   body: ReadableStream<Uint8Array> | null;
 }
 
+/**
+ * 削除・ダウンロード・見積りの共通オプション。`timeoutMs` は削除と見積りでは応答の完了まで、
+ * ダウンロードでは応答ヘッダまで (本文は `signal` だけで止める) に適用する。
+ */
+export interface SandboxEntryOptions {
+  /** 親セグメントの symlink を辿らない。`.u7agent` 配下を対象にするときに指定する */
+  noFollowParents?: boolean;
+  signal?: AbortSignal | undefined;
+  timeoutMs?: number;
+}
+
 export interface SandboxUploadInput {
   /** root 相対の保存先ディレクトリ (アップロードの場合は `uploads` など) */
   dir: string;
@@ -231,8 +242,11 @@ export interface SandboxToolClient extends SandboxRuntimeDiagnostics {
   /** root 相対のエントリを別の親へ移す。移動先の親は実在が必要で、既存の移動先は 409 で拒む */
   moveEntry(from: string, to: string): Promise<SandboxMoveResult>;
   deleteFile(path: string): Promise<void>;
-  /** 配下ごとのディレクトリ削除 (recursive はサンドボックスが true 固定で受ける) */
-  deleteDirectory(path: string): Promise<void>;
+  /**
+   * 配下ごとのディレクトリ削除 (recursive はサンドボックスが true 固定で受ける)。
+   * `noFollowParents` は親セグメントの symlink を拒否する (`no-follow-parents-v1` が要る)。
+   */
+  deleteDirectory(path: string, options?: SandboxEntryOptions): Promise<void>;
   uploadFile(input: SandboxUploadInput): Promise<SandboxFileUpload>;
   rawFile(path: string, options?: SandboxRawFileOptions): Promise<SandboxRawFile>;
   /**
@@ -242,9 +256,22 @@ export interface SandboxToolClient extends SandboxRuntimeDiagnostics {
    */
   readImageInput(path: string, scope: readonly string[], signal?: AbortSignal | undefined): Promise<Uint8Array>;
   /** 通常ファイルは生配信、ディレクトリは ZIP。保存名と `Content-Disposition` はサンドボックスが決める */
-  downloadEntry(path: string, excludeNames: readonly string[]): Promise<SandboxDownloadFile>;
+  downloadEntry(
+    path: string,
+    excludeNames: readonly string[],
+    options?: SandboxEntryOptions,
+  ): Promise<SandboxDownloadFile>;
   /** download と同じ走査の見積り（除外名 / 合計サイズ / エントリ数）。上限超過は 413 で拒否される */
-  checkDownload(path: string, excludeNames: readonly string[]): Promise<SandboxDownloadCheck>;
+  checkDownload(
+    path: string,
+    excludeNames: readonly string[],
+    options?: SandboxEntryOptions,
+  ): Promise<SandboxDownloadCheck>;
+  /**
+   * サンドボックスの capability 一覧 (`GET /healthz`)。重い診断 (`getRuntimeInfo`) を避けて機能の有無だけを確かめる。
+   * 旧 sandbox は返さないので空配列になる。
+   */
+  getCapabilities(options?: { signal?: AbortSignal | undefined }): Promise<readonly string[]>;
   /**
    * download と同じ走査に、プレビュー用の一覧を足した計画。`maxFileBytes` は個別サイズの申告だけで、
    * 合計 / 件数の上限超過は check と同じく 413 で拒否される。
@@ -279,6 +306,9 @@ export interface SandboxToolClient extends SandboxRuntimeDiagnostics {
     | "downloadEntry"
     | "checkDownload"
   >;
+
+/** capability の確認だけが使うサンドボックス機能 (workspace のスタブを広げないよう型を分ける) */
+export type SandboxCapabilityClient = Pick<SandboxToolClient, "getCapabilities">;
 
 /**
  * 共通スキル (`.agents/skills`) の GUI CRUD が使うサンドボックス機能。一覧 (listSkills) は既存の
@@ -413,9 +443,14 @@ export function createSandboxToolClient(options: SandboxToolClientOptions): Sand
     });
   }
 
-  async function deleteWithoutBody(path: string, label: string, mapError: typeof jsonError): Promise<void> {
+  async function deleteWithoutBody(
+    path: string,
+    label: string,
+    mapError: typeof jsonError,
+    signal?: AbortSignal,
+  ): Promise<void> {
     // 削除の成功は 204 で、解釈する JSON 本文がない。
-    await expectOk(path, label, mapError, { method: "DELETE" });
+    await expectOk(path, label, mapError, { method: "DELETE", ...(signal ? { signal } : {}) });
   }
 
   async function requestListenerScan<T>(query: URLSearchParams): Promise<T> {
@@ -679,11 +714,14 @@ export function createSandboxToolClient(options: SandboxToolClientOptions): Sand
     moveEntry: (from, to) => sendJson("/v1/files/move", "POST", { from, to }, "移動できませんでした", jsonError),
     deleteFile: async (path) =>
       deleteWithoutBody(`/v1/files?path=${encodeURIComponent(path)}`, "ファイルを削除できませんでした", jsonError),
-    deleteDirectory: async (path) =>
-      deleteWithoutBody(
-        `/v1/dirs?path=${encodeURIComponent(path)}&recursive=true`,
-        "ディレクトリを削除できませんでした",
-        jsonError,
+    deleteDirectory: async (path, entryOptions) =>
+      withEntryDeadline(entryOptions, "ディレクトリの削除がタイムアウトしました", (signal) =>
+        deleteWithoutBody(
+          `/v1/dirs?path=${encodeURIComponent(path)}&recursive=true${noFollowParentsQuery(entryOptions)}`,
+          "ディレクトリを削除できませんでした",
+          jsonError,
+          signal,
+        ),
       ),
     async uploadFile(input) {
       return readJson(
@@ -744,12 +782,23 @@ export function createSandboxToolClient(options: SandboxToolClientOptions): Sand
       };
     },
     readImageInput,
-    async downloadEntry(path, excludeNames) {
-      const response = await expectOk(
-        `/v1/files/download?path=${encodeURIComponent(path)}&${archiveExcludeQuery(excludeNames)}`,
-        "ファイルをダウンロードできませんでした",
-        rawError,
-      );
+    async downloadEntry(path, excludeNames, entryOptions) {
+      // 期限は応答ヘッダまで。本文は大きくなり得るので、受信中は利用者の中断だけで止める
+      const deadline = startHeaderDeadline(entryOptions?.timeoutMs, entryOptions?.signal);
+      let response: Response;
+      try {
+        response = await expectOk(
+          `/v1/files/download?path=${encodeURIComponent(path)}&${archiveExcludeQuery(excludeNames)}${noFollowParentsQuery(entryOptions)}`,
+          "ファイルをダウンロードできませんでした",
+          rawError,
+          { signal: deadline.signal },
+        );
+      } catch (error) {
+        deadline.dispose();
+        if (deadline.timedOut) throw new SandboxRequestError("ファイルのダウンロードがタイムアウトしました", 504);
+        throw error;
+      }
+      deadline.clearTimer();
       const contentLength = Number.parseInt(response.headers.get("content-length") ?? "", 10);
       return {
         contentType: response.headers.get("content-type") ?? "application/octet-stream",
@@ -759,12 +808,26 @@ export function createSandboxToolClient(options: SandboxToolClientOptions): Sand
         body: response.body,
       };
     },
-    checkDownload: async (path, excludeNames) =>
-      readJson(
-        `/v1/files/download/check?path=${encodeURIComponent(path)}&${archiveExcludeQuery(excludeNames)}`,
-        "ダウンロードの確認ができませんでした",
-        rawError,
+    checkDownload: async (path, excludeNames, entryOptions) =>
+      withEntryDeadline(entryOptions, "ダウンロードの確認がタイムアウトしました", (signal) =>
+        readJson(
+          `/v1/files/download/check?path=${encodeURIComponent(path)}&${archiveExcludeQuery(excludeNames)}${noFollowParentsQuery(entryOptions)}`,
+          "ダウンロードの確認ができませんでした",
+          rawError,
+          { signal },
+        ),
       ),
+    async getCapabilities(capabilityOptions) {
+      const body = await withEntryDeadline(
+        { ...capabilityOptions, timeoutMs: SANDBOX_CAPABILITY_TIMEOUT_MS },
+        "サンドボックスの機能確認がタイムアウトしました",
+        (signal) =>
+          readJson<{ capabilities?: unknown }>("/healthz", "機能を確認できませんでした", jsonError, { signal }),
+      );
+      return Array.isArray(body.capabilities)
+        ? body.capabilities.filter((item): item is string => typeof item === "string")
+        : [];
+    },
     async planDownload(path, excludeNames, maxFileBytes) {
       // パラメータなしをサンドボックスは「個別サイズを見ない」と解釈する。
       const maxFileBytesQuery = maxFileBytes === undefined ? "" : `&maxFileBytes=${maxFileBytes}`;
@@ -814,6 +877,64 @@ async function rawError(response: Response, label: string): Promise<SandboxReque
     `サンドボックスの${label} (HTTP ${response.status})${detail ? `: ${detail}` : ""}`,
     502,
   );
+}
+
+/** `noFollowParents=true` を query に足す断片。指定が無いときは何も足さない (旧 sandbox との互換) */
+function noFollowParentsQuery(options: SandboxEntryOptions | undefined): string {
+  return options?.noFollowParents ? "&noFollowParents=true" : "";
+}
+
+/** capability の確認 (`GET /healthz`) の期限。軽量な応答なので短く、停止したサンドボックスで待たせない */
+export const SANDBOX_CAPABILITY_TIMEOUT_MS = 3000;
+
+/**
+ * 応答ヘッダまでの期限。受信後は `clearTimer` で期限だけを外し、本文は利用者の中断 `signal` で止める。
+ * 外した後も中断の連動は残すため、リスナーは `dispose` まで外さない。
+ */
+function startHeaderDeadline(timeoutMs: number | undefined, userSignal: AbortSignal | undefined) {
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer =
+    timeoutMs === undefined
+      ? undefined
+      : setTimeout(() => {
+          timedOut = true;
+          controller.abort();
+        }, timeoutMs);
+  const onUserAbort = () => controller.abort();
+  userSignal?.addEventListener("abort", onUserAbort, { once: true });
+  if (userSignal?.aborted) onUserAbort();
+  return {
+    signal: controller.signal,
+    get timedOut() {
+      return timedOut;
+    },
+    clearTimer() {
+      if (timer) clearTimeout(timer);
+    },
+    dispose() {
+      if (timer) clearTimeout(timer);
+      userSignal?.removeEventListener("abort", onUserAbort);
+    },
+  };
+}
+
+/** 完了までの期限と利用者の中断を 1 つの signal に束ね、期限切れだけを 504 に写す (中断はそのまま投げ直す) */
+async function withEntryDeadline<T>(
+  options: Pick<SandboxEntryOptions, "signal" | "timeoutMs"> | undefined,
+  timeoutMessage: string,
+  run: (signal: AbortSignal | undefined) => Promise<T>,
+): Promise<T> {
+  if (options?.timeoutMs === undefined) return run(options?.signal);
+  const deadline = startRequestDeadline(options.timeoutMs, options.signal);
+  try {
+    return await run(deadline.signal);
+  } catch (error) {
+    if (deadline.timedOut) throw new SandboxRequestError(timeoutMessage, 504);
+    throw error;
+  } finally {
+    deadline.clear();
+  }
 }
 
 /** 空リストでも `exclude=` を送る。サンドボックスではパラメータなしは「BFF 未指定」（既定）になる。 */

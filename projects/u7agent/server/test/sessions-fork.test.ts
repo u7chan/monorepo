@@ -118,6 +118,7 @@ async function openBff(paths: { root: string; store: string }, options: { pi?: R
     sessionStoreDir: paths.store,
     pi: asPiBff(pi),
     workspace: sandbox.workspace,
+    capabilitySandbox: { getCapabilities: async () => ["no-follow-parents-v1"] },
     moveSandbox: sandbox.move,
     handoffSandbox: sandbox.handoff,
     serveSandbox: createServeSandboxStub().sandbox,

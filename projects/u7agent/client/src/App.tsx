@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties } from "react";
 import { ApiError } from "./api/http";
 import { statFile } from "./api/files";
 import { useSpace } from "./SpaceContext";
@@ -15,6 +15,7 @@ import { SettingsScreen } from "./components/SettingsScreen";
 import type { SettingsPageProps } from "./components/SettingsPageLayout";
 import { Sidebar } from "./components/Sidebar";
 import { SessionFilesPanel, SessionFilesSheet } from "./components/SessionFilesPanel";
+import { SessionExportDialog } from "./components/SessionExportDialog";
 import { SessionForkDialog } from "./components/SessionForkDialog";
 import { SessionForkLinks } from "./components/SessionForkLinks";
 import { SessionHandoffDialog } from "./components/SessionHandoffDialog";
@@ -50,6 +51,7 @@ import { fileRefRequestForSession } from "./lib/fileRefRequest";
 import type { FileRefTarget } from "./lib/fileRef";
 import { classifyFileRefFailure, createFileRefOpener, fileRefCheckPath, type FileRefCheck } from "./lib/fileRefOpen";
 import { resolveActivitySidebarPlacement, resolveSidebarPlacement } from "./lib/layout";
+import { listenConversationReset, notifyConversationReset } from "./lib/conversationResetSignal";
 import { openOwnerSession } from "./lib/ownerLink";
 import { queuedSendsOf } from "./lib/queueWait";
 import { sessionPath, settingsTabRoute } from "./lib/route";
@@ -218,6 +220,28 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
   // スペースの切替は App ごと作り直すため、URL に会話を残すと新しいスペースで「見つかりません」になる。
   // 会話を持たない chat へ戻してから選ばせる (戻るボタンの backToChat とは目的が違う)
   const openChatWithoutSession = useCallback(() => navigate({ view: "chat" }), [navigate]);
+  /** 会話の全削除の直後。他タブへ知らせ、選択中のスペースが残っていれば一覧と開いた会話を取り直す */
+  const syncAfterConversationReset = async (): Promise<void> => {
+    try {
+      const { selectionLost } = await space.refreshSpaces();
+      if (!selectionLost) await app.resyncConversations();
+    } finally {
+      notifyConversationReset();
+    }
+  };
+  const settleConversationReset = () => {
+    space.settleSelection(openChatWithoutSession);
+  };
+  const syncAfterConversationResetElsewhere = useEffectEvent(async () => {
+    try {
+      const { selectionLost } = await space.refreshSpaces();
+      if (selectionLost) space.settleSelection(openChatWithoutSession);
+      else await app.resyncConversations();
+    } catch {
+      // 取り直せなくても、一覧は次のポーリングで追随する
+    }
+  });
+  useEffect(() => listenConversationReset(() => void syncAfterConversationResetElsewhere()), []);
   /** 参照の実在確認。通常ファイルとしての 200 だけを成功とし、それ以外は status で分類する */
   const checkFileRef = useCallback(
     async (target: FileRefTarget): Promise<FileRefCheck> => {
@@ -605,6 +629,7 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
     handoffSession: dialogs.openHandoff,
     togglePinned: (sessionId: string) => app.togglePinned(sessionId),
     onOpenTitleSummary: dialogs.openTitleSummary,
+    onExportSession: dialogs.openExport,
     deleteProject: (projectId: string) => {
       void app.deleteProject(projectId);
     },
@@ -842,6 +867,8 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
                 onOpenTab={openSettingsTab}
                 onOpenSession={openSettingsSession}
                 onSelectSpace={openChatWithoutSession}
+                onConversationsReset={syncAfterConversationReset}
+                onConversationsSettled={settleConversationReset}
                 onVoiceInputKeyChanged={voiceInputAvailability.reload}
               />
             </div>
@@ -951,6 +978,16 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
             openSettingsSection("session-title");
           }}
           onUpdated={() => void app.refreshSessions()}
+        />
+      ) : null}
+      {dialogs.exportTarget ? (
+        <SessionExportDialog
+          sessionId={dialogs.exportTarget.sessionId}
+          spaceId={dialogs.exportTarget.spaceId}
+          title={dialogs.exportTarget.title}
+          blockedNote={dialogs.exportTarget.blockedNote}
+          singleColumn={singleColumn}
+          onClose={dialogs.closeExport}
         />
       ) : null}
       {dialogs.forkTarget ? (
