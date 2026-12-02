@@ -94,7 +94,15 @@ test("登録したカスタム provider は公開カタログに available で�
     const provider = catalog.providers.find((entry: any) => entry.provider === "local-llm");
     assert.ok(provider, "GET /api/runtime/models に provider が載る");
     assert.deepEqual(provider.auth, { configured: true, source: "runtime", environmentVariables: [] });
-    assert.deepEqual(provider.models, [{ id: "qwen2.5-coder:7b", name: "qwen2.5-coder:7b", available: true }]);
+    assert.deepEqual(provider.models, [
+      {
+        id: "qwen2.5-coder:7b",
+        name: "qwen2.5-coder:7b",
+        available: true,
+        supportsThinking: false,
+        thinkingLevels: ["off"],
+      },
+    ]);
     assert.equal(catalog.availableCount, 1);
 
     const model = pi.modelRuntime.getModels().find((entry) => entry.provider === "local-llm");
@@ -221,7 +229,15 @@ test("BFF を作り直しても定義とキーが復号されて復元され、a
       const catalog = (await (await restartedBff.app.request("/api/runtime/models")).json()) as any;
       const provider = catalog.providers.find((entry: any) => entry.provider === "local-llm");
       assert.ok(provider, "GET /api/runtime/models に provider が載る");
-      assert.deepEqual(provider.models, [{ id: "qwen2.5-coder:7b", name: "qwen2.5-coder:7b", available: true }]);
+      assert.deepEqual(provider.models, [
+        {
+          id: "qwen2.5-coder:7b",
+          name: "qwen2.5-coder:7b",
+          available: true,
+          supportsThinking: false,
+          thinkingLevels: ["off"],
+        },
+      ]);
 
       const model = restarted.modelRuntime.getModels().find((entry) => entry.provider === "local-llm");
       assert.ok(model);

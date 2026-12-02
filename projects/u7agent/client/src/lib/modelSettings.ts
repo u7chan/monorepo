@@ -13,6 +13,7 @@ import type {
   ProviderAuthSetting,
   RuntimeModelsResponse,
   SessionSummary,
+  ThinkingLevel,
 } from "../types";
 import type { ConfirmRequest } from "./confirmDialog";
 import { messageFor } from "./errors";
@@ -628,6 +629,9 @@ export interface CatalogModelEntry {
   key: string;
   name: string;
   available: boolean;
+  /** モデルの能力。旧 BFF の応答には無い (undefined = 不明として扱う) */
+  supportsThinking?: boolean;
+  thinkingLevels?: ThinkingLevel[];
 }
 
 export function catalogModelEntries(catalog: RuntimeModelsResponse | null): CatalogModelEntry[] {
@@ -636,6 +640,8 @@ export function catalogModelEntries(catalog: RuntimeModelsResponse | null): Cata
       key: modelRefKey({ provider: provider.provider, id: model.id }),
       name: model.name,
       available: model.available,
+      ...(model.supportsThinking === undefined ? {} : { supportsThinking: model.supportsThinking }),
+      ...(model.thinkingLevels === undefined ? {} : { thinkingLevels: model.thinkingLevels }),
     })),
   );
 }
@@ -649,6 +655,8 @@ export interface AvailabilityDraft {
   allowed: string[];
   /** 保存値としての既定モデル（`provider/id`）。未設定は null */
   defaultModel: string | null;
+  /** 保存値としての既定 Effort。未設定は null (PI_THINKING → medium へ落ちる) */
+  defaultThinkingLevel: ThinkingLevel | null;
 }
 
 /**
@@ -667,8 +675,16 @@ export function pruneAvailabilityDraft(
   const allowed = draft.allowed.filter((key) => authenticated.has(modelKeyProvider(key)) || outsideCatalog.has(key));
   // 既定が選択外になると保存が 400 になるため、落とした選択を指す既定は未設定へ戻す
   const defaultModel = draft.defaultModel !== null && !allowed.includes(draft.defaultModel) ? null : draft.defaultModel;
-  if (allowed.length === draft.allowed.length && defaultModel === draft.defaultModel) return draft;
-  return { allowed, defaultModel };
+  // 既定モデルが無ければ既定 Effort の相手が居ないため、下書きでも未設定へ揃える (画面に出ない値を保存しない)
+  const defaultThinkingLevel = defaultModel === null ? null : draft.defaultThinkingLevel;
+  if (
+    allowed.length === draft.allowed.length &&
+    defaultModel === draft.defaultModel &&
+    defaultThinkingLevel === draft.defaultThinkingLevel
+  ) {
+    return draft;
+  }
+  return { allowed, defaultModel, defaultThinkingLevel };
 }
 
 /**
@@ -676,7 +692,7 @@ export function pruneAvailabilityDraft(
  * 既定モデルが集合に無ければ 1 件足して、認証の無い provider の選択を落とす。
  */
 export function availabilityDraftFromSettings(
-  settings: Pick<ModelsSettingsResponse, "allowedModels" | "defaultModel">,
+  settings: Pick<ModelsSettingsResponse, "allowedModels" | "defaultModel" | "defaultThinkingLevel">,
   catalog: RuntimeModelsResponse | null,
 ): AvailabilityDraft {
   const allowed =
@@ -686,7 +702,14 @@ export function availabilityDraftFromSettings(
           .map((entry) => entry.key)
       : [...settings.allowedModels];
   if (settings.defaultModel && !allowed.includes(settings.defaultModel)) allowed.push(settings.defaultModel);
-  return pruneAvailabilityDraft({ allowed, defaultModel: settings.defaultModel }, catalog);
+  return pruneAvailabilityDraft(
+    {
+      allowed,
+      defaultModel: settings.defaultModel,
+      defaultThinkingLevel: settings.defaultThinkingLevel,
+    },
+    catalog,
+  );
 }
 
 /**
@@ -694,7 +717,7 @@ export function availabilityDraftFromSettings(
  * 初期値を作ったか (null の展開と、認証の無い provider の除去にカタログが要る)。
  */
 export interface AvailabilityDraftState {
-  settings: Pick<ModelsSettingsResponse, "allowedModels" | "defaultModel">;
+  settings: Pick<ModelsSettingsResponse, "allowedModels" | "defaultModel" | "defaultThinkingLevel">;
   initial: AvailabilityDraft;
   builtWithCatalog: boolean;
 }
@@ -705,7 +728,7 @@ export interface AvailabilityDraftState {
  */
 export function availabilityDraftState(
   previous: AvailabilityDraftState | null,
-  settings: Pick<ModelsSettingsResponse, "allowedModels" | "defaultModel">,
+  settings: Pick<ModelsSettingsResponse, "allowedModels" | "defaultModel" | "defaultThinkingLevel">,
   catalog: RuntimeModelsResponse | null,
 ): AvailabilityDraftState {
   // カタログが無い間は保存値のまま作り、初回の到着で 1 回だけ作り直す (初回の再取得では作り直さない)
@@ -720,10 +743,11 @@ export function availabilityDraftState(
 
 /** 設定 API の配列参照が変わっても、保存値の要素内容が同じなら編集中の下書きを保つ */
 export function sameAvailabilitySettings(
-  left: Pick<ModelsSettingsResponse, "allowedModels" | "defaultModel">,
-  right: Pick<ModelsSettingsResponse, "allowedModels" | "defaultModel">,
+  left: Pick<ModelsSettingsResponse, "allowedModels" | "defaultModel" | "defaultThinkingLevel">,
+  right: Pick<ModelsSettingsResponse, "allowedModels" | "defaultModel" | "defaultThinkingLevel">,
 ): boolean {
   if (left.defaultModel !== right.defaultModel) return false;
+  if (left.defaultThinkingLevel !== right.defaultThinkingLevel) return false;
   if (left.allowedModels === null || right.allowedModels === null) return left.allowedModels === right.allowedModels;
   return (
     left.allowedModels.length === right.allowedModels.length &&
@@ -734,6 +758,7 @@ export function sameAvailabilitySettings(
 /** 下書きと保存値の差分。選択は集合として扱い、並び順だけの違いは差分にしない */
 export function availabilityDraftIsDirty(draft: AvailabilityDraft, initial: AvailabilityDraft): boolean {
   if (draft.defaultModel !== initial.defaultModel) return true;
+  if (draft.defaultThinkingLevel !== initial.defaultThinkingLevel) return true;
   const draftAllowed = new Set(draft.allowed);
   const initialAllowed = new Set(initial.allowed);
   return draftAllowed.size !== initialAllowed.size || [...draftAllowed].some((model) => !initialAllowed.has(model));
@@ -761,7 +786,8 @@ export function setAvailabilityProviderModels(
     : draft.allowed.filter((key) => !selectedKeys.has(key));
   const defaultModel =
     !selected && draft.defaultModel && modelKeyProvider(draft.defaultModel) === providerId ? null : draft.defaultModel;
-  return { ...draft, allowed, defaultModel };
+  const defaultThinkingLevel = defaultModel === null ? null : draft.defaultThinkingLevel;
+  return { ...draft, allowed, defaultModel, defaultThinkingLevel };
 }
 
 /** 保存形へ正規化する。空配列は「制限なし」へ寄せる（サーバーと同じ扱い） */

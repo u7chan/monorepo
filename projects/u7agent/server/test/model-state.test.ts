@@ -5,6 +5,7 @@ import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import {
   AUTH_REQUIRED_MESSAGE,
   MODEL_WHITELIST_EMPTY_MESSAGE,
+  createSelectionVersion,
   deriveModelState,
   filterModelsByWhitelist,
   readModelState,
@@ -213,4 +214,19 @@ test("filterModelsByWhitelist は入力順・重複を保ち、交差なしは�
   );
   assert.deepEqual(filterModelsByWhitelist(available, [{ provider: "stub", id: "ghost" }]), []);
   assert.deepEqual(filterModelsByWhitelist(available, [{ provider: "openai", id: "stub-model" }]), []);
+});
+
+test("再計算は選択の世代が変わったときだけ結果を捨て、進行中の後発に先発の成功を握らせない", () => {
+  const version = createSelectionVersion();
+  const first = version.current();
+  assert.equal(version.isCurrent(first), true);
+  // 別の再計算が始まっても、選択が変わらなければ先発の結果は適用してよい
+  const second = version.current();
+  assert.equal(version.isCurrent(first), true);
+  assert.equal(version.isCurrent(second), true);
+  // 保存で選択が変わったら、その前の結果は捨てる
+  version.bump();
+  assert.equal(version.isCurrent(first), false);
+  assert.equal(version.isCurrent(second), false);
+  assert.equal(version.isCurrent(version.current()), true);
 });

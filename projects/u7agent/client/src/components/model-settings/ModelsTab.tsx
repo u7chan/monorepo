@@ -1,8 +1,10 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
+import { ALL_THINKING_LEVELS, effortChoices, effortLabel } from "../../lib/composerSettings";
 import { cn } from "../../lib/cn";
 import {
   AVAILABILITY_SAVE_INITIAL,
   availabilityCounts,
+  catalogModelEntries,
   availabilityDraftIsDirty,
   availabilityNotice,
   availabilitySaveConfirmMessage,
@@ -16,10 +18,16 @@ import {
   type AvailabilitySaveState,
   type CandidateGroup,
 } from "../../lib/modelSettings";
-import type { ModelsSettingsResponse, RuntimeModelsResponse, UpdateModelAvailabilityBody } from "../../types";
+import type {
+  ModelsSettingsResponse,
+  RuntimeModelsResponse,
+  ThinkingLevel,
+  UpdateModelAvailabilityBody,
+} from "../../types";
 import { Fold } from "../Fold";
 import { CheckIcon, DisclosureChevronIcon } from "../icons";
 import { ProviderIcon } from "../ProviderIcon";
+import { SelectField } from "../SelectField";
 import { ModelDefaultPicker } from "./ModelDefaultPicker";
 import { ProviderBadgeTag } from "./ProviderBadgeTag";
 
@@ -70,6 +78,22 @@ export function ModelsTab({
   const canSave = dirty && !saving && !loading && !blocked && !noSelection;
   const confirmMessage = dirty ? availabilitySaveConfirmMessage(saveState, notice) : undefined;
   const authenticatedProviders = groups.filter((group) => group.authenticated).length;
+  // 能力は許可リスト適用前のカタログから引く (health の modelOptions は保存済みの許可リストで絞られる)
+  const effortModel = draft.defaultModel
+    ? catalogModelEntries(catalog).find((entry) => entry.key === draft.defaultModel)
+    : undefined;
+  const effortLevels = effortModel
+    ? effortChoices(effortModel.thinkingLevels ?? ALL_THINKING_LEVELS, draft.defaultThinkingLevel ?? undefined)
+    : ALL_THINKING_LEVELS;
+  const effortLevelSupported = (level: ThinkingLevel) =>
+    !effortModel ||
+    (effortModel.supportsThinking !== false &&
+      (effortModel.thinkingLevels === undefined || effortModel.thinkingLevels.includes(level)));
+  const effortCurrentUnsupported =
+    draft.defaultThinkingLevel !== null &&
+    effortModel?.thinkingLevels !== undefined &&
+    !effortModel.thinkingLevels.includes(draft.defaultThinkingLevel);
+  const effortDisabled = saving || loading || blocked || !draft.defaultModel;
 
   // 下書きが変わったら確認をやり直す (前の内容への同意を、違う内容の保存へ流用しない)
   useEffect(() => {
@@ -101,7 +125,11 @@ export function ModelsTab({
     const next = availabilitySaveOnSubmit(saveState, notice);
     setSaveState(next.state);
     if (!next.send) return;
-    await onSave({ allowedModels: normalizeAllowedModels(draft.allowed), defaultModel: draft.defaultModel });
+    await onSave({
+      allowedModels: normalizeAllowedModels(draft.allowed),
+      defaultModel: draft.defaultModel,
+      defaultThinkingLevel: draft.defaultThinkingLevel,
+    });
   };
 
   const statusText = saving
@@ -124,15 +152,66 @@ export function ModelsTab({
         <div className="mx-auto grid max-w-3xl gap-5">
           <section className="grid gap-2">
             <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-              <h3 className="text-2xs font-semibold tracking-label text-ink-faint uppercase">既定モデル</h3>
+              <h3 className="text-2xs font-semibold tracking-label text-ink-faint uppercase">既定の設定</h3>
               {catalog ? <span className="text-2xs text-ink-muted">{counts.available} モデルが利用可能</span> : null}
             </div>
-            <ModelDefaultPicker
-              options={defaultModelOptions(draft, catalog)}
-              value={draft.defaultModel}
-              disabled={saving || loading}
-              onChange={(key) => setDraft((current) => ({ ...current, defaultModel: key }))}
-            />
+            <div className="grid gap-2 wide:grid-cols-5">
+              <div className="grid gap-1 wide:col-span-3">
+                <span className="text-2xs text-ink-soft">既定モデル</span>
+                <ModelDefaultPicker
+                  options={defaultModelOptions(draft, catalog)}
+                  value={draft.defaultModel}
+                  disabled={saving || loading}
+                  onChange={(key) =>
+                    setDraft((current) => ({
+                      ...current,
+                      defaultModel: key,
+                      // 既定モデルを外したら Effort の相手が居ないため、下書きでも未設定へ戻す
+                      defaultThinkingLevel: key === null ? null : current.defaultThinkingLevel,
+                    }))
+                  }
+                />
+              </div>
+              <label className="grid gap-1 wide:col-span-2">
+                <span className="text-2xs text-ink-soft">既定 Effort</span>
+                <SelectField
+                  wrapperClassName="w-full"
+                  singleColumn={singleColumn}
+                  aria-label="既定 Effort"
+                  value={draft.defaultThinkingLevel ?? ""}
+                  disabled={effortDisabled}
+                  onChange={(event) => {
+                    const level = (event.currentTarget.value || null) as ThinkingLevel | null;
+                    setDraft((current) => ({ ...current, defaultThinkingLevel: level }));
+                  }}
+                >
+                  <option value="">未設定（PI_THINKING）</option>
+                  {effortLevels.map((level) => (
+                    <option key={level} value={level} disabled={!effortLevelSupported(level)}>
+                      {effortLabel(level)}
+                    </option>
+                  ))}
+                </SelectField>
+              </label>
+            </div>
+            {!draft.defaultModel ? (
+              <p className="text-2xs leading-relaxed text-ink-muted">
+                既定モデルを選ぶと、そのモデルで扱える Effort を選べます。
+              </p>
+            ) : effortModel?.supportsThinking === false ? (
+              <p className="text-2xs leading-relaxed text-ink-muted">
+                このモデルは推論に対応していないため、既定 Effort は選べません。
+              </p>
+            ) : effortCurrentUnsupported && draft.defaultThinkingLevel ? (
+              <p className="text-2xs leading-relaxed text-ink-muted">
+                保存中の Effort（{effortLabel(draft.defaultThinkingLevel)}
+                ）はこのモデルで扱えません。選び直すか未設定にしてください。
+              </p>
+            ) : (
+              <p className="text-2xs leading-relaxed text-ink-muted">
+                未設定のときは PI_THINKING、無ければ Medium を使います。
+              </p>
+            )}
             {noSelection && !loading && !blocked ? (
               <p className="text-2xs leading-relaxed text-ink-muted">
                 選択したモデルがありません。「モデル候補」から 1 つ以上選ぶと既定モデルを選べます。

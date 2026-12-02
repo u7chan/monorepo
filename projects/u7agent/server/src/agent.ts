@@ -33,6 +33,7 @@ import { IMAGE_INPUT_UNKNOWN_MESSAGE } from "./image-catalog";
 import {
   AUTH_REQUIRED_MESSAGE,
   MODEL_UNSET_MESSAGE,
+  createSelectionVersion,
   parseThinkingLevelFromEnv,
   readModelState,
   runtimeVersionInfo,
@@ -303,7 +304,11 @@ export async function createPiBff({ cwd = process.cwd() }: { cwd?: string } = {}
 
   // 実効選択は DB を正とする ModelSettingsService が setModelSelection() で写す。ここでは「制限なし・
   // 既定は未設定」で初回 state を立て、DB を開いた後の applyStored() が保存値へ確定させる。
-  const selection: ModelSelection = { allowedModels: undefined, defaultModel: undefined };
+  const selection: ModelSelection = {
+    allowedModels: undefined,
+    defaultModel: undefined,
+    defaultThinkingLevel: undefined,
+  };
   const versions = runtimeVersionInfo();
   const maskError = (error: unknown): string => secretMasker.mask(messageFor(error));
   const hosts: PiBffHosts = {
@@ -337,22 +342,32 @@ export async function createPiBff({ cwd = process.cwd() }: { cwd?: string } = {}
   });
   const bgmGenerator = createBgmGenerator({ maskText: maskError });
 
+  // 環境変数の構文検証は起動時に 1 回だけ行う (getter で毎回読むと health が 500 になる)
+  const envDefaultThinkingLevel = parseThinkingLevelFromEnv();
   const current = { value: unavailableModelState() };
+  const selectionVersion = createSelectionVersion();
   /**
    * 公開 state の差し替え。ロックの内側でだけ呼び、例外は出さない (lock を壊さない)。
    * 期限切れの読み取りは現在値を保つ: 期限に当たったのは取得の失敗と同じではなく、一覧を空で確定できないため。
    */
   async function refreshModelState(options: { signal?: AbortSignal } = {}): Promise<void> {
+    // 選択は開始時に固定する (await 中に保存が入っても、読取と適用で別の版を混ぜない)
+    const version = selectionVersion.current();
+    const requested = selection.defaultModel;
+    const whitelist = selection.allowedModels;
+    const thinkingLevel = selection.defaultThinkingLevel;
     const next = await readModelState({
       modelRuntime,
-      requested: selection.defaultModel,
-      whitelist: selection.allowedModels,
+      requested,
+      whitelist,
       versions,
       maskError,
       ...(options.signal ? { signal: options.signal } : {}),
     });
-    if (options.signal?.aborted) return;
-    current.value = next;
+    // 選択が変わっていたら、この結果は捨てる (古い選択で新しい state を巻き戻さない)
+    if (options.signal?.aborted || !selectionVersion.isCurrent(version)) return;
+    // モデルと Effort は同じ公開スナップショットに載せる (会話作成が別々の版を混ぜない)
+    current.value = thinkingLevel === undefined ? next : { ...next, defaultThinkingLevel: thinkingLevel };
   }
   await refreshModelState();
 
@@ -368,8 +383,6 @@ export async function createPiBff({ cwd = process.cwd() }: { cwd?: string } = {}
     const result = await modelRuntime.refresh({ allowNetwork, force, signal });
     return { aborted: result.aborted, failedProviders: result.errors.size };
   }
-
-  const defaultThinkingLevel = parseThinkingLevelFromEnv();
 
   /**
    * アプリ側のツールの実効。GET /api/agents の `available` とセッション作成の可否を同じ値から引くため、
@@ -413,12 +426,16 @@ export async function createPiBff({ cwd = process.cwd() }: { cwd?: string } = {}
     toolNames,
     mode = "chat",
   }: CreateSessionInput = {}): Promise<{ session: unknown; promptSnapshot: PromptSnapshot }> {
+    // 作成の入力は最初の await 前に 1 版へ固定する (refresh 中の別々の版を混ぜない)
+    const state = current.value;
     const investigation = mode === "investigation";
     const naturalInvocationBuiltin = allowNaturalInvocationBuiltin !== false;
     // 不正な cwd はモデル解決より先に 400 にする (実行できない指定を 503 の裏に隠さない)
     const { relative: relativeCwd, absolute: sessionCwd } = resolveWorkspaceCwd(rootCwd, requestedCwd);
     // 明示されたモデルは利用可能一覧と厳密照合する
-    const modelObject = model ? resolveModel(model) : current.value.selectedModel;
+    const modelObject = model
+      ? state.availableModels.find((candidate) => candidate.provider === model.provider && candidate.id === model.id)
+      : state.selectedModel;
     if (model && !modelObject) {
       const error = new Error(`Model is not available: ${formatModelRef(model)}`) as Error & {
         statusCode?: number;
@@ -498,7 +515,9 @@ export async function createPiBff({ cwd = process.cwd() }: { cwd?: string } = {}
       agentDir,
       modelRuntime,
       model: modelObject,
-      thinkingLevel: (thinkingLevel ?? defaultThinkingLevel) as CreateAgentSessionOptions["thinkingLevel"],
+      thinkingLevel: (thinkingLevel ??
+        state.defaultThinkingLevel ??
+        envDefaultThinkingLevel) as CreateAgentSessionOptions["thinkingLevel"],
       resourceLoader,
       settingsManager,
       // 会話の永続化は BFF (session-store) が担う。SDK 側はファイルを持たず、entries の入れ物として使う。
@@ -645,7 +664,9 @@ export async function createPiBff({ cwd = process.cwd() }: { cwd?: string } = {}
     get modelOptions() {
       return current.value.modelOptions;
     },
-    defaultThinkingLevel,
+    get defaultThinkingLevel() {
+      return current.value.defaultThinkingLevel ?? envDefaultThinkingLevel;
+    },
     get defaultModelError() {
       return current.value.defaultModelError;
     },
@@ -672,6 +693,8 @@ export async function createPiBff({ cwd = process.cwd() }: { cwd?: string } = {}
     setModelSelection(next) {
       selection.allowedModels = next.allowedModels;
       selection.defaultModel = next.defaultModel;
+      selection.defaultThinkingLevel = next.defaultThinkingLevel;
+      selectionVersion.bump();
     },
     get contentGenerationEnabled() {
       return hosts.contentGeneration?.enabled === true;

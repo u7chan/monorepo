@@ -6,8 +6,8 @@
 
 | メソッド | パス | 説明 |
 | --- | --- | --- |
-| GET | `/api/settings/models` | 保存値（`allowedModels` / `defaultModel`）と provider 一覧（auth 状態 / credentialKind / oauthLoginLabel / hiddenStoredOAuth / canSignInHere / managed / keyUpdatedAt / keyAvailable / keyEvaluated / keyErrorMessage / canSetApiKey / orphan / degraded / login）。純粋読取 |
-| PUT | `/api/settings/models/allowed` | 利用可能なモデルとアプリ既定モデルの一括保存。body は `{ "allowedModels": ["<provider>/<id>"], "defaultModel": "<provider>/<id>" }`（どちらも `null` 可） |
+| GET | `/api/settings/models` | 保存値（`allowedModels` / `defaultModel` / `defaultThinkingLevel`）と provider 一覧（auth 状態 / credentialKind / oauthLoginLabel / hiddenStoredOAuth / canSignInHere / managed / keyUpdatedAt / keyAvailable / keyEvaluated / keyErrorMessage / canSetApiKey / orphan / degraded / login）。純粋読取 |
+| PUT | `/api/settings/models/allowed` | 利用可能なモデルとアプリ既定モデル / 既定 Effort の一括保存。body は `{ "allowedModels": ["<provider>/<id>"], "defaultModel": "<provider>/<id>", "defaultThinkingLevel": "<thinking level>" }`（すべて `null` 可、Effort は省略可） |
 | PUT | `/api/settings/models/:provider/key` | APIキーを登録（既存は上書き）。body は `{ "apiKey": "…" }` |
 | PUT | `/api/settings/models/:provider/memo` | provider のメモを保存（`trim` して空なら行を削除）。body は `{ "memo": "…" }`（0..500 文字） |
 | DELETE | `/api/settings/models/:provider/key` | この画面で登録したキーを削除 |
@@ -31,6 +31,7 @@
   "runtimeAvailable": true,
   "allowedModels": ["<provider>/<id>"],
   "defaultModel": "<provider>/<id>",
+  "defaultThinkingLevel": "high",
   "ignoredEnvironmentVariables": ["PI_MODELS"],
   "providers": [
     {
@@ -78,8 +79,9 @@
 
 - `allowedModels` は保存された許可リスト（`provider/model` の配列）で、`null` は「未設定 = 制限なし（全モデル）」。空配列で保存しても `null` へ正規化する。**許可されているかどうかの正はこのフィールドだけ**で、`GET /api/runtime/models` には同じ情報を載せない
 - `defaultModel` は保存値（`null` は未設定 = 既定なし）。**実効値は `GET /api/health` の `model`** で、利用可能な候補があるのに未設定のときは `defaultModelUnset: true`、保存値が利用できないときは `defaultModelError` が付く
+- `defaultThinkingLevel` は保存されたアプリ既定 Effort（`null` は未設定）。**実効値は `GET /api/health` の `defaultThinkingLevel`** で、未設定なら `PI_THINKING` → `medium` の順に落ちる。既定モデルとの整合は保存時に検証せず、セッション作成時に SDK がモデル能力へ補正する
 - `ignoredEnvironmentVariables` は、設定されていても読まなくなった環境変数（`PI_MODELS` / `PI_MODEL` / `PI_PROVIDER`）の名前。設定画面は移行のため削除を促す注記に使う
-- `PUT /api/settings/models/allowed` は `provider/model` 形式・重複なし・カタログ内・既定が許可リスト内（制限なしのときはカタログ内）を検証し、400 で理由を返す（`カタログに無いモデルは指定できません: <provider>/<id>` など）。「許可リスト内だが未認証」の既定は保存できる（画面が警告と確認を出す）。応答は GET と同じ形 + `state: "applied"`
+- `PUT /api/settings/models/allowed` は `provider/model` 形式・重複なし・カタログ内・既定が許可リスト内（制限なしのときはカタログ内）・Effort が既知の段階であることを検証し、400 で理由を返す（`カタログに無いモデルは指定できません: <provider>/<id>` など。Effort は body 検証で落ちるため `Invalid request body`）。「許可リスト内だが未認証」の既定は保存できる（画面が警告と確認を出す）。`defaultThinkingLevel` の省略は保存値を変えない（更新前の画面からの保存で既定 Effort を消さないため）。応答は GET と同じ形 + `state: "applied"`
 - `state: "applied"` は「アプリ DB へ保存し、公開 state（availableModels / modelOptions / selectedModel / resolveModel）を再計算した」ことを表す。SDK 呼び出しを含まないため `applied_unsynced` は無い。`null` の保存（未設定へ戻す）で行が消え、再起動後も維持される
 - `managed` は `provider_credentials` に行がある（保存済みの希望状態）、`auth.source` は SDK の実効値（`runtime` / `environment` / `stored` …）、`degraded` はこのプロセスの SDK 反映が未完了（`apply` = 未適用 / `remove` = 削除未反映）を表す。3 つは独立で、混ぜて「使える」と見せない
 - `keyUpdatedAt` はこの画面で登録したキー（`managed`）の最終保存時刻（epoch ms）。`managed` が false の provider と、v6 以前から残る移行前の行は `null`。上書き保存のたびに更新し、`resync` / 削除はこの時刻を変えない（削除後は行が無いため `null`）。最終使用はサーバーで持たず、クライアントが `GET /api/sessions` の `model` + `lastUsedAt` から集計する（[model-settings.md](model-settings.md#キーの棚卸し最終保存と最終使用)）

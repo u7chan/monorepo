@@ -35,12 +35,13 @@ export const MODEL_UNSET_MESSAGE =
 
 /**
  * 設定 → モデル から保存された実効選択。allowedModels の undefined は制限なし、
- * defaultModel の undefined は「既定が未設定」で、候補の先頭では代用しない。
+ * defaultModel / defaultThinkingLevel の undefined は「未設定」で、候補の先頭や medium では代用しない。
  * 保存の正はアプリ DB で、この値は `ModelSettingsService` が起動時と保存のたびに写す。
  */
 export interface ModelSelection {
   allowedModels: ModelRef[] | undefined;
   defaultModel: ModelRef | undefined;
+  defaultThinkingLevel: ThinkingLevel | undefined;
 }
 
 /**
@@ -54,7 +55,7 @@ export interface ModelCatalogRefreshAttempt {
 }
 
 /** 未知の段階は設定ミスとして例外にする。 */
-function parseThinkingLevel(value: string): ThinkingLevel {
+export function parseThinkingLevel(value: string): ThinkingLevel {
   const parsed = ThinkingLevelSchema.safeParse(value);
   if (!parsed.success) throw new Error(`Effort の値が不正です: ${value}`);
   return parsed.data;
@@ -74,6 +75,26 @@ export function parseThinkingLevelFromEnv(env: NodeJS.ProcessEnv = process.env):
 export function filterModelsByWhitelist(models: PiAiModel<Api>[], whitelist: ModelRef[] | undefined): PiAiModel<Api>[] {
   if (!whitelist) return models;
   return models.filter((model) => whitelist.some((ref) => ref.provider === model.provider && ref.id === model.id));
+}
+
+/**
+ * 保存された選択 (既定モデル・許可リスト・Effort) の世代。再計算は開始時の世代を控え、
+ * 完了時に世代が変わっていれば結果を捨てる。別の再計算が進行中でも、選択が変わっていなければ
+ * その結果は適用してよい (進行中の後発に先発の成功を握らせない)。
+ */
+export function createSelectionVersion(): {
+  current: () => number;
+  bump: () => void;
+  isCurrent: (version: number) => boolean;
+} {
+  let version = 0;
+  return {
+    current: () => version,
+    bump: () => {
+      version += 1;
+    },
+    isCurrent: (candidate) => candidate === version,
+  };
 }
 
 export interface RuntimeAuthStatusLike {
@@ -160,11 +181,16 @@ export function deriveRuntimeCatalog(input: RuntimeCatalogInput): RuntimeModelsR
       auth: sanitizeRuntimeAuth(authStatuses.get(provider)),
       models: catalog
         .filter((model) => model.provider === provider)
-        .map((model) => ({
-          id: model.id,
-          name: model.name || formatModelRef(model),
-          available: availableKeys.has(modelKey(model)),
-        })),
+        .map((model) => {
+          const levels = getSupportedThinkingLevels(model) as ThinkingLevel[];
+          return {
+            id: model.id,
+            name: model.name || formatModelRef(model),
+            available: availableKeys.has(modelKey(model)),
+            supportsThinking: levels.some((level) => level !== "off"),
+            thinkingLevels: levels,
+          };
+        }),
     })),
   };
 }
@@ -185,6 +211,8 @@ export interface ModelState {
   availableModels: PiAiModel<Api>[];
   modelOptions: ModelOption[];
   selectedModel?: PiAiModel<Api>;
+  /** 保存された既定 Effort。undefined は未設定で、呼び出し側が PI_THINKING → medium へ落とす */
+  defaultThinkingLevel?: ThinkingLevel;
   defaultModelError?: string;
   /** 候補はあるが保存された既定が無い状態。モデルを選ばずに新規会話を作ると 503 になる */
   defaultModelUnset: boolean;

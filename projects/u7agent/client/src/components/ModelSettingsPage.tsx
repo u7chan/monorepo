@@ -61,7 +61,7 @@ export function ModelSettingsPage({
 }
 
 /** 取得前の下書きの置き場。settings が届くと同じ render で保存値から作り直す */
-const EMPTY_DRAFT: AvailabilityDraft = { allowed: [], defaultModel: null };
+const EMPTY_DRAFT: AvailabilityDraft = { allowed: [], defaultModel: null, defaultThinkingLevel: null };
 
 export function ModelSettingsView({
   modelSettings,

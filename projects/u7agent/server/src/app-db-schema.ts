@@ -10,7 +10,7 @@ import { DEFAULT_GIT_IDENTITY } from "./git-identity";
 import { AGENT_PROMPT_LIMIT, PROMPT_LABEL_MAX, PROMPT_TEXT_MAX } from "./schema";
 
 /** テーブル定義を変えたら上げる。新規作成と加算移行はこの版へ揃え、未知の版は作り直す */
-export const APP_DB_SCHEMA_VERSION = 49;
+export const APP_DB_SCHEMA_VERSION = 50;
 
 // 既存 DB のテーブル再構築を避けるため旧 mention 列は残し、現行アプリからは参照しない。
 /**
@@ -65,7 +65,8 @@ const MODEL_SETTINGS_TABLE = `
 CREATE TABLE IF NOT EXISTS model_settings (
   id INTEGER PRIMARY KEY CHECK (id = 1),
   allowedModels TEXT,
-  defaultModel TEXT
+  defaultModel TEXT,
+  defaultThinkingLevel TEXT
 );
 `;
 
@@ -840,6 +841,8 @@ export class AppDbSchema {
       this.#db.query((db) => db.exec(ARCHIVE_SETTINGS_TABLE));
       this.#db.query((db) => db.exec(PROVIDER_CREDENTIALS_TABLE));
       this.#db.query((db) => db.exec(MODEL_SETTINGS_TABLE));
+      // v49 -> v50: アプリ既定の Effort。既存行は NULL = 未設定 (PI_THINKING → medium へ落ちる)
+      this.#addColumnIfMissing("model_settings", "defaultThinkingLevel", "TEXT");
       this.#db.query((db) => db.exec(PROVIDER_MEMOS_TABLE));
       this.#db.query((db) => db.exec(CUSTOM_PROVIDERS_TABLE));
       // 改名は CREATE より先。順序を逆にすると v14 の DB で RENAME が失敗し、DB を使えないまま起動する

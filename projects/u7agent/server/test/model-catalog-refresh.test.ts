@@ -39,3 +39,21 @@ test("状態再計算の期限は実 SDK の認証ストア読みにも伝わり
     else process.env.PI_CODING_AGENT_DIR = previous;
   }
 });
+
+test("不正な PI_THINKING は起動時に検出し、health の getter では投げない", async () => {
+  const agentDir = mkdtempSync(join(tmpdir(), "u7agent-thinking-env-"));
+  const cwd = mkdtempSync(join(tmpdir(), "u7agent-thinking-env-cwd-"));
+  const previousDir = process.env.PI_CODING_AGENT_DIR;
+  const previousThinking = process.env.PI_THINKING;
+  process.env.PI_CODING_AGENT_DIR = agentDir;
+  process.env.PI_THINKING = "invalid";
+  try {
+    // 構文の誤りは起動時に落とし、bootstrap が runtime_unavailable の health を返せるようにする
+    await assert.rejects(() => createPiBff({ cwd }), /Effort の値が不正/);
+  } finally {
+    if (previousDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+    else process.env.PI_CODING_AGENT_DIR = previousDir;
+    if (previousThinking === undefined) delete process.env.PI_THINKING;
+    else process.env.PI_THINKING = previousThinking;
+  }
+});

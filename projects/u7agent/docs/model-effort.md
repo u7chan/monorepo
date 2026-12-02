@@ -18,7 +18,9 @@ available とカタログは起動時に一度だけ読むのではなく、`rea
 
 モデル能力（対応する Effort の段階）は `@earendil-works/pi-ai` の公開ヘルパー `getSupportedThinkingLevels` / `clampThinkingLevel` を使う。`@earendil-works/pi-ai` は SDK と同じ版を直接依存として持ち、推移依存の内部パスや dist 深部は import しない。`typebox` は `Type` / `Static` を `@earendil-works/pi-ai` が再エクスポートしないため直接依存として持つ。SDK とは独立に解決されるので版を揃える必要はなく、`Type.Object()` などが返すのはシンボルを持たない JSON Schema で、ツール引数も JSON Schema として検証されるため、ビルダーの版は実行時の検証に参与しない。揃える必要があるのは SDK の `ToolDefinition` が使う `TSchema` / `Static` との型だけ。SDK 1.5.0 からツール引数の検証は `@earendil-works/pi-schema` で動くので、JSON Schema の外にある TypeBox の機能（`Type.Refine()` / codec / `Format.Set()` など）はツール引数には効かない。`Type.BigInt()` / `Type.Undefined()` は SDK 1.5.1 から TypeBox と同じ変換（`"42"` / `42` は `42n`、`null` は `undefined`）で通るが、u7agent のツールは使わない。ツールのパラメータは JSON Schema で表せる範囲だけで書く。
 
-`thinkingLevel` の非対応値は SDK がモデル能力で補正する（BFF では模倣しない）。既定の Effort は `PI_THINKING` → `medium` の順で決まる。
+アプリ既定の Effort は 設定 → モデル（`/settings/models`）の「既定 Effort」で保存し、`model_settings.defaultThinkingLevel` に残す。未設定のときは `PI_THINKING` → `medium` の順で決まる（環境変数だけで運用を続けられる）。保存値が既定モデルの扱えない段階でも保存は許し、セッション作成時に SDK が補正する（既定モデルを選び直すたびに Effort を書き換えないため）。
+
+`thinkingLevel` の非対応値は SDK がモデル能力で補正する（BFF では模倣しない）。
 
 ## セッション作成時の解決
 
@@ -37,7 +39,7 @@ POST /api/sessions { model?, thinkingLevel? }
 - フォールバックしたときは実効モデルを `model_change` entry へ追記して保存し、meta の `model` も更新する。元モデルが後で候補に戻っても、続きを別モデルで進めたセッションは元へ戻らない
 - 利用可能なモデルが 1 つも無いときはセッションを開く要求を 503 で拒否し、一覧（meta）からは消さない
 - 設定 → モデルでキーを削除した provider の会話も同じ規則で解決する。未ロードの会話は次の復元時に候補が無ければアプリ既定へフォールバックし、フォールバックした実効値を保存する（アプリ既定が未設定だとフォールバック先が無く、設定 → モデル で既定を選ぶまで開けない）
-- Effort は JSONL の最後の `thinking_level_change` を使い、現在のモデル能力で clamp する（clamp は決定的なので補正後の値を entry へ必ず追記する必要はない）。payload には SDK が持つ実効値を返す
+- Effort は JSONL の最後の `thinking_level_change` を使い、現在のモデル能力で clamp する（clamp は決定的なので補正後の値を entry へ必ず追記する必要はない）。記録が無い会話はアプリ既定の Effort を使う。payload には SDK が持つ実効値を返す
 
 ## チャット単位の変更
 
