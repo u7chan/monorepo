@@ -171,6 +171,7 @@ async function openBff(
     sessionStoreDir: paths.store,
     pi: options.pi === undefined ? asPiBff(createStubPi()) : options.pi === null ? null : asPiBff(options.pi),
     workspace: sandbox?.workspace ?? null,
+    capabilitySandbox: { getCapabilities: async () => ["no-follow-parents-v1"] },
     moveSandbox: sandbox?.move ?? null,
     handoffSandbox: sandbox?.handoff ?? null,
     serveSandbox: sandbox?.serve.sandbox ?? null,
