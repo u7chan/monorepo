@@ -1739,6 +1739,17 @@ export class AppDb {
     return secret;
   }
 
+  /** 登録済みの全プロバイダーのキー (暗号文だけ)。エクスポートのマスカーが全件を復号するために使う */
+  listWebSearchProviderKeys(): { provider: string; secret: StoredAppSecret }[] {
+    return this.#secretQuery((db) =>
+      (db.prepare("SELECT * FROM web_search_provider_keys ORDER BY provider").all() as Row[]).map((row) => {
+        const secret = storedAppSecretOf(row, "web_search_provider_keys");
+        if (!secret) throw new Error("web_search_provider_keys row is incomplete");
+        return { provider: text(row.provider), secret };
+      }),
+    );
+  }
+
   /** 登録と上書きで同じ (provider 主キーの upsert)。値は暗号化済みの保存形だけを受け取る */
   saveWebSearchProviderKey(provider: string, secret: StoredAppSecret): void {
     this.#secretQuery((db) =>
@@ -2224,6 +2235,18 @@ export class AppDb {
   listSecrets(cwd: string): SecretRow[] {
     return this.#query((db) =>
       (db.prepare("SELECT * FROM secrets WHERE cwd = ? ORDER BY sortOrder ASC, name ASC").all(cwd) as Row[]).map(
+        secretOf,
+      ),
+    );
+  }
+
+  /**
+   * 暗号化して保存した環境変数 (kind='secret') を全 cwd 分返す。エクスポートのマスカーが、
+   * どの作業フォルダの値も取りこぼさないために使う (SecretService は cwd 単位でしか読まない)。
+   */
+  listAllSecretValueRows(): SecretRow[] {
+    return this.#secretQuery((db) =>
+      (db.prepare("SELECT * FROM secrets WHERE kind = 'secret' ORDER BY cwd, sortOrder, name").all() as Row[]).map(
         secretOf,
       ),
     );
