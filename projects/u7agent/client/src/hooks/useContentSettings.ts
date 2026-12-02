@@ -1,4 +1,5 @@
 import { useCallback } from "react";
+import { isNotStoredError } from "../api/http";
 import {
   deleteContentApiKey,
   getContentSettings,
@@ -23,6 +24,7 @@ import {
 } from "../lib/contentSettings/shared";
 import { validateApiKey } from "../lib/modelSettings";
 import { messageFor } from "../lib/errors";
+import { mutationErrorNote } from "../lib/settingsResource";
 import type {
   ContentSettingsResponse,
   ImageGenerationProvider,
@@ -31,6 +33,8 @@ import type {
   UpdateContentSpeechBody,
 } from "../types";
 import { useSettingsResource } from "./useSettingsResource";
+
+export type ContentKeyActionResult = { ok: true } | { ok: false; error: string };
 
 /**
  * 設定 → コンテンツ生成の state と操作。GET はこの画面を開いたときだけ取り、変更系の応答は GET と
@@ -65,21 +69,46 @@ export function useContentSettings() {
   );
 
   const saveKey = useCallback(
-    async (apiKey: string): Promise<boolean> => {
+    async (apiKey: string): Promise<ContentKeyActionResult> => {
       const invalid = validateApiKey(apiKey);
       if (invalid) {
         setNote({ text: invalid, error: true });
-        return false;
+        return { ok: false, error: invalid };
       }
-      return runMutation("key", CONTENT_KEY_SAVED_NOTE, () => putContentApiKey(apiKey));
+      setSaving("key");
+      try {
+        const response = await putContentApiKey(apiKey);
+        invalidatePendingLoads();
+        setSettings(response);
+        setNote({ text: CONTENT_KEY_SAVED_NOTE, error: false });
+        return { ok: true };
+      } catch (error) {
+        const message = mutationErrorNote(error, isNotStoredError(error));
+        setNote({ text: message, error: true });
+        return { ok: false, error: message };
+      } finally {
+        setSaving(null);
+      }
     },
-    [runMutation, setNote],
+    [invalidatePendingLoads, setNote, setSaving, setSettings],
   );
 
-  const removeKey = useCallback(
-    (): Promise<boolean> => runMutation("delete", CONTENT_KEY_DELETED_NOTE, () => deleteContentApiKey()),
-    [runMutation],
-  );
+  const removeKey = useCallback(async (): Promise<ContentKeyActionResult> => {
+    setSaving("delete");
+    try {
+      const response = await deleteContentApiKey();
+      invalidatePendingLoads();
+      setSettings(response);
+      setNote({ text: CONTENT_KEY_DELETED_NOTE, error: false });
+      return { ok: true };
+    } catch (error) {
+      const message = mutationErrorNote(error, isNotStoredError(error));
+      setNote({ text: message, error: true });
+      return { ok: false, error: message };
+    } finally {
+      setSaving(null);
+    }
+  }, [invalidatePendingLoads, setNote, setSaving, setSettings]);
 
   /**
    * 画像の生成元。キーもモデルも伴わないが、ツール一覧の公開状態が変わるため、保存できたら

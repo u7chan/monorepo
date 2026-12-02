@@ -34,11 +34,10 @@ export type WorkDialogProps = {
    * 呼び出し側は `onClose` ではなくこれを呼ぶ (省略すると殻が内部で持つ)
    */
   handleRef?: RefObject<ModalDialogHandle | null>;
-  /**
-   * 主ボタン。**省略するとフッターを描かない**: 結果を残す面は、完了後に X だけを閉じる導線として残す
-   * (docs/ui-layout.md の「段階で出口を変える」)
-   */
+  /** 主ボタン。省略するとフッターを描かない（完了後に X だけを残す面で使う） */
   submit?: { label: string; tone: "primary" | "danger"; disabled: boolean };
+  /** フッター左端の補助操作（削除など）。省略すると右寄せのキャンセルと主ボタンだけになる */
+  leadingAction?: ReactNode;
   /** フッターの注記。省略するとフッターはアクション行だけになる (注記行は任意) */
   note?: WorkDialogNote;
   /** ヘッダーとフォームの間の帯 (タブ行など、本文の外に置く操作) */
@@ -76,6 +75,7 @@ export function WorkDialog({
   closeButtonRef,
   handleRef,
   submit,
+  leadingAction,
   note,
   toolbar,
   width = "narrow",
@@ -94,6 +94,7 @@ export function WorkDialog({
 
   const actions = (
     <>
+      {leadingAction ? <div className="mr-auto flex items-center">{leadingAction}</div> : null}
       <button
         ref={initialFocusRef}
         type="button"
@@ -146,20 +147,17 @@ export function WorkDialog({
         <div className={BODY_CLASS[body]}>{children}</div>
 
         {/* 主ボタンが無い = 実行するものが残っていない面。出口はヘッダーの X だけにする */}
-        {submit === undefined ? null : note === undefined ? (
-          // 注記を持たない面はアクション行だけ。注記ありの面は注記を上に固定する
-          // (長い理由でボタンが縦中央に浮かない)
-          <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-line px-4 py-3">
-            {actions}
-          </footer>
-        ) : (
+        {submit === undefined ? null : (
+          // 注記の有無で actions の階層を変えない（確認ダイアログ取消後のフォーカス復帰先を維持する）
           <footer className="grid shrink-0 gap-1.5 border-t border-line px-4 py-3">
-            <p
-              role={note.danger ? "alert" : undefined}
-              className={cn("min-w-0 text-1xs leading-relaxed", note.danger ? "text-danger-text" : "text-ink-muted")}
-            >
-              {note.text}
-            </p>
+            {note === undefined ? null : (
+              <p
+                role={note.danger ? "alert" : undefined}
+                className={cn("min-w-0 text-1xs leading-relaxed", note.danger ? "text-danger-text" : "text-ink-muted")}
+              >
+                {note.text}
+              </p>
+            )}
             <div className="flex items-center justify-end gap-2">{actions}</div>
           </footer>
         )}
