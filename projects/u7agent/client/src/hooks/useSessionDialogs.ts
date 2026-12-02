@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CreateProjectInput } from "../api/sessions";
 import type { SpaceContextValue } from "../SpaceContext";
+import { sessionExportBlockedReason } from "../lib/conversationData";
 import { missingLinkNote } from "../lib/notifications";
 import { openOwnerSession } from "../lib/ownerLink";
 import { ownerLinkSpace } from "../lib/spaceSelection";
@@ -36,6 +37,14 @@ export type SessionForkTarget = {
   blockedNote: string;
 };
 
+/** エクスポートの対象。スペースは常に添える (省略は既定スペース扱いで、追加スペースの会話は 404 になる) */
+export type SessionExportTarget = {
+  sessionId: string;
+  spaceId: string;
+  title: string;
+  blockedNote: string;
+};
+
 export type UseSessionDialogsParams = {
   app: U7Agent;
   space: SpaceContextValue;
@@ -66,6 +75,9 @@ export type SessionDialogs = {
   openFork: (sessionId: string) => void;
   closeFork: () => void;
   handleFork: (request: SessionForkRequest) => Promise<void>;
+  exportTarget: SessionExportTarget | null;
+  openExport: (sessionId: string) => void;
+  closeExport: () => void;
   handoffTarget: SessionHandoffTarget | null;
   openHandoff: (sessionId: string) => void;
   closeHandoff: () => void;
@@ -90,6 +102,7 @@ export function useSessionDialogs({
   const [titleSummaryTargetId, setTitleSummaryTargetId] = useState<string | null>(null);
   const [forkTarget, setForkTarget] = useState<SessionForkTarget | null>(null);
   const [handoffTarget, setHandoffTarget] = useState<SessionHandoffTarget | null>(null);
+  const [exportTarget, setExportTarget] = useState<SessionExportTarget | null>(null);
   // 操作に成功した後の画面移動。控えるのは操作の完了時で、実行するのは閉じる導線から
   const afterDialogCloseRef = useRef<(() => void) | null>(null);
   const runAfterClose = useCallback((close: () => void) => {
@@ -156,6 +169,20 @@ export function useSessionDialogs({
     [app, forkTarget, navigate, view],
   );
 
+  const openExport = useCallback(
+    (sessionId: string) => {
+      const item = sessions.find((entry) => entry.sessionId === sessionId);
+      setExportTarget({
+        sessionId,
+        spaceId: space.selected.id,
+        title: item?.title ?? "",
+        blockedNote: item ? sessionExportBlockedReason(item) : "会話が見つかりません",
+      });
+    },
+    [sessions, space.selected.id],
+  );
+  const closeExport = useCallback(() => setExportTarget(null), []);
+
   const openHandoff = useCallback(
     (sessionId: string) => {
       const item = sessions.find((entry) => entry.sessionId === sessionId);
@@ -221,6 +248,9 @@ export function useSessionDialogs({
     openFork,
     closeFork,
     handleFork,
+    exportTarget,
+    openExport,
+    closeExport,
     handoffTarget,
     openHandoff,
     closeHandoff,

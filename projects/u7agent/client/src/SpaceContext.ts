@@ -30,6 +30,13 @@ export type SpaceContextValue = {
    * 元の位置に残す**（応答で一覧全体を置き換えず、作成・削除の差分更新を巻き戻さないため）。
    */
   applyOrder: (ids: readonly string[]) => void;
+  /**
+   * 一覧をサーバーの状態へ取り直す (会話の全削除でスペースが消えた後)。選択中のスペースが消えていても
+   * 表示は `settleSelection` まで保ち、保存値だけを先に既定へ戻す (結果ダイアログごと作り直さないため)。
+   */
+  refreshSpaces: () => Promise<{ selectionLost: boolean }>;
+  /** `refreshSpaces` が保留した切替を行い、切り替えたかを返す。`onSelectionReset` は選択の更新より先に呼ぶ (`remove` と同じ) */
+  settleSelection: (onSelectionReset?: () => void) => boolean;
   api: ReturnType<typeof createSpaceApi>;
 };
 

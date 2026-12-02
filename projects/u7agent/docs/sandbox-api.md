@@ -4,7 +4,7 @@ BFF が作業用ツール（`read` / `bash` / `edit` / `write` / `grep` / `find`
 
 | メソッド | パス | 説明 |
 | --- | --- | --- |
-| GET | `/healthz` | 無認証。Compose healthcheck 用。`{ ok, tools, cwd, runningExecutions }` |
+| GET | `/healthz` | 無認証。Compose healthcheck 用。`{ ok, tools, cwd, runningExecutions, capabilities }`（BFF が重い診断を避けて機能の有無だけを確かめる口） |
 | GET | `/v1/runtime/info` | 実行環境の診断（認証必須・読み取り専用）。`capabilities` と `gitConfig` を含む。[実行環境の診断](sandbox-api-runtime.md#get-v1runtimeinfo) |
 | GET | `/v1/procs/listeners` | 待受ソケットと所有 PID の観測（単一ポート / レンジ。認証必須・読み取り専用）。[待受プロセスの観測](sandbox-api-runtime.md#get-v1procslisteners) |
 | GET | `/v1/files` | 作業領域の一覧（JSON）。`?path=<root 相対>` |
@@ -84,6 +84,7 @@ DELETE /v1/dirs?path=uploads/3a7bfba36f&recursive=true
 - パスの検証は [`DELETE /v1/files`](sandbox-api-files.md#delete-v1files) と同じ形（親を realpath、最終要素を `lstat`）。`""` / `"."` はワークスペース root、`".."` と末尾 `/` は削除対象の名前を表さない形式として 400。root 外へ解決される指定は 400（200 相当の別名で root 内へ解決する経由は [`GET /v1/files`](sandbox-api-files.md#get-v1files) と同じ）
 - 消せるのはディレクトリだけ。通常ファイルと特殊ファイルは 400（`Not a directory: …`）。実在しないパスは 404
 - 削除対象そのものが symlink なら 400（`Symbolic links cannot be deleted: …`。リンク自身も消さない）。削除対象の親が root 内の symlink なら、一覧・ファイル削除と同じく辿った先のディレクトリを消す
+- `noFollowParents=true`（完全一致だけ。それ以外の値と重複は 400）を付けると、**親のセグメントに symlink が 1 つでもあれば 400**（`Symbolic links are not allowed in parent directories: …`）にし、`.` / `..` / 空セグメント / 絶対パスも字句のまま断る。省略時は従来どおり root 内に限って親の symlink を辿る。BFF は `.u7agent/` 配下の削除にだけ付ける（実体が差し替えられるとプロジェクトの実ディレクトリへ削除が波及するため）。これを守る印が capability の `no-follow-parents-v1` で、無いサンドボックスへ BFF は送らない（[実行環境の診断](sandbox-api-runtime.md#get-v1runtimeinfo)）
 - 再帰削除は `fs.rm(target, { recursive: true })`。**配下の symlink は辿らず、リンクだけを unlink してリンク先は残す**（`rm -rf` と同じ）。件数の上限は設けない
 - `lstat` の直後に他の実行が消した `ENOENT` は成功（204）にする（既存のファイル削除と同じ）
 - 入力検証は**競合がない場合**の契約。親を realpath し最終要素を `lstat` した後に祖先が rename + symlink へ差し替えられると、`fs.rm` が root 外を消し得る（TOCTOU）。Node に fd 相対の削除が無く、完全な防御は入れない。既存のファイル削除と同クラスだが、再帰では被害が subtree に広がる点が違う

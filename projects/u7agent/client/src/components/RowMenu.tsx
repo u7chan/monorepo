@@ -41,6 +41,7 @@ const ACTION_ICONS: Record<RowMenuActionKind, ReactNode> = {
   handoff: <MoveIcon />,
   "clear-history": <EraserIcon />,
   fork: <GitBranchIcon />,
+  export: <DownloadIcon small />,
   delete: <TrashIcon />,
   "new-chat": <PlusIcon />,
 };
