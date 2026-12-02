@@ -125,6 +125,7 @@ import {
   writeSessionSends,
   type PromptSnapshot,
   type SessionEntryLike,
+  type UnsentSend,
   type SessionHandoffRecord,
   type SessionMeta,
   type SessionSends,
@@ -221,6 +222,28 @@ function compactionFailure(error: unknown): CompactionFailure {
  * 会話の作業ディレクトリ (root 相対の cwd) から serve の成功実績を引く狭い lookup。
  * AppDb が構造的に満たす (一覧の応答へ実績を載せるためだけに使う)。
  */
+/** 会話データの持ち出し・全削除が読む 1 会話ぶんの行 */
+export interface ConversationDataRow {
+  id: string;
+  meta: SessionMeta;
+  /** 作業フォルダ (root 相対)。プロジェクト所属ならプロジェクトの実ディレクトリ */
+  workdir: string;
+  /** 添付の置き場 (root 相対) */
+  uploads: string;
+  status: RunStatus;
+  /** 引き継ぎ / 履歴クリアの片付け待ち (未ロード側だけが持つ) */
+  cleanupPending: boolean;
+}
+
+/** エクスポートが読む 1 会話の保存内容。片付け待ち・破損は履歴を空にして理由だけを持つ */
+export interface ConversationExportSnapshot {
+  meta: SessionMeta;
+  entries: SessionEntryLike[];
+  damagedReason?: string;
+  historySuppressed?: boolean;
+  unsent: UnsentSend[];
+}
+
 export interface ServeCommandLookup {
   getServeCommand(cwd: string): { cwd: string; command: string } | undefined;
 }
@@ -1286,6 +1309,64 @@ export class SessionStore {
     return [...live, ...persisted]
       .filter((item) => spaceId === undefined || item.spaceId === spaceId)
       .sort((a, b) => b.lastUsedAt - a.lastUsedAt);
+  }
+
+  /**
+   * 会話データの持ち出し・全削除が使う一覧。SDK のセッションを開かず、live と未ロードを同じ形で返す。
+   * 作業フォルダと添付の置き場 (root 相対) は、分岐した会話では持ち主の会話と同じ値になる。
+   */
+  conversationDataRows(): ConversationDataRow[] {
+    const rows: ConversationDataRow[] = [];
+    const seen = new Set<string>();
+    for (const record of this.records.values()) {
+      seen.add(record.id);
+      const placement = this.placementOf(record.meta);
+      rows.push({
+        id: record.id,
+        meta: record.meta,
+        workdir: record.workdir || placement.workdir,
+        uploads: placement.uploads,
+        status: this.statusOf(record),
+        cleanupPending: false,
+      });
+    }
+    for (const meta of this.descriptors.values()) {
+      if (seen.has(meta.id)) continue;
+      rows.push({
+        id: meta.id,
+        meta,
+        ...this.placementOf(meta),
+        status: "idle",
+        cleanupPending: meta.handoffCleanup === true || meta.historyCleanup === true,
+      });
+    }
+    return rows;
+  }
+
+  /**
+   * エクスポート用の読み取り。live は保存を待ってからファイルを読み、保存に失敗しているときはメモリ上の entry を使う
+   * (ディスクが古いまま出さない)。未ロードは SDK を開かず、ファイルから読む。片付け待ちの旧履歴は読まない。
+   */
+  async exportSnapshot(id: string): Promise<ConversationExportSnapshot | undefined> {
+    const storeDir = this.storeDir;
+    const record = this.records.get(id);
+    const meta = record?.meta ?? this.descriptors.get(id);
+    if (!meta) return undefined;
+    if (!record && (meta.handoffCleanup || meta.historyCleanup)) {
+      return { meta, entries: [], historySuppressed: true, unsent: [] };
+    }
+    if (record) {
+      await this.flush(record);
+      if (record.persistError || !storeDir) {
+        return { meta: record.meta, entries: entriesOf(record.session), unsent: [] };
+      }
+    }
+    if (!storeDir) return { meta, entries: [], unsent: [] };
+    const unsent = readSessionSends(storeDir, id).unsent;
+    const { parsed } = await readSessionFile(storeDir, id);
+    const current = this.records.get(id)?.meta ?? meta;
+    if (parsed.kind === "damaged") return { meta: current, entries: [], damagedReason: parsed.reason, unsent };
+    return { meta: current, entries: parsed.kind === "ok" ? parsed.entries : [], unsent };
   }
 
   statusOf(record: SessionRecord): RunStatus {

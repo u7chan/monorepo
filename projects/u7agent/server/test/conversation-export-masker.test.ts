@@ -49,8 +49,28 @@ function populatedReader(): StoredSecretReader {
     }),
     readCloudflareSettings: () => ({ accountId: "a".repeat(32), updatedAt: 1, ...cloudflare }),
     listAllSecretValueRows: () => [
-      { secretId: "1", cwd: "proj-a", name: "API_TOKEN", kind: "secret", plaintext: null, sortOrder: 1, createdAt: 1, updatedAt: 1, ...service },
-      { secretId: "2", cwd: "proj-b", name: "SHORT", kind: "secret", plaintext: null, sortOrder: 1, createdAt: 1, updatedAt: 1, ...short },
+      {
+        secretId: "1",
+        cwd: "proj-a",
+        name: "API_TOKEN",
+        kind: "secret",
+        plaintext: null,
+        sortOrder: 1,
+        createdAt: 1,
+        updatedAt: 1,
+        ...service,
+      },
+      {
+        secretId: "2",
+        cwd: "proj-b",
+        name: "SHORT",
+        kind: "secret",
+        plaintext: null,
+        sortOrder: 1,
+        createdAt: 1,
+        updatedAt: 1,
+        ...short,
+      },
     ],
   });
 }
@@ -62,7 +82,9 @@ test("pi が無くても、環境変数・稼働中のマスカー・暗号化�
     reader: populatedReader(),
     ciphers: { app: appCipher, secret: secretCipher },
   });
-  const text = [ENV_SECRET, "runtime-secret-0123456789", PROVIDER_KEY, WEBHOOK, CLOUDFLARE, SERVICE_SECRET, "abc"].join(" ");
+  const text = [ENV_SECRET, "runtime-secret-0123456789", PROVIDER_KEY, WEBHOOK, CLOUDFLARE, SERVICE_SECRET, "abc"].join(
+    " ",
+  );
   assert.equal(masker.mask(text), Array(7).fill("[REDACTED]").join(" "));
   assert.equal(masker.mask("not-a-secret-value"), "not-a-secret-value");
 });
@@ -99,11 +121,27 @@ test("別の鍵で暗号化された行 (復号不能) が 1 件でもあれば 
   const foreign = other.encrypt("secret", "API_TOKEN", "foreign-secret-0123456789");
   const reader = emptyReader({
     listAllSecretValueRows: () => [
-      { secretId: "1", cwd: "p", name: "API_TOKEN", kind: "secret", plaintext: null, sortOrder: 1, createdAt: 1, updatedAt: 1, ...foreign },
+      {
+        secretId: "1",
+        cwd: "p",
+        name: "API_TOKEN",
+        kind: "secret",
+        plaintext: null,
+        sortOrder: 1,
+        createdAt: 1,
+        updatedAt: 1,
+        ...foreign,
+      },
     ],
   });
   assert.throws(
-    () => buildExportSecretMasker({ env: {}, runtimeSecrets: [], reader, ciphers: { app: appCipher, secret: secretCipher } }),
+    () =>
+      buildExportSecretMasker({
+        env: {},
+        runtimeSecrets: [],
+        reader,
+        ciphers: { app: appCipher, secret: secretCipher },
+      }),
     (error: unknown) => (error as { statusCode?: number }).statusCode === 503,
   );
 });

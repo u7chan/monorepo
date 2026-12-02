@@ -13,6 +13,7 @@ import { mutationOriginGuard, sameOriginOnlyGuard } from "./mutation-origin";
 import { DEFAULT_PREVIEW_PORT } from "./preview-port";
 import { createArchiveRoutes } from "./routes/archive";
 import { createBackupRoutes } from "./routes/backup";
+import { createConversationRoutes } from "./routes/conversations";
 import { createCatalogRoutes } from "./routes/catalog";
 import { createPromptRoutes } from "./routes/prompts";
 import { createFileRoutes } from "./routes/files";
@@ -285,6 +286,7 @@ function registerDomainRoutes<E extends Env, S extends Schema>(app: Hono<E, S>, 
     promptRoutes,
     skillFileRoutes,
     backupRoutes,
+    conversationRoutes,
     projectRoutes,
     sessionRoutes,
     notificationRoutes,
@@ -411,6 +413,11 @@ function registerDomainRoutes<E extends Env, S extends Schema>(app: Hono<E, S>, 
     .get("/api/backup/export/check", appData, backupRoutes.exportCheck)
     .get("/api/backup/export", appData, backupRoutes.exportZip)
     .post("/api/backup/reset", appDataMutation, backupRoutes.reset)
+    // 会話データの一方向エクスポート (一括 / 単一)。ZIP は排他を保持したまま流す (docs/conversations-data.md)
+    .get("/api/conversations/export/check", appData, conversationRoutes.exportCheck)
+    .get("/api/conversations/export", appData, conversationRoutes.exportZip)
+    .get("/api/sessions/:id/export/check", appData, conversationRoutes.sessionExportCheck)
+    .get("/api/sessions/:id/export", appData, conversationRoutes.sessionExportZip)
     .get("/api/sessions", appData, sessionRoutes.list)
     .post("/api/sessions", appData, jsonBodyValidator(CreateSessionBodySchema, requestBodyValidationHook), (c) =>
       sessionRoutes.create(c, c.req.valid("json")),
@@ -906,6 +913,7 @@ function createBffRoutes(context: Awaited<ReturnType<typeof createBffContext>>, 
     skillSandbox,
     skillArchiveSandbox,
     backup,
+    conversationData,
   } = context;
   const appData = appDataGuard(appDb);
   const spaces = new SpaceStore(appDb);
@@ -944,6 +952,7 @@ function createBffRoutes(context: Awaited<ReturnType<typeof createBffContext>>, 
   const promptRoutes = createPromptRoutes({ prompts });
   const skillFileRoutes = createSkillFileRoutes({ sandbox: skillSandbox, archive: skillArchiveSandbox });
   const backupRoutes = createBackupRoutes({ backup });
+  const conversationRoutes = createConversationRoutes({ exporter: conversationData.exporter, spaces });
   const projectRoutes = createProjectRoutes({ projects, store, workspace });
   const sessionRoutes = createSessionRoutes({ store, workspace, spaces, serve });
   const notificationRoutes = createNotificationRoutes({ notifications });
@@ -994,6 +1003,7 @@ function createBffRoutes(context: Awaited<ReturnType<typeof createBffContext>>, 
     promptRoutes,
     skillFileRoutes,
     backupRoutes,
+    conversationRoutes,
     projectRoutes,
     sessionRoutes,
     notificationRoutes,

@@ -42,6 +42,8 @@ export interface ConversationExportInput {
   /** 会話の作業ディレクトリ (root 相対でなく、ツール引数のパスを畳むときの前置き) */
   cwd: string;
   attachments: ExportAttachmentLinks;
+  /** 同梱したフォルダへの相対リンク (作業フォルダ・プロジェクト・添付)。同梱しなかった種別は渡さない */
+  folderLinks?: readonly { label: string; href: string }[];
   /** 先頭へ足す注記 (集計で見つけた警告)。単一会話エクスポートの冒頭注記に使う */
   notes?: readonly string[];
 }
@@ -294,6 +296,7 @@ function renderMetaBlock(input: ConversationExportInput): string {
     `- 最終利用: ${formatJstDateTime(meta.lastUsedAt)} (JST)`,
     ...(meta.model ? [`- モデル: ${masker.mask(meta.model)}`] : []),
     ...(meta.projectName ? [`- プロジェクト: ${masker.mask(meta.projectName)}`] : []),
+    ...(input.folderLinks ?? []).map((link) => `- ${link.label}: [開く](${link.href})`),
   ];
   return lines.join("\n");
 }

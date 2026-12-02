@@ -32,7 +32,10 @@ export function truncateUtf8(value: string, maxBytes: number): string {
 export function sanitizePathSegment(value: string, maxBytes = MAX_SEGMENT_BYTES): string {
   // oxlint-disable-next-line no-control-regex -- ファイル名に使えない制御文字を落とすため
   const cleaned = value.replace(/[\u0000-\u001f\u007f<>:"/\\|?*]/g, "_").replace(/\s+/g, " ");
-  const trimmed = cleaned.trim().replace(/^\.+/, "_").replace(/[. ]+$/, "");
+  const trimmed = cleaned
+    .trim()
+    .replace(/^\.+/, "_")
+    .replace(/[. ]+$/, "");
   const safe = trimmed === "" ? "_" : RESERVED_WINDOWS_NAMES.test(trimmed) ? `_${trimmed}` : trimmed;
   return truncateUtf8(safe, maxBytes);
 }

@@ -40,9 +40,5 @@ export function buildExportSecretMasker(sources: ExportMaskerSources): SecretMas
   if (stored.undecryptable > 0) throw httpError(503, EXPORT_SECRETS_UNAVAILABLE_ERROR);
   // 保存済みの値は 8 文字未満を登録しない (短い値は本文を軒並み [REDACTED] にする。docs/secrets.md の方針)
   const storedLongEnough = stored.values.filter((value) => value.length >= MIN_SECRET_LENGTH);
-  return createSecretMasker([
-    ...environmentSecretValues(sources.env),
-    ...sources.runtimeSecrets,
-    ...storedLongEnough,
-  ]);
+  return createSecretMasker([...environmentSecretValues(sources.env), ...sources.runtimeSecrets, ...storedLongEnough]);
 }
