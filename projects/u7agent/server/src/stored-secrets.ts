@@ -13,6 +13,7 @@ import type {
   StoredAppSecret,
   VoiceInputSettingsRow,
 } from "./app-db";
+import { MIN_SECRET_LENGTH } from "./redact";
 import type { AppSecretCipher, AppSecretScope, SecretCipher } from "./secret-crypto";
 
 /** 各サービスが AAD に使う固定の所有者名。変更すると保存済みの値を復号できなくなる */
@@ -98,4 +99,24 @@ export function decryptStoredSecrets(reader: StoredSecretReader, ciphers: Stored
     named(row.name, row.kind, { ciphertext: row.ciphertext, nonce: row.nonce, keyVersion: row.keyVersion });
   }
   return { values, undecryptable };
+}
+
+/**
+ * 起動時に、保存済みの秘密を稼働中のマスカーへ登録する。環境変数のシークレットと Cloudflare のトークンは、
+ * これまで「使った時」にしか登録されず、再起動直後の出力から漏れていた。復号できない値は登録できないので、件数だけを返す。
+ */
+export function retainStoredSecrets(
+  reader: StoredSecretReader,
+  ciphers: StoredSecretCiphers,
+  retain: (value: string) => void,
+): { retained: number; undecryptable: number } {
+  const { values, undecryptable } = decryptStoredSecrets(reader, ciphers);
+  let retained = 0;
+  for (const value of values) {
+    // 短い値は本文を軒並み [REDACTED] にするため登録しない (他のサービスと同じ方針)
+    if (value.length < MIN_SECRET_LENGTH) continue;
+    retain(value);
+    retained += 1;
+  }
+  return { retained, undecryptable };
 }

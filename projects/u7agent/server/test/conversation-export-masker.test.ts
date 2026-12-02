@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { buildExportSecretMasker, EXPORT_SECRETS_UNAVAILABLE_ERROR } from "../src/conversations/export-masker";
 import { createAppSecretCipher, createSecretCipher, parseMasterKeys } from "../src/secret-crypto";
-import type { StoredSecretReader } from "../src/stored-secrets";
+import { retainStoredSecrets, type StoredSecretReader } from "../src/stored-secrets";
 
 const ring = parseMasterKeys(`1:${Buffer.alloc(32, 7).toString("base64")}`);
 const appCipher = createAppSecretCipher(ring);
@@ -154,4 +154,23 @@ test("暗号文が 1 件も無ければ master key が無くても作れる (秘
     ciphers: { app: null, secret: null },
   });
   assert.equal(masker.mask("plain"), "plain");
+});
+
+test("起動時の登録は、使われる前の環境変数シークレットと Cloudflare のトークンも稼働中のマスカーへ渡す", () => {
+  const retained: string[] = [];
+  const result = retainStoredSecrets(populatedReader(), { app: appCipher, secret: secretCipher }, (value) =>
+    retained.push(value),
+  );
+  assert.deepEqual(result, { retained: 4, undecryptable: 0 });
+  assert.ok(retained.includes(SERVICE_SECRET));
+  assert.ok(retained.includes(CLOUDFLARE));
+  assert.equal(retained.includes(SHORT_SECRET), false, "8 文字未満は本文を軒並み伏せるため登録しない");
+});
+
+test("起動時の登録は、復号できない値を登録せず件数で知らせる", () => {
+  const retained: string[] = [];
+  const result = retainStoredSecrets(populatedReader(), { app: null, secret: null }, (value) => retained.push(value));
+  assert.deepEqual(retained, []);
+  assert.equal(result.retained, 0);
+  assert.equal(result.undecryptable, 5);
 });

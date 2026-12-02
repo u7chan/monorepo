@@ -56,6 +56,7 @@ import type {
   SandboxWorkspaceClient,
 } from "./sandbox/client";
 import { SecretService } from "./secrets";
+import { retainStoredSecrets } from "./stored-secrets";
 import { CloudflareApiClient } from "./cloudflare-api";
 import { CloudflareConnectionService } from "./cloudflare-connection";
 import { CloudflareSettingsService, type CloudflareCredential } from "./cloudflare-settings";
@@ -288,6 +289,7 @@ export async function createBffContext(opts: CreateBffAppOptions = {}): Promise<
   const storage = await openStorage(opts, started);
   // 鍵輪は、アプリ DB に暗号化して保存した行 (シークレット / APIキー / Webhook URL) を読み書きする前に作る。
   const keys = loadMasterKeys();
+  retainStoredSecretsAtStartup({ appDb: storage.appDb, keys, runtime });
   // モデルとサインインは DB を希望状態の正として SDK へ写す。セッション作成の前 (listen 前) に 1 回だけ通す。
   const model = await applyModelSettings({ opts, appDb: storage.appDb, appCipher: keys.appCipher, runtime });
   // コンテンツ生成は provider キーとは別の行なので、モデルの適用が失敗しても独立に適用する。
@@ -431,6 +433,28 @@ async function openStorage(opts: CreateBffAppOptions, { cwd, runtime }: StartedR
     : AppDb.open({ storeDir, sanitizeError: runtime.maskError });
 
   return { appDb, storeDir, sessionStore, sessionStoreError };
+}
+
+/**
+ * 保存済みの秘密を、使われる前にマスカーへ登録する。失敗しても起動は止めない
+ * (読めない値は、エクスポートが 503 で断ることで未マスクの出力を防ぐ)。
+ */
+function retainStoredSecretsAtStartup(input: { appDb: AppDb; keys: KeyStage; runtime: BffRuntime }): void {
+  const { appDb, keys, runtime } = input;
+  try {
+    const { undecryptable } = retainStoredSecrets(
+      appDb,
+      { app: keys.appCipher, secret: keys.cipher },
+      runtime.retainSecret,
+    );
+    if (undecryptable > 0) {
+      console.warn(`[u7agent] ${undecryptable} stored secret(s) could not be decrypted at startup`);
+    }
+  } catch (error) {
+    console.warn(
+      `[u7agent] stored secrets could not be registered for masking: ${runtime.maskError(messageFor(error))}`,
+    );
+  }
 }
 
 /** 段 3: シークレットとアプリ DB の暗号に使うマスターキー輪 */
