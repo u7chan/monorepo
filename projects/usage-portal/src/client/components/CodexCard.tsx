@@ -1,7 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import type { CodexAuthState, CodexProbeConfig, ProbeCatalog, ProbeCheckOutcome, UsageSource } from "../api";
 import { showsSignOutButton } from "../lib/codex-signin";
-import { canStartCodexWindow, probeErrorMessage } from "../lib/probe";
+import { canRefreshCodexUsage, canStartCodexWindow, probeErrorMessage } from "../lib/probe";
 import { CodexAuthPanel, type CodexActions } from "./CodexAuthPanel";
 import { OverflowMenu, type MenuItem } from "./OverflowMenu";
 import { ProviderCard } from "./ProviderCard";
@@ -116,11 +116,16 @@ export function CodexCard(props: {
   };
 
   const items: MenuItem[] = [
-    // 未接続では上流を叩けない。サインインが先。
     {
       label: "利用枠を取得し直す",
       onSelect: () => void refreshUsage(),
-      disabled: busy || refreshing || !(props.auth?.signedIn ?? false),
+      disabled:
+        busy ||
+        !canRefreshCodexUsage({
+          signedIn: props.auth?.signedIn ?? false,
+          source: props.source,
+          running: refreshing,
+        }),
     },
     {
       label: "Codex の開始設定",

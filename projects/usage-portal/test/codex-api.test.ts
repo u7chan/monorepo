@@ -43,7 +43,8 @@ function harness(
     signedIn?: boolean;
     logout?: () => Promise<void>;
     accountId?: string | null;
-    refreshSource?: boolean;
+    refreshSource?: boolean | "reject";
+    log?: (message: string) => void;
   } = {},
 ): Harness {
   const dataDir = mkdtempSync(join(tmpdir(), "usage-portal-codex-api-"));
@@ -72,6 +73,7 @@ function harness(
     auth: codexAuth,
     login,
     db,
+    log: options.log,
     sampler: {
       exclusive: async (fn) => {
         fn();
@@ -79,6 +81,10 @@ function harness(
       },
       refreshSource: async (sourceId) => {
         state.refreshedSources.push(sourceId);
+
+        if (options.refreshSource === "reject") {
+          throw new Error("SQLITE_READONLY: sentinel-detail");
+        }
 
         return options.refreshSource ?? true;
       },
@@ -339,6 +345,18 @@ describe("POST /api/codex/refresh", () => {
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ ok: false });
+  });
+
+  test("取得結果を保存できずに失敗しても、500 にせず ok: false を返し、例外文はログに出さない", async () => {
+    const logs: string[] = [];
+    const h = harness({ signedIn: true, accountId: "account-1", refreshSource: "reject", log: (m) => logs.push(m) });
+    const cookie = await h.cookie();
+    const response = await post(h, "/api/codex/refresh", {}, cookie);
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ok: false });
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).not.toContain("sentinel-detail");
   });
 
   test("未接続のときは base の source を取り直す", async () => {

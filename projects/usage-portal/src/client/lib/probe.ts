@@ -58,6 +58,19 @@ export function canStartCodexWindow(input: {
   return source.windows.every((window) => window.usedPercent < 100);
 }
 
+/**
+ * 「利用枠を取得し直す」を押せるか。サインアウトは別タブでも起こるため、読み込み済みの認証状態だけでなく、
+ * カードが受け取った `not_connected` でも止める。`reauth_required` は止めない。通信の一時失敗でも出るので、
+ * 取り直しで戻れる。
+ */
+export function canRefreshCodexUsage(input: {
+  signedIn: boolean;
+  source: Pick<UsageSource, "error">;
+  running: boolean;
+}): boolean {
+  return input.signedIn && !input.running && input.source.error?.code !== "not_connected";
+}
+
 const PROBE_ERRORS: Record<string, string> = {
   not_configured: "送信の設定がありません。メニューから設定してください。",
   in_progress: "送信中です。完了までお待ちください。",
