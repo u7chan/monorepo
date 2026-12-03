@@ -4,9 +4,11 @@
  * 置き換えの後に前のアプリの本文がブラウザ キャッシュから再利用されないよう、ここでヘッダを
  * 正規化する (設計は docs/sandbox.md の serve の節を正とする)。
  */
-import { request as httpRequest } from "node:http";
-import type { IncomingMessage } from "node:http";
+import { request as httpRequest, STATUS_CODES } from "node:http";
+import type { ClientRequest, IncomingMessage } from "node:http";
+import type { Socket } from "node:net";
 import { Readable } from "node:stream";
+import type { Duplex } from "node:stream";
 import { Hono } from "hono";
 import { SERVE_LISTEN_PORT } from "./preview-port";
 
@@ -40,11 +42,14 @@ const REVALIDATION_HEADERS = new Set(["if-none-match", "if-modified-since"]);
 /** 内部ホストを指す `Location` をブラウザから見たオリジンへ直す。アプリが自分の待受として返しうる値 (IPv6 は URL が角括弧付きで返す) */
 const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "0.0.0.0", "::1", "[::1]"]);
 
-export interface ServiceProxyOptions {
+interface ServiceUpstreamOptions {
   /** 転送先ホスト。未設定 (PI_SANDBOX_URL なし) は 502 を返す */
   host?: string;
   /** 転送先ポート。テスト以外は既定の 8080 固定 (任意ポートは受けない) */
   port?: number;
+}
+
+export interface ServiceProxyOptions extends ServiceUpstreamOptions {
   /**
    * ブラウザから見たサービスのオリジン (env `PI_PREVIEW_ORIGIN`)。TLS 終端の後ろではリクエスト自身の
    * origin が `http://<host>` になるため、`Location` の書き換え先をこちらへ寄せる。未指定はリクエスト自身の origin。
@@ -154,4 +159,145 @@ export function createServiceProxy(options: ServiceProxyOptions = {}) {
     });
   });
   return app;
+}
+
+interface UpgradeForwarderOptions extends ServiceUpstreamOptions {
+  handshakeTimeoutMs?: number;
+  idleTimeoutMs?: number;
+}
+
+function switchingProtocols(response: IncomingMessage): Buffer {
+  const drop = hopByHopNames(response.headers.connection);
+  drop.add("content-length");
+  const lines = ["HTTP/1.1 101 Switching Protocols", "Connection: Upgrade", "Upgrade: websocket"];
+  const headers = response.rawHeaders;
+  for (let i = 0; i < headers.length; i += 2) {
+    if (!drop.has(headers[i].toLowerCase())) lines.push(`${headers[i]}: ${headers[i + 1]}`);
+  }
+  return Buffer.from([...lines, "", ""].join("\r\n"), "latin1");
+}
+
+export function createUpgradeForwarder({
+  host,
+  port = SERVE_LISTEN_PORT,
+  handshakeTimeoutMs = 5_000,
+  idleTimeoutMs = 5 * 60_000,
+}: UpgradeForwarderOptions = {}) {
+  const upstreamHost = host?.trim();
+  const active = new Set<() => void>();
+  let closed = false;
+
+  function forward(req: IncomingMessage, client: Duplex, head: Buffer): void {
+    let pending: ClientRequest | undefined;
+    let upstream: Socket | undefined;
+    let deadline: ReturnType<typeof setTimeout> | undefined;
+    const destroy = () => {
+      active.delete(destroy);
+      clearTimeout(deadline);
+      pending?.destroy();
+      upstream?.destroy();
+      client.destroy();
+    };
+    client.on("error", destroy).once("close", destroy);
+    if (closed || client.destroyed) {
+      destroy();
+      return;
+    }
+    active.add(destroy);
+    client.pause();
+
+    const reject = (status: number) => {
+      clearTimeout(deadline);
+      if (client.destroyed || client.writableEnded) return;
+      client.end(
+        `HTTP/1.1 ${status} ${STATUS_CODES[status] ?? ""}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`,
+        destroy,
+      );
+      pending?.destroy();
+    };
+    const path = req.url;
+    const contentLength = req.headers["content-length"];
+    if (
+      req.method !== "GET" ||
+      req.headers.upgrade?.toLowerCase() !== "websocket" ||
+      !path?.startsWith("/") ||
+      req.headers["transfer-encoding"] !== undefined ||
+      (contentLength !== undefined && contentLength !== "0")
+    ) {
+      reject(400);
+      return;
+    }
+    if (!upstreamHost) {
+      reject(502);
+      return;
+    }
+
+    const drop = hopByHopNames(req.headers.connection);
+    if ([...drop].some((name) => name === "origin" || name.startsWith("sec-websocket-"))) {
+      reject(400);
+      return;
+    }
+    drop.add("host");
+    drop.add("content-length");
+    const headers = Object.fromEntries(Object.entries(req.headers).filter(([name]) => !drop.has(name)));
+    headers.connection = "Upgrade";
+    headers.upgrade = "websocket";
+
+    client.once("end", () => {
+      if (upstream) upstream.end(destroy);
+      else if (!client.writableEnded) destroy();
+    });
+    deadline = setTimeout(() => reject(502), handshakeTimeoutMs);
+    deadline.unref();
+    try {
+      pending = httpRequest({ host: upstreamHost, port, path, headers, agent: false });
+    } catch {
+      reject(502);
+      return;
+    }
+    pending.on("error", () => reject(502));
+    pending.once("response", (response) => {
+      const status = response.statusCode ?? 502;
+      reject(status >= 200 && status <= 599 ? status : 502);
+    });
+    pending.once("upgrade", (response, socket: Socket, upstreamHead) => {
+      pending = undefined;
+      socket.on("error", destroy);
+      if (
+        client.destroyed ||
+        client.writableEnded ||
+        response.statusCode !== 101 ||
+        response.headers.upgrade?.toLowerCase() !== "websocket"
+      ) {
+        socket.destroy();
+        reject(502);
+        return;
+      }
+
+      upstream = socket;
+      clearTimeout(deadline);
+      req.socket.setTimeout(idleTimeoutMs, destroy);
+      socket.setTimeout(idleTimeoutMs, destroy);
+      socket.once("close", destroy);
+      // FIN で未送信のデータを捨てないよう、送信先の end が完了してから破棄する。
+      client.allowHalfOpen = true;
+      socket.allowHalfOpen = true;
+      socket.once("end", () => client.end(destroy));
+      client.write(switchingProtocols(response));
+      if (upstreamHead.length > 0) socket.unshift(upstreamHead);
+      if (head.length > 0) client.unshift(head);
+      client.pipe(socket, { end: false });
+      socket.pipe(client, { end: false });
+    });
+    pending.end();
+  }
+
+  return {
+    forward,
+    close() {
+      closed = true;
+      // HTTP サーバーの closeAllConnections() では upgrade 済みのソケットを閉じられない。
+      for (const destroy of active) destroy();
+    },
+  };
 }

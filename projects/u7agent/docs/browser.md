@@ -35,6 +35,8 @@
 
 WebSocket も HTTP と同じ規則に揃える（ローカルの WS は許可し、WS を使うアプリの検証を残す）。Service Worker は `serviceWorkers: 'block'` で登録させない（route は Service Worker のリクエストを横取りしない）。
 
+Vite の HMR は、人間がブラウザで[サービス オリジン](sandbox.md#serveサービスの公開と起動停止)を開く場合も使える。同梱ブラウザで自己検証するときは、従来どおりサンドボックス内のループバックでアプリを直接開く。
+
 **境界ではないもの**: `run` は任意コードを実行するため、ポリシーを解除できる（`unrouteAll()`、`page.route` が context の route より優先されること、`context.browser()`、`context.request` がブラウザのプロキシを通らないこと、自分でブラウザを起動すること）。また `curl` で外部 HTML を取得してループバックで serve する迂回と、生の `bash` からの直接通信は残る。**OS レベルの egress 境界ではない**。この境界の実効性は「標準経路が外部へ出ない」ことに限る。外部ページの取得・検証（`curl` で取って serve する迂回を含む）は非ゴールとして扱う。
 
 ## 実行環境の制約（実測）
@@ -51,5 +53,4 @@ WebSocket も HTTP と同じ規則に揃える（ローカルの WS は許可し
 - GPU を使わないソフトウェアレンダリング前提で、WebGL / 動画 / 音声再生は対象外。headless なので実機のタッチ / 音は近似で、実機固有の挙動は確かめられない
 - 外部ページと、認証が絡む検証（秘密の注入・storage state の永続化・実サービスのログイン）は対象外
 - headed ブラウザ / VNC / noVNC のリモート配信、Firefox / WebKit、MCP 経由のブラウザ、第三者ブラウザサービスは対象外
-- HMR 付き Vite アプリの**サービス経由**の検証は対象外（BFF → sandbox の WebSocket 転送が未実装。サンドボックス内のブラウザから `127.0.0.1:<port>` を直接開く経路はこの制限を受けない）
 - `browser` は BFF ローカルの一級ツールにしない。エージェントは `bash` から CLI を叩く
