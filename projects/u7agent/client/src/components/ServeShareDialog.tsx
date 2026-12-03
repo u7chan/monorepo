@@ -14,6 +14,7 @@ import {
   serveTunnelView,
   type ServeShareCandidate,
   type ServeTunnelHandle,
+  type ServeTunnelStartResult,
   type ServeTunnelTargetRow,
 } from "../lib/serveTunnel";
 import { CollapsibleNotice } from "./CollapsibleNotice";
@@ -21,7 +22,7 @@ import { ModalDialog, type ModalDialogHandle } from "./ModalDialog";
 import { QrCodeView } from "./QrCodeView";
 import { SegmentedControl } from "./SegmentedControl";
 import { ServeTunnelNoticeLine } from "./ServeTunnelNoticeLine";
-import { RunSpinnerIcon, ShareIcon, StopIcon } from "./icons";
+import { ExternalLinkIcon, RunSpinnerIcon, ShareIcon, StopIcon } from "./icons";
 
 export type ServeShareDialogProps = {
   tunnel: ServeTunnelHandle;
@@ -55,7 +56,7 @@ export function ServeShareDialog({ tunnel, candidate, onClose }: ServeShareDialo
   const [ttl, setTtl] = useState(DEFAULT_SERVE_TUNNEL_TTL);
   // 確認は見せた時点の対象で行い、ポーリングで差し替わった別のアプリは、確認し直すまで共有させない
   const [confirmed, setConfirmed] = useState(candidate);
-  const [failure, setFailure] = useState<string | undefined>(undefined);
+  const [failure, setFailure] = useState<Extract<ServeTunnelStartResult, { kind: "failed" }>>();
 
   // 主操作は取り消しにくい公開なので、開いたときと共有の有無が変わったとき (外からの終了を含む) は、
   // 押しっぱなしの Enter が開始に届かないよう、確定させない側に焦点を置く
@@ -70,7 +71,7 @@ export function ServeShareDialog({ tunnel, candidate, onClose }: ServeShareDialo
 
   // 開始の失敗はこの画面が表示済み。終了の通知として重ねず、閉じたあとにも残さない
   const { dismissNotice } = tunnel;
-  const shownFailure = isShownStartFailure(tunnel.notice, failure);
+  const shownFailure = isShownStartFailure(tunnel.notice, failure?.error);
   useEffect(() => {
     if (shownFailure) dismissNotice();
   }, [shownFailure, dismissNotice]);
@@ -82,7 +83,7 @@ export function ServeShareDialog({ tunnel, candidate, onClose }: ServeShareDialo
     if (!canStart) return;
     setFailure(undefined);
     const result = await tunnel.start({ generation: confirmed.generation, ttlMinutes: ttl });
-    if (result.kind === "failed") setFailure(result.error);
+    if (result.kind === "failed") setFailure(result);
     setConfirmed((current) => nextShareConfirmation(current, live.current, result));
   };
   const stopError = serveTunnelStopErrorText(tunnel.state.stopError);
@@ -185,6 +186,9 @@ export function ServeShareDialog({ tunnel, candidate, onClose }: ServeShareDialo
                     onChange={setTtl}
                   />
                 </div>
+                <p className="break-words text-warn">
+                  SSE（Server-Sent Events）を使う機能は、一時共有では動作しません。
+                </p>
                 <CollapsibleNotice summary={SERVE_TUNNEL_NOTICE_SUMMARY}>
                   {SERVE_TUNNEL_NOTICE_ITEMS.map((item) => (
                     <p key={item}>{item}</p>
@@ -193,9 +197,22 @@ export function ServeShareDialog({ tunnel, candidate, onClose }: ServeShareDialo
               </>
             ) : null}
             {failure === undefined ? null : (
-              <p role="alert" className="break-words text-danger-text">
-                {failure}
-              </p>
+              <div className="grid gap-1">
+                <p role="alert" className="break-words text-danger-text">
+                  {failure.error}
+                </p>
+                {failure.conflict ? null : (
+                  <a
+                    href="https://www.cloudflarestatus.com/"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex w-fit items-center gap-1 text-2xs text-ink-muted underline underline-offset-2 hover:text-ink singleColumn:min-h-11"
+                  >
+                    Cloudflare の稼働状況を確認する
+                    <ExternalLinkIcon />
+                  </a>
+                )}
+              </div>
             )}
           </>
         ) : null}

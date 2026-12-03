@@ -27,7 +27,7 @@ export const SERVE_TUNNEL_NOTICE_SUMMARY =
 export const SERVE_TUNNEL_NOTICE_ITEMS: readonly string[] = [
   "URL を知っていれば、期限まで誰でもサービスを開けます。URL は共有のたびに変わります。",
   "開発サーバーは、ソース・エラーの詳細・渡した環境変数を応答に含むことがあります。",
-  "SSE は使えず、WebSocket（HMR）は通りません。同時に 200 を超えるリクエストは 429 になります。",
+  "同時処理中のリクエストが 200 件を超えると 429 になります。",
   "アプリが自分で再起動すると、共有が終わることがあります。",
   "稼働の保証は無く、Cloudflare の利用規約の対象です。",
 ];

@@ -125,6 +125,7 @@ export class ServeTunnelService implements ServeTunnelControl {
   #launcher: CloudflaredLauncher;
   #serve: ServeTunnelServiceOptions["serve"];
   #sandboxConfigured: boolean;
+  #sandboxHost: string | undefined;
   #proxy: Hono;
   #createGate: typeof createTunnelGate;
   #dns: TunnelDnsLookup;
@@ -145,6 +146,7 @@ export class ServeTunnelService implements ServeTunnelControl {
     this.#launcher = options.launcher;
     this.#serve = options.serve;
     this.#sandboxConfigured = options.sandboxConfigured;
+    this.#sandboxHost = options.sandboxHost;
     this.#dns = options.dns ?? confirmTunnelDns;
     this.#timers = options.timers ?? systemTunnelTimers;
     this.#sleep = options.sleep ?? ((ms, signal) => this.#sleepWithTimers(ms, signal));
@@ -237,6 +239,7 @@ export class ServeTunnelService implements ServeTunnelControl {
       const gate = this.#createGate({
         runtimeStatus: () => this.#serve.runtimeStatus(),
         proxy: this.#proxy,
+        webSocketUpstream: { host: this.#sandboxHost },
         binding,
         expiresAt: () => attempt.expiresAt,
         onReplaced: () => void this.#end(attempt, "replaced"),

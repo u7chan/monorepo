@@ -161,9 +161,10 @@ export function createServiceProxy(options: ServiceProxyOptions = {}) {
   return app;
 }
 
-interface UpgradeForwarderOptions extends ServiceUpstreamOptions {
+export interface UpgradeForwarderOptions extends ServiceUpstreamOptions {
   handshakeTimeoutMs?: number;
   idleTimeoutMs?: number;
+  canSwitchProtocols?: () => boolean;
 }
 
 function switchingProtocols(response: IncomingMessage): Buffer {
@@ -182,6 +183,7 @@ export function createUpgradeForwarder({
   port = SERVE_LISTEN_PORT,
   handshakeTimeoutMs = 5_000,
   idleTimeoutMs = 5 * 60_000,
+  canSwitchProtocols,
 }: UpgradeForwarderOptions = {}) {
   const upstreamHost = host?.trim();
   const active = new Set<() => void>();
@@ -263,6 +265,11 @@ export function createUpgradeForwarder({
     pending.once("upgrade", (response, socket: Socket, upstreamHead) => {
       pending = undefined;
       socket.on("error", destroy);
+      if (canSwitchProtocols?.() === false) {
+        socket.destroy();
+        destroy();
+        return;
+      }
       if (
         client.destroyed ||
         client.writableEnded ||
