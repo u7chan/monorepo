@@ -13,13 +13,15 @@ export type CodexApi = {
   respond: (value: string) => void;
   cancelLogin: () => void;
   logout: () => Promise<void>;
+  /** 取得間隔を待たずに利用枠を取り直す。取得に成功したら true、失敗は false。 */
+  refresh: () => Promise<boolean>;
 };
 
 export function createCodexApi(options: {
   auth: CodexAuth;
   login: CodexLoginService;
   db: DatabaseHandle;
-  sampler: Pick<Sampler, "exclusive">;
+  sampler: Pick<Sampler, "exclusive" | "refreshSource">;
 }): CodexApi {
   return {
     auth() {
@@ -28,6 +30,8 @@ export function createCodexApi(options: {
     startLogin: () => options.login.start(),
     respond: (value) => options.login.respond(value),
     cancelLogin: () => options.login.cancel(),
+    // 未接続でも source id が決まるので、そのまま取り直す（未接続の error を書くだけで上流は叩かない）。
+    refresh: () => options.sampler.refreshSource(codexSourceId(options.auth.accountId())),
     async logout() {
       // 進行中のサインインを止め、成功・失敗の表示も消す。残すとサインアウト後も開始ボタンが出ない。
       options.login.cancel();

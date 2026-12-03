@@ -32,6 +32,8 @@ type Harness = {
   app: ReturnType<typeof createApp>;
   db: DatabaseHandle;
   refreshes: number;
+  /** `refreshSource` に渡された source id。 */
+  refreshedSources: string[];
   cookie: () => Promise<string>;
 };
 
@@ -41,12 +43,13 @@ function harness(
     signedIn?: boolean;
     logout?: () => Promise<void>;
     accountId?: string | null;
+    refreshSource?: boolean;
   } = {},
 ): Harness {
   const dataDir = mkdtempSync(join(tmpdir(), "usage-portal-codex-api-"));
   const auth = createAuthService({ dataDir, now: () => BASE_TIME });
   const db = openDatabase(join(dataDir, "usage.sqlite"));
-  const state: { refreshes: number } = { refreshes: 0 };
+  const state: { refreshes: number; refreshedSources: string[] } = { refreshes: 0, refreshedSources: [] };
 
   dirs.push(dataDir);
   handles.push(db);
@@ -74,6 +77,11 @@ function harness(
         fn();
         state.refreshes += 1;
       },
+      refreshSource: async (sourceId) => {
+        state.refreshedSources.push(sourceId);
+
+        return options.refreshSource ?? true;
+      },
     },
   });
   const app = createApp({
@@ -96,6 +104,9 @@ function harness(
     db,
     get refreshes() {
       return state.refreshes;
+    },
+    get refreshedSources() {
+      return state.refreshedSources;
     },
     async cookie() {
       const response = await app.request(
@@ -307,6 +318,51 @@ describe("DELETE /api/codex/login", () => {
     );
 
     expect(second.status).toBe(204);
+  });
+});
+
+describe("POST /api/codex/refresh", () => {
+  test("サインイン中のアカウントの source だけを取り直し、結果を返す", async () => {
+    const h = harness({ signedIn: true, accountId: "account-1" });
+    const cookie = await h.cookie();
+    const response = await post(h, "/api/codex/refresh", {}, cookie);
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ok: true });
+    expect(h.refreshedSources).toEqual(["codex:account-1"]);
+  });
+
+  test("取得に失敗したときは 200 で ok: false を返す", async () => {
+    const h = harness({ signedIn: true, accountId: "account-1", refreshSource: false });
+    const cookie = await h.cookie();
+    const response = await post(h, "/api/codex/refresh", {}, cookie);
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ok: false });
+  });
+
+  test("未接続のときは base の source を取り直す", async () => {
+    const h = harness();
+    const cookie = await h.cookie();
+
+    await post(h, "/api/codex/refresh", {}, cookie);
+
+    expect(h.refreshedSources).toEqual(["codex"]);
+  });
+
+  test("未認証は 401、Origin の無い POST は 403 で、どちらも取り直さない", async () => {
+    const h = harness({ signedIn: true, accountId: "account-1" });
+    const cookie = await h.cookie();
+    const unauthenticated = await h.app.request(
+      new Request("http://localhost/api/codex/refresh", { method: "POST", headers: { origin: ORIGIN } }),
+    );
+    const noOrigin = await h.app.request(
+      new Request("http://localhost/api/codex/refresh", { method: "POST", headers: { cookie } }),
+    );
+
+    expect(unauthenticated.status).toBe(401);
+    expect(noOrigin.status).toBe(403);
+    expect(h.refreshedSources).toEqual([]);
   });
 });
 

@@ -259,6 +259,9 @@ export function createApp(deps: AppDeps) {
     return c.body(null, 204);
   });
 
+  // 取得を試した結果まで返す。204 だけだと、失敗しても画面が成功として扱ってしまう。
+  app.post("/api/codex/refresh", requireSession, async (c) => c.json({ ok: await deps.codex.refresh() }));
+
   app.get("/api/opencode/accounts", requireSession, (c) => c.json({ accounts: deps.opencode.list() }));
 
   app.get("/api/settings/fetch-intervals", requireSession, (c) => c.json({ intervals: deps.fetchIntervals.read() }));

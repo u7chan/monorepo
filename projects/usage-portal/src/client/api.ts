@@ -325,6 +325,26 @@ export async function logoutCodex(): Promise<boolean> {
   return response.ok;
 }
 
+/**
+ * Codex の利用枠を取得間隔を待たずに取り直す。取得に失敗したら false、通信の失敗は null、
+ * 認証切れは Unauthorized として区別する。
+ */
+export async function refreshCodexUsage(): Promise<boolean | Unauthorized | null> {
+  const response = await fetch("/api/codex/refresh", { method: "POST" });
+
+  if (response.status === 401) {
+    return { unauthorized: true };
+  }
+
+  if (!response.ok) {
+    return null;
+  }
+
+  const body: unknown = await response.json().catch(() => null);
+
+  return typeof body === "object" && body !== null && (body as { ok?: unknown }).ok === true;
+}
+
 export async function fetchOpenCodeAccounts(): Promise<OpenCodeAccount[] | Unauthorized | null> {
   const response = await fetch("/api/opencode/accounts", { headers: { accept: "application/json" } });
 

@@ -37,6 +37,7 @@ export function stubCodexApi(overrides: Partial<CodexApi> = {}): CodexApi {
     respond: () => {},
     cancelLogin: () => {},
     logout: async () => {},
+    refresh: async () => true,
     ...overrides,
   };
 }
