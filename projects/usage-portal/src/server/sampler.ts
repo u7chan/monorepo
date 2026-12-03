@@ -8,7 +8,7 @@ export const PRUNE_INTERVAL_MS = 24 * 60 * 60 * 1000;
 export const TICK_INTERVAL_MS = 60 * 1000;
 /**
  * 契約エラーで止まった source を、自前で再確認するまでの間隔。
- * 契約の反映は画面から「利用枠を取得し直す」で即時に試せる。こちらは取りこぼしの保険。
+ * 契約の反映は画面から「更新」で即時に試せる。こちらは取りこぼしの保険。
  */
 export const PAUSED_RETRY_INTERVAL_MS = 6 * 60 * 60 * 1000;
 

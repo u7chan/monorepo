@@ -17,7 +17,7 @@ OpenCode Go の接続確認）を持つ。
 - 表示は「簡易」と「標準」を切り替えられる。簡易は推移と補足を省いて 3 件程度を 1 画面に収め、選択は localStorage に残す
 - 窓は月次 ⊃ 週次 ⊃ ローリングの入れ子で、外側が上限なら内側は「使用不可」と赤で出す（[docs/adr/usage-sampling-and-storage.md](docs/adr/usage-sampling-and-storage.md)）
 - Codex は Web UI から Sign in with ChatGPT（デバイスコード / ブラウザ + 貼り付け）でサインインする。
-  取得間隔を待たずに取り直したいときは、カードの `⋮` の「利用枠を取得し直す」を使う
+  取得間隔を待たずに取り直したいときは、カードの `⋮` の「更新」を使う
 - Claude は公式 `claude` CLI の `/usage` を子プロセスで実行し、画面を開いたときと `⋮` の「更新」だけ取得する。
   開きっぱなしでも周期取得せず、取得から 15 分を過ぎたら「更新停止」と出す（[docs/adr/claude-integration.md](docs/adr/claude-integration.md)）
 - Claude のカードは認証済みのときだけ出し、未接続のあいだは全体メニューの「Claude」から手順と「接続を確認」を開く。
@@ -35,7 +35,7 @@ OpenCode Go の接続確認）を持つ。
 - 送信の設定（モデルと思考レベル）を済ませると、Codex と OpenCode Go のカードの `⋮` に「接続確認」が出る。
   固定の最小プロンプトを 1 回だけ送り、応答本文は保存も表示もしない（[docs/adr/codex-integration.md](docs/adr/codex-integration.md)）
 - OpenCode Go はアカウント（API キー）を最大 10 件登録でき、1 アカウント = 1 カードで並べる
-- 契約エラー（`subscription_required`）のアカウントは自動更新を 6 時間ごとの再確認に落とし、`⋮` の「利用枠を取得し直す」で即時に再開できる（[docs/adr/opencode-integration.md](docs/adr/opencode-integration.md)）
+- 契約エラー（`subscription_required`）のアカウントは自動更新を 6 時間ごとの再確認に落とし、`⋮` の「更新」で即時に再開できる（[docs/adr/opencode-integration.md](docs/adr/opencode-integration.md)）
 - 右上の `⋮` メニューの「ステータス」から、Codex・Claude・OpenCode の公式ステータスページを開ける（Gemini は取り込まない）
 - PWA 用の manifest と 192 / 512px のアイコン、iOS ホーム画面用の 180px アイコンを配信する
 - `GET /api/health` は DB と認証状態だけを返し、利用枠や利用者情報を含まない

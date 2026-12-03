@@ -117,7 +117,7 @@ export function CodexCard(props: {
 
   const items: MenuItem[] = [
     {
-      label: "利用枠を取得し直す",
+      label: "更新",
       onSelect: () => void refreshUsage(),
       disabled:
         busy ||
