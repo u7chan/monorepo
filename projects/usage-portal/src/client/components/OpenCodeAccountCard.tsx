@@ -125,7 +125,7 @@ export function OpenCodeAccountCard(props: {
     // 編集中に probe の設定を消さないよう、一覧が揃うまでは開かせない。
     { label: "編集", onSelect: () => show("edit"), disabled: busy || account === null },
     // 停止中でも使える再開の入口。probe の設定に依存しない。
-    { label: "利用枠を取得し直す", onSelect: () => void refreshUsage(), disabled: busy || refreshing },
+    { label: "更新", onSelect: () => void refreshUsage(), disabled: busy || refreshing },
     // 設定済みのアカウントだけ、そのキーで推論できるかを確かめられる。
     ...(configured ? [{ label: "接続確認", onSelect: () => void check(), disabled: busy || checking }] : []),
     { label: "削除", onSelect: () => show("delete"), disabled: busy, danger: true },

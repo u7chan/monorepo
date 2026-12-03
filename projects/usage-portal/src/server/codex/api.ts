@@ -13,13 +13,16 @@ export type CodexApi = {
   respond: (value: string) => void;
   cancelLogin: () => void;
   logout: () => Promise<void>;
+  /** 取得間隔を待たずに利用枠を取り直す。取得に成功したら true、失敗は false。 */
+  refresh: () => Promise<boolean>;
 };
 
 export function createCodexApi(options: {
   auth: CodexAuth;
   login: CodexLoginService;
   db: DatabaseHandle;
-  sampler: Pick<Sampler, "exclusive">;
+  sampler: Pick<Sampler, "exclusive" | "refreshSource">;
+  log?: (message: string) => void;
 }): CodexApi {
   return {
     auth() {
@@ -28,6 +31,17 @@ export function createCodexApi(options: {
     startLogin: () => options.login.start(),
     respond: (value) => options.login.respond(value),
     cancelLogin: () => options.login.cancel(),
+    async refresh() {
+      try {
+        return await options.sampler.refreshSource(codexSourceId(options.auth.accountId()));
+      } catch {
+        // 取得の失敗を DB へ書けないと refreshSource は reject する。そのまま上げると 500 になり、
+        // SQLite の例外文がログに出るため、取得に失敗した場合と同じ ok:false に畳む。
+        options.log?.("Codex の取得結果を保存できませんでした");
+
+        return false;
+      }
+    },
     async logout() {
       // 進行中のサインインを止め、成功・失敗の表示も消す。残すとサインアウト後も開始ボタンが出ない。
       options.login.cancel();

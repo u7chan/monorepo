@@ -1,7 +1,7 @@
 // 「5時間を開始」の表示・無効条件（未設定 / 未サインイン / snapshot なし / limitReached / 100% / 実行中）を固定する。
 import { describe, expect, test } from "bun:test";
 import type { ProbeCatalog, UsageSource } from "../src/client/api";
-import { canStartCodexWindow, probeErrorMessage, readProbeLoad } from "../src/client/lib/probe";
+import { canRefreshCodexUsage, canStartCodexWindow, probeErrorMessage, readProbeLoad } from "../src/client/lib/probe";
 import { BASE_TIME } from "./support";
 
 function source(overrides: Partial<UsageSource> = {}): UsageSource {
@@ -29,6 +29,31 @@ function source(overrides: Partial<UsageSource> = {}): UsageSource {
 }
 
 const base = { configured: true, signedIn: true, running: false };
+
+describe("canRefreshCodexUsage", () => {
+  const refreshable = { signedIn: true, running: false, source: source() };
+
+  test("サインイン済みで取得中でなければ押せる", () => {
+    expect(canRefreshCodexUsage(refreshable)).toBe(true);
+  });
+
+  test("未サインインと実行中は押せない", () => {
+    expect(canRefreshCodexUsage({ ...refreshable, signedIn: false })).toBe(false);
+    expect(canRefreshCodexUsage({ ...refreshable, running: true })).toBe(false);
+  });
+
+  test("認証状態が古くても、カードが未接続を受け取っていれば押せない", () => {
+    const error = { code: "not_connected", message: "Codex にサインインしていません", at: BASE_TIME };
+
+    expect(canRefreshCodexUsage({ ...refreshable, source: source({ state: "error", error }) })).toBe(false);
+  });
+
+  test("再サインインが必要な表示でも、取り直しは押せる", () => {
+    const error = { code: "reauth_required", message: "Codex の再サインインが必要です", at: BASE_TIME };
+
+    expect(canRefreshCodexUsage({ ...refreshable, source: source({ state: "error", error }) })).toBe(true);
+  });
+});
 
 describe("canStartCodexWindow", () => {
   test("未設定と未サインインでは押せない", () => {

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import type { CodexAuthState, CodexProbeConfig, ProbeCatalog, ProbeCheckOutcome, UsageSource } from "../api";
 import { showsSignOutButton } from "../lib/codex-signin";
-import { canStartCodexWindow, probeErrorMessage } from "../lib/probe";
+import { canRefreshCodexUsage, canStartCodexWindow, probeErrorMessage } from "../lib/probe";
 import { CodexAuthPanel, type CodexActions } from "./CodexAuthPanel";
 import { OverflowMenu, type MenuItem } from "./OverflowMenu";
 import { ProviderCard } from "./ProviderCard";
@@ -20,10 +20,14 @@ export function CodexCard(props: {
   catalog: ProbeCatalog | null;
   onConfigure: () => void;
   onCheck: () => Promise<ProbeCheckOutcome>;
+  /** 取得できたら true、取得の失敗は false、通信の失敗は null。 */
+  onRefreshUsage: () => Promise<boolean | null>;
 }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshMessage, setRefreshMessage] = useState<string | null>(null);
   const [checkMessage, setCheckMessage] = useState<string | null>(null);
   const [checkError, setCheckError] = useState<string | null>(null);
   const needsSignIn = props.source.error?.code === "not_connected" || props.source.error?.code === "reauth_required";
@@ -90,7 +94,39 @@ export function CodexCard(props: {
     }
   };
 
+  const refreshUsage = async (): Promise<void> => {
+    setRefreshing(true);
+    setRefreshMessage(null);
+
+    try {
+      const ok = await props.onRefreshUsage();
+
+      setRefreshMessage(
+        ok === null
+          ? "通信に失敗しました。もう一度試してください。"
+          : ok
+            ? "利用枠を取り直しました。"
+            : "取り直しましたが、取得に失敗しました。カードの内容を確認してください。",
+      );
+    } catch {
+      setRefreshMessage("通信に失敗しました。もう一度試してください。");
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
   const items: MenuItem[] = [
+    {
+      label: "更新",
+      onSelect: () => void refreshUsage(),
+      disabled:
+        busy ||
+        !canRefreshCodexUsage({
+          signedIn: props.auth?.signedIn ?? false,
+          source: props.source,
+          running: refreshing,
+        }),
+    },
     {
       label: "Codex の開始設定",
       onSelect: props.onConfigure,
@@ -109,6 +145,15 @@ export function CodexCard(props: {
       compact={props.compact}
       headerMenu={<OverflowMenu label="Codex の操作" items={items} />}
     >
+      {refreshing ? (
+        <p class="up-caption" role="status">
+          利用枠を取り直しています…
+        </p>
+      ) : refreshMessage ? (
+        <p class="up-caption" role="status">
+          {refreshMessage}
+        </p>
+      ) : null}
       {checking ? (
         <p class="up-caption" role="status">
           送信中…

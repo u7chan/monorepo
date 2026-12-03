@@ -212,6 +212,6 @@ function retryHint(source: UsageSource, intervalLabel: string): string {
   }
 
   return source.error?.code === "subscription_required"
-    ? "契約の反映後、⋮ の「利用枠を取得し直す」で再開できます。自動確認は 6 時間ごとです。"
+    ? "契約の反映後、⋮ の「更新」で再開できます。自動確認は 6 時間ごとです。"
     : `${intervalLabel}後に自動で再試行します。`;
 }

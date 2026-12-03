@@ -37,6 +37,7 @@ import {
   logoutCodex,
   logoutGemini,
   refreshClaudeUsage,
+  refreshCodexUsage,
   refreshGeminiUsage,
   refreshOpenCodeAccount,
   respondCodexLogin,
@@ -410,6 +411,21 @@ function Dashboard(props: {
 
     return ok;
   }, [loadCodex, loadUsage]);
+
+  const refreshCodex = useCallback(async (): Promise<boolean | null> => {
+    const ok = await refreshCodexUsage();
+
+    if (ok !== null && typeof ok === "object") {
+      onUnauthorized();
+
+      return null;
+    }
+
+    // 失敗しても、保存された error をカードへ出すために取り直す。
+    await loadUsage();
+
+    return ok;
+  }, [loadUsage, onUnauthorized]);
 
   const refreshAccountUsage = useCallback(
     async (id: string): Promise<boolean | null> => {
@@ -854,6 +870,7 @@ function Dashboard(props: {
                 catalog={catalog}
                 onConfigure={() => setConfiguring(true)}
                 onCheck={startCodexWindow}
+                onRefreshUsage={refreshCodex}
               />
             );
           }

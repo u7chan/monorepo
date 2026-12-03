@@ -167,7 +167,7 @@ const claudeStart = createClaudeStartService({
   send: (settings) => sendClaudeStart(claudePromptCli, settings.model, settings.effort),
   log,
 });
-const codex = createCodexApi({ auth: codexAuth, login: codexLogin, db: database, sampler });
+const codex = createCodexApi({ auth: codexAuth, login: codexLogin, db: database, sampler, log });
 const opencode = createOpenCodeApi({
   accounts: openCodeAccounts,
   db: database,
