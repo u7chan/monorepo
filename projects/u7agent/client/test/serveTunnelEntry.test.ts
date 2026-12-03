@@ -248,10 +248,14 @@ test("ダイアログ(確認): 対象・期限・注意を出し、既定の期�
   for (const label of ["15 分", "1 時間", "3 時間"]) assert.match(html, new RegExp(`>${label}</button>`));
   assert.match(html, /aria-pressed="true"[^>]*>1 時間<\/button>/);
   assert.match(html, /aria-pressed="false"[^>]*>15 分<\/button>/);
-  // 注意は畳んだ 1 行で要点が読め、中身も読める
-  assert.match(html, /<details/);
-  assert.match(html, /URL を知っていれば誰でも開けます/);
-  assert.match(html, /WebSocket（HMR）は通りません/);
+  // SSE 非対応は展開なしで、無認証と同時処理の上限も引き続き案内される
+  const notice = html.match(/<details\b[^>]*>[\s\S]*?<\/details>/)?.[0];
+  assert.ok(notice);
+  assert.match(notice, /<summary[\s\S]*?URL を知っていれば誰でも開けます/);
+  assert.match(notice, /同時処理中のリクエストが 200 件を超えると 429/);
+  assert.doesNotMatch(notice, /SSE/);
+  assert.match(html.replace(notice, ""), /SSE（Server-Sent Events）を使う機能は、一時共有では動作しません/);
+  assert.doesNotMatch(html, /WebSocket（HMR）は通りません/);
   // 主操作は開始で、取り消しは「キャンセル」。共有が無い間は QR を出さない
   assert.match(html, /キャンセル/);
   assert.match(html, /共有を開始/);

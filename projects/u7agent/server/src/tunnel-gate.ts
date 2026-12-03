@@ -4,9 +4,11 @@
  */
 import { createAdaptorServer } from "@hono/node-server";
 import { Hono } from "hono";
-import type { Server } from "node:http";
+import type { IncomingMessage, Server } from "node:http";
+import type { Duplex } from "node:stream";
 import type { RuntimeServeStatus, ServeTunnelTarget } from "./schema";
-import { SERVE_START_TIMEOUT_MS } from "./serve";
+import { SERVE_START_TIMEOUT_MS, SERVE_STATUS_CACHE_MS } from "./serve";
+import { createUpgradeForwarder, type UpgradeForwarderOptions } from "./service-proxy";
 import { systemTunnelTimers, type TunnelTimers } from "./tunnel-timers";
 
 /** 公開しているアプリの同一性。`generation` と、起動元の会話・cwd の組で比べる */
@@ -21,6 +23,7 @@ export interface TunnelBinding {
 /** serve の起動の期限より長くしないと、正当な起動し直しの途中で共有が終わる */
 export const TUNNEL_GATE_GRACE_MS = SERVE_START_TIMEOUT_MS * 2;
 const RETRY_AFTER_SECONDS = "5";
+const UPGRADE_STATUS_TIMEOUT_MS = 5_000;
 /** 応答を書き終える前に接続を切ると、cloudflared が 502 に変える。強制終了までの短い猶予 */
 const CLOSE_DRAIN_MS = 100;
 const EXPIRED_BODY = "共有の期限が切れました";
@@ -31,6 +34,7 @@ const STATUS_BODY = "アプリの状態を確認できません。しばらく�
 export interface TunnelGateOptions {
   runtimeStatus: () => Promise<RuntimeServeStatus>;
   proxy: Hono;
+  webSocketUpstream?: Omit<UpgradeForwarderOptions, "canSwitchProtocols">;
   binding: TunnelBinding;
   /** `active` になるまで null。ゲートの 410 はタイマーの遅れに備える二重の確認 */
   expiresAt: () => number | null;
@@ -86,18 +90,55 @@ export function createTunnelGate(options: TunnelGateOptions): TunnelGate {
   const graceMs = options.graceMs ?? TUNNEL_GATE_GRACE_MS;
   let binding = options.binding;
   let graceTimer: unknown = null;
+  let monitorTimer: unknown = null;
+  let monitoring = false;
   let replacing = false;
-  let inflight: Promise<RuntimeServeStatus> | null = null;
+  let inflight: Promise<RuntimeServeStatus | null> | null = null;
   let server: Server | null = null;
   let port: number | null = null;
   let closing: Promise<void> | null = null;
 
+  const authorizing = new Set<Duplex>();
+  const forwarded = new Set<Duplex>();
+  let forwarder: ReturnType<typeof createUpgradeForwarder> | null = null;
+
+  const canUpgrade = () => {
+    const expiresAt = options.expiresAt();
+    return !closing && !replacing && expiresAt !== null && now() < expiresAt;
+  };
+
+  const clearMonitor = () => {
+    if (monitorTimer !== null) {
+      timers.clearTimeout(monitorTimer);
+      monitorTimer = null;
+    }
+  };
+
+  const disconnectForwarded = () => {
+    clearMonitor();
+    forwarder?.close();
+    forwarder = null;
+    forwarded.clear();
+  };
+
+  const disconnectWebSockets = () => {
+    for (const client of authorizing) client.destroy();
+    authorizing.clear();
+    disconnectForwarded();
+  };
+
   /** 並行して来た要求は、進行中の 1 回の確認を共有する (ページ表示のバーストで確認を重ねない) */
-  const observe = (): Promise<RuntimeServeStatus> => {
+  const observe = (): Promise<RuntimeServeStatus | null> => {
     if (inflight) return inflight;
-    const promise = options.runtimeStatus().finally(() => {
-      if (inflight === promise) inflight = null;
-    });
+    const promise = Promise.resolve()
+      .then(() => options.runtimeStatus())
+      .catch(() => {
+        disconnectWebSockets();
+        return null;
+      })
+      .finally(() => {
+        if (inflight === promise) inflight = null;
+      });
     inflight = promise;
     return promise;
   };
@@ -113,11 +154,13 @@ export function createTunnelGate(options: TunnelGateOptions): TunnelGate {
     clearGrace();
     if (replacing) return;
     replacing = true;
+    disconnectWebSockets();
     // 応答を返した後に閉じる (ハンドラの中でゲートの close を待たない)
     queueMicrotask(() => options.onReplaced());
   };
 
   const rebind = (status: RuntimeServeStatus) => {
+    disconnectForwarded();
     binding = tunnelBindingFrom(status);
     options.onBinding(binding);
   };
@@ -127,10 +170,12 @@ export function createTunnelGate(options: TunnelGateOptions): TunnelGate {
 
   const decide = (status: RuntimeServeStatus): "pass" | "wait" | "replaced" => {
     if (!status.reachable) {
+      disconnectWebSockets();
       clearGrace();
       return "pass";
     }
     if (status.generation === null) {
+      disconnectWebSockets();
       armGrace();
       return "wait";
     }
@@ -143,6 +188,7 @@ export function createTunnelGate(options: TunnelGateOptions): TunnelGate {
       return "replaced";
     }
     if (status.owner === null) {
+      disconnectWebSockets();
       armGrace();
       return "wait";
     }
@@ -159,16 +205,18 @@ export function createTunnelGate(options: TunnelGateOptions): TunnelGate {
   const decideAfterGrace = async () => {
     graceTimer = null;
     if (closing) return;
-    let status: RuntimeServeStatus;
-    try {
-      status = await observe();
-    } catch {
+    const status = await observe();
+    if (closing) return;
+    if (status === null) {
       armGrace();
       return;
     }
-    if (closing) return;
-    if (!status.reachable) return;
+    if (!status.reachable) {
+      disconnectWebSockets();
+      return;
+    }
     if (status.generation === null) {
+      disconnectWebSockets();
       armGrace();
       return;
     }
@@ -186,16 +234,68 @@ export function createTunnelGate(options: TunnelGateOptions): TunnelGate {
     graceTimer = timers.setTimeout(() => void decideAfterGrace(), graceMs);
   }
 
+  function armMonitor() {
+    if (monitoring || monitorTimer !== null || forwarded.size === 0) return;
+    monitorTimer = timers.setTimeout(() => {
+      monitorTimer = null;
+      void monitor();
+    }, SERVE_STATUS_CACHE_MS);
+  }
+
+  async function monitor() {
+    monitoring = true;
+    try {
+      const status = canUpgrade() ? await observe() : null;
+      if (!canUpgrade()) disconnectWebSockets();
+      else if (status !== null && forwarded.size > 0) decide(status);
+    } finally {
+      monitoring = false;
+      armMonitor();
+    }
+  }
+
+  async function upgrade(req: IncomingMessage, client: Duplex, head: Buffer) {
+    const destroy = () => client.destroy();
+    // upgrade のソケットは、状態照会中でも HTTP サーバーのエラー処理には戻らない。
+    client.on("error", destroy).once("end", destroy);
+    if (!canUpgrade()) {
+      destroy();
+      return;
+    }
+    const deadline = timers.setTimeout(destroy, UPGRADE_STATUS_TIMEOUT_MS);
+    authorizing.add(client);
+    client.once("close", () => {
+      timers.clearTimeout(deadline);
+      authorizing.delete(client);
+      if (forwarded.delete(client) && forwarded.size === 0) clearMonitor();
+    });
+
+    const status = await observe();
+    if (status === null || !canUpgrade()) {
+      destroy();
+      return;
+    }
+    const decision = decide(status);
+    if (!status.reachable || decision !== "pass" || client.destroyed || client.readableEnded) {
+      destroy();
+      return;
+    }
+
+    timers.clearTimeout(deadline);
+    authorizing.delete(client);
+    client.off("error", destroy).off("end", destroy);
+    forwarded.add(client);
+    forwarder ??= createUpgradeForwarder({ ...options.webSocketUpstream, canSwitchProtocols: canUpgrade });
+    forwarder.forward(req, client, head);
+    armMonitor();
+  }
+
   const app = new Hono();
   app.all("*", async (c) => {
     const expiresAt = options.expiresAt();
     if (expiresAt !== null && now() >= expiresAt) return plain(EXPIRED_BODY, 410);
-    let status: RuntimeServeStatus;
-    try {
-      status = await observe();
-    } catch {
-      return plain(STATUS_BODY, 503, true);
-    }
+    const status = await observe();
+    if (status === null) return plain(STATUS_BODY, 503, true);
     const decision = decide(status);
     if (decision === "replaced") return plain(REPLACED_BODY, 403);
     if (decision === "wait") return plain(WAITING_BODY, 503, true);
@@ -206,7 +306,11 @@ export function createTunnelGate(options: TunnelGateOptions): TunnelGate {
     app,
     async listen() {
       if (port !== null) return port;
-      const created = createAdaptorServer({ fetch: app.fetch }) as Server;
+      const created = createAdaptorServer({
+        fetch: app.fetch,
+        serverOptions: { shouldUpgradeCallback: (req) => req.headers.upgrade?.toLowerCase() === "websocket" },
+      }) as Server;
+      created.on("upgrade", upgrade);
       await new Promise<void>((resolve, reject) => {
         created.once("error", reject);
         created.listen(0, "127.0.0.1", () => {
@@ -227,6 +331,7 @@ export function createTunnelGate(options: TunnelGateOptions): TunnelGate {
       if (closing) return closing;
       closing = (async () => {
         clearGrace();
+        disconnectWebSockets();
         const active = server;
         server = null;
         if (!active) return;

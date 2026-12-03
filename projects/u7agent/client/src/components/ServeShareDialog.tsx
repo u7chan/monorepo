@@ -185,6 +185,9 @@ export function ServeShareDialog({ tunnel, candidate, onClose }: ServeShareDialo
                     onChange={setTtl}
                   />
                 </div>
+                <p className="break-words text-warn">
+                  SSE（Server-Sent Events）を使う機能は、一時共有では動作しません。
+                </p>
                 <CollapsibleNotice summary={SERVE_TUNNEL_NOTICE_SUMMARY}>
                   {SERVE_TUNNEL_NOTICE_ITEMS.map((item) => (
                     <p key={item}>{item}</p>
