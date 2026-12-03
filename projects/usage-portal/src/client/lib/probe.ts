@@ -59,9 +59,8 @@ export function canStartCodexWindow(input: {
 }
 
 /**
- * 「更新」を押せるか。サインアウトは別タブでも起こるため、読み込み済みの認証状態だけでなく、
- * カードが受け取った `not_connected` でも止める。`reauth_required` は止めない。通信の一時失敗でも出るので、
- * 取り直しで戻れる。
+ * 別タブのサインアウトで認証状態が古くなるため、`not_connected` でも止める。
+ * `reauth_required` は通信の一時失敗でも出るので、止めずに取り直しを許す。
  */
 export function canRefreshCodexUsage(input: {
   signedIn: boolean;
