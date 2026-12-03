@@ -18,6 +18,12 @@ pi SDK を BFF に埋め込んだ小さなブラウザ GUI。
 - エージェント定義とプロジェクトはアプリデータの SQLite（`<PI_SESSION_STORE>/u7agent.db`）へ保存され、再起動後も残る。スキルはファイル（`.agents/skills`）と組み込みスキルを正とし、DB カタログは持たない。
 - 作業用ツールはサンドボックス（別プロセス / 別コンテナ）へ分離済み。BFF は子プロセスを起こさない。例外は一時共有の `cloudflared` の起動 1 本だけで、資格情報を使わず、別プロセスで、env を許可リストで絞り、引数と向き先を固定する（[docs/service-tunnel.md](docs/service-tunnel.md#契約)）。
 
+## ローカル起動
+
+- ユーザーからローカル起動を依頼されたら、Docker / `pnpm dev` を問わず、API キーを保存できるよう起動前に BFF の `U7AGENT_SECRET_MASTER_KEY`（または `U7AGENT_SECRET_MASTER_KEY_FILE`）を必ず設定する。新規の検証環境では `1:$(openssl rand -base64 32)` の形式で専用鍵を生成する。
+- 同じアプリ DB を使う再起動・コンテナの差し替えでは既存の鍵を引き継ぐ。既存 DB の鍵が不明なときは、新しい鍵で置き換えずユーザーに確認する。
+- 鍵は BFF だけに渡す。Docker では BFF 専用の env ファイルか secret file、`pnpm dev` では BFF が読む git 管理外の `.env` を使い、共通環境へ export しない。鍵の値はログ・チャット・git に出さない。
+
 ## 検証
 
 実装したら `pnpm check`（lint → format:check → docs:check → comment:check → 型チェック → テスト → クライアントビルド）を実行する。設定と落とし穴は [docs/verification.md](docs/verification.md) を参照する。

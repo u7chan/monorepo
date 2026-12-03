@@ -7,7 +7,7 @@ import { cloudflaredStatusLine } from "./cloudflared";
 import { resolveFilePreviewListenPort, resolveFilePreviewPort } from "./file-preview-port";
 import { publicOriginsLogLine, resolvePublicOrigins } from "./public-origin";
 import { resolvePreviewPort, resolveServiceListenPort } from "./preview-port";
-import { createServiceProxy } from "./service-proxy";
+import { createServiceProxy, createUpgradeForwarder } from "./service-proxy";
 import { sandboxHostFromUrl } from "./serve";
 
 // pnpm --filter で起動すると cwd が server/ になるため、既定はリポジトリルートにする
@@ -78,17 +78,21 @@ async function main() {
     console.log(`[u7agent] preview: http://${HOST}:${info.port} (browser: ${browserOrigin})`);
   });
 
-  // 3 本目のリスナー = サービス オリジン。キャッシュ ヘッダを正規化してサンドボックスの 8080 へ転送する
+  const serviceHost = sandboxHostFromUrl(process.env.PI_SANDBOX_URL);
   const serviceApp = createServiceProxy({
-    host: sandboxHostFromUrl(process.env.PI_SANDBOX_URL),
+    host: serviceHost,
     ...(PUBLIC_ORIGINS.serviceOrigin === undefined ? {} : { serviceOrigin: PUBLIC_ORIGINS.serviceOrigin }),
   });
-  serve({ fetch: serviceApp.fetch, port: SERVICE_LISTEN_PORT, hostname: HOST }, (info) => {
+  const upgradeForwarder = createUpgradeForwarder({ host: serviceHost });
+  const serviceServer = serve({ fetch: serviceApp.fetch, port: SERVICE_LISTEN_PORT, hostname: HOST }, (info) => {
     const browserOrigin = PUBLIC_ORIGINS.serviceOrigin ?? PREVIEW_PORT;
     console.log(`[u7agent] service: http://${HOST}:${info.port} (browser: ${browserOrigin})`);
   });
+  serviceServer.on("upgrade", upgradeForwarder.forward);
 
   const shutdown = async () => {
+    serviceServer.close();
+    upgradeForwarder.close();
     await bff.close();
     process.exit(0);
   };
