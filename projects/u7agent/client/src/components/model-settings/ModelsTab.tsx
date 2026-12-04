@@ -176,7 +176,7 @@ export function ModelsTab({
                 <span className="text-2xs text-ink-soft">既定 Effort</span>
                 <SelectField
                   wrapperClassName="w-full"
-                  singleColumn={singleColumn}
+                  density="lg"
                   aria-label="既定 Effort"
                   value={draft.defaultThinkingLevel ?? ""}
                   disabled={effortDisabled}
