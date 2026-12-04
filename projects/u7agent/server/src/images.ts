@@ -2,9 +2,8 @@
  * 画像生成の薄い関数。provider の選択と失敗の分類をこの 1 箇所へ閉じ、
  * 将来 OpenAI を足すときは models の差し替えで済ませる（docs/image-generation.md）。
  *
- * 送信先は OpenRouter の画像専用 API（`POST {baseUrl}/images`）。SDK の openrouter-images は
- * chat/completions へ投げるが、画像生成専用モデルはそちらでは 404 になり `/images` でしか
- * 受け付けない。カタログだけ SDK を使い、要求は自前で組む。
+ * 送信先は OpenRouter の画像専用 API（`POST {baseUrl}/images`）。カタログは SDK をひな形に使うが、
+ * 要求本文と失敗の分類は自前で組む（SDK の画像 API 名と送信先は版で変わるため、名前に依存しない）。
  */
 import type { ImageApi, ImageModel } from "@earendil-works/pi-ai";
 import { builtinModels } from "@earendil-works/pi-ai/providers/all";

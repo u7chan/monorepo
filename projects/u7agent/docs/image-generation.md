@@ -222,7 +222,7 @@ generate_image
 
 ## 失敗の分類
 
-SDK の `openrouter-images` は `chat/completions` へ投げるが、画像生成専用モデルはそちらでは 404（`Use the /api/v1/images endpoint instead.`）になる。そのため `server/src/images.ts` は SDK の `generateImages()` を通さず `POST {baseUrl}/images` を自分で叩き、status と本文も自分で読んで次で分類する。SDK は provider の `baseUrl` / ヘッダのひな形にだけ使い、送信する model id は要求のものをそのまま使う（一覧の正は live なので、SDK の一覧に無い id でもローカルでは弾かない。[モデルカタログ](#モデルカタログ)）。
+SDK の画像 API 名と送信先は版で変わる（1.7.0 は `openrouter-images` が chat/completions、1.8.0 は `openrouter-images` が `POST /images` で、chat/completions 側は `openrouter-chat-images`）。名前に依存しないよう `server/src/images.ts` は SDK の `generateImages()` を通さず `POST {baseUrl}/images` を自分で叩き、status と本文も自分で読んで次で分類する。SDK は provider の `baseUrl` / ヘッダのひな形にだけ使い、送信する model id は要求のものをそのまま使う（一覧の正は live なので、SDK の一覧に無い id でもローカルでは弾かない。[モデルカタログ](#モデルカタログ)）。
 
 - 非 2xx の status を分類の根拠にする。理由は本文の `error.message` を優先し、形が違うときだけ生テキストへ落とす（生テキストは非 2xx のみ）。**参照画像を付けた要求では provider の自由文を結果へ載せない**（下記）
 - 期限は自前の `AbortController` + タイマーだけに掛ける。既定は 180 秒
