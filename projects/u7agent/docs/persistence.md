@@ -77,7 +77,7 @@ BFF の agent dir（`PI_CODING_AGENT_DIR`。未設定なら `$HOME/.pi/agent`）
 - BFF には作業領域をマウントしない。ファイル操作・シェル実行はサンドボックス側で行う。
 - 会話ストアはサンドボックスと共有しない。共有すると、サンドボックスから symlink を差し替えて BFF のファイルを壊したり読み出したりできてしまう。`PI_SESSION_STORE` が `PI_APP_CWD` の中なら起動時に拒否する。
 - agent dir もサンドボックスと共有しない。共有すると、ツール実行（`read` / `bash`）から OAuth の資格情報を読めてしまう。
-- 既存の OAuth 資格情報を渡すときは、BFF の実行ユーザーが読み書きできる agent dir をディレクトリごとマウントする。SDK は `auth.json` の隣に lock（`auth.json.lock`）を作り、`models.json` や `models-store.json` も同じ階層へ書くため、`auth.json` だけをマウントして親が Docker の作る root 所有（0755）だと `EACCES`、ディレクトリごと読み取り専用だと `EROFS` になる。どちらも起動時のモデル候補の取得が失敗し、`GET /api/health` が `runtime_unavailable` と 0 件を返す。
+- 既存の OAuth 資格情報を渡すときは、BFF の実行ユーザーが読み書きできる agent dir をディレクトリごとマウントする。SDK は `auth.json` の隣に lock（`auth.json.lock`）を作り、モデルカタログのキャッシュ（`models-store.json`）も同じ階層へ書くため、`auth.json` だけをマウントして親が Docker の作る root 所有（0755）だと `EACCES`、ディレクトリごと読み取り専用だと `EROFS` になる。どちらも起動時のモデル候補の取得が失敗し、`GET /api/health` が `runtime_unavailable` と 0 件を返す。
 - Gitリポジトリ本体と worktree は両方 `/workspace` 配下に配置する。外部パスへの参照先は永続化対象にならない。
 - 後からインストールするツールも、保存先が `/workspace` 内ならそのファイルは残る。ただし外部の依存ファイル・設定まで復元されるとは限らない。
 - 常用するツールはイメージへ組み込み、再作成後も利用できるようにする。
