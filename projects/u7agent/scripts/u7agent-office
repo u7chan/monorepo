@@ -147,9 +147,11 @@ exists() {
 }
 
 # publish <src> <dst>: src を dst と同じディレクトリの一時ファイルへ写し、no-replace の rename で dst にする。
-# 作ったファイルの識別子 (dev:inode) を PUBLISHED_ID に置く。戻り値: 0 保存した / 2 dst が既にある / 1 保存に失敗。
+# 作ったファイルの識別子を PUBLISHED_ID に置く。戻り値: 0 保存した / 2 dst が既にある / 1 保存に失敗。
 # dst を直接 open しない: bash の noclobber は、既存の FIFO など通常ファイルでないものを排他拒否せず、reader が来るまで塞がる。
 # 一時ファイルは作った本人しか知らないので、識別子を競合なく取れる (dst を開いたあとにパスで stat すると、置き換えられた相手の inode を拾う)。
+# inode だけを識別子にしない: 消した直後に作り直すと、同じ inode が再利用される (overlayfs / ext4 で実測)。サイズと更新時刻 (ナノ秒) を足す。
+ID_FORMAT='%d:%i:%s:%.9Y'
 PUBLISHED_ID=""
 publish() {
   local src="$1" dst="$2" tmp
@@ -160,7 +162,7 @@ publish() {
     rm -f -- "$tmp"
     return 1
   fi
-  PUBLISHED_ID="$(stat -c '%d:%i' -- "$tmp")" || {
+  PUBLISHED_ID="$(stat -c "$ID_FORMAT" -- "$tmp")" || {
     PUBLISHED_ID=""
     rm -f -- "$tmp"
     return 1
@@ -180,7 +182,7 @@ publish() {
 # 識別子の確認と rm の間の競合は、bash には閉じる手段が無い。
 unpublish() {
   local now
-  if ! now="$(stat -c '%d:%i' -- "$1" 2>/dev/null)"; then
+  if ! now="$(stat -c "$ID_FORMAT" -- "$1" 2>/dev/null)"; then
     [ -x "$(dirname -- "$1")" ] && return 0
     return 1
   fi
