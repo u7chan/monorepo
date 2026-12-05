@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
-import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -102,6 +102,28 @@ exit $rc
 const FAKE_PDFFONTS = `#!/bin/bash
 echo "name                                 type              encoding         emb sub uni object ID"
 if [ "\${FAKE_PDFFONTS_MODE:-ok}" = nojp ]; then echo "ABCDEF+NotoSansCJKsc-Regular Type 1 Builtin yes yes yes 27 0"; else echo "ABCDEF+NotoSansCJKjp-Regular Type 1 Builtin yes yes yes 27 0"; fi
+`;
+
+// 公開 (rename) の直前に、親の権限を落とす。
+const FAKE_MV = `#!/bin/bash
+if [ -n "\${FAKE_REVOKE_DIR:-}" ]; then chmod "\${FAKE_REVOKE_MODE:-000}" "$FAKE_REVOKE_DIR"; fi
+exec /bin/mv "$@"
+`;
+
+// 1 枚目の公開の確認 (宛先の stat) の直後に、保存先のディレクトリを別の場所へ移し、同名のリンクを置く。
+const FAKE_STAT_SWAP = `#!/bin/bash
+/bin/stat "$@"
+rc=$?
+case "$*" in
+  *page-1.png*)
+    if [ -n "\${FAKE_STAT_SWAP_DIR:-}" ] && [ ! -e "$FAKE_LOG.swapped" ]; then
+      : > "$FAKE_LOG.swapped"
+      /bin/mv "$FAKE_STAT_SWAP_DIR" "$FAKE_STAT_SWAP_DIR.moved"
+      ln -s "$FAKE_STAT_SWAP_TO" "$FAKE_STAT_SWAP_DIR"
+    fi
+    ;;
+esac
+exit $rc
 `;
 
 const FAKE_RM_FAILS = `#!/bin/bash
@@ -228,6 +250,12 @@ async function exists(path: string): Promise<boolean> {
     () => true,
     () => false,
   );
+}
+
+/** 所有マーカーが記録する、領域の識別子 (dev:inode) */
+async function markerFor(dir: string): Promise<string> {
+  const info = await stat(dir, { bigint: true });
+  return `${info.dev}:${info.ino}`;
 }
 
 /** 作業ディレクトリのロックを、別プロセスが終了まで持っている状態を作る (使用中の領域の再現) */
@@ -492,9 +520,9 @@ test("次の変換の開始時に、使用中でない古い作業ディレク�
     const unknown = join(ws.tmp, "u7agent-office.CCCCCC");
     const empty = join(ws.tmp, "u7agent-office.DDDDDD");
     for (const dir of [stale, busy, unknown, empty]) await mkdir(dir);
-    await writeFile(`${stale}.lock`, "");
+    await writeFile(`${stale}.lock`, await markerFor(stale));
     await writeFile(join(stale, "profile"), "left over");
-    await writeFile(`${busy}.lock`, "");
+    await writeFile(`${busy}.lock`, await markerFor(busy));
     await writeFile(join(unknown, "note"), "マーカーが無い = 自分の領域か確認できない");
     const holder = await holdLock(`${busy}.lock`, 10);
     try {
@@ -646,7 +674,7 @@ test(
     await withWorkspace(async (ws) => {
       const stale = join(ws.tmp, "u7agent-office.EEEEEE");
       await mkdir(join(stale, "sub"), { recursive: true });
-      await writeFile(`${stale}.lock`, "");
+      await writeFile(`${stale}.lock`, await markerFor(stale));
       await writeFile(join(stale, "sub", "left"), "x");
       await chmod(join(stale, "sub"), 0o555);
       try {
@@ -883,6 +911,106 @@ test(
         assert.match(result.stderr, /race-1\.png/);
       } finally {
         await chmod(ws.cwd, 0o755);
+      }
+    });
+  },
+);
+
+test("領域が移動されて同名が別の用途に使われていても、古いマーカーでは消さず、マーカーだけ消す", async () => {
+  await withWorkspace(async (ws) => {
+    const dir = join(ws.tmp, "u7agent-office.FFFFFF");
+    await mkdir(dir);
+    await writeFile(`${dir}.lock`, await markerFor(dir));
+    await rename(dir, join(ws.root, "moved"));
+    await mkdir(dir);
+    await writeFile(join(dir, "data"), "別の作業のデータ");
+
+    const result = run(ws, ["png", "book.xlsx"]);
+
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(await readFile(join(dir, "data"), "utf8"), "別の作業のデータ");
+    assert.equal(await exists(`${dir}.lock`), false, "何も指していない古いマーカーは残さない");
+  });
+});
+
+test("マーカーが識別子を持たない領域は、使用中でなくても消さず、警告して残す", async () => {
+  await withWorkspace(async (ws) => {
+    const dir = join(ws.tmp, "u7agent-office.GGGGGG");
+    await mkdir(dir);
+    await writeFile(`${dir}.lock`, "");
+    await writeFile(join(dir, "note"), "所有を確認できない");
+
+    const result = run(ws, ["png", "book.xlsx"]);
+
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stderr, /所有を確認できない作業ディレクトリには触りません/);
+    assert.equal(await readFile(join(dir, "note"), "utf8"), "所有を確認できない");
+    assert.equal(await exists(`${dir}.lock`), true);
+  });
+});
+
+test("png は 1 枚目を公開したあとに保存先がリンクへ差し替わっても、2 枚目以降を cwd の外へ書かない", async () => {
+  await withWorkspace(async (ws) => {
+    await installFake(ws.bin, "stat", FAKE_STAT_SWAP);
+    const outside = join(ws.root, "outside");
+    await mkdir(outside);
+
+    const result = run(ws, ["png", "book.xlsx", "sub/page"], {
+      FAKE_STAT_SWAP_DIR: join(ws.cwd, "sub"),
+      FAKE_STAT_SWAP_TO: outside,
+    });
+
+    assert.equal(result.status, 2, result.stderr);
+    assert.equal(result.stdout, "");
+    assert.match(result.stderr, /cwd の外/);
+    assert.deepEqual(await readdir(outside), [], "リンクの先 (cwd の外) に何も書かない");
+  });
+});
+
+test(
+  "recalc は公開の直前に親を検索できなくなったら、保存できたことにせず、確認できないパスを知らせて 1 で終わる",
+  { skip: process.getuid?.() === 0 },
+  async () => {
+    await withWorkspace(async (ws) => {
+      await installFake(ws.bin, "mv", FAKE_MV);
+      const out = join(ws.cwd, "out");
+      await mkdir(out);
+      try {
+        const result = run(ws, ["recalc", "book.xlsx", "out/done.xlsx"], { FAKE_REVOKE_DIR: out });
+
+        assert.equal(result.status, 1, result.stderr);
+        assert.equal(result.stdout, "", "保存していないのに、保存先を stdout に出さない");
+        assert.match(result.stderr, /保存できたか確認できませんでした.*done\.xlsx/);
+        assert.match(result.stderr, /一時ファイルを消せたか確認できませんでした.*\.u7agent-office\./);
+        await chmod(out, 0o755);
+        assert.equal((await readdir(out)).filter((name) => name.startsWith(".u7agent-office.")).length, 1);
+      } finally {
+        await chmod(out, 0o755);
+      }
+    });
+  },
+);
+
+test(
+  "recalc は公開先に書けなくなったとき、残った一時ファイルを知らせて 1 で終わる",
+  { skip: process.getuid?.() === 0 },
+  async () => {
+    await withWorkspace(async (ws) => {
+      await installFake(ws.bin, "mv", FAKE_MV);
+      const out = join(ws.cwd, "out");
+      await mkdir(out);
+      try {
+        const result = run(ws, ["recalc", "book.xlsx", "out/done.xlsx"], {
+          FAKE_REVOKE_DIR: out,
+          FAKE_REVOKE_MODE: "555",
+        });
+
+        assert.equal(result.status, 1, result.stderr);
+        assert.equal(result.stdout, "");
+        assert.match(result.stderr, /保存できませんでした: out\/done\.xlsx/);
+        assert.match(result.stderr, /一時ファイルを消せたか確認できませんでした/);
+      } finally {
+        await chmod(out, 0o755);
       }
     });
   },

@@ -48,6 +48,10 @@ arity() {
   fi
 }
 
+exists() {
+  [ -e "$1" ] || [ -L "$1" ]
+}
+
 # 所有マーカー (兄弟の lock) は領域より後に消す: 先に消すと、rmdir だけが失敗した領域が次回の回収の対象から外れて残り続ける。
 # lock を領域の中に置かない理由もこれ。中だと rmdir の前に消すしかない。
 remove_work_dir() {
@@ -64,16 +68,39 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# マーカーは作成時の領域の識別子を持つ。パス名だけだと、領域が移動されたり作り直されたりしたあとの同名のディレクトリを、古いマーカーで消してしまう。
+# 戻り値: 0 消した / 11 識別子が読めず所有を確認できないので触らない / 12 領域はもう無い、または別のものなので、マーカーだけ消した。
+DIR_ID='%d:%i'
+reap() {
+  local dir="$1" marker="$2" recorded now
+  recorded="$(cat -- "$marker" 2>/dev/null)" || recorded=""
+  case "$recorded" in '' | *[!0-9:]*) return 11 ;; esac
+  if ! exists "$dir"; then
+    rm -f -- "$marker"
+    return 12
+  fi
+  now="$(stat -c "$DIR_ID" -- "$dir" 2>/dev/null)" || return 11
+  if [ "$now" != "$recorded" ]; then
+    rm -f -- "$marker"
+    return 12
+  fi
+  remove_work_dir "$dir"
+}
+
 # 使用中でないと確認できた作業ディレクトリだけを消す。明示停止は SIGKILL でトラップが走らないため、次回の開始時に回収する。
 # 作業ディレクトリのロックは入口と子プロセスが終了まで持つので、非ブロッキングで取れたものは誰も使っていない。
-# 空かどうかでは判断しない: 同じ名前の空ディレクトリが自分の物とは限らない。マーカーの無い領域には触らない。
+# 空かどうかでは判断しない: 同じ名前の空ディレクトリが自分の物とは限らない。マーカーの無い領域、マーカーが識別子を持たない領域には触らない。
 sweep() {
   local lock rc
   for lock in "$TMPROOT"/u7agent-office.??????.lock; do
     [ -f "$lock" ] && [ -O "$lock" ] || continue
     rc=0
-    (flock -n 7 || exit 10; remove_work_dir "${lock%.lock}") 7<"$lock" 2>/dev/null || rc=$?
-    case "$rc" in 0 | 10) ;; *) echo "u7agent-office: 古い作業ディレクトリを消せませんでした: ${lock%.lock}" >&2 ;; esac
+    (flock -n 7 || exit 10; reap "${lock%.lock}" "$lock") 7<"$lock" 2>/dev/null || rc=$?
+    case "$rc" in
+      0 | 10 | 12) ;;
+      11) echo "u7agent-office: 所有を確認できない作業ディレクトリには触りません: ${lock%.lock}" >&2 ;;
+      *) echo "u7agent-office: 古い作業ディレクトリを消せませんでした: ${lock%.lock}" >&2 ;;
+    esac
   done
 }
 
@@ -92,7 +119,7 @@ acquire() {
   esac
   sweep
   work="$(mktemp -d "$TMPROOT/u7agent-office.XXXXXX")" || fail "作業ディレクトリを作れません: $TMPROOT"
-  : >"$work.lock" || fail "作業ディレクトリのロックを作れません: $work.lock"
+  stat -c "$DIR_ID" -- "$work" >"$work.lock" || fail "作業ディレクトリのロックを作れません: $work.lock"
   exec 8<"$work.lock"
   flock -n 8 || fail "作業ディレクトリのロックを取れません"
 }
@@ -142,39 +169,51 @@ convert() {
   [ -s "$CONVERTED" ] || { cat "$work/soffice.log" >&2; fail "変換結果ができませんでした: $in" 1; }
 }
 
-exists() {
-  [ -e "$1" ] || [ -L "$1" ]
-}
-
 # publish <src> <dst>: src を dst と同じディレクトリの一時ファイルへ写し、no-replace の rename で dst にする。
-# 作ったファイルの識別子を PUBLISHED_ID に置く。戻り値: 0 保存した / 2 dst が既にある / 1 保存に失敗。
+# 保存したと確認できたときだけ、その識別子を PUBLISHED_ID に置く。戻り値: 0 保存した / 2 dst が既にある / 1 保存に失敗、または保存できたか確認できない。
 # dst を直接 open しない: bash の noclobber は、既存の FIFO など通常ファイルでないものを排他拒否せず、reader が来るまで塞がる。
 # 一時ファイルは作った本人しか知らないので、識別子を競合なく取れる (dst を開いたあとにパスで stat すると、置き換えられた相手の inode を拾う)。
 # inode だけを識別子にしない: 消した直後に作り直すと、同じ inode が再利用される (overlayfs / ext4 で実測)。サイズと更新時刻 (ナノ秒) を足す。
 ID_FORMAT='%d:%i:%s:%.9Y'
 PUBLISHED_ID=""
+
+# 一時ファイルを消す。消せたと確認できなければ、手で消せるよう知らせる (親を検索できないと、残っているかも分からない)。
+drop_stray() {
+  rm -f -- "$1" 2>/dev/null || true
+  if [ -e "$1" ] || [ ! -x "$(dirname -- "$1")" ]; then
+    echo "u7agent-office: 一時ファイルを消せたか確認できませんでした (手で確認してください): $1" >&2
+  fi
+}
+
 publish() {
-  local src="$1" dst="$2" tmp
+  local src="$1" dst="$2" dir tmp id now
   PUBLISHED_ID=""
   ! exists "$dst" || return 2
-  tmp="$(mktemp "$(dirname -- "$dst")/.u7agent-office.XXXXXX")" || return 1
+  dir="$(dirname -- "$dst")"
+  tmp="$(mktemp "$dir/.u7agent-office.XXXXXX")" || return 1
   if ! { chmod "$(printf '%o' $((0666 & ~$(umask))))" -- "$tmp" && cat -- "$src" >"$tmp"; }; then
-    rm -f -- "$tmp"
+    drop_stray "$tmp"
     return 1
   fi
-  PUBLISHED_ID="$(stat -c "$ID_FORMAT" -- "$tmp")" || {
-    PUBLISHED_ID=""
-    rm -f -- "$tmp"
+  id="$(stat -c "$ID_FORMAT" -- "$tmp")" || {
+    drop_stray "$tmp"
     return 1
   }
   mv -nT -- "$tmp" "$dst" 2>/dev/null || true
-  # 一時ファイルが残っていれば公開できていない (宛先が先にできた、または失敗)。coreutils の版で、skip したときの終了コードが違う。
-  if [ -e "$tmp" ]; then
-    PUBLISHED_ID=""
-    rm -f -- "$tmp"
-    if exists "$dst"; then return 2; fi
+  # rename の終了コードでは判断しない: coreutils の版で、skip したときの終了コードが違う。公開前に取った識別子が dst にあれば、保存できている。
+  now="$(stat -c "$ID_FORMAT" -- "$dst" 2>/dev/null)" || now=""
+  if [ "$now" = "$id" ]; then
+    PUBLISHED_ID="$id"
+    return 0
+  fi
+  drop_stray "$tmp"
+  # 親を検索できないと、保存できたかどうかも分からない。成功にも「無かった」にもせず、手で確認させる。
+  if [ ! -x "$dir" ]; then
+    echo "u7agent-office: 保存できたか確認できませんでした (手で確認してください): $dst" >&2
     return 1
   fi
+  if exists "$dst"; then return 2; fi
+  return 1
 }
 
 # unpublish <path> <id>: 今回作ったファイルだけを消す。別のファイルに置き換えられていたら触らない。消せない・確認できなければ 1。
@@ -190,12 +229,17 @@ unpublish() {
   rm -f -- "$1"
 }
 
-# 親ディレクトリのシンボリックリンクをたどった実体が cwd の外なら、字面が相対でも拒否する。
-check_inside_cwd() {
+# 親ディレクトリのシンボリックリンクをたどった実体が cwd の中か。字面が相対でも、リンクの先が外なら外とみなす。
+inside_cwd() {
   local base real
   base="$(realpath -- .)"
   real="$(realpath -m -- "$(dirname -- "$1")")"
-  case "$real" in "$base" | "$base"/*) ;; *) fail "保存先の実体が cwd の外です: $1" ;; esac
+  case "$real" in "$base" | "$base"/*) return 0 ;; esac
+  return 1
+}
+
+check_inside_cwd() {
+  inside_cwd "$1" || fail "保存先の実体が cwd の外です: $1"
 }
 
 check_prefix() {
@@ -263,13 +307,18 @@ cmd_png() {
   for file in "${saved[@]}"; do
     n=$((n + 1))
     target="$prefix-$n.png"
+    # 1 枚ごとに見る: 1 枚目を公開したあとに、保存先がリンクへ差し替わると、2 枚目以降が cwd の外へ書かれる。
     rc=0
-    publish "$file" "$target" || rc=$?
-    if [ -n "$PUBLISHED_ID" ]; then
+    if inside_cwd "$prefix"; then
+      publish "$file" "$target" || rc=$?
+    else
+      rc=3
+    fi
+    if [ "$rc" -eq 0 ]; then
       created+=("$target")
       ids+=("$PUBLISHED_ID")
+      continue
     fi
-    [ "$rc" -eq 0 ] && continue
     leftover=()
     for i in "${!created[@]}"; do
       unpublish "${created[$i]}" "${ids[$i]}" || leftover+=("${created[$i]}")
@@ -278,7 +327,10 @@ cmd_png() {
       echo "u7agent-office: 取り消せなかった、または残っているか確認できなかったファイルがあります (手で確認してください):" >&2
       printf '  %s\n' "${leftover[@]}" >&2
     fi
-    if [ "$rc" -eq 2 ]; then fail "既に存在します (上書きしません): $target"; fi
+    case "$rc" in
+      2) fail "既に存在します (上書きしません): $target" ;;
+      3) fail "保存先の実体が cwd の外です: $prefix" ;;
+    esac
     fail "保存できませんでした: $target" 1
   done
   printf '%s\n' "${created[@]}"
