@@ -16,7 +16,7 @@ import {
   FILE_SKILL_PANE_NOTE,
   FILE_SKILL_RELOAD_ARIA_LABEL,
   FILE_SKILL_RELOAD_LABEL,
-  SKILL_EXPORT_LABEL,
+  SKILL_EXPORT_ALL_LABEL,
   SKILL_IMPORT_LABEL,
 } from "../src/lib/fileSkills";
 
@@ -72,9 +72,9 @@ test("ページは取得中の一覧に追加行を出さず、理由と固定�
   );
   assert.ok(!hasAddRow(html), "取得中でも追加行が出ている");
   assert.ok(html.includes(FILE_SKILL_LOADING_NOTE), "取得中の注記が無い");
-  // 追加 / インポート / エクスポートは行の外の固定フッターに置く
+  // 追加は固定フッター、一括エクスポート / インポート / 再読み込みはヘッダ直下の帯に置く
   assert.ok(html.includes(SKILL_IMPORT_LABEL));
-  assert.ok(html.includes(SKILL_EXPORT_LABEL));
+  assert.ok(html.includes(SKILL_EXPORT_ALL_LABEL));
   // 一覧 ⇄ 詳細はページ内の view state で、全画面シート (modal dialog) は使わない
   assert.ok(!html.includes("aria-modal"), "設定の詳細シートが残っている");
   assert.ok(html.includes("スキルの種類"), "スコープタブが無い");
@@ -127,13 +127,13 @@ test("並列表示で何も選んでいない間は、空のピッカーと詳�
   }
 });
 
-test("エクスポート / インポート / 再読み込みは一覧の頭の帯へ置き、フッターには追加だけを残す", () => {
+test("一括エクスポート / インポート / 再読み込みは一覧の頭の帯へ置き、フッターには追加だけを残す", () => {
   const html = renderToStaticMarkup(
     createElement(ConfirmProvider, null, createElement(SkillSettingsPage, { onBack: () => {}, onOpenNav: () => {} })),
   );
   const reloadAt = html.indexOf(FILE_SKILL_RELOAD_LABEL);
   assert.ok(reloadAt > 0);
-  assert.ok(html.includes(SKILL_EXPORT_LABEL));
+  assert.ok(html.includes(SKILL_EXPORT_ALL_LABEL));
   assert.ok(html.includes(SKILL_IMPORT_LABEL));
   // 何を取り直すのかが読み上げで分かるようにする
   assert.match(html, new RegExp(`aria-label="${FILE_SKILL_RELOAD_ARIA_LABEL}"`));

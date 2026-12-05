@@ -4,7 +4,7 @@
  */
 import {
   SKILL_EXPORT_EMPTY_NOTE,
-  SKILL_EXPORT_STARTED_NOTE,
+  skillExportStartedNote,
   SKILL_IMPORT_NOT_ZIP_NOTE,
   skillImportDoneNote,
 } from "./fileSkills";
@@ -106,7 +106,7 @@ export function createSkillArchive(deps: SkillArchiveDeps): SkillArchive {
         return;
       }
       deps.startDownload(deps.exportUrl(relativePath), check.name);
-      deps.note(SKILL_EXPORT_STARTED_NOTE, false);
+      deps.note(skillExportStartedNote(check.bytes), false);
     } catch (error) {
       deps.note(messageFor(error), true);
     } finally {

@@ -139,15 +139,26 @@ export const FILE_SKILL_PANE_ERROR_NOTE =
   "一覧からスキルを選ぶと、説明と本文を表示します。一覧を取得できていないため、新しいスキルは作成できません。";
 
 /**
- * エクスポート / インポート (`.agents/skills` の ZIP)。一覧の見出し行に並べる操作 (docs/api-catalog.md)。
- * 操作の対象 (ZIP の出入り) がラベルだけで読めるよう、画面の語は 持ち出し / 取り込み ではなくこの対で揃える。
+ * エクスポート / インポート (`.agents/skills` の ZIP)。一覧の帯に並べる操作 (docs/api-catalog.md)。
+ * 一覧は `.agents/skills` 全体、詳細ヘッダは 1 スキルだけなので、範囲をラベルで分ける。
  */
 export const SKILL_EXPORT_LABEL = "エクスポート";
+export const SKILL_EXPORT_ALL_LABEL = "一括エクスポート";
 export const SKILL_IMPORT_LABEL = "インポート";
-/** 詳細ヘッダの単体エクスポート。一覧の帯の同名のボタンと範囲が紛れないよう、読み上げ名にスキル名を入れる */
+/** 詳細ヘッダの単体エクスポート。一覧の帯の一括エクスポートと範囲が紛れないよう、読み上げ名にスキル名を入れる */
 export const skillExportAriaLabel = (name: string): string => `${name} を${SKILL_EXPORT_LABEL}`;
+/**
+ * 一覧の帯のラベル。件数は一覧にある exportable な共通スキルで、ZIP のエントリ数ではない。
+ * 一覧が未取得のときは 0 件と区別するため件数を出さない。
+ */
+export function skillExportAllLabel(count?: number): string {
+  return count === undefined ? SKILL_EXPORT_ALL_LABEL : `${SKILL_EXPORT_ALL_LABEL}（${count}）`;
+}
+/** check の合計サイズ。ZIP の実サイズではなく、含めるファイルの合計 (ダウンロードの確認と同じ値) */
+export function skillExportStartedNote(bytes: number): string {
+  return `ZIP の保存を開始しました（合計 ${formatBytes(bytes)}）。`;
+}
 export const SKILL_EXPORT_EMPTY_NOTE = "エクスポートできるスキルがありません。";
-export const SKILL_EXPORT_STARTED_NOTE = "ZIP の保存を開始しました。";
 export const SKILL_IMPORT_NOT_ZIP_NOTE = "ZIP ファイル（.zip）を選んでください。";
 export const SKILL_IMPORT_DIALOG_TITLE = "ZIP をインポート";
 export const SKILL_IMPORT_FILE_LABEL = "インポートする ZIP";
@@ -211,7 +222,7 @@ export function fileSkillDir(skill: Pick<FileSkillInfo, "scope" | "relativePath"
 }
 
 /**
- * 単体でエクスポートできるのは共通の置き場の直下のスキルだけ。入れ子は全体のエクスポートにも入らず、
+ * 単体でエクスポートできるのは共通の置き場の直下のスキルだけ。入れ子は一括エクスポートにも入らず、
  * インポートも直下のフォルダしか受けないので、出しても戻せない ZIP になる。
  */
 export function isExportableFileSkill(skill: Pick<FileSkillInfo, "scope" | "relativePath">): boolean {
