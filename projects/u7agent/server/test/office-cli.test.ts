@@ -30,6 +30,7 @@ for arg in "$@"; do
   case "$prev" in --convert-to) fmt="\${arg%%:*}" ;; --outdir) outdir="$arg" ;; esac
   prev="$arg"; last="$arg"
 done
+if [ -n "$(LC_ALL=C; printf '%s' "$last" | tr -d ' -~')" ]; then echo "Error: source file could not be loaded" >&2; exit 1; fi
 stem="$(basename "$last")"; stem="\${stem%.*}"
 sleep "\${FAKE_SOFFICE_HOLD:-0}"
 printf 'converted:%s' "$fmt" > "$outdir/$stem.$fmt"
@@ -1031,5 +1032,44 @@ test("変換中に作業ディレクトリが移されて同名の別ディレ�
     const dirs = (await workDirs(ws)).filter((name) => !name.endsWith(".lock"));
     assert.equal(dirs.length, 1);
     assert.equal(await readFile(join(ws.tmp, dirs[0], "data"), "utf8"), "x", "別のディレクトリの中身は残す");
+  });
+});
+
+test("png は日本語の名前の入力でも変換でき、既定の出力名は元の名前に従う", async () => {
+  await withWorkspace(async (ws) => {
+    await writeFile(join(ws.cwd, "勤務表.xlsx"), "original");
+
+    const result = run(ws, ["png", "勤務表.xlsx"]);
+
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(result.stdout.trim().split("\n"), ["勤務表-1.png", "勤務表-2.png", "勤務表-3.png"]);
+    assert.equal(await readFile(join(ws.cwd, "勤務表.xlsx"), "utf8"), "original", "原本は変えない");
+  });
+});
+
+test("recalc は日本語の名前の入力でも変換でき、既定の出力名は元の名前に従う", async () => {
+  await withWorkspace(async (ws) => {
+    await writeFile(join(ws.cwd, "勤務表.xlsx"), "original");
+
+    const result = run(ws, ["recalc", "勤務表.xlsx"]);
+
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout.trim(), "勤務表.recalc.xlsx");
+    assert.equal(await exists(join(ws.cwd, "勤務表.recalc.xlsx")), true);
+  });
+});
+
+test("拡張子の無い入力と、拡張子に非 ASCII を含む入力も、soffice へは ASCII の名前で渡す", async () => {
+  await withWorkspace(async (ws) => {
+    await writeFile(join(ws.cwd, "勤務表"), "x");
+    await writeFile(join(ws.cwd, "月次.表"), "x");
+
+    for (const name of ["勤務表", "月次.表"]) {
+      const result = run(ws, ["png", name, "out"]);
+      assert.equal(result.status, 0, `${name}: ${result.stderr}`);
+      await rm(join(ws.cwd, "out-1.png"), { force: true });
+      await rm(join(ws.cwd, "out-2.png"), { force: true });
+      await rm(join(ws.cwd, "out-3.png"), { force: true });
+    }
   });
 });
