@@ -21,6 +21,7 @@ import {
   isExportableFileSkill,
   skillExportAriaLabel,
 } from "../lib/fileSkills";
+import { cn } from "../lib/cn";
 import { messageFor } from "../lib/errors";
 import { MEMORY_NOTE, RELOAD_ABOVE_NOTE } from "../lib/settingsNotes";
 import { fileSkillDeleteConfirmRequest, skillDiscardConfirmRequest } from "../lib/settingsConfirm";
@@ -340,6 +341,9 @@ export function SkillSettingsPage({
   const canEditSelected = selectedFileSkill?.scope === "user" && selectedFileSkillDetail?.editable === true;
   // 編集中の下書きは ZIP に入らないので、閲覧のあいだだけ出す。編集できない (読み込めない) スキルも持ち出せる
   const exportable = selectedFileSkill && !editingFileSkill && isExportableFileSkill(selectedFileSkill);
+  // 44px は同じ行の戻る・ピッカーに合わせた高さで、並列では両方出ない。`singleColumn:` にしないのは、
+  // 900px 未満の desktop 窓でも出るため
+  const actionClass = cn("btn-quiet", !split && "min-h-11");
   // 削除は編集フォームの操作行に 1 箇所だけ置く。狭い幅では編集と持ち出しもアイコンだけにして、
   // 現在名 (ピッカー) の幅を残す
   const actions =
@@ -352,7 +356,7 @@ export function SkillSettingsPage({
             disabled={archive.exporting}
             aria-label={skillExportAriaLabel(selectedFileSkill.name)}
             title={skillExportAriaLabel(selectedFileSkill.name)}
-            className="btn-quiet min-h-11"
+            className={actionClass}
           >
             <DownloadIcon />
             {singleColumn ? null : SKILL_EXPORT_LABEL}
@@ -364,7 +368,7 @@ export function SkillSettingsPage({
             onClick={fileSkills.startEdit}
             aria-label={FILE_SKILL_EDIT_LABEL}
             title={FILE_SKILL_EDIT_LABEL}
-            className="btn-quiet min-h-11"
+            className={actionClass}
           >
             <PencilIcon />
             {singleColumn ? null : FILE_SKILL_EDIT_LABEL}
