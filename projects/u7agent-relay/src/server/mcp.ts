@@ -38,6 +38,7 @@ export function createMcpHandler(deps: McpDeps) {
     }
 
     // 要求ごとに作り直す。前の要求の状態を残すと、キーをまたいだ使い回しが起きうる。
+    // @hono/mcp 0.4.0 は sessionIdGenerator 無しの transport の2件目の要求をエラーにする。
     const server = createMcpServer(deps.version, deps.relay, authenticated);
     const transport = new StreamableHTTPTransport({
       sessionIdGenerator: undefined,
