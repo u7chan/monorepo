@@ -142,6 +142,7 @@ function recordOf(sessionManager: NonNullable<PiSessionLike["sessionManager"]>):
     runOutcomes: new Map(),
     changingSettings: false,
     clearingHistory: false,
+    resettingContext: false,
     compacting: false,
     notify: false,
     pinned: false,

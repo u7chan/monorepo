@@ -122,6 +122,21 @@ SDK 例外は完全一致で分類する。SDK の文言はそのまま配らず
 
 圧縮にはリクエストの signal を繋がない（タブを閉じても継続し、再接続の resync で揃う）。
 
+## 文脈のリセット
+
+履歴を消さずに、以降の会話だけを新しい文脈にする。サイドバーの「会話履歴をクリア」（履歴ごと削除）と、圧縮（要約で置き換える）のどちらとも違い、**リセットより前の発言と要約はモデルへ渡さず、画面には残す**。ボタンは状態行の圧縮ボタンの隣に置き（アイコンだけなので、読み上げ名で圧縮と区別する）、押した時点で、要約も渡さなくなること・要約を作らないため課金されないこと・元に戻せないこと・ファイルと添付が残ることを伝えて確認する。Undo と slash コマンドは持たない（確認で足りる軽さにしたいが、取り消しの状態を持つほどの操作ではない）。
+
+- **方式:** SDK のセッションの現行ブランチを新しい root から始め直し、その root にだけ境界の entry（`custom`）を置く。以前の entry は同じファイルに残る。モデルの入力は現行ブランチから組まれるため、旧本文も旧要約も旧ファイル操作の記録も入らない。`custom` entry 自体はモデルに渡らない。
+- **採らなかった案:** 各メッセージへ `context_edit` を追記する方式は、圧縮の要約を context から外せないため、次の圧縮の入力に旧要約が混ざる。投影用と SDK 用で entry 列を二重に持つ方式は、保存が SDK の entry 列をそのまま書くため、短い列で JSONL を書き直して履歴を失う契約を足してしまう。境界を持つ現方式は保存の契約も復元も変えない（再起動後も境界以降だけが context に戻る）。
+- **確認と競合:** 確認した時点の履歴末尾（payload の `historyTail`）を要求に載せ、排他を取った後にもサーバーが照合する。確認の間に会話が進んでいれば 409 で再確認させ、新しい発言まで文脈外にしない。実行中・キュー待ち・圧縮中・設定変更中・片付け中も 409。境界の保存が確定するまでは、スキル展開の待ちを含む送信・圧縮・設定変更も 409 にし、保存に失敗したときは境界とタイトルの材料の変更を取り除いて 500 を返す（表示・実行・再起動後の文脈がリセット前に揃う。圧縮のようにライブの結果を残さない）。境界は保存の直列化の中で適用するので、先行の保存だけが境界を書く経路は無い。
+- **押せる条件:** 実行中・キュー待ち・圧縮中・送信中・設定変更中でなく、現行の文脈にモデルへ渡る内容（メッセージまたは要約）がある間だけ。可否は payload の `canResetContext` で、クライアントは件数から自前で判定しない。
+- **表示:** 境界に「ここから新しい文脈（上の会話はモデルに渡りません）」の区切りを出し、上の発言は薄暗く「文脈外」タグを付ける。「要約済み」と違い、要約が残らないことをタグで区別する。圧縮より前に読み込んだ古いページも、境界の位置から分類し直す（件数ではなく位置で決める。payload と履歴ページは最新の境界の id（`contextResetId`）を載せ、境界が変わった後は、リセット前に要求した古いページを適用しない）。Context ゲージはリセット前の値を引き継がない。0・推定・不明のどれになるかは SDK の値に従う。
+- **圧縮との関係:** 過去の圧縮の区切りと通算の回数は残る。現在有効な範囲（「要約済み」の判定）はリセット以降だけで決める。
+- **変えないもの:** 会話の ID と URL、設定、作業フォルダのファイル、添付、使用量の履歴、タイトル。タイトルは [session-title.md](session-title.md#文脈のリセットとの関係) のとおり、自動要約がまだ試行されていない会話に限り、リセット前の依頼を材料から外して次の依頼から要約させる。
+- **対象外:** 引き継ぎのメモ・エクスポートは明示操作で全履歴を使う既存の機能のままにする。
+
+DTO は [api-session-state.md](api-session-state.md#get-apisessionsidhistory)、API は [api-session-runtime.md](api-session-runtime.md#post-apisessionsidcontextreset)、保存は [persistence.md](persistence.md#文脈のリセットの保存) を正とする。
+
 ## 環境変数（検証用）
 
 | 変数 | 説明 |
@@ -140,6 +155,7 @@ pnpm check   # lint → format:check → 型チェック → テスト → ク�
 
 - `server/test/compaction.test.ts` — auto / 手動の両方を通す。stub の `compact()` で `compaction_start` / `compaction_end` を発火させ、payload（要約の分離・`beforeMessageIndex`・複数回・`firstKeptEntryId` が metadata entry を指す場合・マスク）と SSE イベントを固定する。手動は開始 `resync` → `compaction` → 終端 `resync` → `status` の順序、400 / 409 / 500 の分類、二重 POST・`updateSettings`・`stop` との競合、保存待ちの割り込み、削除中 / close 中の抑止、永続化と保存失敗、キューと pump を固定する。実 API は呼ばない
 - `server/test/session-history.test.ts` — 全履歴の投影（`active` / `summarized` / `excluded`、複数回の compaction、`firstKeptEntryId` が metadata entry を指す場合、context_edit の除外、マスク）と、カーソル型ページネーション（重複・欠落なし、不明カーソルの 400、route の limit / 404）を固定する。実 API は呼ばない
+- `server/test/context-reset.test.ts` / `server/test/context-reset-sdk.test.ts` — 文脈のリセット。stub でストアの契約（履歴の保持・再起動後の復元・確認後の競合・保存失敗の巻き戻し・送信との排他・タイトルの材料・分岐）を、実 SDK + 偽プロバイダーで次の入力に旧本文と旧要約が出ないことと、境界を取り除けることを固定する
 - `server/test/compaction-cut.test.ts` — SDK 公開の `findCutPoint` / `estimateTokens` で、上表のカット可否を固定する（実 API は呼ばない）
 - `client/test/compaction.test.ts` — 区切り / 要約一覧のラベル整形と手動圧縮の確認文言を純関数として固定し、確認してから要求を出す順序をソース走査で固定する（DOM は使わない）
 - `client/test/chatToolReducer.test.ts` / `client/test/chatHistoryReducer.test.ts` / `client/test/chatQueueReducer.test.ts` / `client/test/chatRunReducer.test.ts` — `compaction` の取り込み、`resync` からの compacting / 開始時刻 / activity の導出と終端での解除、圧縮中の `queued`、run をまたぐ解除を固定する

@@ -210,6 +210,7 @@ export function applySessionEvent(entry: EventEntry, deps: SessionStreamDeps): v
         errorCode: entry.data.errorCode,
         context: entry.data.context,
         totalRetryCount: entry.data.totalRetryCount,
+        historyTail: entry.data.historyTail,
       });
       if (entry.data.status === "error" && entry.data.error) {
         setRuntimeStatus(runtimeStatusForError(new Error(entry.data.error)));

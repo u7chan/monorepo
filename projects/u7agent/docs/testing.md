@@ -80,6 +80,18 @@ GUI は一時ストア / stub pi で、desktop と singleColumn の両方を確�
 - [ ] 片付けが残った応答では、URL を変えずに旧履歴だけが消え、状態行に警告が出る。`HANDOFF.mdを参照`
   のチップは消え、次の送信にも参照指示が入らない
 
+## 文脈のリセットの受入
+
+自動検証は `server/test/context-reset.test.ts`、`server/test/context-reset-sdk.test.ts` と `client/test/contextReset.test.ts`、
+`client/test/chatHistory.test.ts`（境界の位置からの再分類）、`client/test/composerStatus.test.ts` で行う。
+GUI は一時ストア / stub pi で、desktop と singleColumn の両方を確認する。
+
+- [ ] 会話の後に圧縮ボタンの隣の「文脈をリセット」を押すと確認が出る。キャンセルでは何も変わらない
+- [ ] 実行すると同じ URL のまま、上の会話が薄暗く「文脈外」になり、境界の区切りが出る。Context ゲージはリセット前の値を引き継がない
+- [ ] 次の送信の応答が、リセット前の内容を覚えていない（作業フォルダのファイルは読める）
+- [ ] 別タブで開いたままリセットすると、そのタブにも境界が出る。F5・BFF 再起動の後も境界以降だけが文脈になる
+- [ ] 圧縮済みの会話をリセットしても、過去の圧縮の区切りは残る
+
 ## スペースの受入
 
 自動検証は `server/test/spaces-api.test.ts`（加算移行・複数所属・live / 未ロード / sweep / 再起動・添付 / cwd・復元前の所属拒否・プロジェクト利用拒否・並べ替えの正規化と永続・既定スペースの先頭固定・入力不正の 400・更新失敗時の rollback・DB 障害時の既定スペースの停止 / 削除）、`client/test/spaces.test.ts`（既定の保存先の解決・選択の fail-closed・初期選択の優先順位・各 API の文脈・作成待ちの要求元固定・遅い一覧応答・並べ替えの保存の分類と一覧へのマージ・保存待ちの作成 / 削除との競合・削除後の選択・削除の成功後処理（成功時点の選択 / URL → 保存値 → 選択の順）・行の ⋯ の出し分け（既定スペースは空）・削除の確認文言）、`client/test/listReorder.test.ts`（一覧の並べ替えの計算と、スペース一覧でも既定の先頭と渡さなかった行の位置を保つこと）、`client/test/ownerLink.test.ts`（起動元リンクの切替先と順序）と既存の session / API / fallback / 通知リンクテストで行う。引き継ぎは server 側の `server/test/sessions-move.test.ts`（同スペース / 別スペース / プロジェクト所属、エージェント差し替えと復元後の実行、入口条件（未知の `agentId`・メモ × 0 件 / 壊れた JSONL・読めない既存メモ・busy）、メモの内容 / 先頭追記 / 既存の保持 / mask、書込み / meta の失敗時の rollback、消費済み印の保存（後続の送信も待つ・失敗は 500）、確定後の片付けと再起動をまたぐ復旧）と `server/test/handoff-memo.test.ts` / `server/test/sandbox-handoff.test.ts`（節の組み立てと上限 / mask / ハッシュ、読み書き API の上限 / UTF-8 / symlink / 冪等化 / 同時追記 / 条件付き削除と排他内の再判定 / `ENOENT` 以外の lstat 失敗は 404 にしない）で固定する。client 側は `client/test/sessionHandoff.test.ts`（ダイアログの文言・無効理由・チップの導出・移動先へ渡す警告）、`client/test/sessionHandoffDialog.test.ts`（描画と既定 / 無効 / プロジェクトのメモ説明）、`client/test/historyResync.test.ts` / `client/test/requestGate.test.ts`（同じ会話 id のまま履歴が入れ替わる引き継ぎで旧バブルを捨て、保留していた旧ページを適用しないこと）、`client/test/sidebarRowMenu.test.ts`（項目の出し分け・無効理由・並び）、`client/test/apiContracts.test.ts`（要求元が query で `spaceId` / `agentId` / `memo` が body）でも固定する。スペースの削除は `client/test/apiContracts.test.ts`（`DELETE /api/spaces/:id` が文脈の `spaceId` を付けないことと、409 の文言 / status を保つこと）でも固定する。GUI は専用の一時ストア / workspace / ポートと stub pi を使い、実データや有料 API に触れない。

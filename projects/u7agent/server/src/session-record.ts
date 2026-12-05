@@ -232,6 +232,11 @@ export interface SessionRecord {
    */
   clearingHistory: boolean;
   /**
+   * 文脈のリセットの確定待ち。true の間は、送信・圧縮・設定変更など、境界の保存が終わる前に会話を進める
+   * 操作を 409 にする (保存に失敗したときに境界を取り除くため、その間に履歴を進めさせない)。
+   */
+  resettingContext: boolean;
+  /**
    * 手動 compaction の実行中フラグ。SDK の isCompacting と違い、SDK 実行中と保存待ちの
    * 両方で true (排他の正はここで、busy 判定もこの値で行う)
    */

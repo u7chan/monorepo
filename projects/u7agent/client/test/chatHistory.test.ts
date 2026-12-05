@@ -16,7 +16,7 @@ import type { CompactionInfo, HistoryItem, HistoryMessageItem, HistoryPage } fro
 
 function message(
   id: string,
-  context: "active" | "summarized" | "excluded",
+  context: "active" | "summarized" | "excluded" | "reset",
   text: string,
   role: "user" | "assistant" = "user",
 ): HistoryMessageItem {
@@ -386,7 +386,7 @@ test("applyHistoryCounts は未取得の summarized が先頭にあっても位�
     message("m4", "active", "d"),
     message("m5", "active", "e"),
   ]).bubbles;
-  const updated = applyHistoryCounts(bubbles, 5, 3);
+  const updated = applyHistoryCounts(bubbles, [], 5, 3);
   assert.deepEqual(texts(updated), ["active:d", "active:e"]);
   // さらに古いページ (m1..m3) を足すと、先頭 3 件が summarized になる
   const prepended = prependHistoryPage(
@@ -600,4 +600,83 @@ test("rebuildToolBubbleIds は同じ call を最初に持つバブルへ割り�
   });
   const bubbles = [bubble(1, "", [card("call-a")]), bubble(2, "本文", [card("call-a"), card("call-b")])];
   assert.deepEqual(rebuildToolBubbleIds(bubbles), { "call-a": 1, "call-b": 2 });
+});
+
+function resetItem(id: string, at?: number): HistoryItem {
+  return { kind: "context-reset", id, ...(at !== undefined ? { at } : {}) };
+}
+
+test("リセットの境界 item は圧縮とは別の区切りとして、位置と時刻を持つ", () => {
+  const bundle = historyItemsToBundle(1, [message("m1", "reset", "旧"), resetItem("r1", 5), userItem("m2", "新")]);
+
+  assert.deepEqual(bundle.markers, [{ id: "r1", index: 1, compactions: [], reset: { at: 5 } }]);
+  assert.deepEqual(texts(bundle.bubbles), ["reset:旧", "active:新"]);
+});
+
+test("リセット前に読んだ古いページは、最新ページの resync で位置から文脈外へ分類し直される", () => {
+  // リセット前: 古い 3 件と新しい 2 件をすべて active として保持している
+  const before = mergeHistoryPage(
+    EMPTY,
+    page([userItem("m1", "a"), userItem("m2", "b"), userItem("m3", "c"), userItem("m4", "d"), userItem("m5", "e")]),
+  );
+  // リセット後の最新ページ: 末尾 2 件 + 境界 + 新しい 1 件。件数はリセット以降だけを数える
+  const after = mergeHistoryPage(
+    { bubbles: before.bubbles, markers: before.markers, nextId: before.nextId, toolBubbleIds: before.toolBubbleIds },
+    page([message("m4", "reset", "d"), message("m5", "reset", "e"), resetItem("r1"), userItem("m6", "f")], {
+      prevCursor: "m3",
+      messageCount: 1,
+      summarizedMessageCount: 0,
+    }),
+  );
+
+  assert.equal(after.gap, false);
+  assert.deepEqual(texts(after.bubbles), ["reset:a", "reset:b", "reset:c", "reset:d", "reset:e", "active:f"]);
+  assert.deepEqual(
+    after.markers.map((marker) => [marker.id, marker.index]),
+    [["r1", 5]],
+  );
+});
+
+test("リセット以降の要約済み件数は、リセットより前を数えずに先頭から割り当てる", () => {
+  const bundle = historyItemsToBundle(1, [
+    message("m1", "reset", "旧"),
+    resetItem("r1"),
+    message("m2", "summarized", "新1"),
+    message("m3", "active", "新2"),
+  ]);
+
+  const updated = applyHistoryCounts(bundle.bubbles, bundle.markers, 2, 1);
+
+  assert.deepEqual(texts(updated), ["reset:旧", "summarized:新1", "active:新2"]);
+});
+
+test("リセット前に要求した古いページの件数では、リセット後の画面を戻さない", () => {
+  const afterReset = mergeHistoryPage(
+    EMPTY,
+    page([message("m3", "reset", "c"), resetItem("r1"), userItem("m4", "新")], {
+      prevCursor: null,
+      hasMore: true,
+      nextCursor: "m3",
+      messageCount: 1,
+      summarizedMessageCount: 0,
+    }),
+  );
+  // リセット前の件数 (全 4 件・うち要約済み 2 件) を載せた古いページが、リセット後に届く
+  const stale = prependHistoryPage(
+    {
+      bubbles: afterReset.bubbles,
+      markers: afterReset.markers,
+      nextId: afterReset.nextId,
+      toolBubbleIds: afterReset.toolBubbleIds,
+      messageCount: 1,
+      summarizedMessageCount: 0,
+    },
+    page([message("m1", "summarized", "a"), message("m2", "summarized", "b")], {
+      messageCount: 4,
+      summarizedMessageCount: 2,
+      nextCursor: null,
+    }),
+  );
+
+  assert.deepEqual(texts(stale.bubbles), ["reset:a", "reset:b", "reset:c", "active:新"]);
 });

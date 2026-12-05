@@ -346,7 +346,7 @@ const LONG_TURN_ROUNDS_DEFAULT = 55;
 
 /** SDK の SessionEntry と同じ形の append-only ログ。getBranch() が返す */
 export interface StubSessionEntry {
-  type: "message" | "model_change" | "compaction";
+  type: "message" | "model_change" | "compaction" | "custom";
   id: string;
   parentId: string | null;
   timestamp: string;
@@ -377,6 +377,9 @@ export interface StubSessionEntry {
   modelId?: string;
   /** type === "thinking_level_change" */
   thinkingLevel?: string;
+  /** type === "custom" (SDK は context に使わない) */
+  customType?: string;
+  data?: unknown;
 }
 
 /** 本文キーワードで起こす preflight (自動) compaction */
@@ -620,20 +623,33 @@ export function createStubSession(options: StubSessionOptions = {}): StubSession
     leafId = created.id;
     return created;
   };
+  /** leaf から root までの現行ブランチ。custom entry が無い会話は従来どおり全 entry (親子を持たない復元データを守る) */
+  const branchFrom = (fromId?: string | null): StubSessionEntry[] => {
+    if (fromId === undefined && !entries.some((entry) => entry.type === "custom")) return [...entries];
+    const byId = new Map(entries.map((entry) => [entry.id, entry]));
+    const path: StubSessionEntry[] = [];
+    let current = byId.get(fromId ?? leafId ?? "");
+    while (current) {
+      path.unshift(current);
+      current = current.parentId ? byId.get(current.parentId) : undefined;
+    }
+    return path;
+  };
   /** 最新の compaction だけを残す context 組み替え (buildContextEntries と同じ順序) */
   const contextEntries = (): StubSessionEntry[] => {
+    const branch = branchFrom();
     let compactionIndex = -1;
-    for (let index = 0; index < entries.length; index += 1) {
-      if (entries[index].type === "compaction") compactionIndex = index;
+    for (let index = 0; index < branch.length; index += 1) {
+      if (branch[index].type === "compaction") compactionIndex = index;
     }
-    if (compactionIndex < 0) return [...entries];
+    if (compactionIndex < 0) return branch;
     const kept: StubSessionEntry[] = [];
     let keeping = false;
     for (let index = 0; index < compactionIndex; index += 1) {
-      if (!keeping && entries[index].id === entries[compactionIndex].firstKeptEntryId) keeping = true;
-      if (keeping) kept.push(entries[index]);
+      if (!keeping && branch[index].id === branch[compactionIndex].firstKeptEntryId) keeping = true;
+      if (keeping) kept.push(branch[index]);
     }
-    return [entries[compactionIndex], ...kept, ...entries.slice(compactionIndex + 1)];
+    return [branch[compactionIndex], ...kept, ...branch.slice(compactionIndex + 1)];
   };
   const contextMessages = (): PiSessionLike["messages"] =>
     contextEntries().flatMap((entry) => {
@@ -669,8 +685,26 @@ export function createStubSession(options: StubSessionOptions = {}): StubSession
       return !session.isStreaming && !compacting;
     },
     sessionManager: {
-      getBranch: () => [...entries],
+      getBranch: (fromId?: string) => branchFrom(fromId),
       getEntries: () => [...entries],
+      getLeafId: () => leafId,
+      resetLeaf: () => {
+        leafId = null;
+      },
+      appendCustomEntry: (customType: string, data?: unknown) => appendEntry({ type: "custom", customType, data }).id,
+      // 追記した境界を取り除く手順 (discardAppendedEntry) が触る、実 SDK の内部と同じ形
+      get fileEntries(): StubSessionEntry[] {
+        return entries;
+      },
+      get byId(): Map<string, StubSessionEntry> {
+        return new Map(entries.map((entry) => [entry.id, entry]));
+      },
+      get leafId(): string | null {
+        return leafId;
+      },
+      set leafId(value: string | null) {
+        leafId = value;
+      },
       appendModelChange: (provider: string, modelId: string) => {
         appendEntry({ type: "model_change", provider, modelId });
       },
@@ -683,6 +717,10 @@ export function createStubSession(options: StubSessionOptions = {}): StubSession
       const entry = appendEntry({ type: "message", message });
       session.messages.push(message);
       return entry;
+    },
+    /** 実 SDK の refreshContext と同じく、現行ブランチから messages を組み直す */
+    refreshContext() {
+      session.messages = contextMessages();
     },
     supportsThinking: () => Boolean(session.model?.reasoning),
     getAvailableThinkingLevels: () => getSupportedThinkingLevels(session.model),
@@ -1376,7 +1414,11 @@ export function createStubSession(options: StubSessionOptions = {}): StubSession
   if (options.entries && options.entries.length > 0) {
     for (const entry of options.entries) entries.push(entry as StubSessionEntry);
     leafId = entries[entries.length - 1]?.id ?? null;
-    entrySeq = entries.length;
+    // 巻き戻しで末尾の entry を外した会話は id に欠番があるため、件数ではなく最大の番号から続ける (id の重複で親子が循環しない)
+    entrySeq = Math.max(
+      entries.length,
+      ...entries.map((entry) => Number(String(entry.id).replace(/^entry-/, "")) || 0),
+    );
     session.messages = contextMessages();
   }
   return session;

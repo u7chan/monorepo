@@ -8,7 +8,7 @@ import { messageFor } from "./errors";
 import { modelLabel } from "./model-ref";
 import type { PiSessionLike } from "./pi-runtime";
 import type { SessionRecord } from "./session-record";
-import { displayableMessages, truncate } from "./session-projection";
+import { historyMessageCount, truncate } from "./session-projection";
 import {
   ASSISTANT_ID_FIELD,
   RUN_ID_FIELD,
@@ -35,6 +35,15 @@ export interface SessionRecordWritesPort {
   writeSendsFile: (storeDir: string, id: string, sends: SessionSends) => void;
 }
 
+/**
+ * 履歴の変更を保存の直列化の中で適用する。先行の保存が変更を先に書いたり、後続の保存が取り消す前の
+ * 変更を書いたりしないよう、entry 列を読む直前に適用し、失敗した保存の直後に取り消す。
+ */
+export interface PersistChange {
+  apply(): void;
+  revert(): void;
+}
+
 export function entriesOf(session: PiSessionLike): SessionEntryLike[] {
   const manager = session.sessionManager as { getEntries?(): unknown[]; getBranch?(): unknown[] } | undefined;
   const entries = manager?.getEntries?.() ?? manager?.getBranch?.() ?? [];
@@ -49,19 +58,23 @@ export class SessionRecordWrites {
    * meta と JSONL の書込みを直列化する。失敗は record.persistError に残す (in-memory の実行は止めない)。
    * `jsonl: false` は履歴が変わっていない呼び出し用 (meta だけを書く)。
    */
-  persist(record: SessionRecord, { jsonl = true }: { jsonl?: boolean } = {}): Promise<string | undefined> {
+  persist(
+    record: SessionRecord,
+    { jsonl = true, change }: { jsonl?: boolean; change?: PersistChange } = {},
+  ): Promise<string | undefined> {
     const storeDir = this.port.storeDir();
     if (!record.writer || !storeDir) return Promise.resolve(undefined);
     const run = async (): Promise<string | undefined> => {
       // 削除済み・別世代に差し替わった record は書かない (store を復活させない)
       if (!this.port.isLive(record)) return undefined;
+      change?.apply();
       const session = record.session;
       const meta: SessionMeta = {
         ...record.meta,
         id: record.id,
         title: record.title,
         lastUsedAt: record.lastUsedAt,
-        messageCount: displayableMessages(session, workspaceAbs(this.port.rootCwd, record.workdir)).length,
+        messageCount: historyMessageCount(session, workspaceAbs(this.port.rootCwd, record.workdir)),
         agentId: record.agentId,
         agent: record.agent,
         promptSnapshot: record.promptSnapshot,
@@ -103,6 +116,8 @@ export class SessionRecordWrites {
         failure = messageFor(error);
       }
       failure = failure ?? record.writer?.error;
+      // 次の保存が変更を書く前に取り消す (この保存の直列化の中なので、他の保存は間に入れない)
+      if (failure !== undefined) change?.revert();
       // JSONL に載った user entry だけを保存済みとして扱う (書けていない entry を対応表へ入れない)。
       // meta だけの保存 (jsonl: false) では entry の保存を確かめられないので触らない
       if (jsonl && !failure) this.syncSendMap(record, entries);

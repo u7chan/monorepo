@@ -65,6 +65,8 @@ export interface PiSessionEntryLike {
   tokensBefore?: unknown;
   usage?: unknown;
   fromHook?: unknown;
+  /** type "custom" の識別子。文脈の境界 (CONTEXT_RESET_CUSTOM_TYPE) の判定に使う */
+  customType?: unknown;
 }
 
 export type PiSessionEventListener = (event: PiSessionEvent) => void;
@@ -120,8 +122,19 @@ export interface PiSessionLike {
   /** SDK が保持する未注入の入力を捨てる。実キューを消す (取消・停止で使う) */
   clearQueue?(): unknown;
   setModel(model: unknown, options?: { persist?: boolean }): Promise<void>;
-  /** SDK の SessionManager。compaction の entry を読むためだけに参照する (スタブでは undefined) */
-  sessionManager?: { getBranch?(): unknown[] };
+  /**
+   * SDK の SessionManager。compaction と文脈の境界の entry を読み、境界を書くために参照する
+   * (スタブでは undefined)
+   */
+  sessionManager?: {
+    getBranch?(fromId?: string): unknown[];
+    getEntries?(): unknown[];
+    getLeafId?(): string | null;
+    resetLeaf?(): void;
+    appendCustomEntry?(customType: string, data?: unknown): string;
+  };
+  /** SDK の context (messages) を entry 列から組み直す。文脈の境界を書いた直後に呼ぶ */
+  refreshContext?(): void;
   /** 手動 compaction。スタブでは undefined */
   compact?(customInstructions?: string): Promise<unknown>;
   /**
@@ -177,10 +190,90 @@ export interface PiRuntimeLike {
   resolveModel?(model: ModelRef): unknown;
 }
 
-/** sessionManager を持たないスタブでは空配列へ落とす (compaction 履歴が無いものとして扱う) */
+/**
+ * 文脈のリセットの境界として、SDK の entry 列へ書く `custom` entry の識別子。SDK は `custom` entry を
+ * モデルの入力に使わず、`resetLeaf()` の後の最初の追記が新しい root になるため、この entry が
+ * 「境界以降だけが SDK の現行ブランチ」になる起点を兼ねる。
+ */
+export const CONTEXT_RESET_CUSTOM_TYPE = "u7agent:context-reset";
+
+export function isContextResetEntry(entry: PiSessionEntryLike | undefined): boolean {
+  return entry?.type === "custom" && entry.customType === CONTEXT_RESET_CUSTOM_TYPE;
+}
+
+/**
+ * SDK の現行ブランチ (root から leaf)。リセットの後は境界以降だけになる。
+ * sessionManager を持たないスタブでは空配列へ落とす (compaction 履歴が無いものとして扱う)
+ */
 export function branchEntriesOf(session: PiSessionLike): PiSessionEntryLike[] {
   const entries = session.sessionManager?.getBranch?.();
   return Array.isArray(entries) ? (entries as PiSessionEntryLike[]) : [];
+}
+
+/**
+ * 全履歴の entry 列 (リセットの境界をまたいで、古い順)。境界ごとに、その直前の leaf だったブランチを
+ * 前に繋げる。リセットが無い会話では現行ブランチと同じで、境界の直前の leaf は常に file 順で
+ * 1 つ前の entry である (BFF は leaf にしか追記しないため)。
+ */
+export function historyEntriesOf(session: PiSessionLike): PiSessionEntryLike[] {
+  const manager = session.sessionManager;
+  const branch = branchEntriesOf(session);
+  if (branch.length === 0 || !isContextResetEntry(branch[0])) return branch;
+  const all = manager?.getEntries?.();
+  if (!Array.isArray(all)) return branch;
+  const entries = all as PiSessionEntryLike[];
+  const indexById = new Map<unknown, number>();
+  entries.forEach((entry, index) => indexById.set(entry.id, index));
+  const segments: PiSessionEntryLike[][] = [branch];
+  let root = branch[0];
+  const visited = new Set<unknown>([root.id]);
+  while (isContextResetEntry(root)) {
+    const rootIndex = indexById.get(root.id);
+    const previous = rootIndex === undefined ? undefined : entries[rootIndex - 1];
+    if (previous === undefined || visited.has(previous.id)) break;
+    const previousBranch = manager?.getBranch?.(String(previous.id));
+    if (!Array.isArray(previousBranch) || previousBranch.length === 0) break;
+    segments.unshift(previousBranch as PiSessionEntryLike[]);
+    root = (previousBranch as PiSessionEntryLike[])[0];
+    visited.add(root.id);
+  }
+  return segments.flat();
+}
+
+/**
+ * 追記した直後の末尾 entry を取り除き、leaf を戻す。公開 API に entry を消す手段は無く、`branch()` で戻すだけだと
+ * 残った境界が保存の後に末尾の entry として leaf へ戻り、再起動で文脈が空になるため、内部の並びから外す。
+ * 内部の形が変わって外せないときは false を返し、呼び出し側が境界を残す (固定版の実 SDK のテストが拾う)。
+ */
+export function discardAppendedEntry(
+  manager: NonNullable<PiSessionLike["sessionManager"]>,
+  entryId: string,
+  previousLeafId: string | null,
+): boolean {
+  const internals = manager as unknown as { fileEntries?: unknown; byId?: unknown; leafId?: unknown };
+  const { fileEntries, byId } = internals;
+  if (!Array.isArray(fileEntries) || !(byId instanceof Map)) return false;
+  if ((fileEntries.at(-1) as PiSessionEntryLike | undefined)?.id !== entryId || internals.leafId !== entryId) {
+    return false;
+  }
+  fileEntries.pop();
+  byId.delete(entryId);
+  internals.leafId = previousLeafId;
+  return true;
+}
+
+/** 現行ブランチの root が境界ならその id。リセットの後は、最新の境界が常に現行ブランチの root になる */
+export function latestResetIdOf(session: PiSessionLike): string | undefined {
+  const root = branchEntriesOf(session)[0];
+  return isContextResetEntry(root) && typeof root?.id === "string" ? root.id : undefined;
+}
+
+/** 全履歴の entry 列で、最後の境界の index (無ければ -1) */
+export function latestResetIndexOf(entries: readonly PiSessionEntryLike[]): number {
+  for (let index = entries.length - 1; index >= 0; index -= 1) {
+    if (isContextResetEntry(entries[index])) return index;
+  }
+  return -1;
 }
 
 export function lastAssistantMessage(session: PiSessionLike): PiSessionLike["messages"][number] | undefined {

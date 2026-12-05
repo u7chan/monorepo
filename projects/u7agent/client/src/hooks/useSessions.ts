@@ -37,7 +37,7 @@ import {
 } from "./sessionOperations";
 import { createDiagnosticsRecorder, type DiagnosticsRecorder } from "../lib/diagnostics";
 import { applySettingsChange, type SettingsSelection } from "./settingsChange";
-import { compactChat } from "./sessionActions";
+import { compactChat, resetContextChat } from "./sessionActions";
 import { nextAfterFailure, nextAfterRemoval } from "./sessionFallback";
 import { useSessionEvents } from "./useSessionEvents";
 import { useConfirm, usePrompt } from "../components/ConfirmProvider";
@@ -85,6 +85,7 @@ export function useSessions({
   const space = useSpace();
   const {
     compactSession: requestCompaction,
+    resetSessionContext: requestContextReset,
     createSession,
     deleteSession: apiDeleteSession,
     getSession,
@@ -552,6 +553,14 @@ export function useSessions({
     });
   }, [dispatch, setRuntimeStatus]);
 
+  /** 文脈のリセット。確認した時点の履歴末尾を渡し、会話が進んでいればサーバーが 409 にする */
+  const resetContext = useCallback(
+    async (historyTail: string): Promise<void> => {
+      await resetContextChat({ sessionIdRef, reset: requestContextReset, dispatch }, historyTail);
+    },
+    [dispatch, requestContextReset],
+  );
+
   /** 上方向の追加取得。判定は履歴の制御 module が持ち、ここは reducer と結線する */
   const loadOlderHistory = useCallback(async (): Promise<void> => {
     await history.loadOlder();
@@ -768,6 +777,7 @@ export function useSessions({
     changeModel,
     changeThinkingLevel,
     compactSession,
+    resetContext,
     loadOlderHistory,
     fillHistoryGap,
     toggleNotify,

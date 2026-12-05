@@ -89,6 +89,9 @@ export class TitleSummaryProgress {
     if (run.status !== "completed") return;
     const response = assistantText?.trim();
     if (!response) return;
+    // リセット前の依頼を外した後、新しい依頼を採るまでは、旧タイトル (旧依頼から作られた) を材料にしない。
+    // 試行も残さず、新しい依頼で完了したターンで 1 回だけ判定する
+    if (record.meta.titleRequestStale === true && record.titleRequest === undefined) return;
     const settings = host.settings();
     const request = record.titleRequest ?? record.title;
     const skipReason = autoTitleSkipReason({ titleOrigin: record.titleOrigin, request }, settings);

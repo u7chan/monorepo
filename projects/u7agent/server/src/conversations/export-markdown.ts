@@ -14,6 +14,7 @@ import {
   contentText,
   cwdRelativePath,
 } from "../session-projection";
+import { CONTEXT_RESET_CUSTOM_TYPE } from "../pi-runtime";
 import type { SessionEntryLike, SessionMeta, UnsentSend } from "../session-store";
 import { ASK_USER_TOOL_NAME } from "../wait-total";
 import { REQUEST_NETWORK_ACCESS_TOOL_NAME } from "../request-network-access-tool";
@@ -62,31 +63,53 @@ interface BranchMessage {
   entry: SessionEntryLike;
   role: Role;
   message: Record<string, unknown>;
-  /** UI と同じ 3 状態。`excluded` は context_edit で外れた失敗試行 */
-  context: "active" | "summarized" | "excluded";
+  /** UI と同じ状態。`excluded` は context_edit で外れた失敗試行、`reset` は文脈のリセットより前 */
+  context: "active" | "summarized" | "excluded" | "reset";
 }
 
-/** 末尾の entry から `parentId` を辿って現行ブランチ (古い→新しい) を作る。循環と欠けた親は打ち切る */
+function isContextResetEntry(entry: SessionEntryLike | undefined): boolean {
+  return entry?.type === "custom" && entry.customType === CONTEXT_RESET_CUSTOM_TYPE;
+}
+
+/**
+ * 末尾の entry から `parentId` を辿って現行ブランチ (古い→新しい) を作る。循環と欠けた親は打ち切る。
+ * 文脈のリセットの境界は新しい root なので、境界で止めず、その直前の entry のブランチへ繋げる
+ * (旧履歴を書き出しから落とさない)。
+ */
 export function currentBranch(entries: readonly SessionEntryLike[]): SessionEntryLike[] {
   const byId = new Map<string, SessionEntryLike>();
-  for (const entry of entries) {
-    if (typeof entry.id === "string") byId.set(entry.id, entry);
-  }
-  const last = entries.at(-1);
-  if (!last) return [];
-  const branch: SessionEntryLike[] = [];
-  const seen = new Set<string>();
-  let current: SessionEntryLike | undefined = last;
-  while (current) {
-    if (typeof current.id === "string") {
-      if (seen.has(current.id)) break;
-      seen.add(current.id);
+  const indexById = new Map<string, number>();
+  entries.forEach((entry, index) => {
+    if (typeof entry.id === "string") {
+      byId.set(entry.id, entry);
+      indexById.set(entry.id, index);
     }
-    branch.push(current);
-    const parentId: unknown = current.parentId;
-    current = typeof parentId === "string" ? byId.get(parentId) : undefined;
+  });
+  let start: SessionEntryLike | undefined = entries.at(-1);
+  const segments: SessionEntryLike[][] = [];
+  const seen = new Set<string>();
+  while (start) {
+    const segment: SessionEntryLike[] = [];
+    let current: SessionEntryLike | undefined = start;
+    let cycle = false;
+    while (current) {
+      if (typeof current.id === "string") {
+        if (seen.has(current.id)) {
+          cycle = true;
+          break;
+        }
+        seen.add(current.id);
+      }
+      segment.push(current);
+      const parentId: unknown = current.parentId;
+      current = typeof parentId === "string" ? byId.get(parentId) : undefined;
+    }
+    segments.push(segment.reverse());
+    const root = segment[0];
+    const rootIndex = typeof root?.id === "string" ? indexById.get(root.id) : undefined;
+    start = !cycle && isContextResetEntry(root) && rootIndex !== undefined ? entries[rootIndex - 1] : undefined;
   }
-  return branch.reverse();
+  return segments.reverse().flat();
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -96,9 +119,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function classifyBranch(branch: readonly SessionEntryLike[]): BranchMessage[] {
   const edited = new Set<string>();
   let latestCompaction = -1;
+  let latestReset = -1;
+  branch.forEach((entry, index) => {
+    if (isContextResetEntry(entry)) latestReset = index;
+  });
   branch.forEach((entry, index) => {
     if (entry.type === "context_edit" && typeof entry.targetId === "string") edited.add(entry.targetId);
-    if (entry.type === "compaction") latestCompaction = index;
+    // リセットより前の圧縮は、いま効いている要約ではない
+    if (entry.type === "compaction" && index > latestReset) latestCompaction = index;
   });
   let keepStart = -1;
   if (latestCompaction >= 0) {
@@ -112,7 +140,14 @@ function classifyBranch(branch: readonly SessionEntryLike[]): BranchMessage[] {
     if (entry.type !== "message" || !isRecord(entry.message)) return;
     const role = typeof entry.message.role === "string" ? entry.message.role : "";
     const excluded = typeof entry.id === "string" && edited.has(entry.id);
-    const context = excluded ? "excluded" : latestCompaction >= 0 && index < keepStart ? "summarized" : "active";
+    const context =
+      index < latestReset
+        ? "reset"
+        : excluded
+          ? "excluded"
+          : latestCompaction >= 0 && index < keepStart
+            ? "summarized"
+            : "active";
     messages.push({ entry, role, message: entry.message, context });
   });
   return messages;
@@ -283,6 +318,16 @@ function excludedNote(): string {
   return "> ⚠️ この応答は失敗した試行として取り消され、モデルの文脈からは除外されています。";
 }
 
+function contextNote(context: BranchMessage["context"]): string {
+  if (context === "excluded") return `\n\n${excludedNote()}`;
+  if (context === "reset") return `\n\n${resetNote()}`;
+  return "";
+}
+
+function resetNote(): string {
+  return "> ⚠️ この発言は文脈のリセットより前のもので、モデルには渡されていません。";
+}
+
 function renderMetaBlock(input: ConversationExportInput): string {
   const { meta, masker } = input;
   const lines = [
@@ -329,6 +374,12 @@ export function renderConversationExport(input: ConversationExportInput): Conver
     const results = toolResultsById(messages);
     const byEntry = new Map(messages.map((item) => [item.entry, item]));
     for (const entry of branch) {
+      if (isContextResetEntry(entry)) {
+        sections.push(
+          ["---", "_ここで文脈をリセットしました。これより上の履歴はモデルに渡されていません。_", "---"].join("\n\n"),
+        );
+        continue;
+      }
       if (entry.type === "compaction") {
         const summary = typeof entry.summary === "string" ? masker.maskSafe(entry.summary) : "";
         sections.push(
@@ -350,14 +401,15 @@ export function renderConversationExport(input: ConversationExportInput): Conver
       if (!item) continue;
       if (item.role === "user") {
         messageCount += 1;
-        const note = item.context === "excluded" ? `\n\n${excludedNote()}` : "";
+        const note = contextNote(item.context);
         sections.push(
           `### User${timeLabel(item.message.timestamp)}\n\n${userBody(contentText(item.message.content), input)}${note}`,
         );
       } else if (item.role === "assistant") {
         messageCount += 1;
         const rendered = renderAssistant(item, results, input);
-        sections.push(item.context === "excluded" ? `${rendered}\n\n${excludedNote()}` : rendered);
+        const note = contextNote(item.context);
+        sections.push(note === "" ? rendered : `${rendered}${note}`);
       } else if (item.role === "bashExecution") {
         const command = typeof item.message.command === "string" ? masker.mask(item.message.command) : "";
         const output = typeof item.message.output === "string" ? clip(masker.maskSafe(item.message.output)) : "";

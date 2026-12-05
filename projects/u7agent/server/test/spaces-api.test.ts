@@ -409,6 +409,7 @@ test("所属不一致の全 API と SSE は SDK 復元・作業生成・会話�
     ["", { method: "DELETE" }],
     ["/stop", { method: "POST" }],
     ["/compact", { method: "POST" }],
+    ["/context/reset", json({ historyTail: "" })],
     ["/messages", json({ text: "送信" })],
     ["/queue/run", { method: "DELETE" }],
     ["/unsent/run", { method: "DELETE" }],

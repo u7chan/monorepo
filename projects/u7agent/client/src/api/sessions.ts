@@ -18,6 +18,7 @@ import type {
   SecretsListResponse,
   ServeStatus,
   SessionCompactionResult,
+  SessionContextResetResponse,
   SessionDiagnostics,
   SessionHistoryClearResponse,
   SessionMoveResponse,
@@ -120,6 +121,9 @@ export function createSpaceApi(spaceId: string) {
       read<SessionTitleSummaryResponse>(session.title.summarize.$post({ param: { id } })),
     stopSession: (id: string) => read<StopResult>(session.stop.$post({ param: { id } })),
     compactSession: (id: string) => read<SessionCompactionResult>(session.compact.$post({ param: { id } })),
+    // 履歴は消さずに文脈だけを切る。確認時点の末尾を送り、会話が進んでいれば 409 になる
+    resetSessionContext: (id: string, json: { historyTail: string }) =>
+      read<SessionContextResetResponse>(session.context.reset.$post({ param: { id }, json })),
     postMessage: (id: string, text: string, attachments: string[] = [], titleSource?: string) =>
       read<PostMessageResult>(
         session.messages.$post({

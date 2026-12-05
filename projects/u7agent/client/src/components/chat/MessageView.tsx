@@ -3,6 +3,7 @@ import type { Bubble, ToolCard } from "../../lib/chatTypes";
 import { finishOnAnimationEnd } from "../../lib/animationEnd";
 import { splitAttachedFiles } from "../../lib/attachments";
 import { cn } from "../../lib/cn";
+import { contextTagOf, contextTagTitle } from "../../lib/contextReset";
 import { selectCopyTarget } from "../../lib/copyToClipboard";
 import { MESSAGE_MEASURE_CLASS } from "../../lib/messageColumn";
 import { messageFullTimeLabel, messageTimeLabel } from "../../lib/messageTime";
@@ -142,7 +143,7 @@ export function MessageView({
   const isUser = bubble.role === "user";
   // 要約で置き換わった / context_edit で外れた発言は薄暗くし、理由をタグでも示す
   // (色だけに依存せず、最新の有効範囲の境界は ContextBoundary が担う)
-  const contextTag = bubble.context === "summarized" ? "要約済み" : bubble.context === "excluded" ? "除外" : undefined;
+  const contextTag = contextTagOf(bubble.context);
   // 履歴の user 本文には添付の注記と `/skill:` の展開結果が入っている。表示とコピーは
   // 注記を除き、スキルブロックは畳んで見せる (打った本文 = 引数だけを吹き出しに残す)
   const { text: userBody, files } = isUser ? splitAttachedFiles(bubble.text) : { text: bubble.text, files: [] };
@@ -272,11 +273,7 @@ export function MessageView({
           ) : null}
           {contextTag ? (
             <span
-              title={
-                bubble.context === "summarized"
-                  ? "要約に置き換わり、現在のコンテキストには含まれていません"
-                  : "再試行や上限超過の回復でコンテキストから外れました"
-              }
+              title={contextTagTitle(bubble.context)}
               className="rounded-sm border border-line px-1 text-3xs font-normal text-ink-muted"
             >
               {contextTag}

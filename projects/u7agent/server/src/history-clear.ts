@@ -120,6 +120,7 @@ export function clearedSessionMeta(
     ...(current.handoff ? { handoff: { ...current.handoff, consumed: true } } : {}),
   };
   delete updated.titleRequest;
+  delete updated.titleRequestStale;
   delete updated.titleAttempt;
   return updated;
 }

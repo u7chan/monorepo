@@ -22,7 +22,7 @@ SSE（`text/event-stream`）でイベントを購読。カーソルは `Last-Eve
 | `queued` | `{ position, queueDepth, sendId, prompt }`（`sendId` は待機した送信） |
 | `queue_cleared` | `{ sendIds }`（停止で回収した送信のID。クライアントは該当する送信を「未送信」へ切り替える。回収した送信が無いときはイベントを配らない） |
 | `run_retry` | `{ retry, totalRetryCount, serverNow }`（自動再試行の開始 / 再実行開始 / 解除。`retry` は payload の `run.retry` と同じ形で、解除時は `null`） |
-| `run_end` | `{ runId, status, durationMs, error, errorCode?, messageCount, queueDepth, totalRetryCount?, context? }`（同じ SDK 実行で 1 回だけ。`runId` は retry / steering で変わらない）（`messageCount` は一覧 API と同じ表示メッセージ数。`durationMs` は BFF 計測のラン全体の所要時間で、キュー待ちと回答待ち（`ask_user` と承認 `request_network_access` の実行区間）は含めず `startRun()` から `finish()` までを測る。完了 / 停止 / エラーのいずれでも載り、クライアントは同じ値と `status` をその run の user パブルへ写してターン最後の応答のメタ行（`Done · 1m 20s`）に残す（履歴経路は `history` の `turnEnd` と `runDurationMs` / `runOutcome` が正）。状態行には活動の語（`完了`）だけを残し、時間は会話側と二重に出さない。`errorCode` は `status === "error"` のときだけ載る最終失敗の分類コードで、`error` と組になる） |
+| `run_end` | `{ runId, status, durationMs, error, errorCode?, messageCount, historyTail?, queueDepth, totalRetryCount?, context? }`（同じ SDK 実行で 1 回だけ。`runId` は retry / steering で変わらない）（`messageCount` は文脈のリセットより前を含む、一覧 API と同じ表示メッセージ数。`historyTail` は終端で確定した履歴の末尾 entry の id（payload と同じ値）で、クライアントはターンが進んだ後の文脈のリセットの確認に使う。`durationMs` は BFF 計測のラン全体の所要時間で、キュー待ちと回答待ち（`ask_user` と承認 `request_network_access` の実行区間）は含めず `startRun()` から `finish()` までを測る。完了 / 停止 / エラーのいずれでも載り、クライアントは同じ値と `status` をその run の user パブルへ写してターン最後の応答のメタ行（`Done · 1m 20s`）に残す（履歴経路は `history` の `turnEnd` と `runDurationMs` / `runOutcome` が正）。状態行には活動の語（`完了`）だけを残し、時間は会話側と二重に出さない。`errorCode` は `status === "error"` のときだけ載る最終失敗の分類コードで、`error` と組になる） |
 | `usage` | `{ usage?, metrics?, context?, assistantId }`（assistant の `message_end` ごとに 1 件。usage はプロバイダが報告したときだけ、metrics は BFF 計測（復元した会話では SDK 記録値からの概算）、context は SDK の `getContextUsage()` だが履歴反映前なので確定値は `run_end` 側） |
 | `assistant_end` | `{ assistantId, model }`（assistant の `message_end` ごとに 1 件。その応答の本文（`message_end` でのみ届く末尾を含む）と `usage` を配った後に届き、クライアントは開いている応答カードを閉じて、続く `text` を次の応答のカードへ入れる。usage / metrics は載せないが、応答の生成元モデル `model`（`provider/model`）は載せる。`null` は生成元が不明。未知のイベントは購読側で無視できる） |
 | `compaction` | `{ compaction, count }`（`compaction_end` ごとに 1 件。`compaction` は payload の `compactions` の要素 1 つ、`count` はその時点の累計回数。run の自動圧縮では続けて同じ状態を持つ `resync` が届く（送信メッセージを履歴へ入れる前に圧縮が走った場合は、そのメッセージが入ってから届く）。手動圧縮では resync を配らず、保存の完了後に終端 `resync` が 1 回届く。`result` が無い / `aborted` / `errorMessage` ありのときは `compaction` も `resync` も配らない） |
@@ -78,6 +78,21 @@ SSE（`text/event-stream`）でイベントを購読。カーソルは `Last-Eve
 
 - 未知の id と、履歴を保存していない / 破棄済みの会話は 404（`この会話の記録は保存されていないため、生ログは取れません。`）
 - 開示の確認は UI が取る（毎回の確認ダイアログ + 常設の注意書き）。`meta.json` / `sends.json` は同梱しない
+
+## `POST /api/sessions/:id/context/reset`
+
+履歴を消さずに、以降の会話だけを新しい文脈にする（設計と理由は [compaction.md](compaction.md#文脈のリセット)）。body は `{ "historyTail": "<確認した時点の GET / resync の historyTail>" }`。保存が確定してから返し、他タブへは同じ内容の `resync` を配る。
+
+```json
+// response (200)
+{ "sessionId": "…", "status": "completed" }
+```
+
+- 呼べるのは**非 busy のとき**。通常の応答完了後の `completed` と停止 / 失敗後の `stopped` / `error` は許可し、実行中・キュー待ち・回答待ち・圧縮中・設定変更中・停止処理中・片付け中は 409
+- `historyTail` が現在の末尾と違えば 409（確認の後に会話が進んだ。画面を取り直して再確認する）。モデルへ渡る内容が無いときも 409
+- 排他を取るまでに引っ越しが確定していたときは、移動先の会話へ効かせず 404。400 は body の不正
+- 保存に失敗したときは 500（`セッションの保存に失敗しました: …`）。追記した境界と、外したタイトルの材料は取り除いてから `resync` を配り、表示・実行・再起動後はリセット前の文脈に揃う。境界は先行の保存が先に書かないよう保存の直列化の中で適用する。取り除けない SDK では境界を残す
+- 同期応答は状態の正ではない。404 は未知のセッション、501 は境界を書けないランタイム
 
 ## `POST /api/sessions/:id/compact`
 

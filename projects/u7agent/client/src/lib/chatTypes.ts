@@ -43,8 +43,8 @@ export type Bubble = {
   /** サーバーが割り当てた assistant 応答ID。同じ応答の delta / ツール / 履歴を対応付ける */
   assistantId?: string;
   /**
-   * 履歴 item のコンテキスト状態。summarized は要約で置き換わった (薄暗く表示)、excluded は
-   * context_edit で外れた (区別して表示)。ライブのバブルは持たない (undefined = 通常表示)。
+   * 履歴 item のコンテキスト状態 (summarized / excluded / reset は薄暗く、別のタグで区別する)。
+   * ライブのバブルは持たない (undefined = 通常表示)。
    */
   context?: HistoryContextState;
   role: "user" | "assistant";
@@ -134,8 +134,10 @@ export type CompactionMarker = {
   /** compaction entry id (item id) */
   id: string;
   index: number;
-  /** この区切りに出す要約。履歴では 1 件、旧 payload では最新区切りの全件 */
+  /** この区切りに出す要約。履歴では 1 件、旧 payload では最新区切りの全件。リセットの区切りは空 */
   compactions: CompactionInfo[];
+  /** 文脈のリセットの境界 (`at` は epoch ms。時刻を読めなければ無い)。これより前の履歴はモデルへ渡らない */
+  reset?: { at?: number };
 };
 
 /** 全履歴ページの取得状態。supported=false は履歴 API が使えない (404) ときの表示 */
@@ -150,6 +152,11 @@ export type ChatHistoryState = {
   messageCount: number;
   summarizedMessageCount: number;
   activeContextStartId: string | null;
+  /**
+   * 最後に受けた payload / 最新ページの、最新の文脈のリセットの境界 id。リセット前に要求した古いページ
+   * (別の値を持つ) を適用させない照合に使う。リセットが無い会話は未設定
+   */
+  contextResetId?: string;
   /** 最新ページが保持分と繋がらず、欠落区間を取るために使う before カーソル */
   gapCursor: string | null;
   /** 欠落区間の取得後に適用する保留中の最新ページ */

@@ -172,6 +172,10 @@ BFF の agent dir（`PI_CODING_AGENT_DIR`。未設定なら `$HOME/.pi/agent`）
 DBへの永続化を意味しない。アイドルセッションの破棄条件などは
 [run-lifecycle.md](run-lifecycle.md) を参照する。
 
+### 文脈のリセットの保存
+
+境界は SDK の `custom` entry として `session.jsonl` へ追記する。新しい root なので、親を持たない entry が途中から始まる（旧 entry は書き換えず残る）。再起動後は SDK が最後の entry の枝を現行ブランチにするため、境界以降だけが context に復元される。保存に失敗したときは、追記した境界を entry 列から取り除いてから失敗を返す（境界の適用は保存の直列化の中で行い、タイトルの材料の変更は同じ保存の meta に載せる）。履歴の投影は境界の直前の entry へ遡って旧履歴を繋ぐ（[compaction.md](compaction.md#文脈のリセット)）。
+
 ### compaction entry の保存
 
 `session.jsonl` は pi SDK 形式のまま保存するため、`messages` だけでなく **compaction entry も保存される**。
