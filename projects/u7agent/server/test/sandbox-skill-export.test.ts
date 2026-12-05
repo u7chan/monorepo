@@ -38,13 +38,25 @@ function createService(root: string, options: Partial<SandboxServiceOptions> = {
   return createSandboxService({ token: TOKEN, rootCwd: root, ...options });
 }
 
-async function exportSkills(app: App): Promise<{ status: number; headers: Headers; body: Buffer }> {
-  const response = await app.request("/v1/skills/export", { headers: authHeaders(TOKEN) });
+function skillQuery(relativePath: string | undefined): string {
+  return relativePath === undefined ? "" : `?relativePath=${encodeURIComponent(relativePath)}`;
+}
+
+async function exportSkills(
+  app: App,
+  relativePath?: string,
+): Promise<{ status: number; headers: Headers; body: Buffer }> {
+  const response = await app.request(`/v1/skills/export${skillQuery(relativePath)}`, { headers: authHeaders(TOKEN) });
   return { status: response.status, headers: response.headers, body: Buffer.from(await response.arrayBuffer()) };
 }
 
-async function checkExport(app: App): Promise<{ status: number; body: SandboxDownloadCheck | { error: string } }> {
-  const response = await app.request("/v1/skills/export/check", { headers: authHeaders(TOKEN) });
+async function checkExport(
+  app: App,
+  relativePath?: string,
+): Promise<{ status: number; body: SandboxDownloadCheck | { error: string } }> {
+  const response = await app.request(`/v1/skills/export/check${skillQuery(relativePath)}`, {
+    headers: authHeaders(TOKEN),
+  });
   const text = await response.text();
   return { status: response.status, body: text ? JSON.parse(text) : {} };
 }
@@ -214,6 +226,170 @@ test("合計サイズ / 件数の上限はヘッダ送出前に 413 になる", 
     assert.equal((await checkExport(smallService.app)).status, 413);
   } finally {
     smallService.close();
+  }
+});
+
+test("relativePath のスキル 1 つだけを <name>/ 前置で入れ、保存名は <name>.zip", async () => {
+  const root = makeRoot("single");
+  const service = createService(root);
+  try {
+    await writeAlpha(root);
+    await mkdir(join(root, ".agents/skills/beta"), { recursive: true });
+    await writeFile(join(root, ".agents/skills/beta/SKILL.md"), SKILL_TEXT.replace("alpha", "beta"), "utf8");
+    await mkdir(join(root, ".agents/skills/alpha/.git"), { recursive: true });
+    await writeFile(join(root, ".agents/skills/alpha/.git/HEAD"), "ref\n", "utf8");
+
+    const path = ".agents/skills/alpha/SKILL.md";
+    const checked = await checkExport(service.app, path);
+    assert.equal(checked.status, 200);
+    assert.deepEqual(checked.body, {
+      kind: "archive",
+      name: "alpha.zip",
+      bytes: Buffer.byteLength(SKILL_TEXT) + Buffer.byteLength("note\n"),
+      entries: 5,
+      skipped: [".git"],
+    });
+
+    const result = await exportSkills(service.app, path);
+    assert.equal(result.status, 200);
+    assert.equal(result.headers.get("Content-Disposition"), "attachment; filename*=UTF-8''alpha.zip");
+    assert.equal(result.headers.get("Content-Length"), null);
+    const entries = parseZip(result.body);
+    // 全体エクスポートと同じ並びと前置なので、そのままインポートに戻せる
+    assert.deepEqual(entryNames(entries), [
+      "alpha/",
+      "alpha/empty/",
+      "alpha/refs/",
+      "alpha/refs/note.md",
+      "alpha/SKILL.md",
+    ]);
+    for (const entry of entries) assert.ok(entry.crcMatches && entry.descriptorMatches, entry.name);
+  } finally {
+    service.close();
+  }
+});
+
+async function importDryRun(app: App, zip: Buffer): Promise<{ name: string; status: string; reason?: string }[]> {
+  const response = await app.request("/v1/skills/import?dryRun=true", {
+    method: "POST",
+    headers: { ...authHeaders(TOKEN), "Content-Type": "application/zip" },
+    body: new Uint8Array(zip),
+  });
+  assert.equal(response.status, 200);
+  return ((await response.json()) as { skills: { name: string; status: string; reason?: string }[] }).skills;
+}
+
+test("単体の ZIP はそのままインポートに戻せる (別の置き場では new、同じ置き場では identical)", async () => {
+  const source = makeRoot("roundtrip-source");
+  const target = makeRoot("roundtrip-target");
+  const sourceService = createService(source);
+  const targetService = createService(target);
+  try {
+    await writeAlpha(source);
+    const zip = (await exportSkills(sourceService.app, ".agents/skills/alpha/SKILL.md")).body;
+    assert.deepEqual(await importDryRun(targetService.app, zip), [{ name: "alpha", status: "new" }]);
+    assert.deepEqual(await importDryRun(sourceService.app, zip), [{ name: "alpha", status: "identical" }]);
+  } finally {
+    sourceService.close();
+    targetService.close();
+  }
+});
+
+test("フォルダ名と name が違うスキルは、単体も全体も同じようにそのまま出し、インポートの plan が invalid にする", async () => {
+  const root = makeRoot("name-mismatch");
+  const service = createService(root);
+  try {
+    await mkdir(join(root, ".agents/skills/renamed"), { recursive: true });
+    await writeFile(join(root, ".agents/skills/renamed/SKILL.md"), SKILL_TEXT.replace("alpha", "original"), "utf8");
+
+    const single = await exportSkills(service.app, ".agents/skills/renamed/SKILL.md");
+    assert.equal(single.status, 200);
+    assert.equal((await checkExport(service.app, ".agents/skills/renamed/SKILL.md")).status, 200);
+    const whole = await exportSkills(service.app);
+    assert.equal(whole.status, 200);
+    assert.deepEqual(entryNames(parseZip(single.body)), ["renamed/", "renamed/SKILL.md"]);
+    assert.deepEqual(entryNames(parseZip(whole.body)), ["renamed/", "renamed/SKILL.md"]);
+
+    for (const zip of [single.body, whole.body]) {
+      const [plan] = await importDryRun(service.app, zip);
+      assert.equal(plan?.name, "renamed");
+      assert.equal(plan?.status, "invalid");
+      assert.ok(plan?.reason);
+    }
+  } finally {
+    service.close();
+  }
+});
+
+test("relativePath は直下のスキルだけを受け、別の形は 400、無いスキルは 404", async () => {
+  const root = makeRoot("single-invalid");
+  const service = createService(root);
+  try {
+    await writeAlpha(root);
+    // 入れ子のスキルは全体エクスポートにも入らない
+    await mkdir(join(root, ".agents/skills/group/sub"), { recursive: true });
+    await writeFile(join(root, ".agents/skills/group/sub/SKILL.md"), SKILL_TEXT, "utf8");
+    // 直下に SKILL.md の無いフォルダ
+    await mkdir(join(root, ".agents/skills/notes"), { recursive: true });
+    await writeFile(join(root, ".agents/skills/notes/memo.txt"), "memo\n", "utf8");
+
+    const rejected = [
+      "",
+      "alpha/SKILL.md",
+      ".agents/skills/alpha",
+      ".agents/skills/alpha/refs/note.md",
+      ".agents/skills/group/sub/SKILL.md",
+      ".agents/skills/../skills/alpha/SKILL.md",
+      ".agents/skills/./SKILL.md",
+      ".agents/skills/.hidden/SKILL.md",
+      ".agents/skills/alpha\\x/SKILL.md",
+      "/.agents/skills/alpha/SKILL.md",
+      ".agents/other/alpha/SKILL.md",
+    ];
+    for (const path of rejected) {
+      assert.equal((await exportSkills(service.app, path)).status, 400, JSON.stringify(path));
+      assert.equal((await checkExport(service.app, path)).status, 400, JSON.stringify(path));
+    }
+    // 形は正しいが、スキルとして直下に存在しないものは 404 (全体を返したり空の ZIP にしたりしない)
+    for (const path of [".agents/skills/missing/SKILL.md", ".agents/skills/notes/SKILL.md"]) {
+      assert.equal((await exportSkills(service.app, path)).status, 404, path);
+      assert.equal((await checkExport(service.app, path)).status, 404, path);
+    }
+  } finally {
+    service.close();
+  }
+});
+
+test(
+  "symlink のスキルフォルダと SKILL.md は単体でも入れず 404",
+  { skip: !HAS_SYMLINK && SYMLINK_SKIP_REASON },
+  async () => {
+    const root = makeRoot("single-symlink");
+    const service = createService(root);
+    try {
+      await writeAlpha(root);
+      symlinkSync(join(root, ".agents/skills/alpha"), join(root, ".agents/skills/linked"));
+      await mkdir(join(root, ".agents/skills/viaLink"), { recursive: true });
+      symlinkSync(join(root, ".agents/skills/alpha/SKILL.md"), join(root, ".agents/skills/viaLink/SKILL.md"));
+
+      for (const name of ["linked", "viaLink"]) {
+        assert.equal((await exportSkills(service.app, `.agents/skills/${name}/SKILL.md`)).status, 404, name);
+      }
+    } finally {
+      service.close();
+    }
+  },
+);
+
+test("単体も合計サイズ / 件数の上限をヘッダ送出前に 413 にする", async () => {
+  const root = makeRoot("single-limit");
+  const service = createService(root, { maxArchiveBytes: 4 });
+  try {
+    await writeAlpha(root);
+    assert.equal((await exportSkills(service.app, ".agents/skills/alpha/SKILL.md")).status, 413);
+    assert.equal((await checkExport(service.app, ".agents/skills/alpha/SKILL.md")).status, 413);
+  } finally {
+    service.close();
   }
 });
 

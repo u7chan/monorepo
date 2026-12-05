@@ -10,6 +10,7 @@ import { messageFor } from "../errors";
 import { KeyedSerialLock, SerialLock } from "../serial-lock";
 import {
   archiveContentDisposition,
+  archiveDownloadName,
   DEFAULT_ARCHIVE_LIMITS,
   DEFAULT_ARCHIVE_PLAN_LIMITS,
   SKILLS_EXPORT_NAME,
@@ -17,6 +18,7 @@ import {
   type ArchivePlanLimits,
 } from "./archive";
 import {
+  commonSkillFolderName,
   createCommonSkill,
   deleteCommonSkill,
   listWorkspaceSkills,
@@ -301,13 +303,21 @@ export function createSandboxService(options: SandboxServiceOptions): SandboxSer
     }
   });
 
+  const planSkillsExportFor = async (relativePath: string | undefined) => {
+    const folderName = relativePath === undefined ? undefined : commonSkillFolderName(relativePath);
+    return {
+      plan: await planSkillsExport(rootCwd, archiveLimits, folderName),
+      name: folderName === undefined ? SKILLS_EXPORT_NAME : archiveDownloadName(folderName),
+    };
+  };
+
   // スキル持ち出しの事前チェック。download の check と同じ形を返し、UI は 413 の理由を先に出せる
   app.get("/v1/skills/export/check", async (c) => {
     try {
-      const plan = await planSkillsExport(rootCwd, archiveLimits);
+      const { plan, name } = await planSkillsExportFor(c.req.query("relativePath"));
       const check: SandboxDownloadCheck = {
         kind: "archive",
-        name: SKILLS_EXPORT_NAME,
+        name,
         bytes: plan.bytes,
         entries: plan.entryCount,
         skipped: plan.skipped,
@@ -321,12 +331,12 @@ export function createSandboxService(options: SandboxServiceOptions): SandboxSer
   // ZIP はストリームなので長さを確定できない (Content-Length を付けない)
   app.get("/v1/skills/export", async (c) => {
     try {
-      const plan = await planSkillsExport(rootCwd, archiveLimits);
+      const { plan, name } = await planSkillsExportFor(c.req.query("relativePath"));
       return new Response(createZipStream(plan.entries), {
         status: 200,
         headers: {
           "Content-Type": "application/zip",
-          "Content-Disposition": archiveContentDisposition(SKILLS_EXPORT_NAME),
+          "Content-Disposition": archiveContentDisposition(name),
           "Cache-Control": "no-store",
           "X-Content-Type-Options": "nosniff",
         },

@@ -26,9 +26,10 @@ export type SkillArchiveState = {
 };
 
 export type SkillArchiveDeps = {
-  checkExport: () => Promise<FileDownloadCheck>;
+  /** `relativePath` を省略すると `.agents/skills` 全体 */
+  checkExport: (relativePath?: string) => Promise<FileDownloadCheck>;
   /** エクスポートの URL (`<a download>` の href) */
-  exportUrl: string;
+  exportUrl: (relativePath?: string) => string;
   /** 保存の開始 (DOM を触る唯一の場所) */
   startDownload: (url: string, name: string) => void;
   planImport: (file: File) => Promise<SandboxSkillsImportPlan>;
@@ -47,6 +48,8 @@ export type SkillArchive = {
   /** useSyncExternalStore の snapshot。変更が無い間は同じ参照を返す */
   state: () => SkillArchiveState;
   exportSkills: () => Promise<void>;
+  /** 直下の 1 スキルだけ。`exporting` は全体と共有し、どちらの進行中も次を送らない */
+  exportSkill: (relativePath: string) => Promise<void>;
   selectImportFile: (file: File) => Promise<void>;
   toggleReplace: (name: string) => void;
   setReplaceAll: (selected: boolean) => void;
@@ -92,17 +95,17 @@ export function createSkillArchive(deps: SkillArchiveDeps): SkillArchive {
   };
   const setImport = (flow: SkillImportFlow) => publish({ ...current, import: flow });
 
-  const exportSkills = async () => {
+  const runExport = async (relativePath?: string) => {
     if (current.exporting) return;
     publish({ ...current, exporting: true });
     try {
-      const check = await deps.checkExport();
-      // 413 (上限超過) と 404 (`.agents/skills` が無い) は失敗として理由をそのまま出す
+      const check = await deps.checkExport(relativePath);
+      // 413 (上限超過) と 404 (`.agents/skills` かスキルが無い) は失敗として理由をそのまま出す
       if (check.entries === 0) {
         deps.note(SKILL_EXPORT_EMPTY_NOTE, true);
         return;
       }
-      deps.startDownload(deps.exportUrl, check.name);
+      deps.startDownload(deps.exportUrl(relativePath), check.name);
       deps.note(SKILL_EXPORT_STARTED_NOTE, false);
     } catch (error) {
       deps.note(messageFor(error), true);
@@ -110,6 +113,9 @@ export function createSkillArchive(deps: SkillArchiveDeps): SkillArchive {
       publish({ ...current, exporting: false });
     }
   };
+
+  const exportSkills = () => runExport();
+  const exportSkill = (relativePath: string) => runExport(relativePath);
 
   const selectImportFile = async (selected: File) => {
     if (current.import.status !== "idle") return;
@@ -195,6 +201,7 @@ export function createSkillArchive(deps: SkillArchiveDeps): SkillArchive {
     },
     state: () => current,
     exportSkills,
+    exportSkill,
     selectImportFile,
     toggleReplace,
     setReplaceAll,

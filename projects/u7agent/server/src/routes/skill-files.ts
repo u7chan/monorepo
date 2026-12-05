@@ -94,10 +94,11 @@ export function createSkillFileRoutes({
       }
     },
 
+    /** `relativePath` はそのまま中継し、直下のスキルかどうかの判定と 404 はサンドボックスに任せる */
     export: async (c: Context) => {
       if (!archive) return sandboxNotConfigured(c);
       try {
-        const file = await archive.exportSkills();
+        const file = await archive.exportSkills(c.req.query("relativePath"));
         return relaySandboxDownload(c, file);
       } catch (error) {
         return sandboxFailure(c, error);
@@ -108,7 +109,7 @@ export function createSkillFileRoutes({
     exportCheck: async (c: Context) => {
       if (!archive) return sandboxNotConfigured(c);
       try {
-        const parsed = FileDownloadCheckSchema.safeParse(await archive.checkSkillsExport());
+        const parsed = FileDownloadCheckSchema.safeParse(await archive.checkSkillsExport(c.req.query("relativePath")));
         if (!parsed.success) return c.json({ error: "サンドボックスのエクスポート確認応答が不正です" }, 502);
         return c.json(parsed.data);
       } catch (error) {

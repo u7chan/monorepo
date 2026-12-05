@@ -10,8 +10,8 @@ BFF が作業用ツール（`read` / `bash` / `edit` / `write` / `grep` / `find`
 | GET | `/v1/files` | 作業領域の一覧（JSON）。`?path=<root 相対>` |
 | GET | `/v1/files/git` | 作業フォルダが属する repo のブランチ（JSON）。`?path=<root 相対>` |
 | GET | `/v1/skills` | ファイルスキル（`SKILL.md`）の発見（JSON）。`?dir=<root 相対>` |
-| GET | `/v1/skills/export` | `.agents/skills` の ZIP エクスポート（ストリーム）。[スキルのエクスポート / インポート](sandbox-api-skills.md#スキルのエクスポート--インポート) |
-| GET | `/v1/skills/export/check` | エクスポートの見積り（JSON）。上限と `.git` の除外は export と同じ |
+| GET | `/v1/skills/export` | `.agents/skills` の ZIP エクスポート（ストリーム）。`relativePath` で 1 スキルに絞れる。[スキルのエクスポート / インポート](sandbox-api-skills.md#スキルのエクスポート--インポート) |
+| GET | `/v1/skills/export/check` | エクスポートの見積り（JSON）。`relativePath`・上限・`.git` の除外は export と同じ |
 | POST | `/v1/skills/import` | `.agents/skills` の ZIP 取り込み（raw 本文）。`?dryRun=true` / `?replace=<名前>`（繰り返し可） |
 | GET | `/v1/skills/file` | 共通スキル 1 件の編集内容（JSON）。`?relativePath=<root 相対>` |
 | POST | `/v1/skills/file` | 共通スキルの新規作成。`{ name, description, body }` |

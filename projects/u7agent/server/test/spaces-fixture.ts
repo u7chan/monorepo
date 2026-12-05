@@ -453,6 +453,8 @@ const bff = await createBffApp({
   previewSandbox: workspace,
   // 設定 → スキルの共通スキル CRUD も同じ口から引く。渡さないと作成・保存・削除が必ず 503 になる
   skillSandbox: workspace,
+  // スキルのエクスポート / インポートも同じ口から引く。渡さないと GUI の持ち出しと取り込みが必ず 503 になる
+  skillArchiveSandbox: workspace,
   // 会話のエクスポート / 全削除は capability の確認が通らないと 503 になる。渡さないと GUI で一切試せない
   capabilitySandbox: workspace,
   // 公開サービスの確認 (スペース削除の 409) も同じ口から引く。渡さないと削除が必ず 503 になる

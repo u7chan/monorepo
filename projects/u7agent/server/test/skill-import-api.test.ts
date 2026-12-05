@@ -48,16 +48,16 @@ function archiveClient(overrides: Partial<SandboxSkillArchiveClient> = {}): Reco
   const calls: { method: string; input: unknown }[] = [];
   const sizes: number[] = [];
   const client: SandboxSkillArchiveClient = {
-    exportSkills: async () => {
-      calls.push({ method: "exportSkills", input: undefined });
+    exportSkills: async (relativePath) => {
+      calls.push({ method: "exportSkills", input: relativePath });
       return {
         contentType: "application/zip",
         contentDisposition: "attachment; filename*=UTF-8''skills.zip",
         body: new Blob([new Uint8Array([0x50, 0x4b, 0x03, 0x04])]).stream(),
       };
     },
-    checkSkillsExport: async () => {
-      calls.push({ method: "checkSkillsExport", input: undefined });
+    checkSkillsExport: async (relativePath) => {
+      calls.push({ method: "checkSkillsExport", input: relativePath });
       return CHECK;
     },
     importSkills: async (input) => {
@@ -112,6 +112,35 @@ test("GET /api/skills/files/export/check は download と同じ形を検証し�
     assert.equal((await bff.app.request("/api/skills/files/export/check")).status, 502);
     client.checkSkillsExport = async () => ({ ...CHECK, skipped: ".git" }) as never;
     assert.equal((await bff.app.request("/api/skills/files/export/check")).status, 502);
+  } finally {
+    await bff.close();
+  }
+});
+
+test("export / export-check の relativePath は解釈せず中継し、省略と空文字を取り違えない", async () => {
+  const { client, calls } = archiveClient();
+  const bff = await makeApp(client);
+  try {
+    const path = ".agents/skills/alpha/SKILL.md";
+    assert.equal(
+      (await bff.app.request(`/api/skills/files/export?relativePath=${encodeURIComponent(path)}`)).status,
+      200,
+    );
+    assert.equal(
+      (await bff.app.request(`/api/skills/files/export/check?relativePath=${encodeURIComponent(path)}`)).status,
+      200,
+    );
+    await bff.app.request("/api/skills/files/export?relativePath=");
+    await bff.app.request("/api/skills/files/export");
+    assert.deepEqual(
+      calls.map((call) => [call.method, call.input]),
+      [
+        ["exportSkills", path],
+        ["checkSkillsExport", path],
+        ["exportSkills", ""],
+        ["exportSkills", undefined],
+      ],
+    );
   } finally {
     await bff.close();
   }

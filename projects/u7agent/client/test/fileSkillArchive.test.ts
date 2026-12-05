@@ -59,6 +59,7 @@ function deferred<T>() {
 }
 
 type ArchiveCalls = {
+  checks: (string | undefined)[];
   notes: { text: string; error: boolean }[];
   downloads: { url: string; name: string }[];
   reloads: number;
@@ -72,10 +73,22 @@ function setup(overrides: Partial<SkillArchiveDeps> = {}): {
   deps: SkillArchiveDeps;
   calls: ArchiveCalls;
 } {
-  const calls: ArchiveCalls = { notes: [], downloads: [], reloads: 0, selected: [], planned: [], applied: [] };
+  const calls: ArchiveCalls = {
+    checks: [],
+    notes: [],
+    downloads: [],
+    reloads: 0,
+    selected: [],
+    planned: [],
+    applied: [],
+  };
   const deps: SkillArchiveDeps = {
-    checkExport: async () => EXPORT_CHECK,
-    exportUrl: "http://localhost/api/skills/files/export",
+    checkExport: async (relativePath) => {
+      calls.checks.push(relativePath);
+      return EXPORT_CHECK;
+    },
+    exportUrl: (relativePath) =>
+      `http://localhost/api/skills/files/export${relativePath === undefined ? "" : `?relativePath=${relativePath}`}`,
     startDownload: (url, name) => {
       calls.downloads.push({ url, name });
     },
@@ -244,8 +257,40 @@ test("エクスポート: 0 件は案内だけを出し、問題なければ保�
 
   const ready = setup();
   await ready.archive.exportSkills();
-  assert.deepEqual(ready.calls.downloads, [{ url: ready.deps.exportUrl, name: "skills.zip" }]);
+  assert.deepEqual(ready.calls.downloads, [{ url: ready.deps.exportUrl(), name: "skills.zip" }]);
   assert.deepEqual(ready.calls.notes, [{ text: SKILL_EXPORT_STARTED_NOTE, error: false }]);
+});
+
+test("単体のエクスポートは同じスキルの見積りと URL を使い、保存名は見積りの名前になる", async () => {
+  const path = ".agents/skills/alpha/SKILL.md";
+  const { archive, calls, deps } = setup({
+    checkExport: async (relativePath) => {
+      calls.checks.push(relativePath);
+      return { ...EXPORT_CHECK, name: "alpha.zip", entries: 5 };
+    },
+  });
+  await archive.exportSkill(path);
+  assert.deepEqual(calls.checks, [path]);
+  assert.deepEqual(calls.downloads, [{ url: deps.exportUrl(path), name: "alpha.zip" }]);
+  assert.deepEqual(calls.notes, [{ text: SKILL_EXPORT_STARTED_NOTE, error: false }]);
+});
+
+test("単体と全体のエクスポートは進行中を共有し、どちらの 2 回目も送らない", async () => {
+  const pending = deferred<FileDownloadCheck>();
+  const { archive, calls } = setup({
+    checkExport: (relativePath) => {
+      calls.checks.push(relativePath);
+      return pending.promise;
+    },
+  });
+  const single = archive.exportSkill(".agents/skills/alpha/SKILL.md");
+  const whole = archive.exportSkills();
+  const again = archive.exportSkill(".agents/skills/beta/SKILL.md");
+  assert.deepEqual(calls.checks, [".agents/skills/alpha/SKILL.md"]);
+  pending.resolve(EXPORT_CHECK);
+  await Promise.all([single, whole, again]);
+  assert.equal(calls.downloads.length, 1);
+  assert.equal(archive.state().exporting, false);
 });
 
 test("エクスポートの失敗は理由をそのまま出し、送信中の 2 回目は送らない", async () => {

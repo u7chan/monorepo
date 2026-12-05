@@ -215,10 +215,13 @@ export interface SandboxToolClient extends SandboxRuntimeDiagnostics {
   previewSkillDelete(relativePath: string): Promise<SandboxSkillDeletePreview>;
   /** 専用フォルダを配下ごと削除する。treeVersion の不一致は 409 */
   deleteSkillFolder(relativePath: string, treeVersion: string): Promise<void>;
-  /** `.agents/skills` の ZIP エクスポート。保存名と `Content-Disposition` はサンドボックスが決める */
-  exportSkills(): Promise<SandboxDownloadFile>;
+  /**
+   * `.agents/skills` の ZIP エクスポート。保存名と `Content-Disposition` はサンドボックスが決める。
+   * `relativePath` (直下のスキルの SKILL.md) を渡すと、そのスキル 1 つだけを入れる。
+   */
+  exportSkills(relativePath?: string): Promise<SandboxDownloadFile>;
   /** エクスポートの見積り (件数 / 合計サイズ / `.git` の除外)。上限超過は 413 */
-  checkSkillsExport(): Promise<SandboxDownloadCheck>;
+  checkSkillsExport(relativePath?: string): Promise<SandboxDownloadCheck>;
   /** `.agents/skills` の ZIP インポート。plan / apply で応答の形が違い、両方の検証を通す */
   importSkills(input: SandboxSkillsImportInput): Promise<SandboxSkillsImportResult>;
   createDir(path: string): Promise<SandboxCreateDirResult>;
@@ -738,8 +741,12 @@ export function createSandboxToolClient(options: SandboxToolClientOptions): Sand
         },
       );
     },
-    async exportSkills() {
-      const response = await expectOk("/v1/skills/export", "スキルをエクスポートできませんでした", rawError);
+    async exportSkills(relativePath) {
+      const response = await expectOk(
+        `/v1/skills/export${skillExportQuery(relativePath)}`,
+        "スキルをエクスポートできませんでした",
+        rawError,
+      );
       const contentLength = Number.parseInt(response.headers.get("content-length") ?? "", 10);
       return {
         contentType: response.headers.get("content-type") ?? "application/zip",
@@ -748,7 +755,12 @@ export function createSandboxToolClient(options: SandboxToolClientOptions): Sand
         body: response.body,
       };
     },
-    checkSkillsExport: () => readJson("/v1/skills/export/check", "エクスポートの確認ができませんでした", rawError),
+    checkSkillsExport: (relativePath) =>
+      readJson(
+        `/v1/skills/export/check${skillExportQuery(relativePath)}`,
+        "エクスポートの確認ができませんでした",
+        rawError,
+      ),
     async importSkills(input) {
       const params = new URLSearchParams();
       for (const value of input.dryRun) params.append("dryRun", value);
@@ -943,6 +955,11 @@ function archiveExcludeQuery(excludeNames: readonly string[]): string {
   if (excludeNames.length === 0) params.append("exclude", "");
   else for (const name of excludeNames) params.append("exclude", name);
   return params.toString();
+}
+
+/** 空文字も送る。省略 (全体) と取り違えて、不正な指定を全体エクスポートにしない */
+function skillExportQuery(relativePath: string | undefined): string {
+  return relativePath === undefined ? "" : `?relativePath=${encodeURIComponent(relativePath)}`;
 }
 
 /** 停滞した本文の cancel を待つと、期限で中断しても画面に失敗分類を返せない。 */

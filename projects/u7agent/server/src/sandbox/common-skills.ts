@@ -39,15 +39,39 @@ import {
 } from "./skill-edit";
 import { scanSkillsWithDeadline } from "./skills-scan";
 
+/** 入れ子と hidden は拒否する。全体エクスポートに入らず、インポートも直下のフォルダしか受けないため */
+export function commonSkillFolderName(relativePath: string): string {
+  const segments = relativePath.split("/");
+  const base = COMMON_SKILLS_SEGMENTS.length;
+  const name = segments[base] ?? "";
+  if (
+    segments.length !== base + 2 ||
+    !COMMON_SKILLS_SEGMENTS.every((segment, index) => segments[index] === segment) ||
+    segments[base + 1] !== "SKILL.md" ||
+    !isValidEntryName(name) ||
+    name.startsWith(".")
+  ) {
+    throw pathError(400, `Not a top-level common skill: ${relativePath}`);
+  }
+  return name;
+}
+
 // 利用者の除外設定は使わない。持ち出せるのは共通の置き場にある SKILL.md 付きのフォルダだけ。
-export async function planSkillsExport(rootCwd: string, archiveLimits: ArchiveLimits): Promise<ArchivePlan> {
+export async function planSkillsExport(
+  rootCwd: string,
+  archiveLimits: ArchiveLimits,
+  folderName?: string,
+): Promise<ArchivePlan> {
   const { target } = await resolveWorkspaceDirectory(rootCwd, COMMON_SKILLS_DIR, true);
-  return walkArchive({
+  const plan = await walkArchive({
     dir: target,
     excludeNames: SKILLS_ARCHIVE_EXCLUDE_NAMES,
     limits: archiveLimits,
     skillsOnly: true,
+    ...(folderName === undefined ? {} : { onlyTopLevel: folderName }),
   });
+  if (folderName !== undefined && plan.entryCount === 0) throw pathError(404, `Skill not found: ${folderName}`);
+  return plan;
 }
 
 /**

@@ -144,6 +144,8 @@ export const FILE_SKILL_PANE_ERROR_NOTE =
  */
 export const SKILL_EXPORT_LABEL = "エクスポート";
 export const SKILL_IMPORT_LABEL = "インポート";
+/** 詳細ヘッダの単体エクスポート。一覧の帯の同名のボタンと範囲が紛れないよう、読み上げ名にスキル名を入れる */
+export const skillExportAriaLabel = (name: string): string => `${name} を${SKILL_EXPORT_LABEL}`;
 export const SKILL_EXPORT_EMPTY_NOTE = "エクスポートできるスキルがありません。";
 export const SKILL_EXPORT_STARTED_NOTE = "ZIP の保存を開始しました。";
 export const SKILL_IMPORT_NOT_ZIP_NOTE = "ZIP ファイル（.zip）を選んでください。";
@@ -206,6 +208,23 @@ export function fileSkillDir(skill: Pick<FileSkillInfo, "scope" | "relativePath"
   if (segments.some((segment) => segment === ".." || segment === "")) return null;
   if (segments.length < 2 || segments[segments.length - 1] !== "SKILL.md") return null;
   return segments.slice(0, -1).join("/");
+}
+
+/**
+ * 単体でエクスポートできるのは共通の置き場の直下のスキルだけ。入れ子は全体のエクスポートにも入らず、
+ * インポートも直下のフォルダしか受けないので、出しても戻せない ZIP になる。
+ */
+export function isExportableFileSkill(skill: Pick<FileSkillInfo, "scope" | "relativePath">): boolean {
+  if (skill.scope !== "user") return false;
+  const [dot, skills, folder, file, ...rest] = skill.relativePath.split("/");
+  return (
+    dot === ".agents" &&
+    skills === "skills" &&
+    !!folder &&
+    !folder.startsWith(".") &&
+    file === "SKILL.md" &&
+    rest.length === 0
+  );
 }
 
 /** 一覧のグループ分け。組み込みは別グループで表示する (読み取り専用で、上書き状態を持つ) */

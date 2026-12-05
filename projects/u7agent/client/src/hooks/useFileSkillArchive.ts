@@ -13,6 +13,7 @@ export type FileSkillArchiveOptions = {
 
 export type FileSkillArchive = SkillArchiveState & {
   exportSkills: () => Promise<void>;
+  exportSkill: (relativePath: string) => Promise<void>;
   selectImportFile: (file: File) => Promise<void>;
   toggleReplace: (name: string) => void;
   setReplaceAll: (selected: boolean) => void;
@@ -31,7 +32,7 @@ export function useFileSkillArchive({ reloadSkills, selectSkill, note }: FileSki
   const [archive] = useState(() =>
     createSkillArchive({
       checkExport: getSkillsExportCheck,
-      exportUrl: skillsExportUrl(),
+      exportUrl: skillsExportUrl,
       startDownload: startArchiveDownload,
       planImport: planSkillsImport,
       applyImport: applySkillsImport,
@@ -44,6 +45,7 @@ export function useFileSkillArchive({ reloadSkills, selectSkill, note }: FileSki
   return {
     ...state,
     exportSkills: archive.exportSkills,
+    exportSkill: archive.exportSkill,
     selectImportFile: archive.selectImportFile,
     toggleReplace: archive.toggleReplace,
     setReplaceAll: archive.setReplaceAll,
