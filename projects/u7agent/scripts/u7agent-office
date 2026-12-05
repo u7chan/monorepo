@@ -172,13 +172,20 @@ XML
 CONVERTED=""
 # convert <形式> <入力> <出力先ディレクトリ>: 結果のパスを CONVERTED へ置く。
 # soffice は失敗しても exit 0 で出力だけ作らないことがあるため、出力の有無まで見る。
+# 入力は作業ディレクトリの ASCII 名へ写して渡す。soffice のロケールは日本語のフォントを引くために ja_JP を指定するが、イメージにそのロケールは無く、
+# その状態の LibreOffice は非 ASCII のパスを開けない (C.UTF-8 なら開けるが、フォントの言語が落ちて簡体字の字形になる)。ロケールを触らずパスを ASCII にする。
 convert() {
-  local to="$1" in="$2" outdir="$3" stem
-  mkdir -p "$outdir"
+  local to="$1" in="$2" outdir="$3" base ext staged stem
+  mkdir -p "$outdir" "$work/in"
   seed_profile
+  base="$(basename -- "$in")"
+  ext="${base##*.}"
+  case "$ext" in "$base" | *[!A-Za-z0-9]*) ext="" ;; esac
+  staged="$work/in/input${ext:+.$ext}"
+  cp -- "$in" "$staged" || fail "入力を読めません: $in" 1
   step soffice env LC_ALL="$LOCALE" LANG="$LOCALE" soffice "-env:UserInstallation=file://$work/profile" \
-    --headless --norestore --convert-to "$to" --outdir "$outdir" "$in"
-  stem="$(basename "$in")"
+    --headless --norestore --convert-to "$to" --outdir "$outdir" "$staged"
+  stem="$(basename -- "$staged")"
   CONVERTED="$outdir/${stem%.*}.${to%%:*}"
   [ -s "$CONVERTED" ] || { cat "$work/soffice.log" >&2; fail "変換結果ができませんでした: $in" 1; }
 }
