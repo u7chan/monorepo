@@ -269,6 +269,16 @@ test("relativePath のスキル 1 つだけを <name>/ 前置で入れ、保存�
   }
 });
 
+async function importDryRun(app: App, zip: Buffer): Promise<{ name: string; status: string; reason?: string }[]> {
+  const response = await app.request("/v1/skills/import?dryRun=true", {
+    method: "POST",
+    headers: { ...authHeaders(TOKEN), "Content-Type": "application/zip" },
+    body: new Uint8Array(zip),
+  });
+  assert.equal(response.status, 200);
+  return ((await response.json()) as { skills: { name: string; status: string; reason?: string }[] }).skills;
+}
+
 test("単体の ZIP はそのままインポートに戻せる (別の置き場では new、同じ置き場では identical)", async () => {
   const source = makeRoot("roundtrip-source");
   const target = makeRoot("roundtrip-target");
@@ -277,20 +287,37 @@ test("単体の ZIP はそのままインポートに戻せる (別の置き場�
   try {
     await writeAlpha(source);
     const zip = (await exportSkills(sourceService.app, ".agents/skills/alpha/SKILL.md")).body;
-    const dryRun = async (app: App) => {
-      const response = await app.request("/v1/skills/import?dryRun=true", {
-        method: "POST",
-        headers: { ...authHeaders(TOKEN), "Content-Type": "application/zip" },
-        body: new Uint8Array(zip),
-      });
-      assert.equal(response.status, 200);
-      return ((await response.json()) as { skills: { name: string; status: string }[] }).skills;
-    };
-    assert.deepEqual(await dryRun(targetService.app), [{ name: "alpha", status: "new" }]);
-    assert.deepEqual(await dryRun(sourceService.app), [{ name: "alpha", status: "identical" }]);
+    assert.deepEqual(await importDryRun(targetService.app, zip), [{ name: "alpha", status: "new" }]);
+    assert.deepEqual(await importDryRun(sourceService.app, zip), [{ name: "alpha", status: "identical" }]);
   } finally {
     sourceService.close();
     targetService.close();
+  }
+});
+
+test("フォルダ名と name が違うスキルは、単体も全体も同じようにそのまま出し、インポートの plan が invalid にする", async () => {
+  const root = makeRoot("name-mismatch");
+  const service = createService(root);
+  try {
+    await mkdir(join(root, ".agents/skills/renamed"), { recursive: true });
+    await writeFile(join(root, ".agents/skills/renamed/SKILL.md"), SKILL_TEXT.replace("alpha", "original"), "utf8");
+
+    const single = await exportSkills(service.app, ".agents/skills/renamed/SKILL.md");
+    assert.equal(single.status, 200);
+    assert.equal((await checkExport(service.app, ".agents/skills/renamed/SKILL.md")).status, 200);
+    const whole = await exportSkills(service.app);
+    assert.equal(whole.status, 200);
+    assert.deepEqual(entryNames(parseZip(single.body)), ["renamed/", "renamed/SKILL.md"]);
+    assert.deepEqual(entryNames(parseZip(whole.body)), ["renamed/", "renamed/SKILL.md"]);
+
+    for (const zip of [single.body, whole.body]) {
+      const [plan] = await importDryRun(service.app, zip);
+      assert.equal(plan?.name, "renamed");
+      assert.equal(plan?.status, "invalid");
+      assert.ok(plan?.reason);
+    }
+  } finally {
+    service.close();
   }
 });
 

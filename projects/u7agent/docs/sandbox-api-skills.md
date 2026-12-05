@@ -53,9 +53,11 @@ GET /v1/skills?dir=.agents/skills
 
 ### `GET /v1/skills/export`
 
-- 対象は `<PI_SANDBOX_CWD>/.agents/skills` に固定する（`path` の query は受けない）。任意の `relativePath` は **`.agents/skills/<name>/SKILL.md` の形だけ**を受け、パスを組み立てず、`<name>` を直下の `readdir` の名前と照合してそのスキル 1 つに絞る（`<name>/…` の前置と並びは全体と同じで、そのままインポートに戻せる。保存名と `check` の `name` は `<name>.zip`）。入れ子・hidden・別の形は 400、直下に無い / `SKILL.md` を持たない / symlink のフォルダは 404（全体にも空の ZIP にも倒さない）。除外・symlink・上限は全体と同じ**利用者の除外設定（`archiveSettings.effectiveNames()`）は使わず**、`.git` だけを全階層・ベース名の完全一致で落とし、symlink はエントリに入れない
+- 対象は `<PI_SANDBOX_CWD>/.agents/skills` に固定する（`path` の query は受けない）。**利用者の除外設定（`archiveSettings.effectiveNames()`）は使わず**、`.git` だけを全階層・ベース名の完全一致で落とし、symlink はエントリに入れない
+- 任意の `relativePath` は **`.agents/skills/<name>/SKILL.md` の形だけ**を受け、パスを組み立てず、`<name>` を直下の `readdir` の名前と照合してそのスキル 1 つに絞る（`<name>/…` の前置と並びは全体と同じ）。入れ子・hidden・別の形は 400、直下に無い / `SKILL.md` を持たない / symlink のフォルダは 404（全体にも空の ZIP にも倒さない）。除外・symlink・上限は全体と同じ
+- 単体も全体と同じくスキルの中身を検証せず、バイトのまま運ぶ。インポートが受け付けるスキルはそのまま戻せるが、フォルダ名と `name` の不一致のように plan が invalid にするスキルも出し、上限ぎりぎり（元ファイルの合計は上限内でも ZIP 本体が受信上限を超える）の ZIP は戻せないことがある。どちらも全体のエクスポートと同じ既知の制限で、単体だけ事前に断らない（同じスキルが全体では出て単体では出ない食い違いになるため）
 - 直下は **`SKILL.md` を直接持つディレクトリ**（`SKILL.md` が通常ファイル）だけを入れ、直下のファイルと `SKILL.md` を持たないディレクトリは入れない。配下は空ディレクトリを含めてそのまま入れる
-- 保存名は `skills.zip`。応答は `application/zip` / `Content-Disposition: attachment; filename*=UTF-8''skills.zip` / `Cache-Control: no-store` / `X-Content-Type-Options: nosniff` で、**`Content-Length` を付けない**（ストリーム）
+- 保存名は `skills.zip`（`relativePath` を省略したときだけ。単体は `<name>.zip`）。応答は `application/zip` / `Content-Disposition: attachment; filename*=UTF-8''<保存名>` / `Cache-Control: no-store` / `X-Content-Type-Options: nosniff` で、**`Content-Length` を付けない**（ストリーム）
 - `.agents/skills` が無いときは 404。あるがスキル 0 件のときは空の ZIP を返し、`/check` は `entries: 0` を返す
 - `GET /v1/skills/export/check` はダウンロードの `check` と同じ形（`kind` / `name` / `bytes` / `entries` / `skipped`）を返す。`skipped` には実際に落とした `.git` が入る
 - 合計サイズ / エントリ数の上限はダウンロードと同じ値と文言を使い、ヘッダ送出前に 413 で断る。UI が出すのはこの 413 の理由で、除外の指定が無いため確認ダイアログは出さない
