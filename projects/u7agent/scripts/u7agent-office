@@ -48,9 +48,10 @@ arity() {
   fi
 }
 
-# lock を最後に消す: 先に消すと、途中で失敗した領域が次回の回収の対象から外れて残り続ける。
+# 所有マーカー (兄弟の lock) は領域より後に消す: 先に消すと、rmdir だけが失敗した領域が次回の回収の対象から外れて残り続ける。
+# lock を領域の中に置かない理由もこれ。中だと rmdir の前に消すしかない。
 remove_work_dir() {
-  find "$1" -mindepth 1 -maxdepth 1 ! -name lock -exec rm -rf -- {} + && rm -f -- "$1/lock" && rmdir -- "$1"
+  rm -rf -- "$1" && rm -f -- "$1.lock"
 }
 
 work=""
@@ -65,20 +66,14 @@ trap cleanup EXIT
 
 # 使用中でないと確認できた作業ディレクトリだけを消す。明示停止は SIGKILL でトラップが走らないため、次回の開始時に回収する。
 # 作業ディレクトリのロックは入口と子プロセスが終了まで持つので、非ブロッキングで取れたものは誰も使っていない。
-# lock だけ消えて rmdir に失敗した領域は空なので、そのまま rmdir する (中身があれば rmdir が拒む)。
-# 空でなく lock も無い領域は自分の物と確認できないので触らない。
+# 空かどうかでは判断しない: 同じ名前の空ディレクトリが自分の物とは限らない。マーカーの無い領域には触らない。
 sweep() {
-  local dir rc
-  for dir in "$TMPROOT"/u7agent-office.??????; do
-    [ -d "$dir" ] && [ -O "$dir" ] || continue
-    if [ ! -e "$dir/lock" ]; then
-      rmdir -- "$dir" 2>/dev/null || true
-      continue
-    fi
-    [ -f "$dir/lock" ] || continue
+  local lock rc
+  for lock in "$TMPROOT"/u7agent-office.??????.lock; do
+    [ -f "$lock" ] && [ -O "$lock" ] || continue
     rc=0
-    (flock -n 7 || exit 10; remove_work_dir "$dir") 7<"$dir/lock" 2>/dev/null || rc=$?
-    case "$rc" in 0 | 10) ;; *) echo "u7agent-office: 古い作業ディレクトリを消せませんでした: $dir" >&2 ;; esac
+    (flock -n 7 || exit 10; remove_work_dir "${lock%.lock}") 7<"$lock" 2>/dev/null || rc=$?
+    case "$rc" in 0 | 10) ;; *) echo "u7agent-office: 古い作業ディレクトリを消せませんでした: ${lock%.lock}" >&2 ;; esac
   done
 }
 
@@ -97,8 +92,8 @@ acquire() {
   esac
   sweep
   work="$(mktemp -d "$TMPROOT/u7agent-office.XXXXXX")" || fail "作業ディレクトリを作れません: $TMPROOT"
-  : >"$work/lock"
-  exec 8<"$work/lock"
+  : >"$work.lock" || fail "作業ディレクトリのロックを作れません: $work.lock"
+  exec 8<"$work.lock"
   flock -n 8 || fail "作業ディレクトリのロックを取れません"
 }
 
@@ -151,29 +146,44 @@ exists() {
   [ -e "$1" ] || [ -L "$1" ]
 }
 
-# publish <src> <dst>: dst を排他的に作って src の中身を書く。作ったファイルの識別子 (dev:inode) を PUBLISHED_ID に置く。
-# 戻り値: 0 保存した / 2 dst が既にある / 1 保存に失敗 (作れていれば PUBLISHED_ID が残る)。
-# mv -n にしない: 別のファイルシステムでは copy と unlink になり、取り消すときに自分が作ったファイルだと確かめられない。
+# publish <src> <dst>: src を dst と同じディレクトリの一時ファイルへ写し、no-replace の rename で dst にする。
+# 作ったファイルの識別子 (dev:inode) を PUBLISHED_ID に置く。戻り値: 0 保存した / 2 dst が既にある / 1 保存に失敗。
+# dst を直接 open しない: bash の noclobber は、既存の FIFO など通常ファイルでないものを排他拒否せず、reader が来るまで塞がる。
+# 一時ファイルは作った本人しか知らないので、識別子を競合なく取れる (dst を開いたあとにパスで stat すると、置き換えられた相手の inode を拾う)。
 PUBLISHED_ID=""
 publish() {
-  local src="$1" dst="$2"
+  local src="$1" dst="$2" tmp
   PUBLISHED_ID=""
   ! exists "$dst" || return 2
-  PUBLISHED_ID="$(
-    set -C
-    { exec 6>"$dst"; } 2>/dev/null || exit 1
-    stat -c '%d:%i' -- "$dst" && cat -- "$src" >&6
-  )" || {
-    exists "$dst" && [ -z "$PUBLISHED_ID" ] && return 2
+  tmp="$(mktemp "$(dirname -- "$dst")/.u7agent-office.XXXXXX")" || return 1
+  if ! { chmod "$(printf '%o' $((0666 & ~$(umask))))" -- "$tmp" && cat -- "$src" >"$tmp"; }; then
+    rm -f -- "$tmp"
+    return 1
+  fi
+  PUBLISHED_ID="$(stat -c '%d:%i' -- "$tmp")" || {
+    PUBLISHED_ID=""
+    rm -f -- "$tmp"
     return 1
   }
+  mv -nT -- "$tmp" "$dst" 2>/dev/null || true
+  # 一時ファイルが残っていれば公開できていない (宛先が先にできた、または失敗)。coreutils の版で、skip したときの終了コードが違う。
+  if [ -e "$tmp" ]; then
+    PUBLISHED_ID=""
+    rm -f -- "$tmp"
+    if exists "$dst"; then return 2; fi
+    return 1
+  fi
 }
 
-# unpublish <path> <id>: 今回作ったファイルだけを消す。別のファイルに置き換えられていたら触らない。消せなければ 1。
+# unpublish <path> <id>: 今回作ったファイルだけを消す。別のファイルに置き換えられていたら触らない。消せない・確認できなければ 1。
+# stat の失敗を「もう無い」と読まない: 親を検索できないと、残っていても失敗する。
 # 識別子の確認と rm の間の競合は、bash には閉じる手段が無い。
 unpublish() {
   local now
-  now="$(stat -c '%d:%i' -- "$1" 2>/dev/null)" || return 0
+  if ! now="$(stat -c '%d:%i' -- "$1" 2>/dev/null)"; then
+    [ -x "$(dirname -- "$1")" ] && return 0
+    return 1
+  fi
   [ "$now" = "$2" ] || return 0
   rm -f -- "$1"
 }
@@ -263,7 +273,7 @@ cmd_png() {
       unpublish "${created[$i]}" "${ids[$i]}" || leftover+=("${created[$i]}")
     done
     if [ "${#leftover[@]}" -gt 0 ]; then
-      echo "u7agent-office: 取り消せなかったファイルがあります (手で消してください):" >&2
+      echo "u7agent-office: 取り消せなかった、または残っているか確認できなかったファイルがあります (手で確認してください):" >&2
       printf '  %s\n' "${leftover[@]}" >&2
     fi
     if [ "$rc" -eq 2 ]; then fail "既に存在します (上書きしません): $target"; fi
@@ -298,7 +308,6 @@ cmd_recalc() {
   rc=0
   publish "$CONVERTED" "$out" || rc=$?
   if [ "$rc" -ne 0 ]; then
-    if [ -n "$PUBLISHED_ID" ]; then unpublish "$out" "$PUBLISHED_ID" || echo "u7agent-office: 書きかけのファイルを消せませんでした: $out" >&2; fi
     if [ "$rc" -eq 2 ]; then fail "既に存在します (上書きしません): $out"; fi
     fail "保存できませんでした: $out" 1
   fi

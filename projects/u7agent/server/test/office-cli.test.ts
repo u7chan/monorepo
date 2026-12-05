@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
-import { chmod, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -79,17 +79,20 @@ if [ "$*" = "-p ." ] && [ -n "\${FAKE_RACE_TARGET:-}" ]; then printf 'rival' > "
 exec /bin/mkdir "$@"
 `;
 
-// 1 枚目の保存が済んだ直後に、別の処理が割り込む。cat の引数で、どの PNG を書いたかを見分ける。
+// 保存は 1 枚ずつ「一時ファイルへ写す → rename」なので、1 枚目を写す時点は 1 枚目の公開の前、
+// 2 枚目を写す時点は 1 枚目の公開が済んだ直後になる。cat の引数で、どの PNG を写しているかを見分ける。
 const FAKE_CAT_RIVAL = `#!/bin/bash
 /bin/cat "$@"
 rc=$?
 case "$*" in
   *pages/p-1.png)
-    if [ -n "\${FAKE_RIVAL_REPLACE:-}" ]; then rm -f "$FAKE_RIVAL_REPLACE-1.png"; printf 'rival1' > "$FAKE_RIVAL_REPLACE-1.png"; fi
-    if [ -n "\${FAKE_RIVAL_PAGE2:-}" ]; then printf 'rival2' > "$FAKE_RIVAL_PAGE2"; fi
-    if [ -n "\${FAKE_RIVAL_LOCKDIR:-}" ]; then chmod 555 "$FAKE_RIVAL_LOCKDIR"; fi
+    if [ -n "\${FAKE_RIVAL_ON_PAGE1:-}" ]; then printf 'rival1' > "$FAKE_RIVAL_ON_PAGE1"; fi
     ;;
   *pages/p-2.png)
+    if [ -n "\${FAKE_RIVAL_REPLACE:-}" ]; then rm -f "$FAKE_RIVAL_REPLACE-1.png"; printf 'rival1' > "$FAKE_RIVAL_REPLACE-1.png"; fi
+    if [ -n "\${FAKE_RIVAL_PAGE2:-}" ]; then printf 'rival2' > "$FAKE_RIVAL_PAGE2"; fi
+    if [ -n "\${FAKE_RIVAL_FIFO2:-}" ]; then mkfifo "$FAKE_RIVAL_FIFO2"; fi
+    if [ -n "\${FAKE_RIVAL_LOCKDIR:-}" ]; then chmod "\${FAKE_RIVAL_LOCKMODE:-555}" "$FAKE_RIVAL_LOCKDIR"; fi
     if [ -n "\${FAKE_CAT_FAIL_PAGE2:-}" ]; then printf 'par'; exit 1; fi
     ;;
 esac
@@ -217,7 +220,7 @@ async function pathWithout(ws: Workspace, ...missing: string[]): Promise<string>
 }
 
 async function workDirs(ws: Workspace): Promise<string[]> {
-  return (await readdir(ws.tmp)).filter((name) => /^u7agent-office\.[A-Za-z0-9]{6}$/.test(name));
+  return (await readdir(ws.tmp)).filter((name) => /^u7agent-office\.[A-Za-z0-9]{6}(\.lock)?$/.test(name));
 }
 
 async function exists(path: string): Promise<boolean> {
@@ -482,22 +485,28 @@ test("他の変換が終わらないまま待ちの期限が切れたら、3 で
   });
 });
 
-test("次の変換の開始時に、使用中でない古い作業ディレクトリだけを回収する", async () => {
+test("次の変換の開始時に、使用中でない古い作業ディレクトリだけを回収し、マーカーの無い領域には触らない", async () => {
   await withWorkspace(async (ws) => {
     const stale = join(ws.tmp, "u7agent-office.AAAAAA");
     const busy = join(ws.tmp, "u7agent-office.BBBBBB");
     const unknown = join(ws.tmp, "u7agent-office.CCCCCC");
-    for (const dir of [stale, busy, unknown]) await mkdir(dir);
-    await writeFile(join(stale, "lock"), "");
+    const empty = join(ws.tmp, "u7agent-office.DDDDDD");
+    for (const dir of [stale, busy, unknown, empty]) await mkdir(dir);
+    await writeFile(`${stale}.lock`, "");
     await writeFile(join(stale, "profile"), "left over");
-    await writeFile(join(busy, "lock"), "");
-    await writeFile(join(unknown, "note"), "lockファイルが無い = 自分の領域か確認できない");
-    const holder = await holdLock(join(busy, "lock"), 10);
+    await writeFile(`${busy}.lock`, "");
+    await writeFile(join(unknown, "note"), "マーカーが無い = 自分の領域か確認できない");
+    const holder = await holdLock(`${busy}.lock`, 10);
     try {
       const result = run(ws, ["png", "book.xlsx"]);
 
       assert.equal(result.status, 0, result.stderr);
-      assert.deepEqual(await workDirs(ws), ["u7agent-office.BBBBBB", "u7agent-office.CCCCCC"]);
+      assert.deepEqual(await workDirs(ws), [
+        "u7agent-office.BBBBBB",
+        "u7agent-office.BBBBBB.lock",
+        "u7agent-office.CCCCCC",
+        "u7agent-office.DDDDDD",
+      ]);
     } finally {
       holder.kill("SIGKILL");
     }
@@ -515,7 +524,7 @@ test("後片付けに失敗しても、本体の終了コードを保ち、警�
     const rejected = run(ws, ["recalc", "book.xlsx", "book.xlsx"]);
     assert.equal(rejected.status, 2, "領域を作る前の拒否は 2 のまま");
 
-    assert.equal((await workDirs(ws)).length, 1, "回収できなかった領域は残る");
+    assert.equal((await workDirs(ws)).length, 2, "回収できなかった領域とマーカーは残る");
   });
 });
 
@@ -631,20 +640,20 @@ test("全体のロックを開けないときは、変換を始めずに 2 で�
 });
 
 test(
-  "一部だけ消せた古い作業ディレクトリは、ロックを残し、次の変換の開始時に回収し直す",
+  "一部だけ消せた古い作業ディレクトリは、マーカーを残し、次の変換の開始時に回収し直す",
   { skip: process.getuid?.() === 0 },
   async () => {
     await withWorkspace(async (ws) => {
       const stale = join(ws.tmp, "u7agent-office.EEEEEE");
       await mkdir(join(stale, "sub"), { recursive: true });
-      await writeFile(join(stale, "lock"), "");
+      await writeFile(`${stale}.lock`, "");
       await writeFile(join(stale, "sub", "left"), "x");
       await chmod(join(stale, "sub"), 0o555);
       try {
         const first = run(ws, ["png", "book.xlsx", "one"]);
         assert.equal(first.status, 0, first.stderr);
         assert.match(first.stderr, /古い作業ディレクトリを消せませんでした/);
-        assert.equal(await exists(join(stale, "lock")), true, "ロックまで消すと、次回の回収の対象から外れる");
+        assert.equal(await exists(`${stale}.lock`), true, "マーカーまで消すと、次回の回収の対象から外れる");
 
         await chmod(join(stale, "sub"), 0o755);
         const second = run(ws, ["png", "book.xlsx", "two"]);
@@ -656,6 +665,11 @@ test(
     });
   },
 );
+
+/** 出力先に残った、公開前の一時ファイル */
+async function strayFiles(ws: Workspace): Promise<string[]> {
+  return (await readdir(ws.cwd)).filter((name) => name.startsWith(".u7agent-office."));
+}
 
 /** 子が生きているか。回収待ちのゾンビは死んでいるとみなす */
 async function isAlive(pid: number): Promise<boolean> {
@@ -697,7 +711,7 @@ test(
 
         assert.equal(result.status, 2, result.stderr);
         assert.equal(result.stdout, "");
-        assert.match(result.stderr, /取り消せなかったファイルがあります/);
+        assert.match(result.stderr, /取り消せなかった、または残っているか確認できなかったファイルがあります/);
         assert.match(result.stderr, /race-1\.png/);
       } finally {
         await chmod(ws.cwd, 0o755);
@@ -717,6 +731,7 @@ test("png は保存の途中で書き込みに失敗したら、書きかけを�
     assert.match(result.stderr, /保存できませんでした/);
     assert.equal(await exists(join(ws.cwd, "race-1.png")), false);
     assert.equal(await exists(join(ws.cwd, "race-2.png")), false, "書きかけを残さない");
+    assert.deepEqual(await strayFiles(ws), [], "公開前の一時ファイルも残さない");
   });
 });
 
@@ -771,12 +786,12 @@ test(
         const first = run(ws, ["png", "book.xlsx", "one"], { FAKE_CHMOD_PARENT: ws.tmp });
         assert.equal(first.status, 0, first.stderr);
         assert.match(first.stderr, /次回の変換で回収します/);
-        assert.equal((await workDirs(ws)).length, 1, "rmdir が失敗した領域が残る");
+        assert.equal((await workDirs(ws)).length, 2, "rmdir が失敗した領域とマーカーが残る");
 
         await chmod(ws.tmp, 0o755);
         const second = run(ws, ["png", "book.xlsx", "two"]);
         assert.equal(second.status, 0, second.stderr);
-        assert.deepEqual(await workDirs(ws), [], "lock だけ消えた領域も回収し直す");
+        assert.deepEqual(await workDirs(ws), [], "マーカーが残っているので回収し直せる");
       } finally {
         await chmod(ws.tmp, 0o755);
       }
@@ -801,6 +816,73 @@ test(
         assert.equal(result.stdout, "");
       } finally {
         await chmod(readOnly, 0o755);
+      }
+    });
+  },
+);
+
+test("png の出力は umask どおりの権限で、公開前の一時ファイルを残さない", async () => {
+  await withWorkspace(async (ws) => {
+    const result = run(ws, ["png", "book.xlsx", "mode"]);
+
+    assert.equal(result.status, 0, result.stderr);
+    for (const name of result.stdout.trim().split("\n")) {
+      const mode = (await stat(join(ws.cwd, name))).mode & 0o777;
+      assert.equal(mode, 0o666 & ~process.umask(), `${name} は一時ファイルの 0600 のままにしない`);
+    }
+    assert.deepEqual(await strayFiles(ws), []);
+  });
+});
+
+test("png は公開の前に宛先が現れても、相手のファイルを変えず、一時ファイルも残さずに 2 で終わる", async () => {
+  await withWorkspace(async (ws) => {
+    await installFake(ws.bin, "cat", FAKE_CAT_RIVAL);
+
+    const result = run(ws, ["png", "book.xlsx", "race"], { FAKE_RIVAL_ON_PAGE1: join(ws.cwd, "race-1.png") });
+
+    assert.equal(result.status, 2, result.stderr);
+    assert.equal(result.stdout, "");
+    assert.equal(await readFile(join(ws.cwd, "race-1.png"), "utf8"), "rival1");
+    assert.deepEqual(await strayFiles(ws), []);
+  });
+});
+
+test("png は事前検査のあとに宛先へ FIFO が現れても、塞がらずに今回作った分を消して 2 で終わる", async () => {
+  await withWorkspace(async (ws) => {
+    await installFake(ws.bin, "cat", FAKE_CAT_RIVAL);
+
+    const result = spawnSync("bash", [ENTRY, "png", "book.xlsx", "race"], {
+      cwd: ws.cwd,
+      env: envFor(ws, { FAKE_RIVAL_FIFO2: join(ws.cwd, "race-2.png") }),
+      encoding: "utf8",
+      timeout: 15000,
+    });
+
+    assert.equal(result.error, undefined, "FIFO への open が読み手を待って塞がり、全体ロックを離さない");
+    assert.equal(result.status, 2, result.stderr);
+    assert.equal(result.stdout, "");
+    assert.equal(await exists(join(ws.cwd, "race-1.png")), false, "先に保存した分を残さない");
+  });
+});
+
+test(
+  "png は巻き戻しの対象の親を検索できないときも、消せたことにせず列挙して失敗する",
+  { skip: process.getuid?.() === 0 },
+  async () => {
+    await withWorkspace(async (ws) => {
+      await installFake(ws.bin, "cat", FAKE_CAT_RIVAL);
+      try {
+        const result = run(ws, ["png", "book.xlsx", "race"], {
+          FAKE_RIVAL_LOCKDIR: ws.cwd,
+          FAKE_RIVAL_LOCKMODE: "000",
+        });
+
+        assert.equal(result.status, 1, result.stderr);
+        assert.equal(result.stdout, "");
+        assert.match(result.stderr, /確認できなかったファイルがあります/);
+        assert.match(result.stderr, /race-1\.png/);
+      } finally {
+        await chmod(ws.cwd, 0o755);
       }
     });
   },
