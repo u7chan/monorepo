@@ -58,22 +58,12 @@ remove_work_dir() {
   rm -rf -- "$1" && rm -f -- "$1.lock"
 }
 
-work=""
-# トラップは必ず 0 を返す: set -e の下では、最後のコマンドの失敗が本体の終了コードを置き換えてしまう。
-cleanup() {
-  if [ -n "$work" ] && ! remove_work_dir "$work" 2>/dev/null; then
-    echo "u7agent-office: 作業ディレクトリを消せませんでした (次回の変換で回収します): $work" >&2
-  fi
-  return 0
-}
-trap cleanup EXIT
-
-# マーカーは作成時の領域の識別子を持つ。パス名だけだと、領域が移動されたり作り直されたりしたあとの同名のディレクトリを、古いマーカーで消してしまう。
-# 戻り値: 0 消した / 11 識別子が読めず所有を確認できないので触らない / 12 領域はもう無い、または別のものなので、マーカーだけ消した。
+# マーカーは作成時の領域の識別子 (dev:inode) を持つ。パス名だけだと、領域が移動されたり作り直されたりしたあとの同名のディレクトリを消してしまう。
+# 回収 (reap) も、終了時の後片付け (cleanup) も、記録した識別子と今のディレクトリが同じときだけ消す。
+# 戻り値: 0 消した / 11 識別子が読めず所有を確認できないので触らない / 12 領域はもう無いので、マーカーだけ消した / 13 別のディレクトリに変わっているので、触らずマーカーだけ消した。
 DIR_ID='%d:%i'
-reap() {
-  local dir="$1" marker="$2" recorded now
-  recorded="$(cat -- "$marker" 2>/dev/null)" || recorded=""
+remove_owned() {
+  local dir="$1" marker="$2" recorded="$3" now
   case "$recorded" in '' | *[!0-9:]*) return 11 ;; esac
   if ! exists "$dir"; then
     rm -f -- "$marker"
@@ -82,10 +72,33 @@ reap() {
   now="$(stat -c "$DIR_ID" -- "$dir" 2>/dev/null)" || return 11
   if [ "$now" != "$recorded" ]; then
     rm -f -- "$marker"
-    return 12
+    return 13
   fi
   remove_work_dir "$dir"
 }
+
+reap() {
+  local recorded
+  recorded="$(cat -- "$2" 2>/dev/null)" || recorded=""
+  remove_owned "$1" "$2" "$recorded"
+}
+
+work=""
+work_id=""
+# トラップは必ず 0 を返す: set -e の下では、最後のコマンドの失敗が本体の終了コードを置き換えてしまう。
+cleanup() {
+  local rc=0
+  if [ -n "$work" ]; then
+    remove_owned "$work" "$work.lock" "$work_id" 2>/dev/null || rc=$?
+    case "$rc" in
+      0 | 12) ;;
+      11 | 13) echo "u7agent-office: 作業ディレクトリが自分の物と確認できないので消しません: $work" >&2 ;;
+      *) echo "u7agent-office: 作業ディレクトリを消せませんでした (次回の変換で回収します): $work" >&2 ;;
+    esac
+  fi
+  return 0
+}
+trap cleanup EXIT
 
 # 使用中でないと確認できた作業ディレクトリだけを消す。明示停止は SIGKILL でトラップが走らないため、次回の開始時に回収する。
 # 作業ディレクトリのロックは入口と子プロセスが終了まで持つので、非ブロッキングで取れたものは誰も使っていない。
@@ -97,7 +110,7 @@ sweep() {
     rc=0
     (flock -n 7 || exit 10; reap "${lock%.lock}" "$lock") 7<"$lock" 2>/dev/null || rc=$?
     case "$rc" in
-      0 | 10 | 12) ;;
+      0 | 10 | 12 | 13) ;;
       11) echo "u7agent-office: 所有を確認できない作業ディレクトリには触りません: ${lock%.lock}" >&2 ;;
       *) echo "u7agent-office: 古い作業ディレクトリを消せませんでした: ${lock%.lock}" >&2 ;;
     esac
@@ -119,7 +132,8 @@ acquire() {
   esac
   sweep
   work="$(mktemp -d "$TMPROOT/u7agent-office.XXXXXX")" || fail "作業ディレクトリを作れません: $TMPROOT"
-  stat -c "$DIR_ID" -- "$work" >"$work.lock" || fail "作業ディレクトリのロックを作れません: $work.lock"
+  work_id="$(stat -c "$DIR_ID" -- "$work")" || fail "作業ディレクトリの識別子を取れません: $work"
+  printf '%s\n' "$work_id" >"$work.lock" || fail "作業ディレクトリのロックを作れません: $work.lock"
   exec 8<"$work.lock"
   flock -n 8 || fail "作業ディレクトリのロックを取れません"
 }
@@ -321,7 +335,8 @@ cmd_png() {
     fi
     leftover=()
     for i in "${!created[@]}"; do
-      unpublish "${created[$i]}" "${ids[$i]}" || leftover+=("${created[$i]}")
+      # 保存先の実体が変わったあとは、同じパスが同じファイルを指すと確認できない (リンクの先を stat して「もう無い」と読んでしまう)。試さずに列挙する。
+      if [ "$rc" -eq 3 ] || ! unpublish "${created[$i]}" "${ids[$i]}"; then leftover+=("${created[$i]}"); fi
     done
     if [ "${#leftover[@]}" -gt 0 ]; then
       echo "u7agent-office: 取り消せなかった、または残っているか確認できなかったファイルがあります (手で確認してください):" >&2

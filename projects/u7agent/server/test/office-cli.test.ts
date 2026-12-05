@@ -33,6 +33,10 @@ done
 stem="$(basename "$last")"; stem="\${stem%.*}"
 sleep "\${FAKE_SOFFICE_HOLD:-0}"
 printf 'converted:%s' "$fmt" > "$outdir/$stem.$fmt"
+if [ -n "\${FAKE_MOVE_WORK:-}" ]; then
+  work="\${outdir%/*}"
+  /bin/mv "$work" "$work.moved"; /bin/mkdir "$work"; printf 'x' > "$work/data"
+fi
 echo "end $(date +%s%N)" >> "$FAKE_LOG.time"
 `;
 
@@ -964,6 +968,8 @@ test("png は 1 枚目を公開したあとに保存先がリンクへ差し替�
     assert.equal(result.stdout, "");
     assert.match(result.stderr, /cwd の外/);
     assert.deepEqual(await readdir(outside), [], "リンクの先 (cwd の外) に何も書かない");
+    assert.match(result.stderr, /手で確認してください[\s\S]*sub\/page-1\.png/, "移された先に残った 1 枚目を列挙する");
+    assert.equal(await exists(join(ws.cwd, "sub.moved", "page-1.png")), true);
   });
 });
 
@@ -1015,3 +1021,15 @@ test(
     });
   },
 );
+
+test("変換中に作業ディレクトリが移されて同名の別ディレクトリができても、終了時にその中身を消さない", async () => {
+  await withWorkspace(async (ws) => {
+    const result = run(ws, ["recalc", "book.xlsx", "out.xlsx"], { FAKE_MOVE_WORK: "1" });
+
+    assert.equal(result.status, 1, "変換結果は移された側にあるので失敗する");
+    assert.match(result.stderr, /自分の物と確認できないので消しません/);
+    const dirs = (await workDirs(ws)).filter((name) => !name.endsWith(".lock"));
+    assert.equal(dirs.length, 1);
+    assert.equal(await readFile(join(ws.tmp, dirs[0], "data"), "utf8"), "x", "別のディレクトリの中身は残す");
+  });
+});
