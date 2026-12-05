@@ -48,7 +48,7 @@ arity() {
   fi
 }
 
-# lock を最後に消す。途中で失敗した領域が、次回の回収の対象から外れて残り続けないようにする。
+# lock を最後に消す: 先に消すと、途中で失敗した領域が次回の回収の対象から外れて残り続ける。
 remove_work_dir() {
   find "$1" -mindepth 1 -maxdepth 1 ! -name lock -exec rm -rf -- {} + && rm -f -- "$1/lock" && rmdir -- "$1"
 }
@@ -65,10 +65,17 @@ trap cleanup EXIT
 
 # 使用中でないと確認できた作業ディレクトリだけを消す。明示停止は SIGKILL でトラップが走らないため、次回の開始時に回収する。
 # 作業ディレクトリのロックは入口と子プロセスが終了まで持つので、非ブロッキングで取れたものは誰も使っていない。
+# lock だけ消えて rmdir に失敗した領域は空なので、そのまま rmdir する (中身があれば rmdir が拒む)。
+# 空でなく lock も無い領域は自分の物と確認できないので触らない。
 sweep() {
   local dir rc
   for dir in "$TMPROOT"/u7agent-office.??????; do
-    [ -d "$dir" ] && [ -O "$dir" ] && [ -f "$dir/lock" ] || continue
+    [ -d "$dir" ] && [ -O "$dir" ] || continue
+    if [ ! -e "$dir/lock" ]; then
+      rmdir -- "$dir" 2>/dev/null || true
+      continue
+    fi
+    [ -f "$dir/lock" ] || continue
     rc=0
     (flock -n 7 || exit 10; remove_work_dir "$dir") 7<"$dir/lock" 2>/dev/null || rc=$?
     case "$rc" in 0 | 10) ;; *) echo "u7agent-office: 古い作業ディレクトリを消せませんでした: $dir" >&2 ;; esac
@@ -96,10 +103,16 @@ acquire() {
 }
 
 # step <名前> <コマンド...>: 期限付きで実行する。失敗と期限切れは 1 に揃え、ログは $work/<名前>.log に残す。
+# timeout だけに任せない: 直接の子が TERM で終わると、TERM を無視する孫を残したまま 124 で戻り、孫がロックの FD を握り続ける。
 step() {
-  local name="$1" rc=0
+  local name="$1" rc=0 pid
   shift
-  timeout -k "$KILL_AFTER" "$TIMEOUT" "$@" >"$work/$name.log" 2>&1 || rc=$?
+  set -m
+  timeout -k "$KILL_AFTER" "$TIMEOUT" "$@" >"$work/$name.log" 2>&1 </dev/null &
+  pid=$!
+  wait "$pid" || rc=$?
+  kill -KILL -- "-$pid" 2>/dev/null || true
+  set +m
   if [ "$rc" -ne 0 ]; then
     cat "$work/$name.log" >&2
     # 強制終了まで進んだときの終了値は 124 ではなく 137
@@ -138,6 +151,33 @@ exists() {
   [ -e "$1" ] || [ -L "$1" ]
 }
 
+# publish <src> <dst>: dst を排他的に作って src の中身を書く。作ったファイルの識別子 (dev:inode) を PUBLISHED_ID に置く。
+# 戻り値: 0 保存した / 2 dst が既にある / 1 保存に失敗 (作れていれば PUBLISHED_ID が残る)。
+# mv -n にしない: 別のファイルシステムでは copy と unlink になり、取り消すときに自分が作ったファイルだと確かめられない。
+PUBLISHED_ID=""
+publish() {
+  local src="$1" dst="$2"
+  PUBLISHED_ID=""
+  ! exists "$dst" || return 2
+  PUBLISHED_ID="$(
+    set -C
+    { exec 6>"$dst"; } 2>/dev/null || exit 1
+    stat -c '%d:%i' -- "$dst" && cat -- "$src" >&6
+  )" || {
+    exists "$dst" && [ -z "$PUBLISHED_ID" ] && return 2
+    return 1
+  }
+}
+
+# unpublish <path> <id>: 今回作ったファイルだけを消す。別のファイルに置き換えられていたら触らない。消せなければ 1。
+# 識別子の確認と rm の間の競合は、bash には閉じる手段が無い。
+unpublish() {
+  local now
+  now="$(stat -c '%d:%i' -- "$1" 2>/dev/null)" || return 0
+  [ "$now" = "$2" ] || return 0
+  rm -f -- "$1"
+}
+
 # 親ディレクトリのシンボリックリンクをたどった実体が cwd の外なら、字面が相対でも拒否する。
 check_inside_cwd() {
   local base real
@@ -164,7 +204,7 @@ count_pages() {
 }
 
 cmd_png() {
-  local in prefix saved created total keep file n target dir
+  local in prefix saved created ids leftover i rc total keep file n target dir
   arity "$#" 1 2
   in="$1"
   prefix="${2:-}"
@@ -200,21 +240,34 @@ cmd_png() {
     ! exists "$prefix-$n.png" || fail "既に存在します (上書きしません): $prefix-$n.png"
   done
   dir="$(dirname "$prefix")"
+  # mkdir の前にも見る: 変換中に親がリンクへ差し替わっていると、mkdir -p が cwd の外にディレクトリを作る。
+  check_inside_cwd "$prefix"
   mkdir -p "$dir" || fail "保存先を作れません: $dir"
   check_inside_cwd "$prefix"
   # 全枚数を保存できるまで何も出さない。途中で失敗したら、今回作った分だけ消して終える。
   created=()
+  ids=()
   n=0
   for file in "${saved[@]}"; do
     n=$((n + 1))
     target="$prefix-$n.png"
-    mv -nT -- "$file" "$target" 2>/dev/null || true
-    if [ -e "$file" ]; then
-      if [ "${#created[@]}" -gt 0 ]; then rm -f -- "${created[@]}"; fi
-      if exists "$target"; then fail "既に存在します (上書きしません): $target"; fi
-      fail "保存できませんでした: $target" 1
+    rc=0
+    publish "$file" "$target" || rc=$?
+    if [ -n "$PUBLISHED_ID" ]; then
+      created+=("$target")
+      ids+=("$PUBLISHED_ID")
     fi
-    created+=("$target")
+    [ "$rc" -eq 0 ] && continue
+    leftover=()
+    for i in "${!created[@]}"; do
+      unpublish "${created[$i]}" "${ids[$i]}" || leftover+=("${created[$i]}")
+    done
+    if [ "${#leftover[@]}" -gt 0 ]; then
+      echo "u7agent-office: 取り消せなかったファイルがあります (手で消してください):" >&2
+      printf '  %s\n' "${leftover[@]}" >&2
+    fi
+    if [ "$rc" -eq 2 ]; then fail "既に存在します (上書きしません): $target"; fi
+    fail "保存できませんでした: $target" 1
   done
   printf '%s\n' "${created[@]}"
   if [ "$total" -gt "$keep" ]; then
@@ -223,7 +276,7 @@ cmd_png() {
 }
 
 cmd_recalc() {
-  local in out
+  local in out rc
   arity "$#" 1 2
   in="$1"
   out="${2:-}"
@@ -242,8 +295,13 @@ cmd_recalc() {
   need soffice
   acquire
   convert xlsx "$in" "$work/out"
-  mv -nT -- "$CONVERTED" "$out" 2>/dev/null || true
-  [ ! -e "$CONVERTED" ] || fail "既に存在します (上書きしません): $out"
+  rc=0
+  publish "$CONVERTED" "$out" || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    if [ -n "$PUBLISHED_ID" ]; then unpublish "$out" "$PUBLISHED_ID" || echo "u7agent-office: 書きかけのファイルを消せませんでした: $out" >&2; fi
+    if [ "$rc" -eq 2 ]; then fail "既に存在します (上書きしません): $out"; fi
+    fail "保存できませんでした: $out" 1
+  fi
   printf '%s\n' "$out"
 }
 

@@ -18,6 +18,8 @@ echo "start $(date +%s%N)" >> "$FAKE_LOG.time"
 for arg in "$@"; do
   case "$arg" in -env:UserInstallation=file://*) cat "\${arg#-env:UserInstallation=file://}/user/registrymodifications.xcu" >> "$FAKE_LOG.xcu" 2>/dev/null ;; esac
 done
+if [ -n "\${FAKE_SWAP_LINK:-}" ]; then ln -s "\${FAKE_SWAP_LINK#*:}" "\${FAKE_SWAP_LINK%%:*}"; fi
+if [ -n "\${FAKE_CHMOD_PARENT:-}" ]; then chmod 555 "$FAKE_CHMOD_PARENT"; fi
 case "\${FAKE_SOFFICE_MODE:-ok}" in
   fail) echo "soffice boom" >&2; exit 3 ;;
   sleep) sleep 5; exit 0 ;;
@@ -39,6 +41,7 @@ case "\${FAKE_PDFINFO_MODE:-ok}" in
   fail) echo "pdfinfo boom" >&2; exit 1 ;;
   sleep) sleep 5 ;;
   stubborn) trap '' TERM; end=$((SECONDS + 5)); while [ "$SECONDS" -lt "$end" ]; do :; done ;;
+  orphan) ( trap '' TERM; exec sleep 30 ) & echo $! > "$FAKE_ORPHAN_PID"; trap 'exit 0' TERM; wait ;;
   garbage) echo "Pages: abc"; exit 0 ;;
 esac
 echo "Title: x"
@@ -76,6 +79,23 @@ if [ "$*" = "-p ." ] && [ -n "\${FAKE_RACE_TARGET:-}" ]; then printf 'rival' > "
 exec /bin/mkdir "$@"
 `;
 
+// 1 枚目の保存が済んだ直後に、別の処理が割り込む。cat の引数で、どの PNG を書いたかを見分ける。
+const FAKE_CAT_RIVAL = `#!/bin/bash
+/bin/cat "$@"
+rc=$?
+case "$*" in
+  *pages/p-1.png)
+    if [ -n "\${FAKE_RIVAL_REPLACE:-}" ]; then rm -f "$FAKE_RIVAL_REPLACE-1.png"; printf 'rival1' > "$FAKE_RIVAL_REPLACE-1.png"; fi
+    if [ -n "\${FAKE_RIVAL_PAGE2:-}" ]; then printf 'rival2' > "$FAKE_RIVAL_PAGE2"; fi
+    if [ -n "\${FAKE_RIVAL_LOCKDIR:-}" ]; then chmod 555 "$FAKE_RIVAL_LOCKDIR"; fi
+    ;;
+  *pages/p-2.png)
+    if [ -n "\${FAKE_CAT_FAIL_PAGE2:-}" ]; then printf 'par'; exit 1; fi
+    ;;
+esac
+exit $rc
+`;
+
 const FAKE_PDFFONTS = `#!/bin/bash
 echo "name                                 type              encoding         emb sub uni object ID"
 if [ "\${FAKE_PDFFONTS_MODE:-ok}" = nojp ]; then echo "ABCDEF+NotoSansCJKsc-Regular Type 1 Builtin yes yes yes 27 0"; else echo "ABCDEF+NotoSansCJKjp-Regular Type 1 Builtin yes yes yes 27 0"; fi
@@ -96,6 +116,7 @@ const TOOLS = [
   "rm",
   "mv",
   "cat",
+  "stat",
   "mkdir",
   "basename",
   "dirname",
@@ -504,8 +525,8 @@ test("soffice のプロファイルには、保存済みのキャッシュを信
 
     assert.equal(result.status, 0, result.stderr);
     const config = await readFile(`${ws.log}.xcu`, "utf8");
-    assert.match(config, /OOXMLRecalcMode[^]*?<value>0<\/value>/);
-    assert.match(config, /ODFRecalcMode[^]*?<value>0<\/value>/);
+    assert.match(config, /oor:name="OOXMLRecalcMode"[^>]*>\s*<value>0<\/value>/);
+    assert.match(config, /oor:name="ODFRecalcMode"[^>]*>\s*<value>0<\/value>/);
   });
 });
 
@@ -631,6 +652,155 @@ test(
         assert.deepEqual(await workDirs(ws), []);
       } finally {
         await chmod(join(stale, "sub"), 0o755).catch(() => {});
+      }
+    });
+  },
+);
+
+/** 子が生きているか。回収待ちのゾンビは死んでいるとみなす */
+async function isAlive(pid: number): Promise<boolean> {
+  const stat = await readFile(`/proc/${pid}/stat`, "utf8").catch(() => "");
+  return stat !== "" && !/^\d+ \(.*\) Z /.test(stat);
+}
+
+test("png は保存の途中で別の処理が置き換えたファイルを、巻き戻しで消さない", async () => {
+  await withWorkspace(async (ws) => {
+    await installFake(ws.bin, "cat", FAKE_CAT_RIVAL);
+
+    const result = run(ws, ["png", "book.xlsx", "race"], {
+      FAKE_RIVAL_REPLACE: join(ws.cwd, "race"),
+      FAKE_RIVAL_PAGE2: join(ws.cwd, "race-2.png"),
+    });
+
+    assert.equal(result.status, 2, result.stderr);
+    assert.equal(result.stdout, "");
+    assert.equal(
+      await readFile(join(ws.cwd, "race-1.png"), "utf8"),
+      "rival1",
+      "自分が作ったのではないファイルは消さない",
+    );
+    assert.equal(await readFile(join(ws.cwd, "race-2.png"), "utf8"), "rival2");
+  });
+});
+
+test(
+  "png は巻き戻しで消せなかったファイルを、手で消せるように列挙して失敗する",
+  { skip: process.getuid?.() === 0 },
+  async () => {
+    await withWorkspace(async (ws) => {
+      await installFake(ws.bin, "cat", FAKE_CAT_RIVAL);
+      try {
+        const result = run(ws, ["png", "book.xlsx", "race"], {
+          FAKE_RIVAL_PAGE2: join(ws.cwd, "race-2.png"),
+          FAKE_RIVAL_LOCKDIR: ws.cwd,
+        });
+
+        assert.equal(result.status, 2, result.stderr);
+        assert.equal(result.stdout, "");
+        assert.match(result.stderr, /取り消せなかったファイルがあります/);
+        assert.match(result.stderr, /race-1\.png/);
+      } finally {
+        await chmod(ws.cwd, 0o755);
+      }
+    });
+  },
+);
+
+test("png は保存の途中で書き込みに失敗したら、書きかけを含めて今回作った分を消して 1 で終わる", async () => {
+  await withWorkspace(async (ws) => {
+    await installFake(ws.bin, "cat", FAKE_CAT_RIVAL);
+
+    const result = run(ws, ["png", "book.xlsx", "race"], { FAKE_CAT_FAIL_PAGE2: "1" });
+
+    assert.equal(result.status, 1, result.stderr);
+    assert.equal(result.stdout, "");
+    assert.match(result.stderr, /保存できませんでした/);
+    assert.equal(await exists(join(ws.cwd, "race-1.png")), false);
+    assert.equal(await exists(join(ws.cwd, "race-2.png")), false, "書きかけを残さない");
+  });
+});
+
+test("png は変換の最中に親ディレクトリがリンクへ差し替わっても、cwd の外にディレクトリを作らない", async () => {
+  await withWorkspace(async (ws) => {
+    const outside = join(ws.root, "outside");
+    await mkdir(outside);
+
+    const result = run(ws, ["png", "book.xlsx", "sub/deep/page"], { FAKE_SWAP_LINK: `sub:${outside}` });
+
+    assert.equal(result.status, 2, result.stderr);
+    assert.match(result.stderr, /cwd の外/);
+    assert.deepEqual(await readdir(outside), [], "検査より先に mkdir -p が走ると、外にディレクトリができる");
+  });
+});
+
+test("直接の子だけが TERM で終わり、孫が TERM を無視する工程も、孫を残さずロックを手放す", async () => {
+  await withWorkspace(async (ws) => {
+    const pidFile = join(ws.root, "orphan.pid");
+    let orphan = 0;
+    try {
+      const result = run(ws, ["png", "book.xlsx"], {
+        FAKE_PDFINFO_MODE: "orphan",
+        FAKE_ORPHAN_PID: pidFile,
+        U7AGENT_OFFICE_TIMEOUT: "0.3",
+        U7AGENT_OFFICE_KILL_AFTER: "0.3",
+      });
+      orphan = Number((await readFile(pidFile, "utf8")).trim());
+
+      assert.equal(result.status, 1, result.stderr);
+      assert.match(result.stderr, /pdfinfo が期限/);
+      for (let i = 0; i < 20 && (await isAlive(orphan)); i++) await new Promise((r) => setTimeout(r, 100));
+      assert.equal(await isAlive(orphan), false, "孫が残ってロックの FD を握り続ける");
+
+      const next = run(ws, ["png", "book.xlsx", "after"], { U7AGENT_OFFICE_LOCK_WAIT: "1" });
+      assert.equal(next.status, 0, "次の変換が待たされない");
+    } finally {
+      if (orphan > 0)
+        await Promise.resolve()
+          .then(() => process.kill(orphan, "SIGKILL"))
+          .catch(() => {});
+    }
+  });
+});
+
+test(
+  "作業ディレクトリの親が書き込み不可で rmdir だけ失敗しても、次の変換の開始時に回収する",
+  { skip: process.getuid?.() === 0 },
+  async () => {
+    await withWorkspace(async (ws) => {
+      try {
+        const first = run(ws, ["png", "book.xlsx", "one"], { FAKE_CHMOD_PARENT: ws.tmp });
+        assert.equal(first.status, 0, first.stderr);
+        assert.match(first.stderr, /次回の変換で回収します/);
+        assert.equal((await workDirs(ws)).length, 1, "rmdir が失敗した領域が残る");
+
+        await chmod(ws.tmp, 0o755);
+        const second = run(ws, ["png", "book.xlsx", "two"]);
+        assert.equal(second.status, 0, second.stderr);
+        assert.deepEqual(await workDirs(ws), [], "lock だけ消えた領域も回収し直す");
+      } finally {
+        await chmod(ws.tmp, 0o755);
+      }
+    });
+  },
+);
+
+test(
+  "recalc は出力先に書けないときの失敗を 1 で返し、既存の出力との衝突の 2 と区別する",
+  { skip: process.getuid?.() === 0 },
+  async () => {
+    await withWorkspace(async (ws) => {
+      const readOnly = join(ws.cwd, "ro");
+      await mkdir(readOnly);
+      await chmod(readOnly, 0o555);
+      try {
+        const result = run(ws, ["recalc", "book.xlsx", "ro/out.xlsx"]);
+
+        assert.equal(result.status, 1, result.stderr);
+        assert.match(result.stderr, /保存できませんでした/);
+        assert.doesNotMatch(result.stderr, /既に存在します/);
+        assert.equal(result.stdout, "");
+      } finally {
+        await chmod(readOnly, 0o755);
       }
     });
   },
