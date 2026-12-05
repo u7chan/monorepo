@@ -196,6 +196,7 @@ export function projectSessionPayload({
     ...(historyTail !== undefined ? { historyTail } : {}),
     ...(contextResetId !== undefined ? { contextResetId } : {}),
     canResetContext: session.messages.length > 0,
+    agentSettable: session.messages.length === 0,
     networkAccess,
   };
 }

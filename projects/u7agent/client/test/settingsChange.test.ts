@@ -5,7 +5,7 @@
 // 表示 (履歴 / Model / Effort / lastSeq / 活動表示) を上書きしないことを検証する。
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applySettingsChange, type SettingsChangeDeps } from "../src/hooks/settingsChange";
+import { applyAgentChange, applySettingsChange, type SettingsChangeDeps } from "../src/hooks/settingsChange";
 import type { SessionPayload } from "../src/types";
 
 const SESSION_A = "session-a";
@@ -212,4 +212,31 @@ test("still reports the original error when the recovery request fails", async (
 
   assert.deepEqual(harness.record.applied, []);
   assert.deepEqual(harness.record.errors, [failure]);
+});
+
+test("エージェント交代の応答も、別の会話へ切り替えた後は適用しない", async () => {
+  let current = SESSION_A;
+  const requests: Array<{ sessionId: string; agentId: string }> = [];
+  const applied: SessionPayload[] = [];
+  const response = deferred<SessionPayload>();
+  const running = applyAgentChange(SESSION_A, "agent-2", {
+    isCurrentSession: () => current === SESSION_A,
+    request: (sessionId, agentId) => {
+      requests.push({ sessionId, agentId });
+      return response.promise;
+    },
+    recover: async (sessionId) => payload(sessionId),
+    applyPayload: (next) => {
+      applied.push(next);
+    },
+    onSuccess: () => {},
+    onError: () => {},
+  });
+
+  current = SESSION_B;
+  response.resolve(payload(SESSION_A));
+  await running;
+
+  assert.deepEqual(requests, [{ sessionId: SESSION_A, agentId: "agent-2" }]);
+  assert.deepEqual(applied, []);
 });

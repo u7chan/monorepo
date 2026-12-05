@@ -497,13 +497,17 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
     [app, filesFace.openForNewChat],
   );
 
-  // セッション中のエージェントは作成時に固定される (定義は meta の promptSnapshot) ため、この入口は
-  // 未作成チャットの選択だけ。作成先はそのチャットが持っている選択 (いまの作成先) をそのまま使う
+  // 文脈が空のセッションでは同じ会話のまま交代できる (サーバーが履歴とモデル / Effort を保つ)。
+  // 未作成チャットでは選択を次の作成へ渡し、作成先はそのチャットが持っている選択をそのまま使う
   const handleAgentChange = useCallback(
     (agentId: string) => {
+      if (app.sessionId) {
+        void app.changeSessionAgent(agentId);
+        return;
+      }
       handleNewChat(agentId, app.selectedProjectId);
     },
-    [app.selectedProjectId, handleNewChat],
+    [app.changeSessionAgent, app.selectedProjectId, app.sessionId, handleNewChat],
   );
 
   // 専用ダイアログ (プロジェクト / AI要約 / 分岐 / 引き継ぎ) の対象と、退場してから画面を移す順序
@@ -682,9 +686,16 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
   const chatAgentName = app.chat.sessionAgentName || app.selectedAgent?.name;
   const chatAgentIcon = agentIconOf(app.agents, app.chat.sessionAgentId ?? app.agentId);
   const emptyPortrait = layout === "portrait" && app.chat.bubbles.length === 0;
-  // 会話中のエージェントは作成時に固定され、選び直しても新しい会話になるだけなので、欄は読み取り専用のラベルにする。
-  // 選べるのは未作成チャットだけで、そのときは選択中の値をプルダウンで出す
-  const composerAgent = app.sessionId ? { name: barAgentName ?? "", icon: chatAgentIcon } : undefined;
+  // 会話中のエージェントは作成時に固定される。文脈が空の間 (リセット / 履歴クリア直後) だけは
+  // 同じ会話のまま選び直せるため、そのときは未作成チャットと同じプルダウンを出す
+  const composerAgent = app.sessionId
+    ? {
+        id: app.chat.sessionAgentId ?? "",
+        name: barAgentName ?? "",
+        icon: chatAgentIcon,
+        settable: app.chat.agentSettable,
+      }
+    : undefined;
 
   // 設定ページは main を丸ごと使う (チャットとは排他)。singleColumn ではヘッダが SingleColumnBar の代わりになり、
   // 狭い desktop では左バーが overlay になるため、どちらも nav の導線をページへ渡す

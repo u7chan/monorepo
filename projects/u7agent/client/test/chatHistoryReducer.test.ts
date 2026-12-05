@@ -1805,18 +1805,20 @@ test("終端 resync を繰り返しても、実行の最後の応答にだけ Do
   }
 });
 
-test("resync は履歴の末尾とリセット可否を payload から持ち、会話を替えると捨てる", () => {
+test("resync は履歴の末尾とリセット可否・エージェントの選び直し可否を payload から持ち、会話を替えると捨てる", () => {
   const resynced = chatReducer(initialChatState, {
     type: "resync",
-    payload: { ...runningPayload(), historyTail: "entry-9", canResetContext: true },
+    payload: { ...runningPayload(), historyTail: "entry-9", canResetContext: true, agentSettable: true },
   });
 
   assert.equal(resynced.historyTail, "entry-9");
   assert.equal(resynced.canResetContext, true);
+  assert.equal(resynced.agentSettable, true);
 
   const later = chatReducer(resynced, { type: "resync", payload: { ...runningPayload(), canResetContext: false } });
   assert.equal(later.historyTail, undefined, "payload が載せなければ前の値を引き継がない");
   assert.equal(later.canResetContext, false);
+  assert.equal(later.agentSettable, false, "文脈が空でないなら選び直せない");
 });
 
 test("リセットの境界は区切りとして描画され、境界より前の発言は文脈外のまま残る", () => {

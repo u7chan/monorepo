@@ -36,7 +36,7 @@ import {
   renameSessionTitle,
 } from "./sessionOperations";
 import { createDiagnosticsRecorder, type DiagnosticsRecorder } from "../lib/diagnostics";
-import { applySettingsChange, type SettingsSelection } from "./settingsChange";
+import { applyAgentChange, applySettingsChange, type SettingsSelection } from "./settingsChange";
 import { compactChat, resetContextChat } from "./sessionActions";
 import { nextAfterFailure, nextAfterRemoval } from "./sessionFallback";
 import { useSessionEvents } from "./useSessionEvents";
@@ -94,6 +94,7 @@ export function useSessions({
     handoffSession: apiHandoffSession,
     forkSession: apiForkSession,
     clearSessionHistory: apiClearSessionHistory,
+    updateSessionAgent,
     updateSessionNotify,
     updateSessionPinned,
     updateSessionSettings,
@@ -542,6 +543,38 @@ export function useSessions({
     [changeSessionSettings],
   );
 
+  /** エージェントの交代。文脈が空の間だけサーバーが受け付け、履歴とモデル / Effort は変えない */
+  const changeSessionAgent = useCallback(
+    async (agentId: string): Promise<void> => {
+      const id = sessionIdRef.current;
+      if (!id) return;
+      setSettingsChanging(true);
+      try {
+        await applyAgentChange(id, agentId, {
+          isCurrentSession: () => sessionIdRef.current === id,
+          request: updateSessionAgent,
+          recover: getSession,
+          applyPayload: applySnapshot,
+          onSuccess: () => {
+            dispatch({ type: "setActivity", text: "エージェントを交代しました" });
+          },
+          onError: (error) => {
+            if (error instanceof ApiError && error.status === 409) {
+              dispatch({ type: "setActivity", text: error.message });
+              return;
+            }
+            const status = runtimeStatusForError(error);
+            setRuntimeStatus(status);
+            dispatch({ type: "setActivity", text: status.detail || status.text });
+          },
+        });
+      } finally {
+        setSettingsChanging(false);
+      }
+    },
+    [applySnapshot, dispatch, getSession, setRuntimeStatus, updateSessionAgent],
+  );
+
   /** 手動圧縮。状態の正は SSE (開始 / 終端 resync と status) で、同期応答は補助に留める */
   const compactSession = useCallback(async (): Promise<void> => {
     await compactChat({
@@ -776,6 +809,7 @@ export function useSessions({
     changeSessionSettings,
     changeModel,
     changeThinkingLevel,
+    changeSessionAgent,
     compactSession,
     resetContext,
     loadOlderHistory,

@@ -9,22 +9,22 @@ export type SettingsSelection = {
   thinkingLevel?: ThinkingLevel;
 };
 
-export interface SettingsChangeDeps {
+/** 応答待ちの間に別の会話へ切り替わった古い応答を捨てる、設定変更とエージェント交代の共通部分 */
+interface PayloadChangeDeps {
   isCurrentSession: () => boolean;
-  request: (sessionId: string, selection: SettingsSelection) => Promise<SessionPayload>;
   recover: (sessionId: string) => Promise<SessionPayload>;
   applyPayload: (payload: SessionPayload) => void;
   onSuccess: () => void;
   onError: (error: unknown) => void;
 }
 
-export async function applySettingsChange(
+async function applyPayloadChange(
   sessionId: string,
-  selection: SettingsSelection,
-  deps: SettingsChangeDeps,
+  request: () => Promise<SessionPayload>,
+  deps: PayloadChangeDeps,
 ): Promise<void> {
   try {
-    const payload = await deps.request(sessionId, selection);
+    const payload = await request();
     if (!deps.isCurrentSession()) return;
     deps.applyPayload(payload);
     deps.onSuccess();
@@ -41,4 +41,25 @@ export async function applySettingsChange(
     if (!deps.isCurrentSession()) return; // 切替済みの応答では活動表示や runtimeStatus も触らない
     deps.onError(error);
   }
+}
+
+export interface SettingsChangeDeps extends PayloadChangeDeps {
+  request: (sessionId: string, selection: SettingsSelection) => Promise<SessionPayload>;
+}
+
+export async function applySettingsChange(
+  sessionId: string,
+  selection: SettingsSelection,
+  deps: SettingsChangeDeps,
+): Promise<void> {
+  return applyPayloadChange(sessionId, () => deps.request(sessionId, selection), deps);
+}
+
+export interface AgentChangeDeps extends PayloadChangeDeps {
+  request: (sessionId: string, agentId: string) => Promise<SessionPayload>;
+}
+
+/** エージェントの交代。文脈が空の間だけサーバーが受け付け、履歴とモデル / Effort は変えない */
+export async function applyAgentChange(sessionId: string, agentId: string, deps: AgentChangeDeps): Promise<void> {
+  return applyPayloadChange(sessionId, () => deps.request(sessionId, agentId), deps);
 }

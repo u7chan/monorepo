@@ -155,6 +155,7 @@ export function useU7Agent({ pendingSessionId }: UseU7AgentOptions = {}) {
     restoreSession,
     changeModel,
     changeThinkingLevel,
+    changeSessionAgent,
     compactSession,
     resetContext,
     loadOlderHistory,
@@ -590,6 +591,7 @@ export function useU7Agent({ pendingSessionId }: UseU7AgentOptions = {}) {
     resyncConversations,
     changeModel,
     changeThinkingLevel,
+    changeSessionAgent,
   };
 }
 

@@ -1308,6 +1308,153 @@ export class SessionStore {
     return this.emitResync(record);
   }
 
+  /**
+   * エージェントの交代。文脈が空のときだけ、同じ SDK セッションを新しいスナップショットで
+   * 作り直す。履歴・タイトル・モデル / Effort は変えない (モデルは設定変更の経路が担う)。
+   */
+  async changeAgent(
+    record: SessionRecord,
+    options: { agentId: string; expectSpaceId: string },
+  ): Promise<SessionPayload> {
+    return this.track(() => this.changeAgentUntracked(record, options));
+  }
+
+  private async changeAgentUntracked(
+    record: SessionRecord,
+    options: { agentId: string; expectSpaceId: string },
+  ): Promise<SessionPayload> {
+    this.assertRecordLive(record);
+    // 未知・削除済みは待機の前に 400 にする (定義の解決に副作用は無い)
+    const resolved = resolveAgentSkills(this.catalog, options.agentId);
+    // 先行の load / 引っ越し / メタ更新を待ってから予約する (リセットと同じ lifecycle)
+    const operation = (async () => {
+      for (const pending of [
+        this.lifecycle.get(record.id),
+        this.metaUpdates.get(record.id),
+        this.pinUpdates.get(record.id),
+      ]) {
+        if (pending) await pending.catch(() => {});
+      }
+      return this.applyAgentChange(record, resolved, options.expectSpaceId);
+    })();
+    const settled = operation.then(
+      () => {},
+      () => {},
+    );
+    this.lifecycle.set(record.id, settled);
+    try {
+      return await operation;
+    } finally {
+      if (this.lifecycle.get(record.id) === settled) this.lifecycle.delete(record.id);
+    }
+  }
+
+  /** 待機の後に条件を確かめ直し、SDK の差し替えと保存を 1 つの操作にする */
+  private async applyAgentChange(
+    record: SessionRecord,
+    resolved: ReturnType<typeof resolveAgentSkills>,
+    expectSpaceId: string,
+  ): Promise<SessionPayload> {
+    this.assertRecordLive(record);
+    // 待機中に引っ越しが確定していたら、移動先の会話へ効かせない (リセットと同じ 404)
+    if ((this.spaceOfId(record.id) ?? "default") !== expectSpaceId) throw httpError(404, "Session not found");
+    const { session } = record;
+    if (resolved.agentInfo.id === record.agentId) return this.emitResync(record);
+    const awaiting = [...record.questions.values()].some((pending) => !pending.settled);
+    if (
+      this.isBusy(record) ||
+      session.isStreaming ||
+      session.isIdle === false ||
+      record.changingSettings ||
+      record.stopping ||
+      awaiting
+    ) {
+      throw httpError(
+        409,
+        "実行中・回答待ち・キュー待ち・圧縮中・設定変更中・停止処理中はエージェントを交代できません",
+      );
+    }
+    if (record.meta.handoffCleanup) throw httpError(409, HANDOFF_CLEANUP_PENDING_MESSAGE);
+    if (record.meta.historyCleanup) throw httpError(409, HISTORY_CLEANUP_PENDING_MESSAGE);
+    if (session.messages.length > 0) {
+      throw httpError(
+        409,
+        "文脈が残っているためエージェントを交代できません。文脈をリセットしてからやり直してください",
+      );
+    }
+    const pi = this.pi;
+    if (!pi) throw httpError(503, "ランタイムを利用できません");
+    // 差し替え中の送信・設定変更を同期的に止める (await の後に立てると割り込まれる)
+    record.changingSettings = true;
+    const previous = {
+      session,
+      agentId: record.agentId,
+      agent: record.agent,
+      promptSnapshot: record.promptSnapshot,
+    };
+    try {
+      await this.recordWrites.drain(record);
+      const entries = entriesOf(session);
+      const created = await pi.createSession({
+        sessionId: record.id,
+        ownerSessionId: record.id,
+        entries,
+        promptSnapshot: resolved.promptSnapshot,
+        ...(resolved.agentInfo.commonSkillNames === undefined
+          ? {}
+          : { commonSkillNames: resolved.agentInfo.commonSkillNames }),
+        ...(resolved.agentInfo.builtinSkillNames === undefined
+          ? {}
+          : { builtinSkillNames: resolved.agentInfo.builtinSkillNames }),
+        allowNaturalInvocationBuiltin: allowsNaturalInvocation(resolved.agentInfo, "builtin"),
+        allowNaturalInvocationFile: allowsNaturalInvocation(resolved.agentInfo, "file"),
+        ...(resolved.agentInfo.toolNames === undefined ? {} : { toolNames: resolved.agentInfo.toolNames }),
+        // モデル / Effort は会話の実効値を引き継ぐ (交代で勝手に変わらない)
+        ...(session.model ? { model: { provider: session.model.provider, id: session.model.id } } : {}),
+        ...(session.thinkingLevel ? { thinkingLevel: session.thinkingLevel as ThinkingLevel } : {}),
+        cwd: record.workdir,
+        uploadsDirRel: this.uploadsOf(record),
+      });
+      const next = created.session as PiSessionLike;
+      // 差し替えの間に削除・別世代への差し替えが起きたら、作った SDK を捨てて何も変えない
+      if (this.records.get(record.id) !== record) {
+        next.dispose?.();
+        throw httpError(409, "会話の状態が変わったため操作できません。開き直してから、もう一度お試しください");
+      }
+      record.session = next;
+      record.agentId = resolved.agentInfo.id;
+      record.agent = resolved.agentInfo;
+      record.promptSnapshot = resolved.promptSnapshot;
+      record.meta = {
+        ...record.meta,
+        agentId: record.agentId,
+        agent: record.agent,
+        promptSnapshot: record.promptSnapshot,
+      };
+      const failure = await this.persist(record);
+      if (failure !== undefined) {
+        record.session = previous.session;
+        record.agentId = previous.agentId;
+        record.agent = previous.agent;
+        record.promptSnapshot = previous.promptSnapshot;
+        record.meta = {
+          ...record.meta,
+          agentId: previous.agentId,
+          agent: previous.agent,
+          promptSnapshot: previous.promptSnapshot,
+        };
+        next.dispose?.();
+        // meta を先に書いている場合に備えて、元のスナップショットで書き直す (リセットと同じ巻き戻し)
+        await this.persist(record, { jsonl: false });
+        throw httpError(500, `セッションの保存に失敗しました: ${this.masker.mask(failure)}`);
+      }
+      previous.session.dispose?.();
+      return this.emitResync(record);
+    } finally {
+      record.changingSettings = false;
+    }
+  }
+
   /** resync は payload と同じ lastSeq を持つ (クライアントのカーソルになる) */
   emitResync(record: SessionRecord, reason?: ResyncReason): SessionPayload {
     // 新しいスナップショットが正になるため、保留中の thinking 末尾は配らない (次の delta で戻る)

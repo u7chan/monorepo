@@ -24,6 +24,7 @@ import {
   type ForkSessionBody,
   type MoveSessionBody,
   type PostMessageBody,
+  type UpdateSessionAgentBody,
   type UpdateSessionNotifyBody,
   type UpdateSessionPinnedBody,
   type UpdateSessionSettingsBody,
@@ -153,6 +154,20 @@ export function createSessionRoutes({
       const payload = await store.updateSettings(record, {
         model: body.model,
         thinkingLevel: body.thinkingLevel,
+      });
+      return c.json(payload);
+    },
+
+    /**
+     * エージェントの交代。文脈が空のときだけ受け付け、履歴・タイトル・モデル / Effort は変えない。
+     * 要求元スペースの照合は `sessionSpaceGuard` が済ませているが、待機の後で所属を再確認する。
+     */
+    updateAgent: async (c: Context, body: UpdateSessionAgentBody) => {
+      const record = await resolveRecord(c);
+      if (!record) return c.json({ error: "Session not found" }, 404);
+      const payload = await store.changeAgent(record, {
+        agentId: body.agentId,
+        expectSpaceId: spaces.require(c.req.query("spaceId")),
       });
       return c.json(payload);
     },

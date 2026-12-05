@@ -758,6 +758,7 @@ export function applyHistoryAction(state: ChatState, action: HistoryChatAction):
         context: undefined,
         historyTail: undefined,
         canResetContext: false,
+        agentSettable: false,
       };
 
     case "resync": {
@@ -1060,6 +1061,7 @@ export function applyHistoryAction(state: ChatState, action: HistoryChatAction):
         context: payload.context,
         historyTail: payload.historyTail,
         canResetContext: payload.canResetContext === true,
+        agentSettable: payload.agentSettable === true,
         compactions: payload.compactions ?? [],
         pendingUsage: undefined,
         pendingMetrics: undefined,
@@ -1308,6 +1310,7 @@ export function applyHistoryAction(state: ChatState, action: HistoryChatAction):
         context: action.payload.context,
         historyTail: action.payload.historyTail,
         canResetContext: action.payload.canResetContext === true,
+        agentSettable: action.payload.agentSettable === true,
       };
     }
   }

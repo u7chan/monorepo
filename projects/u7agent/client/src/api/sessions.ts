@@ -111,6 +111,9 @@ export function createSpaceApi(spaceId: string) {
       read<SessionPayload>(session.fork.$post({ param: { id }, json })),
     updateSessionSettings: (id: string, json: SessionOverrides) =>
       read<SessionPayload>(session.settings.$patch({ param: { id }, json })),
+    // 文脈が空の間だけエージェントを交代できる。履歴とモデル / Effort はサーバーが維持する
+    updateSessionAgent: (id: string, agentId: string) =>
+      read<SessionPayload>(session.agent.$patch({ param: { id }, json: { agentId } })),
     updateSessionNotify: (id: string, notify: boolean) =>
       read<SessionNotifyResponse>(session.notify.$patch({ param: { id }, json: { notify } })),
     updateSessionPinned: (id: string, pinned: boolean) =>
