@@ -10,6 +10,7 @@ LOCALE="${U7AGENT_OFFICE_LOCALE:-ja_JP.UTF-8}"
 TMPROOT="${U7AGENT_OFFICE_TMPDIR:-/tmp}"
 LOCK="$TMPROOT/u7agent-office.lock"
 TIMEOUT="${U7AGENT_OFFICE_TIMEOUT:-120}"
+KILL_AFTER="${U7AGENT_OFFICE_KILL_AFTER:-10}"
 LOCK_WAIT="${U7AGENT_OFFICE_LOCK_WAIT:-300}"
 DPI="${U7AGENT_OFFICE_DPI:-80}"
 MAX_PAGES="${U7AGENT_OFFICE_MAX_PAGES:-20}"
@@ -47,11 +48,16 @@ arity() {
   fi
 }
 
+# lock を最後に消す。途中で失敗した領域が、次回の回収の対象から外れて残り続けないようにする。
+remove_work_dir() {
+  find "$1" -mindepth 1 -maxdepth 1 ! -name lock -exec rm -rf -- {} + && rm -f -- "$1/lock" && rmdir -- "$1"
+}
+
 work=""
 # トラップは必ず 0 を返す: set -e の下では、最後のコマンドの失敗が本体の終了コードを置き換えてしまう。
 cleanup() {
-  if [ -n "$work" ]; then
-    rm -rf "$work" 2>/dev/null || echo "u7agent-office: 作業ディレクトリを消せませんでした (次回の変換で回収します): $work" >&2
+  if [ -n "$work" ] && ! remove_work_dir "$work" 2>/dev/null; then
+    echo "u7agent-office: 作業ディレクトリを消せませんでした (次回の変換で回収します): $work" >&2
   fi
   return 0
 }
@@ -64,7 +70,7 @@ sweep() {
   for dir in "$TMPROOT"/u7agent-office.??????; do
     [ -d "$dir" ] && [ -O "$dir" ] && [ -f "$dir/lock" ] || continue
     rc=0
-    (flock -n 7 || exit 10; rm -rf "$dir") 7<"$dir/lock" 2>/dev/null || rc=$?
+    (flock -n 7 || exit 10; remove_work_dir "$dir") 7<"$dir/lock" 2>/dev/null || rc=$?
     case "$rc" in 0 | 10) ;; *) echo "u7agent-office: 古い作業ディレクトリを消せませんでした: $dir" >&2 ;; esac
   done
 }
@@ -74,6 +80,7 @@ acquire() {
   local rc=0
   [ -e "$LOCK" ] || (umask 0 && : >"$LOCK") || fail "ロックを作れません: $LOCK"
   # 読み取りで開く (flock は書き込み権を要らない)。別のユーザーが作った 0644 のロックでも使える。
+  [ -r "$LOCK" ] || fail "ロックを開けません: $LOCK"
   exec 9<"$LOCK"
   flock -w "$LOCK_WAIT" -E 200 9 || rc=$?
   case "$rc" in
@@ -92,12 +99,25 @@ acquire() {
 step() {
   local name="$1" rc=0
   shift
-  timeout "$TIMEOUT" "$@" >"$work/$name.log" 2>&1 || rc=$?
+  timeout -k "$KILL_AFTER" "$TIMEOUT" "$@" >"$work/$name.log" 2>&1 || rc=$?
   if [ "$rc" -ne 0 ]; then
     cat "$work/$name.log" >&2
-    [ "$rc" -ne 124 ] || fail "$name が期限 (${TIMEOUT} 秒) を超えました" 1
+    # 強制終了まで進んだときの終了値は 124 ではなく 137
+    case "$rc" in 124 | 137) fail "$name が期限 (${TIMEOUT} 秒) を超えたか、強制終了されました" 1 ;; esac
     fail "$name が失敗しました (終了コード $rc)" 1
   fi
+}
+
+# 既定では、保存済みのキャッシュ値がある数式を再計算しない。0 は常に再計算 (OOXML と ODF)。
+seed_profile() {
+  mkdir -p "$work/profile/user"
+  cat >"$work/profile/user/registrymodifications.xcu" <<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<oor:items xmlns:oor="http://openoffice.org/2001/registry" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+<item oor:path="/org.openoffice.Office.Calc/Formula/Load"><prop oor:name="OOXMLRecalcMode" oor:op="fuse"><value>0</value></prop></item>
+<item oor:path="/org.openoffice.Office.Calc/Formula/Load"><prop oor:name="ODFRecalcMode" oor:op="fuse"><value>0</value></prop></item>
+</oor:items>
+XML
 }
 
 CONVERTED=""
@@ -106,11 +126,24 @@ CONVERTED=""
 convert() {
   local to="$1" in="$2" outdir="$3" stem
   mkdir -p "$outdir"
+  seed_profile
   step soffice env LC_ALL="$LOCALE" LANG="$LOCALE" soffice "-env:UserInstallation=file://$work/profile" \
     --headless --norestore --convert-to "$to" --outdir "$outdir" "$in"
   stem="$(basename "$in")"
   CONVERTED="$outdir/${stem%.*}.${to%%:*}"
   [ -s "$CONVERTED" ] || { cat "$work/soffice.log" >&2; fail "変換結果ができませんでした: $in" 1; }
+}
+
+exists() {
+  [ -e "$1" ] || [ -L "$1" ]
+}
+
+# 親ディレクトリのシンボリックリンクをたどった実体が cwd の外なら、字面が相対でも拒否する。
+check_inside_cwd() {
+  local base real
+  base="$(realpath -- .)"
+  real="$(realpath -m -- "$(dirname -- "$1")")"
+  case "$real" in "$base" | "$base"/*) ;; *) fail "保存先の実体が cwd の外です: $1" ;; esac
 }
 
 check_prefix() {
@@ -131,7 +164,7 @@ count_pages() {
 }
 
 cmd_png() {
-  local in prefix saved total keep file n target dir
+  local in prefix saved created total keep file n target dir
   arity "$#" 1 2
   in="$1"
   prefix="${2:-}"
@@ -141,8 +174,9 @@ cmd_png() {
     prefix="${prefix%.*}"
   fi
   check_prefix "$prefix"
+  check_inside_cwd "$prefix"
   # 変換の前に弾けるものは弾く (soffice は数秒かかる)。全枚数の衝突は保存の直前にもう一度見る。
-  [ ! -e "$prefix-1.png" ] || fail "既に存在します (上書きしません): $prefix-1.png"
+  ! exists "$prefix-1.png" || fail "既に存在します (上書きしません): $prefix-1.png"
   need soffice
   need pdfinfo
   need pdftoppm
@@ -163,18 +197,26 @@ cmd_png() {
   n=0
   for file in "${saved[@]}"; do
     n=$((n + 1))
-    [ ! -e "$prefix-$n.png" ] || fail "既に存在します (上書きしません): $prefix-$n.png"
+    ! exists "$prefix-$n.png" || fail "既に存在します (上書きしません): $prefix-$n.png"
   done
   dir="$(dirname "$prefix")"
   mkdir -p "$dir" || fail "保存先を作れません: $dir"
+  check_inside_cwd "$prefix"
+  # 全枚数を保存できるまで何も出さない。途中で失敗したら、今回作った分だけ消して終える。
+  created=()
   n=0
   for file in "${saved[@]}"; do
     n=$((n + 1))
     target="$prefix-$n.png"
-    mv -n "$file" "$target"
-    [ ! -e "$file" ] || fail "既に存在します (上書きしません): $target"
-    printf '%s\n' "$target"
+    mv -nT -- "$file" "$target" 2>/dev/null || true
+    if [ -e "$file" ]; then
+      if [ "${#created[@]}" -gt 0 ]; then rm -f -- "${created[@]}"; fi
+      if exists "$target"; then fail "既に存在します (上書きしません): $target"; fi
+      fail "保存できませんでした: $target" 1
+    fi
+    created+=("$target")
   done
+  printf '%s\n' "${created[@]}"
   if [ "$total" -gt "$keep" ]; then
     echo "u7agent-office: 総ページ数 $total のうち、先頭の $keep ページだけを保存しました (上限 $MAX_PAGES)" >&2
   fi
@@ -192,7 +234,7 @@ cmd_recalc() {
   esac
   [ -n "$out" ] || out="${in%.*}.recalc.xlsx"
   case "${out,,}" in *.xlsx) ;; *) fail "出力は .xlsx で指定してください: $out" ;; esac
-  if [ -e "$out" ]; then
+  if exists "$out"; then
     [ ! "$out" -ef "$in" ] || fail "出力が入力と同じファイルです: $out"
     fail "既に存在します (上書きしません): $out"
   fi
@@ -200,7 +242,7 @@ cmd_recalc() {
   need soffice
   acquire
   convert xlsx "$in" "$work/out"
-  mv -n "$CONVERTED" "$out"
+  mv -nT -- "$CONVERTED" "$out" 2>/dev/null || true
   [ ! -e "$CONVERTED" ] || fail "既に存在します (上書きしません): $out"
   printf '%s\n' "$out"
 }
@@ -216,11 +258,12 @@ cmd_self_test() {
   printf '氏名,時間\n山田 太郎,8\n' >"$csv"
   convert pdf "$csv" "$work/pdf"
   count_pages "$CONVERTED"
-  fonts="$(pdffonts "$CONVERTED")"
+  step pdffonts pdffonts "$CONVERTED"
+  fonts="$(cat "$work/pdffonts.log")"
   printf '%s\n' "$fonts"
   # 日本語を描けるフォントが当たらないと豆腐になる。簡体字字形 (sc) へ落ちた場合も失敗にする。
   printf '%s\n' "$fonts" | grep -q 'NotoSansCJKjp' || fail "日本語フォント (Noto Sans CJK JP) で描けていません" 1
-  pdftoppm -png -r 40 -singlefile "$CONVERTED" "$work/selftest"
+  step pdftoppm pdftoppm -png -r 40 -singlefile "$CONVERTED" "$work/selftest"
   [ -s "$work/selftest.png" ] || fail "PNG ができませんでした" 1
   echo "self-test ok"
 }

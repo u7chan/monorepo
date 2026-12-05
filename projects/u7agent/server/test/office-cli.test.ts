@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -15,6 +15,9 @@ const ENTRY = fileURLToPath(new URL("../../scripts/u7agent-office", import.meta.
 const FAKE_SOFFICE = `#!/bin/bash
 echo "soffice LC_ALL=\${LC_ALL:-} LANG=\${LANG:-} FONTCONFIG_FILE=\${FONTCONFIG_FILE:-} ARGS=$*" >> "$FAKE_LOG"
 echo "start $(date +%s%N)" >> "$FAKE_LOG.time"
+for arg in "$@"; do
+  case "$arg" in -env:UserInstallation=file://*) cat "\${arg#-env:UserInstallation=file://}/user/registrymodifications.xcu" >> "$FAKE_LOG.xcu" 2>/dev/null ;; esac
+done
 case "\${FAKE_SOFFICE_MODE:-ok}" in
   fail) echo "soffice boom" >&2; exit 3 ;;
   sleep) sleep 5; exit 0 ;;
@@ -35,6 +38,7 @@ const FAKE_PDFINFO = `#!/bin/bash
 case "\${FAKE_PDFINFO_MODE:-ok}" in
   fail) echo "pdfinfo boom" >&2; exit 1 ;;
   sleep) sleep 5 ;;
+  stubborn) trap '' TERM; end=$((SECONDS + 5)); while [ "$SECONDS" -lt "$end" ]; do :; done ;;
   garbage) echo "Pages: abc"; exit 0 ;;
 esac
 echo "Title: x"
@@ -46,13 +50,15 @@ const FAKE_PDFTOPPM = `#!/bin/bash
 echo "pdftoppm ARGS=$*" >> "$FAKE_LOG"
 case "\${FAKE_PDFTOPPM_MODE:-ok}" in
   fail) echo "pdftoppm boom" >&2; exit 1 ;;
+  code7) echo "pdftoppm code7" >&2; exit 7 ;;
   sleep) sleep 5; exit 0 ;;
 esac
-first=1; last=1
+first=1; last=1; single=0
 while [ $# -gt 2 ]; do
-  case "$1" in -f) first="$2"; shift 2 ;; -l) last="$2"; shift 2 ;; -r) shift 2 ;; *) shift ;; esac
+  case "$1" in -f) first="$2"; shift 2 ;; -l) last="$2"; shift 2 ;; -r) shift 2 ;; -singlefile) single=1; shift ;; *) shift ;; esac
 done
 prefix="$2"
+if [ "$single" = 1 ]; then printf 'png' > "$prefix.png"; exit 0; fi
 width=\${#FAKE_PAGES}
 for ((i = first; i <= last; i++)); do
   printf -v n "%0\${width}d" "$i"
@@ -62,6 +68,17 @@ for ((i = first; i <= last; i++)); do
     *) printf 'png%s' "$i" > "$prefix-$n.png" ;;
   esac
 done
+`;
+
+// 全枚数の衝突検査と保存の間に走る \`mkdir -p .\` で、宛先を横取りする
+const FAKE_MKDIR_RACE = `#!/bin/bash
+if [ "$*" = "-p ." ] && [ -n "\${FAKE_RACE_TARGET:-}" ]; then printf 'rival' > "$FAKE_RACE_TARGET"; fi
+exec /bin/mkdir "$@"
+`;
+
+const FAKE_PDFFONTS = `#!/bin/bash
+echo "name                                 type              encoding         emb sub uni object ID"
+if [ "\${FAKE_PDFFONTS_MODE:-ok}" = nojp ]; then echo "ABCDEF+NotoSansCJKsc-Regular Type 1 Builtin yes yes yes 27 0"; else echo "ABCDEF+NotoSansCJKjp-Regular Type 1 Builtin yes yes yes 27 0"; fi
 `;
 
 const FAKE_RM_FAILS = `#!/bin/bash
@@ -82,6 +99,8 @@ const TOOLS = [
   "mkdir",
   "basename",
   "dirname",
+  "realpath",
+  "rmdir",
   "awk",
   "find",
   "sort",
@@ -130,6 +149,7 @@ async function withWorkspace(run: (ws: Workspace) => Promise<void>): Promise<voi
     await installFake(ws.bin, "soffice", FAKE_SOFFICE);
     await installFake(ws.bin, "pdfinfo", FAKE_PDFINFO);
     await installFake(ws.bin, "pdftoppm", FAKE_PDFTOPPM);
+    await installFake(ws.bin, "pdffonts", FAKE_PDFFONTS);
     await writeFile(join(ws.cwd, "book.xlsx"), "original");
     await run(ws);
   } finally {
@@ -169,7 +189,7 @@ async function pathWithout(ws: Workspace, ...missing: string[]): Promise<string>
   const dir = join(ws.root, "minbin");
   await mkdir(dir, { recursive: true });
   for (const tool of TOOLS) await symlink(which(tool), join(dir, tool));
-  for (const name of ["soffice", "pdfinfo", "pdftoppm"]) {
+  for (const name of ["soffice", "pdfinfo", "pdftoppm", "pdffonts"]) {
     if (!missing.includes(name)) await symlink(join(ws.bin, name), join(dir, name));
   }
   return dir;
@@ -477,3 +497,141 @@ test("後片付けに失敗しても、本体の終了コードを保ち、警�
     assert.equal((await workDirs(ws)).length, 1, "回収できなかった領域は残る");
   });
 });
+
+test("soffice のプロファイルには、保存済みのキャッシュを信用せず常に再計算する設定が入っている", async () => {
+  await withWorkspace(async (ws) => {
+    const result = run(ws, ["recalc", "book.xlsx"]);
+
+    assert.equal(result.status, 0, result.stderr);
+    const config = await readFile(`${ws.log}.xcu`, "utf8");
+    assert.match(config, /OOXMLRecalcMode[^]*?<value>0<\/value>/);
+    assert.match(config, /ODFRecalcMode[^]*?<value>0<\/value>/);
+  });
+});
+
+test("png は壊れたシンボリックリンクも既存の出力として扱い、先頭のページも書かずに 2 で終わる", async () => {
+  await withWorkspace(async (ws) => {
+    await symlink(join(ws.root, "no-such-target"), join(ws.cwd, "dang-2.png"));
+
+    const result = run(ws, ["png", "book.xlsx", "dang"]);
+
+    assert.equal(result.status, 2, result.stderr);
+    assert.equal(result.stdout, "");
+    assert.equal(await exists(join(ws.cwd, "dang-1.png")), false, "先頭のページも書かない");
+  });
+});
+
+test("png は保存の最中に宛先が現れたら、今回作った分を消して何も出さずに 2 で終わる", async () => {
+  await withWorkspace(async (ws) => {
+    const rival = join(ws.cwd, "race-2.png");
+    await installFake(ws.bin, "mkdir", FAKE_MKDIR_RACE);
+
+    const result = run(ws, ["png", "book.xlsx", "race"], { FAKE_RACE_TARGET: rival });
+
+    assert.equal(result.status, 2, result.stderr);
+    assert.equal(result.stdout, "", "全枚数が確定するまで出さない");
+    assert.equal(await exists(join(ws.cwd, "race-1.png")), false, "先に保存した分を残さない");
+    assert.equal(await readFile(rival, "utf8"), "rival", "競合した相手のファイルは変えない");
+    assert.deepEqual(await workDirs(ws), []);
+  });
+});
+
+test("png は親ディレクトリのシンボリックリンクをたどった実体が cwd の外なら、字面が相対でも 2 で拒否する", async () => {
+  await withWorkspace(async (ws) => {
+    await mkdir(join(ws.root, "outside"));
+    await symlink(join(ws.root, "outside"), join(ws.cwd, "link"));
+    await mkdir(join(ws.cwd, "real"));
+    await symlink(join(ws.cwd, "real"), join(ws.cwd, "alias"));
+
+    const escaped = run(ws, ["png", "book.xlsx", "link/shot"]);
+    assert.equal(escaped.status, 2, escaped.stderr);
+    assert.deepEqual(await readdir(join(ws.root, "outside")), [], "cwd の外へ書かない");
+    assert.equal(await exists(ws.log), false, "変換まで進まない");
+
+    const inside = run(ws, ["png", "book.xlsx", "alias/shot"]);
+    assert.equal(inside.status, 0, inside.stderr);
+    assert.equal(inside.stdout.split("\n")[0], "alias/shot-1.png");
+  });
+});
+
+test("TERM で終わらない工程も、猶予のあとに強制終了して 1 で終わり、ロックを手放す", async () => {
+  await withWorkspace(async (ws) => {
+    const started = Date.now();
+    const result = run(ws, ["png", "book.xlsx"], {
+      FAKE_PDFINFO_MODE: "stubborn",
+      U7AGENT_OFFICE_TIMEOUT: "0.3",
+      U7AGENT_OFFICE_KILL_AFTER: "0.3",
+    });
+
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /pdfinfo が期限/);
+    assert.ok(Date.now() - started < 3000, "子が自分で終わるのを待たない");
+    assert.deepEqual(await workDirs(ws), []);
+
+    const next = run(ws, ["png", "book.xlsx", "after"], { U7AGENT_OFFICE_LOCK_WAIT: "1" });
+    assert.equal(next.status, 0, "次の変換が待たされない");
+  });
+});
+
+test("--self-test は日本語フォントで描けていることを確かめ、工程の失敗と期限切れを 1 で返す", async () => {
+  await withWorkspace(async (ws) => {
+    const ok = run(ws, ["--self-test"]);
+    assert.equal(ok.status, 0, ok.stderr);
+    assert.match(ok.stdout, /self-test ok/);
+
+    const cases: Array<[string, Record<string, string>]> = [
+      ["簡体字の字形に落ちた", { FAKE_PDFFONTS_MODE: "nojp" }],
+      ["pdftoppm が 7 で失敗", { FAKE_PDFTOPPM_MODE: "code7" }],
+      ["pdftoppm の期限切れ", { FAKE_PDFTOPPM_MODE: "sleep", U7AGENT_OFFICE_TIMEOUT: "0.5" }],
+    ];
+    for (const [label, extra] of cases) {
+      const result = run(ws, ["--self-test"], extra);
+      assert.equal(result.status, 1, `${label}: ${result.stderr}`);
+    }
+    assert.deepEqual(await workDirs(ws), []);
+
+    const missing = run(ws, ["--self-test"], {}, await pathWithout(ws, "pdffonts"));
+    assert.equal(missing.status, 2, missing.stderr);
+  });
+});
+
+test("全体のロックを開けないときは、変換を始めずに 2 で終わる", { skip: process.getuid?.() === 0 }, async () => {
+  await withWorkspace(async (ws) => {
+    const lock = join(ws.tmp, "u7agent-office.lock");
+    await writeFile(lock, "");
+    await chmod(lock, 0o000);
+
+    const result = run(ws, ["png", "book.xlsx"]);
+
+    assert.equal(result.status, 2, result.stderr);
+    assert.match(result.stderr, /ロックを開けません/);
+    assert.equal(await exists(ws.log), false);
+  });
+});
+
+test(
+  "一部だけ消せた古い作業ディレクトリは、ロックを残し、次の変換の開始時に回収し直す",
+  { skip: process.getuid?.() === 0 },
+  async () => {
+    await withWorkspace(async (ws) => {
+      const stale = join(ws.tmp, "u7agent-office.EEEEEE");
+      await mkdir(join(stale, "sub"), { recursive: true });
+      await writeFile(join(stale, "lock"), "");
+      await writeFile(join(stale, "sub", "left"), "x");
+      await chmod(join(stale, "sub"), 0o555);
+      try {
+        const first = run(ws, ["png", "book.xlsx", "one"]);
+        assert.equal(first.status, 0, first.stderr);
+        assert.match(first.stderr, /古い作業ディレクトリを消せませんでした/);
+        assert.equal(await exists(join(stale, "lock")), true, "ロックまで消すと、次回の回収の対象から外れる");
+
+        await chmod(join(stale, "sub"), 0o755);
+        const second = run(ws, ["png", "book.xlsx", "two"]);
+        assert.equal(second.status, 0, second.stderr);
+        assert.deepEqual(await workDirs(ws), []);
+      } finally {
+        await chmod(join(stale, "sub"), 0o755).catch(() => {});
+      }
+    });
+  },
+);

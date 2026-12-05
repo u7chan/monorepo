@@ -17,7 +17,7 @@ uv venv .venv && uv pip install --python .venv/bin/python openpyxl
 
 `openpyxl` は数式を計算しない。`ws["B4"] = "=SUM(B2:B3)"` で保存したブックは、セルの値（キャッシュ）が空のままで、`load_workbook(..., data_only=True)` で読むと `None` になる。Excel で開けば再計算されるが、エージェント自身は結果を確認できない。数式を書いたら必ず再計算して検証する。
 
-1. `u7agent-office recalc book.xlsx` — LibreOffice で再計算して `book.recalc.xlsx` を書く。元のファイルは変えない。出力先を変えるなら第 2 引数に `.xlsx` で指定する。
+1. `u7agent-office recalc book.xlsx` — LibreOffice で再計算して `book.recalc.xlsx` を書く。保存済みのキャッシュ値は信用せず、すべての数式を計算し直す。元のファイルは変えない。出力先を変えるなら第 2 引数に `.xlsx` で指定する。
 2. `load_workbook("book.recalc.xlsx", data_only=True)` で値を読み、`#DIV/0!` `#REF!` `#NAME?` `#VALUE!` などのエラー値が無いことと、期待した合計になっていることを確かめる。
 3. ユーザーへ渡すのは元の `book.xlsx`。再計算版は検証用で、LibreOffice が書き直すため書式が少し変わり得る。
 
