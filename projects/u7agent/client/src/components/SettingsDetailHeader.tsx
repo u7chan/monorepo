@@ -46,7 +46,7 @@ export function SettingsDetailHeader({
         </button>
       ) : null}
       {leading ? <span className="shrink-0">{leading}</span> : null}
-      <div className="grid min-w-0 flex-1 gap-0.5">
+      <div className="grid min-h-9 min-w-0 flex-1 gap-0.5">
         {heading ? <h2 className="sr-only">{heading}</h2> : null}
         <div className="flex min-w-0 items-center gap-1.5">
           <div className="min-w-0">{title}</div>
