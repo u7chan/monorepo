@@ -1,0 +1,237 @@
+#!/bin/bash
+# LibreOffice を Landlock 下のサンドボックスから呼ぶ入口。生の soffice は呼ばせない:
+# 既定の profile (~/.config) は許可 root の外で起動に失敗し、同じ profile の並列実行は exit 0 のまま出力を作らない。
+set -euo pipefail
+
+export FONTCONFIG_FILE="${U7AGENT_OFFICE_FONTCONFIG:-/usr/local/share/u7agent/fonts-ja.conf}"
+# fontconfig の設定だけでは足りない: LibreOffice は言語を自分で指定して fallback を引き、ロケールが無いと簡体字字形 (sc) を選ぶ。
+# bash 自身には渡さない (ロケールを生成していないイメージで、毎回 setlocale の警告が出る)。
+LOCALE="${U7AGENT_OFFICE_LOCALE:-ja_JP.UTF-8}"
+TMPROOT="${U7AGENT_OFFICE_TMPDIR:-/tmp}"
+LOCK="$TMPROOT/u7agent-office.lock"
+TIMEOUT="${U7AGENT_OFFICE_TIMEOUT:-120}"
+LOCK_WAIT="${U7AGENT_OFFICE_LOCK_WAIT:-300}"
+DPI="${U7AGENT_OFFICE_DPI:-80}"
+MAX_PAGES="${U7AGENT_OFFICE_MAX_PAGES:-20}"
+
+usage() {
+  cat <<'EOF'
+使い方:
+  u7agent-office png <in> [prefix]      入力を PNG にする。<prefix>-<n>.png を書き、cwd 相対パスを 1 行ずつ出す
+  u7agent-office recalc <in> [out.xlsx] 数式を再計算して xlsx に保存する。入力は xlsx / xls / ods、既定の出力は <in の拡張子抜き>.recalc.xlsx
+  u7agent-office --self-test            同梱物 (soffice / pdftoppm / 日本語フォント) の自己診断
+
+出力が既にあるときは何も書かずに拒否する (作り直すときは前の出力を消す)。
+終了コード: 0 正常 / 1 変換の失敗 (期限切れを含む) / 2 入力と起動のエラー / 3 他の変換の待ちが期限切れ
+EOF
+}
+
+fail() {
+  echo "u7agent-office: $1" >&2
+  exit "${2:-2}"
+}
+
+positive_int() {
+  case "$2" in '' | *[!0-9]* | 0) fail "$1 は 1 以上の整数にしてください: $2" ;; esac
+}
+
+need() {
+  command -v "$1" >/dev/null 2>&1 || fail "$1 が見つかりません"
+}
+
+arity() {
+  local given="$1" min="$2" max="$3"
+  if [ "$given" -lt "$min" ] || [ "$given" -gt "$max" ]; then
+    usage >&2
+    fail "引数が不正です"
+  fi
+}
+
+work=""
+# トラップは必ず 0 を返す: set -e の下では、最後のコマンドの失敗が本体の終了コードを置き換えてしまう。
+cleanup() {
+  if [ -n "$work" ]; then
+    rm -rf "$work" 2>/dev/null || echo "u7agent-office: 作業ディレクトリを消せませんでした (次回の変換で回収します): $work" >&2
+  fi
+  return 0
+}
+trap cleanup EXIT
+
+# 使用中でないと確認できた作業ディレクトリだけを消す。明示停止は SIGKILL でトラップが走らないため、次回の開始時に回収する。
+# 作業ディレクトリのロックは入口と子プロセスが終了まで持つので、非ブロッキングで取れたものは誰も使っていない。
+sweep() {
+  local dir rc
+  for dir in "$TMPROOT"/u7agent-office.??????; do
+    [ -d "$dir" ] && [ -O "$dir" ] && [ -f "$dir/lock" ] || continue
+    rc=0
+    (flock -n 7 || exit 10; rm -rf "$dir") 7<"$dir/lock" 2>/dev/null || rc=$?
+    case "$rc" in 0 | 10) ;; *) echo "u7agent-office: 古い作業ディレクトリを消せませんでした: $dir" >&2 ;; esac
+  done
+}
+
+# 全セッションで /tmp を共有するので、同時に走らせる変換は 1 本に絞る (LibreOffice は 1 本 数百 MB 使う)。
+acquire() {
+  local rc=0
+  [ -e "$LOCK" ] || (umask 0 && : >"$LOCK") || fail "ロックを作れません: $LOCK"
+  # 読み取りで開く (flock は書き込み権を要らない)。別のユーザーが作った 0644 のロックでも使える。
+  exec 9<"$LOCK"
+  flock -w "$LOCK_WAIT" -E 200 9 || rc=$?
+  case "$rc" in
+    0) ;;
+    200) fail "他の変換が ${LOCK_WAIT} 秒以内に終わりませんでした" 3 ;;
+    *) fail "ロックを取れませんでした (終了コード $rc)" ;;
+  esac
+  sweep
+  work="$(mktemp -d "$TMPROOT/u7agent-office.XXXXXX")" || fail "作業ディレクトリを作れません: $TMPROOT"
+  : >"$work/lock"
+  exec 8<"$work/lock"
+  flock -n 8 || fail "作業ディレクトリのロックを取れません"
+}
+
+# step <名前> <コマンド...>: 期限付きで実行する。失敗と期限切れは 1 に揃え、ログは $work/<名前>.log に残す。
+step() {
+  local name="$1" rc=0
+  shift
+  timeout "$TIMEOUT" "$@" >"$work/$name.log" 2>&1 || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    cat "$work/$name.log" >&2
+    [ "$rc" -ne 124 ] || fail "$name が期限 (${TIMEOUT} 秒) を超えました" 1
+    fail "$name が失敗しました (終了コード $rc)" 1
+  fi
+}
+
+CONVERTED=""
+# convert <形式> <入力> <出力先ディレクトリ>: 結果のパスを CONVERTED へ置く。
+# soffice は失敗しても exit 0 で出力だけ作らないことがあるため、出力の有無まで見る。
+convert() {
+  local to="$1" in="$2" outdir="$3" stem
+  mkdir -p "$outdir"
+  step soffice env LC_ALL="$LOCALE" LANG="$LOCALE" soffice "-env:UserInstallation=file://$work/profile" \
+    --headless --norestore --convert-to "$to" --outdir "$outdir" "$in"
+  stem="$(basename "$in")"
+  CONVERTED="$outdir/${stem%.*}.${to%%:*}"
+  [ -s "$CONVERTED" ] || { cat "$work/soffice.log" >&2; fail "変換結果ができませんでした: $in" 1; }
+}
+
+check_prefix() {
+  case "$1" in
+    /*) fail "prefix は cwd 配下の相対パスだけです: $1" ;;
+    .. | ../* | */.. | */../*) fail "prefix に .. は使えません: $1" ;;
+    */) fail "prefix の末尾に / は付けられません: $1" ;;
+  esac
+}
+
+# 総ページ数を PAGES へ置く。数値として取れなければ変換の失敗。
+PAGES=0
+count_pages() {
+  local pdf="$1"
+  step pdfinfo pdfinfo "$pdf"
+  PAGES="$(awk '/^Pages:/ { print $2; exit }' "$work/pdfinfo.log")"
+  case "$PAGES" in '' | *[!0-9]* | 0) fail "総ページ数を取得できませんでした" 1 ;; esac
+}
+
+cmd_png() {
+  local in prefix saved total keep file n target dir
+  arity "$#" 1 2
+  in="$1"
+  prefix="${2:-}"
+  [ -f "$in" ] || fail "入力が見つかりません: $in"
+  if [ -z "$prefix" ]; then
+    prefix="$(basename "$in")"
+    prefix="${prefix%.*}"
+  fi
+  check_prefix "$prefix"
+  # 変換の前に弾けるものは弾く (soffice は数秒かかる)。全枚数の衝突は保存の直前にもう一度見る。
+  [ ! -e "$prefix-1.png" ] || fail "既に存在します (上書きしません): $prefix-1.png"
+  need soffice
+  need pdfinfo
+  need pdftoppm
+  acquire
+  convert pdf "$in" "$work/pdf"
+  count_pages "$CONVERTED"
+  total="$PAGES"
+  keep="$total"
+  if [ "$total" -gt "$MAX_PAGES" ]; then keep="$MAX_PAGES"; fi
+  mkdir -p "$work/pages"
+  step pdftoppm pdftoppm -png -r "$DPI" -f 1 -l "$keep" "$CONVERTED" "$work/pages/p"
+  # 保存した PNG だけを数える。0 枚や空ファイルを成功として返さない。
+  saved=()
+  while IFS= read -r file; do
+    if [ -s "$file" ]; then saved+=("$file"); fi
+  done < <(find "$work/pages" -maxdepth 1 -name 'p-*.png' | sort -V)
+  [ "${#saved[@]}" -ge 1 ] || fail "PNG ができませんでした" 1
+  n=0
+  for file in "${saved[@]}"; do
+    n=$((n + 1))
+    [ ! -e "$prefix-$n.png" ] || fail "既に存在します (上書きしません): $prefix-$n.png"
+  done
+  dir="$(dirname "$prefix")"
+  mkdir -p "$dir" || fail "保存先を作れません: $dir"
+  n=0
+  for file in "${saved[@]}"; do
+    n=$((n + 1))
+    target="$prefix-$n.png"
+    mv -n "$file" "$target"
+    [ ! -e "$file" ] || fail "既に存在します (上書きしません): $target"
+    printf '%s\n' "$target"
+  done
+  if [ "$total" -gt "$keep" ]; then
+    echo "u7agent-office: 総ページ数 $total のうち、先頭の $keep ページだけを保存しました (上限 $MAX_PAGES)" >&2
+  fi
+}
+
+cmd_recalc() {
+  local in out
+  arity "$#" 1 2
+  in="$1"
+  out="${2:-}"
+  [ -f "$in" ] || fail "入力が見つかりません: $in"
+  case "${in,,}" in
+    *.xlsx | *.xls | *.ods) ;;
+    *) fail "入力は xlsx / xls / ods だけです: $in" ;;
+  esac
+  [ -n "$out" ] || out="${in%.*}.recalc.xlsx"
+  case "${out,,}" in *.xlsx) ;; *) fail "出力は .xlsx で指定してください: $out" ;; esac
+  if [ -e "$out" ]; then
+    [ ! "$out" -ef "$in" ] || fail "出力が入力と同じファイルです: $out"
+    fail "既に存在します (上書きしません): $out"
+  fi
+  [ -d "$(dirname "$out")" ] || fail "出力先のディレクトリがありません: $(dirname "$out")"
+  need soffice
+  acquire
+  convert xlsx "$in" "$work/out"
+  mv -n "$CONVERTED" "$out"
+  [ ! -e "$CONVERTED" ] || fail "既に存在します (上書きしません): $out"
+  printf '%s\n' "$out"
+}
+
+cmd_self_test() {
+  local csv fonts
+  need soffice
+  need pdfinfo
+  need pdffonts
+  need pdftoppm
+  acquire
+  csv="$work/selftest.csv"
+  printf '氏名,時間\n山田 太郎,8\n' >"$csv"
+  convert pdf "$csv" "$work/pdf"
+  count_pages "$CONVERTED"
+  fonts="$(pdffonts "$CONVERTED")"
+  printf '%s\n' "$fonts"
+  # 日本語を描けるフォントが当たらないと豆腐になる。簡体字字形 (sc) へ落ちた場合も失敗にする。
+  printf '%s\n' "$fonts" | grep -q 'NotoSansCJKjp' || fail "日本語フォント (Noto Sans CJK JP) で描けていません" 1
+  pdftoppm -png -r 40 -singlefile "$CONVERTED" "$work/selftest"
+  [ -s "$work/selftest.png" ] || fail "PNG ができませんでした" 1
+  echo "self-test ok"
+}
+
+positive_int U7AGENT_OFFICE_MAX_PAGES "$MAX_PAGES"
+positive_int U7AGENT_OFFICE_DPI "$DPI"
+
+case "${1:-}" in
+  png) shift; cmd_png "$@" ;;
+  recalc) shift; cmd_recalc "$@" ;;
+  --self-test) arity "$#" 1 1; cmd_self_test ;;
+  -h | --help | "") usage ;;
+  *) usage >&2; fail "未知のサブコマンド: $1" ;;
+esac

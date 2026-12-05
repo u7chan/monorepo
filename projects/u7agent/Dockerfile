@@ -72,6 +72,8 @@ COPY scripts/install-landlock.mjs ./scripts/install-landlock.mjs
 COPY scripts/install-cloudflared.mjs ./scripts/install-cloudflared.mjs
 COPY scripts/landlock-exec.py ./scripts/landlock-exec.py
 COPY scripts/landlock-net-probe.py ./scripts/landlock-net-probe.py
+# u7agent-office の契約テストは実物の入口を実行し、soffice / pdfinfo / pdftoppm だけを偽物に差し替える (LibreOffice 本体は test に入れない)
+COPY scripts/u7agent-office ./scripts/u7agent-office
 # shell-quote.mjs は install-browser-cli.mjs と install-landlock.mjs の共有 module (テストも読む)
 COPY scripts/shell-quote.mjs ./scripts/shell-quote.mjs
 # docs:check は docs / AGENTS.md / README.md / .env.example のリンクとパスを実ファイルと突き合わせる。
@@ -196,15 +198,24 @@ COPY --from=ghcr.io/astral-sh/uv:0.12.18 /uv /uvx /usr/local/bin/
 # server/src/session-prompt.ts の appendSystemPrompt が名指しする。apt 行から落ちたら command -v 検査でビルドを失敗させる。
 # python3 は apt の 3.13 系 (trixie) をプロンプトが名指しする。python3-venv は ensurepip 経路用で、
 # pip 自体は入れない (`uv pip install` を正とする)。
+# libreoffice-calc / poppler-utils は u7agent-office (Excel の再計算と PNG 化) の実体、fonts-noto-cjk は日本語の太字と明朝。
+# writer と fonts-noto-cjk-extra は使わないので入れない (それぞれ +45MB / +210MB)。
 RUN apt-get update && apt-get install -y --no-install-recommends bash git ripgrep ca-certificates \
     curl jq file unzip xz-utils zip python3 python3-venv \
-    && for tool in bash git rg curl jq file unzip xz zip python3 uv; do command -v "$tool" >/dev/null || exit 1; done \
+    libreoffice-calc fonts-noto-cjk poppler-utils \
+    && for tool in bash git rg curl jq file unzip xz zip python3 uv soffice pdfinfo pdffonts pdftoppm flock; do command -v "$tool" >/dev/null || exit 1; done \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /workspace /session-store && chown node:node /workspace /session-store
 # bash の書き込みを許可 root の外へ広げない Landlock ラッパー (server/src/sandbox/landlock.ts)。
 # python3 は上の apt で入る。
 COPY scripts/landlock-exec.py /usr/local/bin/u7agent-landlock
 RUN chmod 0755 /usr/local/bin/u7agent-landlock
+# u7agent-office は soffice の入口。フォント設定は入口だけが読み、Chromium の描画は変えない。
+# 自己診断で LibreOffice の起動と日本語フォント (簡体字字形に落ちていないこと) をビルド時に見る。
+COPY scripts/u7agent-office /usr/local/bin/u7agent-office
+COPY scripts/fonts-ja.conf /usr/local/share/u7agent/fonts-ja.conf
+# 自己診断は root で走るので、残したロックを実行ユーザー (node) が開けなくならないよう消す。
+RUN chmod 0755 /usr/local/bin/u7agent-office && u7agent-office --self-test && rm -f /tmp/u7agent-office.lock
 COPY --from=fd /usr/local/bin/fd /usr/local/bin/fd
 # 一時共有の実体 (server/src/cloudflared.ts の固定の置き場)。root の所有のままにして、実行ユーザー (node) から書き換えられないようにする。
 # ca-certificates は上の apt で入っている (api.trycloudflare.com へ TLS で繋ぐのに要る)。

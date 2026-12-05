@@ -24,6 +24,7 @@ const BUNDLED_DIR = fileURLToPath(new URL("../src/builtin-skills/", import.meta.
 const SKILL_CREATOR = builtinSkillByName("skill-creator");
 const SERVE = builtinSkillByName("serve");
 const BROWSER = builtinSkillByName("browser");
+const XLSX = builtinSkillByName("xlsx");
 
 test("同梱 SKILL.md は SDK の frontmatter 検証を通り、registry と名前が一致する", () => {
   const loaded = loadSkillsFromDir({ dir: BUNDLED_DIR, source: "u7agent" });
@@ -147,6 +148,29 @@ test("同梱の browser スキルは確認の流れと、外部到達・保存�
   assert.match(BROWSER.body, /debug_start/);
   // 同梱物を入れ直させない
   assert.match(BROWSER.body, /自分でブラウザやドライバを導入する/);
+});
+
+test("同梱の xlsx スキルは再計算・PNG・変換の入口と、出力を上書きしない契約を本文に持つ", () => {
+  assert.ok(XLSX, "xlsx が同梱されている");
+  // 本文を変えたら VERSIONS も上げる運用なので、版そのものを固定して上げ忘れを検出する
+  assert.equal(XLSX.version, "1");
+  assert.equal(XLSX.disableModelInvocation, false);
+  for (const text of [
+    "u7agent-office recalc",
+    "u7agent-office png",
+    "data_only=True",
+    "command -v u7agent-office",
+    "`.xlsm`（マクロ）は対象外",
+  ]) {
+    assert.ok(XLSX.body.includes(text), text);
+  }
+  // 出力の上書きを拒否する契約と、作り直すときの手順
+  assert.match(XLSX.body, /終了コード 2 で拒否/);
+  assert.match(XLSX.body, /前の出力を `rm` してから/);
+  // .xls / .ods は変換だけで、読み書きの手順は持たない
+  assert.match(XLSX.body, /`\.xls` \/ `\.ods` は変換だけ/);
+  // 生の soffice を呼ばせない
+  assert.match(XLSX.body, /`soffice` を直接呼ばない/);
 });
 
 test("同梱物の読み込みは空 dir・壊れた frontmatter・版の不足で落ちる", () => {
