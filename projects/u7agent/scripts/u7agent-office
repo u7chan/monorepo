@@ -1,0 +1,416 @@
+#!/bin/bash
+# LibreOffice を Landlock 下のサンドボックスから呼ぶ入口。生の soffice は呼ばせない:
+# 既定の profile (~/.config) は許可 root の外で起動に失敗し、同じ profile の並列実行は exit 0 のまま出力を作らない。
+set -euo pipefail
+
+export FONTCONFIG_FILE="${U7AGENT_OFFICE_FONTCONFIG:-/usr/local/share/u7agent/fonts-ja.conf}"
+# fontconfig の設定だけでは足りない: LibreOffice は言語を自分で指定して fallback を引き、ロケールが無いと簡体字字形 (sc) を選ぶ。
+# bash 自身には渡さない (ロケールを生成していないイメージで、毎回 setlocale の警告が出る)。
+LOCALE="${U7AGENT_OFFICE_LOCALE:-ja_JP.UTF-8}"
+TMPROOT="${U7AGENT_OFFICE_TMPDIR:-/tmp}"
+LOCK="$TMPROOT/u7agent-office.lock"
+TIMEOUT="${U7AGENT_OFFICE_TIMEOUT:-120}"
+KILL_AFTER="${U7AGENT_OFFICE_KILL_AFTER:-10}"
+LOCK_WAIT="${U7AGENT_OFFICE_LOCK_WAIT:-300}"
+DPI="${U7AGENT_OFFICE_DPI:-80}"
+MAX_PAGES="${U7AGENT_OFFICE_MAX_PAGES:-20}"
+
+usage() {
+  cat <<'EOF'
+使い方:
+  u7agent-office png <in> [prefix]      入力を PNG にする。<prefix>-<n>.png を書き、cwd 相対パスを 1 行ずつ出す
+  u7agent-office recalc <in> [out.xlsx] 数式を再計算して xlsx に保存する。入力は xlsx / xls / ods、既定の出力は <in の拡張子抜き>.recalc.xlsx
+  u7agent-office --self-test            同梱物 (soffice / pdftoppm / 日本語フォント) の自己診断
+
+出力が既にあるときは何も書かずに拒否する (作り直すときは前の出力を消す)。
+終了コード: 0 正常 / 1 変換の失敗 (期限切れを含む) / 2 入力と起動のエラー / 3 他の変換の待ちが期限切れ
+EOF
+}
+
+fail() {
+  echo "u7agent-office: $1" >&2
+  exit "${2:-2}"
+}
+
+positive_int() {
+  case "$2" in '' | *[!0-9]* | 0) fail "$1 は 1 以上の整数にしてください: $2" ;; esac
+}
+
+need() {
+  command -v "$1" >/dev/null 2>&1 || fail "$1 が見つかりません"
+}
+
+arity() {
+  local given="$1" min="$2" max="$3"
+  if [ "$given" -lt "$min" ] || [ "$given" -gt "$max" ]; then
+    usage >&2
+    fail "引数が不正です"
+  fi
+}
+
+exists() {
+  [ -e "$1" ] || [ -L "$1" ]
+}
+
+# 所有マーカー (兄弟の lock) は領域より後に消す: 先に消すと、rmdir だけが失敗した領域が次回の回収の対象から外れて残り続ける。
+# lock を領域の中に置かない理由もこれ。中だと rmdir の前に消すしかない。
+remove_work_dir() {
+  rm -rf -- "$1" && rm -f -- "$1.lock"
+}
+
+# マーカーは作成時の領域の識別子 (dev:inode) を持つ。パス名だけだと、領域が移動されたり作り直されたりしたあとの同名のディレクトリを消してしまう。
+# 回収 (reap) も、終了時の後片付け (cleanup) も、記録した識別子と今のディレクトリが同じときだけ消す。
+# 戻り値: 0 消した / 11 識別子が読めず所有を確認できないので触らない / 12 領域はもう無いので、マーカーだけ消した / 13 別のディレクトリに変わっているので、触らずマーカーだけ消した。
+DIR_ID='%d:%i'
+remove_owned() {
+  local dir="$1" marker="$2" recorded="$3" now
+  case "$recorded" in '' | *[!0-9:]*) return 11 ;; esac
+  if ! exists "$dir"; then
+    rm -f -- "$marker"
+    return 12
+  fi
+  now="$(stat -c "$DIR_ID" -- "$dir" 2>/dev/null)" || return 11
+  if [ "$now" != "$recorded" ]; then
+    rm -f -- "$marker"
+    return 13
+  fi
+  remove_work_dir "$dir"
+}
+
+reap() {
+  local recorded
+  recorded="$(cat -- "$2" 2>/dev/null)" || recorded=""
+  remove_owned "$1" "$2" "$recorded"
+}
+
+work=""
+work_id=""
+# トラップは必ず 0 を返す: set -e の下では、最後のコマンドの失敗が本体の終了コードを置き換えてしまう。
+cleanup() {
+  local rc=0
+  if [ -n "$work" ]; then
+    remove_owned "$work" "$work.lock" "$work_id" 2>/dev/null || rc=$?
+    case "$rc" in
+      0 | 12) ;;
+      11 | 13) echo "u7agent-office: 作業ディレクトリが自分の物と確認できないので消しません: $work" >&2 ;;
+      *) echo "u7agent-office: 作業ディレクトリを消せませんでした (次回の変換で回収します): $work" >&2 ;;
+    esac
+  fi
+  return 0
+}
+trap cleanup EXIT
+
+# 使用中でないと確認できた作業ディレクトリだけを消す。明示停止は SIGKILL でトラップが走らないため、次回の開始時に回収する。
+# 作業ディレクトリのロックは入口と子プロセスが終了まで持つので、非ブロッキングで取れたものは誰も使っていない。
+# 空かどうかでは判断しない: 同じ名前の空ディレクトリが自分の物とは限らない。マーカーの無い領域、マーカーが識別子を持たない領域には触らない。
+sweep() {
+  local lock rc
+  for lock in "$TMPROOT"/u7agent-office.??????.lock; do
+    [ -f "$lock" ] && [ -O "$lock" ] || continue
+    rc=0
+    (flock -n 7 || exit 10; reap "${lock%.lock}" "$lock") 7<"$lock" 2>/dev/null || rc=$?
+    case "$rc" in
+      0 | 10 | 12 | 13) ;;
+      11) echo "u7agent-office: 所有を確認できない作業ディレクトリには触りません: ${lock%.lock}" >&2 ;;
+      *) echo "u7agent-office: 古い作業ディレクトリを消せませんでした: ${lock%.lock}" >&2 ;;
+    esac
+  done
+}
+
+# 全セッションで /tmp を共有するので、同時に走らせる変換は 1 本に絞る (LibreOffice は 1 本 数百 MB 使う)。
+acquire() {
+  local rc=0
+  [ -e "$LOCK" ] || (umask 0 && : >"$LOCK") || fail "ロックを作れません: $LOCK"
+  # 読み取りで開く (flock は書き込み権を要らない)。別のユーザーが作った 0644 のロックでも使える。
+  [ -r "$LOCK" ] || fail "ロックを開けません: $LOCK"
+  exec 9<"$LOCK"
+  flock -w "$LOCK_WAIT" -E 200 9 || rc=$?
+  case "$rc" in
+    0) ;;
+    200) fail "他の変換が ${LOCK_WAIT} 秒以内に終わりませんでした" 3 ;;
+    *) fail "ロックを取れませんでした (終了コード $rc)" ;;
+  esac
+  sweep
+  work="$(mktemp -d "$TMPROOT/u7agent-office.XXXXXX")" || fail "作業ディレクトリを作れません: $TMPROOT"
+  work_id="$(stat -c "$DIR_ID" -- "$work")" || fail "作業ディレクトリの識別子を取れません: $work"
+  printf '%s\n' "$work_id" >"$work.lock" || fail "作業ディレクトリのロックを作れません: $work.lock"
+  exec 8<"$work.lock"
+  flock -n 8 || fail "作業ディレクトリのロックを取れません"
+}
+
+# step <名前> <コマンド...>: 期限付きで実行する。失敗と期限切れは 1 に揃え、ログは $work/<名前>.log に残す。
+# timeout だけに任せない: 直接の子が TERM で終わると、TERM を無視する孫を残したまま 124 で戻り、孫がロックの FD を握り続ける。
+step() {
+  local name="$1" rc=0 pid
+  shift
+  set -m
+  timeout -k "$KILL_AFTER" "$TIMEOUT" "$@" >"$work/$name.log" 2>&1 </dev/null &
+  pid=$!
+  wait "$pid" || rc=$?
+  kill -KILL -- "-$pid" 2>/dev/null || true
+  set +m
+  if [ "$rc" -ne 0 ]; then
+    cat "$work/$name.log" >&2
+    # 強制終了まで進んだときの終了値は 124 ではなく 137
+    case "$rc" in 124 | 137) fail "$name が期限 (${TIMEOUT} 秒) を超えたか、強制終了されました" 1 ;; esac
+    fail "$name が失敗しました (終了コード $rc)" 1
+  fi
+}
+
+# 既定では、保存済みのキャッシュ値がある数式を再計算しない。0 は常に再計算 (OOXML と ODF)。
+seed_profile() {
+  mkdir -p "$work/profile/user"
+  cat >"$work/profile/user/registrymodifications.xcu" <<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<oor:items xmlns:oor="http://openoffice.org/2001/registry" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+<item oor:path="/org.openoffice.Office.Calc/Formula/Load"><prop oor:name="OOXMLRecalcMode" oor:op="fuse"><value>0</value></prop></item>
+<item oor:path="/org.openoffice.Office.Calc/Formula/Load"><prop oor:name="ODFRecalcMode" oor:op="fuse"><value>0</value></prop></item>
+</oor:items>
+XML
+}
+
+CONVERTED=""
+# convert <形式> <入力> <出力先ディレクトリ>: 結果のパスを CONVERTED へ置く。
+# soffice は失敗しても exit 0 で出力だけ作らないことがあるため、出力の有無まで見る。
+convert() {
+  local to="$1" in="$2" outdir="$3" stem
+  mkdir -p "$outdir"
+  seed_profile
+  step soffice env LC_ALL="$LOCALE" LANG="$LOCALE" soffice "-env:UserInstallation=file://$work/profile" \
+    --headless --norestore --convert-to "$to" --outdir "$outdir" "$in"
+  stem="$(basename "$in")"
+  CONVERTED="$outdir/${stem%.*}.${to%%:*}"
+  [ -s "$CONVERTED" ] || { cat "$work/soffice.log" >&2; fail "変換結果ができませんでした: $in" 1; }
+}
+
+# publish <src> <dst>: src を dst と同じディレクトリの一時ファイルへ写し、no-replace の rename で dst にする。
+# 保存したと確認できたときだけ、その識別子を PUBLISHED_ID に置く。戻り値: 0 保存した / 2 dst が既にある / 1 保存に失敗、または保存できたか確認できない。
+# dst を直接 open しない: bash の noclobber は、既存の FIFO など通常ファイルでないものを排他拒否せず、reader が来るまで塞がる。
+# 一時ファイルは作った本人しか知らないので、識別子を競合なく取れる (dst を開いたあとにパスで stat すると、置き換えられた相手の inode を拾う)。
+# inode だけを識別子にしない: 消した直後に作り直すと、同じ inode が再利用される (overlayfs / ext4 で実測)。サイズと更新時刻 (ナノ秒) を足す。
+ID_FORMAT='%d:%i:%s:%.9Y'
+PUBLISHED_ID=""
+
+# 一時ファイルを消す。消せたと確認できなければ、手で消せるよう知らせる (親を検索できないと、残っているかも分からない)。
+drop_stray() {
+  rm -f -- "$1" 2>/dev/null || true
+  if [ -e "$1" ] || [ ! -x "$(dirname -- "$1")" ]; then
+    echo "u7agent-office: 一時ファイルを消せたか確認できませんでした (手で確認してください): $1" >&2
+  fi
+}
+
+publish() {
+  local src="$1" dst="$2" dir tmp id now
+  PUBLISHED_ID=""
+  ! exists "$dst" || return 2
+  dir="$(dirname -- "$dst")"
+  tmp="$(mktemp "$dir/.u7agent-office.XXXXXX")" || return 1
+  if ! { chmod "$(printf '%o' $((0666 & ~$(umask))))" -- "$tmp" && cat -- "$src" >"$tmp"; }; then
+    drop_stray "$tmp"
+    return 1
+  fi
+  id="$(stat -c "$ID_FORMAT" -- "$tmp")" || {
+    drop_stray "$tmp"
+    return 1
+  }
+  mv -nT -- "$tmp" "$dst" 2>/dev/null || true
+  # rename の終了コードでは判断しない: coreutils の版で、skip したときの終了コードが違う。公開前に取った識別子が dst にあれば、保存できている。
+  now="$(stat -c "$ID_FORMAT" -- "$dst" 2>/dev/null)" || now=""
+  if [ "$now" = "$id" ]; then
+    PUBLISHED_ID="$id"
+    return 0
+  fi
+  drop_stray "$tmp"
+  # 親を検索できないと、保存できたかどうかも分からない。成功にも「無かった」にもせず、手で確認させる。
+  if [ ! -x "$dir" ]; then
+    echo "u7agent-office: 保存できたか確認できませんでした (手で確認してください): $dst" >&2
+    return 1
+  fi
+  if exists "$dst"; then return 2; fi
+  return 1
+}
+
+# unpublish <path> <id>: 今回作ったファイルだけを消す。別のファイルに置き換えられていたら触らない。消せない・確認できなければ 1。
+# stat の失敗を「もう無い」と読まない: 親を検索できないと、残っていても失敗する。
+# 識別子の確認と rm の間の競合は、bash には閉じる手段が無い。
+unpublish() {
+  local now
+  if ! now="$(stat -c "$ID_FORMAT" -- "$1" 2>/dev/null)"; then
+    [ -x "$(dirname -- "$1")" ] && return 0
+    return 1
+  fi
+  [ "$now" = "$2" ] || return 0
+  rm -f -- "$1"
+}
+
+# 親ディレクトリのシンボリックリンクをたどった実体が cwd の中か。字面が相対でも、リンクの先が外なら外とみなす。
+inside_cwd() {
+  local base real
+  base="$(realpath -- .)"
+  real="$(realpath -m -- "$(dirname -- "$1")")"
+  case "$real" in "$base" | "$base"/*) return 0 ;; esac
+  return 1
+}
+
+check_inside_cwd() {
+  inside_cwd "$1" || fail "保存先の実体が cwd の外です: $1"
+}
+
+check_prefix() {
+  case "$1" in
+    /*) fail "prefix は cwd 配下の相対パスだけです: $1" ;;
+    .. | ../* | */.. | */../*) fail "prefix に .. は使えません: $1" ;;
+    */) fail "prefix の末尾に / は付けられません: $1" ;;
+  esac
+}
+
+# 総ページ数を PAGES へ置く。数値として取れなければ変換の失敗。
+PAGES=0
+count_pages() {
+  local pdf="$1"
+  step pdfinfo pdfinfo "$pdf"
+  PAGES="$(awk '/^Pages:/ { print $2; exit }' "$work/pdfinfo.log")"
+  case "$PAGES" in '' | *[!0-9]* | 0) fail "総ページ数を取得できませんでした" 1 ;; esac
+}
+
+cmd_png() {
+  local in prefix saved created ids leftover i rc total keep file n target dir
+  arity "$#" 1 2
+  in="$1"
+  prefix="${2:-}"
+  [ -f "$in" ] || fail "入力が見つかりません: $in"
+  if [ -z "$prefix" ]; then
+    prefix="$(basename "$in")"
+    prefix="${prefix%.*}"
+  fi
+  check_prefix "$prefix"
+  check_inside_cwd "$prefix"
+  # 変換の前に弾けるものは弾く (soffice は数秒かかる)。全枚数の衝突は保存の直前にもう一度見る。
+  ! exists "$prefix-1.png" || fail "既に存在します (上書きしません): $prefix-1.png"
+  need soffice
+  need pdfinfo
+  need pdftoppm
+  acquire
+  convert pdf "$in" "$work/pdf"
+  count_pages "$CONVERTED"
+  total="$PAGES"
+  keep="$total"
+  if [ "$total" -gt "$MAX_PAGES" ]; then keep="$MAX_PAGES"; fi
+  mkdir -p "$work/pages"
+  step pdftoppm pdftoppm -png -r "$DPI" -f 1 -l "$keep" "$CONVERTED" "$work/pages/p"
+  # 保存した PNG だけを数える。0 枚や空ファイルを成功として返さない。
+  saved=()
+  while IFS= read -r file; do
+    if [ -s "$file" ]; then saved+=("$file"); fi
+  done < <(find "$work/pages" -maxdepth 1 -name 'p-*.png' | sort -V)
+  [ "${#saved[@]}" -ge 1 ] || fail "PNG ができませんでした" 1
+  n=0
+  for file in "${saved[@]}"; do
+    n=$((n + 1))
+    ! exists "$prefix-$n.png" || fail "既に存在します (上書きしません): $prefix-$n.png"
+  done
+  dir="$(dirname "$prefix")"
+  # mkdir の前にも見る: 変換中に親がリンクへ差し替わっていると、mkdir -p が cwd の外にディレクトリを作る。
+  check_inside_cwd "$prefix"
+  mkdir -p "$dir" || fail "保存先を作れません: $dir"
+  check_inside_cwd "$prefix"
+  # 全枚数を保存できるまで何も出さない。途中で失敗したら、今回作った分だけ消して終える。
+  created=()
+  ids=()
+  n=0
+  for file in "${saved[@]}"; do
+    n=$((n + 1))
+    target="$prefix-$n.png"
+    # 1 枚ごとに見る: 1 枚目を公開したあとに、保存先がリンクへ差し替わると、2 枚目以降が cwd の外へ書かれる。
+    rc=0
+    if inside_cwd "$prefix"; then
+      publish "$file" "$target" || rc=$?
+    else
+      rc=3
+    fi
+    if [ "$rc" -eq 0 ]; then
+      created+=("$target")
+      ids+=("$PUBLISHED_ID")
+      continue
+    fi
+    leftover=()
+    for i in "${!created[@]}"; do
+      # 保存先の実体が変わったあとは、同じパスが同じファイルを指すと確認できない (リンクの先を stat して「もう無い」と読んでしまう)。試さずに列挙する。
+      if [ "$rc" -eq 3 ] || ! unpublish "${created[$i]}" "${ids[$i]}"; then leftover+=("${created[$i]}"); fi
+    done
+    if [ "${#leftover[@]}" -gt 0 ]; then
+      echo "u7agent-office: 取り消せなかった、または残っているか確認できなかったファイルがあります (手で確認してください):" >&2
+      printf '  %s\n' "${leftover[@]}" >&2
+    fi
+    case "$rc" in
+      2) fail "既に存在します (上書きしません): $target" ;;
+      3) fail "保存先の実体が cwd の外です: $prefix" ;;
+    esac
+    fail "保存できませんでした: $target" 1
+  done
+  printf '%s\n' "${created[@]}"
+  if [ "$total" -gt "$keep" ]; then
+    echo "u7agent-office: 総ページ数 $total のうち、先頭の $keep ページだけを保存しました (上限 $MAX_PAGES)" >&2
+  fi
+}
+
+cmd_recalc() {
+  local in out rc
+  arity "$#" 1 2
+  in="$1"
+  out="${2:-}"
+  [ -f "$in" ] || fail "入力が見つかりません: $in"
+  case "${in,,}" in
+    *.xlsx | *.xls | *.ods) ;;
+    *) fail "入力は xlsx / xls / ods だけです: $in" ;;
+  esac
+  [ -n "$out" ] || out="${in%.*}.recalc.xlsx"
+  case "${out,,}" in *.xlsx) ;; *) fail "出力は .xlsx で指定してください: $out" ;; esac
+  if exists "$out"; then
+    [ ! "$out" -ef "$in" ] || fail "出力が入力と同じファイルです: $out"
+    fail "既に存在します (上書きしません): $out"
+  fi
+  [ -d "$(dirname "$out")" ] || fail "出力先のディレクトリがありません: $(dirname "$out")"
+  need soffice
+  acquire
+  convert xlsx "$in" "$work/out"
+  rc=0
+  publish "$CONVERTED" "$out" || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    if [ "$rc" -eq 2 ]; then fail "既に存在します (上書きしません): $out"; fi
+    fail "保存できませんでした: $out" 1
+  fi
+  printf '%s\n' "$out"
+}
+
+cmd_self_test() {
+  local csv fonts
+  need soffice
+  need pdfinfo
+  need pdffonts
+  need pdftoppm
+  acquire
+  csv="$work/selftest.csv"
+  printf '氏名,時間\n山田 太郎,8\n' >"$csv"
+  convert pdf "$csv" "$work/pdf"
+  count_pages "$CONVERTED"
+  step pdffonts pdffonts "$CONVERTED"
+  fonts="$(cat "$work/pdffonts.log")"
+  printf '%s\n' "$fonts"
+  # 日本語を描けるフォントが当たらないと豆腐になる。簡体字字形 (sc) へ落ちた場合も失敗にする。
+  printf '%s\n' "$fonts" | grep -q 'NotoSansCJKjp' || fail "日本語フォント (Noto Sans CJK JP) で描けていません" 1
+  step pdftoppm pdftoppm -png -r 40 -singlefile "$CONVERTED" "$work/selftest"
+  [ -s "$work/selftest.png" ] || fail "PNG ができませんでした" 1
+  echo "self-test ok"
+}
+
+positive_int U7AGENT_OFFICE_MAX_PAGES "$MAX_PAGES"
+positive_int U7AGENT_OFFICE_DPI "$DPI"
+
+case "${1:-}" in
+  png) shift; cmd_png "$@" ;;
+  recalc) shift; cmd_recalc "$@" ;;
+  --self-test) arity "$#" 1 1; cmd_self_test ;;
+  -h | --help | "") usage ;;
+  *) usage >&2; fail "未知のサブコマンド: $1" ;;
+esac

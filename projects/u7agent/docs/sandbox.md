@@ -133,6 +133,7 @@ pi SDK (BFF)                       sandbox service (別プロセス / 別コン�
 - Python の依存は**作業ディレクトリ直下の `.venv`** に入れる。イメージ内の `/home/node` はコンテナのレイヤに属し、永続マウントは `/workspace`（と会話ストア）にしかないため、`~/.local` や `uv tool` の既定先に置いた依存は再作成で消える。`.venv` は作成時の絶対パスを内部に持つので、同じイメージ・同じマウント先・同じ絶対パスなら再作成後もそのまま使える（`uv venv` の既定は system Python を使い、`pyvenv.cfg` の `home` は apt の `/usr/bin` を指す）。`--target` / `--prefix` を作業ディレクトリ内で使うことは方針として防いでいないが、`~/.local` 全体（`uv tool` の既定先を含む）は Landlock の許可 root の外なので bash の子プロセスからは書けない（pnpm 用の `~/.local/share/pnpm` だけを許可している。[残存リスク](#残存リスク)）
 - サンドボックスは非rootの `node` ユーザー（UID/GID 1000）で動く。ホスト側の永続領域実パス・所有権・Compose 構成はデプロイ側リポジトリ（self-hosted-runner）で管理する（[persistence.md](persistence.md)）
 - **ヘッドレスブラウザ（Playwright の chromium-headless-shell + ドライバ + apt 依存 + 日本語 / 絵文字フォント）を同梱する**。エージェントが `apt` やホームのキャッシュへ手作業でブラウザを揃えなくても、固定版のブラウザをサンドボックスの `bash` から使えるようにするため。同梱物・入口・外部到達の境界・保証しないことは [browser.md](browser.md) を正とする（apt 依存とフォントは `browser-libs` ステージ、`/ms-playwright` は `browser` ステージで作り、`test` / `final` が継承する）
+- **LibreOffice Calc（`soffice`）と poppler-utils、日本語フォント（Noto CJK）を `final` ステージにだけ同梱する**。エージェントが Excel ブックの数式を再計算し、印刷ページを PNG にして見た目を確かめられるようにするため。生の `soffice` は Landlock 下で動かないので、入口 `u7agent-office` 経由にする。同梱物・出力の契約・停止時の回収・保証しないことは [office.md](office.md) を正とする（`test` ステージには入れず、入口の契約は偽の `soffice` で検査する）
 
 ## 残存リスク
 
