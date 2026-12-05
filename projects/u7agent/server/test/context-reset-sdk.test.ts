@@ -54,11 +54,11 @@ async function createSdkFixture(t: TestContext) {
         stopReason: "stop",
         timestamp: Date.now(),
         usage: {
-          input: 0,
-          output: 0,
+          input: 4000,
+          output: 100,
           cacheRead: 0,
           cacheWrite: 0,
-          totalTokens: 0,
+          totalTokens: 4100,
           cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
         },
       };
@@ -116,9 +116,11 @@ function resetContext(session: AgentSession, sessionManager: SessionManager): vo
 test("リセット後の次の入力に、旧の質問と旧の返答は含まれない", async (t) => {
   const { session, sessionManager, requests } = await createSdkFixture(t);
   await session.prompt("旧の質問");
+  assert.equal(session.getContextUsage()?.tokens, 4100, "リセット前は直前の応答の実測がゲージになる");
 
   resetContext(session, sessionManager);
   assert.equal(session.messages.length, 0);
+  assert.notEqual(session.getContextUsage()?.tokens, 4100, "リセット前のゲージの値を引き継がない");
   await session.prompt("新しい質問");
 
   assert.equal(requests.length, 2);
