@@ -1,6 +1,6 @@
 // 文脈のリセット。履歴は残したまま、境界より前をモデルへ渡さないことを stub の SDK で検証する。
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rename, rm, symlink } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -9,7 +9,7 @@ import { createAgentCatalog } from "../src/agents";
 import type { SandboxWorkspaceClient } from "../src/sandbox/client";
 import type { SessionRecord } from "../src/sessions";
 import { SessionStore } from "../src/sessions";
-import { sessionJsonlPath } from "../src/session-store";
+import { sessionJsonlPath, sessionMetaPath } from "../src/session-store";
 import type { TitleSummaryGenerateInput } from "../src/title-summary";
 import { jsonPost } from "./http-helpers";
 import { asPiBff, createStubPi, waitFor, type StubPiOptions, type StubSession } from "./stub-pi";
@@ -343,6 +343,10 @@ test("保存に失敗した境界は取り除かれ、表示・実行・再起�
   assert.equal(store.payload(record).contextResetId, undefined, "境界は payload にも出ない");
   assert.deepEqual(historyLabels(store, record), ["active:旧の質問", "active:スタブの返答です"]);
   assert.equal(record.meta.titleRequestStale, undefined, "境界が保存できないときはタイトルの材料も外さない");
+  assert.equal(record.titleRequest, "旧の質問");
+  const diskMeta = JSON.parse(await readFile(sessionMetaPath(record.id, storeDir), "utf8")) as Record<string, unknown>;
+  assert.equal(diskMeta.titleRequest, "旧の質問", "外した材料は meta にも戻す");
+  assert.equal(diskMeta.titleRequestStale, undefined);
 
   await rm(path);
   await rename(`${path}.saved`, path);
@@ -454,4 +458,65 @@ test("リセット後の本文が空の送信は、タイトルの採り直し�
   await waitFor(() => calls.length === 1, 3000, "title summary");
   assert.equal(calls[0].request, "新しい依頼");
   await store.close();
+});
+
+test("先行の保存が待っていても、境界だけが先に書かれず、リセット自身の保存の失敗で元に戻る", async () => {
+  const { store, record, storeDir } = await createPersistentFixture();
+  await runTurn(store, record, "旧の質問");
+  await store.flush(record);
+  // ラン終端などの保存が待ち行列に残っている状態を作る
+  let release!: () => void;
+  record.persistTail = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const prior = store.persist(record);
+  const writer = record.writer;
+  assert.ok(writer);
+  const schedule = writer.schedule.bind(writer);
+  let writes = 0;
+  writer.schedule = async (header, entries) => {
+    writes += 1;
+    if (writes === 2) throw new Error("disk full");
+    return schedule(header, entries);
+  };
+
+  const pending = reset(store, record);
+  release();
+  await prior;
+  await assert.rejects(pending, rejectsWith(500));
+
+  assert.equal(writes, 2, "先行の保存とリセットの保存の 2 回だけ書く");
+  assert.equal(record.session.messages.length, 2, "実行側は元の文脈");
+  const disk = await readFile(sessionJsonlPath(record.id, storeDir), "utf8");
+  assert.doesNotMatch(disk, /u7agent:context-reset/, "先行の保存が境界を書いていない");
+  await store.close();
+});
+
+test("境界と同じ保存でタイトルの材料も外れ、保存できなければどちらも書かれない", async () => {
+  const { store, record, storeDir, open } = await createPersistentFixture();
+  await runTurn(store, record, "旧の依頼");
+  await store.flush(record);
+  const metaPath = sessionMetaPath(record.id, storeDir);
+  // meta の書込みだけを失敗させる (書込み先をディレクトリにする)
+  await rename(metaPath, `${metaPath}.saved`);
+  await mkdir(metaPath);
+  await writeFile(join(metaPath, "keep"), "x");
+
+  await assert.rejects(reset(store, record), rejectsWith(500));
+
+  assert.equal(record.session.messages.length, 2);
+  assert.equal(record.titleRequest, "旧の依頼", "材料も戻る");
+  assert.equal(record.meta.titleRequestStale, undefined);
+  assert.doesNotMatch(await readFile(sessionJsonlPath(record.id, storeDir), "utf8"), /u7agent:context-reset/);
+
+  await rm(metaPath, { recursive: true });
+  await rename(`${metaPath}.saved`, metaPath);
+  await reset(store, record);
+  await store.close();
+  const restarted = await open();
+  const restored = await restarted.resolve(record.id);
+  assert.ok(restored);
+  assert.equal(restored.titleRequest, undefined, "再起動後も旧依頼は材料に戻らない");
+  assert.equal(restored.meta.titleRequestStale, true);
+  await restarted.close();
 });

@@ -343,16 +343,22 @@ export function rebuildToolBubbleIds(bubbles: Bubble[]): Record<string, number> 
 }
 
 /**
- * 全体 index は「全体件数 − 保持件数 + 順位」で求める (境界を跨いだ過去ページの summarized も薄暗くする)。
- * リセットより前は件数がリセット以降だけを数えるため、位置で reset にそろえる (読み込み済みの古いページの再分類)。
+ * 全体 index は「全体件数 − 保持件数 + 順位」で求める。リセットより前は件数に入らないので位置で reset にそろえ、
+ * 境界があるのに区切りが手元に無いときは、ページが reset とした発言を文脈外のまま残す。
  */
 export function applyHistoryCounts(
   bubbles: Bubble[],
   markers: CompactionMarker[],
   messageCount: number,
   summarizedMessageCount: number,
+  boundaryExists = false,
 ): Bubble[] {
-  const resetIndex = Math.max(-1, ...markers.filter((marker) => marker.reset).map((marker) => marker.index));
+  let resetIndex = Math.max(-1, ...markers.filter((marker) => marker.reset).map((marker) => marker.index));
+  if (resetIndex === -1 && boundaryExists) {
+    bubbles.forEach((bubble, index) => {
+      if (bubble.entryId !== undefined && bubble.context === "reset") resetIndex = index + 1;
+    });
+  }
   const current = bubbles.filter((bubble, index) => bubble.entryId !== undefined && index >= resetIndex);
   if (resetIndex === -1 && current.length === 0) return bubbles;
   const base = messageCount - current.length;
@@ -446,7 +452,13 @@ export function mergeHistoryPage(
   const fallbackConsumed = consumePendingFallback(assembled, markers, keptPending);
   const bubbles =
     fallbackConsumed.size > 0 ? assembled.filter((bubble) => !fallbackConsumed.has(bubble.id)) : assembled;
-  const withCounts = applyHistoryCounts(bubbles, markers, page.messageCount, page.summarizedMessageCount);
+  const withCounts = applyHistoryCounts(
+    bubbles,
+    markers,
+    page.messageCount,
+    page.summarizedMessageCount,
+    page.contextResetId !== undefined,
+  );
   return {
     bubbles: withCounts,
     markers,
@@ -475,7 +487,7 @@ export function rebuildHistoryPage(
  * role + 正規形の順序で追加分と突き合わせて消費し、残りは手前へ戻す (エコーだけ末尾。prependSeq を返す)。
  */
 export function prependHistoryPage(
-  prev: HistoryBundle & { messageCount: number; summarizedMessageCount: number },
+  prev: HistoryBundle & { messageCount: number; summarizedMessageCount: number; contextResetId?: string },
   page: HistoryPage,
   { pendingEchoIds = [] }: { pendingEchoIds?: number[] } = {},
 ): HistoryBundle & { prepended: number; pendingEchoIds: number[] } {
@@ -523,7 +535,13 @@ export function prependHistoryPage(
     ...prev.markers.map((marker) => ({ ...marker, index: marker.index + shift })),
   ].sort((a, b) => a.index - b.index);
   // 件数は画面が適用済みの値を使う。リセット前に要求した古いページの件数は、リセット後の画面を戻す
-  const withCounts = applyHistoryCounts(bubbles, markers, prev.messageCount, prev.summarizedMessageCount);
+  const withCounts = applyHistoryCounts(
+    bubbles,
+    markers,
+    prev.messageCount,
+    prev.summarizedMessageCount,
+    prev.contextResetId !== undefined,
+  );
   return {
     bubbles: withCounts,
     markers,

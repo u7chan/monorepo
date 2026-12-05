@@ -103,7 +103,7 @@ import { TitleSummaryQueue } from "./title-summary-queue";
 import { TitleSummaryProgress } from "./title-summary-progress";
 import { historyMessageCount, truncate } from "./session-projection";
 import { formatModelRef, modelLabel, parseModelRef } from "./model-ref";
-import { SessionRecordWrites, entriesOf } from "./session-record-writes";
+import { SessionRecordWrites, entriesOf, type PersistChange } from "./session-record-writes";
 import type { SandboxHandoffClient, SandboxMoveClient, SandboxWorkspaceClient } from "./sandbox/client";
 import { SandboxRequestError } from "./sandbox/client";
 import {
@@ -193,6 +193,13 @@ const COMPACTION_ALREADY = "Already compacted";
 const COMPACTION_CANCELLED = "Compaction cancelled";
 
 /** compaction の失敗理由。応答の status と、終端 status イベントの文言を組で持つ */
+/** リセットで AI 要約の材料から外した値。保存に失敗したときに戻す */
+interface DroppedTitleMaterial {
+  request: string | undefined;
+  metaRequest: string | undefined;
+  stale: boolean;
+}
+
 interface CompactionFailure {
   error: HttpError;
   text: string;
@@ -1398,14 +1405,14 @@ export class SessionStore {
    * クリア / 移動 / 削除の後に残った record へ書き込まない。await を挟む route が古い参照を持っていると、
    * 消した履歴へ実行や保存を始めてしまうため、副作用の直前にもう一度確かめる。
    */
-  private assertRecordLive(record: SessionRecord): void {
+  private assertRecordLive(record: SessionRecord, { allowResetting = false }: { allowResetting?: boolean } = {}): void {
     if (this.closing) throw httpError(503, "サーバーを終了しています");
     this.assertNotResetting();
     if (this.records.get(record.id) !== record || record.clearingHistory || this.deleting.has(record.id)) {
       throw httpError(409, "会話の状態が変わったため操作できません。開き直してから、もう一度お試しください");
     }
     // スキル展開の待ちなど、リセットの予約より前に入った操作も、保存の確定を追い越さない
-    if (record.resettingContext) {
+    if (record.resettingContext && !allowResetting) {
       throw httpError(409, "文脈をリセットしています。完了してから、もう一度お試しください");
     }
   }
@@ -2328,22 +2335,38 @@ export class SessionStore {
     // 保存が確定するまで会話を進めさせない。失敗したときは境界を取り除いて、表示・実行・再起動後を揃える
     record.resettingContext = true;
     try {
-      manager?.resetLeaf?.();
-      const boundaryId = manager?.appendCustomEntry?.(CONTEXT_RESET_CUSTOM_TYPE, { at: Date.now() });
-      session.refreshContext?.();
-      const failure = await this.persist(record);
-      if (failure !== undefined) {
-        const reverted =
-          manager !== undefined &&
-          boundaryId !== undefined &&
-          discardAppendedEntry(manager, boundaryId, previousLeafId);
-        if (reverted) session.refreshContext?.();
+      let boundaryId: string | undefined;
+      let dropped: DroppedTitleMaterial | undefined;
+      let reverted = false;
+      // 境界とタイトル材料の変更は、保存の直列化の中で適用する (先行の保存が境界だけを先に書かない)。
+      // meta は JSONL より先に書かれるため、材料の変更も同じ保存に載り、別の書込みが要らない
+      const change: PersistChange = {
+        apply: () => {
+          dropped = this.dropTitleMaterialBeforeReset(record);
+          manager?.resetLeaf?.();
+          boundaryId = manager?.appendCustomEntry?.(CONTEXT_RESET_CUSTOM_TYPE, { at: Date.now() });
+          session.refreshContext?.();
+        },
+        revert: () => {
+          if (manager === undefined || boundaryId === undefined) return;
+          reverted = discardAppendedEntry(manager, boundaryId, previousLeafId);
+          if (!reverted) return;
+          session.refreshContext?.();
+          if (dropped !== undefined) this.restoreTitleMaterial(record, dropped);
+        },
+      };
+      const failure = await this.persist(record, { change });
+      if (boundaryId === undefined) {
+        // 永続化の無い会話はメモリだけに適用する。別世代に差し替わっていたら書かない
+        this.assertRecordLive(record, { allowResetting: true });
+        change.apply();
+      } else if (failure !== undefined) {
         // 待機中に境界を見た購読者にも、取り除いた後の状態を配る
         this.emitResync(record);
+        // 取り除いた材料を meta にも戻す (失敗しても次の保存が record から書き直す)
+        if (reverted) await this.persist(record, { jsonl: false });
         throw httpError(500, `セッションの保存に失敗しました: ${this.masker.mask(failure)}`);
       }
-      // タイトルの材料は、境界が保存されてから外す (保存に失敗した状態で meta だけが先に変わらないように)
-      if (this.dropTitleMaterialBeforeReset(record)) await this.persist(record, { jsonl: false });
       this.emitResync(record);
       return { sessionId: record.id, status: this.statusOf(record) };
     } finally {
@@ -2353,14 +2376,26 @@ export class SessionStore {
 
   /**
    * 未要約の会話は、リセット前の依頼を AI 要約の材料から外し、次の依頼を採る。試行済み・手動改名は
-   * 1 会話 1 試行と手動の保護をそのまま守るため触れない。
+   * 1 会話 1 試行と手動の保護をそのまま守るため触れない。外した値は、保存に失敗したときに戻す。
    */
-  private dropTitleMaterialBeforeReset(record: SessionRecord): boolean {
-    if (record.titleAttempt !== undefined || record.titleOrigin === "manual" || record.title === "") return false;
+  private dropTitleMaterialBeforeReset(record: SessionRecord): DroppedTitleMaterial | undefined {
+    if (record.titleAttempt !== undefined || record.titleOrigin === "manual" || record.title === "") return undefined;
+    const dropped: DroppedTitleMaterial = {
+      request: record.titleRequest,
+      metaRequest: record.meta.titleRequest,
+      stale: record.meta.titleRequestStale === true,
+    };
     delete record.titleRequest;
     delete record.meta.titleRequest;
     record.meta.titleRequestStale = true;
-    return true;
+    return dropped;
+  }
+
+  private restoreTitleMaterial(record: SessionRecord, dropped: DroppedTitleMaterial): void {
+    if (dropped.request !== undefined) record.titleRequest = dropped.request;
+    if (dropped.metaRequest !== undefined) record.meta.titleRequest = dropped.metaRequest;
+    if (dropped.stale) record.meta.titleRequestStale = true;
+    else delete record.meta.titleRequestStale;
   }
 
   /** 削除中 / close 中は終端の配信と pump を抑止する (保存と flush は呼び出し側が待つ) */
@@ -3414,8 +3449,11 @@ export class SessionStore {
    * meta と JSONL の書込みを直列化する。失敗は record.persistError に残す (in-memory の実行は止めない)。
    * `jsonl: false` は履歴が変わっていない呼び出し用 (meta だけを書く)。
    */
-  persist(record: SessionRecord, { jsonl = true }: { jsonl?: boolean } = {}): Promise<string | undefined> {
-    return this.recordWrites.persist(record, { jsonl });
+  persist(
+    record: SessionRecord,
+    { jsonl = true, change }: { jsonl?: boolean; change?: PersistChange } = {},
+  ): Promise<string | undefined> {
+    return this.recordWrites.persist(record, { jsonl, change });
   }
 
   async flush(record: SessionRecord): Promise<boolean> {

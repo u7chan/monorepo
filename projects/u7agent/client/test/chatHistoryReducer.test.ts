@@ -1950,3 +1950,36 @@ test("取得中に境界が変わった欠落区間は適用せず、保留を�
     gapState.bubbles.map((bubble) => bubble.entryId),
   );
 });
+
+test("同じ旧境界を持つ欠落区間と保留ページは、新しい境界へ resync した後に適用しない", () => {
+  const state = stateAfterResetResync();
+  const pending = pageWithReset("r0", {
+    items: [{ kind: "message", id: "m9", context: "active", role: "user", text: "最新" }],
+  });
+  const gapState: ChatState = {
+    ...state,
+    history: { ...state.history, gapCursor: "m9", pendingPage: pending },
+  };
+
+  const dropped = chatReducer(gapState, { type: "historyGap", cursor: "m9", page: pageWithReset("r0") });
+
+  assert.equal(dropped.history.contextResetId, "r1", "新しい境界の id を旧 id へ戻さない");
+  assert.equal(dropped.history.pendingPage, null);
+  assert.deepEqual(
+    dropped.bubbles.map((bubble) => bubble.entryId),
+    gapState.bubbles.map((bubble) => bubble.entryId),
+    "旧の発言を active のまま足さない",
+  );
+});
+
+test("最新の区切りが手元に無くても、境界が一致する過去ページの文脈外は active に戻さない", () => {
+  const state = stateAfterResetResync();
+  const older = pageWithReset("r1", {
+    items: [{ kind: "message", id: "m0", context: "reset", role: "user", text: "旧" }],
+  });
+
+  const prepended = chatReducer(state, { type: "prependHistory", cursor: "m5", page: older });
+
+  const old = prepended.bubbles.find((bubble) => bubble.entryId === "m0");
+  assert.equal(old?.context, "reset");
+});

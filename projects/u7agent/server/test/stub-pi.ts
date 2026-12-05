@@ -1414,7 +1414,11 @@ export function createStubSession(options: StubSessionOptions = {}): StubSession
   if (options.entries && options.entries.length > 0) {
     for (const entry of options.entries) entries.push(entry as StubSessionEntry);
     leafId = entries[entries.length - 1]?.id ?? null;
-    entrySeq = entries.length;
+    // 巻き戻しで末尾の entry を外した会話は id に欠番があるため、件数ではなく最大の番号から続ける (id の重複で親子が循環しない)
+    entrySeq = Math.max(
+      entries.length,
+      ...entries.map((entry) => Number(String(entry.id).replace(/^entry-/, "")) || 0),
+    );
     session.messages = contextMessages();
   }
   return session;

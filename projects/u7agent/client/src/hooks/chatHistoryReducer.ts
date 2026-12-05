@@ -1196,8 +1196,10 @@ export function applyHistoryAction(state: ChatState, action: HistoryChatAction):
       const pending = state.history.pendingPage;
       // 古い応答 / 別の保留ページで解決済みなら何もしない
       if (!pending || state.history.gapCursor !== action.cursor) return state;
-      // 保留中の最新ページと境界が違う (取得中にリセットされた) 欠落区間は適用せず、次の resync に任せる
-      if (action.page.contextResetId !== pending.contextResetId) {
+      // 最新の payload の境界と違う (取得中にリセットされた) 欠落区間・保留ページは適用せず、次の resync に任せる。
+      // 応答と保留ページが互いに同じ旧 ID を持っていても、新しい境界の ID を旧 ID へ戻さない
+      const latestResetId = state.history.contextResetId;
+      if (action.page.contextResetId !== latestResetId || pending.contextResetId !== latestResetId) {
         return { ...state, history: { ...state.history, gapCursor: null, pendingPage: null } };
       }
       const bundle = {
@@ -1261,6 +1263,7 @@ export function applyHistoryAction(state: ChatState, action: HistoryChatAction):
           toolBubbleIds: state.toolBubbleIds,
           messageCount: state.history.messageCount,
           summarizedMessageCount: state.history.summarizedMessageCount,
+          contextResetId: state.history.contextResetId,
         },
         page,
         { pendingEchoIds: state.pendingEchoIds },
