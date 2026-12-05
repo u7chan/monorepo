@@ -19,6 +19,7 @@ import {
   type FileSkillScopeTab,
   fileSkillScopeCounts,
   isExportableFileSkill,
+  skillExportAllLabel,
   skillExportAriaLabel,
 } from "../lib/fileSkills";
 import { cn } from "../lib/cn";
@@ -238,6 +239,9 @@ export function SkillSettingsPage({
   const archiveImportRef = useRef<HTMLInputElement>(null);
 
   const counts = fileSkills.state.status === "ready" ? fileSkillScopeCounts(fileSkills.state.skills) : undefined;
+  // 一覧の件数は一覧が取れたときだけ。ZIP のエントリ数ではなく、直下の共通スキル (全体のエクスポートの対象) を数える
+  const exportableSkillCount =
+    fileSkills.state.status === "ready" ? fileSkills.state.skills.filter(isExportableFileSkill).length : undefined;
   const add = fileSkillAddRow(fileSkills.state, startNewFileSkill);
   const listErrorNote = fileSkills.state.status === "error" ? RELOAD_ABOVE_NOTE : null;
 
@@ -253,7 +257,7 @@ export function SkillSettingsPage({
           className="btn-quiet"
         >
           <DownloadIcon small />
-          {SKILL_EXPORT_LABEL}
+          {skillExportAllLabel(exportableSkillCount)}
         </button>
         <button
           type="button"

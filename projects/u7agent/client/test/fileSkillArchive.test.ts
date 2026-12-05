@@ -2,12 +2,7 @@
 // 成功後の一覧取り直しを、通信と DOM を注入した fake で固定する (HTTP は fileSkillApi.test.ts)。
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
-  SKILL_EXPORT_EMPTY_NOTE,
-  SKILL_EXPORT_STARTED_NOTE,
-  SKILL_IMPORT_NOT_ZIP_NOTE,
-  skillImportDoneNote,
-} from "../src/lib/fileSkills";
+import { SKILL_EXPORT_EMPTY_NOTE, SKILL_IMPORT_NOT_ZIP_NOTE, skillImportDoneNote } from "../src/lib/fileSkills";
 import {
   createSkillArchive,
   isSkillArchiveFileName,
@@ -258,7 +253,7 @@ test("エクスポート: 0 件は案内だけを出し、問題なければ保�
   const ready = setup();
   await ready.archive.exportSkills();
   assert.deepEqual(ready.calls.downloads, [{ url: ready.deps.exportUrl(), name: "skills.zip" }]);
-  assert.deepEqual(ready.calls.notes, [{ text: SKILL_EXPORT_STARTED_NOTE, error: false }]);
+  assert.deepEqual(ready.calls.notes, [{ text: "ZIP の保存を開始しました（合計 2.0 KB）。", error: false }]);
 });
 
 test("単体のエクスポートは同じスキルの見積りと URL を使い、保存名は見積りの名前になる", async () => {
@@ -272,7 +267,7 @@ test("単体のエクスポートは同じスキルの見積りと URL を使い
   await archive.exportSkill(path);
   assert.deepEqual(calls.checks, [path]);
   assert.deepEqual(calls.downloads, [{ url: deps.exportUrl(path), name: "alpha.zip" }]);
-  assert.deepEqual(calls.notes, [{ text: SKILL_EXPORT_STARTED_NOTE, error: false }]);
+  assert.deepEqual(calls.notes, [{ text: "ZIP の保存を開始しました（合計 2.0 KB）。", error: false }]);
 });
 
 test("単体と全体のエクスポートは進行中を共有し、どちらの 2 回目も送らない", async () => {

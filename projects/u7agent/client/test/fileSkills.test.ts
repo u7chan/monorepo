@@ -7,12 +7,15 @@ import {
   FILE_SKILL_RELOAD_ARIA_LABEL,
   FILE_SKILL_RELOAD_LABEL,
   FILE_SKILL_SCOPE_LABEL,
+  SKILL_EXPORT_ALL_LABEL,
   fileSkillDir,
   fileSkillWarning,
   groupFileSkills,
   isExportableFileSkill,
   skillBodyMetaLabel,
+  skillExportAllLabel,
   skillExportAriaLabel,
+  skillExportStartedNote,
   skillBodyPreviewText,
   skillFileRefPath,
 } from "../src/lib/fileSkills";
@@ -117,7 +120,7 @@ test("単体でエクスポートできるのは共通の置き場の直下の�
     // 組み込みは実ファイルが無く、プロジェクトのスキルは共通の置き場の外
     builtinSkill(),
     { scope: "project", relativePath: "projects/app/.agents/skills/alpha/SKILL.md" },
-    // 入れ子は全体のエクスポートにも入らず、インポートも受けない
+    // 入れ子は一括エクスポートにも入らず、インポートも受けない
     { relativePath: ".agents/skills/group/sub/SKILL.md" },
     { relativePath: ".agents/skills/.hidden/SKILL.md" },
     { relativePath: ".agents/skills/alpha/README.md" },
@@ -130,8 +133,19 @@ test("単体でエクスポートできるのは共通の置き場の直下の�
 });
 
 test("単体エクスポートの読み上げ名は視覚ラベルとスキル名を含む", () => {
-  // 一覧の帯の「エクスポート」と範囲を区別でき、視覚ラベルも含む (WCAG 2.5.3)
+  // 一覧の帯の「一括エクスポート」と範囲を区別でき、視覚ラベルも含む (WCAG 2.5.3)
   assert.equal(skillExportAriaLabel("alpha"), "alpha をエクスポート");
+});
+
+test("一括エクスポートのラベルは一覧の件数を添え、未取得では件数を出さない", () => {
+  assert.equal(skillExportAllLabel(3), `${SKILL_EXPORT_ALL_LABEL}（3）`);
+  // 0 件は一覧が取れている事実なので、未取得と混ぜずに 0 を出す
+  assert.equal(skillExportAllLabel(0), `${SKILL_EXPORT_ALL_LABEL}（0）`);
+  assert.equal(skillExportAllLabel(), SKILL_EXPORT_ALL_LABEL);
+});
+
+test("エクスポート開始の注記は check の合計サイズを出す", () => {
+  assert.equal(skillExportStartedNote(2048), "ZIP の保存を開始しました（合計 2.0 KB）。");
 });
 
 test("組み込みと root の外を指すパスにはファイルタブの root を返さない", () => {
