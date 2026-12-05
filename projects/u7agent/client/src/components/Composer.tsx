@@ -67,6 +67,7 @@ export type ComposerProps = {
   settings: ComposerSettings;
   /** 手動圧縮。セッションがあるときだけ渡す (未作成チャットでは導線を出さない) */
   onCompact?: () => void;
+  onResetContext?: () => void;
   /** ランがエラーで終わったか (再実行カードの表示条件) */
   runStatus?: RunStatus;
   /** 最後に失敗したランの分類コードと、BFF が合成した文言 */
@@ -177,6 +178,7 @@ export function Composer({
   onChangeThinkingLevel,
   onChangeAgent,
   onCompact,
+  onResetContext,
   onRetry,
   runStatus,
   runError,
@@ -540,6 +542,8 @@ export function Composer({
             onCompact={onCompact}
             compactDisabled={settings.compactDisabled}
             compactDisabledReason={settings.compactDisabledReason}
+            onResetContext={onResetContext}
+            resetContextDisabled={settings.resetContextDisabled}
             singleColumn={singleColumn}
             runStatus={runStatus}
             runError={runError}

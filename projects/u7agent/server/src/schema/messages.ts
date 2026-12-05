@@ -201,10 +201,11 @@ export const ChatMessageSchema = z.object({
 export type ChatMessage = z.infer<typeof ChatMessageSchema>;
 /**
  * 履歴項目のコンテキスト状態。active = 現在の SDK context に生のまま残る、summarized = 最新の
- * compaction の要約へ置き換わった、excluded = context_edit などで context から外れた。
- * summarized と excluded はどちらも生のコンテキストに無いが、要約と混同しないため別の値にする。
+ * compaction の要約へ置き換わった、excluded = context_edit などで context から外れた、
+ * reset = 最新の文脈のリセットより前 (要約の有無によらず、モデルに渡らない)。
+ * 生のコンテキストに無い 3 値は、要約・失敗試行・リセットを混同しないため別の値にする。
  */
-export const HistoryContextStateSchema = z.enum(["active", "summarized", "excluded"]);
+export const HistoryContextStateSchema = z.enum(["active", "summarized", "excluded", "reset"]);
 export type HistoryContextState = z.infer<typeof HistoryContextStateSchema>;
 /**
  * ターンの結末。値の定義は `run_end` と同じで、キュー待ちと回答待ち (ask_user の実行区間) を含めず、
@@ -250,7 +251,19 @@ export const HistoryCompactionItemSchema = z.object({
   compaction: CompactionInfoSchema,
 });
 export type HistoryCompactionItem = z.infer<typeof HistoryCompactionItemSchema>;
-export const HistoryItemSchema = z.discriminatedUnion("kind", [HistoryMessageItemSchema, HistoryCompactionItemSchema]);
+/** 文脈のリセットの境界。この item より前の履歴はモデルに渡らず、位置は entry の並びで決まる */
+export const HistoryContextResetItemSchema = z.object({
+  kind: z.literal("context-reset"),
+  id: z.string(),
+  /** リセットした時刻 (epoch ms)。entry の時刻を読めないときは省略する */
+  at: z.number().optional(),
+});
+export type HistoryContextResetItem = z.infer<typeof HistoryContextResetItemSchema>;
+export const HistoryItemSchema = z.discriminatedUnion("kind", [
+  HistoryMessageItemSchema,
+  HistoryCompactionItemSchema,
+  HistoryContextResetItemSchema,
+]);
 export type HistoryItem = z.infer<typeof HistoryItemSchema>;
 /**
  * 202 で受理したが user entry としてまだ保存されていない送信。サーバー再起動でキューごと消えた分は
@@ -276,7 +289,8 @@ export const PendingSendSchema = z.object({
 export type PendingSend = z.infer<typeof PendingSendSchema>;
 /**
  * カーソル型の履歴ページ。items は古い→新しい。
- * messageCount / summarizedMessageCount はページではなく、現行ブランチ全体の値。
+ * messageCount / summarizedMessageCount はページではなく、最新の文脈のリセット以降 (リセットが無ければ
+ * 現行ブランチ全体) の値。リセットより前は件数に数えず、クライアントは位置で文脈外にする。
  */
 export const HistoryPageSchema = z.object({
   sessionId: z.string(),

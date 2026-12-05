@@ -93,6 +93,13 @@ export const SessionPayloadSchema = z.object({
   compactions: z.array(CompactionInfoSchema),
   /** セッションのコンテキスト使用量。SDK が持たない (スタブ等) ときはキーを省略する */
   context: ContextUsageSchema.optional(),
+  /**
+   * SDK の現行ブランチの末尾 entry の id。文脈のリセットが、確認した時点から会話が進んでいないかの
+   * 照合に使う。entry を持たない会話 (空の履歴・スタブ) は省略する
+   */
+  historyTail: z.string().optional(),
+  /** いま文脈をリセットできるか (モデルに渡る内容が残っているか)。実行中などの理由はクライアントが足す */
+  canResetContext: z.boolean().optional(),
   /** 直前の引き継ぎの状態。引き継ぎを受けていない会話は省略する */
   handoff: SessionHandoffStateSchema.optional(),
   /** この会話の egress の実効状態 */
@@ -316,6 +323,18 @@ export type MoveSessionBody = z.infer<typeof MoveSessionBodySchema>;
  */
 export const ClearSessionHistoryBodySchema = z.object({ historyGeneration: z.string() });
 export type ClearSessionHistoryBody = z.infer<typeof ClearSessionHistoryBodySchema>;
+/**
+ * 文脈のリセット。`historyTail` は確認した時点で画面に適用済みの payload の値 (entry が無い会話は空文字)
+ * で、変わっていれば別タブで会話が進んでいるため 409 にする。
+ */
+export const ResetSessionContextBodySchema = z.object({ historyTail: z.string() });
+export type ResetSessionContextBody = z.infer<typeof ResetSessionContextBodySchema>;
+/** `POST /api/sessions/:id/context/reset` の応答。境界は同じ内容の `resync` が配る */
+export const SessionContextResetResponseSchema = z.object({
+  sessionId: z.string(),
+  status: RunStatusSchema,
+});
+export type SessionContextResetResponse = z.infer<typeof SessionContextResetResponseSchema>;
 /**
  * 会話の分岐。`agentId` の省略は親のスナップショット (エージェント・スキル・ツールの許可) を維持し、
  * 指定時は引き継ぎと同じく現在の定義から作り直す。対象の会話とスペースは path / query で決まる。

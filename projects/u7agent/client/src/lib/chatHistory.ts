@@ -95,6 +95,11 @@ export function historyItemsToBundle(nextId: number, items: HistoryItem[]): Hist
       markers.push({ id: item.id, index: bubbles.length, compactions: [item.compaction] });
       continue;
     }
+    if (item.kind === "context-reset") {
+      const reset = item.at === undefined ? {} : { at: item.at };
+      markers.push({ id: item.id, index: bubbles.length, compactions: [], reset });
+      continue;
+    }
     const bubble = bubbleOfItem(nextId, item, seenToolCallIds);
     nextId += 1;
     for (const card of bubble.tools) toolBubbleIds[card.id] = bubble.id;
@@ -338,20 +343,28 @@ export function rebuildToolBubbleIds(bubbles: Bubble[]): Record<string, number> 
 }
 
 /**
- * 保持分は最新側の連続した範囲なので、各バブルの全体 index は「全体件数 − 保持件数 + 順位」で求める。
- * これで境界を跨いだ過去ページの summarized も正しく薄暗くできる。
+ * 全体 index は「全体件数 − 保持件数 + 順位」で求める (境界を跨いだ過去ページの summarized も薄暗くする)。
+ * リセットより前は件数がリセット以降だけを数えるため、位置で reset にそろえる (読み込み済みの古いページの再分類)。
  */
-export function applyHistoryCounts(bubbles: Bubble[], messageCount: number, summarizedMessageCount: number): Bubble[] {
-  const history = bubbles.filter((bubble) => bubble.entryId !== undefined);
-  if (history.length === 0) return bubbles;
-  const base = messageCount - history.length;
+export function applyHistoryCounts(
+  bubbles: Bubble[],
+  markers: CompactionMarker[],
+  messageCount: number,
+  summarizedMessageCount: number,
+): Bubble[] {
+  const resetIndex = Math.max(-1, ...markers.filter((marker) => marker.reset).map((marker) => marker.index));
+  const current = bubbles.filter((bubble, index) => bubble.entryId !== undefined && index >= resetIndex);
+  if (resetIndex === -1 && current.length === 0) return bubbles;
+  const base = messageCount - current.length;
   let position = 0;
-  return bubbles.map((bubble) => {
+  return bubbles.map((bubble, index) => {
     if (bubble.entryId === undefined) return bubble;
+    if (index < resetIndex) return bubble.context === "reset" ? bubble : { ...bubble, context: "reset" };
     const globalIndex = base + position;
     position += 1;
     if (globalIndex < summarizedMessageCount) return { ...bubble, context: "summarized" };
-    return bubble.context === undefined ? { ...bubble, context: "active" } : bubble;
+    if (bubble.context === undefined) return { ...bubble, context: "active" };
+    return bubble.context === "reset" ? { ...bubble, context: "active" } : bubble;
   });
 }
 
@@ -433,7 +446,7 @@ export function mergeHistoryPage(
   const fallbackConsumed = consumePendingFallback(assembled, markers, keptPending);
   const bubbles =
     fallbackConsumed.size > 0 ? assembled.filter((bubble) => !fallbackConsumed.has(bubble.id)) : assembled;
-  const withCounts = applyHistoryCounts(bubbles, page.messageCount, page.summarizedMessageCount);
+  const withCounts = applyHistoryCounts(bubbles, markers, page.messageCount, page.summarizedMessageCount);
   return {
     bubbles: withCounts,
     markers,
@@ -509,7 +522,8 @@ export function prependHistoryPage(
     ...bundle.markers.map((marker) => ({ ...marker, index: marker.index + front.length })),
     ...prev.markers.map((marker) => ({ ...marker, index: marker.index + shift })),
   ].sort((a, b) => a.index - b.index);
-  const withCounts = applyHistoryCounts(bubbles, page.messageCount, page.summarizedMessageCount);
+  // 件数は画面が適用済みの値を使う。リセット前に要求した古いページの件数は、リセット後の画面を戻す
+  const withCounts = applyHistoryCounts(bubbles, markers, prev.messageCount, prev.summarizedMessageCount);
   return {
     bubbles: withCounts,
     markers,

@@ -19,6 +19,7 @@ import {
   type AnswerQuestionBody,
   type ApproveNetworkAccessBody,
   type ClearSessionHistoryBody,
+  type ResetSessionContextBody,
   type CreateSessionBody,
   type ForkSessionBody,
   type MoveSessionBody,
@@ -219,6 +220,21 @@ export function createSessionRoutes({
       });
       if (!result) return c.json({ error: "Session not found" }, 404);
       return c.json(result);
+    },
+
+    /**
+     * 文脈のリセット。履歴は消さず、境界より前をモデルへ渡さなくする。確認した時点の末尾
+     * (`historyTail`) から会話が進んでいる / busy / 片付け中は 409。
+     */
+    resetContext: async (c: Context, body: ResetSessionContextBody) => {
+      const record = await resolveRecord(c);
+      if (!record) return c.json({ error: "Session not found" }, 404);
+      return c.json(
+        await store.resetContext(record, {
+          expectHistoryTail: body.historyTail,
+          expectSpaceId: spaces.require(c.req.query("spaceId")),
+        }),
+      );
     },
 
     /**

@@ -85,7 +85,7 @@ test("compaction 後も全履歴を projection し、要約対象 / 保持 / 境
   assert.equal(page.nextCursor, null);
   // 発言は entry の順に全件並び、圧縮イベントがその位置に入る (圧縮は保持済み発言の後に起きる)
   assert.deepEqual(
-    page.items.map((item) => (item.kind === "compaction" ? "compaction" : `${item.context}:${item.text}`)),
+    page.items.map((item) => (item.kind !== "message" ? item.kind : `${item.context}:${item.text}`)),
     ["summarized:一番古い質問", "summarized:一番古い答え", "active:まだ残る質問", "active:まだ残る答え", "compaction"],
   );
   const messages = messageItems(page);
@@ -123,9 +123,7 @@ test("複数回の compaction と firstKeptEntryId が metadata entry を指す�
   const result = store.history(record, {});
   assert.ok(result.ok);
   const page = result.page;
-  const signatures = page.items.map((item) =>
-    item.kind === "compaction" ? `compaction` : `${item.context}:${item.text}`,
-  );
+  const signatures = page.items.map((item) => (item.kind !== "message" ? item.kind : `${item.context}:${item.text}`));
   // metadata entry (model_change) は表示 item にせず、そこを境界として前後だけを判定する
   assert.deepEqual(signatures, [
     "summarized:u1",
@@ -293,7 +291,7 @@ test("再起動 (store 作り直し) 後も全履歴と同じ entry id で読め
     const after = restored.history(record, {});
     assert.ok(after.ok);
     assert.deepEqual(
-      after.page.items.map((item) => (item.kind === "compaction" ? "compaction" : `${item.context}:${item.text}`)),
+      after.page.items.map((item) => (item.kind !== "message" ? item.kind : `${item.context}:${item.text}`)),
       ["summarized:u1", "summarized:a1", "active:u2", "active:a2", "compaction"],
     );
     assert.deepEqual(

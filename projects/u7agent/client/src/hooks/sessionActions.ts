@@ -7,6 +7,7 @@ import type {
   PostMessageResult,
   RunStatus,
   SessionCompactionResult,
+  SessionContextResetResponse,
   SessionSummary,
   StopResult,
 } from "../types";
@@ -397,5 +398,30 @@ export async function compactChat({
     dispatch({ type: "setActivity", text: status.detail || status.text });
     // 400 / 409 / 500 は操作の結果 (理由は終端 status が配る)。接続状態に倒すのは通信自体の失敗だけ
     if (apiFailureStatus(error) === undefined) setRuntimeStatus(status);
+  }
+}
+
+export type ResetContextChatDeps = {
+  sessionIdRef: RefObject<string>;
+  reset: (sessionId: string, request: { historyTail: string }) => Promise<SessionContextResetResponse>;
+  dispatch: Dispatch<ChatAction>;
+};
+
+/**
+ * 文脈のリセット。成功の表示は SSE の resync (境界の区切りと件数) が担い、応答では何も書き換えない。
+ * 失敗の理由 (会話が進んでいた / 実行中など) だけを、操作した会話が開いたままのときに状態行へ出す。
+ */
+export async function resetContextChat(
+  { sessionIdRef, reset, dispatch }: ResetContextChatDeps,
+  historyTail: string,
+): Promise<void> {
+  const id = sessionIdRef.current;
+  if (!id) return;
+  beginUserOperation(dispatch);
+  try {
+    await reset(id, { historyTail });
+  } catch (error) {
+    if (sessionIdRef.current !== id) return;
+    dispatch({ type: "setActivity", text: `文脈をリセットできませんでした。${messageFor(error)}` });
   }
 }

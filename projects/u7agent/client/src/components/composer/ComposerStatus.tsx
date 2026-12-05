@@ -24,7 +24,7 @@ import {
 } from "../../lib/runRetry";
 import { contextGauge } from "../../lib/usageFormat";
 import type { ContextUsage, RunStatus, ToolCall } from "../../types";
-import { CompactIcon, RunSpinnerIcon } from "../icons";
+import { CompactIcon, ResetContextIcon, RunSpinnerIcon } from "../icons";
 import { ReloadButton } from "../ReloadButton";
 
 /**
@@ -145,6 +145,8 @@ export function ComposerStatus({
   onCompact,
   compactDisabled = false,
   compactDisabledReason,
+  onResetContext,
+  resetContextDisabled = false,
   singleColumn = false,
   runStatus = "idle",
   runError,
@@ -179,6 +181,9 @@ export function ComposerStatus({
   compactDisabled?: boolean;
   /** 押せない理由。状態行の下に 1 行で出し、aria-describedby の参照先にもする */
   compactDisabledReason?: string;
+  /** 文脈のリセット。履歴は残したまま、以降の会話をモデルへ渡さなくする。圧縮の隣に置く */
+  onResetContext?: () => void;
+  resetContextDisabled?: boolean;
   /** 幅の狭いレイアウト。再実行カードのボタンを全幅にする */
   singleColumn?: boolean;
   /** 実行中ツールの表示条件と、エラー時の再実行カードの条件 (`runStatus === "error"`) に使う */
@@ -227,7 +232,15 @@ export function ComposerStatus({
   // 領域の高さは thinking の有無で変えず、罫線だけを出す (空の枠が引用の帯に見えるため)
   const thought = liveThoughtSnippet(thinkingText ?? "");
   // カードだけの状態でも描画する (activity は空にして文言をカードへ移す)
-  if (!showActivity && notice === undefined && !gauge && !modelSlot && onCompact === undefined && !showRetry)
+  if (
+    !showActivity &&
+    notice === undefined &&
+    !gauge &&
+    !modelSlot &&
+    onCompact === undefined &&
+    onResetContext === undefined &&
+    !showRetry
+  )
     return null;
   const gaugeColor =
     gauge?.level === "danger" ? "text-danger-text" : gauge?.level === "warn" ? "text-warn" : "text-ink-faint";
@@ -351,6 +364,17 @@ export function ComposerStatus({
               className="composer-status-icon"
             >
               <CompactIcon />
+            </button>
+          )}
+          {onResetContext === undefined ? null : (
+            <button
+              type="button"
+              onClick={onResetContext}
+              disabled={resetContextDisabled}
+              aria-label="文脈をリセット"
+              className="composer-status-icon"
+            >
+              <ResetContextIcon />
             </button>
           )}
         </div>

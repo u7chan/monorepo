@@ -1804,3 +1804,50 @@ test("終端 resync を繰り返しても、実行の最後の応答にだけ Do
     assert.deepEqual(done, [["B", { outcome: "completed", durationMs: 5000 }]], `${label}: Done は 1 か所だけ`);
   }
 });
+
+test("resync は履歴の末尾とリセット可否を payload から持ち、会話を替えると捨てる", () => {
+  const resynced = chatReducer(initialChatState, {
+    type: "resync",
+    payload: { ...runningPayload(), historyTail: "entry-9", canResetContext: true },
+  });
+
+  assert.equal(resynced.historyTail, "entry-9");
+  assert.equal(resynced.canResetContext, true);
+
+  const later = chatReducer(resynced, { type: "resync", payload: { ...runningPayload(), canResetContext: false } });
+  assert.equal(later.historyTail, undefined, "payload が載せなければ前の値を引き継がない");
+  assert.equal(later.canResetContext, false);
+});
+
+test("リセットの境界は区切りとして描画され、境界より前の発言は文脈外のまま残る", () => {
+  const page: HistoryPage = {
+    sessionId: "session-a",
+    items: [
+      { kind: "message", id: "m1", context: "reset", role: "user", text: "旧" },
+      { kind: "context-reset", id: "r1", at: 10 },
+      { kind: "message", id: "m2", context: "active", role: "user", text: "新" },
+    ],
+    prevCursor: null,
+    nextCursor: null,
+    hasMore: false,
+    activeContextStartId: "m2",
+    messageCount: 1,
+    summarizedMessageCount: 0,
+  };
+  const state = chatReducer(
+    chatReducer(initialChatState, { type: "resync", payload: { ...runningPayload(), messages: [] } }),
+    { type: "resyncHistory", page },
+  );
+
+  const kinds = chatRenderItems({
+    bubbles: state.bubbles,
+    markers: state.dividers,
+    compactions: state.compactions,
+    activeContextStartId: state.history.activeContextStartId,
+  }).map((item) => (item.kind === "message" ? `message:${item.bubble.context}` : item.kind));
+  assert.deepEqual(
+    kinds,
+    ["message:reset", "context-reset", "message:active"],
+    "要約済みが無いので境界ラベルは出さない",
+  );
+});

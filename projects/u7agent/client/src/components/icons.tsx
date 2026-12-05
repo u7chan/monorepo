@@ -1179,6 +1179,27 @@ export function CompactIcon() {
   );
 }
 
+/** 文脈のリセット。上の会話を残したまま線で区切り、下から新しく始める (圧縮の向かい合う矢印と区別する) */
+export function ResetContextIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="size-3.5 shrink-0"
+    >
+      <path d="M3 4.5h10" opacity="0.45" />
+      <path d="M2 8h12" strokeDasharray="2 2" />
+      <path d="M8 10.5v3" />
+      <path d="M6.5 12h3" />
+    </svg>
+  );
+}
+
 /** 外部通信の承認カード。接続先を示す地球 */
 export function GlobeIcon() {
   return (

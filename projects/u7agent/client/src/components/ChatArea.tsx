@@ -21,6 +21,7 @@ import type { AskUserAnswer, CompactionInfo, ModelOption, PromptRef, SessionNetw
 import { AgentIcon } from "./AgentIcon";
 import { CompactionDivider } from "./chat/CompactionDivider";
 import { ContextBoundary } from "./chat/ContextBoundary";
+import { ContextResetDivider } from "./chat/ContextResetDivider";
 import { MessageView } from "./chat/MessageView";
 import { ScrollToBottomButton } from "./chat/ScrollToBottomButton";
 
@@ -297,6 +298,7 @@ export function ChatArea({
 
   function renderItem(item: ChatRenderItem) {
     if (item.kind === "boundary") return <ContextBoundary singleColumn={singleColumn} />;
+    if (item.kind === "context-reset") return <ContextResetDivider singleColumn={singleColumn} />;
     if (item.kind === "compaction") {
       return (
         <CompactionDivider compactions={item.marker.compactions} startIndex={item.index} singleColumn={singleColumn} />

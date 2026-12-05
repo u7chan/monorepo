@@ -8,7 +8,7 @@
  */
 import { compactionsFromEntries } from "./compaction-view";
 import type { PiSessionEntryLike, PiSessionLike } from "./pi-runtime";
-import { branchEntriesOf } from "./pi-runtime";
+import { historyEntriesOf, isContextResetEntry, latestResetIndexOf } from "./pi-runtime";
 import type { SecretMasker } from "./redact";
 import type { ChatMessage, HistoryContextState, HistoryItem, HistoryPage, TurnEnd } from "./schema";
 import type { SessionRecord } from "./session-record";
@@ -44,7 +44,14 @@ interface CompactionItemDescriptor {
   entryIndex: number;
 }
 
-type ItemDescriptor = MessageItemDescriptor | CompactionItemDescriptor;
+interface ContextResetItemDescriptor {
+  kind: "context-reset";
+  id: string;
+  entryIndex: number;
+  at?: number;
+}
+
+type ItemDescriptor = MessageItemDescriptor | CompactionItemDescriptor | ContextResetItemDescriptor;
 
 /** SDK が id を持たない旧履歴 (スタブ等) でもページを跨いで同一視できる安定 id */
 function entryIdAt(entry: PiSessionEntryLike, index: number): string {
@@ -65,9 +72,11 @@ function describeEntries(entries: PiSessionEntryLike[], session: PiSessionLike, 
     }),
     { cwd },
   );
+  const resetIndex = latestResetIndexOf(entries);
+  // リセットより前の圧縮は、いま効いている要約ではない (件数の境界にも使わない)
   let latestCompactionIndex = -1;
   entries.forEach((entry, index) => {
-    if (entry.type === "compaction") latestCompactionIndex = index;
+    if (entry.type === "compaction" && index > resetIndex) latestCompactionIndex = index;
   });
   // 最新の compaction が保持した範囲の先頭。firstKeptEntryId は metadata entry を指し得るため、
   // メッセージ entry とみなさず「その entry 以降が有効」として位置だけを使う。
@@ -81,17 +90,30 @@ function describeEntries(entries: PiSessionEntryLike[], session: PiSessionLike, 
   }
   const descriptors: ItemDescriptor[] = [];
   entries.forEach((entry, index) => {
+    if (isContextResetEntry(entry)) {
+      const at = typeof entry.timestamp === "string" ? Date.parse(entry.timestamp) : Number.NaN;
+      descriptors.push({
+        kind: "context-reset",
+        id: entryIdAt(entry, index),
+        entryIndex: index,
+        ...(Number.isFinite(at) ? { at } : {}),
+      });
+      return;
+    }
     if (entry.type === "compaction") {
       descriptors.push({ kind: "compaction", id: entryIdAt(entry, index), entryIndex: index });
       return;
     }
     const message = messageOf(entry);
     if (!message || !displayable.has(message)) return;
-    const context: HistoryContextState = inContext.has(message)
-      ? "active"
-      : latestCompactionIndex >= 0 && index < keepStartIndex
-        ? "summarized"
-        : "excluded";
+    const context: HistoryContextState =
+      index < resetIndex
+        ? "reset"
+        : inContext.has(message)
+          ? "active"
+          : latestCompactionIndex >= 0 && index < keepStartIndex
+            ? "summarized"
+            : "excluded";
     const savedAssistantId = (entry as Record<string, unknown>)[ASSISTANT_ID_FIELD];
     const assistantId = typeof savedAssistantId === "string" && savedAssistantId !== "" ? savedAssistantId : undefined;
     descriptors.push({
@@ -160,7 +182,7 @@ function turnEndsByLastAnswer(descriptors: ItemDescriptor[], record: SessionReco
     lastAnswerId = undefined;
   };
   for (const descriptor of descriptors) {
-    if (descriptor.kind === "compaction") continue;
+    if (descriptor.kind !== "message") continue;
     if (descriptor.message.role === "user") {
       const nextRunId = sendIdsOf(descriptor, record)?.runId;
       // 同じ実行へ注入された追加入力は新しいターンを開かない (Done は実行の最後の応答だけに付ける)
@@ -234,6 +256,13 @@ function projectItems({
     ]),
   );
   return selected.map((descriptor): HistoryItem => {
+    if (descriptor.kind === "context-reset") {
+      return {
+        kind: "context-reset",
+        id: descriptor.id,
+        ...(descriptor.at !== undefined ? { at: descriptor.at } : {}),
+      };
+    }
     if (descriptor.kind === "compaction") {
       return {
         kind: "compaction",
@@ -302,10 +331,14 @@ export function projectHistoryPage({
   limit?: number;
 }): HistoryPageResult {
   const { session } = record;
-  const entries = branchEntriesOf(session);
+  const entries = historyEntriesOf(session);
   const descriptors = describeEntries(entries, session, cwd);
   const turnEnds = turnEndsByLastAnswer(descriptors, record);
-  const messages = descriptors.filter((descriptor) => descriptor.kind === "message");
+  // 件数は最新のリセット以降だけ数える。リセットより前は位置でクライアントが文脈外にする
+  const messages = descriptors.filter(
+    (descriptor): descriptor is MessageItemDescriptor =>
+      descriptor.kind === "message" && descriptor.context !== "reset",
+  );
   const summarizedMessageCount = messages.filter((descriptor) => descriptor.context === "summarized").length;
   const active = messages.find((descriptor) => descriptor.context === "active");
   // 要約で置き換わった範囲が無いときは境界を出さない (全件 active にラベルを付けない)

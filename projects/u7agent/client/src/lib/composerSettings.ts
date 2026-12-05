@@ -80,6 +80,8 @@ export type ComposerSettings = {
   compactDisabled: boolean;
   /** 押せない理由。状態行の下に 1 行で出し (touch でも読める)、aria-describedby の参照先にもする */
   compactDisabledReason?: string;
+  /** 文脈のリセットを押せない (圧縮と同じ実効 busy に加え、モデルに渡る内容が無いとき) */
+  resetContextDisabled?: boolean;
   /** 未作成チャットで有効なモデルが無いときの、送信しても作成できない理由 */
   sendBlockedReason?: string;
 };
@@ -92,7 +94,8 @@ export type ComposerSettingsInput = {
   chat: Pick<
     ChatState,
     "sessionModel" | "sessionThinkingLevel" | "supportsThinking" | "availableThinkingLevels" | "runStatus" | "runTools"
-  >;
+  > &
+    Partial<Pick<ChatState, "canResetContext">>;
   sending: boolean;
   settingsChanging: boolean;
   stopVisible: boolean;
@@ -172,6 +175,8 @@ export function deriveComposerSettings(input: ComposerSettingsInput): ComposerSe
     // 送信の通信中も止める (送信と同時に押すと run の開始と競合する)
     compactDisabled: compactionBusy(chat.runStatus) || sending || settingsChanging,
     compactDisabledReason: compactDisabledReason({ runStatus: chat.runStatus, sending, settingsChanging }),
+    // 理由の行は圧縮と共有する (実行中などは同じ文言で足りる)。内容が無いときはボタンが無効になるだけ
+    resetContextDisabled: compactionBusy(chat.runStatus) || sending || settingsChanging || !chat.canResetContext,
     sendBlockedReason:
       pendingQuestions > 0
         ? `上の質問に回答してください（${pendingQuestions}件）`

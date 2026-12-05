@@ -98,6 +98,11 @@ export interface SessionMeta {
    * 再要約を再起動後も同じ入力で行うために保存する。タイトル本文より長い利用者の文が残る点に注意。
    */
   titleRequest?: string;
+  /**
+   * 文脈のリセットで旧依頼を要約の材料から外し、次の依頼を採るまで立てる。再起動をまたいで旧タイトルを
+   * 材料に使わないため meta に持つ (欠落 = 通常)。
+   */
+  titleRequestStale?: true;
   /** 分岐元の会話 id。分岐の正はこの meta で、親が削除されていても子は開ける (表示用) */
   parentSessionId?: string;
   /** 分岐した時刻 (epoch ms)。表示用で、欠落・不正値は落とす */
@@ -293,6 +298,7 @@ function parseMeta(value: unknown, id: string): SessionMeta | undefined {
     ...(typeof meta.titleRequest === "string" && meta.titleRequest.trim() !== ""
       ? { titleRequest: truncate(meta.titleRequest, TITLE_REQUEST_MAX) }
       : {}),
+    ...(meta.titleRequestStale === true ? { titleRequestStale: true as const } : {}),
     // 分岐の由来は表示用。不正値は落とし、読み込みそのものは妨げない
     ...(isSessionId(meta.parentSessionId) ? { parentSessionId: meta.parentSessionId } : {}),
     ...(typeof meta.forkedAt === "number" && Number.isFinite(meta.forkedAt) ? { forkedAt: meta.forkedAt } : {}),

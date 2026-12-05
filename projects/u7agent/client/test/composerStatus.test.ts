@@ -717,3 +717,24 @@ test("描画: 送信中は状態行が理由を兼ね、圧縮の理由行で高
   });
   assert.ok(settled.includes("今は圧縮できません（設定の変更中）"));
 });
+
+test("描画: 文脈のリセットは圧縮の隣に別の名前で置き、押せないときは disabled にする", () => {
+  const enabled = render({ activity: "", context, modelSlot: slot(), onCompact: () => {}, onResetContext: () => {} });
+
+  const compactIndex = enabled.indexOf('aria-label="会話を圧縮"');
+  const resetIndex = enabled.indexOf('aria-label="文脈をリセット"');
+  assert.ok(compactIndex >= 0 && resetIndex > compactIndex, "圧縮ボタンの隣 (右) に置く");
+  assert.equal(enabled.match(/composer-status-icon/g)?.length, 2, "圧縮と同じ状態行用の小さい variant");
+  assert.ok(!enabled.includes("disabled"), "押せるときは disabled にしない");
+
+  const blocked = render({
+    activity: "",
+    context,
+    modelSlot: slot(),
+    onResetContext: () => {},
+    resetContextDisabled: true,
+  });
+  assert.ok(blocked.includes('aria-label="文脈をリセット"'));
+  assert.ok(blocked.includes("disabled"));
+  assert.ok(!blocked.includes("会話を圧縮"), "圧縮の入口が無くてもリセットは単独で出せる");
+});

@@ -57,6 +57,7 @@ import {
   ConversationResetBodySchema,
   CreateFileSkillBodySchema,
   ClearSessionHistoryBodySchema,
+  ResetSessionContextBodySchema,
   ForkSessionBodySchema,
   MoveSessionBodySchema,
   PostMessageBodySchema,
@@ -507,6 +508,12 @@ function registerDomainRoutes<E extends Env, S extends Schema>(app: Hono<E, S>, 
     .post("/api/sessions/:id/stop", sessionRoutes.stop)
     // body 無し。手動 compaction は完了まで待って `{ sessionId, status }` を返す
     .post("/api/sessions/:id/compact", sessionRoutes.compact)
+    // 履歴を残したまま、境界より前をモデルへ渡さなくする。確認した時点の末尾を照合する
+    .post(
+      "/api/sessions/:id/context/reset",
+      jsonBodyValidator(ResetSessionContextBodySchema, requestBodyValidationHook),
+      (c) => sessionRoutes.resetContext(c, c.req.valid("json")),
+    )
     .get("/api/sessions/:id/skills", sessionRoutes.skills)
     .post(
       "/api/sessions/:id/messages",

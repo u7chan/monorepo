@@ -819,7 +819,7 @@ test("本文キーワードの preflight 圧縮は、キーワードを含む送
   const result = store.history(record, {});
   assert.ok(result.ok);
   assert.deepEqual(
-    result.page.items.map((item) => (item.kind === "compaction" ? "compaction" : `${item.role}:${item.text}`)),
+    result.page.items.map((item) => (item.kind !== "message" ? item.kind : `${item.role}:${item.text}`)),
     ["user:1つ目", "assistant:スタブの返答です", "compaction", "user:自動圧縮の確認", "assistant:スタブの返答です"],
   );
 

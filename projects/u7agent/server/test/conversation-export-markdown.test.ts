@@ -202,3 +202,31 @@ test("本文に含まれるバッククォートがツール出力のコード�
   const { markdown } = render(entries);
   assert.match(markdown, /````\n```\nnested\n```\n````/);
 });
+
+test("文脈のリセットをまたいで旧履歴を残し、境界と注記を出して件数は両側を数える", () => {
+  const marker: SessionEntryLike = {
+    type: "custom",
+    customType: "u7agent:context-reset",
+    id: "r",
+    parentId: null,
+    timestamp: "t",
+    data: { at: 1 },
+  };
+  const entries = [
+    user("a", null, "旧の質問"),
+    assistant("b", "a", [{ type: "text", text: "旧の返答" }]),
+    marker,
+    user("c", "r", "新しい質問"),
+  ];
+
+  assert.deepEqual(
+    currentBranch(entries).map((entry) => entry.id),
+    ["a", "b", "r", "c"],
+    "境界は新しい root だが、旧履歴を書き出しから落とさない",
+  );
+  const { markdown, messageCount } = render(entries);
+  assert.equal(messageCount, 3);
+  assert.ok(markdown.indexOf("旧の質問") < markdown.indexOf("ここで文脈をリセットしました"));
+  assert.ok(markdown.indexOf("ここで文脈をリセットしました") < markdown.indexOf("新しい質問"));
+  assert.equal(markdown.match(/モデルには渡されていません/g)?.length, 2, "境界より前の発言だけに注記する");
+});

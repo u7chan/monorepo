@@ -141,6 +141,7 @@ export type {
   ServeTunnelTarget,
   ServeTunnelTtlMinutes,
   SessionCompactionResult,
+  SessionContextResetResponse,
   SessionDiagnostics,
   SessionHandoffState,
   SessionHistoryClearResponse,

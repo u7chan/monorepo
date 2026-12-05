@@ -5,10 +5,10 @@
 import { workspaceAbs } from "./app-paths";
 import { compactionsOf } from "./compaction-view";
 import { formatModelRef } from "./model-ref";
-import { contextUsageOf } from "./pi-runtime";
+import { branchEntriesOf, contextUsageOf } from "./pi-runtime";
 import type { SecretMasker } from "./redact";
 import type { SessionRecord } from "./session-record";
-import { displayableMessages, projectMessages, truncate, unprojectedAssistantMeta } from "./session-projection";
+import { historyMessageCount, projectMessages, truncate, unprojectedAssistantMeta } from "./session-projection";
 import { titleSummaryOf } from "./session-title";
 import { batchesSteering, sdkQueueLength, takenSendIdsOf } from "./session-steering";
 import type {
@@ -102,6 +102,7 @@ export function projectSessionPayload({
   const availableThinkingLevels = (session.getAvailableThinkingLevels() ??
     (session.thinkingLevel ? [session.thinkingLevel] : [])) as ThinkingLevel[];
   const context = contextUsageOf(session);
+  const historyTail = historyTailOf(session);
   const messages = projectMessages(
     session,
     record.messageMetrics,
@@ -191,9 +192,18 @@ export function projectSessionPayload({
       : {}),
     ...(record.meta.parentSessionId ? { parentSessionId: record.meta.parentSessionId } : {}),
     ...(context ? { context } : {}),
+    ...(historyTail !== undefined ? { historyTail } : {}),
+    canResetContext: session.messages.length > 0,
     networkAccess,
   };
 }
+
+/** SDK の現行ブランチの末尾 entry の id。entry を持たない会話・スタブは undefined */
+export function historyTailOf(session: SessionRecord["session"]): string | undefined {
+  const tail = branchEntriesOf(session).at(-1)?.id;
+  return typeof tail === "string" && tail !== "" ? tail : undefined;
+}
+
 export function projectSessionSummary({
   record,
   status,
@@ -240,7 +250,7 @@ export function projectSessionSummary({
     ...(record.meta.handoffCleanup ? { handoffCleanup: true } : {}),
     ...(record.meta.historyCleanup ? { historyCleanup: true } : {}),
     hasRawLog,
-    messageCount: displayableMessages(record.session, cwd).length,
+    messageCount: historyMessageCount(record.session, cwd),
     createdAt: record.createdAt,
     lastUsedAt: record.lastUsedAt,
     serveCommand,

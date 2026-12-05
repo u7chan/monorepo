@@ -8,7 +8,7 @@ import { messageFor } from "./errors";
 import { modelLabel } from "./model-ref";
 import type { PiSessionLike } from "./pi-runtime";
 import type { SessionRecord } from "./session-record";
-import { displayableMessages, truncate } from "./session-projection";
+import { historyMessageCount, truncate } from "./session-projection";
 import {
   ASSISTANT_ID_FIELD,
   RUN_ID_FIELD,
@@ -61,7 +61,7 @@ export class SessionRecordWrites {
         id: record.id,
         title: record.title,
         lastUsedAt: record.lastUsedAt,
-        messageCount: displayableMessages(session, workspaceAbs(this.port.rootCwd, record.workdir)).length,
+        messageCount: historyMessageCount(session, workspaceAbs(this.port.rootCwd, record.workdir)),
         agentId: record.agentId,
         agent: record.agent,
         promptSnapshot: record.promptSnapshot,

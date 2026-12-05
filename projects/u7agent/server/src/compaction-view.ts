@@ -3,7 +3,7 @@
  * entry に残らない値 (reason / estimatedTokensAfter) は受信時に compactionMeta へ控える。
  */
 import type { PiCompactionResult, PiSessionEntryLike, PiSessionEvent, PiSessionLike } from "./pi-runtime";
-import { branchEntriesOf, parseUsage } from "./pi-runtime";
+import { branchEntriesOf, historyEntriesOf, parseUsage } from "./pi-runtime";
 import type { SecretMasker } from "./redact";
 import type { CompactionInfo } from "./schema";
 import { CompactionReasonSchema } from "./schema";
@@ -90,7 +90,7 @@ function projectCompactions(
   masker: SecretMasker,
   cwd: string,
 ): CompactionInfo[] {
-  return compactionsFromEntries(branchEntriesOf(session), session.messages, compactionMeta, masker, cwd);
+  return compactionsFromEntries(historyEntriesOf(session), session.messages, compactionMeta, masker, cwd);
 }
 
 /** record を入力にする版 */

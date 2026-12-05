@@ -10,6 +10,7 @@ import { USER_MESSAGE_CLAMP_PX } from "./userMessage";
 export type ChatRenderItem =
   | { kind: "message"; key: string; bubble: Bubble; turnEnd?: TurnEnd }
   | { kind: "compaction"; key: string; index: number; marker: CompactionMarker }
+  | { kind: "context-reset"; key: string; marker: CompactionMarker }
   | { kind: "boundary"; key: string };
 
 export const CONTEXT_BOUNDARY_KEY = "boundary:active-context";
@@ -59,6 +60,10 @@ export function chatRenderItems({
     }
     if (position === boundaryIndex) items.push({ kind: "boundary", key: CONTEXT_BOUNDARY_KEY });
     for (const marker of (markersByPosition.get(position) ?? []).slice().sort((a, b) => a.id.localeCompare(b.id))) {
+      if (marker.reset) {
+        items.push({ kind: "context-reset", key: `context-reset:${marker.id}`, marker });
+        continue;
+      }
       items.push({
         kind: "compaction",
         key: `compaction:${marker.id}`,
@@ -170,7 +175,7 @@ function boundaryPosition(bubbles: Bubble[], activeContextStartId: string | null
 /** 未計測アイテムの初期見積り (px)。値そのものはスクロール位置に使わず、計測までの暫定 */
 export function estimateChatItemHeight(item: ChatRenderItem): number {
   if (item.kind === "compaction") return 56;
-  if (item.kind === "boundary") return 36;
+  if (item.kind === "boundary" || item.kind === "context-reset") return 36;
   const { bubble } = item;
   // user は収まらないときに折りたたまれるため、見積りの上限が clamp の高さになる
   // (収まる場合の推定はこの上限より小さいまま)

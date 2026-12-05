@@ -14,7 +14,7 @@ import {
 import { SKILL_FILE_NAME } from "./builtin-skills";
 import type { PiSessionLike } from "./pi-runtime";
 import { computeMessageMetrics } from "./message-metrics";
-import { assistantModelLabel, parseUsage } from "./pi-runtime";
+import { assistantModelLabel, historyEntriesOf, latestResetIndexOf, parseUsage } from "./pi-runtime";
 import type { SecretMasker } from "./redact";
 import type {
   AskUserAnswer,
@@ -119,6 +119,22 @@ export function isDisplayableMessage(message: { role: string; content: unknown }
 export function displayableMessages(session: PiSessionLike, cwd: string): PiSessionLike["messages"] {
   const displayable = displayableMessageSet(session.messages, { cwd });
   return session.messages.filter((message) => displayable.has(message));
+}
+
+/**
+ * 一覧・meta の表示メッセージ数。文脈のリセットより前の履歴も数え、引き継ぎのメモやクリアが
+ * 「材料が無い」と誤判定しないようにする (リセットが無ければ context の件数と同じ)。
+ */
+export function historyMessageCount(session: PiSessionLike, cwd: string): number {
+  const inContext = displayableMessages(session, cwd).length;
+  const entries = historyEntriesOf(session);
+  const resetIndex = latestResetIndexOf(entries);
+  if (resetIndex < 0) return inContext;
+  const earlier = entries.slice(0, resetIndex).flatMap((entry) => {
+    const message = entry.type === "message" ? entry.message : undefined;
+    return message ? [message as PiSessionLike["messages"][number]] : [];
+  });
+  return inContext + displayableMessageSet(earlier, { cwd }).size;
 }
 
 /** 結果のある toolCall を 1 つ以上持つか。スキル読み込みはカードにならないため数えない */

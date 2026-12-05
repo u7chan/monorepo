@@ -1,0 +1,34 @@
+// 表示仕様は docs/compaction.md を正とする (locale に依存させない)
+import type { HistoryContextState } from "../types";
+import type { ConfirmRequest } from "./confirmDialog";
+
+/** 境界の区切りに出す 1 行。色だけに頼らず、上の会話がモデルへ渡らないことを言葉で示す */
+export const CONTEXT_RESET_LABEL = "ここから新しい文脈（上の会話はモデルに渡りません）";
+
+/**
+ * 文脈のリセットの確認。履歴は消えないことと、作業フォルダのファイルは残ることを先に伝える
+ * (会話は忘れるがファイルは読める、という前提を誤解させない)。
+ */
+export function resetContextConfirmRequest(): ConfirmRequest {
+  return {
+    kind: "confirm",
+    title: "文脈をリセット",
+    body: ["これまでの会話は画面に残りますが、以降はモデルに渡りません。作業フォルダのファイルはそのまま残ります。"],
+    confirmLabel: "リセットする",
+  };
+}
+
+/** 発言の状態タグ。要約済みと除外のほかに、リセットで文脈外になった発言を区別する */
+export function contextTagOf(context: HistoryContextState | undefined): string | undefined {
+  if (context === "summarized") return "要約済み";
+  if (context === "excluded") return "除外";
+  if (context === "reset") return "文脈外";
+  return undefined;
+}
+
+export function contextTagTitle(context: HistoryContextState | undefined): string {
+  if (context === "summarized") return "要約に置き換わり、現在のコンテキストには含まれていません";
+  if (context === "reset")
+    return "文脈のリセットより前の発言で、現在のコンテキストには含まれていません（要約も残りません）";
+  return "再試行や上限超過の回復でコンテキストから外れました";
+}

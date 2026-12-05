@@ -112,6 +112,10 @@ export type ChatState = {
   supportsThinking: boolean;
   availableThinkingLevels: ThinkingLevel[];
   context?: ContextUsage;
+  /** 文脈のリセットの確認で固定する、サーバーが照合する履歴の末尾 (payload が正) */
+  historyTail?: string;
+  /** モデルに渡る内容があるか (サーバーが判定した「文脈をリセットできる」) */
+  canResetContext: boolean;
   compactions: CompactionInfo[];
   pendingUsage?: Usage;
   pendingMetrics?: MessageMetrics;
@@ -330,6 +334,8 @@ export const initialChatState: ChatState = {
   supportsThinking: false,
   availableThinkingLevels: [],
   context: undefined,
+  historyTail: undefined,
+  canResetContext: false,
   compactions: [],
   pendingUsage: undefined,
   pendingMetrics: undefined,

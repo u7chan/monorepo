@@ -91,7 +91,12 @@ test("同一オリジンと CLI を維持し、Vite proxy が保持する外部 
 test("アップロード・停止・圧縮も先に拒否し、転送ヘッダでは許可を増やさない", async () => {
   const bff = await createBffApp({ pi: null, sessionStoreDir: null });
   try {
-    for (const path of ["/api/sessions/fake/files", "/api/sessions/fake/stop", "/api/sessions/fake/compact"]) {
+    for (const path of [
+      "/api/sessions/fake/files",
+      "/api/sessions/fake/stop",
+      "/api/sessions/fake/compact",
+      "/api/sessions/fake/context/reset",
+    ]) {
       const response = await bff.app.request(`http://app.test:8015${path}`, {
         method: "POST",
         headers: {

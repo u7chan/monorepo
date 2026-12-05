@@ -327,3 +327,26 @@ test("手動圧縮は実効 busy (running / queued / compacting) と通信中に
   assert.equal(deriveComposerSettings(input({ chat: chatWith("compacting") })).compactDisabledReason, "圧縮中");
   assert.equal(deriveComposerSettings(input({ chat: chatWith("running") })).compactDisabledReason, "実行中");
 });
+
+test("文脈のリセットは実効 busy・通信中に加え、モデルに渡る内容が無いときも押せない", () => {
+  const withContent = (runStatus: RunStatus): ComposerSettingsInput["chat"] => ({
+    ...chatWith(runStatus),
+    canResetContext: true,
+  });
+
+  assert.equal(deriveComposerSettings(input({ chat: withContent("idle") })).resetContextDisabled, false);
+  assert.equal(deriveComposerSettings(input({ chat: withContent("completed") })).resetContextDisabled, false);
+  for (const status of ["running", "queued", "compacting"] as const) {
+    assert.equal(deriveComposerSettings(input({ chat: withContent(status) })).resetContextDisabled, true, status);
+  }
+  assert.equal(deriveComposerSettings(input({ chat: withContent("idle"), sending: true })).resetContextDisabled, true);
+  assert.equal(
+    deriveComposerSettings(input({ chat: withContent("idle"), settingsChanging: true })).resetContextDisabled,
+    true,
+  );
+  assert.equal(
+    deriveComposerSettings(input({ chat: chatWith("idle") })).resetContextDisabled,
+    true,
+    "内容が無い (サーバーが押せないと判定した) ときは押せない",
+  );
+});

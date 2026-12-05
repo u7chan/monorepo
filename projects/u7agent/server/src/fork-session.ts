@@ -160,6 +160,8 @@ export function forkedSessionMeta(current: SessionMeta, input: ForkedSessionInpu
     // pending は子だけ interrupted に終端化し、親の meta / titleTask は変えない
     ...(attempt ? { titleAttempt: attempt } : {}),
     ...(titleRequest ? { titleRequest } : {}),
+    // 親が旧依頼を外した直後の分岐でも、子の最初の依頼から要約するため
+    ...(!titleRequest && current.titleRequestStale ? { titleRequestStale: true as const } : {}),
     parentSessionId: input.parent.id,
     forkedAt: input.at,
     workdirOwner: input.workdirOwner,

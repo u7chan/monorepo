@@ -46,6 +46,7 @@ import { chatScope } from "./lib/chatScope";
 import { cn } from "./lib/cn";
 import { chatActionUnlessVoiceInput, type VoiceInputComposerPhase } from "./lib/voiceInput/composer";
 import { compactConfirmRequest } from "./lib/compaction";
+import { resetContextConfirmRequest } from "./lib/contextReset";
 import { confirmTargetUnchanged } from "./lib/confirmDialog";
 import { fileRefRequestForSession } from "./lib/fileRefRequest";
 import type { FileRefTarget } from "./lib/fileRef";
@@ -367,6 +368,18 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
       // 会話が変わっていたら、未確認の別の会話を圧縮しない
       if (!confirmTargetUnchanged(target, sessionIdRef.current)) return;
       void app.compactSession();
+    })();
+  }, [app, confirm]);
+
+  const handleResetContext = useCallback(() => {
+    // 確認を開いた時点の画面の末尾を固定する。確認の間に会話が進めば、サーバーが 409 で断る
+    const target = app.sessionId;
+    const historyTail = app.chat.historyTail;
+    if (historyTail === undefined) return;
+    void (async () => {
+      if (!(await confirm(resetContextConfirmRequest()))) return;
+      if (!confirmTargetUnchanged(target, sessionIdRef.current)) return;
+      void app.resetContext(historyTail);
     })();
   }, [app, confirm]);
 
@@ -832,6 +845,7 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
               onSend={handleComposerSend}
               onStop={handleStop}
               onCompact={app.sessionId ? handleCompact : undefined}
+              onResetContext={app.sessionId ? handleResetContext : undefined}
               runStatus={app.chat.runStatus}
               runError={app.chat.runError}
               onRetry={handleRetry}

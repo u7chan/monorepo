@@ -755,6 +755,8 @@ export function applyHistoryAction(state: ChatState, action: HistoryChatAction):
         handoff: undefined,
         compactions: [],
         context: undefined,
+        historyTail: undefined,
+        canResetContext: false,
       };
 
     case "resync": {
@@ -1051,6 +1053,8 @@ export function applyHistoryAction(state: ChatState, action: HistoryChatAction):
         supportsThinking: payload.supportsThinking ?? false,
         availableThinkingLevels: payload.availableThinkingLevels ?? [],
         context: payload.context,
+        historyTail: payload.historyTail,
+        canResetContext: payload.canResetContext === true,
         compactions: payload.compactions ?? [],
         pendingUsage: undefined,
         pendingMetrics: undefined,
@@ -1264,9 +1268,6 @@ export function applyHistoryAction(state: ChatState, action: HistoryChatAction):
           hasMore: page.hasMore,
           nextCursor: page.nextCursor,
           loading: false,
-          messageCount: page.messageCount,
-          summarizedMessageCount: page.summarizedMessageCount,
-          activeContextStartId: page.activeContextStartId,
         },
       };
     }
@@ -1291,6 +1292,8 @@ export function applyHistoryAction(state: ChatState, action: HistoryChatAction):
         dividers: legacyMarkers(action.payload.compactions ?? []),
         compactions: action.payload.compactions ?? [],
         context: action.payload.context,
+        historyTail: action.payload.historyTail,
+        canResetContext: action.payload.canResetContext === true,
       };
     }
   }
