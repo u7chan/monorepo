@@ -274,6 +274,8 @@ export type ChatAction =
       errorCode?: RunErrorCode;
       context?: ContextUsage;
       totalRetryCount?: number;
+      /** 終端で確定した履歴の末尾 entry id。通常のターンの後も、リセットの確認が古い末尾を照合しないために使う */
+      historyTail?: string;
     }
   /** 停止応答。`stateSeq` (要求時の世代) が現在と一致するときだけ適用する */
   | { type: "setRun"; runStatus: RunStatus; queueDepth?: number; activity?: string; stateSeq?: number }

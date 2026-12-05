@@ -483,6 +483,7 @@ export function applyRunAction(state: ChatState, action: RunChatAction): ChatSta
         queueDepth,
         // 履歴反映後の最新値 (usage イベントの context は 1 応答分古い)
         context: action.context ?? state.context,
+        historyTail: action.historyTail ?? state.historyTail,
         // バブルが作られないまま run が終わった保留値は、次の run へ持ち越さない
         pendingUsage: undefined,
         pendingMetrics: undefined,

@@ -98,6 +98,11 @@ export const SessionPayloadSchema = z.object({
    * 照合に使う。entry を持たない会話 (空の履歴・スタブ) は省略する
    */
   historyTail: z.string().optional(),
+  /**
+   * 最新の文脈のリセットの境界 entry の id。リセットが無い会話は省略する。境界を含むページが
+   * まだ届いていない間に、リセット前に要求した古いページを適用させないために使う
+   */
+  contextResetId: z.string().optional(),
   /** いま文脈をリセットできるか (モデルに渡る内容が残っているか)。実行中などの理由はクライアントが足す */
   canResetContext: z.boolean().optional(),
   /** 直前の引き継ぎの状態。引き継ぎを受けていない会話は省略する */
@@ -419,6 +424,11 @@ export const EventDataSchemas = {
     /** 最終失敗の分類コード。payload の `run.errorCode` と同じ値で、error と組で載る */
     errorCode: RunErrorCodeSchema.optional(),
     messageCount: z.number().optional(),
+    /**
+     * 終端で確定した、SDK の現行ブランチの末尾 entry の id。payload の `historyTail` と同じ値で、
+     * 通常のターンが進んだ後も、文脈のリセットの確認が古い末尾を照合しないために配る
+     */
+    historyTail: z.string().optional(),
     /** ラン中の再試行スケジュール累計 (error の文言にも含まれる。構造で読むクライアント用) */
     totalRetryCount: z.number().optional(),
     // message_end 時点の context は SDK が履歴へ入れる前で古いため、確定値は run_end で配る

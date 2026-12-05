@@ -1,6 +1,6 @@
 // 文脈のリセット。履歴は残したまま、境界より前をモデルへ渡さないことを stub の SDK で検証する。
 import assert from "node:assert/strict";
-import { mkdtemp, readFile } from "node:fs/promises";
+import { mkdtemp, readFile, rename, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -10,6 +10,7 @@ import type { SandboxWorkspaceClient } from "../src/sandbox/client";
 import type { SessionRecord } from "../src/sessions";
 import { SessionStore } from "../src/sessions";
 import { sessionJsonlPath } from "../src/session-store";
+import type { TitleSummaryGenerateInput } from "../src/title-summary";
 import { jsonPost } from "./http-helpers";
 import { asPiBff, createStubPi, waitFor, type StubPiOptions, type StubSession } from "./stub-pi";
 
@@ -324,5 +325,133 @@ test("リセット後の分岐は旧履歴と境界を引き継ぎ、子の cont
     "active:新しい質問",
     "active:スタブの返答です",
   ]);
+  await store.close();
+});
+
+test("保存に失敗した境界は取り除かれ、表示・実行・再起動後の文脈が揃う", async () => {
+  const { store, record, storeDir, open } = await createPersistentFixture();
+  await runTurn(store, record, "旧の質問");
+  await store.flush(record);
+  const path = sessionJsonlPath(record.id, storeDir);
+  // 書込みは symlink を拒む。追記だけを失敗させる
+  await rename(path, `${path}.saved`);
+  await symlink(`${path}.saved`, path);
+
+  await assert.rejects(reset(store, record), rejectsWith(500));
+
+  assert.equal(record.session.messages.length, 2, "実行側の文脈は戻る");
+  assert.equal(store.payload(record).contextResetId, undefined, "境界は payload にも出ない");
+  assert.deepEqual(historyLabels(store, record), ["active:旧の質問", "active:スタブの返答です"]);
+  assert.equal(record.meta.titleRequestStale, undefined, "境界が保存できないときはタイトルの材料も外さない");
+
+  await rm(path);
+  await rename(`${path}.saved`, path);
+  await store.close();
+  const restarted = await open();
+  const restored = await restarted.resolve(record.id);
+  assert.ok(restored);
+  assert.equal(restored.session.messages.length, 2, "再起動後も同じ文脈");
+  assert.equal(restarted.payload(restored).contextResetId, undefined);
+
+  await reset(restarted, restored);
+  await restarted.close();
+  const again = await open();
+  const reopened = await again.resolve(record.id);
+  assert.ok(reopened);
+  assert.equal(reopened.session.messages.length, 0, "保存できた境界は再起動後も効く");
+  await again.close();
+});
+
+test("リセットの確定待ちの間は、会話を進める送信を受け付けない", async () => {
+  const { store, record } = await createFixture();
+  await runTurn(store, record, "旧の質問");
+
+  const pending = reset(store, record);
+  assert.throws(() => store.postMessage(record, "追い越す送信"), rejectsWith(409));
+  await pending;
+
+  assert.equal(record.session.messages.length, 0, "追い越した送信が新しい文脈を始めていない");
+  await runTurn(store, record, "確定後の送信");
+  assert.deepEqual(historyLabels(store, record).slice(-2), ["active:確定後の送信", "active:スタブの返答です"]);
+  await store.close();
+});
+
+test("payload と履歴ページは最新の境界の id を載せ、リセットが無ければ載せない", async () => {
+  const { store, record } = await createFixture();
+  await runTurn(store, record, "1つ目");
+  assert.equal(store.payload(record).contextResetId, undefined);
+  const before = store.history(record, {});
+  assert.ok(before.ok);
+  assert.equal(before.page.contextResetId, undefined);
+
+  const boundaryIds: string[] = [];
+  for (const text of ["2つ目", "3つ目"]) {
+    await reset(store, record);
+    const page = store.history(record, {});
+    assert.ok(page.ok);
+    const boundary = page.page.items.filter((item) => item.kind === "context-reset").at(-1);
+    assert.ok(boundary);
+    boundaryIds.push(boundary.id);
+    assert.equal(page.page.contextResetId, boundary.id);
+    assert.equal(store.payload(record).contextResetId, boundary.id);
+    await runTurn(store, record, text);
+  }
+  assert.notEqual(boundaryIds[0], boundaryIds[1], "新しいリセットは別の境界になる");
+  await store.close();
+});
+
+test("終端の run_end は一覧と同じ件数と確定した末尾を載せ、その末尾でリセットできる", async () => {
+  const { store, record } = await createFixture();
+  const events: Array<{ type: string; data: Record<string, unknown> }> = [];
+  store.subscribe(record, `${record.generation}:${record.seq}`, (entry) => {
+    events.push(entry as unknown as (typeof events)[number]);
+  });
+  await runTurn(store, record, "旧の質問");
+  await reset(store, record);
+  await runTurn(store, record, "新しい質問");
+
+  const ends = events.filter((entry) => entry.type === "run_end");
+  const last = ends.at(-1)?.data;
+  assert.equal(last?.messageCount, store.list()[0].messageCount, "リセット後も一覧と同じ件数");
+  assert.equal(last?.messageCount, 4);
+  assert.equal(typeof last?.historyTail, "string");
+  assert.equal(last?.historyTail, store.payload(record).historyTail);
+
+  const result = await store.resetContext(record, {
+    expectHistoryTail: String(last?.historyTail),
+    expectSpaceId: SPACE,
+  });
+  assert.equal(result.sessionId, record.id, "終端の末尾で確認した操作は 409 にならない");
+  await store.close();
+});
+
+test("リセット後の本文が空の送信は、タイトルの採り直し待ちを解除せず、旧タイトルを要約の入力にもしない", async () => {
+  const calls: TitleSummaryGenerateInput[] = [];
+  const { store, record } = await createFixture();
+  await runTurn(store, record, "旧の依頼");
+  await reset(store, record);
+  (store as unknown as { titleSummary: unknown }).titleSummary = {
+    settings: () => ({
+      enabled: true,
+      model: { provider: "stub", id: "stub-model" },
+      definition: "短く",
+      generation: 1,
+    }),
+    generate: async (input: TitleSummaryGenerateInput) => {
+      calls.push(input);
+      return { ok: true, title: "新しいタイトル", usage: undefined };
+    },
+  };
+
+  store.postMessage(record, "添付だけの送信", { titleSource: "" });
+  await waitFor(() => store.statusOf(record) === "completed", 3000, "attachment-only run");
+  assert.equal(record.meta.titleRequestStale, true, "空の送信では採り直し待ちを解かない");
+  assert.equal(record.titleRequest, undefined);
+  assert.equal(calls.length, 0, "旧タイトルを材料に生成しない");
+  assert.equal(record.titleAttempt, undefined, "試行も消費しない");
+
+  store.postMessage(record, "新しい依頼");
+  await waitFor(() => calls.length === 1, 3000, "title summary");
+  assert.equal(calls[0].request, "新しい依頼");
   await store.close();
 });

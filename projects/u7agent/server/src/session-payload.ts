@@ -5,7 +5,7 @@
 import { workspaceAbs } from "./app-paths";
 import { compactionsOf } from "./compaction-view";
 import { formatModelRef } from "./model-ref";
-import { branchEntriesOf, contextUsageOf } from "./pi-runtime";
+import { branchEntriesOf, contextUsageOf, latestResetIdOf } from "./pi-runtime";
 import type { SecretMasker } from "./redact";
 import type { SessionRecord } from "./session-record";
 import { historyMessageCount, projectMessages, truncate, unprojectedAssistantMeta } from "./session-projection";
@@ -103,6 +103,7 @@ export function projectSessionPayload({
     (session.thinkingLevel ? [session.thinkingLevel] : [])) as ThinkingLevel[];
   const context = contextUsageOf(session);
   const historyTail = historyTailOf(session);
+  const contextResetId = latestResetIdOf(session);
   const messages = projectMessages(
     session,
     record.messageMetrics,
@@ -193,6 +194,7 @@ export function projectSessionPayload({
     ...(record.meta.parentSessionId ? { parentSessionId: record.meta.parentSessionId } : {}),
     ...(context ? { context } : {}),
     ...(historyTail !== undefined ? { historyTail } : {}),
+    ...(contextResetId !== undefined ? { contextResetId } : {}),
     canResetContext: session.messages.length > 0,
     networkAccess,
   };

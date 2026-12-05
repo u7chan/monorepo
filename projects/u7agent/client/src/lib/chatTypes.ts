@@ -152,6 +152,11 @@ export type ChatHistoryState = {
   messageCount: number;
   summarizedMessageCount: number;
   activeContextStartId: string | null;
+  /**
+   * 最後に受けた payload / 最新ページの、最新の文脈のリセットの境界 id。リセット前に要求した古いページ
+   * (別の値を持つ) を適用させない照合に使う。リセットが無い会話は未設定
+   */
+  contextResetId?: string;
   /** 最新ページが保持分と繋がらず、欠落区間を取るために使う before カーソル */
   gapCursor: string | null;
   /** 欠落区間の取得後に適用する保留中の最新ページ */

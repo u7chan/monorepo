@@ -514,3 +514,18 @@ test("同じ実行へ注入された追加入力はターンを閉じず、Done 
     ["message:a2"],
   );
 });
+
+test("同じ位置の圧縮とリセットは、履歴の並びのまま出す (id の順に入れ替えない)", () => {
+  const bubbles = [bubble(1, "m1", "reset", "旧"), bubble(2, "m2", "active", "新")];
+  // 圧縮の id がリセットの id より辞書順で後ろでも、履歴の上では圧縮が先にある
+  const markers: CompactionMarker[] = [
+    { id: "f1000000", index: 1, compactions: [COMPACTIONS[0]] },
+    { id: "01000000", index: 1, compactions: [], reset: { at: 1 } },
+  ];
+
+  const kinds = chatRenderItems({ bubbles, markers, compactions: COMPACTIONS, activeContextStartId: null }).map(
+    (item) => item.kind,
+  );
+
+  assert.deepEqual(kinds, ["message", "compaction", "context-reset", "message"]);
+});

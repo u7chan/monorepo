@@ -59,7 +59,8 @@ export function chatRenderItems({
       lastMessageIndex = undefined;
     }
     if (position === boundaryIndex) items.push({ kind: "boundary", key: CONTEXT_BOUNDARY_KEY });
-    for (const marker of (markersByPosition.get(position) ?? []).slice().sort((a, b) => a.id.localeCompare(b.id))) {
+    // 同じ位置の区切りは履歴の並びのまま出す (id で並べ替えると、圧縮の直後のリセットが入れ替わる)
+    for (const marker of markersByPosition.get(position) ?? []) {
       if (marker.reset) {
         items.push({ kind: "context-reset", key: `context-reset:${marker.id}`, marker });
         continue;

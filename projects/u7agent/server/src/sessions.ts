@@ -58,6 +58,7 @@ import type { NotificationService } from "./notifications";
 import {
   CONTEXT_RESET_CUSTOM_TYPE,
   contextUsageOf,
+  discardAppendedEntry,
   parseUsage,
   type PiRuntimeLike,
   type PiSessionEvent,
@@ -100,7 +101,7 @@ import {
 import type { TitleSummaryHost } from "./title-summary";
 import { TitleSummaryQueue } from "./title-summary-queue";
 import { TitleSummaryProgress } from "./title-summary-progress";
-import { displayableMessages, historyMessageCount, truncate } from "./session-projection";
+import { historyMessageCount, truncate } from "./session-projection";
 import { formatModelRef, modelLabel, parseModelRef } from "./model-ref";
 import { SessionRecordWrites, entriesOf } from "./session-record-writes";
 import type { SandboxHandoffClient, SandboxMoveClient, SandboxWorkspaceClient } from "./sandbox/client";
@@ -759,6 +760,7 @@ export class SessionStore {
       runOutcomes: new Map(),
       changingSettings: false,
       clearingHistory: false,
+      resettingContext: false,
       compacting: false,
       notify,
       pinned,
@@ -1402,6 +1404,10 @@ export class SessionStore {
     if (this.records.get(record.id) !== record || record.clearingHistory || this.deleting.has(record.id)) {
       throw httpError(409, "会話の状態が変わったため操作できません。開き直してから、もう一度お試しください");
     }
+    // スキル展開の待ちなど、リセットの予約より前に入った操作も、保存の確定を追い越さない
+    if (record.resettingContext) {
+      throw httpError(409, "文脈をリセットしています。完了してから、もう一度お試しください");
+    }
   }
 
   /**
@@ -1430,7 +1436,8 @@ export class SessionStore {
     if (waiting && record.queue.length >= MAX_QUEUE_DEPTH) {
       throw httpError(429, `Message queue is full (max ${MAX_QUEUE_DEPTH})`);
     }
-    if (!record.title || record.meta.titleRequestStale) {
+    const awaitingNewRequest = record.meta.titleRequestStale === true;
+    if (!record.title || awaitingNewRequest) {
       // 依頼本文 (定型プロンプトの結合前・スキル参照の展開前) から認識したスキル参照だけを外す。
       // 秘密値はタイトルにも AI 要約の入力にも残さないよう、ここで 1 回だけマスクする
       const request = this.masker.mask(
@@ -1438,14 +1445,17 @@ export class SessionStore {
           skillCommandRecognized: options.skillCommandRecognized === true,
         }),
       );
-      record.titleRequest = request;
-      record.meta.titleRequest = truncate(request, TITLE_REQUEST_MAX);
-      // リセット後に材料だけを採り直すときは、表示中のタイトルを仮タイトルへ戻さない
-      if (!record.title) {
-        record.title = normalizeTitleText(request);
-        record.titleOrigin = "auto";
+      // 添付だけの送信 (本文が空) は材料にならない。空を採ると、保存で消えた後に旧タイトルが材料へ戻る
+      if (!(awaitingNewRequest && request === "")) {
+        record.titleRequest = request;
+        record.meta.titleRequest = truncate(request, TITLE_REQUEST_MAX);
+        // リセット後に材料だけを採り直すときは、表示中のタイトルを仮タイトルへ戻さない
+        if (!record.title) {
+          record.title = normalizeTitleText(request);
+          record.titleOrigin = "auto";
+        }
+        delete record.meta.titleRequestStale;
       }
-      delete record.meta.titleRequestStale;
     }
     record.lastUsedAt = Date.now();
     // 送信IDはキュー受付 / 即時開始のどちらでも先に振る。エントリ保存前に落ちた送信を「未送信」として
@@ -2314,29 +2324,43 @@ export class SessionStore {
     if ((historyTailOf(session) ?? "") !== expectHistoryTail) throw httpError(409, HISTORY_CHANGED_MESSAGE);
     if (session.messages.length === 0) throw httpError(409, "モデルに渡る内容が無いためリセットできません");
     const manager = session.sessionManager;
-    manager?.resetLeaf?.();
-    manager?.appendCustomEntry?.(CONTEXT_RESET_CUSTOM_TYPE, { at: Date.now() });
-    session.refreshContext?.();
-    this.dropTitleMaterialBeforeReset(record);
-    await this.persist(record);
-    const saveError = record.persistError;
-    // 保存に失敗してもライブの境界は成立しているため、他のタブには同じ状態を配ってから失敗を返す
-    this.emitResync(record);
-    if (saveError !== undefined) {
-      throw httpError(500, `セッションの保存に失敗しました: ${this.masker.mask(saveError)}`);
+    const previousLeafId = manager?.getLeafId?.() ?? null;
+    // 保存が確定するまで会話を進めさせない。失敗したときは境界を取り除いて、表示・実行・再起動後を揃える
+    record.resettingContext = true;
+    try {
+      manager?.resetLeaf?.();
+      const boundaryId = manager?.appendCustomEntry?.(CONTEXT_RESET_CUSTOM_TYPE, { at: Date.now() });
+      session.refreshContext?.();
+      const failure = await this.persist(record);
+      if (failure !== undefined) {
+        const reverted =
+          manager !== undefined &&
+          boundaryId !== undefined &&
+          discardAppendedEntry(manager, boundaryId, previousLeafId);
+        if (reverted) session.refreshContext?.();
+        // 待機中に境界を見た購読者にも、取り除いた後の状態を配る
+        this.emitResync(record);
+        throw httpError(500, `セッションの保存に失敗しました: ${this.masker.mask(failure)}`);
+      }
+      // タイトルの材料は、境界が保存されてから外す (保存に失敗した状態で meta だけが先に変わらないように)
+      if (this.dropTitleMaterialBeforeReset(record)) await this.persist(record, { jsonl: false });
+      this.emitResync(record);
+      return { sessionId: record.id, status: this.statusOf(record) };
+    } finally {
+      record.resettingContext = false;
     }
-    return { sessionId: record.id, status: this.statusOf(record) };
   }
 
   /**
    * 未要約の会話は、リセット前の依頼を AI 要約の材料から外し、次の依頼を採る。試行済み・手動改名は
    * 1 会話 1 試行と手動の保護をそのまま守るため触れない。
    */
-  private dropTitleMaterialBeforeReset(record: SessionRecord): void {
-    if (record.titleAttempt !== undefined || record.titleOrigin === "manual" || record.title === "") return;
+  private dropTitleMaterialBeforeReset(record: SessionRecord): boolean {
+    if (record.titleAttempt !== undefined || record.titleOrigin === "manual" || record.title === "") return false;
     delete record.titleRequest;
     delete record.meta.titleRequest;
     record.meta.titleRequestStale = true;
+    return true;
   }
 
   /** 削除中 / close 中は終端の配信と pump を抑止する (保存と flush は呼び出し側が待つ) */
@@ -3550,9 +3574,10 @@ export class SessionStore {
       // 分類コードは最終失敗のときだけ公開する。停止要求と例外が同時なら status は stopped で、
       // クライアントに再実行カードを出させない (run.error は残す)
       if (run.status === "error" && error) run.errorCode = error.code;
-      // 一覧 API / meta と同じ表示メッセージ数。ここを履歴の生件数 (session.messages.length) へ
+      // 一覧 API / meta と同じ表示メッセージ数。ここを SDK の現行文脈だけの件数 (リセットより前を含まない) へ
       // 戻すと同名フィールドの定義が 2 つに戻る
-      const messages = displayableMessages(session, workspaceAbs(this.rootCwd, record.workdir));
+      const messageCount = historyMessageCount(session, workspaceAbs(this.rootCwd, record.workdir));
+      const historyTail = historyTailOf(session);
       this.emit(record, "run_end", {
         runId: run.id,
         status: run.status,
@@ -3560,7 +3585,8 @@ export class SessionStore {
         durationMs,
         error: run.error,
         errorCode: run.errorCode,
-        messageCount: messages.length,
+        messageCount,
+        ...(historyTail !== undefined ? { historyTail } : {}),
         queueDepth: record.queue.length,
         totalRetryCount: run.totalRetryCount,
         // SDK は message_end をリスナーへ配ってから履歴へ入れるため、usage イベントの context は

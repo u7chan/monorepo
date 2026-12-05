@@ -430,6 +430,7 @@ function applyHistoryMerge(state: ChatState, merged: HistoryMergeResult, page: H
       messageCount: page.messageCount,
       summarizedMessageCount: page.summarizedMessageCount,
       activeContextStartId: page.activeContextStartId,
+      ...(page.contextResetId !== undefined ? { contextResetId: page.contextResetId } : {}),
       gapCursor: null,
       pendingPage: null,
     },
@@ -1018,7 +1019,11 @@ export function applyHistoryAction(state: ChatState, action: HistoryChatAction):
         assistantMeta,
         // 履歴モードでは区切りを履歴ページが正とし、旧 payload では messages の index から復元する
         dividers: keepHistory ? state.dividers : legacyMarkers(payload.compactions ?? []),
-        history: sessionChanged ? initialChatState.history : state.history,
+        // 境界が変わったら、リセット前に要求した古いページはこの値と合わず、適用されない
+        history: {
+          ...(sessionChanged ? initialChatState.history : state.history),
+          contextResetId: payload.contextResetId,
+        },
         // 別の会話の停止で破棄された送信IDを持ち越さない
         clearedSendIds: sessionChanged ? [] : state.clearedSendIds,
         // 開始直後の演出は live 専用。payload が同じ run の実行中を示すときだけ残す
@@ -1191,6 +1196,10 @@ export function applyHistoryAction(state: ChatState, action: HistoryChatAction):
       const pending = state.history.pendingPage;
       // 古い応答 / 別の保留ページで解決済みなら何もしない
       if (!pending || state.history.gapCursor !== action.cursor) return state;
+      // 保留中の最新ページと境界が違う (取得中にリセットされた) 欠落区間は適用せず、次の resync に任せる
+      if (action.page.contextResetId !== pending.contextResetId) {
+        return { ...state, history: { ...state.history, gapCursor: null, pendingPage: null } };
+      }
       const bundle = {
         bubbles: state.bubbles,
         markers: state.dividers,
@@ -1242,6 +1251,8 @@ export function applyHistoryAction(state: ChatState, action: HistoryChatAction):
       const page = action.page;
       // 取得中にブランチ / 保持分の先頭が変わっていたら、旧ブランチのページを混ぜない
       if (state.history.nextCursor !== action.cursor) return state;
+      // 要求の後にリセットされた会話では、リセット前の分類のページを混ぜない (境界を含む最新ページを取り直す)
+      if (page.contextResetId !== state.history.contextResetId) return state;
       const bundle = prependHistoryPage(
         {
           bubbles: state.bubbles,

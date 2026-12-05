@@ -14,7 +14,7 @@ import {
   type AgentSession,
   type ResourceLoader,
 } from "@earendil-works/pi-coding-agent";
-import { CONTEXT_RESET_CUSTOM_TYPE } from "../src/pi-runtime";
+import { CONTEXT_RESET_CUSTOM_TYPE, discardAppendedEntry } from "../src/pi-runtime";
 import { createSessionSettings } from "../src/session-settings";
 
 async function createSdkFixture(t: TestContext) {
@@ -149,4 +149,39 @@ test("リセット後の次の入力に、旧の圧縮要約も含まれない",
 
   assert.doesNotMatch(requests[2], /旧の要約|旧の質問|要約後の質問/, "要約も境界より前の発言も渡らない");
   assert.match(requests[2], /新しい質問/);
+});
+
+test("保存に失敗した境界は SDK の entry 列から取り除け、元の文脈で続けられる", async (t) => {
+  const { session, sessionManager, requests } = await createSdkFixture(t);
+  await session.prompt("旧の質問");
+  const leaf = sessionManager.getLeafId();
+  const entryCount = sessionManager.getEntries().length;
+  sessionManager.resetLeaf();
+  const boundaryId = sessionManager.appendCustomEntry(CONTEXT_RESET_CUSTOM_TYPE, { at: 1 });
+  session.refreshContext();
+  assert.equal(session.messages.length, 0);
+
+  assert.equal(discardAppendedEntry(sessionManager, boundaryId, leaf), true, "固定版の SDK の内部で外せる");
+  session.refreshContext();
+
+  assert.equal(sessionManager.getEntries().length, entryCount, "境界は entry 列に残らない");
+  assert.equal(sessionManager.getEntry(boundaryId), undefined);
+  assert.equal(sessionManager.getLeafId(), leaf);
+  assert.equal(session.messages.filter((message) => message.role !== "system").length, 2);
+  await session.prompt("続きの質問");
+  assert.match(requests[1], /旧の質問/, "取り除いた後は元の文脈がモデルへ渡る");
+  assert.notEqual(sessionManager.getBranch()[0]?.type, "custom", "現行ブランチの root は境界ではない");
+});
+
+test("末尾が境界でないときは、別の entry を巻き込んで取り除かない", async (t) => {
+  const { session, sessionManager } = await createSdkFixture(t);
+  await session.prompt("旧の質問");
+  const leaf = sessionManager.getLeafId();
+  sessionManager.resetLeaf();
+  const boundaryId = sessionManager.appendCustomEntry(CONTEXT_RESET_CUSTOM_TYPE, { at: 1 });
+  sessionManager.appendCustomEntry("probe", {});
+  const entryCount = sessionManager.getEntries().length;
+
+  assert.equal(discardAppendedEntry(sessionManager, boundaryId, leaf), false);
+  assert.equal(sessionManager.getEntries().length, entryCount);
 });

@@ -8,7 +8,7 @@
  */
 import { compactionsFromEntries } from "./compaction-view";
 import type { PiSessionEntryLike, PiSessionLike } from "./pi-runtime";
-import { historyEntriesOf, isContextResetEntry, latestResetIndexOf } from "./pi-runtime";
+import { historyEntriesOf, isContextResetEntry, latestResetIdOf, latestResetIndexOf } from "./pi-runtime";
 import type { SecretMasker } from "./redact";
 import type { ChatMessage, HistoryContextState, HistoryItem, HistoryPage, TurnEnd } from "./schema";
 import type { SessionRecord } from "./session-record";
@@ -343,6 +343,7 @@ export function projectHistoryPage({
   const active = messages.find((descriptor) => descriptor.context === "active");
   // 要約で置き換わった範囲が無いときは境界を出さない (全件 active にラベルを付けない)
   const activeContextStartId = summarizedMessageCount > 0 ? (active?.id ?? null) : null;
+  const latestResetId = latestResetIdOf(session);
 
   let endEntryIndex = entries.length;
   if (before !== undefined) {
@@ -374,6 +375,7 @@ export function projectHistoryPage({
       activeContextStartId,
       messageCount: messages.length,
       summarizedMessageCount,
+      ...(latestResetId !== undefined ? { contextResetId: latestResetId } : {}),
     },
   };
 }

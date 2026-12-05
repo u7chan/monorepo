@@ -692,6 +692,19 @@ export function createStubSession(options: StubSessionOptions = {}): StubSession
         leafId = null;
       },
       appendCustomEntry: (customType: string, data?: unknown) => appendEntry({ type: "custom", customType, data }).id,
+      // 追記した境界を取り除く手順 (discardAppendedEntry) が触る、実 SDK の内部と同じ形
+      get fileEntries(): StubSessionEntry[] {
+        return entries;
+      },
+      get byId(): Map<string, StubSessionEntry> {
+        return new Map(entries.map((entry) => [entry.id, entry]));
+      },
+      get leafId(): string | null {
+        return leafId;
+      },
+      set leafId(value: string | null) {
+        leafId = value;
+      },
       appendModelChange: (provider: string, modelId: string) => {
         appendEntry({ type: "model_change", provider, modelId });
       },

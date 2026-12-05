@@ -303,6 +303,8 @@ export const HistoryPageSchema = z.object({
   activeContextStartId: z.string().nullable(),
   messageCount: z.number(),
   summarizedMessageCount: z.number(),
+  /** 最新の文脈のリセットの境界 entry の id (payload の `contextResetId` と同じ値)。無ければ省略する */
+  contextResetId: z.string().optional(),
 });
 export type HistoryPage = z.infer<typeof HistoryPageSchema>;
 /**

@@ -240,6 +240,34 @@ export function historyEntriesOf(session: PiSessionLike): PiSessionEntryLike[] {
   return segments.flat();
 }
 
+/**
+ * 追記した直後の末尾 entry を取り除き、leaf を戻す。公開 API に entry を消す手段は無く、`branch()` で戻すだけだと
+ * 残った境界が保存の後に末尾の entry として leaf へ戻り、再起動で文脈が空になるため、内部の並びから外す。
+ * 内部の形が変わって外せないときは false を返し、呼び出し側が境界を残す (固定版の実 SDK のテストが拾う)。
+ */
+export function discardAppendedEntry(
+  manager: NonNullable<PiSessionLike["sessionManager"]>,
+  entryId: string,
+  previousLeafId: string | null,
+): boolean {
+  const internals = manager as unknown as { fileEntries?: unknown; byId?: unknown; leafId?: unknown };
+  const { fileEntries, byId } = internals;
+  if (!Array.isArray(fileEntries) || !(byId instanceof Map)) return false;
+  if ((fileEntries.at(-1) as PiSessionEntryLike | undefined)?.id !== entryId || internals.leafId !== entryId) {
+    return false;
+  }
+  fileEntries.pop();
+  byId.delete(entryId);
+  internals.leafId = previousLeafId;
+  return true;
+}
+
+/** 現行ブランチの root が境界ならその id。リセットの後は、最新の境界が常に現行ブランチの root になる */
+export function latestResetIdOf(session: PiSessionLike): string | undefined {
+  const root = branchEntriesOf(session)[0];
+  return isContextResetEntry(root) && typeof root?.id === "string" ? root.id : undefined;
+}
+
 /** 全履歴の entry 列で、最後の境界の index (無ければ -1) */
 export function latestResetIndexOf(entries: readonly PiSessionEntryLike[]): number {
   for (let index = entries.length - 1; index >= 0; index -= 1) {

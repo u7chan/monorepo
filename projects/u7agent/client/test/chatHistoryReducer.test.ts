@@ -1851,3 +1851,102 @@ test("リセットの境界は区切りとして描画され、境界より前�
     "要約済みが無いので境界ラベルは出さない",
   );
 });
+
+test("run_end の末尾を画面へ届け、通常のターンの後もリセットの確認が古い末尾を使わない", () => {
+  const resynced = chatReducer(initialChatState, {
+    type: "resync",
+    payload: { ...runningPayload(), historyTail: "entry-1", canResetContext: true },
+  });
+
+  const ended = chatReducer(resynced, {
+    type: "runEnd",
+    runId: "run-1",
+    status: "completed",
+    queueDepth: 0,
+    durationMs: 10,
+    historyTail: "entry-5",
+  });
+  assert.equal(ended.historyTail, "entry-5");
+
+  const withoutTail = chatReducer(ended, {
+    type: "runEnd",
+    runId: "run-2",
+    status: "completed",
+    queueDepth: 0,
+    durationMs: 10,
+  });
+  assert.equal(withoutTail.historyTail, "entry-5", "末尾を載せない終端は前の値を消さない");
+});
+
+function pageWithReset(contextResetId: string | undefined, overrides: Partial<HistoryPage> = {}): HistoryPage {
+  return {
+    sessionId: "session-a",
+    items: [{ kind: "message", id: "m0", context: "active", role: "user", text: "古い" }],
+    prevCursor: null,
+    nextCursor: null,
+    hasMore: false,
+    activeContextStartId: null,
+    messageCount: 1,
+    summarizedMessageCount: 0,
+    ...(contextResetId !== undefined ? { contextResetId } : {}),
+    ...overrides,
+  };
+}
+
+function stateAfterResetResync(): ChatState {
+  const withHistory = chatReducer(
+    chatReducer(initialChatState, { type: "resync", payload: { ...runningPayload(), messages: [] } }),
+    {
+      type: "resyncHistory",
+      page: pageWithReset(undefined, {
+        items: [{ kind: "message", id: "m5", context: "active", role: "user", text: "新しい" }],
+        hasMore: true,
+        nextCursor: "m5",
+      }),
+    },
+  );
+  // 別タブのリセットを resync で知ったが、境界を含む最新ページの取得は失敗した
+  return chatReducer(withHistory, {
+    type: "resync",
+    payload: { ...runningPayload(), messages: [], contextResetId: "r1" },
+  });
+}
+
+test("リセット前に要求した古いページは、境界が変わった後に適用しない", () => {
+  const state = stateAfterResetResync();
+  assert.equal(state.history.contextResetId, "r1");
+
+  const stale = chatReducer(state, { type: "prependHistory", cursor: "m5", page: pageWithReset(undefined) });
+  assert.deepEqual(
+    stale.bubbles.map((bubble) => bubble.entryId),
+    state.bubbles.map((bubble) => bubble.entryId),
+    "旧の発言を active のまま足さない",
+  );
+  assert.equal(stale.history.nextCursor, state.history.nextCursor, "取り直しで同じ位置から再取得できる");
+
+  const fresh = chatReducer(state, { type: "prependHistory", cursor: "m5", page: pageWithReset("r1") });
+  assert.ok(
+    fresh.bubbles.some((bubble) => bubble.entryId === "m0"),
+    "境界が一致するページは適用する",
+  );
+});
+
+test("取得中に境界が変わった欠落区間は適用せず、保留を解いて次の resync に任せる", () => {
+  const state = stateAfterResetResync();
+  const pending = pageWithReset("r1", {
+    items: [{ kind: "message", id: "m9", context: "active", role: "user", text: "最新" }],
+  });
+  const gapState: ChatState = {
+    ...state,
+    history: { ...state.history, gapCursor: "m9", pendingPage: pending },
+  };
+
+  const dropped = chatReducer(gapState, { type: "historyGap", cursor: "m9", page: pageWithReset(undefined) });
+
+  assert.equal(dropped.history.pendingPage, null);
+  assert.equal(dropped.history.gapCursor, null);
+  assert.deepEqual(
+    dropped.bubbles.map((bubble) => bubble.entryId),
+    gapState.bubbles.map((bubble) => bubble.entryId),
+  );
+});
