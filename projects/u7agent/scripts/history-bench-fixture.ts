@@ -141,6 +141,8 @@ function recordOf(sessionManager: NonNullable<PiSessionLike["sessionManager"]>):
     compactionMeta: new Map(),
     runOutcomes: new Map(),
     changingSettings: false,
+    changingAgent: false,
+    agentGeneration: 0,
     clearingHistory: false,
     resettingContext: false,
     compacting: false,

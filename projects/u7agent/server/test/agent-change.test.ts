@@ -1,14 +1,15 @@
 // 文脈が空の間のエージェント交代。同じ SDK セッションを作り直し、履歴・モデル / Effort を保つ。
 import assert from "node:assert/strict";
-import { mkdtemp } from "node:fs/promises";
+import { chmod, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import test from "node:test";
 import { createAgentCatalog } from "../src/agents";
 import { createBffApp } from "../src/app";
 import type { SandboxWorkspaceClient } from "../src/sandbox/client";
 import type { SessionRecord } from "../src/sessions";
 import { SessionStore } from "../src/sessions";
+import { sessionJsonlPath } from "../src/session-store";
 import { jsonPatch, jsonPost } from "./http-helpers";
 import { asPiBff, createStubPi, waitFor, type StubPiOptions } from "./stub-pi";
 
@@ -203,4 +204,111 @@ test("API: 文脈が空のときだけ交代でき、payload の agentSettable �
   } finally {
     await bff.close();
   }
+});
+
+test("先行の交代が終わる前に来た交代と送信は、待たずに 409 になる", async () => {
+  const { store, record, pi, other } = await createFixture();
+  await runTurn(store, record, "旧の質問");
+  await store.resetContext(record, {
+    expectHistoryTail: store.payload(record).historyTail ?? "",
+    expectSpaceId: SPACE,
+  });
+  const original = pi.createSession.bind(pi);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let entered!: () => void;
+  const enteredPromise = new Promise<void>((resolve) => {
+    entered = resolve;
+  });
+  pi.createSession = (async (input: Parameters<typeof original>[0]) => {
+    entered();
+    await gate;
+    return original(input);
+  }) as typeof pi.createSession;
+
+  const first = store.changeAgent(record, { agentId: other.id, expectSpaceId: SPACE });
+  await enteredPromise;
+  // 先行の交代を待って確定後に受理しない (待つと 200 になり、変更中の拒否にならない)
+  await assert.rejects(
+    store.changeAgent(record, { agentId: other.id, expectSpaceId: SPACE }),
+    (error: { statusCode?: number }) => error.statusCode === 409,
+  );
+  assert.throws(
+    () => store.postMessage(record, "送信"),
+    (error: { statusCode?: number }) => error.statusCode === 409,
+    "交代中の送信も待たずに 409",
+  );
+  release();
+  await first;
+  await store.close();
+});
+
+test("同じ ID でも、実行中と文脈ありでは 409 を返す", async () => {
+  const { store, record } = await createFixture({ stub: { chunkDelayMs: 150 } });
+  store.postMessage(record, "実行中の質問");
+  await assert.rejects(
+    store.changeAgent(record, { agentId: record.agentId, expectSpaceId: SPACE }),
+    (error: { statusCode?: number }) => error.statusCode === 409,
+    "実行中は同じ ID でも拒否する",
+  );
+  await waitFor(() => store.statusOf(record) === "completed", 3000, "run");
+  await assert.rejects(
+    store.changeAgent(record, { agentId: record.agentId, expectSpaceId: SPACE }),
+    (error: { statusCode?: number }) => error.statusCode === 409,
+    "文脈が残っていれば同じ ID でも拒否する",
+  );
+  await store.close();
+});
+
+test("展開前に読んだ世代が交代で変わった送信は受理しない", async () => {
+  const { store, record, other } = await createFixture();
+  await runTurn(store, record, "旧の質問");
+  await store.resetContext(record, {
+    expectHistoryTail: store.payload(record).historyTail ?? "",
+    expectSpaceId: SPACE,
+  });
+  const generation = record.agentGeneration;
+  await store.changeAgent(record, { agentId: other.id, expectSpaceId: SPACE });
+
+  assert.throws(
+    () => store.postMessage(record, "旧スキルを展開した送信", { expectAgentGeneration: generation }),
+    (error: { statusCode?: number }) => error.statusCode === 409,
+  );
+  const result = store.postMessage(record, "新しい送信", {
+    expectAgentGeneration: record.agentGeneration,
+  });
+  assert.equal(result.queued, false);
+  await waitFor(() => store.statusOf(record) === "completed", 3000, "run");
+  await store.close();
+});
+
+test("保存に失敗した交代は、ディスクにもメモリにも新側を残さない", async () => {
+  const { store, record, other, open, storeDir } = await createPersistentFixture();
+  await runTurn(store, record, "旧の質問");
+  await store.resetContext(record, {
+    expectHistoryTail: store.payload(record).historyTail ?? "",
+    expectSpaceId: SPACE,
+  });
+  const previousAgentId = record.agentId;
+  const sessionDir = dirname(sessionJsonlPath(record.id, storeDir));
+  await chmod(sessionDir, 0o500);
+  try {
+    await assert.rejects(
+      store.changeAgent(record, { agentId: other.id, expectSpaceId: SPACE }),
+      (error: { statusCode?: number }) => error.statusCode === 500,
+    );
+  } finally {
+    await chmod(sessionDir, 0o700);
+  }
+  assert.equal(record.agentId, previousAgentId, "メモリは旧側のまま");
+  assert.equal(store.payload(record).agent?.id, previousAgentId);
+  await store.close();
+
+  const restarted = await open();
+  const restored = await restarted.resolve(record.id);
+  assert.ok(restored);
+  assert.equal(restored.agentId, previousAgentId, "再起動後も旧側");
+  await restarted.close();
 });

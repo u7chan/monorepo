@@ -17,11 +17,14 @@ export type { SessionSkillsState } from "../lib/sessionSkills";
  */
 export function useSessionSkills({
   sessionId,
+  sessionAgentId,
   projectId,
   agentId,
   enabled,
 }: {
   sessionId: string;
+  /** 表示中のセッションのエージェント (作成時スナップショット)。交代で変わると一覧を取り直す */
+  sessionAgentId: string;
   /** プレビューで使う所属。未所属は "" */
   projectId: string;
   /** プレビューで使うエージェント。未選択は "" (サーバーがビルトインへ解決する) */
@@ -48,13 +51,13 @@ export function useSessionSkills({
     // 取得中の判定は「いまの要求」だけを見る (前の要求が返らなくても次の要求を塞がない)
     const done = requests.begin();
     void fetchSessionSkills(
-      sessionSkillsSource(sessionId, projectId, agentId),
+      sessionSkillsSource(sessionId, projectId, agentId, sessionAgentId),
       { session: getSessionSkills, preview: getSessionSkillsPreview },
       canApply,
       setState,
     ).finally(done);
   });
-  const sourceKey = sessionSkillsSourceKey(sessionSkillsSource(sessionId, projectId, agentId));
+  const sourceKey = sessionSkillsSourceKey(sessionSkillsSource(sessionId, projectId, agentId, sessionAgentId));
 
   useEffect(() => {
     // 新規チャットへ移ったときも取得を無効化する。早期 return で抜けると、旧セッションの

@@ -14,8 +14,18 @@ interface PayloadChangeDeps {
   isCurrentSession: () => boolean;
   recover: (sessionId: string) => Promise<SessionPayload>;
   applyPayload: (payload: SessionPayload) => void;
+  /**
+   * 応答を適用してよいか。待機中に別タブの新しい resync を適用済みなら、遅れて届いた応答で
+   * 表示とカーソルを巻き戻さない (省略 = 常に適用)
+   */
+  shouldApplyPayload?: (payload: SessionPayload) => boolean;
   onSuccess: () => void;
   onError: (error: unknown) => void;
+}
+
+/** 応答が、いま適用済みの payload と同じ世代で、カーソルを巻き戻さないか */
+export function isNewerPayload(payload: SessionPayload, appliedLastSeq: number, appliedGeneration: string): boolean {
+  return payload.eventGeneration === appliedGeneration && payload.lastSeq >= appliedLastSeq;
 }
 
 async function applyPayloadChange(
@@ -25,7 +35,7 @@ async function applyPayloadChange(
 ): Promise<void> {
   try {
     const payload = await request();
-    if (!deps.isCurrentSession()) return;
+    if (!deps.isCurrentSession() || deps.shouldApplyPayload?.(payload) === false) return;
     deps.applyPayload(payload);
     deps.onSuccess();
   } catch (error) {
@@ -33,7 +43,7 @@ async function applyPayloadChange(
     if (deps.isCurrentSession()) {
       try {
         const payload = await deps.recover(sessionId);
-        if (deps.isCurrentSession()) deps.applyPayload(payload);
+        if (deps.isCurrentSession() && deps.shouldApplyPayload?.(payload) !== false) deps.applyPayload(payload);
       } catch {
         // セッションが消えている場合は onClosed 側の再選択に任せる
       }

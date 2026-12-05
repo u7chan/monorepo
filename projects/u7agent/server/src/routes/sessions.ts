@@ -369,6 +369,9 @@ export function createSessionRoutes({
       if ((body.titleSource ?? "").length > MAX_MESSAGE_CHARS) {
         return c.json({ error: `titleSource is too long (max ${MAX_MESSAGE_CHARS} characters)` }, 413);
       }
+      // 展開は旧エージェントの許可リストで始まるため、完了までに交代した送信を受理しないよう
+      // 開始時の世代を控え、postMessage で照合する
+      const agentGeneration = record.agentGeneration;
       // SDK の /skill: 展開は BFF プロセスの readFileSync で動くため、Docker ではファイル / 組み込みの
       // どちらも展開できない。アプリ側で本文を取り直してから prompt() へ渡す (docs/api-session-turns.md)。
       const prompt = await expandSkillCommand(text, skillsInputOf(record));
@@ -394,6 +397,7 @@ export function createSessionRoutes({
             sentText: text,
             expandedText: prompt,
           }),
+          expectAgentGeneration: agentGeneration,
         },
       );
       // 引き継ぎのチップの消費済み印は、受理応答を返す前に保存の成功を確かめる

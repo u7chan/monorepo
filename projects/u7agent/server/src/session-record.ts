@@ -226,6 +226,13 @@ export interface SessionRecord {
   runOutcomes: Map<string, { durationMs: number; outcome: RunOutcome }>;
   /** 設定変更中フラグ。非同期 setModel の間、送信と二重変更を 409 で拒否する */
   changingSettings: boolean;
+  /** エージェント交代中フラグ。先行の交代が終わる前に来た交代と送信を 409 で拒否する */
+  changingAgent: boolean;
+  /**
+   * 交代の世代。`/skill:` の展開など、record を読んでから時間差で実行する経路が、
+   * 途中で交代した送信を受理しないための照合に使う
+   */
+  agentGeneration: number;
   /**
    * 履歴クリアの確定待ち。true の間は旧世代のタイトル要約を適用・保存せず、persist も行わない
    * (確定前の失敗では戻す。立てる / 戻すのは `history-clear` の手順)。
