@@ -342,7 +342,9 @@ export function SkillSettingsPage({
     </DefinitionList>
   );
 
-  const canEditSelected = selectedFileSkill?.scope === "user" && selectedFileSkillDetail?.editable === true;
+  // 編集中はフォームが保存 / 削除を持つので、ヘッダの編集操作は出さない (startEdit は edit 中に何もしない)
+  const canEditSelected =
+    !editingFileSkill && selectedFileSkill?.scope === "user" && selectedFileSkillDetail?.editable === true;
   // 編集中の下書きは ZIP に入らないので、閲覧のあいだだけ出す。編集できない (読み込めない) スキルも持ち出せる
   const exportable = selectedFileSkill && !editingFileSkill && isExportableFileSkill(selectedFileSkill);
   // 44px は同じ行の戻る・ピッカーに合わせた高さで、並列では両方出ない。`singleColumn:` にしないのは、
