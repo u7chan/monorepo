@@ -91,10 +91,15 @@ export const deleteFileSkill = async (relativePath: string, treeVersion: string)
   await ensureOk(client.api.skills.files.$delete({ query: { relativePath, treeVersion } }));
 };
 
-export const getSkillsExportCheck = () => read<FileDownloadCheck>(client.api.skills.files.export.check.$get());
+/** `relativePath` を渡すとそのスキル 1 つの見積り、省略すると `.agents/skills` 全体 */
+export const getSkillsExportCheck = (relativePath?: string) =>
+  read<FileDownloadCheck>(
+    client.api.skills.files.export.check.$get({ query: relativePath === undefined ? {} : { relativePath } }),
+  );
 
 /** 本文は fetch せずブラウザに任せる (`<a download>` の href) */
-export const skillsExportUrl = (): string => client.api.skills.files.export.$url().toString();
+export const skillsExportUrl = (relativePath?: string): string =>
+  client.api.skills.files.export.$url(relativePath === undefined ? undefined : { query: { relativePath } }).toString();
 
 /** plan と apply は同じ `File` を送る（判定はサーバーが受信した ZIP で行う） */
 export const planSkillsImport = (file: File) =>

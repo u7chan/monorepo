@@ -143,6 +143,24 @@ test("持ち出しの check は export の見積りを返し、保存の URL は
   assert.equal(new URL(skillsExportUrl()).pathname, "/api/skills/files/export");
 });
 
+test("単体の持ち出しは check も保存の URL も relativePath を query で送る", async (t) => {
+  // 検査するのは、全体 (query なし) と取り違えないことと、日本語や空白を含むパスが壊れないこと
+  const path = ".agents/skills/資料 作成/SKILL.md";
+  const requests: Request[] = [];
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    requests.push(new Request(input, init));
+    return Response.json({ kind: "archive", name: "資料 作成.zip", bytes: 1, entries: 2, skipped: [] });
+  });
+  await getSkillsExportCheck(path);
+  const checked = new URL(requests[0].url);
+  assert.equal(checked.pathname, "/api/skills/files/export/check");
+  assert.equal(checked.searchParams.get("relativePath"), path);
+  const url = new URL(skillsExportUrl(path));
+  assert.equal(url.pathname, "/api/skills/files/export");
+  assert.equal(url.searchParams.get("relativePath"), path);
+  assert.equal(new URL(skillsExportUrl()).search, "");
+});
+
 test("持ち出しの check は 404 と 413 を理由を保って reject する", async (t) => {
   // 検査するのは、`.agents/skills` が無い 404 と上限超過の 413 が、どちらも HTTP status と理由を
   // 保って ApiError になること (画面はこの 2 つを区別せず、そのまま注記へ出す)

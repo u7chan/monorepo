@@ -10,7 +10,9 @@ import {
   fileSkillDir,
   fileSkillWarning,
   groupFileSkills,
+  isExportableFileSkill,
   skillBodyMetaLabel,
+  skillExportAriaLabel,
   skillBodyPreviewText,
   skillFileRefPath,
 } from "../src/lib/fileSkills";
@@ -107,6 +109,29 @@ test("ファイルタブの root は root 相対の SKILL.md の親だけを返�
   for (const relativePath of ["SKILL.md", ".agents/skills/alpha/README.md", ".agents//skills/alpha/SKILL.md"]) {
     assert.equal(fileSkillDir(fileSkill({ relativePath })), null, relativePath);
   }
+});
+
+test("単体でエクスポートできるのは共通の置き場の直下のスキルだけ", () => {
+  assert.equal(isExportableFileSkill(fileSkill()), true);
+  const rejected: Partial<FileSkillInfo>[] = [
+    // 組み込みは実ファイルが無く、プロジェクトのスキルは共通の置き場の外
+    builtinSkill(),
+    { scope: "project", relativePath: "projects/app/.agents/skills/alpha/SKILL.md" },
+    // 入れ子は全体のエクスポートにも入らず、インポートも受けない
+    { relativePath: ".agents/skills/group/sub/SKILL.md" },
+    { relativePath: ".agents/skills/.hidden/SKILL.md" },
+    { relativePath: ".agents/skills/alpha/README.md" },
+    { relativePath: ".agents/skills//SKILL.md" },
+    { relativePath: "SKILL.md" },
+  ];
+  for (const overrides of rejected) {
+    assert.equal(isExportableFileSkill(fileSkill(overrides)), false, overrides.relativePath);
+  }
+});
+
+test("単体エクスポートの読み上げ名は視覚ラベルとスキル名を含む", () => {
+  // 一覧の帯の「エクスポート」と範囲を区別でき、視覚ラベルも含む (WCAG 2.5.3)
+  assert.equal(skillExportAriaLabel("alpha"), "alpha をエクスポート");
 });
 
 test("組み込みと root の外を指すパスにはファイルタブの root を返さない", () => {

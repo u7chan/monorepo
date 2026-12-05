@@ -124,6 +124,8 @@ export async function walkArchive(input: {
   maxFileBytes?: number;
   /** 直下をスキルフォルダ (SKILL.md を直接持つディレクトリ) だけに絞る */
   skillsOnly?: boolean;
+  /** 直下をこの名前の項目 1 つだけに絞る。パスを組み立てず、readdir の名前と照合する */
+  onlyTopLevel?: string;
 }): Promise<ArchivePlan> {
   const { dir, excludeNames } = input;
   const limits = input.limits ?? DEFAULT_ARCHIVE_LIMITS;
@@ -176,6 +178,7 @@ export async function walkArchive(input: {
     });
     for (const dirent of [...dirents].sort(compareDirents)) {
       const name = dirent.name;
+      if (topLevel && input.onlyTopLevel !== undefined && name !== input.onlyTopLevel) continue;
       if (exclude.has(name)) {
         seen.add(name);
         continue;

@@ -53,7 +53,7 @@ GET /v1/skills?dir=.agents/skills
 
 ### `GET /v1/skills/export`
 
-- 対象は `<PI_SANDBOX_CWD>/.agents/skills` に固定する（`path` の query は受けない）。**利用者の除外設定（`archiveSettings.effectiveNames()`）は使わず**、`.git` だけを全階層・ベース名の完全一致で落とし、symlink はエントリに入れない
+- 対象は `<PI_SANDBOX_CWD>/.agents/skills` に固定する（`path` の query は受けない）。任意の `relativePath` は **`.agents/skills/<name>/SKILL.md` の形だけ**を受け、パスを組み立てず、`<name>` を直下の `readdir` の名前と照合してそのスキル 1 つに絞る（`<name>/…` の前置と並びは全体と同じで、そのままインポートに戻せる。保存名と `check` の `name` は `<name>.zip`）。入れ子・hidden・別の形は 400、直下に無い / `SKILL.md` を持たない / symlink のフォルダは 404（全体にも空の ZIP にも倒さない）。除外・symlink・上限は全体と同じ**利用者の除外設定（`archiveSettings.effectiveNames()`）は使わず**、`.git` だけを全階層・ベース名の完全一致で落とし、symlink はエントリに入れない
 - 直下は **`SKILL.md` を直接持つディレクトリ**（`SKILL.md` が通常ファイル）だけを入れ、直下のファイルと `SKILL.md` を持たないディレクトリは入れない。配下は空ディレクトリを含めてそのまま入れる
 - 保存名は `skills.zip`。応答は `application/zip` / `Content-Disposition: attachment; filename*=UTF-8''skills.zip` / `Cache-Control: no-store` / `X-Content-Type-Options: nosniff` で、**`Content-Length` を付けない**（ストリーム）
 - `.agents/skills` が無いときは 404。あるがスキル 0 件のときは空の ZIP を返し、`/check` は `entries: 0` を返す

@@ -18,6 +18,8 @@ import {
   SKILL_IMPORT_LABEL,
   type FileSkillScopeTab,
   fileSkillScopeCounts,
+  isExportableFileSkill,
+  skillExportAriaLabel,
 } from "../lib/fileSkills";
 import { messageFor } from "../lib/errors";
 import { MEMORY_NOTE, RELOAD_ABOVE_NOTE } from "../lib/settingsNotes";
@@ -336,20 +338,40 @@ export function SkillSettingsPage({
   );
 
   const canEditSelected = selectedFileSkill?.scope === "user" && selectedFileSkillDetail?.editable === true;
-  // 削除は編集フォームの操作行に 1 箇所だけ置く。狭い幅では編集もアイコンだけにして、
+  // 編集中の下書きは ZIP に入らないので、閲覧のあいだだけ出す。編集できない (読み込めない) スキルも持ち出せる
+  const exportable = selectedFileSkill && !editingFileSkill && isExportableFileSkill(selectedFileSkill);
+  // 削除は編集フォームの操作行に 1 箇所だけ置く。狭い幅では編集と持ち出しもアイコンだけにして、
   // 現在名 (ピッカー) の幅を残す
-  const actions = canEditSelected ? (
-    <button
-      type="button"
-      onClick={fileSkills.startEdit}
-      aria-label={FILE_SKILL_EDIT_LABEL}
-      title={FILE_SKILL_EDIT_LABEL}
-      className="btn-quiet min-h-11"
-    >
-      <PencilIcon />
-      {singleColumn ? null : FILE_SKILL_EDIT_LABEL}
-    </button>
-  ) : undefined;
+  const actions =
+    exportable || canEditSelected ? (
+      <>
+        {exportable ? (
+          <button
+            type="button"
+            onClick={() => void archive.exportSkill(selectedFileSkill.relativePath)}
+            disabled={archive.exporting}
+            aria-label={skillExportAriaLabel(selectedFileSkill.name)}
+            title={skillExportAriaLabel(selectedFileSkill.name)}
+            className="btn-quiet min-h-11"
+          >
+            <DownloadIcon />
+            {singleColumn ? null : SKILL_EXPORT_LABEL}
+          </button>
+        ) : null}
+        {canEditSelected ? (
+          <button
+            type="button"
+            onClick={fileSkills.startEdit}
+            aria-label={FILE_SKILL_EDIT_LABEL}
+            title={FILE_SKILL_EDIT_LABEL}
+            className="btn-quiet min-h-11"
+          >
+            <PencilIcon />
+            {singleColumn ? null : FILE_SKILL_EDIT_LABEL}
+          </button>
+        ) : null}
+      </>
+    ) : undefined;
 
   // ピッカーはスコープ / 検索で絞り込んだ一覧ではなく全件を使う (検索中でも切り替え先を探せる)。
   // 選択中の行が一覧に無くても現在名は出す
