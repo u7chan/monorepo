@@ -121,7 +121,7 @@ test("POST は定義とAPIキーを暗号化してアプリ DB へ保存し、GE
           name: "local-llm",
           baseUrl: "http://192.0.2.10:11434/v1",
           api: "openai-completions",
-          model: { id: "qwen2.5-coder:7b", contextWindow: 32768, maxTokens: 16384 },
+          model: { id: "qwen2.5-coder:7b", contextWindow: 32768, maxTokens: 16384, reasoning: { mode: "none" } },
           hasKey: true,
         },
       ]);
@@ -201,6 +201,8 @@ test("POST の検証は 400 で、SDK を触らない", async () => {
         [bodyOf({ baseUrl: "ftp://192.0.2.10/v1" }), "http / https"],
         [bodyOf({ apiKey: "short" }), "8〜2048"],
         [bodyOf({ model: { id: "m", contextWindow: 0 } }), "contextWindow"],
+        [bodyOf({ model: { id: "m", contextWindow: 1, reasoning: { mode: "levels", levels: ["off"] } } }), "off 以外"],
+        [bodyOf({ model: { id: "m", contextWindow: 1, reasoning: { mode: "levels", levels: ["huge"] } } }), null],
         [bodyOf({ id: "anthropic" }), CUSTOM_PROVIDER_ID_CONFLICT_MESSAGE],
       ];
       for (const [body, expected] of cases) {
@@ -255,7 +257,7 @@ test("PUT は id を変えずに再登録し、キーの空欄は既存を維持
           name: "自宅のLLM",
           baseUrl: "http://192.0.2.11:11434/v1",
           api: "openai-completions",
-          model: { id: "llama3:8b", contextWindow: 8192, maxTokens: 4096 },
+          model: { id: "llama3:8b", contextWindow: 8192, maxTokens: 4096, reasoning: { mode: "none" } },
           hasKey: true,
         },
       ]);
@@ -834,7 +836,7 @@ test("削除の後始末に失敗すると tombstone が返り、同 ID の作�
           name: "local-llm",
           baseUrl: "http://192.0.2.10:11434/v1",
           api: "openai-completions",
-          model: { id: "qwen2.5-coder:7b", contextWindow: 32768, maxTokens: 16384 },
+          model: { id: "qwen2.5-coder:7b", contextWindow: 32768, maxTokens: 16384, reasoning: { mode: "none" } },
           hasKey: false,
           degraded: "remove",
         },

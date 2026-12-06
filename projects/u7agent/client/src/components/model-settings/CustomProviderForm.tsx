@@ -4,6 +4,7 @@ import {
   CUSTOM_PROVIDER_DEFAULT_MAX_TOKENS,
   CUSTOM_PROVIDER_PROBE_MISSING_NOTE,
   CUSTOM_PROVIDER_PROBE_PENDING_NOTE,
+  CUSTOM_PROVIDER_REASONING_OPTIONS,
   contextWindowOptions,
   currentCustomProviderProbe,
   customProviderCreateBody,
@@ -19,11 +20,14 @@ import {
   deleteCustomProviderConfirm,
   emptyCustomProviderDraft,
   modelIdMissingFromList,
+  toggleReasoningLevel,
   validateCustomProviderDraft,
   type CustomProviderFormDraft,
   type CustomProviderFormErrors,
   type CustomProviderProbeState,
+  type CustomProviderReasoningMode,
 } from "../../lib/customProviders";
+import { ALL_THINKING_LEVELS, effortLabel } from "../../lib/composerSettings";
 import { messageFor } from "../../lib/errors";
 import type {
   CreateCustomProviderBody,
@@ -170,6 +174,7 @@ export function CustomProviderForm({
     if (await onDelete(provider.id)) onDeleted();
   };
 
+  const reasoningNote = CUSTOM_PROVIDER_REASONING_OPTIONS.find((option) => option.value === draft.reasoningMode)?.note;
   const disabled = !runtimeAvailable || saving || busy;
   // 反映待ちは編集・削除を残し (id 衝突や master key 未設定から削除で抜けられる)、
   // 削除待ちの tombstone は再同期だけを出す
@@ -381,6 +386,54 @@ export function CustomProviderForm({
             <span className="text-ink-ghost">{CUSTOM_PROVIDER_CONTEXT_WINDOW_NOTE}</span>
             {errors.contextWindow ? <span className="text-warn">{errors.contextWindow}</span> : null}
           </label>
+
+          <div className="grid content-start gap-1 text-2xs text-ink-soft">
+            <label className="grid content-start gap-1">
+              推論（任意）
+              <SelectField
+                wrapperClassName="w-full"
+                value={draft.reasoningMode}
+                aria-label="推論の指定"
+                autoComplete="off"
+                onChange={(event) =>
+                  update({ reasoningMode: event.currentTarget.value as CustomProviderReasoningMode })
+                }
+              >
+                {CUSTOM_PROVIDER_REASONING_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </SelectField>
+            </label>
+            <span className="text-ink-ghost">{reasoningNote}</span>
+            {draft.reasoningMode === "levels" ? (
+              <fieldset className="mt-1 min-w-0 animate-rise motion-reduce:animate-none">
+                <legend className="mb-1">対応する段階</legend>
+                <div className="flex flex-wrap gap-1.5">
+                  {ALL_THINKING_LEVELS.map((level) => (
+                    <label
+                      key={level}
+                      className="flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-raised px-3 text-xs text-ink transition-colors has-checked:border-focus has-checked:bg-accent-wash"
+                    >
+                      <input
+                        type="checkbox"
+                        className="size-4 shrink-0 accent-focus"
+                        checked={draft.reasoningLevels.includes(level)}
+                        onChange={() => update({ reasoningLevels: toggleReasoningLevel(draft.reasoningLevels, level) })}
+                      />
+                      {effortLabel(level)}
+                    </label>
+                  ))}
+                </div>
+                {errors.reasoning ? (
+                  <span role="alert" className="mt-1 block text-warn">
+                    {errors.reasoning}
+                  </span>
+                ) : null}
+              </fieldset>
+            ) : null}
+          </div>
 
           <details className="rounded-lg border border-line bg-soft px-2.5 py-2">
             <summary className="cursor-pointer text-2xs text-ink-soft">詳細（maxTokens）</summary>

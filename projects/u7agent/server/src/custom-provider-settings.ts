@@ -232,7 +232,7 @@ export class CustomProviderSettings {
       name: row.name,
       baseUrl: row.baseUrl,
       apiKey: storedKey ?? "",
-      model: { id: row.modelId, contextWindow: row.contextWindow, maxTokens: row.maxTokens },
+      model: customProviderSummarySourceOfRow(row).model,
     };
     const next = parseCustomProviderUpdate(input, current);
     assertCustomProviderIdAvailable(next.id, this.#takenProviderIds(), current.id);

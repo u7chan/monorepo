@@ -1,13 +1,17 @@
 // カスタムプロバイダーの実 SDK 結合。fake の OpenAI 互換サーバーへ登録 → 公開カタログ → 実リクエストまで通す。
-// 実 LLM は呼ばず、送信ヘッダ (Authorization) とパスだけを検証する。
+// 実 LLM は呼ばず、送信ヘッダ (Authorization)・パス・本文の推論の指定を検証する。
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { serve } from "@hono/node-server";
 import { createPiBff } from "../src/agent";
 import { createBffApp } from "../src/app";
+import { createSandboxService } from "../src/sandbox/service";
 import { SECRET_MASTER_KEY_ENV } from "../src/secret-crypto";
 import { TEST_MASTER_KEY } from "./app-secret-fixture";
 
@@ -278,6 +282,111 @@ test("BFF を作り直しても定義とキーが復号されて復元され、a
     fake.server.close();
     if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
     else process.env.PI_CODING_AGENT_DIR = previous;
+    for (const dir of [agentDir, cwd, sessionStoreDir]) rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("推論の指定を変えると、開いたままの会話の Effort 候補と送る内容が追従する", async () => {
+  const fake = await startFakeOpenAi();
+  const agentDir = mkdtempSync(join(tmpdir(), "u7agent-custom-reasoning-agent-"));
+  const cwd = mkdtempSync(join(tmpdir(), "u7agent-custom-reasoning-cwd-"));
+  const sessionStoreDir = mkdtempSync(join(tmpdir(), "u7agent-custom-reasoning-store-"));
+  const previous = process.env.PI_CODING_AGENT_DIR;
+  process.env.PI_CODING_AGENT_DIR = agentDir;
+  // 会話の作成にはサンドボックスが要る
+  const previousSandbox = { url: process.env.PI_SANDBOX_URL, token: process.env.PI_SANDBOX_TOKEN };
+  const token = "test-sandbox-token-0123456789";
+  const sandbox = createSandboxService({ rootCwd: cwd, token });
+  const sandboxServer = serve({ fetch: sandbox.app.fetch, port: 0, hostname: "127.0.0.1" });
+  await once(sandboxServer, "listening");
+  process.env.PI_SANDBOX_URL = `http://127.0.0.1:${(sandboxServer.address() as AddressInfo).port}`;
+  process.env.PI_SANDBOX_TOKEN = token;
+  let bff: Awaited<ReturnType<typeof createBffApp>> | undefined;
+  try {
+    const pi = await createPiBff({ cwd });
+    bff = await createBffApp({ cwd, sessionStoreDir, pi });
+    const app = bff.app;
+    const call = async (method: string, path: string, body?: unknown) => {
+      const response = await app.request(path, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+      assert.ok(response.ok, `${method} ${path} -> ${response.status}`);
+      return (await response.json()) as any;
+    };
+    const model = (reasoning?: unknown) => ({ id: "qwen2.5-coder:7b", contextWindow: 32768, reasoning });
+    const save = (reasoning: unknown) =>
+      call("PUT", "/api/settings/custom-providers/local-llm", { baseUrl: fake.baseUrl, model: model(reasoning) });
+
+    await call("POST", "/api/settings/custom-providers", {
+      id: "local-llm",
+      baseUrl: fake.baseUrl,
+      apiKey: KEY,
+      model: model(),
+    });
+    const { sessionId } = await call("POST", "/api/sessions", {
+      model: { provider: "local-llm", id: "qwen2.5-coder:7b" },
+    });
+    const session = () => call("GET", `/api/sessions/${sessionId}`);
+    /** 送信して、その実行が上流へ送った本文を返す */
+    const send = async () => {
+      const count = fake.requests.length;
+      await call("POST", `/api/sessions/${sessionId}/messages`, { text: "こんにちは" });
+      for (let i = 0; i < 500; i += 1) {
+        if (fake.requests.length > count && (await session()).status !== "running") {
+          return fake.requests[count].body as Record<string, unknown>;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      throw new Error("run did not finish");
+    };
+    const choose = (thinkingLevel: string) => call("PATCH", `/api/sessions/${sessionId}/settings`, { thinkingLevel });
+
+    assert.deepEqual((await session()).availableThinkingLevels, ["off"]);
+    const unspecified = await send();
+    assert.ok(!("reasoning_effort" in unspecified) && !("chat_template_kwargs" in unspecified));
+
+    await save({ mode: "levels", levels: ["low", "high"] });
+    const staged = await session();
+    assert.deepEqual(staged.availableThinkingLevels, ["low", "high"]);
+    assert.equal(staged.thinkingLevel, "low", "チェックしていない Off は近い段階へ寄せる");
+    assert.equal((await choose("high")).thinkingLevel, "high");
+    assert.equal((await send()).reasoning_effort, "high");
+
+    await save({ mode: "levels", levels: ["off", "low"] });
+    assert.equal((await session()).thinkingLevel, "low", "外した段階は残さない");
+    await choose("off");
+    assert.equal((await send()).reasoning_effort, "none");
+
+    await save({ mode: "toggle" });
+    assert.deepEqual((await session()).availableThinkingLevels, ["off", "medium"]);
+    assert.deepEqual((await send()).chat_template_kwargs, { enable_thinking: false, preserve_thinking: true });
+    await choose("medium");
+    const on = await send();
+    assert.deepEqual(on.chat_template_kwargs, { enable_thinking: true, preserve_thinking: true });
+    assert.ok(!("reasoning_effort" in on));
+
+    await save({ mode: "none" });
+    const reverted = await session();
+    assert.deepEqual(reverted.availableThinkingLevels, ["off"]);
+    assert.equal(reverted.thinkingLevel, "off");
+    const plain = await send();
+    assert.ok(!("reasoning_effort" in plain) && !("chat_template_kwargs" in plain));
+  } finally {
+    await bff?.close();
+    fake.server.close();
+    if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
+    else process.env.PI_CODING_AGENT_DIR = previous;
+    sandboxServer.close();
+    sandbox.close();
+    for (const [name, value] of Object.entries({
+      PI_SANDBOX_URL: previousSandbox.url,
+      PI_SANDBOX_TOKEN: previousSandbox.token,
+    })) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
     for (const dir of [agentDir, cwd, sessionStoreDir]) rmSync(dir, { recursive: true, force: true });
   }
 });

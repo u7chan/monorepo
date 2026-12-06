@@ -168,6 +168,7 @@ export interface PiBff {
    */
   toolCatalog(): ToolCatalogEntry[];
   resolveModel(model: ModelRef): CreateAgentSessionOptions["model"] | undefined;
+  registeredModel(model: ModelRef): CreateAgentSessionOptions["model"] | undefined;
   createSession(input?: CreateSessionInput): Promise<{ session: unknown; promptSnapshot: PromptSnapshot }>;
   modelLabel(model?: PiModelRef | null): string | undefined;
   secretMasker: SecretMasker;
@@ -406,6 +407,11 @@ export async function createPiBff({ cwd = process.cwd() }: { cwd?: string } = {}
     current.value.availableModels.find(
       (candidate) => candidate.provider === model.provider && candidate.id === model.id,
     );
+  // 組み込みは引き直さない (カタログ更新で、開いている会話の定義まで変わる)
+  const registeredModel = (model: ModelRef): PiAiModel<Api> | undefined =>
+    modelRuntime.getRegisteredProviderConfig(model.provider)
+      ? modelRuntime.getModel(model.provider, model.id)
+      : undefined;
   // 検証時だけ閾値を下げる。未設定なら u7agent の既定 (65536 / 20000) を使う。
   const compactionSettings = compactionSettingsFromEnv();
 
@@ -686,6 +692,7 @@ export async function createPiBff({ cwd = process.cwd() }: { cwd?: string } = {}
     tools: configuredTools(),
     toolCatalog: () => toolCatalog(toolAvailability()),
     resolveModel,
+    registeredModel,
     createSession,
     modelLabel,
     secretMasker,

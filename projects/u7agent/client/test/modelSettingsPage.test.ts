@@ -410,7 +410,7 @@ const CUSTOM_PROVIDER: CustomProviderSummary = {
   name: "自宅のLLM",
   baseUrl: "http://192.0.2.10:11434/v1",
   api: "openai-completions",
-  model: { id: "qwen2.5-coder:7b", contextWindow: 32768, maxTokens: 16384 },
+  model: { id: "qwen2.5-coder:7b", contextWindow: 32768, maxTokens: 16384, reasoning: { mode: "none" } },
   hasKey: true,
 };
 

@@ -6,9 +6,12 @@ import type {
   CreateCustomProviderBody,
   CustomProviderProbeBody,
   CustomProviderProbeResponse,
+  CustomProviderReasoning,
   CustomProviderSummary,
+  ThinkingLevel,
   UpdateCustomProviderBody,
 } from "../types";
+import { ALL_THINKING_LEVELS } from "./composerSettings";
 import type { ConfirmRequest } from "./confirmDialog";
 
 export const CUSTOM_PROVIDER_ID_MAX_LENGTH = 64;
@@ -98,6 +101,37 @@ export const CUSTOM_PROVIDER_PROBE_EMPTY_MESSAGE =
   "接続できましたが、モデル一覧は空でした。モデル ID を直接入力してください。";
 export const CUSTOM_PROVIDER_PROBE_MISSING_NOTE = "このモデル ID は取得した一覧にありません。";
 
+export type CustomProviderReasoningMode = CustomProviderReasoning["mode"];
+
+export const CUSTOM_PROVIDER_REASONING_OPTIONS: readonly {
+  value: CustomProviderReasoningMode;
+  label: string;
+  note: string;
+}[] = [
+  {
+    value: "none",
+    label: "指定しない（既定）",
+    note: "推論の指定を送りません。推論するかはサーバーの既定のままで、Effort は選べません。",
+  },
+  {
+    value: "levels",
+    label: "段階で指定（reasoning_effort）",
+    note: "Effort にはチェックした段階だけが出ます。Off は none を送ります。",
+  },
+  {
+    value: "toggle",
+    label: "オン/オフで指定（enable_thinking）",
+    note: "Effort は Off / Medium（オン）の 2 つです。chat template の enable_thinking を持つモデル向けです。",
+  },
+];
+
+/** 段階指定の初期値。off は none を送るので、受け付けないモデルを考えて外す */
+export const CUSTOM_PROVIDER_DEFAULT_REASONING_LEVELS: readonly ThinkingLevel[] = ["low", "medium", "high"];
+
+export function toggleReasoningLevel(levels: readonly ThinkingLevel[], level: ThinkingLevel): ThinkingLevel[] {
+  return ALL_THINKING_LEVELS.filter((candidate) => levels.includes(candidate) !== (candidate === level));
+}
+
 /** フォームの下書き。数値は入力欄の文字列のまま持ち、保存前に検証する */
 export interface CustomProviderFormDraft {
   id: string;
@@ -107,6 +141,9 @@ export interface CustomProviderFormDraft {
   modelId: string;
   contextWindow: string;
   maxTokens: string;
+  reasoningMode: CustomProviderReasoningMode;
+  /** 段階指定を外している間も、チェックは下書きに残す */
+  reasoningLevels: ThinkingLevel[];
 }
 
 export function emptyCustomProviderDraft(): CustomProviderFormDraft {
@@ -118,11 +155,14 @@ export function emptyCustomProviderDraft(): CustomProviderFormDraft {
     modelId: "",
     contextWindow: "",
     maxTokens: String(CUSTOM_PROVIDER_DEFAULT_MAX_TOKENS),
+    reasoningMode: "none",
+    reasoningLevels: [...CUSTOM_PROVIDER_DEFAULT_REASONING_LEVELS],
   };
 }
 
 /** 保存値から編集用の下書きを作る。キーは応答に載らないため常に空 (= 空欄なら既存を維持) */
 export function customProviderDraftOf(summary: CustomProviderSummary): CustomProviderFormDraft {
+  const { reasoning } = summary.model;
   return {
     id: summary.id,
     name: summary.name === summary.id ? "" : summary.name,
@@ -131,6 +171,8 @@ export function customProviderDraftOf(summary: CustomProviderSummary): CustomPro
     modelId: summary.model.id,
     contextWindow: String(summary.model.contextWindow),
     maxTokens: String(summary.model.maxTokens),
+    reasoningMode: reasoning.mode,
+    reasoningLevels: [...(reasoning.mode === "levels" ? reasoning.levels : CUSTOM_PROVIDER_DEFAULT_REASONING_LEVELS)],
   };
 }
 
@@ -142,6 +184,7 @@ export interface CustomProviderFormErrors {
   modelId?: string;
   contextWindow?: string;
   maxTokens?: string;
+  reasoning?: string;
 }
 
 function isPositiveIntegerText(value: string): boolean {
@@ -219,6 +262,9 @@ export function validateCustomProviderDraft(
   if (maxTokens !== "" && !isPositiveIntegerText(maxTokens)) {
     errors.maxTokens = "maxTokens は正の整数で入力してください。";
   }
+  if (draft.reasoningMode === "levels" && !draft.reasoningLevels.some((level) => level !== "off")) {
+    errors.reasoning = "Off 以外の段階を 1 つ以上選んでください。";
+  }
   return errors;
 }
 
@@ -226,17 +272,19 @@ export function customProviderFormHasError(errors: CustomProviderFormErrors): bo
   return Object.values(errors).some((error) => error !== undefined);
 }
 
+function reasoningBodyOf(draft: CustomProviderFormDraft): CustomProviderReasoning {
+  if (draft.reasoningMode === "levels") return { mode: "levels", levels: draft.reasoningLevels };
+  return { mode: draft.reasoningMode };
+}
+
 /** サーバーへ送るモデル。maxTokens は空欄なら送らず、既定をサーバーに決めさせる */
-function modelBodyOf(draft: CustomProviderFormDraft): {
-  id: string;
-  contextWindow: number;
-  maxTokens?: number;
-} {
+function modelBodyOf(draft: CustomProviderFormDraft): CreateCustomProviderBody["model"] {
   const maxTokens = draft.maxTokens.trim();
   return {
     id: draft.modelId.trim(),
     contextWindow: Number(draft.contextWindow.trim()),
     ...(maxTokens === "" ? {} : { maxTokens: Number(maxTokens) }),
+    reasoning: reasoningBodyOf(draft),
   };
 }
 

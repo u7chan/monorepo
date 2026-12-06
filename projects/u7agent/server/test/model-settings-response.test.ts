@@ -66,6 +66,8 @@ const customRow = (provider: string, patch: Partial<CustomProviderRow> = {}): Cu
   modelId: "qwen2.5-coder:7b",
   contextWindow: 32768,
   maxTokens: 16384,
+  reasoningMode: null,
+  reasoningLevels: null,
   ...ciphertext,
   ...patch,
 });
@@ -74,7 +76,7 @@ const customSource = (id: string): CustomProviderSummarySource => ({
   id,
   name: id,
   baseUrl: "http://192.0.2.10:11434/v1",
-  model: { id: "qwen2.5-coder:7b", contextWindow: 32768, maxTokens: 16384 },
+  model: { id: "qwen2.5-coder:7b", contextWindow: 32768, maxTokens: 16384, reasoning: { mode: "none" } },
 });
 
 const memoRow = (provider: string, memo: string): ProviderMemoRow => ({ provider, memo });
@@ -130,7 +132,7 @@ test("カスタム行だけが customProviders[] の正になり、同じ id の
       name: "local-llm",
       baseUrl: "http://192.0.2.10:11434/v1",
       api: "openai-completions",
-      model: { id: "qwen2.5-coder:7b", contextWindow: 32768, maxTokens: 16384 },
+      model: { id: "qwen2.5-coder:7b", contextWindow: 32768, maxTokens: 16384, reasoning: { mode: "none" } },
       hasKey: true,
     },
   ]);

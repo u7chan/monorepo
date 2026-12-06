@@ -706,6 +706,30 @@ test("migrates a v4 db additively and keeps model settings across reopen", () =>
   }
 });
 
+test("v50 の custom_providers は推論の指定の列を足すだけで、定義とキーを保ち指定なしで読む", () => {
+  const dir = tempStoreDir();
+  try {
+    const first = AppDb.open({ storeDir: dir });
+    first.saveCustomProvider(customRow("local-llm", 1));
+    first.close();
+
+    const raw = new DatabaseSync(join(dir, APP_DB_FILENAME));
+    raw.exec("ALTER TABLE custom_providers DROP COLUMN reasoningMode");
+    raw.exec("ALTER TABLE custom_providers DROP COLUMN reasoningLevels");
+    raw.exec("PRAGMA user_version = 50");
+    raw.close();
+
+    const migrated = AppDb.open({ storeDir: dir });
+    assert.deepEqual(migrated.getCustomProvider("local-llm"), customRow("local-llm", 1));
+    const staged = { ...customRow("local-llm", 1), reasoningMode: "levels", reasoningLevels: "low,high" };
+    migrated.saveCustomProvider(staged);
+    assert.deepEqual(migrated.getCustomProvider("local-llm"), staged);
+    migrated.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("v49 の model_settings は既定 Effort の列を足すだけで、選択と暗号化済みキーを保つ", () => {
   const dir = tempStoreDir();
   try {
@@ -3304,6 +3328,8 @@ const customRow = (provider: string, fill = 1): CustomProviderRow => ({
   modelId: "qwen2.5-coder:7b",
   contextWindow: 32768,
   maxTokens: 8192,
+  reasoningMode: null,
+  reasoningLevels: null,
   ...storedSecret(fill),
 });
 
@@ -3342,6 +3368,8 @@ test("a new db creates custom_providers with the ciphertext columns and keeps th
       "ciphertext",
       "nonce",
       "keyVersion",
+      "reasoningMode",
+      "reasoningLevels",
     ]);
     check.close();
   } finally {

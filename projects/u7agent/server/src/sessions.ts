@@ -1289,6 +1289,7 @@ export class SessionStore {
       throw httpError(503, "ランタイムを利用できません");
     }
 
+    this.syncModelDefinition(record);
     // available へ厳密照合し、暗黙のフォールバックはしない
     const modelObject = input.model ? this.pi.resolveModel?.(input.model) : undefined;
     if (input.model && !modelObject) {
@@ -1442,6 +1443,35 @@ export class SessionStore {
     record.agentGeneration += 1;
     previous.session.dispose?.();
     return this.emitResync(record);
+  }
+
+  /** 実行中の会話は差し替えない (次の送信・Effort 変更・圧縮で揃える) */
+  syncModelDefinitions(): void {
+    for (const record of this.records.values()) {
+      if (this.isBusy(record) || record.session.isStreaming || record.changingSettings) continue;
+      try {
+        this.syncModelDefinition(record);
+      } catch {
+        console.warn(`[u7agent] model definition sync failed: ${record.id}`);
+      }
+    }
+  }
+
+  /** BFF の直接登録では SDK が読み込み済み session のモデルを引き直さないため、ここで揃える */
+  private syncModelDefinition(record: SessionRecord): void {
+    const { session } = record;
+    const current = session.model;
+    const state = session.agent?.state;
+    if (!current || !state) return;
+    const latest = this.pi?.registeredModel?.({ provider: current.provider, id: current.id });
+    if (!latest || latest === current) return;
+    const effort = () => JSON.stringify([session.thinkingLevel, session.getAvailableThinkingLevels()]);
+    const before = effort();
+    const level = session.thinkingLevel;
+    state.model = latest;
+    // 新しい定義で扱えない段階は SDK が寄せる
+    if (level) session.setThinkingLevel(level, { persist: false });
+    if (effort() !== before) this.emitResync(record);
   }
 
   /** resync は payload と同じ lastSeq を持つ (クライアントのカーソルになる) */
@@ -2480,6 +2510,7 @@ export class SessionStore {
     if (this.isBusy(record) || session.isStreaming || session.isIdle === false || record.changingSettings) {
       throw httpError(409, "セッションが実行中のため圧縮できません");
     }
+    this.syncModelDefinition(record);
     // 排他は最初の await より前に立て、task も同期で登録する (二重 POST / stop / delete の取りこぼしを防ぐ)
     record.compacting = true;
     record.compactionStartedAt = Date.now();
@@ -3847,6 +3878,7 @@ export class SessionStore {
 
   /** バックグラウンドランを開始する (呼び出し側はセッションが idle であることを保証する)。 */
   startRun(record: SessionRecord, text: string, sendId: string, runId?: string): RunState {
+    this.syncModelDefinition(record);
     const { session } = record;
     const run: RunState = {
       id: runId ?? randomBytes(8).toString("hex"),

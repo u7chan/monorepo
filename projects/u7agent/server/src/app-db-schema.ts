@@ -10,7 +10,7 @@ import { DEFAULT_GIT_IDENTITY } from "./git-identity";
 import { AGENT_PROMPT_LIMIT, PROMPT_LABEL_MAX, PROMPT_TEXT_MAX } from "./schema";
 
 /** テーブル定義を変えたら上げる。新規作成と加算移行はこの版へ揃え、未知の版は作り直す */
-export const APP_DB_SCHEMA_VERSION = 50;
+export const APP_DB_SCHEMA_VERSION = 51;
 
 // 既存 DB のテーブル再構築を避けるため旧 mention 列は残し、現行アプリからは参照しない。
 /**
@@ -84,7 +84,8 @@ CREATE TABLE IF NOT EXISTS provider_memos (
 /**
  * 設定 → モデルで作ったカスタムプロバイダーを 1 行 1 provider で持つ。
  * 定義と APIキーの暗号文を同じ行に置き、**行が無い = 未登録** (削除は行ごと消す)。
- * モデルは 1 provider = 1 model の現行仕様に合わせて 3 列で持つ (JSON の配列にはしない)。
+ * モデルは 1 provider = 1 model の現行仕様に合わせて列で持つ (JSON の配列にはしない)。
+ * `reasoningMode` が NULL = 推論の指定なし。`reasoningLevels` は段階指定のときだけのカンマ区切り。
  * `provider_credentials` と同じくアプリ所有なので `DROP_TABLES` に入れるが、
  * 加算移行では他テーブルの行を消さずに `CREATE TABLE IF NOT EXISTS` だけで合流させる。
  */
@@ -98,7 +99,9 @@ CREATE TABLE IF NOT EXISTS custom_providers (
   maxTokens     INTEGER NOT NULL,
   ciphertext    BLOB NOT NULL,
   nonce         BLOB NOT NULL,
-  keyVersion    INTEGER NOT NULL
+  keyVersion    INTEGER NOT NULL,
+  reasoningMode   TEXT,
+  reasoningLevels TEXT
 );
 `;
 
@@ -845,6 +848,9 @@ export class AppDbSchema {
       this.#addColumnIfMissing("model_settings", "defaultThinkingLevel", "TEXT");
       this.#db.query((db) => db.exec(PROVIDER_MEMOS_TABLE));
       this.#db.query((db) => db.exec(CUSTOM_PROVIDERS_TABLE));
+      // v50 -> v51: カスタムモデルの推論の指定。既存行は NULL = 指定なし (登録内容は変わらない)
+      this.#addColumnIfMissing("custom_providers", "reasoningMode", "TEXT");
+      this.#addColumnIfMissing("custom_providers", "reasoningLevels", "TEXT");
       // 改名は CREATE より先。順序を逆にすると v14 の DB で RENAME が失敗し、DB を使えないまま起動する
       this.#renameTableIfNeeded("image_settings", "content_settings");
       this.#renameColumnIfNeeded("content_settings", "model", "imageModel");

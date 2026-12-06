@@ -6,7 +6,13 @@
  */
 import type { CustomProviderRow, StoredAppSecret } from "./app-db";
 import { httpError } from "./http";
-import { PROVIDER_API_KEY_MAX_LENGTH, PROVIDER_API_KEY_MIN_LENGTH } from "./schema";
+import {
+  PROVIDER_API_KEY_MAX_LENGTH,
+  PROVIDER_API_KEY_MIN_LENGTH,
+  ThinkingLevelSchema,
+  type CustomProviderReasoning,
+  type ThinkingLevel,
+} from "./schema";
 
 /** 作成後に変更できない provider id。先頭は英小文字、末尾は英数字、大文字・`/`・空白は不可 */
 export const CUSTOM_PROVIDER_ID_PATTERN = /^[a-z](?:[a-z0-9-]{0,62}[a-z0-9])?$/;
@@ -27,6 +33,8 @@ export const CUSTOM_PROVIDER_MODEL_ID_MESSAGE = `モデル ID は空白なしで
 export const CUSTOM_PROVIDER_CONTEXT_WINDOW_MESSAGE =
   "contextWindow は正の整数で指定してください（実モデルの値より大きくしないでください）";
 export const CUSTOM_PROVIDER_MAX_TOKENS_MESSAGE = "maxTokens は正の整数で指定してください";
+export const CUSTOM_PROVIDER_REASONING_MESSAGE = "推論の指定が不正です";
+export const CUSTOM_PROVIDER_REASONING_LEVELS_MESSAGE = "推論の段階は off 以外を 1 つ以上指定してください";
 export const CUSTOM_PROVIDER_API_KEY_MESSAGE = `APIキーは ${PROVIDER_API_KEY_MIN_LENGTH}〜${PROVIDER_API_KEY_MAX_LENGTH} 文字で指定してください`;
 export const CUSTOM_PROVIDER_NOT_FOUND_MESSAGE = "このカスタムプロバイダーは登録されていません";
 export const CUSTOM_PROVIDER_STORED_ROWS_MESSAGE =
@@ -51,6 +59,7 @@ export interface CustomProviderModelInput {
   id: string;
   contextWindow: number;
   maxTokens?: number;
+  reasoning?: CustomProviderReasoning;
 }
 
 export interface CustomProviderInput {
@@ -72,6 +81,7 @@ export interface CustomProviderModel {
   id: string;
   contextWindow: number;
   maxTokens: number;
+  reasoning: CustomProviderReasoning;
 }
 
 /** 一覧・詳細の元になる定義。キーを持たず、応答 (CustomProviderSummary) の材料になる */
@@ -102,7 +112,9 @@ export interface CustomProviderRuntimeModel {
   id: string;
   name: string;
   input: ["text"];
-  reasoning: false;
+  reasoning: boolean;
+  thinkingLevelMap?: Partial<Record<ThinkingLevel, string | null>>;
+  compat?: { thinkingFormat: "openai" | "qwen-chat-template"; supportsReasoningEffort?: boolean };
   cost: { input: 0; output: 0; cacheRead: 0; cacheWrite: 0 };
   contextWindow: number;
   maxTokens: number;
@@ -188,6 +200,15 @@ function parsePositiveInteger(value: number, error: string): number {
   return value;
 }
 
+/** 段階は画面の並びへ揃えて重複を落とす */
+function parseReasoning(input: CustomProviderReasoning | undefined): CustomProviderReasoning {
+  if (input === undefined || input.mode === "none") return { mode: "none" };
+  if (input.mode === "toggle") return { mode: "toggle" };
+  const levels = ThinkingLevelSchema.options.filter((level) => input.levels.includes(level));
+  if (!levels.some((level) => level !== "off")) throw httpError(400, CUSTOM_PROVIDER_REASONING_LEVELS_MESSAGE);
+  return { mode: "levels", levels };
+}
+
 function parseModel(input: CustomProviderModelInput): CustomProviderModel {
   return {
     id: parseModelId(input.id),
@@ -196,6 +217,7 @@ function parseModel(input: CustomProviderModelInput): CustomProviderModel {
       input.maxTokens === undefined
         ? CUSTOM_PROVIDER_DEFAULT_MAX_TOKENS
         : parsePositiveInteger(input.maxTokens, CUSTOM_PROVIDER_MAX_TOKENS_MESSAGE),
+    reasoning: parseReasoning(input.reasoning),
   };
 }
 
@@ -245,6 +267,34 @@ export function assertCustomProviderIdAvailable(id: string, taken: readonly stri
   if (taken.includes(id)) throw httpError(400, CUSTOM_PROVIDER_ID_CONFLICT_MESSAGE);
 }
 
+type RuntimeReasoning = Pick<CustomProviderRuntimeModel, "reasoning" | "thinkingLevelMap" | "compat">;
+
+function runtimeReasoning(reasoning: CustomProviderReasoning): RuntimeReasoning {
+  switch (reasoning.mode) {
+    case "none":
+      return { reasoning: false };
+    case "levels":
+      return {
+        reasoning: true,
+        thinkingLevelMap: Object.fromEntries(
+          ThinkingLevelSchema.options.map((level) => {
+            const sent = level === "off" ? "none" : level;
+            return [level, reasoning.levels.includes(level) ? sent : null];
+          }),
+        ),
+        // 接続先からの自動判定に任せない (ホストによって送る形が変わる)
+        compat: { thinkingFormat: "openai", supportsReasoningEffort: true },
+      };
+    case "toggle":
+      return {
+        reasoning: true,
+        thinkingLevelMap: { minimal: null, low: null, high: null },
+        // `qwen` (直下の enable_thinking) にしない: chat template へ渡さず黙って無視するサーバーがある
+        compat: { thinkingFormat: "qwen-chat-template" },
+      };
+  }
+}
+
 /** SDK へ渡す登録内容。キーは含めず、runtime overlay に置く */
 export function customProviderRuntimeConfig(definition: CustomProviderDefinition): CustomProviderRuntimeConfig {
   return {
@@ -256,7 +306,7 @@ export function customProviderRuntimeConfig(definition: CustomProviderDefinition
         id: definition.model.id,
         name: definition.model.id,
         input: ["text"],
-        reasoning: false,
+        ...runtimeReasoning(definition.model.reasoning),
         cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
         contextWindow: definition.model.contextWindow,
         maxTokens: definition.model.maxTokens,
@@ -288,13 +338,38 @@ export function customProviderSummary(
   };
 }
 
+/** 応答用の読み方。不正な行もここでは落とさず、反映時の検証が degraded にする */
+function reasoningOfRow(row: CustomProviderRow): CustomProviderReasoning {
+  if (row.reasoningMode === "toggle") return { mode: "toggle" };
+  if (row.reasoningMode !== "levels") return { mode: "none" };
+  const stored = (row.reasoningLevels ?? "").split(",");
+  return { mode: "levels", levels: ThinkingLevelSchema.options.filter((level) => stored.includes(level)) };
+}
+
+/** 反映用の読み方。知らない値を黙って落とさない */
+function storedReasoning(row: CustomProviderRow): CustomProviderReasoning {
+  if (row.reasoningMode === null) return { mode: "none" };
+  if (row.reasoningMode === "toggle") return { mode: "toggle" };
+  const stored = (row.reasoningLevels ?? "").split(",");
+  const known: readonly string[] = ThinkingLevelSchema.options;
+  if (row.reasoningMode !== "levels" || !stored.every((level) => known.includes(level))) {
+    throw httpError(400, CUSTOM_PROVIDER_REASONING_MESSAGE);
+  }
+  return parseReasoning({ mode: "levels", levels: stored as ThinkingLevel[] });
+}
+
 /** 保存行から応答の材料を作る。行はキーの平文を持たない */
 export function customProviderSummarySourceOfRow(row: CustomProviderRow): CustomProviderSummarySource {
   return {
     id: row.provider,
     name: row.name,
     baseUrl: row.baseUrl,
-    model: { id: row.modelId, contextWindow: row.contextWindow, maxTokens: row.maxTokens },
+    model: {
+      id: row.modelId,
+      contextWindow: row.contextWindow,
+      maxTokens: row.maxTokens,
+      reasoning: reasoningOfRow(row),
+    },
   };
 }
 
@@ -321,6 +396,8 @@ export function customProviderRowOf(definition: CustomProviderDefinition, secret
     ciphertext: secret.ciphertext,
     nonce: secret.nonce,
     keyVersion: secret.keyVersion,
+    reasoningMode: definition.model.reasoning.mode === "none" ? null : definition.model.reasoning.mode,
+    reasoningLevels: definition.model.reasoning.mode === "levels" ? definition.model.reasoning.levels.join(",") : null,
   };
 }
 
@@ -334,6 +411,11 @@ export function storedCustomProviderDefinition(row: CustomProviderRow, apiKey: s
     name: parseName(row.name, row.provider),
     baseUrl: normalizeCustomProviderBaseUrl(row.baseUrl),
     apiKey: parseCustomProviderApiKey(apiKey),
-    model: parseModel({ id: row.modelId, contextWindow: row.contextWindow, maxTokens: row.maxTokens }),
+    model: parseModel({
+      id: row.modelId,
+      contextWindow: row.contextWindow,
+      maxTokens: row.maxTokens,
+      reasoning: storedReasoning(row),
+    }),
   };
 }
