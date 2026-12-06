@@ -1,6 +1,6 @@
 // 文脈が空の間のエージェント交代。同じ SDK セッションを作り直し、履歴・モデル / Effort を保つ。
 import assert from "node:assert/strict";
-import { chmod, mkdtemp } from "node:fs/promises";
+import { mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
@@ -10,7 +10,7 @@ import type { SandboxWorkspaceClient } from "../src/sandbox/client";
 import type { SessionRecord } from "../src/sessions";
 import { SessionStore } from "../src/sessions";
 import { entriesOf } from "../src/session-record-writes";
-import { sessionHeaderOf, sessionJsonlPath } from "../src/session-store";
+import { SessionFileWriter, sessionHeaderOf, sessionJsonlPath } from "../src/session-store";
 import { jsonPatch, jsonPost } from "./http-helpers";
 import { asPiBff, createStubPi, waitFor, type StubPiOptions } from "./stub-pi";
 
@@ -294,14 +294,18 @@ test("保存に失敗した交代は、ディスクにもメモリにも新側�
   });
   const previousAgentId = record.agentId;
   const sessionDir = dirname(sessionJsonlPath(record.id, storeDir));
-  await chmod(sessionDir, 0o500);
+  const backupDir = `${sessionDir}.bak`;
+  // ディレクトリの代わりに同名のファイルを置き、root でも meta の mkdir を失敗させる
+  await rename(sessionDir, backupDir);
+  await writeFile(sessionDir, "");
   try {
     await assert.rejects(
       store.changeAgent(record, { agentId: other.id, expectSpaceId: SPACE }),
       (error: { statusCode?: number }) => error.statusCode === 500,
     );
   } finally {
-    await chmod(sessionDir, 0o700);
+    await rm(sessionDir, { force: true });
+    await rename(backupDir, sessionDir);
   }
   assert.equal(record.agentId, previousAgentId, "メモリは旧側のまま");
   assert.equal(store.payload(record).agent?.id, previousAgentId);
@@ -328,15 +332,13 @@ test("JSONL の保存エラーが残っていても、交代は meta の確定�
     expectHistoryTail: store.payload(record).historyTail ?? "",
     expectSpaceId: SPACE,
   });
-  const sessionDir = dirname(sessionJsonlPath(record.id, storeDir));
-  await chmod(sessionDir, 0o500);
-  try {
-    // 件数を減らして全体書直しを誘発し、JSONL の writer に失敗を記録させる
-    await record.writer?.schedule(sessionHeaderOf(record.meta, "/tmp/project"), entriesOf(record.session).slice(0, -1));
-  } finally {
-    await chmod(sessionDir, 0o700);
-  }
-  assert.ok(record.writer?.error, "writer に以前のエラーが残っている");
+  // 書き込みが必ず失敗する writer に差し替え、以前の JSONL エラーが残った状態を作る
+  const failing = new SessionFileWriter(storeDir, record.id, { completeBytes: 0, entries: [] }, () => {
+    throw new Error("disk");
+  });
+  record.writer = failing;
+  await failing.schedule(sessionHeaderOf(record.meta, "/tmp/project"), entriesOf(record.session));
+  assert.ok(record.writer.error, "writer に以前のエラーが残っている");
 
   const payload = await store.changeAgent(record, { agentId: other.id, expectSpaceId: SPACE });
   assert.equal(payload.agent?.id, other.id, "JSONL のエラーで交代を失敗させない");
