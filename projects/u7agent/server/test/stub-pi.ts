@@ -688,6 +688,9 @@ export function createStubSession(options: StubSessionOptions = {}): StubSession
       getBranch: (fromId?: string) => branchFrom(fromId),
       getEntries: () => [...entries],
       getLeafId: () => leafId,
+      branch: (fromId: string) => {
+        leafId = fromId;
+      },
       resetLeaf: () => {
         leafId = null;
       },

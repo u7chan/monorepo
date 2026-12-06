@@ -10,6 +10,7 @@ import {
 } from "react";
 import { useComposerExpansion } from "../hooks/useComposerExpansion";
 import { useComposerVoiceDraft } from "../hooks/useComposerVoiceDraft";
+import { useLatestRef } from "../hooks/useLatestRef";
 import { useStopPromotionHold } from "../hooks/useStopPromotionHold";
 import type { Attachment } from "../lib/attachments";
 import type { ComposerSettings } from "../lib/composerSettings";
@@ -42,7 +43,7 @@ import {
   VoiceInputStopButton,
 } from "./composer/VoiceInputControls";
 import { useConfirm } from "./ConfirmProvider";
-import { ArrowUpIcon, CollapseIcon, ExpandIcon, StopIcon } from "./icons";
+import { ArrowUpIcon, CloseIcon, CollapseIcon, ExpandIcon, PencilIcon, StopIcon } from "./icons";
 
 export type ComposerProps = {
   activity: string;
@@ -104,6 +105,10 @@ export type ComposerProps = {
   voiceInputScope?: string;
   /** 音声の操作中の phase。再実行 / 未送信の再送を App が止める根拠 */
   onVoiceInputPhaseChange?: (phase: VoiceInputComposerPhase) => void;
+  /** 送信済みメッセージの編集対象。seq が変わったときだけ本文を入れる */
+  editTarget?: { text: string; seq: number } | null;
+  /** 編集モードをやめる。本文は下書きとして残す */
+  onCancelEdit?: () => void;
   /** `titleSource` は定型プロンプトを結合する前の本文 (一覧タイトルの元) */
   onSend: (text: string, titleSource?: string) => void;
   onStop: () => void;
@@ -172,6 +177,8 @@ export function Composer({
   voiceInputModel = "",
   voiceInputScope,
   onVoiceInputPhaseChange,
+  editTarget = null,
+  onCancelEdit,
   onSend,
   onStop,
   onAttachFiles,
@@ -204,6 +211,8 @@ export function Composer({
   const dropPointRef = useRef<{ x: number; y: number } | null>(null);
   // 確認ダイアログ (初回の録音で 1 度だけ出す)
   const confirm = useConfirm();
+  const editCancelRef = useLatestRef(onCancelEdit);
+  const clearSuggestionRef = useLatestRef(onClearSuggestion);
   // 本文の写し。音声のコールバックは再描画をまたいで届くので、state の遅れを挟まずに前の本文と比べる
   const valueRef = useRef(value);
   /** 本文の書き換えは必ずここを通す (valueRef を同じ描画で最新にする) */
@@ -222,6 +231,47 @@ export function Composer({
     visible,
     ...(onVoiceInputPhaseChange === undefined ? {} : { onPhaseChange: onVoiceInputPhaseChange }),
   });
+
+  // 編集対象の seq が変わったときだけ本文を入れる。同じ対象を選び直したときも再適用する
+  const appliedEditSeq = useRef(0);
+  useEffect(() => {
+    if (!editTarget || editTarget.seq === appliedEditSeq.current) return;
+    appliedEditSeq.current = editTarget.seq;
+    let cancelled = false;
+    const apply = () => {
+      if (cancelled) return;
+      applyValue(editTarget.text);
+      clearSuggestionRef.current();
+      requestAnimationFrame(() => {
+        const target = inputRef.current;
+        if (!target) return;
+        target.focus();
+        target.setSelectionRange(target.value.length, target.value.length);
+      });
+    };
+    if (valueRef.current.trim() === "" || valueRef.current === editTarget.text) {
+      apply();
+      return () => {
+        cancelled = true;
+      };
+    }
+    void confirm({
+      kind: "confirm",
+      title: "入力中の内容を置き換えますか？",
+      body: ["送信済みメッセージの編集を始めると、入力中の内容は置き換わります。"],
+      confirmLabel: "置き換える",
+    }).then((ok) => {
+      if (cancelled) return;
+      if (!ok) {
+        editCancelRef.current?.();
+        return;
+      }
+      apply();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [applyValue, confirm, editTarget]);
 
   const attachmentsBusy = attachments.some((item) => item.status !== "done");
   const hasAttachment = attachments.some((item) => item.status === "done");
@@ -449,9 +499,15 @@ export function Composer({
   const sendButton = (
     <button
       type="submit"
-      aria-label="送信"
+      aria-label={editTarget ? "送り直す" : "送信"}
       // 実行中の送信は中断ではなく待機キューへ積む。形の切替でここを取り違えないよう、送信の側に書く
-      title={stopVisible && !settings.sendBlockedReason ? "実行中のため、待機キューに積んでから送信します" : undefined}
+      title={
+        editTarget
+          ? "送信済みメッセージを送り直します"
+          : stopVisible && !settings.sendBlockedReason
+            ? "実行中のため、待機キューに積んでから送信します"
+            : undefined
+      }
       disabled={
         !runtimeReady ||
         sending ||
@@ -479,6 +535,27 @@ export function Composer({
   const suggestionChip = suggestion ? (
     <SuggestionChip suggestion={suggestion} singleColumn={singleColumn} onClear={clearSuggestion} />
   ) : null;
+  const editChip =
+    editTarget && onCancelEdit ? (
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+        <div className="flex min-w-0 items-center gap-1.5 rounded-lg border border-accent/30 bg-accent-wash px-2 py-1 text-2xs text-ink-soft">
+          <PencilIcon />
+          <span className="truncate">送信済みメッセージを編集中</span>
+          <button
+            type="button"
+            aria-label="編集をやめる"
+            title="編集をやめて通常の送信に戻す"
+            onClick={onCancelEdit}
+            className="grid size-5 shrink-0 cursor-pointer place-items-center rounded text-ink-faint transition-colors hover:bg-hover hover:text-ink"
+          >
+            <CloseIcon />
+          </button>
+        </div>
+        <span className="text-2xs text-ink-faint">
+          送信すると、この発言より後のやり取りは履歴から外れます（ツール操作・課金・通知は戻りません）
+        </span>
+      </div>
+    ) : null;
 
   return (
     <footer className="w-full min-w-0">
@@ -625,9 +702,9 @@ export function Composer({
               singleColumn={singleColumn}
               onRemove={onRemoveAttachment}
             />
-            {singleColumn ? suggestionChip : null}
+            {editChip ?? (singleColumn ? suggestionChip : null)}
             <div className={cn("flex items-end", singleColumn ? "gap-2" : "gap-2.5", expandedUi && "min-h-0 flex-1")}>
-              {singleColumn ? null : suggestionChip}
+              {singleColumn || editChip ? null : suggestionChip}
               <textarea
                 ref={inputRef}
                 rows={1}

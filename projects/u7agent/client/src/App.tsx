@@ -175,6 +175,16 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
   );
   // 待機中の送信。件数・順位・取り消しの正はこの配列 (ブロックは composer の直上)
   const queuedSends = useMemo(() => queuedSendsOf(app.chat.bubbles), [app.chat.bubbles]);
+  // 送信済みメッセージの編集を出せる状態か。実行・待機・圧縮・送信中は対象にしない
+  const canEditSentMessage =
+    app.sessionId !== "" &&
+    !app.sending &&
+    app.chat.queueDepth === 0 &&
+    voiceInputPhase === "idle" &&
+    (app.chat.runStatus === "idle" ||
+      app.chat.runStatus === "completed" ||
+      app.chat.runStatus === "stopped" ||
+      app.chat.runStatus === "error");
   // 作業先 (バーのチップ / 空状態の見出し)。未作成チャットは作成先、セッションはその所属が作業先になる
   const scope = chatScope({
     cwd: app.cwd,
@@ -201,6 +211,26 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
     sessionId: app.sessionId,
     handoff: app.chat.handoff,
   });
+  // 送信済みメッセージの編集。seq は同じ本文を選び直したときも Composer へ適用し直す合図
+  const [editTarget, setEditTarget] = useState<{
+    sessionId: string;
+    sendId: string;
+    text: string;
+    seq: number;
+  } | null>(null);
+  const editSeqRef = useRef(0);
+  useEffect(() => {
+    setEditTarget((current) => (current === null || current.sessionId === app.sessionId ? current : null));
+  }, [app.sessionId]);
+  const handleEditUserMessage = useCallback(
+    (sendId: string, text: string) => {
+      if (!app.sessionId) return;
+      editSeqRef.current += 1;
+      setEditTarget({ sessionId: app.sessionId, sendId, text, seq: editSeqRef.current });
+    },
+    [app.sessionId],
+  );
+  const handleCancelEdit = useCallback(() => setEditTarget(null), []);
   const [navOpen, setNavOpen] = useState(false);
   // 作業フォルダの面 (desktop の右パネル / singleColumn の全画面シート) と、面ローカルの状態。
   // 閉じる契機の監視キーと、モードを既定へ戻す契機も面の側が持つ
@@ -329,9 +359,26 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
   // 入力欄は定型プロンプトを結合する前の本文も渡す (一覧タイトルを固定文で埋めないため)
   const handleComposerSend = useCallback(
     (text: string, titleSource?: string) => {
-      handleSend(text, titleSource === undefined ? undefined : { titleSource });
+      const target = editTarget !== null && editTarget.sessionId === app.sessionId ? editTarget : null;
+      handleSend(text, {
+        ...(titleSource === undefined ? {} : { titleSource }),
+        ...(target === null
+          ? {}
+          : {
+              replaceSendId: target.sendId,
+              onSent: () => setEditTarget((current) => (current?.sendId === target.sendId ? null : current)),
+              onFailed: () => {
+                editSeqRef.current += 1;
+                setEditTarget((current) =>
+                  current !== null && current.sessionId === target.sessionId && current.sendId === target.sendId
+                    ? { ...current, text, seq: editSeqRef.current }
+                    : current,
+                );
+              },
+            }),
+      });
     },
-    [handleSend],
+    [app.sessionId, editTarget, handleSend],
   );
 
   const handleStop = useCallback(() => {
@@ -821,6 +868,8 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
                   onSuggestion={suggestionChip.select}
                   onResendUnsent={handleResendUnsent}
                   onDiscardUnsent={handleDiscardUnsent}
+                  onEditUserMessage={handleEditUserMessage}
+                  canEditLastMessage={canEditSentMessage}
                   answerable={app.chat.runStatus === "running"}
                   onAnswerQuestion={app.answerQuestion}
                   networkAccess={app.chat.networkAccess}
@@ -863,6 +912,8 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
               suggestion={suggestionChip.active}
               rootCwd={app.health?.cwd ?? ""}
               skills={app.sessionSkills}
+              editTarget={editTarget?.sessionId === app.sessionId ? editTarget : null}
+              onCancelEdit={handleCancelEdit}
               onSend={handleComposerSend}
               onStop={handleStop}
               onCompact={app.sessionId ? handleCompact : undefined}

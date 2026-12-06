@@ -265,6 +265,8 @@ export const PostMessageBodySchema = z.object({
   attachments: z.array(z.string()).optional(),
   /** 未送信メッセージの再送。本文は保存済みの生テキストを使い、同じ送信IDで実行し直す */
   resendSendId: z.string().optional(),
+  /** 送信済みメッセージの送り直し。最後の user メッセージだけを対象にし、本文は今回の text を使う */
+  replaceSendId: z.string().optional(),
 });
 export type PostMessageBody = z.infer<typeof PostMessageBodySchema>;
 /**

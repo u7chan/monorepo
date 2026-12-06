@@ -51,8 +51,8 @@ export function sessionHistoryClearConfirmRequest(title: string): ConfirmRequest
 }
 
 /**
- * 同じ会話で履歴世代 (payload の `historyGeneration`) が変わったか。会話の切替は比較しない
- * (sessionId を組にして持つ)。変わったら旧カーソル・旧バブル・取得中の旧ページを失効させる。
+ * 同じ会話で履歴世代 (payload の `historyGeneration`) が変わったか (クリア / 送り直し)。
+ * 会話の切替は比較せず、変わったら旧カーソル・旧バブル・取得中の旧ページを失効させる。
  */
 export function historyClearedBetween(
   previous: { sessionId: string; generation: string },

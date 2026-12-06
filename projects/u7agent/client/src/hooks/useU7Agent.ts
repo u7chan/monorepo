@@ -50,6 +50,12 @@ export type SendMessageOptions = {
    * (省略時はサーバーが送信本文を使う)。
    */
   titleSource?: string;
+  /** 送信済みメッセージの送り直し。最後の user メッセージをこの送信IDで置き換える */
+  replaceSendId?: string;
+  /** POST が成功した直後のフック (編集モードの終了など) */
+  onSent?: () => void;
+  /** POST が失敗したときのフック (編集内容の復元など) */
+  onFailed?: () => void;
 };
 
 export function useU7Agent({ pendingSessionId }: UseU7AgentOptions = {}) {
@@ -308,9 +314,12 @@ export function useU7Agent({ pendingSessionId }: UseU7AgentOptions = {}) {
         attachments: paths,
         // 送れたときだけチップを消す (失敗したファイルは作業フォルダに残るが、送信前に消さない)。
         // 再実行は編集中のチップを消費しないので onSent を渡さない
-        onSent: includeAttachments
-          ? () => commitAttachments((prev) => prev.filter((item) => !sentIds.includes(item.id)))
-          : undefined,
+        onSent: () => {
+          if (includeAttachments) commitAttachments((prev) => prev.filter((item) => !sentIds.includes(item.id)));
+          options.onSent?.();
+        },
+        ...(options.onFailed === undefined ? {} : { onFailed: options.onFailed }),
+        ...(options.replaceSendId === undefined ? {} : { replaceSendId: options.replaceSendId }),
         dispatch,
         setSending,
         setRuntimeStatus,

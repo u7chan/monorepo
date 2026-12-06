@@ -127,11 +127,16 @@ export function createSpaceApi(spaceId: string) {
     // 履歴は消さずに文脈だけを切る。確認時点の末尾を送り、会話が進んでいれば 409 になる
     resetSessionContext: (id: string, json: { historyTail: string }) =>
       read<SessionContextResetResponse>(session.context.reset.$post({ param: { id }, json })),
-    postMessage: (id: string, text: string, attachments: string[] = [], titleSource?: string) =>
+    postMessage: (id: string, text: string, attachments: string[] = [], titleSource?: string, replaceSendId?: string) =>
       read<PostMessageResult>(
         session.messages.$post({
           param: { id },
-          json: { text, attachments, ...(titleSource === undefined ? {} : { titleSource }) },
+          json: {
+            text,
+            attachments,
+            ...(titleSource === undefined ? {} : { titleSource }),
+            ...(replaceSendId === undefined ? {} : { replaceSendId }),
+          },
         }),
       ),
     resendMessage: (id: string, sendId: string) =>

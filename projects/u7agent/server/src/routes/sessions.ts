@@ -353,6 +353,9 @@ export function createSessionRoutes({
       if (record.changingAgent) {
         return c.json({ error: "エージェントを交代しています。完了してから送信してください" }, 409);
       }
+      if (body.resendSendId !== undefined && body.replaceSendId !== undefined) {
+        return c.json({ error: "resendSendId and replaceSendId cannot be used together" }, 400);
+      }
       // 未送信メッセージの再送は、保存済みの生の本文をサーバー側で使う。クライアントへは表示用の
       // マスク済みの本文しか渡らないため、本文を送り直させるとキーが欠けたまま送られる
       if (body.resendSendId !== undefined) {
@@ -384,26 +387,27 @@ export function createSessionRoutes({
       // 実行 (またはキュー位置) は SessionStore がバックグラウンドで進めるため即座に返す。
       // 注記は履歴とモデルへ渡すためここで合成し、title は注記と展開結果を除いた本文から作る。
       // 保存先はプロジェクトの外にあるため、モデルへは絶対パスで知らせる
-      const result = store.postMessage(
-        record,
-        composePrompt(
-          prompt,
-          attachments.map((path) => workspaceAbs(store.rootCwd, path)),
-        ),
-        // 展開後の本文でタイトルを作ると `<skill …>` が並ぶので、ユーザーが打った本文を使う。
-        // 定型プロンプトの結合前の本文が届いていれば、それを優先する (タイトルから固定文を除く)。
-        // スキル参照は、タイトル用の文字列そのものが実際に展開されたときだけ外す (未知の `/skill:` や、
-        // 定型プロンプト側の別スキルの展開結果を流用しない)
-        {
-          titleSource: titleSource,
-          skillCommandRecognized: titleSkillCommandRecognized({
-            titleSource,
-            sentText: text,
-            expandedText: prompt,
-          }),
-          expectAgentGeneration: agentGeneration,
-        },
+      const message = composePrompt(
+        prompt,
+        attachments.map((path) => workspaceAbs(store.rootCwd, path)),
       );
+      // 展開後の本文でタイトルを作ると `<skill …>` が並ぶので、ユーザーが打った本文を使う。
+      // 定型プロンプトの結合前の本文が届いていれば、それを優先する (タイトルから固定文を除く)。
+      // スキル参照は、タイトル用の文字列そのものが実際に展開されたときだけ外す (未知の `/skill:` や、
+      // 定型プロンプト側の別スキルの展開結果を流用しない)
+      const postOptions = {
+        titleSource: titleSource,
+        skillCommandRecognized: titleSkillCommandRecognized({
+          titleSource,
+          sentText: text,
+          expandedText: prompt,
+        }),
+        expectAgentGeneration: agentGeneration,
+      };
+      const result =
+        body.replaceSendId === undefined
+          ? store.postMessage(record, message, postOptions)
+          : await store.rewindAndPost(record, body.replaceSendId, message, postOptions);
       // 引き継ぎのチップの消費済み印は、受理応答を返す前に保存の成功を確かめる
       const { handoffSaving, ...rest } = result;
       await awaitHandoffSave(handoffSaving);

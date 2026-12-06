@@ -145,6 +145,7 @@ function recordOf(sessionManager: NonNullable<PiSessionLike["sessionManager"]>):
     agentGeneration: 0,
     clearingHistory: false,
     resettingContext: false,
+    rewinding: false,
     compacting: false,
     notify: false,
     pinned: false,

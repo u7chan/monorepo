@@ -727,16 +727,22 @@ export function applyHistoryAction(state: ChatState, action: HistoryChatAction):
       };
     }
 
-    case "resetHistory":
-      // 会話 id は保ち、表示と履歴だけを捨てる (引き継ぎ後の payload が新しい世代を埋める)。
-      // runEndSeq / sendSeq は単調に保ち、bubble id も再利用しない
+    case "resetHistory": {
+      // 会話 id と runEndSeq / sendSeq / nextId は保ち、表示と履歴だけを捨てる。送り直しの resync だけは
+      // 置換送信の live エコーを残す (残さないと送信直後に新メッセージが一瞬消える)
+      const liveUsers = action.keepLiveUser
+        ? state.bubbles.filter(
+            (bubble) => bubble.role === "user" && bubble.entryId === undefined && bubble.legacy !== true,
+          )
+        : [];
+      const liveIds = new Set(liveUsers.map((bubble) => bubble.id));
       return {
         ...state,
-        bubbles: [],
+        bubbles: liveUsers,
         dividers: [],
         toolBubbleIds: {},
         runTools: {},
-        pendingEchoIds: [],
+        pendingEchoIds: action.keepLiveUser ? state.pendingEchoIds.filter((id) => liveIds.has(id)) : [],
         clearedSendIds: [],
         queuedSnapshots: {},
         currentRunId: undefined,
@@ -760,6 +766,7 @@ export function applyHistoryAction(state: ChatState, action: HistoryChatAction):
         canResetContext: false,
         agentSettable: false,
       };
+    }
 
     case "resync": {
       const payload = action.payload;
