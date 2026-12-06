@@ -143,6 +143,12 @@ export function createSessionHistory({
     dispatch({ type: "resetHistory" });
   }
 
+  /** 履歴の入れ替わり (クリア / 送り直し)。置換送信の live エコーだけは残す */
+  function resetForHistoryChange(): void {
+    discard();
+    dispatch({ type: "resetHistory", keepLiveUser: true });
+  }
+
   return {
     refresh,
     loadOlder,
@@ -150,11 +156,11 @@ export function createSessionHistory({
     discard,
     reset,
     acceptPayload(incoming: SessionPayload): SessionPayload {
-      // 同じ会話で履歴世代が変わった = 履歴のクリア。旧カーソルと進行中の旧要求を失効させ、
-      // payload に残る旧メッセージは適用しない (表示はクリア後の履歴を取り直して正とする)
+      // 同じ会話で履歴世代が変わった = 履歴の入れ替わり。旧カーソルと進行中の旧要求を失効させ、
+      // payload に残る旧メッセージは適用しない (表示は新しい履歴を取り直して正とする)
       const cleared = sessionIdRef.current === incoming.sessionId && historyClearedBetween(scope, incoming);
       scope = { sessionId: incoming.sessionId, generation: incoming.historyGeneration };
-      if (cleared) reset();
+      if (cleared) resetForHistoryChange();
       const payload = cleared ? withoutOldHistory(incoming) : incoming;
       latestPayload = payload;
       return payload;

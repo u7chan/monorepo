@@ -287,10 +287,10 @@ export type ChatAction =
   /** 利用者の操作の開始。操作の結果 (notice) はここでだけ用済みにする (応答では消さない) */
   | { type: "clearNotice" }
   /**
-   * 引き継ぎなど、同じ会話 id のまま履歴が入れ替わった世代を開く。旧バブルと履歴のカーソルを捨てる
-   * (`resync` は同じ id を「履歴を保つ会話」と見るため、先に捨てないと前の世代が残る)。
+   * 同じ会話 id のまま履歴が入れ替わった世代を開く。旧バブルとカーソルを捨てる。`keepLiveUser` は
+   * 送り直しの resync 用で、置換送信の live エコーだけを残す。
    */
-  | { type: "resetHistory" };
+  | { type: "resetHistory"; keepLiveUser?: boolean };
 
 export const initialChatState: ChatState = {
   bubbles: [],

@@ -15,6 +15,8 @@
 { "text": "これを見て", "attachments": [".u7agent/uploads/a1b2c3d4e5/photo-1.png", ".u7agent/uploads/a1b2c3d4e5/report.pdf"] }
 // request (未送信メッセージの再送。text は載せない)
 { "resendSendId": "…" }
+// request (送信済みメッセージの送り直し。最後の user メッセージだけ)
+{ "text": "完成版の本文", "replaceSendId": "…" }
 // response (202)
 { "sessionId": "…", "status": "running", "queued": false, "queueDepth": 0, "sendId": "…", "runId": "…" }
 ```
@@ -22,6 +24,7 @@
 - `attachments` は root 相対のパスで、そのセッションの保存先（[session-files.md](session-files.md#スペースごとの配置)）配下だけを許可する（`./` は正規化、`..`・絶対パス・ディレクトリ自体・別セッションの保存先は 400）。最大 10 件、文字列以外は 400。
 - `text` は空でも添付があれば送れる（本文も添付も無いときだけ 400）。
 - `resendSendId` は payload の `pendingSends` の `sendId` を指定する。本文はストアに保存済みの生テキストを使い、同じ送信IDで実行し直す（表示用のマスク済み本文を送り直さない）。実行へ割り当て直すときは新しい `runId` になる。配送中 / 実行中 / 注入済みの送信IDへの二重の再送は重ねず、現在の状態を返す。記録が無い（保存済み / 破棄済み）送信IDは 409。受理の記録はそのままで、user entry が保存された時点で未送信から外れる。受付後は `resync` を 1 件配り、別タブの未送信表示を更新する（キュー受付の `queued` は `sendId` を載せる）
+- `replaceSendId` は現在のブランチの最後の user メッセージを指す送信IDで、本文は今回の `text` を使う。`resendSendId` とは排他（同時指定は 400）。対象が最後でない・見つからない・実行中・回答待ち・キュー待ち・圧縮中・設定変更中・停止処理中・片付け中は 409。置換は同じ保存で会話を分岐し（`u7agent:message-rewind` の marker を残す）、`meta.historyGeneration` を更新して `resync` を 1 件配ってから通常の送信を始める。旧枝は表示・履歴・エクスポートから消えるが `session.jsonl` には残り、生ログには残る。ツール副作用・課金・通知・承認は戻らない。契約の詳細は [run-lifecycle.md](run-lifecycle.md#送信の送り直し)
 - `titleSource` は一覧タイトルの元にする本文で、定型プロンプト（チップ）を結合する前の入力を渡す。省略時は `text` を使う（従来形式のクライアントはタイトル用の情報を送らない）。`text` と同じ上限（413）を適用し、`text` を超える情報は受け付けない。タイトルの抽出規則と AI 要約は [session-title.md](session-title.md)
 - `text` が `/skill:` で始まるときは、BFF が本文ブロックへ展開してから送る（[`/skill:` の展開](#skill-の展開)）。タイトルは展開前の `titleSource` から、認識したスキル参照だけを外して作る（`<skill …>` の本文をタイトルへ混ぜない）。`/skill:` を参照として外すのは実際に展開できたときだけで、未知のスキル指定はタイトルにも本文のまま残す（[session-title.md](session-title.md#タイトルの作り方)）。
 - エージェントを交代している間の送信は、**スキル展開の前に 409** にする（展開中に交代が失敗してフラグが消えても旧スキル本文を通さない）。展開は開始時のエージェント世代でスキルを解決するため、**展開中に交代が確定した送信も 409** で受理しない（旧エージェントだけが許可するスキル本文を、新しい SDK の送信に混ぜない。[api-session-state.md](api-session-state.md#patch-apisessionsidagent)）。

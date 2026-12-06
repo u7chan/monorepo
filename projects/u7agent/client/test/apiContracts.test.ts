@@ -750,6 +750,7 @@ test("送信は定型プロンプトを結合する前の本文を titleSource �
   });
   await postMessage("session-a", "固定文\n\n依頼本文", [], "依頼本文");
   await postMessage("session-a", "固定文だけ", []);
+  await postMessage("session-a", "完成版", [], undefined, "send-9");
   assert.deepEqual(await requests[0]!.json(), {
     text: "固定文\n\n依頼本文",
     attachments: [],
@@ -757,6 +758,7 @@ test("送信は定型プロンプトを結合する前の本文を titleSource �
   });
   // titleSource を渡さない従来形式は、送信本文だけを送る (旧クライアントと同じ本文)
   assert.deepEqual(await requests[1]!.json(), { text: "固定文だけ", attachments: [] });
+  assert.deepEqual(await requests[2]!.json(), { text: "完成版", attachments: [], replaceSendId: "send-9" });
 });
 
 test("OAuth サインインは provider のパスへ開始 / 送信 / 中断 / サインアウトを送る", async (t) => {

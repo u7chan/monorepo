@@ -2,6 +2,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { Bubble, CompactionMarker } from "../lib/chatTypes";
 import { isLiveTurnBubble } from "../lib/chatItems";
+import { editableUserMessageOf } from "../lib/userMessageEdit";
 import { useMessageCopy } from "../hooks/useMessageCopy";
 import {
   anchoredScrollTop,
@@ -68,6 +69,10 @@ export type ChatAreaProps = {
   onResendUnsent?: (sendId: string) => void;
   /** 未送信メッセージの破棄 */
   onDiscardUnsent?: (sendId: string) => void;
+  /** 送信済みメッセージの編集を開始する (最後の user バブルだけ) */
+  onEditUserMessage?: (sendId: string, text: string) => void;
+  /** 最後の user バブルを編集できる状態か (実行中・キュー・送信中は false) */
+  canEditLastMessage?: boolean;
   /** 実行中の run か (ask_user の回答を受け付けるかの根拠) */
   answerable?: boolean;
   /** ask_user の回答。エラーはカード内に出し、入力は消さない */
@@ -114,6 +119,8 @@ export function ChatArea({
   onSuggestion,
   onResendUnsent,
   onDiscardUnsent,
+  onEditUserMessage,
+  canEditLastMessage = false,
   answerable = false,
   onAnswerQuestion,
   networkAccess,
@@ -145,6 +152,10 @@ export function ChatArea({
   );
   // resync では run の toolCall が最後のバブルへまとまるため、全バブル横断で同じ呼び出しをバッジ 1 件に統合する
   const skillBadges = skillBadgesOf(bubbles);
+  const editTarget = useMemo(
+    () => (canEditLastMessage ? editableUserMessageOf(bubbles) : undefined),
+    [bubbles, canEditLastMessage],
+  );
   // ヘッダーは狭いので候補の name だけを使う (同名衝突に provider を添えるのは選択リスト側の都合)
   const modelLabels = useMemo(() => {
     const labels = new Map<string, string>();
@@ -326,6 +337,11 @@ export function ChatArea({
         turnEnd={item.turnEnd}
         // 添付の注記を除いた本文をコピーする (MessageView が分解して渡す)
         onCopy={(text) => void copyMessage(text, `bubble_${bubble.id}`)}
+        onEdit={
+          onEditUserMessage !== undefined && editTarget?.bubbleId === bubble.id
+            ? () => onEditUserMessage(editTarget.sendId, editTarget.text)
+            : undefined
+        }
         copiedId={copiedId}
         copyFailure={copyFailure}
         onCopyTool={(card) => void copyMessage(toolCallCopyText(card), `tool_${card.id}`)}

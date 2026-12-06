@@ -243,6 +243,8 @@ export interface SessionRecord {
    * 操作を 409 にする (保存に失敗したときに境界を取り除くため、その間に履歴を進めさせない)。
    */
   resettingContext: boolean;
+  /** 送信の送り直しの確定待ち。true の間は別の送信や停止を 409 にする */
+  rewinding: boolean;
   /**
    * 手動 compaction の実行中フラグ。SDK の isCompacting と違い、SDK 実行中と保存待ちの
    * 両方で true (排他の正はここで、busy 判定もこの値で行う)

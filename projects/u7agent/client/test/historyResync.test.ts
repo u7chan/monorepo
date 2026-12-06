@@ -1597,6 +1597,26 @@ test("同じ会話 id でも引き継ぎの再読込では旧バブルと履歴�
   assert.equal(page.nextId, reset.nextId);
 });
 
+test("送り直しの履歴入れ替わりでは、置換送信の live エコーと pending を残す", () => {
+  const withHistory = chatReducer(initialChatState, {
+    type: "resyncHistory",
+    page: historyPage([userMsg("u1", "途中送信"), msg("m1", "active", "前の応答")], { messageCount: 2 }),
+  });
+  const echoed = chatReducer(withHistory, { type: "localUser", text: "完成版", at: 2 });
+
+  const reset = chatReducer(echoed, { type: "resetHistory", keepLiveUser: true });
+
+  assert.deepEqual(
+    reset.bubbles.map((bubble) => bubble.text),
+    ["完成版"],
+    "置換送信のエコーだけを残す",
+  );
+  assert.deepEqual(reset.pendingEchoIds, echoed.pendingEchoIds, "echoSendId の対応付けを残す");
+  assert.equal(reset.history.supported, false, "旧履歴のカーソルは捨てる");
+  const attached = chatReducer(reset, { type: "echoSendId", sendId: "send-9" });
+  assert.equal(attached.bubbles[0]?.sendId, "send-9", "残したエコーへ送信IDを結び付けられる");
+});
+
 test("履歴 API を前提に長い初期 payload は直近だけを legacy 表示し、404 では全量へ戻す", () => {
   const messages = Array.from({ length: LEGACY_INITIAL_MAX_MESSAGES + 50 }, (_, index) => ({
     role: index % 2 === 0 ? ("user" as const) : ("assistant" as const),

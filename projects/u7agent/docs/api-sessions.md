@@ -190,7 +190,7 @@
 
 `eventGeneration` は SSE の世代（[イベント購読](api-session-runtime.md#get-apisessionsidevents) を参照）。`lastSeq` と組でカーソルの整合判定に使う。
 
-`historyGeneration` は**会話履歴の世代**で、履歴のクリアでだけ変わり、SSE の世代とは独立に再起動後も残る（旧データは空文字）。クリアでは同じ会話 ID のまま履歴が入れ替わるため、クライアントはこの値が変わったときに旧カーソル・旧バブル・取得中の旧ページ・進行中の旧要求を失効させて履歴を取り直す（[frontend.md](frontend.md#チャット状態とレンダリング)）。`eventGeneration` で代用しないのは、BFF の再起動や sweep でも変わるため。
+`historyGeneration` は**会話履歴の世代**で、履歴のクリアと送信の送り直しで変わり、SSE の世代とは独立に再起動後も残る（旧データは空文字）。どちらも同じ会話 ID のまま履歴が入れ替わるため、クライアントはこの値が変わったときに旧カーソル・旧バブル・取得中の旧ページ・進行中の旧要求を失効させて履歴を取り直す（[frontend.md](frontend.md#チャット状態とレンダリング)）。`eventGeneration` で代用しないのは、BFF の再起動や sweep でも変わるため。
 
 `pendingSends` は 202 で受理したが user entry としてまだ保存されていない送信（古い→新しい）。要素は `{ sendId, runId?, text, at, state, position? }` で、`text` は表示用にマスク済み、`runId` は実行へ割り当て済みのときだけ載る（手動圧縮待ちなど未割当の送信では省略する）。`state` は `unsent`（未送信）/ `queued`（配送待ち。取消できる）/ `steering`（SDK が取り出して反映中。取消・再送・破棄は不可）/ `running`（実行中）で、`queued` と `steering` の境目は SDK の実キューから取り出されたかどうか。判定は `server/src/schema.ts` の `PendingSendSchema` と `server/src/session-steering.ts` / `server/src/session-payload.ts` を正とする。`position` は **BFF の配送キューの並び**（SDK へ渡した分も含む）の index + 1 で、`queueDepth` も同じ集合を数える（上限も同じ件数で判定する）。送信の照合・取消・再送・破棄はすべて `sendId` で行い、`runId` は実行への所属だけを表す。
 

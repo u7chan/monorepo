@@ -130,6 +130,7 @@ export interface PiSessionLike {
     getBranch?(fromId?: string): unknown[];
     getEntries?(): unknown[];
     getLeafId?(): string | null;
+    branch?(fromId: string): void;
     resetLeaf?(): void;
     appendCustomEntry?(customType: string, data?: unknown): string;
   };
@@ -196,6 +197,8 @@ export interface PiRuntimeLike {
  * 「境界以降だけが SDK の現行ブランチ」になる起点を兼ねる。
  */
 export const CONTEXT_RESET_CUSTOM_TYPE = "u7agent:context-reset";
+/** 送信の取り消しで、巻き戻した枝の末尾に置く `custom` entry の識別子 */
+export const MESSAGE_REWIND_CUSTOM_TYPE = "u7agent:message-rewind";
 
 export function isContextResetEntry(entry: PiSessionEntryLike | undefined): boolean {
   return entry?.type === "custom" && entry.customType === CONTEXT_RESET_CUSTOM_TYPE;

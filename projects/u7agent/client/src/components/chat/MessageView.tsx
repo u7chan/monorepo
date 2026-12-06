@@ -15,6 +15,7 @@ import { messageMetaLine, messageMetaTitle } from "../../lib/usageFormat";
 import { turnEndText, type TurnEnd } from "../../lib/turnEnd";
 import type { AskUserAnswer, RunOutcome, SessionNetworkAccess } from "../../types";
 import { AgentIcon } from "../AgentIcon";
+import { PencilIcon } from "../icons";
 import { MarkdownCaptionProvider } from "../markdown/MarkdownImageRefs";
 import { MarkdownView } from "../markdown/MarkdownView";
 import { AskUserCard } from "./AskUserCard";
@@ -78,6 +79,7 @@ export function MessageView({
   onCopyAll,
   onResend,
   onDiscard,
+  onEdit,
   answerable = false,
   live = false,
   queueStarted = false,
@@ -118,6 +120,8 @@ export function MessageView({
   onResend?: () => void;
   /** 未送信メッセージの破棄。再送が実行中の分はサーバーが拒否する */
   onDiscard?: () => void;
+  /** 送信済みメッセージの編集を開始する (最後の user バブルだけに渡る) */
+  onEdit?: () => void;
   /** このバブルが実行中の run に属するか (ask_user のカードを回答可能にするかの根拠) */
   answerable?: boolean;
   /** 進行中のターンのバブルか。ツール履歴のコピーを完了まで隠す根拠 */
@@ -172,6 +176,17 @@ export function MessageView({
 
   // user はコピーを時刻より前に置く。コピーは hover で出すが場所は空けたままなので、
   // 末尾に置くと未ホバー時に時刻が本文の右端から内側へずれる
+  const editButton = onEdit ? (
+    <button
+      type="button"
+      aria-label="送信済みメッセージを編集して送り直す"
+      title="送信済みメッセージを編集して送り直す"
+      onClick={onEdit}
+      className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-md text-ink-faint transition-[opacity,color] duration-200 hover:text-accent-text focus-visible:opacity-100 can-hover:opacity-0 can-hover:group-hover/bubble:opacity-100"
+    >
+      <PencilIcon />
+    </button>
+  ) : null;
   const copyButton = bodyText ? (
     <CopyButton
       copied={copied}
@@ -356,6 +371,7 @@ export function MessageView({
               isUser ? "justify-end" : "",
             )}
           >
+            {isUser ? editButton : null}
             {isUser ? copyButton : null}
             {bubble.at !== undefined ? (
               <time

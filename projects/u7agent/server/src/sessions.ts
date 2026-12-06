@@ -57,10 +57,13 @@ import { projectHistoryPage } from "./history-projection";
 import type { NotificationService } from "./notifications";
 import {
   CONTEXT_RESET_CUSTOM_TYPE,
+  MESSAGE_REWIND_CUSTOM_TYPE,
+  branchEntriesOf,
   contextUsageOf,
   discardAppendedEntry,
   parseUsage,
   type PiRuntimeLike,
+  type PiSessionEntryLike,
   type PiSessionEvent,
   type PiSessionLike,
   type PiSessionMessageLike,
@@ -124,6 +127,7 @@ import {
   sessionWorkdirRel,
   writeSessionMeta,
   ASSISTANT_ID_FIELD,
+  SEND_ID_FIELD,
   writeSessionSends,
   type PromptSnapshot,
   type SessionEntryLike,
@@ -770,6 +774,7 @@ export class SessionStore {
       agentGeneration: 0,
       clearingHistory: false,
       resettingContext: false,
+      rewinding: false,
       compacting: false,
       notify,
       pinned,
@@ -1529,14 +1534,17 @@ export class SessionStore {
 
   isBusy(record: SessionRecord): boolean {
     const status = this.statusOf(record);
-    return status === "running" || status === "queued" || status === "compacting";
+    return status === "running" || status === "queued" || status === "compacting" || record.rewinding;
   }
 
   /**
    * クリア / 移動 / 削除の後に残った record へ書き込まない。await を挟む route が古い参照を持っていると、
    * 消した履歴へ実行や保存を始めてしまうため、副作用の直前にもう一度確かめる。
    */
-  private assertRecordLive(record: SessionRecord, { allowResetting = false }: { allowResetting?: boolean } = {}): void {
+  private assertRecordLive(
+    record: SessionRecord,
+    { allowResetting = false, allowRewinding = false }: { allowResetting?: boolean; allowRewinding?: boolean } = {},
+  ): void {
     if (this.closing) throw httpError(503, "サーバーを終了しています");
     this.assertNotResetting();
     if (this.records.get(record.id) !== record || record.clearingHistory || this.deleting.has(record.id)) {
@@ -1546,6 +1554,156 @@ export class SessionStore {
     if (record.resettingContext && !allowResetting) {
       throw httpError(409, "文脈をリセットしています。完了してから、もう一度お試しください");
     }
+    if (record.rewinding && !allowRewinding) {
+      throw httpError(409, "送信を送り直しています。完了してから、もう一度お試しください");
+    }
+  }
+
+  /**
+   * 最後の user メッセージを取り消し、同じ位置から新しい本文で実行する。
+   * 旧枝は表示・履歴から消え、session.jsonl には残る。
+   */
+  async rewindAndPost(
+    record: SessionRecord,
+    replaceSendId: string,
+    text: string,
+    options: { titleSource?: string; skillCommandRecognized?: boolean; expectAgentGeneration?: number } = {},
+  ): Promise<PostMessageResultInternal> {
+    this.assertRecordLive(record);
+    const manager = record.session.sessionManager;
+    if (!manager?.branch || !manager.appendCustomEntry || !record.session.refreshContext) {
+      throw httpError(501, "このランタイムは送信の取り消しに対応していません");
+    }
+    const operation = (async () => {
+      for (const pending of [
+        this.lifecycle.get(record.id),
+        this.metaUpdates.get(record.id),
+        this.pinUpdates.get(record.id),
+      ]) {
+        if (pending) await pending.catch(() => {});
+      }
+      return this.applyRewindAndPost(record, replaceSendId, text, options);
+    })();
+    const settled = operation.then(
+      () => {},
+      () => {},
+    );
+    this.lifecycle.set(record.id, settled);
+    try {
+      return await operation;
+    } finally {
+      if (this.lifecycle.get(record.id) === settled) this.lifecycle.delete(record.id);
+    }
+  }
+
+  private async applyRewindAndPost(
+    record: SessionRecord,
+    replaceSendId: string,
+    text: string,
+    options: { titleSource?: string; skillCommandRecognized?: boolean; expectAgentGeneration?: number },
+  ): Promise<PostMessageResultInternal> {
+    this.assertRecordLive(record);
+    const { session } = record;
+    const awaiting = [...record.questions.values()].some((pending) => !pending.settled);
+    if (
+      this.isBusy(record) ||
+      session.isStreaming ||
+      session.isIdle === false ||
+      record.changingSettings ||
+      record.changingAgent ||
+      record.stopping ||
+      awaiting
+    ) {
+      throw httpError(409, "実行中・回答待ち・キュー待ち・圧縮中・設定変更中・停止処理中は送り直せません");
+    }
+    if (record.meta.handoffCleanup) throw httpError(409, HANDOFF_CLEANUP_PENDING_MESSAGE);
+    if (record.meta.historyCleanup) throw httpError(409, HISTORY_CLEANUP_PENDING_MESSAGE);
+    const target = this.lastUserEntryOf(session);
+    const rawSend = target === undefined ? undefined : (target as Record<string, unknown>)[SEND_ID_FIELD];
+    const targetMessage = target?.message as object | null | undefined;
+    const send =
+      target === undefined
+        ? undefined
+        : (record.entrySends.get(String(target.id))?.sendId ??
+          (targetMessage ? record.userMessageSends.get(targetMessage)?.sendId : undefined) ??
+          (typeof rawSend === "string" ? rawSend : undefined));
+    if (target === undefined || send !== replaceSendId) {
+      throw httpError(
+        409,
+        "送り直せるのは最後の送信だけです。会話が進んだ場合は開き直してから、もう一度お試しください",
+      );
+    }
+    const manager = session.sessionManager;
+    if (!manager?.branch || !manager.appendCustomEntry || !session.refreshContext) {
+      throw httpError(501, "このランタイムは送信の取り消しに対応していません");
+    }
+    const parentId = typeof target.parentId === "string" && target.parentId !== "" ? target.parentId : undefined;
+    const previousLeafId = manager.getLeafId?.() ?? null;
+    const previousMeta = record.meta;
+    record.rewinding = true;
+    try {
+      let markerId: string | undefined;
+      let reverted = false;
+      const change: PersistChange = {
+        apply: () => {
+          if (parentId === undefined) manager.resetLeaf?.();
+          else manager.branch?.(parentId);
+          markerId = manager.appendCustomEntry?.(MESSAGE_REWIND_CUSTOM_TYPE, {
+            sendId: replaceSendId,
+            fromId: previousLeafId,
+            at: Date.now(),
+          });
+          record.meta = { ...record.meta, historyGeneration: randomBytes(4).toString("hex") };
+          session.refreshContext?.();
+        },
+        revert: () => {
+          if (markerId === undefined) return;
+          reverted = discardAppendedEntry(manager, markerId, previousLeafId);
+          if (!reverted) return;
+          record.meta = previousMeta;
+          session.refreshContext?.();
+        },
+      };
+      const failure = await this.persist(record, { change });
+      if (markerId === undefined) {
+        // 永続化の無い会話はメモリだけに適用する
+        this.assertRecordLive(record, { allowRewinding: true });
+        change.apply();
+      } else if (failure !== undefined) {
+        this.emitResync(record);
+        if (reverted) await this.persist(record, { jsonl: false });
+        throw httpError(500, `セッションの保存に失敗しました: ${this.masker.mask(failure)}`);
+      }
+      this.emitResync(record);
+      // 置換の送信だけは、rewinding を解いてから同じ tick で開始する
+      record.rewinding = false;
+      try {
+        return this.postMessage(record, text, options);
+      } catch (error) {
+        record.rewinding = true;
+        change.revert();
+        session.refreshContext?.();
+        await this.persist(record, { jsonl: false });
+        this.emitResync(record);
+        throw error;
+      } finally {
+        record.rewinding = false;
+      }
+    } finally {
+      record.rewinding = false;
+    }
+  }
+
+  /** 現在のブランチの最後の user entry。送信IDの照合は呼び出し側が行う */
+  private lastUserEntryOf(session: PiSessionLike): PiSessionEntryLike | undefined {
+    const branch = branchEntriesOf(session);
+    for (let index = branch.length - 1; index >= 0; index -= 1) {
+      const entry = branch[index];
+      if (entry.type !== "message") continue;
+      const message = entry.message as { role?: unknown } | null | undefined;
+      if (message?.role === "user") return entry;
+    }
+    return undefined;
   }
 
   /**

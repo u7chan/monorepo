@@ -385,6 +385,43 @@ test("passes attachments to the post and clears the chips only after it succeeds
   assert.equal(user.text, "これを見て");
 });
 
+test("passes replaceSendId and calls onSent only after the post succeeds", async () => {
+  const received: Array<string | undefined> = [];
+  let sent = 0;
+  const { deps } = createHarness({
+    replaceSendId: "send-9",
+    onSent: () => {
+      sent += 1;
+    },
+    post: async (_sessionId, _text, _attachments, _titleSource, replaceSendId) => {
+      received.push(replaceSendId);
+      return { queued: false, queueDepth: 0, sendId: "send-10", runId: "run-10" } satisfies PostMessageResult;
+    },
+  });
+
+  await sendChatMessage("完成版", deps);
+
+  assert.deepEqual(received, ["send-9"]);
+  assert.equal(sent, 1);
+});
+
+test("calls onFailed when the post fails so the editor can restore the text", async () => {
+  let failed = 0;
+  const { deps } = createHarness({
+    replaceSendId: "send-9",
+    onFailed: () => {
+      failed += 1;
+    },
+    post: async () => {
+      throw new Error("送り直せません");
+    },
+  });
+
+  await sendChatMessage("完成版", deps);
+
+  assert.equal(failed, 1);
+});
+
 test("does not clear the chips when the post fails", async () => {
   const cleared: number[] = [];
   const { record, deps } = createHarness({
