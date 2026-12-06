@@ -305,10 +305,11 @@ const chatWith = (runStatus: RunStatus): ComposerSettingsInput["chat"] => ({
   availableThinkingLevels: ALL_THINKING_LEVELS,
   runStatus,
   runTools: {},
+  canResetContext: true,
 });
 
 test("手動圧縮は実効 busy (running / queued / compacting) と通信中に押せない", () => {
-  assert.equal(deriveComposerSettings(input()).compactDisabled, false, "idle は押せる");
+  assert.equal(deriveComposerSettings(input({ chat: chatWith("idle") })).compactDisabled, false, "idle は押せる");
 
   for (const status of ["running", "queued", "compacting"] as const) {
     const settings = deriveComposerSettings(input({ chat: chatWith(status) }));
@@ -328,24 +329,28 @@ test("手動圧縮は実効 busy (running / queued / compacting) と通信中に
   assert.equal(deriveComposerSettings(input({ chat: chatWith("running") })).compactDisabledReason, "実行中");
 });
 
-test("文脈のリセットは実効 busy・通信中に加え、モデルに渡る内容が無いときも押せない", () => {
-  const withContent = (runStatus: RunStatus): ComposerSettingsInput["chat"] => ({
-    ...chatWith(runStatus),
-    canResetContext: true,
-  });
+test("文脈が空のときも圧縮は押せない (押しても必ず断られるため)", () => {
+  // 内容が無ければ SDK の compact() は必ず Nothing to compact で 400 になる (確認だけ出て失敗する)
+  const empty = { ...chatWith("idle"), canResetContext: false };
+  const settings = deriveComposerSettings(input({ chat: empty }));
+  assert.equal(settings.compactDisabled, true);
+  // 入力するまで続く状態なので、理由の行は出さずにボタンだけ無効にする (隣のリセットと同じ扱い)
+  assert.equal(settings.compactDisabledReason, undefined);
+});
 
-  assert.equal(deriveComposerSettings(input({ chat: withContent("idle") })).resetContextDisabled, false);
-  assert.equal(deriveComposerSettings(input({ chat: withContent("completed") })).resetContextDisabled, false);
+test("文脈のリセットは実効 busy・通信中に加え、モデルに渡る内容が無いときも押せない", () => {
+  assert.equal(deriveComposerSettings(input({ chat: chatWith("idle") })).resetContextDisabled, false);
+  assert.equal(deriveComposerSettings(input({ chat: chatWith("completed") })).resetContextDisabled, false);
   for (const status of ["running", "queued", "compacting"] as const) {
-    assert.equal(deriveComposerSettings(input({ chat: withContent(status) })).resetContextDisabled, true, status);
+    assert.equal(deriveComposerSettings(input({ chat: chatWith(status) })).resetContextDisabled, true, status);
   }
-  assert.equal(deriveComposerSettings(input({ chat: withContent("idle"), sending: true })).resetContextDisabled, true);
+  assert.equal(deriveComposerSettings(input({ chat: chatWith("idle"), sending: true })).resetContextDisabled, true);
   assert.equal(
-    deriveComposerSettings(input({ chat: withContent("idle"), settingsChanging: true })).resetContextDisabled,
+    deriveComposerSettings(input({ chat: chatWith("idle"), settingsChanging: true })).resetContextDisabled,
     true,
   );
   assert.equal(
-    deriveComposerSettings(input({ chat: chatWith("idle") })).resetContextDisabled,
+    deriveComposerSettings(input({ chat: { ...chatWith("idle"), canResetContext: false } })).resetContextDisabled,
     true,
     "内容が無い (サーバーが押せないと判定した) ときは押せない",
   );
