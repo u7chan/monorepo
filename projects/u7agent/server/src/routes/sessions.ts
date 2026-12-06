@@ -349,6 +349,10 @@ export function createSessionRoutes({
     postMessage: async (c: Context, body: PostMessageBody) => {
       const record = await resolveRecord(c);
       if (!record) return c.json({ error: "Session not found" }, 404);
+      // 展開 (await) の前に見る。展開中に交代が失敗してフラグが消えても、旧スキル本文の送信を通さない
+      if (record.changingAgent) {
+        return c.json({ error: "エージェントを交代しています。完了してから送信してください" }, 409);
+      }
       // 未送信メッセージの再送は、保存済みの生の本文をサーバー側で使う。クライアントへは表示用の
       // マスク済みの本文しか渡らないため、本文を送り直させるとキーが欠けたまま送られる
       if (body.resendSendId !== undefined) {

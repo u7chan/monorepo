@@ -1385,12 +1385,7 @@ export class SessionStore {
     if (resolved.agentInfo.id === record.agentId) return this.payload(record);
     const pi = this.pi;
     if (!pi) throw httpError(503, "ランタイムを利用できません");
-    const previous = {
-      session,
-      agentId: record.agentId,
-      agent: record.agent,
-      promptSnapshot: record.promptSnapshot,
-    };
+    const previous = { session };
     await this.recordWrites.drain(record);
     const entries = entriesOf(session);
     const created = await pi.createSession({
@@ -1419,34 +1414,25 @@ export class SessionStore {
       next.dispose?.();
       throw httpError(409, "会話の状態が変わったため操作できません。開き直してから、もう一度お試しください");
     }
+    // 確定 (meta の rename) が成功してから record を差し替える。書き込み中の読み取りには旧スナップショットを見せる
+    const failure = await this.recordWrites.writeMeta(record, {
+      agentId: resolved.agentInfo.id,
+      agent: resolved.agentInfo,
+      promptSnapshot: resolved.promptSnapshot,
+    });
+    if (failure !== undefined) {
+      next.dispose?.();
+      throw httpError(500, `セッションの保存に失敗しました: ${this.masker.mask(failure)}`);
+    }
+    // 書き込みの間に削除・別世代への差し替えが起きたら、作った SDK を捨てて何も変えない
+    if (this.records.get(record.id) !== record) {
+      next.dispose?.();
+      throw httpError(409, "会話の状態が変わったため操作できません。開き直してから、もう一度お試しください");
+    }
     record.session = next;
     record.agentId = resolved.agentInfo.id;
     record.agent = resolved.agentInfo;
     record.promptSnapshot = resolved.promptSnapshot;
-    record.meta = {
-      ...record.meta,
-      agentId: record.agentId,
-      agent: record.agent,
-      promptSnapshot: record.promptSnapshot,
-    };
-    // entry 列は変えないので JSONL は書かず、meta の確定だけを最後に行う。失敗してもディスクは
-    // 旧 meta のままなので、メモリを戻すだけでよく、巻き戻しの再保存を要しない
-    const failure = await this.persist(record, { jsonl: false });
-    if (failure !== undefined) {
-      record.session = previous.session;
-      record.agentId = previous.agentId;
-      record.agent = previous.agent;
-      record.promptSnapshot = previous.promptSnapshot;
-      record.meta = {
-        ...record.meta,
-        agentId: previous.agentId,
-        agent: previous.agent,
-        promptSnapshot: previous.promptSnapshot,
-      };
-      this.descriptors.set(record.id, record.meta);
-      next.dispose?.();
-      throw httpError(500, `セッションの保存に失敗しました: ${this.masker.mask(failure)}`);
-    }
     record.agentGeneration += 1;
     previous.session.dispose?.();
     return this.emitResync(record);

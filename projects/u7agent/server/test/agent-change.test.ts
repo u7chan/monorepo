@@ -9,7 +9,8 @@ import { createBffApp } from "../src/app";
 import type { SandboxWorkspaceClient } from "../src/sandbox/client";
 import type { SessionRecord } from "../src/sessions";
 import { SessionStore } from "../src/sessions";
-import { sessionJsonlPath } from "../src/session-store";
+import { entriesOf } from "../src/session-record-writes";
+import { sessionHeaderOf, sessionJsonlPath } from "../src/session-store";
 import { jsonPatch, jsonPost } from "./http-helpers";
 import { asPiBff, createStubPi, waitFor, type StubPiOptions } from "./stub-pi";
 
@@ -304,6 +305,7 @@ test("保存に失敗した交代は、ディスクにもメモリにも新側�
   }
   assert.equal(record.agentId, previousAgentId, "メモリは旧側のまま");
   assert.equal(store.payload(record).agent?.id, previousAgentId);
+  assert.equal(store.list()[0]?.agentName, record.agent.name, "一覧の射影も旧側のまま");
   await store.close();
 
   const restarted = await open();
@@ -311,4 +313,77 @@ test("保存に失敗した交代は、ディスクにもメモリにも新側�
   assert.ok(restored);
   assert.equal(restored.agentId, previousAgentId, "再起動後も旧側");
   await restarted.close();
+});
+
+test("JSONL の保存エラーが残っていても、交代は meta の確定だけで成功する", async () => {
+  const { store, record, other, open, storeDir } = await createPersistentFixture();
+  await runTurn(store, record, "旧の質問");
+  await store.resetContext(record, {
+    expectHistoryTail: store.payload(record).historyTail ?? "",
+    expectSpaceId: SPACE,
+  });
+  const sessionDir = dirname(sessionJsonlPath(record.id, storeDir));
+  await chmod(sessionDir, 0o500);
+  try {
+    // 件数を減らして全体書直しを誘発し、JSONL の writer に失敗を記録させる
+    await record.writer?.schedule(sessionHeaderOf(record.meta, "/tmp/project"), entriesOf(record.session).slice(0, -1));
+  } finally {
+    await chmod(sessionDir, 0o700);
+  }
+  assert.ok(record.writer?.error, "writer に以前のエラーが残っている");
+
+  const payload = await store.changeAgent(record, { agentId: other.id, expectSpaceId: SPACE });
+  assert.equal(payload.agent?.id, other.id, "JSONL のエラーで交代を失敗させない");
+  await store.close();
+
+  const restarted = await open();
+  const restored = await restarted.resolve(record.id);
+  assert.ok(restored);
+  assert.equal(restored.agentId, other.id, "meta の確定は再起動後も残る");
+  await restarted.close();
+});
+
+test("API: 交代中に到着した送信はスキル展開の前に 409 になる", async () => {
+  const pi = createStubPi();
+  const bff = await createBffApp({ cwd: "/tmp/project", sessionStoreDir: null, pi: asPiBff(pi) });
+  const { app } = bff;
+  try {
+    const created = (await (await app.request("/api/sessions", jsonPost({}))).json()) as { sessionId: string };
+    const base = `/api/sessions/${created.sessionId}`;
+    await app.request(`${base}/messages`, jsonPost({ text: "旧の質問" }));
+    for (let index = 0; index < 100; index += 1) {
+      const payload = (await (await app.request(base)).json()) as { status?: string };
+      if (payload.status === "completed") break;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    const payload = (await (await app.request(base)).json()) as Record<string, any>;
+    await app.request(`${base}/context/reset`, jsonPost({ historyTail: payload.historyTail }));
+    const createdAgent = (await (await app.request("/api/agents", jsonPost({ name: "別のエージェント" }))).json()) as {
+      agent: { id: string };
+    };
+
+    const original = pi.createSession.bind(pi);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let entered!: () => void;
+    const enteredPromise = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    pi.createSession = (async (input: Parameters<typeof original>[0]) => {
+      entered();
+      await gate;
+      return original(input);
+    }) as typeof pi.createSession;
+
+    const switching = app.request(`${base}/agent`, jsonPatch({ agentId: createdAgent.agent.id }));
+    await enteredPromise;
+    const blocked = await app.request(`${base}/messages`, jsonPost({ text: "交代中の送信" }));
+    assert.equal(blocked.status, 409, "展開の前に拒否する");
+    release();
+    assert.equal((await switching).status, 200);
+  } finally {
+    await bff.close();
+  }
 });

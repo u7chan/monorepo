@@ -54,6 +54,89 @@ export function entriesOf(session: PiSessionLike): SessionEntryLike[] {
 export class SessionRecordWrites {
   constructor(private readonly port: SessionRecordWritesPort) {}
 
+  /** 保存する meta を record から組み立てる。交代は agent の 3 項目だけを差し替えて使う */
+  private buildMeta(
+    record: SessionRecord,
+    overrides: Partial<Pick<SessionMeta, "agentId" | "agent" | "promptSnapshot">> = {},
+  ): SessionMeta {
+    const session = record.session;
+    const meta: SessionMeta = {
+      ...record.meta,
+      id: record.id,
+      title: record.title,
+      lastUsedAt: record.lastUsedAt,
+      messageCount: historyMessageCount(session, workspaceAbs(this.port.rootCwd, record.workdir)),
+      agentId: record.agentId,
+      agent: record.agent,
+      promptSnapshot: record.promptSnapshot,
+      ...(record.projectCwd ? { projectCwd: record.projectCwd } : {}),
+      ...(record.projectName ? { projectName: record.projectName } : {}),
+      ...(modelLabel(session.model) ? { model: modelLabel(session.model) } : {}),
+      ...(session.thinkingLevel ? { thinkingLevel: session.thinkingLevel } : {}),
+      ...overrides,
+    };
+    if (!meta.projectCwd) {
+      delete meta.projectCwd;
+      delete meta.projectName;
+    }
+    // record.meta の古い値を残さない (Off へ戻した会話が再起動で On に戻らないように)
+    if (record.notify) meta.notify = true;
+    else delete meta.notify;
+    if (record.pinned) meta.pinned = true;
+    else delete meta.pinned;
+    meta.titleOrigin = record.titleOrigin;
+    if (record.titleAttempt) meta.titleAttempt = record.titleAttempt;
+    else delete meta.titleAttempt;
+    if (record.titleRequest) meta.titleRequest = truncate(record.titleRequest, TITLE_REQUEST_MAX);
+    else delete meta.titleRequest;
+    return meta;
+  }
+
+  /**
+   * meta だけを書く。JSONL は触らず、writer の既存エラーも今回の失敗に混ぜない。確定 (rename) が
+   * 成功してから record.meta と一覧の射影を差し替えるので、書き込み中の読み取りは旧 meta を見る。
+   */
+  writeMeta(
+    record: SessionRecord,
+    overrides: Partial<Pick<SessionMeta, "agentId" | "agent" | "promptSnapshot">> = {},
+  ): Promise<string | undefined> {
+    const storeDir = this.port.storeDir();
+    if (!record.writer || !storeDir) return Promise.resolve(undefined);
+    const run = async (): Promise<string | undefined> => {
+      if (!this.port.isLive(record)) return undefined;
+      const meta = this.buildMeta(record, overrides);
+      let failure: string | undefined;
+      try {
+        await writeSessionMeta(storeDir, meta);
+      } catch (error) {
+        failure = messageFor(error);
+      }
+      if (failure !== undefined) {
+        record.persistError = failure;
+        if (record.persistErrorLogged !== failure) {
+          record.persistErrorLogged = failure;
+          console.warn(`[u7agent] セッションの保存に失敗しました (${record.id}): ${failure}`);
+        }
+        return failure;
+      }
+      record.meta = meta;
+      this.port.rememberMeta(meta);
+      return undefined;
+    };
+    const next = record.persistTail.then(run, run);
+    const result = next.catch((error: unknown) => {
+      const failure = messageFor(error);
+      record.persistError = failure;
+      if (record.persistErrorLogged !== failure) {
+        record.persistErrorLogged = failure;
+        console.warn(`[u7agent] セッションの保存に失敗しました (${record.id}): ${failure}`);
+      }
+      return failure;
+    });
+    record.persistTail = result.then(() => {});
+    return result;
+  }
+
   /**
    * meta と JSONL の書込みを直列化する。失敗は record.persistError に残す (in-memory の実行は止めない)。
    * `jsonl: false` は履歴が変わっていない呼び出し用 (meta だけを書く)。
@@ -69,34 +152,7 @@ export class SessionRecordWrites {
       if (!this.port.isLive(record)) return undefined;
       change?.apply();
       const session = record.session;
-      const meta: SessionMeta = {
-        ...record.meta,
-        id: record.id,
-        title: record.title,
-        lastUsedAt: record.lastUsedAt,
-        messageCount: historyMessageCount(session, workspaceAbs(this.port.rootCwd, record.workdir)),
-        agentId: record.agentId,
-        agent: record.agent,
-        promptSnapshot: record.promptSnapshot,
-        ...(record.projectCwd ? { projectCwd: record.projectCwd } : {}),
-        ...(record.projectName ? { projectName: record.projectName } : {}),
-        ...(modelLabel(session.model) ? { model: modelLabel(session.model) } : {}),
-        ...(session.thinkingLevel ? { thinkingLevel: session.thinkingLevel } : {}),
-      };
-      if (!meta.projectCwd) {
-        delete meta.projectCwd;
-        delete meta.projectName;
-      }
-      // record.meta の古い値を残さない (Off へ戻した会話が再起動で On に戻らないように)
-      if (record.notify) meta.notify = true;
-      else delete meta.notify;
-      if (record.pinned) meta.pinned = true;
-      else delete meta.pinned;
-      meta.titleOrigin = record.titleOrigin;
-      if (record.titleAttempt) meta.titleAttempt = record.titleAttempt;
-      else delete meta.titleAttempt;
-      if (record.titleRequest) meta.titleRequest = truncate(record.titleRequest, TITLE_REQUEST_MAX);
-      else delete meta.titleRequest;
+      const meta = this.buildMeta(record);
       record.meta = meta;
       this.port.rememberMeta(meta);
       // 今回の保存だけを評価する (過去の失敗は成功で消す)
@@ -115,7 +171,8 @@ export class SessionRecordWrites {
       } catch (error) {
         failure = messageFor(error);
       }
-      failure = failure ?? record.writer?.error;
+      // meta だけの保存では、以前の JSONL エラーを今回の失敗として扱わない
+      failure = failure ?? (jsonl ? record.writer?.error : undefined);
       // 次の保存が変更を書く前に取り消す (この保存の直列化の中なので、他の保存は間に入れない)
       if (failure !== undefined) change?.revert();
       // JSONL に載った user entry だけを保存済みとして扱う (書けていない entry を対応表へ入れない)。
@@ -123,12 +180,17 @@ export class SessionRecordWrites {
       if (jsonl && !failure) this.syncSendMap(record, entries);
       // 送信対応記録は失敗しても dirty を残し、次の persist / flush でやり直す
       this.writeSends(record);
-      record.persistError = failure;
-      if (failure && record.persistErrorLogged !== failure) {
-        record.persistErrorLogged = failure;
-        console.warn(`[u7agent] セッションの保存に失敗しました (${record.id}): ${failure}`);
+      if (failure !== undefined) {
+        record.persistError = failure;
+        if (record.persistErrorLogged !== failure) {
+          record.persistErrorLogged = failure;
+          console.warn(`[u7agent] セッションの保存に失敗しました (${record.id}): ${failure}`);
+        }
+      } else if (jsonl) {
+        // meta だけの成功では、前の JSONL エラーを消さない (writer 側は別途まだ壊れている)
+        record.persistError = undefined;
+        record.persistErrorLogged = undefined;
       }
-      if (!failure) record.persistErrorLogged = undefined;
       return failure;
     };
     const next = record.persistTail.then(run, run);
