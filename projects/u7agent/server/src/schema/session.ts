@@ -105,6 +105,11 @@ export const SessionPayloadSchema = z.object({
   contextResetId: z.string().optional(),
   /** いま文脈をリセットできるか (モデルに渡る内容が残っているか)。実行中などの理由はクライアントが足す */
   canResetContext: z.boolean().optional(),
+  /**
+   * いまエージェントを選び直せるか (文脈が空か)。リセット / 履歴クリアの直後と、まだ送信していない会話で
+   * true になる。実行中などの理由はクライアントが足す
+   */
+  agentSettable: z.boolean().optional(),
   /** 直前の引き継ぎの状態。引き継ぎを受けていない会話は省略する */
   handoff: SessionHandoffStateSchema.optional(),
   /** この会話の egress の実効状態 */
@@ -296,6 +301,12 @@ export const UpdateSessionSettingsBodySchema = z.object({
   thinkingLevel: ThinkingLevelSchema.optional(),
 });
 export type UpdateSessionSettingsBody = z.infer<typeof UpdateSessionSettingsBodySchema>;
+/**
+ * エージェントの交代。文脈が空のときだけ受け付け、同じ SDK セッションを新しいスナップショットで
+ * 作り直す (履歴・タイトル・モデル / Effort は変えない)。未知の ID は 400、busy と文脈ありは 409。
+ */
+export const UpdateSessionAgentBodySchema = z.object({ agentId: z.string().min(1) });
+export type UpdateSessionAgentBody = z.infer<typeof UpdateSessionAgentBodySchema>;
 /**
  * 会話ごとの通知トグル。model / thinkingLevel の設定変更とは別経路にして、
  * SDK の設定変更と busy 判定を通さずに実行中でも切り替えられるようにする。

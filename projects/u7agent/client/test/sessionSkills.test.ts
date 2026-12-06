@@ -116,24 +116,30 @@ test("sessionSkillLocation は relativePath をそのまま示し、無ければ
 });
 
 test("sessionSkillsSource はセッションを優先し、新規チャットでは作成前の選択を使う", () => {
-  assert.deepEqual(sessionSkillsSource("s1", "p1", "a1"), { kind: "session", sessionId: "s1" });
+  assert.deepEqual(sessionSkillsSource("s1", "p1", "a1", "snap-1"), {
+    kind: "session",
+    sessionId: "s1",
+    agentId: "snap-1",
+  });
   assert.deepEqual(sessionSkillsSource("", "p1", "a1"), { kind: "preview", projectId: "p1", agentId: "a1" });
   // 未所属 / エージェント未選択もそのまま渡す (初期値の解決はサーバーが行う)
   assert.deepEqual(sessionSkillsSource("", "", ""), { kind: "preview", projectId: "", agentId: "" });
 });
 
 test("sessionSkillsSourceKey は取得先が変わるときだけ変わる", () => {
-  const key = (sessionId: string, projectId: string, agentId: string) =>
-    sessionSkillsSourceKey(sessionSkillsSource(sessionId, projectId, agentId));
-  assert.equal(key("s1", "p1", "a1"), "session:s1");
+  const key = (sessionId: string, projectId: string, agentId: string, sessionAgentId = "") =>
+    sessionSkillsSourceKey(sessionSkillsSource(sessionId, projectId, agentId, sessionAgentId));
+  assert.equal(key("s1", "p1", "a1", "snap-1"), "session:s1:snap-1");
+  // 同じセッションでも、エージェントの交代では一覧を取り直す
+  assert.notEqual(key("s1", "p1", "a1", "snap-1"), key("s1", "p1", "a1", "snap-2"));
   assert.equal(key("", "p1", "a1"), "preview:p1:a1");
   // セッションがある間のプロジェクト / エージェントの切替では取り直さない (取得先がセッションに固定される)
-  assert.equal(key("s1", "p1", "a1"), key("s1", "p2", "a2"));
+  assert.equal(key("s1", "p1", "a1", "snap-1"), key("s1", "p2", "a2", "snap-1"));
   // 新規チャットはプロジェクト / エージェントの切替で取り直す
   assert.notEqual(key("", "p1", "a1"), key("", "p2", "a1"));
   assert.notEqual(key("", "p1", "a1"), key("", "p1", "a2"));
   // セッションの確定 (新規チャット → 送信後) でセッション基準へ切り替える
-  assert.notEqual(key("", "p1", "a1"), key("s1", "p1", "a1"));
+  assert.notEqual(key("", "p1", "a1"), key("s1", "p1", "a1", "snap-1"));
 });
 
 /**
@@ -169,7 +175,7 @@ test("fetchSessionSkills は取得先に応じて API を呼び、応答を read
   };
   const applied = collector({ status: "loading" });
 
-  await fetchSessionSkills({ kind: "session", sessionId: "s1" }, fetchers, () => true, applied.apply);
+  await fetchSessionSkills({ kind: "session", sessionId: "s1", agentId: "a1" }, fetchers, () => true, applied.apply);
   await fetchSessionSkills({ kind: "preview", projectId: "p1", agentId: "" }, fetchers, () => true, applied.apply);
 
   assert.deepEqual(calls, ["session:s1", "preview:p1:"], "セッションがあれば既存 API だけを使う");

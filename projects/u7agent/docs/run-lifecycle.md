@@ -143,7 +143,7 @@ message_end(assistant, error, usage.total = 0)  失敗試行
 - セッションの作成は最初のメッセージ送信時（添付のアップロードでも作られる）。未送信の新規チャットは `POST /api/sessions` を呼ばず、一覧にも出ない（「新しい会話」・会話を指定しない `/` の起動・未作成チャットでのエージェント選択はローカルの状態だけで完結する）。起動時に会話を開くのは URL が `/s/<id>` を指定する場合だけで、開いた会話は URL に残るため F5 でも同じ会話に戻る（[frontend.md](frontend.md#会話-url)）。作成前の Model / Effort 選択は次の作成時に `POST /api/sessions` の body として送られる。
 - ラン中に再接続したクライアント向けに、`payload.run.toolCalls` で進行中ランのツールカード状態も返す。
 - 202 で受理した送信は user entry が保存されるまで未送信（`sends.json`）として控え、再起動や停止で実行されなかった分は payload の `pendingSends`（`state: "unsent"`）で「未送信」として見せる（履歴の同一文面 item へ黙って吸収させない）。`run_end` で user entry を残さずに終わった run（認証エラー等）も、保存の後に `resync` を 1 件配って未送信として見せる。契約は [api-session-turns.md](api-session-turns.md#post-apisessionsidmessages) / [frontend.md](frontend.md#チャット状態とレンダリング)。
-- エージェント定義の編集は既存チャットに遡及しない。表示用のエージェント情報は作成時に `SessionRecord` へ、実行用プロンプトは meta の `promptSnapshot` へスナップショット化し、定義の変更・削除後も `payload.agent` と復元後の実行内容は作成時のままになる。
+- エージェント定義の編集は既存チャットに遡及しない。表示用のエージェント情報は作成時に `SessionRecord` へ、実行用プロンプトは meta の `promptSnapshot` へスナップショット化し、定義の変更・削除後も `payload.agent` と復元後の実行内容は作成時のままになる。**例外は文脈が空の間の交代**で、交代した時点の定義でスナップショットを作り直す（[api-session-state.md](api-session-state.md#patch-apisessionsidagent)）。
 - 会話の圧縮（compaction）は `payload.compactions` と `compaction` / `resync` イベントで配る。表示仕様と手動圧縮の契約は [compaction.md](compaction.md) を正とする。compaction entry も `session.jsonl` に保存され、復元後も区切りが再現される（`reason` / `estimatedTokensAfter` は復元後は欠ける）。
 - 手動圧縮（`POST /api/sessions/:id/compact`）は run と同じく HTTP リクエストから切り離して進み、状態は `statusOf` の `compacting` として現れる。完了は同期 POST と SSE（終端 `resync` → `status`）の両方で届き、正は payload。
 

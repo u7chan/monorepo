@@ -40,23 +40,27 @@ export type SessionSkillsState =
 
 /** 一覧の取得先。セッションが確定していればセッション基準、無ければ新規チャットのプレビュー */
 export type SessionSkillsSource =
-  | { kind: "session"; sessionId: string }
+  | { kind: "session"; sessionId: string; agentId: string }
   | { kind: "preview"; projectId: string; agentId: string };
 
 /**
  * 取得先。sessionId があれば既存 API (セッションのスナップショットで解決する)、無ければ作成前の
  * 選択 (プロジェクト / エージェント。未選択は "") を使う。
  */
-export function sessionSkillsSource(sessionId: string, projectId: string, agentId: string): SessionSkillsSource {
-  return sessionId ? { kind: "session", sessionId } : { kind: "preview", projectId, agentId };
+export function sessionSkillsSource(
+  sessionId: string,
+  projectId: string,
+  agentId: string,
+  sessionAgentId = "",
+): SessionSkillsSource {
+  return sessionId ? { kind: "session", sessionId, agentId: sessionAgentId } : { kind: "preview", projectId, agentId };
 }
 
-/**
- * 取得キー。これが変わるときだけ取り直す。セッションがあればセッションで一意になり、開いている間に
- * プロジェクト / エージェントを切り替えても同じ一覧なので取り直さない (ファイルの再走査と読込表示を避ける)。
- */
+/** 取得キー。これが変わるときだけ取り直す。セッション中はスナップショットのエージェントも含める */
 export function sessionSkillsSourceKey(source: SessionSkillsSource): string {
-  return source.kind === "session" ? `session:${source.sessionId}` : `preview:${source.projectId}:${source.agentId}`;
+  return source.kind === "session"
+    ? `session:${source.sessionId}:${source.agentId}`
+    : `preview:${source.projectId}:${source.agentId}`;
 }
 
 /** 一覧の取得。フックは `api/sessions.ts` の取得関数を渡し、テストは stub を渡す */

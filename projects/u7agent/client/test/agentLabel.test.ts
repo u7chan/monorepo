@@ -30,7 +30,7 @@ test("セッション中のエージェント名は読み取り専用で、未�
   const inSession = renderToStaticMarkup(
     createElement(AgentField, {
       ...props,
-      sessionAgent: { name: "保存時の名前" },
+      sessionAgent: { id: "1", name: "保存時の名前" },
     }),
   );
   assert.ok(inSession.includes("保存時の名前"));
@@ -39,4 +39,23 @@ test("セッション中のエージェント名は読み取り専用で、未�
   assert.ok(!inSession.includes('aria-haspopup="listbox"'));
   const newChat = renderToStaticMarkup(createElement(AgentField, props));
   assert.ok(newChat.includes('aria-haspopup="listbox"'));
+  // 文脈が空のセッションは未作成チャットと同じプルダウンに戻す
+  const settable = renderToStaticMarkup(
+    createElement(AgentField, {
+      ...props,
+      sessionAgent: { id: "1", name: "保存時の名前", settable: true },
+    }),
+  );
+  assert.ok(settable.includes('aria-haspopup="listbox"'));
+  // プルダウンは定義の一覧を出す (現在値はカタログ側の名前で引く)
+  assert.ok(settable.includes("コードレビュー"));
+  // カタログから消えたエージェントはプルダウンにできないため、読み取り専用のラベルを残す
+  const unknown = renderToStaticMarkup(
+    createElement(AgentField, {
+      ...props,
+      sessionAgent: { id: "unknown", name: "削除済み", settable: true },
+    }),
+  );
+  assert.ok(!unknown.includes('aria-haspopup="listbox"'));
+  assert.ok(unknown.includes("削除済み"));
 });

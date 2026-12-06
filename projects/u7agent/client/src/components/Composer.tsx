@@ -78,8 +78,11 @@ export type ComposerProps = {
   onRetry?: () => void;
   agents: AgentDef[];
   agentId: string;
-  /** セッションを開いているときのエージェント表示 (作成時のスナップショット)。渡すと選べるプルダウンにしない */
-  sessionAgent?: { name: string; icon?: string };
+  /**
+   * セッションを開いているときのエージェント表示 (作成時のスナップショット)。`settable` の間だけ
+   * 選べるプルダウンにし、それ以外は読み取り専用のラベルにする
+   */
+  sessionAgent?: { id: string; name: string; icon?: string; settable?: boolean };
   mode: LayoutMode;
   /** 選択中 / 送信待ちの添付。アップロード中・失敗がある間は送信できない */
   attachments: Attachment[];

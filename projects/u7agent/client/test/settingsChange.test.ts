@@ -5,7 +5,12 @@
 // 表示 (履歴 / Model / Effort / lastSeq / 活動表示) を上書きしないことを検証する。
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applySettingsChange, type SettingsChangeDeps } from "../src/hooks/settingsChange";
+import {
+  applyAgentChange,
+  applySettingsChange,
+  isNewerPayload,
+  type SettingsChangeDeps,
+} from "../src/hooks/settingsChange";
 import type { SessionPayload } from "../src/types";
 
 const SESSION_A = "session-a";
@@ -212,4 +217,60 @@ test("still reports the original error when the recovery request fails", async (
 
   assert.deepEqual(harness.record.applied, []);
   assert.deepEqual(harness.record.errors, [failure]);
+});
+
+test("エージェント交代の応答も、別の会話へ切り替えた後は適用しない", async () => {
+  let current = SESSION_A;
+  const requests: Array<{ sessionId: string; agentId: string }> = [];
+  const applied: SessionPayload[] = [];
+  const response = deferred<SessionPayload>();
+  const running = applyAgentChange(SESSION_A, "agent-2", {
+    isCurrentSession: () => current === SESSION_A,
+    request: (sessionId, agentId) => {
+      requests.push({ sessionId, agentId });
+      return response.promise;
+    },
+    recover: async (sessionId) => payload(sessionId),
+    applyPayload: (next) => {
+      applied.push(next);
+    },
+    onSuccess: () => {},
+    onError: () => {},
+  });
+
+  current = SESSION_B;
+  response.resolve(payload(SESSION_A));
+  await running;
+
+  assert.deepEqual(requests, [{ sessionId: SESSION_A, agentId: "agent-2" }]);
+  assert.deepEqual(applied, []);
+});
+
+test("適用済みの payload より古い応答かどうかを世代とカーソルで判定する", () => {
+  const response = { ...payload(SESSION_A), eventGeneration: "gen-2", lastSeq: 7 };
+  assert.equal(isNewerPayload(response, 6, "gen-2"), true, "同じ世代で先のカーソルなら適用する");
+  assert.equal(isNewerPayload(response, 7, "gen-2"), true, "同じ payload (自分の resync) は適用してよい");
+  assert.equal(isNewerPayload(response, 8, "gen-2"), false, "別タブの新しい resync を巻き戻さない");
+  assert.equal(isNewerPayload(response, 6, "gen-1"), false, "再読込で世代が変わった応答は適用しない");
+});
+
+test("エージェント交代は shouldApplyPayload が偽なら応答を適用せず、成功も通知しない", async () => {
+  const applied: SessionPayload[] = [];
+  let successes = 0;
+  await applyAgentChange(SESSION_A, "agent-2", {
+    isCurrentSession: () => true,
+    shouldApplyPayload: () => false,
+    request: async (sessionId) => payload(sessionId),
+    recover: async (sessionId) => payload(sessionId),
+    applyPayload: (next) => {
+      applied.push(next);
+    },
+    onSuccess: () => {
+      successes += 1;
+    },
+    onError: () => {},
+  });
+
+  assert.deepEqual(applied, []);
+  assert.equal(successes, 0);
 });

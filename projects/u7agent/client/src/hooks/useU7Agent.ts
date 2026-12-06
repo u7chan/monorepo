@@ -155,6 +155,7 @@ export function useU7Agent({ pendingSessionId }: UseU7AgentOptions = {}) {
     restoreSession,
     changeModel,
     changeThinkingLevel,
+    changeSessionAgent,
     compactSession,
     resetContext,
     loadOlderHistory,
@@ -188,6 +189,7 @@ export function useU7Agent({ pendingSessionId }: UseU7AgentOptions = {}) {
   // プレビューし、カタログ (エージェント定義) の読み込みまでは取得先が確定しない
   const { state: sessionSkills, revalidate: revalidateSessionSkills } = useSessionSkills({
     sessionId,
+    sessionAgentId: chat.sessionAgentId ?? "",
     projectId: selectedProjectId,
     agentId,
     enabled: Boolean(sessionId) || Boolean(selectedAgent),
@@ -590,6 +592,7 @@ export function useU7Agent({ pendingSessionId }: UseU7AgentOptions = {}) {
     resyncConversations,
     changeModel,
     changeThinkingLevel,
+    changeSessionAgent,
   };
 }
 

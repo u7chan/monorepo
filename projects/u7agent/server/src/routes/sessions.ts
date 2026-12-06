@@ -24,6 +24,7 @@ import {
   type ForkSessionBody,
   type MoveSessionBody,
   type PostMessageBody,
+  type UpdateSessionAgentBody,
   type UpdateSessionNotifyBody,
   type UpdateSessionPinnedBody,
   type UpdateSessionSettingsBody,
@@ -153,6 +154,20 @@ export function createSessionRoutes({
       const payload = await store.updateSettings(record, {
         model: body.model,
         thinkingLevel: body.thinkingLevel,
+      });
+      return c.json(payload);
+    },
+
+    /**
+     * エージェントの交代。文脈が空のときだけ受け付け、履歴・タイトル・モデル / Effort は変えない。
+     * 要求元スペースの照合は `sessionSpaceGuard` が済ませているが、待機の後で所属を再確認する。
+     */
+    updateAgent: async (c: Context, body: UpdateSessionAgentBody) => {
+      const record = await resolveRecord(c);
+      if (!record) return c.json({ error: "Session not found" }, 404);
+      const payload = await store.changeAgent(record, {
+        agentId: body.agentId,
+        expectSpaceId: spaces.require(c.req.query("spaceId")),
       });
       return c.json(payload);
     },
@@ -334,6 +349,10 @@ export function createSessionRoutes({
     postMessage: async (c: Context, body: PostMessageBody) => {
       const record = await resolveRecord(c);
       if (!record) return c.json({ error: "Session not found" }, 404);
+      // 展開 (await) の前に見る。展開中に交代が失敗してフラグが消えても、旧スキル本文の送信を通さない
+      if (record.changingAgent) {
+        return c.json({ error: "エージェントを交代しています。完了してから送信してください" }, 409);
+      }
       // 未送信メッセージの再送は、保存済みの生の本文をサーバー側で使う。クライアントへは表示用の
       // マスク済みの本文しか渡らないため、本文を送り直させるとキーが欠けたまま送られる
       if (body.resendSendId !== undefined) {
@@ -354,6 +373,9 @@ export function createSessionRoutes({
       if ((body.titleSource ?? "").length > MAX_MESSAGE_CHARS) {
         return c.json({ error: `titleSource is too long (max ${MAX_MESSAGE_CHARS} characters)` }, 413);
       }
+      // 展開は旧エージェントの許可リストで始まるため、完了までに交代した送信を受理しないよう
+      // 開始時の世代を控え、postMessage で照合する
+      const agentGeneration = record.agentGeneration;
       // SDK の /skill: 展開は BFF プロセスの readFileSync で動くため、Docker ではファイル / 組み込みの
       // どちらも展開できない。アプリ側で本文を取り直してから prompt() へ渡す (docs/api-session-turns.md)。
       const prompt = await expandSkillCommand(text, skillsInputOf(record));
@@ -379,6 +401,7 @@ export function createSessionRoutes({
             sentText: text,
             expandedText: prompt,
           }),
+          expectAgentGeneration: agentGeneration,
         },
       );
       // 引き継ぎのチップの消費済み印は、受理応答を返す前に保存の成功を確かめる

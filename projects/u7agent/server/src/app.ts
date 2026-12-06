@@ -93,6 +93,7 @@ import {
   SubmitOAuthLoginCodeBodySchema,
   SubmitOAuthLoginSelectBodySchema,
   UpdateSecretBodySchema,
+  UpdateSessionAgentBodySchema,
   UpdateSessionNotifyBodySchema,
   UpdateSessionPinnedBodySchema,
   UpdateSessionSettingsBodySchema,
@@ -442,6 +443,15 @@ function registerDomainRoutes<E extends Env, S extends Schema>(app: Hono<E, S>, 
         result.success ? undefined : c.json({ error: "Invalid session settings" }, 400),
       ),
       (c) => sessionRoutes.updateSettings(c, c.req.valid("json")),
+    )
+    // エージェントの交代。文脈が空のときだけ受け付け、履歴とモデル / Effort は変えない
+    .patch(
+      "/api/sessions/:id/agent",
+      appData,
+      zValidator("json", UpdateSessionAgentBodySchema, (result, c) =>
+        result.success ? undefined : c.json({ error: "agentId is required" }, 400),
+      ),
+      (c) => sessionRoutes.updateAgent(c, c.req.valid("json")),
     )
     // 通知トグルは専用経路。model / thinkingLevel の設定変更と違い、busy でも切り替えられる
     .patch(

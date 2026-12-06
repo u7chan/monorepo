@@ -952,3 +952,20 @@ test("バックアップの復元は raw の ZIP を target の繰り返しで�
   assert.equal(exportUrl.pathname, "/api/backup/export");
   assert.equal(exportUrl.search, "?targets=agents");
 });
+
+test("エージェントの交代は PATCH /api/sessions/:id/agent に agentId を載せ、要求元スペースを query で送る", async (t) => {
+  const requests: Request[] = [];
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    requests.push(new Request(input, init));
+    return Response.json({ sessionId: "session-a" });
+  });
+
+  await createSpaceApi("space-a").updateSessionAgent("session-a", "agent-2");
+
+  const request = requests[0]!;
+  const url = new URL(request.url);
+  assert.equal(request.method, "PATCH");
+  assert.equal(url.pathname, "/api/sessions/session-a/agent");
+  assert.equal(url.searchParams.get("spaceId"), "space-a");
+  assert.deepEqual(await request.json(), { agentId: "agent-2" });
+});

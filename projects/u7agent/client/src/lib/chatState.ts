@@ -116,6 +116,8 @@ export type ChatState = {
   historyTail?: string;
   /** モデルに渡る内容があるか (サーバーが判定した「文脈をリセットできる」) */
   canResetContext: boolean;
+  /** 文脈が空か (サーバーが判定した「エージェントを選び直せる」) */
+  agentSettable: boolean;
   compactions: CompactionInfo[];
   pendingUsage?: Usage;
   pendingMetrics?: MessageMetrics;
@@ -338,6 +340,7 @@ export const initialChatState: ChatState = {
   context: undefined,
   historyTail: undefined,
   canResetContext: false,
+  agentSettable: false,
   compactions: [],
   pendingUsage: undefined,
   pendingMetrics: undefined,
