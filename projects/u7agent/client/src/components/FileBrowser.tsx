@@ -18,7 +18,7 @@ import { FilePreview } from "./FilePreview";
 import { useConfirm, usePrompt } from "./ConfirmProvider";
 import { cn } from "../lib/cn";
 import { renameInputValue } from "../lib/confirmDialog";
-import { archiveConfirmRequest, startArchiveDownload } from "../lib/archive";
+import { archiveConfirmRequest, isArchiveExcludedName, startArchiveDownload } from "../lib/archive";
 import { formatBytes } from "../lib/attachments";
 import { messageFor } from "../lib/errors";
 import {
@@ -37,6 +37,7 @@ import {
   fileTreeRenameRequest,
   invalidateFileTree,
   isHiddenFileTreePath,
+  lastPathSegment,
   normalizeFileTreeRoot,
   openFileTreeAncestors,
   openFileTreeDirectories,
@@ -427,7 +428,14 @@ export function FileBrowser({
   }, [rootPath, tree, tabs, previewModes]);
 
   // 表示中のタブのサイズは取得済みの行から引く (メタ表示のために一覧を取り直さない)。未取得は undefined
-  const activeSize = tabs.active === null ? undefined : fileTreeEntryFor(tree, tabs.active)?.size;
+  const activeEntry = tabs.active === null ? undefined : fileTreeEntryFor(tree, tabs.active);
+  const activeSize = activeEntry?.size;
+  // 行が未取得で symlink かどうか分からないタブは出して、拒否は押した後の check に任せる
+  const canDownloadActive =
+    tabs.active !== null &&
+    !readOnly &&
+    activeEntry?.symlink !== true &&
+    !isArchiveExcludedName(lastPathSegment(tabs.active), excludeNames);
   const rootNode = fileTreeDirectoryState(tree, FILE_TREE_ROOT) ?? { open: true, loading: false };
   const rowScope: FileTreeRowScope = {
     absolutePathOf,
@@ -543,6 +551,7 @@ export function FileBrowser({
             filePreviewPort={filePreviewPort}
             filePreviewOrigin={filePreviewOrigin}
             activeSize={activeSize}
+            canDownload={canDownloadActive}
             onModeChange={(path: string, mode: PreviewMode) =>
               setPreviewModes((prev) => withPreviewMode(prev, path, mode))
             }

@@ -83,12 +83,13 @@ MessageView (assistant の本文) / FilePreview (ファイルの Markdown プレ
 - **解決先は 2 種類ある**（作業フォルダ面 = cwd 相対、スキル面 = 共通スキル配下の絶対パス。判定は [file-tree.md](file-tree.md#解決面の種別と座標)）。描画側はどちらも同じ `button` にし、**`title` で開く先を種別に合わせる**（`作業フォルダで開く` / `スキルで開く`）
 - **Markdown リンクの children は対象外**。`` [`./index.html`](https://example.com) `` の code は従来どおり `<a>` の中の `code` で、`button` を入れない。`strong` / `em` / `del` の入れ子にも同じ印（`MarkdownView` の `inLink`）を伝搬する
 - **長文のプレーン表示フォールバック（`MARKDOWN_MAX_LENGTH` 超）は対象外**。解析も描画もしないため code を作らない
-- 参照と判定されない字面（`localStorage` など、区切りを持たない裸名）と `FileRefProvider` の外は、従来どおりの `code` で描く（裸名の除外はコードスパンの解決だけで、[画像の src 解決](#画像の-src-解決) には掛けない）
+- 参照と判定されない字面（`localStorage` など）と `FileRefProvider` の外は、従来どおりの `code` で描く。区切りを持たない裸名は、作業フォルダ直下の一覧に通常ファイルとして載っているときだけ参照にする（[file-tree.md](file-tree.md#作業フォルダ直下の一覧)。裸名の除外はコードスパンの解決だけで、[画像の src 解決](#画像の-src-解決) には掛けない）。一覧を渡さない面（設定 → スキルの本文）は裸名を採らない
 - 操作要素は `type="button"` の `button` で、内側は従来の `code` のまま。Tab 移動 / Enter / Space / 可視 focus / 読み上げ名（字面）を持つ。見た目は `.md code` のチップのまま、`.md-fileref code` が rest から操作要素と分かる cue を足す（`.md-fileref`、`client/src/styles/index.css`）
   - rest: リンクと同じ `--c-accent-text` の文字色 + 下線（色覚に依存しない cue）+ アクセント寄りの枠（`--c-focus` 50% + `--c-line` 50%）。非操作の code は `--c-ink` + 下線なしなので区別できる
   - hover / `:focus-visible`: 枠を `--c-focus` へ、面を `--c-accent-wash` へ / `--c-focus` の outline。文字色と下線は rest のまま
   - 枠は補助に留める。50% 混色は soft 面で 3:1 に届かないテーマ（midnight / daylight / sakura / sky）があり、識別の主役は文字色（soft 面で全テーマ 4.50:1 以上）と下線のため
 - **確認中と失敗の状態はクリック元の code が持つ**（`InlineFileRef` の state）。参照と理由は 1 つの `span` にまとめ（段落の中で理由が別の参照に属して見えないようにする）、押すと面を開く前に実在を確認する。確認中は `aria-busy` と `.md-fileref[aria-busy="true"] code` の薄い表示だけにする（確認中の文字を足すと段落の折り返しが動いて押下位置から逃げるため）。失敗したときは参照の直後に `.md-fileref-note` の 1 行（不存在 / 拒否 / 確認不能の文言）を出す。専用の live region は足さず、`ChatArea` の `aria-live` に任せる（順序と分類の契約は [file-tree.md](file-tree.md#クリックと要求)）
+- **ダウンロードのアイコンは参照の兄弟に置く**（`button` を入れ子にしない）。名前とアイコンを 1 つの `inline-flex` の塊（`.md-filepair`）に包み、折り返しで別の行に離れないようにする（ボタンのような atomic inline の前後は常に折り返せるため、U+2060 のような結合文字では止まらない）。見た目は小さく保ち、当たり判定だけ疑似要素で広げる（`.md-filedl`）。読み上げ名は `<実名> をダウンロード`。押下中は `aria-busy` と薄い表示で、失敗は参照の直後の `.md-fileref-note` に 1 行出す（開く操作の失敗と同じ場所を共有する）。出す条件と実名の決め方は [file-tree.md](file-tree.md#作業フォルダ直下の一覧)
 - 字面が参照かどうかは描画層（`client/src/components/markdown/FileRefLink.tsx` の context）が決める。`MdInline` の `code` は字面だけを持ち、parser と `lib/markdown/` はファイル参照を知らない（原則 4 を保つ）
 
 ## Markdown リンクのファイル参照
@@ -98,6 +99,7 @@ MessageView (assistant の本文) / FilePreview (ファイルの Markdown プレ
 - リンクは `<a>` のまま描き、解決できたときだけ `preventDefault` でタブを開く（`href` の遷移先はアプリ origin の 404 になる）。解決できないリンクは従来どおり `<a target="_blank">` のまま
 - 解決できたリンクには `class="md-filelink"` と `title`（Markdown の title が無ければ `作業フォルダで開く` / `スキルで開く`）を付け、確認中は `aria-busy` と `.md-filelink[aria-busy="true"]` の薄い表示、失敗時は参照の直後に `.md-fileref-note` を出す（状態は `MarkdownLink` が持つ）。確認中に文字は足さない（段落の折り返しが動いて押下位置から逃げないため）
 - リンクの children の code は操作要素にしない（入れ子の操作要素を作らない。`inLink` の印をそのまま通す）
+- 解決後に cwd 直下の実在ファイルを指すリンクには、インラインコードと同じダウンロードのアイコンをリンクの兄弟として添える（条件は [file-tree.md](file-tree.md#作業フォルダ直下の一覧)）
 
 ## 画像の拡大表示
 

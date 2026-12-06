@@ -1,0 +1,62 @@
+/**
+ * チャット本文とプレビューが共有するファイル 1 件のダウンロード。API と DOM は注入で受け、
+ * 保存を始める前の判定 (単体ファイルか・まだ有効か) だけをここに持つ。
+ */
+import type { FileDownloadCheck } from "../types";
+import { apiFailureStatus } from "./errors";
+
+/** busy は同じパスの実行中で、呼び出し側は何も出さない */
+export type DownloadOutcome =
+  | { kind: "started" }
+  | { kind: "failed"; message: string }
+  | { kind: "discarded" }
+  | { kind: "busy" };
+
+export type WorkspaceDownloaderDeps = {
+  check: (fetchPath: string) => Promise<FileDownloadCheck>;
+  start: (fetchPath: string, name: string) => void;
+};
+
+export const DOWNLOAD_TARGET_CHANGED = "ファイルがフォルダに変わっています";
+
+/** status ごとに文言を決める。サーバーの文言は英語で、本文の脇に出すには長い */
+export function downloadFailureMessage(error: unknown): string {
+  switch (apiFailureStatus(error)) {
+    case 404:
+      return "ファイルが見つかりません";
+    case 413:
+      return "サイズが上限を超えているためダウンロードできません";
+    case 400:
+      return "このファイルはダウンロードできません";
+    default:
+      return "ダウンロードを開始できませんでした。もう一度お試しください";
+  }
+}
+
+export function createWorkspaceDownloader(deps: WorkspaceDownloaderDeps) {
+  const running = new Set<string>();
+  return {
+    /**
+     * isCurrent は保存を始める直前に確かめる。check の応答が、切替・対象の変更・unmount の後に
+     * 届いても保存を始めない。`<a download>` は始めた後の差し替えや転送の失敗を捕捉できない。
+     */
+    async download(fetchPath: string, isCurrent: () => boolean): Promise<DownloadOutcome> {
+      if (running.has(fetchPath)) return { kind: "busy" };
+      running.add(fetchPath);
+      try {
+        const check = await deps.check(fetchPath);
+        if (!isCurrent()) return { kind: "discarded" };
+        // フォルダへ差し替わっていると check は archive で成功し、確認なしで ZIP が始まってしまう
+        if (check.kind !== "file") return { kind: "failed", message: DOWNLOAD_TARGET_CHANGED };
+        deps.start(fetchPath, check.name);
+        return { kind: "started" };
+      } catch (error) {
+        return { kind: "failed", message: downloadFailureMessage(error) };
+      } finally {
+        running.delete(fetchPath);
+      }
+    },
+  };
+}
+
+export type WorkspaceDownloader = ReturnType<typeof createWorkspaceDownloader>;

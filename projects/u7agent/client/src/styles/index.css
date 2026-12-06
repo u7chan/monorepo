@@ -2751,6 +2751,49 @@
     font-size: 0.85em;
     color: var(--c-danger-text);
   }
+  /* U+2060 では離れを止められない: ボタンは atomic inline で、前後は常に折り返せる位置になるため */
+  .md-filepair {
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
+  }
+  .md-filepair > .md-fileref,
+  .md-filepair > .md-filelink {
+    min-width: 0;
+  }
+  /* padding で広げない: 行の高さが増え、本文の段落の行間が動くため。当たり判定だけ ::after で広げる */
+  .md-filedl {
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 1.5em;
+    height: 1.5em;
+    margin-left: 6px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--c-ink-faint);
+    vertical-align: middle;
+    cursor: pointer;
+    transition: color 0.12s ease;
+  }
+  .md-filedl::after {
+    content: "";
+    position: absolute;
+    inset: -12px -14px -12px -6px;
+  }
+  .md-filedl:hover {
+    color: var(--c-accent-text);
+  }
+  .md-filedl:focus-visible {
+    outline: 2px solid var(--c-focus);
+    outline-offset: 1px;
+  }
+  .md-filedl[aria-busy="true"] {
+    opacity: 0.55;
+  }
   .md kbd {
     font-size: 0.82em;
     padding: 0.1em 0.4em;
