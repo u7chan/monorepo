@@ -1272,3 +1272,69 @@ test("run が変わった resync では、前ターンの完了済み host を l
   assert.deepEqual(ended.liveHostAssistantIds, []);
   assert.ok(renderHistory(settledE.tools, false).includes("ツール履歴をすべてコピー"));
 });
+
+test("run 中の resync で履歴 item に移ったカードが本文 item へ繰り上がっても、空のヘッダーを残さない", () => {
+  // What: tool 完了 → resyncHistory (本文なし応答ごとの item がカードを持つ) → 続きの tool → 本文 → runEnd で、
+  // カードの無くなった履歴 item がアバターだけのバブルとして残らず、表示は user と本文 item の 2 件になる
+  let state = startRun();
+  for (const seq of [1, 2, 3]) state = bodylessTool(state, seq);
+
+  // 実行中に届く最新ページ: 本文なし応答ごとに item があり、それぞれ自分のカードを持つ
+  const page: HistoryPage = {
+    sessionId: "session-a",
+    items: [
+      {
+        kind: "message",
+        id: "a-u1",
+        context: "active",
+        role: "user",
+        text: "調べて",
+        sendId: "send-1",
+        runId: "run-1",
+      },
+      ...[1, 2, 3].map((seq) => ({
+        kind: "message" as const,
+        id: `a-a${seq}`,
+        context: "active" as const,
+        role: "assistant" as const,
+        text: "",
+        assistantId: `run-1:${seq}`,
+        tools: [
+          { id: `tool-${seq}`, name: "bash", args: `$ step ${seq}`, isError: false, done: true, output: `out ${seq}` },
+        ],
+      })),
+    ],
+    prevCursor: null,
+    hasMore: false,
+    nextCursor: null,
+    activeContextStartId: "a-u1",
+    messageCount: 4,
+    summarizedMessageCount: 0,
+  };
+  state = chatReducer(state, { type: "resyncHistory", page });
+  for (const seq of [4, 5]) state = bodylessTool(state, seq);
+  state = chatReducer(state, { type: "text", delta: "まとめ", at: 100, assistantId: "run-1:6" });
+  state = chatReducer(state, { type: "assistantEnd", assistantId: "run-1:6", model: null });
+  state = chatReducer(state, {
+    runId: "run-1",
+    type: "runEnd",
+    durationMs: 1_000,
+    status: "completed",
+    queueDepth: 0,
+  });
+
+  const rendered = chatRenderItems({
+    bubbles: state.bubbles,
+    markers: [],
+    compactions: [],
+    activeContextStartId: null,
+  }).flatMap((item) => (item.kind === "message" ? [item.bubble] : []));
+  assert.deepEqual(
+    rendered.map((bubble) => [bubble.role, bubble.text, bubble.tools.map((card) => card.id)]),
+    [
+      ["user", "調べて", []],
+      ["assistant", "まとめ", ["tool-1", "tool-2", "tool-3", "tool-4", "tool-5"]],
+    ],
+    "本文の無い器は描かず、カードは本文 item に 1 枚ずつ残る",
+  );
+});

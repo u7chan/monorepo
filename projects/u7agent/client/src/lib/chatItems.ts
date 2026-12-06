@@ -79,7 +79,7 @@ export function chatRenderItems({
        * 待機中の送信は transcript に出さない (コンポーザー直上のブロックが担う)。配列を filter せず
        * push だけ見送るのは、marker.index とターンの結末の位置算術を 1 つもずらさないため。
        */
-      if (bubble.queued !== true && !(liveTurn && pendingToolHost(bubble))) {
+      if (bubble.queued !== true && !blankAssistant(bubble) && !(liveTurn && pendingToolHost(bubble))) {
         items.push({
           kind: "message",
           key: `message:${bubble.entryId ?? bubble.id}`,
@@ -103,6 +103,19 @@ export function isLiveTurnBubble(
 ): boolean {
   if (bubble.id === currentAssistantId) return true;
   return runInProgress && isToolHostBubble(bubble);
+}
+
+/**
+ * 本文もカードも持たない assistant の器は描かない。履歴 item の id はページの連続性の基準なので state には残す。
+ */
+function blankAssistant(bubble: Bubble): boolean {
+  return (
+    bubble.role === "assistant" &&
+    bubble.text === "" &&
+    bubble.tools.length === 0 &&
+    bubble.skillLoads.length === 0 &&
+    bubble.turnEnd === undefined
+  );
 }
 
 /**
