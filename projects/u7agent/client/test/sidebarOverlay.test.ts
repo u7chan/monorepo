@@ -53,14 +53,15 @@ test("設定ページのヘッダの ☰ は overlay の desktop でも出す", 
   assert.ok(!renderSettingsHeader().includes(NAV_MARK));
 });
 
-test("「アプリに戻る」は singleColumn だけヘッダ左端 (☰ の左) に出す", () => {
+test("「アプリに戻る」は singleColumn だけヘッダ右端 (☰ の右) に出す", () => {
   // desktop の戻り導線は左バーの 1 つ
   assert.ok(!renderSettingsHeader({ onOpenNav: () => {} }).includes("アプリに戻る"));
   const singleColumn = renderSettingsHeader({ onOpenNav: () => {}, singleColumn: true });
   const backAt = singleColumn.indexOf("アプリに戻る");
   assert.ok(backAt >= 0, "「アプリに戻る」が無い");
-  assert.ok(backAt < singleColumn.indexOf(NAV_MARK), "戻るは ☰ の左に置く");
-  assert.ok(backAt < singleColumn.indexOf(">エージェント<"), "戻るはタイトルより前 (ヘッダ左端) に置く");
+  // 左端は ☰ の位置をチャットバーと揃える。左端に出すと、ナビを開くつもりのタップが設定からの退出になる
+  assert.ok(backAt > singleColumn.indexOf(NAV_MARK), "戻るは ☰ の右に置く");
+  assert.ok(backAt > singleColumn.indexOf(">エージェント<"), "戻るはタイトルより後ろ (ヘッダ右端) に置く");
 });
 
 test("詳細を開いている間はページの見出しと説明を落とし、操作行だけにする", () => {
