@@ -1,6 +1,6 @@
 // 文脈が空の間のエージェント交代。同じ SDK セッションを作り直し、履歴・モデル / Effort を保つ。
 import assert from "node:assert/strict";
-import { mkdtemp, rename, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
@@ -10,7 +10,7 @@ import type { SandboxWorkspaceClient } from "../src/sandbox/client";
 import type { SessionRecord } from "../src/sessions";
 import { SessionStore } from "../src/sessions";
 import { entriesOf } from "../src/session-record-writes";
-import { SessionFileWriter, sessionHeaderOf, sessionJsonlPath } from "../src/session-store";
+import { SessionFileWriter, sessionHeaderOf, sessionJsonlPath, type SessionEntryLike } from "../src/session-store";
 import { jsonPatch, jsonPost } from "./http-helpers";
 import { asPiBff, createStubPi, waitFor, type StubPiOptions } from "./stub-pi";
 
@@ -332,13 +332,24 @@ test("JSONL の保存エラーが残っていても、交代は meta の確定�
     expectHistoryTail: store.payload(record).historyTail ?? "",
     expectSpaceId: SPACE,
   });
-  // 書き込みが必ず失敗する writer に差し替え、以前の JSONL エラーが残った状態を作る
-  const failing = new SessionFileWriter(storeDir, record.id, { completeBytes: 0, entries: [] }, () => {
+  // 既存の JSONL の末尾から追記を始める writer に差し替え、追記だけを失敗させる
+  const entries = entriesOf(record.session);
+  const path = sessionJsonlPath(record.id, storeDir);
+  const sizeBefore = (await stat(path)).size;
+  const failing = new SessionFileWriter(storeDir, record.id, { completeBytes: sizeBefore, entries }, () => {
     throw new Error("disk");
   });
   record.writer = failing;
-  await failing.schedule(sessionHeaderOf(record.meta, "/tmp/project"), entriesOf(record.session));
+  const extra: SessionEntryLike = {
+    id: "extra-entry",
+    parentId: entries.at(-1)?.id,
+    timestamp: new Date().toISOString(),
+    type: "custom",
+    customType: "test",
+  };
+  await failing.schedule(sessionHeaderOf(record.meta, "/tmp/project"), [...entries, extra]);
   assert.ok(record.writer.error, "writer に以前のエラーが残っている");
+  assert.equal((await stat(path)).size, sizeBefore, "追記の失敗で既存の JSONL を切り詰めない");
 
   const payload = await store.changeAgent(record, { agentId: other.id, expectSpaceId: SPACE });
   assert.equal(payload.agent?.id, other.id, "JSONL のエラーで交代を失敗させない");
@@ -348,6 +359,11 @@ test("JSONL の保存エラーが残っていても、交代は meta の確定�
   const restored = await restarted.resolve(record.id);
   assert.ok(restored);
   assert.equal(restored.agentId, other.id, "meta の確定は再起動後も残る");
+  assert.deepEqual(
+    historyLabels(restarted, restored),
+    ["reset:旧の質問", "reset:スタブの返答です", "context-reset"],
+    "既存の履歴も残る",
+  );
   await restarted.close();
 });
 
