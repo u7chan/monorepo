@@ -45,8 +45,8 @@ export function createWorkspaceDownloader(deps: WorkspaceDownloaderDeps) {
   const running = new Set<string>();
   return {
     /**
-     * isCurrent は保存を始める直前に確かめる。check の応答が、切替・対象の変更・unmount の後に
-     * 届いても保存を始めない。`<a download>` は始めた後の差し替えや転送の失敗を捕捉できない。
+     * isCurrent は check の成否どちらの直後にも確かめ、切替・対象変更・unmount 後の結果は捨てる。
+     * `<a download>` は始めた後の差し替えや転送の失敗を捕捉できない。
      */
     async download(fetchPath: string, isCurrent: () => boolean): Promise<DownloadOutcome> {
       if (running.has(fetchPath)) return { kind: "busy" };
@@ -59,6 +59,7 @@ export function createWorkspaceDownloader(deps: WorkspaceDownloaderDeps) {
         deps.start(fetchPath, check.name);
         return { kind: "started" };
       } catch (error) {
+        if (!isCurrent()) return { kind: "discarded" };
         return { kind: "failed", message: downloadFailureMessage(error) };
       } finally {
         running.delete(fetchPath);

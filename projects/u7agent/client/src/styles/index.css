@@ -2596,6 +2596,7 @@
    * インライン style は使わない (本番 CSP は style-src 'self')。 */
 
   .md {
+    isolation: isolate;
     font-size: 13px;
     line-height: 1.75;
     color: var(--c-ink-soft);
@@ -2699,7 +2700,11 @@
     text-decoration: underline;
     text-underline-offset: 2px;
   }
-  /* ファイル参照になる Markdown リンク。確認中は押したリンクを薄くする (段落が折り返さないよう文字は足さない) */
+  /* ファイル参照になる Markdown リンク。z-index: 1 で .md-filedl より前に置き、サブピクセル丸めでもアイコンに奪われない */
+  .md-filelink {
+    position: relative;
+    z-index: 1;
+  }
   .md-filelink[aria-busy="true"] {
     opacity: 0.55;
   }
@@ -2713,6 +2718,8 @@
   }
   /* UA の button スタイルを消さないと文字サイズと行間が周囲とずれる。text-align を継承させないと折り返した参照が中央に寄る */
   .md-fileref {
+    position: relative;
+    z-index: 1;
     font: inherit;
     color: inherit;
     background: none;
@@ -2761,17 +2768,16 @@
   .md-filepair > .md-filelink {
     min-width: 0;
   }
-  /* 当たり判定は横へ、余白より 1px 内側までに収め、縦は広げない: ::after は position により静的な兄弟より
-     前面に描かれ、はみ出すと隣や折り返した次の行の参照を覆って、そちらを押してもこのボタンが反応する
-     (見出しは行間が詰まり、組の高さと行の高さが同じになる。サブピクセルの丸めで境界の外 1px 弱まで当たる
-     ため、余白いっぱいにも広げない)。padding でも広げない: 行の高さが増え、本文の行間が動くため */
+  /* 当たり判定は横を余白より 1px 内側までに収め、縦は 1lh - 4px 以下にして行間が詰まる見出しでも
+     上下の参照と 2px 以上の余地を残す (padding で広げないのは行高を動かさないため、z-index: 0 は参照より後ろに置くため) */
   .md-filedl {
     position: relative;
+    z-index: 0;
     display: inline-grid;
     place-items: center;
     flex: none;
     width: 1.5em;
-    height: 1.5em;
+    height: min(1.5em, calc(1lh - 4px));
     margin: 0 8px;
     padding: 0;
     border: 0;

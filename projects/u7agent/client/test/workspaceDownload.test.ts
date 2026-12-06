@@ -104,3 +104,20 @@ test("ダウンロード: check の失敗は理由つきで返し、保存は始
   });
   assert.equal(started.length, 0);
 });
+
+test("ダウンロード: check が失敗で返っても失効済みなら discarded にし、失敗表示を返さない", async () => {
+  let current = true;
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const { downloader, started } = setup(async () => {
+    await gate;
+    throw httpFailure("Path not found", 404);
+  });
+  const pending = downloader.download("proj/a.xlsx", () => current);
+  current = false;
+  release();
+  assert.deepEqual(await pending, { kind: "discarded" });
+  assert.equal(started.length, 0);
+});
