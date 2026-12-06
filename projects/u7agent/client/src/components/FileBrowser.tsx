@@ -113,6 +113,11 @@ export type FileBrowserProps = {
    * 取得元を health ではなく app 状態 (prop) にすることで、設定の保存直後に再 mount なしで追随する。
    */
   excludeNames: readonly string[];
+  /**
+   * プレビューのダウンロードを失効させる識別子 (会話の ID)。同じ cwd の会話切替では面が再 mount されないので、
+   * 呼び出し元が会話ごとの値を渡す。会話を持たない面 (設定 → ファイル / スキル) は渡さない
+   */
+  downloadScope?: string;
   /** 未消費の「ファイル参照から開く」要求。適用したら onHandled(seq) で呼び出し元へ返す */
   openRequest?: { seq: number; path: string } | null;
   onHandled?: (seq: number) => void;
@@ -149,6 +154,7 @@ export function FileBrowser({
   canRef = false,
   hiddenNames = NO_HIDDEN_NAMES,
   excludeNames,
+  downloadScope,
   openRequest,
   onHandled,
   onShareDirectory,
@@ -552,6 +558,7 @@ export function FileBrowser({
             filePreviewOrigin={filePreviewOrigin}
             activeSize={activeSize}
             canDownload={canDownloadActive}
+            downloadScope={downloadScope}
             onModeChange={(path: string, mode: PreviewMode) =>
               setPreviewModes((prev) => withPreviewMode(prev, path, mode))
             }

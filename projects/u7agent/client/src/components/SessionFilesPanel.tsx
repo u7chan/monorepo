@@ -197,6 +197,7 @@ function SessionFilesContent({
                 reloadToken={reloadToken}
                 hiddenNames={SESSION_FILES_HIDDEN_NAMES}
                 excludeNames={excludeNames}
+                downloadScope={envScope.sessionId}
                 filePreviewPort={filePreviewPort}
                 filePreviewOrigin={filePreviewOrigin}
                 openRequest={fileRefRequestForKind(openRequest ?? null, "work")}

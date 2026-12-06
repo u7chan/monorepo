@@ -1,13 +1,5 @@
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type ReactNode,
-} from "react";
+import { createContext, useContext, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useInvalidationEpoch } from "../../hooks/useInvalidationEpoch";
 import {
   directChildName,
   resolveBareFileRef,
@@ -114,34 +106,28 @@ function useFileRefAction(opener: FileRefOpener | null, target: FileRefTarget | 
 
 /**
  * ダウンロードの実行中 / 失敗の状態。aria-busy は押下を止めないので、二重押しは ref で同期的に弾く。
- * unmount 後の応答は、UI を更新せず保存も始めない。
+ * 押した後に参照の解決先が変わった・unmount した結果は、UI を更新せず保存も始めない (世代で判定する)。
  */
 function useFileDownloadAction(files: WorkFolderFiles | undefined, name: string | null) {
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState("");
-  const mountedRef = useRef(false);
-  const runningRef = useRef(false);
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
+  const epoch = useInvalidationEpoch(name ?? "");
+  const [state, setState] = useState<{ epoch: number; busy: boolean; failure: string } | null>(null);
+  const runningEpochRef = useRef<number | null>(null);
   const start = () => {
-    if (files === undefined || name === null || runningRef.current) return;
-    runningRef.current = true;
-    setBusy(true);
-    setFailure("");
+    if (files === undefined || name === null) return;
+    const started = epoch();
+    if (runningEpochRef.current === started) return;
+    runningEpochRef.current = started;
+    setState({ epoch: started, busy: true, failure: "" });
     void files
-      .download(name, () => mountedRef.current)
+      .download(name, () => epoch() === started)
       .then((outcome) => {
-        runningRef.current = false;
-        if (!mountedRef.current) return;
-        setBusy(false);
-        setFailure(outcome.kind === "failed" ? outcome.message : "");
+        if (runningEpochRef.current === started) runningEpochRef.current = null;
+        if (epoch() !== started) return;
+        setState({ epoch: started, busy: false, failure: outcome.kind === "failed" ? outcome.message : "" });
       });
   };
-  return { busy, failure, start };
+  const shown = state?.epoch === epoch() ? state : null;
+  return { busy: shown?.busy === true, failure: shown?.failure ?? "", start };
 }
 
 /**

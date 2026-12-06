@@ -322,6 +322,7 @@ HTML プレビューのパス行のアイコンボタンで、描画中の文書
 | `client/test/route.test.ts` | pathname と画面の対応（大文字・末尾スラッシュ・percent encoding・不正な入力の畳み方）と往復 |
 | `client/test/fileUrl.test.ts` | パスのセグメント単位 encode（`#` / `?` / `%` / `+` / 日本語 / 1 回の decode で戻ること）/ `fileRawUrl` が version 指定時だけ `v` を付け、未指定時の URL を保つこと / `fileHtmlPreviewUrl` がクエリでなくパス形式で組み立てること / `fileStoragePreviewUrl` が公開オリジンを優先し、無ければ hostname + ポートで別オリジンの URL を組み立てること（どちらも無ければ URL を作らない） |
 | `client/test/filePreviewError.test.ts` | 共通スキル配下の `Path not found` にだけ補助文を出すこと（作業フォルダ側・接頭辞の別名・他のエラーでは出さない）/ 400 だけを中立の「プレビューできません」にし、404・5xx・通信失敗はエラーのままにすること |
+| `client/test/invalidationEpoch.test.ts` | 失効の世代が key の変化で進み、同じ値へ戻っても戻らないこと（A→B→A）・同じ key では進めないこと |
 | `client/test/workFolderIndex.test.ts` | 直下の一覧の候補（通常ファイルだけ・同名ディレクトリと配下は候補にしない）/ symlink と除外名でダウンロードだけ出さないこと / NFC の一意判定・完全一致優先・打切り時の付け替え禁止 / 応答の失効（逆順・会話の切替・A→B→A）/ 失敗時の直前の値の保持 / 変わらない候補が同じ参照のままで購読者へ余計に知らせないこと |
 | `client/test/workspaceDownload.test.ts` | ダウンロードの共通処理（単体ファイルだけ保存を始める・フォルダへの差し替わりで ZIP を始めない・保存の直前の失効・同じパスの二重実行・失敗の文言を status で決めること） |
 | `server/test/file-stat.test.ts` | サンドボックスの `GET /v1/files/stat`（通常ファイル 200 と symlink の実パス / 本文を読まないためバイナリ・UTF-8 不正・上限超過も 200 / 不存在と壊れた symlink の 404 / ディレクトリ・root 自身・root 外・不正要求の 400 / 認証） |

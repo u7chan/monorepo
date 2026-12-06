@@ -2761,7 +2761,9 @@
   .md-filepair > .md-filelink {
     min-width: 0;
   }
-  /* padding で広げない: 行の高さが増え、本文の段落の行間が動くため。当たり判定だけ ::after で広げる */
+  /* padding で広げない: 行の高さが増え、本文の段落の行間が動くため。当たり判定の拡張も margin の内側と行間の
+     手前までに収める: ::after は position により静的な兄弟 (隣の参照) より前面に描かれ、はみ出すと隣を押しても
+     このボタンが反応する */
   .md-filedl {
     position: relative;
     display: inline-grid;
@@ -2769,7 +2771,7 @@
     flex: none;
     width: 1.5em;
     height: 1.5em;
-    margin-left: 6px;
+    margin: 0 8px;
     padding: 0;
     border: 0;
     border-radius: 6px;
@@ -2782,7 +2784,7 @@
   .md-filedl::after {
     content: "";
     position: absolute;
-    inset: -12px -14px -12px -6px;
+    inset: -2px -8px;
   }
   .md-filedl:hover {
     color: var(--c-accent-text);

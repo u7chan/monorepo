@@ -122,10 +122,22 @@ test("一覧: cwd が変わったら捨て、同じ cwd の取り直しの間は
   assert.ok(index.match("a.xlsx"), "同じ cwd の取り直し中は直前の値を保つ");
   index.refresh("proj-b");
   assert.equal(index.match("a.xlsx"), null, "cwd が変わったら捨てる");
-  // A → B → A: 最初の A への応答は、いまの A のものではない
-  calls[1]?.reply.resolve(listing([file("stale.xlsx")]));
+});
+
+test("一覧: A→B→A と戻っても、戻る前の応答 (最初の A を含む) は採用せず、最後の A の応答だけを採る", async () => {
+  const { index, calls } = harness();
+  index.refresh("proj-a");
+  index.refresh("proj-b");
+  index.refresh("proj-a");
+  calls[0]?.reply.resolve(listing([file("first-a.xlsx")]));
+  calls[1]?.reply.resolve(listing([file("b.xlsx")]));
   await flush();
-  assert.equal(index.match("stale.xlsx"), null);
+  assert.equal(index.match("first-a.xlsx"), null, "最初の A の応答が、戻った A のものとして採用された");
+  assert.equal(index.match("b.xlsx"), null, "B の応答が A の一覧として採用された");
+  calls[2]?.reply.resolve(listing([file("a.xlsx")]));
+  await flush();
+  assert.ok(index.match("a.xlsx"));
+  assert.equal(index.match("first-a.xlsx"), null);
 });
 
 test("一覧: 取得に失敗しても直前の成功値は捨てず、成功値が無い間だけ候補なしになる", async () => {

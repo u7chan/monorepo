@@ -89,7 +89,7 @@ MessageView (assistant の本文) / FilePreview (ファイルの Markdown プレ
   - hover / `:focus-visible`: 枠を `--c-focus` へ、面を `--c-accent-wash` へ / `--c-focus` の outline。文字色と下線は rest のまま
   - 枠は補助に留める。50% 混色は soft 面で 3:1 に届かないテーマ（midnight / daylight / sakura / sky）があり、識別の主役は文字色（soft 面で全テーマ 4.50:1 以上）と下線のため
 - **確認中と失敗の状態はクリック元の code が持つ**（`InlineFileRef` の state）。参照と理由は 1 つの `span` にまとめ（段落の中で理由が別の参照に属して見えないようにする）、押すと面を開く前に実在を確認する。確認中は `aria-busy` と `.md-fileref[aria-busy="true"] code` の薄い表示だけにする（確認中の文字を足すと段落の折り返しが動いて押下位置から逃げるため）。失敗したときは参照の直後に `.md-fileref-note` の 1 行（不存在 / 拒否 / 確認不能の文言）を出す。専用の live region は足さず、`ChatArea` の `aria-live` に任せる（順序と分類の契約は [file-tree.md](file-tree.md#クリックと要求)）
-- **ダウンロードのアイコンは参照の兄弟に置く**（`button` を入れ子にしない）。名前とアイコンを 1 つの `inline-flex` の塊（`.md-filepair`）に包み、折り返しで別の行に離れないようにする（ボタンのような atomic inline の前後は常に折り返せるため、U+2060 のような結合文字では止まらない）。見た目は小さく保ち、当たり判定だけ疑似要素で広げる（`.md-filedl`）。読み上げ名は `<実名> をダウンロード`。押下中は `aria-busy` と薄い表示で、失敗は参照の直後の `.md-fileref-note` に 1 行出す（開く操作の失敗と同じ場所を共有する）。出す条件と実名の決め方は [file-tree.md](file-tree.md#作業フォルダ直下の一覧)
+- **ダウンロードのアイコンは参照の兄弟に置く**（`button` を入れ子にしない）。名前とアイコンを 1 つの `inline-flex` の塊（`.md-filepair`）に包み、折り返しで別の行に離れないようにする（ボタンのような atomic inline の前後は常に折り返せるため、U+2060 のような結合文字では止まらない）。見た目は小さく保ち、当たり判定は疑似要素で広げる（`.md-filedl`）が、広げる範囲は自分の余白の内側と、折り返した行の隙間を越えない縦幅までにする（疑似要素は静的な兄弟より前面に描かれるため、隣の参照や上下の行の参照まで覆うと、そちらを押してもこのボタンが反応する。WCAG 2.2 AA の 24px は満たすが、44px には届かない。そのためのトレードオフ）。読み上げ名は `<実名> をダウンロード`。押下中は `aria-busy` と薄い表示で、失敗は参照の直後の `.md-fileref-note` に 1 行出す（開く操作の失敗と同じ場所を共有する）。出す条件と実名の決め方は [file-tree.md](file-tree.md#作業フォルダ直下の一覧)
 - 字面が参照かどうかは描画層（`client/src/components/markdown/FileRefLink.tsx` の context）が決める。`MdInline` の `code` は字面だけを持ち、parser と `lib/markdown/` はファイル参照を知らない（原則 4 を保つ）
 
 ## Markdown リンクのファイル参照

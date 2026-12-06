@@ -12,6 +12,7 @@ import {
 } from "react";
 import { fileHtmlPreviewUrl, fileRawUrl, fileStoragePreviewUrl, getFilePreview } from "../api/files";
 import { useExitPhase } from "../hooks/useExitPhase";
+import { useInvalidationEpoch } from "../hooks/useInvalidationEpoch";
 import { workspaceDownloader } from "../hooks/workspaceDownloader";
 import { useMessageCopy } from "../hooks/useMessageCopy";
 import { isAudioName, isImageName } from "../lib/attachments";
@@ -75,6 +76,11 @@ export type FilePreviewProps = {
   activeSize?: number;
   /** 表示中のタブのダウンロードを出すか。閲覧専用の面・symlink・除外名は呼び出し側が false にする (不明なら true で、拒否は check が返す) */
   canDownload?: boolean;
+  /**
+   * 押した後に変わったら進行中のダウンロードを失効させる識別子 (会話の ID)。同じ cwd の会話切替では面が再 mount
+   * されず同じタブが残るため、タブのパスだけでは切替を検出できない
+   */
+  downloadScope?: string;
   /** パンくずのクリック。ツリーと同じ画面 root 相対パスを渡す (ツリーでその位置を示す) */
   onReveal: (path: string) => void;
   onModeChange: (path: string, mode: PreviewMode) => void;
@@ -98,6 +104,7 @@ export function FilePreview({
   filePreviewOrigin,
   activeSize,
   canDownload = false,
+  downloadScope = "",
   onReveal,
   onModeChange,
   onOriginChange,
@@ -141,17 +148,9 @@ export function FilePreview({
   const activeTabRef = useRef<HTMLDivElement | null>(null);
   // コピーに失敗したとき、表示中の本文を選択状態にする導線の対象 (本文はヘッダとは別の枝に出る)
   const codeBodyRef = useRef<HTMLDivElement | null>(null);
-  const [downloadState, setDownloadState] = useState<{ path: string; busy: boolean; failure: string } | null>(null);
-  const downloadRunningRef = useRef(false);
-  const mountedRef = useRef(false);
-  const activePathRef = useRef(activePath);
-  activePathRef.current = activePath;
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
+  const downloadEpoch = useInvalidationEpoch(`${downloadScope}\u0000${activePath}`);
+  const [downloadState, setDownloadState] = useState<{ epoch: number; busy: boolean; failure: string } | null>(null);
+  const downloadRunningEpochRef = useRef<number | null>(null);
   const labels = fileTabLabels(paths);
   const fetchPath = fileTreeFetchPath(rootPath, activePath);
   const result = readPreview(results, activePath);
@@ -231,20 +230,21 @@ export function FilePreview({
   }, [paths]);
 
   const startDownload = () => {
-    if (downloadRunningRef.current) return;
-    downloadRunningRef.current = true;
-    const target = activePath;
-    setDownloadState({ path: target, busy: true, failure: "" });
+    const started = downloadEpoch();
+    if (downloadRunningEpochRef.current === started) return;
+    downloadRunningEpochRef.current = started;
+    setDownloadState({ epoch: started, busy: true, failure: "" });
     void workspaceDownloader
-      .download(fetchPath, () => mountedRef.current && activePathRef.current === target)
+      .download(fetchPath, () => downloadEpoch() === started)
       .then((outcome) => {
-        downloadRunningRef.current = false;
-        if (!mountedRef.current) return;
-        setDownloadState({ path: target, busy: false, failure: outcome.kind === "failed" ? outcome.message : "" });
+        if (downloadRunningEpochRef.current === started) downloadRunningEpochRef.current = null;
+        if (downloadEpoch() !== started) return;
+        setDownloadState({ epoch: started, busy: false, failure: outcome.kind === "failed" ? outcome.message : "" });
       });
   };
-  const downloadBusy = downloadState?.path === activePath && downloadState.busy;
-  const downloadFailure = downloadState?.path === activePath ? downloadState.failure : "";
+  const shownDownload = downloadState?.epoch === downloadEpoch() ? downloadState : null;
+  const downloadBusy = shownDownload?.busy === true;
+  const downloadFailure = shownDownload?.failure ?? "";
 
   const preview = (
     // 幅が足りないときはツリーの下 (border-t)、コンテナが @2xl 以上ならツリーの右 (border-l) へ置く
