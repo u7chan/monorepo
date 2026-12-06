@@ -3,13 +3,18 @@ import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import test from "node:test";
-import { FileRefProvider } from "../src/components/markdown/FileRefLink";
+import { FileRefProvider, type WorkFolderFiles } from "../src/components/markdown/FileRefLink";
 import { MarkdownView } from "../src/components/markdown/MarkdownView";
+import { createWorkFolderIndex } from "../src/lib/workFolderIndex";
+import type { FileEntry } from "../src/types";
 
 const ROOT_CWD = "/workspace";
 const CWD = "projects/u7agent";
 
-function render(text: string, options: { provider?: boolean; cwd?: string; rootCwd?: string } = {}): string {
+function render(
+  text: string,
+  options: { provider?: boolean; cwd?: string; rootCwd?: string; files?: WorkFolderFiles } = {},
+): string {
   const markdown = createElement(MarkdownView, { text });
   if (options.provider === false) return renderToStaticMarkup(markdown);
   return renderToStaticMarkup(
@@ -17,6 +22,7 @@ function render(text: string, options: { provider?: boolean; cwd?: string; rootC
       rootCwd: options.rootCwd ?? ROOT_CWD,
       cwd: options.cwd ?? CWD,
       onOpen: async (): Promise<{ kind: "opened" }> => ({ kind: "opened" }),
+      files: options.files,
       children: markdown,
     }),
   );
@@ -129,4 +135,92 @@ test("描画: ファイル参照のリンクでも、リンク内の code は操
   assert.ok(html.includes('class="md-filelink"'), html);
   assert.ok(html.includes("<code>docs/design.md</code>"), html);
   assert.ok(!html.includes("<button"), "<a> の中に button が入っている");
+});
+
+/** 一覧を受信済みの状態を作る。SSR は getServerSnapshot で同じ値を読むので、購読の動きはここでは見ない */
+async function workFiles(entries: FileEntry[], excludeNames: string[] = []): Promise<WorkFolderFiles> {
+  const index = createWorkFolderIndex({
+    list: async () => ({ path: ".", entries, truncated: false }),
+    selectionSeq: () => 0,
+  });
+  index.setExcludeNames(excludeNames);
+  index.refresh(CWD);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  return { index, download: async () => ({ kind: "started" }) };
+}
+
+const REPORT = "月次レポート.xlsx";
+
+test("描画: 一覧にある裸名だけがリンクになり、ダウンロードのアイコンが横に並ぶ", async () => {
+  const files = await workFiles([{ name: REPORT, type: "file" }]);
+  const html = render(`成果物は \`${REPORT}\` です。`, { files });
+  assert.ok(html.includes('class="md-fileref"'), html);
+  assert.ok(html.includes(`<code>${REPORT}</code>`), html);
+  assert.ok(html.includes(`aria-label="${REPORT} をダウンロード"`), html);
+  // ボタンは入れ子にせず兄弟で並べる
+  assert.ok(!/<button[^>]*>(?:(?!<\/button>).)*<button/s.test(html), "button が入れ子になっている");
+  assert.ok(
+    /<span class="md-filepair"><button[^>]*class="md-fileref"/.test(html),
+    "名前とアイコンが 1 つの塊になっていない",
+  );
+});
+
+test("描画: 一覧に無い裸名と、同名のディレクトリは従来どおり code のまま", async () => {
+  const files = await workFiles([{ name: "d.xlsx", type: "dir" }]);
+  for (const raw of ["none.xlsx", "d.xlsx", "AGENTS.md"]) {
+    const html = render(`\`${raw}\``, { files });
+    assert.ok(!html.includes("<button"), raw);
+    assert.ok(html.includes(`<code>${raw}</code>`), raw);
+  }
+});
+
+test("描画: 一覧が無い面 (files を渡さない) では裸名を採らず、アイコンも出さない", () => {
+  const html = render(`\`${REPORT}\``);
+  assert.ok(!html.includes("<button"), html);
+});
+
+test("描画: ./ 付きと cwd 配下の絶対パスも、解決後に直下ならアイコンが出る (書き方で出し分けない)", async () => {
+  const files = await workFiles([{ name: REPORT, type: "file" }]);
+  for (const raw of [`./${REPORT}`, `${ROOT_CWD}/${CWD}/${REPORT}`]) {
+    const html = render(`\`${raw}\``, { files });
+    assert.ok(html.includes(`aria-label="${REPORT} をダウンロード"`), raw);
+  }
+});
+
+test("描画: サブディレクトリ配下の参照はリンクのままアイコンを出さない", async () => {
+  const files = await workFiles([{ name: REPORT, type: "file" }]);
+  const html = render(`\`out/${REPORT}\``, { files });
+  assert.ok(html.includes('class="md-fileref"'), html);
+  assert.ok(!html.includes("をダウンロード"), html);
+});
+
+test("描画: symlink と除外名の実在ファイルはリンクにするがアイコンは出さない", async () => {
+  const files = await workFiles(
+    [
+      { name: "link.xlsx", type: "file", symlink: true },
+      { name: "secret.txt", type: "file" },
+    ],
+    ["secret.txt"],
+  );
+  for (const raw of ["link.xlsx", "secret.txt"]) {
+    const html = render(`\`${raw}\``, { files });
+    assert.ok(html.includes('class="md-fileref"'), raw);
+    assert.ok(!html.includes("をダウンロード"), raw);
+  }
+});
+
+test("描画: Markdown リンクの直下ファイルにもアイコンが付き、リンクと並列の兄弟になる", async () => {
+  const files = await workFiles([{ name: REPORT, type: "file" }]);
+  const html = render(`[レポート](./${REPORT})`, { files });
+  assert.ok(html.includes('class="md-filelink"'), html);
+  assert.ok(html.includes(`aria-label="${REPORT} をダウンロード"`), html);
+  assert.ok(!/<a[^>]*>(?:(?!<\/a>).)*<button/s.test(html), "リンクの中に button が入っている");
+});
+
+test("描画: 一覧の実名がリンクの開き先になる (NFC でしか一致しない字面でも別のファイルを指さない)", async () => {
+  const decomposed = "\u0041\u030A.xlsx";
+  const composed = "\u00C5.xlsx";
+  const files = await workFiles([{ name: decomposed, type: "file" }]);
+  const html = render(`\`${composed}\``, { files });
+  assert.ok(html.includes(`aria-label="${decomposed} をダウンロード"`), html);
 });

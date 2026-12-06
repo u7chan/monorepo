@@ -55,7 +55,7 @@ export type FileTabsState = {
 };
 
 /** タブごとに保持するプレビュー本文。キーはページ root 相対パス */
-export type PreviewResults = Record<string, { text?: string; error?: string }>;
+export type PreviewResults = Record<string, { text?: string; error?: string; status?: number }>;
 
 export function createFileTabsState(): FileTabsState {
   return { paths: [], active: null };

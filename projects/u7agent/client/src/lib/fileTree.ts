@@ -131,7 +131,7 @@ export function fileTreeAncestorPaths(path: string): string[] {
   return ancestors;
 }
 
-function lastPathSegment(path: string): string {
+export function lastPathSegment(path: string): string {
   return path.slice(path.lastIndexOf("/") + 1);
 }
 

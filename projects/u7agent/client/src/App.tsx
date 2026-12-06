@@ -30,6 +30,7 @@ import { useElapsedMs } from "./hooks/useElapsedMs";
 import { useExitPhase } from "./hooks/useExitPhase";
 import { useLayoutMode } from "./hooks/useLayoutMode";
 import { useMarkdownImageRawUrl } from "./hooks/useMarkdownImageRawUrl";
+import { useWorkFolderFiles } from "./hooks/useWorkFolderFiles";
 import { useRoute } from "./hooks/useRoute";
 import { useSessionFilesPanelWidth } from "./hooks/useSessionFilesPanelWidth";
 import { useSessionDialogs } from "./hooks/useSessionDialogs";
@@ -100,6 +101,8 @@ export type AppProps = {
   onHandoffNoteShown?: () => void;
 };
 
+const NO_EXCLUDE_NAMES: readonly string[] = [];
+
 export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteShown }: AppProps = {}) {
   const space = useSpace();
   // 確認と入力のダイアログ。文言は各 lib の純関数で組み立てる (docs/ui-layout.md)
@@ -115,6 +118,13 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
     syncSessionPath(sessionPath(route.view, app.sessionId, app.entryResolved));
   }, [route.view, urlSessionId, app.sessionId, app.entryResolved, syncSessionPath]);
   const markdownImageRawUrl = useMarkdownImageRawUrl(app.chat.runEndSeq);
+  const workFolderFiles = useWorkFolderFiles({
+    cwd: app.cwd,
+    sessionId: app.sessionId,
+    runEndSeq: app.chat.runEndSeq,
+    selectionSeq: app.fileRefSwitchSeq,
+    excludeNames: app.archiveSettings.settings?.excludeNames ?? NO_EXCLUDE_NAMES,
+  });
   // 入力欄のマイクの可用性。起動時に 1 回取得し、キーの保存 / 削除で取り直す
   const voiceInputAvailability = useVoiceInputAvailability();
   // 音声の操作中の phase。入力欄の送信は Composer が自分で止め、再実行 / 未送信の再送をここで止める
@@ -784,7 +794,7 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
               ) : null}
               <VersionMismatchBanner visible={app.versionMismatch} onReload={() => window.location.reload()} />
             </div>
-            <FileRefProvider rootCwd={app.health?.cwd ?? ""} cwd={app.cwd} onOpen={openFileRef}>
+            <FileRefProvider rootCwd={app.health?.cwd ?? ""} cwd={app.cwd} onOpen={openFileRef} files={workFolderFiles}>
               <MarkdownImageProvider rootCwd={app.health?.cwd ?? ""} cwd={app.cwd} rawUrl={markdownImageRawUrl}>
                 <ChatArea
                   visible={mainView === "chat"}
@@ -932,6 +942,7 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
             filePreviewPort={app.health?.filePreviewPort}
             filePreviewOrigin={app.health?.filePreviewOrigin}
             runEndSeq={app.chat.runEndSeq}
+            switchSeq={app.fileRefSwitchSeq}
             shareBlockedReason={shareBlockedReason}
             onOpenSharingSettings={openSharingSettingsFromDialog}
             onClose={filesFace.closePanel}
@@ -958,6 +969,7 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
           filePreviewPort={app.health?.filePreviewPort}
           filePreviewOrigin={app.health?.filePreviewOrigin}
           runEndSeq={app.chat.runEndSeq}
+          switchSeq={app.fileRefSwitchSeq}
           shareBlockedReason={shareBlockedReason}
           onOpenSharingSettings={openSharingSettingsFromDialog}
           onClose={filesFace.closeSheet}

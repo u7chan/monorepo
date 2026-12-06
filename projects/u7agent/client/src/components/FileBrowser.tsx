@@ -18,8 +18,9 @@ import { FilePreview } from "./FilePreview";
 import { useConfirm, usePrompt } from "./ConfirmProvider";
 import { cn } from "../lib/cn";
 import { renameInputValue } from "../lib/confirmDialog";
-import { archiveConfirmRequest, startArchiveDownload } from "../lib/archive";
+import { archiveConfirmRequest, isArchiveExcludedName, startArchiveDownload } from "../lib/archive";
 import { formatBytes } from "../lib/attachments";
+import type { DownloadScope } from "../lib/workspaceDownload";
 import { messageFor } from "../lib/errors";
 import {
   applyFileTreeError,
@@ -37,6 +38,7 @@ import {
   fileTreeRenameRequest,
   invalidateFileTree,
   isHiddenFileTreePath,
+  lastPathSegment,
   normalizeFileTreeRoot,
   openFileTreeAncestors,
   openFileTreeDirectories,
@@ -112,6 +114,11 @@ export type FileBrowserProps = {
    * 取得元を health ではなく app 状態 (prop) にすることで、設定の保存直後に再 mount なしで追随する。
    */
   excludeNames: readonly string[];
+  /**
+   * プレビューのダウンロードを会話の切替で失効させる手掛かり。同じ cwd の会話切替では面が再 mount されないので、
+   * 呼び出し元が会話ごとの値を渡す。会話を持たない面 (設定 → ファイル / スキル) は渡さない
+   */
+  downloadScope?: DownloadScope;
   /** 未消費の「ファイル参照から開く」要求。適用したら onHandled(seq) で呼び出し元へ返す */
   openRequest?: { seq: number; path: string } | null;
   onHandled?: (seq: number) => void;
@@ -148,6 +155,7 @@ export function FileBrowser({
   canRef = false,
   hiddenNames = NO_HIDDEN_NAMES,
   excludeNames,
+  downloadScope,
   openRequest,
   onHandled,
   onShareDirectory,
@@ -427,7 +435,14 @@ export function FileBrowser({
   }, [rootPath, tree, tabs, previewModes]);
 
   // 表示中のタブのサイズは取得済みの行から引く (メタ表示のために一覧を取り直さない)。未取得は undefined
-  const activeSize = tabs.active === null ? undefined : fileTreeEntryFor(tree, tabs.active)?.size;
+  const activeEntry = tabs.active === null ? undefined : fileTreeEntryFor(tree, tabs.active);
+  const activeSize = activeEntry?.size;
+  // 行が未取得で symlink かどうか分からないタブは出して、拒否は押した後の check に任せる
+  const canDownloadActive =
+    tabs.active !== null &&
+    !readOnly &&
+    activeEntry?.symlink !== true &&
+    !isArchiveExcludedName(lastPathSegment(tabs.active), excludeNames);
   const rootNode = fileTreeDirectoryState(tree, FILE_TREE_ROOT) ?? { open: true, loading: false };
   const rowScope: FileTreeRowScope = {
     absolutePathOf,
@@ -543,6 +558,8 @@ export function FileBrowser({
             filePreviewPort={filePreviewPort}
             filePreviewOrigin={filePreviewOrigin}
             activeSize={activeSize}
+            canDownload={canDownloadActive}
+            downloadScope={downloadScope}
             onModeChange={(path: string, mode: PreviewMode) =>
               setPreviewModes((prev) => withPreviewMode(prev, path, mode))
             }

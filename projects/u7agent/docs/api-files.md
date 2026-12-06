@@ -112,7 +112,7 @@ client（`client/src/api/files.ts` の `getGitInfo`）は作業フォルダの�
 | --- | --- | --- |
 | GET | `/api/files/stat?path=<root 相対>` | 通常ファイルとして実在するかの確認（本文は返さない） |
 
-サンドボックスの `GET /v1/files/stat`（[sandbox-api-files.md](sandbox-api-files.md#get-v1filesstat)）の応答を DTO（`FileStat`）として返す。`path` は一覧と同じワークスペース root 相対で、検証も同じ経路を通す。チャット本文のファイル参照を開く前に実在を確認するために使い（[file-tree.md](file-tree.md#クリックと要求)）、**一覧（`GET /api/files`）は 1 ディレクトリ 500 件の打切り（`truncated: true`）と壊れた symlink の行があるため、存在の判定には使わない**。
+サンドボックスの `GET /v1/files/stat`（[sandbox-api-files.md](sandbox-api-files.md#get-v1filesstat)）の応答を DTO（`FileStat`）として返す。`path` は一覧と同じワークスペース root 相対で、検証も同じ経路を通す。チャット本文のファイル参照を開く前に実在を確認するために使い（[file-tree.md](file-tree.md#クリックと要求)）、**一覧（`GET /api/files`）は 1 ディレクトリ 500 件の打切り（`truncated: true`）と壊れた symlink の行があるため、存在の確定には使わない**。一覧は本文の裸名をリンクにする「表示の候補」にだけ使い、開く前の確定は従来どおりこの API が持つ（[file-tree.md](file-tree.md#作業フォルダ直下の一覧)）。
 
 ```json
 { "path": "src/index.ts" }

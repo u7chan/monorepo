@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { filePreviewErrorHint } from "../src/lib/filePreviewError";
+import { filePreviewErrorHint, previewFailureKind } from "../src/lib/filePreviewError";
 
 const HINT = "共通スキル配下のファイルは 設定 → スキル から開けます。";
 
@@ -45,4 +45,12 @@ test("作業フォルダ側の参照には共通スキルの案内を出さな�
 test("ファイル不存在以外のプレビューエラーには補助文を出さない", () => {
   assert.equal(filePreviewErrorHint("File is too large", ".agents/skills/example/SKILL.md"), undefined);
   assert.equal(filePreviewErrorHint("HTTP 503", ".agents/skills/example/SKILL.md"), undefined);
+});
+
+test("プレビューの失敗: 400 だけを中立の「プレビューできません」にし、他は従来のエラーとして扱う", () => {
+  assert.equal(previewFailureKind(400), "unavailable");
+  // 404 (消えた) / 5xx / 通信失敗 (status なし) は異常として見せる
+  for (const status of [404, 413, 500, 502, 503, undefined]) {
+    assert.equal(previewFailureKind(status), "error", String(status));
+  }
 });

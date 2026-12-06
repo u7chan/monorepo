@@ -97,7 +97,15 @@ FilePreview                 取得した本文をタブごとに保持（表示�
 - 成功表示は表示中のタブ（`FileCopyButton` の key）に紐づけ、タブを切り替えたら捨てる。見えている本文が変わるため、戻っても表示を復帰させない
 - 画像のプレビューには出さない。HTML / Markdown / SVG のプレビュー中も出さず、ソース表示へ切り替えてからコピーする（Markdown / SVG は本文を持っているが、行数とコピーはソース表示の機能としてそろえる）
 - 2 MiB 超で本文を取得できないファイルは対象外（本文自体が無い。上限の値と変更手順は [上限](#上限)）
-- 行番号付きコピー / 範囲指定コピーは持たない（持ち出しはツリーの行のダウンロードを使う。[ダウンロード](file-actions.md#ダウンロード)）
+- 行番号付きコピー / 範囲指定コピーは持たない（持ち出しはパス行のダウンロードかツリーの行のダウンロードを使う。[ダウンロード](file-actions.md#ダウンロード)）
+
+## ダウンロードとプレビューできない場合
+
+パス行にダウンロードのアイコンボタンを置く（`aria-label` / `title` は `ダウンロード`）。本文を取得しない画像 / 音声のタブにも出す。出す条件（symlink・除外名・読み取り専用の面）と動き（`check` → 単体ファイルだけ保存）は [file-actions.md](file-actions.md#ダウンロード) を正とする。`FilePreview` は設定 → ファイルとスキル面の `FileBrowser` でも使うので、条件は呼び出し側が決めて prop で渡す（既定は出さない）。
+
+- **HTTP 400 のプレビュー失敗は、エラーではなく中立の「プレビューできません」として出す**。バイナリ・UTF-8 不正・制御文字・2 MiB 超のほか、通常ファイルでない・パスの解決不能も同じ 400 になるため、**原因は断定せずサーバーの文言を残して添え**、分類は文言ではなく status だけで行う（文言は変わりうる）。ダウンロードが出せる面では同じ帯の中にも文字つきのボタンを置く。404・5xx・通信失敗は従来どおりエラー帯（`role="alert"`）に出る
+- 画像 / 音声 / HTML の描画モードはテキスト取得の API を呼ばないので、この分岐の対象外（読み込みの失敗はブラウザーの表示に任せる）
+- ダウンロードの失敗は、本文のエラー帯とは別の行に出す（プレビューは成功していて、持ち出しだけ失敗することがあるため）。タブを切り替えたら、前のタブの失敗は出さない
 
 ## 上限
 
@@ -300,11 +308,11 @@ HTML プレビューのパス行のアイコンボタンで、描画中の文書
 | `client/test/sharedContentExclusions.test.ts` | 共有の除外名の検証（`index.html` の拒否 / 1 セグメント名の規則と件数上限はダウンロードの除外と同じ） |
 | `client/test/sharedContentExclusionsTab.test.ts` | 設定 → 共有の「公開の除外」タブの中身: 公開だけの規則（対象ディレクトリ自身の名前 / `index.html`）・ダウンロードの除外への導線・未設定 / 上書き / 明示空 / 読み込み中 / 失敗（SSR） |
 | `client/test/fileSkillPanel.test.ts` | ファイルタブの採否 / 組み込み本文の表示（SSR）。取得・タブ間の操作はブラウザで確認 |
-| `client/test/fileRef.test.ts` | matcher の採否表（正規化と別表記の同ービキー / 制御文字 U+0000 / Unicode 空白 U+00A0・U+3000 / dotfile / scheme / `..` / 末尾ドット）と、cwd 相対の解決表（rootCwd 前置き / cwd 外 / rootCwd 未取得 / 明示的な相対 / cwd 未確定）、面つき解決（裸名の除外と、区切りを持つ字面の採用 / 共通スキルの絶対パス → `kind = "skill"` の root / path、補助ファイル、名前の境界、`.agents/skills` 直下・プロジェクトスキル・root 外の不採用、workspace 相対の現行維持、cwd 配下の作業フォルダ面優先 / 画像が使う matcher は裸名を採ること / 共通スキル配下のパス判定） |
+| `client/test/fileRef.test.ts` | matcher の採否表（正規化と別表記の同ービキー / 制御文字 U+0000 / Unicode 空白 U+00A0・U+3000 / dotfile / scheme / `..` / 末尾ドット）と、cwd 相対の解決表（rootCwd 前置き / cwd 外 / rootCwd 未取得 / 明示的な相対 / cwd 未確定）、面つき解決（裸名の除外と、区切りを持つ字面の採用 / 共通スキルの絶対パス → `kind = "skill"` の root / path、補助ファイル、名前の境界、`.agents/skills` 直下・プロジェクトスキル・root 外の不採用、workspace 相対の現行維持、cwd 配下の作業フォルダ面優先 / 画像が使う matcher は裸名を採ること / 共通スキル配下のパス判定） / 裸名の解決（区切りを持つ字面は対象外）と、解決後に直下を指す参照だけが直下の名前を持つこと |
 | `client/test/fileMention.test.ts` | ドラッグの種類の判定 / 参照の引用とエスケープ / 挿入・カーソルの位置 / trim を通したパスの保持 |
 | `client/test/fileRefRequest.test.ts` | 最新要求だけを保持 / 要求の種別と root / seq が一致する ack だけを消費 / 選択変更と sessionId の採否 / 面ごとの消費可否（作業フォルダ面がスキル要求を消費しない） / 種別からのモード決定 / セッション切替・画面の移動・layout 切替での既定への復帰 / 購読・解除 / 選択の切替世代（未消費が無くても clear で進み、request・ack では進まない）/ クリックの順序（実在を確認してから面を開く / A→B・A→B→A の逆転で最後のクリックだけが開く / セッション切替で失効（A→B→A で戻っても復活しない）/ 不存在では要求もモードも変えない / 拒否・確認不能の理由） |
 | `client/test/fileRefOpen.test.ts` | 確認 API の status 分類（404 = 不存在 / 400 = 拒否 / 502・503・通信失敗 = 確認不能）/ 失敗理由の文言 / 確認先のパス写像（作業フォルダ面とスキル面）/ 確認の例外とセッション未確定で開かないこと / 切替世代をまたいだ結果の失効（A→B→A） |
-| `client/test/markdownFileRef.test.ts` | 参照になる code だけ操作にする / 裸名・provider 外・cwd 外・リンク内の除外 / 引用・リスト・表での描画 / 共通スキルの絶対パスがスキル面の操作要素になり、操作名が種別で変わること（SSR） |
+| `client/test/markdownFileRef.test.ts` | 参照になる code だけ操作にする / 裸名・provider 外・cwd 外・リンク内の除外 / 引用・リスト・表での描画 / 共通スキルの絶対パスがスキル面の操作要素になり、操作名が種別で変わること（SSR） / 一覧にある裸名だけがリンクになりアイコンが兄弟に並ぶこと・一覧に無い名前と同名ディレクトリは code のまま・`./` 付きと cwd 配下の絶対パスも同じ・サブフォルダ配下と symlink・除外名ではアイコンが出ないこと・NFC の実名が開き先になること（SSR。一覧は受信済みの状態を注入） |
 | `client/test/sessionSkillFiles.test.ts` | チャットのスキル面の外装（見出し / root / 戻る導線 / 閉じる導線）と、モードによる作業フォルダ面との出し分け（SSR）。行の操作は `fileRowMenu.test.ts` とブラウザ受入で確認する |
 | `client/test/filePreviewState.test.ts` | 保存 schema の encode / decode / 検証と上限 / 壊れた入力の捨て方 / 他 cwd を消さない merge / read・write の例外とメモリ snapshot / 配信元（ストレージ有効モード）を保存しないこと |
 | `client/test/sessionFiles.test.ts` | 右パネルの出し分け（desktop × チャット画面 × 作業フォルダあり） |
@@ -313,7 +321,10 @@ HTML プレビューのパス行のアイコンボタンで、描画中の文書
 | `client/test/chatRunReducer.test.ts` / `client/test/chatHistoryReducer.test.ts` | `runEndSeq` が `run_end` と `running` を抜けた `resync` でだけ進むこと（同じバッチで届いた `run_start` / `run_end` でも 1 回、新規チャットでも戻らない） |
 | `client/test/route.test.ts` | pathname と画面の対応（大文字・末尾スラッシュ・percent encoding・不正な入力の畳み方）と往復 |
 | `client/test/fileUrl.test.ts` | パスのセグメント単位 encode（`#` / `?` / `%` / `+` / 日本語 / 1 回の decode で戻ること）/ `fileRawUrl` が version 指定時だけ `v` を付け、未指定時の URL を保つこと / `fileHtmlPreviewUrl` がクエリでなくパス形式で組み立てること / `fileStoragePreviewUrl` が公開オリジンを優先し、無ければ hostname + ポートで別オリジンの URL を組み立てること（どちらも無ければ URL を作らない） |
-| `client/test/filePreviewError.test.ts` | 共通スキル配下の `Path not found` にだけ補助文を出すこと（作業フォルダ側・接頭辞の別名・他のエラーでは出さない） |
+| `client/test/filePreviewError.test.ts` | 共通スキル配下の `Path not found` にだけ補助文を出すこと（作業フォルダ側・接頭辞の別名・他のエラーでは出さない）/ 400 だけを中立の「プレビューできません」にし、404・5xx・通信失敗はエラーのままにすること |
+| `client/test/invalidationEpoch.test.ts` | 失効の世代が key の変化で進み、同じ値へ戻っても戻らないこと（A→B→A）・同じ key では進めないこと |
+| `client/test/workFolderIndex.test.ts` | 直下の一覧の候補（通常ファイルだけ・同名ディレクトリと配下は候補にしない）/ symlink と除外名でダウンロードだけ出さないこと / NFC の一意判定・完全一致優先・打切り時の付け替え禁止 / 応答の失効（逆順・会話の切替・A→B→A）/ 失敗時の直前の値の保持 / 変わらない候補が同じ参照のままで購読者へ余計に知らせないこと |
+| `client/test/workspaceDownload.test.ts` | ダウンロードの共通処理（単体ファイルだけ保存を始める・フォルダへの差し替わりで ZIP を始めない・保存の直前の失効・同じパスの二重実行・失敗の文言を status で決めること） |
 | `server/test/file-stat.test.ts` | サンドボックスの `GET /v1/files/stat`（通常ファイル 200 と symlink の実パス / 本文を読まないためバイナリ・UTF-8 不正・上限超過も 200 / 不存在と壊れた symlink の 404 / ディレクトリ・root 自身・root 外・不正要求の 400 / 認証） |
 | `server/test/files.test.ts` | HTML プレビューのポリシー定数（段階ごとの CSP / `connect-src` なし / リスナーごとの sandbox 段）/ `GET /api/files/html/<path>` の文書・画像・音声・テキストアセット・400 の分岐と percent decoding（音声は raw・テキストは preview の使い分けと動画 / フォントの 400 を含む）/ ヘッダ（CSP / `no-store` / `nosniff`）/ `previewApp` の storage 有効 CSP（文書は HTML・アセットは CSP 無しの JSON）とマウント範囲（HTML プレビュー ルートだけ）/ `GET /api/files/raw` が画像と音声を配り、`.svg` / `.html` / 動画 / テキストを 400 で拒むこと / `Range` の status・`Content-Range`・`Accept-Ranges` の中継（206 と 416）/ 文書は HTML・アセットは JSON のエラー写像 / `DELETE /api/files` の委譲（`recursive=true` は `deleteDirectory`）と 204・`recursive` の検証・エラー写像 / `POST /api/files/rename` の委譲と body 検証・エラー写像（409 の透過を含む）・契約外の応答の 502 / `GET /api/files/stat` の本文を取らない委譲と no-store・200 / 404 / 400 の透過・確認不能の 502 / 未設定の 503 |
 | `server/test/file-preview-port.test.ts` | プレビュー オリジンのポート解決（待受とブラウザから見た値の既定はどちらも 4318 / 未設定は既定 / 1〜65535 の整数 / 不正値は throw して指定した env を名指しする / `pnpm dev` 用の統一（`PI_FILE_PREVIEW_PORT` が正・待受 env しか無いときはその値へ寄せる・空白だけは未設定）） |

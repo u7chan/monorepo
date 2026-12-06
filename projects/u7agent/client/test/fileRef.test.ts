@@ -3,8 +3,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  directChildName,
   isCommonSkillPath,
   matchFileRef,
+  resolveBareFileRef,
   resolveFileRef,
   resolveFileRefTarget,
   resolveLinkRefTarget,
@@ -271,4 +273,33 @@ test("面つき解決: cwd 配下の絶対パスは既存の作業フォルダ�
     kind: "work",
     path: "a.html",
   });
+});
+
+test("裸名の解決: 区切りを持たない字面だけを cwd 直下の名前にし、採否は一覧に任せる", () => {
+  assert.equal(resolveBareFileRef("月次レポート.xlsx", "/workspace", "proj"), "月次レポート.xlsx");
+  assert.equal(resolveBareFileRef("build_report.py", "/workspace", "proj"), "build_report.py");
+  // 区切りを持つ字面は resolveFileRefTarget の担当
+  assert.equal(resolveBareFileRef("out/a.xlsx", "/workspace", "proj"), null);
+  assert.equal(resolveBareFileRef("./a.xlsx", "/workspace", "proj"), null);
+  // 参照にならない字面と、作業フォルダが未確定のセッション
+  assert.equal(resolveBareFileRef("localStorage", "/workspace", "proj"), null);
+  assert.equal(resolveBareFileRef(".env", "/workspace", "proj"), null);
+  assert.equal(resolveBareFileRef("a.xlsx", "/workspace", ""), null);
+});
+
+test("直下の判定: 作業フォルダ面で、解決後に cwd 直下を指す参照だけが直下の名前を持つ", () => {
+  // ./ 付きと cwd 配下の絶対パスは、解決すると直下の名前になる (書き方で出し分けない)
+  assert.equal(directChildName({ kind: "work", path: "a.xlsx" }), "a.xlsx");
+  assert.equal(
+    directChildName(resolveFileRefTarget("./a.xlsx", "/workspace", "proj") ?? { kind: "work", path: "x/y" }),
+    "a.xlsx",
+  );
+  assert.equal(
+    directChildName(
+      resolveFileRefTarget("/workspace/proj/a.xlsx", "/workspace", "proj") ?? { kind: "work", path: "x/y" },
+    ),
+    "a.xlsx",
+  );
+  assert.equal(directChildName({ kind: "work", path: "out/a.xlsx" }), null);
+  assert.equal(directChildName({ kind: "skill", root: ".agents/skills/alpha", path: "SKILL.md" }), null);
 });

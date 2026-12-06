@@ -12,14 +12,17 @@ import {
 } from "react";
 import { fileHtmlPreviewUrl, fileRawUrl, fileStoragePreviewUrl, getFilePreview } from "../api/files";
 import { useExitPhase } from "../hooks/useExitPhase";
+import { useInvalidationEpoch } from "../hooks/useInvalidationEpoch";
+import { workspaceDownloader } from "../hooks/workspaceDownloader";
+import type { DownloadScope } from "../lib/workspaceDownload";
 import { useMessageCopy } from "../hooks/useMessageCopy";
 import { isAudioName, isImageName } from "../lib/attachments";
 import { cn } from "../lib/cn";
 import { lineNumbers } from "../lib/codeLines";
 import { selectCopyTarget } from "../lib/copyToClipboard";
-import { messageFor } from "../lib/errors";
+import { apiFailureStatus, messageFor } from "../lib/errors";
 import { buildPreviewCode, isHtmlPath, isMarkdownPath, isSvgPath, previewCopyText } from "../lib/fileCode";
-import { filePreviewErrorHint } from "../lib/filePreviewError";
+import { filePreviewErrorHint, previewFailureKind } from "../lib/filePreviewError";
 import {
   FILE_PREVIEW_FULLSCREEN_CLOSE_LABEL,
   FILE_PREVIEW_FULLSCREEN_OPEN_LABEL,
@@ -43,7 +46,7 @@ import { SegmentedControl } from "./SegmentedControl";
 import { MarkdownFilePreview } from "./markdown/MarkdownFilePreview";
 import { ToggleSwitch } from "./ToggleSwitch";
 import { CopyButton } from "./chat/CopyButton";
-import { CloseIcon, CollapseIcon, ExpandIcon, ExternalLinkIcon } from "./icons";
+import { CloseIcon, CollapseIcon, DownloadIcon, ExpandIcon, ExternalLinkIcon } from "./icons";
 
 const PREVIEW_MODES: { value: PreviewMode; label: string }[] = [
   { value: "source", label: "ソース" },
@@ -72,6 +75,13 @@ export type FilePreviewProps = {
   filePreviewOrigin?: string;
   /** 表示中のタブのサイズ (ツリーの取得済みの行から引く)。未取得は undefined で、画像のメタは寸法だけになる */
   activeSize?: number;
+  /** 表示中のタブのダウンロードを出すか。閲覧専用の面・symlink・除外名は呼び出し側が false にする (不明なら true で、拒否は check が返す) */
+  canDownload?: boolean;
+  /**
+   * 会話の切替で進行中のダウンロードを失効させる手掛かり。同じ cwd の会話切替では面が再 mount されず
+   * 同じタブが残るため、タブのパスだけでは切替を検出できない
+   */
+  downloadScope?: DownloadScope;
   /** パンくずのクリック。ツリーと同じ画面 root 相対パスを渡す (ツリーでその位置を示す) */
   onReveal: (path: string) => void;
   onModeChange: (path: string, mode: PreviewMode) => void;
@@ -94,6 +104,8 @@ export function FilePreview({
   filePreviewPort,
   filePreviewOrigin,
   activeSize,
+  canDownload = false,
+  downloadScope,
   onReveal,
   onModeChange,
   onOriginChange,
@@ -137,6 +149,9 @@ export function FilePreview({
   const activeTabRef = useRef<HTMLDivElement | null>(null);
   // コピーに失敗したとき、表示中の本文を選択状態にする導線の対象 (本文はヘッダとは別の枝に出る)
   const codeBodyRef = useRef<HTMLDivElement | null>(null);
+  const downloadEpoch = useInvalidationEpoch(`${downloadScope?.sessionId ?? ""}\u0000${activePath}`);
+  const [downloadState, setDownloadState] = useState<{ epoch: number; busy: boolean; failure: string } | null>(null);
+  const downloadRunningEpochRef = useRef<number | null>(null);
   const labels = fileTabLabels(paths);
   const fetchPath = fileTreeFetchPath(rootPath, activePath);
   const result = readPreview(results, activePath);
@@ -200,7 +215,12 @@ export function FilePreview({
         if (!controller.signal.aborted) setResults((prev) => ({ ...prev, [activePath]: value }));
       },
       (error: unknown) => {
-        if (!controller.signal.aborted) setResults((prev) => ({ ...prev, [activePath]: { error: messageFor(error) } }));
+        if (!controller.signal.aborted) {
+          setResults((prev) => ({
+            ...prev,
+            [activePath]: { error: messageFor(error), status: apiFailureStatus(error) },
+          }));
+        }
       },
     );
     return () => controller.abort();
@@ -209,6 +229,26 @@ export function FilePreview({
   useEffect(() => {
     setResults((prev) => dropClosedPreviews(prev, paths));
   }, [paths]);
+
+  const startDownload = () => {
+    const started = downloadEpoch();
+    if (downloadRunningEpochRef.current === started) return;
+    downloadRunningEpochRef.current = started;
+    setDownloadState({ epoch: started, busy: true, failure: "" });
+    // 切替の取得中は会話の ID がまだ変わらず世代も進まないので、切替の開始で進む世代も見る
+    const switchSeq = downloadScope?.switchSeq;
+    const switched = switchSeq?.();
+    void workspaceDownloader
+      .download(fetchPath, () => downloadEpoch() === started && switchSeq?.() === switched)
+      .then((outcome) => {
+        if (downloadRunningEpochRef.current === started) downloadRunningEpochRef.current = null;
+        if (downloadEpoch() !== started) return;
+        setDownloadState({ epoch: started, busy: false, failure: outcome.kind === "failed" ? outcome.message : "" });
+      });
+  };
+  const shownDownload = downloadState?.epoch === downloadEpoch() ? downloadState : null;
+  const downloadBusy = shownDownload?.busy === true;
+  const downloadFailure = shownDownload?.failure ?? "";
 
   const preview = (
     // 幅が足りないときはツリーの下 (border-t)、コンテナが @2xl 以上ならツリーの右 (border-l) へ置く
@@ -280,6 +320,18 @@ export function FilePreview({
             <ExternalLinkIcon />
           </a>
         ) : null}
+        {canDownload ? (
+          <button
+            type="button"
+            aria-label="ダウンロード"
+            title="ダウンロード"
+            aria-busy={downloadBusy}
+            onClick={startDownload}
+            className="grid size-6 shrink-0 place-items-center rounded-md text-ink-faint transition-colors hover:text-accent-text aria-busy:opacity-55"
+          >
+            <DownloadIcon />
+          </button>
+        ) : null}
         <button
           type="button"
           ref={fullscreenButtonRef}
@@ -296,11 +348,34 @@ export function FilePreview({
           {fullscreenVisible ? <CollapseIcon /> : <ExpandIcon />}
         </button>
       </div>
-      {result?.error && !skipFetch ? (
-        <p role="alert" className="px-4 py-2 text-xs break-words text-danger-text">
-          {result.error}
-          {errorHint ? <span> {errorHint}</span> : null}
+      {downloadFailure === "" ? null : (
+        <p role="alert" className="px-4 pb-1 text-xs break-words text-danger-text">
+          {downloadFailure}
         </p>
+      )}
+      {result?.error && !skipFetch ? (
+        previewFailureKind(result.status) === "unavailable" ? (
+          <div role="status" className="flex flex-col items-start gap-2 px-4 py-2 text-xs text-ink-muted">
+            <p>プレビューできません</p>
+            <p className="break-words text-ink-faint">{result.error}</p>
+            {canDownload ? (
+              <button
+                type="button"
+                aria-busy={downloadBusy}
+                onClick={startDownload}
+                className="inline-flex items-center gap-1.5 rounded-md border border-line px-2.5 py-1.5 text-xs text-ink-soft transition-colors hover:text-accent-text aria-busy:opacity-55"
+              >
+                <DownloadIcon small />
+                ダウンロード
+              </button>
+            ) : null}
+          </div>
+        ) : (
+          <p role="alert" className="px-4 py-2 text-xs break-words text-danger-text">
+            {result.error}
+            {errorHint ? <span> {errorHint}</span> : null}
+          </p>
+        )
       ) : showImage ? (
         // 縦も中央に置く (items-center)。枠を 0 まで縮めると画像も枠の高さに追従して 0 になり、閉状態では何も
         // 見えなくなるため枠には下限を置く (ここでクリップすると、外装が高さを与えない面で中身ごと閉じ込める)

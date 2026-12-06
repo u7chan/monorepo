@@ -158,6 +158,28 @@ done
 
 右パネルの作業フォルダ面でも同じ場所が見えるので、置いたファイルはそこで確認できる。ファイルを置かなくてもキャプションは出る（画像の読み込みに失敗しても対応が取れていれば出す）。配信の失敗として見えるのは画像 / 音声そのもので、キャプションの有無とは別に切り分ける。
 
+### チャット本文のファイル名リンクとダウンロードの受入
+
+stub の応答は本文だけを流すので、本文に書かれた名前の実体は、その会話の作業フォルダ（前節と同じ `$SESSION`）へ手で置く。fixture の `成果物リンク` を含む文を送ると、裸名・`./` 付き・サブフォルダ配下・実在しない名前・Markdown リンク・表の中の名前を並べた応答が返る（`server/test/spaces-fixture.ts` の `toolBurst`）。
+
+```bash
+SESSION="$ROOT/workspace/.u7agent/sessions/<id>"
+mkdir -p "$SESSION/out"
+# 400 になる xlsx（UTF-8 として読めないバイトを含める）と、テキストとして開ける py
+head -c 4096 /dev/urandom > "$SESSION/月次レポート.xlsx"
+cp "$SESSION/月次レポート.xlsx" "$SESSION/out/月次レポート.xlsx"
+printf 'print("report")\n' > "$SESSION/build_report.py"
+```
+
+- 見るもの: 一覧にある `月次レポート.xlsx` / `build_report.py` が裸名でリンクになり、横にアイコンが出る。`./` 付きも同じ。`out/` 配下はリンクだがアイコンは出ない。`なし.xlsx` はコードのまま
+- xlsx をクリックすると右パネルに「プレビューできません」が出て（本文のエラー帯にはならない）、パス行とそのボタンから保存できる。`py` は表示でき、パス行からも保存できる。404（開いた後に消した）は通常のエラー帯に残る
+- 書き込み可能な面でも、symlink と除外名のファイルはパス行にも 400 の帯にもボタンが出ない。symlink かどうかが分からないタブ（復元直後）はボタンが出て、押すと `check` が拒否する。一覧の応答を遅らせると再現できる
+- 同名のディレクトリへ差し替えてから本文のアイコンを押しても、ZIP は始まらず理由が出る
+- 隣り合う参照（`隣り合う参照:` の行）の後ろの参照の左端を押すと、前の参照のダウンロードではなく後ろの参照が開く
+- 押した後に結果を遅らせて切り替えても保存は始まらない: ブラウザの開発者ツールで `/api/files/download/check` を保留し、タブを A→B→A と戻す・同じプロジェクトの別会話へ切り替える・一覧の更新で解決先が変わる（`表記ゆれ` の行。分解形の `Å.xlsx`（`A` + `U+030A`）だけを置き、保留中に合成形の `Å.xlsx`（`U+00C5`）を追加して run を 1 回走らせる）・別会話の取得（`GET /api/sessions/<id>`）を保留したままその会話を選ぶ（解放は選んだ後）のいずれかのあとで解放しても、ダウンロードは始まらない。右パネルを閉じて DOM が外れた瞬間に解放する場合も始まらない（応答を先に取っておき、`MutationObserver` の中で解放すると再現できる）
+- 見た目（折り返しでアイコンが別の行に離れない。アイコンが隣や折り返した次の行の参照を覆わず、その端を押すと参照のほうが開く）は 390px 幅で確認する。見出し（`###`）の行間が詰まった中で、長い名前の参照が次の行へ折り返す場合も見る。購読の粒度（一覧の受信で変わった参照だけが更新される）は Profiler で見る
+- 確認後は `$SESSION` に置いたファイルを消す（一時 ROOT ごと消してよい）
+
 ## 静的共有の受入
 
 自動検証は `server/test/shared-contents-api.test.ts`（202 受付 → 状態 GET → `published`、表示名の変更が公開中でも 200 で URL・時刻を変えないことと 400 / 404 の写像、`?sessionId=` の絞り込み、停止 200 → 再公開 202 → 削除 204 のライフサイクルと URL 維持、存在しない id の 404、トークン非漏洩、資格情報が未登録のときの 409、プレビューが `:id` と衝突しないことと 413 の写像・異常系の status、`.` の 409 と `sourceKind` の応答）、`server/test/shared-contents.test.ts`（公開・更新・停止・再公開・削除の状態遷移と、provider / DB 障害、結果不明の照会、二重操作と共有物単位の排他、セッション削除後、providerAccount 不一致、プレビューの 413 / ファイル / sandbox 未設定の分類、`.` の解決とプロジェクト会話の 409、root 共有の更新）、`server/test/app-db.test.ts`（v27 → v28 の加算移行と `sourceKind` の往復、v28 → v29 の加算移行と `thinkingLevel` の往復、表示名の変更で状態と時刻が動かないこと）、`server/test/sandbox-archive.test.ts` と `server/test/sandbox-client.test.ts`（計画の一覧・打ち切り・`hasIndexHtml`・`links`・`oversizeFiles`・413・`maxFileBytes` の検証と query の組み立て）、`client/test/sharedContents.test.ts`（状態 × `publishedAt` の見せ方と行 / ⋯ の出し分け（行は主操作 1 つ・⋯ は幅で変わらない・名前の変更が先頭・QR は公開済みで URL があるときだけ）・状態ごとの見出しと件数・⋯ に出す公開 / 停止の時刻・名前の変更の入力・未デプロイの件数・確認項目（新規 / 更新）・主操作の切り替え（更新 / 新規 / 公開中）と更新の文言・詳細ポーリングの宛先と 202 後の追跡・受付結果の反映）、`client/test/sharedContentRow.test.ts`（管理一覧の行の URL リンクとコピー（コピー成功でラベルが変わる）・メタの ・ 区切りと狭い面の公開元の省略・行の主操作と ⋯ の分離・⋯ の先頭の時刻・補足文と、停止中 / 未デプロイで URL とコピー / QR を出さないこと）、`client/test/qrCode.test.ts`（QR の正方 / version の範囲 / 位置検出・timing パターン・dark module・quiet zone を含む viewBox / 生成できない入力）、`client/test/sharedContentQrTarget.test.ts`（QR の対象を id で引き直す状態遷移）、`client/test/sharedContentQrDialog.test.ts`（QR ダイアログの URL・開く・コピー・aria-label・固定色・quiet zone と、生成失敗時に QR を出さないこと）、`client/test/sharedContentPreview.test.ts`（件数とサイズの整形・打ち切り・公開されないもの・上限超過の見せ方）、`client/test/shareContentDialog.test.ts`（新規作成の確認に確定 URL を出さないこと、生きた / 停止中 / 未デプロイ / `failed` / `publishing` の 5 ケースで主操作のラベルと更新先 URL と状態別の文言、更新で表示名を変えないこと、副次の「新しく共有」の警告行、プレビュー失敗時のフォールバック、受付中 / 公開中 / 完了 / 失敗の出し分け、受付拒否と一覧取得失敗の表示、プレビューの取得中 / 失敗 / 成功、表示名の既定 / 空欄時の送信、初期タブと件数・注意の折り畳み・受付後のタブ行とフッターの非表示・管理面へのボタン、QR が公開済みで実体のある URL のときだけ結果と一覧の行に出て、閉じた状態では QR ダイアログを描かないこと）、`client/test/apiContracts.test.ts`（プレビューのパスと query）、`client/test/fileRowMenu.test.ts`（共有を出す面と行の種類・並び・root 直下 `index.html` の入口と対象）、`client/test/sessionFilesPanel.test.ts`（root 入口を出す会話の条件）、`server/test/shared-content-exclusions.test.ts`（公開の除外名の既定・正規化・`index.html` の拒否・既定へ戻す・壊れた JSON の 503・対象ディレクトリ自身の名前を落とす実効値・設定 API の 400 / 503）、`client/test/sharedContentExclusions.test.ts` と `client/test/sharedContentExclusionsTab.test.ts`（`index.html` の拒否・公開だけの規則の表示・空 / 上書き / 読み込み中 / 失敗）、`client/test/settingsNav.test.ts` と `client/test/route.test.ts`（「公開の除外」タブの定義と URL）、`client/test/apiContracts.test.ts`（設定 API のパスとメソッド、ダウンロードの除外とは別パスであること）、`server/test/cloudflare-connection.test.ts`（接続確認の分類・`httpStatus` は 400 以上だけ・409 / 503 を 200 の失敗に写さないこと）、`client/test/cloudflareSettings.test.ts` と `client/test/cloudflareSettingsPage.test.ts`（接続を確認の無効条件・下書き変更時の結果非表示・`httpStatus` の見せ方・確認時刻の整形・アカウント ID 不一致の破棄と、未登録 / master key 不在 / 確認中 / 成功 / 失敗 / 409・503 の描画）で行う。ネイティブ dialog の開閉とフォーカス、クリップボード、長い URL の折り返しはブラウザ受入で見る。

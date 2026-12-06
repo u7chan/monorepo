@@ -78,6 +78,20 @@ export function resolveFileRefTarget(raw: string, rootCwd: string, cwd: string):
 }
 
 /**
+ * 裸名のコードスパンを cwd 直下の名前へ解決する。採否は一覧が決める (docs/file-tree.md#作業フォルダ直下の一覧)
+ * ので、ここは字句判定だけで、区切りを持つ字面は resolveFileRefTarget の担当として null にする。
+ */
+export function resolveBareFileRef(raw: string, rootCwd: string, cwd: string): string | null {
+  if (cwd === "" || raw.includes("/")) return null;
+  return resolveFileRef(raw, rootCwd, cwd);
+}
+
+/** 作業フォルダ面の参照が cwd 直下のファイルを指すとき、その名前 */
+export function directChildName(target: FileRefTarget): string | null {
+  return target.kind === "work" && !target.path.includes("/") ? target.path : null;
+}
+
+/**
  * Markdown リンクの href を面の種別つきで解決する (docs/file-tree.md#markdown-リンク)。
  * リンクは遷移先を字面で明示しているので、コードスパンと違って裸名も採る (`[AGENTS.md](AGENTS.md)`)。
  */
