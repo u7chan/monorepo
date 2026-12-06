@@ -306,12 +306,18 @@ test("保存に失敗した交代は、ディスクにもメモリにも新側�
   assert.equal(record.agentId, previousAgentId, "メモリは旧側のまま");
   assert.equal(store.payload(record).agent?.id, previousAgentId);
   assert.equal(store.list()[0]?.agentName, record.agent.name, "一覧の射影も旧側のまま");
+
+  // 書き込み権限が戻った後の改名・通知は、過去の保存失敗を理由に 500 にしない
+  assert.deepEqual(await store.setTitle(record.id, "復旧後の名前"), { title: "復旧後の名前", sessionId: record.id });
+  assert.deepEqual(await store.setNotify(record.id, true), { sessionId: record.id, notify: true });
   await store.close();
 
   const restarted = await open();
   const restored = await restarted.resolve(record.id);
   assert.ok(restored);
   assert.equal(restored.agentId, previousAgentId, "再起動後も旧側");
+  assert.equal(restored.title, "復旧後の名前", "復旧後の改名が保存されている");
+  assert.equal(restored.notify, true, "復旧後の通知変更が保存されている");
   await restarted.close();
 });
 

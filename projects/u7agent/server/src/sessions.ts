@@ -1163,9 +1163,9 @@ export class SessionStore {
     const live = this.records.get(id);
     if (live) {
       live.notify = notify;
-      await this.persist(live, { jsonl: false });
-      // 保存失敗を成功扱いにしない (in-memory の実行は止めないが、この応答は 500)
-      if (live.persistError) throw httpError(500, `セッションの保存に失敗しました: ${live.persistError}`);
+      // 成否は今回の保存の戻り値で判定する (persistError は過去の不調を保持し得る)
+      const failure = await this.persist(live, { jsonl: false });
+      if (failure !== undefined) throw httpError(500, `セッションの保存に失敗しました: ${failure}`);
       return { sessionId: live.id, notify: live.notify };
     }
     return this.updateUnloadedMeta(
@@ -1255,8 +1255,9 @@ export class SessionStore {
       // 手動改名を正とする。進行中の AI 要約は費用をかけ続けないよう取り消し、届いた結果も捨てる
       live.titleOrigin = "manual";
       this.titleProgress.cancel(live);
-      await this.persist(live, { jsonl: false });
-      if (live.persistError) throw httpError(500, `セッションの保存に失敗しました: ${live.persistError}`);
+      // 成否は今回の保存の戻り値で判定する (persistError は過去の不調を保持し得る)
+      const failure = await this.persist(live, { jsonl: false });
+      if (failure !== undefined) throw httpError(500, `セッションの保存に失敗しました: ${failure}`);
       return { sessionId: live.id, title: live.title };
     }
     return this.updateUnloadedMeta(
