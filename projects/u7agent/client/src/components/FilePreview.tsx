@@ -14,6 +14,7 @@ import { fileHtmlPreviewUrl, fileRawUrl, fileStoragePreviewUrl, getFilePreview }
 import { useExitPhase } from "../hooks/useExitPhase";
 import { useInvalidationEpoch } from "../hooks/useInvalidationEpoch";
 import { workspaceDownloader } from "../hooks/workspaceDownloader";
+import type { DownloadScope } from "../lib/workspaceDownload";
 import { useMessageCopy } from "../hooks/useMessageCopy";
 import { isAudioName, isImageName } from "../lib/attachments";
 import { cn } from "../lib/cn";
@@ -77,10 +78,10 @@ export type FilePreviewProps = {
   /** 表示中のタブのダウンロードを出すか。閲覧専用の面・symlink・除外名は呼び出し側が false にする (不明なら true で、拒否は check が返す) */
   canDownload?: boolean;
   /**
-   * 押した後に変わったら進行中のダウンロードを失効させる識別子 (会話の ID)。同じ cwd の会話切替では面が再 mount
-   * されず同じタブが残るため、タブのパスだけでは切替を検出できない
+   * 会話の切替で進行中のダウンロードを失効させる手掛かり。同じ cwd の会話切替では面が再 mount されず
+   * 同じタブが残るため、タブのパスだけでは切替を検出できない
    */
-  downloadScope?: string;
+  downloadScope?: DownloadScope;
   /** パンくずのクリック。ツリーと同じ画面 root 相対パスを渡す (ツリーでその位置を示す) */
   onReveal: (path: string) => void;
   onModeChange: (path: string, mode: PreviewMode) => void;
@@ -104,7 +105,7 @@ export function FilePreview({
   filePreviewOrigin,
   activeSize,
   canDownload = false,
-  downloadScope = "",
+  downloadScope,
   onReveal,
   onModeChange,
   onOriginChange,
@@ -148,7 +149,7 @@ export function FilePreview({
   const activeTabRef = useRef<HTMLDivElement | null>(null);
   // コピーに失敗したとき、表示中の本文を選択状態にする導線の対象 (本文はヘッダとは別の枝に出る)
   const codeBodyRef = useRef<HTMLDivElement | null>(null);
-  const downloadEpoch = useInvalidationEpoch(`${downloadScope}\u0000${activePath}`);
+  const downloadEpoch = useInvalidationEpoch(`${downloadScope?.sessionId ?? ""}\u0000${activePath}`);
   const [downloadState, setDownloadState] = useState<{ epoch: number; busy: boolean; failure: string } | null>(null);
   const downloadRunningEpochRef = useRef<number | null>(null);
   const labels = fileTabLabels(paths);
@@ -234,8 +235,11 @@ export function FilePreview({
     if (downloadRunningEpochRef.current === started) return;
     downloadRunningEpochRef.current = started;
     setDownloadState({ epoch: started, busy: true, failure: "" });
+    // 切替の取得中は会話の ID がまだ変わらず世代も進まないので、切替の開始で進む世代も見る
+    const switchSeq = downloadScope?.switchSeq;
+    const switched = switchSeq?.();
     void workspaceDownloader
-      .download(fetchPath, () => downloadEpoch() === started)
+      .download(fetchPath, () => downloadEpoch() === started && switchSeq?.() === switched)
       .then((outcome) => {
         if (downloadRunningEpochRef.current === started) downloadRunningEpochRef.current = null;
         if (downloadEpoch() !== started) return;

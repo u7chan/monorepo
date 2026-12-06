@@ -17,6 +17,14 @@ export type WorkspaceDownloaderDeps = {
   start: (fetchPath: string, name: string) => void;
 };
 
+/** プレビューのダウンロードを、会話の切替で失効させるための手掛かり */
+export type DownloadScope = {
+  /** 確定済みの会話の ID。切替の取得が終わるまで変わらない */
+  readonly sessionId: string;
+  /** 会話の切替の開始で進む世代を読む。取得が終わるまでの間に届いた結果も止める */
+  readonly switchSeq: () => number;
+};
+
 export const DOWNLOAD_TARGET_CHANGED = "ファイルがフォルダに変わっています";
 
 /** status ごとに文言を決める。サーバーの文言は英語で、本文の脇に出すには長い */

@@ -20,6 +20,7 @@ import { cn } from "../lib/cn";
 import { renameInputValue } from "../lib/confirmDialog";
 import { archiveConfirmRequest, isArchiveExcludedName, startArchiveDownload } from "../lib/archive";
 import { formatBytes } from "../lib/attachments";
+import type { DownloadScope } from "../lib/workspaceDownload";
 import { messageFor } from "../lib/errors";
 import {
   applyFileTreeError,
@@ -114,10 +115,10 @@ export type FileBrowserProps = {
    */
   excludeNames: readonly string[];
   /**
-   * プレビューのダウンロードを失効させる識別子 (会話の ID)。同じ cwd の会話切替では面が再 mount されないので、
+   * プレビューのダウンロードを会話の切替で失効させる手掛かり。同じ cwd の会話切替では面が再 mount されないので、
    * 呼び出し元が会話ごとの値を渡す。会話を持たない面 (設定 → ファイル / スキル) は渡さない
    */
-  downloadScope?: string;
+  downloadScope?: DownloadScope;
   /** 未消費の「ファイル参照から開く」要求。適用したら onHandled(seq) で呼び出し元へ返す */
   openRequest?: { seq: number; path: string } | null;
   onHandled?: (seq: number) => void;

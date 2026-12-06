@@ -47,6 +47,11 @@ export type SessionFilesPanelProps = {
   /** run が終わった回数 (ChatState.runEndSeq)。増えるたびに一覧と開いている本文を取り直す */
   runEndSeq: number;
   /**
+   * 会話の切替の開始で進む世代を読む。切替の取得中は envScope がまだ変わらないため、押した後の切替で
+   * プレビューのダウンロードを止めるのに使う。未指定なら取得中の切替は検出しない
+   */
+  switchSeq?: () => number;
+  /**
    * 表示中の会話と同じ作業フォルダで会話が実行中なら、共有 (新規 / 更新) を押せない理由。
    * 誰が実行中かの判定は `App` が会話一覧込みで行う (プロジェクト会話は cwd を共有するため)
    */
@@ -81,6 +86,7 @@ function SessionFilesContent({
   filePreviewPort,
   filePreviewOrigin,
   runEndSeq,
+  switchSeq,
   onClose,
   openRequest,
   onHandled,
@@ -197,7 +203,7 @@ function SessionFilesContent({
                 reloadToken={reloadToken}
                 hiddenNames={SESSION_FILES_HIDDEN_NAMES}
                 excludeNames={excludeNames}
-                downloadScope={envScope.sessionId}
+                downloadScope={switchSeq === undefined ? undefined : { sessionId: envScope.sessionId ?? "", switchSeq }}
                 filePreviewPort={filePreviewPort}
                 filePreviewOrigin={filePreviewOrigin}
                 openRequest={fileRefRequestForKind(openRequest ?? null, "work")}
