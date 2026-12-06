@@ -17,6 +17,8 @@ export function editableUserMessageOf(bubbles: readonly Bubble[]): EditableUserM
   for (let index = bubbles.length - 1; index >= 0; index -= 1) {
     const bubble = bubbles[index];
     if (bubble.role !== "user") continue;
+    // 文脈リセット前の履歴はサーバーの現在のブランチに無く、送り直しは必ず 409 になる
+    if (bubble.context === "reset") return undefined;
     if (bubble.sendId === undefined || bubble.unsent || bubble.queued) return undefined;
     const { text, files } = splitAttachedFiles(bubble.text);
     if (files.length > 0) return undefined;

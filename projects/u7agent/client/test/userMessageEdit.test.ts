@@ -37,6 +37,17 @@ test("添付・未送信・待機中・送信IDなしは対象外にし、手前
   assert.equal(editableUserMessageOf([user(1, "送信IDなし")]), undefined);
 });
 
+test("文脈リセット前の user は対象にせず、リセット後の最後の送信だけを返す", () => {
+  assert.equal(editableUserMessageOf([user(1, "リセット前", { sendId: "send-1", context: "reset" })]), undefined);
+  assert.deepEqual(
+    editableUserMessageOf([
+      user(1, "リセット前", { sendId: "send-1", context: "reset" }),
+      user(2, "リセット後", { sendId: "send-2" }),
+    ]),
+    { bubbleId: 2, sendId: "send-2", text: "リセット後" },
+  );
+});
+
 test("スキル呼び出しは引数だけではなくコマンド形へ戻す", () => {
   const text = '<skill name="writer" location="/tmp/SKILL.md">\n本文\n</skill>\n\n3行で書いて';
   assert.deepEqual(editableUserMessageOf([user(1, text, { sendId: "send-1" })]), {

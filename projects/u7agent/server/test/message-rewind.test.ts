@@ -142,6 +142,42 @@ test("保存に失敗した巻き戻しは取り消され、元の枝と世代�
   await restarted.close();
 });
 
+test("送信開始に失敗した巻き戻しは JSONL から marker を外し、再起動で旧ターンが戻る", async () => {
+  const { store, record, storeDir, open } = await createPersistentFixture();
+  const first = await runTurn(store, record, "途中送信");
+  await store.flush(record);
+  const generation = record.meta.historyGeneration;
+  const path = sessionJsonlPath(record.id, storeDir);
+  const internal = store as unknown as { closing: boolean };
+  const persist = store.persist.bind(store);
+  let failNextSend = true;
+  store.persist = async (target, options = {}) => {
+    const failure = await persist(target, options);
+    if (failNextSend && options.change !== undefined) {
+      failNextSend = false;
+      // 保存の後に送信を始めるところで終了要求が届いた状況を作る (postMessage が 503 になる)
+      internal.closing = true;
+    }
+    return failure;
+  };
+
+  await assert.rejects(store.rewindAndPost(record, first.sendId, "完成版"), rejectsWith(503));
+
+  assert.equal(record.meta.historyGeneration, generation, "世代を戻す");
+  assert.doesNotMatch(await readFile(path, "utf8"), /u7agent:message-rewind/);
+  await store.close();
+
+  const restarted = await open();
+  const restored = await restarted.resolve(record.id);
+  assert.ok(restored);
+  assert.deepEqual(
+    restarted.payload(restored).messages.map((message) => message.text),
+    ["途中送信", "スタブの返答です"],
+  );
+  assert.deepEqual(historyLabels(restarted, restored), ["active:途中送信", "active:スタブの返答です"]);
+  await restarted.close();
+});
+
 test("API: replaceSendId で送り直し、resendSendId との同時指定は 400、古い送信は 409", async () => {
   const pi = createStubPi({ chunkDelayMs: 10 });
   const bff = await createBffApp({ cwd: "/tmp/project", sessionStoreDir: null, pi: asPiBff(pi) });

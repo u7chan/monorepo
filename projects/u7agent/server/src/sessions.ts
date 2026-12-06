@@ -1671,7 +1671,7 @@ export class SessionStore {
         change.apply();
       } else if (failure !== undefined) {
         this.emitResync(record);
-        if (reverted) await this.persist(record, { jsonl: false });
+        if (reverted) await this.persist(record);
         throw httpError(500, `セッションの保存に失敗しました: ${this.masker.mask(failure)}`);
       }
       this.emitResync(record);
@@ -1683,7 +1683,8 @@ export class SessionStore {
         record.rewinding = true;
         change.revert();
         session.refreshContext?.();
-        await this.persist(record, { jsonl: false });
+        // marker は既に JSONL に載っている。revert できたら JSONL も書き直して外す
+        await this.persist(record, { jsonl: reverted });
         this.emitResync(record);
         throw error;
       } finally {

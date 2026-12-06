@@ -171,8 +171,8 @@ message_end(assistant, error, usage.total = 0)  失敗試行
 
 - 対象は現在のブランチの最後の user entry だけ。実行中・回答待ち・キュー待ち・圧縮中・設定変更中・停止処理中・片付け中は 409。`SessionStore.rewindAndPost()` が `rewinding` を立て、別の送信・停止・分岐・履歴クリア・sweep を待たせる。
 - 対象の `parentId` へ `sessionManager.branch()`（最初のメッセージは `resetLeaf()`）し、`u7agent:message-rewind` の custom entry を末尾へ足して `refreshContext()` する。marker を残すのは、再起動時に SDK がファイル末尾の entry の枝を現行ブランチにするため。marker が無いと、新しい user entry の保存前に落ちたとき旧枝が戻る。
-- `meta.historyGeneration` を更新し、分岐・marker・context の組み直しを 1 回の `persist` に載せる。保存に失敗したら `discardAppendedEntry` で marker を外し、leaf と世代を戻す。
-- 成功したら先に `resync` を 1 件配り、その後に通常の `postMessage` で新しい本文を送る。`resync` を先に配るのは、クライアントの履歴世代の変更処理が idle を前提に履歴を捨てるため。`postMessage` が同期で失敗したら巻き戻しを戻して再度 `resync` を配る。
+- `meta.historyGeneration` を更新し、分岐・marker・context の組み直しを 1 回の `persist` に載せる。保存に失敗したら `discardAppendedEntry` で marker を外し、leaf と世代を戻す。marker が既に JSONL に載っている場合は、revert 後の枝で JSONL も書き直してファイルからも外す。
+- 成功したら先に `resync` を 1 件配り、その後に通常の `postMessage` で新しい本文を送る。`resync` を先に配るのは、クライアントの履歴世代の変更処理が idle を前提に履歴を捨てるため。`postMessage` が同期で失敗したら巻き戻しを戻し、JSONL からも marker を外して再度 `resync` を配る。
 - 旧枝は表示・履歴 API・エクスポート（`getBranch()` / `historyEntriesOf`）から消えるが、`session.jsonl` には残る（生ログには残る）。課金・ツール副作用・通知・承認は戻らず、タイトルも自動では変えない。
 
 ## 引き継ぎと復旧
