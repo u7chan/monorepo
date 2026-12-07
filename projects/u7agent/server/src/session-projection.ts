@@ -19,6 +19,7 @@ import type { SecretMasker } from "./redact";
 import type {
   AskUserAnswer,
   AskUserQuestion,
+  AssistantAgent,
   AssistantMeta,
   ChatMessage,
   MessageMetrics,
@@ -26,6 +27,7 @@ import type {
   ToolCall,
   ToolTiming,
 } from "./schema";
+import type { SessionRecord } from "./session-record";
 
 const SUMMARY_TEXT_MAX = 900;
 const ARGS_TEXT_MAX = 260;
@@ -366,6 +368,14 @@ export function projectMessagesRange(
   return projected;
 }
 
+/** 分岐は元の応答を持ち込めるため、子のエージェントで古い応答を補わない。 */
+export function legacyAssistantAgentOf({
+  agent,
+  meta,
+}: Pick<SessionRecord, "agent" | "meta">): AssistantAgent | undefined {
+  return meta.parentSessionId === undefined ? { id: agent.id, name: agent.name } : undefined;
+}
+
 export function projectMessages(
   session: PiSessionLike,
   messageMetrics: WeakMap<object, MessageMetrics>,
@@ -375,6 +385,7 @@ export function projectMessages(
   assistantIds?: WeakMap<object, string>,
   userSends?: WeakMap<object, { sendId: string; runId?: string }>,
   savedMetrics?: ReadonlyMap<string, MessageMetrics>,
+  assistantAgentOf?: (message: object) => AssistantAgent | undefined,
 ): ChatMessage[] {
   const context = messageProjectionContext(
     session.messages,
@@ -386,7 +397,10 @@ export function projectMessages(
     userSends,
     savedMetrics,
   );
-  return projectMessagesRange(session.messages, context).map(({ message }) => message);
+  return projectMessagesRange(session.messages, context).map(({ index, message }) => {
+    const agent = message.role === "assistant" ? assistantAgentOf?.(session.messages[index]) : undefined;
+    return agent === undefined ? message : { ...message, agent };
+  });
 }
 
 function toolResultsOf(messages: PiSessionLike["messages"]): {

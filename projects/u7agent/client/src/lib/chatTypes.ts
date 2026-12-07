@@ -2,6 +2,7 @@
 import type {
   AskUserAnswer,
   AskUserQuestion,
+  AssistantAgent,
   CompactionInfo,
   HistoryContextState,
   HistoryPage,
@@ -49,6 +50,7 @@ export type Bubble = {
   context?: HistoryContextState;
   role: "user" | "assistant";
   text: string;
+  agent?: AssistantAgent;
   /**
    * assistant を生成したモデル (`provider/id`)。null はモデル情報なし (旧履歴 / 未報告)、
    * undefined は未確定 (ライブの assistant_end 前)

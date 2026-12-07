@@ -42,6 +42,7 @@ function mergeAssistantCard(live: Bubble, history: Bubble): Bubble {
     // run_end / run_start で落とす。ここで外すと、resync のたびにコピーと実行中のカードが履歴へ出る
     host: live.host,
     text: live.text.length >= history.text.length ? live.text : history.text,
+    agent: history.agent ?? live.agent,
     entryId: history.entryId,
     context: history.context ?? live.context,
     at: live.at ?? history.at,
@@ -508,6 +509,7 @@ export function historyToBubbles(
       legacy: true,
       role: message.role,
       text: message.text,
+      ...(message.agent === undefined ? {} : { agent: message.agent }),
       ...(message.model !== undefined ? { model: message.model } : {}),
       ...(message.assistantId !== undefined ? { assistantId: message.assistantId } : {}),
       ...(message.sendId !== undefined ? { sendId: message.sendId } : {}),

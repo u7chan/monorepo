@@ -105,7 +105,7 @@ import {
 import type { TitleSummaryHost } from "./title-summary";
 import { TitleSummaryQueue } from "./title-summary-queue";
 import { TitleSummaryProgress } from "./title-summary-progress";
-import { historyMessageCount, truncate } from "./session-projection";
+import { historyMessageCount, legacyAssistantAgentOf, truncate } from "./session-projection";
 import { formatModelRef, modelLabel, parseModelRef } from "./model-ref";
 import { SessionRecordWrites, entriesOf, type PersistChange } from "./session-record-writes";
 import type { SandboxHandoffClient, SandboxMoveClient, SandboxWorkspaceClient } from "./sandbox/client";
@@ -127,8 +127,10 @@ import {
   sessionJsonlPath,
   sessionWorkdirRel,
   writeSessionMeta,
+  ASSISTANT_AGENT_FIELD,
   ASSISTANT_ID_FIELD,
   SEND_ID_FIELD,
+  storedAssistantAgent,
   writeSessionSends,
   type PromptSnapshot,
   type SessionEntryLike,
@@ -764,6 +766,7 @@ export class SessionStore {
       messageMetrics: new WeakMap(),
       savedMetrics: new Map(),
       assistantMessageIds: new WeakMap(),
+      assistantMessageAgents: new WeakMap(),
       userMessageSends: new WeakMap(),
       entrySends: new Map(),
       runInitialSends: new Map(),
@@ -1027,9 +1030,11 @@ export class SessionStore {
     for (const entry of entries) {
       if (entry.type !== "message") continue;
       const message = entry.message as { role?: unknown } | undefined;
-      const assistantId = entry[ASSISTANT_ID_FIELD];
-      if (message?.role === "assistant" && typeof assistantId === "string" && assistantId !== "") {
-        record.assistantMessageIds.set(message, assistantId);
+      if (message?.role === "assistant") {
+        const assistantId = entry[ASSISTANT_ID_FIELD];
+        if (typeof assistantId === "string" && assistantId !== "") record.assistantMessageIds.set(message, assistantId);
+        const agent = storedAssistantAgent(entry[ASSISTANT_AGENT_FIELD]);
+        if (agent !== undefined) record.assistantMessageAgents.set(message, agent);
       }
       const entryId = entry.id;
       const send = typeof entryId === "string" ? record.entrySends.get(entryId) : undefined;
@@ -2730,7 +2735,12 @@ export class SessionStore {
         apply: () => {
           dropped = this.dropTitleMaterialBeforeReset(record);
           manager?.resetLeaf?.();
-          boundaryId = manager?.appendCustomEntry?.(CONTEXT_RESET_CUSTOM_TYPE, { at: Date.now() });
+          // 旧 entry を書き直さず、閉じる文脈の表示を復元できるようにする。
+          const previousAgent = legacyAssistantAgentOf(record);
+          boundaryId = manager?.appendCustomEntry?.(CONTEXT_RESET_CUSTOM_TYPE, {
+            at: Date.now(),
+            ...(previousAgent === undefined ? {} : { previousAgent }),
+          });
           session.refreshContext?.();
         },
         revert: () => {
@@ -4049,6 +4059,8 @@ export class SessionStore {
         });
     };
 
+    const { id: agentId, name: agentName } = record.agent;
+    const assistantAgent = { id: agentId, name: agentName };
     const bridge = createRunEventBridge({
       session,
       runId: run.id,
@@ -4071,6 +4083,7 @@ export class SessionStore {
       onPersist: () => queueMicrotask(() => void this.persist(record)),
       onAssistantMessage: (message, assistantId) => {
         record.assistantMessageIds.set(message, assistantId);
+        record.assistantMessageAgents.set(message, assistantAgent);
       },
       onAssistantMetrics: (message, assistantId, metrics) => {
         this.queueAssistantMetrics(record, assistantId, message, metrics);

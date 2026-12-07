@@ -1,16 +1,23 @@
 // 文脈が空の間のエージェント交代。同じ SDK セッションを作り直し、履歴・モデル / Effort を保つ。
 import assert from "node:assert/strict";
-import { mkdtemp, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { createAgentCatalog } from "../src/agents";
 import { createBffApp } from "../src/app";
+import { CONTEXT_RESET_CUSTOM_TYPE } from "../src/pi-runtime";
 import type { SandboxWorkspaceClient } from "../src/sandbox/client";
 import type { SessionRecord } from "../src/sessions";
 import { SessionStore } from "../src/sessions";
 import { entriesOf } from "../src/session-record-writes";
-import { SessionFileWriter, sessionHeaderOf, sessionJsonlPath, type SessionEntryLike } from "../src/session-store";
+import {
+  ASSISTANT_AGENT_FIELD,
+  SessionFileWriter,
+  sessionHeaderOf,
+  sessionJsonlPath,
+  type SessionEntryLike,
+} from "../src/session-store";
 import { jsonPatch, jsonPost } from "./http-helpers";
 import { asPiBff, createStubPi, waitFor, type StubPiOptions } from "./stub-pi";
 
@@ -25,6 +32,14 @@ function historyLabels(store: SessionStore, record: SessionRecord): string[] {
   const result = store.history(record, {});
   assert.ok(result.ok);
   return result.page.items.map((item) => (item.kind !== "message" ? item.kind : `${item.context}:${item.text}`));
+}
+
+function historyAgents(store: SessionStore, record: SessionRecord, query: { before?: string; limit?: number } = {}) {
+  const result = store.history(record, query);
+  assert.ok(result.ok);
+  return result.page.items.flatMap((item) =>
+    item.kind === "message" && item.role === "assistant" ? [item.agent] : [],
+  );
 }
 
 async function createFixture(options: { stub?: StubPiOptions } = {}) {
@@ -80,6 +95,8 @@ test("未知のエージェントは、文脈が空でも 400 で断る", async 
 
 test("リセット後は履歴とモデル / Effort を保ったまま交代でき、次の送信から新しいスナップショットになる", async () => {
   const { store, record, pi, other } = await createFixture();
+  const firstAgent = { id: record.agentId, name: record.agent.name };
+  const nextAgent = { id: other.id, name: other.name };
   await runTurn(store, record, "旧の質問");
   const model = store.payload(record).model;
   const thinkingLevel = store.payload(record).thinkingLevel;
@@ -99,6 +116,7 @@ test("リセット後は履歴とモデル / Effort を保ったまま交代で�
   assert.equal(payload.agentSettable, true, "交代直後も選び直せる");
   assert.deepEqual(payload.messages, [], "交代しても文脈は空のまま");
   assert.deepEqual(historyLabels(store, record), ["reset:旧の質問", "reset:スタブの返答です", "context-reset"]);
+  assert.deepEqual(historyAgents(store, record), [firstAgent]);
 
   // 同じ SDK セッションではなく、新しいスナップショットで作り直している
   assert.equal(pi.createInputs.length, before + 1);
@@ -118,6 +136,10 @@ test("リセット後は履歴とモデル / Effort を保ったまま交代で�
     "active:新しい質問",
     "active:スタブの返答です",
   ]);
+  assert.deepEqual(historyAgents(store, record), [firstAgent, nextAgent]);
+  const newest = store.history(record, { limit: 2 });
+  assert.ok(newest.ok && newest.page.nextCursor);
+  assert.deepEqual(historyAgents(store, record, { limit: 2, before: newest.page.nextCursor }), [firstAgent]);
   await store.close();
 });
 
@@ -139,6 +161,8 @@ test("同じエージェントを選び直しても SDK を作り直さない", 
 
 test("交代後も再起動で新しいスナップショットと空の文脈が復元される", async () => {
   const { store, record, other, open, pi } = await createPersistentFixture();
+  const firstAgent = { id: record.agentId, name: record.agent.name };
+  const nextAgent = { id: other.id, name: other.name };
   await runTurn(store, record, "旧の質問");
   await store.resetContext(record, {
     expectHistoryTail: store.payload(record).historyTail ?? "",
@@ -159,10 +183,59 @@ test("交代後も再起動で新しいスナップショットと空の文脈�
   assert.equal(restarted.payload(restored).agentSettable, true);
   assert.equal(restored.session.messages.length, 0);
   assert.deepEqual(historyLabels(restarted, restored), ["reset:旧の質問", "reset:スタブの返答です", "context-reset"]);
+  assert.deepEqual(historyAgents(restarted, restored), [firstAgent]);
 
   const createsBeforeSend = pi.createInputs.length;
   await runTurn(restarted, restored, "再起動後の質問");
   assert.equal(pi.createInputs.length, createsBeforeSend, "送信では SDK を作り直さない");
+  const forkAgent = restarted.catalog.createAgent({ name: "分岐先" });
+  const child = await restarted.fork(restored, { agentId: forkAgent.id });
+  assert.deepEqual(historyAgents(restarted, child), [firstAgent, nextAgent]);
+  assert.deepEqual(restarted.payload(child).messages.at(-1)?.agent, nextAgent);
+  await restarted.close();
+});
+
+test("旧形式の応答は応答者を特定できる文脈だけ補い、次のリセット後もその表示を保つ", async (t) => {
+  const { store, record, other, open, storeDir } = await createPersistentFixture();
+  t.after(() => rm(storeDir, { recursive: true, force: true }));
+  const firstAgentId = record.agentId;
+  const nextAgent = { id: other.id, name: other.name };
+  await runTurn(store, record, "最初の質問");
+  await store.resetContext(record, {
+    expectHistoryTail: store.payload(record).historyTail ?? "",
+    expectSpaceId: SPACE,
+  });
+  await store.changeAgent(record, { agentId: other.id, expectSpaceId: SPACE });
+  await runTurn(store, record, "二つ目の質問");
+  await store.close();
+
+  const path = sessionJsonlPath(record.id, storeDir);
+  const oldEntries = (await readFile(path, "utf8"))
+    .trimEnd()
+    .split("\n")
+    .map((line) => {
+      const entry = JSON.parse(line) as SessionEntryLike;
+      delete entry[ASSISTANT_AGENT_FIELD];
+      if (entry.customType === CONTEXT_RESET_CUSTOM_TYPE) entry.data = { at: 1 };
+      return JSON.stringify(entry);
+    });
+  await writeFile(path, `${oldEntries.join("\n")}\n`);
+
+  const reopened = await open();
+  const restored = await reopened.resolve(record.id);
+  assert.ok(restored);
+  assert.deepEqual(historyAgents(reopened, restored), [undefined, nextAgent]);
+  await reopened.resetContext(restored, {
+    expectHistoryTail: reopened.payload(restored).historyTail ?? "",
+    expectSpaceId: SPACE,
+  });
+  await reopened.changeAgent(restored, { agentId: firstAgentId, expectSpaceId: SPACE });
+  await reopened.close();
+
+  const restarted = await open();
+  const afterReset = await restarted.resolve(record.id);
+  assert.ok(afterReset);
+  assert.deepEqual(historyAgents(restarted, afterReset), [undefined, nextAgent]);
   await restarted.close();
 });
 

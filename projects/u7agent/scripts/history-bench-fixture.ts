@@ -131,6 +131,7 @@ function recordOf(sessionManager: NonNullable<PiSessionLike["sessionManager"]>):
     savedMetrics: new Map(),
     userMessageSends: new WeakMap(),
     assistantMessageIds: new WeakMap(),
+    assistantMessageAgents: new WeakMap(),
     entrySends: new Map(),
     runInitialSends: new Map(),
     injectedSends: new Set(),

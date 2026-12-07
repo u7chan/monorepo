@@ -23,6 +23,7 @@ export type {
   BackupWarning,
   AskUserAnswer,
   AskUserQuestion,
+  AssistantAgent,
   AssistantMeta,
   BuiltinSkillInfo,
   CancelQueuedResult,

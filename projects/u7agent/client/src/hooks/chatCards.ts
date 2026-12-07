@@ -5,7 +5,7 @@ import { isToolHostBubble } from "../lib/chatTypes";
 import type { Bubble, ToolCard } from "../lib/chatTypes";
 import type { ToolCall } from "../types";
 import type { ChatState } from "../lib/chatState";
-import { appendBubble, updateBubble } from "./chatReducerShared";
+import { appendBubble, runningAssistantAgentOf, updateBubble } from "./chatReducerShared";
 
 /**
  * 本文なし応答のカードを、同じターンで次に確定した本文の応答へ寄せる。履歴の投影も同じ位置へ
@@ -298,6 +298,7 @@ function appendOwnedAssistant(state: ChatState, ownerKey: string | undefined): {
   const meta = ownerKey === undefined ? undefined : state.assistantMeta[ownerKey];
   const usage = state.pendingUsage ?? meta?.usage;
   const metrics = state.pendingMetrics ?? meta?.metrics;
+  const agent = runningAssistantAgentOf(state);
   const bubble: Bubble = {
     id,
     role: "assistant",
@@ -305,6 +306,7 @@ function appendOwnedAssistant(state: ChatState, ownerKey: string | undefined): {
     tools: [],
     skillLoads: [],
     settled: true,
+    ...(agent === undefined ? {} : { agent }),
     ...(ownerKey === undefined ? {} : { assistantId: ownerKey }),
     ...(meta?.at === undefined ? {} : { at: meta.at }),
     ...(meta?.model !== undefined ? { model: meta.model } : {}),

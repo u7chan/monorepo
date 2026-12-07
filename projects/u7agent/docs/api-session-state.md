@@ -33,6 +33,7 @@ GET /api/sessions/:id/history?limit=50&before=<itemId>
 - `prevCursor` はページ先頭 item の直前にある item の id（無ければ `null`）。クライアントはこれでページ間の連続性を判定し、保持分と繋がらない（別タブで `limit` 以上追記された / 分岐が変わった）ときは欠落区間を `before` で取り直す。取り直したページは保留していた最新ページと組み合わせて適用し、それでも繋がらないときだけ最新ページで組み直す
 - 存在しないカーソルは空の成功へ縮退させず 400（`{ "error": "Unknown history cursor" }`）。存在しないセッションは 404
 - assistant item の `assistantId` は BFF が保存時に写した応答IDで、ライブの delta / ツールと同じ値。旧保存データではキーを省略する
+- assistant item の `agent` は応答時のエージェントの `id` と `name`。旧履歴は応答者を特定できる範囲で補い、特定できない場合はキーを省略する。
 - assistant item の `model` は生成元モデル（`provider/model`）。`null` はモデル情報なし（旧履歴 / provider が報告しない）、user item はキーを省略する。セッションの現在モデルで補わない（切替前の応答に別のモデルを付けない）
 - 文脈のリセットの境界は `{ "kind": "context-reset", "id", "at"? }` の item で、`at` は entry の時刻を読めたときだけ載る。境界より前のメッセージは `context: "reset"` になり、`summarized` / `excluded` より優先する。`messageCount` / `summarizedMessageCount` / `activeContextStartId` はリセット以降だけを数える（旧履歴を含めた件数は一覧の `messageCount`）。ページは最新の境界の id を `contextResetId` に載せる（無ければ省略）。契約は [compaction.md](compaction.md#文脈のリセット)
 - item の `id` は SDK entry の id（id を持たない旧履歴だけ `legacy-<entry index>`）。`context` は `active`（現在も生の context にある）/ `summarized`（最新の compaction の `firstKeptEntryId` より手前）/ `excluded`（`context_edit` で外れた）で、判定は [compaction.md](compaction.md#全履歴の表示閲覧と段階読み込み) を正とする

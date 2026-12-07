@@ -75,6 +75,7 @@ function bubbleOfItem(
     ...(item.assistantId !== undefined ? { assistantId: item.assistantId } : {}),
     role: item.role,
     text: item.text,
+    ...(item.agent === undefined ? {} : { agent: item.agent }),
     ...(item.model !== undefined ? { model: item.model } : {}),
     tools,
     skillLoads: item.skillLoads ?? [],
