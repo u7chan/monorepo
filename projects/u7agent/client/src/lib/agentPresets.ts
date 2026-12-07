@@ -1,16 +1,38 @@
 /**
  * 同梱のプリセットアイコン。`icon` には `preset:<id>` を保存し、表示先はこの一覧で解決する。
- * 画像は 256×256 WebP を `client/public/agent-icons/` に置く (`docs/api-catalog.md#エージェント定義のアイコン`)。
+ * 画像は WebP（16 KiB 以下）を `client/public/agent-icons/` に置く (`docs/api-catalog.md#エージェント定義のアイコン`)。
  */
 export const AGENT_PRESETS = [
-  { id: "bot-mint", label: "ミント", src: "/agent-icons/bot-mint.webp" },
-  { id: "bot-sakura", label: "サクラ", src: "/agent-icons/bot-sakura.webp" },
-  { id: "bot-amber", label: "アンバー", src: "/agent-icons/bot-amber.webp" },
-  { id: "bot-aqua", label: "アクア", src: "/agent-icons/bot-aqua.webp" },
-  { id: "bot-lavender", label: "ラベンダー", src: "/agent-icons/bot-lavender.webp" },
-  { id: "bot-coral", label: "コーラル", src: "/agent-icons/bot-coral.webp" },
-  { id: "bot-silver", label: "シルバー", src: "/agent-icons/bot-silver.webp" },
-  { id: "bot-chocolate", label: "チョコ", src: "/agent-icons/bot-chocolate.webp" },
+  { id: "robot", label: "ロボット", src: "/agent-icons/robot.webp" },
+  { id: "cat-ear-agent", label: "猫耳", src: "/agent-icons/cat-ear-agent.webp" },
+  { id: "pink-twin-tail", label: "ピンクツインテール", src: "/agent-icons/pink-twin-tail.webp" },
+  { id: "goggle-agent", label: "ゴーグル", src: "/agent-icons/goggle-agent.webp" },
+  { id: "witch", label: "魔女", src: "/agent-icons/witch.webp" },
+  { id: "hooded-robot", label: "フードロボット", src: "/agent-icons/hooded-robot.webp" },
+  { id: "flower-agent", label: "フラワー", src: "/agent-icons/flower-agent.webp" },
+  { id: "fox-agent", label: "キツネ", src: "/agent-icons/fox-agent.webp" },
+  { id: "scarf-robot", label: "マフラーロボット", src: "/agent-icons/scarf-robot.webp" },
+  { id: "hamster-coder", label: "ハムスターコーダー", src: "/agent-icons/hamster-coder.webp" },
+  { id: "cat-hood-agent", label: "猫フード", src: "/agent-icons/cat-hood-agent.webp" },
+  { id: "panda-robot", label: "パンダロボット", src: "/agent-icons/panda-robot.webp" },
+  { id: "glasses-agent", label: "メガネ", src: "/agent-icons/glasses-agent.webp" },
+  { id: "sheep", label: "ヒツジ", src: "/agent-icons/sheep.webp" },
+  { id: "blue-twin-tail", label: "ブルーツインテール", src: "/agent-icons/blue-twin-tail.webp" },
+  { id: "hacker-robot", label: "ハッカーロボット", src: "/agent-icons/hacker-robot.webp" },
+  { id: "angel", label: "天使", src: "/agent-icons/angel.webp" },
+  { id: "demon", label: "悪魔", src: "/agent-icons/demon.webp" },
+  { id: "explorer", label: "探検家", src: "/agent-icons/explorer.webp" },
+  { id: "sprout-robot", label: "ふたばロボット", src: "/agent-icons/sprout-robot.webp" },
+  { id: "office-agent", label: "オフィス", src: "/agent-icons/office-agent.webp" },
+  { id: "rabbit", label: "ウサギ", src: "/agent-icons/rabbit.webp" },
+  { id: "captain-robot", label: "船長ロボット", src: "/agent-icons/captain-robot.webp" },
+  { id: "fox-mask-agent", label: "狐面", src: "/agent-icons/fox-mask-agent.webp" },
+  { id: "astronaut", label: "宇宙飛行士", src: "/agent-icons/astronaut.webp" },
+  { id: "shark-hood-agent", label: "サメフード", src: "/agent-icons/shark-hood-agent.webp" },
+  { id: "maid", label: "メイド", src: "/agent-icons/maid.webp" },
+  { id: "chef-robot", label: "シェフロボット", src: "/agent-icons/chef-robot.webp" },
+  { id: "engineer", label: "エンジニア", src: "/agent-icons/engineer.webp" },
+  { id: "medic", label: "メディック", src: "/agent-icons/medic.webp" },
 ] as const;
 
 export type AgentPreset = (typeof AGENT_PRESETS)[number];

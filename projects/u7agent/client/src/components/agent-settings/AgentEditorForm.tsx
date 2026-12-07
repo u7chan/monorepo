@@ -368,7 +368,7 @@ export function AgentEditorForm({
                       アイコン
                       <div className="flex flex-wrap items-start gap-3">
                         <AgentIcon icon={form.icon ?? undefined} variant="preview" />
-                        <div className="grid min-w-0 gap-2">
+                        <div className="grid min-w-48 flex-1 gap-2">
                           <div className="flex flex-wrap gap-1.5" role="group" aria-label="プリセットアイコン">
                             {AGENT_PRESETS.map((preset) => {
                               const value = agentPresetValue(preset);
