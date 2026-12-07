@@ -7,14 +7,16 @@
  */
 import { workspaceAbs } from "./app-paths";
 import { httpError, messageFor } from "./errors";
-import type { AgentPayloadInfo } from "./schema";
+import type { AgentPayloadInfo, AssistantAgent } from "./schema";
 import type { SessionRecord } from "./session-record";
 import {
+  ASSISTANT_AGENT_FIELD,
   readSessionFile,
   removeSessionDir,
   sessionHeaderOf,
   SessionDamagedError,
   sessionJsonlPath,
+  storedAssistantAgent,
   writeSessionDir,
   type PromptSnapshot,
   type SessionEntryLike,
@@ -58,6 +60,7 @@ export interface ForkParentInput {
   workdir: string;
   /** 受け付けた時点の末尾 entry。entry が無ければ undefined */
   boundaryId: string | undefined;
+  legacyReplies?: { agent: AssistantAgent; entryIds: ReadonlySet<string> };
 }
 
 /**
@@ -93,7 +96,14 @@ export async function copyForkEntries(
   const entries = after.parsed.kind === "ok" ? after.parsed.entries : [];
   const copied = copiedEntries(entries, input.boundaryId);
   if (!copied) throw httpError(500, "セッションの保存に失敗しました: 分岐の境界が記録に見つかりません");
-  return copied;
+  const legacy = input.legacyReplies;
+  if (legacy === undefined) return copied;
+  // 子のエージェントからは親の旧応答者を判別できないため、複製へ写す。
+  return copied.map((entry) => {
+    if (typeof entry.id !== "string" || !legacy.entryIds.has(entry.id)) return entry;
+    if (storedAssistantAgent(entry[ASSISTANT_AGENT_FIELD]) !== undefined) return entry;
+    return { ...entry, [ASSISTANT_AGENT_FIELD]: legacy.agent };
+  });
 }
 
 /**

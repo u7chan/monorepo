@@ -225,6 +225,9 @@ test("旧形式の応答は応答者を特定できる文脈だけ補い、次�
   const restored = await reopened.resolve(record.id);
   assert.ok(restored);
   assert.deepEqual(historyAgents(reopened, restored), [undefined, nextAgent]);
+  const child = await reopened.fork(restored, { agentId: firstAgentId });
+  assert.deepEqual(reopened.payload(child).messages.at(-1)?.agent, nextAgent);
+  assert.deepEqual(historyAgents(reopened, child), [undefined, nextAgent]);
   await reopened.resetContext(restored, {
     expectHistoryTail: reopened.payload(restored).historyTail ?? "",
     expectSpaceId: SPACE,
@@ -236,6 +239,9 @@ test("旧形式の応答は応答者を特定できる文脈だけ補い、次�
   const afterReset = await restarted.resolve(record.id);
   assert.ok(afterReset);
   assert.deepEqual(historyAgents(restarted, afterReset), [undefined, nextAgent]);
+  const restoredChild = await restarted.resolve(child.id);
+  assert.ok(restoredChild);
+  assert.deepEqual(historyAgents(restarted, restoredChild), [undefined, nextAgent]);
   await restarted.close();
 });
 

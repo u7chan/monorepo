@@ -3723,8 +3723,25 @@ export class SessionStore {
     const placement = this.placementOf(meta);
     const files: ForkSessionFiles = { storeDir, rootCwd: this.rootCwd };
     const port = this.forkSessionPort(parent.id);
+    const legacyAgent = legacyAssistantAgentOf(parent);
+    const legacyReplies =
+      legacyAgent === undefined
+        ? undefined
+        : {
+            agent: legacyAgent,
+            entryIds: new Set(
+              branchEntriesOf(parent.session).flatMap((entry) =>
+                entry.message?.role === "assistant" && typeof entry.id === "string" ? [entry.id] : [],
+              ),
+            ),
+          };
     // 確定前: 共有フォルダの確認・破損の検証・親の保存・境界までの切り出し
-    const entries = await copyForkEntries(files, port, { parent, workdir: placement.workdir, boundaryId });
+    const entries = await copyForkEntries(files, port, {
+      parent,
+      workdir: placement.workdir,
+      boundaryId,
+      legacyReplies,
+    });
 
     const childId = generateSessionId(storeDir);
     const now = Date.now();

@@ -134,7 +134,7 @@ function describeEntries(
       context,
       hasText: isDisplayableMessage(message),
       ...(assistantId === undefined ? {} : { assistantId }),
-      ...(message.role !== "assistant" || context === "excluded" || legacyAgent === undefined ? {} : { legacyAgent }),
+      ...(message.role === "assistant" && legacyAgent !== undefined ? { legacyAgent } : {}),
     });
   }
   return descriptors.reverse();

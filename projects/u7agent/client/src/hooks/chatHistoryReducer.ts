@@ -1,5 +1,6 @@
 // 履歴の同期 (新規チャット / 再同期 / ページの取り込み) を受け持つ。
 import {
+  canMatchAssistantByText,
   canonicalUserText,
   mergeHistoryPage,
   prependHistoryPage,
@@ -223,7 +224,7 @@ function restoreSettledTools(
         for (let i = candidates.length - 1; i >= 0; i -= 1) {
           const index = candidates[i];
           if (index <= turnIndex) break;
-          if (used.has(index)) continue;
+          if (used.has(index) || !canMatchAssistantByText(live, bubbles[index])) continue;
           match = index;
           break;
         }
@@ -310,6 +311,7 @@ function mergeStreamingIntoHistory(
         for (let index = bubbles.length - 1; index > turnIndex; index -= 1) {
           const bubble = bubbles[index];
           if (bubble.role !== "assistant" || bubble.entryId === undefined || bubble.assistantId !== undefined) continue;
+          if (!canMatchAssistantByText(live, bubble)) continue;
           if (bubble.text === "" || live.text === "") continue;
           if (bubble.text.startsWith(live.text) || live.text.startsWith(bubble.text)) candidates.push(index);
         }
@@ -324,6 +326,7 @@ function mergeStreamingIntoHistory(
       for (let index = bubbles.length - 1; index > turnIndex; index -= 1) {
         const bubble = bubbles[index];
         if (bubble.role !== "assistant" || bubble.entryId === undefined) continue;
+        if (!canMatchAssistantByText(live, bubble)) continue;
         if (bubble.text === live.text || (bubble.text.length > 0 && live.text.startsWith(bubble.text))) {
           matchIndex = index;
           break;
@@ -945,6 +948,7 @@ export function applyHistoryAction(state: ChatState, action: HistoryChatAction):
                   for (let index = rebuilt.length - 1; index > turnIndex; index -= 1) {
                     const bubble = rebuilt[index];
                     if (bubble.role !== "assistant" || bubble.assistantId !== undefined) continue;
+                    if (!canMatchAssistantByText(liveBubble, bubble)) continue;
                     if (bubble.text === "" || liveBubble.text === "") continue;
                     if (bubble.text.startsWith(liveBubble.text) || liveBubble.text.startsWith(bubble.text)) {
                       candidates.push(index);
@@ -961,6 +965,7 @@ export function applyHistoryAction(state: ChatState, action: HistoryChatAction):
                 if (
                   bubble.role === "assistant" &&
                   bubble.assistantId === undefined &&
+                  canMatchAssistantByText(liveBubble, bubble) &&
                   bubble.text === liveBubble.text
                 ) {
                   match = index;
