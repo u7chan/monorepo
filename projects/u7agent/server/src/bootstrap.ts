@@ -52,6 +52,7 @@ import type {
   SandboxRuntimeDiagnostics,
   SandboxServeClient,
   SandboxSkillArchiveClient,
+  SandboxSkillSourceClient,
   SandboxSkillFileClient,
   SandboxWorkspaceClient,
 } from "./sandbox/client";
@@ -171,6 +172,10 @@ export type CreateBffAppOptions = {
    * 再利用する (workspace を差し替えたテストでは null = 持ち出し / 取り込みは 503)。
    */
   skillArchiveSandbox?: SandboxSkillArchiveClient | null;
+  /** GitHub 同期元の確認・反映・解除に使うサンドボックス。未指定の扱いは skillArchiveSandbox と同じ */
+  skillSourceSandbox?: SandboxSkillSourceClient | null;
+  /** GitHub からの取得。テストと画面の受入では通信しない実装へ差し替える */
+  githubFetch?: typeof fetch;
   /**
    * 共有のプレビュー (計画) に使うサンドボックス。未指定なら env から生成したサンドボックスクライアントを
    * 再利用する (workspace を差し替えたテストでは null = プレビューは 503)。
@@ -224,6 +229,8 @@ export type BffContext = {
   skillSandbox: SandboxSkillFileClient | null;
   /** 共通スキルの持ち出し / 取り込み。null なら 503 */
   skillArchiveSandbox: SandboxSkillArchiveClient | null;
+  /** GitHub 同期元の操作。null なら 503 */
+  skillSourceSandbox: SandboxSkillSourceClient | null;
   /** 定義だけのバックアップ (書き出し / 復元 / 全削除)。DB とスキルを 1 本の排他で扱う */
   backup: BackupService;
   sessionStore: SessionStoreStatus;
@@ -346,6 +353,7 @@ export async function createBffContext(opts: CreateBffAppOptions = {}): Promise<
     runtimeDiagnostics: conversation.runtimeDiagnostics,
     skillSandbox: conversation.skillSandbox,
     skillArchiveSandbox: conversation.skillArchiveSandbox,
+    skillSourceSandbox: conversation.skillSourceSandbox,
     backup: publishing.backup,
     conversationData,
     sessionStore: conversation.sessionStore,
@@ -715,6 +723,7 @@ type ConversationStage = {
   runtimeDiagnostics: SandboxRuntimeDiagnostics | null;
   skillSandbox: SandboxSkillFileClient | null;
   skillArchiveSandbox: SandboxSkillArchiveClient | null;
+  skillSourceSandbox: SandboxSkillSourceClient | null;
   previewSandbox: SandboxDownloadPlanClient | null;
   capabilitySandbox: SandboxCapabilityClient | null;
   store: SessionStore;
@@ -784,6 +793,7 @@ async function openConversation(input: {
       : sandboxClient !== undefined
         ? sandboxClient
         : null;
+  const skillSourceSandbox = opts.skillSourceSandbox !== undefined ? opts.skillSourceSandbox : (sandboxClient ?? null);
   // 共有のプレビューも同じクライアントを狭い IF で注入する (workspace のスタブを広げない)
   const previewSandbox =
     opts.previewSandbox !== undefined ? opts.previewSandbox : sandboxClient !== undefined ? sandboxClient : null;
@@ -833,6 +843,7 @@ async function openConversation(input: {
     runtimeDiagnostics,
     skillSandbox,
     skillArchiveSandbox,
+    skillSourceSandbox,
     previewSandbox,
     capabilitySandbox,
     store,

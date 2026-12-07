@@ -2,6 +2,8 @@
 
 BFF が作業領域のファイルとディレクトリを扱う内部 API（一覧 / 取得 / 配信 / ダウンロード / アップロード / 削除 / リネーム / 移動 / 引き継ぎメモ）。認証と規約、実行系は [sandbox-api.md](sandbox-api.md) を参照する。スキルは [sandbox-api-skills.md](sandbox-api-skills.md)、ランタイムの診断は [sandbox-api-runtime.md](sandbox-api-runtime.md)。
 
+GitHub 同期の管理領域（`.u7agent/skill-sources`）は、ここの変更系の API がすべて 400 で拒否する。対象には配下だけでなく、管理領域ごと動かせる祖先と、symlink で管理領域へ解決する経路を含む。403 にしないのは、BFF がサンドボックスの 401 / 403 を認証の失敗として扱うためである（[api-catalog.md](api-catalog.md#github-同期のスキル)）。
+
 ## `POST /v1/files/upload`
 
 選択時のファイル追加。本文は JSON ではなく raw バイト列で受け、`dir` 配下へストリームで書く。作成した実ファイルの root 相対の正規化パスを返す。

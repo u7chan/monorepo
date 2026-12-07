@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { useFileSkills, type FileSkillsState } from "../hooks/useFileSkills";
 import { useFileSkillArchive } from "../hooks/useFileSkillArchive";
+import { useSkillSources } from "../hooks/useSkillSources";
 import { useWideLayout } from "../hooks/useLayoutMode";
 import { useListDetailPane } from "../hooks/useListDetailPane";
 import {
@@ -25,9 +26,14 @@ import {
 import { cn } from "../lib/cn";
 import { messageFor } from "../lib/errors";
 import { MEMORY_NOTE, RELOAD_ABOVE_NOTE } from "../lib/settingsNotes";
-import { fileSkillDeleteConfirmRequest, skillDiscardConfirmRequest } from "../lib/settingsConfirm";
+import {
+  fileSkillDeleteConfirmRequest,
+  skillDiscardConfirmRequest,
+  skillUnsyncConfirmRequest,
+} from "../lib/settingsConfirm";
+import { skillSourceName } from "../lib/skillSources";
 import { skillUsageByPath, type SkillUsage } from "../lib/skillUsage";
-import type { CatalogResponse, FileSkillInfo } from "../types";
+import type { CatalogResponse, FileSkillInfo, SkillSource } from "../types";
 import { useConfirm } from "./ConfirmProvider";
 import { DefinitionList } from "./DefinitionList";
 import { SettingsDetailHeader } from "./SettingsDetailHeader";
@@ -43,6 +49,8 @@ import { FileSkillEditorForm } from "./skill-settings/FileSkillEditorForm";
 import { FileSkillList } from "./skill-settings/FileSkillList";
 import { FileSkillPanel } from "./skill-settings/FileSkillPanel";
 import { SkillImportDialog } from "./skill-settings/SkillImportDialog";
+import { SkillSourceDialog } from "./skill-settings/SkillSourceDialog";
+import { SkillSourceList } from "./skill-settings/SkillSourceList";
 import { DownloadIcon, PencilIcon, PlusIcon, SparkleIcon, SkillListIcon, UploadIcon } from "./icons";
 
 export type SkillSettingsPageProps = SettingsPageProps & {
@@ -58,6 +66,11 @@ export type SkillSettingsPageProps = SettingsPageProps & {
   /** ワークスペース root の絶対パス (health.cwd)。ファイルタブの行の絶対パスをコピーする導線に使う */
   rootCwd?: string;
 };
+
+/** GUI で編集・削除できるのは手動の共通スキルだけ (GitHub 同期は同期元の単位で扱う) */
+function isEditableOrigin(skill: FileSkillInfo): boolean {
+  return skill.scope === "user" && skill.source === undefined;
+}
 
 /**
  * 一覧の先頭に置く「新しいスキル」の追加行。取得できていない間は保存先も一覧も無く、入力のあとに
@@ -128,7 +141,7 @@ export function SkillSettingsPage({
   // 共通スキルの本文と保存可否は編集内容 (detail) から出す。編集中はその下書きが正になる
   const selectedFileSkillDetail =
     selectedFileSkill &&
-    selectedFileSkill.scope === "user" &&
+    isEditableOrigin(selectedFileSkill) &&
     (fileSkillEditor.status === "view" || fileSkillEditor.status === "edit") &&
     fileSkillEditor.relativePath === selectedFileSkill.relativePath
       ? fileSkillEditor.detail
@@ -165,7 +178,7 @@ export function SkillSettingsPage({
     setSelectedFileSkillRel(skill.relativePath);
     // 同じ行の押し直しでも本文を取り直す (ファイルは選択の外で書き換わる)
     setSelectedFileSkillSeq((seq) => seq + 1);
-    if (skill.scope === "user") fileSkills.openDetail(skill.relativePath);
+    if (isEditableOrigin(skill)) fileSkills.openDetail(skill.relativePath);
     pane.openDetail();
   };
 
@@ -237,6 +250,26 @@ export function SkillSettingsPage({
     note: setNoteText,
   });
   const archiveImportRef = useRef<HTMLInputElement>(null);
+  const sources = useSkillSources({
+    reloadSkills: () => {
+      fileSkills.reload();
+      // 開いている同期スキルの本文も取り直す (ファイルは同じ場所のまま中身が変わる)
+      setSelectedFileSkillSeq((seq) => seq + 1);
+    },
+    note: setNoteText,
+  });
+
+  const unsyncSource = (source: SkillSource) => {
+    void (async () => {
+      const name = skillSourceName(source);
+      if (!(await confirm(skillUnsyncConfirmRequest({ name, count: source.skillNames.length })))) return;
+      if (!(await sources.unsync(source))) return;
+      if (selectedFileSkill?.source?.repoId === source.repoId) {
+        setSelectedFileSkillRel(null);
+        pane.backToList();
+      }
+    })();
+  };
 
   const counts = fileSkills.state.status === "ready" ? fileSkillScopeCounts(fileSkills.state.skills) : undefined;
   // 一覧の件数は一覧が取れたときだけ。ZIP のエントリ数ではなく、直下の共通スキル (全体のエクスポートの対象) を数える
@@ -261,14 +294,20 @@ export function SkillSettingsPage({
         </button>
         <button
           type="button"
-          onClick={() => archiveImportRef.current?.click()}
+          onClick={sources.controller.openImport}
           disabled={archive.import.status === "planning" || archive.import.status === "applying"}
           className="btn-quiet"
         >
           <UploadIcon small />
           {SKILL_IMPORT_LABEL}
         </button>
-        <ReloadButton onClick={fileSkills.reload} aria-label={FILE_SKILL_RELOAD_ARIA_LABEL}>
+        <ReloadButton
+          onClick={() => {
+            fileSkills.reload();
+            void sources.reload();
+          }}
+          aria-label={FILE_SKILL_RELOAD_ARIA_LABEL}
+        >
           {FILE_SKILL_RELOAD_LABEL}
         </ReloadButton>
         <input
@@ -331,6 +370,14 @@ export function SkillSettingsPage({
         ) : undefined
       }
     >
+      {scope === "builtin" ? null : (
+        <SkillSourceList
+          sources={sources.sources}
+          error={sources.error}
+          onSync={(source) => void sources.controller.sync(source)}
+          onUnsync={unsyncSource}
+        />
+      )}
       <FileSkillList
         state={fileSkills.state}
         scope={scope}
@@ -343,8 +390,7 @@ export function SkillSettingsPage({
   );
 
   // 編集中はフォームが保存 / 削除を持つので、ヘッダの編集操作は出さない (startEdit は edit 中に何もしない)
-  const canEditSelected =
-    !editingFileSkill && selectedFileSkill?.scope === "user" && selectedFileSkillDetail?.editable === true;
+  const canEditSelected = !editingFileSkill && selectedFileSkillDetail?.editable === true;
   // 編集中の下書きは ZIP に入らないので、閲覧のあいだだけ出す。編集できない (読み込めない) スキルも持ち出せる
   const exportable = selectedFileSkill && !editingFileSkill && isExportableFileSkill(selectedFileSkill);
   // 44px は同じ行の戻る・ピッカーに合わせた高さで、並列では両方出ない。`singleColumn:` にしないのは、
@@ -573,6 +619,18 @@ export function SkillSettingsPage({
         )}
       </SettingsPageLayout>
       {/* インポートの面は一覧の下に重ねる (背面の一覧は inert になり、二重のモーダルにしない) */}
+      {sources.flow.status === "idle" ? null : (
+        <SkillSourceDialog
+          flow={sources.flow}
+          singleColumn={singleColumn}
+          onUrlChange={sources.controller.setUrl}
+          onCheck={() => void sources.controller.checkUrl()}
+          onRetry={() => void sources.controller.retry()}
+          onApply={() => void sources.controller.apply()}
+          onPickZip={() => archiveImportRef.current?.click()}
+          onClose={sources.controller.close}
+        />
+      )}
       {archive.import.status === "idle" ? null : (
         <SkillImportDialog
           flow={archive.import}

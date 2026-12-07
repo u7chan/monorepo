@@ -45,6 +45,7 @@ import {
   type SandboxWriteScopeEntry,
 } from "./protocol";
 import { readRouteJson, routeError } from "./route-http";
+import { SKILL_SOURCES_PROTECTED_MESSAGE, touchesSkillSources } from "./skill-source-guard";
 import { isWritablePath, writeScopeError, type WriteScope } from "./write-scope";
 
 /** `gitConfig.ownershipWarnings` に残す cwd の上限。診断の応答を cwd の数だけ大きくしない */
@@ -253,6 +254,7 @@ export function createToolExecution(
     const cached = registries.get(key);
     if (cached) return cached;
     const assertWritable = async (candidate: string): Promise<void> => {
+      if (await touchesSkillSources(rootCwd, candidate, "inside")) throw new Error(SKILL_SOURCES_PROTECTED_MESSAGE);
       if (await isWritablePath(candidate, scope)) return;
       throw writeScopeError(candidate, scope.cwd, scope.skillsDir);
     };

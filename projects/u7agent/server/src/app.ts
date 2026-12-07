@@ -30,6 +30,8 @@ import { createRuntimeRoutes } from "./routes/runtime";
 import { createSecretRoutes } from "./routes/secrets";
 import { createServeRoutes } from "./routes/serve";
 import { createSkillFileRoutes } from "./routes/skill-files";
+import { createSkillSourceRoutes } from "./routes/skill-sources";
+import { createGithubClient } from "./github-repository";
 import { createSessionRoutes } from "./routes/sessions";
 import { createWebSearchSettingsRoutes } from "./routes/web-search";
 import { createVoiceInputRoutes } from "./routes/voice-input";
@@ -55,7 +57,9 @@ import {
   CreateSecretBodySchema,
   CreateSessionBodySchema,
   ConversationResetBodySchema,
+  ApplySkillSourceBodySchema,
   CreateFileSkillBodySchema,
+  PreviewSkillSourceBodySchema,
   ClearSessionHistoryBodySchema,
   ResetSessionContextBodySchema,
   ForkSessionBodySchema,
@@ -290,6 +294,7 @@ function registerDomainRoutes<E extends Env, S extends Schema>(app: Hono<E, S>, 
     catalogRoutes,
     promptRoutes,
     skillFileRoutes,
+    skillSourceRoutes,
     backupRoutes,
     conversationRoutes,
     projectRoutes,
@@ -412,6 +417,16 @@ function registerDomainRoutes<E extends Env, S extends Schema>(app: Hono<E, S>, 
     .patch("/api/skills/files", jsonBodyValidator(SaveFileSkillBodySchema, requestBodyValidationHook), (c) =>
       skillFileRoutes.save(c, c.req.valid("json")),
     )
+    .get("/api/skills/sources", skillSourceRoutes.list)
+    .post(
+      "/api/skills/sources/preview",
+      jsonBodyValidator(PreviewSkillSourceBodySchema, requestBodyValidationHook),
+      (c) => skillSourceRoutes.preview(c, c.req.valid("json")),
+    )
+    .post("/api/skills/sources/apply", jsonBodyValidator(ApplySkillSourceBodySchema, requestBodyValidationHook), (c) =>
+      skillSourceRoutes.apply(c, c.req.valid("json")),
+    )
+    .delete("/api/skills/sources", skillSourceRoutes.remove)
     // セッション未確定 (新規チャット) の一覧
     .get("/api/skills/session", appData, sessionRoutes.previewSkills)
     // 定義だけの持ち出し / 復元 / 全削除。restore (raw body) は上の bodyGuard より前に登録してある
@@ -941,6 +956,7 @@ function createBffRoutes(context: Awaited<ReturnType<typeof createBffContext>>, 
     sharedContentExclusions,
     skillSandbox,
     skillArchiveSandbox,
+    skillSourceSandbox,
     backup,
     conversationData,
   } = context;
@@ -988,6 +1004,10 @@ function createBffRoutes(context: Awaited<ReturnType<typeof createBffContext>>, 
   const catalogRoutes = createCatalogRoutes({ catalog, workspace, rootCwd: cwd });
   const promptRoutes = createPromptRoutes({ prompts });
   const skillFileRoutes = createSkillFileRoutes({ sandbox: skillSandbox, archive: skillArchiveSandbox });
+  const skillSourceRoutes = createSkillSourceRoutes({
+    sandbox: skillSourceSandbox,
+    github: createGithubClient(opts.githubFetch),
+  });
   const backupRoutes = createBackupRoutes({ backup });
   // 全削除は会話ストア・スペース・DB・サンドボックス・serve を跨ぐため、`SpaceStore` を作るここで組む
   const resetter = createConversationReset({
@@ -1056,6 +1076,7 @@ function createBffRoutes(context: Awaited<ReturnType<typeof createBffContext>>, 
     catalogRoutes,
     promptRoutes,
     skillFileRoutes,
+    skillSourceRoutes,
     backupRoutes,
     conversationRoutes,
     projectRoutes,

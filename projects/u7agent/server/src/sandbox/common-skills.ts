@@ -37,6 +37,8 @@ import {
   skillFileVersion,
   SKILL_DESCRIPTION_MAX_LENGTH,
 } from "./skill-edit";
+import { assertOutsideSkillSources } from "./skill-source-guard";
+import { syncedSkillOwners } from "./skill-source-records";
 import { scanSkillsWithDeadline } from "./skills-scan";
 
 /** 入れ子と hidden は拒否する。全体エクスポートに入らず、インポートも直下のフォルダしか受けないため */
@@ -165,6 +167,7 @@ export async function withCommonGate<T>(
   paths: readonly { path: string; mode: "inside" | "any" }[],
   run: () => Promise<T>,
 ): Promise<T> {
+  await assertOutsideSkillSources(context.rootCwd, paths);
   const touched = await Promise.all(
     paths.map((entry) => touchesCommonSkills({ rootCwd: context.rootCwd, requested: entry.path, mode: entry.mode })),
   );
@@ -254,13 +257,13 @@ export async function readCommonSkillDetail(
  */
 export async function diagnoseSkillFolder(
   folder: string,
-): Promise<{ ok: true; name: string } | { ok: false; message: string }> {
+): Promise<{ ok: true; name: string; description: string } | { ok: false; message: string }> {
   const scanned = await loadSkillsFromDir({ dir: folder, source: "u7agent" });
   const failure = skillScanFailure(scanned);
   if (failure !== undefined) return { ok: false, message: failure };
   const skill = scanned.skills[0];
   if (!skill) return { ok: false, message: "スキルとして読み込めません" };
-  return { ok: true, name: skill.name };
+  return { ok: true, name: skill.name, description: skill.description };
 }
 
 /** 一時ディレクトリで SDK に候補を読ませる。公開前の検証を SDK の規則だけで行う */
@@ -485,6 +488,10 @@ export async function createCommonSkill(
       if (discovery.skills.some((skill) => skill.name === body.name)) {
         throw pathError(409, `同名の共通スキルが既にあります: ${body.name}`);
       }
+    }
+    const syncedSource = (await syncedSkillOwners(context.rootCwd)).get(body.name);
+    if (syncedSource !== undefined) {
+      throw pathError(409, `GitHub 同期（${syncedSource}）と同名のスキルは作成できません。先に UnSync してください`);
     }
     const staged = await diagnoseSkillCandidate({ text });
     if (!staged.ok) throw pathError(400, `新しいスキルを作成できません: ${staged.message}`);

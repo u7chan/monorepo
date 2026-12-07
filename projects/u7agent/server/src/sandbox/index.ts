@@ -8,6 +8,7 @@ import { serve } from "@hono/node-server";
 import { SANDBOX_DEFAULT_PORT } from "./protocol";
 import { prepareRootCwd } from "./root-cwd";
 import { createSandboxService } from "./service";
+import { recoverSkillSources } from "./skill-sources";
 import { warmSkillsScanner } from "./skills-scan";
 
 const ENTRY_PATH = fileURLToPath(import.meta.url);
@@ -32,6 +33,9 @@ async function main() {
     process.exit(1);
   }
 
+  await recoverSkillSources(prepared.path).catch((error: unknown) => {
+    console.warn(`[u7agent-sandbox] 同期元の復旧に失敗しました: ${String(error)}`);
+  });
   const service = createSandboxService({ token: TOKEN, rootCwd: prepared.path });
   // スキル走査の worker を先に立ち上げる (初回の一覧 / セッション作成で SDK の import を待たせない)
   void warmSkillsScanner().catch((error: unknown) => {

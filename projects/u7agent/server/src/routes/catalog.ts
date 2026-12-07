@@ -2,7 +2,7 @@ import type { Context } from "hono";
 import type { AgentCatalog } from "../agents";
 import { COMMON_SKILLS_DIR } from "../app-paths";
 import { builtinSkillEntries } from "../builtin-skills";
-import { composeFileSkills } from "../file-skills";
+import { composeFileSkills, listSyncedSkills } from "../file-skills";
 import { sandboxFailure, sandboxNotConfigured } from "../http";
 import { SandboxRequestError, type SandboxWorkspaceClient } from "../sandbox/client";
 import { SandboxSkillsSchema, type CreateAgentBody, type ReorderAgentsBody, type UpdateAgentBody } from "../schema";
@@ -58,14 +58,16 @@ export function createCatalogRoutes({
       // 組み込みはサンドボックスに依らないので、共通スキルの走査に失敗してもここは常に返す
       const builtin = { scope: "builtin", entries: builtinSkillEntries(rootCwd) } as const;
       try {
-        const parsed = SandboxSkillsSchema.safeParse(await workspace.listSkills(COMMON_SKILLS_DIR));
+        const manual = await workspace.listSkills(COMMON_SKILLS_DIR).catch((error: unknown) => {
+          // 置き場が無いだけの 404 は空の一覧にする (セッション側の発見と同じ扱い。新規 workspace をエラーにしない)
+          if (error instanceof SandboxRequestError && error.status === 404) return { skills: [] };
+          throw error;
+        });
+        const parsed = SandboxSkillsSchema.safeParse(manual);
         if (!parsed.success) return c.json({ error: "サンドボックスのスキル一覧が不正です" }, 502);
-        return c.json(composeFileSkills([{ scope: "user", entries: parsed.data.skills }, builtin], rootCwd).response);
+        const entries = [...parsed.data.skills, ...(await listSyncedSkills(workspace, true))];
+        return c.json(composeFileSkills([{ scope: "user", entries }, builtin], rootCwd).response);
       } catch (error) {
-        // 置き場が無いだけの 404 は空の一覧にする (セッション側の発見と同じ扱い。新規 workspace をエラーにしない)
-        if (error instanceof SandboxRequestError && error.status === 404) {
-          return c.json(composeFileSkills([builtin], rootCwd).response);
-        }
         return sandboxFailure(c, error);
       }
     },

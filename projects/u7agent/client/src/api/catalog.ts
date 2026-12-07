@@ -6,6 +6,10 @@ import type {
   CreateFileSkillBody,
   FileDownloadCheck,
   FileSkillsResponse,
+  PreviewSkillSourceBody,
+  SkillSource,
+  SkillSourcePreview,
+  SkillSourcesResponse,
   PromptDef,
   PromptResponse,
   PromptsResponse,
@@ -73,6 +77,18 @@ export const deletePrompt = async (id: string): Promise<unknown> => {
 };
 
 export const getFileSkills = () => read<FileSkillsResponse>(client.api.skills.files.$get());
+
+export const getSkillSources = () => read<SkillSourcesResponse>(client.api.skills.sources.$get());
+
+export const previewSkillSource = (body: PreviewSkillSourceBody) =>
+  read<SkillSourcePreview>(client.api.skills.sources.preview.$post({ json: body }));
+
+export const applySkillSource = (token: string) =>
+  read<SkillSource>(client.api.skills.sources.apply.$post({ json: { token } }));
+
+export const removeSkillSource = async (repoId: number, revision: string): Promise<void> => {
+  await ensureOk(client.api.skills.sources.$delete({ query: { repoId: String(repoId), revision } }));
+};
 
 export const getFileSkillDetail = (relativePath: string) =>
   read<SandboxSkillFileDetail>(client.api.skills.files.detail.$get({ query: { relativePath } }));

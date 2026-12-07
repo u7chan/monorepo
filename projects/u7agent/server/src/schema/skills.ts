@@ -17,6 +17,48 @@ export const SandboxSkillsSchema = z.object({
     }),
   ),
 });
+export const SkillSourceOriginSchema = z.object({
+  repoId: z.number().int().positive(),
+  owner: z.string(),
+  repo: z.string(),
+});
+export const SandboxSkillSourceSchema = SkillSourceOriginSchema.extend({
+  url: z.string(),
+  commit: z.string(),
+  syncedAt: z.number(),
+  revision: z.string(),
+  skills: SandboxSkillsSchema.shape.skills,
+});
+export const SandboxSkillSourcesSchema = z.object({ sources: z.array(SandboxSkillSourceSchema) });
+export const SkillSourceSchema = SandboxSkillSourceSchema.omit({ skills: true }).extend({
+  skillNames: z.array(z.string()),
+});
+export type SkillSource = z.infer<typeof SkillSourceSchema>;
+/** GET /api/skills/sources の応答 */
+export type SkillSourcesResponse = { sources: SkillSource[] };
+export const SandboxSkillSourcePreviewSchema = SkillSourceOriginSchema.extend({
+  token: z.string(),
+  mode: z.enum(["new", "sync"]),
+  url: z.string(),
+  commit: z.string(),
+  currentCommit: z.string().optional(),
+  skills: z.array(
+    z.object({
+      name: z.string(),
+      description: z.string(),
+      change: z.enum(["added", "updated", "unchanged", "removed"]),
+    }),
+  ),
+});
+export type SkillSourcePreview = z.infer<typeof SandboxSkillSourcePreviewSchema>;
+/** POST /api/skills/sources/preview の body。`url` は取り込み、`repoId` は登録済みの同期 */
+export const PreviewSkillSourceBodySchema = z.union([
+  z.strictObject({ url: z.string().max(500) }),
+  z.strictObject({ repoId: z.number().int().positive() }),
+]);
+export type PreviewSkillSourceBody = z.infer<typeof PreviewSkillSourceBodySchema>;
+export const ApplySkillSourceBodySchema = z.object({ token: z.string().min(1) });
+export type ApplySkillSourceBody = z.infer<typeof ApplySkillSourceBodySchema>;
 /**
  * ファイルスキル (`.agents/skills`) 1 件。catalog のスキル定義と違って読み取り専用で、編集・削除・
  * エージェント割り当ての対象外 (docs/api-catalog.md)。同名は優先順位で一意化され、
@@ -45,6 +87,8 @@ export const FileSkillInfoSchema = z.object({
   body: z.string().optional(),
   /** 組み込みのみ: 同梱物の版 */
   version: z.string().optional(),
+  /** GitHub 同期のスキルだけ。個別の編集・削除・持ち出しの対象外 */
+  source: SkillSourceOriginSchema.optional(),
 });
 export type FileSkillInfo = z.infer<typeof FileSkillInfoSchema>;
 /** GET /api/skills/files の応答 */
@@ -102,6 +146,8 @@ export const SandboxSkillImportPlanEntrySchema = z.object({
   status: z.enum(["new", "identical", "conflict", "invalid"]),
   /** invalid のときだけ入る */
   reason: z.string().optional(),
+  /** 同名を持つ GitHub 同期元 (`owner/repo`)。置き換えられない */
+  syncedSource: z.string().optional(),
 });
 export type SandboxSkillImportPlanEntry = z.infer<typeof SandboxSkillImportPlanEntrySchema>;
 export const SandboxSkillsImportPlanSchema = z.object({
@@ -177,6 +223,8 @@ export const SessionSkillInfoSchema = z.object({
   shadowedBy: z.string().nullable(),
   /** この行が隠している側の location (同名の下位スコープ。空なら重複なし) */
   shadows: z.array(z.string()),
+  /** GitHub 同期のスキルだけ */
+  source: SkillSourceOriginSchema.optional(),
 });
 export type SessionSkillInfo = z.infer<typeof SessionSkillInfoSchema>;
 /** GET /api/sessions/:id/skills の応答 */

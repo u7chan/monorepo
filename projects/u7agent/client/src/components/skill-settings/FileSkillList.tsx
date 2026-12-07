@@ -18,6 +18,7 @@ import {
   groupFileSkills,
   type FileSkillScopeTab,
 } from "../../lib/fileSkills";
+import { skillSourceName } from "../../lib/skillSources";
 import { skillUsageCount, type SkillUsage } from "../../lib/skillUsage";
 import type { FileSkillInfo } from "../../types";
 
@@ -148,7 +149,8 @@ function FileSkillRow({
 }) {
   const warning = fileSkillWarning(skill);
   const identity = (
-    <span className="flex min-w-0 items-baseline gap-1.5">
+    // 同期スキルは必ず「自動起動なし」も並ぶので、名前を切らずに補足を次の行へ送る
+    <span className={cn("flex min-w-0 items-baseline gap-x-1.5", skill.source && "flex-wrap")}>
       <span className="min-w-0 truncate text-xs leading-4">{skill.name}</span>
       <span className="shrink-0 text-2xs leading-4 text-ink-ghost">{FILE_SKILL_SCOPE_LABEL[skill.scope]}</span>
       {skill.version ? <span className="shrink-0 text-2xs leading-4 text-ink-ghost">v{skill.version}</span> : null}
@@ -178,6 +180,9 @@ function FileSkillRow({
           <span className="truncate text-2xs leading-4 text-ink-soft" title={skill.description}>
             {skill.description || "説明なし"}
           </span>
+          {skill.source ? (
+            <span className="truncate text-2xs leading-4 text-ink-muted">GitHub: {skillSourceName(skill.source)}</span>
+          ) : null}
         </div>
         {usage ? <span className="shrink-0 text-2xs leading-4 text-ink-muted">{usage}</span> : null}
       </div>

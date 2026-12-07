@@ -42,6 +42,9 @@ export const COMMON_SKILLS_DIR = ".agents/skills";
 /** 共通スキル置き場の root 相対セグメント。分割はここだけで行う (`.split("/")` を各所に書かない) */
 export const COMMON_SKILLS_SEGMENTS = COMMON_SKILLS_DIR.split("/");
 
+/** GitHub 同期元の実体・登録情報・確認用の一時展開。サンドボックスだけが変更する (読み取りは通常どおり) */
+export const SKILL_SOURCES_DIR_REL = `${APP_DIR_REL}/skill-sources`;
+
 /** `<appdir>` 自身と配下。プロジェクトとして登録できない (ファイル画面の root には置けない)。 */
 export function isAppDirPath(relative: string): boolean {
   return relative === APP_DIR_REL || relative.startsWith(`${APP_DIR_REL}/`);

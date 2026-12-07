@@ -188,7 +188,8 @@
     },
     {
       "files": [
-        "server/src/wait-total.ts"
+        "server/src/wait-total.ts",
+        "server/src/skill-source.ts"
       ],
       "rules": {
         "no-restricted-imports": [
@@ -218,17 +219,18 @@
               {
                 "name": "server",
                 "allowTypeImports": true,
-                "message": "ルート経由は node:sqlite を client bundle に入れる。runtime で使う値は server/wait-total から取る"
+                "message": "ルート経由は node:sqlite を client bundle に入れる。runtime で使う値は許可したサブパスから取る"
               }
             ],
             "patterns": [
               {
                 "group": [
                   "server/*",
-                  "!server/wait-total"
+                  "!server/wait-total",
+                  "!server/skill-source"
                 ],
                 "allowTypeImports": true,
-                "message": "client が runtime で使うのは server/wait-total だけ"
+                "message": "client が runtime で使うのは server/wait-total と server/skill-source だけ"
               }
             ]
           }

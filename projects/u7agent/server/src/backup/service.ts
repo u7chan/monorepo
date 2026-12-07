@@ -11,7 +11,9 @@ import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { AppDb, PromptRow, StoredAgent } from "../app-db";
 import { COMMON_SKILLS_DIR } from "../app-paths";
+import { listSyncedSkills, type SkillScanClient } from "../file-skills";
 import { httpError, messageFor } from "../http";
+import { commonSkillKey } from "../skill-source";
 import {
   BACKUP_AGENTS_FILE_ENTRY,
   BACKUP_APP,
@@ -84,6 +86,16 @@ async function listCommonSkills(
   }
 }
 
+/** 取れないときは undefined (見つからない警告を出さない) */
+async function knownSyncedSkillRefs(workspace: SkillScanClient | null): Promise<ReadonlySet<string> | undefined> {
+  if (!workspace) return undefined;
+  try {
+    return new Set((await listSyncedSkills(workspace, true)).map(commonSkillKey));
+  } catch {
+    return undefined;
+  }
+}
+
 function readableOf(path: string): ReadableStream<Uint8Array> {
   return Readable.toWeb(createReadStream(path)) as ReadableStream<Uint8Array>;
 }
@@ -129,8 +141,8 @@ function backupFileName(now: Date): string {
 
 export interface BackupServiceDeps {
   db: AppDb;
-  /** 共通スキルの一覧 (workspace の狭い IF のうち listSkills だけ) */
-  workspace: { listSkills(dir: string): Promise<SandboxSkillsResponse> } | null;
+  /** 共通スキルの一覧。同期元は許可リストの警告にだけ使い、書き出し・復元・全削除の対象にしない */
+  workspace: SkillScanClient | null;
   skillSandbox: SandboxSkillFileClient | null;
   skillArchive: SandboxSkillArchiveClient | null;
   /** セッション作成と同じ実効モデルの判定 */
@@ -266,12 +278,14 @@ export function createBackupService(deps: BackupServiceDeps): BackupService {
         ? new Set(currentSkills.names)
         : undefined;
     const tools = deps.knownTools?.();
+    const syncedSkills = agentsSelected ? await knownSyncedSkillRefs(deps.workspace) : undefined;
 
     const normalized: NormalizedAgent[] = parsed.agents.map((entry) =>
       normalizeBackupAgent(entry, {
         promptUniverse: universe,
         model: deps.models,
         knownCommonSkills: commonAfter,
+        knownSyncedSkills: syncedSkills,
         knownBuiltinSkills: known?.builtin ? new Set(known.builtin) : undefined,
         knownTools: tools ? new Set(tools) : undefined,
       }),

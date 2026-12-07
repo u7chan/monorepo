@@ -19,6 +19,7 @@ import {
   type SandboxSkillsImportPlan,
   type SandboxSkillsImportResult,
 } from "./protocol";
+import { syncedSkillOwners } from "./skill-source-records";
 import { extractZipEntry, readZipArchive, type ZipReadArchive, type ZipReadEntry } from "./zip-read";
 
 /** 共通スキル置き場の親 (`.agents`)。取り込みの一時データを同じファイルシステムに置く */
@@ -49,6 +50,7 @@ interface SkillImportPlan {
   /** 実在した置換対象の実フォルダ (置換できるときだけ) */
   replaceTarget?: string;
   protectReason?: string;
+  syncedSource?: string;
 }
 
 /**
@@ -82,7 +84,7 @@ async function createImportTempDir(rootCwd: string): Promise<string> {
 }
 
 /** 受信した ZIP を一時ファイルへ書く。上限はアップロードと同じ値で、超過は 413 */
-async function receiveImportArchive(input: {
+export async function receiveImportArchive(input: {
   dir: string;
   body: ReadableStream<Uint8Array> | null;
   maxBytes: number;
@@ -219,7 +221,10 @@ async function extractImportGroups(input: {
  * エントリ数 / 合計サイズが既存の上限 (export の walk と同じ値) を超えるときは undefined を返す
  * (同一とは言えない。上限付きで読むのは、共通スキル gate を握ったまま巨大なフォルダを読まないため)。
  */
-async function folderFileDigests(folder: string, limits: ArchiveLimits): Promise<Map<string, string> | undefined> {
+export async function folderFileDigests(
+  folder: string,
+  limits: ArchiveLimits,
+): Promise<Map<string, string> | undefined> {
   const digests = new Map<string, string>();
   let entries = 0;
   let bytes = 0;
@@ -253,7 +258,7 @@ async function folderFileDigests(folder: string, limits: ArchiveLimits): Promise
   return (await walk(folder, "")) ? digests : undefined;
 }
 
-function sameFileDigests(a: Map<string, string>, b: Map<string, string>): boolean {
+export function sameFileDigests(a: Map<string, string>, b: Map<string, string>): boolean {
   if (a.size !== b.size) return false;
   for (const [name, digest] of a) if (b.get(name) !== digest) return false;
   return true;
@@ -327,6 +332,9 @@ async function planSkillsImport(input: {
   limits: ArchiveLimits;
 }): Promise<SkillImportPlan[]> {
   const plans: SkillImportPlan[] = [];
+  const synced = await syncedSkillOwners(input.rootCwd).catch((error: unknown) => {
+    throw importFailure(error);
+  });
   for (const staged of input.staged) {
     const diagnosed = await diagnoseSkillFolder(staged.folder).catch((error: unknown) => {
       throw importFailure(error);
@@ -342,6 +350,12 @@ async function planSkillsImport(input: {
         reason: `スキル名 (name) がフォルダ名と一致しません: ${diagnosed.name}`,
         staged,
       });
+      continue;
+    }
+    const syncedSource = synced.get(staged.name);
+    if (syncedSource !== undefined) {
+      const protectReason = `GitHub 同期（${syncedSource}）と同名です。置き換えるには先に UnSync してください`;
+      plans.push({ name: staged.name, status: "conflict", protectReason, syncedSource, staged });
       continue;
     }
     const existing = await resolveImportTarget({ rootCwd: input.rootCwd, name: staged.name });
@@ -504,6 +518,7 @@ export async function importSkills(
           name: plan.name,
           status: plan.status,
           ...(plan.reason === undefined ? {} : { reason: plan.reason }),
+          ...(plan.syncedSource === undefined ? {} : { syncedSource: plan.syncedSource }),
         }));
         return { skills, entries: archive.entryCount, bytes: archive.bytes } satisfies SandboxSkillsImportPlan;
       }

@@ -1,6 +1,6 @@
 # サンドボックスのスキル API
 
-`.agents/skills` のファイルスキルの発見・編集と、ZIP でのエクスポート / インポートの内部 API。認証と規約、実行系は [sandbox-api.md](sandbox-api.md) を参照する。スキルの設計は [api-catalog.md](api-catalog.md#ファイルスキルagentsskills)。
+`.agents/skills` のファイルスキルの発見・編集、ZIP でのエクスポート / インポート、GitHub 同期の内部 API。認証と規約、実行系は [sandbox-api.md](sandbox-api.md) を参照する。スキルの設計は [api-catalog.md](api-catalog.md#ファイルスキルagentsskills)。
 
 ## `GET /v1/skills`
 
@@ -47,6 +47,15 @@ GET /v1/skills?dir=.agents/skills
 - 公開は同じディレクトリの一時ファイルからの `rename` で行う。**任意の bash と外部エディタはこの gate に参加しない**ため、版の再確認で観測した変更は拒否するが、比較と書き込みの間の外部プロセスによる競合まで完全な CAS としては保証しない
 - 要求の上限は既存の JSON body の上限（`SANDBOX_MAX_BODY_BYTES`）で、超過は 413。GUI の保存経路は BFF 側の 64 KiB が先に効く
 
+## GitHub 同期（`/v1/skill-sources`）
+
+同期元の一覧・確認・反映・解除。利用者から見た契約は [api-catalog.md](api-catalog.md#github-同期のスキル) を正とする。サンドボックスは GitHub へ接続せず、BFF が渡す固定コミットの ZIP（raw body）だけを扱う。
+
+- 確認（`POST /v1/skill-sources/preview`）は管理領域の中へ展開・検証し、反映用の内容を token と一緒に保持する。反映（`POST /v1/skill-sources/apply`）はその内容を `rename` で公開し、受信し直さない。確認はメモリに持つので、サンドボックスの再起動で失効する
+- 確認の失効は版（`revision`）と世代で判定し、名前の衝突は反映の直前にもう一度確認する。反映と解除は共通スキル置き場の gate に参加し、手動の作成・ZIP インポートと直列にする
+- 公開は「現在の版を退避へ rename → 新しい版を rename」の順で、失敗したら退避を戻す。間でプロセスが落ちた場合は、起動時の復旧が退避した版を戻す（`server/src/sandbox/skill-sources.ts`）
+- 上限は ZIP インポートと同じ値を使う
+
 ## スキルのエクスポート / インポート
 
 `.agents/skills` 全体を 1 本の ZIP としてエクスポート / インポートする。形式は既存のストリーミング ZIP ライタ（`server/src/sandbox/zip.ts`）に揃え、エントリ名は `.agents/skills` 相対（直下がスキルフォルダ）。manifest / version ファイルは置かず、frontmatter の未知キーも解釈せずバイトのまま運ぶ。BFF の API は [api-catalog.md](api-catalog.md#ファイルスキルagentsskills) を正とする。
@@ -74,6 +83,7 @@ raw の ZIP 本文を受け、`?dryRun=true` で計画だけを返し（スキ�
 - 上限は既存の `SANDBOX_MAX_UPLOAD_BYTES` / `SANDBOX_MAX_ARCHIVE_BYTES` / `SANDBOX_MAX_ARCHIVE_ENTRIES` を再利用し、import 専用の上限を作らない（受信本文はアップロード、展開後はダウンロードと同じ値）
 - 一時データは `.agents/.import-<uuid>/`（受信 ZIP・staging・退避）に置き、rename を同じファイルシステムに閉じる。`.agents` が無ければ作る（一時データを置くための副作用で、plan でも起こる）。一時ディレクトリは成功・失敗・中断（`AbortSignal`）のいずれでも消す
 - 適用は**共通スキル置き場の gate の内側**で行う。置換対象の解決は既存の共通スキルの規則に揃え（realpath で `.agents/skills` の内側、`SKILL.md` が symlink のスキルは置換しない）、「staging で全件検証 → 置換対象を退避へ rename → 新フォルダを rename → 全件成功後に退避削除」の順に適用する。途中で失敗したら適用済みの分を逆順で戻す。書き込みは受信バイトのまま（`skill-edit.ts` を通さない）
+- GitHub 同期のスキルと同名の行は、`conflict` に `syncedSource` を付けて返し、`replace` を指定しても取り込まない
 - `replace` に無い conflict は取り込まず、`identical` は書き込みを省略し、`invalid` は常にスキップする。bundle に無い名前・既存に無い名前は無視する（何も作らず、何も消さない）。既存スキルの暗黙の削除・連番併存・部分マージはしない
 - 応答は plan と apply で形が違う。plan は `{ skills: [{ name, status, reason? }], entries, bytes }`（`status` は `new` / `identical` / `conflict` / `invalid` で、`reason` は `invalid` のときだけ）。apply は `{ applied: [{ name, relativePath, fileVersion, replaced }], skipped: [{ name, reason }], entries, bytes }` で、`fileVersion` は取り込んだ `SKILL.md` のバイト列の SHA-256。`entries` / `bytes` は検証に使った ZIP の総エントリ数と展開後の総バイト数
 - **任意の bash / 外部エディタは gate に参加しない**ため、適用中に外部プロセスが `.agents/skills` を触れば検出できない（既存の保存と同じ線引き）。プロセスが適用中に落ちると `.agents/.import-<uuid>/` が残り得る（隠しディレクトリなので SDK の走査対象外）

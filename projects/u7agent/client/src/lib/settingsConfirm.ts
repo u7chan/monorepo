@@ -38,6 +38,21 @@ export function skillDiscardConfirmRequest(): ConfirmRequest {
   };
 }
 
+/** GitHub 同期元の解除の確認。個別には削除できないので、消える件数をここで示す */
+export function skillUnsyncConfirmRequest(input: { name: string; count: number }): ConfirmRequest {
+  return {
+    kind: "confirm",
+    title: "同期を解除 (UnSync)",
+    subject: { label: "同期元", value: input.name },
+    body: [
+      `このリポジトリから取り込んだスキル ${input.count} 件をまとめて削除します。GitHub 側は変更しません。`,
+      "エージェント定義の ON / OFF は残り、同じリポジトリを登録し直すと再び有効になります。",
+    ],
+    confirmLabel: "解除する",
+    danger: true,
+  };
+}
+
 /** 確認に列挙する付随ファイルの上限 (件数は本文で必ず示す) */
 export const FILE_SKILL_DELETE_FILES_MAX = 8;
 

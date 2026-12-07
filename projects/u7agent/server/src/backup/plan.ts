@@ -18,6 +18,7 @@ import type {
   ModelRef,
 } from "../schema";
 import type { SandboxSkillImportPlanEntry, SandboxSkillsImportPlan } from "../sandbox/protocol";
+import { parseGithubSkillRef } from "../skill-source";
 
 /** プレビューに並べる行の上限。超過分は件数だけを counts で示す */
 export const BACKUP_PLAN_ITEMS_MAX = 50;
@@ -53,6 +54,8 @@ export interface AgentNormalizeContext {
   model: BackupModelResolver;
   /** 一覧が取れていない場合は undefined (見つからない警告を出さない) */
   knownCommonSkills?: ReadonlySet<string>;
+  /** 登録中の GitHub 同期スキルの参照。取れていない場合は undefined */
+  knownSyncedSkills?: ReadonlySet<string>;
   knownBuiltinSkills?: ReadonlySet<string>;
   knownTools?: ReadonlySet<string>;
 }
@@ -103,7 +106,19 @@ export function normalizeBackupAgent(entry: BackupAgent, context: AgentNormalize
       if (!known.has(name)) warnings.push({ code, name });
     }
   };
-  missing(entry.commonSkillNames, context.knownCommonSkills, "common_skill_not_found");
+  const commonNames = entry.commonSkillNames ?? [];
+  missing(
+    commonNames.filter((name) => !parseGithubSkillRef(name)),
+    context.knownCommonSkills,
+    "common_skill_not_found",
+  );
+  // 同期元はバックアップに含まれないので、未登録の参照も残したまま知らせる
+  for (const name of new Set(commonNames)) {
+    const ref = parseGithubSkillRef(name);
+    if (ref && context.knownSyncedSkills && !context.knownSyncedSkills.has(name)) {
+      warnings.push({ code: "synced_skill_not_found", name: ref.name });
+    }
+  }
   missing(entry.builtinSkillNames, context.knownBuiltinSkills, "builtin_skill_not_found");
   missing(entry.toolNames, context.knownTools, "tool_not_found");
 
@@ -341,13 +356,14 @@ export function planSkills(input: {
   const importNames: string[] = [];
   const replaceNames: string[] = [];
   const invalid: string[] = [];
+  const synced: string[] = [];
   const backupNames = new Set<string>();
 
   for (const entry of input.importPlan?.skills ?? []) {
     backupNames.add(entry.name);
-    const status = SKILL_STATUS[entry.status];
+    const status = entry.syncedSource === undefined ? SKILL_STATUS[entry.status] : "blocked";
     if (status === "blocked") {
-      invalid.push(entry.name);
+      (entry.syncedSource === undefined ? invalid : synced).push(entry.name);
     } else {
       if (status === "added") counts.added += 1;
       if (status === "updated") counts.updated += 1;
@@ -365,6 +381,13 @@ export function planSkills(input: {
 
   const blocker =
     input.blocker ??
+    (synced.length > 0
+      ? {
+          code: "skill_synced",
+          message: "Some skills in the backup have the same name as GitHub synced skills",
+          names: synced,
+        }
+      : null) ??
     (invalid.length > 0
       ? {
           code: "skill_invalid",
@@ -379,7 +402,7 @@ export function planSkills(input: {
       counts,
       items: shown,
       truncated,
-      total: (input.importPlan?.skills ?? []).length - invalid.length,
+      total: (input.importPlan?.skills ?? []).length - invalid.length - synced.length,
       warnings: [],
       blocker,
     },
