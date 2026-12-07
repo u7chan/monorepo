@@ -228,6 +228,13 @@ export const ProviderAuthSettingSchema = z.object({
   memo: z.string().nullable(),
 });
 export type ProviderAuthSetting = z.infer<typeof ProviderAuthSettingSchema>;
+/** カスタムモデルの推論の指定。`none` は何も送らず、`levels` は段階、`toggle` はオン / オフだけを送る */
+export const CustomProviderReasoningSchema = z.discriminatedUnion("mode", [
+  z.object({ mode: z.literal("none") }),
+  z.object({ mode: z.literal("levels"), levels: z.array(ThinkingLevelSchema) }),
+  z.object({ mode: z.literal("toggle") }),
+]);
+export type CustomProviderReasoning = z.infer<typeof CustomProviderReasoningSchema>;
 /**
  * カスタムプロバイダーのモデル。1 provider = 1 model で、contextWindow は入力を必須にする
  * (OpenAI 互換 API からは取得できないため既定値を置かない)。
@@ -236,6 +243,7 @@ export const CustomProviderModelSchema = z.object({
   id: z.string(),
   contextWindow: z.number().int(),
   maxTokens: z.number().int(),
+  reasoning: CustomProviderReasoningSchema,
 });
 export type CustomProviderModel = z.infer<typeof CustomProviderModelSchema>;
 /**
@@ -339,6 +347,7 @@ export const CustomProviderModelBodySchema = z.object({
   id: z.string(),
   contextWindow: z.number(),
   maxTokens: z.number().optional(),
+  reasoning: CustomProviderReasoningSchema.optional(),
 });
 /** カスタムプロバイダーの作成。id は作成後変更できない。キーは必須で、8..2048 文字 */
 export const CreateCustomProviderBodySchema = z.object({

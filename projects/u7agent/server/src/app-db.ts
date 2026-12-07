@@ -78,6 +78,8 @@ export interface CustomProviderRow extends StoredAppSecret {
   modelId: string;
   contextWindow: number;
   maxTokens: number;
+  reasoningMode: string | null;
+  reasoningLevels: string | null;
 }
 
 /**
@@ -463,6 +465,8 @@ function customProviderOf(row: Row): CustomProviderRow {
     modelId: text(row.modelId),
     contextWindow: optionalNumber(row.contextWindow) ?? 0,
     maxTokens: optionalNumber(row.maxTokens) ?? 0,
+    reasoningMode: optionalText(row.reasoningMode) ?? null,
+    reasoningLevels: optionalText(row.reasoningLevels) ?? null,
     ...secret,
   };
 }
@@ -1251,11 +1255,13 @@ export class AppDb {
       db
         .prepare(
           `INSERT INTO custom_providers
-             (provider, name, baseUrl, modelId, contextWindow, maxTokens, ciphertext, nonce, keyVersion)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+             (provider, name, baseUrl, modelId, contextWindow, maxTokens, ciphertext, nonce, keyVersion,
+              reasoningMode, reasoningLevels)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(provider) DO UPDATE SET name = excluded.name, baseUrl = excluded.baseUrl,
              modelId = excluded.modelId, contextWindow = excluded.contextWindow, maxTokens = excluded.maxTokens,
-             ciphertext = excluded.ciphertext, nonce = excluded.nonce, keyVersion = excluded.keyVersion`,
+             ciphertext = excluded.ciphertext, nonce = excluded.nonce, keyVersion = excluded.keyVersion,
+             reasoningMode = excluded.reasoningMode, reasoningLevels = excluded.reasoningLevels`,
         )
         .run(
           row.provider,
@@ -1267,6 +1273,8 @@ export class AppDb {
           row.ciphertext,
           row.nonce,
           row.keyVersion,
+          row.reasoningMode,
+          row.reasoningLevels,
         ),
     );
   }

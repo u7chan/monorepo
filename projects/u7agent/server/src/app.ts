@@ -1006,7 +1006,11 @@ function createBffRoutes(context: Awaited<ReturnType<typeof createBffContext>>, 
   const sessionRoutes = createSessionRoutes({ store, workspace, spaces, serve });
   const notificationRoutes = createNotificationRoutes({ notifications });
   const archiveRoutes = createArchiveRoutes({ archiveSettings });
-  const modelSettingsRoutes = createModelSettingsRoutes({ modelSettings, oauthLogin });
+  const modelSettingsRoutes = createModelSettingsRoutes({
+    modelSettings,
+    oauthLogin,
+    syncModelDefinitions: () => store.syncModelDefinitions(),
+  });
   const contentSettingsRoutes = createContentSettingsRoutes({ contentSettings, contentTrials });
   const cloudflareSettingsRoutes = createCloudflareSettingsRoutes({ cloudflareSettings, cloudflareConnection });
   const sharedContentRoutes = createSharedContentRoutes({ sharedContents });

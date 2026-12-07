@@ -56,6 +56,7 @@ export type {
   CreateCustomProviderBody,
   CustomProviderProbeBody,
   CustomProviderProbeResponse,
+  CustomProviderReasoning,
   CreateFileSkillBody,
   CreateSharedContentBody,
   DiscardUnsentResult,

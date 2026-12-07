@@ -36,6 +36,7 @@ import {
   emptyCustomProviderDraft,
   filterModelIds,
   modelIdMissingFromList,
+  toggleReasoningLevel,
   validateCustomProviderDraft,
   type CustomProviderFormDraft,
 } from "../src/lib/customProviders";
@@ -46,7 +47,7 @@ const SUMMARY: CustomProviderSummary = {
   name: "自宅のLLM",
   baseUrl: "http://192.0.2.10:11434/v1",
   api: "openai-completions",
-  model: { id: "qwen2.5-coder:7b", contextWindow: 32768, maxTokens: 8192 },
+  model: { id: "qwen2.5-coder:7b", contextWindow: 32768, maxTokens: 8192, reasoning: { mode: "none" } },
   hasKey: true,
 };
 
@@ -59,6 +60,8 @@ function draft(overrides: Partial<CustomProviderFormDraft> = {}): CustomProvider
     modelId: "qwen2.5-coder:7b",
     contextWindow: "32768",
     maxTokens: "",
+    reasoningMode: "none",
+    reasoningLevels: ["low", "medium", "high"],
     ...overrides,
   };
 }
@@ -168,6 +171,8 @@ test("保存値の下書きは id と同じ名前を空にし、キーは空に�
     modelId: "qwen2.5-coder:7b",
     contextWindow: "32768",
     maxTokens: "8192",
+    reasoningMode: "none",
+    reasoningLevels: ["low", "medium", "high"],
   });
   assert.equal(customProviderDraftOf(SUMMARY).name, "自宅のLLM");
 });
@@ -177,21 +182,58 @@ test("送信本文は空の任意項目を送らず、更新ではキーの空�
     id: "local-llm",
     baseUrl: "http://192.0.2.10:11434/v1",
     apiKey: "sk-custom-dummy-key-0123456789",
-    model: { id: "qwen2.5-coder:7b", contextWindow: 32768 },
+    model: { id: "qwen2.5-coder:7b", contextWindow: 32768, reasoning: { mode: "none" } },
   });
   assert.deepEqual(customProviderCreateBody(draft({ name: " 自宅のLLM " })), {
     id: "local-llm",
     name: "自宅のLLM",
     baseUrl: "http://192.0.2.10:11434/v1",
     apiKey: "sk-custom-dummy-key-0123456789",
-    model: { id: "qwen2.5-coder:7b", contextWindow: 32768 },
+    model: { id: "qwen2.5-coder:7b", contextWindow: 32768, reasoning: { mode: "none" } },
   });
   assert.deepEqual(customProviderUpdateBody(draft({ apiKey: "", maxTokens: "4096" })), {
     baseUrl: "http://192.0.2.10:11434/v1",
-    model: { id: "qwen2.5-coder:7b", contextWindow: 32768, maxTokens: 4096 },
+    model: { id: "qwen2.5-coder:7b", contextWindow: 32768, maxTokens: 4096, reasoning: { mode: "none" } },
   });
   assert.equal(customProviderUpdateBody(draft()).apiKey, "sk-custom-dummy-key-0123456789");
   assert.equal(CUSTOM_PROVIDER_DEFAULT_MAX_TOKENS, 16384);
+});
+
+test("段階指定は off 以外の段階が 1 つも無いと保存できない", () => {
+  for (const reasoningLevels of [[], ["off"]] as const) {
+    const errors = validateCustomProviderDraft(
+      draft({ reasoningMode: "levels", reasoningLevels: [...reasoningLevels] }),
+      { editing: false },
+    );
+    assert.ok(errors.reasoning, JSON.stringify(reasoningLevels));
+  }
+  assert.deepEqual(validateCustomProviderDraft(draft({ reasoningMode: "levels" }), { editing: false }), {});
+  // 段階指定でなければ、残っているチェックは検証しない
+  assert.deepEqual(validateCustomProviderDraft(draft({ reasoningLevels: [] }), { editing: false }), {});
+});
+
+test("推論の指定は方式を送り、段階は段階指定のときだけ送る", () => {
+  assert.deepEqual(customProviderUpdateBody(draft({ reasoningMode: "levels" })).model.reasoning, {
+    mode: "levels",
+    levels: ["low", "medium", "high"],
+  });
+  assert.deepEqual(customProviderUpdateBody(draft({ reasoningMode: "toggle" })).model.reasoning, { mode: "toggle" });
+});
+
+test("段階のチェックは付け外しでき、並びは段階の順のままになる", () => {
+  assert.deepEqual(toggleReasoningLevel(["low", "high"], "off"), ["off", "low", "high"]);
+  assert.deepEqual(toggleReasoningLevel(["off", "low", "high"], "low"), ["off", "high"]);
+});
+
+test("保存済みの段階指定は下書きへ戻し、指定なしの下書きは初期の段階を持つ", () => {
+  const saved = customProviderDraftOf({
+    ...SUMMARY,
+    model: { ...SUMMARY.model, reasoning: { mode: "levels", levels: ["off", "xhigh"] } },
+  });
+  assert.equal(saved.reasoningMode, "levels");
+  assert.deepEqual(saved.reasoningLevels, ["off", "xhigh"]);
+  assert.equal(emptyCustomProviderDraft().reasoningMode, "none");
+  assert.deepEqual(emptyCustomProviderDraft().reasoningLevels, ["low", "medium", "high"]);
 });
 
 test("複数登録できる (下書きは独立し、provider ごとに別の本文を作る)", () => {

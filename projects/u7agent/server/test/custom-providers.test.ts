@@ -1,6 +1,7 @@
 // カスタムプロバイダーの検証・保存行・作成 / 更新 / 削除 / 再同期の契約。SDK と DB は fake で検証する。
 import assert from "node:assert/strict";
 import test from "node:test";
+import { getSupportedThinkingLevels } from "@earendil-works/pi-ai";
 import {
   CUSTOM_PROVIDER_DEFAULT_MAX_TOKENS,
   CUSTOM_PROVIDER_ID_CONFLICT_MESSAGE,
@@ -18,6 +19,7 @@ import {
   parseCustomProviderUpdate,
   storedCustomProviderDefinition,
   type CustomProviderRuntimeConfig,
+  type CustomProviderRuntimeModel,
 } from "../src/custom-providers";
 import {
   MODEL_SELECTION_RUNTIME_UNAVAILABLE_MESSAGE,
@@ -26,7 +28,7 @@ import {
   type ModelSettingsDb,
   type ProviderKeyRuntime,
 } from "../src/model-settings";
-import type { ModelRef } from "../src/schema";
+import type { CustomProviderReasoning, ModelRef } from "../src/schema";
 import { createSecretMasker } from "../src/redact";
 import type { CustomProviderRow, StoredAppSecret } from "../src/app-db";
 import {
@@ -35,6 +37,9 @@ import {
   APP_SECRET_NOT_STORED_MESSAGE,
 } from "../src/app-secrets";
 import { testAppCipher } from "./app-secret-fixture";
+
+const supportedLevels = (model: CustomProviderRuntimeModel) =>
+  getSupportedThinkingLevels(model as unknown as Parameters<typeof getSupportedThinkingLevels>[0]);
 
 const KEY = "sk-custom-dummy-key-0123456789";
 const NEW_KEY = "sk-new-dummy-key-0123456789";
@@ -122,6 +127,8 @@ function customRowOf(provider: string, apiKey: string, patch: Partial<CustomProv
     modelId: "qwen2.5-coder:7b",
     contextWindow: 32768,
     maxTokens: 16384,
+    reasoningMode: null,
+    reasoningLevels: null,
     ...secret,
     ...patch,
   };
@@ -276,6 +283,7 @@ test("モデルは id 必須・空白なし、contextWindow 必須、maxTokens �
     id: "qwen2.5-coder:7b",
     contextWindow: 32768,
     maxTokens: CUSTOM_PROVIDER_DEFAULT_MAX_TOKENS,
+    reasoning: { mode: "none" },
   });
   assert.deepEqual(
     parseCustomProviderInput(createInput({ model: { id: "m", contextWindow: 1, maxTokens: 1 } })).model,
@@ -283,6 +291,7 @@ test("モデルは id 必須・空白なし、contextWindow 必須、maxTokens �
       id: "m",
       contextWindow: 1,
       maxTokens: 1,
+      reasoning: { mode: "none" },
     },
   );
   for (const model of [
@@ -341,7 +350,7 @@ test("保存行から定義を組み立て、要約はキーを返さず hasKey 
     name: "local-llm",
     baseUrl: "http://192.0.2.10:11434/v1",
     apiKey: KEY,
-    model: { id: "qwen2.5-coder:7b", contextWindow: 32768, maxTokens: 16384 },
+    model: { id: "qwen2.5-coder:7b", contextWindow: 32768, maxTokens: 16384, reasoning: { mode: "none" } },
   });
 
   const definition = parseCustomProviderInput(createInput());
@@ -358,7 +367,7 @@ test("保存行から定義を組み立て、要約はキーを返さず hasKey 
     name: "local-llm",
     baseUrl: "http://192.0.2.10:11434/v1",
     api: "openai-completions",
-    model: { id: "qwen2.5-coder:7b", contextWindow: 32768, maxTokens: 16384 },
+    model: { id: "qwen2.5-coder:7b", contextWindow: 32768, maxTokens: 16384, reasoning: { mode: "none" } },
     hasKey: true,
   });
   assert.ok(!JSON.stringify(summary).includes(KEY), "キーは要約に載せない");
@@ -372,6 +381,66 @@ test("保存行から定義を組み立て、要約はキーを返さず hasKey 
     () => storedCustomProviderDefinition(row, "short"),
     (error: unknown) => (error as { statusCode?: number }).statusCode === 400,
   );
+});
+
+const withReasoning = (reasoning: CustomProviderReasoning) =>
+  parseCustomProviderInput(createInput({ model: { id: "m", contextWindow: 8192, reasoning } }));
+
+test("推論の指定は省略なら指定なし。段階は順に揃えて重複を落とし、off だけ・空は 400", () => {
+  assert.deepEqual(parseCustomProviderInput(createInput()).model.reasoning, { mode: "none" });
+  assert.deepEqual(withReasoning({ mode: "levels", levels: ["high", "off", "high"] }).model.reasoning, {
+    mode: "levels",
+    levels: ["off", "high"],
+  });
+  for (const levels of [[], ["off" as const]]) {
+    assert.throws(
+      () => withReasoning({ mode: "levels", levels }),
+      (error: unknown) => (error as { statusCode?: number }).statusCode === 400,
+      JSON.stringify(levels),
+    );
+  }
+});
+
+test("推論の指定は保存行を往復し、知らない保存値は反映せず一覧には指定なしとして出す", () => {
+  const secret = CIPHER.encrypt("custom_providers", "local-llm", KEY);
+  for (const reasoning of [
+    { mode: "none" },
+    { mode: "levels", levels: ["off", "low", "max"] },
+    { mode: "toggle" },
+  ] satisfies CustomProviderReasoning[]) {
+    const row = customProviderRowOf(withReasoning(reasoning), secret);
+    assert.deepEqual(storedCustomProviderDefinition(row, KEY).model.reasoning, reasoning);
+    assert.deepEqual(customProviderSummaryOfRow(row).model.reasoning, reasoning);
+  }
+
+  const row = customProviderRowOf(withReasoning({ mode: "none" }), secret);
+  for (const broken of [
+    { reasoningMode: "budget", reasoningLevels: null },
+    { reasoningMode: "levels", reasoningLevels: "low,huge" },
+    { reasoningMode: "levels", reasoningLevels: null },
+  ]) {
+    assert.throws(
+      () => storedCustomProviderDefinition({ ...row, ...broken }, KEY),
+      (error: unknown) => (error as { statusCode?: number }).statusCode === 400,
+      JSON.stringify(broken),
+    );
+  }
+  assert.deepEqual(customProviderSummaryOfRow({ ...row, reasoningMode: "budget" }).model.reasoning, { mode: "none" });
+});
+
+test("段階指定は申告した段階だけが Effort の候補になり、off は none として送る", () => {
+  const [model] = customProviderRuntimeConfig(
+    withReasoning({ mode: "levels", levels: ["off", "low", "xhigh"] }),
+  ).models;
+  assert.deepEqual(supportedLevels(model), ["off", "low", "xhigh"]);
+  assert.equal(model.thinkingLevelMap?.off, "none");
+  assert.deepEqual(model.compat, { thinkingFormat: "openai", supportsReasoningEffort: true });
+});
+
+test("オン / オフ指定の Effort の候補は off と medium の 2 つ", () => {
+  const [model] = customProviderRuntimeConfig(withReasoning({ mode: "toggle" })).models;
+  assert.deepEqual(supportedLevels(model), ["off", "medium"]);
+  assert.deepEqual(model.compat, { thinkingFormat: "qwen-chat-template" });
 });
 
 test("登録内容は openai-completions / text のみ / コスト 0 で、キーを含めない", () => {
@@ -424,7 +493,7 @@ test("作成は retainSecret → DB 保存 → 登録 → キー適用 → 再�
       name: "local-llm",
       baseUrl: "http://192.0.2.10:11434/v1",
       api: "openai-completions",
-      model: { id: "qwen2.5-coder:7b", contextWindow: 32768, maxTokens: 16384 },
+      model: { id: "qwen2.5-coder:7b", contextWindow: 32768, maxTokens: 16384, reasoning: { mode: "none" } },
       hasKey: true,
     },
   ]);
@@ -594,7 +663,12 @@ test("更新はキーの空欄で既存の暗号文を維持し、登録だけ�
   const summary = service.settings().customProviders[0];
   assert.equal(summary.name, "自宅のLLM");
   assert.equal(summary.baseUrl, "http://192.0.2.11:11434/v1");
-  assert.deepEqual(summary.model, { id: "llama3:8b", contextWindow: 8192, maxTokens: 16384 });
+  assert.deepEqual(summary.model, {
+    id: "llama3:8b",
+    contextWindow: 8192,
+    maxTokens: 16384,
+    reasoning: { mode: "none" },
+  });
   assert.equal(summary.hasKey, true);
 });
 
@@ -692,7 +766,7 @@ test("削除の後始末に失敗したら 200 applied_unsynced + degraded remov
       name: "local-llm",
       baseUrl: "http://192.0.2.10:11434/v1",
       api: "openai-completions",
-      model: { id: "qwen2.5-coder:7b", contextWindow: 32768, maxTokens: 16384 },
+      model: { id: "qwen2.5-coder:7b", contextWindow: 32768, maxTokens: 16384, reasoning: { mode: "none" } },
       hasKey: false,
       degraded: "remove",
     },
@@ -872,6 +946,7 @@ test("DB 確定後に一覧を読めなくても、確定した行を応答か�
     id: "llama3:8b",
     contextWindow: 8192,
     maxTokens: 16384,
+    reasoning: { mode: "none" },
   });
 });
 

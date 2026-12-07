@@ -106,10 +106,11 @@ export interface PiSessionLike {
   prompt(text: string): Promise<unknown>;
   abort(): Promise<unknown>;
   /**
-   * SDK の Agent。実キューへの残存確認だけに使い、取消の成否は `peekQueuedMessages()` で判定する
-   * (表示用ミラーや private フィールドには依存しない)。スタブでは欠けてもよい
+   * SDK の Agent。実キューの残存確認 (取消の成否は `peekQueuedMessages()` で判定し、表示用ミラーや
+   * private フィールドには依存しない) と、モデル定義の差し替えに使う。スタブでは欠けてもよい
    */
   agent?: {
+    state?: { model?: unknown };
     peekQueuedMessages(): unknown[];
     hasQueuedMessages?(): boolean;
   };
@@ -186,9 +187,16 @@ export interface PiRuntimeLike {
     toolNames?: string[];
     /** 子モード。読み取り専用ツールだけを公開し、常時有効群とスキル発見を落とす (既定 "chat") */
     mode?: "chat" | "investigation";
-  }): Promise<{ session: unknown; promptSnapshot?: PromptSnapshot }>;
+  }): Promise<{
+    session: unknown;
+    promptSnapshot?: PromptSnapshot;
+    /** SDK がモデルに合わせて寄せる前の Effort (アプリ既定を含む) */
+    requestedThinkingLevel?: string;
+  }>;
   /** availableModels との厳密一致。スタブでは未実装でもよい */
   resolveModel?(model: ModelRef): unknown;
+  /** BFF が登録した provider の今の定義。組み込みは undefined。スタブでは未実装でもよい */
+  registeredModel?(model: ModelRef): unknown;
 }
 
 /**

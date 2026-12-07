@@ -19,9 +19,11 @@ import type {
 export function createModelSettingsRoutes({
   modelSettings,
   oauthLogin,
+  syncModelDefinitions,
 }: {
   modelSettings: ModelSettingsService;
   oauthLogin: OAuthLoginService;
+  syncModelDefinitions: () => void;
 }) {
   /** OAuth の操作の結果を GET と同じ DTO で返す。失敗は `{ error }` だけ (DB へは何も書いていない) */
   const oauthResponse = async (c: Context, run: () => Promise<OAuthLoginOutcome>) => {
@@ -45,6 +47,13 @@ export function createModelSettingsRoutes({
     if (outcome.status === 503) return c.json({ error: outcome.error, state: "not_stored" as const }, 503);
     return c.json(outcome.response, 200);
   };
+  /** provider の定義を SDK へ写し得る変更は、開いている会話にも反映する */
+  const definitionMutation = (c: Context, run: () => Promise<MutationOutcome | CustomProviderOutcome>) =>
+    mutation(c, async () => {
+      const outcome = await run();
+      syncModelDefinitions();
+      return outcome;
+    });
   return {
     list: (c: Context) => c.json(modelSettings.settings()),
 
@@ -62,14 +71,14 @@ export function createModelSettingsRoutes({
     deleteKey: (c: Context) => mutation(c, () => modelSettings.deleteKey(c.req.param("provider") ?? "")),
 
     /** body なし。DB の希望状態を SDK へ再適用するだけで、冪等。カスタム provider も対象にする */
-    resync: (c: Context) => mutation(c, () => modelSettings.resync(c.req.param("provider") ?? "")),
+    resync: (c: Context) => definitionMutation(c, () => modelSettings.resync(c.req.param("provider") ?? "")),
 
     /**
      * カスタムプロバイダー。定義と暗号化したAPIキーをアプリ DB へ保存してから SDK へ写す。
      * DB 確定前の失敗は 503 `not_stored`、DB 確定後の反映失敗は 200 `applied_unsynced`。
      */
     createCustomProvider: (c: Context, body: CreateCustomProviderBody) =>
-      mutation(c, () =>
+      definitionMutation(c, () =>
         modelSettings.createCustomProvider({
           id: body.id,
           name: body.name,
@@ -80,7 +89,7 @@ export function createModelSettingsRoutes({
       ),
 
     updateCustomProvider: (c: Context, body: UpdateCustomProviderBody) =>
-      mutation(c, () =>
+      definitionMutation(c, () =>
         modelSettings.updateCustomProvider(c.req.param("provider") ?? "", {
           name: body.name,
           baseUrl: body.baseUrl,

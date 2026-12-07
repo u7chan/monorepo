@@ -21,6 +21,7 @@ function settleQuestion(pending: PendingQuestion, finish: () => void): void {
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { stat } from "node:fs/promises";
+import { isDeepStrictEqual } from "node:util";
 import { spaceIdOf } from "./spaces";
 import { sessionUploadsRel, workspaceAbs } from "./app-paths";
 import { SANDBOX_SETUP_REQUIRED_MESSAGE, type PiBff } from "./agent";
@@ -167,6 +168,7 @@ import type {
 const MAX_EVENT_LOG = 2000;
 const MAX_QUEUE_DEPTH = 10;
 const QUEUE_DELAY_MS = 200;
+const MODEL_SYNC_RETRY_MS = 200;
 const SESSION_TTL_MS = 60 * 60 * 1000;
 /**
  * 終了行を実行状況へ残す長さ。sweep はこの間だけ終了済みの live レコードを残し、画面も同じ長さで切る。
@@ -458,6 +460,7 @@ export class SessionStore {
   private pendingMoves: Set<PendingMove>;
   /** 全削除の実行中。新しい作成・送信・分岐・移動などを 409 で断り、進行中の操作だけを待つ */
   private resetting = false;
+  private readonly modelSyncRetries = new WeakSet<SessionRecord>();
   /** 作成・分岐・履歴クリア・移動・アップロードなど、全削除が完了を待つべき進行中の操作 */
   private operations: Set<Promise<void>> = new Set();
   /** close 中は新規の利用を受け付けない */
@@ -672,6 +675,8 @@ export class SessionStore {
       notify: notify === true,
     });
     this.records.set(record.id, record);
+    // 作成中の定義の変更は走査に載らず、SDK は await 前の定義で作るため、公開の時点で当てる
+    this.applyModelDefinition(record, created.requestedThinkingLevel);
     if (this.storeDir) {
       record.writer = new SessionFileWriter(this.storeDir, id);
       await this.persist(record);
@@ -1043,6 +1048,7 @@ export class SessionStore {
       });
     }
     this.records.set(id, record);
+    this.applyModelDefinition(record, created.requestedThinkingLevel);
     // 予約 (pending) のまま落ちたプロセスを再開した場合、実行中の task は存在しない。
     // 永久に「実行中」と見せず、再起動で中断したことを残す (自動の再試行はしない)
     const settledAttempt = settledTitleAttemptOf(record.titleAttempt);
@@ -1289,6 +1295,8 @@ export class SessionStore {
       throw httpError(503, "ランタイムを利用できません");
     }
 
+    // この後の 400 でも差し替えは残るため、ここで配る
+    if (this.applyModelDefinition(record)) this.emitResync(record);
     // available へ厳密照合し、暗黙のフォールバックはしない
     const modelObject = input.model ? this.pi.resolveModel?.(input.model) : undefined;
     if (input.model && !modelObject) {
@@ -1302,6 +1310,8 @@ export class SessionStore {
         // モデルだけの変更では現在の実効 Effort を退避し、切替後に再適用する。SDK が非対応値を補正する。
         const previousThinking = session.thinkingLevel;
         await session.setModel(modelObject, { persist: false });
+        // await の間の切替先の変更は、切り替え前のモデルを見る走査では拾えない
+        this.applyModelDefinition(record);
         session.setThinkingLevel(input.thinkingLevel ?? previousThinking ?? "medium", { persist: false });
       } else if (input.thinkingLevel) {
         session.setThinkingLevel(input.thinkingLevel, { persist: false });
@@ -1441,7 +1451,79 @@ export class SessionStore {
     record.promptSnapshot = resolved.promptSnapshot;
     record.agentGeneration += 1;
     previous.session.dispose?.();
+    this.applyModelDefinition(record, created.requestedThinkingLevel);
     return this.emitResync(record);
+  }
+
+  syncModelDefinitions(): void {
+    for (const record of this.records.values()) this.syncModelDefinitionWhenIdle(record);
+  }
+
+  /** 排他を解く経路は多く増えもするため、経路ごとに呼ばず、解けるまで見直す */
+  private syncModelDefinitionWhenIdle(record: SessionRecord): void {
+    if (this.closing || this.records.get(record.id) !== record) return;
+    try {
+      if (!this.newerModelOf(record)) return;
+      if (!this.holdsModelDefinition(record)) {
+        if (this.applyModelDefinition(record)) this.emitResync(record);
+        return;
+      }
+    } catch {
+      console.warn(`[u7agent] model definition sync failed: ${record.id}`);
+      return;
+    }
+    if (this.modelSyncRetries.has(record)) return;
+    this.modelSyncRetries.add(record);
+    setTimeout(() => {
+      this.modelSyncRetries.delete(record);
+      this.syncModelDefinitionWhenIdle(record);
+    }, MODEL_SYNC_RETRY_MS).unref?.();
+  }
+
+  private holdsModelDefinition(record: SessionRecord): boolean {
+    const { id, session } = record;
+    return (
+      this.isBusy(record) ||
+      session.isStreaming ||
+      session.isIdle === false ||
+      record.changingSettings ||
+      record.resettingContext ||
+      record.stopping ||
+      // 終端の保存が済むまで、完了した送信は配信に「実行中」として残る
+      record.injectedSends.size > 0 ||
+      // 移動などの途中で保存すると、確定した meta を古い値で上書きする
+      this.lifecycle.has(id) ||
+      this.metaUpdates.has(id) ||
+      this.pinUpdates.has(id) ||
+      this.deleting.has(id) ||
+      record.clearingHistory ||
+      this.resetting
+    );
+  }
+
+  /** BFF の直接登録では、SDK は読み込み済み session のモデルを引き直さない */
+  private newerModelOf(record: SessionRecord) {
+    const current = record.session.model;
+    if (!current || !record.session.agent?.state) return undefined;
+    const latest = this.pi?.registeredModel?.({ provider: current.provider, id: current.id });
+    // SDK は呼ぶたびに別の object を返すため、参照では比べない
+    return isDeepStrictEqual(latest, current) ? undefined : latest;
+  }
+
+  /** 戻り値は差し替えたか。配信は呼び出し側が、会話の状態が揃った所で行う */
+  private applyModelDefinition(record: SessionRecord, wanted?: string): boolean {
+    const latest = this.newerModelOf(record);
+    const { session } = record;
+    const state = session.agent?.state;
+    if (!latest || !state) return false;
+    const level = session.thinkingLevel;
+    state.model = latest;
+    // 新しい定義で扱えない段階は SDK が寄せる
+    const next = wanted ?? level;
+    if (next) session.setThinkingLevel(next, { persist: false });
+    // SDK の追記はメモリ上だけで、送信が無ければ後続の保存も無い
+    if (session.thinkingLevel !== level) void this.persist(record);
+    return true;
   }
 
   /** resync は payload と同じ lastSeq を持つ (クライアントのカーソルになる) */
@@ -2480,6 +2562,8 @@ export class SessionStore {
     if (this.isBusy(record) || session.isStreaming || session.isIdle === false || record.changingSettings) {
       throw httpError(409, "セッションが実行中のため圧縮できません");
     }
+    // 配信は直後の開始の resync に載せる
+    this.applyModelDefinition(record);
     // 排他は最初の await より前に立て、task も同期で登録する (二重 POST / stop / delete の取りこぼしを防ぐ)
     record.compacting = true;
     record.compactionStartedAt = Date.now();
@@ -3847,6 +3931,8 @@ export class SessionStore {
 
   /** バックグラウンドランを開始する (呼び出し側はセッションが idle であることを保証する)。 */
   startRun(record: SessionRecord, text: string, sendId: string, runId?: string): RunState {
+    // 配信は run を立てた後にする (先に配ると、受理した送信が「未送信」として届く)
+    const redefined = this.applyModelDefinition(record);
     const { session } = record;
     const run: RunState = {
       id: runId ?? randomBytes(8).toString("hex"),
@@ -3874,6 +3960,7 @@ export class SessionStore {
       prompt: run.prompt,
       startedAt: run.startedAt,
     });
+    if (redefined) this.emitResync(record);
 
     let finished = false;
 
