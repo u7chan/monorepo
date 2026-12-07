@@ -9,11 +9,13 @@ import { SelectMenu } from "../src/components/SelectMenu";
 import {
   filterSelectMenuOptions,
   initialSelectMenuIndex,
+  limitSelectMenuGroups,
   selectMenuArrowIndex,
   selectMenuPlacement,
   selectMenuWidth,
   SELECT_MENU_MIN_BELOW,
 } from "../src/lib/selectMenu";
+import type { SelectMenuOption } from "../src/components/SelectMenu";
 
 const OPTIONS = [
   { value: "exa", label: "Exa", detail: "mcp.exa.ai", description: "キー不要（keyless の共有エンドポイント）" },
@@ -174,4 +176,61 @@ test("検索できる一覧は検索欄と操作の行を listbox の外に出�
   assert.ok(html.indexOf(">並び順</button>") < html.indexOf('role="listbox"'));
   // 検索欄を持たない呼び出しでは今までどおり出さない
   assert.equal(render().includes('type="search"'), false);
+});
+
+test("グループごとの先頭 N 件に畳み、選択中の値は上限より後ろでも残す", () => {
+  const options = [
+    { value: "a1", label: "A1", group: "A" },
+    { value: "a2", label: "A2", group: "A" },
+    { value: "a3", label: "A3", group: "A" },
+    { value: "b1", label: "B1", group: "B" },
+    { value: "b2", label: "B2", group: "B" },
+  ];
+  assert.deepEqual(
+    limitSelectMenuGroups(options, 2).map((option) => option.value),
+    ["a1", "a2", "b1", "b2"],
+  );
+  assert.deepEqual(
+    limitSelectMenuGroups(options, 2, "a3").map((option) => option.value),
+    ["a1", "a2", "a3", "b1", "b2"],
+    "選択中の値は畳んだ後も残す",
+  );
+  assert.deepEqual(
+    limitSelectMenuGroups(options, 0).map((option) => option.value),
+    ["a1", "a2", "a3", "b1", "b2"],
+    "不正な上限では畳まない",
+  );
+});
+
+test("value が options に無くても fallbackLabel でトリガーを空にしない", () => {
+  const html = renderToStaticMarkup(
+    createElement(SelectMenu, {
+      label: "対象の会話",
+      value: "brave",
+      options: [] as SelectMenuOption[],
+      fallbackLabel: "別スペースの会話",
+      onChange: () => {},
+    }),
+  );
+  const trigger = html.slice(0, html.indexOf("<div "));
+  assert.ok(trigger.includes("別スペースの会話"), "トリガーに fallbackLabel を出す");
+  assert.equal((html.match(/aria-selected="true"/g) ?? []).length, 0, "一覧に無い値を選択中にしない");
+});
+
+test("filterOptions で検索の絞り込みを差し替えられる", () => {
+  const html = renderToStaticMarkup(
+    createElement(SelectMenu, {
+      label: "対象の会話",
+      value: "exa",
+      options: [...OPTIONS] as SelectMenuOption[],
+      fallbackLabel: "Exa",
+      searchable: true,
+      filterOptions: (items) => items.filter((option) => option.value === "tavily"),
+      onChange: () => {},
+    }),
+  );
+  assert.equal((html.match(/role="option"/g) ?? []).length, 1, "差し替えた絞り込みだけを出す");
+  assert.match(html, /role="option"[^>]*aria-selected="false"[^>]*>[\s\S]*?>Tavily</);
+  const trigger = html.slice(0, html.indexOf("<div "));
+  assert.ok(trigger.includes("Exa"), "絞り込みで選択中の行が消えても fallbackLabel を出す");
 });

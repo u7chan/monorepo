@@ -68,3 +68,25 @@ export function filterSelectMenuOptions<T extends SelectMenuFilterable>(options:
     ),
   );
 }
+
+/**
+ * グループごとの先頭 `limit` 件へ畳む。`keep` は選択中の値で、上限より後ろでも残す
+ * (選択中の行が消えると、トリガーの表示と一覧が食い違う)。件数は呼び出し側が group 名などで示す。
+ */
+export function limitSelectMenuGroups<T extends SelectMenuFilterable & { value: string }>(
+  options: readonly T[],
+  limit: number,
+  keep?: string,
+): T[] {
+  if (!Number.isInteger(limit) || limit < 1) return [...options];
+  const counts = new Map<string, number>();
+  const result: T[] = [];
+  for (const option of options) {
+    const key = option.group ?? "";
+    const count = counts.get(key) ?? 0;
+    if (option.value !== keep && count >= limit) continue;
+    counts.set(key, count + 1);
+    result.push(option);
+  }
+  return result;
+}

@@ -1,4 +1,5 @@
 import type { ReactElement } from "react";
+import type { Space } from "server";
 import type { CatalogResponse, SessionSummary } from "../types";
 import type { U7Agent } from "../hooks/useU7Agent";
 import { settingsTabOf, type Route } from "../lib/route";
@@ -30,8 +31,12 @@ export type SettingsScreenProps = {
   page: SettingsPageProps;
   /** facade (useU7Agent)。各画面はここから自分の値だけを読む */
   app: U7Agent;
-  /** 現在のスペースの会話一覧。最終使用の導出元として設定 → モデル / ランタイムへ渡す */
+  /** 現在のスペースの会話一覧。最終使用の導出元として設定 → モデルへ渡す */
   sessions: SessionSummary[];
+  /** 会話スペースの一覧。設定 → ランタイムの診断が対象の所属と絞り込みに使う */
+  spaces: Space[];
+  /** アプリが今開いているスペース。診断のクライアント状態の有無の判定に使う */
+  currentSpaceId: string;
   /** カタログ (定義・マスタ・ツール) を取り直す。保存後の解決済みの値を追随させる */
   refreshCatalog: () => Promise<CatalogResponse>;
   /** ダウンロードの除外名 (設定 → ファイル) */
@@ -60,6 +65,8 @@ export function SettingsScreen({
   page,
   app,
   sessions,
+  spaces,
+  currentSpaceId,
   refreshCatalog,
   excludeNames,
   onOpenTab,
@@ -174,7 +181,10 @@ export function SettingsScreen({
           onSelectRuntimeSubsection={(subsection) => onOpenTab("runtime", subsection)}
           health={app.health}
           onRefreshHealth={app.refreshHealth}
-          sessions={sessions}
+          // 診断は現在のスペースを切り替えずに他のスペースの会話も選べる。一覧は全スペースで 1 本
+          sessions={app.sessions}
+          spaces={spaces}
+          currentSpaceId={currentSpaceId}
           openSessionId={app.sessionId}
           onOpenSession={onOpenSession}
         />

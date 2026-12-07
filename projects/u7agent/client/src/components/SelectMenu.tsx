@@ -39,6 +39,16 @@ export type SelectMenuProps<TValue extends string = string> = {
   searchable?: boolean;
   /** 検索欄の placeholder。何で絞れるかを欄の中で示す */
   searchPlaceholder?: string;
+  /**
+   * 検索語での絞り込みを差し替える。既定は `filterSelectMenuOptions`。
+   * 空の検索語で候補を畳むときなど、一覧側の都合を検索へ持ち込むために使う
+   */
+  filterOptions?: (options: readonly SelectMenuOption<TValue>[], query: string) => readonly SelectMenuOption<TValue>[];
+  /**
+   * `value` が `options` に無いときのトリガー表示。スペースで候補を絞ったときなど、
+   * 選択中の項目が一覧から外れてもトリガーを空にしない
+   */
+  fallbackLabel?: string;
   /** 一覧の上に置く操作 (並び順の切替など)。listbox の外に置く */
   controls?: ReactNode;
 };
@@ -57,6 +67,8 @@ export function SelectMenu<TValue extends string = string>({
   triggerClassName,
   searchable = false,
   searchPlaceholder,
+  filterOptions,
+  fallbackLabel,
   controls,
 }: SelectMenuProps<TValue>) {
   const menuId = useId();
@@ -67,7 +79,7 @@ export function SelectMenu<TValue extends string = string>({
   const [query, setQuery] = useState("");
   const selected = options.find((option) => option.value === value);
   // 絞り込みは開くたびに空へ戻す。前回の検索語で開き直すと、選ぼうとした一覧が欠けて見える
-  const visible = searchable ? filterSelectMenuOptions(options, query) : options;
+  const visible = searchable ? (filterOptions ?? filterSelectMenuOptions)(options, query) : options;
   const groups: { group: string | undefined; items: SelectMenuOption<TValue>[] }[] = [];
   for (const option of visible) {
     const last = groups[groups.length - 1];
@@ -138,7 +150,7 @@ export function SelectMenu<TValue extends string = string>({
       >
         {selected?.leading ? <span className="shrink-0">{selected.leading}</span> : null}
         <span className="min-w-0 flex-1 truncate text-xs text-ink">
-          {selected?.triggerLabel ?? selected?.label ?? ""}
+          {selected?.triggerLabel ?? selected?.label ?? fallbackLabel ?? ""}
         </span>
         {selected?.detail ? (
           <span className="shrink-0 font-mono text-2xs text-ink-faint">{selected.detail}</span>
