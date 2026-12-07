@@ -7,3 +7,4 @@
 export const BUILTIN_AGENT_ID = "agent-general";
 export const BUILTIN_AGENT_NAME = "汎用アシスタント";
 export const BUILTIN_AGENT_DESCRIPTION = "役割や口調を設定していない既定のエージェント";
+export const BUILTIN_AGENT_ICON = "preset:robot";

@@ -4,7 +4,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { AppDb, type StoredAgent } from "./app-db";
-import { BUILTIN_AGENT_DESCRIPTION, BUILTIN_AGENT_ID, BUILTIN_AGENT_NAME } from "./builtin-catalog";
+import { BUILTIN_AGENT_DESCRIPTION, BUILTIN_AGENT_ICON, BUILTIN_AGENT_ID, BUILTIN_AGENT_NAME } from "./builtin-catalog";
 import { httpError, type HttpError } from "./http";
 import { createPromptCatalog, type PromptCatalog } from "./prompts";
 import { normalizeReorderIds } from "./reorder-ids";
@@ -35,6 +35,7 @@ const BUILTIN_AGENT: AgentRecord = {
   name: BUILTIN_AGENT_NAME,
   description: BUILTIN_AGENT_DESCRIPTION,
   systemPrompt: "",
+  icon: BUILTIN_AGENT_ICON,
   // 既定のエージェントは自然文では発火させない。スキルが増えても誤発火しないための固定値
   // (スコープ別の 2 キーをどちらも false にし、`allowsNaturalInvocation` でも id で倒す)
   allowNaturalInvocationBuiltin: false,
