@@ -21,6 +21,7 @@ function settleQuestion(pending: PendingQuestion, finish: () => void): void {
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { stat } from "node:fs/promises";
+import { isDeepStrictEqual } from "node:util";
 import { spaceIdOf } from "./spaces";
 import { sessionUploadsRel, workspaceAbs } from "./app-paths";
 import { SANDBOX_SETUP_REQUIRED_MESSAGE, type PiBff } from "./agent";
@@ -674,6 +675,8 @@ export class SessionStore {
       notify: notify === true,
     });
     this.records.set(record.id, record);
+    // 作成中の定義の変更は走査に載らず、SDK は await 前の定義で作るため、公開の時点で当てる
+    this.applyModelDefinition(record, thinkingLevel ?? agent.thinkingLevel);
     if (this.storeDir) {
       record.writer = new SessionFileWriter(this.storeDir, id);
       await this.persist(record);
@@ -1045,6 +1048,7 @@ export class SessionStore {
       });
     }
     this.records.set(id, record);
+    this.applyModelDefinition(record, restored.thinkingLevel);
     // 予約 (pending) のまま落ちたプロセスを再開した場合、実行中の task は存在しない。
     // 永久に「実行中」と見せず、再起動で中断したことを残す (自動の再試行はしない)
     const settledAttempt = settledTitleAttemptOf(record.titleAttempt);
@@ -1306,6 +1310,8 @@ export class SessionStore {
         // モデルだけの変更では現在の実効 Effort を退避し、切替後に再適用する。SDK が非対応値を補正する。
         const previousThinking = session.thinkingLevel;
         await session.setModel(modelObject, { persist: false });
+        // await の間の切替先の変更は、切り替え前のモデルを見る走査では拾えない
+        this.applyModelDefinition(record);
         session.setThinkingLevel(input.thinkingLevel ?? previousThinking ?? "medium", { persist: false });
       } else if (input.thinkingLevel) {
         session.setThinkingLevel(input.thinkingLevel, { persist: false });
@@ -1445,6 +1451,7 @@ export class SessionStore {
     record.promptSnapshot = resolved.promptSnapshot;
     record.agentGeneration += 1;
     previous.session.dispose?.();
+    this.applyModelDefinition(record);
     return this.emitResync(record);
   }
 
@@ -1499,24 +1506,24 @@ export class SessionStore {
     const current = record.session.model;
     if (!current || !record.session.agent?.state) return undefined;
     const latest = this.pi?.registeredModel?.({ provider: current.provider, id: current.id });
-    return latest === current ? undefined : latest;
+    // SDK は呼ぶたびに別の object を返すため、参照では比べない
+    return isDeepStrictEqual(latest, current) ? undefined : latest;
   }
 
-  /** 戻り値は Effort の表示が変わったか。配信は呼び出し側が、会話の状態が揃った所で行う */
-  private applyModelDefinition(record: SessionRecord): boolean {
+  /** 戻り値は差し替えたか。配信は呼び出し側が、会話の状態が揃った所で行う */
+  private applyModelDefinition(record: SessionRecord, wanted?: string): boolean {
     const latest = this.newerModelOf(record);
     const { session } = record;
     const state = session.agent?.state;
     if (!latest || !state) return false;
-    const effort = () => JSON.stringify([session.thinkingLevel, session.getAvailableThinkingLevels()]);
-    const before = effort();
     const level = session.thinkingLevel;
     state.model = latest;
     // 新しい定義で扱えない段階は SDK が寄せる
-    if (level) session.setThinkingLevel(level, { persist: false });
+    const next = wanted ?? level;
+    if (next) session.setThinkingLevel(next, { persist: false });
     // SDK の追記はメモリ上だけで、送信が無ければ後続の保存も無い
     if (session.thinkingLevel !== level) void this.persist(record);
-    return effort() !== before;
+    return true;
   }
 
   /** resync は payload と同じ lastSeq を持つ (クライアントのカーソルになる) */

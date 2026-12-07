@@ -36,6 +36,14 @@ interface FakeOpenAi {
   hold(): () => void;
 }
 
+function deferred(): { promise: Promise<void>; resolve(): void } {
+  let resolve = () => {};
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
 /** OpenAI 互換の chat/completions だけを返す fake。届いたヘッダとパスを記録する */
 async function startFakeOpenAi(): Promise<FakeOpenAi> {
   const requests: RecordedRequest[] = [];
@@ -77,13 +85,11 @@ async function startFakeOpenAi(): Promise<FakeOpenAi> {
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 0;
   const hold = () => {
-    let release = () => {};
-    gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const held = deferred();
+    gate = held.promise;
     return () => {
       gate = undefined;
-      release();
+      held.resolve();
     };
   };
   return { server, baseUrl: `http://127.0.0.1:${port}/v1`, requests, hold };
@@ -323,8 +329,11 @@ async function withReasoningBff(
     fake: FakeOpenAi;
     bff: () => Bff;
     restart(): Promise<void>;
-    save(reasoning: unknown): Promise<unknown>;
-    createSession(): Promise<string>;
+    save(reasoning: unknown, contextWindow?: number): Promise<unknown>;
+    /** 次のスキル探索の応答を保留する (会話の作成・復元を途中で止める) */
+    holdSkills(): { reached(): Promise<void>; release(): void };
+    createSession(options?: { thinkingLevel?: string; model?: { provider: string; id: string } }): Promise<string>;
+    call(method: string, path: string, body?: unknown): Promise<any>;
     session(id: string): Promise<any>;
     post(id: string): Promise<any>;
     send(id: string): Promise<Record<string, unknown>>;
@@ -342,7 +351,18 @@ async function withReasoningBff(
   const previousSandbox = { url: process.env.PI_SANDBOX_URL, token: process.env.PI_SANDBOX_TOKEN };
   const token = "test-sandbox-token-0123456789";
   const sandbox = createSandboxService({ rootCwd: cwd, token });
-  const sandboxServer = serve({ fetch: sandbox.app.fetch, port: 0, hostname: "127.0.0.1" });
+  let skills: { gate: Promise<void>; arrive(): void } | undefined;
+  const sandboxServer = serve({
+    fetch: async (request, env) => {
+      if (skills && new URL(request.url).pathname === "/v1/skills") {
+        skills.arrive();
+        await skills.gate;
+      }
+      return sandbox.app.fetch(request, env);
+    },
+    port: 0,
+    hostname: "127.0.0.1",
+  });
   await once(sandboxServer, "listening");
   process.env.PI_SANDBOX_URL = `http://127.0.0.1:${(sandboxServer.address() as AddressInfo).port}`;
   process.env.PI_SANDBOX_TOKEN = token;
@@ -363,7 +383,7 @@ async function withReasoningBff(
     assert.ok(response.ok, `${method} ${path} -> ${response.status}`);
     return (await response.json()) as any;
   };
-  const model = (reasoning?: unknown) => ({ id: "qwen2.5-coder:7b", contextWindow: 32768, reasoning });
+  const model = (reasoning?: unknown, contextWindow = 32768) => ({ id: "qwen2.5-coder:7b", contextWindow, reasoning });
   const session = (id: string) => call("GET", `/api/sessions/${id}`);
   const post = (id: string) => call("POST", `/api/sessions/${id}/messages`, { text: "こんにちは" });
   try {
@@ -381,10 +401,31 @@ async function withReasoningBff(
         await bff?.close();
         await open();
       },
-      save: (reasoning) =>
-        call("PUT", "/api/settings/custom-providers/local-llm", { baseUrl: fake.baseUrl, model: model(reasoning) }),
-      createSession: async () =>
-        (await call("POST", "/api/sessions", { model: { provider: "local-llm", id: "qwen2.5-coder:7b" } })).sessionId,
+      save: (reasoning, contextWindow) =>
+        call("PUT", "/api/settings/custom-providers/local-llm", {
+          baseUrl: fake.baseUrl,
+          model: model(reasoning, contextWindow),
+        }),
+      holdSkills: () => {
+        const arrived = deferred();
+        const gate = deferred();
+        skills = { gate: gate.promise, arrive: arrived.resolve };
+        return {
+          reached: () => arrived.promise,
+          release: () => {
+            skills = undefined;
+            gate.resolve();
+          },
+        };
+      },
+      createSession: async (options) =>
+        (
+          await call("POST", "/api/sessions", {
+            model: { provider: "local-llm", id: "qwen2.5-coder:7b" },
+            ...options,
+          })
+        ).sessionId,
+      call,
       session,
       post,
       send: async (id) => {
@@ -523,4 +564,73 @@ test("指定の変更で寄せた Effort は、送信せずに BFF を作り直�
 
     await restart();
     assert.equal((await session(id)).thinkingLevel, "low");
+  }));
+
+test("作成・復元の途中で指定を変えても、公開する会話は新しい定義になる", () =>
+  withReasoningBff(async ({ restart, save, holdSkills, createSession, session }) => {
+    let held = holdSkills();
+    const creating = createSession({ thinkingLevel: "high" });
+    await held.reached();
+    await save({ mode: "levels", levels: ["low", "high"] });
+    held.release();
+    const id = await creating;
+    const created = await session(id);
+    assert.deepEqual(created.availableThinkingLevels, ["low", "high"]);
+    assert.equal(created.thinkingLevel, "high", "要求した段階は新しい定義で解く");
+
+    await restart();
+    held = holdSkills();
+    const restoring = session(id);
+    await held.reached();
+    await save({ mode: "levels", levels: ["off", "high"] });
+    held.release();
+    const restored = await restoring;
+    assert.deepEqual(restored.availableThinkingLevels, ["off", "high"]);
+    assert.equal(restored.thinkingLevel, "high");
+  }));
+
+test("Effort が変わらない contextWindow だけの変更も、開いたままの会話へ配る", () =>
+  withReasoningBff(async ({ save, createSession, events }) => {
+    const id = await createSession();
+    const received = events(id);
+    await save(undefined);
+    assert.deepEqual(resyncsOf(received), [], "定義が同じなら配らない");
+
+    await save(undefined, 4096);
+    assert.deepEqual(
+      resyncsOf(received).map((payload) => payload.context?.contextWindow),
+      [4096],
+    );
+  }));
+
+test("モデルの切り替え中に切替先の指定を変えても、新しい定義になる", () =>
+  withReasoningBff(async ({ fake, bff, call, save, createSession }) => {
+    await call("POST", "/api/settings/custom-providers", {
+      id: "other-llm",
+      baseUrl: fake.baseUrl,
+      apiKey: KEY,
+      model: { id: "other", contextWindow: 32768 },
+    });
+    const id = await createSession({ model: { provider: "other-llm", id: "other" } });
+    const session = bff().store.get(id)?.session;
+    assert.ok(session?.setModel);
+    const setModel = session.setModel.bind(session);
+    const entered = deferred();
+    const gate = deferred();
+    session.setModel = async (...args) => {
+      entered.resolve();
+      await gate.promise;
+      return setModel(...args);
+    };
+
+    const switching = call("PATCH", `/api/sessions/${id}/settings`, {
+      model: { provider: "local-llm", id: "qwen2.5-coder:7b" },
+      thinkingLevel: "high",
+    });
+    await entered.promise;
+    await save({ mode: "levels", levels: ["low", "high"] });
+    gate.resolve();
+    const switched = await switching;
+    assert.deepEqual(switched.availableThinkingLevels, ["low", "high"]);
+    assert.equal(switched.thinkingLevel, "high");
   }));
