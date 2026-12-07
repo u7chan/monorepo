@@ -1,5 +1,6 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { agentIconOf } from "../lib/agentIcon";
 import type { Bubble, CompactionMarker } from "../lib/chatTypes";
 import { isLiveTurnBubble } from "../lib/chatItems";
 import { editableUserMessageOf } from "../lib/userMessageEdit";
@@ -18,7 +19,7 @@ import { generationCaptionsOf } from "../lib/generationInfo";
 import { modelRefKey } from "../lib/modelSettings";
 import { toolCallCopyText, toolHistoryCopyText } from "../lib/copy-content";
 import { nonSkillToolCards, skillBadgesOf } from "../lib/skillLoad";
-import type { AskUserAnswer, CompactionInfo, ModelOption, PromptRef, SessionNetworkAccess } from "../types";
+import type { AgentDef, AskUserAnswer, CompactionInfo, ModelOption, PromptRef, SessionNetworkAccess } from "../types";
 import { AgentIcon } from "./AgentIcon";
 import { CompactionDivider } from "./chat/CompactionDivider";
 import { ContextBoundary } from "./chat/ContextBoundary";
@@ -45,10 +46,8 @@ export type ChatAreaProps = {
   centerEmpty?: boolean;
   /** 空の会話に出す定型プロンプト (エージェントの参照先を解決した値)。並びが表示順 */
   prompts?: PromptRef[];
-  /** assistant の表示名 (セッションのスナップショット)。未作成チャットでは選択中のエージェント */
-  agentName?: string;
-  /** 未設定なら SparkleIcon へフォールバックする */
-  agentIcon?: string;
+  agents: AgentDef[];
+  emptyAgentIcon?: string;
   /** 履歴ヘッダーに出すモデル名の解決に使う。候補に無いモデルは provider/id をそのまま出す */
   modelOptions?: ModelOption[];
   /** 作業先。空状態の見出しを「〈作業先〉で作業します」にするかの根拠 */
@@ -107,8 +106,8 @@ export function ChatArea({
   singleColumn = false,
   centerEmpty = false,
   prompts = [],
-  agentName,
-  agentIcon,
+  agents,
+  emptyAgentIcon,
   modelOptions,
   scope,
   rootCwd = "",
@@ -324,8 +323,8 @@ export function ChatArea({
         skillBadges={skillBadges.get(bubble.id) ?? []}
         copied={copiedId === `bubble_${bubble.id}`}
         singleColumn={singleColumn}
-        agentName={agentName}
-        agentIcon={agentIcon}
+        agentName={bubble.agent?.name}
+        agentIcon={bubble.agent && agentIconOf(agents, bubble.agent.id)}
         modelLabel={bubble.model === null || bubble.model === undefined ? undefined : modelLabels.get(bubble.model)}
         rootCwd={rootCwd}
         cwd={cwd}
@@ -391,7 +390,7 @@ export function ChatArea({
               )}
             >
               <div className="mx-auto mb-4 w-fit">
-                <AgentIcon icon={agentIcon} variant="hero" />
+                <AgentIcon icon={emptyAgentIcon} variant="hero" />
               </div>
               <h2 className={cn("font-semibold text-ink-strong", singleColumn ? "text-lg" : "text-xl")}>
                 {scope.project ? `${scope.label} で作業します` : "プロジェクトの相棒です"}

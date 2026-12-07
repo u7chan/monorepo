@@ -7,9 +7,11 @@ import { workspaceAbs } from "./app-paths";
 import { messageFor } from "./errors";
 import { modelLabel } from "./model-ref";
 import type { PiSessionLike } from "./pi-runtime";
+import type { AssistantAgent } from "./schema";
 import type { SessionRecord } from "./session-record";
 import { historyMessageCount, truncate } from "./session-projection";
 import {
+  ASSISTANT_AGENT_FIELD,
   ASSISTANT_ID_FIELD,
   RUN_ID_FIELD,
   SEND_ID_FIELD,
@@ -159,7 +161,7 @@ export class SessionRecordWrites {
       let failure: string | undefined;
       // writer へ渡すのと同じスナップショットを使う。await 中に SDK が追記した entry を
       // 保存済みとして対応表へ入れない (次の保存で書かれる)。run id は entry 自身へ写す
-      const entries = this.annotateSendIds(record, entriesOf(session));
+      const entries = this.annotateMessages(record, entriesOf(session));
       try {
         await writeSessionMeta(storeDir, meta);
         if (jsonl) {
@@ -270,18 +272,25 @@ export class SessionRecordWrites {
   }
 
   /**
-   * user message entry へ送信IDと実行IDを写す。entry と送信の対応を JSONL 自身に持たせ、
-   * 別ファイル (sends.json) の書込みだけ失敗しても再起動後に対応を失わない。SDK は未知の
-   * フィールドをそのまま保持するため、SDK 形式は壊れない。
+   * entry との対応は JSONL に持たせ、sends.json の書込みに失敗しても再起動で失わない。
+   * SDK は entry の未知フィールドをそのまま保持する。
    */
-  private annotateSendIds(record: SessionRecord, entries: SessionEntryLike[]): SessionEntryLike[] {
+  private annotateMessages(record: SessionRecord, entries: SessionEntryLike[]): SessionEntryLike[] {
     return entries.map((entry) => {
       if (entry.type !== "message" || typeof entry.id !== "string" || entry.id === "") return entry;
       const message = entry.message as { role?: unknown } | undefined;
       if (message?.role === "assistant") {
         const assistantId = record.assistantMessageIds.get(message);
-        if (assistantId === undefined || entry[ASSISTANT_ID_FIELD] === assistantId) return entry;
-        return { ...entry, [ASSISTANT_ID_FIELD]: assistantId };
+        const agent = record.assistantMessageAgents.get(message);
+        const savedAgent = entry[ASSISTANT_AGENT_FIELD] as AssistantAgent | undefined;
+        const changedId = assistantId !== undefined && entry[ASSISTANT_ID_FIELD] !== assistantId;
+        const changedAgent = agent !== undefined && (savedAgent?.id !== agent.id || savedAgent?.name !== agent.name);
+        if (!changedId && !changedAgent) return entry;
+        return {
+          ...entry,
+          ...(changedId ? { [ASSISTANT_ID_FIELD]: assistantId } : {}),
+          ...(changedAgent ? { [ASSISTANT_AGENT_FIELD]: agent } : {}),
+        };
       }
       if (!message || message.role !== "user") return entry;
       const send = record.userMessageSends.get(message) ?? record.entrySends.get(entry.id);

@@ -161,6 +161,11 @@ test("context_edit で外れたメッセージは summarized ではなく exclud
     result.page.items.map((item) => (item.kind === "message" ? `${item.context}:${item.text}` : "compaction")),
     ["active:u1", "active:a1", "active:u2", "excluded:a2"],
   );
+  const agent = { id: record.agent.id, name: record.agent.name };
+  assert.deepEqual(
+    result.page.items.flatMap((item) => (item.kind === "message" && item.role === "assistant" ? [item.agent] : [])),
+    [agent, agent],
+  );
   assert.equal(result.page.summarizedMessageCount, 0);
   assert.equal(result.page.activeContextStartId, null, "要約が無ければ境界ラベルは出さない");
   await store.close();

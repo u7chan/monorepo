@@ -738,9 +738,6 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
     title: app.chat.title,
     titleSummary: app.chat.titleSummary,
   });
-  // 吹き出しの名前はセッションのスナップショット (resync が持つ)、アイコンはカタログから live 解決する。
-  // 未作成チャットでは選択中のエージェントを出し、作成後に payload の値へ切り替わる
-  const chatAgentName = app.chat.sessionAgentName || app.selectedAgent?.name;
   const chatAgentIcon = agentIconOf(app.agents, app.chat.sessionAgentId ?? app.agentId);
   const emptyPortrait = layout === "portrait" && app.chat.bubbles.length === 0;
   // 会話中のエージェントは作成時に固定される。文脈が空の間 (リセット / 履歴クリア直後) だけは
@@ -857,8 +854,8 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
                   singleColumn={singleColumn}
                   scope={scope}
                   prompts={app.selectedAgent?.prompts}
-                  agentName={chatAgentName}
-                  agentIcon={chatAgentIcon}
+                  agents={app.agents}
+                  emptyAgentIcon={chatAgentIcon}
                   modelOptions={app.health?.modelOptions}
                   rootCwd={app.health?.cwd ?? ""}
                   cwd={app.cwd}

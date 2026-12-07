@@ -67,6 +67,7 @@ export interface PiSessionEntryLike {
   fromHook?: unknown;
   /** type "custom" の識別子。文脈の境界 (CONTEXT_RESET_CUSTOM_TYPE) の判定に使う */
   customType?: unknown;
+  data?: unknown;
 }
 
 export type PiSessionEventListener = (event: PiSessionEvent) => void;

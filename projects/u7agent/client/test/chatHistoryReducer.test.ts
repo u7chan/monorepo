@@ -1821,6 +1821,126 @@ test("resync は履歴の末尾とリセット可否・エージェントの選�
   assert.equal(later.agentSettable, false, "文脈が空でないなら選び直せない");
 });
 
+test("交代直後と履歴取得後に各応答のエージェントを保つ", () => {
+  const firstAgent = { id: "agent-a", name: "エージェントA" };
+  const nextAgent = { id: "agent-b", name: "エージェントB" };
+  let state = chatReducer(initialChatState, {
+    type: "resync",
+    payload: { ...streamingPayload(), messages: [], agent: { ...firstAgent, description: "" } },
+  });
+  state = chatReducer(state, { type: "text", delta: "交代前の応答", at: 11, assistantId: "run-1:1" });
+  state = chatReducer(state, { type: "assistantEnd", assistantId: "run-1:1", model: null });
+  state = chatReducer(state, {
+    type: "resync",
+    payload: {
+      ...runningPayload(),
+      status: "idle",
+      messages: [],
+      contextResetId: "reset",
+      agent: { ...nextAgent, description: "" },
+    },
+  });
+  assert.equal(state.bubbles[0]?.text, "交代前の応答");
+  assert.deepEqual(state.bubbles[0]?.agent, firstAgent);
+
+  state = chatReducer(state, {
+    type: "resyncHistory",
+    page: {
+      sessionId: "session-a",
+      contextResetId: "reset",
+      items: [
+        { kind: "message", id: "legacy", context: "reset", role: "assistant", text: "応答者の記録がない履歴" },
+        {
+          kind: "message",
+          id: "old",
+          context: "reset",
+          role: "assistant",
+          assistantId: "run-1:1",
+          text: "交代前の応答",
+          agent: firstAgent,
+        },
+        { kind: "context-reset", id: "reset" },
+      ],
+      prevCursor: null,
+      nextCursor: null,
+      hasMore: false,
+      activeContextStartId: null,
+      messageCount: 0,
+      summarizedMessageCount: 0,
+    },
+  });
+  state = chatReducer(state, { type: "runStart", runId: "run-2", prompt: "質問", at: 20, startedAt: 20 });
+  state = chatReducer(state, { type: "text", delta: "交代後の応答", at: 21, assistantId: "run-2:1" });
+
+  assert.deepEqual(
+    state.bubbles.filter((bubble) => bubble.role === "assistant").map((bubble) => bubble.agent),
+    [undefined, firstAgent, nextAgent],
+  );
+});
+
+test("交代後に届いた履歴は、同文のライブ応答をリセット前の旧応答へ吸収しない", () => {
+  const firstAgent = { id: "agent-a", name: "エージェントA" };
+  const nextAgent = { id: "agent-b", name: "エージェントB" };
+  const text = "同じ応答";
+  for (const settled of [false, true]) {
+    let state = chatReducer(initialChatState, {
+      type: "resync",
+      payload: {
+        ...runningPayload(),
+        status: "idle",
+        messages: [],
+        contextResetId: "reset",
+        agent: { ...nextAgent, description: "" },
+      },
+    });
+    state = chatReducer(state, { type: "localUser", text: "交代後の質問", at: 20 });
+    state = chatReducer(state, { type: "echoSendId", sendId: "send-b", runId: "run-b", stateSeq: state.stateSeq });
+    state = chatReducer(state, {
+      type: "runStart",
+      runId: "run-b",
+      initialSendId: "send-b",
+      prompt: "交代後の質問",
+      at: 20,
+      startedAt: 20,
+    });
+    state = chatReducer(state, { type: "text", delta: text, at: 21, assistantId: "run-b:1" });
+    if (settled) {
+      state = chatReducer(state, { type: "assistantEnd", assistantId: "run-b:1", model: null });
+      state = chatReducer(state, { type: "runEnd", runId: "run-b", status: "completed", queueDepth: 0, durationMs: 2 });
+    }
+
+    state = chatReducer(state, {
+      type: "resyncHistory",
+      page: {
+        sessionId: "session-a",
+        contextResetId: "reset",
+        items: [
+          { kind: "message", id: "old-user", context: "reset", role: "user", text: "交代前の質問" },
+          { kind: "message", id: "old-reply", context: "reset", role: "assistant", text, agent: firstAgent },
+          { kind: "context-reset", id: "reset", at: 19 },
+          { kind: "message", id: "new-user", context: "active", role: "user", text: "交代後の質問", sendId: "send-b" },
+        ],
+        prevCursor: null,
+        nextCursor: null,
+        hasMore: false,
+        activeContextStartId: "new-user",
+        messageCount: 1,
+        summarizedMessageCount: 0,
+      },
+    });
+
+    assert.deepEqual(
+      state.bubbles
+        .filter((bubble) => bubble.role === "assistant")
+        .map((bubble) => [bubble.entryId, bubble.assistantId, bubble.agent]),
+      [
+        ["old-reply", undefined, firstAgent],
+        [undefined, "run-b:1", nextAgent],
+      ],
+    );
+  }
+});
+
 test("リセットの境界は区切りとして描画され、境界より前の発言は文脈外のまま残る", () => {
   const page: HistoryPage = {
     sessionId: "session-a",

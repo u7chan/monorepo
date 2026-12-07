@@ -8,7 +8,13 @@ import { formatModelRef } from "./model-ref";
 import { branchEntriesOf, contextUsageOf, latestResetIdOf } from "./pi-runtime";
 import type { SecretMasker } from "./redact";
 import type { SessionRecord } from "./session-record";
-import { historyMessageCount, projectMessages, truncate, unprojectedAssistantMeta } from "./session-projection";
+import {
+  historyMessageCount,
+  legacyAssistantAgentOf,
+  projectMessages,
+  truncate,
+  unprojectedAssistantMeta,
+} from "./session-projection";
 import { titleSummaryOf } from "./session-title";
 import { batchesSteering, sdkQueueLength, takenSendIdsOf } from "./session-steering";
 import type {
@@ -104,6 +110,7 @@ export function projectSessionPayload({
   const context = contextUsageOf(session);
   const historyTail = historyTailOf(session);
   const contextResetId = latestResetIdOf(session);
+  const legacyAgent = legacyAssistantAgentOf(record);
   const messages = projectMessages(
     session,
     record.messageMetrics,
@@ -113,6 +120,7 @@ export function projectSessionPayload({
     record.assistantMessageIds,
     record.userMessageSends,
     record.savedMetrics,
+    (message) => record.assistantMessageAgents.get(message) ?? legacyAgent,
   );
   // 表示 item にならない応答のメタ情報は、この payload が載せるツールカードの所有者だけに絞る
   // (履歴 item が持つ値を二重に載せず、長い会話でも payload を大きくしない)

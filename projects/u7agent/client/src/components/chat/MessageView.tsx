@@ -95,7 +95,7 @@ export function MessageView({
   skillBadges: SkillBadge[];
   copied: boolean;
   singleColumn: boolean;
-  /** assistant の表示名 (セッションのスナップショット)。未指定は「アシスタント」 */
+  /** 応答したエージェントの表示名。未指定は「アシスタント」 */
   agentName?: string;
   /** 未設定なら SparkleIcon へフォールバックする */
   agentIcon?: string;

@@ -6,6 +6,7 @@ import type {
   AgentPayloadInfo,
   AskUserAnswer,
   AskUserQuestion,
+  AssistantAgent,
   CompactionReason,
   EventEntry,
   MessageMetrics,
@@ -181,6 +182,7 @@ export interface SessionRecord {
    * JSONL entry / 履歴 item を同じ ID で対応付ける
    */
   assistantMessageIds: WeakMap<object, string>;
+  assistantMessageAgents: WeakMap<object, AssistantAgent>;
   /**
    * 保存済み user entry の id -> 送信IDと実行ID。実行時の `userMessageSends` は再起動で消えるため、
    * JSONL へ書いた entry の対応を復元して履歴に使う。旧保存データは 1送信=1実行として補完する

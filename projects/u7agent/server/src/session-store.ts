@@ -21,7 +21,14 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { CURRENT_SESSION_VERSION, getAgentDir } from "@earendil-works/pi-coding-agent";
 import { SESSION_DIR_REL, assertSessionId, isSessionId, sessionWorkdirRel } from "./app-paths";
 import { messageFor } from "./errors";
-import { TitleAttemptSchema, type AgentPayloadInfo, type TitleAttempt, type TitleOrigin } from "./schema";
+import {
+  AssistantAgentSchema,
+  TitleAttemptSchema,
+  type AgentPayloadInfo,
+  type AssistantAgent,
+  type TitleAttempt,
+  type TitleOrigin,
+} from "./schema";
 import { truncate } from "./session-projection";
 import { TITLE_REQUEST_MAX } from "./session-title";
 import { isSpaceId } from "./spaces";
@@ -388,6 +395,11 @@ export const SEND_ID_FIELD = "u7agentSendId";
 export const RUN_ID_FIELD = "u7agentRunId";
 /** assistant message entry へ写す応答IDのフィールド名 (同じ応答の delta / 履歴 / ツールを対応付ける) */
 export const ASSISTANT_ID_FIELD = "u7agentAssistantId";
+export const ASSISTANT_AGENT_FIELD = "u7agentAssistantAgent";
+
+export function storedAssistantAgent(value: unknown): AssistantAgent | undefined {
+  return value === undefined ? undefined : AssistantAgentSchema.safeParse(value).data;
+}
 
 export function sessionSendsPath(id: string, storeDir: string): string {
   return join(sessionDirPath(storeDir, id), "sends.json");

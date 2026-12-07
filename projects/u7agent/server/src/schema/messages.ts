@@ -174,10 +174,13 @@ export const CompactionInfoSchema = z.object({
   durationMs: z.number().optional(),
 });
 export type CompactionInfo = z.infer<typeof CompactionInfoSchema>;
+export const AssistantAgentSchema = z.object({ id: z.string().min(1), name: z.string().min(1) });
+export type AssistantAgent = z.infer<typeof AssistantAgentSchema>;
 export const ChatMessageSchema = z.object({
   role: z.enum(["user", "assistant"]),
   text: z.string(),
   stopReason: z.string().optional(),
+  agent: AssistantAgentSchema.optional(),
   /**
    * assistant を生成したモデル (`provider/model`)。null はモデル情報なし (旧履歴 / 未報告)。
    * user は持たない

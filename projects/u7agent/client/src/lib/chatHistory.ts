@@ -75,6 +75,7 @@ function bubbleOfItem(
     ...(item.assistantId !== undefined ? { assistantId: item.assistantId } : {}),
     role: item.role,
     text: item.text,
+    ...(item.agent === undefined ? {} : { agent: item.agent }),
     ...(item.model !== undefined ? { model: item.model } : {}),
     tools,
     skillLoads: item.skillLoads ?? [],
@@ -197,10 +198,20 @@ function connectionFor(prev: HistoryBundle, page: HistoryPage): Connection {
   return { kind: "gap" };
 }
 
-/**
- * ライブバブルと item の同一性。送信の run id が分かるバブルは runId の一致で厳密に対応付け、
- * どちらかに無いときは role + 正規形の本文へ縮退する (docs/frontend.md)。
- */
+/** 前の文脈や別の応答者の履歴にライブ応答を吸収させない。 */
+export function canMatchAssistantByText(
+  live: Pick<Bubble, "agent" | "context">,
+  history: Pick<Bubble, "agent" | "context">,
+): boolean {
+  if (live.context === "reset" || history.context === "reset") return false;
+  return (
+    live.agent === undefined ||
+    history.agent === undefined ||
+    (live.agent.id === history.agent.id && live.agent.name === history.agent.name)
+  );
+}
+
+/** ライブバブルと履歴 item は ID を優先し、どちらかに無ければ本文の正規形で照合する。 */
 function matchesLive(
   bubble: Bubble,
   item: HistoryItem,
@@ -223,6 +234,7 @@ function matchesLive(
   // 本文を持たないライブのバブル (ツールだけの host) は、空文字の一致だけで別ターンの item へ
   // 対応付けしない。本文 item の同一性は assistantId / run id でしか判定しない
   if (bubble.text === "" || item.text === "") return false;
+  if (bubble.role === "assistant" && !canMatchAssistantByText(bubble, item)) return false;
   return itemCanonicalText === bubbleCanonicalText();
 }
 

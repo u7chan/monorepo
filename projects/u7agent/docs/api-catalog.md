@@ -167,7 +167,7 @@ GUI で登録するスキル定義と `agents.skillIds` の割り当て（DB カ
 - 同梱するのは 8 体のボット顔。`client/public/agent-icons/` に 256×256 WebP（`bot-mint.webp` など、実測 3.5〜7.0 KiB）で置き、設定 → エージェント のアイコングリッドから選ぶ。保存値と表示先の対応は `client/src/lib/agentPresets.ts` が正。
 - プリセットを選んだあと画像をアップロードすると data URL に置き換わり、`icon: null` で解除する。どちらも同じ `icon` 1 フィールドを使う。
 - バックアップの export / import は `preset:` を文字列としてそのまま往復する。この形式を知らない版へ戻すと import は 400（形式追加時の既知の制限）。
-- セッションはアイコンのスナップショットを持たない（`AgentPayloadInfo` は変更しない）。assistant の表示名は作成時のスナップショット（`SessionPayload.agent.name`）、アイコンは `agentId` からカタログを live 解決する。そのため定義を編集すると、既存セッションの名前は古いままアイコンだけが変わる。
+- assistant の吹き出しは [応答時の表示名とエージェント ID](api-session-state.md#get-apisessionsidhistory) を使う。アイコンはその ID からカタログを引くため、同じエージェントのアイコンを編集すると過去の吹き出しにも反映される。応答者が不明な旧履歴は「アシスタント」と既定アイコンで表示する。
 - 表示する場所は 設定一覧 / 設定エディタ / コンポーザー / エージェント選択のリスト / セッション行 / assistant の吹き出し / firstview。未設定・未知の preset・画像の読み込み失敗は星のマーク（`SparkleIcon`）へフォールバックする。
 
 ```json

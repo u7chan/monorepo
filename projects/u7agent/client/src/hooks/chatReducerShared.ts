@@ -1,7 +1,7 @@
 // 履歴 / 実行 / 送信キュー / ツールの各群が共有する、状態の書き換えと結末・再試行・区切りの規則。
 import { compactionDividerIndex } from "../lib/compaction";
 import type { Bubble, CompactionMarker } from "../lib/chatTypes";
-import type { CompactionInfo, RunOutcome, RunRetryState } from "../types";
+import type { AssistantAgent, CompactionInfo, RunOutcome, RunRetryState } from "../types";
 import type { ChatState } from "../lib/chatState";
 
 /** retryAt と serverNow の差を残り時間として控える。どちらか欠けたら undefined (推測で時刻を合成しない) */
@@ -77,8 +77,14 @@ export function normalizeInitialSend(bubbles: Bubble[], initialSendId: string | 
   );
 }
 
+export function runningAssistantAgentOf(state: ChatState): AssistantAgent | undefined {
+  const { runStatus, sessionAgentId: id, sessionAgentName: name } = state;
+  return runStatus === "running" && id !== undefined && name !== undefined ? { id, name } : undefined;
+}
+
 export function appendBubble(state: ChatState, role: Bubble["role"], text = "", at?: number): ChatState {
-  const bubble: Bubble = { id: state.nextId, role, text, tools: [], skillLoads: [], at };
+  const agent = role === "assistant" ? runningAssistantAgentOf(state) : undefined;
+  const bubble: Bubble = { id: state.nextId, role, text, tools: [], skillLoads: [], at, ...(agent ? { agent } : {}) };
   return {
     ...state,
     bubbles: [...state.bubbles, bubble],

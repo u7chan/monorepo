@@ -10,12 +10,13 @@ import { compactionsFromEntries } from "./compaction-view";
 import type { PiSessionEntryLike, PiSessionLike } from "./pi-runtime";
 import { historyEntriesOf, isContextResetEntry, latestResetIdOf, latestResetIndexOf } from "./pi-runtime";
 import type { SecretMasker } from "./redact";
-import type { ChatMessage, HistoryContextState, HistoryItem, HistoryPage, TurnEnd } from "./schema";
+import type { AssistantAgent, ChatMessage, HistoryContextState, HistoryItem, HistoryPage, TurnEnd } from "./schema";
 import type { SessionRecord } from "./session-record";
-import { ASSISTANT_ID_FIELD } from "./session-store";
+import { ASSISTANT_AGENT_FIELD, ASSISTANT_ID_FIELD, storedAssistantAgent } from "./session-store";
 import {
   displayableMessageSet,
   isDisplayableMessage,
+  legacyAssistantAgentOf,
   messageProjectionContext,
   projectMessagesRange,
 } from "./session-projection";
@@ -36,6 +37,7 @@ interface MessageItemDescriptor {
   /** 本文ありの応答か。item 化の可否とは別で、ターン結末を付ける先の判定に使う */
   hasText: boolean;
   assistantId?: string;
+  legacyAgent?: AssistantAgent;
 }
 
 interface CompactionItemDescriptor {
@@ -63,7 +65,12 @@ function messageOf(entry: PiSessionEntryLike): HistoryMessage | undefined {
 }
 
 /** 表示対象 (user / 本文のある assistant / ツールの行き先を失う応答) と compaction だけを時系列に並べる */
-function describeEntries(entries: PiSessionEntryLike[], session: PiSessionLike, cwd: string): ItemDescriptor[] {
+function describeEntries(
+  entries: PiSessionEntryLike[],
+  session: PiSessionLike,
+  cwd: string,
+  legacyAgent: AssistantAgent | undefined,
+): ItemDescriptor[] {
   const inContext = new Set<object>(session.messages);
   const displayable = displayableMessageSet(
     entries.flatMap((entry) => {
@@ -89,8 +96,11 @@ function describeEntries(entries: PiSessionEntryLike[], session: PiSessionLike, 
     if (keepStartIndex < 0) keepStartIndex = latestCompactionIndex;
   }
   const descriptors: ItemDescriptor[] = [];
-  entries.forEach((entry, index) => {
+  for (let index = entries.length - 1; index >= 0; index -= 1) {
+    const entry = entries[index];
     if (isContextResetEntry(entry)) {
+      // さらに前の文脈へ同じ名前を持ち越さないため、旧形式の境界でも差し替える。
+      legacyAgent = storedAssistantAgent((entry.data as { previousAgent?: unknown } | undefined)?.previousAgent);
       const at = typeof entry.timestamp === "string" ? Date.parse(entry.timestamp) : Number.NaN;
       descriptors.push({
         kind: "context-reset",
@@ -98,14 +108,14 @@ function describeEntries(entries: PiSessionEntryLike[], session: PiSessionLike, 
         entryIndex: index,
         ...(Number.isFinite(at) ? { at } : {}),
       });
-      return;
+      continue;
     }
     if (entry.type === "compaction") {
       descriptors.push({ kind: "compaction", id: entryIdAt(entry, index), entryIndex: index });
-      return;
+      continue;
     }
     const message = messageOf(entry);
-    if (!message || !displayable.has(message)) return;
+    if (!message || !displayable.has(message)) continue;
     const context: HistoryContextState =
       index < resetIndex
         ? "reset"
@@ -124,9 +134,10 @@ function describeEntries(entries: PiSessionEntryLike[], session: PiSessionLike, 
       context,
       hasText: isDisplayableMessage(message),
       ...(assistantId === undefined ? {} : { assistantId }),
+      ...(message.role === "assistant" && legacyAgent !== undefined ? { legacyAgent } : {}),
     });
-  });
-  return descriptors;
+  }
+  return descriptors.reverse();
 }
 
 /** 表示しないメッセージ (ツール結果など) を挟みつつ、entry の index と messages の index を対応させる */
@@ -284,6 +295,12 @@ function projectItems({
       descriptor.message.role === "assistant"
         ? (record.assistantMessageIds.get(descriptor.message) ?? descriptor.assistantId)
         : undefined;
+    const agent =
+      descriptor.message.role === "assistant"
+        ? (record.assistantMessageAgents.get(descriptor.message) ??
+          storedAssistantAgent((entries[descriptor.entryIndex] as Record<string, unknown>)[ASSISTANT_AGENT_FIELD]) ??
+          descriptor.legacyAgent)
+        : undefined;
     // ランの所要時間と結末は開始送信だけが持つ (steering の送信へ複製しない)。値は finish() が控えた
     // ものを run id で引き、再起動 / sweep で消えた分は載せない
     const outcome =
@@ -297,6 +314,7 @@ function projectItems({
       context: descriptor.context,
       ...(send !== undefined ? { sendId: send.sendId } : {}),
       ...(assistantId !== undefined ? { assistantId } : {}),
+      ...(agent !== undefined ? { agent } : {}),
       ...(send?.runId !== undefined ? { runId: send.runId } : {}),
       ...(outcome !== undefined ? { runDurationMs: outcome.durationMs, runOutcome: outcome.outcome } : {}),
       ...(turnEnd !== undefined ? { turnEnd } : {}),
@@ -332,7 +350,7 @@ export function projectHistoryPage({
 }): HistoryPageResult {
   const { session } = record;
   const entries = historyEntriesOf(session);
-  const descriptors = describeEntries(entries, session, cwd);
+  const descriptors = describeEntries(entries, session, cwd, legacyAssistantAgentOf(record));
   const turnEnds = turnEndsByLastAnswer(descriptors, record);
   // 件数は最新のリセット以降だけ数える。リセットより前は位置でクライアントが文脈外にする
   const messages = descriptors.filter(
