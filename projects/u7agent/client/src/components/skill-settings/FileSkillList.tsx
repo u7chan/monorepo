@@ -182,10 +182,8 @@ function FileSkillRow({
             {skill.description || "説明なし"}
           </span>
           {skill.source ? (
-            <span
-              title={`GitHub 同期元: ${skillSourceName(skill.source)}`}
-              className="flex min-w-0 items-center gap-1 text-2xs leading-4 text-ink-muted"
-            >
+            // 行全体を button の after が覆うので、この行に title を置いても hover では出ない
+            <span className="flex min-w-0 items-center gap-1 text-2xs leading-4 text-ink-muted">
               <GitHubIcon />
               <span className="sr-only">GitHub 同期元: </span>
               <span className="truncate">{skillSourceName(skill.source)}</span>

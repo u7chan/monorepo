@@ -201,10 +201,8 @@ export function SkillPicker({
                           </span>
                         ) : null}
                         {skill.source ? (
-                          <span
-                            title={`GitHub 同期元: ${skillSourceName(skill.source)}`}
-                            className="flex min-w-0 items-center gap-1 text-3xs text-ink-faint singleColumn:text-1xs"
-                          >
+                          // 行の title (説明 + 置き場 + 警告) をこの行だけ差し替えないよう、ここには title を置かない
+                          <span className="flex min-w-0 items-center gap-1 text-3xs text-ink-faint singleColumn:text-1xs">
                             <GitHubIcon />
                             <span className="sr-only">GitHub 同期元: </span>
                             <span className="truncate">{skillSourceName(skill.source)}</span>

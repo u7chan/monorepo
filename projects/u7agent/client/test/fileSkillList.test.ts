@@ -18,6 +18,9 @@ import { ALLOWLIST_SEARCH_EMPTY_NOTE } from "../src/lib/allowlistText";
 import { skillUsageByPath } from "../src/lib/skillUsage";
 import type { AgentDef, FileSkillInfo } from "../src/types";
 
+/** GitHubIcon のパス先頭。行頭の印が GitHub のものか、他の装飾 svg かを区別する */
+const GITHUB_MARK = 'd="M8 0C3.58 0 0 3.58 0 8c0 3.54';
+
 const common: FileSkillInfo = {
   name: "alpha",
   description: "詳細な説明",
@@ -95,11 +98,14 @@ test("GitHub 同期のスキルは同期元をアイコン付きで出し、読�
   const synced: FileSkillInfo = { ...common, source: { repoId: 1, owner: "u7chan", repo: "html-slides" } };
   const html = render({ state: { status: "ready", skills: [synced] } });
   // 文字だけだと手元のスキルと同じ見た目で流し読みに拾えないため、同期元の行の頭に印を置く
-  assert.match(html, /title="GitHub 同期元: u7chan\/html-slides"[\s\S]*?<svg[^>]*aria-hidden="true"/);
+  assert.ok(html.includes(GITHUB_MARK));
+  assert.ok(html.indexOf(GITHUB_MARK) < html.indexOf(">u7chan/html-slides</span>"));
   assert.ok(html.includes("GitHub 同期元: </span>"));
   assert.ok(html.includes(">u7chan/html-slides</span>"));
   // 同期していない行には出さない (印が全行に付くと見分けられない)
-  assert.ok(!render().includes("GitHub 同期元"));
+  const plain = render();
+  assert.ok(!plain.includes("GitHub 同期元"));
+  assert.ok(!plain.includes(GITHUB_MARK));
 });
 
 test("すべて表示では組み込みを先頭にし、スコープタブで絞る", () => {
