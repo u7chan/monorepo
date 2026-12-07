@@ -50,6 +50,7 @@ import {
   CreateContentTrialBodySchema,
   CreateSpaceBodySchema,
   CreateAgentBodySchema,
+  CreateUploadedAgentIconBodySchema,
   CreateCustomProviderBodySchema,
   CustomProviderProbeBodySchema,
   CreateProjectBodySchema,
@@ -366,10 +367,17 @@ function registerDomainRoutes<E extends Env, S extends Schema>(app: Hono<E, S>, 
     .post("/api/agents", appData, jsonBodyValidator(CreateAgentBodySchema, requestBodyValidationHook), (c) =>
       catalogRoutes.createAgent(c, c.req.valid("json")),
     )
-    // 静的セグメントは /api/agents/:id より前に置く (後ろだと Hono が `order` を id として拾う)
+    // 静的セグメントは /api/agents/:id より前に置く (後ろだと Hono が `order` / `icons` を id として拾う)
     .patch("/api/agents/order", appData, jsonBodyValidator(ReorderAgentsBodySchema, requestBodyValidationHook), (c) =>
       catalogRoutes.reorderAgents(c, c.req.valid("json")),
     )
+    .post(
+      "/api/agents/icons",
+      appDataMutation,
+      jsonBodyValidator(CreateUploadedAgentIconBodySchema, requestBodyValidationHook),
+      (c) => catalogRoutes.createUploadedIcon(c, c.req.valid("json")),
+    )
+    .delete("/api/agents/icons/:id", appDataMutation, catalogRoutes.removeUploadedIcon)
     .patch("/api/agents/:id", appData, jsonBodyValidator(UpdateAgentBodySchema, requestBodyValidationHook), (c) =>
       catalogRoutes.updateAgent(c, c.req.valid("json")),
     )

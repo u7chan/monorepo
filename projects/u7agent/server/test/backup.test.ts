@@ -2,8 +2,15 @@
 // ここは ZIP / サンドボックスを扱わない層なので、判定の規則そのものだけを見る。
 import assert from "node:assert/strict";
 import test from "node:test";
-import { AppDb, type PromptRow, type StoredAgent } from "../src/app-db";
-import { agentKey, normalizeBackupAgent, planAgents, planPrompts, planSkills } from "../src/backup/plan";
+import { AppDb, type PromptRow, type StoredAgent, type UploadedAgentIconRow } from "../src/app-db";
+import {
+  agentKey,
+  normalizeBackupAgent,
+  planAgents,
+  planPrompts,
+  planSkills,
+  planUploadedIcons,
+} from "../src/backup/plan";
 import type { BackupAgent, BackupPrompt } from "../src/schema";
 
 function prompt(id: string, label: string, text = `text-${id}`): PromptRow {
@@ -242,7 +249,74 @@ test("deleteAllDefinitions は使用中のプロンプトがあってもエー�
     assert.equal(removed.prompts, 1);
     assert.equal(db.listAgents().length, 0);
     assert.deepEqual(db.listPrompts(), []);
+    assert.deepEqual(db.listAgentIcons(), []);
   } finally {
     db.close();
   }
+});
+
+test("planUploadedIcons は新形式で全置換同期し、旧形式は既存を残しつつエージェント画像を補完する", () => {
+  const webp = (seed: number) => {
+    const body = Buffer.alloc(32, 0);
+    body.write("RIFF", 0, "latin1");
+    body.write("WEBP", 8, "latin1");
+    body.writeUInt32BE(seed, 16);
+    return `data:image/webp;base64,${body.toString("base64")}`;
+  };
+  const icon1 = webp(1);
+  const icon2 = webp(2);
+
+  const current: UploadedAgentIconRow[] = [
+    { id: "icon-1", dataUrl: icon1, createdAt: 100 },
+    { id: "icon-2", dataUrl: icon2, createdAt: 200 },
+  ];
+
+  // 同一内容なら差分なし (冪等)
+  const same = planUploadedIcons({ current, backup: current, agents: [] });
+  assert.equal(same.changed, false);
+  assert.deepEqual(same.upserts, []);
+  assert.deepEqual(same.deleteIds, []);
+
+  // dataUrl を入れ替えても先に deleteIds を消す計画になり、UNIQUE 制約に衝突しない
+  const swapped = planUploadedIcons({
+    current,
+    backup: [
+      { id: "icon-1", dataUrl: icon2, createdAt: 100 },
+      { id: "icon-2", dataUrl: icon1, createdAt: 200 },
+    ],
+    agents: [],
+  });
+  assert.equal(swapped.changed, true);
+  assert.deepEqual(new Set(swapped.deleteIds), new Set(["icon-1", "icon-2"]));
+  const db = AppDb.open({ storeDir: null });
+  try {
+    for (const row of current) db.insertAgentIcon(row);
+    db.applyDefinitions({
+      deleteAgentIds: [],
+      promptUpserts: [],
+      agentUpserts: [],
+      deletePromptIds: [],
+      agentOrder: [],
+      promptOrder: [],
+      deleteAgentIconIds: swapped.deleteIds,
+      agentIconUpserts: swapped.upserts,
+    });
+    assert.equal(db.getAgentIconByDataUrl(icon2)?.id, "icon-1");
+    assert.equal(db.getAgentIconByDataUrl(icon1)?.id, "icon-2");
+  } finally {
+    db.close();
+  }
+
+  // 旧形式 (backup: undefined) は既存ストックを消さず、未登録のアップロード画像だけを追加する
+  const icon3 = webp(3);
+  const legacy = planUploadedIcons({
+    current,
+    backup: undefined,
+    agents: [agent("a1", { icon: icon1 }), agent("a2", { icon: icon3 }), agent("a3", { icon: "preset:angel" })],
+    now: 500,
+  });
+  assert.equal(legacy.changed, true);
+  assert.deepEqual(legacy.deleteIds, []);
+  assert.equal(legacy.upserts.length, 1);
+  assert.equal(legacy.upserts[0]?.dataUrl, icon3);
 });

@@ -5,12 +5,13 @@
  */
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
+import { isValidUploadedIconDataUrl } from "./agent-icon";
 import { jsonArrayColumn, text, type Row } from "./db-values";
 import { DEFAULT_GIT_IDENTITY } from "./git-identity";
-import { AGENT_PROMPT_LIMIT, PROMPT_LABEL_MAX, PROMPT_TEXT_MAX } from "./schema";
+import { AGENT_PROMPT_LIMIT, AGENT_UPLOADED_ICONS_MAX, PROMPT_LABEL_MAX, PROMPT_TEXT_MAX } from "./schema";
 
 /** テーブル定義を変えたら上げる。新規作成と加算移行はこの版へ揃え、未知の版は作り直す */
-export const APP_DB_SCHEMA_VERSION = 51;
+export const APP_DB_SCHEMA_VERSION = 52;
 
 // 既存 DB のテーブル再構築を避けるため旧 mention 列は残し、現行アプリからは参照しない。
 /**
@@ -470,6 +471,16 @@ const AGENT_PROMPTS_TABLE = `CREATE TABLE IF NOT EXISTS agent_prompts (
 );`;
 
 /**
+ * エージェント設定でアップロードしたアイコンのアプリ共通ストック。
+ * エージェント側の `agents.icon` は独立したコピーを持つため、ストックを削除しても既存エージェントは壊れない。
+ */
+const AGENT_ICONS_TABLE = `CREATE TABLE IF NOT EXISTS agent_icons (
+  id TEXT PRIMARY KEY,
+  dataUrl TEXT NOT NULL UNIQUE,
+  createdAt INTEGER NOT NULL
+);`;
+
+/**
  * 画像の生成元（openrouter / codex）を 1 行だけ持ち、**行が無い = 既定**。
  * `content_settings` の行と分ける理由は、OpenRouter キーの削除（行ごと消す）で Codex の選択まで
  * 消えないようにするため。**`DROP_TABLES` に入れる**: 失ってはいけない値を持たない設定の写しで、
@@ -507,6 +518,7 @@ CREATE TABLE agents (
 );
 ${PROMPTS_TABLE}
 ${AGENT_PROMPTS_TABLE}
+${AGENT_ICONS_TABLE}
 ${NOTIFICATION_SETTINGS_TABLE}
 ${ARCHIVE_SETTINGS_TABLE}
 ${PROVIDER_CREDENTIALS_TABLE}
@@ -538,6 +550,7 @@ ${ASSISTANT_METRICS_TABLE}`;
 /** アプリ所有のテーブルだけを落とす (同じ DB に足した別機能のテーブルを巻き込まない) */
 const DROP_TABLES = `
 DROP TABLE IF EXISTS agent_prompts;
+DROP TABLE IF EXISTS agent_icons;
 DROP TABLE IF EXISTS prompts;
 DROP TABLE IF EXISTS agents;
 DROP TABLE IF EXISTS skills;
@@ -778,6 +791,35 @@ export class AppDbSchema {
     });
   }
 
+  /**
+   * v51 -> v52: 既存エージェントに保存済みのアップロード画像をストックへ自動取り込みする。
+   * v52 以降に利用者がストックから消した画像を復活させないよう、fromVersion < 52 の移行だけで呼ぶ。
+   */
+  #migrateAgentUploadedIcons(): void {
+    this.#db.query((db) => {
+      if (!this.#tableExists("agents")) return;
+      const existingCount = Number(
+        (db.prepare("SELECT COUNT(*) AS count FROM agent_icons").get() as Row | undefined)?.count ?? 0,
+      );
+      if (existingCount >= AGENT_UPLOADED_ICONS_MAX) return;
+      const rows = db
+        .prepare("SELECT icon FROM agents WHERE icon LIKE 'data:image/%' ORDER BY sortOrder, rowid")
+        .all() as Row[];
+      const insert = db.prepare("INSERT OR IGNORE INTO agent_icons (id, dataUrl, createdAt) VALUES (?, ?, ?)");
+      const baseNow = Date.now();
+      let inserted = existingCount;
+      let offset = 0;
+      for (const row of rows) {
+        if (inserted >= AGENT_UPLOADED_ICONS_MAX) break;
+        const dataUrl = text(row.icon);
+        if (!isValidUploadedIconDataUrl(dataUrl)) continue;
+        const result = insert.run(`icon-${randomUUID()}`, dataUrl, baseNow + offset);
+        offset += 1;
+        if (result.changes > 0) inserted += 1;
+      }
+    });
+  }
+
   /** DROP → CREATE → user_version → (新規なら) 初期値を 1 トランザクションで行う */
   recreate(fresh: boolean): void {
     this.#db.query((db) => db.exec("BEGIN"));
@@ -902,6 +944,8 @@ export class AppDbSchema {
       // v33 -> v34: 定型プロンプトのマスタと、エージェントからの参照
       this.#db.query((db) => db.exec(PROMPTS_TABLE));
       this.#db.query((db) => db.exec(AGENT_PROMPTS_TABLE));
+      // v51 -> v52: アップロード済みエージェントアイコンのアプリ共通ストック
+      this.#db.query((db) => db.exec(AGENT_ICONS_TABLE));
       // v35 -> v36: 自作マスタの表示順。既存行は NULL のままで、listPrompts の rowid タイブレークが
       // そのまま作成順になる (移行で既存行を書き換えない)
       this.#addColumnIfMissing("prompts", "sortOrder", "INTEGER");
@@ -959,6 +1003,8 @@ export class AppDbSchema {
       // v36 -> v37: 1 本の自然文発火フラグを 2 列へ移してから旧列を外す。他の列追加が済んだ後に置く
       // (途中で失敗したら旧列も値も残るので、開き直して再試行できる)
       this.#migrateNaturalInvocationByScope();
+      // v51 -> v52: 既存のアップロード済みアイコンをストックへ取り込む (sortOrder 追加後に実行)
+      if (fromVersion < 52) this.#migrateAgentUploadedIcons();
       // PRAGMA はパラメータ化できない (値はコード側の定数)
       this.#db.query((db) => db.exec(`PRAGMA user_version = ${APP_DB_SCHEMA_VERSION}`));
       this.#db.query((db) => db.exec("COMMIT"));

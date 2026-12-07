@@ -941,3 +941,91 @@ test("復元の受信が途中で切れても一時ディレクトリを残さ�
     await bff.close();
   }
 });
+
+test("バックアップの書き出しと復元がアップロード済みアイコンストックを往復し、再復元で変更なしになる", async () => {
+  const bff = await makeApp({});
+  const makeWebp = (seed: number) => {
+    const body = Buffer.alloc(32, 0);
+    body.write("RIFF", 0, "latin1");
+    body.write("WEBP", 8, "latin1");
+    body.writeUInt32BE(seed, 16);
+    return `data:image/webp;base64,${body.toString("base64")}`;
+  };
+  const iconA = makeWebp(11);
+  const iconB = makeWebp(22);
+  try {
+    const savedA = bff.catalog.saveUploadedIcon(iconA).icon;
+    const savedB = bff.catalog.saveUploadedIcon(iconB).icon;
+    bff.catalog.createAgent({ name: "画像エージェント", icon: iconA });
+
+    const exported = await bff.app.request("/api/backup/export?targets=agents");
+    assert.equal(exported.status, 200);
+    const bytes = Buffer.from(await exported.arrayBuffer());
+
+    // 全削除するとエージェントもアイコンストックも空になる
+    const resetRes = await bff.app.request("/api/backup/reset", { method: "POST" });
+    assert.equal(resetRes.status, 200);
+    assert.deepEqual(bff.catalog.listAgents(), []);
+    assert.deepEqual(bff.catalog.listUploadedIcons(), []);
+
+    // 復元するとエージェントとアイコンストックの両方が戻る
+    const applyRes = await restore(bff.app, bytes);
+    assert.equal(applyRes.status, 200);
+    assert.deepEqual(
+      bff.catalog.listUploadedIcons().map((row) => ({ id: row.id, dataUrl: row.dataUrl })),
+      [
+        { id: savedB.id, dataUrl: iconB },
+        { id: savedA.id, dataUrl: iconA },
+      ],
+    );
+
+    // 同じ ZIP をもう一度 plan すると変更なし (冪等)
+    const secondPlan = (await (await restore(bff.app, bytes, "?dryRun=true")).json()) as { changed: boolean };
+    assert.equal(secondPlan.changed, false);
+
+    // エージェントは同一のままストックだけ 1 件消した場合でも差分ありになり、復元で戻る
+    assert.equal(bff.catalog.removeUploadedIcon(savedB.id), true);
+    const diffPlan = (await (await restore(bff.app, bytes, "?dryRun=true")).json()) as { changed: boolean };
+    assert.equal(diffPlan.changed, true);
+    assert.equal((await restore(bff.app, bytes)).status, 200);
+    assert.equal(bff.catalog.listUploadedIcons().length, 2);
+  } finally {
+    await bff.close();
+  }
+});
+
+test("不正な uploadedIcons を含むバックアップは 400 で拒否する", async () => {
+  const bff = await makeApp({});
+  const makeWebp = (seed: number) => {
+    const body = Buffer.alloc(32, 0);
+    body.write("RIFF", 0, "latin1");
+    body.write("WEBP", 8, "latin1");
+    body.writeUInt32BE(seed, 16);
+    return `data:image/webp;base64,${body.toString("base64")}`;
+  };
+  const validIcon = makeWebp(33);
+  try {
+    const duplicateDataUrl = await bundle({
+      "manifest.json": MANIFEST(["agents"]),
+      "agents.json": JSON.stringify({
+        agents: [],
+        uploadedIcons: [
+          { id: "i1", dataUrl: validIcon, createdAt: 1 },
+          { id: "i2", dataUrl: validIcon, createdAt: 2 },
+        ],
+      }),
+    });
+    assert.equal((await restore(bff.app, duplicateDataUrl, "?dryRun=true")).status, 400);
+
+    const invalidDataUrl = await bundle({
+      "manifest.json": MANIFEST(["agents"]),
+      "agents.json": JSON.stringify({
+        agents: [],
+        uploadedIcons: [{ id: "i1", dataUrl: "preset:angel", createdAt: 1 }],
+      }),
+    });
+    assert.equal((await restore(bff.app, invalidDataUrl, "?dryRun=true")).status, 400);
+  } finally {
+    await bff.close();
+  }
+});

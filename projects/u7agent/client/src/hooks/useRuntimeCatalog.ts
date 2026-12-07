@@ -22,6 +22,7 @@ const EMPTY_CATALOG: CatalogResponse = {
   agents: [],
   tools: [],
   prompts: [],
+  uploadedIcons: [],
 };
 
 export type UseRuntimeCatalogParams = {

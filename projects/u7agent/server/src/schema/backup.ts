@@ -53,8 +53,21 @@ export const BackupAgentSchema = z
   })
   .strict();
 export type BackupAgent = z.infer<typeof BackupAgentSchema>;
+export const BackupUploadedIconSchema = z
+  .object({
+    id: z.string(),
+    dataUrl: z.string(),
+    createdAt: z.number().int().nonnegative(),
+  })
+  .strict();
+export type BackupUploadedIcon = z.infer<typeof BackupUploadedIconSchema>;
 export const BackupPromptsFileSchema = z.object({ prompts: z.array(BackupPromptSchema) }).strict();
-export const BackupAgentsFileSchema = z.object({ agents: z.array(BackupAgentSchema) }).strict();
+export const BackupAgentsFileSchema = z
+  .object({
+    agents: z.array(BackupAgentSchema),
+    uploadedIcons: z.array(BackupUploadedIconSchema).optional(),
+  })
+  .strict();
 /** 警告とブロッカーのコード。日本語の文言は `client/src/lib/backup.ts` が持つ */
 export const BackupWarningSchema = z.object({ code: z.string(), name: z.string().optional() });
 export type BackupWarning = z.infer<typeof BackupWarningSchema>;

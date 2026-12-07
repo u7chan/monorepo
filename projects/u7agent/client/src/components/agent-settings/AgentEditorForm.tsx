@@ -1,6 +1,6 @@
 import { useRef, useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import { commonSkillKey } from "server/skill-source";
-import { createAgent, deleteAgent, updateAgent } from "../../api/catalog";
+import { createAgent, deleteAgent, deleteAgentIcon, updateAgent, uploadAgentIcon } from "../../api/catalog";
 import type { FileSkillsState } from "../../hooks/useFileSkills";
 import { fileToAgentIcon } from "../../lib/agentIconFile";
 import { AGENT_PRESETS, agentPresetValue } from "../../lib/agentPresets";
@@ -15,7 +15,7 @@ import {
 } from "../../lib/allowlistText";
 import { groupFileSkills } from "../../lib/fileSkills";
 import { groupTools } from "../../lib/tools";
-import { agentDeleteConfirmRequest } from "../../lib/settingsConfirm";
+import { agentDeleteConfirmRequest, uploadedIconDeleteConfirmRequest } from "../../lib/settingsConfirm";
 import type {
   AgentDef,
   CatalogResponse,
@@ -24,10 +24,11 @@ import type {
   ModelRef,
   ThinkingLevel,
   ToolGroup,
+  UploadedAgentIcon,
 } from "../../types";
 import { AgentIcon } from "../AgentIcon";
 import { useConfirm } from "../ConfirmProvider";
-import { CheckIcon, TrashIcon } from "../icons";
+import { CheckIcon, CloseIcon, TrashIcon } from "../icons";
 import { SettingsNoteRow } from "../SettingsNoteRow";
 import { SettingsTabs } from "../SettingsTabs";
 import { AgentModelEffortFields } from "./AgentModelEffortFields";
@@ -71,7 +72,7 @@ export type AgentForm = {
 };
 
 /** 下書き (AgentForm) はページが持つ。渡した編集対象から初期値を作る */
-export function agentFormOf(agent: AgentDef | undefined): AgentForm {
+export function agentFormOf(agent: AgentDef | undefined, options?: { defaultIcon?: string | null }): AgentForm {
   return {
     name: agent?.name || "",
     description: agent?.description || "",
@@ -83,7 +84,7 @@ export function agentFormOf(agent: AgentDef | undefined): AgentForm {
     allowNaturalInvocationBuiltin: agent?.allowNaturalInvocationBuiltin !== false,
     allowNaturalInvocationFile: agent?.allowNaturalInvocationFile !== false,
     toolNames: agent?.toolNames === undefined ? undefined : [...agent.toolNames],
-    icon: agent?.icon ?? null,
+    icon: agent ? (agent.icon ?? null) : (options?.defaultIcon ?? null),
     model: agent?.model ? { ...agent.model } : null,
     thinkingLevel: agent?.thinkingLevel ?? null,
     // catalog の配列を直接編集しないよう、コピーして持つ
@@ -99,9 +100,20 @@ export function agentFormKey(agent: AgentDef | undefined): string {
   return JSON.stringify(agentFormOf(agent));
 }
 
-/** 下書きが保存値と違うか (未保存チップ)。新規は空のフォームから離れたら未保存 */
-export function isAgentFormDirty(form: AgentForm, agent: AgentDef | undefined): boolean {
-  return JSON.stringify(form) !== agentFormKey(agent);
+/** 下書きが保存値と違うか (未保存チップ)。新規は初期値 (baseline) から離れたら未保存 */
+export function isAgentFormDirty(form: AgentForm, agent: AgentDef | undefined, baseline?: AgentForm): boolean {
+  const baseKey = baseline ? JSON.stringify(baseline) : agentFormKey(agent);
+  return JSON.stringify(form) !== baseKey;
+}
+
+/** ストックから削除済みの保存済みカスタム画像を編集画面で戻せるよう抽出する */
+export function retainedCustomIconOf(
+  agent: AgentDef | undefined,
+  uploadedIcons: readonly UploadedAgentIcon[],
+): string | null {
+  const saved = agent?.icon;
+  if (!saved || !saved.startsWith("data:image/")) return null;
+  return uploadedIcons.some((item) => item.dataUrl === saved) ? null : saved;
 }
 
 /**
@@ -252,9 +264,26 @@ export function AgentEditorForm({
     const target = editingId;
     setIconBusy(true);
     try {
-      const icon = await fileToAgentIcon(file);
-      if (editingIdRef.current !== target) return;
-      setForm((prev) => ({ ...prev, icon }));
+      const dataUrl = await fileToAgentIcon(file);
+      const saved = await uploadAgentIcon(dataUrl);
+      if (editingIdRef.current === target) {
+        setForm((prev) => ({ ...prev, icon: saved.icon.dataUrl }));
+      }
+      await refreshCatalog();
+    } catch (error) {
+      onNote(messageFor(error), true);
+    } finally {
+      setIconBusy(false);
+    }
+  };
+
+  const removeUploadedIcon = async (item: UploadedAgentIcon) => {
+    if (!(await confirm(uploadedIconDeleteConfirmRequest()))) return;
+    setIconBusy(true);
+    try {
+      await deleteAgentIcon(item.id);
+      await refreshCatalog();
+      onNote("アップロード済みアイコンをストックから削除しました。");
     } catch (error) {
       onNote(messageFor(error), true);
     } finally {
@@ -264,6 +293,11 @@ export function AgentEditorForm({
 
   const saveAgent = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (!form.icon) {
+      setTab("basic");
+      onNote("アイコンを選択してください。", true);
+      return;
+    }
     const payload = agentPayloadOf(form);
     try {
       const result = editingId ? await updateAgent(editingId, payload) : await createAgent(payload);
@@ -325,6 +359,9 @@ export function AgentEditorForm({
       ariaLabel: `定型プロンプト（${form.promptIds.length} 件）`,
     },
   ];
+
+  const uploadedIcons = catalog.uploadedIcons;
+  const retainedCustomIcon = retainedCustomIconOf(agent, uploadedIcons);
 
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -394,6 +431,66 @@ export function AgentEditorForm({
                               );
                             })}
                           </div>
+                          {uploadedIcons.length > 0 || retainedCustomIcon ? (
+                            <div className="grid gap-1.5">
+                              <span className="text-2xs text-ink-faint">アップロード済み</span>
+                              <div className="flex flex-wrap gap-2" role="group" aria-label="アップロード済みアイコン">
+                                {retainedCustomIcon ? (
+                                  <button
+                                    type="button"
+                                    title="現在のカスタム画像"
+                                    aria-label="現在のカスタム画像"
+                                    aria-pressed={form.icon === retainedCustomIcon}
+                                    disabled={iconBusy}
+                                    onClick={() => setForm((prev) => ({ ...prev, icon: retainedCustomIcon }))}
+                                    className={cn(
+                                      "size-10 shrink-0 overflow-hidden rounded-lg border transition-colors disabled:opacity-50",
+                                      form.icon === retainedCustomIcon
+                                        ? "border-accent ring-1 ring-accent/40"
+                                        : "border-line hover:border-accent/50",
+                                    )}
+                                  >
+                                    <img src={retainedCustomIcon} alt="" className="size-full object-contain" />
+                                  </button>
+                                ) : null}
+                                {uploadedIcons.map((item) => {
+                                  const selected = form.icon === item.dataUrl;
+                                  return (
+                                    <div key={item.id} className="relative size-10 shrink-0">
+                                      <button
+                                        type="button"
+                                        title="アップロード済みアイコン"
+                                        aria-label="アップロード済みアイコンを選択"
+                                        aria-pressed={selected}
+                                        disabled={iconBusy}
+                                        onClick={() => setForm((prev) => ({ ...prev, icon: item.dataUrl }))}
+                                        className={cn(
+                                          "size-full overflow-hidden rounded-lg border transition-colors disabled:opacity-50",
+                                          selected
+                                            ? "border-accent ring-1 ring-accent/40"
+                                            : "border-line hover:border-accent/50",
+                                        )}
+                                      >
+                                        <img src={item.dataUrl} alt="" className="size-full object-contain" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        title="ストックから削除"
+                                        aria-label="アップロード済みアイコンを削除"
+                                        disabled={iconBusy}
+                                        onClick={() => void removeUploadedIcon(item)}
+                                        className="absolute -top-1.5 -right-1.5 grid size-4.5 place-items-center rounded-full border border-line bg-raised text-ink-soft shadow-xs transition-colors hover:border-danger/60 hover:text-danger-text disabled:opacity-50"
+                                      >
+                                        <span className="grid scale-75 place-items-center">
+                                          <CloseIcon />
+                                        </span>
+                                      </button>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          ) : null}
                           <div className="flex items-center gap-2">
                             <button
                               type="button"
@@ -401,22 +498,17 @@ export function AgentEditorForm({
                               disabled={iconBusy}
                               onClick={() => iconInputRef.current?.click()}
                             >
-                              {iconBusy ? "変換中…" : "画像を選ぶ"}
+                              {iconBusy ? "処理中…" : "画像を選ぶ"}
                             </button>
-                            {form.icon ? (
-                              <button
-                                type="button"
-                                className="btn-quiet"
-                                disabled={iconBusy}
-                                onClick={() => setForm((prev) => ({ ...prev, icon: null }))}
-                              >
-                                解除
-                              </button>
-                            ) : null}
                           </div>
+                          {!form.icon ? (
+                            <p role="alert" className="text-2xs leading-relaxed text-warn-text">
+                              アイコンが未設定です。保存するにはプリセットまたは画像を選んでください。
+                            </p>
+                          ) : null}
                           <p className="text-2xs leading-relaxed text-ink-faint">
-                            プリセットを選ぶか、画像をアップロードできます。画像は 256×256
-                            に縮小して保存します。未設定なら星のマークで表示します。
+                            プリセットまたはアップロード済み画像から選択します。画像は 256×256
+                            に縮小してストックへ保存します。
                           </p>
                         </div>
                       </div>

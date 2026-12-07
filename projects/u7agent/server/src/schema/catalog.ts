@@ -100,12 +100,24 @@ export const BuiltinSkillInfoSchema = z.object({
   version: z.string(),
 });
 export type BuiltinSkillInfo = z.infer<typeof BuiltinSkillInfoSchema>;
+export const AGENT_UPLOADED_ICONS_MAX = 50;
+export const UploadedAgentIconSchema = z.object({
+  id: z.string(),
+  dataUrl: z.string(),
+  createdAt: z.number().int(),
+});
+export type UploadedAgentIcon = z.infer<typeof UploadedAgentIconSchema>;
+export const CreateUploadedAgentIconBodySchema = z.object({ dataUrl: z.string() });
+export type CreateUploadedAgentIconBody = z.infer<typeof CreateUploadedAgentIconBodySchema>;
+export const UploadedAgentIconResponseSchema = z.object({ icon: UploadedAgentIconSchema });
+export type UploadedAgentIconResponse = z.infer<typeof UploadedAgentIconResponseSchema>;
 export const CatalogResponseSchema = z.object({
   agents: z.array(AgentDefSchema),
   builtinAgent: AgentDefSchema.nullable(),
   builtinSkills: z.array(BuiltinSkillInfoSchema),
   tools: z.array(ToolCatalogEntrySchema),
   prompts: z.array(PromptRefSchema),
+  uploadedIcons: z.array(UploadedAgentIconSchema),
 });
 export type CatalogResponse = z.infer<typeof CatalogResponseSchema>;
 /**

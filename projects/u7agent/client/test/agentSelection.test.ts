@@ -12,6 +12,7 @@ test("selectableAgents puts the built-in agent before the user-defined ones", ()
     agents: [agent("agent-code")],
     tools: [],
     prompts: [],
+    uploadedIcons: [],
   };
   assert.deepEqual(
     selectableAgents(catalog).map((item) => item.id),
@@ -28,6 +29,7 @@ test("selectableAgents tolerates a catalog that is not loaded yet", () => {
       agents: [],
       tools: [],
       prompts: [],
+      uploadedIcons: [],
     }),
     [],
   );

@@ -54,6 +54,7 @@ export type {
   CustomProviderSummary,
   ContextUsage,
   CreateAgentBody,
+  UploadedAgentIcon,
   CreateCustomProviderBody,
   CustomProviderProbeBody,
   CustomProviderProbeResponse,

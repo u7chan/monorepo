@@ -183,6 +183,7 @@ function catalog(agentIds: string[]): CatalogResponse {
     agents: agentIds.map((id) => agent(id)),
     tools: [],
     prompts: [],
+    uploadedIcons: [],
   };
 }
 

@@ -17,7 +17,16 @@ import {
 } from "./images";
 import type { SecretKind } from "./secret-crypto";
 import { ImageParameterValuesSchema } from "./schema";
-import type { AgentDef, ImageParameterValues, ModelRef, NotificationResult, Project, PromptRef, Space } from "./schema";
+import type {
+  AgentDef,
+  ImageParameterValues,
+  ModelRef,
+  NotificationResult,
+  Project,
+  PromptRef,
+  Space,
+  UploadedAgentIcon,
+} from "./schema";
 import type { SpeechAudioFormat } from "./speech";
 import { SharedContentRepository } from "./shared-content-repository";
 
@@ -330,6 +339,9 @@ export interface StoredAgent extends Omit<AgentDef, "prompts"> {
  * kind と ID はサーバーが決め、組み込みは起動時に定義へ同期される (docs/persistence.md)。
  */
 export type PromptRow = PromptRef;
+
+/** アップロード済みエージェントアイコンのストック 1 件 */
+export type UploadedAgentIconRow = UploadedAgentIcon;
 
 /**
  * serve (サービス) の起動実績。**作業ディレクトリ単位**で、同じプロジェクトの他会話でも使える。
@@ -867,6 +879,14 @@ function promptIdsByAgent(db: DatabaseSync, agentId?: string): Map<string, strin
 function promptOf(row: Row): PromptRow {
   const kind = text(row.kind) === "builtin" ? "builtin" : "custom";
   return { id: text(row.id), kind, label: text(row.label), prompt: text(row.prompt) };
+}
+
+function agentIconOf(row: Row): UploadedAgentIconRow {
+  return {
+    id: text(row.id),
+    dataUrl: text(row.dataUrl),
+    createdAt: Number(row.createdAt),
+  };
 }
 
 /**
@@ -2154,6 +2174,35 @@ export class AppDb {
     return this.#query((db) => db.prepare("DELETE FROM agents WHERE id = ?").run(id).changes > 0);
   }
 
+  /** 新しく追加したアイコンを先頭に出す (同値は rowid 降順で安定させる) */
+  listAgentIcons(): UploadedAgentIconRow[] {
+    return this.#query((db) =>
+      (
+        db.prepare("SELECT id, dataUrl, createdAt FROM agent_icons ORDER BY createdAt DESC, rowid DESC").all() as Row[]
+      ).map(agentIconOf),
+    );
+  }
+
+  getAgentIconByDataUrl(dataUrl: string): UploadedAgentIconRow | undefined {
+    const row = this.#query(
+      (db) =>
+        db.prepare("SELECT id, dataUrl, createdAt FROM agent_icons WHERE dataUrl = ?").get(dataUrl) as Row | undefined,
+    );
+    return row ? agentIconOf(row) : undefined;
+  }
+
+  insertAgentIcon(row: UploadedAgentIconRow): void {
+    this.#query((db) =>
+      db
+        .prepare("INSERT INTO agent_icons (id, dataUrl, createdAt) VALUES (?, ?, ?)")
+        .run(row.id, row.dataUrl, row.createdAt),
+    );
+  }
+
+  deleteAgentIcon(id: string): boolean {
+    return this.#query((db) => db.prepare("DELETE FROM agent_icons WHERE id = ?").run(id).changes > 0);
+  }
+
   /**
    * 一覧の並びは組み込みが先、その中は作成順。自作は保存した sortOrder の昇順で、未設定 (移行前の行) は
    * NULL が先に並ぶため作成順のまま、後から追加した行が末尾に付く (ID は不透明なのでソートキーにしない)。
@@ -2228,6 +2277,8 @@ export class AppDb {
     deletePromptIds: readonly string[];
     agentOrder: readonly string[];
     promptOrder: readonly string[];
+    deleteAgentIconIds?: readonly string[];
+    agentIconUpserts?: readonly UploadedAgentIconRow[];
   }): void {
     this.transaction(() => {
       for (const id of batch.deleteAgentIds) {
@@ -2240,6 +2291,21 @@ export class AppDb {
       }
       if (batch.agentOrder.length > 0) this.#reorderAgentsInTransaction(batch.agentOrder);
       if (batch.promptOrder.length > 0) this.#reorderPromptsInTransaction(batch.promptOrder);
+      // dataUrl に UNIQUE 制約があるため、削除対象を先に消してから upsert する
+      for (const id of batch.deleteAgentIconIds ?? []) {
+        this.#query((db) => db.prepare("DELETE FROM agent_icons WHERE id = ?").run(id));
+      }
+      // 新しい順 (createdAt DESC) で並んだ配列を古い順で入れると、同値時の rowid 降順も元と揃う
+      for (const row of [...(batch.agentIconUpserts ?? [])].reverse()) {
+        this.#query((db) =>
+          db
+            .prepare(
+              `INSERT INTO agent_icons (id, dataUrl, createdAt) VALUES (?, ?, ?)
+               ON CONFLICT(id) DO UPDATE SET dataUrl = excluded.dataUrl, createdAt = excluded.createdAt`,
+            )
+            .run(row.id, row.dataUrl, row.createdAt),
+        );
+      }
     });
   }
 
@@ -2267,6 +2333,7 @@ export class AppDb {
       const prompts = this.#query((db) =>
         Number(db.prepare("DELETE FROM prompts WHERE kind = 'custom'").run().changes),
       );
+      this.#query((db) => db.prepare("DELETE FROM agent_icons").run());
       return { agents, prompts };
     });
   }

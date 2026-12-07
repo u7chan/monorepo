@@ -5,7 +5,13 @@ import { investigationTools } from "../src/tool-plan";
 import { allowsNaturalInvocation, createAgentCatalog } from "../src/agents";
 import { AppDb } from "../src/app-db";
 import { createPromptCatalog } from "../src/prompts";
-import { SKILL_NAME_MAX, SKILL_NAMES_MAX, TOOL_NAME_MAX, TOOL_NAMES_MAX } from "../src/schema";
+import {
+  AGENT_UPLOADED_ICONS_MAX,
+  SKILL_NAME_MAX,
+  SKILL_NAMES_MAX,
+  TOOL_NAME_MAX,
+  TOOL_NAMES_MAX,
+} from "../src/schema";
 
 /** カタログとマスタを同じメモリ DB に載せる (API と同じ共有のしかた) */
 function testCatalog() {
@@ -831,4 +837,62 @@ test("investigationTools は読み取り専用ツールと allowlist の積に�
   // PI_AGENT_TOOLS で bash を外している運用では子にも入らない
   assert.deepEqual(investigationTools(["read", "grep"]), ["read", "grep"]);
   assert.deepEqual(investigationTools(["edit", "write"]), []);
+});
+
+test("stores, deduplicates, enforces limit, and deletes uploaded agent icons independently of agents", () => {
+  const { catalog } = testCatalog();
+  const makeUniqueWebp = (seed: number) => {
+    const body = iconBody("webp", 32);
+    body.writeUInt32BE(seed, 16);
+    return dataUrlOf("webp", body);
+  };
+  const first = makeUniqueWebp(1);
+  const second = makeUniqueWebp(2);
+
+  const saved1 = catalog.saveUploadedIcon(first);
+  assert.equal(saved1.created, true);
+  assert.equal(saved1.icon.dataUrl, first);
+
+  // 同一画像の再登録は重複させず既存行を返す
+  const dup = catalog.saveUploadedIcon(first);
+  assert.equal(dup.created, false);
+  assert.deepEqual(dup.icon, saved1.icon);
+
+  const saved2 = catalog.saveUploadedIcon(second);
+  assert.equal(saved2.created, true);
+  assert.equal(catalog.snapshot().uploadedIcons.length, 2);
+
+  // プリセット ID や不正 data URL はストックへ受理しない
+  for (const bad of [
+    "preset:lantern-explorer",
+    "data:image/svg+xml;base64,PHN2Zy8+",
+    iconDataUrl("webp", 16 * 1024 + 1),
+  ]) {
+    assert.throws(
+      () => catalog.saveUploadedIcon(bad),
+      (error: Error & { statusCode?: number }) => error.statusCode === 400,
+    );
+  }
+
+  // ストックから削除しても、その画像を使用中のエージェントには影響しない
+  const agent = catalog.createAgent({ name: "カスタム", icon: first });
+  assert.equal(catalog.removeUploadedIcon(saved1.icon.id), true);
+  assert.equal(catalog.removeUploadedIcon(saved1.icon.id), false);
+  assert.equal(catalog.getAgent(agent.id)?.icon, first);
+  assert.deepEqual(
+    catalog.snapshot().uploadedIcons.map((row) => row.id),
+    [saved2.icon.id],
+  );
+
+  // 上限 (AGENT_UPLOADED_ICONS_MAX) を超えると 400
+  for (let i = 10; i < 10 + AGENT_UPLOADED_ICONS_MAX - 1; i += 1) {
+    assert.equal(catalog.saveUploadedIcon(makeUniqueWebp(i)).created, true);
+  }
+  assert.equal(catalog.listUploadedIcons().length, AGENT_UPLOADED_ICONS_MAX);
+  assert.throws(
+    () => catalog.saveUploadedIcon(makeUniqueWebp(9999)),
+    (error: Error & { statusCode?: number }) => error.statusCode === 400,
+  );
+  // 上限到達時でも既存画像の再登録は重複としてそのまま返る
+  assert.equal(catalog.saveUploadedIcon(second).created, false);
 });

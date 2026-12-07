@@ -188,6 +188,7 @@ test("確定した定型プロンプトの順は、組み込みの位置を保�
       prompt("custom-1"),
       prompt("custom-2"),
     ],
+    uploadedIcons: [],
   };
   const store = createCatalogStore(snapshot);
   store.adoptPromptOrder(["custom-2", "custom-1"]);

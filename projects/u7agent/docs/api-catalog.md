@@ -4,8 +4,10 @@
 
 | メソッド | パス | 説明 |
 | --- | --- | --- |
-| GET | `/api/agents` | ビルトイン + エージェント（ユーザー定義）の一覧（同梱の組み込みスキルを `builtinSkills`、アプリが扱うツールを `tools` で含む） |
+| GET | `/api/agents` | ビルトイン + エージェント（ユーザー定義）の一覧（同梱の組み込みスキルを `builtinSkills`、アプリが扱うツールを `tools`、アップロード済みアイコンのストックを `uploadedIcons` で含む） |
 | POST | `/api/agents` | エージェント作成 `{ name, description, systemPrompt, commonSkillNames?, builtinSkillNames?, toolNames?, icon?, model?, thinkingLevel?, promptIds? }` |
+| POST | `/api/agents/icons` | アップロード済みアイコンをアプリ共通ストックへ登録 `{ dataUrl }`（新規 201 / 同一画像は重複登録せず既存を 200 で返す。形式不正・16 KiB 超・上限超過は 400） |
+| DELETE | `/api/agents/icons/:id` | アップロード済みアイコンをストックから削除（未知は 404。使用中のエージェント定義は書き換えない） |
 | PATCH / PUT | `/api/agents/:id` | エージェント更新（キー省略は保持、`icon` / `model` / `thinkingLevel` / `commonSkillNames` / `builtinSkillNames` / `toolNames` の `null` と `promptIds: []` は指定解除。ビルトインは 400） |
 | GET | `/api/prompts` | 定型プロンプトのマスタ一覧 `{ prompts }`（使用先 `usedBy` つき、保存した順） |
 | POST | `/api/prompts` | 自作マスタの作成 `{ label, prompt }`（種別と ID はサーバーが決める） |
@@ -58,7 +60,8 @@
     { "name": "web_search", "description": "Web を検索して上位ページの抜粋を取る", "group": "app", "available": false, "reason": "app_disabled" }
   ],
   "prompts": [],
-  "agents": []
+  "agents": [],
+  "uploadedIcons": []
 }
 ```
 
@@ -200,8 +203,9 @@ GUI で登録するスキル定義と `agents.skillIds` の割り当て（DB カ
 プリセットは `preset:<id>`（id は `[a-z0-9-]{1,32}`）で保存する。サーバーは id の形だけを検証し、実在はクライアントが解決する（未知の id と読み込み失敗は星へ落ちる）。
 
 - 同梱プリセットは `client/public/agent-icons/` に WebP（16 KiB 以下）で置き、設定 → エージェント のアイコングリッドから選ぶ。ビルトインの汎用アシスタントは専用の同梱プリセットを使い、自作エージェントの選択候補とは分ける。一覧と保存値・表示先の対応は `client/src/lib/agentPresets.ts` が正。
-- プリセットを選んだあと画像をアップロードすると data URL に置き換わり、`icon: null` で解除する。どちらも同じ `icon` 1 フィールドを使う。
-- バックアップの export / import は `preset:` を文字列としてそのまま往復する。この形式を知らない版へ戻すと import は 400（形式追加時の既知の制限）。
+- アップロード画像は `POST /api/agents/icons` でアプリ共通のストック（`agent_icons`、最大 50 件、同一 `dataUrl` は重複排除）へ即時保存し、`GET /api/agents` の `uploadedIcons` で一覧を返す。設定画面で別のアイコンへ切り替えてもストックからワンクリックで戻せ、他エージェントにも使い回せる。ストックから `DELETE /api/agents/icons/:id` で削除しても、各エージェントは `icon` へ data URL のコピーを持つため使用中の表示は壊れない。
+- 設定 → エージェント の UI には未設定へ戻す解除ボタンを置かず、新規作成時は同梱プリセットからランダムに 1 つを初期選択する。すでに未設定（星）で保存済みの既存エージェントは互換のため表示を星のまま保ち、設定画面で保存するときにプリセットまたはアップロード画像を選ばせる。
+- バックアップの export / import は `preset:` と `uploadedIcons` をそのまま往復する。この形式を知らない版へ戻すと import は 400（形式追加時の既知の制限）。
 - assistant の吹き出しは [応答時の表示名とエージェント ID](api-session-state.md#get-apisessionsidhistory) を使う。アイコンはその ID からカタログを引くため、同じエージェントのアイコンを編集すると過去の吹き出しにも反映される。応答者が不明な旧履歴は「アシスタント」と既定アイコンで表示する。
 - 表示する場所は 設定一覧 / 設定エディタ / コンポーザー / エージェント選択のリスト / セッション行 / assistant の吹き出し / firstview。未設定・未知の preset・画像の読み込み失敗は星のマーク（`SparkleIcon`）へフォールバックする。
 

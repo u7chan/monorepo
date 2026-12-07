@@ -1585,6 +1585,46 @@ test("catalog CRUD validates the JSON body shape at the HTTP boundary", async ()
   }
 });
 
+test("uploaded agent icon stock can be created, deduplicated, listed, and deleted over HTTP", async () => {
+  const bff = await createBffApp({ cwd: "/tmp/project", sessionStoreDir: null, pi: asPiBff(createStubPi()) });
+  const { app } = bff;
+  const body = Buffer.alloc(32, 0);
+  body.write("RIFF", 0, "latin1");
+  body.write("WEBP", 8, "latin1");
+  const webp = `data:image/webp;base64,${body.toString("base64")}`;
+  try {
+    const initial = await jsonBody(app.request("/api/agents"));
+    assert.deepEqual(initial.uploadedIcons, []);
+
+    const created = await app.request("/api/agents/icons", jsonPost({ dataUrl: webp }));
+    assert.equal(created.status, 201);
+    const saved = (await jsonBody(created)).icon as { id: string; dataUrl: string; createdAt: number };
+    assert.equal(saved.dataUrl, webp);
+
+    // 同一画像の再登録は 200 で既存行を返し、増えない
+    const dup = await app.request("/api/agents/icons", jsonPost({ dataUrl: webp }));
+    assert.equal(dup.status, 200);
+    assert.equal((await jsonBody(dup)).icon.id, saved.id);
+
+    const listed = await jsonBody(app.request("/api/agents"));
+    assert.equal(listed.uploadedIcons.length, 1);
+    assert.equal(listed.uploadedIcons[0].id, saved.id);
+
+    // 不正な dataUrl は 400
+    const bad = await app.request("/api/agents/icons", jsonPost({ dataUrl: "preset:angel" }));
+    assert.equal(bad.status, 400);
+
+    // 削除でき、2 回目は 404
+    const deleted = await app.request(`/api/agents/icons/${saved.id}`, { method: "DELETE" });
+    assert.equal(deleted.status, 200);
+    const missing = await app.request(`/api/agents/icons/${saved.id}`, { method: "DELETE" });
+    assert.equal(missing.status, 404);
+    assert.deepEqual((await jsonBody(app.request("/api/agents"))).uploadedIcons, []);
+  } finally {
+    await bff.close();
+  }
+});
+
 test("natural invocation is saved and read per scope over HTTP", async () => {
   const bff = await createBffApp({ cwd: "/tmp/project", sessionStoreDir: null, pi: asPiBff(createStubPi()) });
   const { app } = bff;
