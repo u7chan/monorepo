@@ -550,6 +550,8 @@ export type DiagnosticsTargetOption = {
   label: string;
   description?: string;
   group: string;
+  /** 同名スペースを別グループにする識別子 (表示名の group とは別) */
+  groupKey: string;
 };
 
 export type DiagnosticsSpaceFilter = {
@@ -593,9 +595,13 @@ export function diagnosticsTargetOptions({
   }
 
   const spaceNames = new Map(spaces.map((space) => [space.id, space.name]));
+  const openSpaceName = spaceNames.get(openSpaceId) ?? DIAGNOSTICS_UNKNOWN_SPACE;
+  // 現在のスペースを先頭に置く。既定スペースは常に spaces の先頭なので、そのまま並べると
+  // 追加スペースを開いているときに既定が先へ出る
   const order = [
-    ...spaces.map((space) => space.id),
-    ...[...bySpace.keys()].filter((spaceId) => !spaceNames.has(spaceId)),
+    currentSpaceId,
+    ...spaces.map((space) => space.id).filter((spaceId) => spaceId !== currentSpaceId),
+    ...[...bySpace.keys()].filter((spaceId) => spaceId !== currentSpaceId && !spaceNames.has(spaceId)),
   ];
   const options: DiagnosticsTargetOption[] = [];
   // 開いている会話は、絞り込みがそのスペースのときだけ先頭へ固定する
@@ -603,8 +609,10 @@ export function diagnosticsTargetOptions({
     options.push({
       value: openSessionId,
       label: openSession?.title || "無題のセッション",
-      description: DIAGNOSTICS_CLIENT_OPEN_BADGE,
+      // 所属名を説明に含め、固定見出しのままでもスペース名の検索に当たるようにする
+      description: `${openSpaceName}・${DIAGNOSTICS_CLIENT_OPEN_BADGE}`,
       group: DIAGNOSTICS_OPEN_GROUP,
+      groupKey: "open",
     });
   }
   for (const spaceId of order) {
@@ -619,6 +627,7 @@ export function diagnosticsTargetOptions({
         label: session.title || "無題のセッション",
         ...(session.agentName ? { description: session.agentName } : {}),
         group,
+        groupKey: `space:${spaceId}`,
       });
     }
   }
@@ -665,5 +674,6 @@ export function diagnosticsSpaceFilters({
       count: counts.get(space.id) ?? 0,
       current: space.id === currentSpaceId,
     }))
-    .filter((space) => space.count > 0);
+    .filter((space) => space.count > 0)
+    .sort((a, b) => Number(b.current) - Number(a.current));
 }

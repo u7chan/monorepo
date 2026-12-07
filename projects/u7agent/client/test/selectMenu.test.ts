@@ -200,6 +200,17 @@ test("グループごとの先頭 N 件に畳み、選択中の値は上限よ�
     ["a1", "a2", "a3", "b1", "b2"],
     "不正な上限では畳まない",
   );
+
+  // 表示名が同じでも識別子が違えば別グループとして数える
+  const sameLabel = [
+    { value: "a1", label: "A1", group: "同名", groupKey: "a" },
+    { value: "a2", label: "A2", group: "同名", groupKey: "a" },
+    { value: "b1", label: "B1", group: "同名", groupKey: "b" },
+  ];
+  assert.deepEqual(
+    limitSelectMenuGroups(sameLabel, 1).map((option) => option.value),
+    ["a1", "b1"],
+  );
 });
 
 test("value が options に無くても fallbackLabel でトリガーを空にしない", () => {
@@ -233,4 +244,21 @@ test("filterOptions で検索の絞り込みを差し替えられる", () => {
   assert.match(html, /role="option"[^>]*aria-selected="false"[^>]*>[\s\S]*?>Tavily</);
   const trigger = html.slice(0, html.indexOf("<div "));
   assert.ok(trigger.includes("Exa"), "絞り込みで選択中の行が消えても fallbackLabel を出す");
+});
+
+test("同名の見出しでも groupKey が違えば別のグループとして描く", () => {
+  const options = [
+    { value: "a-1", label: "A1", group: "同名", groupKey: "a" },
+    { value: "b-1", label: "B1", group: "同名", groupKey: "b" },
+  ];
+  const html = renderToStaticMarkup(
+    createElement(SelectMenu, {
+      label: "対象の会話",
+      value: "a-1",
+      options,
+      onChange: () => {},
+    }),
+  );
+  assert.equal((html.match(/role="group"/g) ?? []).length, 2);
+  assert.equal((html.match(/role="option"/g) ?? []).length, 2, "両方の行を残す");
 });

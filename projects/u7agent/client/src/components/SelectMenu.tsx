@@ -18,8 +18,10 @@ export type SelectMenuOption<TValue extends string = string> = {
   description?: string;
   /** 行とトリガーの左に出す印 (provider のロゴなど) */
   leading?: ReactNode;
-  /** 見出し。1 つ前の行と同じ値なら同じ group にまとめる */
+  /** 見出し。1 つ前の行と同じ groupKey (省略時は group) なら同じ group にまとめる */
   group?: string;
+  /** グループの識別子。同名の見出しを別グループにする (省略時は group) */
+  groupKey?: string;
   /** 選べない行 */
   disabled?: boolean;
 };
@@ -80,11 +82,12 @@ export function SelectMenu<TValue extends string = string>({
   const selected = options.find((option) => option.value === value);
   // 絞り込みは開くたびに空へ戻す。前回の検索語で開き直すと、選ぼうとした一覧が欠けて見える
   const visible = searchable ? (filterOptions ?? filterSelectMenuOptions)(options, query) : options;
-  const groups: { group: string | undefined; items: SelectMenuOption<TValue>[] }[] = [];
+  const groups: { key: string | undefined; label: string | undefined; items: SelectMenuOption<TValue>[] }[] = [];
   for (const option of visible) {
+    const key = option.groupKey ?? option.group;
     const last = groups[groups.length - 1];
-    if (last !== undefined && last.group === option.group) last.items.push(option);
-    else groups.push({ group: option.group, items: [option] });
+    if (last !== undefined && last.key === key) last.items.push(option);
+    else groups.push({ key, label: option.group, items: [option] });
   }
 
   // 注記と検索の行を下端・上端に残すため、上限は一覧からそれらの高さを引いて当てる
@@ -211,10 +214,10 @@ export function SelectMenu<TValue extends string = string>({
           )}
         >
           {groups.map((section) => (
-            <div key={section.group ?? ""} role="group" aria-label={section.group}>
-              {section.group ? (
+            <div key={section.key ?? ""} role="group" aria-label={section.label}>
+              {section.label ? (
                 <span className="block px-2 pt-1.5 pb-0.5 text-3xs tracking-label text-ink-ghost uppercase singleColumn:text-2xs">
-                  {section.group}
+                  {section.label}
                 </span>
               ) : null}
               {section.items.map((option) => {

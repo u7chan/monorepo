@@ -8,7 +8,7 @@
 
 ## 入口
 
-- 設定 → ランタイム の診断タブ（`/settings/runtime/diagnostics`）: 対象の会話を**全スペースから選んで**同じ 2 つ。**アプリの現在のスペースは切り替えない**（別スペースの会話は、その所属の `?spaceId=` でサーバーのダンプと生ログを取る）。候補は「このタブで開いている会話」→ 現在のスペース → 他のスペースの順で、**全スペースの一覧では各スペースの直近 6 件に畳み、見出しの件数と注記で残りを示す**。検索は全件に当たり、ポップオーバー内のスペースのチップで絞るとそのスペースは全件になる（`DIAGNOSTICS_RECENT_PER_SPACE` / `diagnosticsTargetOptions` / `diagnosticsSpaceFilters`）。対象の選択と report は面（`client/src/components/runtime-settings/DiagnosticsTab.tsx`）が持ち、取り直しは面のツールバーに 1 つだけ置いて対象を選ぶまで無効にする（理由はカード内に 1 行で出す。カードは `client/src/components/SessionDiagnosticsCard.tsx`）。**クライアント状態は、このタブで開いている会話（現在のスペース）だけ**で、別スペースの対象には付かない。**チャットの描画が壊れていても取れる経路**で、設定ページを開いている間もチャットは mount されたまま（[ui-layout.md](ui-layout.md)）という既存の契約に乗る
+- 設定 → ランタイム の診断タブ（`/settings/runtime/diagnostics`）: 対象の会話を**全スペースから選んで**同じ 2 つ。**アプリの現在のスペースは切り替えない**（別スペースの会話は、その所属の `?spaceId=` でサーバーのダンプと生ログを取る）。候補は「このタブで開いている会話」→ 現在のスペース → 他のスペースの順で、**全スペースの一覧では各スペースの直近 6 件に畳み、見出しの件数と注記で残りを示す**。検索は全件に当たり、ポップオーバー内のスペースのチップで絞るとそのスペースは全件になる（`DIAGNOSTICS_RECENT_PER_SPACE` / `diagnosticsTargetOptions` / `diagnosticsSpaceFilters`）。**同名のスペースも ID で別グループにし、開いている会話も所属名で検索できる。**対象の選択と report は面（`client/src/components/runtime-settings/DiagnosticsTab.tsx`）が持ち、取り直しは面のツールバーに 1 つだけ置いて対象を選ぶまで無効にする（理由はカード内に 1 行で出す。カードは `client/src/components/SessionDiagnosticsCard.tsx`）。**クライアント状態は、このタブで開いている会話（現在のスペース）だけ**で、別スペースの対象には付かない。**チャットの描画が壊れていても取れる経路**で、設定ページを開いている間もチャットは mount されたまま（[ui-layout.md](ui-layout.md)）という既存の契約に乗る
 - `window.u7agentDebug.snapshot()`: UI を増やさない入口。コピーと同じ文字列を返す（`Promise<string>`）
 - **会話行の ⋯ には出さない。** 対象の選択・取れない理由・省略の報告まで含めて診断タブが上位集合で、開いていない会話の行からはクライアント状態の付かない劣化形しか取れなかったため（出さないことは `client/src/lib/sidebarRowMenu.ts` の項目一覧で固定する）
 

@@ -52,7 +52,10 @@ export type SelectMenuFilterable = {
   label: string;
   detail?: string | undefined;
   description?: string | undefined;
+  /** 表示する見出し。検索はこの値に当てる */
   group?: string | undefined;
+  /** グループの識別子。同名の見出しを別グループにする (省略時は group) */
+  groupKey?: string | undefined;
 };
 
 /**
@@ -82,7 +85,7 @@ export function limitSelectMenuGroups<T extends SelectMenuFilterable & { value: 
   const counts = new Map<string, number>();
   const result: T[] = [];
   for (const option of options) {
-    const key = option.group ?? "";
+    const key = option.groupKey ?? option.group ?? "";
     const count = counts.get(key) ?? 0;
     if (option.value !== keep && count >= limit) continue;
     counts.set(key, count + 1);

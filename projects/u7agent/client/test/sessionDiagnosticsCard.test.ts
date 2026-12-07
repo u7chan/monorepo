@@ -39,16 +39,20 @@ function render({
   sessions,
   target,
   openSessionId = "",
+  spaces = SPACES,
+  currentSpaceId = "default",
 }: {
   sessions: SessionSummary[];
   target: string;
   openSessionId?: string;
+  spaces?: Space[];
+  currentSpaceId?: string;
 }): string {
   return renderToStaticMarkup(
     createElement(SessionDiagnosticsCard, {
       sessions,
-      spaces: SPACES,
-      currentSpaceId: "default",
+      spaces,
+      currentSpaceId,
       openSessionId,
       target,
       onSelectTarget: () => {},
@@ -157,4 +161,25 @@ test("スペースの絞り込みは検索欄の下・listbox の外に出し、
   assert.match(html, /<button[^>]*aria-pressed="true"[^>]*>\s*すべて/, "既定は「すべて」を選ぶ");
   const filter = html.indexOf('aria-label="スペースで絞り込む"');
   assert.ok(filter < html.indexOf('role="listbox"'), "絞り込みは listbox の外に置く");
+});
+
+test("同名・同件数のスペースでも直近 6 件の枠を共有しない", () => {
+  const sameSpaces: Space[] = [
+    { id: "default", name: "既定", createdAt: 0 },
+    { id: "a", name: "同名", createdAt: 1 },
+    { id: "b", name: "同名", createdAt: 2 },
+  ];
+  const sessions = [summary({ sessionId: "open" })];
+  for (let index = 1; index <= 7; index += 1) {
+    sessions.push(summary({ sessionId: `a-${index}`, spaceId: "a", title: `A ${index}` }));
+    sessions.push(summary({ sessionId: `b-${index}`, spaceId: "b", title: `B ${index}` }));
+  }
+  const html = render({ sessions, target: "open", openSessionId: "open", spaces: sameSpaces });
+  assert.equal((html.match(/role="option"/g) ?? []).length, 1 + 6 + 6, "両方のスペースから 6 件ずつ出す");
+  assert.equal(
+    (html.match(/role="group" aria-label="同名・7 件"/g) ?? []).length,
+    2,
+    "同じ見出しでも 2 グループに分かれる",
+  );
+  assert.ok(html.includes("A 1") && html.includes("B 1"), "後のスペースの候補も残る");
 });

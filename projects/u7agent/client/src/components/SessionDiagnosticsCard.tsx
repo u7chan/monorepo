@@ -94,7 +94,11 @@ export function SessionDiagnosticsCard({
     return limitSelectMenuGroups(matched, DIAGNOSTICS_RECENT_PER_SPACE, target);
   };
   const spaceControls = (
-    <div className="flex flex-wrap gap-1" role="group" aria-label="スペースで絞り込む">
+    <div
+      className="flex max-w-full min-w-0 scrollbar-thin flex-nowrap items-center gap-1 overflow-x-auto pb-0.5"
+      role="group"
+      aria-label="スペースで絞り込む"
+    >
       {[{ id: "all", name: "すべて", count: sessions.length, current: false }, ...spaceFilters].map((space) => {
         const active = spaceFilter === space.id;
         return (
@@ -104,7 +108,7 @@ export function SessionDiagnosticsCard({
             aria-pressed={active}
             onClick={() => setSpaceFilter(space.id)}
             className={cn(
-              "inline-flex min-h-6 items-center gap-1 rounded-full border px-2 text-2xs transition-colors singleColumn:min-h-8 singleColumn:text-1xs",
+              "inline-flex min-h-6 shrink-0 items-center gap-1 rounded-full border px-2 text-2xs transition-colors singleColumn:min-h-8 singleColumn:text-1xs",
               active
                 ? "border-accent/40 bg-accent-wash text-accent-text"
                 : "border-line text-ink-muted hover:border-accent/40 hover:text-ink-soft",
