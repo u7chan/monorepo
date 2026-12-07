@@ -3,7 +3,13 @@ import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { AGENT_PRESETS, BUILTIN_AGENT_PRESET, agentPresetOf, agentPresetValue } from "../src/lib/agentPresets";
+import {
+  AGENT_PRESETS,
+  BUILTIN_AGENT_PRESET,
+  agentPresetOf,
+  agentPresetValue,
+  randomAgentPresetIcon,
+} from "../src/lib/agentPresets";
 
 /** client/ 直下。assets の実在は public/ からの相対で見る */
 const CLIENT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -41,5 +47,31 @@ test("bundled preset images are webp files within the server limit", () => {
     assert.ok(bytes.length <= ICON_MAX_BYTES, `${preset.src} is ${bytes.length} bytes`);
     assert.equal(bytes.subarray(0, 4).toString("latin1"), "RIFF", `${preset.src} is not a RIFF file`);
     assert.equal(bytes.subarray(8, 12).toString("latin1"), "WEBP", `${preset.src} is not a webp file`);
+  }
+});
+
+test("randomAgentPresetIcon selects only from the 30 selectable presets", () => {
+  const selectableValues = new Set(AGENT_PRESETS.map((preset) => agentPresetValue(preset)));
+  assert.equal(
+    randomAgentPresetIcon(() => 0),
+    agentPresetValue(AGENT_PRESETS[0]),
+  );
+  assert.equal(
+    randomAgentPresetIcon(() => 0.999999),
+    agentPresetValue(AGENT_PRESETS[AGENT_PRESETS.length - 1]),
+  );
+  // 境界外の値が来ても範囲内へ丸める
+  assert.equal(
+    randomAgentPresetIcon(() => 1),
+    agentPresetValue(AGENT_PRESETS[AGENT_PRESETS.length - 1]),
+  );
+  assert.equal(
+    randomAgentPresetIcon(() => -0.1),
+    agentPresetValue(AGENT_PRESETS[0]),
+  );
+  for (let i = 0; i < AGENT_PRESETS.length; i += 1) {
+    const picked = randomAgentPresetIcon(() => i / AGENT_PRESETS.length);
+    assert.ok(selectableValues.has(picked));
+    assert.notEqual(picked, agentPresetValue(BUILTIN_AGENT_PRESET));
   }
 });

@@ -5,7 +5,13 @@ import { builtinSkillEntries } from "../builtin-skills";
 import { composeFileSkills, listSyncedSkills } from "../file-skills";
 import { sandboxFailure, sandboxNotConfigured } from "../http";
 import { SandboxRequestError, type SandboxWorkspaceClient } from "../sandbox/client";
-import { SandboxSkillsSchema, type CreateAgentBody, type ReorderAgentsBody, type UpdateAgentBody } from "../schema";
+import {
+  SandboxSkillsSchema,
+  type CreateAgentBody,
+  type CreateUploadedAgentIconBody,
+  type ReorderAgentsBody,
+  type UpdateAgentBody,
+} from "../schema";
 
 export function createCatalogRoutes({
   catalog,
@@ -43,6 +49,18 @@ export function createCatalogRoutes({
       if (isBuiltin(c)) return c.json({ error: "Built-in agent cannot be deleted" }, 400);
       if (!catalog.removeAgent(c.req.param("id") ?? "")) {
         return c.json({ error: "Agent not found" }, 404);
+      }
+      return c.json({ ok: true });
+    },
+
+    createUploadedIcon: (c: Context, body: CreateUploadedAgentIconBody) => {
+      const { icon, created } = catalog.saveUploadedIcon(body.dataUrl);
+      return c.json({ icon }, created ? 201 : 200);
+    },
+
+    removeUploadedIcon: (c: Context) => {
+      if (!catalog.removeUploadedIcon(c.req.param("id") ?? "")) {
+        return c.json({ error: "Uploaded icon not found" }, 404);
       }
       return c.json({ ok: true });
     },

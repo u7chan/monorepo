@@ -15,6 +15,17 @@ export function agentDeleteConfirmRequest(name: string): ConfirmRequest {
   };
 }
 
+/** アップロード済みアイコンのストック削除の確認。使用中のエージェントへ影響しないことも示す */
+export function uploadedIconDeleteConfirmRequest(): ConfirmRequest {
+  return {
+    kind: "confirm",
+    title: "アップロード済みアイコンを削除",
+    body: ["アイコン一覧のストックから削除します。すでにこのアイコンを設定しているエージェントには影響しません。"],
+    confirmLabel: "削除する",
+    danger: true,
+  };
+}
+
 /** 定型プロンプトのマスタ削除の確認。使用先が無いことを確認してから出す */
 export function promptDeleteConfirmRequest(label: string): ConfirmRequest {
   return {

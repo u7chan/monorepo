@@ -5,6 +5,7 @@ import { useWideLayout } from "../hooks/useLayoutMode";
 import { useLatestRef } from "../hooks/useLatestRef";
 import { useListDetailPane } from "../hooks/useListDetailPane";
 import { selectableAgents } from "../lib/agentSelection";
+import { randomAgentPresetIcon } from "../lib/agentPresets";
 import { createReorderFlow, type ReorderNoteKind, type ReorderState } from "../lib/reorderFlow";
 import { reorderRows } from "../lib/listReorder";
 import { orderFailureNoteText } from "../lib/orderNote";
@@ -103,14 +104,20 @@ export function AgentSettingsPage({
    * 下書きはページが持つ (docs/ui-layout.md の「設定の一覧と編集の境界」)。初期化の判定は参照ではなく
    * 編集対象の内容で行い、並び替えや同じ内容の取り直しで未保存の下書きを消さない。
    */
-  const [agentForm, setAgentForm] = useState<AgentForm>(() => agentFormOf(editingAgent));
-  const [formSource, setFormSource] = useState(() => ({ editingId, key: agentFormKey(editingAgent) }));
+  const initialFormOf = (target: typeof editingAgent) =>
+    agentFormOf(target, target ? undefined : { defaultIcon: randomAgentPresetIcon() });
   const nextFormKey = agentFormKey(editingAgent);
+  const [formSource, setFormSource] = useState(() => {
+    const baseline = initialFormOf(editingAgent);
+    return { editingId, key: nextFormKey, baseline };
+  });
+  const [agentForm, setAgentForm] = useState<AgentForm>(() => formSource.baseline);
   if (formSource.editingId !== editingId || formSource.key !== nextFormKey) {
-    setFormSource({ editingId, key: nextFormKey });
-    setAgentForm(agentFormOf(editingAgent));
+    const baseline = initialFormOf(editingAgent);
+    setFormSource({ editingId, key: nextFormKey, baseline });
+    setAgentForm(baseline);
   }
-  const dirty = !builtinEditing && isAgentFormDirty(agentForm, editingAgent);
+  const dirty = !builtinEditing && isAgentFormDirty(agentForm, editingAgent, formSource.baseline);
 
   const selectAgent = (nextId: string | null) => {
     setEditingId(nextId);

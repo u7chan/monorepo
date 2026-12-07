@@ -22,6 +22,7 @@ import type {
   SaveFileSkillBody,
   UpdateAgentBody,
   UpdatePromptBody,
+  UploadedAgentIcon,
   CreatePromptBody,
 } from "../types";
 
@@ -47,6 +48,16 @@ export const deleteAgent = async (id: string): Promise<unknown> => {
 
 export const reorderAgents = async (ids: readonly string[]): Promise<{ agents: AgentDef[] }> => {
   const res = await ensureOk(client.api.agents.order.$patch({ json: { ids: [...ids] } }));
+  return res.json();
+};
+
+export const uploadAgentIcon = async (dataUrl: string): Promise<{ icon: UploadedAgentIcon }> => {
+  const res = await ensureOk(client.api.agents.icons.$post({ json: { dataUrl } }));
+  return res.json();
+};
+
+export const deleteAgentIcon = async (id: string): Promise<unknown> => {
+  const res = await ensureOk(client.api.agents.icons[":id"].$delete({ param: { id } }));
   return res.json();
 };
 

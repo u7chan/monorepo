@@ -3,19 +3,23 @@
  * モデルのフォールバックや `promptIds` の除去を「毎回の更新」に見せない (docs/backup.md)。
  * 日本語の文言は `client/src/lib/backup.ts` が持ち、ここはコードと値だけを返す。
  */
+import { randomUUID } from "node:crypto";
+import { isValidUploadedIconDataUrl } from "../agent-icon";
 import { importedAgent } from "../agents";
-import type { PromptRow, StoredAgent } from "../app-db";
+import type { PromptRow, StoredAgent, UploadedAgentIconRow } from "../app-db";
 import { importedPromptContent } from "../prompts";
-import type {
-  BackupAgent,
-  BackupBlocker,
-  BackupDiffCounts,
-  BackupDiffItem,
-  BackupDiffStatus,
-  BackupPrompt,
-  BackupTargetPlan,
-  BackupWarning,
-  ModelRef,
+import {
+  AGENT_UPLOADED_ICONS_MAX,
+  type BackupAgent,
+  type BackupBlocker,
+  type BackupDiffCounts,
+  type BackupDiffItem,
+  type BackupDiffStatus,
+  type BackupPrompt,
+  type BackupTargetPlan,
+  type BackupUploadedIcon,
+  type BackupWarning,
+  type ModelRef,
 } from "../schema";
 import type { SandboxSkillImportPlanEntry, SandboxSkillsImportPlan } from "../sandbox/protocol";
 import { parseGithubSkillRef } from "../skill-source";
@@ -326,6 +330,53 @@ export function planAgents(input: {
     deleteIds,
     order: input.normalized.map((entry) => entry.agent.id),
   };
+}
+
+export interface UploadedIconsPlan {
+  upserts: UploadedAgentIconRow[];
+  deleteIds: string[];
+  changed: boolean;
+}
+
+/**
+ * アップロード済みアイコンのストック差分。
+ * 新形式バックアップ (`backup !== undefined`) は全置換同期、旧形式 (`undefined`) は既存ストックを残しつつ
+ * 復元エージェントが持つ未登録のアップロード画像を上限まで補完する。
+ */
+export function planUploadedIcons(input: {
+  current: readonly UploadedAgentIconRow[];
+  backup: readonly BackupUploadedIcon[] | undefined;
+  agents: readonly StoredAgent[];
+  now?: number;
+}): UploadedIconsPlan {
+  if (input.backup === undefined) {
+    const existingDataUrls = new Set(input.current.map((row) => row.dataUrl));
+    const upserts: UploadedAgentIconRow[] = [];
+    const baseNow = input.now ?? Date.now();
+    for (const agent of input.agents) {
+      if (input.current.length + upserts.length >= AGENT_UPLOADED_ICONS_MAX) break;
+      const icon = agent.icon;
+      if (!icon || existingDataUrls.has(icon) || !isValidUploadedIconDataUrl(icon)) continue;
+      existingDataUrls.add(icon);
+      upserts.push({ id: `icon-${randomUUID()}`, dataUrl: icon, createdAt: baseNow + upserts.length });
+    }
+    return { upserts, deleteIds: [], changed: upserts.length > 0 };
+  }
+
+  const currentById = new Map(input.current.map((row) => [row.id, row]));
+  const sameIds = new Set<string>();
+  const upserts: UploadedAgentIconRow[] = [];
+  for (const row of input.backup) {
+    const existing = currentById.get(row.id);
+    if (existing && existing.dataUrl === row.dataUrl && existing.createdAt === row.createdAt) {
+      sameIds.add(row.id);
+      continue;
+    }
+    upserts.push({ id: row.id, dataUrl: row.dataUrl, createdAt: row.createdAt });
+  }
+  // 同一行以外を先に削除してから upsert することで、ID 違いや入れ替えによる UNIQUE(dataUrl) 衝突を防ぐ
+  const deleteIds = input.current.filter((row) => !sameIds.has(row.id)).map((row) => row.id);
+  return { upserts, deleteIds, changed: upserts.length > 0 || deleteIds.length > 0 };
 }
 
 export interface SkillsPlan {

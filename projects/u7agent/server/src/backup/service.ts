@@ -42,11 +42,13 @@ import {
   planAgents,
   planPrompts,
   planSkills,
+  planUploadedIcons,
   type AgentsPlan,
   type BackupModelResolver,
   type NormalizedAgent,
   type PromptsPlan,
   type SkillsPlan,
+  type UploadedIconsPlan,
 } from "./plan";
 
 const ALL_TARGETS: readonly BackupTarget[] = ["prompts", "agents", "skills"];
@@ -175,6 +177,7 @@ interface RestorePlanDraft {
   plan: BackupRestorePlan;
   prompts: PromptsPlan | null;
   agents: AgentsPlan | null;
+  uploadedIcons: UploadedIconsPlan | null;
   skills: SkillDraft | null;
 }
 
@@ -300,6 +303,14 @@ export function createBackupService(deps: BackupServiceDeps): BackupService {
       ? planPrompts({ current: customPrompts(), backup: parsed.prompts, survivingAgents })
       : null;
     const agents = agentsSelected ? planAgents({ current: currentAgents, normalized }) : null;
+    const uploadedIcons = agentsSelected
+      ? planUploadedIcons({
+          current: deps.db.listAgentIcons(),
+          backup: parsed.uploadedIcons,
+          agents: normalized.map((entry) => entry.agent),
+          now: now().getTime(),
+        })
+      : null;
 
     const plans = [prompts?.plan, agents?.plan, skills?.plan.plan].filter(
       (plan): plan is NonNullable<typeof plan> => plan !== undefined,
@@ -307,13 +318,17 @@ export function createBackupService(deps: BackupServiceDeps): BackupService {
     const blocked = plans.some((plan) => plan.blocker !== null);
     const changed =
       !blocked &&
-      plans.some((plan) => plan.counts.added + plan.counts.updated + plan.counts.removed + plan.counts.reordered > 0);
+      (plans.some(
+        (plan) => plan.counts.added + plan.counts.updated + plan.counts.removed + plan.counts.reordered > 0,
+      ) ||
+        Boolean(uploadedIcons?.changed));
     const kept = ALL_TARGETS.filter((target) => !parsed.selected.includes(target));
 
     return {
       plan: { manifest: parsed.manifest, selected: parsed.selected, plans, changed, blocked, kept },
       prompts,
       agents,
+      uploadedIcons,
       skills,
     };
   };
@@ -329,7 +344,8 @@ export function createBackupService(deps: BackupServiceDeps): BackupService {
     }
     if (selected.includes("agents")) {
       const agents = deps.db.listAgents().map((agent) => backupAgentOf(agent));
-      const size = jsonBytes({ agents }).length;
+      const uploadedIcons = deps.db.listAgentIcons();
+      const size = jsonBytes({ agents, uploadedIcons }).length;
       entries.push({ target: "agents", count: agents.length, bytes: size });
       bytes += size;
     }
@@ -488,7 +504,10 @@ export function createBackupService(deps: BackupServiceDeps): BackupService {
           if (selected.includes("agents")) {
             entries.push({
               name: BACKUP_AGENTS_FILE_ENTRY,
-              data: jsonBytes({ agents: deps.db.listAgents().map((agent) => backupAgentOf(agent)) }),
+              data: jsonBytes({
+                agents: deps.db.listAgents().map((agent) => backupAgentOf(agent)),
+                uploadedIcons: deps.db.listAgentIcons(),
+              }),
             });
           }
           if (selected.includes("skills")) {
@@ -517,13 +536,15 @@ export function createBackupService(deps: BackupServiceDeps): BackupService {
 
         const promptsPlan = draft.prompts;
         const agentsPlan = draft.agents;
+        const uploadedIconsPlan = draft.uploadedIcons;
         const changedOf = (plan: { counts: BackupDiffCounts } | null) =>
           plan !== null && plan.counts.added + plan.counts.updated + plan.counts.removed + plan.counts.reordered > 0;
         const promptsChanged = changedOf(promptsPlan?.plan ?? null);
         const agentsChanged = changedOf(agentsPlan?.plan ?? null);
+        const iconsChanged = Boolean(uploadedIconsPlan?.changed);
 
         // DB を先に確定させる。ここで失敗した場合は 503 (not_stored) になり、スキルには触れない
-        if (promptsChanged || agentsChanged) {
+        if (promptsChanged || agentsChanged || iconsChanged) {
           deps.db.applyDefinitions({
             deleteAgentIds: agentsChanged ? (agentsPlan?.deleteIds ?? []) : [],
             promptUpserts: promptsChanged ? (promptsPlan?.upserts ?? []) : [],
@@ -531,10 +552,14 @@ export function createBackupService(deps: BackupServiceDeps): BackupService {
             deletePromptIds: promptsChanged ? (promptsPlan?.deleteIds ?? []) : [],
             agentOrder: agentsChanged ? (agentsPlan?.order ?? []) : [],
             promptOrder: promptsChanged ? (promptsPlan?.order ?? []) : [],
+            deleteAgentIconIds: iconsChanged ? (uploadedIconsPlan?.deleteIds ?? []) : [],
+            agentIconUpserts: iconsChanged ? (uploadedIconsPlan?.upserts ?? []) : [],
           });
         }
         if (promptsChanged && promptsPlan) applied.push({ target: "prompts", counts: promptsPlan.plan.counts });
-        if (agentsChanged && agentsPlan) applied.push({ target: "agents", counts: agentsPlan.plan.counts });
+        if ((agentsChanged || iconsChanged) && agentsPlan) {
+          applied.push({ target: "agents", counts: agentsPlan.plan.counts });
+        }
 
         if (draft.skills && parsed.skillsZip) {
           const failures = await applySkills(parsed.skillsZip, draft.skills);

@@ -4656,3 +4656,51 @@ test("an undecryptable voice input row reads as stored but unusable and keeps he
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("the v51 -> v52 migration imports existing uploaded agent icons into agent_icons once", () => {
+  const dir = tempStoreDir();
+  const makeWebp = (byte: number) => {
+    const body = Buffer.alloc(32, byte);
+    body.write("RIFF", 0, "latin1");
+    body.write("WEBP", 8, "latin1");
+    return `data:image/webp;base64,${body.toString("base64")}`;
+  };
+  const iconA = makeWebp(1);
+  const iconB = makeWebp(2);
+  try {
+    const first = AppDb.open({ storeDir: dir });
+    first.saveAgent({ id: "a1", name: "A1", description: "", systemPrompt: "", icon: iconA });
+    first.saveAgent({ id: "a2", name: "A2", description: "", systemPrompt: "", icon: iconA });
+    first.saveAgent({ id: "a3", name: "A3", description: "", systemPrompt: "", icon: iconB });
+    first.saveAgent({ id: "a4", name: "A4", description: "", systemPrompt: "", icon: "preset:lantern-explorer" });
+    first.saveAgent({ id: "a5", name: "A5", description: "", systemPrompt: "", icon: "data:image/webp;base64,AAAA" });
+    first.saveAgent({ id: "a6", name: "A6", description: "", systemPrompt: "" });
+    first.close();
+
+    // v51 相当の状態を再現してから再オープンする
+    const raw = new DatabaseSync(join(dir, APP_DB_FILENAME));
+    raw.exec("DROP TABLE agent_icons");
+    raw.exec("PRAGMA user_version = 51");
+    raw.close();
+
+    const migrated = AppDb.open({ storeDir: dir });
+    const icons = migrated.listAgentIcons();
+    assert.equal(icons.length, 2, "有効なアップロード画像だけを重複排除して取り込む");
+    assert.deepEqual(new Set(icons.map((row) => row.dataUrl)), new Set([iconA, iconB]));
+
+    // v52 以降に削除したストックは再オープンしても復活しない
+    assert.equal(migrated.deleteAgentIcon(icons[0]!.id), true);
+    migrated.close();
+
+    const reopened = AppDb.open({ storeDir: dir });
+    assert.equal(reopened.listAgentIcons().length, 1);
+    reopened.close();
+
+    const check = new DatabaseSync(join(dir, APP_DB_FILENAME));
+    assert.equal(Number(check.prepare("PRAGMA user_version").get()?.user_version), APP_DB_SCHEMA_VERSION);
+    assert.ok(tableNames(check).includes("agent_icons"));
+    check.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

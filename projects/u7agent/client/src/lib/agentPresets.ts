@@ -59,3 +59,10 @@ export function agentPresetOf(icon: string | undefined): AgentPreset | undefined
 export function agentPresetValue(preset: AgentPreset): string {
   return `preset:${preset.id}`;
 }
+
+/** 新規エージェント作成時の初期値として 30 体のプリセットから 1 つをランダムに選ぶ */
+export function randomAgentPresetIcon(random: () => number = Math.random): string {
+  const raw = Math.floor(random() * AGENT_PRESETS.length);
+  const index = Math.min(AGENT_PRESETS.length - 1, Math.max(0, raw));
+  return agentPresetValue(AGENT_PRESETS[index]);
+}

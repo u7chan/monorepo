@@ -5,8 +5,16 @@ import type { AgentDef } from "../src/types";
 
 // api/http.ts (location.origin を読む) を辿るため、node では最小の shim を置いてから読み込む
 globalThis.location ??= { origin: "http://localhost" } as Location;
-const { agentFormKey, agentFormOf, agentPayloadOf, withBuiltinSkillToggled, withCommonSkillToggled, withToolToggled } =
-  await import("../src/components/agent-settings/AgentEditorForm");
+const {
+  agentFormKey,
+  agentFormOf,
+  agentPayloadOf,
+  retainedCustomIconOf,
+  withBuiltinSkillToggled,
+  withCommonSkillToggled,
+  withToolToggled,
+} = await import("../src/components/agent-settings/AgentEditorForm");
+const { uploadedIconDeleteConfirmRequest } = await import("../src/lib/settingsConfirm");
 
 function agent(overrides: Partial<AgentDef> = {}): AgentDef {
   return { id: "agent-a", name: "実装", description: "", systemPrompt: "", ...overrides };
@@ -212,4 +220,34 @@ test("未保存の判定は定義の内容と比べ、同じ内容の取り直�
   // 新規は空のフォームから離れたら未保存
   assert.equal(isAgentFormDirty(agentFormOf(undefined), undefined), false);
   assert.equal(isAgentFormDirty({ ...agentFormOf(undefined), name: "新規" }, undefined), true);
+
+  // ランダム初期アイコンを持つ新規フォームは baseline と比べて未保存を判定する
+  const initial = agentFormOf(undefined, { defaultIcon: "preset:angel" });
+  assert.equal(initial.icon, "preset:angel");
+  assert.equal(isAgentFormDirty(initial, undefined, initial), false);
+  assert.equal(isAgentFormDirty({ ...initial, icon: "preset:demon" }, undefined, initial), true);
+  assert.equal(isAgentFormDirty({ ...initial, name: "新エージェント" }, undefined, initial), true);
+});
+
+test("ストックから削除済みの保存済みカスタム画像だけを retainedCustomIconOf が返す", () => {
+  const customA = "data:image/webp;base64,UklGRiIAAABXRUJQ";
+  const customB = "data:image/webp;base64,UklGRjAAAABXRUJQ";
+  const stocked = [{ id: "icon-1", dataUrl: customA, createdAt: 1 }];
+
+  assert.equal(retainedCustomIconOf(agent({ icon: customA }), stocked), null, "ストックに在る画像は重複表示しない");
+  assert.equal(
+    retainedCustomIconOf(agent({ icon: customB }), stocked),
+    customB,
+    "ストックに無い保存済み画像は戻せるよう残す",
+  );
+  assert.equal(retainedCustomIconOf(agent({ icon: "preset:angel" }), stocked), null);
+  assert.equal(retainedCustomIconOf(agent(), stocked), null);
+  assert.equal(retainedCustomIconOf(undefined, stocked), null);
+});
+
+test("アップロード済みアイコンの削除確認は使用中エージェントへ影響しないことを伝える", () => {
+  const request = uploadedIconDeleteConfirmRequest();
+  assert.equal(request.title, "アップロード済みアイコンを削除");
+  assert.equal(request.danger, true);
+  assert.ok(request.body?.some((line) => line.includes("影響しません")));
 });

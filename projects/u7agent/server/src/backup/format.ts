@@ -5,10 +5,12 @@
  */
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { validateUploadedIconDataUrl } from "../agent-icon";
 import { httpError } from "../http";
 import {
   AGENT_ORDER_IDS_MAX,
   AGENT_PROMPT_LIMIT,
+  AGENT_UPLOADED_ICONS_MAX,
   BACKUP_AGENTS_FILE_ENTRY,
   BACKUP_APP,
   BACKUP_JSON_MAX_BYTES,
@@ -27,6 +29,7 @@ import {
   type BackupManifest,
   type BackupPrompt,
   type BackupTarget,
+  type BackupUploadedIcon,
 } from "../schema";
 import { BUILTIN_AGENT_ID } from "../builtin-catalog";
 import { SANDBOX_MAX_UPLOAD_BYTES } from "../sandbox/protocol";
@@ -53,6 +56,8 @@ export interface ParsedBackup {
   manifest: BackupManifest;
   prompts: BackupPrompt[];
   agents: BackupAgent[];
+  /** `agents.json` に含まれていたアップロード済みアイコンのストック。旧形式 ZIP (キー省略) は undefined */
+  uploadedIcons?: BackupUploadedIcon[];
   /** 展開した `skills.zip` の絶対パス。対象に含まれないときは null */
   skillsZip: string | null;
   /** 復元で実際に置き換える対象 (manifest と query の積) */
@@ -96,6 +101,12 @@ function validateAgentEntry(entry: BackupAgent): BackupAgent {
   }
   for (const promptId of promptIds) normalizeId(promptId, "Prompt", PROMPT_ID_MAX);
   return entry;
+}
+
+function validateUploadedIconEntry(entry: BackupUploadedIcon): BackupUploadedIcon {
+  const id = normalizeId(entry.id, "Uploaded icon", BACKUP_AGENT_ID_MAX);
+  const dataUrl = validateUploadedIconDataUrl(entry.dataUrl);
+  return { id, dataUrl, createdAt: entry.createdAt };
 }
 
 function assertUniqueIds(ids: readonly string[], name: string): void {
@@ -211,6 +222,7 @@ export async function readBackup(path: string, options: ReadBackupOptions): Prom
   }
 
   let agents: BackupAgent[] = [];
+  let uploadedIcons: BackupUploadedIcon[] | undefined;
   if (manifest.targets.includes("agents")) {
     const parsed = BackupAgentsFileSchema.safeParse(await readTargetJson("agents"));
     if (!parsed.success) throw invalid("Backup agents are invalid");
@@ -222,6 +234,21 @@ export async function readBackup(path: string, options: ReadBackupOptions): Prom
       agents.map((entry) => entry.id),
       "agent",
     );
+    if (parsed.data.uploadedIcons !== undefined) {
+      if (parsed.data.uploadedIcons.length > AGENT_UPLOADED_ICONS_MAX) {
+        throw invalid(`Backup has too many uploaded icons (max ${AGENT_UPLOADED_ICONS_MAX})`);
+      }
+      uploadedIcons = parsed.data.uploadedIcons.map(validateUploadedIconEntry);
+      assertUniqueIds(
+        uploadedIcons.map((entry) => entry.id),
+        "uploaded icon",
+      );
+      const seenDataUrls = new Set<string>();
+      for (const icon of uploadedIcons) {
+        if (seenDataUrls.has(icon.dataUrl)) throw invalid(`Duplicate uploaded icon dataUrl: ${icon.id}`);
+        seenDataUrls.add(icon.dataUrl);
+      }
+    }
   }
 
   let skillsZip: string | null = null;
@@ -235,5 +262,5 @@ export async function readBackup(path: string, options: ReadBackupOptions): Prom
     await extractZipEntry({ archive: path, entry, target: skillsZip, dataLimit: archive.dataLimit });
   }
 
-  return { manifest, prompts, agents, skillsZip, selected };
+  return { manifest, prompts, agents, ...(uploadedIcons !== undefined ? { uploadedIcons } : {}), skillsZip, selected };
 }
