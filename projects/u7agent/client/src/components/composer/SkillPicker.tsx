@@ -11,6 +11,7 @@ import {
   sessionSkillWarning,
   skillCommandText,
 } from "../../lib/sessionSkills";
+import { skillSourceName } from "../../lib/skillSources";
 import { skillPickerLayout, skillPickerLeft, skillPickerTop, skillPickerWidth } from "../../lib/skillPicker";
 import { POPOVER_MARGIN } from "../../lib/popoverPlacement";
 import { usePopoverShell, type PopoverPlaceInput } from "../../hooks/usePopoverShell";
@@ -197,6 +198,11 @@ export function SkillPicker({
                         {skill.description ? (
                           <span className="min-w-0 truncate text-2xs text-ink-soft singleColumn:text-xs">
                             {skill.description}
+                          </span>
+                        ) : null}
+                        {skill.source ? (
+                          <span className="min-w-0 truncate text-3xs text-ink-faint singleColumn:text-1xs">
+                            GitHub: {skillSourceName(skill.source)}
                           </span>
                         ) : null}
                         {warning ? <span className="text-3xs text-warn singleColumn:text-1xs">{warning}</span> : null}

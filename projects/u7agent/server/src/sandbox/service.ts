@@ -4,6 +4,7 @@
  * /v1/* は未認証を 401 で拒否し、/healthz だけは Compose healthcheck 用に無認証で開ける。
  */
 import { createHash, timingSafeEqual } from "node:crypto";
+import { dirname, join } from "node:path";
 import { Hono } from "hono";
 import { DEFAULT_ARCHIVE_EXCLUDE_NAMES } from "../archive-rules";
 import { messageFor } from "../errors";
@@ -67,6 +68,7 @@ import {
 import { readRouteJson, routeError } from "./route-http";
 import { probeSandboxRuntime, type SandboxRuntimeProbeResult } from "./runtime-info";
 import { importSkills, parseReplaceQuery } from "./skill-import";
+import { createSkillSourceStore } from "./skill-sources";
 import { SKILLS_SCAN_TIMEOUT_MS } from "./skills-scan";
 import { createToolExecution } from "./tool-execution";
 import {
@@ -168,6 +170,7 @@ export function createSandboxService(options: SandboxServiceOptions): SandboxSer
     gate: new SerialLock(),
   };
   const tools = createToolExecution(rootCwd, gitPath, options, skillCrud.gate);
+  const skillSources = createSkillSourceStore(skillCrud);
 
   const app = new Hono();
 
@@ -361,6 +364,53 @@ export function createSandboxService(options: SandboxServiceOptions): SandboxSer
           signal: c.req.raw.signal,
         }),
       );
+    } catch (error) {
+      return routeError(c, error, 500);
+    }
+  });
+
+  // GitHub 同期元。取得は BFF が行い、ここは受け取った ZIP の検証・反映・解除だけを担う
+  app.get("/v1/skill-sources", async (c) => {
+    try {
+      return c.json(await skillSources.list());
+    } catch (error) {
+      return routeError(c, error, 500);
+    }
+  });
+
+  app.post("/v1/skill-sources/preview", async (c) => {
+    try {
+      return c.json(
+        await skillSources.preview({
+          repoId: Number(c.req.query("repoId")),
+          owner: c.req.query("owner") ?? "",
+          repo: c.req.query("repo") ?? "",
+          commit: c.req.query("commit") ?? "",
+          body: c.req.raw.body,
+          signal: c.req.raw.signal,
+        }),
+      );
+    } catch (error) {
+      return routeError(c, error, 500);
+    }
+  });
+
+  app.post("/v1/skill-sources/apply", async (c) => {
+    const parsed = await readRouteJson(c);
+    if (!parsed.ok) return parsed.response;
+    const { token: previewToken } = (parsed.body ?? {}) as { token?: unknown };
+    if (typeof previewToken !== "string") return c.json({ error: "token must be a string" }, 400);
+    try {
+      return c.json(await skillSources.apply(previewToken));
+    } catch (error) {
+      return routeError(c, error, 500);
+    }
+  });
+
+  app.delete("/v1/skill-sources", async (c) => {
+    try {
+      await skillSources.remove(Number(c.req.query("repoId")), c.req.query("revision") ?? "");
+      return c.body(null, 204);
     } catch (error) {
       return routeError(c, error, 500);
     }
@@ -625,7 +675,14 @@ export function createSandboxService(options: SandboxServiceOptions): SandboxSer
     if (!isValidEntryName(name)) return c.json({ error: `Invalid name: ${name}` }, 400);
     try {
       return c.json(
-        await withCommonGate(skillCrud, [{ path, mode: "any" }], () => renameWorkspaceEntry(rootCwd, path, name)),
+        await withCommonGate(
+          skillCrud,
+          [
+            { path, mode: "any" },
+            { path: join(dirname(path), name), mode: "any" },
+          ],
+          () => renameWorkspaceEntry(rootCwd, path, name),
+        ),
       );
     } catch (error) {
       return routeError(c, error, 500);

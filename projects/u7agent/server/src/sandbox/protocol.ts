@@ -403,6 +403,8 @@ export interface SandboxSkillImportPlanEntry {
   name: string;
   status: SandboxSkillImportStatus;
   reason?: string;
+  /** 同名を持つ GitHub 同期元 (`owner/repo`)。この行は `conflict` で、置き換えの指定でも取り込まない */
+  syncedSource?: string;
 }
 
 /** POST /v1/skills/import の dry run の応答。何も変更しない */
@@ -434,6 +436,45 @@ export interface SandboxSkillsImportApply {
 
 /** 取り込みの応答は mode で形が違う (plan は skills、apply は applied / skipped) */
 export type SandboxSkillsImportResult = SandboxSkillsImportPlan | SandboxSkillsImportApply;
+
+/** 同期元 1 件の登録情報と、そこから発見できるスキル。`revision` は反映のたびに変わる */
+export interface SandboxSkillSource {
+  repoId: number;
+  owner: string;
+  repo: string;
+  url: string;
+  commit: string;
+  /** 最後に反映に成功した時刻 (epoch ms) */
+  syncedAt: number;
+  revision: string;
+  skills: SandboxSkillEntry[];
+}
+
+export interface SandboxSkillSourcesResponse {
+  sources: SandboxSkillSource[];
+}
+
+export type SandboxSkillSourceChange = "added" | "updated" | "unchanged" | "removed";
+
+export interface SandboxSkillSourcePreviewEntry {
+  name: string;
+  description: string;
+  change: SandboxSkillSourceChange;
+}
+
+/** 反映前の確認。`token` は 1 回だけ使え、確認時の登録状態が変わると無効になる */
+export interface SandboxSkillSourcePreview {
+  token: string;
+  mode: "new" | "sync";
+  repoId: number;
+  owner: string;
+  repo: string;
+  url: string;
+  commit: string;
+  /** 反映中のコミット (`sync` のときだけ) */
+  currentCommit?: string;
+  skills: SandboxSkillSourcePreviewEntry[];
+}
 
 /**
  * GUI から保存できる SKILL.md のサイズ。保存の要求は BFF の bodyGuard (64 KiB) を通るため、

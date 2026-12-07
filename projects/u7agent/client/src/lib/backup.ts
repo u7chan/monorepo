@@ -62,6 +62,7 @@ const WARNING_TEXT: Record<string, string> = {
   model_not_allowed: "許可リストで除外されているため、アプリ既定に戻しました",
   prompt_reference_removed: "参照先の定型プロンプトが無いため、紐づけを外しました",
   common_skill_not_found: "共通スキルが見つかりません (許可リストは残しました)",
+  synced_skill_not_found: "GitHub 同期のスキルが未登録です (許可リストは残しました)",
   builtin_skill_not_found: "組み込みスキルが見つかりません (許可リストは残しました)",
   tool_not_found: "ツールが見つかりません (許可リストは残しました)",
 };
@@ -69,6 +70,7 @@ const WARNING_TEXT: Record<string, string> = {
 const BLOCKER_TEXT: Record<string, string> = {
   prompt_in_use: "適用後も残るエージェントが参照している定型プロンプトは削除できません",
   skill_invalid: "取り込めないスキルがあります",
+  skill_synced: "GitHub 同期と同名のスキルがあります (先に UnSync してください)",
   skill_unreadable: "スキルの ZIP を検証できません",
   skill_too_large: "スキルの ZIP が大きすぎます",
   skill_unavailable: "サンドボックスが未設定のためスキルを復元できません",

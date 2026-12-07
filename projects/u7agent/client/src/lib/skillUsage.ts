@@ -2,6 +2,7 @@
  * スキルの「使用中エージェント数」の導出。数えるのはユーザー定義エージェントの実効集合で、ビルトインの
  * 汎用アシスタントと実セッションは対象外。同名は共通を優先する (`overridden` だけで一律 0 にしない)。
  */
+import { commonSkillKey, parseGithubSkillRef } from "server/skill-source";
 import type { AgentDef, FileSkillInfo } from "../types";
 import { allowedNames } from "./agentAllowlist";
 
@@ -20,13 +21,17 @@ export type SkillUsageInput = {
   builtinAgentId?: string;
 };
 
-/** スキル名の一覧。共通側はプロジェクト / ユーザーの両方を含む (どちらも `commonSkillNames` の対象) */
+/**
+ * 許可リストと突き合わせる値の一覧。共通側はプロジェクト / ユーザーの両方を含み (どちらも
+ * `commonSkillNames` の対象)、GitHub 同期は同期元の ID 付きの参照になる。
+ */
 function namesOf(skills: readonly FileSkillInfo[]): { common: string[]; builtin: string[] } {
   const common: string[] = [];
   const builtin: string[] = [];
   for (const skill of skills) {
     const bucket = skill.scope === "builtin" ? builtin : common;
-    if (!bucket.includes(skill.name)) bucket.push(skill.name);
+    const key = skill.scope === "builtin" ? skill.name : commonSkillKey(skill);
+    if (!bucket.includes(key)) bucket.push(key);
   }
   return { common, builtin };
 }
@@ -39,8 +44,8 @@ export function effectiveSkills(
   const effective = new Map<string, EffectiveScope>();
   const commonVisible = new Set(names.common);
   const builtinVisible = new Set(names.builtin);
-  for (const name of allowedNames(agent.commonSkillNames, names.common)) {
-    if (commonVisible.has(name)) effective.set(name, "common");
+  for (const key of allowedNames(agent.commonSkillNames, names.common)) {
+    if (commonVisible.has(key)) effective.set(parseGithubSkillRef(key)?.name ?? key, "common");
   }
   for (const name of allowedNames(agent.builtinSkillNames, names.builtin)) {
     // 共通が実効なら組み込みは落とす (上書きされた組み込みは使われない)

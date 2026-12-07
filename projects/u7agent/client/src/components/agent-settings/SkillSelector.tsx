@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { commonSkillKey, parseGithubSkillRef } from "server/skill-source";
 import type { FileSkillsState } from "../../hooks/useFileSkills";
 import { allowlistCount, allowlistCountLabel, isNameAllowed } from "../../lib/agentAllowlist";
 import {
@@ -18,6 +19,7 @@ import {
   groupFileSkills,
 } from "../../lib/fileSkills";
 import { RELOAD_ABOVE_NOTE } from "../../lib/settingsNotes";
+import { skillSourceName } from "../../lib/skillSources";
 import { filterBySearch } from "../../lib/settingsSearch";
 import type { BuiltinSkillInfo, FileSkillInfo } from "../../types";
 import { ReloadButton } from "../ReloadButton";
@@ -57,11 +59,15 @@ export const COMMON_SKILL_EXPLICIT_NOTE = "選んだ共通スキルだけを使�
  * 「ユーザー作成」だけでは対象が伝わらない (docs/api-catalog.md#自然文での発火)。
  */
 export const FILE_INVOCATION_SCOPE_NOTE =
-  "ユーザー作成側は、共通（ワークスペース直下の .agents/skills）と、会話の作業ディレクトリ配下のプロジェクトスキルが対象です。プロジェクトスキルはこの一覧には出ません。";
+  "ユーザー作成側は、共通（ワークスペース直下の .agents/skills）と、会話の作業ディレクトリ配下のプロジェクトスキルが対象です。プロジェクトスキルはこの一覧には出ません。GitHub 同期のスキルは常に明示起動だけです。";
 
-/** 保存名のうち一覧に無いもの (ファイルの削除・改名)。落とさず残すので、自動では直らないことを知らせる */
+/** 保存名のうち一覧に無いもの (削除・改名・同期の解除)。落とさず残すので、自動では直らないことを知らせる */
 function commonSkillMissingNote(names: string[]): string {
-  return `見つかりません: ${names.join("、")}（ファイルが削除・改名されても、保存した名前はそのまま残ります）`;
+  const shown = names.map((name) => {
+    const ref = parseGithubSkillRef(name);
+    return ref ? `${ref.name}（GitHub 同期）` : name;
+  });
+  return `見つかりません: ${shown.join("、")}（削除・改名や同期の解除があっても、保存した指定はそのまま残ります）`;
 }
 
 /** 組み込み側の同じ注記。同梱物が入れ替わったときに保存名が残ることを知らせる */
@@ -118,7 +124,7 @@ export function SkillSelector({
   const [query, setQuery] = useState("");
   // 一覧 API は共通 (user) と組み込みだけを返すので、組み込みを除いた側がそのまま共通スキル
   const commonSkills = fileSkills.status === "ready" ? groupFileSkills(fileSkills.skills).common : [];
-  const commonVisible = commonSkills.map((skill) => skill.name);
+  const commonVisible = commonSkills.map(commonSkillKey);
   const builtinVisible = builtinSkills.map((skill) => skill.name);
   const commonCount = allowlistCount(commonSkillNames, commonVisible);
   const builtinCount = allowlistCount(builtinSkillNames, builtinVisible);
@@ -138,12 +144,13 @@ export function SkillSelector({
       key={skill.path}
       name={skill.name}
       description={skill.description || ""}
-      checked={isNameAllowed(commonSkillNames, commonVisible, skill.name)}
-      onToggle={(checked) => onToggleCommonSkill(skill.name, checked)}
+      checked={isNameAllowed(commonSkillNames, commonVisible, commonSkillKey(skill))}
+      onToggle={(checked) => onToggleCommonSkill(commonSkillKey(skill), checked)}
       // 同名の組み込みと共通行が並ぶので、読み上げ名にスコープを付ける (表示は変えない)
       toggleLabel={`${COMMON_SKILL_SECTION_LABEL}スキル ${skill.name} を使う`}
       // モデルが自分からは起動しないというスキル側の性質。外すスイッチとは別物なので語を分ける
       badge={skill.disableModelInvocation ? "自動起動なし" : undefined}
+      hint={skill.source ? `GitHub: ${skillSourceName(skill.source)}` : undefined}
     />
   );
 

@@ -59,9 +59,11 @@ export type SkillArchive = {
   closeImport: () => void;
 };
 
-/** 選択できるのは conflict の行だけ。名前は plan の順を保つ (全選択の並びを応答から決める) */
+/** 選択できるのは GitHub 同期と重ならない conflict の行だけ。名前は plan の順を保つ */
 export function replaceableSkillNames(plan: SandboxSkillsImportPlan): string[] {
-  return plan.skills.filter((skill) => skill.status === "conflict").map((skill) => skill.name);
+  return plan.skills
+    .filter((skill) => skill.status === "conflict" && skill.syncedSource === undefined)
+    .map((skill) => skill.name);
 }
 
 /** new は常にインポートし、identical / invalid は常に対象外で、conflict は選択された分だけインポートする */

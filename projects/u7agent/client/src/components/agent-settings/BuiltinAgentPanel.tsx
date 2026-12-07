@@ -7,6 +7,7 @@ import {
   FILE_SKILL_LOADING_NOTE,
   groupFileSkills,
 } from "../../lib/fileSkills";
+import { skillSourceName } from "../../lib/skillSources";
 import { TOOL_CATALOG_UNAVAILABLE_NOTE, TOOL_GROUP_LABELS, groupTools, unavailableToolNote } from "../../lib/tools";
 import type { AgentDef, BuiltinSkillInfo, ToolCatalogEntry } from "../../types";
 import {
@@ -126,6 +127,7 @@ export function BuiltinAgentPanel({
                           description={skill.description || ""}
                           // モデルが自分からは起動しないというスキル側の性質。外す設定が無いので状態だけを出す
                           badge={skill.disableModelInvocation ? "自動起動なし" : undefined}
+                          hint={skill.source ? `GitHub: ${skillSourceName(skill.source)}` : undefined}
                         />
                       ))
                     )}

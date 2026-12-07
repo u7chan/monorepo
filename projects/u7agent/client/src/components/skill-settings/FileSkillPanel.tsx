@@ -15,6 +15,7 @@ import {
 } from "../../lib/fileSkills";
 import { messageFor } from "../../lib/errors";
 import { fileTimeLabel, messageFullTimeLabel } from "../../lib/messageTime";
+import { SKILL_SOURCE_READONLY_NOTE, skillSourceName } from "../../lib/skillSources";
 import { SKILL_USAGE_NOTE, SKILL_USAGE_UNAVAILABLE_NOTE, skillUsageCount, type SkillUsage } from "../../lib/skillUsage";
 import type { AgentDef, FileSkillInfo, SandboxSkillFileDetail } from "../../types";
 import { AgentIcon } from "../AgentIcon";
@@ -110,15 +111,18 @@ export function FileSkillPanel({
   const note =
     skill.scope === "builtin"
       ? BUILTIN_SKILL_READONLY_NOTE
-      : detail === undefined
-        ? undefined
-        : detail.editable
-          ? FILE_SKILL_EDITABLE_NOTE
-          : `${FILE_SKILL_LOCKED_PREFIX}: ${detail.reason ?? ""}`;
+      : skill.source
+        ? SKILL_SOURCE_READONLY_NOTE
+        : detail === undefined
+          ? undefined
+          : detail.editable
+            ? FILE_SKILL_EDITABLE_NOTE
+            : `${FILE_SKILL_LOCKED_PREFIX}: ${detail.reason ?? ""}`;
 
   const meta = [
     // 置き場は会話や支援に貼り返すことが多いので、表示している値を 1 クリックでコピーできるようにする
     { label: "置き場", value: skill.relativePath, mono: true, copy: true },
+    ...(skill.source ? [{ label: "同期元", value: skillSourceName(skill.source) }] : []),
     // 最終更新は SKILL.md の mtime で、保存の競合検出に使う版 (fileVersion) は出さない。
     // 組み込みは実体が無く、他のスコープは詳細を取得しないため、行ごと出さない
     ...(detail

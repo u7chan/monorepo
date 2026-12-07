@@ -33,6 +33,9 @@ import {
   type SandboxSkillSaveBody,
   type SandboxSkillSaveResult,
   type SandboxSkillsImportResult,
+  type SandboxSkillSource,
+  type SandboxSkillSourcePreview,
+  type SandboxSkillSourcesResponse,
   type SandboxSkillsResponse,
   type SandboxWriteScopeEntry,
 } from "./protocol";
@@ -224,6 +227,11 @@ export interface SandboxToolClient extends SandboxRuntimeDiagnostics {
   checkSkillsExport(relativePath?: string): Promise<SandboxDownloadCheck>;
   /** `.agents/skills` の ZIP インポート。plan / apply で応答の形が違い、両方の検証を通す */
   importSkills(input: SandboxSkillsImportInput): Promise<SandboxSkillsImportResult>;
+  listSkillSources(): Promise<SandboxSkillSourcesResponse>;
+  /** 固定コミットの ZIP を渡し、展開と検証まで行う。反映は applySkillSource */
+  previewSkillSource(input: SandboxSkillSourcePreviewRequest): Promise<SandboxSkillSourcePreview>;
+  applySkillSource(token: string): Promise<SandboxSkillSource>;
+  removeSkillSource(repoId: number, revision: string): Promise<void>;
   createDir(path: string): Promise<SandboxCreateDirResult>;
   /**
    * root 相対の引き継ぎメモ (HANDOFF.md) を読む。専用の上限 (2 MiB) / UTF-8 / バイナリの判定を持ち、
@@ -308,7 +316,23 @@ export interface SandboxToolClient extends SandboxRuntimeDiagnostics {
     | "rawFile"
     | "downloadEntry"
     | "checkDownload"
-  >;
+  > &
+    // 同期スキルを持たない stub を許し、無ければ同期元なしとして扱う
+    Partial<Pick<SandboxToolClient, "listSkillSources">>;
+
+export type SandboxSkillSourceClient = Pick<
+  SandboxToolClient,
+  "listSkillSources" | "previewSkillSource" | "applySkillSource" | "removeSkillSource"
+>;
+
+export interface SandboxSkillSourcePreviewRequest {
+  repoId: number;
+  owner: string;
+  repo: string;
+  commit: string;
+  body: ReadableStream<Uint8Array>;
+  signal?: AbortSignal;
+}
 
 /** capability の確認だけが使うサンドボックス機能 (workspace のスタブを広げないよう型を分ける) */
 export type SandboxCapabilityClient = Pick<SandboxToolClient, "getCapabilities">;
@@ -775,6 +799,23 @@ export function createSandboxToolClient(options: SandboxToolClientOptions): Sand
         signal: input.signal,
       });
     },
+    listSkillSources: () => readJson("/v1/skill-sources", "同期元を取得できませんでした", skillSourceError),
+    previewSkillSource({ repoId, owner, repo, commit, body, signal }) {
+      const query = new URLSearchParams({ repoId: String(repoId), owner, repo, commit });
+      return readJson(`/v1/skill-sources/preview?${query}`, "同期の確認に失敗しました", skillSourceError, {
+        method: "POST",
+        headers: { "Content-Type": "application/zip" },
+        body,
+        duplex: "half",
+        signal,
+      });
+    },
+    applySkillSource: (token) =>
+      sendJson("/v1/skill-sources/apply", "POST", { token }, "同期の反映に失敗しました", skillSourceError),
+    async removeSkillSource(repoId, revision) {
+      const query = new URLSearchParams({ repoId: String(repoId), revision });
+      await deleteWithoutBody(`/v1/skill-sources?${query}`, "同期元を解除できませんでした", skillSourceError);
+    },
     async rawFile(path, options) {
       const response = await fetchResponse(`/v1/files/raw?path=${encodeURIComponent(path)}`, {
         headers: options?.range === undefined ? {} : { Range: options.range },
@@ -889,6 +930,11 @@ async function rawError(response: Response, label: string): Promise<SandboxReque
     `サンドボックスの${label} (HTTP ${response.status})${detail ? `: ${detail}` : ""}`,
     502,
   );
+}
+
+/** 同期元の操作は、競合 (409) と転送上限 (413) の両方を画面へ返す */
+function skillSourceError(response: Response, label: string): Promise<SandboxRequestError> {
+  return response.status === 409 ? jsonError(response, label) : rawError(response, label);
 }
 
 /** `noFollowParents=true` を query に足す断片。指定が無いときは何も足さない (旧 sandbox との互換) */

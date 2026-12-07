@@ -16,6 +16,7 @@ import {
   SKILL_IMPORT_STATUS_LABEL,
   SKILL_IMPORT_STATUS_NOTE,
   skillImportPlanNote,
+  skillImportSyncedNote,
   skillImportSummary,
 } from "../../lib/fileSkills";
 import { replaceableSkillNames, skillImportCounts, type SkillImportFlow } from "../../lib/skillArchive";
@@ -164,7 +165,7 @@ function SkillImportPlanRow({
     <div className="grid gap-0.5 rounded-lg border border-line px-2.5 py-2">
       <div className="flex min-w-0 items-center gap-2">
         {/* 置き換えを選べるのは同名 (conflict) の行だけ。他の状態は行の注記どおりに扱う */}
-        {entry.status === "conflict" ? (
+        {entry.status === "conflict" && entry.syncedSource === undefined ? (
           <label className="flex min-w-0 flex-1 items-center gap-2">
             <input
               type="checkbox"
@@ -180,8 +181,13 @@ function SkillImportPlanRow({
         )}
         <span className="shrink-0 text-2xs text-ink-ghost">{SKILL_IMPORT_STATUS_LABEL[entry.status]}</span>
       </div>
-      <p className={cn("text-2xs leading-4 break-words", entry.status === "invalid" ? "text-warn" : "text-ink-muted")}>
-        {SKILL_IMPORT_STATUS_NOTE[entry.status]}
+      <p
+        className={cn(
+          "text-2xs leading-4 break-words",
+          entry.status === "invalid" || entry.syncedSource ? "text-warn" : "text-ink-muted",
+        )}
+      >
+        {entry.syncedSource ? skillImportSyncedNote(entry.syncedSource) : SKILL_IMPORT_STATUS_NOTE[entry.status]}
         {entry.reason ? ` ${entry.reason}` : ""}
       </p>
     </div>

@@ -11,7 +11,13 @@
 import { stripFrontmatter } from "@earendil-works/pi-coding-agent";
 import { dirname } from "node:path";
 import { builtinSkillByName, builtinSkillEntries } from "./builtin-skills";
-import { composeFileSkills, discoverSessionFileSkills, projectSkillsDir, type ComposedFileSkills } from "./file-skills";
+import {
+  composeFileSkills,
+  discoverSessionFileSkills,
+  projectSkillsDir,
+  type ComposedFileSkills,
+  type SkillScanClient,
+} from "./file-skills";
 import { httpError, messageFor } from "./http";
 import { SandboxRequestError, type SandboxToolClient } from "./sandbox/client";
 import type { SessionSkillInfo } from "./schema";
@@ -20,7 +26,7 @@ import type { SessionSkillInfo } from "./schema";
 export const SKILL_COMMAND_PREFIX = "/skill:";
 
 /** スキルの解決に必要なサンドボックスの操作だけ。workspace client でも tool client でも受けられる */
-export type SessionSkillsSandbox = Pick<SandboxToolClient, "listSkills" | "previewFile">;
+export type SessionSkillsSandbox = SkillScanClient & Pick<SandboxToolClient, "previewFile">;
 
 export interface SessionSkillsInput {
   rootCwd: string;
@@ -144,6 +150,7 @@ export async function resolveSessionSkills(input: SessionSkillsInput): Promise<R
       shadowedBy,
       // 採用された行が隠している側 (ファイル同士の重複は行として残らないので、ここで見せる)
       shadows: shadowsByKept.get(row.path) ?? [],
+      ...(row.source === undefined ? {} : { source: row.source }),
     };
     resolved.push({ info, body });
   }

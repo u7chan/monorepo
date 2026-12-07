@@ -10,9 +10,10 @@ import { realpathSync } from "node:fs";
 import { COMMON_SKILLS_DIR, isAppDirPath } from "./app-paths";
 import { builtinSkillEntries } from "./builtin-skills";
 import { messageFor } from "./http";
+import { commonSkillKey, type SkillSourceOrigin } from "./skill-source";
 import { SandboxRequestError, type SandboxToolClient } from "./sandbox/client";
 import type { SandboxSkillEntry } from "./sandbox/protocol";
-import type { FileSkillInfo, FileSkillsResponse } from "./schema";
+import { SandboxSkillSourcesSchema, type FileSkillInfo, type FileSkillsResponse } from "./schema";
 
 /**
  * プロジェクトスキルの置き場 (root 相対)。未所属チャットのスクラッチ (`<appdir>` 配下。既定スペースは
@@ -30,6 +31,8 @@ export type FileSkillScope = "user" | "project" | "builtin";
 export interface FileSkillCandidate extends SandboxSkillEntry {
   body?: string;
   version?: string;
+  /** GitHub 同期のスキル (共通スコープ)。明示起動だけで、SDK には渡さない */
+  source?: SkillSourceOrigin;
 }
 
 /** 1 スコープ分の発見結果。entries はサンドボックス (組み込みは registry) が返した順 (同じスコープ内は先勝ち) */
@@ -137,11 +140,12 @@ export function composeFileSkills(
     path: entry.path,
     relativePath: fileSkillDisplayPath(rootCwd, entry.path),
     scope,
-    disableModelInvocation: entry.disableModelInvocation || manualOnlyFor(scope),
+    disableModelInvocation: entry.source !== undefined || entry.disableModelInvocation || manualOnlyFor(scope),
     shadowed: [],
     overridden,
     ...(entry.body === undefined ? {} : { body: entry.body }),
     ...(entry.version === undefined ? {} : { version: entry.version }),
+    ...(entry.source === undefined ? {} : { source: entry.source }),
   });
 
   for (const source of sources) {
@@ -153,7 +157,8 @@ export function composeFileSkills(
           : undefined;
     for (const entry of source.entries) {
       // 許可リストは一意化の前に落とす (外した名前のプロジェクト / 共通 / カタログ側を浮上させる)
-      if (allowlist !== undefined && !allowlist.includes(entry.name)) continue;
+      const key = source.scope === "user" ? commonSkillKey(entry) : entry.name;
+      if (allowlist !== undefined && !allowlist.includes(key)) continue;
       // 同じ実体を別スコープから見つけた場合 (プロジェクト側が共通側の symlink など) は同じ表示になるため警告にしない
       if (byPath.has(entry.path)) continue;
       const duplicateName = byName.get(entry.name);
@@ -171,7 +176,10 @@ export function composeFileSkills(
       rows.push(row);
       byPath.set(entry.path, row);
       byName.set(entry.name, row);
-      skills.push(toSyntheticSkill(entry, source.scope, manualOnlyFor(source.scope)));
+      // 同期スキルを SDK の索引に載せると、解除や更新の後も SDK が古い索引から展開し得る
+      if (entry.source === undefined) {
+        skills.push(toSyntheticSkill(entry, source.scope, manualOnlyFor(source.scope)));
+      }
     }
   }
   return { skills, response: { skills: rows }, shadowed };
@@ -193,10 +201,12 @@ export async function discoverSessionFileSkills(
   targets.push({ scope: "user", dir: COMMON_SKILLS_DIR });
 
   const sources: FileSkillSource[] = await Promise.all(
-    targets.map(async (target): Promise<FileSkillSource> => ({
-      scope: target.scope,
-      entries: await listSkillsOrEmpty(client, target.dir, input.strict ?? false),
-    })),
+    targets.map(async (target): Promise<FileSkillSource> => {
+      const entries: FileSkillCandidate[] = await listSkillsOrEmpty(client, target.dir, input.strict ?? false);
+      return target.scope === "user"
+        ? { scope: target.scope, entries: [...entries, ...(await listSyncedSkills(client, input.strict ?? false))] }
+        : { scope: target.scope, entries };
+    }),
   );
   // 組み込みはワークスペースに実体が無いため、最後 (最低優先) に足す
   sources.push({ scope: "builtin", entries: builtinSkillEntries(input.rootCwd) });
@@ -217,7 +227,25 @@ export async function discoverSessionFileSkills(
 }
 
 /** 発見に必要なサンドボックスの操作だけ (workspace client でも tool client でも受けられる) */
-export type SkillScanClient = Pick<SandboxToolClient, "listSkills">;
+export type SkillScanClient = Pick<SandboxToolClient, "listSkills"> &
+  Partial<Pick<SandboxToolClient, "listSkillSources">>;
+
+/** 同期元を持たないサンドボックス (404) は 0 件。他の失敗の扱いは通常の走査と揃える */
+export async function listSyncedSkills(client: SkillScanClient, strict: boolean): Promise<FileSkillCandidate[]> {
+  if (!client.listSkillSources) return [];
+  try {
+    const { sources } = SandboxSkillSourcesSchema.parse(await client.listSkillSources());
+    return sources.flatMap(({ repoId, owner, repo, skills }) =>
+      skills.map((skill) => ({ ...skill, source: { repoId, owner, repo } })),
+    );
+  } catch (error) {
+    if (!(error instanceof SandboxRequestError && error.status === 404)) {
+      if (strict) throw error;
+      console.warn(`[u7agent] GitHub 同期のスキルを発見できませんでした: ${messageFor(error)}`);
+    }
+    return [];
+  }
+}
 
 /** 404 は「そのスコープに置き場が無い」だけ。他の失敗も (strict でなければ) この dir を落とすに留める。 */
 async function listSkillsOrEmpty(client: SkillScanClient, dir: string, strict: boolean): Promise<SandboxSkillEntry[]> {

@@ -1,4 +1,5 @@
 import { useRef, useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
+import { commonSkillKey } from "server/skill-source";
 import { createAgent, deleteAgent, updateAgent } from "../../api/catalog";
 import type { FileSkillsState } from "../../hooks/useFileSkills";
 import { fileToAgentIcon } from "../../lib/agentIconFile";
@@ -293,7 +294,7 @@ export function AgentEditorForm({
 
   // 取得前・取得失敗では一覧が空になるが、欄を出さないのでこのハンドラは呼ばれない (下書きは変わらない)
   const commonSkills = fileSkills.status === "ready" ? groupFileSkills(fileSkills.skills).common : [];
-  const visibleCommonNames = commonSkills.map((skill) => skill.name);
+  const visibleCommonNames = commonSkills.map(commonSkillKey);
   // 組み込みはカタログ応答 (BFF の registry) から来るので、サンドボックスの取得に依らず一覧が揃う
   const visibleBuiltinNames = catalog.builtinSkills.map((skill) => skill.name);
   // ツールもカタログ応答から来る。実効の可否 (available) は保存値に影響させない (行の注記で伝える)

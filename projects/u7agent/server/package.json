@@ -26,6 +26,7 @@
   },
   "exports": {
     ".": "./src/app.ts",
+    "./skill-source": "./src/skill-source.ts",
     "./wait-total": "./src/wait-total.ts"
   }
 }

@@ -74,7 +74,7 @@ GUI で登録するスキル定義と `agents.skillIds` の割り当て（DB カ
 
 ## ファイルスキル（`.agents/skills`）
 
-共通（`<PI_APP_CWD>/.agents/skills`）とプロジェクト（セッションの cwd 配下の `.agents/skills`）のスキル、およびアプリに同梱した**組み込みスキル**はセッションへ注入される。プロジェクトはエージェントに紐づかない **ambient** なスキルで、共通分は `commonSkillNames`、組み込み分は `builtinSkillNames` でエージェント別に絞れる（[エージェント定義のスキル許可リスト](#エージェント定義のスキル許可リスト)）。設定画面に出るのは共通分と組み込み分で、**共通分だけ** GUI から作成・編集・削除できる（変えられるのは説明と本文だけで、名前は作成時に決まり変更できない。プロジェクト分と組み込みは読み取り専用のまま）。組み込みを上書きしているときの見え方と、どのエージェントで有効かはエージェント編集のスキル欄と、ビルトインの閲覧ビューで見る。優先順位は `プロジェクト > 共通 > 組み込み` で、同名は一意化する。許可リストはこの一意化の**前**に当てるため、外した共通 / 組み込みスキルと同名の下位側（プロジェクト / 共通）は浮上して有効になる（ファイルの改名・削除・マージはしない）。発見と合成は `server/src/file-skills.ts`、同梱物は `server/src/builtin-skills.ts` が持つ。
+共通（`<PI_APP_CWD>/.agents/skills`）とプロジェクト（セッションの cwd 配下の `.agents/skills`）のスキル、およびアプリに同梱した**組み込みスキル**はセッションへ注入される。プロジェクトはエージェントに紐づかない **ambient** なスキルで、共通分は `commonSkillNames`、組み込み分は `builtinSkillNames` でエージェント別に絞れる（[エージェント定義のスキル許可リスト](#エージェント定義のスキル許可リスト)）。設定画面に出るのは共通分と組み込み分で、**共通分だけ** GUI から作成・編集・削除できる（変えられるのは説明と本文だけで、名前は作成時に決まり変更できない。プロジェクト分と組み込みは読み取り専用のまま）。組み込みを上書きしているときの見え方と、どのエージェントで有効かはエージェント編集のスキル欄と、ビルトインの閲覧ビューで見る。優先順位は `プロジェクト > 共通 > 組み込み` で、同名は一意化する。許可リストはこの一意化の**前**に当てるため、外した共通 / 組み込みスキルと同名の下位側（プロジェクト / 共通）は浮上して有効になる（ファイルの改名・削除・マージはしない）。発見と合成は `server/src/file-skills.ts`、同梱物は `server/src/builtin-skills.ts` が持つ。GitHub から取り込んだ共通スキルは置き場と扱いが違う（[GitHub 同期のスキル](#github-同期のスキル)）。
 
 チャット側では `GET /api/sessions/:id/skills` がこの 3 種類（プロジェクト / 共通 / 組み込み）を優先順位つきで返し、入力補助の一覧と `/skill:` の展開（送信時に本文を取得）が同じ解決を共有する。セッション未確定の `GET /api/skills/session` は同じ解決をセッション作成前に走らせ、新規チャットのピッカーへ同じ形で返す（[api-session-turns.md](api-session-turns.md#get-apisessionsidskills)、[api-session-turns.md](api-session-turns.md#get-apiskillssession)、[persistence.md](persistence.md#スキルの扱い)）。
 
@@ -150,6 +150,40 @@ GUI で登録するスキル定義と `agents.skillIds` の割り当て（DB カ
 - カタログ（`GET /api/agents`）の対象外。ビルトインの汎用アシスタントは `allowNaturalInvocationBuiltin` / `allowNaturalInvocationFile` がどちらも `false` 固定で、自然文では発火しない（[自然文での発火](#自然文での発火)）。エージェント別の ON / OFF は `builtinSkillNames`（[エージェント定義のスキル許可リスト](#エージェント定義のスキル許可リスト)）で行い、外した組み込みは一覧（`GET /api/sessions/:id/skills`）・`skillsOverride` の索引・`read` の横取り・system prompt の案内（`appendSystemPrompt` の `serve` / `skill-creator` への言及）・`serve` ツールの説明（`createServeToolDefinitions` の skill 参照）のすべてから消える。同名のファイルスキルがあるときはファイル側が浮上し、`overridden` の行も出なくなる
 - 同梱物を追加するときは `server/src/builtin-skills/<name>/SKILL.md` を足し、`VERSIONS` に版を追加する（Docker は `server/src/` ごとイメージへ入るので Dockerfile の変更は不要）
 - 同梱しているスキルの名前と版は `server/src/builtin-skills.ts` の `VERSIONS`、本文と使い方は各 `SKILL.md` が正（設定 → スキルにも出る）。`serve` は `serve` ツールと同じ経路を使い、起動に成功したコマンドがその作業ディレクトリの実績として記録される（[sandbox.md](sandbox.md#serveサービスの公開と起動停止)）。**自己検証は `debug_start` で 127.0.0.1 の 18000 帯を使い、ユーザーへ見せるときだけ `start` で 8080 に出す**（デバッグ起動は実績へ記録されない）。`browser` はヘッドレスブラウザでの確認と撮影を担い、デバッグ用 serve のポートを `127.0.0.1` で開く（[browser.md](browser.md)）。起動の作法を `appendSystemPrompt` に書かないのは、契約の正をスキル側の 1 箇所に保つため。環境変数の種別ごとの注入先も同じ理由で、要約だけを `serve` ツールの guideline に短く置き、契約の正はスキルに保つ
+
+## GitHub 同期のスキル
+
+公開 GitHub リポジトリを**同期元**として登録し、手動の操作だけで一方向に取り込む。取り込んだスキルは共通スコープに並ぶが、置き場は `<PI_APP_CWD>/.u7agent/skill-sources` で、`.agents/skills` の手動スキルとは混ぜない。BFF が GitHub から固定コミットの ZIP を取得し（`server/src/github-repository.ts`）、サンドボックスが展開・検証・反映する（[sandbox-api-skills.md](sandbox-api-skills.md#github-同期v1skill-sources)）。
+
+| メソッド | パス | 説明 |
+| --- | --- | --- |
+| GET | `/api/skills/sources` | 登録済みの同期元（コミット・最終同期日時・版・スキル名） |
+| POST | `/api/skills/sources/preview` | 取り込みは `{ url }`、同期は `{ repoId }`。何も登録せず、追加 / 更新 / 削除の差分と 1 回限りの確認 token を返す |
+| POST | `/api/skills/sources/apply` | `{ token }` の内容だけを反映する。確認が失効していれば 409 |
+| DELETE | `/api/skills/sources` | `?repoId=&revision=` の同期元を、そのスキルごと解除する。版の不一致は 409 |
+
+- 同期元の同一性は GitHub の repository ID で決める。登録済みの ID の URL を取り込むと同期の確認になり、同じ URL でも ID が変わった（作り直された）リポジトリは同期しない。移動・改名のリダイレクトは追わず、現在の URL の指定を求める
+- 反映は確認した内容だけを使い、取得し直さない。確認の後に反映や解除があると、状態が元に戻っていても失効する
+- 取り込みの単位は、ルートに `SKILL.md` があれば 1 スキル、無ければ直下の非隠しフォルダ 1 つずつ。対象の選び方の正は `server/src/sandbox/skill-source-selection.ts`。隠し項目とエージェント向けの指示ファイルは展開しない
+- 対象に symlink・特殊ファイル・スキルとして読めない `SKILL.md`・`name` の無い `SKILL.md` が 1 つでもあれば、**リポジトリ全体を反映しない**（一部だけ取り込むと、上流の版と手元の版の対応が崩れる）
+- 名前は手動の共通スキル・他の同期元・同じリポジトリ内と重ねない。後から同名を作成・ZIP インポート・復元する操作も拒否し、置き換えるには先に解除する（優先順位で黙って隠さない）
+- スキルは `/skill:` とスキルボタンの**明示起動だけ**で使い、起動モードの設定でも自然文の発火に戻せない。SDK のスキル一覧にも渡さない（SDK は自分の持つ一覧で `/skill:` を展開するため、同期や解除の後も開いた会話が古いパスを読む）。BFF が送信時の状態で展開するので、開いたままの会話にも次の一覧と起動から反映する
+- エージェントの許可リストは `commonSkillNames` に `github:<repository ID>/<name>` を持つ（`server/src/skill-source.ts`）。名前だけの指定は手動の共通スキルだけを指し、同期スキルと手動スキル、別の同期元の間で指定は引き継がない
+- 管理領域はファイル変更 API と `write` / `edit` が拒否する。読み取りは通常どおり
+
+採用しなかった案:
+
+- `git clone`: BFF は子プロセスを起動しない。履歴と認証の扱いも要らない
+- `.agents/skills` への直接展開: 手動の編集・ZIP・バックアップと区別できなくなる
+- 版ごとのディレクトリを symlink で切り替える公開: スキルのパスの実体が同期のたびに変わり、symlink の脱出を拒否する既存の検査とも合わない
+
+非ゴール: 非公開リポジトリと認証、ブランチ / タグ / サブディレクトリの指定、自動・定期の同期、上流への書き戻し、取り込んだスクリプトの実行。
+
+既知の制限:
+
+- この拒否は任意の bash と外部エディタには及ばない（bash は実行環境の書き込み範囲の制限に従うだけ）。改変された管理領域は次の同期（同じコミットでもよい）で元に戻り、`.agents/skills` に直接作った同名は手動側が優先される
+- GitHub は未認証で呼ぶため、利用制限に達すると時間をおくまで確認できない
+- 内容が正しくないスキルが上流に 1 つでもあるリポジトリは、直るまで取り込めない
 
 ## エージェント定義のアイコン
 
@@ -246,7 +280,7 @@ GUI で登録するスキル定義と `agents.skillIds` の割り当て（DB カ
 
 ## エージェント定義のスキル許可リスト
 
-エージェント定義には任意の `commonSkillNames`（共通スキル）と `builtinSkillNames`（組み込みスキル）を持たせられる。どちらも対象スコープの `name` の配列で、対象は名前のとおり `<PI_APP_CWD>/.agents/skills` の共通分とアプリ同梱の組み込み分だけ。プロジェクトのスキルは絞れない。名前の正は一覧の `name`（`SKILL.md` の frontmatter `name`）で、ディレクトリ名ではない。
+エージェント定義には任意の `commonSkillNames`（共通スキル）と `builtinSkillNames`（組み込みスキル）を持たせられる。どちらも対象スコープの `name` の配列で、対象は名前のとおり `<PI_APP_CWD>/.agents/skills` の共通分とアプリ同梱の組み込み分だけ。プロジェクトのスキルは絞れない。名前の正は一覧の `name`（`SKILL.md` の frontmatter `name`）で、ディレクトリ名ではない。GitHub 同期の共通スキルだけは同期元の ID を含む指定にする（[GitHub 同期のスキル](#github-同期のスキル)）。
 
 - 未指定（キーなし）は既定（共通 = 全可視、組み込み = 全部 ON）、`[]` はすべて OFF。この 2 つは混同しない（保存の NULL と `"[]"` に対応する。[persistence.md](persistence.md#スキルの扱い)）
 - 更新要求はキー省略で保持、`null` で解除（未指定へ戻す）。`[]` は「すべて OFF」への上書きで、解除ではない。

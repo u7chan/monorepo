@@ -128,7 +128,11 @@ export function filterFileSkills(
     scope === "all"
       ? [...byScope].sort((a, b) => Number(a.scope !== "builtin") - Number(b.scope !== "builtin"))
       : byScope;
-  return filterBySearch(ordered, query, (skill) => [skill.name, skill.description]);
+  return filterBySearch(ordered, query, (skill) => [
+    skill.name,
+    skill.description,
+    ...(skill.source ? [`${skill.source.owner}/${skill.source.repo}`] : []),
+  ]);
 }
 
 /** 選択が無いときの右ペインの案内。作成できない状態では「新しいスキル」を案内しない (追加行も出ない) */
@@ -181,6 +185,9 @@ export const SKILL_IMPORT_STATUS_LABEL: Record<SkillImportStatus, string> = {
   conflict: "同名あり",
   invalid: "インポートしない",
 };
+/** GitHub 同期と同名の行は置き換えを選べない */
+export const skillImportSyncedNote = (source: string): string =>
+  `GitHub 同期（${source}）と同名のためインポートしません。置き換えるには先に UnSync してください。`;
 export const SKILL_IMPORT_STATUS_NOTE: Record<SkillImportStatus, string> = {
   new: "インポートします。",
   identical: "内容が同じなので書き込みません。",
