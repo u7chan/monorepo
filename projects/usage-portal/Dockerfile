@@ -62,7 +62,7 @@ RUN bun install --frozen-lockfile --production
 # -----------------------------------------------
 FROM oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643 AS claude-cli
 
-ARG CLAUDE_CODE_VERSION="2.1.327"
+ARG CLAUDE_CODE_VERSION="2.1.332"
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl jq \
