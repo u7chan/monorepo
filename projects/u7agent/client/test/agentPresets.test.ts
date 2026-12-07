@@ -22,7 +22,8 @@ test("preset ids are unique and the stored value round-trips", () => {
 });
 
 test("agentPresetOf resolves only bundled preset ids", () => {
-  assert.equal(agentPresetOf("preset:bot-mint")?.src, "/agent-icons/bot-mint.webp");
+  assert.equal(agentPresetOf("preset:robot")?.src, "/agent-icons/robot.webp");
+  assert.equal(agentPresetOf("preset:bot-mint"), undefined);
   assert.equal(agentPresetOf("preset:unknown"), undefined);
   assert.equal(agentPresetOf("data:image/webp;base64,AAAA"), undefined);
   assert.equal(agentPresetOf(undefined), undefined);
