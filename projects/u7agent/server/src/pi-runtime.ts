@@ -187,7 +187,12 @@ export interface PiRuntimeLike {
     toolNames?: string[];
     /** 子モード。読み取り専用ツールだけを公開し、常時有効群とスキル発見を落とす (既定 "chat") */
     mode?: "chat" | "investigation";
-  }): Promise<{ session: unknown; promptSnapshot?: PromptSnapshot }>;
+  }): Promise<{
+    session: unknown;
+    promptSnapshot?: PromptSnapshot;
+    /** SDK がモデルに合わせて寄せる前の Effort (アプリ既定を含む) */
+    requestedThinkingLevel?: string;
+  }>;
   /** availableModels との厳密一致。スタブでは未実装でもよい */
   resolveModel?(model: ModelRef): unknown;
   /** BFF が登録した provider の今の定義。組み込みは undefined。スタブでは未実装でもよい */

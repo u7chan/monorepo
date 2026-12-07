@@ -676,7 +676,7 @@ export class SessionStore {
     });
     this.records.set(record.id, record);
     // 作成中の定義の変更は走査に載らず、SDK は await 前の定義で作るため、公開の時点で当てる
-    this.applyModelDefinition(record, thinkingLevel ?? agent.thinkingLevel);
+    this.applyModelDefinition(record, created.requestedThinkingLevel);
     if (this.storeDir) {
       record.writer = new SessionFileWriter(this.storeDir, id);
       await this.persist(record);
@@ -1048,7 +1048,7 @@ export class SessionStore {
       });
     }
     this.records.set(id, record);
-    this.applyModelDefinition(record, restored.thinkingLevel);
+    this.applyModelDefinition(record, created.requestedThinkingLevel);
     // 予約 (pending) のまま落ちたプロセスを再開した場合、実行中の task は存在しない。
     // 永久に「実行中」と見せず、再起動で中断したことを残す (自動の再試行はしない)
     const settledAttempt = settledTitleAttemptOf(record.titleAttempt);
@@ -1451,7 +1451,7 @@ export class SessionStore {
     record.promptSnapshot = resolved.promptSnapshot;
     record.agentGeneration += 1;
     previous.session.dispose?.();
-    this.applyModelDefinition(record);
+    this.applyModelDefinition(record, created.requestedThinkingLevel);
     return this.emitResync(record);
   }
 

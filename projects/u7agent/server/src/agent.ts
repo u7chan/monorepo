@@ -81,6 +81,12 @@ export function ignoredModelEnvironmentVariables(env: NodeJS.ProcessEnv = proces
   return IGNORED_MODEL_ENVIRONMENT_VARIABLES.filter((name) => env[name]?.trim());
 }
 
+export interface CreatedSession {
+  session: unknown;
+  promptSnapshot: PromptSnapshot;
+  requestedThinkingLevel?: string;
+}
+
 export interface CreateSessionInput {
   agent?: AgentDef;
   model?: ModelRef;
@@ -169,7 +175,7 @@ export interface PiBff {
   toolCatalog(): ToolCatalogEntry[];
   resolveModel(model: ModelRef): CreateAgentSessionOptions["model"] | undefined;
   registeredModel(model: ModelRef): CreateAgentSessionOptions["model"] | undefined;
-  createSession(input?: CreateSessionInput): Promise<{ session: unknown; promptSnapshot: PromptSnapshot }>;
+  createSession(input?: CreateSessionInput): Promise<CreatedSession>;
   modelLabel(model?: PiModelRef | null): string | undefined;
   secretMasker: SecretMasker;
   /**
@@ -431,7 +437,7 @@ export async function createPiBff({ cwd = process.cwd() }: { cwd?: string } = {}
     allowNaturalInvocationFile,
     toolNames,
     mode = "chat",
-  }: CreateSessionInput = {}): Promise<{ session: unknown; promptSnapshot: PromptSnapshot }> {
+  }: CreateSessionInput = {}): Promise<CreatedSession> {
     // 作成の入力は最初の await 前に 1 版へ固定する (refresh 中の別々の版を混ぜない)
     const state = current.value;
     const investigation = mode === "investigation";
@@ -654,7 +660,7 @@ export async function createPiBff({ cwd = process.cwd() }: { cwd?: string } = {}
     const { session } = await createAgentSession(options);
     // 永続化なしの会話はここで初めて id が決まる。承認の key を exec 側と揃えるため、作成分で埋める
     sdkSessionId.value = session.sessionId ?? sessionId;
-    return { session, promptSnapshot: snapshot };
+    return { session, promptSnapshot: snapshot, requestedThinkingLevel: options.thinkingLevel };
   }
 
   return {

@@ -634,3 +634,13 @@ test("モデルの切り替え中に切替先の指定を変えても、新し�
     assert.deepEqual(switched.availableThinkingLevels, ["low", "high"]);
     assert.equal(switched.thinkingLevel, "high");
   }));
+
+test("Effort を指定しない作成の途中で指定を変えても、アプリ既定の段階で始まる", () =>
+  withReasoningBff(async ({ save, holdSkills, createSession, send }) => {
+    const held = holdSkills();
+    const creating = createSession();
+    await held.reached();
+    await save({ mode: "levels", levels: ["off", "medium", "high"] });
+    held.release();
+    assert.equal((await send(await creating)).reasoning_effort, "medium");
+  }));
