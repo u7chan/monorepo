@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { AGENT_PRESETS, agentPresetOf, agentPresetValue } from "../src/lib/agentPresets";
+import { AGENT_PRESETS, BUILTIN_AGENT_PRESET, agentPresetOf, agentPresetValue } from "../src/lib/agentPresets";
 
 /** client/ 直下。assets の実在は public/ からの相対で見る */
 const CLIENT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -11,9 +11,11 @@ const CLIENT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 /** server/src/agents.ts の ICON_MAX_BYTES と同じ上限。超えた画像は保存できない */
 const ICON_MAX_BYTES = 16 * 1024;
 
+const ALL_BUNDLED_PRESETS = [BUILTIN_AGENT_PRESET, ...AGENT_PRESETS];
+
 test("preset ids are unique and the stored value round-trips", () => {
-  assert.equal(new Set(AGENT_PRESETS.map((preset) => preset.id)).size, AGENT_PRESETS.length);
-  for (const preset of AGENT_PRESETS) {
+  assert.equal(new Set(ALL_BUNDLED_PRESETS.map((preset) => preset.id)).size, ALL_BUNDLED_PRESETS.length);
+  for (const preset of ALL_BUNDLED_PRESETS) {
     assert.match(preset.id, /^[a-z0-9-]{1,32}$/);
     assert.ok(preset.label.length > 0);
     assert.ok(preset.src.startsWith("/agent-icons/"));
@@ -23,6 +25,8 @@ test("preset ids are unique and the stored value round-trips", () => {
 
 test("agentPresetOf resolves only bundled preset ids", () => {
   assert.equal(agentPresetOf("preset:robot")?.src, "/agent-icons/robot.webp");
+  assert.equal(agentPresetOf("preset:lantern-explorer")?.src, "/agent-icons/lantern-explorer.webp");
+  assert.equal(new Set<string>(AGENT_PRESETS.map((preset) => preset.id)).has(BUILTIN_AGENT_PRESET.id), false);
   assert.equal(agentPresetOf("preset:bot-mint"), undefined);
   assert.equal(agentPresetOf("preset:unknown"), undefined);
   assert.equal(agentPresetOf("data:image/webp;base64,AAAA"), undefined);
@@ -30,7 +34,7 @@ test("agentPresetOf resolves only bundled preset ids", () => {
 });
 
 test("bundled preset images are webp files within the server limit", () => {
-  for (const preset of AGENT_PRESETS) {
+  for (const preset of ALL_BUNDLED_PRESETS) {
     const file = join(CLIENT_ROOT, "public", preset.src.replace(/^\//, ""));
     const bytes = readFileSync(file);
     assert.ok(bytes.length > 0, `${preset.src} is empty`);

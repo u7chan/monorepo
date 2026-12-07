@@ -26,6 +26,7 @@ test("ships the generic agent as the built-in and no sample user definitions", (
   const agent = catalog.builtinAgent();
   assert.equal(agent.id, "agent-general");
   assert.equal(agent.name, "汎用アシスタント");
+  assert.equal(agent.icon, "preset:robot");
   // 既定のエージェント自身は役割もスキル / 定型プロンプトの割り当ても持たない
   assert.equal(agent.systemPrompt, "");
   assert.equal(agent.allowNaturalInvocationBuiltin, false, "既定のエージェントは自然文で発火しない");

@@ -10,6 +10,7 @@ import {
 import { skillSourceName } from "../../lib/skillSources";
 import { TOOL_CATALOG_UNAVAILABLE_NOTE, TOOL_GROUP_LABELS, groupTools, unavailableToolNote } from "../../lib/tools";
 import type { AgentDef, BuiltinSkillInfo, ToolCatalogEntry } from "../../types";
+import { AgentIcon } from "../AgentIcon";
 import {
   InvocationModeRow,
   NATURAL_INVOCATION_BUILTIN_SCOPE_LABEL,
@@ -73,16 +74,19 @@ export function BuiltinAgentPanel({
           <div className="mx-auto grid max-w-3xl content-start gap-3">
             <section className="grid gap-2">
               <h3 className="text-2xs font-semibold tracking-label text-ink-faint uppercase">プロフィール</h3>
-              <dl className="grid gap-2 @2xl:grid-cols-2">
-                <div className="grid gap-1">
-                  <dt className="text-2xs text-ink-faint">名前</dt>
-                  <dd className="text-xs break-words text-ink-strong">{agent.name}</dd>
-                </div>
-                <div className="grid gap-1">
-                  <dt className="text-2xs text-ink-faint">説明</dt>
-                  <dd className="text-xs break-words text-ink-soft">{agent.description || "説明なし"}</dd>
-                </div>
-              </dl>
+              <div className="flex items-start gap-3">
+                <AgentIcon icon={agent.icon} variant="preview" />
+                <dl className="grid min-w-0 flex-1 gap-2 @2xl:grid-cols-2">
+                  <div className="grid gap-1">
+                    <dt className="text-2xs text-ink-faint">名前</dt>
+                    <dd className="text-xs break-words text-ink-strong">{agent.name}</dd>
+                  </div>
+                  <div className="grid gap-1">
+                    <dt className="text-2xs text-ink-faint">説明</dt>
+                    <dd className="text-xs break-words text-ink-soft">{agent.description || "説明なし"}</dd>
+                  </div>
+                </dl>
+              </div>
             </section>
             <hr className="border-line" />
             <section className="grid gap-2">

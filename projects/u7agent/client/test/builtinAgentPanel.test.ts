@@ -30,6 +30,7 @@ const AGENT: AgentDef = {
   name: "汎用アシスタント",
   description: "役割や口調を設定していない既定のエージェント",
   systemPrompt: "",
+  icon: "preset:robot",
   allowNaturalInvocationBuiltin: false,
   allowNaturalInvocationFile: false,
 };
@@ -87,6 +88,7 @@ test("ビルトインは共通スキルと組み込みを、操作できない�
   // チェックも「すべて外す」も無い (読み取り専用)
   assert.equal(html.includes("<input"), false);
   assert.equal(html.includes("すべて外す"), false);
+  assert.ok(html.includes("/agent-icons/robot.webp"), "ビルトインのアイコンを表示する");
   assert.ok(html.includes(BUILTIN_PANEL_SKILLS_READONLY_LABEL));
 
   // 自然文では発火しない。スコープ別の 2 行とも OFF の読み取り専用で、手動のみのチップを出す
