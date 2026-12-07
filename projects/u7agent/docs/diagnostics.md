@@ -8,7 +8,7 @@
 
 ## 入口
 
-- 設定 → ランタイム の診断タブ（`/settings/runtime/diagnostics`）: 対象の会話を選んで同じ 2 つ。対象の選択と report は面（`client/src/components/runtime-settings/DiagnosticsTab.tsx`）が持ち、取り直しは面のツールバーに 1 つだけ置いて対象を選ぶまで無効にする（理由はカード内に 1 行で出す。カードは `client/src/components/SessionDiagnosticsCard.tsx`）。**チャットの描画が壊れていても取れる経路**で、設定ページを開いている間もチャットは mount されたまま（[ui-layout.md](ui-layout.md)）という既存の契約に乗る
+- 設定 → ランタイム の診断タブ（`/settings/runtime/diagnostics`）: 対象の会話を**全スペースから選んで**同じ 2 つ。**アプリの現在のスペースは切り替えない**（別スペースの会話は、その所属の `?spaceId=` でサーバーのダンプと生ログを取る）。候補は「このタブで開いている会話」→ 現在のスペース → 他のスペースの順で、**全スペースの一覧では各スペースの直近 6 件に畳み、見出しの件数と注記で残りを示す**。検索は全件に当たり、ポップオーバー内のスペースのチップで絞るとそのスペースは全件になる（`DIAGNOSTICS_RECENT_PER_SPACE` / `diagnosticsTargetOptions` / `diagnosticsSpaceFilters`）。**同名のスペースも ID で別グループにし、開いている会話も所属名で検索できる。**対象の選択と report は面（`client/src/components/runtime-settings/DiagnosticsTab.tsx`）が持ち、取り直しは面のツールバーに 1 つだけ置いて対象を選ぶまで無効にする（理由はカード内に 1 行で出す。カードは `client/src/components/SessionDiagnosticsCard.tsx`）。**クライアント状態は、このタブで開いている会話（現在のスペース）だけ**で、別スペースの対象には付かない。**チャットの描画が壊れていても取れる経路**で、設定ページを開いている間もチャットは mount されたまま（[ui-layout.md](ui-layout.md)）という既存の契約に乗る
 - `window.u7agentDebug.snapshot()`: UI を増やさない入口。コピーと同じ文字列を返す（`Promise<string>`）
 - **会話行の ⋯ には出さない。** 対象の選択・取れない理由・省略の報告まで含めて診断タブが上位集合で、開いていない会話の行からはクライアント状態の付かない劣化形しか取れなかったため（出さないことは `client/src/lib/sidebarRowMenu.ts` の項目一覧で固定する）
 
@@ -28,7 +28,7 @@
 
 ## 取れないもの
 
-- クライアント状態は「そのタブのその瞬間」だけ。リロード後・タブを閉じた後は取れない（サーバーのダンプで補う）。別タブ / 別端末のクライアント状態も取れない
+- クライアント状態は「そのタブのその瞬間」だけ。リロード後・タブを閉じた後は取れない（サーバーのダンプで補う）。別タブ / 別端末のクライアント状態も取れない。**別スペースの会話も「このタブで開いていない」ため付かない**（サーバーのダンプと生ログだけ）
 - 常時ディスクへ書く新しいログ、リモート送信 / テレメトリ、不具合の自動検知は持たない（`localStorage` / `sessionStorage` にも保存しない。v1 はメモリのみ）
 - 突き合わせ表示は値を並べるだけで、不一致の強調やどちらが正しいかの判定はしない。サーバーが権威でもクライアントが 1 イベント遅れるのは正常で、強調は誤診を招くため
 - ダンプを画面で読むビューは持たない（コピー / ファイル保存だけ）
@@ -37,4 +37,4 @@
 
 - 1 操作 1 ファイル。保存名は `u7agent-diagnostics-<id8>-<yyyymmdd-hhmm>.json` / `u7agent-raw-<id8>-<yyyymmdd-hhmm>.jsonl`（`client/src/lib/diagnostics.ts`）
 - コピーに失敗した場合（非 secure context / 権限など）は内容を捨てず、同じ本文をファイルとして保存する逃げ道を出す（[file-preview.md](file-preview.md#コピー) の失敗表示と同じ作法）。コピーできる経路は `client/src/lib/copyToClipboard.ts` を正とする
-- 圧縮は見た目の調整であり自動テストしない（[testing.md](testing.md)）。契約（本文を載せない / 上限を報告する / セッション切替でクライアント記録を捨てる）は `server/test/diagnostics.test.ts` / `client/test/diagnostics.test.ts` が固定する
+- 圧縮は見た目の調整であり自動テストしない（[testing.md](testing.md)）。契約（本文を載せない / 上限を報告する / セッション切替でクライアント記録を捨てる）は `server/test/diagnostics.test.ts` / `client/test/diagnostics.test.ts` が固定する。対象の一覧の順序・件数・所属の解決は `client/test/diagnostics.test.ts`、カードの絞り込みと別スペースの表示は `client/test/sessionDiagnosticsCard.test.ts`、空の検索語での畳みと検索の差し替えは `client/test/selectMenu.test.ts` が固定する

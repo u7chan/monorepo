@@ -2,20 +2,29 @@
  * 設定 → ランタイムのセッション診断カード。会話を 1 つ選び、サーバーのダンプとクライアント状態を
  * 1 つの JSON としてコピー / ダウンロードする (state は DiagnosticsTab。壊れた UI でもここから取れる)。
  */
+import { useState } from "react";
+import type { Space } from "server";
 import {
   DIAGNOSTICS_CLIENT_MISSING,
   DIAGNOSTICS_CLIENT_OPEN_BADGE,
   DIAGNOSTICS_COPY_LABEL,
   DIAGNOSTICS_DESCRIPTION,
   DIAGNOSTICS_FETCH_FAILED,
+  DIAGNOSTICS_RECENT_PER_SPACE,
   DIAGNOSTICS_TITLE,
+  DIAGNOSTICS_UNKNOWN_SPACE,
   RAW_LOG_LABEL,
   RAW_LOG_MISSING,
   RAW_LOG_NOTICE,
   diagnosticsCompareRows,
   diagnosticsResultLine,
+  diagnosticsSpaceFilters,
+  diagnosticsTargetOptions,
+  diagnosticsTargetSpaceId,
   type DiagnosticsReport,
 } from "../lib/diagnostics";
+import { cn } from "../lib/cn";
+import { filterSelectMenuOptions, limitSelectMenuGroups } from "../lib/selectMenu";
 import type { SessionSummary } from "../types";
 import { SelectMenu, type SelectMenuOption } from "./SelectMenu";
 
@@ -27,8 +36,12 @@ export type SessionDiagnosticsFailure = {
 };
 
 export type SessionDiagnosticsCardProps = {
-  /** 対象の会話の候補 (最終使用の新しい順) */
+  /** 全スペースの対象候補 (最終使用の新しい順) */
   sessions: SessionSummary[];
+  /** 会話スペースの一覧 (並びは設定 → 会話スペースと同じ) */
+  spaces: Space[];
+  /** アプリが今開いているスペース。クライアント状態を付けられるかの判定に使う */
+  currentSpaceId: string;
   /** このタブで開いている会話 (未選択は空文字) */
   openSessionId: string;
   /** 診断の対象 (未選択は空文字) */
@@ -48,6 +61,8 @@ export type SessionDiagnosticsCardProps = {
 
 export function SessionDiagnosticsCard({
   sessions,
+  spaces,
+  currentSpaceId,
   openSessionId,
   target,
   onSelectTarget,
@@ -60,29 +75,55 @@ export function SessionDiagnosticsCard({
   onDownloadRaw,
   onSaveText,
 }: SessionDiagnosticsCardProps) {
-  const openTitle = sessions.find((item) => item.sessionId === openSessionId)?.title || "無題のセッション";
-  const options: SelectMenuOption[] = [
-    ...(openSessionId
-      ? [
-          {
-            value: openSessionId,
-            label: openTitle,
-            description: DIAGNOSTICS_CLIENT_OPEN_BADGE,
-            group: "このタブで開いている会話",
-          },
-        ]
-      : []),
-    ...sessions
-      .filter((item) => item.sessionId !== openSessionId)
-      .map((item) => ({
-        value: item.sessionId,
-        label: item.title || "無題のセッション",
-        description: item.agentName,
-        group: "最近の会話",
-      })),
-  ];
-
+  const [spaceFilter, setSpaceFilter] = useState<string>("all");
   const summary = sessions.find((item) => item.sessionId === target);
+  const targetSpaceId = diagnosticsTargetSpaceId({ sessions, sessionId: target, currentSpaceId });
+  const selectedTitle = target ? summary?.title || "無題のセッション" : "";
+  const spaceFilters = diagnosticsSpaceFilters({ sessions, spaces, currentSpaceId });
+  const options: SelectMenuOption[] = diagnosticsTargetOptions({
+    sessions,
+    openSessionId,
+    spaces,
+    currentSpaceId,
+    filterSpaceId: spaceFilter === "all" ? null : spaceFilter,
+  });
+  // 全スペースの一覧だけ直近 N 件に畳む。検索中とスペース絞り込み中は全件を見せる
+  const filterOptions = (items: readonly SelectMenuOption[], query: string): readonly SelectMenuOption[] => {
+    const matched = filterSelectMenuOptions(items, query);
+    if (query.trim() !== "" || spaceFilter !== "all") return matched;
+    return limitSelectMenuGroups(matched, DIAGNOSTICS_RECENT_PER_SPACE, target);
+  };
+  const spaceControls = (
+    <div
+      className="flex max-w-full min-w-0 scrollbar-thin flex-nowrap items-center gap-1 overflow-x-auto pb-0.5"
+      role="group"
+      aria-label="スペースで絞り込む"
+    >
+      {[{ id: "all", name: "すべて", count: sessions.length, current: false }, ...spaceFilters].map((space) => {
+        const active = spaceFilter === space.id;
+        return (
+          <button
+            key={space.id}
+            type="button"
+            aria-pressed={active}
+            onClick={() => setSpaceFilter(space.id)}
+            className={cn(
+              "inline-flex min-h-6 shrink-0 items-center gap-1 rounded-full border px-2 text-2xs transition-colors singleColumn:min-h-8 singleColumn:text-1xs",
+              active
+                ? "border-accent/40 bg-accent-wash text-accent-text"
+                : "border-line text-ink-muted hover:border-accent/40 hover:text-ink-soft",
+            )}
+          >
+            {space.name}
+            {space.current ? "（現在）" : ""}
+            <span className={active ? "text-accent-text/75" : "text-ink-faint"}>{space.count}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  const targetSpaceName = spaces.find((space) => space.id === targetSpaceId)?.name ?? DIAGNOSTICS_UNKNOWN_SPACE;
   // サーバーのダンプが取れていればそちらを正にし、取れていないときは一覧の値で出し分ける
   const hasRawLog = report?.server?.raw.available ?? summary?.hasRawLog === true;
   const serverError = report?.serverError ?? null;
@@ -95,11 +136,33 @@ export function SessionDiagnosticsCard({
       <p className="text-xs leading-relaxed text-ink-muted">{DIAGNOSTICS_DESCRIPTION}</p>
 
       <div className="grid gap-2 sm:grid-cols-2">
-        <SelectMenu label="対象の会話" options={options} value={target} onChange={onSelectTarget} />
+        <SelectMenu
+          label="対象の会話"
+          options={options}
+          value={target}
+          fallbackLabel={selectedTitle}
+          searchable
+          searchPlaceholder="タイトル・スペース名で絞り込む"
+          controls={spaceControls}
+          filterOptions={filterOptions}
+          note={
+            spaceFilter === "all"
+              ? `通常は各スペースの直近 ${DIAGNOSTICS_RECENT_PER_SPACE} 件。全件はスペースで絞り込むか、検索してください。`
+              : undefined
+          }
+          onChange={onSelectTarget}
+        />
         <div className="flex items-end gap-2 pb-1">
           {target && target === openSessionId ? (
             <span className="rounded-full border border-accent/40 bg-accent-wash px-2 py-0.5 text-2xs text-accent-text">
               {DIAGNOSTICS_CLIENT_OPEN_BADGE}
+            </span>
+          ) : target && targetSpaceId !== currentSpaceId ? (
+            <span className="text-2xs text-ink-faint">
+              <span className="mr-1 inline-flex items-center rounded-full border border-line-strong bg-raised px-1.5 py-0.5 text-2xs text-ink-soft">
+                {targetSpaceName}
+              </span>
+              の会話です。クライアント状態は付きません
             </span>
           ) : (
             <span className="text-2xs text-ink-faint">

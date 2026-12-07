@@ -1,4 +1,6 @@
+import type { Space } from "server";
 import { DEFAULT_RUNTIME_SUBSECTION, type RuntimeSubsection } from "../lib/settingsNav";
+import { DEFAULT_SPACE_ID } from "../lib/spaceSelection";
 import type { Health, SessionSummary } from "../types";
 import type { SettingsPageProps } from "./SettingsPageLayout";
 import { DiagnosticsTab } from "./runtime-settings/DiagnosticsTab";
@@ -16,8 +18,12 @@ type RuntimePageProps = SettingsPageProps & {
    */
   onRefreshHealth: (isCurrent?: () => boolean) => Promise<Health | null>;
   onOpenSession?: (sessionId: string, spaceId?: string) => void;
-  /** セッション診断の対象候補 (最終使用の新しい順) */
+  /** セッション診断の対象候補 (全スペース、最終使用の新しい順) */
   sessions?: SessionSummary[];
+  /** 会話スペースの一覧。対象の所属の表示と絞り込みに使う */
+  spaces?: Space[];
+  /** アプリが今開いているスペース。クライアント状態の有無の判定に使う */
+  currentSpaceId?: string;
   /** このタブで開いている会話 (未選択は空文字) */
   openSessionId?: string;
 };
@@ -33,6 +39,8 @@ export function RuntimePage({
   onRefreshHealth,
   onOpenSession,
   sessions = [],
+  spaces = [],
+  currentSpaceId = DEFAULT_SPACE_ID,
   openSessionId = "",
   ...pageProps
 }: RuntimePageProps) {
@@ -45,7 +53,15 @@ export function RuntimePage({
     case "environment":
       return <EnvironmentTab {...tabProps} health={health} onRefreshHealth={onRefreshHealth} />;
     case "diagnostics":
-      return <DiagnosticsTab {...tabProps} sessions={sessions} openSessionId={openSessionId} />;
+      return (
+        <DiagnosticsTab
+          {...tabProps}
+          sessions={sessions}
+          spaces={spaces}
+          currentSpaceId={currentSpaceId}
+          openSessionId={openSessionId}
+        />
+      );
     case "service":
       return (
         <ServiceTab {...tabProps} health={health} onRefreshHealth={onRefreshHealth} onOpenSession={onOpenSession} />

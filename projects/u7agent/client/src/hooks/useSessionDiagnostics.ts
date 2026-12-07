@@ -3,7 +3,8 @@
  * まとめ、コピー / ファイル保存 / 生ログの取得を提供する (画面は `DiagnosticsContext` 経由)。
  */
 import { useCallback, useEffect, useMemo, useRef } from "react";
-import { useSpaceApi } from "../SpaceContext";
+import { createSpaceApi } from "../api/sessions";
+import { useSpace } from "../SpaceContext";
 import { clientBuildId } from "../lib/clientBuild";
 import { copyToClipboard } from "../lib/copyToClipboard";
 import { messageFor } from "../lib/errors";
@@ -31,14 +32,17 @@ export type DiagnosticsCopyResult = {
 export type RawLogResult = { ok: true; fileName: string; bytes: number } | { ok: false; detail: string };
 
 export type SessionDiagnosticsApi = {
-  /** 対象セッションの診断情報を 1 つの JSON に組み立てる (サーバーが落ちていてもクライアント分は返る) */
-  buildReport: (sessionId: string) => Promise<DiagnosticsReport>;
+  /**
+   * 対象セッションの診断情報を 1 つの JSON に組み立てる (サーバーが落ちていてもクライアント分は返る)。
+   * `spaceId` を省いたときは、このタブが開いているスペースを対象にする
+   */
+  buildReport: (sessionId: string, spaceId?: string) => Promise<DiagnosticsReport>;
   /** 組み立ててクリップボードへコピーする。失敗しても内容は返す */
-  copy: (sessionId: string) => Promise<DiagnosticsCopyResult>;
+  copy: (sessionId: string, spaceId?: string) => Promise<DiagnosticsCopyResult>;
   /** コピーに失敗した内容をファイルとして保存する */
   saveText: (text: string, fileName: string) => void;
   /** 生ログ (mask 前) を取得して保存する。開示の確認は呼び出し側が取る */
-  downloadRaw: (sessionId: string) => Promise<RawLogResult>;
+  downloadRaw: (sessionId: string, spaceId?: string) => Promise<RawLogResult>;
   /** `window.u7agentDebug.snapshot()` の実体。開いている会話のコピー用文字列を返す */
   snapshot: () => Promise<string>;
 };
@@ -53,13 +57,28 @@ export function useSessionDiagnostics({
   openSessionId: string;
   recorder: DiagnosticsRecorder;
 }): SessionDiagnosticsApi {
-  const api = useSpaceApi();
+  const space = useSpace();
+  const currentApi = space.api;
+  // 対象スペースごとの API。会話の所属が現在のスペースと違っても、そのスペースのダンプを取れる
+  const apisRef = useRef<Map<string, ReturnType<typeof createSpaceApi>> | null>(null);
+  const apiFor = useCallback(
+    (spaceId: string) => {
+      if (spaceId === space.selected.id) return currentApi;
+      if (apisRef.current === null) apisRef.current = new Map();
+      const cached = apisRef.current.get(spaceId);
+      if (cached) return cached;
+      const created = createSpaceApi(spaceId);
+      apisRef.current.set(spaceId, created);
+      return created;
+    },
+    [currentApi, space.selected.id],
+  );
   // 画面の操作は「押した瞬間」の状態で組む。state を依存に取ると、トークンのたびに参照が変わる
   const latest = useRef({ chat, openSessionId, recorder });
   latest.current = { chat, openSessionId, recorder };
 
   const buildReport = useCallback(
-    async (sessionId: string): Promise<DiagnosticsReport> => {
+    async (sessionId: string, spaceId = space.selected.id): Promise<DiagnosticsReport> => {
       // 1 回のスナップショットは 1 時点。要求の前に chat / 選択 / recorder をまとめて控え、
       // 応答を待つ間のイベントで「取得が食い違いを作る」ことを防ぐ
       const moment = latest.current;
@@ -68,7 +87,7 @@ export function useSessionDiagnostics({
       let server: SessionDiagnostics | null = null;
       let serverError: string | null = null;
       try {
-        server = await api.getSessionDiagnostics(sessionId);
+        server = await apiFor(spaceId).getSessionDiagnostics(sessionId);
       } catch (error) {
         serverError = messageFor(error);
       }
@@ -83,12 +102,12 @@ export function useSessionDiagnostics({
         capturedAt,
       });
     },
-    [api],
+    [apiFor, space.selected.id],
   );
 
   const copy = useCallback(
-    async (sessionId: string): Promise<DiagnosticsCopyResult> => {
-      const report = await buildReport(sessionId);
+    async (sessionId: string, spaceId?: string): Promise<DiagnosticsCopyResult> => {
+      const report = await buildReport(sessionId, spaceId);
       const text = JSON.stringify(report, null, 2);
       const fileName = diagnosticsFileName(sessionId, report.capturedAt);
       try {
@@ -106,10 +125,10 @@ export function useSessionDiagnostics({
   }, []);
 
   const downloadRaw = useCallback(
-    async (sessionId: string): Promise<RawLogResult> => {
+    async (sessionId: string, spaceId = space.selected.id): Promise<RawLogResult> => {
       try {
         // 文字列化せず Blob のまま渡す (元のバイトを保持したまま保存する)
-        const blob = await api.getSessionRawLog(sessionId);
+        const blob = await apiFor(spaceId).getSessionRawLog(sessionId);
         const fileName = rawLogFileName(sessionId, Date.now());
         saveTextFile(blob, fileName, "application/x-ndjson");
         return { ok: true, fileName, bytes: blob.size };
@@ -117,7 +136,7 @@ export function useSessionDiagnostics({
         return { ok: false, detail: messageFor(error) };
       }
     },
-    [api],
+    [apiFor, space.selected.id],
   );
 
   const snapshot = useCallback(async (): Promise<string> => {

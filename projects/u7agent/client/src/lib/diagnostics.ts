@@ -2,16 +2,19 @@
  * 不具合の切り分け用の診断情報。クライアント側でしか取れない値 (SSE の受信列と reducer の状態) を
  * 1 つの JSON にまとめ、サーバーのダンプと突き合わせられる形にする。本文は件数と長さに落とす。
  */
+import type { Space } from "server";
 import type { ChatState } from "./chatState";
 import type { Bubble, ChatHistoryState, ToolCard } from "./chatTypes";
 import { startArchiveDownload } from "./archive";
 import type { ConfirmRequest } from "./confirmDialog";
+import { DEFAULT_SPACE_ID } from "./spaceSelection";
 import type {
   EventEntry,
   RunErrorCode,
   RunRetryState,
   RunStatus,
   SessionDiagnostics,
+  SessionSummary,
   SSEEventType,
   ToolCall,
 } from "../types";
@@ -532,4 +535,145 @@ export function diagnosticsCompareRows(
     { label: "切り詰め（data）", server: text(server?.events.truncated), client: "—" },
     { label: "再接続", server: "—", client: text(client?.events.reconnectCount) },
   ];
+}
+
+/** 診断の対象を選ぶ一覧の、開いている会話を固定する見出し */
+export const DIAGNOSTICS_OPEN_GROUP = "このタブで開いている会話";
+/** 全スペースの一覧で、1 つのスペースから先に見せる件数。超えた分は件数と注記で示す */
+export const DIAGNOSTICS_RECENT_PER_SPACE = 6;
+/** 一覧に残っているが spaces に無い所属 (削除直後など) の見出し */
+export const DIAGNOSTICS_UNKNOWN_SPACE = "不明なスペース";
+
+/** 対象の会話を選ぶ 1 行。SelectMenu の行と同じ形 (description は任意) */
+export type DiagnosticsTargetOption = {
+  value: string;
+  label: string;
+  description?: string;
+  group: string;
+  /** 同名スペースを別グループにする識別子 (表示名の group とは別) */
+  groupKey: string;
+};
+
+export type DiagnosticsSpaceFilter = {
+  id: string;
+  name: string;
+  count: number;
+  /** アプリが今開いているスペースか。一覧の見出しに「現在のスペース」を付ける */
+  current: boolean;
+};
+
+/**
+ * 診断の対象の候補を、開いている会話 → 現在のスペース → 他のスペースの順に組む。
+ * `spaceId` の無い旧データは既定へ寄せ、spaces に無い所属も落とさない (選択はスペース切替ではない)。
+ */
+export function diagnosticsTargetOptions({
+  sessions,
+  openSessionId,
+  spaces,
+  currentSpaceId,
+  filterSpaceId = null,
+}: {
+  sessions: readonly SessionSummary[];
+  openSessionId: string;
+  spaces: readonly Space[];
+  currentSpaceId: string;
+  /** 一覧のスペース絞り込み。null は全スペース */
+  filterSpaceId?: string | null;
+}): DiagnosticsTargetOption[] {
+  const spaceIdOf = (session: SessionSummary): string => session.spaceId ?? DEFAULT_SPACE_ID;
+  const openSession = openSessionId ? sessions.find((session) => session.sessionId === openSessionId) : undefined;
+  const openSpaceId = openSession ? spaceIdOf(openSession) : currentSpaceId;
+
+  const bySpace = new Map<string, SessionSummary[]>();
+  for (const session of sessions) {
+    if (session.sessionId === openSessionId) continue;
+    const spaceId = spaceIdOf(session);
+    if (filterSpaceId !== null && spaceId !== filterSpaceId) continue;
+    const items = bySpace.get(spaceId) ?? [];
+    items.push(session);
+    bySpace.set(spaceId, items);
+  }
+
+  const spaceNames = new Map(spaces.map((space) => [space.id, space.name]));
+  const openSpaceName = spaceNames.get(openSpaceId) ?? DIAGNOSTICS_UNKNOWN_SPACE;
+  // 現在のスペースを先頭に置く。既定スペースは常に spaces の先頭なので、そのまま並べると
+  // 追加スペースを開いているときに既定が先へ出る
+  const order = [
+    currentSpaceId,
+    ...spaces.map((space) => space.id).filter((spaceId) => spaceId !== currentSpaceId),
+    ...[...bySpace.keys()].filter((spaceId) => spaceId !== currentSpaceId && !spaceNames.has(spaceId)),
+  ];
+  const options: DiagnosticsTargetOption[] = [];
+  // 開いている会話は、絞り込みがそのスペースのときだけ先頭へ固定する
+  if (openSessionId && (filterSpaceId === null || filterSpaceId === openSpaceId)) {
+    options.push({
+      value: openSessionId,
+      label: openSession?.title || "無題のセッション",
+      // 所属名を説明に含め、固定見出しのままでもスペース名の検索に当たるようにする
+      description: `${openSpaceName}・${DIAGNOSTICS_CLIENT_OPEN_BADGE}`,
+      group: DIAGNOSTICS_OPEN_GROUP,
+      groupKey: "open",
+    });
+  }
+  for (const spaceId of order) {
+    const items = bySpace.get(spaceId);
+    if (!items || items.length === 0) continue;
+    const name = spaceNames.get(spaceId) ?? DIAGNOSTICS_UNKNOWN_SPACE;
+    const current = spaceId === currentSpaceId ? "（現在のスペース）" : "";
+    const group = `${name}${current}・${items.length} 件`;
+    for (const session of items) {
+      options.push({
+        value: session.sessionId,
+        label: session.title || "無題のセッション",
+        ...(session.agentName ? { description: session.agentName } : {}),
+        group,
+        groupKey: `space:${spaceId}`,
+      });
+    }
+  }
+  return options;
+}
+
+/**
+ * 対象の会話が属するスペース。一覧に無い (未取得 / 削除済み) ときは現在のスペースへ倒す。
+ * `spaceId` の無い旧データは、サーバーと同じ既定スペースとして扱う。
+ */
+export function diagnosticsTargetSpaceId({
+  sessions,
+  sessionId,
+  currentSpaceId,
+}: {
+  sessions: readonly SessionSummary[];
+  sessionId: string;
+  currentSpaceId: string;
+}): string {
+  const session = sessions.find((item) => item.sessionId === sessionId);
+  if (!session) return currentSpaceId;
+  return session.spaceId ?? DEFAULT_SPACE_ID;
+}
+
+/** 一覧の上に出すスペースの絞り込み。会話が 1 件も無いスペースは出さない */
+export function diagnosticsSpaceFilters({
+  sessions,
+  spaces,
+  currentSpaceId,
+}: {
+  sessions: readonly SessionSummary[];
+  spaces: readonly Space[];
+  currentSpaceId: string;
+}): DiagnosticsSpaceFilter[] {
+  const counts = new Map<string, number>();
+  for (const session of sessions) {
+    const spaceId = session.spaceId ?? DEFAULT_SPACE_ID;
+    counts.set(spaceId, (counts.get(spaceId) ?? 0) + 1);
+  }
+  return spaces
+    .map((space) => ({
+      id: space.id,
+      name: space.name,
+      count: counts.get(space.id) ?? 0,
+      current: space.id === currentSpaceId,
+    }))
+    .filter((space) => space.count > 0)
+    .sort((a, b) => Number(b.current) - Number(a.current));
 }

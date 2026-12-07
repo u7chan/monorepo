@@ -18,8 +18,10 @@ export type SelectMenuOption<TValue extends string = string> = {
   description?: string;
   /** 行とトリガーの左に出す印 (provider のロゴなど) */
   leading?: ReactNode;
-  /** 見出し。1 つ前の行と同じ値なら同じ group にまとめる */
+  /** 見出し。1 つ前の行と同じ groupKey (省略時は group) なら同じ group にまとめる */
   group?: string;
+  /** グループの識別子。同名の見出しを別グループにする (省略時は group) */
+  groupKey?: string;
   /** 選べない行 */
   disabled?: boolean;
 };
@@ -39,6 +41,16 @@ export type SelectMenuProps<TValue extends string = string> = {
   searchable?: boolean;
   /** 検索欄の placeholder。何で絞れるかを欄の中で示す */
   searchPlaceholder?: string;
+  /**
+   * 検索語での絞り込みを差し替える。既定は `filterSelectMenuOptions`。
+   * 空の検索語で候補を畳むときなど、一覧側の都合を検索へ持ち込むために使う
+   */
+  filterOptions?: (options: readonly SelectMenuOption<TValue>[], query: string) => readonly SelectMenuOption<TValue>[];
+  /**
+   * `value` が `options` に無いときのトリガー表示。スペースで候補を絞ったときなど、
+   * 選択中の項目が一覧から外れてもトリガーを空にしない
+   */
+  fallbackLabel?: string;
   /** 一覧の上に置く操作 (並び順の切替など)。listbox の外に置く */
   controls?: ReactNode;
 };
@@ -57,6 +69,8 @@ export function SelectMenu<TValue extends string = string>({
   triggerClassName,
   searchable = false,
   searchPlaceholder,
+  filterOptions,
+  fallbackLabel,
   controls,
 }: SelectMenuProps<TValue>) {
   const menuId = useId();
@@ -67,12 +81,13 @@ export function SelectMenu<TValue extends string = string>({
   const [query, setQuery] = useState("");
   const selected = options.find((option) => option.value === value);
   // 絞り込みは開くたびに空へ戻す。前回の検索語で開き直すと、選ぼうとした一覧が欠けて見える
-  const visible = searchable ? filterSelectMenuOptions(options, query) : options;
-  const groups: { group: string | undefined; items: SelectMenuOption<TValue>[] }[] = [];
+  const visible = searchable ? (filterOptions ?? filterSelectMenuOptions)(options, query) : options;
+  const groups: { key: string | undefined; label: string | undefined; items: SelectMenuOption<TValue>[] }[] = [];
   for (const option of visible) {
+    const key = option.groupKey ?? option.group;
     const last = groups[groups.length - 1];
-    if (last !== undefined && last.group === option.group) last.items.push(option);
-    else groups.push({ group: option.group, items: [option] });
+    if (last !== undefined && last.key === key) last.items.push(option);
+    else groups.push({ key, label: option.group, items: [option] });
   }
 
   // 注記と検索の行を下端・上端に残すため、上限は一覧からそれらの高さを引いて当てる
@@ -138,7 +153,7 @@ export function SelectMenu<TValue extends string = string>({
       >
         {selected?.leading ? <span className="shrink-0">{selected.leading}</span> : null}
         <span className="min-w-0 flex-1 truncate text-xs text-ink">
-          {selected?.triggerLabel ?? selected?.label ?? ""}
+          {selected?.triggerLabel ?? selected?.label ?? fallbackLabel ?? ""}
         </span>
         {selected?.detail ? (
           <span className="shrink-0 font-mono text-2xs text-ink-faint">{selected.detail}</span>
@@ -199,10 +214,10 @@ export function SelectMenu<TValue extends string = string>({
           )}
         >
           {groups.map((section) => (
-            <div key={section.group ?? ""} role="group" aria-label={section.group}>
-              {section.group ? (
+            <div key={section.key ?? ""} role="group" aria-label={section.label}>
+              {section.label ? (
                 <span className="block px-2 pt-1.5 pb-0.5 text-3xs tracking-label text-ink-ghost uppercase singleColumn:text-2xs">
-                  {section.group}
+                  {section.label}
                 </span>
               ) : null}
               {section.items.map((option) => {

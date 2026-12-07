@@ -14,11 +14,15 @@ import {
   diagnosticsCompareRows,
   diagnosticsDropsLine,
   diagnosticsFileName,
+  diagnosticsSpaceFilters,
+  diagnosticsTargetOptions,
+  diagnosticsTargetSpaceId,
   rawLogConfirmRequest,
   rawLogFileName,
   summarizeEvent,
 } from "../src/lib/diagnostics";
-import type { EventEntry, SessionDiagnostics, ToolCall } from "../src/types";
+import { filterSelectMenuOptions } from "../src/lib/selectMenu";
+import type { EventEntry, SessionDiagnostics, SessionSummary, ToolCall } from "../src/types";
 
 function event(seq: number, type: EventEntry["type"] = "status"): EventEntry {
   return { seq, type, data: { state: "thinking", text: `${type}-${seq}` }, at: 1000 + seq } as EventEntry;
@@ -429,5 +433,215 @@ test("突き合わせは値を並べるだけで、取れない側は — にす
       ["切り詰め（data）", "2", "—"],
       ["再接続", "—", "—"],
     ],
+  );
+});
+
+function summary(overrides: Partial<SessionSummary> & { sessionId: string }): SessionSummary {
+  return {
+    spaceId: "default",
+    title: overrides.sessionId,
+    titleSummary: { origin: "auto" },
+    agentId: "agent-1",
+    agentName: "実装役",
+    status: "completed",
+    queueDepth: 0,
+    notify: false,
+    pinned: false,
+    canHandoff: true,
+    hasRawLog: true,
+    messageCount: 1,
+    createdAt: 1,
+    lastUsedAt: 1,
+    serveCommand: null,
+    ...overrides,
+  };
+}
+
+const SPACES = [
+  { id: "default", name: "既定", createdAt: 0 },
+  { id: "dev", name: "開発補助", createdAt: 1 },
+];
+
+test("診断の対象は開いている会話→現在のスペース→他のスペースの順に並ぶ", () => {
+  const sessions = [
+    summary({ sessionId: "open" }),
+    summary({ sessionId: "same", title: "同じスペースの会話" }),
+    summary({ sessionId: "dev", spaceId: "dev", title: "別スペースの会話", agentName: "調査役" }),
+  ];
+  const options = diagnosticsTargetOptions({
+    sessions,
+    openSessionId: "open",
+    spaces: SPACES,
+    currentSpaceId: "default",
+  });
+  assert.deepEqual(
+    options.map((option) => [option.value, option.group, option.description]),
+    [
+      ["open", "このタブで開いている会話", "既定・このタブで開いています"],
+      ["same", "既定（現在のスペース）・1 件", "実装役"],
+      ["dev", "開発補助・1 件", "調査役"],
+    ],
+    "開いている会話を別のグループへ重複させない",
+  );
+  assert.deepEqual(
+    options.map((option) => option.groupKey),
+    ["open", "space:default", "space:dev"],
+    "グループの識別子は表示名と分ける",
+  );
+});
+
+test("追加スペースが現在地なら、そのスペースを既定より先に出す", () => {
+  const options = diagnosticsTargetOptions({
+    sessions: [
+      summary({ sessionId: "dev-open", spaceId: "dev" }),
+      summary({ sessionId: "dev-other", spaceId: "dev" }),
+      summary({ sessionId: "default-1" }),
+    ],
+    openSessionId: "dev-open",
+    spaces: SPACES,
+    currentSpaceId: "dev",
+  });
+  assert.deepEqual(
+    options.map((option) => [option.value, option.group]),
+    [
+      ["dev-open", "このタブで開いている会話"],
+      ["dev-other", "開発補助（現在のスペース）・1 件"],
+      ["default-1", "既定・1 件"],
+    ],
+  );
+});
+
+test("スペースで絞るとそのスペースだけを出し、別スペースのときは開いている会話を固定しない", () => {
+  const sessions = [
+    summary({ sessionId: "open" }),
+    summary({ sessionId: "dev-1", spaceId: "dev" }),
+    summary({ sessionId: "dev-2", spaceId: "dev" }),
+  ];
+  const options = diagnosticsTargetOptions({
+    sessions,
+    openSessionId: "open",
+    spaces: SPACES,
+    currentSpaceId: "default",
+    filterSpaceId: "dev",
+  });
+  assert.deepEqual(
+    options.map((option) => option.value),
+    ["dev-1", "dev-2"],
+  );
+  assert.equal(options[0]?.group, "開発補助・2 件");
+});
+
+test("開いている会話は所属スペース名でも検索できる", () => {
+  const options = diagnosticsTargetOptions({
+    sessions: [summary({ sessionId: "open", spaceId: "dev" }), summary({ sessionId: "dev-1", spaceId: "dev" })],
+    openSessionId: "open",
+    spaces: SPACES,
+    currentSpaceId: "dev",
+  });
+  assert.match(options[0]?.description ?? "", /開発補助/);
+  assert.equal(
+    filterSelectMenuOptions(options, "開発補助").some((option) => option.value === "open"),
+    true,
+    "固定見出しの開いている会話も所属名で引ける",
+  );
+});
+
+test("同名のスペースは ID で別グループにする", () => {
+  const sameNameSpaces = [
+    { id: "a", name: "同名", createdAt: 0 },
+    { id: "b", name: "同名", createdAt: 1 },
+  ];
+  const options = diagnosticsTargetOptions({
+    sessions: [summary({ sessionId: "a-1", spaceId: "a" }), summary({ sessionId: "b-1", spaceId: "b" })],
+    openSessionId: "",
+    spaces: sameNameSpaces,
+    currentSpaceId: "a",
+  });
+  assert.deepEqual(
+    options.map((option) => [option.value, option.group, option.groupKey]),
+    [
+      ["a-1", "同名（現在のスペース）・1 件", "space:a"],
+      ["b-1", "同名・1 件", "space:b"],
+    ],
+  );
+});
+
+test("所属が無い旧データは既定へ寄せ、spaces に無い所属は不明なスペースとして残す", () => {
+  const sessions = [
+    summary({ sessionId: "legacy", spaceId: undefined }),
+    summary({ sessionId: "unknown", spaceId: "gone" }),
+  ];
+  const options = diagnosticsTargetOptions({
+    sessions,
+    openSessionId: "",
+    spaces: SPACES,
+    currentSpaceId: "default",
+  });
+  assert.deepEqual(
+    options.map((option) => [option.value, option.group]),
+    [
+      ["legacy", "既定（現在のスペース）・1 件"],
+      ["unknown", "不明なスペース・1 件"],
+    ],
+  );
+});
+
+test("スペースの絞り込みは会話のあるスペースだけを件数つきで返す", () => {
+  const sessions = [
+    summary({ sessionId: "open" }),
+    summary({ sessionId: "same" }),
+    summary({ sessionId: "dev", spaceId: "dev" }),
+    summary({ sessionId: "ghost", spaceId: "gone" }),
+  ];
+  assert.deepEqual(
+    diagnosticsSpaceFilters({ sessions, spaces: SPACES, currentSpaceId: "default" }),
+    [
+      { id: "default", name: "既定", count: 2, current: true },
+      { id: "dev", name: "開発補助", count: 1, current: false },
+    ],
+    "不明なスペースは一覧のチップにしない",
+  );
+  assert.deepEqual(
+    diagnosticsSpaceFilters({ sessions, spaces: SPACES, currentSpaceId: "dev" }),
+    [
+      { id: "dev", name: "開発補助", count: 1, current: true },
+      { id: "default", name: "既定", count: 2, current: false },
+    ],
+    "現在のスペースをチップの先頭に出す",
+  );
+});
+
+test("開いている会話が無いときは固定のグループを作らない", () => {
+  const options = diagnosticsTargetOptions({
+    sessions: [summary({ sessionId: "s-1" })],
+    openSessionId: "",
+    spaces: SPACES,
+    currentSpaceId: "default",
+  });
+  assert.deepEqual(
+    options.map((option) => option.value),
+    ["s-1"],
+  );
+});
+
+test("対象の所属は一覧から引き、一覧に無いときだけ現在のスペースへ倒す", () => {
+  const sessions = [
+    summary({ sessionId: "dev", spaceId: "dev" }),
+    summary({ sessionId: "legacy", spaceId: undefined }),
+  ];
+  assert.equal(
+    diagnosticsTargetSpaceId({ sessions, sessionId: "dev", currentSpaceId: "default" }),
+    "dev",
+    "別スペースの会話はその所属を使う",
+  );
+  assert.equal(
+    diagnosticsTargetSpaceId({ sessions, sessionId: "legacy", currentSpaceId: "dev" }),
+    "default",
+    "spaceId の無い旧データは既定スペースへ寄せる",
+  );
+  assert.equal(
+    diagnosticsTargetSpaceId({ sessions, sessionId: "missing", currentSpaceId: "dev" }),
+    "dev",
+    "一覧に無いときだけ現在のスペースへ倒す",
   );
 });

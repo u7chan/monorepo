@@ -1,8 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { Space } from "server";
 import { useDiagnostics } from "../../DiagnosticsContext";
 import { createLoadingTracker, createRequestGate } from "../../hooks/requestGate";
 import { formatBytes } from "../../lib/attachments";
-import { diagnosticsResultLine, rawLogConfirmRequest, type DiagnosticsReport } from "../../lib/diagnostics";
+import {
+  diagnosticsResultLine,
+  diagnosticsTargetSpaceId,
+  rawLogConfirmRequest,
+  type DiagnosticsReport,
+} from "../../lib/diagnostics";
 import type { SessionSummary } from "../../types";
 import { useConfirm } from "../ConfirmProvider";
 import { ReloadButton } from "../ReloadButton";
@@ -15,11 +21,17 @@ import { RuntimeTabLayout, type RuntimeTabProps } from "./RuntimeTabLayout";
  */
 export function DiagnosticsTab({
   sessions,
+  spaces,
+  currentSpaceId,
   openSessionId,
   ...tabProps
 }: RuntimeTabProps & {
-  /** セッション診断の対象候補 (最終使用の新しい順) */
+  /** セッション診断の対象候補 (全スペース、最終使用の新しい順) */
   sessions: SessionSummary[];
+  /** 会話スペースの一覧。対象の所属の表示と絞り込みに使う */
+  spaces: Space[];
+  /** アプリが今開いているスペース。クライアント状態の有無の判定に使う */
+  currentSpaceId: string;
   /** このタブで開いている会話 (未選択は空文字) */
   openSessionId: string;
 }) {
@@ -31,6 +43,7 @@ export function DiagnosticsTab({
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState("");
   const [failure, setFailure] = useState<SessionDiagnosticsFailure | null>(null);
+  const targetSpaceId = diagnosticsTargetSpaceId({ sessions, sessionId: target, currentSpaceId });
   // 対象を切り替えた後に届いた旧応答を捨てる (遅い応答が新しい選択を上書きしない)
   const gateRef = useRef<ReturnType<typeof createRequestGate> | null>(null);
   if (gateRef.current === null) gateRef.current = createRequestGate();
@@ -41,7 +54,7 @@ export function DiagnosticsTab({
   const loadingTracker = loadingRef.current;
 
   const fetchReport = useCallback(
-    async (sessionId: string): Promise<void> => {
+    async (sessionId: string, spaceId: string): Promise<void> => {
       const isCurrent = gate();
       if (!sessionId) {
         setReport(null);
@@ -52,7 +65,7 @@ export function DiagnosticsTab({
       setReport(null);
       setFailure(null);
       try {
-        const next = await diagnostics.buildReport(sessionId);
+        const next = await diagnostics.buildReport(sessionId, spaceId);
         if (!isCurrent()) return;
         setReport(next);
       } finally {
@@ -62,10 +75,10 @@ export function DiagnosticsTab({
     [diagnostics, gate, loadingTracker],
   );
 
-  // 対象が変わったときだけ取得する (選択が空の間は何も取らない)
+  // 対象 (または所属スペース) が変わったときだけ取得する。空の間は何も取らない
   useEffect(() => {
-    void fetchReport(target);
-  }, [target, fetchReport]);
+    void fetchReport(target, targetSpaceId);
+  }, [target, targetSpaceId, fetchReport]);
 
   const copy = async (): Promise<void> => {
     const isCurrent = gate();
@@ -73,7 +86,7 @@ export function DiagnosticsTab({
     setResult("");
     setFailure(null);
     try {
-      const outcome = await diagnostics.copy(target);
+      const outcome = await diagnostics.copy(target, targetSpaceId);
       if (!isCurrent()) return;
       setReport(outcome.report);
       if (outcome.ok) {
@@ -98,7 +111,7 @@ export function DiagnosticsTab({
     setResult("");
     setFailure(null);
     try {
-      const outcome = await diagnostics.downloadRaw(target);
+      const outcome = await diagnostics.downloadRaw(target, targetSpaceId);
       if (!isCurrent()) return;
       if (outcome.ok) {
         setResult(`保存しました: ${outcome.fileName}（約 ${formatBytes(outcome.bytes)}）`);
@@ -114,7 +127,7 @@ export function DiagnosticsTab({
     <RuntimeTabLayout
       {...tabProps}
       actions={
-        <ReloadButton onClick={() => void fetchReport(target)} disabled={!target || loading || busy}>
+        <ReloadButton onClick={() => void fetchReport(target, targetSpaceId)} disabled={!target || loading || busy}>
           再読み込み
         </ReloadButton>
       }
@@ -123,6 +136,8 @@ export function DiagnosticsTab({
         <div className="mx-auto grid max-w-4xl gap-3">
           <SessionDiagnosticsCard
             sessions={sessions}
+            spaces={spaces}
+            currentSpaceId={currentSpaceId}
             openSessionId={openSessionId}
             target={target}
             onSelectTarget={setTarget}

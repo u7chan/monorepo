@@ -304,6 +304,20 @@ GUI は [有料 API を使わない GUI fixture](#有料-api-を使わない-gui
 - 1440 / 1024 / 834 / 390 / 320 / 844×390 で横スクロールせず、長い会話名・長いエージェント名・多数行でも末尾まで到達できる。サービス行の `開く` / `停止` と行の `起動` / `開く` は 44px 以上のタップ領域になる。**901px でサイドバーの docked / モバイルヘッダが切り替わり、641–900px では ☰・会話に戻る・再読み込み・入口が 44×44px 以上**になる。640px 以下では行が縦積みになり、行のリンク（操作を持つ行はタイトル + メタ）がタップ領域になる。
 - light / dark の各テーマと reduced motion、ブラウザーの文字拡大で状態と操作が読み取れる。11px 未満のメタ文字と 4.5:1 未満の小さい文字が無い。
 
+## セッション診断の受入
+
+自動検証は `client/test/diagnostics.test.ts`（対象の候補の順序・件数・所属の解決・スペースの絞り込み）、
+`client/test/sessionDiagnosticsCard.test.ts`（カードのチップ・直近 6 件の畳み・選択中の行の保持・別スペースの表示）、
+`client/test/selectMenu.test.ts`（空の検索語での畳み・検索の差し替え・選択中の値が一覧から外れたときの表示）で行う。
+
+GUI は有料 API を使わない一時ストア / stub pi で、desktop と singleColumn の両方を確認する。
+
+- 設定 → ランタイム → 診断（`/settings/runtime/diagnostics`）で、候補が「このタブで開いている会話」→ 現在のスペース → 他のスペースの順に出る。**画面から現在のスペースは切り替わらない**（サイドバーと URL の `?space=` が変わらない）
+- 他のスペースの会話を選ぶと、その会話のサーバーのダンプと生ログが取れ、表のクライアント列は `—`、カードの 1 行に所属スペースとクライアント状態が付かない理由が出る
+- 会話が 100 件あるスペースでも、全スペースの一覧は各スペースの直近 6 件に畳まれ、件数と注記が出る。検索は全件に当たり、スペースのチップで絞るとそのスペースは全件になる
+- 対象が直近 6 件より後ろでも、選択中の行は一覧に残り、トリガーのタイトルが消えない
+- 430×650 で名前の長い 19 スペースがあっても、チップは 1 行の横スクロールに収まり、候補一覧が画面外へ押し出されない
+
 ## 実行中の thinking の受入
 
 自動検証は `server/test/live-thinking.test.ts`（code point 単位の末尾・500ms の間引き・phase 変化での即時クリア・`cancelPending` が masker の境界を保つこと・保留末尾を公開しないこと・masker が途中で失敗したブロックを次の境界まで配信しないこと）、`server/test/run-status.test.ts`（`thinking_delta` が `status.thinking` になり、text / tool / message_end で消えること、本文 → thinking → 本文と `thinking_start` 欠落でも phase と末尾が追従すること、finalize の後に配らないこと）、`server/test/sessions-secrets.test.ts`（分割した秘密値が SSE に出ないこと・カーソルのリプレイが `thinking` を落とすこと・resync が保留配信を取り消すこと）、`server/test/diagnostics.test.ts` と `client/test/diagnostics.test.ts`（要約が `thinkingChars` だけを持つこと）、client の `client/test/liveThinking.test.ts`（末尾 2 行・160 code point・空行・絵文字）、`client/test/chatRunReducer.test.ts`（set / phase の変化 / 切断 / 同じ run と別 run の resync / run_end / newChat）、`client/test/sessionStream.test.ts`（`status.thinking` の経路とリプレイで戻らないこと、`EventSource.onerror` が CONNECTING でも末尾を消して CLOSED だけ張り直すこと）、`client/test/composerStatus.test.ts`（固定領域を常に確保すること・空でも高さが変わらないこと・`aria-hidden` と `title`・状態行の `aria-live` の外にあること・送信中は圧縮と再実行の理由行を出さないこと）で行う。
