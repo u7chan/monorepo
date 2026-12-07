@@ -21,6 +21,7 @@ import {
 import { skillSourceName } from "../../lib/skillSources";
 import { skillUsageCount, type SkillUsage } from "../../lib/skillUsage";
 import type { FileSkillInfo } from "../../types";
+import { GitHubIcon } from "../icons";
 
 export type FileSkillListProps = {
   state: FileSkillsState;
@@ -181,7 +182,14 @@ function FileSkillRow({
             {skill.description || "説明なし"}
           </span>
           {skill.source ? (
-            <span className="truncate text-2xs leading-4 text-ink-muted">GitHub: {skillSourceName(skill.source)}</span>
+            <span
+              title={`GitHub 同期元: ${skillSourceName(skill.source)}`}
+              className="flex min-w-0 items-center gap-1 text-2xs leading-4 text-ink-muted"
+            >
+              <GitHubIcon />
+              <span className="sr-only">GitHub 同期元: </span>
+              <span className="truncate">{skillSourceName(skill.source)}</span>
+            </span>
           ) : null}
         </div>
         {usage ? <span className="shrink-0 text-2xs leading-4 text-ink-muted">{usage}</span> : null}

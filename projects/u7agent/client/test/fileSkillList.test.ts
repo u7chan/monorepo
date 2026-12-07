@@ -91,6 +91,17 @@ test("同名スキルもパスで選択を区別し、読み上げ名に説明�
   assert.ok(!html.replace(/<[^>]*>/g, "").includes(".agents/skills/alpha/SKILL.md"));
 });
 
+test("GitHub 同期のスキルは同期元をアイコン付きで出し、読み上げにも出所を添える", () => {
+  const synced: FileSkillInfo = { ...common, source: { repoId: 1, owner: "u7chan", repo: "html-slides" } };
+  const html = render({ state: { status: "ready", skills: [synced] } });
+  // 文字だけだと手元のスキルと同じ見た目で流し読みに拾えないため、同期元の行の頭に印を置く
+  assert.match(html, /title="GitHub 同期元: u7chan\/html-slides"[\s\S]*?<svg[^>]*aria-hidden="true"/);
+  assert.ok(html.includes("GitHub 同期元: </span>"));
+  assert.ok(html.includes(">u7chan/html-slides</span>"));
+  // 同期していない行には出さない (印が全行に付くと見分けられない)
+  assert.ok(!render().includes("GitHub 同期元"));
+});
+
 test("すべて表示では組み込みを先頭にし、スコープタブで絞る", () => {
   const all = render();
   assert.ok(all.indexOf(">組み込みスキル 1<") < all.indexOf(">共通 1<"));

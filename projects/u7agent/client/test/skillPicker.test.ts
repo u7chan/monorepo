@@ -175,3 +175,35 @@ test("popover は常時 mount し、トリガーと dialog の関係を属性で
   );
   assert.ok(!ok.includes("再取得"), "一覧が出ているのに再取得を常設している");
 });
+
+test("GitHub 同期のスキルは同期元に GitHub の印を出す", () => {
+  const markup = renderToStaticMarkup(
+    createElement(SkillPicker, {
+      state: {
+        status: "ready",
+        skills: [
+          {
+            name: "html-slides",
+            description: "スライドを作る",
+            scope: "user",
+            location: "/workspace/.agents/skills/html-slides/SKILL.md",
+            relativePath: ".agents/skills/html-slides/SKILL.md",
+            disableModelInvocation: false,
+            shadowed: false,
+            shadowedBy: null,
+            shadows: [],
+            source: { repoId: 1, owner: "u7chan", repo: "html-slides" },
+          },
+        ],
+        projectSkills: true,
+      },
+      rootCwd: "/workspace",
+      singleColumn: false,
+      open: true,
+      onOpenChange: () => {},
+      onSelect: () => {},
+      onReload: () => {},
+    }),
+  );
+  assert.match(markup, /title="GitHub 同期元: u7chan\/html-slides"[\s\S]*?<svg[^>]*aria-hidden="true"/);
+});
