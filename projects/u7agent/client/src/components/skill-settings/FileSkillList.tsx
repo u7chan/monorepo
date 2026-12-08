@@ -1,9 +1,9 @@
+import { githubRepositoryUrl } from "server/skill-source";
 import type { ReactNode } from "react";
 import { cn } from "../../lib/cn";
 import type { FileSkillsState } from "../../hooks/useFileSkills";
 import { ALLOWLIST_SEARCH_EMPTY_NOTE } from "../../lib/allowlistText";
 import {
-  BUILTIN_SKILL_EMPTY_NOTE,
   BUILTIN_SKILL_GROUP_LABEL,
   BUILTIN_SKILL_OVERRIDE_NOTE,
   COMMON_SKILL_SECTION_LABEL,
@@ -11,11 +11,13 @@ import {
   FILE_SKILL_LIST_COMMON_EMPTY_NOTE,
   FILE_SKILL_LOADING_NOTE,
   FILE_SKILL_SCOPE_LABEL,
+  FILE_SKILL_SCOPE_EMPTY_NOTE,
   fileSkillScopeCounts,
   fileSkillUsageLabel,
   fileSkillWarning,
   filterFileSkills,
-  groupFileSkills,
+  GITHUB_SKILL_GROUP_LABEL,
+  isGithubSkill,
   type FileSkillScopeTab,
 } from "../../lib/fileSkills";
 import { skillSourceName } from "../../lib/skillSources";
@@ -67,7 +69,6 @@ export function FileSkillList({
       </ListNote>
     );
   }
-  const groups = groupFileSkills(state.skills);
   const counts = fileSkillScopeCounts(state.skills);
   const visible = filterFileSkills(state.skills, scope, query);
   const row = (skill: FileSkillInfo) => (
@@ -83,7 +84,9 @@ export function FileSkillList({
     // 選択中のスコープに 1 件も無いときは「検索外れ」と区別し、そのスコープの案内を出す
     // (共通 0 件 + 組み込み 3 件の「共通」タブを検索外れの文言にしない)
     if (counts[scope] === 0) {
-      return <ListNote>{scope === "builtin" ? BUILTIN_SKILL_EMPTY_NOTE : FILE_SKILL_LIST_COMMON_EMPTY_NOTE}</ListNote>;
+      return (
+        <ListNote>{scope === "all" ? FILE_SKILL_LIST_COMMON_EMPTY_NOTE : FILE_SKILL_SCOPE_EMPTY_NOTE[scope]}</ListNote>
+      );
     }
     return <ListNote>{ALLOWLIST_SEARCH_EMPTY_NOTE}</ListNote>;
   }
@@ -91,15 +94,22 @@ export function FileSkillList({
     return <div className="grid min-w-0 content-start gap-1">{visible.map(row)}</div>;
   }
   const builtin = visible.filter((skill) => skill.scope === "builtin");
-  const common = visible.filter((skill) => skill.scope !== "builtin");
+  const common = visible.filter((skill) => skill.scope !== "builtin" && !isGithubSkill(skill));
+  const github = visible.filter(isGithubSkill);
+  const shown = { builtin: counts.builtin > 0, common: counts.common > 0, github: counts.github > 0 };
   return (
     <div className="grid min-w-0 content-start gap-1">
-      {groups.builtin.length > 0 ? (
+      {shown.builtin ? (
         <FileSkillGroup title={`${BUILTIN_SKILL_GROUP_LABEL} ${counts.builtin}`}>{builtin.map(row)}</FileSkillGroup>
       ) : null}
-      {groups.common.length > 0 ? (
-        <FileSkillGroup title={`${COMMON_SKILL_SECTION_LABEL} ${counts.common}`} divided={groups.builtin.length > 0}>
+      {shown.common ? (
+        <FileSkillGroup title={`${COMMON_SKILL_SECTION_LABEL} ${counts.common}`} divided={shown.builtin}>
           {common.map(row)}
+        </FileSkillGroup>
+      ) : null}
+      {shown.github ? (
+        <FileSkillGroup title={`${GITHUB_SKILL_GROUP_LABEL} ${counts.github}`} divided={shown.builtin || shown.common}>
+          {github.map(row)}
         </FileSkillGroup>
       ) : null}
     </div>
@@ -182,11 +192,17 @@ function FileSkillRow({
           </button>
           <span className="truncate text-2xs leading-4 text-ink-soft">{skill.description || "説明なし"}</span>
           {skill.source ? (
-            <span className="flex min-w-0 items-center gap-1 text-2xs leading-4 text-ink-muted">
+            // 行全体をボタンの after が覆うため、前面に置かないとリンクを押せない
+            <a
+              href={githubRepositoryUrl(skill.source.owner, skill.source.repo)}
+              target="_blank"
+              rel="noreferrer noopener"
+              className="relative z-10 flex w-fit max-w-full min-w-0 items-center gap-1 text-2xs leading-4 text-ink-muted hover:text-accent-text hover:underline"
+            >
               <GitHubIcon />
               <span className="sr-only">GitHub 同期元: </span>
               <span className="truncate">{skillSourceName(skill.source)}</span>
-            </span>
+            </a>
           ) : null}
         </div>
         {usage ? <span className="shrink-0 text-2xs leading-4 text-ink-muted">{usage}</span> : null}

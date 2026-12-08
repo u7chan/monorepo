@@ -169,14 +169,16 @@ test("組み込みと root の外を指すパスにはファイルタブの root
 });
 
 // スコープタブと検索で一覧を絞る。件数は検索で絞る前のスコープ単位で数える。
-test("スコープタブの件数は組み込みと共通に分け、すべては合計を出す", async () => {
+test("スコープタブの件数は組み込み・共通・GitHub に分け、すべては合計を出す", async () => {
   const { fileSkillScopeCounts } = await import("../src/lib/fileSkills");
   const counts = fileSkillScopeCounts([
     fileSkill({ scope: "user" }),
     fileSkill({ scope: "project", name: "beta" }),
     fileSkill({ scope: "builtin", name: "gamma" }),
+    fileSkill({ name: "delta", source: { repoId: 1, owner: "example", repo: "skills" } }),
   ]);
-  assert.deepEqual(counts, { all: 3, builtin: 1, common: 2 });
+  // 同期分は同じ共通スコープでも「共通」に混ぜない (タブの合計がすべてと一致する)
+  assert.deepEqual(counts, { all: 4, builtin: 1, common: 2, github: 1 });
 });
 
 test("スコープと検索の絞り込みは組み込みを先頭にし、取得順を保つ", async () => {
@@ -205,6 +207,27 @@ test("スコープと検索の絞り込みは組み込みを先頭にし、取�
   assert.deepEqual(
     filterFileSkills(skills, "common", "gamma").map((skill) => skill.name),
     ["gamma"],
+  );
+});
+
+test("GitHub タブは同期分だけを出し、すべてでは組み込み・共通の後ろにまとめる", async () => {
+  const { filterFileSkills } = await import("../src/lib/fileSkills");
+  const synced = fileSkill({ name: "delta", source: { repoId: 1, owner: "example", repo: "skills" } });
+  const alpha = fileSkill({ name: "alpha" });
+  const beta = fileSkill({ name: "beta", scope: "builtin" });
+  const skills = [synced, alpha, beta];
+
+  assert.deepEqual(
+    filterFileSkills(skills, "github", "").map((skill) => skill.name),
+    ["delta"],
+  );
+  assert.deepEqual(
+    filterFileSkills(skills, "common", "").map((skill) => skill.name),
+    ["alpha"],
+  );
+  assert.deepEqual(
+    filterFileSkills(skills, "all", "").map((skill) => skill.name),
+    ["beta", "alpha", "delta"],
   );
 });
 
