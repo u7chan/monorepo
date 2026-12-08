@@ -1,0 +1,30 @@
+#bench th,
+#bench td {
+  padding: 0.25rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+#bench td {
+  white-space: nowrap;
+}
+
+#bench .panels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 1rem;
+}
+
+#bench .panels ul {
+  height: 16rem;
+  overflow: auto;
+  padding: 0.5rem;
+  border: 1px solid #8886;
+  border-radius: 0.5rem;
+  list-style: none;
+}
+
+#bench .panels li:first-child {
+  font-weight: bold;
+  overflow-wrap: anywhere;
+}
