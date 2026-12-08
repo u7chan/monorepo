@@ -157,7 +157,7 @@ export const SKILL_EXPORT_LABEL = "エクスポート";
 export const SKILL_EXPORT_ALL_LABEL = "一括エクスポート";
 export const SKILL_IMPORT_LABEL = "インポート";
 /** 取り込みの入口はボタン名で指す (一覧の 0 件の案内と文言を揃える) */
-export const GITHUB_SKILL_EMPTY_NOTE = `GitHub で同期したスキルはまだありません。${SKILL_IMPORT_LABEL}から取り込めます。`;
+export const GITHUB_SKILL_EMPTY_NOTE = `GitHub で同期したスキルはまだありません。「${SKILL_IMPORT_LABEL}」から取り込めます。`;
 /** スコープが 0 件のときの案内。「すべて」は他のタブを指せるので持たない */
 export const FILE_SKILL_SCOPE_EMPTY_NOTE: Record<Exclude<FileSkillScopeTab, "all">, string> = {
   builtin: BUILTIN_SKILL_EMPTY_NOTE,
