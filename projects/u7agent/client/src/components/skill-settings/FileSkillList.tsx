@@ -163,6 +163,8 @@ function FileSkillRow({
   return (
     <div
       data-skill-row={skill.relativePath}
+      // 行全体をボタンの after が覆うので、子要素の title は hover で出ない。行に置いて全文を出す
+      title={skill.description || undefined}
       className={cn(
         "relative grid min-w-0 gap-1 rounded-lg px-2 py-1.5 transition-colors",
         selected ? "bg-accent-wash text-accent-text" : "text-ink hover:bg-hover",
@@ -178,11 +180,8 @@ function FileSkillRow({
           >
             {identity}
           </button>
-          <span className="truncate text-2xs leading-4 text-ink-soft" title={skill.description}>
-            {skill.description || "説明なし"}
-          </span>
+          <span className="truncate text-2xs leading-4 text-ink-soft">{skill.description || "説明なし"}</span>
           {skill.source ? (
-            // 行全体を button の after が覆うので、この行に title を置いても hover では出ない
             <span className="flex min-w-0 items-center gap-1 text-2xs leading-4 text-ink-muted">
               <GitHubIcon />
               <span className="sr-only">GitHub 同期元: </span>

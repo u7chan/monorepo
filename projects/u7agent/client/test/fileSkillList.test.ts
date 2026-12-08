@@ -108,6 +108,18 @@ test("GitHub 同期のスキルは同期元をアイコン付きで出し、読�
   assert.ok(!plain.includes(GITHUB_MARK));
 });
 
+test("説明の全文は行の title に置き、空の説明では title を出さない", () => {
+  const html = render();
+  // 行全体をボタンの after が覆うので、子要素に置いた title は hover で出ない
+  assert.equal(html.split('title="詳細な説明"').length - 1, 1);
+  assert.match(html, /<div data-skill-row="[^"]*" title="詳細な説明"/);
+  // 「説明なし」は見出しだけ。空文字の title で空の吹き出しを出さない
+  const blank: FileSkillInfo = { ...common, name: "blank", description: "" };
+  const empty = render({ state: { status: "ready", skills: [blank] } });
+  assert.ok(empty.includes("説明なし"));
+  assert.ok(!/data-skill-row="[^"]*" title=/.test(empty));
+});
+
 test("すべて表示では組み込みを先頭にし、スコープタブで絞る", () => {
   const all = render();
   assert.ok(all.indexOf(">組み込みスキル 1<") < all.indexOf(">共通 1<"));
