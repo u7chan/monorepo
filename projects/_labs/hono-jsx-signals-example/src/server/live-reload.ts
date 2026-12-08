@@ -4,11 +4,20 @@ import { streamSSE } from 'hono/streaming'
 // server を --hot にしない: 接続中の SSE が古い bootId を送り続け、server の変更でブラウザが再読み込みされない
 const bootId = crypto.randomUUID()
 
+const outputs = ['./static/index.js', './static/index.css']
+
 const readVersion = async () => {
-  const bundle = await Bun.file('./static/index.js')
-    .stat()
-    .catch(() => null)
-  return `${bootId}:${bundle?.mtimeMs ?? 0}`
+  const modified = await Promise.all(
+    outputs.map((path) =>
+      Bun.file(path)
+        .stat()
+        .then(
+          (stats) => stats.mtimeMs,
+          () => 0
+        )
+    )
+  )
+  return [bootId, ...modified].join(':')
 }
 
 export const liveReload = new Hono().get('/', (c) =>

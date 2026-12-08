@@ -1,8 +1,15 @@
+import type { Child } from 'hono/jsx'
 import { render } from 'hono/jsx/dom'
+import { Bench } from './bench/bench'
 import { Counter } from './counter'
 import { startLiveReload } from './live-reload'
 
 startLiveReload()
 
-const root = document.getElementById('root')
-if (root) render(<Counter />, root)
+const mount = (id: string, node: Child) => {
+  const element = document.getElementById(id)
+  if (element) render(node, element)
+}
+
+mount('root', <Counter />)
+mount('bench', <Bench />)
