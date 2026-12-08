@@ -45,6 +45,11 @@
   margin-block: 0.75rem;
 }
 
+/* 全件は表示しない: 件数が多いと描画だけで追いつかず、signal 版もカクついて状態の持ち方の差が見えない */
+#chat .log > ul > li:not(:nth-last-child(-n + 20)) {
+  display: none;
+}
+
 #chat .log > ul > li.user {
   width: fit-content;
   margin-left: auto;
