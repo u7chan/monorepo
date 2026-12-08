@@ -107,17 +107,9 @@ export const FILE_SKILL_SCOPE_TABS: { value: FileSkillScopeTab; label: string }[
   { value: "github", label: "GitHub" },
 ];
 
-/** GitHub 同期のスキル。「共通」タブは手元の共通スキルだけを指し、同期分は別に数える */
+/** GitHub 同期のスキル。「共通」タブは同期元を持たない分だけを指し、同期分は別に数える */
 export const GITHUB_SKILL_GROUP_LABEL = "GitHub 同期";
-export const GITHUB_SKILL_EMPTY_NOTE =
-  "GitHub で同期したスキルはまだありません。取り込みは公開リポジトリの URL から行います。";
 export const isGithubSkill = (skill: FileSkillInfo): boolean => skill.source !== undefined;
-/** スコープが 0 件のときの案内。「すべて」は他のタブを指せるので持たない */
-export const FILE_SKILL_SCOPE_EMPTY_NOTE: Record<Exclude<FileSkillScopeTab, "all">, string> = {
-  builtin: BUILTIN_SKILL_EMPTY_NOTE,
-  common: FILE_SKILL_LIST_COMMON_EMPTY_NOTE,
-  github: GITHUB_SKILL_EMPTY_NOTE,
-};
 
 /** 一覧の件数。スコープタブの数字は検索で絞る前の件数を出す */
 export function fileSkillScopeCounts(skills: readonly FileSkillInfo[]): Record<FileSkillScopeTab, number> {
@@ -128,7 +120,7 @@ export function fileSkillScopeCounts(skills: readonly FileSkillInfo[]): Record<F
 
 /**
  * 一覧の絞り込み。**表示だけ**を絞る (個別の選択や詳細の対象には使わない)。「共通」と「GitHub」は
- * 同じ共通スコープを手元の分と同期分に分けたもので、「すべて」は組み込みを先頭に取得順を保つ。
+ * 組み込み以外を同期元の有無で分けたもの (プロジェクトも「共通」) で、「すべて」は組み込みを先頭に置く。
  */
 export function filterFileSkills(
   skills: readonly FileSkillInfo[],
@@ -164,6 +156,14 @@ export const FILE_SKILL_PANE_ERROR_NOTE =
 export const SKILL_EXPORT_LABEL = "エクスポート";
 export const SKILL_EXPORT_ALL_LABEL = "一括エクスポート";
 export const SKILL_IMPORT_LABEL = "インポート";
+/** 取り込みの入口はボタン名で指す (一覧の 0 件の案内と文言を揃える) */
+export const GITHUB_SKILL_EMPTY_NOTE = `GitHub で同期したスキルはまだありません。${SKILL_IMPORT_LABEL}から取り込めます。`;
+/** スコープが 0 件のときの案内。「すべて」は他のタブを指せるので持たない */
+export const FILE_SKILL_SCOPE_EMPTY_NOTE: Record<Exclude<FileSkillScopeTab, "all">, string> = {
+  builtin: BUILTIN_SKILL_EMPTY_NOTE,
+  common: FILE_SKILL_LIST_COMMON_EMPTY_NOTE,
+  github: GITHUB_SKILL_EMPTY_NOTE,
+};
 /** 詳細ヘッダの単体エクスポート。一覧の帯の一括エクスポートと範囲が紛れないよう、読み上げ名にスキル名を入れる */
 export const skillExportAriaLabel = (name: string): string => `${name} を${SKILL_EXPORT_LABEL}`;
 /**

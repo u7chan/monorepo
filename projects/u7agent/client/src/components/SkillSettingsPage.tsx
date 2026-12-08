@@ -341,7 +341,7 @@ export function SkillSettingsPage({
           onSelect={setScope}
           ariaLabel="スキルの種類"
           singleColumn={singleColumn}
-          // 並列表示の一覧列は 248px で、既定の余白だと 3 つのタブが 10px はみ出す
+          // 並列表示の一覧列は 248px なので、詰めた余白で置く
           dense={split}
         />
       }

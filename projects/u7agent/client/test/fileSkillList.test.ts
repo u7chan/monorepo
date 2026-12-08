@@ -134,6 +134,8 @@ test("すべて表示では組み込みを先頭にし、スコープタブで�
   const all = render();
   assert.ok(all.indexOf(">組み込みスキル 1<") < all.indexOf(">共通 1<"));
   assert.ok(all.indexOf("beta") < all.indexOf("alpha"));
+  // 同期元が 0 件なら GitHub 同期 の見出しは出さない (空の見出しを常設しない)
+  assert.ok(!all.includes("GitHub 同期"));
 
   const builtinOnly = render({ scope: "builtin" });
   assert.ok(builtinOnly.includes("beta"));
