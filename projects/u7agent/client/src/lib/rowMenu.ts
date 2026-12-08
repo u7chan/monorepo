@@ -19,7 +19,9 @@ export type RowMenuActionKind =
   | "fork"
   | "export"
   | "delete"
-  | "new-chat";
+  | "new-chat"
+  | "sync"
+  | "unsync";
 
 export type RowMenuAction<K extends RowMenuActionKind = RowMenuActionKind> = {
   kind: K;

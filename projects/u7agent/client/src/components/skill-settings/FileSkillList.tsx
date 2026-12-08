@@ -1,13 +1,12 @@
-import { githubRepositoryUrl } from "server/skill-source";
 import type { ReactNode } from "react";
-import { cn } from "../../lib/cn";
 import type { FileSkillsState } from "../../hooks/useFileSkills";
 import { ALLOWLIST_SEARCH_EMPTY_NOTE } from "../../lib/allowlistText";
+import { cn } from "../../lib/cn";
 import {
   BUILTIN_SKILL_GROUP_LABEL,
   BUILTIN_SKILL_OVERRIDE_NOTE,
-  COMMON_SKILL_SECTION_LABEL,
   FILE_SKILL_ERROR_PREFIX,
+  FILE_SKILL_GROUP_LABEL,
   FILE_SKILL_LIST_COMMON_EMPTY_NOTE,
   FILE_SKILL_LOADING_NOTE,
   FILE_SKILL_SCOPE_LABEL,
@@ -16,14 +15,14 @@ import {
   fileSkillUsageLabel,
   fileSkillWarning,
   filterFileSkills,
-  GITHUB_SKILL_GROUP_LABEL,
   isGithubSkill,
   type FileSkillScopeTab,
 } from "../../lib/fileSkills";
-import { skillSourceName } from "../../lib/skillSources";
+import { groupSkillsBySource, SKILL_SOURCE_ERROR_PREFIX } from "../../lib/skillSources";
 import { skillUsageCount, type SkillUsage } from "../../lib/skillUsage";
-import type { FileSkillInfo } from "../../types";
-import { GitHubIcon } from "../icons";
+import type { FileSkillInfo, SkillSource } from "../../types";
+import { SkillListIcon, SparkleIcon } from "../icons";
+import { SkillSourceSection } from "./SkillSourceSection";
 
 export type FileSkillListProps = {
   state: FileSkillsState;
@@ -33,6 +32,11 @@ export type FileSkillListProps = {
   query: string;
   /** 使用中エージェント数。カタログ未取得のときは渡さない (0 と断定しない) */
   usage?: SkillUsage;
+  /** 同期元。取得できていないときは空で、同期スキルはリポジトリ名だけでまとめる */
+  sources?: readonly SkillSource[];
+  sourcesError?: string | null;
+  onSync?: (source: SkillSource) => void;
+  onUnsync?: (source: SkillSource) => void;
   /**
    * 選択中のファイルスキル。上書きされた組み込みは同名の共通行と並ぶため、名前では 1 件に定まらない。
    * 行固有の path で照合する
@@ -48,29 +52,49 @@ function usageText(usage: SkillUsage | undefined, skill: FileSkillInfo): string 
 }
 
 /**
- * 共通スキルと組み込みスキルの一覧。共通行は本文ビューから編集・削除でき、組み込みは読み取り専用。
- * 同じ名前の行が残ることがあるので、影になった側 / 上書きされた組み込みを警告として出す。
+ * 共通スキル・組み込みスキル・GitHub 同期を、リポジトリ単位の sticky 見出しで並べる。同期元の一覧と
+ * スキル一覧は別の応答なので、同期元が取れていないスキルも見出しだけのフォールバックで残す。
  */
 export function FileSkillList({
   state,
   scope,
   query,
   usage,
+  sources = [],
+  sourcesError = null,
+  onSync,
+  onUnsync,
   selectedRelativePath = null,
   onSelect,
 }: FileSkillListProps) {
+  const sourceErrorNote = sourcesError ? (
+    <ListNote tone="warn">
+      {SKILL_SOURCE_ERROR_PREFIX}: {sourcesError}
+    </ListNote>
+  ) : null;
+
   if (state.status === "loading") {
-    return <ListNote>{FILE_SKILL_LOADING_NOTE}</ListNote>;
+    return (
+      <>
+        {sourceErrorNote}
+        <ListNote>{FILE_SKILL_LOADING_NOTE}</ListNote>
+      </>
+    );
   }
   if (state.status === "error") {
     return (
-      <ListNote tone="warn">
-        {FILE_SKILL_ERROR_PREFIX}: {state.message}
-      </ListNote>
+      <>
+        {sourceErrorNote}
+        <ListNote tone="warn">
+          {FILE_SKILL_ERROR_PREFIX}: {state.message}
+        </ListNote>
+      </>
     );
   }
+
   const counts = fileSkillScopeCounts(state.skills);
   const visible = filterFileSkills(state.skills, scope, query);
+  const visiblePaths = new Set(visible.map((skill) => skill.relativePath));
   const row = (skill: FileSkillInfo) => (
     <FileSkillRow
       key={skill.path}
@@ -80,64 +104,80 @@ export function FileSkillList({
       onOpen={() => onSelect(skill)}
     />
   );
-  if (visible.length === 0) {
-    // 選択中のスコープに 1 件も無いときは「検索外れ」と区別し、そのスコープの案内を出す
-    // (共通 0 件 + 組み込み 3 件の「共通」タブを検索外れの文言にしない)
-    if (counts[scope] === 0) {
-      return (
-        <ListNote>{scope === "all" ? FILE_SKILL_LIST_COMMON_EMPTY_NOTE : FILE_SKILL_SCOPE_EMPTY_NOTE[scope]}</ListNote>
-      );
-    }
-    return <ListNote>{ALLOWLIST_SEARCH_EMPTY_NOTE}</ListNote>;
-  }
-  if (scope !== "all") {
-    return <div className="grid min-w-0 content-start gap-1">{visible.map(row)}</div>;
-  }
   const builtin = visible.filter((skill) => skill.scope === "builtin");
   const common = visible.filter((skill) => skill.scope !== "builtin" && !isGithubSkill(skill));
-  const github = visible.filter(isGithubSkill);
-  const shown = { builtin: counts.builtin > 0, common: counts.common > 0, github: counts.github > 0 };
+  const groups = scope === "all" || scope === "github" ? groupSkillsBySource(state.skills, sources) : [];
+  const repoSections = groups
+    .map((group) => ({ group, rows: group.skills.filter((skill) => visiblePaths.has(skill.relativePath)) }))
+    .filter(({ group, rows }) => rows.length > 0 || (query.trim() === "" && group.source !== undefined));
+  const scopeEmpty = scope === "all" ? FILE_SKILL_LIST_COMMON_EMPTY_NOTE : FILE_SKILL_SCOPE_EMPTY_NOTE[scope];
+
+  if (builtin.length === 0 && common.length === 0 && repoSections.length === 0) {
+    // 同期元だけがあり 0 件のときは見出しを残す。検索で 0 件になったときは検索外れとして案内する
+    const note = query.trim() !== "" && counts[scope] > 0 ? ALLOWLIST_SEARCH_EMPTY_NOTE : scopeEmpty;
+    return (
+      <>
+        {sourceErrorNote}
+        <ListNote>{note}</ListNote>
+      </>
+    );
+  }
+
   return (
-    <div className="grid min-w-0 content-start gap-1">
-      {shown.builtin ? (
-        <FileSkillGroup title={`${BUILTIN_SKILL_GROUP_LABEL} ${counts.builtin}`}>{builtin.map(row)}</FileSkillGroup>
-      ) : null}
-      {shown.common ? (
-        <FileSkillGroup title={`${COMMON_SKILL_SECTION_LABEL} ${counts.common}`} divided={shown.builtin}>
-          {common.map(row)}
-        </FileSkillGroup>
-      ) : null}
-      {shown.github ? (
-        <FileSkillGroup title={`${GITHUB_SKILL_GROUP_LABEL} ${counts.github}`} divided={shown.builtin || shown.common}>
-          {github.map(row)}
-        </FileSkillGroup>
-      ) : null}
-    </div>
+    <>
+      {sourceErrorNote}
+      <div className="grid min-w-0">
+        {builtin.length > 0 ? (
+          <SkillGroup title={BUILTIN_SKILL_GROUP_LABEL} count={counts.builtin} icon={<SparkleIcon />}>
+            {builtin.map(row)}
+          </SkillGroup>
+        ) : null}
+        {common.length > 0 ? (
+          <SkillGroup title={FILE_SKILL_GROUP_LABEL} count={counts.common} icon={<SkillListIcon />}>
+            {common.map(row)}
+          </SkillGroup>
+        ) : null}
+        {repoSections.map(({ group, rows }) => (
+          <SkillSourceSection key={group.name} group={group} onSync={onSync} onUnsync={onUnsync}>
+            {rows.map(row)}
+          </SkillSourceSection>
+        ))}
+      </div>
+    </>
   );
 }
 
-/** 読み取り専用ブロックの中のグループ。段は入れ子と字間で表し、色は親と揃える */
-function FileSkillGroup({
+/** 組み込み / 手元の共通の sticky 見出し。同期元の見出しと違い、操作は持たない */
+function SkillGroup({
   title,
-  divided = false,
+  count,
+  icon,
   children,
 }: {
   title: string;
-  divided?: boolean;
+  count: number;
+  icon: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <div className={cn("grid min-w-0 content-start gap-1", divided && "mt-1 border-t border-line pt-2")}>
-      {/* ink-ghost は eyebrow 用で、10px の見出しでは実測でも各テーマの 3:1 を下回る */}
-      <h4 className="px-2 text-2xs font-semibold tracking-label text-ink-faint uppercase">{title}</h4>
-      {children}
-    </div>
+    <section className="min-w-0">
+      <div className="sticky top-0 z-10 flex min-w-0 items-center gap-2 border-y border-line bg-panel px-3 py-2">
+        <span aria-hidden="true" className="grid size-4 shrink-0 place-items-center text-ink-muted">
+          {icon}
+        </span>
+        <h4 className="min-w-0 flex-1 truncate text-xs font-semibold text-ink-strong">{title}</h4>
+        <span className="shrink-0 rounded-full border border-line bg-soft px-1.5 text-2xs leading-4 text-ink-muted">
+          {count} 件
+        </span>
+      </div>
+      <div className="grid min-w-0 gap-0.5 px-1 py-0.5">{children}</div>
+    </section>
   );
 }
 
 function ListNote({ tone = "muted", children }: { tone?: "muted" | "warn"; children: ReactNode }) {
   return (
-    <p className={cn("px-2 text-2xs leading-4 break-words", tone === "warn" ? "text-warn" : "text-ink-muted")}>
+    <p className={cn("px-3 py-2 text-2xs leading-4 break-words", tone === "warn" ? "text-warn" : "text-ink-muted")}>
       {children}
     </p>
   );
@@ -191,19 +231,6 @@ function FileSkillRow({
             {identity}
           </button>
           <span className="truncate text-2xs leading-4 text-ink-soft">{skill.description || "説明なし"}</span>
-          {skill.source ? (
-            // 行全体をボタンの after が覆うため、前面に置かないとリンクを押せない
-            <a
-              href={githubRepositoryUrl(skill.source.owner, skill.source.repo)}
-              target="_blank"
-              rel="noreferrer noopener"
-              className="relative z-10 flex w-fit max-w-full min-w-0 items-center gap-1 text-2xs leading-4 text-ink-muted hover:text-accent-text hover:underline"
-            >
-              <GitHubIcon />
-              <span className="sr-only">GitHub 同期元: </span>
-              <span className="truncate">{skillSourceName(skill.source)}</span>
-            </a>
-          ) : null}
         </div>
         {usage ? <span className="shrink-0 text-2xs leading-4 text-ink-muted">{usage}</span> : null}
       </div>

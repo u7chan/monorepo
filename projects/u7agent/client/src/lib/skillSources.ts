@@ -2,7 +2,7 @@
  * GitHub 同期の画面の流れと文言。確認は何も変更せず、反映するのは確認で固定した内容だけ。
  * 通信は注入された deps だけを触る (画面は購読した状態を描画するだけ)。
  */
-import type { PreviewSkillSourceBody, SkillSource, SkillSourcePreview } from "../types";
+import type { FileSkillInfo, PreviewSkillSourceBody, SkillSource, SkillSourcePreview } from "../types";
 import { messageFor } from "./errors";
 
 export const SKILL_SOURCE_DIALOG_TITLE = "スキルをインポート";
@@ -27,12 +27,11 @@ export const SKILL_SOURCE_APPLYING_LABEL = "反映しています…";
 export const SKILL_SOURCE_REGISTERED_NOTE = "登録済みのリポジトリです。同期の内容を表示しています。";
 export const SKILL_SOURCE_REMOVE_ALL_NOTE = "すべてのスキルを削除します。同期元の登録は残ります。";
 export const SKILL_SOURCE_NO_CHANGE_NOTE = "内容の変更はありません。確定すると最終同期日時を更新します。";
-export const SKILL_SOURCE_SECTION_LABEL = "GitHub 同期元";
 export const SKILL_SOURCE_ERROR_PREFIX = "同期元を取得できませんでした";
 export const SKILL_SOURCE_SYNC_LABEL = "Sync";
 export const SKILL_SOURCE_UNSYNC_LABEL = "UnSync";
 export const SKILL_SOURCE_READONLY_NOTE =
-  "GitHub 同期のスキルは読み取り専用です。更新は同期元の Sync、削除は UnSync で行います。";
+  "GitHub 同期のスキルは読み取り専用です。更新 / 削除はリポジトリ見出しの ⋯ から行います。";
 
 export const SKILL_SOURCE_CHANGE_LABEL: Record<SkillSourcePreview["skills"][number]["change"], string> = {
   added: "追加",
@@ -42,6 +41,59 @@ export const SKILL_SOURCE_CHANGE_LABEL: Record<SkillSourcePreview["skills"][numb
 };
 
 export const skillSourceName = (source: { owner: string; repo: string }): string => `${source.owner}/${source.repo}`;
+
+/** 一覧のリポジトリ見出し。`source` は同期元の一覧を取得できていないとき undefined になる */
+export type SkillRepoGroup = {
+  owner: string;
+  repo: string;
+  name: string;
+  source: SkillSource | undefined;
+  /** 見出しに出す件数。source があれば同期元の一覧、無ければ一覧に並んだ行数 */
+  count: number;
+  skills: FileSkillInfo[];
+};
+
+/** 同期元の順にスキルをまとめ、同期元が取れていないスキルも行を落とさず後ろに置く */
+export function groupSkillsBySource(
+  skills: readonly FileSkillInfo[],
+  sources: readonly SkillSource[],
+): SkillRepoGroup[] {
+  const byRepo = new Map<number, FileSkillInfo[]>();
+  for (const skill of skills) {
+    if (!skill.source) continue;
+    const rows = byRepo.get(skill.source.repoId);
+    if (rows) rows.push(skill);
+    else byRepo.set(skill.source.repoId, [skill]);
+  }
+  const groups: SkillRepoGroup[] = [];
+  const seen = new Set<number>();
+  for (const source of sources) {
+    seen.add(source.repoId);
+    groups.push({
+      owner: source.owner,
+      repo: source.repo,
+      name: skillSourceName(source),
+      source,
+      count: source.skillNames.length,
+      skills: byRepo.get(source.repoId) ?? [],
+    });
+  }
+  for (const skill of skills) {
+    const source = skill.source;
+    if (!source || seen.has(source.repoId)) continue;
+    seen.add(source.repoId);
+    const rows = byRepo.get(source.repoId) ?? [];
+    groups.push({
+      owner: source.owner,
+      repo: source.repo,
+      name: skillSourceName(source),
+      source: undefined,
+      count: rows.length,
+      skills: rows,
+    });
+  }
+  return groups;
+}
 
 export const shortCommit = (commit: string): string => commit.slice(0, 7);
 

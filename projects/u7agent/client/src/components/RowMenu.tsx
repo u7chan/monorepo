@@ -22,6 +22,7 @@ import {
   PencilIcon,
   PinIcon,
   PlusIcon,
+  RefreshIcon,
   ShareIcon,
   SparkleIcon,
   TrashIcon,
@@ -44,6 +45,8 @@ const ACTION_ICONS: Record<RowMenuActionKind, ReactNode> = {
   export: <DownloadIcon small />,
   delete: <TrashIcon />,
   "new-chat": <PlusIcon />,
+  sync: <RefreshIcon />,
+  unsync: <TrashIcon />,
 };
 
 export type RowMenuProps<K extends RowMenuActionKind> = {

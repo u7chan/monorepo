@@ -5,10 +5,20 @@
 import { isArchiveExcludedName } from "./archive";
 import type { RowMenuAction, RowMenuActionKind } from "./rowMenu";
 
-/** ファイルツリーが出せる種別 (new-chat / pin / move / handoff / clear-history / fork / export / title-summary / copy-session-id は行の外専用) */
+/** ファイルツリーが出せる種別 (new-chat / pin / move / handoff / clear-history / fork / export / title-summary / copy-session-id / sync / unsync は行の外専用) */
 export type FileRowActionKind = Exclude<
   RowMenuActionKind,
-  "new-chat" | "pin" | "move" | "handoff" | "clear-history" | "fork" | "export" | "title-summary" | "copy-session-id"
+  | "new-chat"
+  | "pin"
+  | "move"
+  | "handoff"
+  | "clear-history"
+  | "fork"
+  | "export"
+  | "title-summary"
+  | "copy-session-id"
+  | "sync"
+  | "unsync"
 >;
 
 export type FileRowAction = RowMenuAction<FileRowActionKind>;
