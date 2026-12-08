@@ -333,7 +333,8 @@ export function SkillSettingsPage({
         <SettingsTabs
           items={FILE_SKILL_SCOPE_TABS.map((tab) => ({
             subsection: tab.value,
-            label: counts ? `${tab.label} ${counts[tab.value]}` : tab.label,
+            // 並列の一覧列 (248px) には 4 つのタブと件数が入らないので、狭い面では件数を落とす
+            label: counts && !split ? `${tab.label} ${counts[tab.value]}` : tab.label,
             ariaLabel: counts ? `${tab.label}（${counts[tab.value]} 件）` : tab.label,
           }))}
           active={scope}
@@ -370,14 +371,15 @@ export function SkillSettingsPage({
         ) : undefined
       }
     >
-      {scope === "builtin" ? null : (
+      {/* 同期元の一覧は GitHub 同期のスキルと同じ面にだけ出す (「共通」は手元の分だけのタブ) */}
+      {scope === "all" || scope === "github" ? (
         <SkillSourceList
           sources={sources.sources}
           error={sources.error}
           onSync={(source) => void sources.controller.sync(source)}
           onUnsync={unsyncSource}
         />
-      )}
+      ) : null}
       <FileSkillList
         state={fileSkills.state}
         scope={scope}

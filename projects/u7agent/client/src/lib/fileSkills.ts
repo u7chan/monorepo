@@ -99,35 +99,50 @@ export function skillBodyPreviewText(text: string): string {
 }
 
 /** 一覧のスコープタブ。「すべて」では組み込みを先頭に並べる */
-export type FileSkillScopeTab = "all" | "builtin" | "common";
+export type FileSkillScopeTab = "all" | "builtin" | "common" | "github";
 export const FILE_SKILL_SCOPE_TABS: { value: FileSkillScopeTab; label: string }[] = [
   { value: "all", label: "すべて" },
   { value: "builtin", label: "組み込み" },
   { value: "common", label: "共通" },
+  { value: "github", label: "GitHub" },
 ];
+
+/** GitHub 同期のスキル。「共通」タブは手元の共通スキルだけを指し、同期分は別に数える */
+export const GITHUB_SKILL_GROUP_LABEL = "GitHub 同期";
+export const GITHUB_SKILL_EMPTY_NOTE =
+  "GitHub で同期したスキルはまだありません。取り込みは公開リポジトリの URL から行います。";
+export const isGithubSkill = (skill: FileSkillInfo): boolean => skill.source !== undefined;
+/** スコープが 0 件のときの案内。「すべて」は他のタブを指せるので持たない */
+export const FILE_SKILL_SCOPE_EMPTY_NOTE: Record<Exclude<FileSkillScopeTab, "all">, string> = {
+  builtin: BUILTIN_SKILL_EMPTY_NOTE,
+  common: FILE_SKILL_LIST_COMMON_EMPTY_NOTE,
+  github: GITHUB_SKILL_EMPTY_NOTE,
+};
 
 /** 一覧の件数。スコープタブの数字は検索で絞る前の件数を出す */
 export function fileSkillScopeCounts(skills: readonly FileSkillInfo[]): Record<FileSkillScopeTab, number> {
   const builtin = skills.filter((skill) => skill.scope === "builtin").length;
-  return { all: skills.length, builtin, common: skills.length - builtin };
+  const github = skills.filter(isGithubSkill).length;
+  return { all: skills.length, builtin, github, common: skills.length - builtin - github };
 }
 
 /**
- * 一覧の絞り込み。**表示だけ**を絞る (個別の選択や詳細の対象には使わない)。
- * 「すべて」は組み込みを先頭にし、各スコープの中では取得順を保つ。名前と説明で探す。
+ * 一覧の絞り込み。**表示だけ**を絞る (個別の選択や詳細の対象には使わない)。「共通」と「GitHub」は
+ * 同じ共通スコープを手元の分と同期分に分けたもので、「すべて」は組み込みを先頭に取得順を保つ。
  */
 export function filterFileSkills(
   skills: readonly FileSkillInfo[],
   scope: FileSkillScopeTab,
   query: string,
 ): FileSkillInfo[] {
-  const byScope = skills.filter((skill) =>
-    scope === "all" ? true : scope === "builtin" ? skill.scope === "builtin" : skill.scope !== "builtin",
-  );
-  const ordered =
-    scope === "all"
-      ? [...byScope].sort((a, b) => Number(a.scope !== "builtin") - Number(b.scope !== "builtin"))
-      : byScope;
+  const inScope = (skill: FileSkillInfo): boolean => {
+    if (scope === "all") return true;
+    if (scope === "builtin") return skill.scope === "builtin";
+    if (scope === "github") return isGithubSkill(skill);
+    return skill.scope !== "builtin" && !isGithubSkill(skill);
+  };
+  const byScope = skills.filter(inScope);
+  const ordered = scope === "all" ? [...byScope].sort((a, b) => skillGroupRank(a) - skillGroupRank(b)) : byScope;
   return filterBySearch(ordered, query, (skill) => [
     skill.name,
     skill.description,
@@ -245,7 +260,16 @@ export function isExportableFileSkill(skill: Pick<FileSkillInfo, "scope" | "rela
   );
 }
 
-/** 一覧のグループ分け。組み込みは別グループで表示する (読み取り専用で、上書き状態を持つ) */
+/** 一覧に並べる順。「すべて」では組み込み → 手元の共通 → GitHub 同期の順にまとめる */
+function skillGroupRank(skill: FileSkillInfo): number {
+  if (skill.scope === "builtin") return 0;
+  return isGithubSkill(skill) ? 2 : 1;
+}
+
+/**
+ * 一覧のグループ分け。組み込みと GitHub 同期は別グループで表示する (前者は読み取り専用で、
+ * 後者は同期元の単位で扱う)。ここでの common は同期分も含む「組み込み以外」で、許可リストの導出に使う。
+ */
 export function groupFileSkills(skills: FileSkillInfo[]): { common: FileSkillInfo[]; builtin: FileSkillInfo[] } {
   const common: FileSkillInfo[] = [];
   const builtin: FileSkillInfo[] = [];

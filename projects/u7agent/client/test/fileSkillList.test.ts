@@ -12,7 +12,9 @@ import {
   FILE_SKILL_ERROR_PREFIX,
   FILE_SKILL_LIST_COMMON_EMPTY_NOTE,
   FILE_SKILL_LOADING_NOTE,
+  GITHUB_SKILL_EMPTY_NOTE,
   SKILL_USAGE_EMPTY_NOTE,
+  type FileSkillScopeTab,
 } from "../src/lib/fileSkills";
 import { ALLOWLIST_SEARCH_EMPTY_NOTE } from "../src/lib/allowlistText";
 import { skillUsageByPath } from "../src/lib/skillUsage";
@@ -54,7 +56,7 @@ function render({
   selectedRelativePath,
 }: {
   state?: FileSkillsState;
-  scope?: "all" | "builtin" | "common";
+  scope?: FileSkillScopeTab;
   query?: string;
   usage?: ReturnType<typeof skillUsageByPath>;
   selectedRelativePath?: string;
@@ -94,14 +96,22 @@ test("同名スキルもパスで選択を区別し、読み上げ名に説明�
   assert.ok(!html.replace(/<[^>]*>/g, "").includes(".agents/skills/alpha/SKILL.md"));
 });
 
-test("GitHub 同期のスキルは同期元をアイコン付きで出し、読み上げにも出所を添える", () => {
+test("GitHub 同期のスキルは同期元をアイコン付きのリンクで出し、読み上げにも出所を添える", () => {
   const synced: FileSkillInfo = { ...common, source: { repoId: 1, owner: "u7chan", repo: "html-slides" } };
   const html = render({ state: { status: "ready", skills: [synced] } });
   // 文字だけだと手元のスキルと同じ見た目で流し読みに拾えないため、同期元の行の頭に印を置く
   assert.ok(html.includes(GITHUB_MARK));
   assert.ok(html.indexOf(GITHUB_MARK) < html.indexOf(">u7chan/html-slides</span>"));
   assert.ok(html.includes("GitHub 同期元: </span>"));
+  assert.match(
+    html,
+    /<a href="https:\/\/github\.com\/u7chan\/html-slides" target="_blank" rel="noreferrer noopener"[^>]*>([\s\S]*?)<\/a>/,
+  );
   assert.ok(html.includes(">u7chan/html-slides</span>"));
+  // リンクを押すと行の選択 (after の overlay) ではなくリポジトリを開く。button の中に a は置けない
+  for (const button of html.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/g)) {
+    assert.ok(!button[1].includes("<a "));
+  }
   // 同期していない行には出さない (印が全行に付くと見分けられない)
   const plain = render();
   assert.ok(!plain.includes("GitHub 同期元"));
@@ -132,6 +142,39 @@ test("すべて表示では組み込みを先頭にし、スコープタブで�
   const commonOnly = render({ scope: "common" });
   assert.ok(commonOnly.includes("alpha"));
   assert.ok(!commonOnly.includes("beta"));
+});
+
+test("GitHub タブは同期分だけを出し、すべてでは手元の共通と別の見出しにまとめる", () => {
+  const synced: FileSkillInfo = {
+    ...common,
+    name: "gamma",
+    path: "/workspace/.u7agent/skill-sources/1/gamma/SKILL.md",
+    relativePath: ".u7agent/skill-sources/1/gamma/SKILL.md",
+    source: { repoId: 1, owner: "u7chan", repo: "html-slides" },
+  };
+  const skills = [common, builtin, synced];
+  const all = render({ state: { status: "ready", skills } });
+  // 件数はスコープごとに分け、すべてでは組み込み → 共通 → GitHub 同期の順に並べる
+  assert.ok(all.includes(">共通 1<"));
+  assert.ok(all.includes(">GitHub 同期 1<"));
+  assert.ok(all.indexOf(">共通 1<") < all.indexOf(">GitHub 同期 1<"));
+  assert.ok(all.indexOf(">alpha<") < all.indexOf(">gamma<"));
+
+  const githubOnly = render({ state: { status: "ready", skills }, scope: "github" });
+  assert.ok(githubOnly.includes("gamma"));
+  assert.ok(!githubOnly.includes("alpha"));
+  assert.ok(!githubOnly.includes("beta"));
+
+  // 「共通」タブは手元の共通スキルだけ (同期分は混ぜない)
+  const commonOnly = render({ state: { status: "ready", skills }, scope: "common" });
+  assert.ok(commonOnly.includes("alpha"));
+  assert.ok(!commonOnly.includes("gamma"));
+});
+
+test("GitHub 同期が 1 件も無いときの GitHub タブは取り込みの案内を出す", () => {
+  const empty = render({ scope: "github" });
+  assert.ok(empty.includes(GITHUB_SKILL_EMPTY_NOTE));
+  assert.ok(!empty.includes(ALLOWLIST_SEARCH_EMPTY_NOTE));
 });
 
 test("検索は表示だけを絞り、一致しなければ案内を出す", () => {
