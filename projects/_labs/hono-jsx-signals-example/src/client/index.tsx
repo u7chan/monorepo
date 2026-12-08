@@ -1,6 +1,7 @@
 import type { Child } from 'hono/jsx'
 import { render } from 'hono/jsx/dom'
 import { Bench } from './bench/bench'
+import { Chat } from './chat/chat'
 import { Counter } from './counter'
 import { startLiveReload } from './live-reload'
 
@@ -13,3 +14,4 @@ const mount = (id: string, node: Child) => {
 
 mount('root', <Counter />)
 mount('bench', <Bench />)
+mount('chat', <Chat />)

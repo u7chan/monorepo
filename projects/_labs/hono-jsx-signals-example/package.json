@@ -6,7 +6,8 @@
     "dev": "bun run --parallel dev:client dev:server",
     "dev:client": "bun build src/client/index.tsx --outdir static --target browser --watch --no-clear-screen",
     "dev:server": "bun run --watch --no-clear-screen src/server/index.tsx",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
   },
   "dependencies": {
     "@hono/bun": "^1.0.1",

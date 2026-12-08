@@ -2,11 +2,13 @@ import { Hono } from 'hono'
 import { serveStatic } from '@hono/bun'
 import { jsxRenderer } from 'hono/jsx-renderer'
 import { liveReload } from './live-reload'
+import { reply } from './reply'
 
 const app = new Hono()
 
 app.use('/static/*', serveStatic({ root: './' }))
 app.route('/live-reload', liveReload)
+app.route('/api/reply', reply)
 
 app.use(
   jsxRenderer(({ children }) => (
@@ -20,7 +22,7 @@ app.use(
       </head>
       <body>
         <nav>
-          <a href="/">Counter</a> | <a href="/bench">Bench</a>
+          <a href="/">Counter</a> | <a href="/bench">Bench</a> | <a href="/chat">Chat</a>
         </nav>
         {children}
       </body>
@@ -30,5 +32,6 @@ app.use(
 
 app.get('/', (c) => c.render(<main id="root"></main>))
 app.get('/bench', (c) => c.render(<main id="bench"></main>))
+app.get('/chat', (c) => c.render(<main id="chat"></main>))
 
 export default app

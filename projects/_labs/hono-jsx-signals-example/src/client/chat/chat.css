@@ -1,0 +1,72 @@
+#chat {
+  max-width: 40rem;
+}
+
+#chat .log {
+  display: flex;
+  flex-direction: column-reverse;
+  height: 60vh;
+  overflow: auto;
+  border: 1px solid #8886;
+  border-radius: 0.5rem;
+}
+
+#chat .log > ul {
+  margin: 0 0 auto;
+  padding: 0.75rem;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+#chat .log > ul > li {
+  margin-block: 0.75rem;
+}
+
+#chat .log > ul > li.user {
+  width: fit-content;
+  margin-left: auto;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.75rem;
+  background: #2a73;
+}
+
+#chat li.assistant ul {
+  margin-block: 1em;
+  list-style: disc;
+}
+
+#chat pre {
+  overflow-x: auto;
+  padding: 0.75rem;
+  border-radius: 0.5rem;
+  background: #8882;
+  overflow-wrap: normal;
+}
+
+#chat table {
+  border-collapse: collapse;
+}
+
+#chat th,
+#chat td {
+  padding: 0.25rem 0.5rem;
+  border: 1px solid #8886;
+}
+
+#chat blockquote {
+  margin-inline: 0;
+  padding-left: 0.75rem;
+  border-left: 0.25rem solid #8886;
+}
+
+#chat form {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+#chat input {
+  flex: 1;
+  min-width: 0;
+  font-size: 1rem;
+}
