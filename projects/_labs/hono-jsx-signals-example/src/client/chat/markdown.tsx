@@ -1,6 +1,7 @@
 /** @jsxImportSource hono/jsx/dom */
 import type { Child } from 'hono/jsx'
 import { memo } from 'hono/jsx/dom'
+import { componentRuns } from '../component-runs'
 import { type Block, type Inline, parseBlocks, parseInline } from './parse-markdown'
 
 const renderInline = (nodes: Inline[]): Child[] =>
@@ -20,6 +21,7 @@ const renderInline = (nodes: Inline[]): Child[] =>
 const inline = (text: string) => renderInline(parseInline(text))
 
 const BlockView = ({ block }: { block: Block }) => {
+  componentRuns.count++
   switch (block.type) {
     case 'heading': {
       const Heading = `h${block.level}` as 'h1'
@@ -68,10 +70,13 @@ const BlockView = ({ block }: { block: Block }) => {
 // props の参照で比べない: block は解析のたびに作り直すので、書き終えた部分まで再描画される
 const MemoBlockView = memo(BlockView, (previous, next) => previous.block.raw === next.block.raw)
 
-export const Markdown = ({ source }: { source: string }) => (
-  <>
-    {parseBlocks(source).map((block, index) => (
-      <MemoBlockView key={index} block={block} />
-    ))}
-  </>
-)
+export const Markdown = ({ source }: { source: string }) => {
+  componentRuns.count++
+  return (
+    <>
+      {parseBlocks(source).map((block, index) => (
+        <MemoBlockView key={index} block={block} />
+      ))}
+    </>
+  )
+}

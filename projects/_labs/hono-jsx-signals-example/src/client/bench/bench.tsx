@@ -1,6 +1,8 @@
 /** @jsxImportSource hono/jsx/dom */
 import { signal } from 'hono/jsx/signal'
-import { type ChatHandle, componentRuns, SignalChat, UseStateChat } from './panels'
+import { componentRuns } from '../component-runs'
+import { type ChatHandle, SignalChat, UseStateChat } from './panels'
+import '../controls.css'
 import './bench.css'
 
 const UPDATES = 200

@@ -2,8 +2,7 @@
 import { useState } from 'hono/jsx'
 import { memo } from 'hono/jsx/dom'
 import { signal } from 'hono/jsx/signal'
-
-export const componentRuns = { count: 0 }
+import { componentRuns } from '../component-runs'
 
 export type ChatHandle = {
   append: (token: string) => void

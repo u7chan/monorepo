@@ -1,0 +1,69 @@
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+  margin-block: 1rem;
+}
+
+.switch {
+  appearance: none;
+  position: relative;
+  width: 2.5rem;
+  height: 1.5rem;
+  vertical-align: middle;
+  border-radius: 999px;
+  background: #8888;
+  transition: background-color 0.2s;
+}
+
+.switch::before {
+  content: '';
+  position: absolute;
+  top: 0.125rem;
+  left: 0.125rem;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.2s;
+}
+
+.switch:checked {
+  background: #2a7;
+}
+
+.switch:checked::before {
+  transform: translateX(1rem);
+}
+
+.controls select,
+.controls select::picker(select) {
+  appearance: base-select;
+}
+
+.controls select::picker(select) {
+  opacity: 0;
+  transition:
+    opacity 0.2s,
+    overlay 0.2s allow-discrete,
+    display 0.2s allow-discrete;
+}
+
+.controls select:open::picker(select) {
+  opacity: 1;
+}
+
+@starting-style {
+  .controls select:open::picker(select) {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .switch,
+  .switch::before,
+  .controls select::picker(select) {
+    transition: none;
+  }
+}
