@@ -16,7 +16,7 @@ import { skillPickerLayout, skillPickerLeft, skillPickerTop, skillPickerWidth } 
 import { POPOVER_MARGIN } from "../../lib/popoverPlacement";
 import { usePopoverShell, type PopoverPlaceInput } from "../../hooks/usePopoverShell";
 import type { SessionSkillsState } from "../../hooks/useSessionSkills";
-import { SkillListIcon } from "../icons";
+import { GitHubIcon, SkillListIcon } from "../icons";
 
 /**
  * チャットのスキルピッカー。行に置くと開閉でコンポーザーが伸びるため popover (top layer) に出し、
@@ -201,8 +201,11 @@ export function SkillPicker({
                           </span>
                         ) : null}
                         {skill.source ? (
-                          <span className="min-w-0 truncate text-3xs text-ink-faint singleColumn:text-1xs">
-                            GitHub: {skillSourceName(skill.source)}
+                          // 行の title (説明 + 置き場 + 警告) をこの行だけ差し替えないよう、ここには title を置かない
+                          <span className="flex min-w-0 items-center gap-1 text-3xs text-ink-faint singleColumn:text-1xs">
+                            <GitHubIcon />
+                            <span className="sr-only">GitHub 同期元: </span>
+                            <span className="truncate">{skillSourceName(skill.source)}</span>
                           </span>
                         ) : null}
                         {warning ? <span className="text-3xs text-warn singleColumn:text-1xs">{warning}</span> : null}

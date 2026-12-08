@@ -17,6 +17,9 @@ import type { SessionSkillsState } from "../src/lib/sessionSkills";
 globalThis.location ??= { origin: "http://localhost" } as Location;
 const { SkillPicker } = await import("../src/components/composer/SkillPicker");
 
+/** GitHubIcon のパス先頭。同期元の行頭の印が GitHub のものかを区別する */
+const GITHUB_MARK = 'd="M8 0C3.58 0 0 3.58 0 8c0 3.54';
+
 const DESKTOP = { width: 1440, height: 900 };
 const SINGLE_COLUMN = { width: 390, height: 844 };
 
@@ -174,4 +177,49 @@ test("popover は常時 mount し、トリガーと dialog の関係を属性で
     }),
   );
   assert.ok(!ok.includes("再取得"), "一覧が出ているのに再取得を常設している");
+});
+
+test("GitHub 同期のスキルだけ同期元に GitHub の印を出す", () => {
+  const markup = renderToStaticMarkup(
+    createElement(SkillPicker, {
+      state: {
+        status: "ready",
+        skills: [
+          {
+            name: "html-slides",
+            description: "スライドを作る",
+            scope: "user",
+            location: "/workspace/.agents/skills/html-slides/SKILL.md",
+            relativePath: ".agents/skills/html-slides/SKILL.md",
+            disableModelInvocation: false,
+            shadowed: false,
+            shadowedBy: null,
+            shadows: [],
+            source: { repoId: 1, owner: "u7chan", repo: "html-slides" },
+          },
+          {
+            name: "local-skill",
+            description: "手元のスキル",
+            scope: "user",
+            location: "/workspace/.agents/skills/local-skill/SKILL.md",
+            relativePath: ".agents/skills/local-skill/SKILL.md",
+            disableModelInvocation: false,
+            shadowed: false,
+            shadowedBy: null,
+            shadows: [],
+          },
+        ],
+        projectSkills: true,
+      },
+      rootCwd: "/workspace",
+      singleColumn: false,
+      open: true,
+      onOpenChange: () => {},
+      onSelect: () => {},
+      onReload: () => {},
+    }),
+  );
+  assert.equal(markup.split(GITHUB_MARK).length - 1, 1);
+  assert.ok(markup.includes("GitHub 同期元: </span>"));
+  assert.ok(markup.includes(">u7chan/html-slides</span>"));
 });
