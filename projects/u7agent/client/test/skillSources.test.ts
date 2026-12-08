@@ -4,7 +4,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { filterFileSkills } from "../src/lib/fileSkills";
 import { replaceableSkillNames } from "../src/lib/skillArchive";
-import { createSkillSourceFlow, skillSourceSummary, type SkillSourceDeps } from "../src/lib/skillSources";
+import {
+  createSkillSourceFlow,
+  groupSkillsBySource,
+  skillSourceSummary,
+  type SkillSourceDeps,
+} from "../src/lib/skillSources";
 import { skillUsageByPath, skillUsageCount } from "../src/lib/skillUsage";
 import type { AgentDef, FileSkillInfo, PreviewSkillSourceBody, SkillSource, SkillSourcePreview } from "../src/types";
 
@@ -165,6 +170,46 @@ test("一覧は同期元の名前でも絞り込める", () => {
     filterFileSkills(skills, "all", "example/skills").map((item) => item.name),
     ["alpha"],
   );
+});
+
+test("一覧は同期元の順にまとめ、同期元が無いスキルも後ろに残す", () => {
+  const second: SkillSource = {
+    ...SOURCE,
+    repoId: 202,
+    owner: "other",
+    repo: "tools",
+    skillNames: ["beta", "gamma"],
+  };
+  const beta = skill("beta", { source: { repoId: 202, owner: "other", repo: "tools" } });
+  const orphan = skill("orphan", { source: { repoId: 303, owner: "third", repo: "misc" } });
+
+  const groups = groupSkillsBySource([skill("manual"), synced, beta, orphan], [SOURCE, second]);
+  assert.deepEqual(
+    groups.map((group) => group.name),
+    ["example/skills", "other/tools", "third/misc"],
+  );
+  assert.equal(groups[0]?.source, SOURCE);
+  assert.equal(groups[0]?.count, 1);
+  assert.deepEqual(
+    groups[0]?.skills.map((item) => item.name),
+    ["alpha"],
+  );
+  // 一覧に 1 件しか無くても、見出しの件数は同期元の一覧が持つ 2 件
+  assert.equal(groups[1]?.count, 2);
+  assert.deepEqual(
+    groups[1]?.skills.map((item) => item.name),
+    ["beta"],
+  );
+  // 同期元を取得できていないスキルはフォールバックし、行数を見出しの件数にする
+  assert.equal(groups[2]?.source, undefined);
+  assert.equal(groups[2]?.count, 1);
+});
+
+test("同期元だけがありスキルが 0 件でも見出しを残す", () => {
+  const groups = groupSkillsBySource([], [SOURCE]);
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0]?.count, 1);
+  assert.deepEqual(groups[0]?.skills, []);
 });
 
 test("ZIP のインポートは GitHub 同期と同名の行を置き換えの対象にしない", () => {

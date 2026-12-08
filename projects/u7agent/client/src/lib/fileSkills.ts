@@ -108,7 +108,6 @@ export const FILE_SKILL_SCOPE_TABS: { value: FileSkillScopeTab; label: string }[
 ];
 
 /** GitHub 同期のスキル。「共通」タブは同期元を持たない分だけを指し、同期分は別に数える */
-export const GITHUB_SKILL_GROUP_LABEL = "GitHub 同期";
 export const isGithubSkill = (skill: FileSkillInfo): boolean => skill.source !== undefined;
 
 /** 一覧の件数。スコープタブの数字は検索で絞る前の件数を出す */

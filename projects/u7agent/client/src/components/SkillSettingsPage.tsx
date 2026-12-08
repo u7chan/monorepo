@@ -50,7 +50,6 @@ import { FileSkillList } from "./skill-settings/FileSkillList";
 import { FileSkillPanel } from "./skill-settings/FileSkillPanel";
 import { SkillImportDialog } from "./skill-settings/SkillImportDialog";
 import { SkillSourceDialog } from "./skill-settings/SkillSourceDialog";
-import { SkillSourceList } from "./skill-settings/SkillSourceList";
 import { DownloadIcon, PencilIcon, PlusIcon, SparkleIcon, SkillListIcon, UploadIcon } from "./icons";
 
 export type SkillSettingsPageProps = SettingsPageProps & {
@@ -329,6 +328,7 @@ export function SkillSettingsPage({
 
   const list = (
     <DefinitionList
+      flush
       tabs={
         <SettingsTabs
           items={FILE_SKILL_SCOPE_TABS.map((tab) => ({
@@ -371,20 +371,15 @@ export function SkillSettingsPage({
         ) : undefined
       }
     >
-      {/* 同期元の一覧は GitHub 同期のスキルと同じ面にだけ出す (「共通」は手元の分だけのタブ) */}
-      {scope === "all" || scope === "github" ? (
-        <SkillSourceList
-          sources={sources.sources}
-          error={sources.error}
-          onSync={(source) => void sources.controller.sync(source)}
-          onUnsync={unsyncSource}
-        />
-      ) : null}
       <FileSkillList
         state={fileSkills.state}
         scope={scope}
         query={query}
         usage={usage}
+        sources={sources.sources}
+        sourcesError={sources.error}
+        onSync={(source) => void sources.controller.sync(source)}
+        onUnsync={unsyncSource}
         selectedRelativePath={selectedFileSkillRel}
         onSelect={selectFileSkill}
       />
