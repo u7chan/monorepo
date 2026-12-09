@@ -17,13 +17,15 @@ import {
   type ImageDefaultsDraft,
   type ImageModelSort,
 } from "../../lib/contentSettings/image";
+import { cn } from "../../lib/cn";
 import { costNotice } from "../../lib/contentSettings/shared";
 import type { ContentSettingsResponse, ContentTrialSummary, UpdateContentImageBody } from "../../types";
 import { CheckIcon, TrashIcon } from "../icons";
 import { MetaChip } from "../model-settings/MetaChip";
 import { SegmentedControl } from "../SegmentedControl";
-import { SelectMenu, type SelectMenuOption } from "../SelectMenu";
+import { SELECT_MENU_TRIGGER_CLASS, SelectMenu, SelectMenuTriggerFace, type SelectMenuOption } from "../SelectMenu";
 import { CatalogRefreshButton } from "./CatalogRefreshButton";
+import { ImageModelPickerDialog } from "./ImageModelPickerDialog";
 import { EvidenceLine } from "./ImageTrialSection";
 import { ImageParameterFields } from "./ImageParameterFields";
 
@@ -47,6 +49,7 @@ export function ImageModelSection({
   trials,
   trialKeyEpoch,
   trialNow,
+  singleColumn = false,
 }: {
   settings: ContentSettingsResponse;
   busy: boolean;
@@ -63,12 +66,15 @@ export function ImageModelSection({
   trials: readonly ContentTrialSummary[] | null;
   trialKeyEpoch: number;
   trialNow: number;
+  /** モデル選択を全画面のピッカーで開く（狭い画面で dropdown の一覧が潰れるため） */
+  singleColumn?: boolean;
 }) {
   // 解決（PUT 本文・既定の保存キー）は全件の一覧、描画は visible で絞った一覧を使う
   const options = imageModelOptions(settings);
   const choices = visibleImageModelOptions(settings);
   // 並び順は一覧の見え方だけの話なので、保存値とは別に画面が持つ
   const [modelSort, setModelSort] = useState<ImageModelSort>("vendor");
+  const [pickerOpen, setPickerOpen] = useState(false);
   const pickerOptions: SelectMenuOption<string>[] = imageModelPickerRows(choices, modelSort).map((row) => ({
     value: row.value,
     label: row.label,
@@ -77,6 +83,7 @@ export function ImageModelSection({
     detail: row.price === "--" ? undefined : row.price,
     group: row.group,
   }));
+  const selectedOption = pickerOptions.find((option) => option.value === selectedModel);
   const savedModel = imageModelValue(settings);
   const selectedEntry = settings.image.models.find((entry) => `${entry.provider}/${entry.id}` === selectedModel);
   const price = imagePriceDisplay(selectedEntry?.prices ?? []);
@@ -112,27 +119,54 @@ export function ImageModelSection({
         {dirty ? <span className="text-2xs text-warn">未保存</span> : null}
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <SelectMenu
-          label="コンテンツ生成のモデル"
-          options={pickerOptions}
-          value={selectedModel}
-          disabled={busy}
-          searchable
-          searchPlaceholder="モデル名 / ベンダーで絞り込み"
-          triggerClassName="min-w-0 flex-1"
-          controls={
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-2xs text-ink-faint">並び順</span>
-              <SegmentedControl
-                items={IMAGE_MODEL_SORT_ITEMS}
-                value={modelSort}
-                onChange={setModelSort}
-                ariaLabel="モデルの並び順"
+        {singleColumn ? (
+          <>
+            <button
+              type="button"
+              aria-label="コンテンツ生成のモデル"
+              aria-haspopup="dialog"
+              aria-expanded={pickerOpen}
+              disabled={busy}
+              onClick={() => setPickerOpen(true)}
+              className={cn(SELECT_MENU_TRIGGER_CLASS, "min-h-11 min-w-0 flex-1")}
+            >
+              <SelectMenuTriggerFace selected={selectedOption} />
+            </button>
+            {pickerOpen ? (
+              <ImageModelPickerDialog
+                options={pickerOptions}
+                value={selectedModel}
+                sort={modelSort}
+                sortItems={IMAGE_MODEL_SORT_ITEMS}
+                onChangeSort={setModelSort}
+                onSelect={onChangeDraft}
+                onClose={() => setPickerOpen(false)}
               />
-            </div>
-          }
-          onChange={(next) => onChangeDraft(next)}
-        />
+            ) : null}
+          </>
+        ) : (
+          <SelectMenu
+            label="コンテンツ生成のモデル"
+            options={pickerOptions}
+            value={selectedModel}
+            disabled={busy}
+            searchable
+            searchPlaceholder="モデル名 / ベンダーで絞り込み"
+            triggerClassName="min-w-0 flex-1"
+            controls={
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-2xs text-ink-faint">並び順</span>
+                <SegmentedControl
+                  items={IMAGE_MODEL_SORT_ITEMS}
+                  value={modelSort}
+                  onChange={setModelSort}
+                  ariaLabel="モデルの並び順"
+                />
+              </div>
+            }
+            onChange={(next) => onChangeDraft(next)}
+          />
+        )}
         <button
           type="button"
           className="btn-primary"
