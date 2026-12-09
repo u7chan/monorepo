@@ -79,7 +79,7 @@ Docker は `docker build --target test -t usage-portal-test ./projects/usage-por
 
 ## コメント
 
-長い設計論は `docs/` へ移し、コメントは 1〜2 行に収める。何を書くかは [ルートの AGENTS.md](../../AGENTS.md) に従う（コードは `Why not`、テストは `What`）。Issue / PR 番号はコメントに残さない。
+長い設計論は `docs/` へ移し、コメントは 1〜2 行に収める。何を書くかは [ルートの AGENTS.md](../../AGENTS.md) に従う（コードは `How`、コードコメントは `Why not`、テストは `What`）。Issue / PR 番号はコメントに残さない。
 
 ## docs
 
