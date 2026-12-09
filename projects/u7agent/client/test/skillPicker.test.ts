@@ -17,9 +17,6 @@ import type { SessionSkillsState } from "../src/lib/sessionSkills";
 globalThis.location ??= { origin: "http://localhost" } as Location;
 const { SkillPicker } = await import("../src/components/composer/SkillPicker");
 
-/** GitHubIcon のパス先頭。同期元の行頭の印が GitHub のものかを区別する */
-const GITHUB_MARK = 'd="M8 0C3.58 0 0 3.58 0 8c0 3.54';
-
 const DESKTOP = { width: 1440, height: 900 };
 const SINGLE_COLUMN = { width: 390, height: 844 };
 
@@ -128,6 +125,10 @@ test("popover は常時 mount し、トリガーと dialog の関係を属性で
       assert.ok(closed.includes("/skill:writer"), "行に挿入するコマンドが出ていない");
       assert.ok(closed.includes(".agents/skills/writer/SKILL.md"), "置き場が title に無い");
       assert.ok(closed.includes("本文は送信時に読み直します"), "本文の注記が出ていない");
+      assert.ok(closed.includes('aria-label="スキルを絞り込む"'), "絞り込みの入力欄が出ていない");
+      assert.ok(closed.includes('placeholder="スキルを絞り込む"'), "絞り込みの案内が出ていない");
+    } else {
+      assert.ok(!closed.includes('aria-label="スキルを絞り込む"'), "一覧が無いのに絞り込みを出している");
     }
   }
   // 失敗と 0 件はどちらも 1 行 + 再取得 (行は出さない)
@@ -179,7 +180,7 @@ test("popover は常時 mount し、トリガーと dialog の関係を属性で
   assert.ok(!ok.includes("再取得"), "一覧が出ているのに再取得を常設している");
 });
 
-test("GitHub 同期のスキルだけ同期元に GitHub の印を出す", () => {
+test("GitHub 同期は既定で畳み、リポジトリ数と件数だけを出す", () => {
   const markup = renderToStaticMarkup(
     createElement(SkillPicker, {
       state: {
@@ -219,7 +220,56 @@ test("GitHub 同期のスキルだけ同期元に GitHub の印を出す", () =>
       onReload: () => {},
     }),
   );
-  assert.equal(markup.split(GITHUB_MARK).length - 1, 1);
-  assert.ok(markup.includes("GitHub 同期元: </span>"));
-  assert.ok(markup.includes(">u7chan/html-slides</span>"));
+  // 同期元の行は畳んだ中にあり、見出しにはリポジトリ数と件数だけを出す
+  assert.ok(markup.includes("GitHub 同期"), "GitHub 同期の見出しが無い");
+  assert.ok(markup.includes("1 リポジトリ"), "リポジトリ数が無い");
+  assert.ok(!markup.includes("/skill:html-slides"), "畳んだ同期元の行を出している");
+  assert.ok(!markup.includes("u7chan/html-slides"), "畳んだ同期元の名前を出している");
+  // 手元の共通スキルは同じ一覧に残る
+  assert.ok(markup.includes("/skill:local-skill"), "手元のスキルが出ていない");
+  assert.ok(markup.includes("共通"), "共通グループが無い");
+});
+
+test("使われない行は出さず、優先される行の注意書きだけを残す", () => {
+  const markup = renderToStaticMarkup(
+    createElement(SkillPicker, {
+      state: {
+        status: "ready",
+        skills: [
+          {
+            name: "pdf",
+            description: "PDF を読む",
+            scope: "project",
+            location: "/workspace/proj/.agents/skills/pdf/SKILL.md",
+            relativePath: ".agents/skills/pdf/SKILL.md",
+            disableModelInvocation: false,
+            shadowed: false,
+            shadowedBy: null,
+            shadows: ["/workspace/.u7agent/builtin-skills/pdf/SKILL.md"],
+          },
+          {
+            name: "pdf",
+            description: "同梱の PDF",
+            scope: "builtin",
+            location: "/workspace/.u7agent/builtin-skills/pdf/SKILL.md",
+            relativePath: null,
+            disableModelInvocation: false,
+            shadowed: true,
+            shadowedBy: "/workspace/proj/.agents/skills/pdf/SKILL.md",
+            shadows: [],
+          },
+        ],
+        projectSkills: true,
+      },
+      rootCwd: "/workspace",
+      singleColumn: false,
+      open: true,
+      onOpenChange: () => {},
+      onSelect: () => {},
+      onReload: () => {},
+    }),
+  );
+  assert.equal(markup.split("/skill:pdf").length - 1, 1, "使われない同名の行を出している");
+  assert.ok(markup.includes("同名のスキルは読み込まれません"), "優先される行の注意書きが無い");
+  assert.ok(!markup.includes("組み込み）を /skill: として入力"), "影になった組み込みの行を出している");
 });

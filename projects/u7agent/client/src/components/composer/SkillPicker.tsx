@@ -1,22 +1,137 @@
-import { useCallback, useEffect, useId, useRef } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { cn } from "../../lib/cn";
 import {
   SESSION_SKILL_BODY_NOTE,
   SESSION_SKILL_DISABLED_NOTE,
-  SESSION_SKILL_SCOPE_LABEL,
+  SESSION_SKILL_FILTER_LABEL,
+  SESSION_SKILL_GROUP_LABEL,
+  SESSION_SKILL_NO_MATCH_NOTE,
   SESSION_SKILL_UNAVAILABLE_NOTE,
-  groupSessionSkills,
   sessionSkillLocation,
+  sessionSkillRepoCountLabel,
   sessionSkillsNotice,
+  sessionSkillsView,
   sessionSkillWarning,
   skillCommandText,
+  type SessionSkillSourceGroup,
 } from "../../lib/sessionSkills";
-import { skillSourceName } from "../../lib/skillSources";
+import { normalizeQuery } from "../../lib/settingsSearch";
 import { skillPickerLayout, skillPickerLeft, skillPickerTop, skillPickerWidth } from "../../lib/skillPicker";
 import { POPOVER_MARGIN } from "../../lib/popoverPlacement";
 import { usePopoverShell, type PopoverPlaceInput } from "../../hooks/usePopoverShell";
 import type { SessionSkillsState } from "../../hooks/useSessionSkills";
-import { GitHubIcon, SkillListIcon } from "../icons";
+import type { SessionSkillInfo } from "../../types";
+import { ChevronIcon, GitHubIcon, SearchIcon, SkillListIcon } from "../icons";
+
+/** 1 行分。同名は優先順位で一意に解決されるため、行の識別は名前で足りる */
+function SessionSkillRow({
+  skill,
+  rootCwd,
+  groupLabel,
+  onSelect,
+}: {
+  skill: SessionSkillInfo;
+  rootCwd: string;
+  groupLabel: string;
+  onSelect: (name: string) => void;
+}) {
+  const warning = sessionSkillWarning(skill, rootCwd);
+  const location = sessionSkillLocation(skill, rootCwd);
+  return (
+    <li className="min-w-0">
+      <button
+        type="button"
+        aria-label={skill.name + "（" + groupLabel + "）を /skill: として入力"}
+        onClick={() => onSelect(skill.name)}
+        // 説明は 1 行に切るので、全文と置き場は title へ逃がす (hover で読める)
+        title={[skill.description, location, warning].filter((line) => Boolean(line)).join("\n")}
+        className="grid w-full min-w-0 cursor-pointer gap-0.5 rounded-md border border-line bg-raised px-2 py-1.5 text-left transition-colors hover:border-accent/50 hover:bg-raised singleColumn:min-h-11"
+      >
+        <span className="flex min-w-0 items-baseline gap-1.5">
+          <span className="min-w-0 truncate text-xs font-medium text-ink-strong singleColumn:text-sm">
+            {skill.name}
+          </span>
+          <span className="ml-auto shrink-0 font-mono text-3xs text-ink-ghost singleColumn:text-1xs">
+            {skillCommandText(skill.name).trim()}
+          </span>
+        </span>
+        {skill.description ? (
+          <span className="min-w-0 truncate text-2xs text-ink-soft singleColumn:text-xs">{skill.description}</span>
+        ) : null}
+        {warning ? <span className="text-3xs text-warn singleColumn:text-1xs">{warning}</span> : null}
+        {skill.disableModelInvocation ? (
+          <span className="text-3xs text-ink-faint singleColumn:text-1xs">{SESSION_SKILL_DISABLED_NOTE}</span>
+        ) : null}
+      </button>
+    </li>
+  );
+}
+
+/** スコープ 1 つの見出しと行。空なら何も出さない */
+function SessionSkillGroup({
+  label,
+  skills,
+  rootCwd,
+  onSelect,
+}: {
+  label: string;
+  skills: SessionSkillInfo[];
+  rootCwd: string;
+  onSelect: (name: string) => void;
+}) {
+  if (skills.length === 0) return null;
+  return (
+    <div className="grid min-w-0 gap-1">
+      <div className="flex items-baseline gap-1 font-sans text-3xs tracking-wide text-ink-faint uppercase singleColumn:text-1xs">
+        <span>{label}</span>
+        <span className="ml-auto text-ink-ghost tabular-nums">{skills.length} 件</span>
+      </div>
+      <ul className="grid min-w-0 gap-1">
+        {skills.map((skill) => (
+          <SessionSkillRow
+            key={skill.scope + ":" + skill.name}
+            skill={skill}
+            rootCwd={rootCwd}
+            groupLabel={label}
+            onSelect={onSelect}
+          />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** GitHub 同期のリポジトリ 1 つ分。行の同期元は見出しが持つので、行には出さない */
+function SessionSkillSourceGroupView({
+  group,
+  rootCwd,
+  onSelect,
+}: {
+  group: SessionSkillSourceGroup;
+  rootCwd: string;
+  onSelect: (name: string) => void;
+}) {
+  return (
+    <div className="grid min-w-0 gap-1">
+      <div className="flex items-baseline gap-1 px-1 font-sans text-3xs tracking-wide text-ink-faint singleColumn:text-1xs">
+        <GitHubIcon />
+        <span className="min-w-0 truncate">{group.label}</span>
+        <span className="ml-auto shrink-0 text-ink-ghost tabular-nums">{group.skills.length} 件</span>
+      </div>
+      <ul className="grid min-w-0 gap-1">
+        {group.skills.map((skill) => (
+          <SessionSkillRow
+            key={skill.scope + ":" + skill.name}
+            skill={skill}
+            rootCwd={rootCwd}
+            groupLabel={SESSION_SKILL_GROUP_LABEL.github}
+            onSelect={onSelect}
+          />
+        ))}
+      </ul>
+    </div>
+  );
+}
 
 /**
  * チャットのスキルピッカー。行に置くと開閉でコンポーザーが伸びるため popover (top layer) に出し、
@@ -41,10 +156,16 @@ export function SkillPicker({
   onReload: () => void;
 }) {
   const pickerId = useId();
+  const githubId = pickerId + "-github";
   // 本文と注記の高さは place / size が測るので、要素はここで持つ (popover の開閉は hook が持つ)
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const footerRef = useRef<HTMLParagraphElement | null>(null);
-  const groups = state.status === "ready" ? groupSessionSkills(state.skills) : [];
+  const searchRef = useRef<HTMLDivElement | null>(null);
+  const [query, setQuery] = useState("");
+  const [githubOpen, setGithubOpen] = useState(false);
+  const view = state.status === "ready" ? sessionSkillsView(state.skills, query) : null;
+  const queryActive = normalizeQuery(query) !== "";
+  const showSearch = state.status === "ready" && state.skills.length > 0;
   const notice = sessionSkillsNotice(state);
   const enabled = state.status !== "unavailable";
   // 失敗している間はトリガーを warn 色にし、理由を title へ出す (開かなくても気付ける。本文の 1 行と同じ文言)
@@ -57,7 +178,7 @@ export function SkillPicker({
 
   /**
    * 幅と高さの上限を先に確定させる (折り返しと内部スクロールが決まり rect が最終の大きさになる)。
-   * 上限はスクロールする本文に当て、注記の高さは本文から引いて残す (popover は flex にできない)。
+   * 上限はスクロールする本文に当て、検索欄と注記の高さは本文から引いて残す (popover は flex にできない)。
    */
   const sizePicker = useCallback(
     ({ popover, trigger, viewport }: PopoverPlaceInput) => {
@@ -65,7 +186,10 @@ export function SkillPicker({
       const anchor = trigger.getBoundingClientRect();
       const { maxHeight } = skillPickerLayout(anchor, viewport, singleColumn);
       popover.style.width = `${skillPickerWidth(viewport.width)}px`;
-      const chrome = (footerRef.current?.getBoundingClientRect().height ?? 0) + 2;
+      const chrome =
+        (searchRef.current?.getBoundingClientRect().height ?? 0) +
+        (footerRef.current?.getBoundingClientRect().height ?? 0) +
+        2;
       if (bodyRef.current !== null) bodyRef.current.style.maxHeight = `${Math.max(0, maxHeight - chrome)}px`;
     },
     [singleColumn],
@@ -108,6 +232,19 @@ export function SkillPicker({
     if (!open) close();
   }, [close, open]);
 
+  // 閉じたら絞り込みと折りたたみを戻す (次に開いたときは全件から探せる)
+  useEffect(() => {
+    if (!open) {
+      setQuery("");
+      setGithubOpen(false);
+    }
+  }, [open]);
+
+  // 検索中は一致が畳まれて隠れないよう開く (入力を消しても開いたまま)
+  useEffect(() => {
+    if (normalizeQuery(query) !== "") setGithubOpen(true);
+  }, [query]);
+
   return (
     // トリガーとポップアップを 1 つのフォーカス範囲として扱う (display: contents は行の flex 配置を変えない)
     <span className="contents" {...containerProps}>
@@ -145,6 +282,44 @@ export function SkillPicker({
         aria-label="スキル一覧"
         className="popover-panel fixed inset-auto m-0 overflow-hidden rounded-lg border border-line bg-panel shadow-panel"
       >
+        {showSearch ? (
+          <div ref={searchRef} className="px-2.5 pt-2">
+            <div className="flex items-center gap-1.5">
+              <label className="relative block min-w-0 flex-1">
+                <span
+                  aria-hidden
+                  className="pointer-events-none absolute inset-y-0 left-2 grid place-items-center text-ink-faint"
+                >
+                  <SearchIcon />
+                </span>
+                <input
+                  type="search"
+                  className="min-h-8 w-full rounded-md border border-line bg-raised py-1 pr-2 pl-8 text-2xs text-ink transition-colors outline-none focus:border-focus singleColumn:min-h-11 singleColumn:text-xs"
+                  value={query}
+                  aria-label={SESSION_SKILL_FILTER_LABEL}
+                  placeholder={SESSION_SKILL_FILTER_LABEL}
+                  autoComplete="off"
+                  onChange={(event) => setQuery(event.currentTarget.value)}
+                  onKeyDown={(event) => {
+                    // Enter は外側の composer form を送信させない。IME の確定は妨げない
+                    if (event.key === "Enter" && !event.nativeEvent.isComposing) event.preventDefault();
+                    // Home / End は caret の移動に使う (popover 殻が既定動作を止めるため)
+                    if (event.key === "Home" || event.key === "End") event.stopPropagation();
+                  }}
+                />
+              </label>
+              {queryActive ? (
+                <span
+                  className="shrink-0 text-3xs text-ink-ghost tabular-nums singleColumn:text-1xs"
+                  aria-live="polite"
+                >
+                  {view?.total ?? 0} 件
+                </span>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+
         <div ref={bodyRef} className="grid min-w-0 scrollbar-thin gap-2 overflow-x-hidden overflow-y-auto px-2.5 py-2">
           {/* 状態の 1 行。テキストの末尾に再取得を流す (エラーが長いときは折り返した行の末尾に付く) */}
           {notice ? (
@@ -164,66 +339,70 @@ export function SkillPicker({
             </p>
           ) : null}
 
-          {groups.map((group) => (
-            <div key={group.scope} className="grid min-w-0 gap-1">
-              <span className="font-sans text-3xs tracking-wide text-ink-faint uppercase singleColumn:text-1xs">
-                {group.label}（{group.skills.length}）
-              </span>
-              <ul className="grid min-w-0 gap-1">
-                {group.skills.map((skill) => {
-                  const warning = sessionSkillWarning(skill, rootCwd);
-                  const location = sessionSkillLocation(skill, rootCwd);
-                  return (
-                    <li key={`${skill.scope}:${skill.name}`} className="min-w-0">
-                      <button
-                        type="button"
-                        // 同名は優先順位で一意に解決されるため、行の識別は名前で足りる
-                        aria-label={`${skill.name}（${SESSION_SKILL_SCOPE_LABEL[skill.scope]}）を /skill: として入力`}
-                        onClick={() => select(skill.name)}
-                        // 説明は 1 行に切るので、全文と置き場は title へ逃がす (hover で読める)
-                        title={[skill.description, location, warning].filter((line) => Boolean(line)).join("\n")}
-                        className={cn(
-                          "grid w-full min-w-0 cursor-pointer gap-0.5 rounded-md border px-2 py-1.5 text-left transition-colors hover:border-accent/50 hover:bg-raised singleColumn:min-h-11",
-                          skill.shadowed ? "border-line/70 bg-transparent opacity-70" : "border-line bg-raised",
-                        )}
-                      >
-                        <span className="flex min-w-0 items-baseline gap-1.5">
-                          <span className="min-w-0 truncate text-xs font-medium text-ink-strong singleColumn:text-sm">
-                            {skill.name}
-                          </span>
-                          <span className="ml-auto shrink-0 font-mono text-3xs text-ink-ghost singleColumn:text-1xs">
-                            {skillCommandText(skill.name).trim()}
-                          </span>
-                        </span>
-                        {skill.description ? (
-                          <span className="min-w-0 truncate text-2xs text-ink-soft singleColumn:text-xs">
-                            {skill.description}
-                          </span>
-                        ) : null}
-                        {skill.source ? (
-                          // 行の title (説明 + 置き場 + 警告) をこの行だけ差し替えないよう、ここには title を置かない
-                          <span className="flex min-w-0 items-center gap-1 text-3xs text-ink-faint singleColumn:text-1xs">
-                            <GitHubIcon />
-                            <span className="sr-only">GitHub 同期元: </span>
-                            <span className="truncate">{skillSourceName(skill.source)}</span>
-                          </span>
-                        ) : null}
-                        {warning ? <span className="text-3xs text-warn singleColumn:text-1xs">{warning}</span> : null}
-                        {skill.disableModelInvocation ? (
-                          <span className="text-3xs text-ink-faint singleColumn:text-1xs">
-                            {SESSION_SKILL_DISABLED_NOTE}
-                          </span>
-                        ) : null}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ))}
+          {queryActive && view?.total === 0 ? (
+            <p className="text-2xs text-ink-faint singleColumn:text-xs">{SESSION_SKILL_NO_MATCH_NOTE}</p>
+          ) : null}
+
+          {view ? (
+            <>
+              <SessionSkillGroup
+                label={SESSION_SKILL_GROUP_LABEL.project}
+                skills={view.project}
+                rootCwd={rootCwd}
+                onSelect={select}
+              />
+              <SessionSkillGroup
+                label={SESSION_SKILL_GROUP_LABEL.common}
+                skills={view.common}
+                rootCwd={rootCwd}
+                onSelect={select}
+              />
+              {view.sources.length > 0 ? (
+                <div className="grid min-w-0 gap-1">
+                  <button
+                    type="button"
+                    aria-expanded={githubOpen}
+                    aria-controls={githubOpen ? githubId : undefined}
+                    onClick={() => setGithubOpen((current) => !current)}
+                    className="flex min-h-8 min-w-0 cursor-pointer items-center gap-1 rounded-md px-1 text-left font-sans text-3xs tracking-wide text-ink-faint transition-colors hover:text-ink-soft singleColumn:min-h-11 singleColumn:text-1xs"
+                  >
+                    <span
+                      className={cn(
+                        "shrink-0 text-ink-faint transition-transform motion-reduce:transition-none",
+                        githubOpen && "rotate-90",
+                      )}
+                    >
+                      <ChevronIcon />
+                    </span>
+                    <span>{SESSION_SKILL_GROUP_LABEL.github}</span>
+                    <span className="text-ink-ghost">{sessionSkillRepoCountLabel(view.sources.length)}</span>
+                    <span className="ml-auto shrink-0 text-ink-ghost tabular-nums">{view.githubCount} 件</span>
+                  </button>
+                  {githubOpen ? (
+                    <div id={githubId} className="grid min-w-0 gap-1">
+                      {view.sources.map((source) => (
+                        <SessionSkillSourceGroupView
+                          key={source.repoId}
+                          group={source}
+                          rootCwd={rootCwd}
+                          onSelect={select}
+                        />
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+              <SessionSkillGroup
+                label={SESSION_SKILL_GROUP_LABEL.builtin}
+                skills={view.builtin}
+                rootCwd={rootCwd}
+                onSelect={select}
+              />
+            </>
+          ) : null}
         </div>
 
-        {groups.length > 0 ? (
+        {view !== null && view.total > 0 ? (
           <p
             ref={footerRef}
             className="border-t border-line px-2.5 py-1.5 text-3xs text-ink-ghost singleColumn:text-1xs"
