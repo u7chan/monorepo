@@ -57,10 +57,21 @@ test("現在の選択だけを選択状態にする", () => {
   assert.match(html, /aria-selected="true"[^>]*>[\s\S]*?FLUX\.2/);
 });
 
-test("長いモデル名を省略せず全文で出す", () => {
+test("長いモデル名を行へ全文で入れる", () => {
+  assert.ok(render().includes(LONG_NAME));
+});
+
+test("Tab で入れる行は選択中の 1 行だけで、他の行は矢印キーで動く", () => {
   const html = render();
-  assert.ok(html.includes(LONG_NAME));
-  assert.equal(html.includes("…"), false);
+  assert.equal(html.match(/tabindex="0"/g)?.length, 1);
+  assert.match(html, /aria-selected="true" tabindex="0"/);
+  assert.equal(html.match(/role="option"/g)?.length, 3);
+});
+
+test("選択中の行が一覧に無いときは先頭の行から入れる", () => {
+  const html = render("openrouter/not/in-list");
+  assert.equal(html.match(/tabindex="0"/g)?.length, 1);
+  assert.match(html, /aria-selected="false" tabindex="0"[^>]*>[\s\S]*?GPT Image 2/);
 });
 
 test("並び順の切替とベンダーの見出しを出し、閉じる導線を持つ", () => {
@@ -72,5 +83,5 @@ test("並び順の切替とベンダーの見出しを出し、閉じる導線�
 });
 
 test("選択肢が無いときは該当なしを伝える", () => {
-  assert.ok(render("", []).includes("該当する項目がありません。"));
+  assert.match(render("", []), /role="status"[^>]*>\s*該当する項目がありません。/);
 });

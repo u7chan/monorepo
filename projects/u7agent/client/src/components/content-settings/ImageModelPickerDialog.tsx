@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { useVisualViewportFit } from "../../hooks/useVisualViewportFit";
 import { cn } from "../../lib/cn";
 import { filterSelectMenuOptions } from "../../lib/selectMenu";
@@ -45,6 +45,20 @@ export function ImageModelPickerDialog<TSort extends string>({
     else groups.push({ key, label: option.group, items: [option] });
   }
 
+  // Tab で入れる行は 1 つだけにし、行の間は矢印キーで動く (数十件を Tab で歩かせない)
+  const tabStop = (
+    visible.find((option) => option.value === value && !option.disabled) ?? visible.find((option) => !option.disabled)
+  )?.value;
+
+  const moveFocus = (event: KeyboardEvent<HTMLElement>) => {
+    const items = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="option"]:not(:disabled)'));
+    const index = items.findIndex((item) => item === document.activeElement);
+    const next = { ArrowDown: index + 1, ArrowUp: index - 1, Home: 0, End: items.length - 1 }[event.key];
+    if (next === undefined || items.length === 0) return;
+    event.preventDefault();
+    items[Math.min(Math.max(next, 0), items.length - 1)]?.focus();
+  };
+
   // 検索欄を初期焦点にするとソフトキーボードが開くため、閉じる導線へ置く
   useEffect(() => {
     closeRef.current?.focus();
@@ -80,7 +94,23 @@ export function ImageModelPickerDialog<TSort extends string>({
         className="viewport-fit flex min-h-0 flex-col"
       >
         <header className="flex shrink-0 items-center gap-2 border-b border-line py-2 pr-2 pl-4">
-          <h2 className="min-w-0 flex-1 truncate text-md font-semibold text-ink-strong">モデルを選択</h2>
+          {searching ? (
+            <input
+              ref={searchRef}
+              id={searchId}
+              type="search"
+              enterKeyHint="search"
+              className="field min-h-11 min-w-0 flex-1 px-3 py-1 text-md"
+              value={query}
+              placeholder="モデル名 / ベンダーで絞り込み"
+              aria-label="モデル名 / ベンダーで絞り込み"
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(event) => setQuery(event.currentTarget.value)}
+            />
+          ) : (
+            <h2 className="min-w-0 flex-1 truncate text-md font-semibold text-ink-strong">モデルを選択</h2>
+          )}
           <button
             type="button"
             aria-label="モデルを検索"
@@ -106,23 +136,9 @@ export function ImageModelPickerDialog<TSort extends string>({
           </button>
         </header>
 
-        <div className="grid shrink-0 gap-2 border-b border-line px-3 py-2">
-          {searching ? (
-            <input
-              ref={searchRef}
-              id={searchId}
-              type="search"
-              enterKeyHint="search"
-              className="field min-h-11 min-w-0 px-3 py-1 text-md"
-              value={query}
-              placeholder="モデル名 / ベンダーで絞り込み"
-              aria-label="モデル名 / ベンダーで絞り込み"
-              autoComplete="off"
-              spellCheck={false}
-              onChange={(event) => setQuery(event.currentTarget.value)}
-            />
-          ) : null}
-          <div className="flex items-center gap-3">
+        {/* 横向きでキーボードが出ると固定の段が一覧を押し潰すため、検索中は並び順を畳む */}
+        {searching ? null : (
+          <div className="flex shrink-0 items-center gap-3 border-b border-line px-3 py-2">
             <span className="shrink-0 text-xs text-ink-faint">並び順</span>
             {/* 幅を決めて渡さないと、flex-1 の各項目が最小幅に潰れて「ベンダー」が折り返す */}
             <div className="min-w-0 flex-1">
@@ -135,12 +151,17 @@ export function ImageModelPickerDialog<TSort extends string>({
               />
             </div>
           </div>
-        </div>
+        )}
 
-        {visible.length === 0 ? <p className="px-4 py-3 text-xs text-ink-muted">該当する項目がありません。</p> : null}
+        {visible.length === 0 ? (
+          <p role="status" className="px-4 py-3 text-xs text-ink-muted">
+            該当する項目がありません。
+          </p>
+        ) : null}
         <div
           role="listbox"
           aria-label="画像生成のモデル"
+          onKeyDown={moveFocus}
           className={cn(
             "grid min-h-0 flex-1 scrollbar-thin content-start overflow-x-hidden overflow-y-auto overscroll-contain p-2",
             visible.length === 0 && "hidden",
@@ -162,6 +183,7 @@ export function ImageModelPickerDialog<TSort extends string>({
                     type="button"
                     role="option"
                     aria-selected={selected}
+                    tabIndex={option.value === tabStop ? 0 : -1}
                     disabled={option.disabled}
                     onClick={() => {
                       if (!selected) onSelect(option.value);
