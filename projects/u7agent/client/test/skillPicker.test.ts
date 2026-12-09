@@ -227,7 +227,7 @@ test("GitHub 同期は既定で畳み、リポジトリ数と件数だけを出�
   assert.ok(!markup.includes("u7chan/html-slides"), "畳んだ同期元の名前を出している");
   // 手元の共通スキルは同じ一覧に残る
   assert.ok(markup.includes("/skill:local-skill"), "手元のスキルが出ていない");
-  assert.ok(markup.includes("共通（手動）"), "手動の共通グループが無い");
+  assert.ok(markup.includes("共通"), "共通グループが無い");
 });
 
 test("使われない行は出さず、優先される行の注意書きだけを残す", () => {

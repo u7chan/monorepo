@@ -10,7 +10,7 @@ import { skillSourceName } from "./skillSources";
 /** ピッカーのグループ名。共通は同期元を持つ行だけを GitHub 同期として分ける */
 export const SESSION_SKILL_GROUP_LABEL = {
   project: "プロジェクト",
-  common: "共通（手動）",
+  common: "共通",
   github: "GitHub 同期",
   builtin: "組み込み",
 } as const;

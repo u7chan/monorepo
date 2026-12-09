@@ -84,7 +84,7 @@ function SessionSkillGroup({
     <div className="grid min-w-0 gap-1">
       <div className="flex items-baseline gap-1 font-sans text-3xs tracking-wide text-ink-faint uppercase singleColumn:text-1xs">
         <span>{label}</span>
-        <span className="ml-auto text-ink-ghost tabular-nums">{skills.length}</span>
+        <span className="ml-auto text-ink-ghost tabular-nums">{skills.length} 件</span>
       </div>
       <ul className="grid min-w-0 gap-1">
         {skills.map((skill) => (
@@ -116,7 +116,7 @@ function SessionSkillSourceGroupView({
       <div className="flex items-baseline gap-1 px-1 font-sans text-3xs tracking-wide text-ink-faint singleColumn:text-1xs">
         <GitHubIcon />
         <span className="min-w-0 truncate">{group.label}</span>
-        <span className="ml-auto shrink-0 text-ink-ghost tabular-nums">{group.skills.length}</span>
+        <span className="ml-auto shrink-0 text-ink-ghost tabular-nums">{group.skills.length} 件</span>
       </div>
       <ul className="grid min-w-0 gap-1">
         {group.skills.map((skill) => (
@@ -301,7 +301,9 @@ export function SkillPicker({
                   autoComplete="off"
                   onChange={(event) => setQuery(event.currentTarget.value)}
                   onKeyDown={(event) => {
-                    // Home / End は caret の移動に使う (popover 殻が一覧の先頭 / 末尾へ焦点を移すため)
+                    // Enter は外側の composer form を送信させない。IME の確定は妨げない
+                    if (event.key === "Enter" && !event.nativeEvent.isComposing) event.preventDefault();
+                    // Home / End は caret の移動に使う (popover 殻が既定動作を止めるため)
                     if (event.key === "Home" || event.key === "End") event.stopPropagation();
                   }}
                 />
@@ -374,7 +376,7 @@ export function SkillPicker({
                     </span>
                     <span>{SESSION_SKILL_GROUP_LABEL.github}</span>
                     <span className="text-ink-ghost">{sessionSkillRepoCountLabel(view.sources.length)}</span>
-                    <span className="ml-auto shrink-0 text-ink-ghost tabular-nums">{view.githubCount}</span>
+                    <span className="ml-auto shrink-0 text-ink-ghost tabular-nums">{view.githubCount} 件</span>
                   </button>
                   {githubOpen ? (
                     <div id={githubId} className="grid min-w-0 gap-1">
