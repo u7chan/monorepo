@@ -54,7 +54,7 @@ export type ContentSettingsTabProps = {
   settings: ContentSettingsResponse;
   /** URL が決める面。既定は画像生成 */
   contentSubsection: ContentSubsection;
-  /** 一覧と詳細を 1 画面ずつ出す（履歴タブだけが使う） */
+  /** 履歴は一覧と詳細を 1 画面ずつ出し、画像のモデル選択は全画面のピッカーで開く */
   singleColumn?: boolean;
   /** 実行中の操作。null なら操作なし */
   saving: ContentSavingAction | null;
@@ -275,6 +275,7 @@ export function ContentSettingsTab({
           trials={trials}
           trialKeyEpoch={trialKeyEpoch}
           trialNow={trialNow}
+          singleColumn={singleColumn}
         />
       ) : null
     ) : contentSubsection === "speech" ? (

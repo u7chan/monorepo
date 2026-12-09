@@ -55,6 +55,41 @@ export type SelectMenuProps<TValue extends string = string> = {
   controls?: ReactNode;
 };
 
+/** トリガーの枠。全画面ピッカーのトリガーも同じ見た目にするため、dropdown と共有する */
+export const SELECT_MENU_TRIGGER_CLASS =
+  "field flex min-w-0 cursor-pointer items-center gap-2 py-1.5 text-left disabled:cursor-not-allowed disabled:opacity-55";
+
+/** トリガーの中身 (選択中の印・表示名・副表示・矢印)。開き方が違っても見た目を揃える */
+export function SelectMenuTriggerFace({
+  selected,
+  fallbackLabel,
+}: {
+  selected: SelectMenuOption | undefined;
+  fallbackLabel?: string | undefined;
+}) {
+  return (
+    <>
+      {selected?.leading ? <span className="shrink-0">{selected.leading}</span> : null}
+      <span className="min-w-0 flex-1 truncate text-xs text-ink">
+        {selected?.triggerLabel ?? selected?.label ?? fallbackLabel ?? ""}
+      </span>
+      {selected?.detail ? <span className="shrink-0 font-mono text-2xs text-ink-faint">{selected.detail}</span> : null}
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 16 16"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="size-3 shrink-0 text-ink-faint"
+      >
+        <path d="M4 6.75 8 10.75 12 6.75" />
+      </svg>
+    </>
+  );
+}
+
 /**
  * 設定画面の自前 select。行に説明と副表示を出せる点が native の `<select>` と違う。
  * 本体は常時 mount する（条件付き mount だと native popover の開閉と二重管理になる）。
@@ -146,30 +181,9 @@ export function SelectMenu<TValue extends string = string>({
         popoverTarget={menuId}
         popoverTargetAction="toggle"
         disabled={disabled}
-        className={cn(
-          "field flex min-w-0 cursor-pointer items-center gap-2 py-1.5 text-left disabled:cursor-not-allowed disabled:opacity-55",
-          triggerClassName,
-        )}
+        className={cn(SELECT_MENU_TRIGGER_CLASS, triggerClassName)}
       >
-        {selected?.leading ? <span className="shrink-0">{selected.leading}</span> : null}
-        <span className="min-w-0 flex-1 truncate text-xs text-ink">
-          {selected?.triggerLabel ?? selected?.label ?? fallbackLabel ?? ""}
-        </span>
-        {selected?.detail ? (
-          <span className="shrink-0 font-mono text-2xs text-ink-faint">{selected.detail}</span>
-        ) : null}
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 16 16"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className="size-3 shrink-0 text-ink-faint"
-        >
-          <path d="M4 6.75 8 10.75 12 6.75" />
-        </svg>
+        <SelectMenuTriggerFace selected={selected} fallbackLabel={fallbackLabel} />
       </button>
 
       {/* popover の UA 既定 (fixed 以外に margin / border / padding / overflow を持つ) を打ち消してから

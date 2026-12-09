@@ -90,9 +90,10 @@ function render(
     /** 試行の操作の注記（試行の面の中だけに出す） */
     trialNote?: { text: string; error: boolean } | null;
     trialBusy?: boolean;
+    singleColumn?: boolean;
   } & Omit<Partial<ContentSettingsResponse>, "image" | "speech"> = {},
 ): string {
-  const { image, speech, saving = null, subsection = "image", ...overrides } = options;
+  const { image, speech, saving = null, subsection = "image", singleColumn = false, ...overrides } = options;
   // 確認ダイアログの provider は app の root が持つ (main.tsx)。ここでは描画だけを検査する
   return renderToStaticMarkup(
     createElement(
@@ -101,6 +102,7 @@ function render(
       createElement(ContentSettingsTab, {
         settings: settings(image, overrides, speech),
         contentSubsection: subsection,
+        singleColumn,
         saving,
         onSaveImageProvider: async () => true,
         onSaveSelection: async () => true,
@@ -260,6 +262,21 @@ test("設定済みではモデル選択を出し、キーの操作は本文へ�
     "宣言が無いモデルでは provider の既定で生成することを出す",
   );
   assert.equal(html.includes("プロバイダー: OpenRouter"), false, "見出しと重複する provider 名を本文で繰り返さない");
+});
+
+test("singleColumn のモデル選択は dropdown ではなく全画面ピッカーのトリガーで、選択中のモデルを出す", () => {
+  const desktop = render();
+  assert.match(desktop, /aria-haspopup="listbox"/, "desktop は検索付きの dropdown を維持する");
+  assert.ok(desktop.includes('popover="auto"'));
+
+  const mobile = render({ singleColumn: true });
+  const trigger = /<button[^>]*aria-haspopup="dialog"[^>]*>(.*?)<\/button>/.exec(mobile);
+  assert.ok(trigger, "全画面ピッカーを開くトリガーを出す");
+  assert.ok(trigger[0].includes('aria-label="コンテンツ生成のモデル"'));
+  assert.ok(trigger[1]?.includes("GPT Image 2"), "選択中のモデルをトリガーに出す");
+  assert.equal(mobile.includes('aria-haspopup="listbox"'), false, "アンカー型の dropdown を出さない");
+  assert.equal(mobile.includes('popover="auto"'), false);
+  assert.equal(mobile.includes('type="search"'), false, "開く前から検索欄を出さない");
 });
 
 test("取得できていないときは一覧の出どころを警告色のチップで出す", () => {

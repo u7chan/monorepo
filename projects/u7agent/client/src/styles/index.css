@@ -1282,6 +1282,12 @@
   .modal-dialog[data-closing="true"]::backdrop {
     opacity: 0;
   }
+
+  /* 全画面 dialog の中身をキーボードを除いた可視領域へ収める。dvh はキーボードで縮まない */
+  .viewport-fit {
+    height: var(--fit-height, 100%);
+    transform: translateY(var(--fit-top, 0px));
+  }
   @keyframes modal-in {
     from {
       opacity: 0;

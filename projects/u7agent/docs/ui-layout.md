@@ -33,7 +33,7 @@ desktop / singleColumn とも設定ナビの「会話スペース」から作成
 - singleColumn / 狭い desktop では、エージェント / スキルの詳細をページ内の面として出し、戻る / `Escape` で一覧へ戻る（[設定の一覧と編集の境界](#設定の一覧と編集の境界)）。サイドバーは `NavSheet`（モーダル dialog のドロワー）へ退避する
 - **singleColumn の単一列 Grid は viewport 幅に拘束する**（`minmax(0, 1fr)` と `min-w-0`）。拘束しないと select の選択肢の幅や textarea の `cols` 既定値が item の最小サイズとして効き、送信 / 添付ボタンが viewport の外へ出る
 - singleColumn の入力欄と選択欄は iOS Safari の focus 時ズームを避けるため 16px 以上にする（`@theme` の 16px トークンを使う。`text-base` は色トークンが取っているため使えない）。**例外は設定 → モデル（`/settings/models`）の既定設定で、並び方にかかわらず隣のコントロールと文字サイズ・高さを揃える**（16px の選択欄とボタンが 1 組に見えず、片方だけ大きく見える）
-- **singleColumn の操作面は判読性と誤タップ防止を優先し、寸法は各コンポーネントが持つ。** desktop の寸法は変えず、判定は `html` の `data-layout` を写した 1 つの値だけを見る（`(pointer: coarse)` では分岐しない）。popover は計測の前に viewport 由来の幅 / 高さの上限を当て、入り切らない一覧は内部スクロールへ逃がす
+- **singleColumn の操作面は判読性と誤タップ防止を優先し、寸法は各コンポーネントが持つ。** desktop の寸法は変えず、判定は `html` の `data-layout` を写した 1 つの値だけを見る（`(pointer: coarse)` では分岐しない）。popover は計測の前に viewport 由来の幅 / 高さの上限を当て、入り切らない一覧は内部スクロールへ逃がす。**singleColumn で候補が多く検索を要する選択は、アンカー型の dropdown ではなく全画面のピッカーで開く**（現在の対象は 設定 → コンテンツ生成（`/settings/content`）の画像モデルだけ。他の選択欄へは必要性を見てから広げる）。開いた直後は検索へ焦点を移さず（ソフトキーボードを出さない）、検索は明示的な操作で始める。`dvh` はキーボードで縮まない環境があるため、表示中は visual viewport の高さへ中身を収め、閉じると元へ戻す
 - 画面切替は履歴を追加しない（`replaceState`）。Back / Forward はブラウザーの既存履歴に従う
 
 ## 実行状況
