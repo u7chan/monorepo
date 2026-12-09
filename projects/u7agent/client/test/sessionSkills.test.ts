@@ -11,9 +11,10 @@ import {
   SESSION_SKILL_SHADOWED_NOTE,
   SESSION_SKILL_UNAVAILABLE_NOTE,
   fetchSessionSkills,
-  groupSessionSkills,
   reduceSessionSkills,
   sessionSkillLocation,
+  sessionSkillRepoCountLabel,
+  sessionSkillsView,
   sessionSkillsNotice,
   sessionSkillsSource,
   sessionSkillsSourceKey,
@@ -43,25 +44,79 @@ function sessionSkill(overrides: Partial<SessionSkillInfo> = {}): SessionSkillIn
   };
 }
 
-test("groupSessionSkills は優先順位の順にまとめ、空のスコープを出さない", () => {
-  const groups = groupSessionSkills([
-    sessionSkill({ name: "common", scope: "user" }),
-    sessionSkill({ name: "proj", scope: "project" }),
-    sessionSkill({ name: "builtin", scope: "builtin" }),
-  ]);
-  assert.deepEqual(
-    groups.map((group) => [group.scope, group.label, group.skills.map((skill) => skill.name)]),
+test("sessionSkillsView は使われない行を落とし、共通を手動と同期元に分ける", () => {
+  const view = sessionSkillsView(
     [
-      ["project", "プロジェクト", ["proj"]],
-      ["user", "共通", ["common"]],
-      ["builtin", "組み込み", ["builtin"]],
+      sessionSkill({ name: "common", scope: "user" }),
+      sessionSkill({ name: "proj", scope: "project" }),
+      sessionSkill({ name: "synced", scope: "user", source: { repoId: 2, owner: "u7chan", repo: "skills" } }),
+      sessionSkill({ name: "other", scope: "user", source: { repoId: 1, owner: "acme", repo: "shared" } }),
+      sessionSkill({ name: "builtin", scope: "builtin" }),
+      sessionSkill({ name: "hidden", scope: "builtin", shadowed: true }),
     ],
+    "",
   );
-  assert.deepEqual(groupSessionSkills([]), []);
   assert.deepEqual(
-    groupSessionSkills([sessionSkill({ scope: "builtin" })]).map((group) => group.scope),
-    ["builtin"],
+    view.project.map((skill) => skill.name),
+    ["proj"],
   );
+  assert.deepEqual(
+    view.common.map((skill) => skill.name),
+    ["common"],
+  );
+  assert.deepEqual(
+    view.builtin.map((skill) => skill.name),
+    ["builtin"],
+    "shadowed は出さない",
+  );
+  assert.deepEqual(
+    view.sources.map((group) => [group.label, group.skills.map((skill) => skill.name)]),
+    [
+      ["acme/shared", ["other"]],
+      ["u7chan/skills", ["synced"]],
+    ],
+    "同期元の見出しは名前順",
+  );
+  assert.deepEqual(
+    view.sources.map((group) => group.repoId),
+    [1, 2],
+  );
+  assert.equal(view.githubCount, 2);
+  assert.equal(view.total, 5);
+  assert.deepEqual(sessionSkillsView([], ""), {
+    project: [],
+    common: [],
+    sources: [],
+    builtin: [],
+    githubCount: 0,
+    total: 0,
+  });
+});
+
+test("sessionSkillsView は名前・説明・同期元で絞り、一致なしを 0 件にする", () => {
+  const skills = [
+    sessionSkill({ name: "writer", description: "文章を書く" }),
+    sessionSkill({
+      name: "synced",
+      description: "同期の説明",
+      source: { repoId: 7, owner: "u7chan", repo: "skills" },
+    }),
+  ];
+  assert.deepEqual(
+    sessionSkillsView(skills, "WRITER").common.map((skill) => skill.name),
+    ["writer"],
+  );
+  assert.deepEqual(
+    sessionSkillsView(skills, "文章").common.map((skill) => skill.name),
+    ["writer"],
+  );
+  assert.deepEqual(
+    sessionSkillsView(skills, "u7chan/skills").sources[0]?.skills.map((skill) => skill.name),
+    ["synced"],
+  );
+  assert.equal(sessionSkillsView(skills, "missing").total, 0);
+  assert.equal(sessionSkillsView(skills, "   ").total, 2, "空白だけの検索は絞らない");
+  assert.equal(sessionSkillRepoCountLabel(2), "2 リポジトリ");
 });
 
 test("skillCommandText は引数を続けて書けるよう末尾に空白を入れる", () => {

@@ -4,18 +4,21 @@
  */
 import type { SessionSkillInfo, SessionSkillsPreview, SessionSkillsResponse } from "../types";
 import { messageFor } from "./errors";
+import { filterBySearch } from "./settingsSearch";
+import { skillSourceName } from "./skillSources";
 
-export const SESSION_SKILL_SCOPE_LABEL: Record<SessionSkillInfo["scope"], string> = {
+/** ピッカーのグループ名。共通は同期元を持つ行だけを GitHub 同期として分ける */
+export const SESSION_SKILL_GROUP_LABEL = {
   project: "プロジェクト",
-  user: "共通",
+  common: "共通（手動）",
+  github: "GitHub 同期",
   builtin: "組み込み",
-};
-
-/** 一覧のグループ順。優先順位 (project > user > builtin) と同じ順に見せる */
-export const SESSION_SKILL_SCOPE_ORDER: SessionSkillInfo["scope"][] = ["project", "user", "builtin"];
+} as const;
 
 export const SESSION_SKILL_LOADING_NOTE = "スキルを読み込んでいます…";
 export const SESSION_SKILL_EMPTY_NOTE = "使えるスキルはありません。";
+export const SESSION_SKILL_FILTER_LABEL = "スキルを絞り込む";
+export const SESSION_SKILL_NO_MATCH_NOTE = "一致するスキルはありません。";
 export const SESSION_SKILL_ERROR_PREFIX = "スキルを取得できませんでした";
 /** 取得先がまだ判明していないときだけ出す (その間はボタンを押せない)。セッションの有無とは別 */
 export const SESSION_SKILL_UNAVAILABLE_NOTE =
@@ -26,6 +29,8 @@ export const SESSION_SKILL_BODY_NOTE = "本文は送信時に読み直します�
 export const SESSION_SKILL_RELOAD_ERROR_PREFIX = "一覧を更新できませんでした";
 export const SESSION_SKILL_DISABLED_NOTE = "モデルからは呼ばれません（手動でのみ実行できます）";
 export const SESSION_SKILL_SHADOWED_NOTE = "同名のスキルが優先されます（この行は使われません）";
+
+export const sessionSkillRepoCountLabel = (count: number): string => `${count} リポジトリ`;
 
 /**
  * 一覧の状態。`unavailable` は取得先がまだ判明していないときだけで、その間はボタンを押せない。
@@ -140,16 +145,60 @@ export function skillLocationLabel(rootCwd: string, location: string): string {
   return normalized;
 }
 
-/** 一覧のグループ分け。空のスコープは出さない (グループ見出しだけが残らないようにする) */
-export function groupSessionSkills(
-  skills: SessionSkillInfo[],
-): Array<{ scope: SessionSkillInfo["scope"]; label: string; skills: SessionSkillInfo[] }> {
-  const groups: Array<{ scope: SessionSkillInfo["scope"]; label: string; skills: SessionSkillInfo[] }> = [];
-  for (const scope of SESSION_SKILL_SCOPE_ORDER) {
-    const items = skills.filter((skill) => skill.scope === scope);
-    if (items.length > 0) groups.push({ scope, label: SESSION_SKILL_SCOPE_LABEL[scope], skills: items });
+/** GitHub 同期のリポジトリ 1 つ分。検索で同期元名 (owner/repo) にも当てる */
+export type SessionSkillSourceGroup = {
+  repoId: number;
+  label: string;
+  skills: SessionSkillInfo[];
+};
+
+/** ピッカーに出す表示用の一覧。使われない行 (shadowed) は落とし、共通を手動と同期元に分ける */
+export type SessionSkillsView = {
+  project: SessionSkillInfo[];
+  common: SessionSkillInfo[];
+  sources: SessionSkillSourceGroup[];
+  builtin: SessionSkillInfo[];
+  githubCount: number;
+  total: number;
+};
+
+/**
+ * 検索とグループ分け。**表示だけ**を絞る (選択や送信の解決には使わない)。
+ * GitHub 同期はリポジトリ単位にまとめ、見出しの順を安定させるため名前順に並べる。
+ */
+export function sessionSkillsView(skills: readonly SessionSkillInfo[], query: string): SessionSkillsView {
+  const visible = filterBySearch(
+    skills.filter((skill) => !skill.shadowed),
+    query,
+    (skill) => [skill.name, skill.description, ...(skill.source ? [skillSourceName(skill.source)] : [])],
+  );
+  const project: SessionSkillInfo[] = [];
+  const common: SessionSkillInfo[] = [];
+  const builtin: SessionSkillInfo[] = [];
+  const bySource = new Map<number, SessionSkillSourceGroup>();
+  for (const skill of visible) {
+    if (skill.scope === "project") project.push(skill);
+    else if (skill.scope === "builtin") builtin.push(skill);
+    else if (skill.source) {
+      const group = bySource.get(skill.source.repoId);
+      if (group) group.skills.push(skill);
+      else
+        bySource.set(skill.source.repoId, {
+          repoId: skill.source.repoId,
+          label: skillSourceName(skill.source),
+          skills: [skill],
+        });
+    } else common.push(skill);
   }
-  return groups;
+  const sources = [...bySource.values()].sort((a, b) => (a.label < b.label ? -1 : a.label > b.label ? 1 : 0));
+  return {
+    project,
+    common,
+    sources,
+    builtin,
+    githubCount: sources.reduce((count, group) => count + group.skills.length, 0),
+    total: visible.length,
+  };
 }
 
 /**
