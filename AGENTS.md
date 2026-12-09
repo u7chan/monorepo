@@ -2,6 +2,7 @@
 - ワークツリー、ブランチ名は小文字のkebab-case（ex: `feat/xxx-yyy`）
 - PRの作成には `.github/pull_request_template.md` を使用する。
 - PR本文の `## Issues` は、解決する Issue を `- close: #<no>`、関連のみの Issue を `- ref: #<no>` と書く。解決する Issue がある PR を `ref:` や素の `#<no>` だけで済ませない（GitHub の自動クローズはマージ時に本文の close キーワードで判定されるため、`ref:` だけでは閉じず、マージ後に本文を直しても閉じない）。
+- UI の変更を含む PR には、変更箇所が分かるスクリーンショットなどのエビデンスを本文に載せる。
 - Issue/PRは日本語で書く
 - ドキュメント・Issue・PR・コミットメッセージに、ローカル IP アドレスや、その環境でしか通用しない実ホスト名など、環境固有のネットワーク情報を書かない（例示には RFC 5737 / RFC 3849 の予約アドレスなどを使う）。
 - ユーザー提供の画像・テキスト・データは調査に利用するが、原本をそのまま共有・公開しない。対象にはIssue/PRの本文・コメント・添付、コミットするファイル、生成コンテンツ、Cloudflare等へのデプロイ成果物を含む。
@@ -12,9 +13,6 @@
 - PRのマージは基本 `squash merge`（1 PR = 1 コミットで履歴を保つ）。複数人が共同するブランチなど、個別コミットを履歴に残す必要がある場合のみ merge commit を検討する。
 - `epic/<topic>` を base にする子 PR は、その epic についてユーザーが squash マージを明示許可しているとき（Epic Issue に記録する）に限り、レビュー役の LGTM が PR に記録され、CI が成功し、LGTM の後に head が変わっていないことを確認して `squash merge` してよい（`gh pr merge <n> --squash --match-head-commit <reviewed_head>`。`--auto` は使わない。このリポジトリは auto-merge 無効で required checks も無いため、CI の成功はエージェントが確認する）。子 PR は `- ref: #<no>` とし、クローズは epic → main の PR にまとめる。`epic/<topic>` → main の PR は人間がマージし、段階を main に残すため `merge commit` を使う。
 - PRのフィードバックに対応したら、必ず当該コメントに返信する。インラインコメントでない場合は `Re: ` をつけて全体コメントで返信する。
-- コミットメッセージはプレフィックスをつけて英語で記述する（例: `feat(portfolio): add custom field`）
-- コミットログには `Why` を書く。
-- コードには `How` を書く。
-- テストコードには `What` を書く。
-- コードコメントには `Why not` を書く。
-- コードコメントには原則として `What / How / Why` を書かない。コードを読めば分かる内容はコメントせず、コード自体を分かりやすくする。
+- コミットメッセージはプレフィックスをつけて英語で記述し、本文には `Why` を書く（例: `feat(portfolio): add custom field`）
+- コードには `How`、テストコードには `What` を書く。
+- コードコメントには `Why not` だけを書き、`What / How / Why` は書かない。コードを読めば分かる内容はコメントせず、コード自体を分かりやすくする。
