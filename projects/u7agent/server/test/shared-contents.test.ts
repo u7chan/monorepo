@@ -1220,9 +1220,7 @@ test("subdomain 有効化の 200 本文が壊れても、照会して published 
 
 test("有効化の 200 本文が壊れ、照会も壊れていたら publishing + lastError に留める", async () => {
   const zip = zipFactory({ "index.html": "<h1>v1</h1>" });
-  let calls = 0;
   const fetchImpl: typeof fetch = async (input) => {
-    calls += 1;
     const path = new URL(String(input)).pathname;
     const ok = (result: unknown) =>
       new Response(JSON.stringify({ success: true, result, errors: [] }), {
