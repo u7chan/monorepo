@@ -3,12 +3,12 @@
 # -----------------------------------------------
 # Bun は final の実行バイナリ、Node.js はベース OS と `node` コマンドのために含む。どちらも可変タグ
 # (`alpine`) のままだと同じコミットの再ビルドで中身が変わるため、版と digest で固定する。1.4.5 は
-# Node2Shell の修正を含む Bun 安定版、26.13.1 は 2026-11 の Node.js セキュリティリリース版。
+# Node2Shell の修正を含む Bun 安定版、26.14.0 は 2026-11-30 の Node.js リリース版。
 # digest は linux/amd64 と arm64 を含むマルチアーキテクチャの manifest index で、プラットフォーム別
 # manifest ではない。Bun と Node.js は別イメージなので個別に固定する。更新は Dependabot の
 # `/projects/file-server` docker エントリで受ける。アプリの実行主体は Bun のまま変えない。
 FROM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b AS bun
-FROM node:26.13.1-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS base
+FROM node:26.14.0-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb AS base
 
 WORKDIR /app
 
