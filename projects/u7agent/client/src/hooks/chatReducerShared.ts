@@ -1,5 +1,6 @@
 // 履歴 / 実行 / 送信キュー / ツールの各群が共有する、状態の書き換えと結末・再試行・区切りの規則。
 import { compactionDividerIndex } from "../lib/compaction";
+import { hasVisibleText } from "../lib/chatText";
 import type { Bubble, CompactionMarker } from "../lib/chatTypes";
 import type { AssistantAgent, CompactionInfo, RunOutcome, RunRetryState } from "../types";
 import type { ChatState } from "../lib/chatState";
@@ -162,7 +163,7 @@ export function attachAssistantTurnEnd(
       : bubbles.findIndex((bubble) => bubble.role === "user" && bubble.sendId === initialSendId);
   for (let index = bubbles.length - 1; index >= 0; index -= 1) {
     const bubble = bubbles[index];
-    if (bubble.role !== "assistant" || bubble.text === "") continue;
+    if (bubble.role !== "assistant" || !hasVisibleText(bubble.text)) continue;
     if (bubble.assistantId !== undefined) {
       if (!bubble.assistantId.startsWith(prefix)) continue;
     } else if (bubble.id !== currentAssistantId && (initialIndex === -1 || index <= initialIndex)) {

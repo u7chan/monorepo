@@ -11,6 +11,7 @@ import {
 import type { HistoryMergeResult } from "../lib/chatHistory";
 import { ASK_USER_WAITING_TEXT, pendingAskUserQuestionCount } from "../lib/askUser";
 import { RESUMED_RUN_ACTIVITY } from "../lib/chatActivity";
+import { hasVisibleText } from "../lib/chatText";
 import { isToolHostBubble } from "../lib/chatTypes";
 import type { Bubble } from "../lib/chatTypes";
 import { retryableRunError, runErrorFrom } from "../lib/runRetry";
@@ -215,7 +216,7 @@ function restoreSettledTools(
     if (match === -1 && live.assistantId === undefined) {
       // 応答IDが片方にしか無い旧データだけ、同一ターン内の本文一致へ縮退する。本文を持たない
       // バブル (ツールだけの host) は空文字の一致だけで別の item へ載せない
-      if (live.text === "") continue;
+      if (!hasVisibleText(live.text)) continue;
       const turnSendId = turnSendIdByLiveId.get(live.id);
       const turnIndex = turnSendId === undefined ? -1 : (indexByUserSendId.get(turnSendId) ?? -1);
       if (turnIndex === -1) continue;
@@ -312,7 +313,7 @@ function mergeStreamingIntoHistory(
           const bubble = bubbles[index];
           if (bubble.role !== "assistant" || bubble.entryId === undefined || bubble.assistantId !== undefined) continue;
           if (!canMatchAssistantByText(live, bubble)) continue;
-          if (bubble.text === "" || live.text === "") continue;
+          if (!hasVisibleText(bubble.text) || !hasVisibleText(live.text)) continue;
           if (bubble.text.startsWith(live.text) || live.text.startsWith(bubble.text)) candidates.push(index);
         }
         if (candidates.length === 1) matchIndex = candidates[0];
@@ -364,7 +365,9 @@ function dedupeToolCards(
   for (const bubble of bubbles) {
     for (const card of bubble.tools) {
       const owner = owners.get(card.id);
-      if (owner === undefined || (owner.text === "" && bubble.text !== "")) owners.set(card.id, bubble);
+      if (owner === undefined || (!hasVisibleText(owner.text) && hasVisibleText(bubble.text))) {
+        owners.set(card.id, bubble);
+      }
     }
   }
   const next: Bubble[] = [];
@@ -383,7 +386,7 @@ function dedupeToolCards(
     // ツールを失っただけの空の合成カードは残さない。履歴 item の id はページの連続性の基準なので残す
     const empty =
       bubble.role === "assistant" &&
-      bubble.text === "" &&
+      !hasVisibleText(bubble.text) &&
       bubble.entryId === undefined &&
       bubble.skillLoads.length === 0 &&
       bubble.usage === undefined &&
@@ -949,7 +952,7 @@ export function applyHistoryAction(state: ChatState, action: HistoryChatAction):
                     const bubble = rebuilt[index];
                     if (bubble.role !== "assistant" || bubble.assistantId !== undefined) continue;
                     if (!canMatchAssistantByText(liveBubble, bubble)) continue;
-                    if (bubble.text === "" || liveBubble.text === "") continue;
+                    if (!hasVisibleText(bubble.text) || !hasVisibleText(liveBubble.text)) continue;
                     if (bubble.text.startsWith(liveBubble.text) || liveBubble.text.startsWith(bubble.text)) {
                       candidates.push(index);
                     }
@@ -1156,7 +1159,7 @@ export function applyHistoryAction(state: ChatState, action: HistoryChatAction):
           : [];
       const droppedHostIds = state.liveHostAssistantIds.filter((id) => !retainedHostIds.includes(id));
       const hostSettled = settleDroppedHosts(settledBubbles, droppedHostIds);
-      // run が終わっているターンの host は、確定履歴の item 境界 (本文なし応答ごと) へ揃えておく。
+      // run が終わっているターンの host は、同じターンの本文なしツール応答を 1 item にまとめて確定する。
       // 実行中は本文 item が現れるかもしれないので、溜めたままにする
       const finalized =
         status === "running"

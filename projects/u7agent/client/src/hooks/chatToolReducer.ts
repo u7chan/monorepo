@@ -1,6 +1,7 @@
 // ツールカード (開始 / 終了 / 進捗) と圧縮の取り込みを受け持つ。
 import { toolCardOf } from "../lib/chatHistory";
 import { ASK_USER_WAITING_TEXT, isPendingAskUser, pendingAskUserQuestionCount } from "../lib/askUser";
+import { hasVisibleText } from "../lib/chatText";
 import { isToolHostBubble } from "../lib/chatTypes";
 import type { ToolCall } from "../types";
 import type { ChatAction, ChatState } from "../lib/chatState";
@@ -79,7 +80,7 @@ export function applyToolAction(state: ChatState, action: ToolChatAction): ChatS
        */
       if (targetId !== undefined && isPendingAskUser(call)) {
         const target = state.bubbles.find((bubble) => bubble.id === targetId);
-        if (target !== undefined && isToolHostBubble(target) && target.text === "") targetId = undefined;
+        if (target !== undefined && isToolHostBubble(target) && !hasVisibleText(target.text)) targetId = undefined;
       }
       // 応答IDを持たないツールは本文の補完先そのものへ足す
       if (targetId === undefined && action.assistantId === undefined) {

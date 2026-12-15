@@ -95,12 +95,13 @@ export function toolResultSummary(result: unknown, masker: SecretMasker): string
  * 空へ変えないため、判定のために全文を連結・マスクしない (長い履歴の走査を軽くする)。
  */
 function hasTextContent(content: unknown): boolean {
-  if (typeof content === "string") return content !== "";
+  // 空白だけの本文は画面に何も出ないため、履歴でも「本文なし」として扱う
+  if (typeof content === "string") return content.trim() !== "";
   if (!Array.isArray(content)) return false;
   for (const part of content) {
     if (!part || typeof part !== "object") continue;
     const textPart = part as { type?: unknown; text?: unknown };
-    if (textPart.type === "text" && typeof textPart.text === "string" && textPart.text !== "") return true;
+    if (textPart.type === "text" && typeof textPart.text === "string" && textPart.text.trim() !== "") return true;
   }
   return false;
 }
@@ -168,10 +169,12 @@ export function displayableMessageSet(messages: PiSessionLike["messages"], { cwd
   }
   const displayable = new Set<object>();
   // ターン (= user の次から次の user まで) で、まだ繰り上げ先の無い結果付きツールの応答。
-  // 同じターンに本文の応答が現れたら全件をそこへ繰り上げるので、item にはしない
+  // 同じターンに本文の応答が現れたら全件をそこへ繰り上げる。現れなければ最後の応答だけを
+  // item にし、それ以前の応答のツールも同ターンの繰り上げで 1 つの item にまとめる
   let owners: PiSessionLike["messages"] = [];
   const closeTurn = (): void => {
-    for (const owner of owners) displayable.add(owner);
+    const lastOwner = owners.at(-1);
+    if (lastOwner !== undefined) displayable.add(lastOwner);
     owners = [];
   };
   for (const message of messages) {
@@ -332,7 +335,8 @@ export function projectMessagesRange(
       carriedTools.push(...tools);
       continue;
     }
-    const text = masker.mask(contentText(message.content));
+    // ツールだけの応答 (本文なし / 空白だけ) は本文を持たない item にする
+    const text = isDisplayableMessage(message) ? masker.mask(contentText(message.content)) : "";
     const model = assistantModelLabel(message);
     const usage = message.role === "assistant" ? parseUsage(message.usage) : undefined;
     const metrics = resolveMessageMetrics(message, messageMetrics, savedMetrics, assistantId);

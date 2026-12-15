@@ -1,5 +1,6 @@
 // ライブで積む応答カードと、ツールカードの持ち主を決める規則。履歴 / 実行 / ツールの各群が共有する。
 import { rebuildToolBubbleIds, toolCardOf } from "../lib/chatHistory";
+import { hasVisibleText } from "../lib/chatText";
 import { isPendingAskUser } from "../lib/askUser";
 import { isToolHostBubble } from "../lib/chatTypes";
 import type { Bubble, ToolCard } from "../lib/chatTypes";
@@ -24,12 +25,12 @@ export function carryToolCardsToAnswers(
     }
     if (bubble.role !== "assistant") continue;
     // 確定した本文だけを繰り上げ先にする。ストリーミング中に移すと、保存前の再読み込みで戻る
-    if (bubble.text !== "" && (bubble.settled === true || bubble.entryId !== undefined)) {
+    if (hasVisibleText(bubble.text) && (bubble.settled === true || bubble.entryId !== undefined)) {
       for (const owner of owners) targets.set(owner.id, bubble.id);
       owners = [];
       continue;
     }
-    if (bubble.text === "" && bubble.tools.length > 0) owners.push(bubble);
+    if (!hasVisibleText(bubble.text) && bubble.tools.length > 0) owners.push(bubble);
   }
   if (targets.size === 0) return { bubbles, dropped: new Set() };
   const carried = new Map<number, ToolCard[]>();
@@ -157,7 +158,7 @@ export function attachCardTo(state: ChatState, card: ToolCard, bubbleId: number)
 export function toolHostOf(bubbles: Bubble[]): Bubble | undefined {
   for (let index = bubbles.length - 1; index >= 0; index -= 1) {
     const bubble = bubbles[index];
-    if (isToolHostBubble(bubble) && bubble.text === "") return bubble;
+    if (isToolHostBubble(bubble) && !hasVisibleText(bubble.text)) return bubble;
   }
   return undefined;
 }
@@ -222,51 +223,136 @@ export function closeCurrentAssistant(state: ChatState): ChatState {
   };
 }
 
-/** host のカードを所有者 (本文を持たない応答) ごとに分ける。順序はカードが届いた順 */
-function toolCardGroups(
-  tools: readonly ToolCard[],
-  runTools: ChatState["runTools"],
-): { assistantId?: string; cards: ToolCard[] }[] {
-  const groups: { assistantId?: string; cards: ToolCard[] }[] = [];
-  for (const card of tools) {
-    const owner = runTools[card.id]?.assistantId;
-    const group = groups.find((entry) => entry.assistantId === owner);
-    if (group === undefined) groups.push({ assistantId: owner, cards: [card] });
-    else group.cards.push(card);
+function mergeToolCards(first: readonly ToolCard[], second: readonly ToolCard[]): ToolCard[] {
+  const merged = [...first];
+  const indexById = new Map(first.map((card, index) => [card.id, index]));
+  for (const card of second) {
+    const index = indexById.get(card.id);
+    if (index === undefined) {
+      indexById.set(card.id, merged.length);
+      merged.push(card);
+      continue;
+    }
+    const existing = merged[index];
+    // 同じ call は確定済み / 出力ありを優先し、古い実行中の断片で上書きしない
+    const incomingAhead =
+      (existing.phase === "running" && card.phase !== "running") || (existing.output === "" && card.output !== "");
+    merged[index] = incomingAhead
+      ? { ...existing, ...card }
+      : {
+          ...existing,
+          ...(existing.endedAt === undefined && card.endedAt !== undefined ? { endedAt: card.endedAt } : {}),
+          ...(existing.answers === undefined && card.answers !== undefined ? { answers: card.answers } : {}),
+        };
   }
-  return groups.length === 0 ? [{ cards: [] }] : groups;
+  return merged;
+}
+
+function mergeSkillLoads(first: Bubble["skillLoads"], second: Bubble["skillLoads"]): Bubble["skillLoads"] {
+  const merged = [...first];
+  const seen = new Set(first.map((load) => load.id));
+  for (const load of second) {
+    if (seen.has(load.id)) continue;
+    seen.add(load.id);
+    merged.push(load);
+  }
+  return merged;
+}
+
+function isMergeableToolOnly(bubble: Bubble): boolean {
+  return (
+    bubble.role === "assistant" &&
+    !hasVisibleText(bubble.text) &&
+    bubble.turnEnd === undefined &&
+    (bubble.tools.length > 0 || bubble.skillLoads.length > 0)
+  );
+}
+
+function mergeToolOnlyBubble(first: Bubble, second: Bubble): Bubble {
+  const merged: Bubble = {
+    ...first,
+    tools: mergeToolCards(first.tools, second.tools),
+    skillLoads: mergeSkillLoads(first.skillLoads, second.skillLoads),
+    ...(first.settled === true || second.settled === true ? { settled: true } : {}),
+  };
+  const entryId = first.entryId ?? second.entryId;
+  if (entryId !== undefined) merged.entryId = entryId;
+  const assistantId = second.assistantId ?? first.assistantId;
+  if (assistantId !== undefined) merged.assistantId = assistantId;
+  const context = first.context ?? second.context;
+  if (context !== undefined) merged.context = context;
+  const agent = second.agent ?? first.agent;
+  if (agent !== undefined) merged.agent = agent;
+  const model = second.model !== undefined ? second.model : first.model;
+  if (model !== undefined) merged.model = model;
+  const at = second.at ?? first.at;
+  if (at !== undefined) merged.at = at;
+  const usage = second.usage ?? first.usage;
+  if (usage !== undefined) merged.usage = usage;
+  const metrics = second.metrics ?? first.metrics;
+  if (metrics !== undefined) merged.metrics = metrics;
+  const turnEnd = second.turnEnd ?? first.turnEnd;
+  if (turnEnd !== undefined) merged.turnEnd = turnEnd;
+  const runId = second.runId ?? first.runId;
+  if (runId !== undefined) merged.runId = runId;
+  const sendId = second.sendId ?? first.sendId;
+  if (sendId !== undefined) merged.sendId = sendId;
+  const legacy = first.legacy === true || second.legacy === true ? true : undefined;
+  if (legacy === true) merged.legacy = true;
+  return merged;
 }
 
 /**
- * run が終わったターンの host を、確定履歴の item 境界へ揃えて確定する。複数応答のツールを 1 枚に
- * まとめたまま残すと resync / F5 でヘッダーの数・位置が変わるため、引き取った host は印を外す。
+ * run が終わったターンの本文なしツール応答を 1 枚へまとめ、host の印を外して確定する。
+ * リロード後の履歴も同じく 1 item にまとまるため、ヘッダーとツール一覧の見え方が変わらない。
  */
 export function settleToolHosts(state: ChatState): ChatState {
-  if (!state.bubbles.some(isToolHostBubble)) return state;
+  const boundaries = new Set(state.dividers.map((marker) => marker.index));
   const bubbles: Bubble[] = [];
-  let nextId = state.nextId;
-  for (const bubble of state.bubbles) {
-    if (!isToolHostBubble(bubble)) {
-      bubbles.push(bubble);
+  const groupStarts: number[] = [];
+  for (let index = 0; index < state.bubbles.length; index += 1) {
+    const bubble = state.bubbles[index];
+    // 本文なし host の所有者は、最後にカードを載せた応答にする (サーバーの履歴投影と同じ item の正)
+    const ownerId = isToolHostBubble(bubble)
+      ? [...bubble.tools]
+          .reverse()
+          .map((card) => state.runTools[card.id]?.assistantId)
+          .find((id) => id !== undefined)
+      : undefined;
+    const clearedBase = isToolHostBubble(bubble)
+      ? {
+          ...bubble,
+          settled: true,
+          host: undefined,
+          ...(!hasVisibleText(bubble.text) && ownerId !== undefined ? { assistantId: ownerId } : {}),
+        }
+      : bubble;
+    const cleared =
+      isMergeableToolOnly(clearedBase) && clearedBase.text !== "" ? { ...clearedBase, text: "" } : clearedBase;
+    const previous = bubbles.at(-1);
+    if (
+      previous !== undefined &&
+      !boundaries.has(index) &&
+      isMergeableToolOnly(previous) &&
+      isMergeableToolOnly(cleared)
+    ) {
+      bubbles[bubbles.length - 1] = mergeToolOnlyBubble(previous, cleared);
       continue;
     }
-    const groups =
-      bubble.text === ""
-        ? toolCardGroups(bubble.tools, state.runTools)
-        : [{ assistantId: bubble.assistantId, cards: bubble.tools }];
-    groups.forEach((group, index) => {
-      bubbles.push({
-        ...bubble,
-        // 1 枚目は元のバブル (DOM の位置) をそのまま使う
-        id: index === 0 ? bubble.id : nextId++,
-        settled: true,
-        host: undefined,
-        assistantId: group.assistantId,
-        tools: group.cards,
-      });
-    });
+    groupStarts.push(index);
+    bubbles.push(cleared);
   }
-  return { ...state, bubbles, nextId, toolBubbleIds: rebuildToolBubbleIds(bubbles) };
+  const changed =
+    bubbles.length !== state.bubbles.length || bubbles.some((bubble, index) => bubble !== state.bubbles[index]);
+  if (!changed) return state;
+  const dividers =
+    bubbles.length === state.bubbles.length
+      ? state.dividers
+      : state.dividers.map((marker) => {
+          const index = groupStarts.filter((start) => start < marker.index).length;
+          return index === marker.index ? marker : { ...marker, index };
+        });
+  return { ...state, bubbles, dividers, toolBubbleIds: rebuildToolBubbleIds(bubbles) };
 }
 
 /**
