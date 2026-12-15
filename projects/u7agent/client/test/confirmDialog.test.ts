@@ -65,6 +65,23 @@ test("対象の一覧: 名前と状態を並べ、省略した件数を最後に
   assert.match(html, /ほか 3 件/);
 });
 
+test("チェックボックスはラベルと説明を出し、既定の選択状態を反映する", () => {
+  const request: ConfirmRequest = {
+    ...confirmRequest,
+    checkboxes: [
+      { id: "delete-files", label: "作業フォルダと添付も削除する", description: "元に戻せません" },
+      { id: "checked", label: "最初から選ぶ", defaultChecked: true },
+      { id: "disabled", label: "無効", defaultChecked: true, disabled: true },
+    ],
+  };
+  const html = renderToStaticMarkup(createElement(ConfirmDialog, { request, onConfirm: () => {}, onCancel: () => {} }));
+
+  assert.ok(html.includes("作業フォルダと添付も削除する"));
+  assert.ok(html.includes("元に戻せません"));
+  assert.match(html, /<input[^>]*type="checkbox"[^>]*checked=""/);
+  assert.match(html, /<input[^>]*type="checkbox"[^>]*disabled=""/);
+});
+
 test("prompt は入力欄に現在値を入れ、ラベルと確定ボタンを持ち、上限を指定すれば maxLength を付ける", () => {
   const request: PromptRequest = {
     kind: "prompt",

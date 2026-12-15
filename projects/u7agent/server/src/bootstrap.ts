@@ -810,6 +810,7 @@ async function openConversation(input: {
     workspace,
     moveSandbox,
     handoffSandbox,
+    capabilities: capabilitySandbox,
     cwdKeys: appDb,
     serveCommands: appDb,
     assistantMetrics: appDb,

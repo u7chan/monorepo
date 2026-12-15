@@ -14,7 +14,8 @@ import {
   type ClearHistoryDeps,
   type DeleteSessionDeps,
 } from "../src/hooks/sessionOperations";
-import type { ConfirmRequest, PromptRequest } from "../src/lib/confirmDialog";
+import type { ConfirmRequest, ConfirmResult, PromptRequest } from "../src/lib/confirmDialog";
+import { SESSION_DELETE_FILES_OPTION } from "../src/lib/sidebarRowMenu";
 import type { SessionMoveResponse, SessionPayload, SessionSummary } from "../src/types";
 
 const session = (sessionId: string, overrides: Partial<SessionSummary> = {}): SessionSummary => ({
@@ -70,13 +71,19 @@ function actionRecorder() {
 }
 
 /** 確認・入力の記録。既定は「確定した」 */
-function dialog(answer: { confirm?: boolean; prompt?: string | null } = {}) {
+function dialog(answer: { confirm?: boolean; prompt?: string | null; checked?: string[] } = {}) {
   const requests: (ConfirmRequest | PromptRequest)[] = [];
+  const confirmed = answer.confirm ?? true;
+  const confirmedResult: ConfirmResult = { confirmed, checked: answer.checked ?? [] };
   return {
     requests,
     confirm: async (request: ConfirmRequest) => {
       requests.push(request);
-      return answer.confirm ?? true;
+      return confirmed;
+    },
+    confirmChoice: async (request: ConfirmRequest) => {
+      requests.push(request);
+      return confirmedResult;
     },
     prompt: async (request: PromptRequest) => {
       requests.push(request);
@@ -164,7 +171,7 @@ function deleteDeps(overrides: Partial<DeleteSessionDeps> = {}) {
     newChat: () => {
       newChats += 1;
     },
-    confirm: async () => true,
+    confirm: async () => ({ confirmed: true, checked: [] }),
     remove: async (id) => {
       removed.push(id);
     },
@@ -177,7 +184,7 @@ test("削除は確認の後に投げ、一覧の先頭へ移る", async () => {
   const harness = deleteDeps();
   const dialogs = dialog();
   const { deps } = harness;
-  deps.confirm = dialogs.confirm;
+  deps.confirm = dialogs.confirmChoice;
 
   await removeSession("s-1", deps);
 
@@ -188,11 +195,54 @@ test("削除は確認の後に投げ、一覧の先頭へ移る", async () => {
 });
 
 test("削除の確認を取り消したら何もしない", async () => {
-  const harness = deleteDeps({ confirm: async () => false });
+  const harness = deleteDeps({ confirm: async () => ({ confirmed: false, checked: [] }) });
   await removeSession("s-1", harness.deps);
   assert.deepEqual(harness.removed, []);
   assert.deepEqual(harness.selected, []);
   assert.equal(harness.newChatCount(), 0);
+});
+
+test("削除確認で作業フォルダと添付を選んだときだけ deleteFiles を送る", async () => {
+  const removedOptions: { deleteFiles: boolean }[] = [];
+  const harness = deleteDeps({
+    sessionsRef: { current: [session("s-1", { title: "消す会話", canDeleteFiles: true }), session("s-2")] },
+    remove: async (_id, options) => {
+      removedOptions.push(options);
+    },
+  });
+  const dialogs = dialog({ checked: [SESSION_DELETE_FILES_OPTION] });
+  harness.deps.confirm = dialogs.confirmChoice;
+
+  await removeSession("s-1", harness.deps);
+
+  const request = dialogs.requests[0] as ConfirmRequest;
+  assert.equal(request.checkboxes?.[0]?.id, SESSION_DELETE_FILES_OPTION);
+  assert.deepEqual(removedOptions, [{ deleteFiles: true }]);
+});
+
+test("削除確認でチェックしない・削除できない会話では deleteFiles を送らない", async () => {
+  const cases: { overrides: Partial<SessionSummary>; checked: string[] }[] = [
+    { overrides: { canDeleteFiles: true }, checked: [] },
+    { overrides: {}, checked: [SESSION_DELETE_FILES_OPTION] },
+  ];
+  for (const entry of cases) {
+    const removedOptions: { deleteFiles: boolean }[] = [];
+    const harness = deleteDeps({
+      sessionsRef: { current: [session("s-1", { title: "消す会話", ...entry.overrides })] },
+      remove: async (_id, options) => {
+        removedOptions.push(options);
+      },
+    });
+    const dialogs = dialog({ checked: entry.checked });
+    harness.deps.confirm = dialogs.confirmChoice;
+
+    await removeSession("s-1", harness.deps);
+
+    assert.deepEqual(removedOptions, [{ deleteFiles: false }]);
+    if (entry.overrides.canDeleteFiles !== true) {
+      assert.equal((dialogs.requests[0] as ConfirmRequest).checkboxes, undefined);
+    }
+  }
 });
 
 test("削除の応答が失敗しても一覧を取り直し、消えていれば移り先を決める", async () => {

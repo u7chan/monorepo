@@ -163,7 +163,7 @@ message_end(assistant, error, usage.total = 0)  失敗試行
 
 `DELETE /api/sessions/:id/queue/:sendId` は待機から 1 件だけ外して未送信として残す。実行中のターンは止めず、残った待機の順位は繰り上がる。BFF が保持する分はそのまま外し、SDK へ渡した分は `clearQueue()` の前に実キュー件数から取り出し済みかを確定し、取り出し済みなら 409、実キューに残っていれば `clearQueue()` して残りを渡し直す。キュー全体の破棄は `POST /stop`、記録ごと消すのは `DELETE /api/sessions/:id/unsent/:sendId`。
 
-`DELETE /api/sessions/:id` は停止 + ストアの履歴削除 + 購読者への `session_deleted` 通知を行う（作業フォルダは残す）。未ロードのセッションは SDK を開かずに消せる。
+`DELETE /api/sessions/:id` は停止 + ストアの履歴削除 + 購読者への `session_deleted` 通知を行う（作業フォルダは既定で残し、`deleteFiles=true` のときだけセッション専用の作業フォルダと添付も消す）。未ロードのセッションは SDK を開かずに消せる。
 
 ## 送信の送り直し
 

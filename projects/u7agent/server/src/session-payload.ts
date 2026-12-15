@@ -226,6 +226,7 @@ export function projectSessionSummary({
   cwd,
   hasRawLog,
   serveCommand,
+  canDeleteFiles = false,
 }: {
   record: SessionRecord;
   status: RunStatus;
@@ -243,6 +244,8 @@ export function projectSessionSummary({
   hasRawLog: boolean;
   /** その作業ディレクトリの serve 成功実績。無ければ null (実行状況からの起動可否と確認) */
   serveCommand: ServeCommand | null;
+  /** 会話と一緒に作業フォルダと添付を削除できるか (プロジェクト所属・共有中は false) */
+  canDeleteFiles?: boolean;
 }): SessionSummary {
   return {
     sessionId: record.id,
@@ -258,6 +261,7 @@ export function projectSessionSummary({
     pinned: record.pinned,
     canHandoff: true,
     projectSession: record.projectCwd !== undefined,
+    ...(canDeleteFiles ? { canDeleteFiles: true } : {}),
     ...(record.meta.handoffCleanup ? { handoffCleanup: true } : {}),
     ...(record.meta.historyCleanup ? { historyCleanup: true } : {}),
     hasRawLog,

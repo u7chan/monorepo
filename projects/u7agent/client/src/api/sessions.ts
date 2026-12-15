@@ -98,7 +98,13 @@ export function createSpaceApi(spaceId: string) {
       if (options.limit !== undefined) url.searchParams.set("limit", String(options.limit));
       return read<HistoryPage>(fetch(url));
     },
-    deleteSession: (id: string) => read<unknown>(session.$delete({ param: { id } })),
+    deleteSession: (id: string, options: { deleteFiles?: boolean } = {}) =>
+      read<unknown>(
+        session.$delete({
+          param: { id },
+          ...(options.deleteFiles === true ? { query: { deleteFiles: "true" } } : {}),
+        }),
+      ),
     // 引き継ぎの要求元は query (この API の spaceId)、移動先は body。移動先で作った API から呼ぶと
     // query が移動先になり、sessionSpaceGuard が 404 にする (この module の scope が query を書く)
     handoffSession: (id: string, json: { spaceId: string; agentId?: string; memo: boolean }) =>

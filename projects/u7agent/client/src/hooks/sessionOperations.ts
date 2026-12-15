@@ -1,10 +1,10 @@
 import type { Dispatch, RefObject } from "react";
-import type { ConfirmRequest, PromptRequest } from "../lib/confirmDialog";
+import type { ConfirmRequest, ConfirmResult, PromptRequest } from "../lib/confirmDialog";
 import { renameInputValue } from "../lib/confirmDialog";
 import { messageFor } from "../lib/errors";
 import { missingLinkNote, type SessionOpenResult } from "../lib/notifications";
 import { HISTORY_CLEAR_CLEANUP_NOTE, sessionHistoryClearConfirmRequest } from "../lib/sessionHistoryClear";
-import { sessionDeleteConfirmRequest, sessionRenameRequest } from "../lib/sidebarRowMenu";
+import { SESSION_DELETE_FILES_OPTION, sessionDeleteConfirmRequest, sessionRenameRequest } from "../lib/sidebarRowMenu";
 import { sessionsInSpace } from "../lib/spaceSessions";
 import type {
   SessionHistoryClearResponse,
@@ -62,8 +62,9 @@ export async function renameSessionTitle(id: string, deps: RenameSessionDeps): P
 export type DeleteSessionDeps = SessionListDeps & {
   /** 現在のスペース。移り先を全スペースの一覧から選ばない */
   spaceIdRef: RefObject<string>;
-  confirm: (request: ConfirmRequest) => Promise<boolean>;
-  remove: (id: string) => Promise<unknown>;
+  /** 確認とチェックボックスの結果を受ける */
+  confirm: (request: ConfirmRequest) => Promise<ConfirmResult>;
+  remove: (id: string, options: { deleteFiles: boolean }) => Promise<unknown>;
   selectSession: SelectSession;
   /** 未作成チャットへ移す */
   newChat: () => void;
@@ -74,10 +75,14 @@ export type DeleteSessionDeps = SessionListDeps & {
  * (削除の応答が失われても、消えたかどうかを一覧で確かめてから移り先を決める)。
  */
 export async function removeSession(id: string, deps: DeleteSessionDeps): Promise<void> {
-  const title = deps.sessionsRef.current.find((item) => item.sessionId === id)?.title ?? "";
-  if (!(await deps.confirm(sessionDeleteConfirmRequest(title)))) return;
+  const item = deps.sessionsRef.current.find((entry) => entry.sessionId === id);
+  const title = item?.title ?? "";
+  const canDeleteFiles = item?.canDeleteFiles === true;
+  const answer = await deps.confirm(sessionDeleteConfirmRequest(title, { canDeleteFiles }));
+  if (!answer.confirmed) return;
+  const deleteFiles = canDeleteFiles && answer.checked.includes(SESSION_DELETE_FILES_OPTION);
   try {
-    await deps.remove(id);
+    await deps.remove(id, { deleteFiles });
   } catch (error) {
     console.error(error);
   }

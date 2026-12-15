@@ -80,6 +80,13 @@ GUI は一時ストア / stub pi で、desktop と singleColumn の両方を確�
 - [ ] 片付けが残った応答では、URL を変えずに旧履歴だけが消え、状態行に警告が出る。`HANDOFF.mdを参照`
   のチップは消え、次の送信にも参照指示が入らない
 
+## セッション削除の受入
+
+自動検証は `server/test/sessions-fork.test.ts`（`deleteFiles=true` で作業フォルダと添付を消すこと、既定で残ること、プロジェクト所属・共有中の 409、不正な値の 400、親を消した子の削除）と `client/test/sidebarRowMenu.test.ts` / `client/test/sessionOperations.test.ts`（確認文言・選択肢の有無・チェックの有無による `deleteFiles` の送信）で行う。GUI は一時ストア / stub pi で、desktop と singleColumn の両方を確認する。
+
+- [ ] 会話行の ⋯ →「セッションを削除」で、未所属の会話には「作業フォルダと添付も削除する」が既定 OFF で出る。チェックして削除すると作業フォルダと添付も消え、チェックしなければ残る
+- [ ] プロジェクト所属や分岐で共有中の会話ではチェックが出ず、作業フォルダのファイルと添付が残る旨が本文に出る。キャンセルでは何も変わらない
+
 ## 文脈のリセットの受入
 
 自動検証は `server/test/context-reset.test.ts`、`server/test/context-reset-sdk.test.ts` と `client/test/contextReset.test.ts`、

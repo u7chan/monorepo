@@ -736,6 +736,131 @@ test("親を削除しても子は開け、スペース削除は両方を消す",
   });
 });
 
+test("DELETE は既定で作業フォルダと添付を残し、deleteFiles=true で専用の作業フォルダと添付も消す", async () => {
+  await withPaths(async (paths) => {
+    const { bff } = await openBff(paths);
+    try {
+      const kept = (await createSession(bff)).sessionId as string;
+      const removed = (await createSession(bff)).sessionId as string;
+      for (const id of [kept, removed]) {
+        await mkdir(join(paths.root, sessionWorkdirRel(id)), { recursive: true });
+        await writeFile(join(paths.root, sessionWorkdirRel(id), "work.txt"), "作業ファイル");
+        await mkdir(join(paths.root, sessionUploadsRel(id)), { recursive: true });
+        await writeFile(join(paths.root, sessionUploadsRel(id), "photo.png"), "添付");
+      }
+      const listed = await jsonBody(bff.app.request("/api/sessions"));
+      assert.equal(
+        listed.sessions.find((item: { sessionId: string }) => item.sessionId === removed).canDeleteFiles,
+        true,
+      );
+
+      assert.equal((await bff.app.request(`/api/sessions/${kept}`, { method: "DELETE" })).status, 200);
+      assert.equal(existsSync(join(paths.root, sessionWorkdirRel(kept))), true, "既定では作業フォルダを残す");
+      assert.equal(existsSync(join(paths.root, sessionUploadsRel(kept))), true, "既定では添付を残す");
+      assert.equal(existsSync(join(paths.store, kept)), false);
+
+      assert.equal(
+        (await bff.app.request(`/api/sessions/${removed}?deleteFiles=true`, { method: "DELETE" })).status,
+        200,
+      );
+      assert.equal(existsSync(join(paths.root, sessionWorkdirRel(removed))), false, "作業フォルダも消す");
+      assert.equal(existsSync(join(paths.root, sessionUploadsRel(removed))), false, "添付も消す");
+      assert.equal(existsSync(join(paths.store, removed)), false);
+    } finally {
+      await bff.close();
+    }
+  });
+});
+
+test("deleteFiles=true はプロジェクト所属と共有中の会話を 409 にし、不正な値は 400 にする", async () => {
+  await withPaths(async (paths) => {
+    const { bff } = await openBff(paths);
+    try {
+      const projectDir = join(paths.root, "work", "app");
+      await mkdir(projectDir, { recursive: true });
+      await writeFile(join(projectDir, "keep.txt"), "残す");
+      const project = (await jsonBody(bff.app.request("/api/projects", jsonPost({ cwd: "work/app" })))).project;
+      const projectSession = (await createSession(bff, { projectId: project.id })).sessionId as string;
+      const projectSummary = (await jsonBody(bff.app.request("/api/sessions"))).sessions.find(
+        (item: { sessionId: string }) => item.sessionId === projectSession,
+      );
+      assert.equal(projectSummary.canDeleteFiles, undefined, "プロジェクト所属では選択肢を出さない");
+      assert.equal(
+        (await bff.app.request(`/api/sessions/${projectSession}?deleteFiles=true`, { method: "DELETE" })).status,
+        409,
+      );
+      assert.equal(existsSync(join(projectDir, "keep.txt")), true);
+      assert.equal((await bff.app.request(`/api/sessions/${projectSession}`)).status, 200);
+
+      const parent = (await createSession(bff)).sessionId as string;
+      await sendText(bff, parent, "共有する会話");
+      const child = (await jsonBody(fork(bff, parent))).sessionId as string;
+      const shared = await jsonBody(bff.app.request("/api/sessions"));
+      for (const id of [parent, child]) {
+        const summary = shared.sessions.find((item: { sessionId: string }) => item.sessionId === id);
+        assert.equal(summary.canDeleteFiles, undefined, "共有中は選択肢を出さない");
+      }
+      const workdir = join(paths.root, sessionWorkdirRel(parent));
+      assert.equal(existsSync(workdir), true);
+      assert.equal(
+        (await bff.app.request(`/api/sessions/${parent}?deleteFiles=yes`, { method: "DELETE" })).status,
+        400,
+      );
+      assert.equal(
+        (await bff.app.request(`/api/sessions/${parent}?deleteFiles=true`, { method: "DELETE" })).status,
+        409,
+      );
+      assert.equal((await bff.app.request(`/api/sessions/${parent}`)).status, 200);
+      assert.equal((await bff.app.request(`/api/sessions/${child}`)).status, 200);
+      assert.equal(existsSync(workdir), true, "拒否した削除ではフォルダを消さない");
+
+      // 親を通常どおり消した後は、残った子だけが参照する作業フォルダを選んで消せる
+      assert.equal((await bff.app.request(`/api/sessions/${parent}`, { method: "DELETE" })).status, 200);
+      const remaining = await jsonBody(bff.app.request("/api/sessions"));
+      assert.equal(
+        remaining.sessions.find((item: { sessionId: string }) => item.sessionId === child).canDeleteFiles,
+        true,
+      );
+      assert.equal(
+        (await bff.app.request(`/api/sessions/${child}?deleteFiles=true`, { method: "DELETE" })).status,
+        200,
+      );
+      assert.equal(existsSync(workdir), false);
+    } finally {
+      await bff.close();
+    }
+  });
+});
+
+test("deleteFiles=true は公開サービスが稼働中の会話の削除を 409 にする", async () => {
+  await withPaths(async (paths) => {
+    const { bff } = await openBff(paths);
+    const originalRuntimeStatus = bff.serve.runtimeStatus.bind(bff.serve);
+    try {
+      const id = (await createSession(bff)).sessionId as string;
+      const workdir = join(paths.root, sessionWorkdirRel(id));
+      await mkdir(workdir, { recursive: true });
+      bff.serve.runtimeStatus = async () => ({
+        reachable: true,
+        owner: { sessionId: id, title: "公開中の会話", spaceId: "default" },
+        generation: null,
+        command: null,
+      });
+
+      assert.equal((await bff.app.request(`/api/sessions/${id}?deleteFiles=true`, { method: "DELETE" })).status, 409);
+      assert.equal((await bff.app.request(`/api/sessions/${id}`)).status, 200);
+      assert.equal(existsSync(workdir), true);
+
+      bff.serve.runtimeStatus = originalRuntimeStatus;
+      assert.equal((await bff.app.request(`/api/sessions/${id}?deleteFiles=true`, { method: "DELETE" })).status, 200);
+      assert.equal(existsSync(workdir), false);
+    } finally {
+      bff.serve.runtimeStatus = originalRuntimeStatus;
+      await bff.close();
+    }
+  });
+});
+
 test("分岐の途中で親を削除しても半端な子を残さない", async () => {
   await withPaths(async (paths) => {
     const { bff } = await openBff(paths);

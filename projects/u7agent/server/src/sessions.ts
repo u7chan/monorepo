@@ -23,8 +23,9 @@ import { existsSync } from "node:fs";
 import { stat } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
 import { spaceIdOf } from "./spaces";
-import { sessionUploadsRel, workspaceAbs } from "./app-paths";
+import { APP_DIR_REL, sessionUploadsRel, workspaceAbs } from "./app-paths";
 import { SANDBOX_SETUP_REQUIRED_MESSAGE, type PiBff } from "./agent";
+import { assertNoFollowParentsSandbox, deleteAppDirectory } from "./conversations/sandbox-guard";
 import { composePromptSnapshot } from "./session-prompt";
 import { applyHandoffMove, prepareHandoffMemo, type HandoffMoveFiles, type HandoffMovePort } from "./handoff-move";
 import { cleanupHistoryClear, clearedSessionMeta, confirmHistoryClear, type HistoryClearPort } from "./history-clear";
@@ -108,7 +109,12 @@ import { TitleSummaryProgress } from "./title-summary-progress";
 import { historyMessageCount, legacyAssistantAgentOf, truncate } from "./session-projection";
 import { formatModelRef, modelLabel, parseModelRef } from "./model-ref";
 import { SessionRecordWrites, entriesOf, type PersistChange } from "./session-record-writes";
-import type { SandboxHandoffClient, SandboxMoveClient, SandboxWorkspaceClient } from "./sandbox/client";
+import type {
+  SandboxCapabilityClient,
+  SandboxHandoffClient,
+  SandboxMoveClient,
+  SandboxWorkspaceClient,
+} from "./sandbox/client";
 import { SandboxRequestError } from "./sandbox/client";
 import {
   SessionDamagedError,
@@ -281,6 +287,8 @@ export interface SessionStoreOptions {
   moveSandbox?: SandboxMoveClient | null;
   /** 引き継ぎメモ (HANDOFF.md) の読み書き。未指定は引き継ぎを 503 にする (同じくスタブを広げない) */
   handoffSandbox?: SandboxHandoffClient | null;
+  /** 作業フォルダ削除に必要なサンドボックス機能の確認。未指定は削除を 503 にする */
+  capabilities?: SandboxCapabilityClient | null;
   /** cwd をキーにする行 (secrets / serve_commands) の付け替え。未指定は付け替えない (テスト) */
   cwdKeys?: CwdKeyStore | null;
   /** serve の成功実績の参照。未指定は一覧の `serveCommand` を常に null にする (テスト) */
@@ -433,6 +441,8 @@ export class SessionStore {
   moveSandbox: SandboxMoveClient | null;
   /** 引き継ぎメモ (HANDOFF.md) の読み書きに使う。null は引き継ぎを 503 にする */
   handoffSandbox: SandboxHandoffClient | null;
+  /** `.u7agent` 削除の前提を確かめるサンドボックス機能。null は削除を 503 にする */
+  capabilities: SandboxCapabilityClient | null;
   /** 引っ越しで cwd をキーにする行を付け替えるアプリ DB。null は付け替えない */
   cwdKeys: CwdKeyStore | null;
   /** serve の成功実績。null は一覧の `serveCommand` を常に null にする */
@@ -496,6 +506,7 @@ export class SessionStore {
     workspace,
     moveSandbox,
     handoffSandbox,
+    capabilities,
     cwdKeys,
     serveCommands,
     assistantMetrics,
@@ -515,6 +526,7 @@ export class SessionStore {
     this.workspace = workspace ?? null;
     this.moveSandbox = moveSandbox ?? null;
     this.handoffSandbox = handoffSandbox ?? null;
+    this.capabilities = capabilities ?? null;
     this.cwdKeys = cwdKeys ?? null;
     this.serveCommands = serveCommands ?? null;
     this.assistantMetrics = assistantMetrics ?? null;
@@ -835,6 +847,23 @@ export class SessionStore {
   /** 添付の持ち主。省略 = 自分 */
   private uploadsOwnerOf(meta: { id: string; uploadsOwner?: string }): string {
     return meta.uploadsOwner ?? meta.id;
+  }
+
+  /** セッション専用の作業フォルダと添付の置き場。プロジェクト所属・共有中・置き場なしは理由を返す */
+  private sessionFolderPlan(
+    id: string,
+    meta: SessionMeta,
+    workdir: string,
+  ): { kind: "ok"; workdir: string; uploads: string } | { kind: "project" | "missing" | "shared" } {
+    if (meta.projectCwd !== undefined) return { kind: "project" };
+    if (!workdir || !workdir.startsWith(`${APP_DIR_REL}/`)) return { kind: "missing" };
+    const uploads = sessionUploadsRel(this.uploadsOwnerOf(meta), meta.spaceId ?? "default");
+    if (this.sharesPlacement(id, workdir, uploads)) return { kind: "shared" };
+    return { kind: "ok", workdir, uploads };
+  }
+
+  private canDeleteFilesOf(id: string, meta: SessionMeta, workdir: string): boolean {
+    return this.workspace !== null && this.sessionFolderPlan(id, meta, workdir).kind === "ok";
   }
 
   /**
@@ -2890,6 +2919,7 @@ export class SessionStore {
       cwd: workspaceAbs(this.rootCwd, record.workdir),
       hasRawLog: this.hasRawLogOf(record.id, record.storeDir, record.meta),
       serveCommand: this.serveCommandOf(record.workdir),
+      canDeleteFiles: this.canDeleteFilesOf(record.id, record.meta, record.workdir),
     });
   }
 
@@ -3025,6 +3055,7 @@ export class SessionStore {
   }
 
   private summaryOfMeta(meta: SessionMeta): SessionSummary {
+    const workdir = this.placementOf(meta).workdir;
     return {
       sessionId: meta.id,
       spaceId: meta.spaceId ?? "default",
@@ -3041,10 +3072,11 @@ export class SessionStore {
       pinned: meta.pinned === true,
       canHandoff: true,
       projectSession: meta.projectCwd !== undefined,
+      ...(this.canDeleteFilesOf(meta.id, meta, workdir) ? { canDeleteFiles: true } : {}),
       ...(meta.handoffCleanup ? { handoffCleanup: true } : {}),
       ...(meta.historyCleanup ? { historyCleanup: true } : {}),
       hasRawLog: this.hasRawLogOf(meta.id, this.storeDir ?? "", meta),
-      serveCommand: this.serveCommandOf(this.placementOf(meta).workdir),
+      serveCommand: this.serveCommandOf(workdir),
       messageCount: meta.messageCount,
       createdAt: meta.createdAt,
       lastUsedAt: meta.lastUsedAt,
@@ -3141,11 +3173,14 @@ export class SessionStore {
   }
 
   /**
-   * セッションを削除する。SDK を開かずに消せる (モデル未認証・JSONL 破損でも可)。作業フォルダは残す。
-   * `expectSpaceId` は削除の直前の所属で、`move` などの待機の後で再確認する (引っ越し中の会話を
-   * 移動元スペースの削除が巻き込まないため)。不一致なら削除せず false を返す。
+   * セッションを削除する。SDK を開かずに消せる (モデル未認証・JSONL 破損でも可)。既定では作業フォルダを
+   * 残し、`deleteFiles` のときだけセッション専用の作業フォルダと添付も消す。`expectSpaceId` は削除の
+   * 直前の所属で、`move` などの待機の後で再確認する。不一致なら削除せず false を返す。
    */
-  async deleteSession(id: string, { expectSpaceId }: { expectSpaceId?: string } = {}): Promise<boolean> {
+  async deleteSession(
+    id: string,
+    { expectSpaceId, deleteFiles = false }: { expectSpaceId?: string; deleteFiles?: boolean } = {},
+  ): Promise<boolean> {
     if (!this.records.has(id) && !this.descriptors.has(id)) return false;
     this.deleting.add(id);
     try {
@@ -3158,6 +3193,25 @@ export class SessionStore {
       if (expectSpaceId !== undefined) {
         const meta = this.records.get(id)?.meta ?? this.descriptors.get(id);
         if (meta && (meta.spaceId ?? "default") !== expectSpaceId) return false;
+      }
+      let folders: { workdir: string; uploads: string } | undefined;
+      if (deleteFiles) {
+        const meta = this.records.get(id)?.meta ?? this.descriptors.get(id);
+        if (!meta) return false;
+        const workdir = this.records.get(id)?.workdir ?? this.placementOf(meta).workdir;
+        const plan = this.sessionFolderPlan(id, meta, workdir);
+        if (plan.kind !== "ok") {
+          const message =
+            plan.kind === "project"
+              ? "プロジェクト所属のセッションは作業フォルダと添付を削除できません"
+              : plan.kind === "missing"
+                ? "このセッションには削除できる作業フォルダがありません"
+                : "他の会話と共有している作業フォルダまたは添付は削除できません";
+          throw httpError(409, message);
+        }
+        if (!this.workspace) throw httpError(503, SANDBOX_SETUP_REQUIRED_MESSAGE);
+        await assertNoFollowParentsSandbox(this.capabilities);
+        folders = plan;
       }
       // 承認は live な record の有無に依らず消す (sweep 済みの会話も消せる。同じ id の再利用へ持ち越さない)
       this.networkAccess.revoke(id);
@@ -3175,9 +3229,12 @@ export class SessionStore {
         if (this.isBusy(record) || record.session.isStreaming) await record.session.abort().catch(() => {});
         await compaction?.catch(() => {});
         await this.flush(record);
+        if (folders) await this.deleteSessionFolders(folders);
         record.session.dispose?.();
         this.records.delete(id);
         this.notifyDeleted(record);
+      } else if (folders) {
+        await this.deleteSessionFolders(folders);
       }
       if (this.storeDir) await removeSessionDir(this.storeDir, id);
       this.deleteAssistantMetrics(id);
@@ -3185,6 +3242,19 @@ export class SessionStore {
       return true;
     } finally {
       this.deleting.delete(id);
+    }
+  }
+
+  /** 作業フォルダと添付をサンドボックスへ消させる。共有と所属の検査は呼び出し側が済ませる */
+  private async deleteSessionFolders(plan: { workdir: string; uploads: string }): Promise<void> {
+    const workspace = this.workspace;
+    if (!workspace) throw httpError(503, SANDBOX_SETUP_REQUIRED_MESSAGE);
+    for (const path of [plan.workdir, plan.uploads]) {
+      try {
+        await deleteAppDirectory(workspace, path);
+      } catch (error) {
+        throw httpError(sandboxFailureStatus(error), messageFor(error));
+      }
     }
   }
 
