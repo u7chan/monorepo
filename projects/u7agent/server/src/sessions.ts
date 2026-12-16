@@ -33,6 +33,7 @@ import {
   copyForkEntries,
   discardForkedSession,
   forkedSessionMeta,
+  rewriteForkedEntryPaths,
   writeForkedSession,
   type ForkSessionFiles,
   type ForkSessionPort,
@@ -111,11 +112,13 @@ import { formatModelRef, modelLabel, parseModelRef } from "./model-ref";
 import { SessionRecordWrites, entriesOf, type PersistChange } from "./session-record-writes";
 import type {
   SandboxCapabilityClient,
+  SandboxCopyClient,
   SandboxHandoffClient,
   SandboxMoveClient,
   SandboxWorkspaceClient,
 } from "./sandbox/client";
 import { SandboxRequestError } from "./sandbox/client";
+import { SANDBOX_COPY_DIR_CAPABILITY, SANDBOX_NO_FOLLOW_PARENTS_CAPABILITY } from "./sandbox/protocol";
 import {
   SessionDamagedError,
   SessionFileWriter,
@@ -193,13 +196,15 @@ const HISTORY_CLEANUP_PENDING_MESSAGE =
 /** クリアの確認より前に会話の状態が変わったときの共通文言 (クライアントは自動再試行しない) */
 const HISTORY_CHANGED_MESSAGE = "会話履歴が別の操作で変わりました。開き直してから、もう一度お試しください";
 const NO_UNTITLED_TITLE = "無題のセッション";
-/** 分岐した子と作業フォルダ / 添付を共有している会話を、別のスペースへ運べない理由 */
+/** 旧形式の分岐などで作業フォルダ / 添付を共有している会話を、別のスペースへ運べない理由 */
 const SHARED_PLACEMENT_MESSAGE =
   "同じ作業フォルダまたは添付を共有している会話があるため、別のスペースへは引き継げません。" +
   "同じスペースへのエージェント交代だけができます";
 /** 共有しているフォルダが消えているときの文言。空フォルダを作って「ファイルが消えた」ように見せない */
 const SHARED_PLACEMENT_MISSING_MESSAGE =
   "共有している作業フォルダが見つかりません。分岐元の会話を開いて、作業フォルダを確かめてください";
+const FORK_SOURCE_WORKDIR_MISSING_MESSAGE =
+  "分岐元の作業フォルダが見つかりません。分岐元の会話を開いて、作業フォルダを確かめてください";
 
 /** SDK の compact() が投げる既知の理由。完全一致で分類する (部分一致は別の失敗を拾い得る) */
 const COMPACTION_TOO_SMALL = "Nothing to compact (session too small)";
@@ -285,6 +290,8 @@ export interface SessionStoreOptions {
   workspace?: SandboxWorkspaceClient | null;
   /** 引っ越しで作業フォルダ / 添付を移すサンドボックス。未指定は移動を 503 にする (workspace スタブを広げない) */
   moveSandbox?: SandboxMoveClient | null;
+  /** 分岐で作業フォルダ / 添付を複製するサンドボックス。未指定は分岐を 503 にする */
+  copySandbox?: SandboxCopyClient | null;
   /** 引き継ぎメモ (HANDOFF.md) の読み書き。未指定は引き継ぎを 503 にする (同じくスタブを広げない) */
   handoffSandbox?: SandboxHandoffClient | null;
   /** 作業フォルダ削除に必要なサンドボックス機能の確認。未指定は削除を 503 にする */
@@ -439,6 +446,8 @@ export class SessionStore {
   workspace: SandboxWorkspaceClient | null;
   /** 引っ越しの物理移動に使う。null は移動を 503 にする */
   moveSandbox: SandboxMoveClient | null;
+  /** 分岐のファイル複製に使う。null は分岐を 503 にする */
+  copySandbox: SandboxCopyClient | null;
   /** 引き継ぎメモ (HANDOFF.md) の読み書きに使う。null は引き継ぎを 503 にする */
   handoffSandbox: SandboxHandoffClient | null;
   /** `.u7agent` 削除の前提を確かめるサンドボックス機能。null は削除を 503 にする */
@@ -505,6 +514,7 @@ export class SessionStore {
     storeError,
     workspace,
     moveSandbox,
+    copySandbox,
     handoffSandbox,
     capabilities,
     cwdKeys,
@@ -525,6 +535,7 @@ export class SessionStore {
     this.storeError = storeError;
     this.workspace = workspace ?? null;
     this.moveSandbox = moveSandbox ?? null;
+    this.copySandbox = copySandbox ?? null;
     this.handoffSandbox = handoffSandbox ?? null;
     this.capabilities = capabilities ?? null;
     this.cwdKeys = cwdKeys ?? null;
@@ -810,7 +821,7 @@ export class SessionStore {
   /**
    * 会話の配置 (root 相対) を決める唯一の入口。作業フォルダは所属があれば登録ディレクトリ、無ければ
    * 共有の持ち主 (`workdirOwner`。省略 = 自分) のスクラッチ。添付も同じ持ち主 (`uploadsOwner`) を辿る。
-   * 分岐した子は親の id を持つため、id から導出する 1 箇所をここに寄せる。
+   * 旧形式の分岐だけが親の id を持ち、現在の未所属の分岐は自分の id のスクラッチを使う。
    */
   private placementOf(meta: {
     id: string;
@@ -834,7 +845,7 @@ export class SessionStore {
     return this.storeDir || spaceId !== "default" ? sessionWorkdirRel(id, spaceId) : "";
   }
 
-  /** 添付の保存先 (root 相対)。route の添付検証はこの 1 つを通す (子は親の置き場を共有する) */
+  /** 添付の保存先 (root 相対)。route の添付検証はこの 1 つを通す (旧形式の共有子だけが親の置き場を共有する) */
   uploadsOf(record: SessionRecord): string {
     return this.placementOf(record.meta).uploads;
   }
@@ -918,7 +929,7 @@ export class SessionStore {
   async requireForkWorkdir(id: string): Promise<void> {
     const meta = this.records.get(id)?.meta ?? this.descriptors.get(id);
     if (!meta) return;
-    await this.requireSharedWorkdir(this.placementOf(meta).workdir);
+    await this.requireForkSourceWorkdir(this.placementOf(meta).workdir);
   }
 
   /**
@@ -926,14 +937,62 @@ export class SessionStore {
    * (作ると「ファイルが消えた」ように見える)。
    */
   private async requireSharedWorkdir(workdir: string): Promise<void> {
+    await this.requireWorkdir(workdir, SHARED_PLACEMENT_MISSING_MESSAGE);
+  }
+
+  /** 分岐元の作業フォルダの存在確認。無ければ 409 にして空フォルダを作らない */
+  private async requireForkSourceWorkdir(workdir: string): Promise<void> {
+    await this.requireWorkdir(workdir, FORK_SOURCE_WORKDIR_MISSING_MESSAGE);
+  }
+
+  private async requireWorkdir(workdir: string, missingMessage: string): Promise<void> {
     if (!this.workspace) throw httpError(503, SANDBOX_SETUP_REQUIRED_MESSAGE);
     try {
       await this.workspace.listFiles(workdir);
     } catch (error) {
       if (error instanceof SandboxRequestError && error.status === 404) {
-        throw httpError(409, SHARED_PLACEMENT_MISSING_MESSAGE);
+        throw httpError(409, missingMessage);
       }
       throw httpError(sandboxFailureStatus(error), messageFor(error));
+    }
+  }
+
+  /** 分岐の複製と失敗時の回収には、ディレクトリのコピーと symlink を辿らない削除が必要 */
+  private async requireForkSandbox(): Promise<void> {
+    if (!this.workspace || !this.copySandbox) throw httpError(503, SANDBOX_SETUP_REQUIRED_MESSAGE);
+    if (!this.capabilities) throw httpError(503, "サンドボックスの機能を確認できないため、会話を分岐できません");
+    let supported: readonly string[];
+    try {
+      supported = await this.capabilities.getCapabilities();
+    } catch (error) {
+      throw httpError(503, `サンドボックスの機能を確認できません: ${messageFor(error)}`);
+    }
+    if (!supported.includes(SANDBOX_COPY_DIR_CAPABILITY) || !supported.includes(SANDBOX_NO_FOLLOW_PARENTS_CAPABILITY)) {
+      throw httpError(503, "サンドボックスが古く、会話を分岐できません。サンドボックスを更新してください");
+    }
+  }
+
+  private async copyForkDirectory(from: string, to: string): Promise<void> {
+    const copySandbox = this.copySandbox;
+    if (!copySandbox) throw httpError(503, SANDBOX_SETUP_REQUIRED_MESSAGE);
+    try {
+      await copySandbox.copyDirectory(from, to);
+    } catch (error) {
+      if (error instanceof SandboxRequestError && error.status === 404) throw error;
+      throw httpError(sandboxFailureStatus(error), messageFor(error));
+    }
+  }
+
+  /** 分岐の途中で失敗したときに、子で複製した置き場だけを片付ける (親の置き場には触らない) */
+  private async removeForkCopies(copies: readonly string[]): Promise<void> {
+    const workspace = this.workspace;
+    if (!workspace) return;
+    for (const dir of copies) {
+      try {
+        await deleteAppDirectory(workspace, dir);
+      } catch (error) {
+        console.warn(`[u7agent] 分岐の複製を片付けられませんでした: ${messageFor(error)}`);
+      }
     }
   }
 
@@ -1035,7 +1094,7 @@ export class SessionStore {
       model: restored.model,
       thinkingLevel: restored.thinkingLevel,
       cwd: workdir,
-      // 参照画像の添付許可範囲は復元でも同じ解決から組み立てる (子は親の置き場を共有する)
+      // 参照画像の添付許可範囲は復元でも同じ解決から組み立てる (旧形式の共有子だけが親の置き場を共有する)
       uploadsDirRel: placement.uploads,
     });
     const session = created.session as PiSessionLike;
@@ -3827,7 +3886,8 @@ export class SessionStore {
               ),
             ),
           };
-    // 確定前: 共有フォルダの確認・破損の検証・親の保存・境界までの切り出し
+    await this.requireForkSandbox();
+    // 確定前: 親の作業フォルダの確認・破損の検証・親の保存・境界までの切り出し
     const entries = await copyForkEntries(files, port, {
       parent,
       workdir: placement.workdir,
@@ -3841,6 +3901,9 @@ export class SessionStore {
     // 別オブジェクトへ差し替え、AI 要約の予約は record.titleAttempt を先に更新するため、先頭で
     // 捕まえた meta から複製すると親が pending でも子が未試行になる (子で二重に要約し直す)
     const current = parent.meta;
+    const source = this.placementOf(current);
+    const childWorkdir = current.projectCwd ?? this.scratchOf(childId, spaceId);
+    const childUploads = sessionUploadsRel(childId, spaceId);
     const childMeta = forkedSessionMeta(current, {
       id: childId,
       at: now,
@@ -3855,17 +3918,47 @@ export class SessionStore {
       model: modelLabel(parent.session.model),
       thinkingLevel: parent.session.thinkingLevel,
       agent: resolved ? { agentInfo: resolved.agentInfo, promptSnapshot: resolved.promptSnapshot } : undefined,
-      workdirOwner: this.workdirOwnerOf(meta),
-      uploadsOwner: this.uploadsOwnerOf(meta),
+      ...(current.projectCwd ? { workdirOwner: this.workdirOwnerOf(meta) } : {}),
     });
-    // 確定: 子の store を書き、一覧へ入れる
-    await writeForkedSession(files, port, {
-      id: childId,
-      parentId: parent.id,
-      meta: childMeta,
-      entries,
-      workdir: placement.workdir,
-    });
+    const copied: string[] = [];
+    try {
+      // 子は親の作業フォルダと添付を複製して独立した環境を持つ (プロジェクト所属はプロジェクトの
+      // フォルダを共有するため複製しない)。添付が無い会話では 404 をコピーなしとして扱う
+      if (!current.projectCwd) {
+        try {
+          await this.copyForkDirectory(source.workdir, childWorkdir);
+          copied.push(childWorkdir);
+        } catch (error) {
+          if (error instanceof SandboxRequestError && error.status === 404) {
+            throw httpError(409, FORK_SOURCE_WORKDIR_MISSING_MESSAGE);
+          }
+          throw error;
+        }
+      }
+      if (port.isAborted()) throw httpError(404, "Session not found");
+      try {
+        await this.copyForkDirectory(source.uploads, childUploads);
+        copied.push(childUploads);
+      } catch (error) {
+        if (!(error instanceof SandboxRequestError && error.status === 404)) throw error;
+      }
+      if (port.isAborted()) throw httpError(404, "Session not found");
+      // 確定: 子の store を書き、一覧へ入れる
+      const childEntries = rewriteForkedEntryPaths(entries, [
+        { from: workspaceAbs(this.rootCwd, source.workdir), to: workspaceAbs(this.rootCwd, childWorkdir) },
+        { from: workspaceAbs(this.rootCwd, source.uploads), to: workspaceAbs(this.rootCwd, childUploads) },
+      ]);
+      await writeForkedSession(files, port, {
+        id: childId,
+        parentId: parent.id,
+        meta: childMeta,
+        entries: childEntries,
+        workdir: childWorkdir,
+      });
+    } catch (error) {
+      await this.removeForkCopies(copied);
+      throw error;
+    }
     try {
       // 配信: 子を open して返す
       const child = await this.resolve(childId);
@@ -3877,7 +3970,8 @@ export class SessionStore {
       return child;
     } catch (error) {
       // 子の load が失敗した / load 中に DELETE された場合も、store だけの半端な子を残さない
-      await discardForkedSession(files, port, childId);
+      await discardForkedSession(files, port, childId).catch(() => {});
+      await this.removeForkCopies(copied);
       throw error;
     }
   }
@@ -3889,7 +3983,7 @@ export class SessionStore {
   private forkSessionPort(parentId: string): ForkSessionPort {
     return {
       isAborted: () => this.moveAborted(parentId),
-      requireSharedWorkdir: (workdir) => this.requireSharedWorkdir(workdir),
+      requireParentWorkdir: (workdir) => this.requireForkSourceWorkdir(workdir),
       saveParent: (record) => this.persist(record),
       flushParent: (record) => this.flush(record),
       copyAssistantMetrics: (fromId, toId) => this.copyAssistantMetrics(fromId, toId),

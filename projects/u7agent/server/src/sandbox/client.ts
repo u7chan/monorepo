@@ -8,6 +8,7 @@ import { IMAGE_INPUT_MAX_BYTES } from "../image-format";
 import { startRequestDeadline } from "../request-deadline";
 import {
   decodeSandboxEvent,
+  type SandboxCopyDirResult,
   type SandboxCreateDirResult,
   type SandboxDownloadCheck,
   type SandboxDownloadPlan,
@@ -236,6 +237,8 @@ export interface SandboxToolClient extends SandboxRuntimeDiagnostics {
   applySkillSource(token: string): Promise<SandboxSkillSource>;
   removeSkillSource(repoId: number, revision: string): Promise<void>;
   createDir(path: string): Promise<SandboxCreateDirResult>;
+  /** root 相対のディレクトリを別の親へ複製する (親の symlink は辿らない) */
+  copyDirectory(from: string, to: string, options?: SandboxEntryOptions): Promise<SandboxCopyDirResult>;
   /**
    * root 相対の引き継ぎメモ (HANDOFF.md) を読む。専用の上限 (2 MiB) / UTF-8 / バイナリの判定を持ち、
    * 実在しない / 不正パスは 404、上限や形式の違反は 400。プレビューの上限を流用しない。
@@ -367,6 +370,9 @@ export type SandboxSkillArchiveClient = Pick<SandboxToolClient, "exportSkills" |
  * 広げないよう型を分ける (親ディレクトリの作成は workspace 側の createDir を使う)。
  */
 export type SandboxMoveClient = Pick<SandboxToolClient, "moveEntry">;
+
+/** 分岐で作業フォルダ / 添付を複製するサンドボックス機能。move のスタブを広げないよう型を分ける */
+export type SandboxCopyClient = Pick<SandboxToolClient, "copyDirectory">;
 
 /**
  * 引き継ぎのメモ (HANDOFF.md) の読み取りと書込みが使うサンドボックス機能。
@@ -741,6 +747,15 @@ export function createSandboxToolClient(options: SandboxToolClientOptions): Sand
     previewFile: async (path) =>
       readJson(`/v1/files/preview?path=${encodeURIComponent(path)}`, "プレビューを取得できませんでした", jsonError),
     createDir: (path) => sendJson("/v1/dirs", "POST", { path }, "ディレクトリを作成できませんでした", jsonError),
+    copyDirectory: async (from, to, entryOptions) =>
+      withEntryDeadline(entryOptions, "ディレクトリのコピーがタイムアウトしました", (signal) =>
+        readJson("/v1/dirs/copy", "ディレクトリをコピーできませんでした", jsonError, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ from, to }),
+          ...(signal ? { signal } : {}),
+        }),
+      ),
     readHandoff: async (path) =>
       readJson(`/v1/files/handoff?path=${encodeURIComponent(path)}`, "引き継ぎメモを読めませんでした", jsonError),
     writeHandoff: (input) => sendJson("/v1/files/handoff", "POST", input, "引き継ぎメモを書けませんでした", jsonError),

@@ -413,6 +413,67 @@ test("createDir relays sandbox 4xx messages and maps the rest to 502", async () 
 // rawFile (GET /v1/files/raw。ストリーム中継)
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// copyDirectory (POST /v1/dirs/copy。JSON 経路)
+// ---------------------------------------------------------------------------
+
+test("copyDirectory posts from and to and parses the copied path", async () => {
+  const { calls, impl } = stubFetch(
+    () =>
+      new Response(JSON.stringify({ path: ".u7agent/sessions/bbbbbbbbbb" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+  );
+  const client = createSandboxToolClient({ baseUrl: "http://sandbox.test:8080/", token: TOKEN, fetchImpl: impl });
+  const result = await client.copyDirectory(".u7agent/sessions/aaaaaaaaaa", ".u7agent/sessions/bbbbbbbbbb");
+  assert.deepEqual(result, { path: ".u7agent/sessions/bbbbbbbbbb" });
+  assert.equal(calls[0].url, "http://sandbox.test:8080/v1/dirs/copy");
+  const init = calls[0].init;
+  assert.ok(init, "fetch が init 付きで呼ばれる");
+  assert.equal(init.method, "POST");
+  assert.equal((init.headers as Record<string, string>).Authorization, `Bearer ${TOKEN}`);
+  assert.deepEqual(JSON.parse(String(init.body)), {
+    from: ".u7agent/sessions/aaaaaaaaaa",
+    to: ".u7agent/sessions/bbbbbbbbbb",
+  });
+});
+
+test("copyDirectory relays the sandbox 409 conflict and maps the rest to 502", async () => {
+  const sandboxError = (status: number, message: string) =>
+    stubFetch(
+      () =>
+        new Response(JSON.stringify({ error: message }), {
+          status,
+          headers: { "Content-Type": "application/json" },
+        }),
+    ).impl;
+
+  const conflict = createSandboxToolClient({
+    baseUrl: "http://sandbox.test",
+    token: TOKEN,
+    fetchImpl: sandboxError(409, "Already exists: /workspace/.u7agent/sessions/bbbbbbbbbb"),
+  });
+  await assert.rejects(conflict.copyDirectory("a", "b"), (error: unknown) => {
+    assert.ok(error instanceof SandboxRequestError);
+    assert.equal(error.status, 409);
+    assert.equal(error.message, "Already exists: /workspace/.u7agent/sessions/bbbbbbbbbb");
+    return true;
+  });
+
+  const broken = createSandboxToolClient({
+    baseUrl: "http://sandbox.test",
+    token: TOKEN,
+    fetchImpl: sandboxError(500, "boom"),
+  });
+  await assert.rejects(broken.copyDirectory("a", "b"), (error: unknown) => {
+    assert.ok(error instanceof SandboxRequestError);
+    assert.equal(error.status, 502);
+    assert.match(error.message, /ディレクトリをコピーできませんでした/);
+    return true;
+  });
+});
+
 test("rawFile relays the status and range headers and sends Range only when it is given", async () => {
   const { calls, impl } = stubFetch((call) => {
     const range = (call.init?.headers as Record<string, string> | undefined)?.Range;

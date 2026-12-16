@@ -207,11 +207,12 @@ message_end(assistant, error, usage.total = 0)  失敗試行
 - **境界は解決済みの record を `SessionStore.fork()` が受け取った直後（最初の await より前）**に、末尾 entry の id として固定する。送信ルートはスキル展開を await してから `postMessage` するため、lifecycle を押さえるだけでは「同時に受付された送信」を境界から除外できない。
 - busy（実行中 / キュー待ち / 圧縮中 / 停止処理中 / 設定変更中）と片付け中は 409。分岐は保存済みの末尾までのスナップショットに限り、実行中の会話は分岐しない。
 - 親の live な record は `persist` + `flush` してから境界までを読み直して複製する。**破損の検証は必ず `persist` より前**に行い、破損時は親の meta / JSONL を書き換えない。
-- 子の SDK セッションは複製した entry から組み立てる。子の load に失敗したとき・load 中に DELETE されたとき・rename に失敗したときは、SDK セッション・record / descriptor・子ディレクトリ・複製した実測を回収する（半端な子は一覧に出さない）。回収は親の状態を変えない。
+- 未所属の子は親の作業フォルダと添付を複製して独立した置き場を持つ（プロジェクト所属はプロジェクトの作業フォルダを共有する。旧形式では共有のまま残るものがある。[session-files.md](session-files.md#分岐した会話の作業フォルダと添付)）。複製はサンドボックスの `POST /v1/dirs/copy` で行い、`copy-dir-v1` と `no-follow-parents-v1` が無い sandbox は 503 で断る。
+- 子の SDK セッションは複製した entry から組み立てる。子の load に失敗したとき・load 中に DELETE されたとき・rename に失敗したときは、SDK セッション・record / descriptor・子ディレクトリ・複製した実測・子で複製した作業フォルダと添付を回収する（半端な子は一覧に出さない）。回収は親の状態を変えない。
 - 進行中の分岐は、同じスペースの削除が待つ（子は親と同じスペースに入るため）。待った後は親の存在と所属スペースを再確認する。
 - 子のタイトル試行は親から複製し、`pending` は子だけ `interrupted` に終端化する（子の最初の完了で要約し直さない。親の meta / `titleTask` は変えない）。親に試行が無ければ子も未試行で、子の最初の正常完了で 1 回だけ要約され得る（[session-title.md](session-title.md#実行のタイミングと試行)）。
 
-このうち共有フォルダの確認・破損の検証・親の保存と読み直し・境界までの複製・子の store の書込みと失敗時の巻き戻しは `server/src/fork-session.ts` が持つ。`SessionStore` に残るのは検証と、予約（`lifecycle` / `pendingMoves`）・確定・配信（子の open）の順序。
+このうち親の作業フォルダの確認・破損の検証・親の保存と読み直し・境界までの複製・子の store の書込みと失敗時の巻き戻しは `server/src/fork-session.ts` が持つ。`SessionStore` に残るのは検証と、予約（`lifecycle` / `pendingMoves`）・作業フォルダ / 添付の複製と失敗時の回収・確定・配信（子の open）の順序。
 
 ## ライフサイクル / 制限
 

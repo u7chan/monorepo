@@ -280,7 +280,8 @@ export function createSessionRoutes({
 
     /**
      * 会話の分岐。親の現在の末尾までのコンテキストを持つ別の会話を作り、子の payload を返す。
-     * 親の履歴・未送信・タイトル・ピン・通知は変えず、作業フォルダ / 添付は共有する。
+     * 親の履歴・未送信・タイトル・ピン・通知は変えず、作業フォルダ / 添付は複製する
+     * (プロジェクト所属はプロジェクトの作業フォルダを共有する)。
      * 要求元スペースの照合は `sessionSpaceGuard` が済ませているが、待機の後で親の所属を再確認する
      * (待つ前の照合は引っ越し中の会話で古くなり得る)。
      */
@@ -500,7 +501,7 @@ export function createSessionRoutes({
     /**
      * 選択時の即時アップロード。bodyGuard (既定 64 KiB 上限 / text 化) を通さないよう、app.ts では
      * このルートを bodyGuard より先に登録する。保存先は所属スペースの添付置き場 (app-paths.ts の
-     * `sessionUploadsRel`。プロジェクトのリポジトリ内にファイルを作らない)。分岐した子は親の置き場を
+     * `sessionUploadsRel`。プロジェクトのリポジトリ内にファイルを作らない)。旧形式の共有子は親の置き場を
      * 共有するため、保存先は `store.uploadsOf` が決める。
      */
     uploadFile: async (c: Context) => {

@@ -82,6 +82,16 @@ export interface SandboxCreateDirResult {
   path: string;
 }
 
+/** POST /v1/dirs/copy。root 相対のディレクトリを別の親へ複製する */
+export interface SandboxCopyDirRequestBody {
+  from: string;
+  to: string;
+}
+
+export interface SandboxCopyDirResult {
+  path: string;
+}
+
 /**
  * GET /v1/runtime/info の応答。サンドボックス自身の実行環境と、allowlist のうち実在したコマンド。
  * 環境依存で取れない項目は "不明"、存在は確認できたがバージョンを取れないコマンドは version: null にする。
@@ -141,11 +151,18 @@ export const SANDBOX_EGRESS_POLICY_CAPABILITY = "egress-policy-v1";
  */
 export const SANDBOX_NO_FOLLOW_PARENTS_CAPABILITY = "no-follow-parents-v1";
 
+/**
+ * `POST /v1/dirs/copy` を受け付ける capability 名。旧 sandbox は存在せず、BFF は分岐の
+ * 複製に失敗する前にこの機能を確かめる (古い sandbox へ複製を送らない)
+ */
+export const SANDBOX_COPY_DIR_CAPABILITY = "copy-dir-v1";
+
 /** サンドボックスが返す capability の全体。`/healthz` と `/v1/runtime/info` が同じ一覧を返す */
 export const SANDBOX_CAPABILITIES: readonly string[] = [
   SANDBOX_GIT_CONFIG_CAPABILITY,
   SANDBOX_EGRESS_POLICY_CAPABILITY,
   SANDBOX_NO_FOLLOW_PARENTS_CAPABILITY,
+  SANDBOX_COPY_DIR_CAPABILITY,
 ];
 
 /** bash 実行ごとに受け取る identity。両方揃っているものだけを受け付ける */

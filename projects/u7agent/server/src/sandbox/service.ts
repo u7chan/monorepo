@@ -58,6 +58,7 @@ import {
   SANDBOX_MAX_LISTENER_RANGE_PORTS,
   SANDBOX_MAX_UPLOAD_BYTES,
   type SandboxCreateDirRequestBody,
+  type SandboxCopyDirRequestBody,
   type SandboxDownloadCheck,
   type SandboxLandlockStatus,
   type SandboxMoveRequestBody,
@@ -72,6 +73,7 @@ import { createSkillSourceStore } from "./skill-sources";
 import { SKILLS_SCAN_TIMEOUT_MS } from "./skills-scan";
 import { createToolExecution } from "./tool-execution";
 import {
+  copyWorkspaceDirectory,
   findWorkspaceFiles,
   listWorkspaceDirectory,
   moveWorkspaceEntry,
@@ -712,6 +714,28 @@ export function createSandboxService(options: SandboxServiceOptions): SandboxSer
           createWorkspaceDirectory(rootCwd, path),
         ),
       });
+    } catch (error) {
+      return routeError(c, error, 500);
+    }
+  });
+
+  app.post("/v1/dirs/copy", async (c) => {
+    const parsed = await readRouteJson(c);
+    if (!parsed.ok) return parsed.response;
+    const { from, to } = (parsed.body ?? {}) as SandboxCopyDirRequestBody;
+    if (typeof from !== "string") return c.json({ error: "from must be a string" }, 400);
+    if (typeof to !== "string") return c.json({ error: "to must be a string" }, 400);
+    try {
+      return c.json(
+        await withCommonGate(
+          skillCrud,
+          [
+            { path: from, mode: "any" },
+            { path: to, mode: "any" },
+          ],
+          () => copyWorkspaceDirectory(rootCwd, from, to),
+        ),
+      );
     } catch (error) {
       return routeError(c, error, 500);
     }

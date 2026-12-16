@@ -52,16 +52,16 @@ meta の optional `spaceId` は欠落だけが `default`。追加スペースで
 
 会話 ID を持つ要求の所属は descriptor / live record で確認し、不一致を SDK の遅延復元や作業フォルダ生成の前に拒否する。共有サービスの所有者 lookup など内部の全会話参照はスペース別 HTTP 一覧と分ける（[api.md](api.md#スペース)）。
 
-## 共有する作業フォルダと添付
+## 分岐した会話の作業フォルダと添付
 
-分岐した子は親の作業フォルダと添付を共有する（[api-session-state.md](api-session-state.md#post-apisessionsidfork)）。パスは会話 id から直接導出せず、meta の**持ち主**（`workdirOwner` / `uploadsOwner`。省略 = 自分）を経由して解決する。解決の入口は BFF の 1 箇所（`SessionStore` の配置解決）に寄せ、添付の許可範囲・SDK へ渡す cwd / `uploadsDirRel`・一覧の `cwd`・serve の実績・引き継ぎのパスはすべてそこを通す。
+分岐した子は親の作業フォルダと添付を複製し、専用の置き場で独立して動く（[api-session-state.md](api-session-state.md#post-apisessionsidfork)）。パスは会話 id から直接導出せず、meta の**持ち主**（`workdirOwner` / `uploadsOwner`。省略 = 自分）を経由して解決する。解決の入口は BFF の 1 箇所（`SessionStore` の配置解決）に寄せ、添付の許可範囲・SDK へ渡す cwd / `uploadsDirRel`・一覧の `cwd`・serve の実績・引き継ぎのパスはすべてそこを通す。
 
-- 分岐の子は `workdirOwner` / `uploadsOwner` に親の id を持つ。持ち主の解決は 1 段だけで、子の子も根の会話を指す。
-- `projectCwd` を持つ会話の子は `projectCwd` を複製するため、同じディレクトリを共有する。
-- 持ち主のフォルダが無いときは**空フォルダを作らず 409**（自分だけのスクラッチだけを mkdir する）。作ると「ファイルが消えた」ように見えるため。この検査は `projectCwd` の有無に依らない（プロジェクト所属の子も、消えたディレクトリを勝手に作らない）。分岐は**親を復元する前**にも同じ検査をする（復元は未所属のスクラッチを mkdir するため、後から検査すると空フォルダの作成で欠落を隠す）。
-- 持ち主が 10 hex の文字列でない meta は壊れた meta として一覧から除外し、自分の id へはフォールバックしない（別の会話のフォルダを勝手に指さない。JSON の number / 配列も受理しない）。
-- 環境変数（`secrets`）と serve の実績（`serve_commands`）は cwd をキーにするため、共有フォルダでは自動的に共有される。同じフォルダの兄弟が実行中かを見る判定もそのまま効く（[static-sharing-design.md](static-sharing-design.md#決定事項)）。
-- 片方の会話を削除してもフォルダは残り、もう片方は開ける。スペース削除は両方と根を消す（意図した破壊操作）。共有中の会話は別スペースへ引き継げない（フォルダを運ぶと持ち主のパスが消えるため 409）。
+- 未所属の子は分岐時に親の作業フォルダと添付を子の id の置き場へ複製し、`workdirOwner` / `uploadsOwner` は持たない。分岐後の変更と削除は親子で互いに波及しない。
+- `projectCwd` を持つ会話の子は `projectCwd` を写してプロジェクトの作業フォルダを共有する（添付は子の置き場へ複製する）。プロジェクト所属の作業フォルダはセッション削除で消せない。
+- 旧形式の保存データでは `workdirOwner` / `uploadsOwner` で親の作業フォルダ / 添付を共有する。持ち主の解決は 1 段だけで、子の子も根の会話を指す。持ち主が 10 hex の文字列でない meta は壊れた meta として一覧から除外し、自分の id へはフォールバックしない（別の会話のフォルダを勝手に指さない。JSON の number / 配列も受理しない）。
+- 持ち主または複製元のフォルダが無いときは**空フォルダを作らず 409**（自分だけのスクラッチだけを mkdir する）。作ると「ファイルが消えた」ように見えるため。この検査は `projectCwd` の有無に依らない（プロジェクト所属の子も、消えたディレクトリを勝手に作らない）。分岐は**親を復元する前**にも同じ検査をする（復元は未所属のスクラッチを mkdir するため、後から検査すると空フォルダの作成で欠落を隠す）。
+- 環境変数（`secrets`）と serve の実績（`serve_commands`）は cwd をキーにするため、新規の分岐は別 cwd で独立し、同じフォルダを参照する旧形式の分岐やプロジェクト所属では共有される。同じフォルダの兄弟が実行中かを見る判定もそのまま効く（[static-sharing-design.md](static-sharing-design.md#決定事項)）。
+- 片方の会話を削除してももう片方は開ける。未所属の子は `deleteFiles=true` で自分の作業フォルダと添付だけを消せる。旧形式で共有中の会話は共有相手が残っている間消せない。スペース削除は根ごと消し、共有中の会話は別スペースへ引き継げない（409）。複製した子は独立して引き継げる。
 
 ## meta.json
 
@@ -90,7 +90,7 @@ meta の optional `spaceId` は欠落だけが `default`。追加スペースで
 - ファイルスキル（`.agents/skills`）は `promptSnapshot` に含めない。SDK の `skillsOverride` でセッション作成・復元のたびに注入し、セッションが持つのは発見一覧・説明・優先順位だけ。本文は `read` 時点のファイル内容になる（[persistence.md](persistence.md#スキルの扱い)）。
 - `title` は最初のメッセージで作り、GUI の ⋯「名前を変更」（`PATCH /api/sessions/:id/title`）で上書きできる（正規化は自動タイトルと同じで、空・空白だけは 400。改名後は以降のメッセージで作り直さない。[api-session-state.md](api-session-state.md#patch-apisessionsidtitle)）。由来（`titleOrigin`）と AI 要約の試行（`titleAttempt`）は任意フィールドで、欠落は「既存タイトル = 手動 / 未判定」として読む（[session-title.md](session-title.md)）。`titleRequest` は初回送信時に保存するマスク済みの依頼本文の先頭（600 文字上限）で、会話メニューからの再要約に使う。古い meta に無ければ最初の user メッセージから作る。`pinned` はサイドバーの固定状態で、古い meta に無い場合は false とする。GUI の ⋯ から SDK を開かず切り替え、タイトル・履歴・`lastUsedAt` は変えない。`lastUsedAt` / `messageCount` はラン終了時に更新する。`messageCount` は一覧 API と同じ表示メッセージ数（`user` と、テキストを持つ `assistant`）を数え、ツール呼び出しだけのターンは数えない。保存済みの値がこの定義と食い違う meta は、そのセッションを開いたときに書き戻す（[復元](#復元)）。
 - `parentSessionId` / `forkedAt` は分岐の由来（表示用）。`parentSessionId` は 10 hex と数値だけを受け、不正値は落とす（欠落と同じ扱い）。分岐関係の正は meta で、JSONL の header には書かない。
-- `workdirOwner` / `uploadsOwner` は共有するフォルダの持ち主（[共有する作業フォルダと添付](#共有する作業フォルダと添付)）。
+- `workdirOwner` / `uploadsOwner` は旧形式で共有するフォルダの持ち主（[分岐した会話の作業フォルダと添付](#分岐した会話の作業フォルダと添付)）。
 - `historyGeneration` / `historyCleanup` は会話履歴のクリアの任意フィールド。`historyGeneration` は履歴のクリア / 送信の送り直しで変わる履歴の世代で、欠落 = 一度もクリアしていない（空文字として読む）。`historyCleanup` は確定後の旧履歴の削除が未完了かを表し、真の間は開く要求を 409 にして、開くときに削除から再試行する（[api-session-state.md](api-session-state.md#post-apisessionsidhistoryclear)、[persistence.md](persistence.md#会話履歴の扱い)）。
 - 書込みは一時ファイル + rename で原子的に行い、id ごとの書込みキューで直列化する。読めない `meta.json` は壊れたセッションとして一覧から除外し、ログに残す（フォルダは消さない）。分岐の子は **temp ディレクトリへ書いて rename で確定**する（10 hex 以外の名前は一覧の走査に拾われないため、途中で落ちても半端な会話が出ない）。
 
@@ -232,7 +232,7 @@ assistant 本文のインラインコードと Markdown リンクが指すファ
 - ロードは完了時に `deleting` を再確認し、削除予約中なら作った SDK を dispose して公開しない。
 - sweep は「購読者（SSE 接続）がいない・実行中 / タイトル要約中 / 設定変更中でない・同じ id の予約が無い・`lastUsedAt` が TTL より古い（終了直後の保持期間を過ぎた）」ときだけ、最終保存 → flush の成功を確かめてからメモリから外す。失敗したら破棄を見送って記録を残す（次の sweep で再試行）。sweep も `lifecycle` に乗せるので、後続のロードはその完了を待ってから状態を取り直す。開いているタブが握っているセッションを復元先へ付け替える競合は作らない。
 - `close()` は最初に全体の受付を閉じ（新規リクエストは 503）、進行中のロードと書込みキューを回収してから全 record を dispose する。最終 flush の失敗はログに残して終了する。
-- `DELETE` は既定で履歴だけ消し、作業ディレクトリと添付は残す。`deleteFiles=true` を付けると、セッション専用の作業フォルダと添付も消す（プロジェクト所属・分岐などで他の会話と共有中のフォルダと、作業フォルダが無い会話は 409、サンドボックスが未設定・古い場合は 503）。誤アップロードのファイル / ディレクトリ単位の削除は 設定 → ファイル からできる。確認ダイアログは消せる会話だけ既定 OFF のチェック「作業フォルダと添付も削除する」を出し、消せない会話では作業フォルダのファイルと添付が残ることを本文で示す。
+- `DELETE` は既定で履歴だけ消し、作業ディレクトリと添付は残す。`deleteFiles=true` を付けると、セッション専用の作業フォルダと添付も消す（プロジェクト所属・旧形式で他の会話と共有中のフォルダと、作業フォルダが無い会話は 409、サンドボックスが未設定・古い場合は 503）。誤アップロードのファイル / ディレクトリ単位の削除は 設定 → ファイル からできる。確認ダイアログは消せる会話だけ既定 OFF のチェック「作業フォルダと添付も削除する」を出し、消せない会話では作業フォルダのファイルと添付が残ることを本文で示す。
 - 引き継ぎの手順: 検証（スクラッチ・busy でない・片付けが無い）→ メモの材料と既存の `HANDOFF.md` を読んで上限 / UTF-8 / バイナリを判定（副作用なし）→ 別スペースなら移動先の親を作る → workdir move → uploads move → `secrets` / `serve_commands` の cwd 付け替え → `HANDOFF.md` の先頭追記（[sandbox-api-files.md](sandbox-api-files.md#get-v1fileshandoff)。読む→先頭に付ける→temp + rename を実パス単位の排他の中で行う）→ `meta.json` の書換え（確定点）→ dispose → `records` から外す → 履歴の削除 → 購読者を close。**meta の書換え前の失敗は移したものを逆順で戻し**（新規作成したメモは自分が書いた内容と一致するときだけ削除し、既存への追記は戻さない）、確定後の失敗は戻さずに `cleanupPending` を返して次に開くときに削除を再試行する（[run-lifecycle.md](run-lifecycle.md#引き継ぎと復旧)）。引き継ぎは id の lifecycle に乗せ、送信 / 添付 / 設定 / 削除を待たせる。読み取り専用の `workdirOfId`（serve の status / start、環境変数の cwd 解決）は待たないため、移動の途中で旧 cwd を一瞬見る窓が残る（単一ユーザー前提で許容）。
 - 履歴クリアの手順: 検証（片付けが無い・busy でない・履歴世代が一致）→ モデル / Effort の確定（未ロードは JSONL の変更記録だけを読む）→ 確定前からタイトル要約の適用 / 保存を保留 → `meta.json` の書換え（確定点。新しい世代・`historyCleanup`・チップの解除・タイトル / 試行・設定）→ 確定後のタイトル要約の取り消し → `resync` → dispose → `records` から外す → 書込み drain → 履歴の削除（一時ファイル・`assistant_metrics` を含む）→ 片付けの印を落として再保存 → 購読者を close。確定前の失敗は旧履歴を残して保留を解き、確定後の削除に失敗したときは `cleanupPending` を返して次に開くときに再試行する（[api-session-state.md](api-session-state.md#post-apisessionsidhistoryclear)）。クリアも id の lifecycle に乗せ、送信 / 設定 / 分岐 / 移動 / 削除を待たせる。このうち確定前の保留と drain、`meta.json` の書換え、確定後の片付け（dispose・履歴と実測の削除・印の解除）は `server/src/history-clear.ts` が持つ。`SessionStore` に残るのは検証と、予約（`lifecycle`）・確定・配信（タイトル要約の取り消し / `resync` / 購読の close）の順序。
 - プロジェクト解除（`DELETE /api/projects/:id`）: 先に解除対象の `projectCwd` を捕捉 → 登録解除 → 配下 live のランを abort して停止（削除はしない）→ 購読中のタブへ `resync` を送る（所属が外れた payload になり、`session_deleted` は送らない）→ store / 作業フォルダ / meta の `projectCwd` と `pinned` は触らない。`projectId` は保存せず読み取り時に `projectCwd` → `ProjectStore.findByCwd` で解決するため、解除後は未所属として一覧に出て、同じ cwd を再登録すれば所属が戻る（ロード中に完了したセッションも同じ規則で解決される）。プロジェクトの自動再登録はしない。
@@ -268,7 +268,7 @@ assistant 本文のインラインコードと Markdown リンクが指すファ
 
 - **会話とファイルを同じフォルダに置く**: サンドボックスが唯一の書込み者であるフォルダに BFF が追記する構成になり、symlink 差し替えでコンテナ境界を越えられる。却下。
 - **SDK のファイル永続化をそのまま使う**: 初回 assistant まで保存されない・モデル復元が利用可能なモデルの絞り込みを迂回する・書込みフラグを制御できない。却下。
-- **セッションの DELETE で常に作業フォルダも消す**: 誤操作で成果物を失うため既定は残し、確認ダイアログのチェックで明示したときだけ `deleteFiles=true` を送る。プロジェクト所属・共有中のフォルダは消さない。
+- **セッションの DELETE で常に作業フォルダも消す**: 誤操作で成果物を失うため既定は残し、確認ダイアログのチェックで明示したときだけ `deleteFiles=true` を送る。プロジェクト所属・旧形式で共有中のフォルダは消さない。
 - **ID に UUID / 外部ライブラリ**: 長い / 依存が増える。10 hex 文字で足りる。
 
 ## 非ゴールと既知の制限
@@ -276,4 +276,4 @@ assistant 本文のインラインコードと Markdown リンクが指すファ
 - 会話ログと作業ファイルは別の場所になる（同じ `<id>` で対応）。バックアップ / 移設は `PI_SESSION_STORE` を単位にする。
 - セッションの `promptSnapshot` は作成時の定義で固定される。定義の変更を反映したい場合は新しいセッションを作る。
 - compaction の `reason` / `estimatedTokensAfter` は `compaction_end` にしか無く復元後は欠ける（表示は `tokensBefore` で成立する）。
-- 非ゴール: プロジェクト所属・共有中の作業フォルダをセッションの DELETE で消すこと、一括リネーム、ゴミ箱 / undo、容量管理、複数 BFF インスタンス、古い SDK セッション version の migration、pi CLI との双方向編集 / 汎用インポート、モデル無しでの履歴閲覧。
+- 非ゴール: プロジェクト所属・旧形式で共有中の作業フォルダをセッションの DELETE で消すこと、一括リネーム、ゴミ箱 / undo、容量管理、複数 BFF インスタンス、古い SDK セッション version の migration、pi CLI との双方向編集 / 汎用インポート、モデル無しでの履歴閲覧。

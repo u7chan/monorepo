@@ -52,6 +52,7 @@ test("行メニューの分岐は受け取りがある行だけに出て、busy 
   assert.equal(fork?.label, "会話を分岐");
   assert.equal(fork?.disabled, false, "idle では押せる");
   assert.ok(fork?.description?.includes("元の会話は残ります"), "何が起きるかを説明する");
+  assert.ok(fork?.description?.includes("ファイルを複製"), "ファイルが複製されることを説明する");
   assert.equal(
     idle.some((action) => action.kind === "handoff"),
     false,
@@ -91,13 +92,15 @@ test("分岐の要求は現在のエージェントを省略し、別のエー�
   assert.deepEqual(orphan[0], { id: "deleted-agent", name: "消えたエージェント", current: true });
 });
 
-test("分岐の確認文言は残るものと共有するもの、引き継がないものを示す", () => {
+test("分岐の確認文言は残るものと複製するもの、引き継がないものを示す", () => {
   const text = sessionForkDialogText("決済画面の検証");
   assert.equal(text.title, "会話を分岐");
   assert.deepEqual(text.subject, { label: "分岐する会話", value: "決済画面の検証" });
   const body = text.body.join("\n");
   assert.ok(body.includes("元の会話はそのまま残ります"), "元の会話が残ることを示す");
-  assert.ok(body.includes("作業フォルダ") && body.includes("共有"), "共有を示す");
+  assert.ok(body.includes("作業フォルダ") && body.includes("複製"), "複製を示す");
+  assert.ok(body.includes("影響しません"), "分岐先の変更が元へ波及しないことを示す");
+  assert.ok(body.includes("プロジェクト所属") && body.includes("共有"), "プロジェクトの例外を示す");
   assert.ok(body.includes("未送信") && body.includes("引き継ぎません"), "引き継がないものを示す");
   assert.ok(text.agentNote.includes("役割・指示・ツール"), "別エージェントの注意を持つ");
   assert.equal(text.confirmLabel, "分岐する");
@@ -181,7 +184,7 @@ test("分岐ダイアログは現在のエージェントを既定にし、現�
   assert.ok(html.includes("汎用アシスタント（現在）"), "現在のエージェントの印が無い");
   assert.ok(html.includes("調査"), "分岐先のエージェントが出ていない");
   assert.ok(html.includes("そのまま引き継ぎます"), "現在のままの説明が無い");
-  assert.ok(html.includes("作業フォルダ") && html.includes("共有"), "共有の説明が無い");
+  assert.ok(html.includes("作業フォルダ") && html.includes("複製"), "複製の説明が無い");
   assert.ok(!submitButton(html).includes("disabled"), "既定で確定が無効になっている");
   assert.match(html, /<button[^>]*type="submit"[^>]*>分岐する<\/button>/, "確定の名前が違う");
 });

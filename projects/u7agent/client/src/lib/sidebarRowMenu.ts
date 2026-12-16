@@ -99,7 +99,7 @@ export function sessionRowActions(options: SessionRowMenuOptions = {}): RowMenuA
         {
           kind: "fork",
           label: "会話を分岐",
-          description: forkBlockedReason || "ここまでの流れを引き継いだ別の会話を作ります。元の会話は残ります",
+          description: forkBlockedReason || "ここまでの流れとファイルを複製した別の会話を作ります。元の会話は残ります",
           descriptionKind: "disclosure",
           disabled: forkBlockedReason !== "",
         },
