@@ -1410,6 +1410,30 @@ test("空白だけの本文応答のツールは、次の本文 item へ繰り�
   );
 });
 
+test("host が空白だけの本文を持つ状態で次の可視本文を採用しても、前の空白を連結しない", () => {
+  let state = startRun();
+  state = bodylessTool(state, 1, { id: "tool-1" });
+  state = chatReducer(state, { type: "text", delta: "    ", at: 30, assistantId: "run-1:2" });
+  state = chatReducer(state, { type: "assistantEnd", assistantId: "run-1:2", model: null });
+  state = chatReducer(state, { type: "text", delta: "回答", at: 40, assistantId: "run-1:3" });
+  state = chatReducer(state, { type: "assistantEnd", assistantId: "run-1:3", model: null });
+  const ended = chatReducer(state, {
+    runId: "run-1",
+    type: "runEnd",
+    durationMs: 1_000,
+    status: "completed",
+    queueDepth: 0,
+  });
+
+  assert.deepEqual(
+    ended.bubbles
+      .filter((bubble) => bubble.role === "assistant")
+      .map((bubble) => [bubble.text, bubble.tools.map((card) => card.id)]),
+    [["回答", ["tool-1"]]],
+    "空白だけの応答を本文として連結しない",
+  );
+});
+
 test("停止で結果が残らなかった実行中ツールも、再読み込み後の履歴で同じ tool item にまとまる", () => {
   const readCall = {
     id: "tool-read",

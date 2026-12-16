@@ -124,7 +124,9 @@ function adoptToolHost(state: ChatState, assistantKey: string): ChatState | unde
   const kept = state.liveHostRunId === runId ? state.liveHostAssistantIds : [];
   return {
     ...state,
-    bubbles: state.bubbles.map((bubble) => (bubble.id === host.id ? { ...bubble, assistantId: assistantKey } : bubble)),
+    bubbles: state.bubbles.map((bubble) =>
+      bubble.id === host.id ? { ...bubble, assistantId: assistantKey, text: "" } : bubble,
+    ),
     currentAssistantId: host.id,
     currentAssistantKey: assistantKey,
     toolTargetAssistantId: undefined,

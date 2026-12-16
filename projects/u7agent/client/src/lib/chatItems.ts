@@ -42,6 +42,16 @@ export function chatRenderItems({
     markersByPosition.set(marker.index, list);
   }
   const boundaryIndex = boundaryPosition(bubbles, activeContextStartId);
+  // 進行中のターン = 最後の user より後ろ。前のターンで停止したカードは後続 run 中も表示する
+  let liveTurnStart = -1;
+  if (liveTurn) {
+    for (let index = bubbles.length - 1; index >= 0; index -= 1) {
+      if (bubbles[index].role === "user" && bubbles[index].queued !== true) {
+        liveTurnStart = index;
+        break;
+      }
+    }
+  }
   const items: ChatRenderItem[] = [];
   // 進行中のターン (ターンを開いた user バブル)。同じ実行へ注入された追加入力では閉じない
   let openTurn: Bubble | undefined;
@@ -80,7 +90,8 @@ export function chatRenderItems({
        * 待機中の送信は transcript に出さない (コンポーザー直上のブロックが担う)。配列を filter せず
        * push だけ見送るのは、marker.index とターンの結末の位置算術を 1 つもずらさないため。
        */
-      if (bubble.queued !== true && !blankAssistant(bubble, liveTurn)) {
+      const currentLiveTurn = liveTurn && (liveTurnStart === -1 || position > liveTurnStart);
+      if (bubble.queued !== true && !blankAssistant(bubble, currentLiveTurn)) {
         items.push({
           kind: "message",
           key: `message:${bubble.entryId ?? bubble.id}`,

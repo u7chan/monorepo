@@ -552,3 +552,29 @@ test("空白だけの本文と実行中カードだけの assistant は描かず
   assert.deepEqual(keysOf(true), ["message:a3"], "空白本文と実行中だけのカードはライブで描かない");
   assert.deepEqual(keysOf(false), ["message:a2", "message:a3"], "ターンが終われば結果の無いカードも描く");
 });
+
+test("前ターンで停止した実行中カードは、次の run 実行中も表示する", () => {
+  const previousUser = userTurn(1, "u1", { runId: "run-1" });
+  const previousStopped: Bubble = {
+    ...bubble(2, "a1", "active", ""),
+    tools: [{ id: "t-stopped", name: "bash", args: "$ sleep 1", phase: "running", output: "" }],
+  };
+  const currentUser = userTurn(3, "u3", { runId: "run-2" });
+  const currentRunning: Bubble = {
+    ...bubble(4, "a2", "active", ""),
+    tools: [{ id: "t-current", name: "bash", args: "$ pwd", phase: "running", output: "" }],
+  };
+  const keys = chatRenderItems({
+    bubbles: [previousUser, previousStopped, currentUser, currentRunning],
+    markers: [],
+    compactions: [],
+    activeContextStartId: null,
+    liveTurn: true,
+  }).flatMap((item) => (item.kind === "message" ? [item.key] : []));
+
+  assert.deepEqual(
+    keys,
+    ["message:u1", "message:a1", "message:u3"],
+    "前ターンの停止カードは残し、現在の実行中カードは隠す",
+  );
+});
