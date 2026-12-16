@@ -1409,3 +1409,85 @@ test("空白だけの本文応答のツールは、次の本文 item へ繰り�
     "空白だけの応答を残さず、ツールを次の本文へ寄せる",
   );
 });
+
+test("停止で結果が残らなかった実行中ツールも、再読み込み後の履歴で同じ tool item にまとまる", () => {
+  const readCall = {
+    id: "tool-read",
+    assistantId: "run-1:1",
+    name: "read",
+    args: "README.md",
+    isError: false,
+    done: true,
+    output: "ok",
+    startedAt: 20,
+    endedAt: 21,
+  };
+  const stoppedCall = {
+    id: "tool-stopped",
+    assistantId: "run-1:2",
+    name: "bash",
+    args: "$ sleep 120",
+    isError: false,
+    done: false,
+    output: "",
+    startedAt: 22,
+  };
+  const payload: SessionPayload = {
+    ...idlePayload(2),
+    status: "stopped",
+    messages: [
+      { role: "user", text: "調べて", sendId: "send-1", runId: "run-1" },
+      { role: "assistant", text: "", assistantId: "run-1:1", tools: [readCall] },
+    ],
+    run: {
+      id: "run-1",
+      initialSendId: "send-1",
+      status: "stopped",
+      startedAt: 10,
+      endedAt: 40,
+      prompt: "調べて",
+      toolCalls: [readCall, stoppedCall],
+      totalRetryCount: 0,
+    },
+  };
+  const page: HistoryPage = {
+    sessionId: "session-a",
+    items: [
+      {
+        kind: "message",
+        id: "a-u1",
+        context: "active",
+        role: "user",
+        text: "調べて",
+        sendId: "send-1",
+        runId: "run-1",
+      },
+      {
+        kind: "message",
+        id: "a-a1",
+        context: "active",
+        role: "assistant",
+        text: "",
+        assistantId: "run-1:1",
+        tools: [readCall],
+      },
+    ],
+    prevCursor: null,
+    hasMore: false,
+    nextCursor: null,
+    activeContextStartId: "a-u1",
+    messageCount: 2,
+    summarizedMessageCount: 0,
+  };
+  const resynced = chatReducer(initialChatState, { type: "resync", payload });
+  const afterPage = chatReducer(resynced, { type: "resyncHistory", page });
+  const rendered = (state: ChatState): [string, string[]][] =>
+    chatRenderItems({ bubbles: state.bubbles, markers: [], compactions: [], activeContextStartId: null })
+      .filter((item) => item.kind === "message" && item.bubble.role === "assistant")
+      .map((item) =>
+        item.kind === "message" ? [item.bubble.text, item.bubble.tools.map((card) => card.id)] : ["", []],
+      );
+
+  assert.deepEqual(rendered(resynced), [["", ["tool-read", "tool-stopped"]]], "payload の復元でも 1 item");
+  assert.deepEqual(rendered(afterPage), [["", ["tool-read", "tool-stopped"]]], "履歴ページ適用後も 1 item");
+});

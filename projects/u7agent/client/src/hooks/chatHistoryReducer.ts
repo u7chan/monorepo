@@ -444,6 +444,13 @@ function applyHistoryMerge(state: ChatState, merged: HistoryMergeResult, page: H
   };
 }
 
+/** 履歴ページを適用し、終了済みターンの本文なしツール履歴もライブと同じ 1 item に揃える */
+function applyHistoryPage(state: ChatState, merged: HistoryMergeResult, page: HistoryPage): ChatState {
+  const running = state.runStatus === "running";
+  const attached = attachRunToolCards(applyHistoryMerge(state, merged, page), running);
+  return running ? attached : settleToolHosts(attached);
+}
+
 /**
  * host の控えが payload の run のものか。run が不明な payload / 保存済みデータでは判定できないため保持し、
  * 判定できて違えば前の run の完了済み host を live に戻さない。
@@ -1208,7 +1215,7 @@ export function applyHistoryAction(state: ChatState, action: HistoryChatAction):
           },
         };
       }
-      return attachRunToolCards(applyHistoryMerge(state, bundle, page), state.runStatus === "running");
+      return applyHistoryPage(state, bundle, page);
     }
 
     case "historyGap": {
@@ -1237,7 +1244,7 @@ export function applyHistoryAction(state: ChatState, action: HistoryChatAction):
           pendingEchoIds: gapMerge.pendingEchoIds,
         });
         if (!latestMerge.gap) {
-          return attachRunToolCards(applyHistoryMerge(state, latestMerge, pending), state.runStatus === "running");
+          return applyHistoryPage(state, latestMerge, pending);
         }
       }
       // 3) 欠落区間が 1 ページに収まらない / 分岐が変わった。取ってある gap ページは保留ページと連続するので
@@ -1250,16 +1257,13 @@ export function applyHistoryAction(state: ChatState, action: HistoryChatAction):
         });
         // メタデータ (nextCursor / hasMore / counts) は古い方 (= gap ページ) を正とする
         if (!withPending.gap) {
-          return attachRunToolCards(applyHistoryMerge(state, withPending, action.page), state.runStatus === "running");
+          return applyHistoryPage(state, withPending, action.page);
         }
       }
-      return attachRunToolCards(
-        applyHistoryMerge(
-          state,
-          rebuildHistoryPage(bundle, pending, { live, pendingEchoIds: state.pendingEchoIds }),
-          pending,
-        ),
-        state.runStatus === "running",
+      return applyHistoryPage(
+        state,
+        rebuildHistoryPage(bundle, pending, { live, pendingEchoIds: state.pendingEchoIds }),
+        pending,
       );
     }
 
