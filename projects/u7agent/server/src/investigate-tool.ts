@@ -21,10 +21,11 @@ export const INVESTIGATE_TIMEOUT_MS = 600_000;
 
 export const INVESTIGATE_DESCRIPTION =
   "Delegate one read-only investigation to a disposable child agent and get a short report back. " +
-  "Use it to search across many files, read many files, or trace history without spending your own context on it. " +
+  "Prefer it for read-heavy exploration (searching across many files, reading many files, or tracing history) instead of spending your own context and turns on it. " +
   "The child cannot change files, cannot ask the user, and cannot delegate another investigation, so it is not for implementation work.";
 
 export const INVESTIGATE_GUIDELINES = [
+  "Prefer investigate for a broad read-only survey (many files, cross-file searches, call chains, git history) over running those read/grep/bash calls yourself, and use its report instead of repeating the same searches.",
   "Write a self-contained request: the child sees only this prompt and the working directory, never this conversation. Name what to decide and where to start.",
   "Bundle independent investigations into one call instead of calling the tool once per question.",
   "The report is one short summary that lands in your context, so keep the request narrow: conclusion, evidence, and the referenced file paths.",

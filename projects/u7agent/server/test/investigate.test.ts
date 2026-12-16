@@ -149,6 +149,10 @@ test("investigate は 1 引数の prompt だけを受け付け、code mode か�
   })[0];
   assert.equal(definition.name, "investigate");
   assert.equal(definition.exposure, "model-only");
+  assert.match(definition.description ?? "", /Prefer it for read-heavy exploration/);
+  assert.ok(
+    (definition.promptGuidelines ?? []).some((line) => /Prefer investigate for a broad read-only survey/.test(line)),
+  );
   assert.deepEqual((definition.parameters as { required?: string[] }).required, ["prompt"]);
   assert.deepEqual(Object.keys((definition.parameters as { properties: object }).properties), ["prompt"]);
   // 無効 / 会話 id 未束縛では公開しない (ask_user と同じ扱い)
