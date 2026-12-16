@@ -125,6 +125,31 @@ client（`client/src/api/files.ts` の `getGitInfo`）は作業フォルダの�
 
 client（`client/src/api/files.ts` の `statFile`）は `client/src/lib/fileRefOpen.ts` の `classifyFileRefFailure` と組で使い、200 だけを実在、404 を不存在、400 を拒否、それ以外を確認不能として扱う。
 
+## ファイル名検索
+
+| メソッド | パス | 説明 |
+| --- | --- | --- |
+| GET | `/api/files/find?path=<root 相対>&q=<照合語>` | 名前での再帰検索（中身は読まない） |
+
+サンドボックスの `GET /v1/files/find` の応答をそのまま DTO（`FileFind`）として返す。`path` の省略時と `q` の検証（空・長すぎる値は 400）はサンドボックスが行う。
+
+```json
+{
+  "path": ".",
+  "matches": [
+    { "path": "docs/file-tree.md", "name": "file-tree.md", "type": "file" },
+    { "path": "files", "name": "files", "type": "dir", "symlink": true }
+  ],
+  "truncated": false
+}
+```
+
+- 200: `path` は検索した実ディレクトリの root 相対の正規化パス。`matches[].path` は検索したディレクトリ基準の相対パスで、`type` は symlink を辿った先の実体種別、`symlink: true` は symlink の行。`Cache-Control: no-store`
+- 400 / 404: サンドボックスの status と文言をそのまま返す（空の照合語・root 外・ディレクトリ以外 400、実在しない 404）
+- 502: サンドボックスへ到達できない / 応答が契約外。503: `PI_SANDBOX_URL` / `PI_SANDBOX_TOKEN` が未設定
+
+中身は検索しない。UI では 設定 → ファイル だけが使い、検索の振る舞いは [file-tree.md](file-tree.md#ファイル名検索) を参照する。
+
 ## テキストプレビュー
 
 | メソッド | パス | 説明 |

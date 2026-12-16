@@ -29,6 +29,7 @@ const workspace: SandboxWorkspaceClient = {
     body: null,
   }),
   checkDownload: async () => ({ kind: "file", name: "a.txt", bytes: 0, entries: 0, skipped: [] }),
+  findFiles: async () => ({ path: ".", matches: [], truncated: false }),
 };
 
 /** 2 つのプロジェクト (= 別の cwd) と、その配下の会話を 1 つずつ作る */

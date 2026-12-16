@@ -3,6 +3,7 @@ import {
   deleteDirectory,
   deleteFile,
   fileDownloadUrl,
+  findFiles,
   getFileDownloadCheck,
   getFiles,
   renameEntry,
@@ -55,6 +56,16 @@ import {
   type FileTreeState,
 } from "../lib/fileTree";
 import { requestFileTreeReload, settleFileTreeRequest, type FileTreeReloadGate } from "../lib/fileTreeReload";
+import {
+  applyFileFindError,
+  applyFileFindResult,
+  beginFileFind,
+  FILE_FIND_DEBOUNCE_MS,
+  fileFindParentLabel,
+  IDLE_FILE_FIND_STATE,
+  normalizeFileFindQuery,
+  type FileFindState,
+} from "../lib/fileFind";
 import { FILE_TREE_SORT_ITEMS, sortFileTreeEntries, type FileTreeSort } from "../lib/fileTreeSort";
 import { fileKind } from "../lib/fileKind";
 import { FILE_TREE_STACK_BREAKPOINT } from "../lib/fileTreeWidth";
@@ -80,11 +91,12 @@ import {
   type PreviewOrigin,
   type PreviewOrigins,
 } from "../lib/fileTabs";
-import type { FileEntry } from "../types";
+import type { FileEntry, FileFindMatch } from "../types";
 import { ChevronIcon, FileIcon, FolderIcon } from "./icons";
 import { PathCopyFailure } from "./file-tree/PathCopyFailure";
 import { LoadingMark } from "./LoadingMark";
 import { RowMenu } from "./RowMenu";
+import { SettingsSearchField } from "./SettingsSearchField";
 
 const INDENT = 16;
 /** ファイル行の左端。親の chevron (16) + gap-2 (8) + ディレクトリ行の左端 (8) と一致させる */
@@ -103,6 +115,8 @@ export type FileBrowserProps = {
   reloadToken: number;
   /** フォルダ行の ⋯ メニューにリネームを出すか。既定 false (チャット右パネルでは出さない) */
   canRename?: boolean;
+  /** ツリーの上にファイル名の検索欄を出すか。設定 → ファイル だけが渡す */
+  searchable?: boolean;
   /** 行の ⋯ から実体を移す / 変える操作 (共有 / ダウンロード / リネーム / 削除) を出さない。パスのコピーは残す。既定 false */
   readOnly?: boolean;
   /** ファイル行を参照としてドラッグできるようにする。ドロップ先 (入力欄) と同じ root の面だけ true */
@@ -157,6 +171,7 @@ export function FileBrowser({
   rootCwd = "",
   reloadToken,
   canRename = false,
+  searchable = false,
   readOnly = false,
   canRef = false,
   hiddenNames = NO_HIDDEN_NAMES,
@@ -193,6 +208,10 @@ export function FileBrowser({
   const [previewModes, setPreviewModes] = useState<PreviewModes>(() => restored?.modes ?? {});
   // ストレージ有効モードの選択は保存しない (F5 とタブを閉じるで既定の ON に戻すため、snapshot に載せず mount ごとに空から始める)
   const [previewOrigins, setPreviewOrigins] = useState<PreviewOrigins>({});
+  const [findQuery, setFindQuery] = useState("");
+  const [findState, setFindState] = useState<FileFindState>(IDLE_FILE_FIND_STATE);
+  // 検索結果の表示中はツリーの行が DOM から外れる。reveal の Effect が戻りを拾えるよう依存に含める
+  const searching = searchable && normalizeFileFindQuery(findQuery) !== "";
   // 幅は左右 2 段のときだけ効く。ツリーの親 (@container) 自身を測り、--file-tree-width をそこへ入れる
   const treeWidth = useFileTreeWidth();
   // アイコンの見た目は 4 面で同じ設定を使う (選択は端末ローカル。lib/fileIconStyle.ts)
@@ -257,7 +276,7 @@ export function FileBrowser({
       revealTimerRef.current = null;
       setReveal((current) => (current?.seq === reveal.seq ? null : current));
     }, REVEAL_HIGHLIGHT_MS);
-  }, [reveal, tree]);
+  }, [reveal, tree, searching]);
 
   // 遷移中の行位置は確定しないので、高さの遷移が終わってからスクロールを合わせる (transitionend だけを
   // 合図にすると、遷移が無い枝や手動スクロールを巻き戻さない。reduced motion でも最初の位置で正しい)
@@ -280,7 +299,7 @@ export function FileBrowser({
     return () => {
       for (const fold of folds) fold.removeEventListener("transitionend", scrollToRow);
     };
-  }, [reveal, tree]);
+  }, [reveal, tree, searching]);
 
   // unmount 後にタイマーを残さない (幅やレイアウトの切替で FileBrowser ごと入れ替わる面がある)
   useEffect(
@@ -350,12 +369,46 @@ export function FileBrowser({
     if (reload.applyNow) setTree((prev) => invalidateFileTree(prev));
   }, [reloadToken]);
 
+  // ファイル名検索。入力のたびに前の要求を打ち切り、照合語が変わって届いた古い応答は状態側で捨てる
+  useEffect(() => {
+    if (!searchable) return;
+    const query = normalizeFileFindQuery(findQuery);
+    if (query === "") {
+      setFindState(IDLE_FILE_FIND_STATE);
+      return;
+    }
+    setFindState(beginFileFind(query));
+    const controller = new AbortController();
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void findFiles(fileTreeFetchPath(rootPath, "."), query, controller.signal)
+        .then((result) => {
+          if (!cancelled) setFindState((current) => applyFileFindResult(current, query, result));
+        })
+        .catch((error: unknown) => {
+          if (!cancelled) setFindState((current) => applyFileFindError(current, query, messageFor(error)));
+        });
+    }, FILE_FIND_DEBOUNCE_MS);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [searchable, findQuery, rootPath, reloadToken]);
+
   const toggle = (path: string) => {
     setTree((prev) => toggleFileTreeDirectory(prev, path));
   };
 
   const openTab = (path: string) => setTabs((prev) => openFileTab(prev, path));
   const closeTab = (path: string) => setTabs((prev) => closeFileTab(prev, path));
+
+  /** 検索結果から、ファイルはプレビューを開き、フォルダは位置だけ示す。検索欄は閉じてツリーへ戻す */
+  const openFindMatch = (match: FileFindMatch) => {
+    setFindQuery("");
+    if (match.type === "file") openTab(match.path);
+    revealRow(match.path);
+  };
 
   /**
    * 削除は確認してからサーバーへ委譲する (ファイルは 1 件、ディレクトリは配下ごと)。
@@ -527,26 +580,47 @@ export function FileBrowser({
             {/* 余白は内容側が持つ: スクロール枠が高さを選ぶ面なので、枠自身の padding は
                 border-box の高さを押し広げる (0〜24px の指定が効かなくなる) */}
             <div className="px-4 py-3">
-              <div className="mb-2 flex min-w-0 items-center justify-between gap-2">
-                <span className="text-2xs text-ink-faint">並び順</span>
-                <SegmentedControl
-                  items={FILE_TREE_SORT_ITEMS}
-                  value={sort}
-                  onChange={setSort}
-                  ariaLabel="ファイルの並び順"
-                />
-              </div>
-              {rootNode.error ? (
-                <MessageRow depth={0} danger alert>
-                  {rootNode.error}
-                </MessageRow>
+              {searchable ? (
+                <div className="mb-2">
+                  <SettingsSearchField
+                    value={findQuery}
+                    onChange={setFindQuery}
+                    placeholder="ファイル名で検索"
+                    ariaLabel="ファイル名で検索"
+                    onKeyDown={(event) => {
+                      if (event.key !== "Escape" || findQuery === "") return;
+                      event.preventDefault();
+                      setFindQuery("");
+                    }}
+                  />
+                </div>
               ) : null}
-              {rootNode.children ? (
-                <Branch parent={FILE_TREE_ROOT} node={rootNode} depth={0} scope={rowScope} />
-              ) : rootNode.error ? null : (
-                <MessageRow depth={0}>
-                  <LoadingMark />
-                </MessageRow>
+              {searching ? (
+                <FindResults state={findState} onOpen={openFindMatch} />
+              ) : (
+                <>
+                  <div className="mb-2 flex min-w-0 items-center justify-between gap-2">
+                    <span className="text-2xs text-ink-faint">並び順</span>
+                    <SegmentedControl
+                      items={FILE_TREE_SORT_ITEMS}
+                      value={sort}
+                      onChange={setSort}
+                      ariaLabel="ファイルの並び順"
+                    />
+                  </div>
+                  {rootNode.error ? (
+                    <MessageRow depth={0} danger alert>
+                      {rootNode.error}
+                    </MessageRow>
+                  ) : null}
+                  {rootNode.children ? (
+                    <Branch parent={FILE_TREE_ROOT} node={rootNode} depth={0} scope={rowScope} />
+                  ) : rootNode.error ? null : (
+                    <MessageRow depth={0}>
+                      <LoadingMark />
+                    </MessageRow>
+                  )}
+                </>
               )}
             </div>
           </div>
@@ -653,6 +727,73 @@ function Branch({ parent, node, depth, scope }: BranchProps) {
         <EntryRow key={entry.name} parent={parent} entry={entry} depth={depth} scope={scope} />
       ))}
       {node.truncated ? <MessageRow depth={depth}>上限のため {entries.length} 件のみ表示しています</MessageRow> : null}
+    </div>
+  );
+}
+
+/** 名前検索の結果一覧。ツリーの階層を出さず、一致したパスだけを並べる */
+function FindResults({ state, onOpen }: { state: FileFindState; onOpen: (match: FileFindMatch) => void }) {
+  if (state.status === "error") {
+    return (
+      <FindMessage danger alert>
+        {state.message}
+      </FindMessage>
+    );
+  }
+  if (state.status !== "ready") {
+    return (
+      <FindMessage>
+        <LoadingMark />
+      </FindMessage>
+    );
+  }
+  return (
+    <div className="grid min-w-0 grid-cols-1 gap-0.5">
+      {state.matches.length === 0 ? <FindMessage>該当なし</FindMessage> : null}
+      {state.matches.map((match) => (
+        <FindResultRow key={match.path} match={match} onOpen={onOpen} />
+      ))}
+      {state.truncated ? <FindMessage>上限のため {state.matches.length} 件のみ表示しています</FindMessage> : null}
+    </div>
+  );
+}
+
+function FindResultRow({ match, onOpen }: { match: FileFindMatch; onOpen: (match: FileFindMatch) => void }) {
+  const parent = fileFindParentLabel(match.path);
+  return (
+    <div className="flex min-h-7.5 w-full min-w-0 items-center rounded-lg text-xs text-ink-soft transition-colors hover:bg-hover hover:text-ink singleColumn:min-h-11">
+      <button
+        type="button"
+        onClick={() => onOpen(match)}
+        title={match.path}
+        className="flex min-h-7.5 min-w-0 flex-1 items-center gap-2 py-1 pr-2 pl-2 text-left singleColumn:min-h-11"
+      >
+        {match.type === "dir" ? <FolderIcon /> : <FileIcon kind={fileKind(match.name)} />}
+        <span className="min-w-0 flex-1 truncate">{match.name}</span>
+        {match.symlink ? <SymlinkMark /> : null}
+        {parent === "" ? null : (
+          <span className="max-w-40 min-w-0 shrink truncate text-right text-2xs text-ink-ghost">{parent}</span>
+        )}
+      </button>
+    </div>
+  );
+}
+
+function FindMessage({
+  children,
+  danger = false,
+  alert = false,
+}: {
+  children: ReactNode;
+  danger?: boolean;
+  alert?: boolean;
+}) {
+  return (
+    <div
+      role={alert ? "alert" : undefined}
+      className={cn("px-2 py-1.5 text-1xs leading-relaxed break-words", danger ? "text-danger-text" : "text-ink-muted")}
+    >
+      {children}
     </div>
   );
 }

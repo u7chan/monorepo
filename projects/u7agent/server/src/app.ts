@@ -341,6 +341,8 @@ function registerDomainRoutes<E extends Env, S extends Schema>(app: Hono<E, S>, 
     .get("/api/runtime/environment", runtimeRoutes.environment)
     .get("/api/runtime/in-use", appData, runtimeRoutes.inUse)
     .get("/api/files", fileRoutes.list)
+    // ファイル名の再帰検索 (中身は読まない)。path と q はクエリで受ける
+    .get("/api/files/find", fileRoutes.find)
     // 存在確認 (本文を取得しない)。一覧と同じ root 相対の path を受ける
     .get("/api/files/stat", fileRoutes.stat)
     // 一覧と同じ root 相対の path を受ける (repo の外は 200 + branch: null)

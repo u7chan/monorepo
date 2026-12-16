@@ -12,6 +12,7 @@ import {
 import { fileExtension } from "../path-strings";
 import {
   FileDownloadCheckSchema,
+  FileFindSchema,
   FileListingSchema,
   FilePreviewSchema,
   FileRenameSchema,
@@ -239,6 +240,25 @@ export function createFileRoutes({
       if (!parsed.success) {
         return c.json({ error: "サンドボックスのファイル一覧が不正です" }, 502);
       }
+      return c.json(parsed.data);
+    },
+    /**
+     * ファイル名の再帰検索。中身は読まず、`.git` と symlink の先は辿らない。
+     * `q` の検証 (空・長さ) と path の検証はサンドボックスが行い、BFF は応答だけを検証して返す。
+     */
+    find: async (c: Context) => {
+      if (!workspace) return sandboxNotConfigured(c);
+      let result: unknown;
+      try {
+        result = await workspace.findFiles(c.req.query("path") ?? ".", c.req.query("q") ?? "");
+      } catch (error) {
+        return sandboxFailure(c, error);
+      }
+      const parsed = FileFindSchema.safeParse(result);
+      if (!parsed.success) {
+        return c.json({ error: "サンドボックスのファイル検索結果が不正です" }, 502);
+      }
+      c.header("Cache-Control", "no-store");
       return c.json(parsed.data);
     },
     /**

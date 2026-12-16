@@ -11,7 +11,12 @@ import {
   type HtmlPreviewPolicy,
 } from "../src/routes/files";
 import { SandboxRequestError, type SandboxWorkspaceClient } from "../src/sandbox/client";
-import { SANDBOX_MAX_UPLOAD_BYTES, type SandboxFileListing, type SandboxGitInfo } from "../src/sandbox/protocol";
+import {
+  SANDBOX_MAX_UPLOAD_BYTES,
+  type SandboxFileFindResult,
+  type SandboxFileListing,
+  type SandboxGitInfo,
+} from "../src/sandbox/protocol";
 import { jsonBody } from "./http-helpers";
 
 const LISTING: SandboxFileListing = {
@@ -19,6 +24,15 @@ const LISTING: SandboxFileListing = {
   entries: [
     { name: "client", type: "dir" },
     { name: "index.ts", type: "file", size: 12, mtime: 1700000000000 },
+  ],
+  truncated: false,
+};
+
+const FINDING: SandboxFileFindResult = {
+  path: "src",
+  matches: [
+    { path: "client/file.ts", name: "file.ts", type: "file" },
+    { path: "files", name: "files", type: "dir" },
   ],
   truncated: false,
 };
@@ -42,6 +56,8 @@ function stubFiles(
   raw: string[];
   /** rawFile へ中継した `Range` (ヘッダ無しは undefined) */
   rawRanges: Array<string | undefined>;
+  /** findFiles へ渡した path と照合語 */
+  found: Array<{ path: string; query: string }>;
 } {
   const paths: string[] = [];
   const gitPaths: string[] = [];
@@ -53,6 +69,7 @@ function stubFiles(
   const stat: string[] = [];
   const raw: string[] = [];
   const rawRanges: Array<string | undefined> = [];
+  const found: Array<{ path: string; query: string }> = [];
   return {
     paths,
     gitPaths,
@@ -64,6 +81,7 @@ function stubFiles(
     stat,
     raw,
     rawRanges,
+    found,
     workspace: {
       previewFile: async (path: string) => {
         previewed.push(path);
@@ -110,6 +128,10 @@ function stubFiles(
       // ダウンロードは BFF の中継を file-download.test.ts で見る
       downloadEntry: async () => ({ contentType: "application/zip", contentDisposition: "attachment", body: null }),
       checkDownload: async () => ({ kind: "archive", name: "src.zip", bytes: 0, entries: 0, skipped: [] }),
+      findFiles: async (path: string, query: string) => {
+        found.push({ path, query });
+        return FINDING;
+      },
     },
   };
 }
@@ -910,6 +932,56 @@ test("GET /api/files answers 503 when the sandbox is not configured", async () =
     // 画面に理由を出すため、必要な環境変数を本文に含める
     assert.match(body.error, /PI_SANDBOX_URL/);
     assert.match(body.error, /PI_SANDBOX_TOKEN/);
+  } finally {
+    await bff.close();
+  }
+});
+
+test("GET /api/files/find relays the name search and does not cache it", async () => {
+  const { workspace, found, stat } = stubFiles();
+  const bff = await createBffApp({ cwd: "/tmp/project", sessionStoreDir: null, pi: null, workspace });
+  try {
+    const response = await bff.app.request("/api/files/find?path=src&q=find");
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("Cache-Control"), "no-store");
+    assert.deepEqual(await response.json(), FINDING);
+    assert.deepEqual(found, [{ path: "src", query: "find" }]);
+    assert.deepEqual(stat, [], "検索で存在確認の API を呼んでいる");
+
+    // path の省略は root、q の省略は空文字のままサンドボックスへ渡す (検証はサンドボックスが行う)
+    await bff.app.request("/api/files/find");
+    assert.deepEqual(found[1], { path: ".", query: "" });
+
+    // 400 / 404 は status と文言をそのまま透過する
+    workspace.findFiles = async () => {
+      throw new SandboxRequestError("Search query is required", 400);
+    };
+    const empty = await bff.app.request("/api/files/find?q=");
+    assert.equal(empty.status, 400);
+    assert.deepEqual(await empty.json(), { error: "Search query is required" });
+    workspace.findFiles = async () => {
+      throw new SandboxRequestError("Path not found: /tmp/project/nope", 404);
+    };
+    assert.equal((await bff.app.request("/api/files/find?path=nope&q=a")).status, 404);
+
+    // サンドボックス側の障害と契約外の応答は 502
+    workspace.findFiles = async () => {
+      throw new SandboxRequestError("サンドボックスに接続できません", 502);
+    };
+    assert.equal((await bff.app.request("/api/files/find?q=a")).status, 502);
+    workspace.findFiles = async () => ({ path: ".", matches: [{ name: "x" }], truncated: false }) as never;
+    const malformed = await bff.app.request("/api/files/find?q=a");
+    assert.equal(malformed.status, 502);
+    assert.deepEqual(await malformed.json(), { error: "サンドボックスのファイル検索結果が不正です" });
+  } finally {
+    await bff.close();
+  }
+});
+
+test("GET /api/files/find answers 503 when the sandbox is not configured", async () => {
+  const bff = await createBffApp({ cwd: "/tmp/project", sessionStoreDir: null, pi: null, workspace: null });
+  try {
+    assert.equal((await bff.app.request("/api/files/find?q=a")).status, 503);
   } finally {
     await bff.close();
   }

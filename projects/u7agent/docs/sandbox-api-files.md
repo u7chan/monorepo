@@ -250,6 +250,27 @@ X-Content-Type-Options: nosniff
 - 400: `path` が root 外へ解決される / 不正、ディレクトリでない（`Not a directory: …`）、読み取り不能。404: 実在しない（`Path not found: …`）。文言は `ls` ツールに寄せる
 - root 外の拒否は URL 経由の不正参照を防ぐ入力検証で、サンドボックスが読める範囲を絞るものではない（サンドボックスは元々 `bash` / `read` を実行でき、読み取り範囲は変わらない）
 
+## `GET /v1/files/find`
+
+`path`（root 相対、省略時は root）の配下を**名前で再帰検索**する。中身は読まない。`q` は前後の空白を除いた 1 文字以上で、空は 400（`Search query is required`）、長すぎる値も 400（`Search query is too long (max … characters)`）。
+
+```json
+{
+  "path": ".",
+  "matches": [
+    { "path": "docs/file-tree.md", "name": "file-tree.md", "type": "file" },
+    { "path": "files", "name": "files", "type": "dir", "symlink": true }
+  ],
+  "truncated": false
+}
+```
+
+- `path` の解決と検証は [`GET /v1/files`](#get-v1files) と同じ（root 外 400 / 実在しない 404 / ディレクトリ以外 400）
+- 照合はベース名の部分一致。Unicode の NFC に揃え、大文字小文字を無視する。ファイルとフォルダの両方を返し、`matches[].path` は検索したディレクトリ基準の `/` 区切りの相対パス
+- 走査は幅優先（浅い階層が先）で、同じ階層は名前順。`matches[].type` は symlink を辿った先の実体種別、`symlink: true` は symlink の行
+- `.git` / `node_modules` 名のエントリは一致にも走査にも出さない。hidden file のそれ以外は対象に含める。symlink は一致した行だけ返し、先は辿らない（root 外へ出ない）。読めないサブディレクトリは飛ばす
+- 結果件数と走査件数には上限があり、超えると `truncated: true` で打ち切る。上限の値は `server/src/sandbox/protocol.ts` の定数が正
+
 ## `GET /v1/files/git`
 
 `path`（root 相対、省略時は root）のディレクトリが属する repo の HEAD を返す。読み取り専用で、`git` の子プロセスを起動するのはサンドボックスだけ（BFF はプロセスを起こさない）。**repo の外と `git` の無い環境はエラーにせず `branch: null`** を返す。

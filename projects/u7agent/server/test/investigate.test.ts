@@ -136,6 +136,7 @@ function stubWorkspace(): SandboxWorkspaceClient {
       body: null,
     }),
     checkDownload: async () => ({ kind: "file", name: "a.txt", entries: 0, bytes: 0, skipped: [] }),
+    findFiles: async () => ({ path: ".", matches: [], truncated: false }),
   };
 }
 

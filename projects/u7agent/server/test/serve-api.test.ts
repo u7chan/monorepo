@@ -48,6 +48,7 @@ const workspace: SandboxWorkspaceClient = {
     body: null,
   }),
   checkDownload: async () => ({ kind: "file", name: "a.txt", bytes: 0, entries: 0, skipped: [] }),
+  findFiles: async () => ({ path: ".", matches: [], truncated: false }),
 };
 
 /** セッションを 2 つ作る (未所属なので cwd は root = "")。実績は root の作業ディレクトリに置く */
