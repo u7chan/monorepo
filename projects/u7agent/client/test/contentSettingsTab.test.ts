@@ -80,10 +80,11 @@ function render(
     /** URL が決める面。この component は選択中の面だけを描く (既定は画像生成) */
     subsection?: ContentSubsection;
     /** 試行の一覧と操作の状態 (画像の面だけが使う) */
-    trials?: ContentTrial[];
+    trials?: ContentTrial[] | null;
     /** 選択行の全文（未指定は先頭の行） */
     trialDetail?: ContentTrial | null;
     trialHasMore?: boolean;
+    trialLoadingMore?: boolean;
     trialKeyEpoch?: number;
     trialArtifactUsage?: { count: number; bytes: number };
     trialArtifactWarning?: { thresholdBytes: number; warning: boolean } | null;
@@ -108,10 +109,10 @@ function render(
         onSaveSelection: async () => true,
         onSaveSpeech: async () => true,
         onRefreshCatalog: () => {},
-        trials: options.trials ?? [],
+        trials: options.trials === undefined ? [] : options.trials,
         trialDetail: options.trialDetail !== undefined ? options.trialDetail : (options.trials?.[0] ?? null),
         trialHasMore: options.trialHasMore ?? false,
-        trialLoadingMore: false,
+        trialLoadingMore: options.trialLoadingMore ?? false,
         onSelectTrial: () => {},
         onLoadTrial: async () => options.trials?.[0] ?? null,
         onLoadMoreTrials: async () => true,
@@ -171,10 +172,12 @@ test("全文を取得できるまでプロンプトは抜粋と明示し、コ�
   const latest = render({ trials: [TRIAL_BASE] });
   assert.ok(latest.includes("送ったプロンプト（抜粋）"), "抜粋であることをラベルに出す");
   assert.ok(latest.includes("全文を取得中です。取得できるまでコピーはできません。"), "コピーできない理由を出す");
+  assert.ok(latest.includes("run-spinner"), "全文の取得中はスピナーを出す");
   assert.equal(latest.includes("送ったプロンプトをコピー"), false, "抜粋をコピーさせない");
 
   const loading = render({ subsection: "history", trials: [TRIAL_BASE], trialDetail: null });
   assert.ok(loading.includes("送ったプロンプト（抜粋）"), "履歴の詳細も取得中は抜粋と明示する");
+  assert.ok(loading.includes("run-spinner"), "履歴の詳細も全文の取得中はスピナーを出す");
   assert.equal(loading.includes("送ったプロンプトをコピー"), false);
 
   const loaded = render({ subsection: "history", trials: [TRIAL_BASE], trialDetail: TRIAL_BASE });
@@ -501,14 +504,25 @@ test("未設定でも試行の履歴と証拠を出し、新規生成だけを�
 
 test("実行中は主ボタンを無効にして中断を出し、証拠と履歴にキー世代を出す", () => {
   const html = render({
-    trials: [{ ...TRIAL_BASE, state: "running", finishedAt: null, durationMs: null, keyEpoch: 0 }],
+    trials: [
+      {
+        ...TRIAL_BASE,
+        state: "running",
+        finishedAt: null,
+        durationMs: null,
+        keyEpoch: 0,
+        artifactState: "none",
+        artifact: null,
+        charged: false,
+      },
+    ],
     trialKeyEpoch: 1,
   });
-  assert.match(
-    html,
-    /<button[^>]*\sdisabled=""[^>]*>(?:(?!<\/button>)[\s\S])*?生成中…/,
-    "実行中は主ボタンを無効にする",
-  );
+  const primary = /<button[^>]*\sdisabled=""[^>]*>(?:(?!<\/button>)[\s\S])*?生成中…<\/button>/.exec(html)?.[0] ?? "";
+  assert.ok(primary !== "", "実行中は主ボタンを無効にする");
+  assert.ok(primary.includes("run-spinner"), "実行中の主ボタンにスピナーを出す");
+  const runningStatus = /<p[^>]*role="status"[^>]*>(?:(?!<\/p>)[\s\S])*?生成中です。送信した/.exec(html)?.[0] ?? "";
+  assert.ok(runningStatus.includes("run-spinner"), "結果の生成中表示にもスピナーを出す");
   assert.match(html, />中断<\/button>/, "中断の導線を出す");
   assert.ok(html.includes("実行中です。完了するか中断してください"), "状態を出す");
   assert.ok(html.includes("旧キー（世代 0）"), "現在のキー世代と混ぜない");
@@ -1107,6 +1121,40 @@ test("履歴に続きのページがあるときだけ「さらに読み込む�
   assert.ok(withMore.includes("さらに読み込む"), "続きがあることを出す");
 });
 
+test("履歴の初回取得中と続きの読み込み中はスピナーを出し、空の一覧と混同しない", () => {
+  const loading = render({ subsection: "history", trials: null });
+  assert.ok(loading.includes("履歴を読み込んでいます…"), "初回取得中の文言を出す");
+  assert.ok(loading.includes("run-spinner"), "初回取得中はスピナーを出す");
+  assert.equal(loading.includes("条件に合う履歴はありません。"), false, "取得中に空の案内を出さない");
+
+  const more = render({ subsection: "history", trials: [TRIAL_BASE], trialHasMore: true, trialLoadingMore: true });
+  const button = /<button[^>]*disabled=""[^>]*>(?:(?!<\/button>)[\s\S])*?読み込み中…<\/button>/.exec(more)?.[0] ?? "";
+  assert.ok(button.includes("run-spinner"), "続きの読み込み中はボタンにスピナーを出す");
+});
+
+test("履歴の初回取得に失敗したときは、読み込み中のスピナーを出さず失敗として表示する", () => {
+  const html = render({
+    subsection: "history",
+    trials: null,
+    trialNote: { text: "試行の履歴を取得できませんでした。接続できません", error: true },
+  });
+  assert.ok(html.includes("試行の履歴を取得できませんでした。接続できません"), "取得失敗の理由を出す");
+  assert.ok(html.includes("履歴を読み込めませんでした。"), "一覧と詳細を失敗状態として表示する");
+  assert.equal(html.includes("履歴を読み込んでいます…"), false, "読み込み中の文言を残さない");
+  assert.equal(html.includes("run-spinner"), false, "読み込み中のスピナーを残さない");
+});
+
+test("履歴の実行中の行にもスピナーを出す", () => {
+  const html = render({
+    subsection: "history",
+    trials: [
+      { ...TRIAL_BASE, state: "running", finishedAt: null, durationMs: null, artifactState: "none", artifact: null },
+    ],
+  });
+  const row = /<li[\s\S]*?<\/li>/.exec(html)?.[0] ?? "";
+  assert.ok(row.includes("run-spinner"), "実行中の履歴行にもスピナーを出す");
+});
+
 // --- 画像の生成元（OpenRouter / Codex） ---
 
 test("生成元の radio を出し、Codex ではモデル一覧を出さない", () => {
@@ -1209,6 +1257,7 @@ test("[カタログ更新] は一覧を持つ面にだけ置き、Codex と BGM 
     /<button[^>]*disabled=""[^>]*>(?:(?!<\/button>)[\s\S])*更新中/,
     "取得中は [更新中] にして押せなくする",
   );
+  assert.ok(refreshing.includes("run-spinner"), "取得中はスピナーも出す");
   assert.match(
     render({ saving: "selection" }),
     /<button[^>]*disabled=""[^>]*>(?:(?!<\/button>)[\s\S])*カタログ更新/,

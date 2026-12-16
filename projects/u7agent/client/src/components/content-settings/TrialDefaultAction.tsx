@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createTrialDefaultAction, INITIAL_TRIAL_DEFAULT_STATE, type TrialDefaultState } from "../../lib/trialDefault";
-import { CheckIcon } from "../icons";
+import { CheckIcon, RunSpinnerIcon } from "../icons";
 
 /** 保存できなかったときの 1 行。理由は共有の設定の注記に出るため、ここでは取り違えを防ぐ文言だけを出す */
 const FAILED_NOTE = "既定として保存できませんでした。画面の注記を確認してください。";
@@ -45,9 +45,10 @@ export function TrialDefaultAction<Target>({
         type="button"
         className="btn-quiet"
         disabled={disabled || blockedReason != null || state.saving}
+        aria-busy={state.saving}
         onClick={() => void action.run(target, onSave)}
       >
-        <CheckIcon />
+        {state.saving ? <RunSpinnerIcon /> : <CheckIcon />}
         {label}
       </button>
       {blockedReason != null ? (

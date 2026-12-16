@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { cn } from "../../lib/cn";
 import {
   CONTENT_IMAGE_PROVIDER_HEADING,
@@ -8,6 +9,7 @@ import {
   imageAuthNotice,
 } from "../../lib/contentSettings/image";
 import type { ContentSettingsResponse, ImageGenerationProvider } from "../../types";
+import { RunSpinnerIcon } from "../icons";
 import { ProviderBadgeTag } from "../model-settings/ProviderBadgeTag";
 
 /**
@@ -27,6 +29,16 @@ export function ImageProviderSection({
 }) {
   const current = settings.image.provider;
   const notice = imageAuthNotice(settings);
+  const [pending, setPending] = useState<ImageGenerationProvider | null>(null);
+  const choose = async (provider: ImageGenerationProvider): Promise<void> => {
+    if (provider === current || pending !== null) return;
+    setPending(provider);
+    try {
+      if (await onSave(provider)) onSaved();
+    } finally {
+      setPending(null);
+    }
+  };
   return (
     <section className="grid gap-2 rounded-lg border border-line bg-raised px-3 py-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
@@ -43,7 +55,7 @@ export function ImageProviderSection({
             className={cn(
               "flex min-w-0 items-start gap-2 rounded-lg border px-2.5 py-2",
               option.value === current ? "border-accent/60 bg-soft" : "border-line bg-base",
-              busy ? "opacity-60" : null,
+              busy || pending !== null ? "opacity-60" : null,
             )}
           >
             <input
@@ -52,16 +64,14 @@ export function ImageProviderSection({
               className="mt-0.5"
               value={option.value}
               checked={option.value === current}
-              disabled={busy}
-              onChange={() => {
-                if (option.value === current) return;
-                void onSave(option.value).then((saved) => {
-                  if (saved) onSaved();
-                });
-              }}
+              disabled={busy || pending !== null}
+              onChange={() => void choose(option.value)}
             />
             <span className="grid min-w-0 gap-0.5">
-              <span className="text-xs font-semibold text-ink-strong">{option.label}</span>
+              <span className="flex items-center gap-1.5 text-xs font-semibold text-ink-strong">
+                {pending === option.value ? <RunSpinnerIcon /> : null}
+                {option.label}
+              </span>
               <span className="text-2xs leading-relaxed text-ink-muted">{option.description}</span>
             </span>
           </label>

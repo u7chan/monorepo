@@ -19,7 +19,7 @@ import type {
   CreateContentTrialBody,
   UpdateContentSpeechBody,
 } from "../../types";
-import { MinusIcon, PlusIcon } from "../icons";
+import { MinusIcon, PlusIcon, RunSpinnerIcon } from "../icons";
 import { TrialArtifactMeta, TrialResultViewport } from "./TrialResultViewport";
 import { TrialEmptyNote, TrialNoteLines, TrialRunControls, TrialRunSection } from "./TrialRun";
 import { TrialDefaultAction, UNCONFIGURED_BLOCKED_NOTE } from "./TrialDefaultAction";
@@ -186,9 +186,9 @@ export function SpeechTrialSection({
         running={running !== null}
         panel={panel}
         blocked={blocked}
-        onStart={() => void start(draft)}
-        onCancel={() => {
-          if (running) void onCancel(running.id);
+        onStart={() => start(draft)}
+        onCancel={async () => {
+          if (running) await onCancel(running.id);
         }}
       />
 
@@ -215,7 +215,12 @@ export function SpeechTrialSection({
           }
           prompt={latestDetail?.prompt ?? trialHistoryRow(latest, keyEpoch).promptPreview}
           promptComplete={latestDetail !== null}
-          promptDetail={`演技指示: ${snapshot?.instructions ?? "読み込み中…"} · 話速: ${snapshot?.speed ?? speedLabel}`}
+          promptDetail={
+            <span className="inline-flex items-center gap-1.5">
+              {snapshot === null ? <RunSpinnerIcon /> : null}
+              <span>{`演技指示: ${snapshot?.instructions ?? "読み込み中…"} · 話速: ${snapshot?.speed ?? speedLabel}`}</span>
+            </span>
+          }
           defaultAction={
             <TrialDefaultAction
               key={latest.id}

@@ -1,7 +1,7 @@
 import { useEffect, useRef, type FormEvent, type ReactNode, type RefObject } from "react";
 import { cn } from "../lib/cn";
 import { ModalDialog, type ModalDialogHandle } from "./ModalDialog";
-import { CloseIcon } from "./icons";
+import { CloseIcon, RunSpinnerIcon } from "./icons";
 
 export type WorkDialogNote = {
   /** フッターの 1 行。エラー / 実行できない理由 / 案内のどれを出すかは呼び出し側が決める */
@@ -35,7 +35,7 @@ export type WorkDialogProps = {
    */
   handleRef?: RefObject<ModalDialogHandle | null>;
   /** 主ボタン。省略するとフッターを描かない（完了後に X だけを残す面で使う） */
-  submit?: { label: string; tone: "primary" | "danger"; disabled: boolean };
+  submit?: { label: string; tone: "primary" | "danger"; disabled: boolean; busy?: boolean };
   /** フッター左端の補助操作（削除など）。省略すると右寄せのキャンセルと主ボタンだけになる */
   leadingAction?: ReactNode;
   /** フッターの注記。省略するとフッターはアクション行だけになる (注記行は任意) */
@@ -109,6 +109,7 @@ export function WorkDialog({
         disabled={submit?.disabled ?? true}
         className={submit?.tone === "danger" ? "btn-danger singleColumn:min-h-11" : "btn-primary singleColumn:min-h-11"}
       >
+        {submit?.busy ? <RunSpinnerIcon tone={submit.tone === "danger" ? "danger" : "on-accent"} /> : null}
         {submit?.label}
       </button>
     </>

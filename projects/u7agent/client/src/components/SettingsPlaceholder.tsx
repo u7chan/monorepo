@@ -1,4 +1,5 @@
 import { RELOAD_ABOVE_NOTE } from "../lib/settingsNotes";
+import { RunSpinnerIcon } from "./icons";
 
 /** 取得前の本文。読み込み中と取得失敗で同じ枠を使い、失敗のときは取り直す場所だけを案内する */
 export function SettingsPlaceholder({ label, note }: { label: string; note: { text: string; error: boolean } }) {
@@ -12,7 +13,12 @@ export function SettingsPlaceholder({ label, note }: { label: string; note: { te
               <p>{RELOAD_ABOVE_NOTE}</p>
             </>
           ) : (
-            <p role="status">{label}を読み込んでいます。</p>
+            <p role="status" className="flex items-start gap-2">
+              <span className="mt-0.5 shrink-0">
+                <RunSpinnerIcon />
+              </span>
+              <span>{label}を読み込んでいます。</span>
+            </p>
           )}
         </div>
       </div>

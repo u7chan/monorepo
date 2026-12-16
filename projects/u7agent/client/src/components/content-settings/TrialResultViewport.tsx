@@ -1,10 +1,10 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useMessageCopy } from "../../hooks/useMessageCopy";
 import { trialArtifactUrl, trialHistoryRow } from "../../lib/contentTrials";
 import { cn } from "../../lib/cn";
 import type { ContentTrialSummary } from "../../types";
 import { CopyButton } from "../chat/CopyButton";
-import { DownloadIcon, PencilIcon, RefreshIcon, TrashIcon } from "../icons";
+import { DownloadIcon, PencilIcon, RefreshIcon, RunSpinnerIcon, TrashIcon } from "../icons";
 
 /**
  * 1 つの結果。生成タブの直近 (`latest`) と履歴の詳細 (`history`) で同じ骨格を使い、成果物の見せ方と
@@ -49,7 +49,7 @@ export function TrialResultViewport({
   prompt: string;
   /** 全文を取得できているか。false の間は抜粋と明示し、コピーを出さない（欠けた文面をコピーさせない） */
   promptComplete?: boolean;
-  promptDetail?: string;
+  promptDetail?: ReactNode;
   params?: ReactNode;
   defaultAction?: ReactNode;
   onPrefill?: () => Promise<void>;
@@ -61,12 +61,28 @@ export function TrialResultViewport({
   const { copiedId, copyMessage, copyFailure } = useMessageCopy(trial.id);
   const copyId = "prompt";
   const latest = variant === "latest";
+  const [pending, setPending] = useState<"prefill" | "another" | "delete" | null>(null);
+  const run = async (kind: "prefill" | "another" | "delete", action: () => Promise<unknown>): Promise<void> => {
+    if (pending !== null) return;
+    setPending(kind);
+    try {
+      await action();
+    } finally {
+      setPending(null);
+    }
+  };
 
   return (
     <div className={cn("grid gap-2", latest && "rounded-lg border border-line bg-soft p-3")}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="text-xs font-semibold text-ink-strong">{latest ? "直近の結果" : "結果"}</span>
-        <span className={cn("text-2xs", trial.state === "failed" ? "text-warn" : "text-ink-muted")}>
+        <span
+          className={cn(
+            "inline-flex items-center gap-1.5 text-2xs",
+            trial.state === "failed" ? "text-warn" : "text-ink-muted",
+          )}
+        >
+          {trial.state === "running" ? <RunSpinnerIcon /> : null}
           {row.stateLabel}
         </span>
         <code className="text-2xs text-ink-ghost">{row.model}</code>
@@ -83,8 +99,11 @@ export function TrialResultViewport({
       {artifact !== null ? (
         artifact
       ) : trial.state === "running" ? (
-        <p className="text-2xs text-ink-muted" role="status">
-          生成中です。送信した{sentNoun}を表示しています（入力欄の編集とは別です）。
+        <p className="flex items-start gap-1.5 text-2xs text-ink-muted" role="status">
+          <span className="mt-0.5 shrink-0">
+            <RunSpinnerIcon />
+          </span>
+          <span>生成中です。送信した{sentNoun}を表示しています（入力欄の編集とは別です）。</span>
         </p>
       ) : (
         <p className="text-2xs leading-relaxed text-ink-faint">
@@ -126,7 +145,12 @@ export function TrialResultViewport({
         </p>
         {promptDetail === undefined ? null : <p className="text-2xs text-ink-muted">{promptDetail}</p>}
         {promptComplete ? null : (
-          <p className="text-2xs text-ink-faint">全文を取得中です。取得できるまでコピーはできません。</p>
+          <p className="flex items-start gap-1.5 text-2xs text-ink-faint">
+            <span className="mt-0.5 shrink-0">
+              <RunSpinnerIcon />
+            </span>
+            <span>全文を取得中です。取得できるまでコピーはできません。</span>
+          </p>
         )}
       </div>
 
@@ -134,14 +158,26 @@ export function TrialResultViewport({
 
       <div className="flex flex-wrap items-center gap-2">
         {onPrefill === undefined ? null : (
-          <button type="button" className="btn-primary" disabled={busy} onClick={() => void onPrefill()}>
-            <PencilIcon />
+          <button
+            type="button"
+            className="btn-primary"
+            disabled={busy || pending !== null}
+            aria-busy={pending === "prefill"}
+            onClick={() => void run("prefill", onPrefill)}
+          >
+            {pending === "prefill" ? <RunSpinnerIcon tone="on-accent" /> : <PencilIcon />}
             この内容で編集
           </button>
         )}
         {onAnotherTake === undefined ? null : (
-          <button type="button" className="btn-quiet" disabled={busy || running} onClick={() => void onAnotherTake()}>
-            <RefreshIcon />
+          <button
+            type="button"
+            className="btn-quiet"
+            disabled={busy || running || pending !== null}
+            aria-busy={pending === "another"}
+            onClick={() => void run("another", onAnotherTake)}
+          >
+            {pending === "another" ? <RunSpinnerIcon /> : <RefreshIcon />}
             もう一度生成
           </button>
         )}
@@ -151,10 +187,11 @@ export function TrialResultViewport({
         <button
           type="button"
           className="btn-quiet"
-          disabled={busy || trial.state === "running"}
-          onClick={() => void onDelete(trial.id)}
+          disabled={busy || trial.state === "running" || pending !== null}
+          aria-busy={pending === "delete"}
+          onClick={() => void run("delete", () => onDelete(trial.id))}
         >
-          <TrashIcon />
+          {pending === "delete" ? <RunSpinnerIcon /> : <TrashIcon />}
           削除
         </button>
       </div>

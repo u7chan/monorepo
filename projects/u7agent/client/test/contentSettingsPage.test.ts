@@ -222,6 +222,7 @@ test("URL が音声を指すときは音声タブを選び、音声の面だけ�
 test("取得前はタブ行も面も出さず、この画面の注記と再読み込みの導線を出す", () => {
   const html = render(contentSettings({ settings: null }));
   assert.ok(html.includes("コンテンツ生成の設定"), "取得前の見出しを出す");
+  assert.ok(html.includes("run-spinner"), "取得中はスピナーを出す");
   assert.equal(html.includes('role="tablist"'), false, "面の中身が無い間はタブ行を出さない");
   assert.ok(html.includes(CONTENT_SETTINGS_NOTE), "hook の注記をそのまま見せる");
   assert.ok(html.includes("再読み込み"), "この画面の再読み込みを出す");

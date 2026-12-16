@@ -1,7 +1,7 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { TRIAL_CHARGE_NOTE, trialPanelNote, type TrialPanelState } from "../../lib/contentTrials";
 import { cn } from "../../lib/cn";
-import { CheckIcon } from "../icons";
+import { CheckIcon, RunSpinnerIcon } from "../icons";
 
 /**
  * 3 タブ共通のワンショット生成の面。見出し・説明・余白を 1 か所に持ち、面ごとの差は入力欄の中身だけにする。
@@ -35,19 +35,44 @@ export function TrialRunControls({
   panel: TrialPanelState;
   /** 開始できない理由。null なら押せる */
   blocked: string | null;
-  onStart: () => void;
-  onCancel: () => void;
+  onStart: () => Promise<unknown>;
+  onCancel: () => Promise<unknown>;
 }) {
+  const [pending, setPending] = useState<"start" | "cancel" | null>(null);
+  const run = async (kind: "start" | "cancel", action: () => Promise<unknown>): Promise<void> => {
+    if (pending !== null) return;
+    setPending(kind);
+    try {
+      await action();
+    } finally {
+      setPending(null);
+    }
+  };
+  const generating = running || pending === "start";
+  const canceling = pending === "cancel";
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className="btn-primary" disabled={busy || blocked !== null} onClick={onStart}>
-          <CheckIcon />
-          {running ? "生成中…" : "試行する"}
+        <button
+          type="button"
+          className="btn-primary"
+          disabled={busy || pending !== null || blocked !== null}
+          aria-busy={generating}
+          onClick={() => void run("start", onStart)}
+        >
+          {generating ? <RunSpinnerIcon tone="on-accent" /> : <CheckIcon />}
+          {generating ? "生成中…" : "試行する"}
         </button>
         {running ? (
-          <button type="button" className="btn-quiet" disabled={busy} onClick={onCancel}>
-            中断
+          <button
+            type="button"
+            className="btn-quiet"
+            disabled={busy || pending !== null}
+            aria-busy={canceling}
+            onClick={() => void run("cancel", onCancel)}
+          >
+            {canceling ? <RunSpinnerIcon /> : null}
+            {canceling ? "中断中…" : "中断"}
           </button>
         ) : null}
         <p role="status" className="min-w-0 text-2xs text-ink-muted">

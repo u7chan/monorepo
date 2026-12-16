@@ -2,7 +2,7 @@ import { useId, useRef, useState, type FormEvent } from "react";
 import type { ContentKeyActionResult } from "../../hooks/useContentSettings";
 import { cn } from "../../lib/cn";
 import { API_KEY_MIN_LENGTH, validateApiKey } from "../../lib/modelSettings";
-import { TrashIcon } from "../icons";
+import { RunSpinnerIcon, TrashIcon } from "../icons";
 import type { ModalDialogHandle } from "../ModalDialog";
 import { WorkDialog } from "../WorkDialog";
 
@@ -39,13 +39,15 @@ export function ContentKeyDialog({
   const shellRef = useRef<ModalDialogHandle | null>(null);
   // 遅れて届くページ再読み込みの応答で消されないよう、キー操作の失敗理由はモーダル自身が持つ
   const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState<"save" | "remove" | null>(null);
 
-  const canSave = runtimeAvailable && !busy && apiKey.length > 0;
+  const dialogBusy = busy || pending !== null;
+  const canSave = runtimeAvailable && !dialogBusy && apiKey.length > 0;
   const footerNote = error ? { text: error, danger: true } : undefined;
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!canSave) return;
+    if (!canSave || pending !== null) return;
     const invalid = validateApiKey(apiKey);
     if (invalid) {
       setError(invalid);
@@ -53,40 +55,56 @@ export function ContentKeyDialog({
     }
     setError(null);
     void (async () => {
-      const result = await onSubmit();
-      if (result.ok) shellRef.current?.requestClose();
-      else setError(result.error);
+      setPending("save");
+      try {
+        const result = await onSubmit();
+        if (result.ok) shellRef.current?.requestClose();
+        else setError(result.error);
+      } finally {
+        setPending(null);
+      }
     })();
   };
 
   const handleRemove = async () => {
-    if (!runtimeAvailable || busy) return;
+    if (!runtimeAvailable || dialogBusy) return;
     setError(null);
-    const outcome = await onRemove();
-    if (outcome.kind === "removed") shellRef.current?.requestClose();
-    else if (outcome.kind === "failed") setError(outcome.error);
+    setPending("remove");
+    try {
+      const outcome = await onRemove();
+      if (outcome.kind === "removed") shellRef.current?.requestClose();
+      else if (outcome.kind === "failed") setError(outcome.error);
+    } finally {
+      setPending(null);
+    }
   };
 
   return (
     <WorkDialog
       eyebrow="CONTENT"
       title="コンテンツ生成のAPIキー"
-      busy={busy}
+      busy={dialogBusy}
       handleRef={shellRef}
       onClose={onClose}
       onSubmit={handleSubmit}
       initialFocusRef={cancelRef}
       note={footerNote}
-      submit={{ label: keyStored ? "上書き保存" : "保存", tone: "primary", disabled: !canSave }}
+      submit={{
+        label: keyStored ? "上書き保存" : "保存",
+        tone: "primary",
+        disabled: !canSave,
+        busy: pending === "save",
+      }}
       leadingAction={
         keyStored ? (
           <button
             type="button"
             className="btn-quiet text-danger-text singleColumn:min-h-11"
-            disabled={!runtimeAvailable || busy}
+            disabled={!runtimeAvailable || dialogBusy}
+            aria-busy={pending === "remove"}
             onClick={() => void handleRemove()}
           >
-            <TrashIcon />
+            {pending === "remove" ? <RunSpinnerIcon /> : <TrashIcon />}
             削除
           </button>
         ) : undefined
@@ -113,7 +131,7 @@ export function ContentKeyDialog({
           aria-label="コンテンツ生成のAPIキー"
           autoComplete="off"
           spellCheck={false}
-          disabled={!runtimeAvailable || busy}
+          disabled={!runtimeAvailable || dialogBusy}
           onChange={(event) => {
             setError(null);
             onChange(event.currentTarget.value);

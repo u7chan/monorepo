@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import {
   trialKindLabel,
   trialStateLabel,
@@ -8,7 +8,7 @@ import {
 } from "../../lib/contentTrials";
 import { cn } from "../../lib/cn";
 import type { ContentTrialSummary } from "../../types";
-import { ImageIcon, MusicIcon, SpeechIcon, TrashIcon } from "../icons";
+import { ImageIcon, MusicIcon, RunSpinnerIcon, SpeechIcon, TrashIcon } from "../icons";
 
 /** 成功 / 失敗の絞り込み。中止・中断はどちらにも含めない */
 export const TRIAL_OUTCOME_OPTIONS: { value: TrialOutcomeFilter; label: string }[] = [
@@ -100,6 +100,8 @@ export function TrialHistoryFilters({
  * 持ち、履歴タブは行の描画だけを渡す。読み込み済みの行はすべて出し、件数で切らない。
  */
 export function TrialHistoryPanel({
+  loading,
+  failed,
   loaded,
   filtered,
   filtering,
@@ -112,6 +114,10 @@ export function TrialHistoryPanel({
   onDeleteAll,
   renderRow,
 }: {
+  /** 一覧の初回取得中。空の一覧と混同しない */
+  loading: boolean;
+  /** 一覧の取得に失敗し、表示できる行が無い */
+  failed: boolean;
   /** 読み込み済みの件数 */
   loaded: number;
   /** 絞り込み後の件数 */
@@ -125,30 +131,56 @@ export function TrialHistoryPanel({
   /** 削除できる行があるか（実行中以外） */
   deletable: boolean;
   onLoadMore: () => void;
-  onDeleteAll: () => void;
+  onDeleteAll: () => Promise<unknown>;
   /** 行の描画。面ごとにサムネイル・ボイスが違う */
   renderRow: (trial: ContentTrialSummary) => ReactNode;
 }) {
+  const [deletingAll, setDeletingAll] = useState(false);
+  const removeAll = async (): Promise<void> => {
+    if (deletingAll) return;
+    setDeletingAll(true);
+    try {
+      await onDeleteAll();
+    } finally {
+      setDeletingAll(false);
+    }
+  };
   return (
     <div className="grid min-w-0 gap-1">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="text-2xs font-semibold tracking-label text-ink-faint uppercase">
-          履歴（{filtering ? `${filtered} / ${loaded}` : loaded} 件）
+          {loading || failed ? "履歴" : `履歴（${filtering ? `${filtered} / ${loaded}` : loaded} 件）`}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {hasMore ? (
             <button type="button" className="btn-quiet" disabled={loadingMore} onClick={onLoadMore}>
+              {loadingMore ? <RunSpinnerIcon /> : null}
               {loadingMore ? "読み込み中…" : "さらに読み込む"}
             </button>
           ) : null}
-          <button type="button" className="btn-quiet" disabled={busy || !deletable} onClick={onDeleteAll}>
-            <TrashIcon />
+          <button
+            type="button"
+            className="btn-quiet"
+            disabled={busy || !deletable || deletingAll}
+            aria-busy={deletingAll}
+            onClick={() => void removeAll()}
+          >
+            {deletingAll ? <RunSpinnerIcon /> : <TrashIcon />}
             すべて削除
           </button>
         </div>
       </div>
 
-      {filtered === 0 ? (
+      {loading ? (
+        <p role="status" className="flex items-start gap-1.5 text-2xs text-ink-muted">
+          <span className="mt-0.5 shrink-0">
+            <RunSpinnerIcon />
+          </span>
+          <span>履歴を読み込んでいます…</span>
+        </p>
+      ) : failed ? (
+        <p className="text-2xs text-ink-faint">履歴を読み込めませんでした。</p>
+      ) : filtered === 0 ? (
         <p className="text-2xs text-ink-faint">条件に合う履歴はありません。</p>
       ) : (
         <div className="grid gap-1">
@@ -193,6 +225,16 @@ export function TrialHistoryRow({
   onSelect: () => void;
   onDelete: (id: string) => Promise<boolean>;
 }) {
+  const [deleting, setDeleting] = useState(false);
+  const remove = async (): Promise<void> => {
+    if (deleting) return;
+    setDeleting(true);
+    try {
+      await onDelete(row.id);
+    } finally {
+      setDeleting(false);
+    }
+  };
   return (
     <li
       className={cn(
@@ -231,7 +273,13 @@ export function TrialHistoryRow({
         onClick={onSelect}
       >
         <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-          <span className={cn("text-2xs", row.state === "failed" ? "text-warn" : "text-ink-muted")}>
+          <span
+            className={cn(
+              "inline-flex items-center gap-1.5 text-2xs",
+              row.state === "failed" ? "text-warn" : "text-ink-muted",
+            )}
+          >
+            {row.state === "running" ? <RunSpinnerIcon /> : null}
             {row.stateLabel}
           </span>
           <span className="text-2xs text-ink-muted">{trialKindLabel(row.kind)}</span>
@@ -251,11 +299,12 @@ export function TrialHistoryRow({
       <button
         type="button"
         className="btn-quiet shrink-0"
-        disabled={busy || row.state === "running"}
+        disabled={busy || row.state === "running" || deleting}
+        aria-busy={deleting}
         aria-label={`${trialStateLabel(row.state)}の試行を削除`}
-        onClick={() => void onDelete(row.id)}
+        onClick={() => void remove()}
       >
-        <TrashIcon />
+        {deleting ? <RunSpinnerIcon /> : <TrashIcon />}
       </button>
     </li>
   );

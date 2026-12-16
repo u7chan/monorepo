@@ -33,6 +33,7 @@ import type {
 } from "../../types";
 import { useConfirm } from "../ConfirmProvider";
 import { ZoomableImage } from "../ImageZoom";
+import { RunSpinnerIcon } from "../icons";
 import { MetaChip } from "../model-settings/MetaChip";
 import { TrialHistoryFilters, TrialHistoryPanel, TrialHistoryRow } from "./TrialHistory";
 import { TrialArtifactMeta, TrialResultViewport } from "./TrialResultViewport";
@@ -96,6 +97,8 @@ export function TrialHistoryTab({
   // 狭い幅で詳細を開いているか。行を選ぶまで一覧を出す
   const [narrowDetail, setNarrowDetail] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const listLoading = trials === null && note?.error !== true;
+  const listFailed = trials === null && note?.error === true;
 
   const list = trials ?? [];
   const kindScoped = kindFilter === "all" ? list : list.filter((trial) => trial.kind === kindFilter);
@@ -137,7 +140,7 @@ export function TrialHistoryTab({
       confirmLabel: "削除",
       danger: true,
     });
-    if (ok) void onDeleteAll(kind);
+    if (ok) await onDeleteAll(kind);
   };
 
   /** 全文を取ってから、履歴の行を次の操作へ渡す */
@@ -174,7 +177,18 @@ export function TrialHistoryTab({
 
   const detailView =
     selected === null ? (
-      <p className="text-2xs text-ink-faint">表示できる履歴がありません。</p>
+      listLoading ? (
+        <p role="status" className="flex items-start gap-1.5 text-2xs text-ink-muted">
+          <span className="mt-0.5 shrink-0">
+            <RunSpinnerIcon />
+          </span>
+          <span>履歴を読み込んでいます…</span>
+        </p>
+      ) : listFailed ? (
+        <p className="text-2xs text-ink-faint">履歴を読み込めませんでした。</p>
+      ) : (
+        <p className="text-2xs text-ink-faint">表示できる履歴がありません。</p>
+      )
     ) : (
       <div className="grid gap-2">
         {singleColumn ? (
@@ -207,15 +221,22 @@ export function TrialHistoryTab({
           prompt={selectedDetail?.prompt ?? trialHistoryRow(selected, keyEpoch).promptPreview}
           promptComplete={selectedDetail !== null}
           promptDetail={
-            selected.kind === "speech"
-              ? `演技指示: ${selectedDetail === null ? "読み込み中…" : speechTrialSnapshotLabels(selectedDetail).instructions} · 話速: ${
-                  selectedDetail === null
-                    ? selected.speed === null
-                      ? "モデル既定"
-                      : `${selected.speed} 倍`
-                    : speechTrialSnapshotLabels(selectedDetail).speed
-                }`
-              : undefined
+            selected.kind === "speech" ? (
+              <span className="inline-flex items-center gap-1.5">
+                {selectedDetail === null ? <RunSpinnerIcon /> : null}
+                <span>
+                  {`演技指示: ${
+                    selectedDetail === null ? "読み込み中…" : speechTrialSnapshotLabels(selectedDetail).instructions
+                  } · 話速: ${
+                    selectedDetail === null
+                      ? selected.speed === null
+                        ? "モデル既定"
+                        : `${selected.speed} 倍`
+                      : speechTrialSnapshotLabels(selectedDetail).speed
+                  }`}
+                </span>
+              </span>
+            ) : undefined
           }
           params={
             <TrialHistoryParams
@@ -239,6 +260,8 @@ export function TrialHistoryTab({
 
   const listView = (
     <TrialHistoryPanel
+      loading={listLoading}
+      failed={listFailed}
       loaded={list.length}
       filtered={filtered.length}
       filtering={filtering}
@@ -248,7 +271,7 @@ export function TrialHistoryTab({
       busy={busy}
       deletable={deletable}
       onLoadMore={() => void onLoadMore()}
-      onDeleteAll={() => void removeAll()}
+      onDeleteAll={removeAll}
       renderRow={(trial) => (
         <TrialHistoryRow
           key={trial.id}
@@ -392,7 +415,20 @@ function TrialHistoryParams({
         <Param label="話速" value={snapshot?.speed ?? (trial.speed === null ? "モデル既定" : `${trial.speed} 倍`)} />
       ) : null}
       {trial.kind === "speech" ? (
-        <Param label="演技指示" value={snapshot?.instructions ?? "読み込み中…"} className="col-span-full" />
+        <Param
+          label="演技指示"
+          value={
+            snapshot === null ? (
+              <span className="inline-flex items-center gap-1.5">
+                <RunSpinnerIcon />
+                <span>読み込み中…</span>
+              </span>
+            ) : (
+              snapshot.instructions
+            )
+          }
+          className="col-span-full"
+        />
       ) : null}
     </dl>
   );
