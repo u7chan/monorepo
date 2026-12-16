@@ -439,23 +439,17 @@ export function ContentSettingsTab({
 
         <section className="grid gap-1 border-t border-line pt-3 text-2xs leading-relaxed text-ink-muted">
           <p>
-            <code>generate_image</code>・<code>generate_speech</code>・<code>generate_bgm</code> は、 画面上部の [有効]
-            スイッチでまとめて止まります（OFF は保存した瞬間から
-            <strong>既存のセッション</strong>にも次の呼び出しから効きます。ON に戻したとき、OFF の間に作った
-            会話にはツールが無いため新しい会話が必要です。キーと選択は残ります）。
+            画像・音声・BGM は上部の [有効] で一括停止。<strong>既存のセッション</strong>にも即時反映。OFF
+            中に作った会話は再開後は新規会話が必要です（キー・選択は保持）。
           </p>
           <p>
             保存したキーは<strong>新しい会話</strong>
-            から使えます（ツール一覧はセッション作成時に固定されます）。削除しても既存の会話にはツールが残り、実行時にキー無効エラーになります。
+            から有効（ツール一覧は作成時に固定）。削除後も既存の会話にツールは残り、実行時にキー無効エラーになります。
           </p>
           <p>
-            生成物はセッションの作業フォルダの <code>generated/</code> に保存され、チャットの画像 /
-            音声としてプレビューできます。
+            生成物は作業フォルダの <code>generated/</code> に保存され、チャットでプレビューできます。
           </p>
-          <p>
-            生成済み画像や添付画像を編集に使うと、その画像は外部の provider
-            へ無変換（埋め込みメタデータを含む）で送信されます。
-          </p>
+          <p>生成済み・添付画像を編集に使うと、外部 provider へ無変換（埋め込みメタデータを含む）で送信されます。</p>
         </section>
       </div>
     </div>
