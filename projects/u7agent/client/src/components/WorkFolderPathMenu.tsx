@@ -5,6 +5,7 @@ import {
   workFolderMenu,
   workFolderPathMinWidth,
   WORK_FOLDER_COPY_STATUS,
+  type WorkFolderCopyActionKind,
   type WorkFolderActionKind,
 } from "../lib/sessionFilesPath";
 import { PathCopyFailure } from "./file-tree/PathCopyFailure";
@@ -19,6 +20,8 @@ export type WorkFolderPathMenuProps = {
   sessionId?: string;
   /** プロジェクト所属なら末尾 1 段、未所属なら 2 段。undefined はプロジェクト相当 */
   projectSession?: boolean;
+  /** ⋯ の「設定のファイルで表示」から、このフォルダを設定 → ファイルのツリーで示す */
+  onOpenFilesSettings: (root: string) => void;
   /** 末尾と ⋯ に必要な幅。`TabToolbar` の context 最小幅として呼び出し側が使う */
   onRequiredWidth: (width: number) => void;
 };
@@ -32,10 +35,11 @@ export function WorkFolderPathMenu({
   absolutePath,
   sessionId,
   projectSession,
+  onOpenFilesSettings,
   onRequiredWidth,
 }: WorkFolderPathMenuProps) {
   const { copiedId, copyMessage, copyFailure } = useMessageCopy(sessionId ?? "");
-  const menu = workFolderMenu({ sessionId, absolutePath });
+  const menu = workFolderMenu({ root, sessionId, absolutePath });
   const { prefix, tail } = splitWorkFolderPath(root, projectSession);
   const groupRef = useRef<HTMLDivElement | null>(null);
   const prefixRef = useRef<HTMLSpanElement | null>(null);
@@ -63,7 +67,7 @@ export function WorkFolderPathMenu({
     return () => observer.disconnect();
   }, [onRequiredWidth, root, projectSession, menu.menu]);
 
-  const copy = (kind: WorkFolderActionKind) => {
+  const copy = (kind: WorkFolderCopyActionKind) => {
     // 取れない値の項目は disabled で、理由が 2 行目に出ている。押されても別の値で代替しない
     if (kind === "copy-session-id") {
       if (sessionId !== undefined && sessionId !== "") void copyMessage(sessionId, kind);
@@ -73,9 +77,16 @@ export function WorkFolderPathMenu({
   };
   const copiedKind =
     copiedId === "copy-session-id" || copiedId === "copy-absolute-path"
-      ? (copiedId as WorkFolderActionKind)
+      ? (copiedId as WorkFolderCopyActionKind)
       : undefined;
   const failure = copyFailure("copy-session-id") ?? copyFailure("copy-absolute-path");
+  const select = (kind: WorkFolderActionKind) => {
+    if (kind === "open-files-settings") {
+      onOpenFilesSettings(root);
+      return;
+    }
+    copy(kind);
+  };
 
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
@@ -101,7 +112,7 @@ export function WorkFolderPathMenu({
               actions={menu.actions}
               copied={copiedKind !== undefined}
               touchTarget="toolbar"
-              onSelect={copy}
+              onSelect={select}
             />
           </div>
         ) : null}

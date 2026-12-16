@@ -81,6 +81,7 @@ import { handoffAgentChoices, sessionHandoffDialogText, type HandoffNote } from 
 import { forkAgentChoices, forkRelations, sessionForkDialogText } from "./lib/sessionFork";
 import { RUN_RETRY_PROMPT } from "./lib/runRetry";
 import {
+  DEFAULT_FILES_SUBSECTION,
   DEFAULT_SHARING_SUBSECTION,
   type SettingsSection,
   type SettingsSubsection,
@@ -613,6 +614,27 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
     [navigate],
   );
 
+  // 会話の作業フォルダから 設定 → ファイル へ移り、ツリー上でそのフォルダの位置を示す要求。
+  // 設定画面を離れたら破棄する (別のタイミングで開いたファイル画面に残さない)
+  const [filesRevealRequest, setFilesRevealRequest] = useState<{ seq: number; path: string } | null>(null);
+  const filesRevealSeqRef = useRef(0);
+  const openFilesSettingsFromWorkFolder = useCallback(
+    (root: string) => {
+      filesFace.closeSheet();
+      filesRevealSeqRef.current += 1;
+      setFilesRevealRequest({ seq: filesRevealSeqRef.current, path: root });
+      openSettingsTab("files", DEFAULT_FILES_SUBSECTION);
+    },
+    [filesFace.closeSheet, openSettingsTab],
+  );
+  const handleFilesRevealHandled = useCallback((seq: number) => {
+    setFilesRevealRequest((current) => (current?.seq === seq ? null : current));
+  }, []);
+  useEffect(() => {
+    if (filesRevealRequest === null) return;
+    if (route.view !== "settings" || route.section !== "files") setFilesRevealRequest(null);
+  }, [route, filesRevealRequest]);
+
   // 共有ダイアログの結果から 設定 → 共有 へ移る。ダイアログ自身は閉じるので、ここでは
   // singleColumn のシートだけを閉じる (設定面を modal が覆ったままにしない)
   const openSharingSettingsFromDialog = useCallback(() => {
@@ -949,6 +971,8 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
                 currentSpaceId={space.selected.id}
                 refreshCatalog={refreshCatalog}
                 excludeNames={excludeNames}
+                filesRevealRequest={filesRevealRequest}
+                onFilesRevealHandled={handleFilesRevealHandled}
                 onOpenTab={openSettingsTab}
                 onOpenSession={openSettingsSession}
                 onSelectSpace={openChatWithoutSession}
@@ -995,6 +1019,7 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
             switchSeq={app.fileRefSwitchSeq}
             shareBlockedReason={shareBlockedReason}
             onOpenSharingSettings={openSharingSettingsFromDialog}
+            onOpenFilesSettings={openFilesSettingsFromWorkFolder}
             onClose={filesFace.closePanel}
             openRequest={pendingFileRef}
             onHandled={app.ackFileRef}
@@ -1022,6 +1047,7 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
           switchSeq={app.fileRefSwitchSeq}
           shareBlockedReason={shareBlockedReason}
           onOpenSharingSettings={openSharingSettingsFromDialog}
+          onOpenFilesSettings={openFilesSettingsFromWorkFolder}
           onClose={filesFace.closeSheet}
           openRequest={pendingFileRef}
           onHandled={app.ackFileRef}

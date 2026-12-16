@@ -58,6 +58,8 @@ export type SessionFilesPanelProps = {
   shareBlockedReason?: string;
   /** 共有ダイアログの結果から 設定 → 共有 へ移る。ダイアログは自分で閉じ、compact のシートは App が閉じる */
   onOpenSharingSettings: () => void;
+  /** 作業フォルダを設定 → ファイルのツリーで示す。シートは App が閉じる */
+  onOpenFilesSettings: (root: string) => void;
   onClose: () => void;
   /** 未消費のファイル参照の要求 (App の pending)。適用は FileBrowser が行う */
   openRequest?: FileRefRequest | null;
@@ -95,6 +97,7 @@ function SessionFilesContent({
   projectSession,
   shareBlockedReason,
   onOpenSharingSettings,
+  onOpenFilesSettings,
   singleColumn,
 }: SessionFilesPanelProps & { singleColumn: boolean }) {
   const [manualReload, setManualReload] = useState(0);
@@ -180,6 +183,7 @@ function SessionFilesContent({
                   absolutePath={workFolderAbsolutePath(rootCwd, root)}
                   sessionId={envScope.sessionId}
                   projectSession={projectSession}
+                  onOpenFilesSettings={onOpenFilesSettings}
                   onRequiredWidth={setPathMinWidth}
                 />
                 {/* repo の外では出さない (ブランチは一覧の表示を止める情報ではない) */}

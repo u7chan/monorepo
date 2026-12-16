@@ -26,6 +26,10 @@ export type FileTreePageProps = SettingsPageProps & {
   filePreviewPort?: number;
   /** プレビュー オリジン (health の filePreviewOrigin)。設定済みならポートより優先する */
   filePreviewOrigin?: string;
+  /** 会話の作業フォルダから移ったときに、ツリーで位置を示すフォルダ (root 相対) */
+  revealRequest?: { seq: number; path: string } | null;
+  /** 適用した reveal 要求を App へ返す */
+  onRevealHandled?: (seq: number) => void;
   /** 「ダウンロードの除外」タブの中身。下書き / 保存の状態は facade が持つ */
   archiveSettings: ArchiveSettings;
   /** URL が決めるタブ。既定はファイルツリー (lib/settingsNav.ts) */
@@ -45,6 +49,8 @@ export function FileTreePage({
   excludeNames,
   filePreviewPort,
   filePreviewOrigin,
+  revealRequest,
+  onRevealHandled,
   archiveSettings,
   filesSubsection = DEFAULT_FILES_SUBSECTION,
   onSelectFilesSubsection,
@@ -168,6 +174,8 @@ export function FileTreePage({
                 excludeNames={excludeNames}
                 filePreviewPort={filePreviewPort}
                 filePreviewOrigin={filePreviewOrigin}
+                revealRequest={revealRequest}
+                onRevealHandled={onRevealHandled}
               />
             </FileBrowserScrollArea>
           </FileDropZone>
