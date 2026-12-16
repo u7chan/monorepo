@@ -2,6 +2,7 @@
 // DOM を使わない純関数だけをここに置き、配線 (virtualizer / scroll ハンドラ) は ChatArea が持つ。
 import type { Bubble, CompactionMarker } from "./chatTypes";
 import { isToolHostBubble } from "./chatTypes";
+import { hasVisibleText } from "./chatText";
 import type { CompactionInfo } from "../types";
 import { generationBadgesOf } from "./generationInfo";
 import type { TurnEnd } from "./turnEnd";
@@ -41,6 +42,16 @@ export function chatRenderItems({
     markersByPosition.set(marker.index, list);
   }
   const boundaryIndex = boundaryPosition(bubbles, activeContextStartId);
+  // 進行中のターン = 最後の user より後ろ。前のターンで停止したカードは後続 run 中も表示する
+  let liveTurnStart = -1;
+  if (liveTurn) {
+    for (let index = bubbles.length - 1; index >= 0; index -= 1) {
+      if (bubbles[index].role === "user" && bubbles[index].queued !== true) {
+        liveTurnStart = index;
+        break;
+      }
+    }
+  }
   const items: ChatRenderItem[] = [];
   // 進行中のターン (ターンを開いた user バブル)。同じ実行へ注入された追加入力では閉じない
   let openTurn: Bubble | undefined;
@@ -79,7 +90,8 @@ export function chatRenderItems({
        * 待機中の送信は transcript に出さない (コンポーザー直上のブロックが担う)。配列を filter せず
        * push だけ見送るのは、marker.index とターンの結末の位置算術を 1 つもずらさないため。
        */
-      if (bubble.queued !== true && !blankAssistant(bubble) && !(liveTurn && pendingToolHost(bubble))) {
+      const currentLiveTurn = liveTurn && (liveTurnStart === -1 || position > liveTurnStart);
+      if (bubble.queued !== true && !blankAssistant(bubble, currentLiveTurn)) {
         items.push({
           kind: "message",
           key: `message:${bubble.entryId ?? bubble.id}`,
@@ -107,25 +119,16 @@ export function isLiveTurnBubble(
 
 /**
  * 本文もカードも持たない assistant の器は描かない。履歴 item の id はページの連続性の基準なので state には残す。
+ * 進行中のターンでは実行中のカードも状態行が受けるため、完了分が無い器は表示しない。
  */
-function blankAssistant(bubble: Bubble): boolean {
-  return (
-    bubble.role === "assistant" &&
-    bubble.text === "" &&
-    bubble.tools.length === 0 &&
-    bubble.skillLoads.length === 0 &&
-    bubble.turnEnd === undefined
+function blankAssistant(bubble: Bubble, liveTurn: boolean): boolean {
+  if (bubble.role !== "assistant" || hasVisibleText(bubble.text)) return false;
+  if (bubble.skillLoads.length > 0) return false;
+  if (bubble.tools.some((card) => card.skill !== undefined || (card.questions?.length ?? 0) > 0)) return false;
+  return !bubble.tools.some(
+    (card) =>
+      card.skill === undefined && (card.questions?.length ?? 0) === 0 && (!liveTurn || card.phase !== "running"),
   );
-}
-
-/**
- * 進行中のターンで、完了したツールがまた無い host は描画しない (実行中のツールは状態行が受ける)。
- * run が終われば結果の無いカードも並べる (本文あり host と回答待ち host は隠さない)。
- */
-function pendingToolHost(bubble: Bubble): boolean {
-  if (!isToolHostBubble(bubble) || bubble.text !== "") return false;
-  if (bubble.tools.some((card) => card.questions !== undefined && card.answers === undefined)) return false;
-  return bubble.tools.every((card) => card.phase === "running");
 }
 
 /** 追加入力が進行中のターンと同じ実行へ注入されたか (run id が分かる場合だけ同一視する) */
@@ -160,7 +163,7 @@ export function unsentActionsOf(
  * message item にも載り得るため、role と本文ありの検査はここでも残す
  */
 function itemTurnEnd(bubble: Bubble): TurnEnd | undefined {
-  if (bubble.role !== "assistant" || !bubble.text) return undefined;
+  if (bubble.role !== "assistant" || !hasVisibleText(bubble.text)) return undefined;
   return bubble.turnEnd;
 }
 
@@ -172,7 +175,7 @@ function attachTurnEnd(items: ChatRenderItem[], index: number | undefined, turn:
   if (index === undefined || turn === undefined || turn.unsent === true) return;
   const item = items[index];
   if (item.kind !== "message" || item.turnEnd !== undefined) return;
-  if (item.bubble.role !== "assistant" || !item.bubble.text) return;
+  if (item.bubble.role !== "assistant" || !hasVisibleText(item.bubble.text)) return;
   const { runDurationMs: durationMs, runOutcome: outcome } = turn;
   if (durationMs === undefined || outcome === undefined) return;
   items[index] = { ...item, turnEnd: { outcome, durationMs } };

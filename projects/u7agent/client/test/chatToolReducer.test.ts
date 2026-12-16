@@ -1673,9 +1673,9 @@ test("停止した本文なし応答のツールカードは、次の run と再
   assert.deepEqual(ownerEntry(state), ownerEntry(reloaded), "live と再読み込みで所有者が一致する");
 });
 
-test("同じターンの本文なしツール応答が複数でも、所有者ごとにカードを 1 枚ずつ残す", () => {
-  // What: 停止したターンに本文なし応答 A → B が続くとき、live は 1 枚の host に溜め、履歴取得後は
-  // 履歴の item が所有者になり、次の run の終端 resync・再読み込みの後も 1 枚ずつ残る (重複も欠落もしない)
+test("同じターンの本文なしツール応答が複数でも、1 つの item にまとめて残す", () => {
+  // What: 停止したターンに本文なし応答 A → B が続くとき、live も履歴取得後も 1 枚の item にまとめ、
+  // 次の run の終端 resync・再読み込みの後も重複も欠落もなく残る
   const toolOf = (id: string, assistantId: string, output: string, isError: boolean): ToolCall => ({
     id,
     assistantId,
@@ -1721,21 +1721,12 @@ test("同じターンの本文なしツール応答が複数でも、所有者�
         context: "active",
         role: "assistant",
         text: "",
-        assistantId: "run-1:1",
-        tools: [workA],
-      },
-      {
-        kind: "message",
-        id: "a-a2",
-        context: "active",
-        role: "assistant",
-        text: "",
         assistantId: "run-1:2",
-        tools: [workB],
+        tools: [workA, workB],
       },
     ],
     prevCursor: "a-old-a",
-    messageCount: 5,
+    messageCount: 4,
   };
   const messages: SessionPayload["messages"] = [
     { role: "user", text: "前の質問" },
@@ -1828,10 +1819,10 @@ test("同じターンの本文なしツール応答が複数でも、所有者�
   assert.deepEqual(
     liveOwners,
     [
-      ["work-a", "run-1:1"],
+      ["work-a", "run-1:2"],
       ["work-b", "run-1:2"],
     ],
-    "本文 item が無いまま run が終わったターンは、確定履歴と同じく本文なし応答ごとの item に分かれる",
+    "本文 item が無いまま run が終わったターンも 1 item にまとまり、所有者は最後の応答になる",
   );
 
   state = chatReducer(live, { type: "resyncHistory", page: stoppedPage });
@@ -1839,8 +1830,8 @@ test("同じターンの本文なしツール応答が複数でも、所有者�
   assert.deepEqual(
     ownersOf(state).map(([id, owner, entry]) => [id, owner, entry]),
     [
-      ["work-a", "run-1:1", "a-a1"],
-      ["work-b", "run-1:2", "a-a2"],
+      ["work-a", "run-1:2", "a-a1"],
+      ["work-b", "run-1:2", "a-a1"],
     ],
     "履歴取得で確定履歴の item が所有者になる (重複させない)",
   );
@@ -1897,19 +1888,19 @@ test("同じターンの本文なしツール応答が複数でも、所有者�
         turnEnd: { outcome: "completed", durationMs: 3000 },
       },
     ],
-    messageCount: 7,
+    messageCount: 6,
   };
   state = chatReducer(state, { type: "resyncHistory", page: nextPage });
 
   const expected = [
-    ["work-a", "run-1:1", "a-a1"],
-    ["work-b", "run-1:2", "a-a2"],
+    ["work-a", "run-1:2", "a-a1"],
+    ["work-b", "run-1:2", "a-a1"],
   ];
   const assertOwners = (current: ChatState, label: string): void => {
     assert.deepEqual(
       ownersOf(current).map(([id, owner, entry]) => [id, owner, entry]),
       expected,
-      `${label}: 所有者ごとに 1 枚ずつ残る`,
+      `${label}: 1 つの item にまとまって残る`,
     );
     const answer = current.bubbles.find((bubble) => bubble.entryId === "a-b");
     assert.deepEqual(answer?.tools, [], `${label}: 次のターンの本文へ移さない`);
@@ -1925,7 +1916,7 @@ test("同じターンの本文なしツール応答が複数でも、所有者�
       rendered,
       [
         ["work-a", "a-a1"],
-        ["work-b", "a-a2"],
+        ["work-b", "a-a1"],
       ],
       `${label}: 表示も 1 枚ずつ`,
     );

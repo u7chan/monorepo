@@ -259,9 +259,9 @@ test("本文なし assistant のツールは、後に本文の応答があれば
   );
 });
 
-test("本文なし assistant のツールは、繰り上げ先が無いターンでは所有者ごとに item を残す", () => {
-  // What: 同一ターンに本文なし応答が A / B と続き、その後に本文が無いときは、A と B が
-  // それぞれ自分のツールだけを持つ item になる (最後の応答へ寄せない)
+test("本文なし assistant のツールは、繰り上げ先が無いターンでは最後の応答の 1 item にまとめる", () => {
+  // What: 同一ターンに本文なし応答が A / B と続き、その後に本文が無いときは、A と B のツールを
+  // 最後の応答の 1 item にまとめ、リロードで 1 行ずつに割れないようにする
   const messages = [
     user("一覧を確認して"),
     assistant([toolCall("call-a", "bash", { command: "pwd" })]),
@@ -278,14 +278,13 @@ test("本文なし assistant のツールは、繰り上げ先が無いターン
     [
       ["user", "一覧を確認して"],
       ["assistant", ""],
-      ["assistant", ""],
     ],
-    "本文なしのツール応答ごとに item を残す",
+    "本文なしのツール応答は 1 item にまとめる",
   );
   assert.deepEqual(
     projected.map((message) => message.tools?.map((call) => call.id)),
-    [undefined, ["call-a"], ["call-b"]],
-    "ツールは要求した応答の item に残す",
+    [undefined, ["call-a", "call-b"]],
+    "ツールはメッセージ順のまま 1 item に残す",
   );
 });
 

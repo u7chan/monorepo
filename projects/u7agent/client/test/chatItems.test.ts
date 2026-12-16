@@ -239,8 +239,8 @@ test("item の結末は user バブル由来の導出より優先し、検査は
   });
   assert.deepEqual(
     guarded.map((item) => (item.kind === "message" ? item.turnEnd : item.kind)),
-    [undefined, undefined],
-    "user item / 本文の無い応答には出ない",
+    [undefined],
+    "本文の無い応答は行ごと描かず、user item にも出ない",
   );
 });
 
@@ -528,4 +528,53 @@ test("同じ位置の圧縮とリセットは、履歴の並びのまま出す (
   );
 
   assert.deepEqual(kinds, ["message", "compaction", "context-reset", "message"]);
+});
+
+test("空白だけの本文と実行中カードだけの assistant は描かず、完了カードがあれば描く", () => {
+  const whitespace: Bubble = { ...bubble(1, "a1", "active", " \n ") };
+  const runningOnly: Bubble = {
+    ...bubble(2, "a2", "active", ""),
+    tools: [{ id: "t-run", name: "bash", args: "$ sleep 1", phase: "running", output: "" }],
+  };
+  const completed: Bubble = {
+    ...bubble(3, "a3", "active", ""),
+    tools: [{ id: "t-done", name: "bash", args: "$ pwd", phase: "done", output: "/workspace" }],
+  };
+  const keysOf = (liveTurn: boolean): string[] =>
+    chatRenderItems({
+      bubbles: [whitespace, runningOnly, completed],
+      markers: [],
+      compactions: [],
+      activeContextStartId: null,
+      liveTurn,
+    }).flatMap((item) => (item.kind === "message" ? [item.key] : []));
+
+  assert.deepEqual(keysOf(true), ["message:a3"], "空白本文と実行中だけのカードはライブで描かない");
+  assert.deepEqual(keysOf(false), ["message:a2", "message:a3"], "ターンが終われば結果の無いカードも描く");
+});
+
+test("前ターンで停止した実行中カードは、次の run 実行中も表示する", () => {
+  const previousUser = userTurn(1, "u1", { runId: "run-1" });
+  const previousStopped: Bubble = {
+    ...bubble(2, "a1", "active", ""),
+    tools: [{ id: "t-stopped", name: "bash", args: "$ sleep 1", phase: "running", output: "" }],
+  };
+  const currentUser = userTurn(3, "u3", { runId: "run-2" });
+  const currentRunning: Bubble = {
+    ...bubble(4, "a2", "active", ""),
+    tools: [{ id: "t-current", name: "bash", args: "$ pwd", phase: "running", output: "" }],
+  };
+  const keys = chatRenderItems({
+    bubbles: [previousUser, previousStopped, currentUser, currentRunning],
+    markers: [],
+    compactions: [],
+    activeContextStartId: null,
+    liveTurn: true,
+  }).flatMap((item) => (item.kind === "message" ? [item.key] : []));
+
+  assert.deepEqual(
+    keys,
+    ["message:u1", "message:a1", "message:u3"],
+    "前ターンの停止カードは残し、現在の実行中カードは隠す",
+  );
 });

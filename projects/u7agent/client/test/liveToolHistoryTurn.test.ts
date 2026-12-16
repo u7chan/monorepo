@@ -256,9 +256,9 @@ test("run_end はライブの印を落とすだけで、ヘッダーの位置・
   assert.deepEqual(after, before, "件数・プレビュー・ヘッダーの数が変わらない");
 });
 
-test("本文が来ないまま run_end したターンは、確定履歴の item 境界 (本文なし応答ごと) に揃える", () => {
+test("本文が来ないまま run_end したターンも、1 枚の host のまま確定する", () => {
   // What: r1:1 → tool-1 → r1:2 → tool-2 → r1:3 → tool-3 → runEnd (本文なし) で、ライブの 1 枚の host を
-  // 確定履歴の投影と同じ 3 item に分ける (1 枚にまとめたままだと resync / F5 でヘッダーが変わる)
+  // 分けずに確定し、確定履歴の 1 item (同じ 3 ツール) と見え方を揃える
   let live = startRun();
   for (const seq of [1, 2, 3]) live = bodylessTool(live, seq);
   assert.equal(toolBubbles(live).length, 1, "実行中は 1 枚の host に溜める");
@@ -271,27 +271,23 @@ test("本文が来ないまま run_end したターンは、確定履歴の item
     queueDepth: 0,
   });
   assert.deepEqual(
-    toolBubbles(settled).map((bubble) => [bubble.assistantId, bubble.tools.map((card) => card.id)]),
-    [
-      ["run-1:1", ["tool-1"]],
-      ["run-1:2", ["tool-2"]],
-      ["run-1:3", ["tool-3"]],
-    ],
-    "本文なし応答ごとに 1 item (投影と同じ境界) になる",
+    toolBubbles(settled).map((bubble) => bubble.tools.map((card) => card.id)),
+    [["tool-1", "tool-2", "tool-3"]],
+    "本文なし応答が複数あっても 1 item にまとまる",
   );
   assert.deepEqual(
     toolBubbles(settled).map((bubble) => bubble.text),
-    ["", "", ""],
+    [""],
     "本文は催造しない",
   );
   assert.ok(
     toolBubbles(settled).every((bubble) => bubble.settled === true),
     "すべて確定済みにする",
   );
-  assert.equal(settledHeader(settled).count, 3, "件数は 3 (合計は各 item の 1 件ずつ)");
-  assert.equal(settledHeader(settled).bubbles, 3, "ヘッダーは 3 つ");
+  assert.equal(settledHeader(settled).count, 3, "件数は 3");
+  assert.equal(settledHeader(settled).bubbles, 1, "ヘッダーは 1 つ");
 
-  // 確定履歴 (本文なし応答がそれぞれ item になる) を重ねても、card は 1 枚ずつ同じ item に残る
+  // 確定履歴 (本文なし応答のツールが 1 item にまとまる) を重ねても、card は同じ item に残る
   const page: HistoryPage = {
     sessionId: "session-a",
     items: [
@@ -304,21 +300,21 @@ test("本文が来ないまま run_end したターンは、確定履歴の item
         sendId: "send-1",
         runId: "run-1",
       },
-      ...completedRun(["tool-1", "tool-2", "tool-3"]).toolCalls.map((call, index) => ({
+      {
         kind: "message" as const,
-        id: `a-a${index + 1}`,
+        id: "a-a1",
         context: "active" as const,
         role: "assistant" as const,
         text: "",
-        ...(call.assistantId === undefined ? {} : { assistantId: call.assistantId }),
-        tools: [call],
-      })),
+        assistantId: "run-1:3",
+        tools: completedRun(["tool-1", "tool-2", "tool-3"]).toolCalls,
+      },
     ],
     prevCursor: null,
     hasMore: false,
     nextCursor: null,
     activeContextStartId: "a-u1",
-    messageCount: 4,
+    messageCount: 2,
     summarizedMessageCount: 0,
   };
   const merged = chatReducer(settled, { type: "resyncHistory", page });
@@ -326,10 +322,10 @@ test("本文が来ないまま run_end したターンは、確定履歴の item
     cardsOf(merged).map(({ card, entryId }) => [card.id, entryId]),
     [
       ["tool-1", "a-a1"],
-      ["tool-2", "a-a2"],
-      ["tool-3", "a-a3"],
+      ["tool-2", "a-a1"],
+      ["tool-3", "a-a1"],
     ],
-    "履歴取得後も同じ item に 1 枚ずつ残る",
+    "履歴取得後も同じ 1 item に残る",
   );
   assert.deepEqual(
     chatRenderItems({
@@ -339,7 +335,7 @@ test("本文が来ないまま run_end したターンは、確定履歴の item
       activeContextStartId: null,
     }).flatMap((item) => (item.kind === "message" ? item.bubble.tools.map((card) => card.id) : [])),
     ["tool-1", "tool-2", "tool-3"],
-    "表示は F5 後も 3 ヘッダー・3 カードのまま",
+    "表示は F5 後も 1 ヘッダー・3 カードのまま",
   );
 });
 
@@ -525,8 +521,13 @@ test("停止で tool_end が来なかったカードは、ターンが終わる�
   });
   assert.deepEqual(
     toolBubbles(stopped).map((bubble) => bubble.tools.map((card) => [card.id, card.phase])),
-    [[["tool-1", "done"]], [["tool-2", "running"]]],
-    "止まったツールも本文なし応答ごとの item に残す",
+    [
+      [
+        ["tool-1", "done"],
+        ["tool-2", "running"],
+      ],
+    ],
+    "止まったツールも同じ 1 item に残す",
   );
   assert.equal(settledHeader(stopped).count, 2, "ターンが終われば結果の無いカードも並べる");
 });
@@ -1337,4 +1338,180 @@ test("run 中の resync で履歴 item に移ったカードが本文 item へ�
     ],
     "本文の無い器は描かず、カードは本文 item に 1 枚ずつ残る",
   );
+});
+
+test("空白だけの本文応答も本文なしとして扱い、ツールと合わせて 1 item にまとめる", () => {
+  let state = startRun();
+  state = chatReducer(state, { type: "text", delta: " \n", at: 20, assistantId: "run-1:1" });
+  state = chatReducer(state, { type: "assistantEnd", assistantId: "run-1:1", model: null });
+  state = chatReducer(state, {
+    type: "toolStart",
+    id: "tool-ws",
+    name: "bash",
+    args: "$ pwd",
+    at: 21,
+    startedAt: 21,
+    assistantId: "run-1:1",
+  });
+  state = chatReducer(state, { type: "toolEnd", id: "tool-ws", isError: false, output: "ok", endedAt: 22 });
+  state = bodylessTool(state, 2, { id: "tool-2" });
+
+  const ended = chatReducer(state, {
+    runId: "run-1",
+    type: "runEnd",
+    durationMs: 1_000,
+    status: "completed",
+    queueDepth: 0,
+  });
+  assert.deepEqual(
+    toolBubbles(ended).map((bubble) => [bubble.assistantId, bubble.text, bubble.tools.map((card) => card.id)]),
+    [["run-1:2", "", ["tool-ws", "tool-2"]]],
+    "空白本文の応答と本文なし応答のツールを 1 item にまとめる",
+  );
+  assert.deepEqual(
+    chatRenderItems({ bubbles: ended.bubbles, markers: [], compactions: [], activeContextStartId: null })
+      .filter((item) => item.kind === "message" && item.bubble.role === "assistant")
+      .map((item) => (item.kind === "message" ? item.bubble.tools.map((card) => card.id) : [])),
+    [["tool-ws", "tool-2"]],
+    "空白だけのアバター行を残さない",
+  );
+});
+
+test("空白だけの本文応答のツールは、次の本文 item へ繰り上がって空の行を残さない", () => {
+  let state = startRun();
+  state = chatReducer(state, { type: "text", delta: " \n", at: 20, assistantId: "run-1:1" });
+  state = chatReducer(state, { type: "assistantEnd", assistantId: "run-1:1", model: null });
+  state = chatReducer(state, {
+    type: "toolStart",
+    id: "tool-ws",
+    name: "bash",
+    args: "$ pwd",
+    at: 21,
+    startedAt: 21,
+    assistantId: "run-1:1",
+  });
+  state = chatReducer(state, { type: "toolEnd", id: "tool-ws", isError: false, output: "ok", endedAt: 22 });
+  state = chatReducer(state, { type: "text", delta: "回答", at: 30, assistantId: "run-1:2" });
+  state = chatReducer(state, { type: "assistantEnd", assistantId: "run-1:2", model: null });
+  const ended = chatReducer(state, {
+    runId: "run-1",
+    type: "runEnd",
+    durationMs: 1_000,
+    status: "completed",
+    queueDepth: 0,
+  });
+
+  assert.deepEqual(
+    chatRenderItems({ bubbles: ended.bubbles, markers: [], compactions: [], activeContextStartId: null })
+      .filter((item) => item.kind === "message" && item.bubble.role === "assistant")
+      .map((item) => (item.kind === "message" ? [item.bubble.text, item.bubble.tools.map((card) => card.id)] : [])),
+    [["回答", ["tool-ws"]]],
+    "空白だけの応答を残さず、ツールを次の本文へ寄せる",
+  );
+});
+
+test("host が空白だけの本文を持つ状態で次の可視本文を採用しても、前の空白を連結しない", () => {
+  let state = startRun();
+  state = bodylessTool(state, 1, { id: "tool-1" });
+  state = chatReducer(state, { type: "text", delta: "    ", at: 30, assistantId: "run-1:2" });
+  state = chatReducer(state, { type: "assistantEnd", assistantId: "run-1:2", model: null });
+  state = chatReducer(state, { type: "text", delta: "回答", at: 40, assistantId: "run-1:3" });
+  state = chatReducer(state, { type: "assistantEnd", assistantId: "run-1:3", model: null });
+  const ended = chatReducer(state, {
+    runId: "run-1",
+    type: "runEnd",
+    durationMs: 1_000,
+    status: "completed",
+    queueDepth: 0,
+  });
+
+  assert.deepEqual(
+    ended.bubbles
+      .filter((bubble) => bubble.role === "assistant")
+      .map((bubble) => [bubble.text, bubble.tools.map((card) => card.id)]),
+    [["回答", ["tool-1"]]],
+    "空白だけの応答を本文として連結しない",
+  );
+});
+
+test("停止で結果が残らなかった実行中ツールも、再読み込み後の履歴で同じ tool item にまとまる", () => {
+  const readCall = {
+    id: "tool-read",
+    assistantId: "run-1:1",
+    name: "read",
+    args: "README.md",
+    isError: false,
+    done: true,
+    output: "ok",
+    startedAt: 20,
+    endedAt: 21,
+  };
+  const stoppedCall = {
+    id: "tool-stopped",
+    assistantId: "run-1:2",
+    name: "bash",
+    args: "$ sleep 120",
+    isError: false,
+    done: false,
+    output: "",
+    startedAt: 22,
+  };
+  const payload: SessionPayload = {
+    ...idlePayload(2),
+    status: "stopped",
+    messages: [
+      { role: "user", text: "調べて", sendId: "send-1", runId: "run-1" },
+      { role: "assistant", text: "", assistantId: "run-1:1", tools: [readCall] },
+    ],
+    run: {
+      id: "run-1",
+      initialSendId: "send-1",
+      status: "stopped",
+      startedAt: 10,
+      endedAt: 40,
+      prompt: "調べて",
+      toolCalls: [readCall, stoppedCall],
+      totalRetryCount: 0,
+    },
+  };
+  const page: HistoryPage = {
+    sessionId: "session-a",
+    items: [
+      {
+        kind: "message",
+        id: "a-u1",
+        context: "active",
+        role: "user",
+        text: "調べて",
+        sendId: "send-1",
+        runId: "run-1",
+      },
+      {
+        kind: "message",
+        id: "a-a1",
+        context: "active",
+        role: "assistant",
+        text: "",
+        assistantId: "run-1:1",
+        tools: [readCall],
+      },
+    ],
+    prevCursor: null,
+    hasMore: false,
+    nextCursor: null,
+    activeContextStartId: "a-u1",
+    messageCount: 2,
+    summarizedMessageCount: 0,
+  };
+  const resynced = chatReducer(initialChatState, { type: "resync", payload });
+  const afterPage = chatReducer(resynced, { type: "resyncHistory", page });
+  const rendered = (state: ChatState): [string, string[]][] =>
+    chatRenderItems({ bubbles: state.bubbles, markers: [], compactions: [], activeContextStartId: null })
+      .filter((item) => item.kind === "message" && item.bubble.role === "assistant")
+      .map((item) =>
+        item.kind === "message" ? [item.bubble.text, item.bubble.tools.map((card) => card.id)] : ["", []],
+      );
+
+  assert.deepEqual(rendered(resynced), [["", ["tool-read", "tool-stopped"]]], "payload の復元でも 1 item");
+  assert.deepEqual(rendered(afterPage), [["", ["tool-read", "tool-stopped"]]], "履歴ページ適用後も 1 item");
 });

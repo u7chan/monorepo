@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import type { Bubble, ToolCard } from "../../lib/chatTypes";
 import { finishOnAnimationEnd } from "../../lib/animationEnd";
 import { splitAttachedFiles } from "../../lib/attachments";
+import { hasVisibleText } from "../../lib/chatText";
 import { cn } from "../../lib/cn";
 import { contextTagOf, contextTagTitle } from "../../lib/contextReset";
 import { selectCopyTarget } from "../../lib/copyToClipboard";
@@ -153,6 +154,7 @@ export function MessageView({
   const { text: userBody, files } = isUser ? splitAttachedFiles(bubble.text) : { text: bubble.text, files: [] };
   const skill = isUser ? splitSkillBlock(userBody) : null;
   const bodyText = skill ? (skill.userMessage ?? "") : userBody;
+  const hasVisibleBody = isUser ? bubble.text !== "" : hasVisibleText(bubble.text);
   const metaLine = isUser ? "" : messageMetaLine(bubble.usage, bubble.metrics, singleColumn);
   const metaTitle = isUser ? undefined : messageMetaTitle(bubble.usage, bubble.metrics);
   // スキル読み込みはバッジ、ask_user は専用カードへ出し、ツール履歴の件数・サマリー・コピーからは外す
@@ -187,16 +189,17 @@ export function MessageView({
       <PencilIcon />
     </button>
   ) : null;
-  const copyButton = bodyText ? (
-    <CopyButton
-      copied={copied}
-      failure={copyFailure(`bubble_${bubble.id}`)}
-      onClick={() => onCopy(bodyText)}
-      onSelect={() => selectCopyTarget(bodyRef.current)}
-      label="メッセージをコピー"
-      reveal="message"
-    />
-  ) : null;
+  const copyButton =
+    hasVisibleBody && bodyText ? (
+      <CopyButton
+        copied={copied}
+        failure={copyFailure(`bubble_${bubble.id}`)}
+        onClick={() => onCopy(bodyText)}
+        onSelect={() => selectCopyTarget(bodyRef.current)}
+        label="メッセージをコピー"
+        reveal="message"
+      />
+    ) : null;
   /** ask_user のカード。承認カードはツール履歴の直後、それ以外は本文の後に置く */
   const renderQuestionCards = (cards: ToolCard[]) =>
     cards.length === 0 ? null : (
@@ -299,7 +302,7 @@ export function MessageView({
         {!isUser && toolCards.length > 0 ? (
           <ToolHistoryView
             cards={toolCards}
-            hasResponse={Boolean(bubble.text)}
+            hasResponse={hasVisibleBody}
             live={live}
             copiedId={copiedId}
             copyFailure={copyFailure}
@@ -313,7 +316,7 @@ export function MessageView({
         {renderQuestionCards(approvalCards)}
         {/* 本文より上に置く (役割の分担は docs/image-generation.md#チャットのバッジ) */}
         {!isUser ? <GenerationBadgeList cards={toolCards} singleColumn={singleColumn} /> : null}
-        {bubble.text ? (
+        {hasVisibleBody ? (
           isUser ? (
             <>
               <AttachedFiles files={files} rootCwd={rootCwd} singleColumn={singleColumn} />
@@ -363,7 +366,7 @@ export function MessageView({
             ) : null}
           </div>
         ) : null}
-        {bubble.text || bubble.at !== undefined || metaLine ? (
+        {hasVisibleBody || bubble.at !== undefined || metaLine ? (
           <div
             className={cn(
               // メタ情報が長い / 狭いときは時刻行の下へ折り返す (数字の途中で折らない)
