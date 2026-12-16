@@ -8,6 +8,7 @@ export type RowMenuActionKind =
   | "copy-path"
   | "copy-absolute-path"
   | "copy-session-id"
+  | "open-files-settings"
   | "share"
   | "download"
   | "rename"

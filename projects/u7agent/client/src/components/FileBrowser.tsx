@@ -122,6 +122,9 @@ export type FileBrowserProps = {
   /** 未消費の「ファイル参照から開く」要求。適用したら onHandled(seq) で呼び出し元へ返す */
   openRequest?: { seq: number; path: string } | null;
   onHandled?: (seq: number) => void;
+  /** ツリーで位置を示すフォルダの要求。タブは開かず、祖先を開いて一時ハイライトする */
+  revealRequest?: { seq: number; path: string } | null;
+  onRevealHandled?: (seq: number) => void;
   /**
    * 行の ⋯ の「共有」から呼ぶ。渡した面にだけ項目を出す。path は面の root 相対で、
    * 作業フォルダ面では共有 API の `directory` と同じ基準 (設定 → ファイル には渡さない)。
@@ -158,6 +161,8 @@ export function FileBrowser({
   downloadScope,
   openRequest,
   onHandled,
+  revealRequest,
+  onRevealHandled,
   onShareDirectory,
   canShareSessionRoot = false,
   shareBlockedReason,
@@ -210,6 +215,8 @@ export function FileBrowser({
   const downloadingRef = useRef<Set<string>>(new Set());
   // 最後に適用した要求の seq。適用の直前に記録して StrictMode の effect 再実行を弾く
   const appliedRequestRef = useRef<number | null>(null);
+  // 位置だけを示す要求 (revealRequest) の適用済み seq。openRequest とは別に数える
+  const appliedRevealRequestRef = useRef<number | null>(null);
 
   // ツリーで対象の位置を示す要求 (reveal)。ファイル参照から開いた時と、プレビューのパンくずから受ける。
   // 祖先を開くのは state の遷移、スクロールと一時ハイライトは描画後 (対象の行は取得が終わるまで無い)
@@ -289,6 +296,14 @@ export function FileBrowser({
     revealRow(openRequest.path);
     onHandled?.(openRequest.seq);
   }, [openRequest, onHandled, revealRow]);
+
+  // 設定 → ファイルへ会話の作業フォルダから移ったときの要求。タブは開かず位置だけを示す
+  useEffect(() => {
+    if (!revealRequest || appliedRevealRequestRef.current === revealRequest.seq) return;
+    appliedRevealRequestRef.current = revealRequest.seq;
+    revealRow(revealRequest.path);
+    onRevealHandled?.(revealRequest.seq);
+  }, [revealRequest, onRevealHandled, revealRow]);
 
   // 未取得のディレクトリを表示順に取得する。状態遷移は lib/fileTree.ts の純関数だけが行う。
   useEffect(() => {

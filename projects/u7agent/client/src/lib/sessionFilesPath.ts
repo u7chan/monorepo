@@ -2,11 +2,14 @@
  * 作業フォルダ面の帯に出すパスと、その ⋯ メニューの出し分け。パスの字面からセッション ID を
  * 読み取らず、末尾の段数だけを会話の種別で決める (ID の正は `envScope.sessionId`)。
  */
-import { fileTreeAbsolutePath, isAbsolutePath, FILE_TREE_ROOT } from "./fileTree";
+import { fileTreeAbsolutePath, isAbsolutePath, normalizeFileTreeRoot, FILE_TREE_ROOT } from "./fileTree";
 import type { RowMenuAction } from "./rowMenu";
 
 /** この面の ⋯ に出す種別。行の ⋯ (FileRowActionKind) には出さない */
-export type WorkFolderActionKind = "copy-session-id" | "copy-absolute-path";
+export type WorkFolderActionKind = WorkFolderCopyActionKind | "open-files-settings";
+
+/** コピー結果の読み上げを持つ種別 */
+export type WorkFolderCopyActionKind = "copy-session-id" | "copy-absolute-path";
 
 export type WorkFolderAction = RowMenuAction<WorkFolderActionKind>;
 
@@ -64,6 +67,8 @@ export const WORK_FOLDER_SESSION_MISSING = "会話がまだ作成されていま
 export const WORK_FOLDER_ABSOLUTE_MISSING = "ワークスペースの絶対パスを取得できていません";
 
 export type WorkFolderMenuInput = {
+  /** 作業フォルダ (ワークスペース root 相対)。ワークスペース root 自身なら設定のファイルで表示する意味がない */
+  root: string;
   /** 選択中セッションの ID (`envScope.sessionId`)。空 = 会話がまだ無い (プロジェクト起点の新規会話) */
   sessionId?: string;
   /** 作業フォルダの絶対パス (`workFolderAbsolutePath`)。undefined = ワークスペースの絶対パスが未取得 */
@@ -80,35 +85,35 @@ export type WorkFolderMenu = {
 };
 
 /**
- * ⋯ の出し分け。項目は 2 つだけなので、片方だけ取れないときは項目ごと隠さず disabled + 理由を
- * 2 行目へ出す (隠すと残り 1 項目の理由が分からなくなる)。両方取れないときは ⋯ を出さない。
+ * ⋯ の出し分け。コピー項目が片方だけ取れないときは項目ごと隠さず disabled + 理由を 2 行目へ出す
+ * (隠すと残り 1 項目の理由が分からなくなる)。有効な項目が 1 つも無いときは ⋯ を出さない。
  */
-export function workFolderMenu({ sessionId, absolutePath }: WorkFolderMenuInput): WorkFolderMenu {
+export function workFolderMenu({ root, sessionId, absolutePath }: WorkFolderMenuInput): WorkFolderMenu {
   const sessionMissing = (sessionId ?? "") === "";
   const absoluteMissing = absolutePath === undefined;
-  if (sessionMissing && absoluteMissing) {
+  const actions: WorkFolderAction[] = [
+    {
+      kind: "copy-session-id",
+      label: "セッション ID をコピー",
+      ...(sessionMissing ? { description: WORK_FOLDER_SESSION_MISSING, disabled: true } : {}),
+    },
+    {
+      kind: "copy-absolute-path",
+      label: "絶対パスをコピー",
+      ...(absoluteMissing ? { description: WORK_FOLDER_ABSOLUTE_MISSING, disabled: true } : {}),
+    },
+  ];
+  if (normalizeFileTreeRoot(root) !== FILE_TREE_ROOT) {
+    actions.push({ kind: "open-files-settings", label: "設定のファイルで表示" });
+  }
+  if (!actions.some((action) => action.disabled !== true)) {
     return { actions: [], menu: false, reasons: [WORK_FOLDER_SESSION_MISSING, WORK_FOLDER_ABSOLUTE_MISSING] };
   }
-  return {
-    menu: true,
-    reasons: [],
-    actions: [
-      {
-        kind: "copy-session-id",
-        label: "セッション ID をコピー",
-        ...(sessionMissing ? { description: WORK_FOLDER_SESSION_MISSING, disabled: true } : {}),
-      },
-      {
-        kind: "copy-absolute-path",
-        label: "絶対パスをコピー",
-        ...(absoluteMissing ? { description: WORK_FOLDER_ABSOLUTE_MISSING, disabled: true } : {}),
-      },
-    ],
-  };
+  return { menu: true, reasons: [], actions };
 }
 
 /** コピー成功の読み上げ。項目ごとに何をコピーしたかを区別する */
-export const WORK_FOLDER_COPY_STATUS: Record<WorkFolderActionKind, string> = {
+export const WORK_FOLDER_COPY_STATUS: Record<WorkFolderCopyActionKind, string> = {
   "copy-session-id": "セッション ID をコピーしました",
   "copy-absolute-path": "絶対パスをコピーしました",
 };

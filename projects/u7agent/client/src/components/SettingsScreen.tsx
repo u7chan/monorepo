@@ -41,6 +41,10 @@ export type SettingsScreenProps = {
   refreshCatalog: () => Promise<CatalogResponse>;
   /** ダウンロードの除外名 (設定 → ファイル) */
   excludeNames: readonly string[];
+  /** 会話の作業フォルダから設定 → ファイルへ移ったときの reveal 要求 */
+  filesRevealRequest: { seq: number; path: string } | null;
+  /** 適用した reveal 要求を App へ返す */
+  onFilesRevealHandled: (seq: number) => void;
   /** 設定のタブ切替。URL へ集約するので App から受け取る */
   onOpenTab: <S extends SettingsTabSection>(section: S, subsection: SettingsSubsection<S>) => void;
   /** 設定面のリンクから会話へ移る (共有物の公開元 / ランタイムの起動元) */
@@ -69,6 +73,8 @@ export function SettingsScreen({
   currentSpaceId,
   refreshCatalog,
   excludeNames,
+  filesRevealRequest,
+  onFilesRevealHandled,
   onOpenTab,
   onOpenSession,
   onSelectSpace,
@@ -106,8 +112,8 @@ export function SettingsScreen({
         />
       );
     case "files":
-      // root を選択中の session / project に追随させると、選択を変えると同じ画面が別の場所を指して分かりにくい。
-      // 設定のファイルはワークスペース全体に固定し、セッションの作業フォルダはツリーから辿って開く
+      // root は選択中の session / project に追随させずワークスペース全体に固定する。会話側の導線は
+      // revealRequest で位置だけを示し、同じ画面が別の場所を指すのを避ける
       return (
         <FileTreePage
           {...page}
@@ -116,6 +122,8 @@ export function SettingsScreen({
           excludeNames={excludeNames}
           filePreviewPort={app.health?.filePreviewPort}
           filePreviewOrigin={app.health?.filePreviewOrigin}
+          revealRequest={filesRevealRequest}
+          onRevealHandled={onFilesRevealHandled}
           archiveSettings={app.archiveSettings}
           filesSubsection={settingsTabOf(route, "files")}
           onSelectFilesSubsection={(subsection) => onOpenTab("files", subsection)}
