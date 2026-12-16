@@ -40,7 +40,7 @@ import { applyAgentChange, applySettingsChange, isNewerPayload, type SettingsSel
 import { compactChat, resetContextChat } from "./sessionActions";
 import { nextAfterFailure, nextAfterRemoval } from "./sessionFallback";
 import { useSessionEvents } from "./useSessionEvents";
-import { useConfirm, usePrompt } from "../components/ConfirmProvider";
+import { useConfirm, useConfirmChoice, usePrompt } from "../components/ConfirmProvider";
 import { runtimeStatusForError, type RuntimeStatus } from "./runtimeStatus";
 
 /** 開けなかった理由。サーバーの 409 は「どのファイルが壊れているか」を含む */
@@ -101,6 +101,7 @@ export function useSessions({
     updateSessionTitle,
   } = space.api;
   const confirm = useConfirm();
+  const confirmChoice = useConfirmChoice();
   const prompt = usePrompt();
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [pinnedError, setPinnedError] = useState("");
@@ -689,11 +690,12 @@ export function useSessions({
         refreshSessionsNow,
         selectSession,
         newChat: () => newChatRef.current(),
-        confirm,
+        confirm: confirmChoice,
         remove: apiDeleteSession,
+        dispatch,
       });
     },
-    [apiDeleteSession, confirm, refreshSessionsNow, selectSession],
+    [apiDeleteSession, confirmChoice, dispatch, refreshSessionsNow, selectSession],
   );
 
   const forkSession = useCallback(

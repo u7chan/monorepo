@@ -48,7 +48,7 @@ $PI_SESSION_STORE/u7agent.db  # アプリデータ（プロジェクト / エー
 
 meta の optional `spaceId` は欠落だけが `default`。追加スペースではプロジェクト所属を持たず、保存値が不正、または追加スペースと `projectCwd` が同居する meta は拒否する。復元前の `workdirOfId` も meta の所属を使い、添付の保存先・送信時の許容パス・モデルへ渡す絶対パスに同じ所属を通す。既存添付を新配置へ読み替えない。会話ストアのフォルダ名・JSONL・sends.json の書式は変えない。
 
-追加スペースの根 `<workspace>/.u7agent/spaces/<spaceId>` はスペースの削除（`DELETE /api/spaces/:id`）で丸ごと消える（会話の DELETE は履歴だけで、作業フォルダと添付は残る。[api.md](api.md#スペース)）。
+追加スペースの根 `<workspace>/.u7agent/spaces/<spaceId>` はスペースの削除（`DELETE /api/spaces/:id`）で丸ごと消える（会話の DELETE は既定で履歴だけを消し、作業フォルダと添付は残す。`deleteFiles=true` のときだけ、その会話専用の作業フォルダと添付も消す。[api.md](api.md#スペース)）。
 
 会話 ID を持つ要求の所属は descriptor / live record で確認し、不一致を SDK の遅延復元や作業フォルダ生成の前に拒否する。共有サービスの所有者 lookup など内部の全会話参照はスペース別 HTTP 一覧と分ける（[api.md](api.md#スペース)）。
 
@@ -187,7 +187,7 @@ meta の optional `spaceId` は欠落だけが `default`。追加スペースで
 
 ファイルを置くのはサンドボックスだけなので、`uploads/` も通常の作業ファイルと同じく `bash` / `read` から見える（セッション間の隔離はない）。`write` / `edit` の書き込み範囲はセッションの作業ディレクトリと `<root>/.agents/skills` なので、添付は変更できない。
 
-誤ってアップロードしたファイルは、設定 → ファイル の一覧（ワークスペース root）から通常ファイル単位 / ディレクトリ単位（配下ごと）で削除できる（`DELETE /api/files` → サンドボックスの `DELETE /v1/files` / `DELETE /v1/dirs?recursive=true`。出す画面・確認・タブの扱いは [file-actions.md](file-actions.md#削除)）。symlink は消せない。同じ一覧のフォルダ行からは名前も変更できる（`POST /api/files/rename` → サンドボックスの `POST /v1/files/rename`。出すのは設定 → ファイル だけで、ツリーの経路とプレビューのタブが新しい名前へ追随する。[file-actions.md](file-actions.md#リネーム)）。セッションの DELETE は従来どおり履歴だけで、作業ディレクトリと添付は残る。
+誤ってアップロードしたファイルは、設定 → ファイル の一覧（ワークスペース root）から通常ファイル単位 / ディレクトリ単位（配下ごと）で削除できる（`DELETE /api/files` → サンドボックスの `DELETE /v1/files` / `DELETE /v1/dirs?recursive=true`。出す画面・確認・タブの扱いは [file-actions.md](file-actions.md#削除)）。symlink は消せない。同じ一覧のフォルダ行からは名前も変更できる（`POST /api/files/rename` → サンドボックスの `POST /v1/files/rename`。出すのは設定 → ファイル だけで、ツリーの経路とプレビューのタブが新しい名前へ追随する。[file-actions.md](file-actions.md#リネーム)）。セッションの DELETE は既定で従来どおり履歴だけで、作業ディレクトリと添付は残る。`deleteFiles=true` のときだけ、その会話専用の作業ディレクトリと添付も削除できる（[api-session-runtime.md](api-session-runtime.md#delete-apisessionsid)）。
 
 ## メッセージからのファイル参照
 
@@ -221,18 +221,18 @@ assistant 本文のインラインコードと Markdown リンクが指すファ
 | --- | --- | --- | --- |
 | 作成（最初の送信） | record 追加 | header / meta 作成 | 未所属は `mkdir`（sandbox）、プロジェクト所属は存在確認のみ |
 | アイドル 1 時間の sweep | dispose して破棄 | 残す | 残す |
-| `DELETE /api/sessions/:id` | 停止 + dispose | 削除 | 残す |
+| `DELETE /api/sessions/:id` | 停止 + dispose | 削除（`deleteFiles` なら専用の作業フォルダと添付もサンドボックスから削除） | 既定は残す |
 | 引き継ぎ（`POST /api/sessions/:id/move`） | dispose して破棄（未ロードは descriptor だけ） | `meta.json` の `spaceId`・エージェントのスナップショット・引き継ぎの記録を書換え、履歴は削除 | 別スペースなら移動先のパスへ移動（添付も。同一スペースはそのまま） |
 | 履歴のクリア（`POST /api/sessions/:id/history/clear`） | dispose して破棄（未ロードは descriptor だけ） | `meta.json` の `historyGeneration`・`historyCleanup`・タイトル / 試行・設定を書換え、履歴は削除 | 触らない |
 | BFF 再起動 | 消える | 残る → 起動時に一覧へ復元 | 残る |
 
 - id ごとの状態は、record の有無（未ロードは descriptor だけ）、`lifecycle`（同じ id の load / meta 更新 / ピン更新 / sweep / 引き継ぎ / 履歴クリア / 分岐を直列化する Promise チェーン）、削除予約中の集合 `deleting` で持つ。予約は最初の await より前に同期的に行う。
 - 同じ id の先行操作があると、ロード・送信・購読はその完了を待ってから状態を取り直して続行する（送信も拒否せず、待ち時間は短い）。`deleting` の id はロード・送信・購読・設定変更を受けない（未ロードの復元は見つからない扱い、ロード済みでも 404）。
-- `DELETE` の手順: `deleting` に予約 → 同じ id の `lifecycle` / meta 更新 / ピン更新を待つ → 承認の取消（`revoke` / `clearDenials`）→ live なら送信待ちのキュー（`queue`）を空にして回答待ちを取り消す（`cancelQuestions`。abort の signal に依存しない）→ 進行中ランを abort し、compaction の settle を待つ → 最終 flush → SDK を dispose → record を外して購読者へ通知 → store のフォルダを削除 → `assistant_metrics` と descriptor を削除 → 予約を解く。SDK のロードは不要（モデル未認証・JSONL 破損でも消せる）。live でなければ abort と dispose を飛ばす。
+- `DELETE` の手順: `deleting` に予約 → 同じ id の `lifecycle` / meta 更新 / ピン更新を待つ → 承認の取消（`revoke` / `clearDenials`）→ live なら送信待ちのキュー（`queue`）を空にして回答待ちを取り消す（`cancelQuestions`。abort の signal に依存しない）→ 進行中ランを abort し、compaction の settle を待つ → 最終 flush → `deleteFiles=true` なら専用の作業フォルダと添付をサンドボックスから削除（消せなければ会話を残してエラー）→ SDK を dispose → record を外して購読者へ通知 → store のフォルダを削除 → `assistant_metrics` と descriptor を削除 → 予約を解く。SDK のロードは不要（モデル未認証・JSONL 破損でも消せる）。live でなければ abort と dispose を飛ばす。
 - ロードは完了時に `deleting` を再確認し、削除予約中なら作った SDK を dispose して公開しない。
 - sweep は「購読者（SSE 接続）がいない・実行中 / タイトル要約中 / 設定変更中でない・同じ id の予約が無い・`lastUsedAt` が TTL より古い（終了直後の保持期間を過ぎた）」ときだけ、最終保存 → flush の成功を確かめてからメモリから外す。失敗したら破棄を見送って記録を残す（次の sweep で再試行）。sweep も `lifecycle` に乗せるので、後続のロードはその完了を待ってから状態を取り直す。開いているタブが握っているセッションを復元先へ付け替える競合は作らない。
 - `close()` は最初に全体の受付を閉じ（新規リクエストは 503）、進行中のロードと書込みキューを回収してから全 record を dispose する。最終 flush の失敗はログに残して終了する。
-- `DELETE` は履歴だけ消し、作業ディレクトリと添付は残す（誤アップロードのファイル / ディレクトリ単位の削除は 設定 → ファイル からできるが、セッション単位ではフォルダを消さない）。confirm は「このセッションの履歴を削除しますか？（作業フォルダのファイルは残ります）実行中の処理は停止されます。」と表示する。
+- `DELETE` は既定で履歴だけ消し、作業ディレクトリと添付は残す。`deleteFiles=true` を付けると、セッション専用の作業フォルダと添付も消す（プロジェクト所属・分岐などで他の会話と共有中のフォルダと、作業フォルダが無い会話は 409、サンドボックスが未設定・古い場合は 503）。誤アップロードのファイル / ディレクトリ単位の削除は 設定 → ファイル からできる。確認ダイアログは消せる会話だけ既定 OFF のチェック「作業フォルダと添付も削除する」を出し、消せない会話では作業フォルダのファイルと添付が残ることを本文で示す。
 - 引き継ぎの手順: 検証（スクラッチ・busy でない・片付けが無い）→ メモの材料と既存の `HANDOFF.md` を読んで上限 / UTF-8 / バイナリを判定（副作用なし）→ 別スペースなら移動先の親を作る → workdir move → uploads move → `secrets` / `serve_commands` の cwd 付け替え → `HANDOFF.md` の先頭追記（[sandbox-api-files.md](sandbox-api-files.md#get-v1fileshandoff)。読む→先頭に付ける→temp + rename を実パス単位の排他の中で行う）→ `meta.json` の書換え（確定点）→ dispose → `records` から外す → 履歴の削除 → 購読者を close。**meta の書換え前の失敗は移したものを逆順で戻し**（新規作成したメモは自分が書いた内容と一致するときだけ削除し、既存への追記は戻さない）、確定後の失敗は戻さずに `cleanupPending` を返して次に開くときに削除を再試行する（[run-lifecycle.md](run-lifecycle.md#引き継ぎと復旧)）。引き継ぎは id の lifecycle に乗せ、送信 / 添付 / 設定 / 削除を待たせる。読み取り専用の `workdirOfId`（serve の status / start、環境変数の cwd 解決）は待たないため、移動の途中で旧 cwd を一瞬見る窓が残る（単一ユーザー前提で許容）。
 - 履歴クリアの手順: 検証（片付けが無い・busy でない・履歴世代が一致）→ モデル / Effort の確定（未ロードは JSONL の変更記録だけを読む）→ 確定前からタイトル要約の適用 / 保存を保留 → `meta.json` の書換え（確定点。新しい世代・`historyCleanup`・チップの解除・タイトル / 試行・設定）→ 確定後のタイトル要約の取り消し → `resync` → dispose → `records` から外す → 書込み drain → 履歴の削除（一時ファイル・`assistant_metrics` を含む）→ 片付けの印を落として再保存 → 購読者を close。確定前の失敗は旧履歴を残して保留を解き、確定後の削除に失敗したときは `cleanupPending` を返して次に開くときに再試行する（[api-session-state.md](api-session-state.md#post-apisessionsidhistoryclear)）。クリアも id の lifecycle に乗せ、送信 / 設定 / 分岐 / 移動 / 削除を待たせる。このうち確定前の保留と drain、`meta.json` の書換え、確定後の片付け（dispose・履歴と実測の削除・印の解除）は `server/src/history-clear.ts` が持つ。`SessionStore` に残るのは検証と、予約（`lifecycle`）・確定・配信（タイトル要約の取り消し / `resync` / 購読の close）の順序。
 - プロジェクト解除（`DELETE /api/projects/:id`）: 先に解除対象の `projectCwd` を捕捉 → 登録解除 → 配下 live のランを abort して停止（削除はしない）→ 購読中のタブへ `resync` を送る（所属が外れた payload になり、`session_deleted` は送らない）→ store / 作業フォルダ / meta の `projectCwd` と `pinned` は触らない。`projectId` は保存せず読み取り時に `projectCwd` → `ProjectStore.findByCwd` で解決するため、解除後は未所属として一覧に出て、同じ cwd を再登録すれば所属が戻る（ロード中に完了したセッションも同じ規則で解決される）。プロジェクトの自動再登録はしない。
@@ -268,7 +268,7 @@ assistant 本文のインラインコードと Markdown リンクが指すファ
 
 - **会話とファイルを同じフォルダに置く**: サンドボックスが唯一の書込み者であるフォルダに BFF が追記する構成になり、symlink 差し替えでコンテナ境界を越えられる。却下。
 - **SDK のファイル永続化をそのまま使う**: 初回 assistant まで保存されない・モデル復元が利用可能なモデルの絞り込みを迂回する・書込みフラグを制御できない。却下。
-- **セッションの DELETE で作業フォルダも消す**: セッション削除でフォルダごと消すのは非破壊の方針から外れる。ファイル / ディレクトリ単位の削除は 設定 → ファイル からできる。
+- **セッションの DELETE で常に作業フォルダも消す**: 誤操作で成果物を失うため既定は残し、確認ダイアログのチェックで明示したときだけ `deleteFiles=true` を送る。プロジェクト所属・共有中のフォルダは消さない。
 - **ID に UUID / 外部ライブラリ**: 長い / 依存が増える。10 hex 文字で足りる。
 
 ## 非ゴールと既知の制限
@@ -276,4 +276,4 @@ assistant 本文のインラインコードと Markdown リンクが指すファ
 - 会話ログと作業ファイルは別の場所になる（同じ `<id>` で対応）。バックアップ / 移設は `PI_SESSION_STORE` を単位にする。
 - セッションの `promptSnapshot` は作成時の定義で固定される。定義の変更を反映したい場合は新しいセッションを作る。
 - compaction の `reason` / `estimatedTokensAfter` は `compaction_end` にしか無く復元後は欠ける（表示は `tokensBefore` で成立する）。
-- 非ゴール: セッションの DELETE で作業フォルダを消すこと、一括リネーム、ゴミ箱 / undo、容量管理、複数 BFF インスタンス、古い SDK セッション version の migration、pi CLI との双方向編集 / 汎用インポート、モデル無しでの履歴閲覧。
+- 非ゴール: プロジェクト所属・共有中の作業フォルダをセッションの DELETE で消すこと、一括リネーム、ゴミ箱 / undo、容量管理、複数 BFF インスタンス、古い SDK セッション version の migration、pi CLI との双方向編集 / 汎用インポート、モデル無しでの履歴閲覧。

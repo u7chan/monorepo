@@ -8,6 +8,7 @@ import { SessionRow } from "../src/components/sidebar/SessionRow";
 import { rowMenuDescriptionKind } from "../src/lib/rowMenu";
 import {
   projectRowActions,
+  SESSION_DELETE_FILES_OPTION,
   sessionDeleteConfirmRequest,
   sessionRenameRequest,
   sessionRowActions,
@@ -184,6 +185,25 @@ test("セッションの削除確認は対象のタイトルを出し、リネ�
   // サーバーが切り詰めるため、タイトルの改名には入力上限を指定しない
   assert.equal(rename.maxLength, undefined);
   assert.equal(rename.confirmLabel, "名前を変更");
+});
+
+test("セッションの削除確認は作業フォルダと添付を消せる会話だけ選択肢を出し、既定は未チェックにする", () => {
+  const removable = sessionDeleteConfirmRequest("決済画面の検証", { canDeleteFiles: true });
+  assert.equal(removable.checkboxes?.[0]?.defaultChecked, undefined, "危険な選択は既定で選ばない");
+  assert.deepEqual(removable.checkboxes, [
+    {
+      id: SESSION_DELETE_FILES_OPTION,
+      label: "作業フォルダと添付も削除する",
+      description: "チェックしなければ残ります。元に戻せません",
+    },
+  ]);
+  assert.deepEqual(removable.body, ["履歴を削除します。実行中の処理は停止されます。"]);
+
+  const kept = sessionDeleteConfirmRequest("決済画面の検証");
+  assert.equal(kept.checkboxes, undefined);
+  assert.deepEqual(kept.body, [
+    "履歴を削除します。作業フォルダのファイルと添付は残ります。実行中の処理は停止されます。",
+  ]);
 });
 
 test("プロジェクト行の操作は読み上げ名と 2 項目の並びを持つ", () => {

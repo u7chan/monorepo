@@ -6,8 +6,8 @@ import { ExternalLinkIcon } from "./icons";
 
 export type ConfirmDialogProps = {
   request: DialogRequest;
-  /** 実行する側を押した。prompt は入力値を渡す（trim などの加工は呼び出し側の規則に任せる） */
-  onConfirm: (value: string) => void;
+  /** 実行する側を押した。prompt は入力値、confirm はチェックした id を渡す */
+  onConfirm: (value: string, checked: readonly string[]) => void;
   onCancel: () => void;
 };
 
@@ -21,8 +21,26 @@ export function ConfirmDialog({ request, onConfirm, onCancel }: ConfirmDialogPro
   const inputRef = useRef<HTMLInputElement>(null);
   const inputId = useId();
   const [value, setValue] = useState(request.kind === "prompt" ? request.defaultValue : "");
+  const initialChecked =
+    request.kind === "confirm"
+      ? (request.checkboxes ?? []).filter((item) => item.defaultChecked && !item.disabled).map((item) => item.id)
+      : [];
+  const [checked, setChecked] = useState<readonly string[]>(initialChecked);
+  const checkedRef = useRef<readonly string[]>(initialChecked);
   /** 退場を挟んで確定 / 取消を伝える。殻の close は 1 経路なので、どちらを押したかをここで持つ */
   const outcomeRef = useRef<"cancel" | "confirm" | null>(null);
+
+  const toggleChecked = (id: string, next: boolean) => {
+    setChecked((current) => {
+      const updated = next
+        ? current.includes(id)
+          ? current
+          : [...current, id]
+        : current.filter((item) => item !== id);
+      checkedRef.current = updated;
+      return updated;
+    });
+  };
 
   const finish = (outcome: "cancel" | "confirm") => {
     outcomeRef.current = outcome;
@@ -52,7 +70,7 @@ export function ConfirmDialog({ request, onConfirm, onCancel }: ConfirmDialogPro
       onClosed={() => {
         const outcome = outcomeRef.current;
         outcomeRef.current = null;
-        if (outcome === "confirm") onConfirm(request.kind === "prompt" ? value : "");
+        if (outcome === "confirm") onConfirm(request.kind === "prompt" ? value : "", checkedRef.current);
         else onCancel();
       }}
     >
@@ -144,6 +162,31 @@ export function ConfirmDialog({ request, onConfirm, onCancel }: ConfirmDialogPro
                 </p>
               ))
             : null}
+
+          {request.kind === "confirm" && request.checkboxes && request.checkboxes.length > 0 ? (
+            <div className="grid gap-1.5">
+              {request.checkboxes.map((checkbox) => (
+                <label
+                  key={checkbox.id}
+                  className="flex items-start gap-2 text-xs leading-relaxed text-ink-strong singleColumn:min-h-11"
+                >
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 accent-focus"
+                    checked={checked.includes(checkbox.id)}
+                    disabled={checkbox.disabled}
+                    onChange={(event) => toggleChecked(checkbox.id, event.currentTarget.checked)}
+                  />
+                  <span className="min-w-0 break-words">
+                    {checkbox.label}
+                    {checkbox.description === undefined ? null : (
+                      <span className="text-ink-faint"> — {checkbox.description}</span>
+                    )}
+                  </span>
+                </label>
+              ))}
+            </div>
+          ) : null}
         </div>
 
         <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-line px-4 py-3">

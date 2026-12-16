@@ -14,7 +14,8 @@ import {
   type ClearHistoryDeps,
   type DeleteSessionDeps,
 } from "../src/hooks/sessionOperations";
-import type { ConfirmRequest, PromptRequest } from "../src/lib/confirmDialog";
+import type { ConfirmRequest, ConfirmResult, PromptRequest } from "../src/lib/confirmDialog";
+import { SESSION_DELETE_FILES_OPTION } from "../src/lib/sidebarRowMenu";
 import type { SessionMoveResponse, SessionPayload, SessionSummary } from "../src/types";
 
 const session = (sessionId: string, overrides: Partial<SessionSummary> = {}): SessionSummary => ({
@@ -70,13 +71,19 @@ function actionRecorder() {
 }
 
 /** 確認・入力の記録。既定は「確定した」 */
-function dialog(answer: { confirm?: boolean; prompt?: string | null } = {}) {
+function dialog(answer: { confirm?: boolean; prompt?: string | null; checked?: string[] } = {}) {
   const requests: (ConfirmRequest | PromptRequest)[] = [];
+  const confirmed = answer.confirm ?? true;
+  const confirmedResult: ConfirmResult = { confirmed, checked: answer.checked ?? [] };
   return {
     requests,
     confirm: async (request: ConfirmRequest) => {
       requests.push(request);
-      return answer.confirm ?? true;
+      return confirmed;
+    },
+    confirmChoice: async (request: ConfirmRequest) => {
+      requests.push(request);
+      return confirmedResult;
     },
     prompt: async (request: PromptRequest) => {
       requests.push(request);
@@ -164,10 +171,11 @@ function deleteDeps(overrides: Partial<DeleteSessionDeps> = {}) {
     newChat: () => {
       newChats += 1;
     },
-    confirm: async () => true,
+    confirm: async () => ({ confirmed: true, checked: [] }),
     remove: async (id) => {
       removed.push(id);
     },
+    dispatch,
     ...overrides,
   };
   return { deps, actions, dispatch, removed, selected, newChatCount: () => newChats };
@@ -177,7 +185,7 @@ test("削除は確認の後に投げ、一覧の先頭へ移る", async () => {
   const harness = deleteDeps();
   const dialogs = dialog();
   const { deps } = harness;
-  deps.confirm = dialogs.confirm;
+  deps.confirm = dialogs.confirmChoice;
 
   await removeSession("s-1", deps);
 
@@ -188,11 +196,54 @@ test("削除は確認の後に投げ、一覧の先頭へ移る", async () => {
 });
 
 test("削除の確認を取り消したら何もしない", async () => {
-  const harness = deleteDeps({ confirm: async () => false });
+  const harness = deleteDeps({ confirm: async () => ({ confirmed: false, checked: [] }) });
   await removeSession("s-1", harness.deps);
   assert.deepEqual(harness.removed, []);
   assert.deepEqual(harness.selected, []);
   assert.equal(harness.newChatCount(), 0);
+});
+
+test("削除確認で作業フォルダと添付を選んだときだけ deleteFiles を送る", async () => {
+  const removedOptions: { deleteFiles: boolean }[] = [];
+  const harness = deleteDeps({
+    sessionsRef: { current: [session("s-1", { title: "消す会話", canDeleteFiles: true }), session("s-2")] },
+    remove: async (_id, options) => {
+      removedOptions.push(options);
+    },
+  });
+  const dialogs = dialog({ checked: [SESSION_DELETE_FILES_OPTION] });
+  harness.deps.confirm = dialogs.confirmChoice;
+
+  await removeSession("s-1", harness.deps);
+
+  const request = dialogs.requests[0] as ConfirmRequest;
+  assert.equal(request.checkboxes?.[0]?.id, SESSION_DELETE_FILES_OPTION);
+  assert.deepEqual(removedOptions, [{ deleteFiles: true }]);
+});
+
+test("削除確認でチェックしない・削除できない会話では deleteFiles を送らない", async () => {
+  const cases: { overrides: Partial<SessionSummary>; checked: string[] }[] = [
+    { overrides: { canDeleteFiles: true }, checked: [] },
+    { overrides: {}, checked: [SESSION_DELETE_FILES_OPTION] },
+  ];
+  for (const entry of cases) {
+    const removedOptions: { deleteFiles: boolean }[] = [];
+    const harness = deleteDeps({
+      sessionsRef: { current: [session("s-1", { title: "消す会話", ...entry.overrides })] },
+      remove: async (_id, options) => {
+        removedOptions.push(options);
+      },
+    });
+    const dialogs = dialog({ checked: entry.checked });
+    harness.deps.confirm = dialogs.confirmChoice;
+
+    await removeSession("s-1", harness.deps);
+
+    assert.deepEqual(removedOptions, [{ deleteFiles: false }]);
+    if (entry.overrides.canDeleteFiles !== true) {
+      assert.equal((dialogs.requests[0] as ConfirmRequest).checkboxes, undefined);
+    }
+  }
 });
 
 test("削除の応答が失敗しても一覧を取り直し、消えていれば移り先を決める", async () => {
@@ -219,6 +270,64 @@ test("削除の応答が失敗しても一覧を取り直し、消えていれ�
   assert.equal(refreshed.length, 1, "成否に関わらず確かめる");
   assert.equal(logged.length, 1, "応答の失敗は握りつぶさずに残す");
   assert.deepEqual(harness.selected, ["s-2"]);
+  assert.deepEqual(harness.actions, [
+    { type: "setActivity", text: "セッションを削除できませんでした。応答が失われました" },
+  ]);
+});
+
+test("削除の確定失敗は理由を状態行へ出し、対象が残っていれば選択を動かさない", async () => {
+  let refreshed = 0;
+  const harness = deleteDeps({
+    sessionIdRef: { current: "s-1" },
+    sessionsRef: { current: [session("s-2"), session("s-1", { title: "消す会話" })] },
+    refreshSessionsNow: async () => {
+      refreshed += 1;
+      return [session("s-2"), session("s-1", { title: "消す会話" })];
+    },
+    remove: async () => {
+      throw Object.assign(new Error("公開中のサービスがあります。設定 → ランタイムから停止してから削除してください"), {
+        status: 409,
+      });
+    },
+  });
+
+  await removeSession("s-1", harness.deps);
+
+  assert.equal(refreshed, 1);
+  assert.deepEqual(harness.actions, [
+    {
+      type: "setActivity",
+      text: "セッションを削除できませんでした。公開中のサービスがあります。設定 → ランタイムから停止してから削除してください",
+    },
+  ]);
+  assert.deepEqual(harness.selected, [], "削除できていないので別の会話へ移らない");
+  assert.equal(harness.newChatCount(), 0);
+});
+
+test("削除の応答が失われても一覧に対象が残っていれば選択を動かさない", async () => {
+  const logged: unknown[] = [];
+  const original = console.error;
+  console.error = (error: unknown) => logged.push(error);
+  const harness = deleteDeps({
+    sessionsRef: { current: [session("s-2"), session("s-1")] },
+    refreshSessionsNow: async () => [session("s-2"), session("s-1")],
+    remove: async () => {
+      throw new Error("通信が切れました");
+    },
+  });
+
+  try {
+    await removeSession("s-1", harness.deps);
+  } finally {
+    console.error = original;
+  }
+
+  assert.equal(logged.length, 1);
+  assert.deepEqual(harness.actions, [
+    { type: "setActivity", text: "セッションを削除できませんでした。通信が切れました" },
+  ]);
+  assert.deepEqual(harness.selected, []);
+  assert.equal(harness.newChatCount(), 0);
 });
 
 test("一覧を取り直せなくても前回の一覧で移り先を決め、残りが無ければ新規チャットへ移る", async () => {

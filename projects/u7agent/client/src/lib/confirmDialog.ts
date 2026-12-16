@@ -32,10 +32,28 @@ export type ConfirmRequest = DialogBase & {
   };
   /** 本文の後に出す補足（実行中など、判断が変わる注意） */
   notes?: readonly string[];
+  /** 確認に添えるチェックボックス。既定は未チェックで、確定時は選んだ id を返す */
+  checkboxes?: readonly ConfirmCheckbox[];
   /** 実行する側のボタン。何をするかを書く（OK / はい に意味を載せない） */
   confirmLabel: string;
   /** 取り消せない操作・他者の状態を壊す操作を danger のトーンにする */
   danger?: boolean;
+};
+
+export type ConfirmCheckbox = {
+  id: string;
+  label: string;
+  /** ラベルの後ろに小さく添える説明 */
+  description?: string;
+  /** 初期状態。省略は未チェック */
+  defaultChecked?: boolean;
+  disabled?: boolean;
+};
+
+/** 確認の結果。チェックボックスを持たない呼び出しは confirmed だけを見る */
+export type ConfirmResult = {
+  confirmed: boolean;
+  checked: readonly string[];
 };
 
 export type PromptRequest = DialogBase & {

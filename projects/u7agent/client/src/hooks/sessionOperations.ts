@@ -1,10 +1,10 @@
 import type { Dispatch, RefObject } from "react";
-import type { ConfirmRequest, PromptRequest } from "../lib/confirmDialog";
+import type { ConfirmRequest, ConfirmResult, PromptRequest } from "../lib/confirmDialog";
 import { renameInputValue } from "../lib/confirmDialog";
-import { messageFor } from "../lib/errors";
+import { apiFailureStatus, messageFor } from "../lib/errors";
 import { missingLinkNote, type SessionOpenResult } from "../lib/notifications";
 import { HISTORY_CLEAR_CLEANUP_NOTE, sessionHistoryClearConfirmRequest } from "../lib/sessionHistoryClear";
-import { sessionDeleteConfirmRequest, sessionRenameRequest } from "../lib/sidebarRowMenu";
+import { SESSION_DELETE_FILES_OPTION, sessionDeleteConfirmRequest, sessionRenameRequest } from "../lib/sidebarRowMenu";
 import { sessionsInSpace } from "../lib/spaceSessions";
 import type {
   SessionHistoryClearResponse,
@@ -62,27 +62,40 @@ export async function renameSessionTitle(id: string, deps: RenameSessionDeps): P
 export type DeleteSessionDeps = SessionListDeps & {
   /** 現在のスペース。移り先を全スペースの一覧から選ばない */
   spaceIdRef: RefObject<string>;
-  confirm: (request: ConfirmRequest) => Promise<boolean>;
-  remove: (id: string) => Promise<unknown>;
+  /** 確認とチェックボックスの結果を受ける */
+  confirm: (request: ConfirmRequest) => Promise<ConfirmResult>;
+  remove: (id: string, options: { deleteFiles: boolean }) => Promise<unknown>;
   selectSession: SelectSession;
   /** 未作成チャットへ移す */
   newChat: () => void;
+  /** 削除の失敗理由を状態行へ出す */
+  dispatch: Dispatch<ChatAction>;
 };
 
 /**
- * 会話の削除。確認は現在のタイトルで行い、確定後は成否に関わらず一覧を取り直す
- * (削除の応答が失われても、消えたかどうかを一覧で確かめてから移り先を決める)。
+ * 会話の削除。失敗は理由を状態行へ出し、確定失敗では選択を動かさない (応答不明時だけ一覧で
+ * 消えたかを確かめて移り先を決める)。確認後は成否に関わらず一覧を取り直す。
  */
 export async function removeSession(id: string, deps: DeleteSessionDeps): Promise<void> {
-  const title = deps.sessionsRef.current.find((item) => item.sessionId === id)?.title ?? "";
-  if (!(await deps.confirm(sessionDeleteConfirmRequest(title)))) return;
+  const item = deps.sessionsRef.current.find((entry) => entry.sessionId === id);
+  const title = item?.title ?? "";
+  const canDeleteFiles = item?.canDeleteFiles === true;
+  const answer = await deps.confirm(sessionDeleteConfirmRequest(title, { canDeleteFiles }));
+  if (!answer.confirmed) return;
+  const deleteFiles = canDeleteFiles && answer.checked.includes(SESSION_DELETE_FILES_OPTION);
+  let definiteFailure = false;
   try {
-    await deps.remove(id);
+    await deps.remove(id, { deleteFiles });
   } catch (error) {
     console.error(error);
+    deps.dispatch({ type: "setActivity", text: `セッションを削除できませんでした。${messageFor(error)}` });
+    definiteFailure = apiFailureStatus(error) !== undefined;
   }
   const list = await deps.refreshSessionsNow();
   if (id !== deps.sessionIdRef.current) return;
+  // サーバーが理由を返した失敗では削除は成立していない (選択を動かさない)。応答不明でも
+  // 一覧に残っていれば、まだその会話に留まる
+  if (definiteFailure || (list !== null && list.some((item) => item.sessionId === id))) return;
   // 取得できなかったときは前回の一覧から選ぶ (消えたセッションを掴んでも selectSession が移す)
   const next = nextAfterRemoval(sessionsInSpace(list ?? deps.sessionsRef.current, deps.spaceIdRef.current));
   if (next.kind === "select") await deps.selectSession(next.sessionId);

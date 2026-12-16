@@ -5,7 +5,7 @@ import { streamSSE } from "hono/streaming";
 import { MAX_ATTACHMENT_BYTES, composePrompt, normalizeAttachmentPaths, toAttachmentPath } from "../attachments";
 import { rawLogFileName } from "../diagnostics";
 import { workspaceAbs } from "../app-paths";
-import { httpError, sandboxFailure, sandboxNotConfigured } from "../http";
+import { httpError, messageFor, sandboxFailure, sandboxNotConfigured } from "../http";
 import { HISTORY_PAGE_LIMIT_MAX, type HistoryPageResult } from "../history-projection";
 import { isValidEntryName } from "../sandbox/protocol";
 import { SandboxRequestError, type SandboxWorkspaceClient } from "../sandbox/client";
@@ -38,6 +38,32 @@ const MAX_MESSAGE_CHARS = 20_000;
 const SSE_HEARTBEAT_MS = 15_000;
 /** 生ログが無いときの 404。UI はこの文言をそのまま出し、ダウンロードを押せないままにする */
 export const RAW_LOG_MISSING_MESSAGE = "この会話の記録は保存されていないため、生ログは取れません。";
+
+/** `true` / `false` 以外は 400。省略は既定値 (曖昧な真偽値をゆるく解釈しない) */
+function queryFlag(c: Context, name: string, fallback: boolean): boolean {
+  const values = c.req.queries(name);
+  if (values === undefined) return fallback;
+  if (values.length !== 1 || (values[0] !== "true" && values[0] !== "false")) {
+    throw httpError(400, `${name} は true または false で指定してください`);
+  }
+  return values[0] === "true";
+}
+
+/** 作業フォルダを消す削除で、その会話の公開サービスが稼働・起動中なら止める */
+async function assertNoPublicServeForSession(serve: ServeService, sessionId: string): Promise<void> {
+  if (serve.startingSessionIds().includes(sessionId)) {
+    throw httpError(409, "公開サービスを起動しています。完了してから削除してください");
+  }
+  let status: Awaited<ReturnType<ServeService["runtimeStatus"]>>;
+  try {
+    status = await serve.runtimeStatus({ fresh: true });
+  } catch (error) {
+    throw httpError(503, `公開中のサービスの状態を確認できません: ${messageFor(error)}`);
+  }
+  if (status.reachable && (status.owner === null || status.owner.sessionId === sessionId)) {
+    throw httpError(409, "公開中のサービスがあります。設定 → ランタイムから停止してから削除してください");
+  }
+}
 
 /** streamSSE は charset 等を設定しないため、SSE のヘッダをここで上書きする */
 function withSseHeaders(response: Response): Response {
@@ -272,9 +298,11 @@ export function createSessionRoutes({
     },
 
     remove: async (c: Context) => {
-      // 未ロードでも消せる (SDK を開かない。履歴だけ削除し、作業フォルダは残す)
+      // 未ロードでも消せる (SDK を開かない。deleteFiles のときだけ専用の作業フォルダと添付も消す)
       const id = c.req.param("id") ?? "";
-      const deleted = await store.deleteSession(id);
+      const deleteFiles = queryFlag(c, "deleteFiles", false);
+      if (deleteFiles && store.spaceOfId(id) !== undefined) await assertNoPublicServeForSession(serve, id);
+      const deleted = await store.deleteSession(id, { deleteFiles });
       if (!deleted) return c.json({ error: "Session not found" }, 404);
       // 回収は削除の成否を変えない (失敗は warn だけ。残った待受はユーザーが回収できる)
       await serve.discardDebug(id);

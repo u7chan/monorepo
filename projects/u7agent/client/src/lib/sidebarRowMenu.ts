@@ -141,16 +141,35 @@ export function sessionRowActions(options: SessionRowMenuOptions = {}): RowMenuA
   ];
 }
 
+/** セッション削除の確認で、作業フォルダと添付も消す選択肢の id */
+export const SESSION_DELETE_FILES_OPTION = "delete-files";
+
 /**
- * セッション削除の確認。履歴が消えること・作業フォルダのファイルは残ること・実行中の処理が止まることを伝え、
- * 対象のタイトルは clamp した独立した行へ出す。
+ * セッション削除の確認。履歴・作業フォルダ・添付の扱いと実行中の停止を伝え、対象のタイトルは
+ * clamp した独立した行へ出す。削除できる会話だけ作業フォルダと添付の選択肢を添える。
  */
-export function sessionDeleteConfirmRequest(title: string): ConfirmRequest {
+export function sessionDeleteConfirmRequest(title: string, options: { canDeleteFiles?: boolean } = {}): ConfirmRequest {
+  const canDeleteFiles = options.canDeleteFiles === true;
   return {
     kind: "confirm",
     title: "セッションを削除",
     ...(title ? { subject: { label: "削除するセッション", value: title } } : {}),
-    body: ["履歴を削除します。作業フォルダのファイルは残ります。実行中の処理は停止されます。"],
+    body: [
+      canDeleteFiles
+        ? "履歴を削除します。実行中の処理は停止されます。"
+        : "履歴を削除します。作業フォルダのファイルと添付は残ります。実行中の処理は停止されます。",
+    ],
+    ...(canDeleteFiles
+      ? {
+          checkboxes: [
+            {
+              id: SESSION_DELETE_FILES_OPTION,
+              label: "作業フォルダと添付も削除する",
+              description: "チェックしなければ残ります。元に戻せません",
+            },
+          ],
+        }
+      : {}),
     confirmLabel: "削除する",
     danger: true,
   };

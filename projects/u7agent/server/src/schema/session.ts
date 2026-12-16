@@ -141,6 +141,8 @@ export const SessionSummarySchema = z.object({
   canHandoff: z.boolean(),
   /** プロジェクト所属か。真では引き継ぎ先のスペースを選ばない (同じ作業ディレクトリで移す先がない) */
   projectSession: z.boolean().optional(),
+  /** 会話と一緒にセッション専用の作業フォルダと添付を削除できるか。プロジェクト所属・共有中は省略する */
+  canDeleteFiles: z.boolean().optional(),
   /** 確定後の履歴削除 (片付け) が残っているか。残っている間は開けない / 新しい引き継ぎを受けない */
   handoffCleanup: z.boolean().optional(),
   /** 履歴クリアの確定後に残った削除 (片付け) が未完了か。残っている間は開けず、履歴クリアも 409 */
