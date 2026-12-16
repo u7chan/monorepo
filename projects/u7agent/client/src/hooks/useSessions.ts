@@ -692,9 +692,10 @@ export function useSessions({
         newChat: () => newChatRef.current(),
         confirm: confirmChoice,
         remove: apiDeleteSession,
+        dispatch,
       });
     },
-    [apiDeleteSession, confirmChoice, refreshSessionsNow, selectSession],
+    [apiDeleteSession, confirmChoice, dispatch, refreshSessionsNow, selectSession],
   );
 
   const forkSession = useCallback(

@@ -48,7 +48,7 @@ $PI_SESSION_STORE/u7agent.db  # アプリデータ（プロジェクト / エー
 
 meta の optional `spaceId` は欠落だけが `default`。追加スペースではプロジェクト所属を持たず、保存値が不正、または追加スペースと `projectCwd` が同居する meta は拒否する。復元前の `workdirOfId` も meta の所属を使い、添付の保存先・送信時の許容パス・モデルへ渡す絶対パスに同じ所属を通す。既存添付を新配置へ読み替えない。会話ストアのフォルダ名・JSONL・sends.json の書式は変えない。
 
-追加スペースの根 `<workspace>/.u7agent/spaces/<spaceId>` はスペースの削除（`DELETE /api/spaces/:id`）で丸ごと消える（会話の DELETE は履歴だけで、作業フォルダと添付は残る。[api.md](api.md#スペース)）。
+追加スペースの根 `<workspace>/.u7agent/spaces/<spaceId>` はスペースの削除（`DELETE /api/spaces/:id`）で丸ごと消える（会話の DELETE は既定で履歴だけを消し、作業フォルダと添付は残す。`deleteFiles=true` のときだけ、その会話専用の作業フォルダと添付も消す。[api.md](api.md#スペース)）。
 
 会話 ID を持つ要求の所属は descriptor / live record で確認し、不一致を SDK の遅延復元や作業フォルダ生成の前に拒否する。共有サービスの所有者 lookup など内部の全会話参照はスペース別 HTTP 一覧と分ける（[api.md](api.md#スペース)）。
 
@@ -187,7 +187,7 @@ meta の optional `spaceId` は欠落だけが `default`。追加スペースで
 
 ファイルを置くのはサンドボックスだけなので、`uploads/` も通常の作業ファイルと同じく `bash` / `read` から見える（セッション間の隔離はない）。`write` / `edit` の書き込み範囲はセッションの作業ディレクトリと `<root>/.agents/skills` なので、添付は変更できない。
 
-誤ってアップロードしたファイルは、設定 → ファイル の一覧（ワークスペース root）から通常ファイル単位 / ディレクトリ単位（配下ごと）で削除できる（`DELETE /api/files` → サンドボックスの `DELETE /v1/files` / `DELETE /v1/dirs?recursive=true`。出す画面・確認・タブの扱いは [file-actions.md](file-actions.md#削除)）。symlink は消せない。同じ一覧のフォルダ行からは名前も変更できる（`POST /api/files/rename` → サンドボックスの `POST /v1/files/rename`。出すのは設定 → ファイル だけで、ツリーの経路とプレビューのタブが新しい名前へ追随する。[file-actions.md](file-actions.md#リネーム)）。セッションの DELETE は従来どおり履歴だけで、作業ディレクトリと添付は残る。
+誤ってアップロードしたファイルは、設定 → ファイル の一覧（ワークスペース root）から通常ファイル単位 / ディレクトリ単位（配下ごと）で削除できる（`DELETE /api/files` → サンドボックスの `DELETE /v1/files` / `DELETE /v1/dirs?recursive=true`。出す画面・確認・タブの扱いは [file-actions.md](file-actions.md#削除)）。symlink は消せない。同じ一覧のフォルダ行からは名前も変更できる（`POST /api/files/rename` → サンドボックスの `POST /v1/files/rename`。出すのは設定 → ファイル だけで、ツリーの経路とプレビューのタブが新しい名前へ追随する。[file-actions.md](file-actions.md#リネーム)）。セッションの DELETE は既定で従来どおり履歴だけで、作業ディレクトリと添付は残る。`deleteFiles=true` のときだけ、その会話専用の作業ディレクトリと添付も削除できる（[api-session-runtime.md](api-session-runtime.md#delete-apisessionsid)）。
 
 ## メッセージからのファイル参照
 

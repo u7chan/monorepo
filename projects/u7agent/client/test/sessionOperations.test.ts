@@ -175,6 +175,7 @@ function deleteDeps(overrides: Partial<DeleteSessionDeps> = {}) {
     remove: async (id) => {
       removed.push(id);
     },
+    dispatch,
     ...overrides,
   };
   return { deps, actions, dispatch, removed, selected, newChatCount: () => newChats };
@@ -269,6 +270,64 @@ test("削除の応答が失敗しても一覧を取り直し、消えていれ�
   assert.equal(refreshed.length, 1, "成否に関わらず確かめる");
   assert.equal(logged.length, 1, "応答の失敗は握りつぶさずに残す");
   assert.deepEqual(harness.selected, ["s-2"]);
+  assert.deepEqual(harness.actions, [
+    { type: "setActivity", text: "セッションを削除できませんでした。応答が失われました" },
+  ]);
+});
+
+test("削除の確定失敗は理由を状態行へ出し、対象が残っていれば選択を動かさない", async () => {
+  let refreshed = 0;
+  const harness = deleteDeps({
+    sessionIdRef: { current: "s-1" },
+    sessionsRef: { current: [session("s-2"), session("s-1", { title: "消す会話" })] },
+    refreshSessionsNow: async () => {
+      refreshed += 1;
+      return [session("s-2"), session("s-1", { title: "消す会話" })];
+    },
+    remove: async () => {
+      throw Object.assign(new Error("公開中のサービスがあります。設定 → ランタイムから停止してから削除してください"), {
+        status: 409,
+      });
+    },
+  });
+
+  await removeSession("s-1", harness.deps);
+
+  assert.equal(refreshed, 1);
+  assert.deepEqual(harness.actions, [
+    {
+      type: "setActivity",
+      text: "セッションを削除できませんでした。公開中のサービスがあります。設定 → ランタイムから停止してから削除してください",
+    },
+  ]);
+  assert.deepEqual(harness.selected, [], "削除できていないので別の会話へ移らない");
+  assert.equal(harness.newChatCount(), 0);
+});
+
+test("削除の応答が失われても一覧に対象が残っていれば選択を動かさない", async () => {
+  const logged: unknown[] = [];
+  const original = console.error;
+  console.error = (error: unknown) => logged.push(error);
+  const harness = deleteDeps({
+    sessionsRef: { current: [session("s-2"), session("s-1")] },
+    refreshSessionsNow: async () => [session("s-2"), session("s-1")],
+    remove: async () => {
+      throw new Error("通信が切れました");
+    },
+  });
+
+  try {
+    await removeSession("s-1", harness.deps);
+  } finally {
+    console.error = original;
+  }
+
+  assert.equal(logged.length, 1);
+  assert.deepEqual(harness.actions, [
+    { type: "setActivity", text: "セッションを削除できませんでした。通信が切れました" },
+  ]);
+  assert.deepEqual(harness.selected, []);
+  assert.equal(harness.newChatCount(), 0);
 });
 
 test("一覧を取り直せなくても前回の一覧で移り先を決め、残りが無ければ新規チャットへ移る", async () => {

@@ -10,7 +10,12 @@ import test from "node:test";
 import { createBffApp } from "../src/app";
 import { sessionUploadsRel, sessionWorkdirRel } from "../src/app-paths";
 import { SessionMoveResponseSchema, type TitleAttempt } from "../src/schema";
-import type { SandboxHandoffClient, SandboxMoveClient, SandboxWorkspaceClient } from "../src/sandbox/client";
+import type {
+  SandboxCapabilityClient,
+  SandboxHandoffClient,
+  SandboxMoveClient,
+  SandboxWorkspaceClient,
+} from "../src/sandbox/client";
 import { SandboxRequestError } from "../src/sandbox/client";
 import { HANDOFF_FILE_NAME } from "../src/handoff-memo";
 import { parseSessionFile, sessionJsonlPath, sessionMetaPath } from "../src/session-store";
@@ -110,15 +115,26 @@ async function withPaths<T>(run: (paths: { root: string; store: string }) => Pro
   }
 }
 
-async function openBff(paths: { root: string; store: string }, options: { pi?: ReturnType<typeof createStubPi> } = {}) {
+async function openBff(
+  paths: { root: string; store: string },
+  options: {
+    pi?: ReturnType<typeof createStubPi>;
+    workspace?: SandboxWorkspaceClient | null;
+    capabilitySandbox?: SandboxCapabilityClient | null;
+    sessionStoreDir?: string | null;
+  } = {},
+) {
   const sandbox = createFsSandbox(paths.root);
   const pi = options.pi ?? createStubPi();
   const bff = await createBffApp({
     cwd: paths.root,
-    sessionStoreDir: paths.store,
+    sessionStoreDir: options.sessionStoreDir === undefined ? paths.store : options.sessionStoreDir,
     pi: asPiBff(pi),
-    workspace: sandbox.workspace,
-    capabilitySandbox: { getCapabilities: async () => ["no-follow-parents-v1"] },
+    workspace: options.workspace === undefined ? sandbox.workspace : options.workspace,
+    capabilitySandbox:
+      options.capabilitySandbox === undefined
+        ? { getCapabilities: async () => ["no-follow-parents-v1"] }
+        : options.capabilitySandbox,
     moveSandbox: sandbox.move,
     handoffSandbox: sandbox.handoff,
     serveSandbox: createServeSandboxStub().sandbox,
@@ -832,14 +848,23 @@ test("deleteFiles=true はプロジェクト所属と共有中の会話を 409 �
   });
 });
 
-test("deleteFiles=true は公開サービスが稼働中の会話の削除を 409 にする", async () => {
+test("deleteFiles=true は公開サービスが起動中・稼働中の会話の削除を 409 にする", async () => {
   await withPaths(async (paths) => {
     const { bff } = await openBff(paths);
     const originalRuntimeStatus = bff.serve.runtimeStatus.bind(bff.serve);
+    const originalStarting = bff.serve.startingSessionIds.bind(bff.serve);
     try {
       const id = (await createSession(bff)).sessionId as string;
       const workdir = join(paths.root, sessionWorkdirRel(id));
       await mkdir(workdir, { recursive: true });
+      bff.serve.startingSessionIds = () => [id];
+      const starting = await bff.app.request(`/api/sessions/${id}?deleteFiles=true`, { method: "DELETE" });
+      assert.equal(starting.status, 409);
+      assert.match(((await jsonBody(starting)) as { error: string }).error, /起動しています/);
+      assert.equal((await bff.app.request(`/api/sessions/${id}`)).status, 200);
+      assert.equal(existsSync(workdir), true);
+      bff.serve.startingSessionIds = originalStarting;
+
       bff.serve.runtimeStatus = async () => ({
         reachable: true,
         owner: { sessionId: id, title: "公開中の会話", spaceId: "default" },
@@ -855,8 +880,129 @@ test("deleteFiles=true は公開サービスが稼働中の会話の削除を 40
       assert.equal((await bff.app.request(`/api/sessions/${id}?deleteFiles=true`, { method: "DELETE" })).status, 200);
       assert.equal(existsSync(workdir), false);
     } finally {
+      bff.serve.startingSessionIds = originalStarting;
       bff.serve.runtimeStatus = originalRuntimeStatus;
       await bff.close();
+    }
+  });
+});
+
+test("deleteFiles=true はサンドボックス未設定・古い機能では 503 にして会話とフォルダを残す", async () => {
+  const cases: { label: string; capabilitySandbox: SandboxCapabilityClient | null }[] = [
+    { label: "未設定", capabilitySandbox: null },
+    { label: "古い", capabilitySandbox: { getCapabilities: async () => [] } },
+  ];
+  for (const entry of cases) {
+    await withPaths(async (paths) => {
+      const { bff } = await openBff(paths, { capabilitySandbox: entry.capabilitySandbox });
+      try {
+        const id = (await createSession(bff)).sessionId as string;
+        const workdir = join(paths.root, sessionWorkdirRel(id));
+        await mkdir(workdir, { recursive: true });
+        await writeFile(join(workdir, "work.txt"), "作業ファイル");
+        const response = await bff.app.request(`/api/sessions/${id}?deleteFiles=true`, { method: "DELETE" });
+        assert.equal(response.status, 503, entry.label);
+        assert.match(((await jsonBody(response)) as { error: string }).error, /サンドボックス/, entry.label);
+        assert.equal((await bff.app.request(`/api/sessions/${id}`)).status, 200, entry.label);
+        assert.equal(existsSync(join(workdir, "work.txt")), true, entry.label);
+      } finally {
+        await bff.close();
+      }
+    });
+  }
+});
+
+test("deleteFiles=true は削除できる作業フォルダがない会話を 409 にする", async () => {
+  await withPaths(async (paths) => {
+    const { bff } = await openBff(paths, { sessionStoreDir: null });
+    try {
+      const id = (await createSession(bff)).sessionId as string;
+      const response = await bff.app.request(`/api/sessions/${id}?deleteFiles=true`, { method: "DELETE" });
+      assert.equal(response.status, 409);
+      assert.match(((await jsonBody(response)) as { error: string }).error, /削除できる作業フォルダ/);
+      assert.equal((await bff.app.request(`/api/sessions/${id}`)).status, 200);
+    } finally {
+      await bff.close();
+    }
+  });
+});
+
+test("作業フォルダの削除途中で失敗したら会話とフォルダを残し、再起動後の再試行で消せる", async () => {
+  await withPaths(async (paths) => {
+    const custom = createFsSandbox(paths.root);
+    const originalDelete = custom.workspace.deleteDirectory;
+    let failed = false;
+    custom.workspace.deleteDirectory = async (path) => {
+      if (!failed) {
+        failed = true;
+        throw new SandboxRequestError("削除に失敗しました", 500);
+      }
+      await originalDelete(path);
+    };
+    let id = "";
+    const first = await openBff(paths, { workspace: custom.workspace });
+    try {
+      id = (await createSession(first.bff)).sessionId as string;
+      await sendText(first.bff, id, "失敗してから消す会話");
+      await mkdir(join(paths.root, sessionWorkdirRel(id)), { recursive: true });
+      await writeFile(join(paths.root, sessionWorkdirRel(id), "work.txt"), "残す");
+      await mkdir(join(paths.root, sessionUploadsRel(id)), { recursive: true });
+      await writeFile(join(paths.root, sessionUploadsRel(id), "photo.png"), "添付");
+      await first.bff.store.flush(first.bff.store.get(id)!);
+
+      const failedResponse = await first.bff.app.request(`/api/sessions/${id}?deleteFiles=true`, {
+        method: "DELETE",
+      });
+      assert.equal(failedResponse.status, 500);
+      assert.match(((await jsonBody(failedResponse)) as { error: string }).error, /削除に失敗しました/);
+      assert.equal((await first.bff.app.request(`/api/sessions/${id}`)).status, 200);
+      assert.equal(existsSync(join(paths.root, sessionWorkdirRel(id), "work.txt")), true);
+      assert.equal(existsSync(join(paths.root, sessionUploadsRel(id), "photo.png")), true);
+    } finally {
+      await first.bff.close();
+    }
+
+    const second = await openBff(paths);
+    try {
+      const listed = await jsonBody(second.bff.app.request("/api/sessions"));
+      const summary = listed.sessions.find((item: { sessionId: string }) => item.sessionId === id);
+      assert.equal(summary?.canDeleteFiles, true, "再起動後も未ロードの会話として残る");
+      const retried = await second.bff.app.request(`/api/sessions/${id}?deleteFiles=true`, { method: "DELETE" });
+      assert.equal(retried.status, 200);
+      assert.equal(existsSync(join(paths.root, sessionWorkdirRel(id))), false);
+      assert.equal(existsSync(join(paths.root, sessionUploadsRel(id))), false);
+      assert.equal(existsSync(join(paths.store, id)), false);
+    } finally {
+      await second.bff.close();
+    }
+  });
+});
+
+test("未ロードの会話も deleteFiles=true で作業フォルダと添付を消せる", async () => {
+  await withPaths(async (paths) => {
+    let id = "";
+    const first = await openBff(paths);
+    try {
+      id = (await createSession(first.bff)).sessionId as string;
+      await mkdir(join(paths.root, sessionWorkdirRel(id)), { recursive: true });
+      await writeFile(join(paths.root, sessionWorkdirRel(id), "work.txt"), "作業ファイル");
+      await mkdir(join(paths.root, sessionUploadsRel(id)), { recursive: true });
+      await writeFile(join(paths.root, sessionUploadsRel(id), "photo.png"), "添付");
+      await first.bff.store.flush(first.bff.store.get(id)!);
+    } finally {
+      await first.bff.close();
+    }
+
+    const second = await openBff(paths);
+    try {
+      assert.equal(second.bff.store.get(id), undefined, "未ロードの descriptor だけの状態");
+      const response = await second.bff.app.request(`/api/sessions/${id}?deleteFiles=true`, { method: "DELETE" });
+      assert.equal(response.status, 200);
+      assert.equal(existsSync(join(paths.root, sessionWorkdirRel(id))), false);
+      assert.equal(existsSync(join(paths.root, sessionUploadsRel(id))), false);
+      assert.equal(existsSync(join(paths.store, id)), false);
+    } finally {
+      await second.bff.close();
     }
   });
 });

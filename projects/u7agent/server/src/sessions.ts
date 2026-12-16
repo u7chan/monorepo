@@ -854,16 +854,34 @@ export class SessionStore {
     id: string,
     meta: SessionMeta,
     workdir: string,
+    shared?: ReadonlySet<string>,
   ): { kind: "ok"; workdir: string; uploads: string } | { kind: "project" | "missing" | "shared" } {
     if (meta.projectCwd !== undefined) return { kind: "project" };
     if (!workdir || !workdir.startsWith(`${APP_DIR_REL}/`)) return { kind: "missing" };
     const uploads = sessionUploadsRel(this.uploadsOwnerOf(meta), meta.spaceId ?? "default");
-    if (this.sharesPlacement(id, workdir, uploads)) return { kind: "shared" };
+    const isShared = shared === undefined ? this.sharesPlacement(id, workdir, uploads) : shared.has(id);
+    if (isShared) return { kind: "shared" };
     return { kind: "ok", workdir, uploads };
   }
 
-  private canDeleteFilesOf(id: string, meta: SessionMeta, workdir: string): boolean {
-    return this.workspace !== null && this.sessionFolderPlan(id, meta, workdir).kind === "ok";
+  private canDeleteFilesOf(id: string, meta: SessionMeta, workdir: string, shared?: ReadonlySet<string>): boolean {
+    return this.workspace !== null && this.sessionFolderPlan(id, meta, workdir, shared).kind === "ok";
+  }
+
+  /** 同じ作業フォルダ / 添付を共有している会話 ID を 1 回の走査で集める */
+  private sharedPlacementIds(): Set<string> {
+    const placements = [...this.placements()];
+    const workdirs = new Map<string, number>();
+    const uploads = new Map<string, number>();
+    for (const [, placement] of placements) {
+      workdirs.set(placement.workdir, (workdirs.get(placement.workdir) ?? 0) + 1);
+      uploads.set(placement.uploads, (uploads.get(placement.uploads) ?? 0) + 1);
+    }
+    const shared = new Set<string>();
+    for (const [id, placement] of placements) {
+      if ((workdirs.get(placement.workdir) ?? 0) > 1 || (uploads.get(placement.uploads) ?? 0) > 1) shared.add(id);
+    }
+    return shared;
   }
 
   /**
@@ -1572,11 +1590,12 @@ export class SessionStore {
   }
 
   list(spaceId?: string): SessionSummary[] {
-    const live = [...this.records.values()].map((record) => this.summary(record));
+    const shared = this.sharedPlacementIds();
+    const live = [...this.records.values()].map((record) => this.summary(record, shared));
     const liveIds = new Set(this.records.keys());
     const persisted = [...this.descriptors.values()]
       .filter((meta) => !liveIds.has(meta.id))
-      .map((meta) => this.summaryOfMeta(meta));
+      .map((meta) => this.summaryOfMeta(meta, shared));
     return [...live, ...persisted]
       .filter((item) => spaceId === undefined || item.spaceId === spaceId)
       .sort((a, b) => b.lastUsedAt - a.lastUsedAt);
@@ -2902,7 +2921,7 @@ export class SessionStore {
     });
   }
 
-  summary(record: SessionRecord): SessionSummary {
+  summary(record: SessionRecord, shared?: ReadonlySet<string>): SessionSummary {
     // settle 済みの entry は同じ toolCallId への 2 回目を 409 にする tombstone として残る
     const awaiting = [...record.questions.values()].filter((pending) => !pending.settled);
     return projectSessionSummary({
@@ -2919,7 +2938,7 @@ export class SessionStore {
       cwd: workspaceAbs(this.rootCwd, record.workdir),
       hasRawLog: this.hasRawLogOf(record.id, record.storeDir, record.meta),
       serveCommand: this.serveCommandOf(record.workdir),
-      canDeleteFiles: this.canDeleteFilesOf(record.id, record.meta, record.workdir),
+      canDeleteFiles: this.canDeleteFilesOf(record.id, record.meta, record.workdir, shared),
     });
   }
 
@@ -3054,7 +3073,7 @@ export class SessionStore {
     });
   }
 
-  private summaryOfMeta(meta: SessionMeta): SessionSummary {
+  private summaryOfMeta(meta: SessionMeta, shared?: ReadonlySet<string>): SessionSummary {
     const workdir = this.placementOf(meta).workdir;
     return {
       sessionId: meta.id,
@@ -3072,7 +3091,7 @@ export class SessionStore {
       pinned: meta.pinned === true,
       canHandoff: true,
       projectSession: meta.projectCwd !== undefined,
-      ...(this.canDeleteFilesOf(meta.id, meta, workdir) ? { canDeleteFiles: true } : {}),
+      ...(this.canDeleteFilesOf(meta.id, meta, workdir, shared) ? { canDeleteFiles: true } : {}),
       ...(meta.handoffCleanup ? { handoffCleanup: true } : {}),
       ...(meta.historyCleanup ? { historyCleanup: true } : {}),
       hasRawLog: this.hasRawLogOf(meta.id, this.storeDir ?? "", meta),
@@ -3088,7 +3107,10 @@ export class SessionStore {
 
   /** 一覧に出る会話のタイトル。未知の会話は undefined */
   titleOfId(id: string): string | undefined {
-    return this.list().find((summary) => summary.sessionId === id)?.title;
+    const record = this.records.get(id);
+    if (record) return record.title || "無題のセッション";
+    const meta = this.descriptors.get(id);
+    return meta ? meta.title || "無題のセッション" : undefined;
   }
 
   /**
