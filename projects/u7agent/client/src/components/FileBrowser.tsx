@@ -210,6 +210,8 @@ export function FileBrowser({
   const [previewOrigins, setPreviewOrigins] = useState<PreviewOrigins>({});
   const [findQuery, setFindQuery] = useState("");
   const [findState, setFindState] = useState<FileFindState>(IDLE_FILE_FIND_STATE);
+  // 検索結果の表示中はツリーの行が DOM から外れる。reveal の Effect が戻りを拾えるよう依存に含める
+  const searching = searchable && normalizeFileFindQuery(findQuery) !== "";
   // 幅は左右 2 段のときだけ効く。ツリーの親 (@container) 自身を測り、--file-tree-width をそこへ入れる
   const treeWidth = useFileTreeWidth();
   // アイコンの見た目は 4 面で同じ設定を使う (選択は端末ローカル。lib/fileIconStyle.ts)
@@ -274,7 +276,7 @@ export function FileBrowser({
       revealTimerRef.current = null;
       setReveal((current) => (current?.seq === reveal.seq ? null : current));
     }, REVEAL_HIGHLIGHT_MS);
-  }, [reveal, tree]);
+  }, [reveal, tree, searching]);
 
   // 遷移中の行位置は確定しないので、高さの遷移が終わってからスクロールを合わせる (transitionend だけを
   // 合図にすると、遷移が無い枝や手動スクロールを巻き戻さない。reduced motion でも最初の位置で正しい)
@@ -297,7 +299,7 @@ export function FileBrowser({
     return () => {
       for (const fold of folds) fold.removeEventListener("transitionend", scrollToRow);
     };
-  }, [reveal, tree]);
+  }, [reveal, tree, searching]);
 
   // unmount 後にタイマーを残さない (幅やレイアウトの切替で FileBrowser ごと入れ替わる面がある)
   useEffect(
@@ -514,7 +516,6 @@ export function FileBrowser({
     activeEntry?.symlink !== true &&
     !isArchiveExcludedName(lastPathSegment(tabs.active), excludeNames);
   const rootNode = fileTreeDirectoryState(tree, FILE_TREE_ROOT) ?? { open: true, loading: false };
-  const searching = searchable && normalizeFileFindQuery(findQuery) !== "";
   const rowScope: FileTreeRowScope = {
     absolutePathOf,
     tree,
