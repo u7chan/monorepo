@@ -3,7 +3,7 @@ import { publicOrigin } from "../lib/publicOrigin";
 import { client, ensureOk, read } from "./http";
 import type { FileDownloadCheck, FileListing, FilePreview, FileRename, FileStat, FileUpload, GitInfo } from "../types";
 
-// 並び順と件数上限はサーバーが決めるため、クライアントでは再ソートしない
+// 件数上限と既定の並びはサーバーが決める。日付順だけ表示時に並べ替える (lib/fileTreeSort.ts)
 export const getFiles = (path = ".") => read<FileListing>(client.api.files.$get({ query: { path } }));
 
 /**
