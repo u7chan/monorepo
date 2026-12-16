@@ -166,6 +166,8 @@ assistant 本文の `![alt](src)` は、次の 3 段で配信 URL へ解決す�
 
 数式は `parseMarkdown` と `parseInline` の段階で解析し終える（`MdBlock` / `MdInline` が `MathNode` を持つ）。`MathView` は AST からレイアウトモデルを作るところだけを `memo` の入力単位で行い、再描画のたびに解析し直さない。
 
+assistant 本文のストリーミング中は、表示に渡す本文の更新を `STREAMING_MARKDOWN_THROTTLE_MS` の間隔（先頭と確定時は待たずに即時）にまとめ、解析の回数を抑える（`client/src/lib/streamingMarkdown.ts` / `client/src/hooks/useStreamingMarkdownText.ts`）。rAF ごとに解析すると長い本文ではフレームごとに再解析が走るため、固定間隔にした。間引くのは表示だけで、コピー・保存・送信に使う本文は `bubble.text` の全文のままにする。
+
 ## 数式（LaTeX サブセット）
 
 分数・根号・上下限・行列を CSS（flex / grid / 罫線）だけで組む。KaTeX は使わない。

@@ -1,7 +1,7 @@
 // fixture のキーワード選択の検証。完全一致 → 最長の部分一致 → prompt 省略の順で選び、配列の並びに依存しない。
 import assert from "node:assert/strict";
 import test from "node:test";
-import { stubAskUserOf, stubInvestigateOf, stubLiveThinkingOf, stubToolBurstOf } from "./stub-pi";
+import { stubAskUserOf, stubInvestigateOf, stubLiveThinkingOf, stubMarkdownStreamOf, stubToolBurstOf } from "./stub-pi";
 
 /** fixture (spaces-fixture.ts) が持つキーワード。並びも同じにして選択の回帰を見る */
 const KEYWORDS = [
@@ -71,4 +71,16 @@ test("thinking / ask_user / investigate のシナリオは依頼文で選び分�
   assert.equal(stubInvestigateOf(investigate, "長い思考を見せて"), undefined, "trigger が無い依頼文では流さない");
   // trigger を省いた既存のシナリオは毎ターン流す
   assert.equal(stubInvestigateOf({ prompt: "docs を調べ" }, "何でも")?.prompt, "docs を調べ");
+});
+
+test("markdownStream のシナリオも完全一致 → 最長の部分一致で選ぶ", () => {
+  const streams = [
+    { prompt: "長いMarkdown", chunks: ["a"] },
+    { prompt: "Markdown", chunks: ["b"] },
+  ];
+  assert.equal(stubMarkdownStreamOf(streams, "長いMarkdown")?.prompt, "長いMarkdown");
+  assert.equal(stubMarkdownStreamOf(streams, "長いMarkdown を送る")?.prompt, "長いMarkdown");
+  assert.equal(stubMarkdownStreamOf(streams, "Markdown を送る")?.prompt, "Markdown");
+  assert.equal(stubMarkdownStreamOf(streams, "こんにちは"), undefined);
+  assert.equal(stubMarkdownStreamOf(undefined, "長いMarkdown"), undefined);
 });
