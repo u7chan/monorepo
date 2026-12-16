@@ -12,9 +12,11 @@ import { useFileTreeHeight } from "../hooks/useFileTreeHeight";
 import { useFileTreeWidth } from "../hooks/useFileTreeWidth";
 import { useImageVersion } from "../hooks/useImageVersion";
 import { useMessageCopy } from "../hooks/useMessageCopy";
+import { useFileTreeSort } from "../hooks/useFileTreeSort";
 import { FileTreeHeightResizeHandle } from "./file-tree/FileTreeHeightResizeHandle";
 import { FileTreeWidthResizeHandle } from "./file-tree/FileTreeWidthResizeHandle";
 import { FilePreview } from "./FilePreview";
+import { SegmentedControl } from "./SegmentedControl";
 import { useConfirm, usePrompt } from "./ConfirmProvider";
 import { cn } from "../lib/cn";
 import { renameInputValue } from "../lib/confirmDialog";
@@ -53,6 +55,7 @@ import {
   type FileTreeState,
 } from "../lib/fileTree";
 import { requestFileTreeReload, settleFileTreeRequest, type FileTreeReloadGate } from "../lib/fileTreeReload";
+import { FILE_TREE_SORT_ITEMS, sortFileTreeEntries, type FileTreeSort } from "../lib/fileTreeSort";
 import { fileKind } from "../lib/fileKind";
 import { FILE_TREE_STACK_BREAKPOINT } from "../lib/fileTreeWidth";
 import { FILE_MENTION_MIME, mentionText } from "../lib/fileMention";
@@ -189,6 +192,7 @@ export function FileBrowser({
   const treeWidth = useFileTreeWidth();
   // アイコンの見た目は 4 面で同じ設定を使う (選択は端末ローカル。lib/fileIconStyle.ts)
   const fileIconStyle = useFileIconStyle();
+  const { sort, setSort } = useFileTreeSort();
   // 高さは上下 2 段のときだけ効く (左右 2 段では容器に従う)。同じコンテナの高さを bounds の根拠にする
   const treeHeight = useFileTreeHeight({
     containerRef: treeWidth.containerRef,
@@ -447,6 +451,7 @@ export function FileBrowser({
   const rowScope: FileTreeRowScope = {
     absolutePathOf,
     tree,
+    sort,
     selected: tabs.active,
     canRename,
     readOnly,
@@ -507,6 +512,15 @@ export function FileBrowser({
             {/* 余白は内容側が持つ: スクロール枠が高さを選ぶ面なので、枠自身の padding は
                 border-box の高さを押し広げる (0〜24px の指定が効かなくなる) */}
             <div className="px-4 py-3">
+              <div className="mb-2 flex min-w-0 items-center justify-between gap-2">
+                <span className="text-2xs text-ink-faint">並び順</span>
+                <SegmentedControl
+                  items={FILE_TREE_SORT_ITEMS}
+                  value={sort}
+                  onChange={setSort}
+                  ariaLabel="ファイルの並び順"
+                />
+              </div>
               {rootNode.error ? (
                 <MessageRow depth={0} danger alert>
                   {rootNode.error}
@@ -584,6 +598,7 @@ type FileTreeRowScope = {
   /** 画面 root 相対パスをワークスペースの絶対パスへ写す (health 未取得は undefined) */
   absolutePathOf: (path: string) => string | undefined;
   tree: FileTreeState;
+  sort: FileTreeSort;
   selected: string | null;
   canRename: boolean;
   readOnly: boolean;
@@ -614,7 +629,7 @@ type BranchProps = {
 };
 
 function Branch({ parent, node, depth, scope }: BranchProps) {
-  const entries = node.children ?? [];
+  const entries = sortFileTreeEntries(node.children ?? [], scope.sort);
   return (
     // 明示的な minmax(0,1fr) で行幅を容器に固定する (auto だと長い名前の max-content まで広がり、省略記号ではなく overflow で切れる)
     <div className="grid min-w-0 grid-cols-1 gap-0.5">

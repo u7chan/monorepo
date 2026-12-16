@@ -107,6 +107,12 @@ test("描画: ツリー面は root のパスを caption にも帯にも出さな
   assert.ok(!html.includes(".u7agent/sessions/s1"), "ツリー面に root のパスが出ている");
 });
 
+test("描画: ファイルツリーは名前順と日付順の切替を持つ", () => {
+  const html = render();
+  assert.ok(html.includes('aria-label="ファイルの並び順"'), "並び順の切替が無い");
+  assert.ok(html.includes(">名前順<") && html.includes(">日付順<"), "名前順 / 日付順の選択肢が無い");
+});
+
 test("描画: 除外タブは説明と操作を出し、note を aria-live で読ませる", () => {
   const html = render("archive", { note: { text: "除外名に使えない名前があります: a/b", error: true } });
   assert.deepEqual(tabs(html), [
