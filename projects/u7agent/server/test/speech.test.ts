@@ -231,6 +231,21 @@ test("形式違いの検知は引用符・空白・大小の揺れを許す", as
   }
 });
 
+test("形式違いの検知は非対応形式と対応形式を Supported で示す文言も許す", async () => {
+  for (const message of [
+    `response_format "mp3" is not supported by this provider. Supported: pcm.`,
+    `Response_Format "MP3" is not supported by this provider; Supported Formats: "PCM"`,
+  ]) {
+    const { requests, fetchImpl } = stubFetch((_request, index) =>
+      index === 0 ? formatHintResponse("pcm", message) : audioResponse([1], "audio/pcm;rate=24000;channels=1"),
+    );
+    const result = await createSpeechGenerator({ fetchImpl }).generate(baseInput);
+    assert.equal(result.ok, true, message);
+    assert.equal(requests.length, 2, message);
+    assert.equal(sentFormat(requests[1]), "pcm", message);
+  }
+});
+
 test("形式違いを示さない 400 は再試行せず、今までどおり分類する", async () => {
   const { requests, fetchImpl } = stubFetch(() => errorResponse(400, "voice is not supported"));
   const result = await createSpeechGenerator({ fetchImpl }).generate(baseInput);

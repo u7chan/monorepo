@@ -173,13 +173,18 @@ function positiveInteger(value: string | undefined): number | undefined {
 }
 
 /**
- * 形式違いを示す 400 の検知。provider の文言は引用符・空白・大小が揺れるため、その揺れだけを許す。
- * 他の 400 は再試行の対象にしない。
+ * 形式違いを示す 400 の検知。provider は対応形式だけを示す型と、非対応形式と対応形式を示す型がある。
+ * 引用符・空白・大小の揺れだけを許し、他の 400 は再試行の対象にしない。
  */
-const SPEECH_FORMAT_HINT_PATTERN = /only supports response_format\s*=\s*["']?(pcm|mp3)["']?/i;
+const SPEECH_FORMAT_ONLY_PATTERN = /only supports response_format\s*=\s*["']?(pcm|mp3)["']?/i;
+const SPEECH_FORMAT_UNSUPPORTED_PATTERN =
+  /response_format\s*["']?(?:pcm|mp3)["']?\s+is not supported\b[\s\S]*?\bsupported(?:\s+formats?)?\s*:\s*["']?(pcm|mp3)["']?/i;
 
 function speechFormatFromProviderMessage(message: string | undefined): SpeechAudioFormat | undefined {
-  const hint = (message === undefined ? undefined : SPEECH_FORMAT_HINT_PATTERN.exec(message)?.[1])?.toLowerCase();
+  if (message === undefined) return undefined;
+  const hint = (
+    SPEECH_FORMAT_ONLY_PATTERN.exec(message)?.[1] ?? SPEECH_FORMAT_UNSUPPORTED_PATTERN.exec(message)?.[1]
+  )?.toLowerCase();
   if (hint === "mp3" || hint === "pcm") return hint;
   return undefined;
 }
