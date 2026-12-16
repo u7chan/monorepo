@@ -24,6 +24,27 @@ export const FileListingSchema = z.object({
 });
 export type FileListing = z.infer<typeof FileListingSchema>;
 /**
+ * 名前検索の 1 件 (BFF GET /api/files/find とサンドボックス GET /v1/files/find の応答の要素)。
+ * path は検索したディレクトリ基準の `/` 区切り相対パスで、type は symlink を辿った実体の種別。
+ */
+export const FileFindMatchSchema = z.object({
+  path: z.string(),
+  name: z.string(),
+  type: z.enum(["file", "dir"]),
+  symlink: z.boolean().optional(),
+});
+export type FileFindMatch = z.infer<typeof FileFindMatchSchema>;
+/**
+ * ファイル名の再帰検索 (サンドボックス GET /v1/files/find の応答をそのまま返す)。
+ * path は検索した実ディレクトリの root 相対パス、matches は幅優先・名前順で上限打切りあり。
+ */
+export const FileFindSchema = z.object({
+  path: z.string(),
+  matches: z.array(FileFindMatchSchema),
+  truncated: z.boolean(),
+});
+export type FileFind = z.infer<typeof FileFindSchema>;
+/**
  * 単一ファイルの存在確認 (BFF GET /api/files/stat とサンドボックス GET /v1/files/stat の応答)。
  * path は実在を確認できた通常ファイルの root 相対の正規化パス (root は ".")。本文は含まない。
  */

@@ -59,6 +59,7 @@ function stubWorkspace(input: { skills?: Record<string, SandboxSkillEntry[]>; bo
         body: null,
       }),
       checkDownload: async () => ({ kind: "file", name: "a.txt", bytes: 0, entries: 0, skipped: [] }),
+      findFiles: async () => ({ path: ".", matches: [], truncated: false }),
     },
   };
 }

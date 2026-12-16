@@ -318,6 +318,35 @@ export interface SandboxFileListing {
 /** 1 ディレクトリあたりの上限 (SDK の ls ツールの既定上限に揃える) */
 export const SANDBOX_MAX_FILE_ENTRIES = 500;
 
+/**
+ * GET /v1/files/find の 1 件。path は検索したディレクトリを基準にした `/` 区切りの相対パス。
+ * type は symlink を辿った実体の種別で、ディレクトリ以外は file に寄せる (一覧と同じ)。
+ */
+export interface SandboxFileFindMatch {
+  path: string;
+  name: string;
+  type: "file" | "dir";
+  /** lstat が symlink のとき true (type は辿った先の種別)。symlink は走査で辿らない */
+  symlink?: boolean;
+}
+
+/**
+ * GET /v1/files/find の応答。path は検索した実ディレクトリの root 相対パス (一覧と同じ規則)。
+ * matches は検索したディレクトリの直下から幅優先で、同じ階層は名前順に並ぶ。
+ */
+export interface SandboxFileFindResult {
+  path: string;
+  matches: SandboxFileFindMatch[];
+  truncated: boolean;
+}
+
+/** 名前検索の結果上限。超えたら truncated: true で打ち切る */
+export const SANDBOX_MAX_FIND_RESULTS = 200;
+/** 名前検索が走査するエントリ数の上限。大きな依存ツリーがあっても応答を返し切る */
+export const SANDBOX_MAX_FIND_VISITED = 20_000;
+/** 名前検索の照合語の長さ上限 (1 セグメント名の上限に合わせる) */
+export const SANDBOX_MAX_FIND_QUERY_LENGTH = 200;
+
 export interface SandboxFileStat {
   path: string;
 }

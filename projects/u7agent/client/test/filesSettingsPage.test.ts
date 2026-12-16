@@ -113,6 +113,13 @@ test("描画: ファイルツリーは名前順と日付順の切替を持つ", 
   assert.ok(html.includes(">名前順<") && html.includes(">日付順<"), "名前順 / 日付順の選択肢が無い");
 });
 
+test("描画: ファイルツリーの面にファイル名検索の欄を出し、除外タブには出さない", () => {
+  const html = render();
+  assert.ok(html.includes('aria-label="ファイル名で検索"'), "検索欄が無い");
+  assert.ok(html.includes('placeholder="ファイル名で検索"'), "検索欄の案内が無い");
+  assert.ok(!render("archive").includes('aria-label="ファイル名で検索"'), "除外タブに検索欄が出ている");
+});
+
 test("描画: 除外タブは説明と操作を出し、note を aria-live で読ませる", () => {
   const html = render("archive", { note: { text: "除外名に使えない名前があります: a/b", error: true } });
   assert.deepEqual(tabs(html), [

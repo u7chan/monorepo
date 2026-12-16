@@ -170,6 +170,7 @@ export function FileTreePage({
                 root={rootPath}
                 rootCwd={rootCwd}
                 reloadToken={reloadToken}
+                searchable
                 canRename
                 excludeNames={excludeNames}
                 filePreviewPort={filePreviewPort}

@@ -56,6 +56,7 @@ function stubWorkspace(): { workspace: SandboxWorkspaceClient; dirs: string[]; l
         body: null,
       }),
       checkDownload: async () => ({ kind: "file", name: "a.txt", bytes: 0, entries: 0, skipped: [] }),
+      findFiles: async () => ({ path: ".", matches: [], truncated: false }),
     },
   };
 }
@@ -269,6 +270,7 @@ test("project creation relays sandbox failures and answers 503 without a sandbox
         body: null,
       }),
       checkDownload: async () => ({ kind: "file", name: "a.txt", bytes: 0, entries: 0, skipped: [] }),
+      findFiles: async () => ({ path: ".", matches: [], truncated: false }),
     },
   });
   try {

@@ -12,6 +12,7 @@ import {
   type SandboxDownloadCheck,
   type SandboxDownloadPlan,
   type SandboxEvent,
+  type SandboxFileFindResult,
   type SandboxFileListing,
   type SandboxFilePreview,
   type SandboxFileStat,
@@ -196,6 +197,8 @@ export interface SandboxToolClient extends SandboxRuntimeDiagnostics {
   previewFile(path: string): Promise<SandboxFilePreview>;
   execute(toolName: string, input: SandboxExecuteInput): Promise<SandboxExecuteResult>;
   listFiles(path: string): Promise<SandboxFileListing>;
+  /** root 相対のディレクトリから名前を再帰検索する。中身は読まず、`.git` と symlink の先は辿らない */
+  findFiles(path: string, query: string): Promise<SandboxFileFindResult>;
   /**
    * root 相対の参照が通常ファイルとして実在するかの確認。本文は取得しない (存在確認だけに使う)。
    * 実在は 200、不存在は 404、不正・root 外・通常ファイル以外 (ディレクトリ等) は 400。
@@ -304,6 +307,7 @@ export interface SandboxToolClient extends SandboxRuntimeDiagnostics {
   Pick<
     SandboxToolClient,
     | "listFiles"
+    | "findFiles"
     | "statFile"
     | "getGitInfo"
     | "listSkills"
@@ -690,6 +694,12 @@ export function createSandboxToolClient(options: SandboxToolClientOptions): Sand
     getRuntimeInfo,
     listFiles: async (path) =>
       readJson(`/v1/files?path=${encodeURIComponent(path)}`, "ファイル一覧を取得できませんでした", jsonError),
+    findFiles: async (path, query) =>
+      readJson(
+        `/v1/files/find?path=${encodeURIComponent(path)}&q=${encodeURIComponent(query)}`,
+        "ファイル検索を実行できませんでした",
+        jsonError,
+      ),
     // 存在確認にテキスト固有の 400 を混ぜない。
     statFile: async (path) =>
       readJson(`/v1/files/stat?path=${encodeURIComponent(path)}`, "ファイルを確認できませんでした", jsonError),

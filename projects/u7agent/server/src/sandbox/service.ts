@@ -72,6 +72,7 @@ import { createSkillSourceStore } from "./skill-sources";
 import { SKILLS_SCAN_TIMEOUT_MS } from "./skills-scan";
 import { createToolExecution } from "./tool-execution";
 import {
+  findWorkspaceFiles,
   listWorkspaceDirectory,
   moveWorkspaceEntry,
   readWorkspacePreview,
@@ -271,6 +272,15 @@ export function createSandboxService(options: SandboxServiceOptions): SandboxSer
   app.get("/v1/files", async (c) => {
     try {
       return c.json(await listWorkspaceDirectory(rootCwd, c.req.query("path") ?? ""));
+    } catch (error) {
+      return routeError(c, error, 500);
+    }
+  });
+
+  // ファイル名の再帰検索。中身は読まず、`.git` と symlink の先は辿らない
+  app.get("/v1/files/find", async (c) => {
+    try {
+      return c.json(await findWorkspaceFiles(rootCwd, c.req.query("path") ?? ".", c.req.query("q") ?? ""));
     } catch (error) {
       return routeError(c, error, 500);
     }

@@ -1,10 +1,23 @@
 import { encodeFilePathParam } from "../lib/fileUrl";
 import { publicOrigin } from "../lib/publicOrigin";
 import { client, ensureOk, read } from "./http";
-import type { FileDownloadCheck, FileListing, FilePreview, FileRename, FileStat, FileUpload, GitInfo } from "../types";
+import type {
+  FileDownloadCheck,
+  FileFind,
+  FileListing,
+  FilePreview,
+  FileRename,
+  FileStat,
+  FileUpload,
+  GitInfo,
+} from "../types";
 
 // 件数上限と既定の並びはサーバーが決める。日付順だけ表示時に並べ替える (lib/fileTreeSort.ts)
 export const getFiles = (path = ".") => read<FileListing>(client.api.files.$get({ query: { path } }));
+
+/** 名前で再帰検索する。q は前後の空白を除いた 1 文字以上。中止は signal で伝える */
+export const findFiles = (path: string, q: string, signal?: AbortSignal) =>
+  read<FileFind>(client.api.files.find.$get({ query: { path, q } }, { init: { signal } }));
 
 /**
  * 単一ファイルの存在確認 (本文は取得しない)。正常ファイルなら 200、404 は不存在、400 は不正・root 外。

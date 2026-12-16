@@ -65,6 +65,8 @@ export type {
   EventEntry,
   FileDownloadCheck,
   FileEntry,
+  FileFind,
+  FileFindMatch,
   FileListing,
   FilePreview,
   FileRename,

@@ -1,3 +1,4 @@
+import type { KeyboardEventHandler } from "react";
 import { SearchIcon } from "./icons";
 
 /**
@@ -9,11 +10,13 @@ export function SettingsSearchField({
   onChange,
   placeholder,
   ariaLabel,
+  onKeyDown,
 }: {
   value: string;
   onChange: (value: string) => void;
   placeholder: string;
   ariaLabel: string;
+  onKeyDown?: KeyboardEventHandler<HTMLInputElement>;
 }) {
   return (
     <label className="relative block min-w-0">
@@ -33,6 +36,7 @@ export function SettingsSearchField({
           const next = event.currentTarget.value;
           onChange(next);
         }}
+        onKeyDown={onKeyDown}
       />
     </label>
   );
