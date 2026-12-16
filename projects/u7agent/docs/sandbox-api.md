@@ -31,6 +31,7 @@ BFF が作業用ツール（`read` / `bash` / `edit` / `write` / `grep` / `find`
 | POST | `/v1/files/handoff` | 引き継ぎメモの先頭追記（JSON）。`{ path, section, dedupeKey }` |
 | POST | `/v1/files/handoff/rollback` | 新規作成した引き継ぎメモの条件付き削除（JSON）。`{ path, expected }` |
 | POST | `/v1/dirs` | ディレクトリ作成（`mkdir -p` 相当）。`{ path }` |
+| POST | `/v1/dirs/copy` | ディレクトリを別の親へ複製。`{ from, to }`（親の symlink は辿らず、既存の移動先は 409） |
 | DELETE | `/v1/dirs` | ディレクトリ削除。`?path=<root 相対>&recursive=true`。成功は本文なしの 204 |
 | POST | `/v1/tools/:tool/execute` | ツール実行。NDJSON ストリームで応答 |
 | POST | `/v1/executions/:id/cancel` | 実行中のツールを中断 |
@@ -70,7 +71,16 @@ root 相対のディレクトリを `mkdir -p` 相当で作る（親が無くて
 
 - `path` は root 相対。`..` で root の外を指す指定は 400。既存の symlink が root 外を指す場合も、その先には作らず 400（作成前に既存の最も深い祖先を realpath で検証する）
 - 既存ファイルと同名のディレクトリ、途中にファイルがあるパス（`file.txt/nested`）は 400
-- 作業領域へ書き込む API は `POST /v1/dirs` / `POST /v1/files/rename` / `POST /v1/files/move` / `POST /v1/files/upload` / `DELETE /v1/files` / `DELETE /v1/dirs` で、`GET /v1/files` は読み取り専用。これらのうち共通スキル置き場（とその祖先、または共通へ出入りする対象）を触る要求は、共通スキルの編集と同じ外側の gate に参加する（[共通スキルの編集](sandbox-api-skills.md#共通スキルの編集v1skillsfile)）。共通の外だけを触る要求は直列化しない。`write` / `edit` の書き込み範囲（workdir と `<root>/.agents/skills`）はこれらより狭く、`POST /v1/dirs` / `POST /v1/files/rename` / `POST /v1/files/move` / `POST /v1/files/upload` 自体は root 配下ならどこへでも書ける（BFF の添付・プロジェクト作成・設定画面が使う）
+- 作業領域へ書き込む API は `POST /v1/dirs` / `POST /v1/dirs/copy` / `POST /v1/files/rename` / `POST /v1/files/move` / `POST /v1/files/upload` / `DELETE /v1/files` / `DELETE /v1/dirs` で、`GET /v1/files` は読み取り専用。これらのうち共通スキル置き場（とその祖先、または共通へ出入りする対象）を触る要求は、共通スキルの編集と同じ外側の gate に参加する（[共通スキルの編集](sandbox-api-skills.md#共通スキルの編集v1skillsfile)）。共通の外だけを触る要求は直列化しない。`write` / `edit` の書き込み範囲（workdir と `<root>/.agents/skills`）はこれらより狭く、`POST /v1/dirs` / `POST /v1/dirs/copy` / `POST /v1/files/rename` / `POST /v1/files/move` / `POST /v1/files/upload` 自体は root 配下ならどこへでも書ける（BFF の添付・プロジェクト作成・設定画面が使う）
+
+## `POST /v1/dirs/copy`
+
+root 相対のディレクトリを別の親へ再帰的に複製する。本文は `{ from, to }` で、応答は複製後の root 相対の正規化パス（root は `"."`）。会話の分岐で、未所属セッションの作業フォルダと添付を子の置き場へ写すために BFF が使う。
+
+- `from` / `to` は strict な root 相対パス（`.` / `..` / 空セグメント / 絶対パス / 末尾の区切りは 400）。**親セグメントに symlink が 1 つでもあれば 400** にし、`from` と `to` のどちらの親にも同じ規則を適用する（`.u7agent` 配下の差し替えを辿らない）。そのため利用は capability `copy-dir-v1` と `no-follow-parents-v1` を確認した BFF の分岐経路に限る
+- 複製できるのは実在するディレクトリ（symlink は 400、通常ファイルは 400、不存在は 404）。移動先の親は実在するディレクトリで、既存の移動先は 409 で変更しない。自分自身の配下への複製は 400
+- 実体は一時ディレクトリ（同じ親の `.copy-<uuid>`）へ `fs.cp` してから `rename` で確定し、途中で失敗したら一時ディレクトリを消す。配下の symlink はリンク先を辿らずリンクのまま複製する。複製元は変更しない
+- 入力検証は競合がない場合の契約。既存の移動先チェックと `rename` の間の競合は単一ユーザー前提で許容する（[`POST /v1/files/move`](sandbox-api-files.md#post-v1filesmove) と同じクラス）
 
 ## `DELETE /v1/dirs`
 

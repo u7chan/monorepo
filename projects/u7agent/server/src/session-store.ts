@@ -115,12 +115,12 @@ export interface SessionMeta {
   /** 分岐した時刻 (epoch ms)。表示用で、欠落・不正値は落とす */
   forkedAt?: number;
   /**
-   * 作業フォルダを共有する会話 id (root 相対のスクラッチを持つ会話)。省略 = 自分。分岐した子は親の
-   * フォルダを共有するため、id から導出せずこの値で解決する。10 hex 以外は壊れた meta として扱う
-   * (自分の id へフォールバックしない)。
+   * 旧形式の分岐で作業フォルダを共有する会話 id (root 相対のスクラッチを持つ会話)。省略 = 自分。
+   * 現在の未所属の分岐は専用のスクラッチを持ち、プロジェクト所属は projectCwd を使う。10 hex 以外は
+   * 壊れた meta として扱う (自分の id へフォールバックしない)。
    */
   workdirOwner?: string;
-  /** 添付の保存先を共有する会話 id。意味は `workdirOwner` と同じ */
+  /** 旧形式の分岐で添付の保存先を共有する会話 id。意味は `workdirOwner` と同じ */
   uploadsOwner?: string;
 }
 

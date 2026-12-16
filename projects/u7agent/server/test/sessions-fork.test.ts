@@ -1,9 +1,10 @@
-// 会話の分岐 (POST /api/sessions/:id/fork)。親の末尾までの entry を複製した独立した子を作り、
-// 元の会話と作業フォルダ / 添付を共有することを検証する。サンドボックスは実ファイルシステムのスタブ。
+// 会話の分岐 (POST /api/sessions/:id/fork)。親の末尾までの entry と作業フォルダ / 添付を複製した
+// 独立した子を作り、以後の変更・削除が互いに影響しないことを検証する。
+// サンドボックスは実ファイルシステムのスタブ。
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { cp, lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -12,6 +13,7 @@ import { sessionUploadsRel, sessionWorkdirRel } from "../src/app-paths";
 import { SessionMoveResponseSchema, type TitleAttempt } from "../src/schema";
 import type {
   SandboxCapabilityClient,
+  SandboxCopyClient,
   SandboxHandoffClient,
   SandboxMoveClient,
   SandboxWorkspaceClient,
@@ -32,7 +34,7 @@ async function pathExists(path: string): Promise<boolean> {
 
 /**
  * 実ファイルシステムを workspace root にするスタブ。作業フォルダの mkdir / 一覧と、引き継ぎの
- * move / HANDOFF.md の読み書きだけを実装する (分岐はこの 2 つを共有の確認に使う)。
+ * move / HANDOFF.md の読み書き、分岐のコピーだけを実装する。
  */
 function createFsSandbox(root: string) {
   const abs = (path: string) => (path ? join(root, path) : root);
@@ -87,6 +89,19 @@ function createFsSandbox(root: string) {
       return { path: to };
     },
   };
+  const copy: SandboxCopyClient = {
+    copyDirectory: async (from: string, to: string) => {
+      const source = abs(from);
+      const isDirectory = await lstat(source).then(
+        (stats) => stats.isDirectory(),
+        () => false,
+      );
+      if (!isDirectory) throw new SandboxRequestError(`Path not found: ${from}`, 404);
+      if (await pathExists(abs(to))) throw new SandboxRequestError(`Already exists: ${to}`, 409);
+      await cp(source, abs(to), { recursive: true, errorOnExist: true, force: false, verbatimSymlinks: true });
+      return { path: to };
+    },
+  };
   const handoff: SandboxHandoffClient = {
     readHandoff: async (path: string) => ({
       text: await readFile(abs(path), "utf8").catch((error: NodeJS.ErrnoException) => {
@@ -104,7 +119,7 @@ function createFsSandbox(root: string) {
     },
     rollbackHandoff: async () => ({ deleted: false }),
   };
-  return { workspace, move, handoff, created };
+  return { workspace, move, copy, handoff, created };
 }
 
 async function withPaths<T>(run: (paths: { root: string; store: string }) => Promise<T>): Promise<T> {
@@ -121,6 +136,7 @@ async function openBff(
   options: {
     pi?: ReturnType<typeof createStubPi>;
     workspace?: SandboxWorkspaceClient | null;
+    copySandbox?: SandboxCopyClient | null;
     capabilitySandbox?: SandboxCapabilityClient | null;
     sessionStoreDir?: string | null;
   } = {},
@@ -134,9 +150,10 @@ async function openBff(
     workspace: options.workspace === undefined ? sandbox.workspace : options.workspace,
     capabilitySandbox:
       options.capabilitySandbox === undefined
-        ? { getCapabilities: async () => ["no-follow-parents-v1"] }
+        ? { getCapabilities: async () => ["no-follow-parents-v1", "copy-dir-v1"] }
         : options.capabilitySandbox,
     moveSandbox: sandbox.move,
+    copySandbox: options.copySandbox === undefined ? sandbox.copy : options.copySandbox,
     handoffSandbox: sandbox.handoff,
     serveSandbox: createServeSandboxStub().sandbox,
     // 停止中の状態を既定にする (このファイルはサービスの稼働を扱わない)
@@ -221,7 +238,8 @@ test("分岐は親の末尾までの履歴と圧縮を複製し、再起動後�
       childId = child.sessionId as string;
       assert.equal(child.parentSessionId, id);
       assert.equal(child.spaceId, parentBefore.spaceId);
-      assert.equal(child.cwd, parentBefore.cwd, "作業フォルダを共有する");
+      assert.equal(child.cwd, sessionWorkdirRel(childId), "子は専用の作業フォルダを持つ");
+      assert.notEqual(child.cwd, parentBefore.cwd, "親の作業フォルダを指さない");
 
       // entry 列は親の接頭辞そのもの (BFF が復元時に追記する model_change は除いて比べる)
       const childEntries = await entriesOfFile(child.sessionId, paths.store);
@@ -238,8 +256,8 @@ test("分岐は親の末尾までの履歴と圧縮を複製し、再起動後�
       const meta = await readMeta(child.sessionId, paths.store);
       assert.equal(meta.parentSessionId, id);
       assert.equal(typeof meta.forkedAt, "number");
-      assert.equal(meta.workdirOwner, id, "親の作業フォルダを指す");
-      assert.equal(meta.uploadsOwner, id);
+      assert.equal(meta.workdirOwner, undefined, "作業フォルダは子自身のもの");
+      assert.equal(meta.uploadsOwner, undefined, "添付は子自身のもの");
       assert.equal(meta.handoff, undefined, "引き継ぎの記録は引き継がない");
       assert.equal(meta.pinned, undefined);
       assert.equal(meta.notify, undefined);
@@ -392,6 +410,76 @@ test("分岐の status: busy / 片付け中 / 未知 agent / スペース不一�
   });
 });
 
+test("分岐はサンドボックスのコピー機能が無いと 503 にして子を残さない", async () => {
+  const cases: {
+    label: string;
+    copySandbox?: SandboxCopyClient | null;
+    capabilitySandbox?: SandboxCapabilityClient | null;
+  }[] = [
+    { label: "コピー手段なし", copySandbox: null },
+    { label: "機能確認なし", capabilitySandbox: null },
+    { label: "古い sandbox", capabilitySandbox: { getCapabilities: async () => ["no-follow-parents-v1"] } },
+  ];
+  for (const entry of cases) {
+    await withPaths(async (paths) => {
+      const { bff } = await openBff(paths, {
+        ...(entry.copySandbox === undefined ? {} : { copySandbox: entry.copySandbox }),
+        ...(entry.capabilitySandbox === undefined ? {} : { capabilitySandbox: entry.capabilitySandbox }),
+      });
+      try {
+        const created = await createSession(bff);
+        const id = created.sessionId as string;
+        await sendText(bff, id, "分岐できない会話");
+        const response = await fork(bff, id);
+        assert.equal(response.status, 503, entry.label);
+        assert.match(((await jsonBody(response)) as { error: string }).error, /サンドボックス/, entry.label);
+        assert.equal((await bff.app.request(`/api/sessions/${id}`)).status, 200, entry.label);
+        const ids = (await readdir(paths.store)).filter((name) => /^[0-9a-f]{10}$/.test(name));
+        assert.deepEqual(ids, [id], entry.label);
+        assert.deepEqual(await readdir(join(paths.root, ".u7agent", "sessions")), [id], entry.label);
+      } finally {
+        await bff.close();
+      }
+    });
+  }
+});
+
+test("分岐のファイル複製に失敗したら子と複製途中のフォルダを残さず、親はそのまま使える", async () => {
+  await withPaths(async (paths) => {
+    const custom = createFsSandbox(paths.root);
+    const copySandbox: SandboxCopyClient = {
+      copyDirectory: async (from, to) => {
+        if (from.includes("/uploads/")) {
+          throw new SandboxRequestError("添付をコピーできませんでした", 500);
+        }
+        return custom.copy.copyDirectory(from, to);
+      },
+    };
+    const { bff } = await openBff(paths, { copySandbox });
+    try {
+      const created = await createSession(bff);
+      const id = created.sessionId as string;
+      await sendText(bff, id, "複製に失敗させる会話");
+      const parentUploads = join(paths.root, sessionUploadsRel(id));
+      await mkdir(parentUploads, { recursive: true });
+      await writeFile(join(parentUploads, "photo.png"), "image");
+
+      const response = await fork(bff, id);
+      assert.equal(response.status, 500);
+      assert.match(((await jsonBody(response)) as { error: string }).error, /添付をコピーできませんでした/);
+      const ids = (await readdir(paths.store)).filter((name) => /^[0-9a-f]{10}$/.test(name));
+      assert.deepEqual(ids, [id], "store の子を残さない");
+      assert.deepEqual(await readdir(join(paths.root, ".u7agent", "sessions")), [id], "複製した作業フォルダを消す");
+      assert.deepEqual(await readdir(join(paths.root, ".u7agent", "uploads")), [id], "複製した添付を残さない");
+      assert.equal(await readFile(join(parentUploads, "photo.png"), "utf8"), "image");
+      const parent = await jsonBody(bff.app.request(`/api/sessions/${id}`));
+      assert.ok(parent.messages.length >= 2, "親はそのまま使える");
+    } finally {
+      await bff.close();
+    }
+  });
+});
+
 test("保存に失敗したら 500 を返し、子を残さない", async () => {
   await withPaths(async (paths) => {
     const { bff } = await openBff(paths);
@@ -416,13 +504,14 @@ test("保存に失敗したら 500 を返し、子を残さない", async () => 
       assert.equal(response.status, 500);
       const ids = (await readdir(paths.store)).filter((name) => /^[0-9a-f]{10}$/.test(name));
       assert.deepEqual(ids, [id], "半端な子を残さない");
+      assert.deepEqual(await readdir(join(paths.root, ".u7agent", "sessions")), [id], "複製したフォルダを回収する");
     } finally {
       await bff.close();
     }
   });
 });
 
-test("子への送信は親に現れず、作業フォルダと添付は共有する", async () => {
+test("子への送信は親に現れず、作業フォルダと添付は複製されて独立する", async () => {
   await withPaths(async (paths) => {
     const { bff } = await openBff(paths);
     try {
@@ -431,11 +520,36 @@ test("子への送信は親に現れず、作業フォルダと添付は共有�
       await sendText(bff, id, "親の質問");
       await bff.store.flush(bff.store.get(id)!);
       const parentFile = sessionJsonlPath(id, paths.store);
+
+      const parentWorkdir = join(paths.root, sessionWorkdirRel(id));
+      const parentUploads = join(paths.root, sessionUploadsRel(id));
+      await mkdir(join(parentWorkdir, "nested"), { recursive: true });
+      await writeFile(join(parentWorkdir, "original.txt"), "分岐前");
+      await writeFile(join(parentWorkdir, "nested", "inner.txt"), "内側");
+      await mkdir(parentUploads, { recursive: true });
+      await writeFile(join(parentUploads, "photo.png"), "image");
+      const parentAttachment = join(paths.root, sessionUploadsRel(id), "photo.png");
+      const attached = await bff.app.request(
+        `/api/sessions/${id}/messages`,
+        jsonPost({ text: "親の添付", attachments: [`${sessionUploadsRel(id)}/photo.png`] }),
+      );
+      assert.equal(attached.status, 202);
+      await waitFor(() => bff.store.statusOf(bff.store.get(id)!) === "completed", 5000, "parent attachment run");
+      await bff.store.flush(bff.store.get(id)!);
       const parentBytes = await readFile(parentFile, "utf8");
 
       const child = await jsonBody(fork(bff, id));
       const childId = child.sessionId as string;
-      assert.equal(child.cwd, sessionWorkdirRel(id), "作業フォルダは親のものを共有する");
+      assert.equal(child.cwd, sessionWorkdirRel(childId), "子は専用の作業フォルダを持つ");
+      const childWorkdir = join(paths.root, sessionWorkdirRel(childId));
+      const childUploads = join(paths.root, sessionUploadsRel(childId));
+      assert.equal(await readFile(join(childWorkdir, "original.txt"), "utf8"), "分岐前");
+      assert.equal(await readFile(join(childWorkdir, "nested", "inner.txt"), "utf8"), "内側");
+      assert.equal(await readFile(join(childUploads, "photo.png"), "utf8"), "image");
+      const childJsonl = await readFile(sessionJsonlPath(childId, paths.store), "utf8");
+      const childAttachment = join(paths.root, sessionUploadsRel(childId), "photo.png");
+      assert.equal(childJsonl.includes(childAttachment), true, "添付の絶対パスを子の置き場へ書き換える");
+      assert.equal(childJsonl.includes(parentAttachment), false, "親の添付パスを残さない");
 
       // 子の送信は親の JSONL に現れない
       await sendText(bff, childId, "子の質問");
@@ -451,27 +565,26 @@ test("子への送信は親に現れず、作業フォルダと添付は共有�
       const childBytes = await readFile(sessionJsonlPath(childId, paths.store), "utf8");
       assert.equal(childBytes.includes("親の続き"), false);
 
-      // 作業フォルダのファイルは両方から見える (同じ cwd)。添付も親の置き場へ再送できる
-      const workdir = join(paths.root, sessionWorkdirRel(id));
-      await writeFile(join(workdir, "shared.txt"), "共有");
-      for (const sessionId of [id, childId]) {
-        const listing = await jsonBody(bff.app.request(`/api/files?path=${encodeURIComponent(sessionWorkdirRel(id))}`));
-        assert.equal(
-          listing.entries.some((entry: { name: string }) => entry.name === "shared.txt"),
-          true,
-          `${sessionId} から共有フォルダが見える`,
-        );
-      }
-      const uploadsDir = join(paths.root, sessionUploadsRel(id));
-      await mkdir(uploadsDir, { recursive: true });
-      await writeFile(join(uploadsDir, "photo.png"), "image");
-      const attachment = `${sessionUploadsRel(id)}/photo.png`;
-      for (const sessionId of [id, childId]) {
+      // 分岐後の変更は相手の作業フォルダと添付に見えない
+      await writeFile(join(parentWorkdir, "original.txt"), "親で変更");
+      await writeFile(join(parentWorkdir, "parent-only.txt"), "親だけ");
+      await writeFile(join(childWorkdir, "child-only.txt"), "子だけ");
+      assert.equal(await readFile(join(childWorkdir, "original.txt"), "utf8"), "分岐前");
+      assert.equal(existsSync(join(childWorkdir, "parent-only.txt")), false);
+      assert.equal(existsSync(join(parentWorkdir, "child-only.txt")), false);
+      assert.equal(await readFile(join(parentWorkdir, "original.txt"), "utf8"), "親で変更");
+
+      // 添付も各自の置き場から送れる
+      for (const [sessionId, uploadsRel] of [
+        [id, sessionUploadsRel(id)],
+        [childId, sessionUploadsRel(childId)],
+      ] as const) {
+        const attachment = `${uploadsRel}/photo.png`;
         const posted = await bff.app.request(
           `/api/sessions/${sessionId}/messages`,
           jsonPost({ text: "添付を見て", attachments: [attachment] }),
         );
-        assert.equal(posted.status, 202, `${sessionId} から共有の添付を送れる`);
+        assert.equal(posted.status, 202, `${sessionId} の作業フォルダの添付を送れる`);
         await waitFor(() => bff.store.statusOf(bff.store.get(sessionId)!) === "completed", 5000, "attachment run");
       }
     } finally {
@@ -669,7 +782,7 @@ test("workdirOwner が不正な meta は一覧に出ず、共有フォルダが�
   });
 });
 
-test("共有中の会話は別スペースへ引き継げず、同一スペースの交代は子でも通る", async () => {
+test("分岐した会話は親と独立して別スペースへ引き継げる", async () => {
   await withPaths(async (paths) => {
     const { bff } = await openBff(paths);
     try {
@@ -679,39 +792,80 @@ test("共有中の会話は別スペースへ引き継げず、同一スペー�
       await sendText(bff, id, "引き継ぎを試す会話");
       const child = await jsonBody(fork(bff, id));
       const childId = child.sessionId as string;
-      const workdir = join(paths.root, sessionWorkdirRel(id));
-      await writeFile(join(workdir, "work.txt"), "作業中");
+      const parentWorkdir = join(paths.root, sessionWorkdirRel(id));
+      const childWorkdir = join(paths.root, sessionWorkdirRel(childId));
+      await writeFile(join(parentWorkdir, "parent.txt"), "親");
+      await writeFile(join(childWorkdir, "child.txt"), "子");
 
-      // 親も子も別スペースへは動かせない (共有が理由)
-      for (const target of [id, childId]) {
-        const response = await bff.app.request(`/api/sessions/${target}/move`, jsonPost({ spaceId }));
-        assert.equal(response.status, 409, `${target} は共有中`);
-        assert.match(((await jsonBody(response)) as { error: string }).error, /共有/);
-      }
-      assert.equal(existsSync(join(paths.root, sessionWorkdirRel(id, spaceId))), false, "ファイルを動かさない");
-      assert.equal(existsSync(join(workdir, "work.txt")), true);
-
-      // 同じスペースへのエージェント交代は owner を持つ子でも通る。メモは共有フォルダへ書く
-      const general = (await jsonBody(bff.app.request("/api/agents"))).builtinAgent;
-      const moved = await bff.app.request(
-        `/api/sessions/${childId}/move`,
-        jsonPost({ spaceId: "default", agentId: general.id, memo: true }),
-      );
+      // 子だけを別スペースへ運べ、親の作業フォルダは動かない
+      const moved = await bff.app.request(`/api/sessions/${childId}/move`, jsonPost({ spaceId, memo: true }));
       assert.equal(moved.status, 200);
       const result = SessionMoveResponseSchema.parse(await moved.json());
       assert.equal(result.memo, true);
-      assert.equal(existsSync(join(workdir, HANDOFF_FILE_NAME)), true, "共有フォルダへメモを書く");
+      const movedWorkdir = join(paths.root, sessionWorkdirRel(childId, spaceId));
+      assert.equal(await readFile(join(movedWorkdir, "child.txt"), "utf8"), "子");
+      assert.equal(existsSync(join(movedWorkdir, HANDOFF_FILE_NAME)), true, "子のフォルダへメモを書く");
+      assert.equal(await readFile(join(parentWorkdir, "parent.txt"), "utf8"), "親");
+      assert.equal(existsSync(join(parentWorkdir, HANDOFF_FILE_NAME)), false, "親のフォルダへ書かない");
+      assert.equal(existsSync(childWorkdir), false, "移動元の子フォルダを残さない");
 
       // メモ OFF の交代は HANDOFF.md を作成・変更しない
-      const before = await readFile(join(workdir, HANDOFF_FILE_NAME), "utf8");
+      const general = (await jsonBody(bff.app.request("/api/agents"))).builtinAgent;
+      const before = await readFile(join(movedWorkdir, HANDOFF_FILE_NAME), "utf8");
       const again = await bff.app.request(
-        `/api/sessions/${childId}/move`,
-        jsonPost({ spaceId: "default", agentId: general.id }),
+        `/api/sessions/${childId}/move?spaceId=${spaceId}`,
+        jsonPost({ spaceId, agentId: general.id }),
       );
       assert.equal(again.status, 200);
-      assert.equal(await readFile(join(workdir, HANDOFF_FILE_NAME), "utf8"), before);
+      assert.equal(await readFile(join(movedWorkdir, HANDOFF_FILE_NAME), "utf8"), before);
     } finally {
       await bff.close();
+    }
+  });
+});
+
+test("旧形式で作業フォルダ / 添付を共有する会話は共有の保護を続ける", async () => {
+  await withPaths(async (paths) => {
+    let parentId = "";
+    let childId = "";
+    const first = await openBff(paths);
+    try {
+      const created = await createSession(first.bff);
+      parentId = created.sessionId as string;
+      await sendText(first.bff, parentId, "旧共有の会話");
+      const workdir = join(paths.root, sessionWorkdirRel(parentId));
+      await writeFile(join(workdir, "keep.txt"), "残す");
+      childId = (await jsonBody(fork(first.bff, parentId))).sessionId as string;
+    } finally {
+      await first.bff.close();
+    }
+    // 共有前に作られた子の meta (owner が親) を再現する
+    const metaPath = sessionMetaPath(childId, paths.store);
+    const childMeta = JSON.parse(await readFile(metaPath, "utf8")) as Record<string, unknown>;
+    childMeta.workdirOwner = parentId;
+    childMeta.uploadsOwner = parentId;
+    await writeFile(metaPath, `${JSON.stringify(childMeta)}\n`);
+
+    const reopened = await openBff(paths);
+    try {
+      const listed = await jsonBody(reopened.bff.app.request("/api/sessions"));
+      for (const id of [parentId, childId]) {
+        const summary = listed.sessions.find((item: { sessionId: string }) => item.sessionId === id);
+        assert.equal(summary.canDeleteFiles, undefined, "共有中は選択肢を出さない");
+      }
+      const workdir = join(paths.root, sessionWorkdirRel(parentId));
+      assert.equal(
+        (await reopened.bff.app.request(`/api/sessions/${parentId}?deleteFiles=true`, { method: "DELETE" })).status,
+        409,
+      );
+      assert.equal(existsSync(join(workdir, "keep.txt")), true);
+      const spaceId = (await jsonBody(reopened.bff.app.request("/api/spaces", jsonPost({ name: "別スペース" })))).space
+        .id as string;
+      const moved = await reopened.bff.app.request(`/api/sessions/${childId}/move`, jsonPost({ spaceId }));
+      assert.equal(moved.status, 409, "共有中は別スペースへ動かせない");
+      assert.match(((await jsonBody(moved)) as { error: string }).error, /共有/);
+    } finally {
+      await reopened.bff.close();
     }
   });
 });
@@ -789,7 +943,7 @@ test("DELETE は既定で作業フォルダと添付を残し、deleteFiles=true
   });
 });
 
-test("deleteFiles=true はプロジェクト所属と共有中の会話を 409 にし、不正な値は 400 にする", async () => {
+test("deleteFiles=true はプロジェクト所属を 409 にし、分岐した会話は独立して削除できる", async () => {
   await withPaths(async (paths) => {
     const { bff } = await openBff(paths);
     try {
@@ -810,39 +964,58 @@ test("deleteFiles=true はプロジェクト所属と共有中の会話を 409 �
       assert.equal((await bff.app.request(`/api/sessions/${projectSession}`)).status, 200);
 
       const parent = (await createSession(bff)).sessionId as string;
-      await sendText(bff, parent, "共有する会話");
-      const child = (await jsonBody(fork(bff, parent))).sessionId as string;
-      const shared = await jsonBody(bff.app.request("/api/sessions"));
-      for (const id of [parent, child]) {
-        const summary = shared.sessions.find((item: { sessionId: string }) => item.sessionId === id);
-        assert.equal(summary.canDeleteFiles, undefined, "共有中は選択肢を出さない");
+      await sendText(bff, parent, "分岐して削除する会話");
+      const parentWorkdir = join(paths.root, sessionWorkdirRel(parent));
+      const parentUploads = join(paths.root, sessionUploadsRel(parent));
+      await mkdir(parentUploads, { recursive: true });
+      await writeFile(join(parentWorkdir, "parent.txt"), "親");
+      await writeFile(join(parentUploads, "photo.png"), "image");
+      const firstChild = (await jsonBody(fork(bff, parent))).sessionId as string;
+      const secondChild = (await jsonBody(fork(bff, parent))).sessionId as string;
+      const childWorkdirs = [firstChild, secondChild].map((id) => join(paths.root, sessionWorkdirRel(id)));
+      const childUploads = [firstChild, secondChild].map((id) => join(paths.root, sessionUploadsRel(id)));
+      for (const [index, id] of [firstChild, secondChild].entries()) {
+        await writeFile(join(childWorkdirs[index]!, "child.txt"), id);
+        await mkdir(childUploads[index]!, { recursive: true });
+        await writeFile(join(childUploads[index]!, "photo.png"), id);
       }
-      const workdir = join(paths.root, sessionWorkdirRel(parent));
-      assert.equal(existsSync(workdir), true);
+      const listed = await jsonBody(bff.app.request("/api/sessions"));
+      for (const id of [parent, firstChild, secondChild]) {
+        const summary = listed.sessions.find((item: { sessionId: string }) => item.sessionId === id);
+        assert.equal(summary.canDeleteFiles, true, `${id} は自分のフォルダを消せる`);
+      }
       assert.equal(
         (await bff.app.request(`/api/sessions/${parent}?deleteFiles=yes`, { method: "DELETE" })).status,
         400,
       );
-      assert.equal(
-        (await bff.app.request(`/api/sessions/${parent}?deleteFiles=true`, { method: "DELETE" })).status,
-        409,
-      );
-      assert.equal((await bff.app.request(`/api/sessions/${parent}`)).status, 200);
-      assert.equal((await bff.app.request(`/api/sessions/${child}`)).status, 200);
-      assert.equal(existsSync(workdir), true, "拒否した削除ではフォルダを消さない");
 
-      // 親を通常どおり消した後は、残った子だけが参照する作業フォルダを選んで消せる
-      assert.equal((await bff.app.request(`/api/sessions/${parent}`, { method: "DELETE" })).status, 200);
-      const remaining = await jsonBody(bff.app.request("/api/sessions"));
+      // 分岐先を消しても親と他の分岐先のフォルダ・添付は残る
       assert.equal(
-        remaining.sessions.find((item: { sessionId: string }) => item.sessionId === child).canDeleteFiles,
-        true,
-      );
-      assert.equal(
-        (await bff.app.request(`/api/sessions/${child}?deleteFiles=true`, { method: "DELETE" })).status,
+        (await bff.app.request(`/api/sessions/${firstChild}?deleteFiles=true`, { method: "DELETE" })).status,
         200,
       );
-      assert.equal(existsSync(workdir), false);
+      assert.equal(existsSync(join(paths.root, sessionWorkdirRel(firstChild))), false);
+      assert.equal(existsSync(join(paths.root, sessionUploadsRel(firstChild))), false);
+      assert.equal(await readFile(join(parentWorkdir, "parent.txt"), "utf8"), "親");
+      assert.equal(await readFile(join(parentUploads, "photo.png"), "utf8"), "image");
+      assert.equal(await readFile(join(childWorkdirs[1]!, "child.txt"), "utf8"), secondChild);
+      assert.equal(await readFile(join(childUploads[1]!, "photo.png"), "utf8"), secondChild);
+
+      // 親を消しても残った分岐先は開けて、自分のフォルダを消せる
+      assert.equal(
+        (await bff.app.request(`/api/sessions/${parent}?deleteFiles=true`, { method: "DELETE" })).status,
+        200,
+      );
+      assert.equal(existsSync(join(paths.root, sessionWorkdirRel(parent))), false);
+      assert.equal(existsSync(join(paths.root, sessionUploadsRel(parent))), false);
+      const remaining = await jsonBody(bff.app.request(`/api/sessions/${secondChild}`));
+      assert.equal(remaining.cwd, sessionWorkdirRel(secondChild));
+      assert.equal(
+        (await bff.app.request(`/api/sessions/${secondChild}?deleteFiles=true`, { method: "DELETE" })).status,
+        200,
+      );
+      assert.equal(existsSync(join(paths.root, sessionWorkdirRel(secondChild))), false);
+      assert.equal(existsSync(join(paths.root, sessionUploadsRel(secondChild))), false);
     } finally {
       await bff.close();
     }
@@ -1041,6 +1214,10 @@ test("分岐の途中で親を削除しても半端な子を残さない", async
         [],
         "temp を残さない",
       );
+      const allowedWorkdirs = new Set([id, ...ids]);
+      for (const name of await readdir(join(paths.root, ".u7agent", "sessions"))) {
+        assert.ok(allowedWorkdirs.has(name), `半端な作業フォルダを残さない: ${name}`);
+      }
     } finally {
       await bff.close();
     }
@@ -1067,6 +1244,7 @@ test("子の load に失敗したら子を回収し、親はそのまま開け�
         bff.store.list().map((item) => item.sessionId),
         [id],
       );
+      assert.deepEqual(await readdir(join(paths.root, ".u7agent", "sessions")), [id], "複製したフォルダを回収する");
       // 親は変わらず開けて、分岐し直せる
       const parent = await jsonBody(bff.app.request(`/api/sessions/${id}`));
       assert.equal(parent.messages.length >= 2, true);
@@ -1182,7 +1360,7 @@ test("未ロードの親の作業フォルダが無ければ、復元の mkdir �
     try {
       const response = await fork(reopened.bff, id);
       assert.equal(response.status, 409, "未ロードの親でもフォルダ欠落は 409");
-      assert.match(((await jsonBody(response)) as { error: string }).error, /作業フォルダが見つかりません/);
+      assert.match(((await jsonBody(response)) as { error: string }).error, /^分岐元の作業フォルダが見つかりません/);
       assert.equal(existsSync(absolute), false, "空のスクラッチを作らない");
       const list = await jsonBody(reopened.bff.app.request("/api/sessions"));
       assert.deepEqual(

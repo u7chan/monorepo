@@ -205,12 +205,13 @@ GET /api/sessions/:id/history?limit=50&before=<itemId>
 // response (201): `POST /api/sessions` と同じ payload + parentSessionId
 ```
 
-- 子は親の `session.jsonl` の entry をそのまま複製した別ファイルを持つ。以後の追記は独立し、自動の同期・要約・マージはしない。
+- 子は親の `session.jsonl` の entry を複製した別ファイルを持つ。entry 内の親の作業フォルダ / 添付の絶対パスは子の置き場へ書き換える。以後の追記は独立し、自動の同期・要約・マージはしない。
 - **境界は解決済みの record を受け取った直後（最初の await より前）に固定する**。送信ルートはスキル展開を await してから `postMessage` するため、同時に受付された送信は子へ入らず親にだけ残る。
 - 複製の順序は「親の既存 JSONL の検証（破損は 409。ここでは親へ書かない）→ live な親の `persist` / `flush` → 境界までの読み直しと複製」。`persist` は検証をせず全体を書き直すことがあるため、検証の後にだけ置く。
 - 子の store は temp ディレクトリへ書いて rename で確定する（[session-files.md](session-files.md#metajson)）。`sends.json` は作らず、未送信・通知・ピン・引き継ぎの記録は引き継がない。
 - `agentId` は省略で親のスナップショット（`agentId` / `agent` / `promptSnapshot`）を維持する（カタログから消えていても分岐できる）。指定するときは引き継ぎと同じ解決経路でスナップショットを作り直し、未知・削除済みの id は 400。
 - 子のモデル / Effort の初期値は親の実効値（[session-files.md](session-files.md#モデル--effort-の復元)）。以後の変更は `PATCH /api/sessions/:id/settings` で別々に行い、互いに波及しない。
-- 作業フォルダと添付は親と共有する（[session-files.md](session-files.md#共有する作業フォルダと添付)）。共有フォルダが無いときは空を作らず 409 で、未ロードの親でも復元（未所属のスクラッチの mkdir）より前に検査する。
-- 実行中 / キュー中 / 圧縮中 / 設定変更中 / 停止処理中 / 片付け中は 409。JSONL の破損も 409。保存に失敗したら 500。親・子の store / record / 派生データを残さずに回収する。
+- 作業フォルダと添付は親から複製し、子は独立して変更・削除できる（[session-files.md](session-files.md#分岐した会話の作業フォルダと添付)）。プロジェクト所属の子はプロジェクトの作業フォルダを共有する（添付は複製する）。親の作業フォルダが無いときは空を作らず 409 で、未ロードの親でも復元（未所属のスクラッチの mkdir）より前に検査する。
+- 複製はサンドボックスのディレクトリコピーで行い、`copy-dir-v1` と `no-follow-parents-v1` の両方が無い・機能を確認できない場合は 503。途中で失敗したら子の store / record / 派生データと複製した作業フォルダ・添付を残さず回収する（添付が無い会話は添付を複製しない）。
+- 実行中 / キュー中 / 圧縮中 / 設定変更中 / 停止処理中 / 片付け中は 409。JSONL の破損も 409。保存に失敗したら 500。
 - `parentSessionId` は `SessionSummary` / `SessionPayload` に載る（分岐した会話だけ。親のタイトルはクライアントが同じスペースの一覧から引く）。

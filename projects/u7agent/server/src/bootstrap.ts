@@ -46,6 +46,7 @@ import { DEFAULT_SPACE } from "./spaces";
 import { createSandboxToolClientFromEnv } from "./sandbox/client";
 import type {
   SandboxCapabilityClient,
+  SandboxCopyClient,
   SandboxDownloadPlanClient,
   SandboxHandoffClient,
   SandboxMoveClient,
@@ -152,6 +153,11 @@ export type CreateBffAppOptions = {
    * サンドボックスクライアントを再利用する (workspace を差し替えたテストでは null = 移動は 503)。
    */
   moveSandbox?: SandboxMoveClient | null;
+  /**
+   * 分岐で作業フォルダ / 添付を複製するサンドボックス。未指定なら env から生成した
+   * サンドボックスクライアントを再利用する (workspace を差し替えたテストでは null = 分岐は 503)。
+   */
+  copySandbox?: SandboxCopyClient | null;
   /**
    * 引き継ぎのメモ (HANDOFF.md) の読み書きに使うサンドボックス。未指定なら env から生成した
    * サンドボックスクライアントを再利用する (workspace を差し替えたテストでは null = 引き継ぎは 503)。
@@ -780,6 +786,9 @@ async function openConversation(input: {
   // 引っ越しの物理移動も workspace と同じ規則で注入する (workspace スタブを広げないための狭い IF)
   const moveSandbox =
     opts.moveSandbox !== undefined ? opts.moveSandbox : sandboxClient !== undefined ? sandboxClient : null;
+  // 分岐のファイル複製も同じく狭い IF で注入する (workspace スタブを広げないための境界)
+  const copySandbox =
+    opts.copySandbox !== undefined ? opts.copySandbox : sandboxClient !== undefined ? sandboxClient : null;
   // 引き継ぎメモの読み書きも同じく狭い IF で注入する (同じ env のクライアントを再利用する)
   const handoffSandbox =
     opts.handoffSandbox !== undefined ? opts.handoffSandbox : sandboxClient !== undefined ? sandboxClient : null;
@@ -809,6 +818,7 @@ async function openConversation(input: {
     storeError: sessionStoreError,
     workspace,
     moveSandbox,
+    copySandbox,
     handoffSandbox,
     capabilities: capabilitySandbox,
     cwdKeys: appDb,

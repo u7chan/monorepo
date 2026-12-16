@@ -36,10 +36,10 @@ export interface ForkSessionPort {
   /** 削除予約 / close。確定より前の各段の後でこれを見て、書いたものを戻す */
   isAborted(): boolean;
   /**
-   * 共有している作業フォルダの存在確認 (無ければ 409)。復元 (`load`) と `requireForkWorkdir` も同じ
+   * 親の作業フォルダの存在確認 (無ければ 409)。復元 (`load`) と `requireForkWorkdir` も同じ
    * 検査を使うため、409 への写像は会話ストアに残し、ここでは順序だけを持つ
    */
-  requireSharedWorkdir(workdir: string): Promise<void>;
+  requireParentWorkdir(workdir: string): Promise<void>;
   /** 親の未保存 entry を確定させる。失敗は文字列で返す (in-memory の実行は止めない) */
   saveParent(record: SessionRecord): Promise<string | undefined>;
   /** 親の保存キューを流す */
@@ -56,7 +56,7 @@ export interface ForkSessionPort {
 
 export interface ForkParentInput {
   parent: SessionRecord;
-  /** 親の作業フォルダ (共有の確認に使う) */
+  /** 親の作業フォルダ (存在の確認に使う) */
   workdir: string;
   /** 受け付けた時点の末尾 entry。entry が無ければ undefined */
   boundaryId: string | undefined;
@@ -64,7 +64,7 @@ export interface ForkParentInput {
 }
 
 /**
- * 境界までを複製できる状態にする。共有フォルダの確認 → 破損の検証 → 親の保存の確定 → 読み直し →
+ * 境界までを複製できる状態にする。親フォルダの確認 → 破損の検証 → 親の保存の確定 → 読み直し →
  * 境界までの切り出し。
  */
 export async function copyForkEntries(
@@ -72,8 +72,8 @@ export async function copyForkEntries(
   port: ForkSessionPort,
   input: ForkParentInput,
 ): Promise<SessionEntryLike[]> {
-  // 共有する作業フォルダが無ければ、空フォルダを作らずに 409 で断る
-  await port.requireSharedWorkdir(input.workdir);
+  // 親の作業フォルダが無ければ、空フォルダを作らずに 409 で断る
+  await port.requireParentWorkdir(input.workdir);
   if (port.isAborted()) throw httpError(404, "Session not found");
   // 破損した原本は writer の全体書直しで上書きされ得るため、必ず保存より前に検証する
   const before = await readSessionFile(files.storeDir, input.parent.id);
@@ -116,6 +116,50 @@ function copiedEntries(entries: SessionEntryLike[], boundaryId: string | undefin
   return index === -1 ? undefined : entries.slice(0, index + 1);
 }
 
+const PATH_NAME_CHAR = /[\p{L}\p{N}._~%+-]/u;
+
+function replacePathPrefix(text: string, from: string, to: string): string {
+  if (!text.includes(from)) return text;
+  let result = "";
+  let start = 0;
+  for (;;) {
+    const index = text.indexOf(from, start);
+    if (index === -1) return result + text.slice(start);
+    const before = index > 0 ? text[index - 1] : undefined;
+    const after = text[index + from.length];
+    const startsInPath = before !== undefined && (before === "/" || before === "\\" || PATH_NAME_CHAR.test(before));
+    const continuesInPath = after !== undefined && after !== "/" && after !== "\\" && PATH_NAME_CHAR.test(after);
+    result += text.slice(start, index);
+    result += startsInPath || continuesInPath ? from : to;
+    start = index + from.length;
+  }
+}
+
+/**
+ * 複製した entry 内の親の作業フォルダ / 添付の絶対パスを子の置き場へ書き換える。履歴の添付や
+ * ツール出力が親のフォルダを指したままになると、親を消した後に子から開けなくなるため。
+ */
+export function rewriteForkedEntryPaths(
+  entries: SessionEntryLike[],
+  prefixes: readonly { from: string; to: string }[],
+): SessionEntryLike[] {
+  const rules = prefixes.filter(({ from, to }) => from !== "" && to !== "" && from !== to);
+  if (rules.length === 0) return entries;
+  const rewrite = (value: unknown): unknown => {
+    if (typeof value === "string") {
+      let next = value;
+      for (const rule of rules) next = replacePathPrefix(next, rule.from, rule.to);
+      return next;
+    }
+    if (Array.isArray(value)) return value.map(rewrite);
+    if (value !== null && typeof value === "object") {
+      return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, rewrite(item)]));
+    }
+    return value;
+  };
+  return rewrite(entries) as SessionEntryLike[];
+}
+
 /** 子の meta へ写す親の値。record から読む分と、保存値 (meta) から読む分を分けて受け取る */
 export interface ForkedSessionInput {
   /** 子の ID と作成時刻 */
@@ -135,14 +179,13 @@ export interface ForkedSessionInput {
   thinkingLevel?: string;
   /** agentId を指定したときだけ、現在の定義から作り直したスナップショット */
   agent?: { agentInfo: AgentPayloadInfo; promptSnapshot: PromptSnapshot };
-  /** 親の作業フォルダ / 添付の持ち主 */
-  workdirOwner: string;
-  uploadsOwner: string;
+  /** プロジェクト所属の子が親と同じ作業フォルダを共有するときだけ写す。未所属は子が自分のフォルダを持つ */
+  workdirOwner?: string;
 }
 
 /**
- * 子の meta。タイトル・由来・依頼本文・試行と、作業フォルダ / 添付の持ち主を親から写す。
- * ピン・通知・引き継ぎの記録・未送信は引き継がない。
+ * 子の meta。タイトル・由来・依頼本文・試行と、プロジェクト所属の作業フォルダの持ち主を親から写す。
+ * 未所属の子は自分自身の作業フォルダ / 添付を持つ。ピン・通知・引き継ぎの記録・未送信は引き継がない。
  */
 export function forkedSessionMeta(current: SessionMeta, input: ForkedSessionInput): SessionMeta {
   const model = input.model ?? current.model;
@@ -174,8 +217,7 @@ export function forkedSessionMeta(current: SessionMeta, input: ForkedSessionInpu
     ...(!titleRequest && current.titleRequestStale ? { titleRequestStale: true as const } : {}),
     parentSessionId: input.parent.id,
     forkedAt: input.at,
-    workdirOwner: input.workdirOwner,
-    uploadsOwner: input.uploadsOwner,
+    ...(input.workdirOwner ? { workdirOwner: input.workdirOwner } : {}),
   };
 }
 
@@ -186,7 +228,7 @@ export interface ForkWriteInput {
   /** 確定点で保存する meta */
   meta: SessionMeta;
   entries: SessionEntryLike[];
-  /** 子の header に書く cwd。親の作業フォルダ (子はそれを共有する) */
+  /** 子の header に書く cwd。分岐先の作業フォルダ */
   workdir: string;
 }
 

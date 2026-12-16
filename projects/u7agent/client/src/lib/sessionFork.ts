@@ -1,6 +1,6 @@
 /**
  * 会話の分岐の純関数。行メニューの無効理由、ダイアログの文言、要求の組み立て、分岐元 / 先のリンク、
- * 遅れて届いた応答で選択を巻き戻さない判定だけを持つ (作業フォルダと添付は共有し、未送信は引き継がない)。
+ * 遅れて届いた応答で選択を巻き戻さない判定だけを持つ (作業フォルダと添付は複製し、未送信は引き継がない)。
  */
 import type { AgentDef, SessionSummary } from "../types";
 import type { HandoffAgentChoice } from "./sessionHandoff";
@@ -28,7 +28,7 @@ export function forkAgentId(choice: HandoffAgentChoice): string | undefined {
   return handoffAgentId(choice);
 }
 
-/** 分岐の要求。子のスペースと作業フォルダは親から決まるため、本文はエージェントだけ */
+/** 分岐の要求。子のスペースと複製元は親から決まるため、本文はエージェントだけ */
 export type SessionForkRequest = { agentId?: string };
 
 export function forkRequest(choice: HandoffAgentChoice): SessionForkRequest {
@@ -36,7 +36,7 @@ export function forkRequest(choice: HandoffAgentChoice): SessionForkRequest {
   return agentId === undefined ? {} : { agentId };
 }
 
-/** 分岐の確認文言。残るもの (元の会話と履歴) と共有するもの (作業フォルダ / 添付)、引き継がないもの */
+/** 分岐の確認文言。残るもの (元の会話と履歴) と複製するもの (作業フォルダ / 添付)、引き継がないもの */
 export type SessionForkDialogText = {
   title: string;
   subject?: { label: string; value: string };
@@ -54,7 +54,8 @@ export function sessionForkDialogText(title: string): SessionForkDialogText {
     ...(title ? { subject: { label: "分岐する会話", value: title } } : {}),
     body: [
       "ここまでの履歴を持つ新しい会話を作ります。元の会話はそのまま残ります。",
-      "作業フォルダと添付は元の会話と共有します。片方の変更はもう片方にも見えます。",
+      "作業フォルダと添付も複製され、分岐先の変更は元の会話に影響しません。削除も別々にできます。",
+      "プロジェクト所属の会話は、プロジェクトの作業フォルダを共有します。",
       "未送信のメッセージ・通知・ピンは引き継ぎません。",
     ],
     agentLabel: "分岐先のエージェント",

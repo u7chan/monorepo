@@ -1,12 +1,15 @@
 import type { Dirent, Stats } from "node:fs";
-import { lstat, open, readdir, rename, rm, rmdir, stat, unlink } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { randomUUID } from "node:crypto";
+import { cp, lstat, open, readdir, rename, rm, rmdir, stat, unlink } from "node:fs/promises";
+import { dirname, join, sep } from "node:path";
 import { messageFor, pathError } from "../errors";
+import { isInsideRoot } from "../path-strings";
 import {
   realpathNative,
   relativeToRoot,
   resolveWorkspaceDirectory,
   resolveWorkspaceEntry,
+  resolveWorkspaceEntryParent,
   workspaceEntryName,
   type ResolveWorkspaceEntryOptions,
 } from "./fs-path";
@@ -21,6 +24,7 @@ import {
   type SandboxFileFindMatch,
   type SandboxFileFindResult,
   type SandboxFileListing,
+  type SandboxCopyDirResult,
   type SandboxMoveResult,
   type SandboxRenameResult,
 } from "./protocol";
@@ -182,6 +186,58 @@ export async function moveWorkspaceEntry(rootCwd: string, from: string, to: stri
     throw pathError(400, `Cannot move: ${messageFor(error)}`);
   });
   return { path: relativeToRoot(nextParent.root, nextPath) };
+}
+
+/**
+ * root 相対のディレクトリを別の親へ複製する。親の symlink は辿らず、一時ディレクトリへ写してから
+ * rename する (途中で失敗した部分ディレクトリを残さない)。配下の symlink はリンクのまま複製する。
+ */
+export async function copyWorkspaceDirectory(rootCwd: string, from: string, to: string): Promise<SandboxCopyDirResult> {
+  const fromName = workspaceEntryName(from);
+  if (fromName === undefined) throw pathError(400, `Not a directory: ${from}`);
+  const source = await resolveWorkspaceEntry(rootCwd, from, fromName, "directory", "Symbolic links cannot be copied", {
+    noFollowParents: true,
+  });
+  const destination = await resolveWorkspaceEntryParent(rootCwd, to, { noFollowParents: true });
+  if (source.target === destination.target || isInsideRoot(source.target, destination.target, sep)) {
+    throw pathError(400, `Cannot copy a directory into itself: ${to}`);
+  }
+  const existing = await lstat(destination.target).catch((error: unknown) => {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || code === "ENOTDIR") return undefined;
+    throw pathError(400, `Cannot copy the directory: ${messageFor(error)}`);
+  });
+  if (existing) throw pathError(409, `Already exists: ${destination.target}`);
+
+  const temp = join(destination.parent.target, `.copy-${randomUUID()}`);
+  try {
+    await cp(source.target, temp, {
+      recursive: true,
+      errorOnExist: true,
+      force: false,
+      verbatimSymlinks: true,
+    }).catch((error: unknown) => {
+      if ((error as NodeJS.ErrnoException).code === "EEXIST") {
+        throw pathError(409, `Already exists: ${destination.target}`);
+      }
+      throw pathError(400, `Cannot copy the directory: ${messageFor(error)}`);
+    });
+    const raced = await lstat(destination.target).catch((error: unknown) => {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === "ENOENT" || code === "ENOTDIR") return undefined;
+      throw pathError(400, `Cannot copy the directory: ${messageFor(error)}`);
+    });
+    if (raced) throw pathError(409, `Already exists: ${destination.target}`);
+    await rename(temp, destination.target).catch((error: unknown) => {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === "EEXIST" || code === "ENOTEMPTY") throw pathError(409, `Already exists: ${destination.target}`);
+      throw pathError(400, `Cannot copy the directory: ${messageFor(error)}`);
+    });
+  } catch (error) {
+    await rm(temp, { recursive: true, force: true }).catch(() => {});
+    throw error;
+  }
+  return { path: relativeToRoot(destination.root, destination.target) };
 }
 
 /**

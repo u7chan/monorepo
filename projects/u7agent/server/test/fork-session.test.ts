@@ -1,7 +1,7 @@
 // 会話の分岐のファイルと保存の手順 (server/src/fork-session.ts) を検証する。
-//   - 子の meta は親のタイトル / 由来 / 依頼本文 / 試行と、作業フォルダ / 添付の持ち主を写し、
-//     ピン・通知・引き継ぎの記録は引き継がない
-//   - 確定前は共有フォルダの確認 → 破損の検証 → 親の保存 → 読み直し → 境界の切り出しの順に進み、
+//   - 子の meta は親のタイトル / 由来 / 依頼本文 / 試行と、プロジェクト所属の作業フォルダの持ち主を写し、
+//     未所属の子は自分の作業フォルダ / 添付を持ち、ピン・通知・引き継ぎの記録は引き継がない
+//   - 確定前は親フォルダの確認 → 破損の検証 → 親の保存 → 読み直し → 境界の切り出しの順に進み、
 //     破損は親を保存する前に 409 で止める
 //   - 子の保存に失敗したら複製した実測を消し、確定後の失敗は record / descriptor / 子ディレクトリ /
 //     実測を残さない
@@ -16,6 +16,7 @@ import {
   copyForkEntries,
   discardForkedSession,
   forkedSessionMeta,
+  rewriteForkedEntryPaths,
   writeForkedSession,
   type ForkSessionFiles,
   type ForkSessionPort,
@@ -74,7 +75,7 @@ function fakePort(options: { aborted?: boolean; onSave?: () => void; saveError?:
   let aborted = options.aborted ?? false;
   const port: ForkSessionPort = {
     isAborted: () => aborted,
-    requireSharedWorkdir: (workdir) => {
+    requireParentWorkdir: (workdir) => {
       calls.push(`workdir:${workdir}`);
       return Promise.resolve();
     },
@@ -127,11 +128,9 @@ const baseInput = {
   at: 1_000,
   spaceId: "default",
   parent: { id: PARENT_ID, title: "親", titleOrigin: "manual" as const },
-  workdirOwner: PARENT_ID,
-  uploadsOwner: PARENT_ID,
 };
 
-test("子の meta は親のタイトル・所属・持ち主を写し、ピン・通知・引き継ぎは引き継がない", () => {
+test("子の meta は親のタイトル・所属とプロジェクトの持ち主を写し、ピン・通知・引き継ぎは引き継がない", () => {
   const child = forkedSessionMeta(
     meta({
       id: PARENT_ID,
@@ -146,7 +145,7 @@ test("子の meta は親のタイトル・所属・持ち主を写し、ピン�
       notify: true,
       handoff: { operationId: "abc12345", at: 10, memo: true, consumed: false },
     }),
-    { ...baseInput, model: "p/new", thinkingLevel: "high" },
+    { ...baseInput, model: "p/new", thinkingLevel: "high", workdirOwner: PARENT_ID },
   );
   assert.equal(child.id, CHILD_ID);
   assert.equal(child.spaceId, "default");
@@ -162,10 +161,52 @@ test("子の meta は親のタイトル・所属・持ち主を写し、ピン�
   assert.equal(child.parentSessionId, PARENT_ID);
   assert.equal(child.forkedAt, 1_000);
   assert.equal(child.workdirOwner, PARENT_ID);
-  assert.equal(child.uploadsOwner, PARENT_ID);
+  assert.equal("uploadsOwner" in child, false, "添付は子自身の置き場を持つ");
+  const independent = forkedSessionMeta(meta({ id: PARENT_ID }), baseInput);
+  assert.equal("workdirOwner" in independent, false, "未所属の子は自分の作業フォルダを持つ");
+  assert.equal("uploadsOwner" in independent, false);
   for (const key of ["pinned", "notify", "handoff"] as const) {
     assert.equal(key in child, false, `${key} は引き継がない`);
   }
+});
+
+test("複製した entry の親パスは境界を保って子の置き場へ書き換える", () => {
+  const from = "/workspace/.u7agent/sessions/parent";
+  const to = "/workspace/.u7agent/sessions/child";
+  const input = [
+    {
+      type: "message",
+      message: {
+        role: "user",
+        content: [
+          { type: "text", text: `cd ${from} && ls` },
+          { type: "text", text: `pwd\n${from}\n` },
+          { type: "text", text: `"${from}/file.txt" '${from}' \`${from}\` (${from});` },
+          { type: "text", text: `https://example.com/workspace/.u7agent/sessions/parent` },
+          { type: "text", text: `file:///workspace/.u7agent/sessions/parent` },
+          { type: "text", text: `${from}-backup ${from}2 ${from}.txt` },
+          { type: "text", text: `before${from}/x x/${from}` },
+          { type: "text", text: `${to} は元から子の置き場` },
+        ],
+      },
+    },
+  ] as unknown as SessionEntryLike[];
+  const rewritten = rewriteForkedEntryPaths(input, [{ from, to }]) as unknown as Array<{
+    message: { content: Array<{ text: string }> };
+  }>;
+  assert.deepEqual(
+    rewritten[0].message.content.map((item) => item.text),
+    [
+      `cd ${to} && ls`,
+      `pwd\n${to}\n`,
+      `"${to}/file.txt" '${to}' \`${to}\` (${to});`,
+      "https://example.com/workspace/.u7agent/sessions/parent",
+      "file:///workspace/.u7agent/sessions/parent",
+      `${from}-backup ${from}2 ${from}.txt`,
+      `before${from}/x x/${from}`,
+      `${to} は元から子の置き場`,
+    ],
+  );
 });
 
 test("実効値とタイトルが無ければ保存値へ落とす", () => {
@@ -222,7 +263,7 @@ test("agentId を指定したときだけ、エージェントのスナップシ
   assert.deepEqual(kept.agent, { id: "default", name: "既定", description: "" });
 });
 
-test("境界までの entry を切り出し、共有フォルダの確認 → 親の保存 → drain の順に進む", async () => {
+test("境界までの entry を切り出し、親フォルダの確認 → 親の保存 → drain の順に進む", async () => {
   await withFiles(async (files) => {
     await writeParent(files, entries(3));
     const { port, calls } = fakePort();
@@ -334,7 +375,7 @@ test("子の store を書き、実測を複製してから descriptor を登録�
     const header = JSON.parse((await readFile(sessionJsonlPath(CHILD_ID, files.storeDir), "utf8")).split("\n")[0]) as {
       cwd: string;
     };
-    assert.equal(header.cwd, resolve(files.rootCwd, WORKDIR), "子の cwd は親の作業フォルダ");
+    assert.equal(header.cwd, resolve(files.rootCwd, WORKDIR), "子の cwd は渡した作業フォルダ");
   });
 });
 

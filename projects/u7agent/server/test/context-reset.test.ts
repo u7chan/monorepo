@@ -6,7 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { createBffApp } from "../src/app";
 import { createAgentCatalog } from "../src/agents";
-import type { SandboxWorkspaceClient } from "../src/sandbox/client";
+import type { SandboxCopyClient, SandboxWorkspaceClient } from "../src/sandbox/client";
 import type { SessionRecord } from "../src/sessions";
 import { SessionStore } from "../src/sessions";
 import { sessionJsonlPath, sessionMetaPath } from "../src/session-store";
@@ -34,13 +34,24 @@ const workspace = {
   createDir: async (path: string) => ({ path }),
   listFiles: async (path: string) => ({ path: path || ".", entries: [], truncated: false }),
 } as unknown as SandboxWorkspaceClient;
+const copySandbox: SandboxCopyClient = {
+  copyDirectory: async (_from: string, to: string) => ({ path: to }),
+};
 
 async function createPersistentFixture() {
   const storeDir = await mkdtemp(join(tmpdir(), "u7agent-context-reset-"));
   const pi = createStubPi();
   const catalog = createAgentCatalog();
   const open = async () => {
-    const store = new SessionStore({ pi, catalog, storeDir, workspace, rootCwd: "/tmp/project" });
+    const store = new SessionStore({
+      pi,
+      catalog,
+      storeDir,
+      workspace,
+      copySandbox,
+      capabilities: { getCapabilities: async () => ["no-follow-parents-v1", "copy-dir-v1"] },
+      rootCwd: "/tmp/project",
+    });
     await store.init();
     return store;
   };

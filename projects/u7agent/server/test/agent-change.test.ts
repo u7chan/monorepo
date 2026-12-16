@@ -7,7 +7,7 @@ import test from "node:test";
 import { createAgentCatalog } from "../src/agents";
 import { createBffApp } from "../src/app";
 import { CONTEXT_RESET_CUSTOM_TYPE } from "../src/pi-runtime";
-import type { SandboxWorkspaceClient } from "../src/sandbox/client";
+import type { SandboxCopyClient, SandboxWorkspaceClient } from "../src/sandbox/client";
 import type { SessionRecord } from "../src/sessions";
 import { SessionStore } from "../src/sessions";
 import { entriesOf } from "../src/session-record-writes";
@@ -55,6 +55,9 @@ const workspace = {
   createDir: async (path: string) => ({ path }),
   listFiles: async (path: string) => ({ path: path || ".", entries: [], truncated: false }),
 } as unknown as SandboxWorkspaceClient;
+const copySandbox: SandboxCopyClient = {
+  copyDirectory: async (_from: string, to: string) => ({ path: to }),
+};
 
 async function createPersistentFixture() {
   const storeDir = await mkdtemp(join(tmpdir(), "u7agent-agent-change-"));
@@ -62,7 +65,15 @@ async function createPersistentFixture() {
   const other = catalog.createAgent({ name: "別のエージェント", systemPrompt: "別のエージェントの本文" });
   const pi = createStubPi();
   const open = async () => {
-    const store = new SessionStore({ pi, catalog, storeDir, workspace, rootCwd: "/tmp/project" });
+    const store = new SessionStore({
+      pi,
+      catalog,
+      storeDir,
+      workspace,
+      copySandbox,
+      capabilities: { getCapabilities: async () => ["no-follow-parents-v1", "copy-dir-v1"] },
+      rootCwd: "/tmp/project",
+    });
     await store.init();
     return store;
   };

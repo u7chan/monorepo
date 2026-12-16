@@ -284,6 +284,34 @@ export interface ResolveWorkspaceEntryOptions {
   noFollowParents?: boolean;
 }
 
+/**
+ * まだ存在しないエントリの親ディレクトリと名前を解決する。`noFollowParents` は親の symlink と
+ * 非正規化パスを拒否する (作成・コピー先の差し替えを防ぐ)。
+ */
+export async function resolveWorkspaceEntryParent(
+  rootCwd: string,
+  requested: string,
+  options: ResolveWorkspaceEntryOptions = {},
+): Promise<{
+  root: string;
+  parent: { root: string; target: string };
+  name: string;
+  target: string;
+}> {
+  const name = workspaceEntryName(requested);
+  if (name === undefined) throw pathError(400, `Not a file or directory: ${requested}`);
+  const strictSegments = options.noFollowParents ? strictRelativeSegments(requested) : undefined;
+  if (strictSegments) await assertNoSymlinkParents(rootCwd, strictSegments);
+  const parent = await resolveWorkspaceDirectory(rootCwd, dirname(requested));
+  if (strictSegments) {
+    const expected = strictSegments.slice(0, -1).join("/") || ".";
+    if (relativeToRoot(parent.root, parent.target) !== expected) {
+      throw pathError(400, `Symbolic links are not allowed in parent directories: ${requested}`);
+    }
+  }
+  return { root: parent.root, parent, name, target: join(parent.target, name) };
+}
+
 export async function resolveWorkspaceEntry(
   rootCwd: string,
   requested: string,

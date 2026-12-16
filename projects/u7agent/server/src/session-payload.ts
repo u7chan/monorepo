@@ -244,7 +244,7 @@ export function projectSessionSummary({
   hasRawLog: boolean;
   /** その作業ディレクトリの serve 成功実績。無ければ null (実行状況からの起動可否と確認) */
   serveCommand: ServeCommand | null;
-  /** 会話と一緒に作業フォルダと添付を削除できるか (プロジェクト所属・共有中は false) */
+  /** 会話と一緒に作業フォルダと添付を削除できるか (プロジェクト所属・旧形式で共有中は false) */
   canDeleteFiles?: boolean;
 }): SessionSummary {
   return {
