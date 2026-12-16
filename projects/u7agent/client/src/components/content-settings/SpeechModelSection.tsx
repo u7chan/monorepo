@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   hiddenSpeechModelCount,
   speechCatalogNotice,
@@ -11,7 +12,7 @@ import {
 } from "../../lib/contentSettings/speech";
 import { costNotice } from "../../lib/contentSettings/shared";
 import type { ContentSettingsResponse, ContentTrialSummary, UpdateContentSpeechBody } from "../../types";
-import { CheckIcon } from "../icons";
+import { CheckIcon, RunSpinnerIcon } from "../icons";
 import { MetaChip } from "../model-settings/MetaChip";
 import { SelectField } from "../SelectField";
 import { CatalogRefreshButton } from "./CatalogRefreshButton";
@@ -62,11 +63,18 @@ export function SpeechModelSection({
   const hiddenCount = hiddenSpeechModelCount(settings);
   const visibility = speechModelVisibilityNotice(settings);
   const cost = costNotice(settings.cost);
+  const [saving, setSaving] = useState(false);
 
   const submit = async () => {
+    if (saving) return;
     const input = speechSelection(options, selectedModel, selectedVoice);
     if (!input) return;
-    if (await onSave(input)) onChangeDraft(EMPTY_SPEECH_DRAFT);
+    setSaving(true);
+    try {
+      if (await onSave(input)) onChangeDraft(EMPTY_SPEECH_DRAFT);
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -113,10 +121,11 @@ export function SpeechModelSection({
         <button
           type="button"
           className="btn-primary"
-          disabled={speechSaveDisabled({ busy, dirty })}
+          disabled={saving || speechSaveDisabled({ busy, dirty })}
+          aria-busy={saving}
           onClick={() => void submit()}
         >
-          <CheckIcon />
+          {saving ? <RunSpinnerIcon tone="on-accent" /> : <CheckIcon />}
           保存
         </button>
       </div>

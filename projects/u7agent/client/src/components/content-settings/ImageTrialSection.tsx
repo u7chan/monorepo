@@ -106,9 +106,9 @@ export function ImageTrialSection({
     parameterBlockedReason: parameterCheck.ok ? null : parameterCheck.error,
   });
   const stored = latest !== null && hasStoredArtifact(latest);
-  const startTrial = () => {
-    if (!parameterCheck.ok) return;
-    void onStart(imageTrialRequest({ model, prompt, parameters: parameterCheck.parameters, origin: "form" }));
+  const startTrial = async (): Promise<boolean> => {
+    if (!parameterCheck.ok) return false;
+    return onStart(imageTrialRequest({ model, prompt, parameters: parameterCheck.parameters, origin: "form" }));
   };
 
   return (
@@ -155,8 +155,8 @@ export function ImageTrialSection({
         panel={panel}
         blocked={blocked}
         onStart={startTrial}
-        onCancel={() => {
-          if (running) void onCancel(running.id);
+        onCancel={async () => {
+          if (running) await onCancel(running.id);
         }}
       />
 

@@ -21,6 +21,7 @@ import { SettingsPlaceholder } from "./SettingsPlaceholder";
 import { SettingsTabs } from "./SettingsTabs";
 import { TabToolbar } from "./TabToolbar";
 import { ToggleSwitch } from "./ToggleSwitch";
+import { RunSpinnerIcon } from "./icons";
 
 export type ContentSettingsPageProps = SettingsPageProps & {
   /** URL が決めるタブ。既定は「画像生成」 */
@@ -178,14 +179,22 @@ export function ContentSettingsView({
                     <span className="text-2xs font-semibold tracking-label text-ink-faint uppercase">アプリ全体</span>
                     {/* 行が無い（未設定）間は保存先が無く、サーバーも 400 を返すため出さない */}
                     {settings.configured ? (
-                      <ToggleSwitch
-                        size="sm"
-                        checked={settings.enabled}
-                        label={settings.enabled ? "有効" : "無効"}
-                        ariaLabel="コンテンツ生成を有効にする（画像・音声・BGM 共通）"
-                        disabled={saving !== null}
-                        onChange={(next) => void setEnabled(next)}
-                      />
+                      <>
+                        <ToggleSwitch
+                          size="sm"
+                          checked={settings.enabled}
+                          label={settings.enabled ? "有効" : "無効"}
+                          ariaLabel="コンテンツ生成を有効にする（画像・音声・BGM 共通）"
+                          disabled={saving !== null}
+                          onChange={(next) => void setEnabled(next)}
+                        />
+                        {saving === "enabled" ? (
+                          <span role="status" className="inline-flex items-center">
+                            <RunSpinnerIcon />
+                            <span className="sr-only">保存中…</span>
+                          </span>
+                        ) : null}
+                      </>
                     ) : null}
                     <span aria-hidden="true" className="h-4 w-px bg-line-strong" />
                     <span className="flex flex-wrap items-center gap-1.5 text-2xs text-ink-soft">

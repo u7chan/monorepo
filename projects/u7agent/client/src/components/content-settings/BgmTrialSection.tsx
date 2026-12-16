@@ -99,9 +99,9 @@ export function BgmTrialSection({
         running={running !== null}
         panel={panel}
         blocked={blocked}
-        onStart={() => void start(prompt)}
-        onCancel={() => {
-          if (running) void onCancel(running.id);
+        onStart={() => start(prompt)}
+        onCancel={async () => {
+          if (running) await onCancel(running.id);
         }}
       />
 

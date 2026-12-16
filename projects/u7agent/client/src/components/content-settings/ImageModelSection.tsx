@@ -20,7 +20,7 @@ import {
 import { cn } from "../../lib/cn";
 import { costNotice } from "../../lib/contentSettings/shared";
 import type { ContentSettingsResponse, ContentTrialSummary, UpdateContentImageBody } from "../../types";
-import { CheckIcon, TrashIcon } from "../icons";
+import { CheckIcon, RunSpinnerIcon, TrashIcon } from "../icons";
 import { MetaChip } from "../model-settings/MetaChip";
 import { SegmentedControl } from "../SegmentedControl";
 import { SELECT_MENU_TRIGGER_CLASS, SelectMenu, SelectMenuTriggerFace, type SelectMenuOption } from "../SelectMenu";
@@ -93,23 +93,35 @@ export function ImageModelSection({
   const defaults = imageDefaultsScreen(settings, selectedModel, defaultsDraft);
   const modelDirty = selectedModel !== savedModel;
   const dirty = modelDirty || defaults.dirty;
+  const [pending, setPending] = useState<"save" | "clear" | null>(null);
 
   const submit = async () => {
-    if (!defaults.body.ok) return;
+    if (pending !== null || !defaults.body.ok) return;
     const selection = imageModelSelection(options, selectedModel);
     if (!selection) return;
     // 編集が無ければ parameters を省く（値ありは置き換えなので、触っていない既定を送り直さない）
     const input = defaults.body.unchanged ? selection : { ...selection, parameters: defaults.body.parameters };
-    if (!(await onSave(input))) return;
-    onChangeDraft(null);
-    onChangeDefaultsDraft(null);
+    setPending("save");
+    try {
+      if (!(await onSave(input))) return;
+      onChangeDraft(null);
+      onChangeDefaultsDraft(null);
+    } finally {
+      setPending(null);
+    }
   };
 
   // 解除は画面のモデルに対する 1 回の PUT。選んでいるモデルに保存済みの既定が無ければ押せない
   const clearDefaults = async () => {
+    if (pending !== null) return;
     const input = imageDefaultClearSelection(options, selectedModel);
     if (!input) return;
-    if (await onSave(input)) onChangeDefaultsDraft(null);
+    setPending("clear");
+    try {
+      if (await onSave(input)) onChangeDefaultsDraft(null);
+    } finally {
+      setPending(null);
+    }
   };
 
   return (
@@ -170,15 +182,19 @@ export function ImageModelSection({
         <button
           type="button"
           className="btn-primary"
-          disabled={imageSelectionSaveDisabled({
-            busy,
-            modelDirty,
-            defaultsDirty: defaults.dirty,
-            invalid: !defaults.body.ok,
-          })}
+          disabled={
+            pending !== null ||
+            imageSelectionSaveDisabled({
+              busy,
+              modelDirty,
+              defaultsDirty: defaults.dirty,
+              invalid: !defaults.body.ok,
+            })
+          }
+          aria-busy={pending === "save"}
           onClick={() => void submit()}
         >
-          <CheckIcon />
+          {pending === "save" ? <RunSpinnerIcon tone="on-accent" /> : <CheckIcon />}
           保存
         </button>
       </div>
@@ -221,10 +237,11 @@ export function ImageModelSection({
         <button
           type="button"
           className="btn-quiet"
-          disabled={busy || defaults.clearDisabled}
+          disabled={busy || defaults.clearDisabled || pending !== null}
+          aria-busy={pending === "clear"}
           onClick={() => void clearDefaults()}
         >
-          <TrashIcon />
+          {pending === "clear" ? <RunSpinnerIcon /> : <TrashIcon />}
           既定を解除
         </button>
         <p className="min-w-0 text-2xs leading-relaxed text-ink-muted">{IMAGE_DEFAULT_NOTE}</p>

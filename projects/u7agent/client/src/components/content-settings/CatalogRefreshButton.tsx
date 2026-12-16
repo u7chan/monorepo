@@ -1,4 +1,5 @@
 import { ReloadButton } from "../ReloadButton";
+import { RunSpinnerIcon } from "../icons";
 
 /**
  * 上流から一覧と価格を取り直す 1 操作。押しても画面の値は変わらず結果で入れ替わるため、帯ではなく
@@ -15,9 +16,17 @@ export function CatalogRefreshButton({
   disabled: boolean;
   onClick: () => void;
 }) {
+  if (refreshing) {
+    return (
+      <button type="button" className="btn-quiet shrink-0 gap-1 px-1.5 py-0.5" disabled>
+        <RunSpinnerIcon />
+        更新中
+      </button>
+    );
+  }
   return (
     <ReloadButton size="sm" onClick={onClick} disabled={disabled || refreshing}>
-      {refreshing ? "更新中" : "カタログ更新"}
+      カタログ更新
     </ReloadButton>
   );
 }
