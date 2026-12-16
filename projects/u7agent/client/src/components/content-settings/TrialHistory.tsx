@@ -101,6 +101,7 @@ export function TrialHistoryFilters({
  */
 export function TrialHistoryPanel({
   loading,
+  failed,
   loaded,
   filtered,
   filtering,
@@ -115,6 +116,8 @@ export function TrialHistoryPanel({
 }: {
   /** 一覧の初回取得中。空の一覧と混同しない */
   loading: boolean;
+  /** 一覧の取得に失敗し、表示できる行が無い */
+  failed: boolean;
   /** 読み込み済みの件数 */
   loaded: number;
   /** 絞り込み後の件数 */
@@ -146,7 +149,7 @@ export function TrialHistoryPanel({
     <div className="grid min-w-0 gap-1">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="text-2xs font-semibold tracking-label text-ink-faint uppercase">
-          {loading ? "履歴" : `履歴（${filtering ? `${filtered} / ${loaded}` : loaded} 件）`}
+          {loading || failed ? "履歴" : `履歴（${filtering ? `${filtered} / ${loaded}` : loaded} 件）`}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {hasMore ? (
@@ -175,6 +178,8 @@ export function TrialHistoryPanel({
           </span>
           <span>履歴を読み込んでいます…</span>
         </p>
+      ) : failed ? (
+        <p className="text-2xs text-ink-faint">履歴を読み込めませんでした。</p>
       ) : filtered === 0 ? (
         <p className="text-2xs text-ink-faint">条件に合う履歴はありません。</p>
       ) : (

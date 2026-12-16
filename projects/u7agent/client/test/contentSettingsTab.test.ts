@@ -1132,6 +1132,18 @@ test("履歴の初回取得中と続きの読み込み中はスピナーを出�
   assert.ok(button.includes("run-spinner"), "続きの読み込み中はボタンにスピナーを出す");
 });
 
+test("履歴の初回取得に失敗したときは、読み込み中のスピナーを出さず失敗として表示する", () => {
+  const html = render({
+    subsection: "history",
+    trials: null,
+    trialNote: { text: "試行の履歴を取得できませんでした。接続できません", error: true },
+  });
+  assert.ok(html.includes("試行の履歴を取得できませんでした。接続できません"), "取得失敗の理由を出す");
+  assert.ok(html.includes("履歴を読み込めませんでした。"), "一覧と詳細を失敗状態として表示する");
+  assert.equal(html.includes("履歴を読み込んでいます…"), false, "読み込み中の文言を残さない");
+  assert.equal(html.includes("run-spinner"), false, "読み込み中のスピナーを残さない");
+});
+
 test("履歴の実行中の行にもスピナーを出す", () => {
   const html = render({
     subsection: "history",

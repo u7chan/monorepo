@@ -97,6 +97,8 @@ export function TrialHistoryTab({
   // 狭い幅で詳細を開いているか。行を選ぶまで一覧を出す
   const [narrowDetail, setNarrowDetail] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const listLoading = trials === null && note?.error !== true;
+  const listFailed = trials === null && note?.error === true;
 
   const list = trials ?? [];
   const kindScoped = kindFilter === "all" ? list : list.filter((trial) => trial.kind === kindFilter);
@@ -175,13 +177,15 @@ export function TrialHistoryTab({
 
   const detailView =
     selected === null ? (
-      trials === null ? (
+      listLoading ? (
         <p role="status" className="flex items-start gap-1.5 text-2xs text-ink-muted">
           <span className="mt-0.5 shrink-0">
             <RunSpinnerIcon />
           </span>
           <span>履歴を読み込んでいます…</span>
         </p>
+      ) : listFailed ? (
+        <p className="text-2xs text-ink-faint">履歴を読み込めませんでした。</p>
       ) : (
         <p className="text-2xs text-ink-faint">表示できる履歴がありません。</p>
       )
@@ -256,7 +260,8 @@ export function TrialHistoryTab({
 
   const listView = (
     <TrialHistoryPanel
-      loading={trials === null}
+      loading={listLoading}
+      failed={listFailed}
       loaded={list.length}
       filtered={filtered.length}
       filtering={filtering}
