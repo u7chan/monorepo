@@ -18,13 +18,13 @@ import type { AskUserAnswer, RunOutcome, SessionNetworkAccess } from "../../type
 import { AgentIcon } from "../AgentIcon";
 import { PencilIcon } from "../icons";
 import { MarkdownCaptionProvider } from "../markdown/MarkdownImageRefs";
-import { MarkdownView } from "../markdown/MarkdownView";
 import { AskUserCard } from "./AskUserCard";
 import { AttachedFiles } from "./AttachedFiles";
 import { CopyButton } from "./CopyButton";
 import { GenerationBadgeList } from "./GenerationBadgeList";
 import { SkillInvocation } from "./SkillInvocation";
 import { SkillLoadList } from "./SkillLoadList";
+import { StreamingMarkdown } from "./StreamingMarkdown";
 import { SpeechPlayerList } from "./SpeechPlayerList";
 import { ToolHistoryView } from "./ToolHistory";
 import { UserMessageBody } from "./UserMessageBody";
@@ -83,6 +83,7 @@ export function MessageView({
   onEdit,
   answerable = false,
   live = false,
+  streaming = false,
   queueStarted = false,
   onStartFlashEnd,
   onAnswerQuestion,
@@ -127,6 +128,8 @@ export function MessageView({
   answerable?: boolean;
   /** 進行中のターンのバブルか。ツール履歴のコピーを完了まで隠す根拠 */
   live?: boolean;
+  /** 本文がストリーミング中か。Markdown の表示更新を間引く場合に使う (コピーは全文) */
+  streaming?: boolean;
   /** 待機列の先頭から実行に移った直後か。リングを 1 回広げ、チップを一瞬 `実行中` にする */
   queueStarted?: boolean;
   /** 開始の Flash (リングの広がり) が終わった。ライブ専用の合図を落とす根拠 */
@@ -334,7 +337,7 @@ export function MessageView({
           ) : (
             <div ref={bodyRef}>
               <MarkdownCaptionProvider captions={captions}>
-                <MarkdownView text={bubble.text} />
+                <StreamingMarkdown text={bubble.text} streaming={streaming} />
               </MarkdownCaptionProvider>
             </div>
           )

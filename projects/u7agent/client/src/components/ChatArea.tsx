@@ -352,6 +352,7 @@ export function ChatArea({
         // 進行中のターンだけ、ツール履歴の実行中の行とコピーを出さない。本文だけの応答に加えて、
         // ツールだけの host とそれを引き取った本文 item も run の終端まで進行中として扱う
         live={isLiveTurnBubble(bubble, { currentAssistantId, runInProgress: answerable })}
+        streaming={bubble.id === currentAssistantId}
         // 待機列から実行に移った瞬間だけ、リングを 1 回広げる
         queueStarted={startingRunId !== undefined && bubble.runId === startingRunId}
         onStartFlashEnd={onStartFlashEnd}

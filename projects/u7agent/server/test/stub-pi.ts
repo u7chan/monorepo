@@ -165,6 +165,8 @@ export interface StubSessionOptions {
   thinkingDelta?: string;
   /** 長い thinking と無音を流す (実行中の thinking 末尾の GUI 受入用) */
   liveThinking?: StubLiveThinking | StubLiveThinking[];
+  /** 本文を指定の chunk 列で流す (ストリーミング Markdown の GUI 受入用) */
+  markdownStream?: StubMarkdownStream | StubMarkdownStream[];
   /** ask_user の質問カードで止まるターン (GUI 受入用) */
   askUserTurn?: StubAskUserTurn;
   /** ask_user の待機を BFF へ渡す口 (未指定ならすべて skip で即答する) */
@@ -269,6 +271,31 @@ export function stubLiveThinkingOf(
   const exact = matched.find((entry) => entry.prompt === text);
   if (exact) return exact;
   return matched.reduce<StubLiveThinking | undefined>(
+    (longest, entry) => (longest === undefined || entry.prompt.length > longest.prompt.length ? entry : longest),
+    undefined,
+  );
+}
+
+/** ストリーミング Markdown の受入用。本文を指定の chunk 列と間隔で流す */
+export interface StubMarkdownStream {
+  /** この語を本文に含む送信のときだけ流す */
+  prompt: string;
+  /** 1 要素が 1 回の text_delta。連結した文字列が最終本文になる */
+  chunks: string[];
+  /** chunk の間隔 (ms)。省略は chunkDelayMs */
+  chunkDelayMs?: number;
+}
+
+/** 送信本文に合う Markdown の流れを選ぶ (完全一致 → 最長の部分一致。liveThinking と同じ規則) */
+export function stubMarkdownStreamOf(
+  option: StubMarkdownStream | StubMarkdownStream[] | undefined,
+  text: string,
+): StubMarkdownStream | undefined {
+  const options = option === undefined ? [] : Array.isArray(option) ? option : [option];
+  const matched = options.filter((entry) => text.includes(entry.prompt));
+  const exact = matched.find((entry) => entry.prompt === text);
+  if (exact) return exact;
+  return matched.reduce<StubMarkdownStream | undefined>(
     (longest, entry) => (longest === undefined || entry.prompt.length > longest.prompt.length ? entry : longest),
     undefined,
   );
@@ -1160,8 +1187,9 @@ export function createStubSession(options: StubSessionOptions = {}): StubSession
         }
         // 連続ツール呼び出しも同じく呼び出しだけ先に知らせ、end は本文の後で出す
         const burst = stubToolBurstOf(options.toolBurst, text);
+        const markdownStream = stubMarkdownStreamOf(options.markdownStream, text);
         // 本文は burst ごとに差し替えられる (生成物の Markdown 画像を本文に置く受入で使う)
-        const body = burst?.reply ?? reply;
+        const body = markdownStream?.chunks.join("") ?? burst?.reply ?? reply;
         const burstCalls = burst?.calls ?? [];
         const burstEvents = toolBurstTimeline(burstCalls, burstIdPrefix);
         const trailingRow = burst?.trailingOneShot;
@@ -1236,7 +1264,8 @@ export function createStubSession(options: StubSessionOptions = {}): StubSession
             partialResult: { content: [{ type: "text", text }] },
           });
         }
-        const chunks = [body.slice(0, 3), body.slice(3)].filter(Boolean);
+        const chunks = markdownStream?.chunks ?? [body.slice(0, 3), body.slice(3)].filter(Boolean);
+        const textDelayMs = markdownStream?.chunkDelayMs ?? chunkDelayMs;
         // 連続ツール呼び出しを時刻どおりに流す (速い順次と並列を同じタイムラインで再現する)
         let burstAt = 0;
         for (const event of burstEvents) {
@@ -1282,7 +1311,7 @@ export function createStubSession(options: StubSessionOptions = {}): StubSession
           // resumeAfterText で本文を流し終えている (同じ本文を二重に流さない)
         } else if (options.streamPrefixChars === undefined) {
           for (const chunk of chunks) {
-            await sleep(chunkDelayMs);
+            await sleep(textDelayMs);
             if (session.abortRequested) break;
             assistantText.text += chunk;
             session.emit({
@@ -1478,6 +1507,8 @@ export interface StubPiOptions {
   thinkingDelta?: string;
   /** 長い thinking と無音を流す (実行中の thinking 末尾の GUI 受入用) */
   liveThinking?: StubLiveThinking | StubLiveThinking[];
+  /** 本文を指定の chunk 列で流す (ストリーミング Markdown の GUI 受入用) */
+  markdownStream?: StubMarkdownStream | StubMarkdownStream[];
   /** ask_user の質問カードで止まるターン (GUI 受入用) */
   askUserTurn?: StubAskUserTurn;
   /**

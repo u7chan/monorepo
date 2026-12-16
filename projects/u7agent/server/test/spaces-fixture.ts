@@ -18,6 +18,61 @@ if (!workspace) throw new Error("別プロセスの一時サンドボックス U
 // ask_user の待機は BFF の SessionStore が持つ。stub の質問をそこへ登録し、回答は通常の
 // 回答 API から届くようにする。bff はこの後に作るので、生成後に差し込む
 let askUserBridge: ((request: StubAskUserRequest) => Promise<AskUserAnswer[]>) | undefined;
+const markdownStreamBody = [
+  "# ストリーミング Markdown の確認",
+  "",
+  "長いコード・表・図を含む応答でも、表示の更新をまとめて解析回数を抑えます。",
+  "ストリーミング中は 80ms 間隔で最新の表示へ追従し、確定時は残りを待たずに全文を表示します。",
+  "",
+  "## コード",
+  "",
+  "```ts",
+  "export function streamingMarkdownPlan(input: PlanInput): Plan {",
+  "  if (input.text === input.shown) return input.pending ? { type: 'cancel' } : { type: 'keep' }",
+  "  if (!input.streaming) return { type: 'show' }",
+  "  if (input.shown === '' || input.lastShownAt === 0) return { type: 'show' }",
+  "  if (input.pending) return { type: 'keep' }",
+  "  const wait = THROTTLE_MS - Math.max(0, input.now - input.lastShownAt)",
+  "  return wait <= 0 ? { type: 'show' } : { type: 'schedule', delayMs: wait }",
+  "}",
+  "",
+  "export function useStreamingMarkdownText(text: string, streaming: boolean): string {",
+  "  const [shown, setShown] = useState(text)",
+  "  const timer = useRef<number | null>(null)",
+  "  const lastShownAt = useRef(0)",
+  "  useEffect(() => {",
+  "    if (!streaming) return",
+  "    const plan = streamingMarkdownPlan({ text, shown, streaming, pending: timer.current !== null, lastShownAt: lastShownAt.current, now: Date.now() })",
+  "    if (plan.type === 'schedule') timer.current = window.setTimeout(() => setShown(text), plan.delayMs)",
+  "  }, [text, streaming, shown])",
+  "  return streaming ? shown : text",
+  "}",
+  "```",
+  "",
+  "## 表",
+  "",
+  "| 場面 | 解析のタイミング | 表示の更新 |",
+  "| --- | ---: | --- |",
+  "| 受信ごと | delta ごと | 都度 |",
+  "| 間引きあり | 80ms ごと | まとめて |",
+  "| 確定時 | 1 回 | 即時 |",
+  "",
+  "## 図",
+  "",
+  "```mermaid",
+  "flowchart LR",
+  "  A[SSE delta] --> B[本文の状態]",
+  "  B --> C[表示の更新]",
+  "  B --> D[確定した全文]",
+  "  C --> E[Markdown 解析]",
+  "  D --> E",
+  "```",
+  "",
+  "$$",
+  "\\sum_{i=1}^{n} \\frac{x_i}{n}",
+  "$$",
+].join("\n");
+const markdownStreamChunks = markdownStreamBody.match(/[\s\S]{1,24}/g) ?? [];
 const pi = Object.assign(
   createStubPi({
     chunkDelayMs: 150,
@@ -413,6 +468,9 @@ const pi = Object.assign(
     // 履歴ページの窓 (50 item) より長いターンの受入用: 本文に「長いターン」を含めて送ると 1 run で
     // 本文あり応答を 55 件積む (完了後の F5 で結末が出ることを見る)
     longTurn: { prompt: "長いターン", rounds: 55, roundDelayMs: 120 },
+    // ストリーミング Markdown の受入用: 本文に「長いMarkdown」を含めて送ると、コード・表・図を
+    // 含む長い本文を 24 文字ずつ流す (表示の間引きと確定時の全文反映を実ブラウザーで見る)
+    markdownStream: [{ prompt: "長いMarkdown", chunks: markdownStreamChunks, chunkDelayMs: 20 }],
     // 実行中の thinking 末尾の受入用: 本文に「長い思考」を含めて送ると、本文より前に思考の delta を
     // 14 回流す (合計 1200 code point 超)。8 件目の後に 2 秒の無音を空ける。ツール → 本文の順に
     // phase が移るため、2 行領域が閉じずに text だけ消えることを見られる
