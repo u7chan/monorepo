@@ -23,6 +23,13 @@ compaction（[compaction.md](compaction.md)）は会話全体を要約に置き�
 - 空の `prompt` だけは throw する（残すデータが無く、モデルにやり直させる）
 - 定義は `wrapToolDefinitionWithSecretMasker` で包み、ローカル定義の execute 由来の文字列を layer 2 でマスクする（[secrets.md](secrets.md#レイヤー)）
 
+## ツール往復を減らす案内
+
+- 親の append system prompt は、`investigate` を公開しているセッションだけ、読み取り中心の広い調査（多数ファイル・横断検索・呼び出し連鎖・git 履歴）を自分で探索し直す前に `investigate` へ委譲し、報告を次の判断に使うよう案内する（`appendSystemPrompt` の `investigate` オプション）。`investigate` を外したセッションではツール名に触れない
+- `INVESTIGATE_GUIDELINES` も同じ場面で `investigate` を選び、報告を重ねて同じ検索をしないよう案内する
+- bash の `promptGuidelines`（`server/src/sandbox/remote-tools.ts`）は、独立した読み取りコマンドを 1 回の bash 呼び出しへまとめ、各コマンドの出力を絞るよう案内する。SDK の bash 指針は `exposeSessionEnvironment: false` で落ちるため、u7agent 側で持つ
+- 親と子の system prompt は、独立した読み取りツール呼び出しを 1 ターンにまとめるよう案内する（SDK は既定で同じターンの複数ツール呼び出しを並列に実行する）
+
 ## 子の制約
 
 `createSession()` の子モード（`mode: "investigation"`）が次を一括して切り替える。**子専用の新しいノブは増やさない**という意味で、ツールは親の許可リストを引き継ぐ。

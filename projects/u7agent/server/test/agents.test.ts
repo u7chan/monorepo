@@ -740,7 +740,19 @@ test("appendSystemPrompt は作業ディレクトリとファイル / スキル�
   assert.doesNotMatch(prompt, /\/workspace\/\.u7agent/);
   // 未所属で発見されないスキルの置き場だけを案内しない
   assert.doesNotMatch(prompt, /The working directory is the user's local project/);
+  // 独立した読み取りは同じターンへまとめる (ツール往復とターン数を増やさない)
+  assert.match(prompt, /When several independent read-only tool calls are needed, issue them together in one turn/);
   assert.match(appendSystemPrompt("/other/root"), /`\/other\/root\/\.agents\/skills`/);
+});
+
+test("appendSystemPrompt は investigate を公開しているときだけ読み取り調査の委譲を案内する", () => {
+  const off = appendSystemPrompt("/workspace");
+  assert.doesNotMatch(off, /`investigate`/);
+  const on = appendSystemPrompt("/workspace", { investigate: true });
+  assert.match(on, /`investigate` tool/);
+  assert.match(on, /read-heavy exploration/);
+  assert.match(on, /instead of repeating the same searches/);
+  assert.match(on, /issue them together in one turn/);
 });
 
 test("appendSystemPrompt は外した組み込みスキルの案内を出さない", () => {
@@ -819,6 +831,7 @@ test("investigationSystemPrompt は読み取り専用と調査に要る案内だ
   assert.match(prompt, /`@<path>` mention/);
   assert.match(prompt, /curl for HTTP\(S\)/);
   assert.match(prompt, /working directory/);
+  assert.match(prompt, /When several independent read-only tool calls are needed, issue them together in one turn/);
   // 子に渡さないツールの案内は入れない (存在しない操作を促さない)
   assert.doesNotMatch(prompt, /\bserve\b/);
   assert.doesNotMatch(prompt, /generate_image/);

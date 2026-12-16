@@ -22,6 +22,12 @@ export const REMOTE_TOOL_NAMES = ["bash", "read", "edit", "write", "grep", "find
 
 export type RemoteToolName = (typeof REMOTE_TOOL_NAMES)[number];
 
+/** SDK の bash 指針は exposeSessionEnvironment=false で落ちるため、まとめて実行する作法はここで持つ */
+export const BASH_PROMPT_GUIDELINES = [
+  "Combine independent read-only checks (rg, fd, git log, ...) into one bash call with clear section labels; split into another call only when you must see a result before deciding the next command.",
+  "Keep each command's output narrow (paths, counts, matching lines) so a combined call does not get truncated.",
+] as const;
+
 type AnyToolDefinition = ToolDefinition<any, any, any>;
 type RemoteToolFactory = (cwd: string) => AnyToolDefinition;
 
@@ -93,7 +99,7 @@ export function createRemoteToolDefinitions(options: RemoteToolDefinitionOptions
           label: local.label,
           description: local.description,
           promptSnippet: local.promptSnippet,
-          promptGuidelines: local.promptGuidelines,
+          promptGuidelines: name === "bash" ? [...BASH_PROMPT_GUIDELINES] : local.promptGuidelines,
           parameters: local.parameters,
           constrainedSampling: local.constrainedSampling,
           executionMode: local.executionMode,

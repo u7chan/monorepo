@@ -90,6 +90,27 @@ test("作業フォルダの変数は bash へだけ env として渡し、シー
   assert.deepEqual(calls, [{ tool: "bash", env: { NODE_ENV: "production" } }, { tool: "ls" }]);
 });
 
+test("bash の promptGuidelines は独立した読み取りチェックを 1 回にまとめさせる", () => {
+  const { client } = stubClient();
+  const definitions = createRemoteToolDefinitions({
+    cwd: ROOT,
+    rootCwd: ROOT,
+    sandboxCwd: "",
+    client,
+    masker: createSecretMasker([]),
+    tools: ["bash", "read"],
+  });
+  const bash = definitions.find((definition) => definition.name === "bash");
+  const read = definitions.find((definition) => definition.name === "read");
+  assert.ok(bash, "bash のリモート定義が作られる");
+  const guidelines = (bash.promptGuidelines ?? []).join("\n");
+  assert.match(guidelines, /into one bash call/);
+  assert.match(guidelines, /Keep each command's output narrow/);
+  // SDK の bash 指針 (PI_* 環境変数) は exposeSessionEnvironment=false で落とし、u7agent の指針に置き換える
+  assert.doesNotMatch(guidelines, /PI_\*/);
+  assert.match((read?.promptGuidelines ?? []).join("\n"), /Use read to examine files/);
+});
+
 test("forwards the session cwd to the sandbox request", async () => {
   const { calls, client } = stubClient();
   await executeLs("nested/proj", calls, client);

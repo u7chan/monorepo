@@ -509,6 +509,7 @@ export async function createPiBff({ cwd = process.cwd() }: { cwd?: string } = {}
               speechGeneration: appTool(SPEECH_TOOL_NAME),
               bgmGeneration: appTool(BGM_TOOL_NAME),
               requestNetworkAccess: appTool(REQUEST_NETWORK_ACCESS_TOOL_NAME),
+              investigate: appTool(INVESTIGATE_TOOL_NAME),
               ...(builtinSkillNames === undefined ? {} : { builtinSkillNames }),
               allowNaturalInvocationBuiltin: naturalInvocationBuiltin,
             }),
