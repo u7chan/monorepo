@@ -199,7 +199,7 @@ export function Sidebar({
 
           {/* pr-2 は overlay scrollbar のサム避け。ガターが確保されない環境 (iOS / Android / macOS) では
               scrollbar-gutter が幅を取らず、2px だとサムが行の右端に重なる。::-webkit-scrollbar と同じ 8px */}
-          <div className="scrollbar-stable grid min-h-0 flex-1 scrollbar-thin content-start gap-4 overflow-y-auto pr-2">
+          <div className="scrollbar-stable grid min-h-0 flex-1 scroll-pt-8.5 scrollbar-thin content-start gap-4 overflow-y-auto pr-2">
             {!conversationOnly ? (
               <section className="grid">
                 <div className="flex items-center justify-between gap-2">
@@ -268,7 +268,7 @@ export function Sidebar({
             ) : null}
 
             <section className="grid min-w-0">
-              <div className="flex min-w-0 items-center gap-2">
+              <div className="sticky top-0 z-10 flex min-w-0 items-center gap-2 bg-panel">
                 <button
                   type="button"
                   aria-expanded={unassignedOpen}
