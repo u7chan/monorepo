@@ -268,7 +268,7 @@ export function Sidebar({
             ) : null}
 
             <section className="grid min-w-0">
-              <div className="flex min-w-0 items-center gap-2">
+              <div className="sticky top-0 z-10 flex min-w-0 items-center gap-2 bg-panel">
                 <button
                   type="button"
                   aria-expanded={unassignedOpen}
