@@ -7,9 +7,9 @@ import { chatReducer } from "../src/hooks/chatReducer";
 import { historyItemsToBundle } from "../src/lib/chatHistory";
 import { estimateChatItemHeight } from "../src/lib/chatItems";
 import type { Bubble, ToolCard } from "../src/lib/chatTypes";
-import { generationCaptionsOf, generationInfoOf } from "../src/lib/generationInfo";
+import { generationInfoOf, generationPreviewsOf } from "../src/lib/generationInfo";
 import { GenerationBadgeList } from "../src/components/chat/GenerationBadgeList";
-import { SpeechPlayerList } from "../src/components/chat/SpeechPlayerList";
+import { GenerationPreviewList } from "../src/components/chat/GenerationPreviewList";
 import { parseRoute, routePath } from "../src/lib/route";
 
 const model = "google/lyria-3-clip-preview";
@@ -78,14 +78,13 @@ test("ライブと履歴復元はBGM2本とTTSのカード・caption・版付き
   assert.deepEqual(liveCards.map(generationInfoOf), restored.bubbles[0].tools.map(generationInfoOf));
   const render = (cards: ToolCard[], singleColumn: boolean) => {
     const bubbles: Bubble[] = [{ id: 1, role: "assistant", text: "", tools: cards, skillLoads: [] }];
-    const captions = generationCaptionsOf(bubbles, { rootCwd: "/work", cwd: ".u7agent/sessions/test" }).get(1);
+    const previews = generationPreviewsOf(bubbles, { rootCwd: "/work", cwd: ".u7agent/sessions/test" }).get(1) ?? [];
     return renderToStaticMarkup(
-      createElement(SpeechPlayerList, {
-        cards,
+      createElement(GenerationPreviewList, {
+        previews,
         rootCwd: "/work",
         cwd: ".u7agent/sessions/test",
         singleColumn,
-        captions,
         rawUrl: (path) => `https://app.test/api/files/raw?path=${encodeURIComponent(path)}&v=42`,
       }),
     );
@@ -113,10 +112,12 @@ test("ライブと履歴復元はBGM2本とTTSのカード・caption・版付き
 
 test("失敗BGMにプレイヤーを出さず、成功BGMには高さ見積りを加算する", () => {
   const failed = card({ phase: "failed" });
+  const bubbles: Bubble[] = [{ id: 1, role: "assistant", text: "", tools: [failed], skillLoads: [] }];
+  const previews = generationPreviewsOf(bubbles, { rootCwd: "/work", cwd: "project" }).get(1) ?? [];
   assert.equal(
     renderToStaticMarkup(
-      createElement(SpeechPlayerList, {
-        cards: [failed],
+      createElement(GenerationPreviewList, {
+        previews,
         rootCwd: "/work",
         cwd: "project",
         rawUrl: () => "unexpected",

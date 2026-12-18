@@ -15,7 +15,7 @@ import {
 import { resolveScrollFollow, shouldLoadOlder } from "../lib/chatScroll";
 import type { ChatScope } from "../lib/chatScope";
 import { cn } from "../lib/cn";
-import { generationCaptionsOf } from "../lib/generationInfo";
+import { generationCaptionsOf, generationPreviewsOf } from "../lib/generationInfo";
 import { modelRefKey } from "../lib/modelSettings";
 import { toolCallCopyText, toolHistoryCopyText } from "../lib/copy-content";
 import { nonSkillToolCards, skillBadgesOf } from "../lib/skillLoad";
@@ -54,9 +54,9 @@ export type ChatAreaProps = {
   scope: ChatScope;
   /** ワークスペース root の絶対パス (health.cwd)。添付のサムネイル URL を組むのに使う */
   rootCwd?: string;
-  /** 選択中セッションの作業フォルダ (payload.cwd)。生成音声のプレイヤーのパス解決に使う */
+  /** 選択中セッションの作業フォルダ (payload.cwd)。生成物のプレビューのパス解決に使う */
   cwd?: string;
-  /** 解決した root 相対パスから配信 URL を組む (App が版付きの関数を注入する)。未指定は生成音声を出さない */
+  /** 解決した root 相対パスから配信 URL を組む (App が版付きの関数を注入する)。未指定は生成物を出さない */
   rawUrl?: (rootRelativePath: string) => string;
   /** 会話の切替 ("" からの遷移 = 新規チャットの作成も含む)。変わったら最下部へ揃える */
   sessionId: string;
@@ -166,6 +166,8 @@ export function ChatArea({
   }, [modelOptions]);
   // 生成カードと画像・プレイヤーのバブルが分かれる履歴でも対応が取れるよう、ターン単位で対応付ける
   const generationCaptions = useMemo(() => generationCaptionsOf(bubbles, { rootCwd, cwd }), [bubbles, rootCwd, cwd]);
+  // 生成物のプレビューもターン単位で組み立て、本文の Markdown 画像と重複させない
+  const generationPreviews = useMemo(() => generationPreviewsOf(bubbles, { rootCwd, cwd }), [bubbles, rootCwd, cwd]);
 
   /**
    * 可変高さを計測し、可視範囲 + overscan だけ DOM に載せる。アイテムは entry id をキーにし、
@@ -330,6 +332,7 @@ export function ChatArea({
         cwd={cwd}
         rawUrl={rawUrl}
         captions={generationCaptions.get(bubble.id)}
+        previews={rawUrl === undefined ? undefined : (generationPreviews.get(bubble.id) ?? [])}
         // 履歴 item はスクロールで再マウントするため、登場アニメーションはライブバブルだけにする
         animate={bubble.entryId === undefined}
         // ターンの結末は最後の応答にだけ付く (導出は chatItems)

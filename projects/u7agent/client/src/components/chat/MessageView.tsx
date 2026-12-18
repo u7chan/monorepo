@@ -11,7 +11,7 @@ import { messageFullTimeLabel, messageTimeLabel } from "../../lib/messageTime";
 import { splitSkillBlock } from "../../lib/skillBlock";
 import { isApprovalCard } from "../../lib/askUser";
 import { nonSkillToolCards, type SkillBadge } from "../../lib/skillLoad";
-import type { GenerationInfo } from "../../lib/generationInfo";
+import type { GenerationBadge, GenerationInfo } from "../../lib/generationInfo";
 import { messageMetaLine, messageMetaTitle } from "../../lib/usageFormat";
 import { turnEndText, type TurnEnd } from "../../lib/turnEnd";
 import type { AskUserAnswer, RunOutcome, SessionNetworkAccess } from "../../types";
@@ -25,7 +25,7 @@ import { GenerationBadgeList } from "./GenerationBadgeList";
 import { SkillInvocation } from "./SkillInvocation";
 import { SkillLoadList } from "./SkillLoadList";
 import { StreamingMarkdown } from "./StreamingMarkdown";
-import { SpeechPlayerList } from "./SpeechPlayerList";
+import { GenerationPreviewList } from "./GenerationPreviewList";
 import { ToolHistoryView } from "./ToolHistory";
 import { UserMessageBody } from "./UserMessageBody";
 
@@ -72,6 +72,7 @@ export function MessageView({
   cwd = "",
   rawUrl,
   captions,
+  previews,
   onCopy,
   copiedId,
   copyFailure,
@@ -107,10 +108,12 @@ export function MessageView({
   rootCwd: string;
   /** 選択中セッションの作業フォルダ (payload.cwd)。未確定 ("") のときは生成音声のパスを解決しない */
   cwd?: string;
-  /** 解決した root 相対パスから配信 URL を組む (App が版付きの関数を注入する)。未指定は生成音声を出さない */
+  /** 解決した root 相対パスから配信 URL を組む (App が版付きの関数を注入する)。未指定は生成物を出さない */
   rawUrl?: (rootRelativePath: string) => string;
   /** このターンの生成物の対応表 (root 相対パス → 生成情報)。未指定はキャプションを出さない */
   captions?: Map<string, GenerationInfo>;
+  /** このバブルに出す生成物のプレビュー候補。ChatArea がターン単位で組み立てる */
+  previews?: readonly GenerationBadge[];
   onCopy: (text: string) => void;
   copiedId: string;
   /** 失敗の内訳 (id で引く)。通知と選択の導線を出す根拠 */
@@ -342,14 +345,13 @@ export function MessageView({
             </div>
           )
         ) : null}
-        {/* 本文の直後に置く (位置は docs/speech-generation.md#チャットのプレイヤー) */}
-        {!isUser && rawUrl !== undefined ? (
-          <SpeechPlayerList
-            cards={toolCards}
+        {/* 本文の直後に置く (位置は docs/image-generation.md#ツールとプレビュー) */}
+        {!isUser && rawUrl !== undefined && previews !== undefined ? (
+          <GenerationPreviewList
+            previews={previews}
             rootCwd={rootCwd}
             cwd={cwd}
             rawUrl={rawUrl}
-            captions={captions}
             singleColumn={singleColumn}
           />
         ) : null}

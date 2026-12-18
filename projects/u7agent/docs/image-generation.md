@@ -307,7 +307,10 @@ SDK の画像 API 名と送信先は版で変わる（1.7.0 は `openrouter-imag
 - ツール結果本文には保存パスと一緒に使用モデル（実行時に読んだ `model`。Codex は画像モデルが返らないため `Codex（画像モデル不明）` と `プロバイダー: Codex`）を行で残す。会話履歴は `session.jsonl` の `toolResult` の生 content を正とするため、別途 DB へは保存せず、ライブ・復元後の両方でツール履歴の出力から何で生成したかを追える。設定を変更した後の実行にはその時点のモデルが入る
 - モデル行は結果本文の先頭に置く。投影（`toolResultSummary`）は先頭 900 文字（`SUMMARY_TEXT_MAX`）で切るため、長い `path` を指定しても表示からモデルが欠けないようにする
 - 生成物の確認は `read`。SDK の `read` は画像を返せる
-- チャットのプレビューは Markdown 画像の cwd 相対解決で行う。`![alt](generated/cafe.png)` を 1) `resolveFileRef(src, rootCwd, cwd)` → 2) `fileTreeFetchPath(cwd, resolved)` → 3) `fileRawUrl(rootRelative, imageVersion)` の 3 段で解決し、添付画像と同じ `ZoomableImage`（variant `markdown`）で表示する（[markdown.md](markdown.md#画像の-src-解決)）。解決できなければ従来どおり src をそのまま描く（外部 URL は CSP で読み込めない）
+- チャットには生成画像の自動プレビューも出す（`client/src/components/chat/GenerationPreviewList.tsx`）。`generate_image` の成功カードから保存パスを読み、音声 / BGM のプレイヤーと同じ一覧に呼び出し順で並べて `ZoomableImage`（variant `markdown`）で表示し、直下にキャプションを付ける。順序はバッジ行（本文の上）→ 本文 → プレビュー → メタ行で、音声の再生と同じ（[speech-generation.md](speech-generation.md#チャットのプレイヤー)）
+- 同じターンの本文に同じ画像が Markdown 画像として書かれている場合、本文側を正として自動プレビューを出さない（二重に表示しない）。判定は描画と同じ Markdown 解析で本文の画像 src を拾い（コードブロックの中は除き、見出し・リスト・引用・表を含む）、root 相対へ解決して照合する（`client/src/lib/markdown/images.ts` の `markdownImageSources()` と `client/src/lib/generationInfo.ts` の `generationPreviewsOf()`）。ツール完了直後で本文にまだ画像が無い間は自動プレビューが出て、本文に画像が書かれると本文側の画像に移る
+- 自動プレビューは音声プレイヤーと同じ条件で解決し、cwd / rootCwd が未取得、結果本文にモデル行が無い、保存パスが読めない、失敗したカードでは出さない。alt は「生成した画像」
+- 本文の Markdown 画像は cwd 相対解決で行う。`![alt](generated/cafe.png)` を 1) `resolveFileRef(src, rootCwd, cwd)` → 2) `fileTreeFetchPath(cwd, resolved)` → 3) `fileRawUrl(rootRelative, imageVersion)` の 3 段で解決し、添付画像と同じ `ZoomableImage`（variant `markdown`）で表示する（[markdown.md](markdown.md#画像の-src-解決)）。解決できなければ従来どおり src をそのまま描く（外部 URL は CSP で読み込めない）
 - raw URL の `v` は[document 内の共有採番](api-files.md#画像配信raw)で得る版。`ChatState.runEndSeq` の変化を合図に URL を変え、同一パスが差し替わっていてもブラウザの in-document 画像キャッシュを使わずに取り直す。これは現在のファイルへの追随であり、履歴を不変にするのは上記の[生成手順](#会話履歴を保つ生成手順)。添付画像はアップロードごとの一意名で不変なので版を付けない
 
 ### チャットのバッジ
