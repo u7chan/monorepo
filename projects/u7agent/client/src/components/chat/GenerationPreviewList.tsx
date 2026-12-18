@@ -49,7 +49,7 @@ export function GenerationPreviewList({
       {items.map((item) => (
         <div key={item.key} className="min-w-0">
           {item.info.kind === "image" ? (
-            <ZoomableImage src={item.src} alt="生成した画像" variant="markdown" />
+            <ZoomableImage src={item.src} alt="生成した画像" variant="markdown" hideOnError />
           ) : (
             <audio controls src={item.src} aria-label={`${item.fetchPath} のプレビュー`} className="w-full" />
           )}

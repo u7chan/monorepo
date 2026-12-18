@@ -16,10 +16,20 @@ export type ZoomableImageProps = {
   singleColumn?: boolean;
   /** 透過した画像の下地に市松を敷く（コンテンツ生成の試行だけ）。拡大表示にも同じ下地を使う */
   checker?: boolean;
+  /** 読み込み失敗時に枠も alt も残さない（生成画像の自動プレビューだけ） */
+  hideOnError?: boolean;
 };
 
 // dialog の配置と焦点復帰は docs/markdown.md の「画像の拡大表示」を参照。
-export function ZoomableImage({ src, alt, title, variant, singleColumn = false, checker = false }: ZoomableImageProps) {
+export function ZoomableImage({
+  src,
+  alt,
+  title,
+  variant,
+  singleColumn = false,
+  checker = false,
+  hideOnError = false,
+}: ZoomableImageProps) {
   const [open, setOpen] = useState(false);
   // 失敗画像を button で包まない理由は docs/markdown.md の「画像の拡大表示」を参照。
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
@@ -28,12 +38,18 @@ export function ZoomableImage({ src, alt, title, variant, singleColumn = false, 
   const thumbRef = useRef<HTMLButtonElement | null>(null);
   const label = alt === "" ? "画像を拡大表示" : `${alt} を拡大表示`;
 
+  if (failed && hideOnError) return null;
+
   const thumbnail = (
     <img
       src={src}
       alt={alt}
       title={title}
-      onError={() => setFailedSrc(src)}
+      onError={() => {
+        setFailedSrc(src);
+        // 失敗で画像を消した後、src の再試行が成功しても開いていた dialog を再表示しない
+        if (hideOnError) setOpen(false);
+      }}
       className={cn(
         variant === "markdown" && "md-img object-contain",
         // 失敗時は button で包まず直に置くので、縮まないよう shrink-0 も持たせる
