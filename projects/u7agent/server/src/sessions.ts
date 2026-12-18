@@ -1761,7 +1761,7 @@ export class SessionStore {
     record: SessionRecord,
     replaceSendId: string,
     text: string,
-    options: { titleSource?: string; skillCommandRecognized?: boolean; expectAgentGeneration?: number } = {},
+    options: { titleSource?: string; recognizedSkillCount?: number; expectAgentGeneration?: number } = {},
   ): Promise<PostMessageResultInternal> {
     this.assertRecordLive(record);
     const manager = record.session.sessionManager;
@@ -1794,7 +1794,7 @@ export class SessionStore {
     record: SessionRecord,
     replaceSendId: string,
     text: string,
-    options: { titleSource?: string; skillCommandRecognized?: boolean; expectAgentGeneration?: number },
+    options: { titleSource?: string; recognizedSkillCount?: number; expectAgentGeneration?: number },
   ): Promise<PostMessageResultInternal> {
     this.assertRecordLive(record);
     const { session } = record;
@@ -1913,7 +1913,8 @@ export class SessionStore {
     options: {
       titleSource?: string;
       sendId?: string;
-      skillCommandRecognized?: boolean;
+      /** 送信本文の先頭で実際に展開できたスキル数。タイトルから外す参照の数 */
+      recognizedSkillCount?: number;
       /** `/skill:` の展開前に読んだ世代。展開中に交代していたら受理しない */
       expectAgentGeneration?: number;
     } = {},
@@ -1941,11 +1942,11 @@ export class SessionStore {
     }
     const awaitingNewRequest = record.meta.titleRequestStale === true;
     if (!record.title || awaitingNewRequest) {
-      // 依頼本文 (定型プロンプトの結合前・スキル参照の展開前) から認識したスキル参照だけを外す。
+      // 依頼本文 (定型プロンプトの結合前・スキル参照の展開前) から展開できたスキル参照だけを外す。
       // 秘密値はタイトルにも AI 要約の入力にも残さないよう、ここで 1 回だけマスクする
       const request = this.masker.mask(
         titleRequestOf(stripAttachedFiles(options.titleSource ?? text), {
-          skillCommandRecognized: options.skillCommandRecognized === true,
+          recognizedSkillCount: options.recognizedSkillCount ?? 0,
         }),
       );
       // 添付だけの送信 (本文が空) は材料にならない。空を採ると、保存で消えた後に旧タイトルが材料へ戻る

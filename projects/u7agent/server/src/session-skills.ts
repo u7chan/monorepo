@@ -22,8 +22,24 @@ import { httpError, messageFor } from "./http";
 import { SandboxRequestError, type SandboxToolClient } from "./sandbox/client";
 import type { SessionSkillInfo } from "./schema";
 
-/** `/skill:` の接頭辞。SDK の `_expandSkillCommand` と同じく**先頭のみ**を見る */
+/** `/skill:` の接頭辞。SDK の `_expandSkillCommand` と同じ */
 export const SKILL_COMMAND_PREFIX = "/skill:";
+
+/** 先頭のスキルコマンド 1 つ。名前は空白まで */
+const SKILL_COMMAND_TOKEN = /^\/skill:(\S+)/;
+const SKILL_COMMAND_SPACE = /^\s+/;
+
+/** 1 つのメッセージで指定できるスキルの最大件数。本文を読む前に拒否する */
+export const MAX_SKILL_COMMANDS_PER_MESSAGE = 16;
+/** 展開後の最大文字数。単一スキルの最大 (2 MiB バイト) とヘッダーが収まる余裕を取る */
+export const MAX_EXPANDED_SKILL_CHARS = 4 * 1024 * 1024;
+
+export interface ParsedSkillCommands {
+  /** 先頭から連続して並ぶスキル名 (構文上の並び。解決できるかは展開側が決める) */
+  names: string[];
+  /** スキルコマンドの後ろに続く本文 (未知のスキルコマンドを含む) */
+  args: string;
+}
 
 /** スキルの解決に必要なサンドボックスの操作だけ。workspace client でも tool client でも受けられる */
 export type SessionSkillsSandbox = SkillScanClient & Pick<SandboxToolClient, "previewFile">;
@@ -69,15 +85,25 @@ export interface ResolvedSessionSkill {
   body: SkillBodySource;
 }
 
-/** `/skill:name args` の解釈。SDK と同じく接頭辞と最初の空白だけで切る (引数は trim する) */
-export function parseSkillCommand(text: string): { name: string; args: string } | undefined {
-  if (!text.startsWith(SKILL_COMMAND_PREFIX)) return undefined;
-  const spaceIndex = text.indexOf(" ");
-  const name =
-    spaceIndex === -1 ? text.slice(SKILL_COMMAND_PREFIX.length) : text.slice(SKILL_COMMAND_PREFIX.length, spaceIndex);
-  if (!name) return undefined;
-  const args = spaceIndex === -1 ? "" : text.slice(spaceIndex + 1).trim();
-  return { name, args };
+/**
+ * 先頭から連続する `/skill:<name>` を読む。名前は空白まで。2 つ目以降は空白で区切られた
+ * `/skill:` だけを続きとして扱い、最初の非スキル以降を本文に残す。
+ */
+export function parseSkillCommands(text: string): ParsedSkillCommands | undefined {
+  const names: string[] = [];
+  let rest = text;
+  while (true) {
+    const token = SKILL_COMMAND_TOKEN.exec(rest);
+    if (!token) break;
+    names.push(token[1] as string);
+    rest = rest.slice(token[0].length);
+    const space = SKILL_COMMAND_SPACE.exec(rest);
+    if (!space) break;
+    rest = rest.slice(space[0].length);
+    if (!rest.startsWith(SKILL_COMMAND_PREFIX)) break;
+  }
+  if (names.length === 0) return undefined;
+  return { names, args: rest.trim() };
 }
 
 /**
@@ -88,12 +114,10 @@ export function formatSkillCommandBlock(input: {
   name: string;
   location: string;
   body: string;
-  args?: string;
   baseDir?: string | undefined;
 }): string {
   const references = input.baseDir ? `References are relative to ${input.baseDir}.\n\n` : "";
-  const block = `<skill name="${input.name}" location="${input.location}">\n${references}${input.body}\n</skill>`;
-  return input.args ? `${block}\n\n${input.args}` : block;
+  return `<skill name="${input.name}" location="${input.location}">\n${references}${input.body}\n</skill>`;
 }
 
 /**
@@ -163,25 +187,70 @@ export async function listSessionSkills(input: SessionSkillsInput): Promise<Sess
   return (await resolveSessionSkills(input)).map((item) => item.info);
 }
 
+export interface ExpandedSkillCommands {
+  text: string;
+  /** 展開できたスキルの数。未知のスキルに当たった時点で後ろは本文に残す */
+  count: number;
+}
+
 /**
- * 送信経路で `/skill:` を本文ブロックへ置換する。未知の名前・接頭辞なしは素通し (SDK と同じ挙動)。
- * 本文が取れないときだけ 4xx / 502 で止める (切り詰めて黙って送ると、モデルが読んだ本文が変わる)。
+ * 送信経路で先頭に連続する `/skill:` をまとめて本文ブロックへ置換する。接頭辞なし・未知の名前で
+ * 展開できなければ素通し。件数・合計文字数の上限を超えたときと本文が取れないときは送信を止める。
  */
-export async function expandSkillCommand(text: string, input: SessionSkillsInput): Promise<string> {
-  const command = parseSkillCommand(text);
-  if (!command) return text;
+export async function expandSkillCommands(text: string, input: SessionSkillsInput): Promise<ExpandedSkillCommands> {
+  const commands = parseSkillCommands(text);
+  if (!commands) return { text, count: 0 };
+  if (commands.names.length > MAX_SKILL_COMMANDS_PER_MESSAGE) {
+    throw httpError(400, `1 つのメッセージで指定できるスキルは ${MAX_SKILL_COMMANDS_PER_MESSAGE} 件までです`);
+  }
   const resolved = await resolveSessionSkills(input);
-  const skill = resolved.find((item) => item.info.name === command.name && !item.info.shadowed);
-  if (!skill) return text;
-  const body = await resolveSkillBody(skill, input);
-  return formatSkillCommandBlock({
-    name: skill.info.name,
-    location: skill.info.location,
-    body,
-    args: command.args,
-    // ファイル / 組み込みとも実体のある場所を示す (組み込みは仮想パスだが、案内の基準は同じ)
-    baseDir: dirname(skill.info.location),
-  });
+  const skillCache = new Map<string, ResolvedSessionSkill | null>();
+  const bodyCache = new Map<string, string>();
+  const blocks: string[] = [];
+  let rest = commands.args;
+  let totalChars = 0;
+  for (let index = 0; index < commands.names.length; index += 1) {
+    const name = commands.names[index] as string;
+    let skill = skillCache.get(name);
+    if (skill === undefined) {
+      skill = resolved.find((item) => item.info.name === name && !item.info.shadowed) ?? null;
+      skillCache.set(name, skill);
+    }
+    if (!skill) {
+      // 未知のスキル以降は展開せず、打った順のまま本文へ残す
+      const unknown = commands.names.slice(index).map((unknownName) => `${SKILL_COMMAND_PREFIX}${unknownName}`);
+      rest = [...unknown, commands.args].filter(Boolean).join(" ");
+      break;
+    }
+    let body = bodyCache.get(name);
+    if (body === undefined) {
+      body = await resolveSkillBody(skill, input);
+      bodyCache.set(name, body);
+    }
+    const block = formatSkillCommandBlock({
+      name: skill.info.name,
+      location: skill.info.location,
+      body,
+      // ファイル / 組み込みとも実体のある場所を示す (組み込みは仮想パスだが、案内の基準は同じ)
+      baseDir: dirname(skill.info.location),
+    });
+    totalChars += block.length + (blocks.length > 0 ? 2 : 0);
+    if (totalChars > MAX_EXPANDED_SKILL_CHARS) {
+      throw httpError(413, `展開後のスキル本文が長すぎます（上限 ${MAX_EXPANDED_SKILL_CHARS} 文字）`);
+    }
+    blocks.push(block);
+  }
+  if (blocks.length === 0) return { text, count: 0 };
+  const expanded = (rest ? [...blocks, rest] : blocks).join("\n\n");
+  if (expanded.length > MAX_EXPANDED_SKILL_CHARS) {
+    throw httpError(413, `展開後のスキル本文が長すぎます（上限 ${MAX_EXPANDED_SKILL_CHARS} 文字）`);
+  }
+  return { text: expanded, count: blocks.length };
+}
+
+/** 単一の `/skill:` を展開した本文を返す互換の入口 */
+export async function expandSkillCommand(text: string, input: SessionSkillsInput): Promise<string> {
+  return (await expandSkillCommands(text, input)).text;
 }
 
 /** 本文の取得。ファイルはサンドボックスの preview (frontmatter は SDK と同じく落とす) */

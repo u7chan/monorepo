@@ -8,7 +8,7 @@ import { contextTagOf, contextTagTitle } from "../../lib/contextReset";
 import { selectCopyTarget } from "../../lib/copyToClipboard";
 import { MESSAGE_MEASURE_CLASS } from "../../lib/messageColumn";
 import { messageFullTimeLabel, messageTimeLabel } from "../../lib/messageTime";
-import { splitSkillBlock } from "../../lib/skillBlock";
+import { skillCommandForm, splitSkillBlocks } from "../../lib/skillBlock";
 import { isApprovalCard } from "../../lib/askUser";
 import { nonSkillToolCards, type SkillBadge } from "../../lib/skillLoad";
 import type { GenerationBadge, GenerationInfo } from "../../lib/generationInfo";
@@ -155,11 +155,13 @@ export function MessageView({
   // 要約で置き換わった / context_edit で外れた発言は薄暗くし、理由をタグでも示す
   // (色だけに依存せず、最新の有効範囲の境界は ContextBoundary が担う)
   const contextTag = contextTagOf(bubble.context);
-  // 履歴の user 本文には添付の注記と `/skill:` の展開結果が入っている。表示とコピーは
-  // 注記を除き、スキルブロックは畳んで見せる (打った本文 = 引数だけを吹き出しに残す)
+  // 履歴の user 本文には添付の注記と `/skill:` の展開結果が入っている。表示は注記を除き、
+  // スキルブロックは畳んで見せる (吹き出しには引数だけを残し、コピーはコマンド形へ戻す)
   const { text: userBody, files } = isUser ? splitAttachedFiles(bubble.text) : { text: bubble.text, files: [] };
-  const skill = isUser ? splitSkillBlock(userBody) : null;
-  const bodyText = skill ? (skill.userMessage ?? "") : userBody;
+  const skillSplit = isUser ? splitSkillBlocks(userBody) : null;
+  const skillBlocks = skillSplit?.blocks ?? [];
+  const bodyText = skillSplit ? (skillSplit.userMessage ?? "") : userBody;
+  const copyText = skillSplit ? skillCommandForm(userBody) : userBody;
   const hasVisibleBody = isUser ? bubble.text !== "" : hasVisibleText(bubble.text);
   const metaLine = isUser ? "" : messageMetaLine(bubble.usage, bubble.metrics, singleColumn);
   const metaTitle = isUser ? undefined : messageMetaTitle(bubble.usage, bubble.metrics);
@@ -170,7 +172,7 @@ export function MessageView({
   const approvalCards = questionCards.filter(isApprovalCard);
   const questionCardsAfterBody = questionCards.filter((card) => !isApprovalCard(card));
   const ringRef = useRef<HTMLDivElement>(null);
-  // コピーに失敗したときに選択状態にする本文 (添付の注記とスキルブロックを除いた、コピーと同じ範囲)
+  // コピーに失敗したときに選択状態にする本文 (添付の注記とスキルブロックを除く)
   const bodyRef = useRef<HTMLDivElement>(null);
   // 開始の Flash の終端は DOM 側で受ける。run_start の直後に届く status / tool_start と同じ描画に
   // まとまると、状態で先に消したときは演出が出ない / クラスが外れて広がりが途中で切れる
@@ -196,12 +198,12 @@ export function MessageView({
     </button>
   ) : null;
   const copyButton =
-    hasVisibleBody && bodyText ? (
+    hasVisibleBody && copyText ? (
       <CopyButton
         copied={copied}
         failure={copyFailure(`bubble_${bubble.id}`)}
-        onClick={() => onCopy(bodyText)}
-        onSelect={() => selectCopyTarget(bodyRef.current)}
+        onClick={() => onCopy(copyText)}
+        {...(bodyText ? { onSelect: () => selectCopyTarget(bodyRef.current) } : {})}
         label="メッセージをコピー"
         reveal="message"
       />
@@ -326,7 +328,14 @@ export function MessageView({
           isUser ? (
             <>
               <AttachedFiles files={files} rootCwd={rootCwd} singleColumn={singleColumn} />
-              {skill ? <SkillInvocation block={skill} rootCwd={rootCwd} singleColumn={singleColumn} /> : null}
+              {skillBlocks.map((block, index) => (
+                <SkillInvocation
+                  key={`${block.name}-${index}`}
+                  block={block}
+                  rootCwd={rootCwd}
+                  singleColumn={singleColumn}
+                />
+              ))}
               {bodyText ? (
                 // user は打った文字がそのまま見えることを優先し、Markdown として解釈しない
                 <div

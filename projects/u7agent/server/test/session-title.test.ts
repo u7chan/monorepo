@@ -29,7 +29,7 @@ test("通常の本文はそのままタイトルの元になる", () => {
 });
 
 test("/skill: は展開できた指定だけを外し、後ろの依頼本文をタイトルの元にする", () => {
-  const recognized = { skillCommandRecognized: true };
+  const recognized = { recognizedSkillCount: 1 };
   assert.equal(
     titleRequestOf("/skill:writer ログイン画面の説明文を改善したい", recognized),
     "ログイン画面の説明文を改善したい",
@@ -39,11 +39,20 @@ test("/skill: は展開できた指定だけを外し、後ろの依頼本文を
   // 未知のスキル指定は本文も保存メッセージも展開されないため、タイトルだけ別の意味にしない
   assert.equal(titleRequestOf("/skill:nonexistent-example 調査する"), "/skill:nonexistent-example 調査する");
   assert.equal(
-    titleRequestOf("/skill:nonexistent-example 調査する", { skillCommandRecognized: false }),
+    titleRequestOf("/skill:nonexistent-example 調査する", { recognizedSkillCount: 0 }),
     "/skill:nonexistent-example 調査する",
   );
   // 先頭以外の /skill: は本文として残す (実際の展開条件とタイトル側だけを食い違わせない)
   assert.equal(titleRequestOf("本文の途中に /skill:writer と書いた"), "本文の途中に /skill:writer と書いた");
+});
+
+test("複数スキルは展開できた数だけ参照を外し、残ったスキル指定は本文として残す", () => {
+  assert.equal(titleRequestOf("/skill:a /skill:b 本文", { recognizedSkillCount: 2 }), "本文");
+  // 本文が無ければ展開できたスキル名を並べる
+  assert.equal(titleRequestOf("/skill:a /skill:b", { recognizedSkillCount: 2 }), "a b");
+  // 途中の未知スキルは展開されないため、その指定以降を残す
+  assert.equal(titleRequestOf("/skill:a /skill:unknown 本文", { recognizedSkillCount: 1 }), "/skill:unknown 本文");
+  assert.equal(titleRequestOf("/skill:a /skill:b 本文", { recognizedSkillCount: 1 }), "/skill:b 本文");
 });
 
 test("タイトル用の文字列が送信本文そのもので、実際に展開できたときだけ参照として扱う", () => {
@@ -75,6 +84,16 @@ test("タイトル用の文字列が送信本文そのもので、実際に展�
     }),
     false,
   );
+  // 複数スキルを並べて展開できたときも参照として扱う
+  assert.equal(
+    titleSkillCommandRecognized({
+      titleSource: "/skill:a /skill:b 依頼",
+      sentText: "/skill:a /skill:b 依頼",
+      expandedText:
+        '<skill name="a" location="/a">\nA\n</skill>\n\n<skill name="b" location="/b">\nB\n</skill>\n\n依頼',
+    }),
+    true,
+  );
 });
 
 test("展開済みのスキルブロックは後ろの依頼本文をタイトルの元にする", () => {
@@ -93,6 +112,20 @@ test("展開済みのスキルブロックは後ろの依頼本文をタイト�
     titleRequestOf('<skill name="writer" location="/skills/writer/SKILL.md">\nスキルの本文です。\n</skill>'),
     "writer",
   );
+  // 複数ブロックが並ぶ場合はすべて外し、後ろの依頼本文を使う
+  const twoBlocks = [
+    '<skill name="writer" location="/skills/writer/SKILL.md">',
+    "本文 A",
+    "</skill>",
+    "",
+    '<skill name="reviewer" location="/skills/reviewer/SKILL.md">',
+    "本文 B",
+    "</skill>",
+    "",
+    "商品検索の絞り込み操作を改善したい",
+  ].join("\n");
+  assert.equal(titleRequestOf(twoBlocks), "商品検索の絞り込み操作を改善したい");
+  assert.equal(titleRequestOf(twoBlocks.replace("\n\n商品検索の絞り込み操作を改善したい", "")), "writer reviewer");
 });
 
 test("認識できないタグやコードフェンスはタイトルの元から消さない", () => {

@@ -896,6 +896,36 @@ test("応答が先に届いても run_start は user を応答の手前へ置く
   );
 });
 
+test("run_start が応答より先でも、改行区切りの複数スキルを同じ user バブルへまとめる", () => {
+  // What: ローカルエコーは素の改行区切り、run_start は展開後の本文で届く。正規形が揃わないと二重に足される
+  const raw = "/skill:a\n/skill:b\n本文";
+  const expanded = [
+    '<skill name="a" location="/a/SKILL.md">',
+    "A",
+    "</skill>",
+    "",
+    '<skill name="b" location="/b/SKILL.md">',
+    "B",
+    "</skill>",
+    "",
+    "本文",
+  ].join("\n");
+  let state = chatReducer(initialChatState, { type: "localUser", text: raw, at: 1 });
+  state = chatReducer(state, {
+    type: "runStart",
+    runId: "run-1",
+    initialSendId: "send-1",
+    prompt: expanded,
+    at: 1,
+    startedAt: 1,
+  });
+  assert.equal(state.bubbles.filter((bubble) => bubble.role === "user").length, 1, "run_start で二重に足さない");
+
+  state = chatReducer(state, { type: "echoSendId", sendId: "send-1", runId: "run-1", stateSeq: state.stateSeq });
+  assert.equal(state.bubbles.filter((bubble) => bubble.role === "user").length, 1, "送信応答でも二重にしない");
+  assert.equal(state.bubbles.find((bubble) => bubble.role === "user")?.text, expanded, "展開後の本文へ差し替える");
+});
+
 test("assistant のモデルは payload と assistant_end の両方からバブルへ入る", () => {
   // What: 履歴の model はそのまま写し、live は assistant_end まで出さず、届いた値 (null = 不明を含む) で確定する
   const payload = runningPayload();

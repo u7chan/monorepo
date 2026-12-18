@@ -14,8 +14,11 @@ import type { SandboxSkillEntry } from "../src/sandbox/protocol";
 import { SessionSkillsPreviewSchema } from "../src/schema";
 import {
   expandSkillCommand,
+  expandSkillCommands,
   listSessionSkills,
-  parseSkillCommand,
+  MAX_EXPANDED_SKILL_CHARS,
+  MAX_SKILL_COMMANDS_PER_MESSAGE,
+  parseSkillCommands,
   resolveSessionSkills,
   type SessionSkillsInput,
 } from "../src/session-skills";
@@ -67,16 +70,20 @@ function stubWorkspace(input: { skills?: Record<string, SandboxSkillEntry[]>; bo
 /** 共通スキルとしても置いて組み込み側を上書きさせる組み込み。優先順位の検査に使う */
 const BUILTIN = builtinSkillByName("serve") as (typeof BUILTIN_SKILLS)[number];
 
-test("parseSkillCommand は SDK と同じ規則で接頭辞と最初の空白だけを見る", () => {
-  assert.deepEqual(parseSkillCommand("/skill:foo"), { name: "foo", args: "" });
-  assert.deepEqual(parseSkillCommand("/skill:foo bar baz"), { name: "foo", args: "bar baz" });
-  assert.deepEqual(parseSkillCommand("/skill:foo   spaced  "), { name: "foo", args: "spaced" });
-  assert.deepEqual(parseSkillCommand("/skill:foo\nbar"), { name: "foo\nbar", args: "" }, "改行は名前の一部");
+test("parseSkillCommands は先頭から連続する /skill: を読み、最初の非スキル以降を本文にする", () => {
+  assert.deepEqual(parseSkillCommands("/skill:foo"), { names: ["foo"], args: "" });
+  assert.deepEqual(parseSkillCommands("/skill:foo bar baz"), { names: ["foo"], args: "bar baz" });
+  assert.deepEqual(parseSkillCommands("/skill:foo   spaced  "), { names: ["foo"], args: "spaced" });
+  assert.deepEqual(parseSkillCommands("/skill:foo /skill:bar 本文"), { names: ["foo", "bar"], args: "本文" });
+  assert.deepEqual(parseSkillCommands("/skill:foo /skill:bar"), { names: ["foo", "bar"], args: "" });
+  // 改行区切りの並びも受け、名前は空白までにする
+  assert.deepEqual(parseSkillCommands("/skill:foo\n/skill:bar\n本文"), { names: ["foo", "bar"], args: "本文" });
+  assert.deepEqual(parseSkillCommands("/skill:foo\nbar"), { names: ["foo"], args: "bar" });
   // 先頭以外の /skill: と、名前が空の指定は展開しない (SDK と同じ素通し)
-  assert.equal(parseSkillCommand(" /skill:foo"), undefined);
-  assert.equal(parseSkillCommand("/skill:"), undefined);
-  assert.equal(parseSkillCommand("/skill: foo"), undefined);
-  assert.equal(parseSkillCommand("スキルを使って"), undefined);
+  assert.equal(parseSkillCommands(" /skill:foo"), undefined);
+  assert.equal(parseSkillCommands("/skill:"), undefined);
+  assert.equal(parseSkillCommands("/skill: foo"), undefined);
+  assert.equal(parseSkillCommands("スキルを使って"), undefined);
 });
 
 test("resolveSessionSkills は project > user > builtin の順で一意化し、影を記録する", async () => {
@@ -310,6 +317,73 @@ test("expandSkillCommand は未知の名前と対象外の本文を素通しす�
   assert.equal(await expandSkillCommand("/skill:unknown 引数", input), "/skill:unknown 引数");
   assert.equal(await expandSkillCommand("writer を呼んで", input), "writer を呼んで");
   assert.equal(await expandSkillCommand(" /skill:writer", input), " /skill:writer");
+});
+
+test("expandSkillCommands は先頭に並ぶ複数スキルを順に展開し、後ろに本文を残す", async () => {
+  const { input, root, projectPath } = expansionFixture();
+  const expanded = await expandSkillCommands(`/skill:writer /skill:${BUILTIN.name} 3 行で書いて`, input);
+
+  assert.equal(expanded.count, 2);
+  const writerBlock = `<skill name="writer" location="${projectPath}">`;
+  const builtinBlock = `<skill name="${BUILTIN.name}" location="${builtinSkillPath(root, BUILTIN.name)}">`;
+  assert.equal(expanded.text.startsWith(writerBlock), true);
+  assert.ok(expanded.text.includes(`</skill>\n\n${builtinBlock}`), "ブロックは空行で区切る");
+  assert.equal(expanded.text.endsWith("</skill>\n\n3 行で書いて"), true);
+  // 先頭ブロックは SDK の parseSkillBlock で読み直せる
+  assert.equal(parseSkillBlock(expanded.text)?.name, "writer");
+});
+
+test("expandSkillCommands は未知のスキルに当たった時点で打ち切り、その以降を本文に残す", async () => {
+  const { input } = expansionFixture();
+  const expanded = await expandSkillCommands("/skill:writer /skill:unknown 続きの本文", input);
+
+  assert.equal(expanded.count, 1);
+  assert.ok(expanded.text.includes('<skill name="writer"'));
+  assert.equal(expanded.text.endsWith("</skill>\n\n/skill:unknown 続きの本文"), true);
+  // 先頭が未知なら全体を素通しする
+  assert.deepEqual(await expandSkillCommands("/skill:unknown /skill:writer 本文", input), {
+    text: "/skill:unknown /skill:writer 本文",
+    count: 0,
+  });
+});
+
+test("expandSkillCommands は同じスキルの本文を 1 回だけ取得して使い回す", async () => {
+  const { input, previewed } = expansionFixture();
+  const expanded = await expandSkillCommands("/skill:writer /skill:writer 本文", input);
+
+  assert.equal(expanded.count, 2);
+  assert.equal(previewed.length, 1, "同じスキルの preview は 1 回だけ");
+  assert.equal(expanded.text.match(/<skill name="writer"/g)?.length, 2, "ブロックは出現ごとに並べる");
+});
+
+test("expandSkillCommands はスキル数が上限を超えると本文を取得せず拒否する", async () => {
+  const { input, previewed } = expansionFixture();
+  const text = Array.from({ length: MAX_SKILL_COMMANDS_PER_MESSAGE + 1 }, () => "/skill:writer").join(" ");
+  await assert.rejects(
+    () => expandSkillCommands(text, input),
+    (thrown: unknown) => {
+      assert.equal((thrown as { statusCode?: number }).statusCode, 400);
+      return true;
+    },
+  );
+  assert.deepEqual(previewed, [], "上限超過は本文を読みに行かない");
+});
+
+test("expandSkillCommands は展開後の合計文字数が上限を超えると拒否する", async () => {
+  const root = mkdtempSync(join(tmpdir(), "u7agent-expand-chars-"));
+  const path = join(root, "proj/.agents/skills/big/SKILL.md");
+  const { workspace } = stubWorkspace({
+    skills: { "proj/.agents/skills": [skillEntry(path, "big")] },
+    bodies: { [path]: "あ".repeat(MAX_EXPANDED_SKILL_CHARS) },
+  });
+  const input: SessionSkillsInput = { rootCwd: root, relativeCwd: "proj", client: workspace };
+  await assert.rejects(
+    () => expandSkillCommands("/skill:big", input),
+    (thrown: unknown) => {
+      assert.equal((thrown as { statusCode?: number }).statusCode, 413);
+      return true;
+    },
+  );
 });
 
 test("expandSkillCommand は上書きされた組み込みではなく採用側の本文を使う", async () => {
@@ -553,6 +627,37 @@ test("POST /api/sessions/:id/messages は /skill: を展開し、タイトルは
     await bff.app.request(`/api/sessions/${sessionId}/messages`, jsonPost({ text: "そのまま" }));
     const after = await jsonBody(await bff.app.request(`/api/sessions/${sessionId}`));
     assert.equal(after.messages.at(-2).text, "そのまま");
+  } finally {
+    await bff.close();
+  }
+});
+
+test("POST /api/sessions/:id/messages は複数スキルをまとめて展開し、認識した数だけタイトルから外す", async () => {
+  const root = mkdtempSync(join(tmpdir(), "u7agent-skills-post-multi-"));
+  const projectPath = join(root, "proj/.agents/skills/writer/SKILL.md");
+  const { workspace, previewed } = stubWorkspace({
+    skills: { "proj/.agents/skills": [skillEntry(projectPath, "writer")] },
+    bodies: { [projectPath]: "---\nname: writer\n---\n\nプロジェクトの本文\n" },
+  });
+  const pi = createStubPi();
+  const bff = await createBffApp({ cwd: root, sessionStoreDir: null, pi: asPiBff(pi), workspace });
+  try {
+    const sessionId = await createProjectSession(bff.app);
+    const response = await bff.app.request(
+      `/api/sessions/${sessionId}/messages`,
+      jsonPost({ text: `/skill:writer /skill:${BUILTIN.name} 短く書いて` }),
+    );
+    assert.equal(response.status, 202);
+    assert.deepEqual(previewed, [projectPath], "ファイルスキルだけサンドボックスから取り直す");
+
+    const payload = await jsonBody(await bff.app.request(`/api/sessions/${sessionId}`));
+    assert.equal(payload.title, "短く書いて");
+    const sent = payload.messages[0].text as string;
+    assert.ok(sent.startsWith(`<skill name="writer" location="${projectPath}">`), sent);
+    assert.ok(
+      sent.includes(`</skill>\n\n<skill name="${BUILTIN.name}" location="${builtinSkillPath(root, BUILTIN.name)}">`),
+    );
+    assert.ok(sent.endsWith("</skill>\n\n短く書いて"));
   } finally {
     await bff.close();
   }

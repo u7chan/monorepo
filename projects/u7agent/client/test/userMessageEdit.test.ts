@@ -56,3 +56,22 @@ test("スキル呼び出しは引数だけではなくコマンド形へ戻す",
     text: "/skill:writer 3行で書いて",
   });
 });
+
+test("複数のスキル呼び出しもすべてコマンド形へ戻す", () => {
+  const text = [
+    '<skill name="writer" location="/tmp/a/SKILL.md">',
+    "本文 A",
+    "</skill>",
+    "",
+    '<skill name="reviewer" location="/tmp/b/SKILL.md">',
+    "本文 B",
+    "</skill>",
+    "",
+    "3行で書いて",
+  ].join("\n");
+  assert.deepEqual(editableUserMessageOf([user(1, text, { sendId: "send-1" })]), {
+    bubbleId: 1,
+    sendId: "send-1",
+    text: "/skill:writer /skill:reviewer 3行で書いて",
+  });
+});

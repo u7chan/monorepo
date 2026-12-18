@@ -8,7 +8,7 @@ import type { SecretMasker } from "./redact";
 import { modelLabel } from "./model-ref";
 import type { SessionTitleSummary, ThinkingLevel, TitleAttempt, TitleOrigin, TitleSkipReason } from "./schema";
 import { truncate } from "./session-projection";
-import { parseSkillCommand } from "./session-skills";
+import { parseSkillCommands, SKILL_COMMAND_PREFIX } from "./session-skills";
 
 export type { SessionTitleSummary, TitleAttempt, TitleAttemptState, TitleOrigin, TitleSkipReason } from "./schema";
 
@@ -45,34 +45,54 @@ export const TITLE_ATTEMPT_ERROR_MAX = 300;
 
 /**
  * 展開済みスキルブロック (`<skill name="…" location="…">…</skill>`)。形式の正は
- * session-skills.ts で、ここは先頭ブロックだけを認識する。client/src/lib/skillBlock.ts と同じ形だが、
+ * session-skills.ts で、ここは先頭に並ぶブロックを剥がす。client/src/lib/skillBlock.ts と同じ形だが、
  * client は表示専用で BFF からは読めないため、もう一方の正として同じ正規表現を持つ。
  */
 const LEADING_SKILL_BLOCK =
-  /^<skill name="([^"]+)" location="[^"]+">\n(?:References are relative to [^\n]+\.\n\n)?[\s\S]*?\n<\/skill>(?:\n+([\s\S]+))?$/;
+  /^<skill name="([^"]+)" location="[^"]+">\n(?:References are relative to [^\n]+\.\n\n)?[\s\S]*?\n<\/skill>(?:\n\n|$)/;
+
+function leadingSkillBlocks(text: string): { names: string[]; rest: string } | undefined {
+  const names: string[] = [];
+  let rest = text;
+  while (true) {
+    const block = rest.match(LEADING_SKILL_BLOCK);
+    if (!block) break;
+    names.push(block[1] as string);
+    rest = rest.slice(block[0].length);
+  }
+  if (names.length === 0) return undefined;
+  return { names, rest: rest.trim() };
+}
 
 /**
  * タイトルの元にする依頼本文。定型プロンプト (suggestion) は呼び出し側が結合前に落として渡す。
- * 先頭のスキル参照だけを外し、認識できないタグやコードフェンスは本文として残す
+ * 先頭に連続するスキル参照だけを外し、認識できないタグやコードフェンスは本文として残す
  * (任意の XML 風タグを一律に削ると、依頼そのものが消える)。
  *
- * `skillCommandRecognized` は送信経路が `/skill:` を実際に展開できたか。構文だけで外すと、
+ * `recognizedSkillCount` は送信経路が `/skill:` を実際に展開できた数。構文だけで外すと、
  * 未知のスキル指定を含む本文と保存メッセージはそのままなのにタイトルだけ別の意味になるため、
  * 展開できた指定に限って参照として扱う。
  */
-export function titleRequestOf(text: string, options: { skillCommandRecognized?: boolean } = {}): string {
+export function titleRequestOf(text: string, options: { recognizedSkillCount?: number } = {}): string {
   const trimmed = text.trim();
   if (!trimmed) return "";
-  const block = trimmed.match(LEADING_SKILL_BLOCK);
-  if (block) return (block[2] ?? "").trim() || (block[1] as string);
-  const command = parseSkillCommand(trimmed);
-  if (command && options.skillCommandRecognized === true) return command.args || command.name;
+  const blocks = leadingSkillBlocks(trimmed);
+  if (blocks) return blocks.rest || blocks.names.join(" ");
+  const commands = parseSkillCommands(trimmed);
+  const count = Math.min(options.recognizedSkillCount ?? 0, commands?.names.length ?? 0);
+  if (commands && count > 0) {
+    const restCommands = commands.names
+      .slice(count)
+      .map((name) => `${SKILL_COMMAND_PREFIX}${name}`)
+      .join(" ");
+    return [restCommands, commands.args].filter(Boolean).join(" ") || commands.names.slice(0, count).join(" ");
+  }
   return trimmed;
 }
 
 /**
  * タイトル用の文字列 (`titleSource`) の先頭 `/skill:` を、スキル参照として外してよいか。
- * 送信経路が展開するのは送信本文 (`text`) の先頭の指定だけなので、タイトル用の文字列がその送信本文と
+ * 送信経路が展開するのは送信本文 (`text`) の先頭に連続する指定なので、タイトル用の文字列がその送信本文と
  * 同じで、かつ実際に展開できたときだけ参照として扱う。定型プロンプト側の展開結果を、別文字列である
  * 個別依頼の判定へ流用しない (未知の指定をタイトルだけ別の意味にしない)。
  */
@@ -84,7 +104,7 @@ export function titleSkillCommandRecognized(input: {
   const sent = input.sentText.trim();
   if (sent === "" || input.titleSource.trim() !== sent) return false;
   if (input.expandedText === input.sentText) return false;
-  return parseSkillCommand(sent) !== undefined;
+  return parseSkillCommands(sent) !== undefined;
 }
 
 /** タイトルとして保存する形。改行・連続空白を 1 行へ畳み、先頭 TITLE_MAX 文字に切る */
