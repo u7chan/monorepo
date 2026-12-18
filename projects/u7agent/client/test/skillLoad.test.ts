@@ -7,6 +7,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { SkillLoadList } from "../src/components/chat/SkillLoadList";
 import { initialChatState } from "../src/lib/chatState";
+import { chatRenderItems } from "../src/lib/chatItems";
 import type { Bubble, ToolCard } from "../src/lib/chatTypes";
 import { historyToBubbles } from "../src/hooks/chatHistoryReducer";
 import { chatReducer } from "../src/hooks/chatReducer";
@@ -215,6 +216,56 @@ test("resync: 情報源が別バブルに分かれても同じ toolCallId は 1 
 
   const ended = chatReducer(resynced, { type: "runEnd", durationMs: 1_000, status: "completed", queueDepth: 0 });
   assert.equal(allBadges(ended.bubbles).length, 2, "runEnd でカードが残っても履歴側と重複しない");
+});
+
+test("resync: 履歴へ繰り上げ済みの skillLoad は元の応答が無くても空のアシスタントバブルを作らない", () => {
+  // What: 実行中の会話を開き直すと run.toolCalls が skill read の元 assistantId を保ったまま戻る。
+  // その応答バブルは履歴に無く、load は後の本文 item にバッジとして出ているため、host を足さない
+  const resynced = chatReducer(initialChatState, {
+    type: "resync",
+    payload: payload(
+      [
+        { role: "user", text: "読んで" },
+        { role: "assistant", text: "読みました", assistantId: "run-1:2", skillLoads: [LOAD] },
+      ],
+      {
+        id: "run-1",
+        status: "running",
+        startedAt: 1,
+        endedAt: 2,
+        prompt: "読んで",
+        toolCalls: [
+          {
+            id: LOAD.id,
+            assistantId: "run-1:1",
+            name: "read",
+            args: LOAD.path,
+            isError: false,
+            done: true,
+            output: "",
+            skill: LOAD,
+          },
+        ],
+        totalRetryCount: 0,
+      },
+      "running",
+    ),
+  });
+
+  assert.equal(resynced.bubbles.length, 2, "skillLoads の元になる空の host を作らない");
+  assert.equal(allBadges(resynced.bubbles).length, 1, "履歴側のバッジだけを 1 件残す");
+  const items = chatRenderItems({
+    bubbles: resynced.bubbles,
+    markers: [],
+    compactions: [],
+    activeContextStartId: null,
+    liveTurn: true,
+  });
+  assert.equal(
+    items.filter((item) => item.kind === "message").length,
+    2,
+    "アバターと名前だけの assistant 要素を出さない",
+  );
 });
 
 /* ===== 描画 (react-dom/server) ===== */

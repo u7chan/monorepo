@@ -416,7 +416,15 @@ function appendOwnedAssistant(state: ChatState, ownerKey: string | undefined): {
  * ID で突き合わせて冪等にする (focus は実行中だけ。完了したターンへ向けると live のまま残る)。
  */
 export function attachRunToolCards(state: ChatState, focus: boolean): ChatState {
-  const calls = Object.values(state.runTools);
+  // 履歴が skillLoads として表示済みの呼び出しを live カードにすると、重複排除でバッジが消えた
+  // 空の host だけが残る。応答IDも履歴側の本文 item と一致しないため、ここで除外する
+  const historySkillIds = new Set<string>();
+  for (const bubble of state.bubbles) {
+    for (const load of bubble.skillLoads) historySkillIds.add(load.id);
+  }
+  const calls = Object.values(state.runTools).filter(
+    (call) => call.skill === undefined || !historySkillIds.has(call.id),
+  );
   if (calls.length === 0) return state;
   // 本文を持たない応答のカードは、所有者ごとの空カードを作らず今ターンの host へ溜める。確定履歴は
   // 同じターンの次の表示可能な本文 item へ繰り上げるので、その item が現れるまで持ち主を決めない
