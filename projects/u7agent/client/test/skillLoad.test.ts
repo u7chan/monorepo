@@ -268,6 +268,79 @@ test("resync: 履歴へ繰り上げ済みの skillLoad は元の応答が無く�
   );
 });
 
+test("resyncHistory: resync の後に届いた履歴の skillLoads と重複する skill カードは host ごと落とす", () => {
+  // What: resync 時点の履歴に skillLoads が無く host ができても、後から届いた履歴が
+  // 同じ呼び出しをバッジとして持つなら、live のカードと空のアシスタント要素を残さない
+  const historyItem = (withSkill: boolean) => ({
+    kind: "message" as const,
+    id: "a1",
+    context: "active" as const,
+    role: "assistant" as const,
+    text: "読みました。",
+    assistantId: "run-1:2",
+    ...(withSkill ? { skillLoads: [LOAD] } : {}),
+  });
+  const page = (withSkill: boolean) => ({
+    sessionId: "s-1",
+    items: [
+      { kind: "message" as const, id: "u1", context: "active" as const, role: "user" as const, text: "読んで" },
+      historyItem(withSkill),
+    ],
+    nextCursor: null,
+    prevCursor: null,
+    hasMore: false,
+    activeContextStartId: null,
+    messageCount: 2,
+    summarizedMessageCount: 0,
+  });
+  const runningPayload = payload(
+    [
+      { role: "user", text: "読んで" },
+      { role: "assistant", text: "読みました。", assistantId: "run-1:2" },
+    ],
+    {
+      id: "run-1",
+      status: "running",
+      startedAt: 1,
+      endedAt: 2,
+      prompt: "読んで",
+      toolCalls: [
+        {
+          id: LOAD.id,
+          assistantId: "run-1:1",
+          name: "read",
+          args: LOAD.path,
+          isError: false,
+          done: true,
+          output: "",
+          skill: LOAD,
+        },
+      ],
+      totalRetryCount: 0,
+    },
+    "running",
+  );
+
+  const withHistory = chatReducer(initialChatState, { type: "resyncHistory", page: page(false) });
+  const resynced = chatReducer(withHistory, { type: "resync", payload: runningPayload });
+  const merged = chatReducer(resynced, { type: "resyncHistory", page: page(true) });
+
+  assert.equal(merged.bubbles.length, 2, "履歴の skillLoads と重複する host を残さない");
+  assert.equal(allBadges(merged.bubbles).length, 1, "履歴側のバッジだけを 1 件残す");
+  const items = chatRenderItems({
+    bubbles: merged.bubbles,
+    markers: [],
+    compactions: [],
+    activeContextStartId: null,
+    liveTurn: true,
+  });
+  assert.equal(
+    items.filter((item) => item.kind === "message").length,
+    2,
+    "アバターと名前だけの assistant 要素を出さない",
+  );
+});
+
 /* ===== 描画 (react-dom/server) ===== */
 
 function renderBadges(badges: SkillBadge[]): string {

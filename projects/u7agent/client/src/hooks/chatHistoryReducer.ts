@@ -14,6 +14,7 @@ import { RESUMED_RUN_ACTIVITY } from "../lib/chatActivity";
 import { hasVisibleText } from "../lib/chatText";
 import { isToolHostBubble } from "../lib/chatTypes";
 import type { Bubble } from "../lib/chatTypes";
+import { skillLoadIdsOf } from "../lib/skillLoad";
 import { retryableRunError, runErrorFrom } from "../lib/runRetry";
 import { runOutcomeOf } from "../lib/turnEnd";
 import type { AssistantMeta, ChatMessage, HistoryPage, PendingSend, RunOutcome, ToolCall } from "../types";
@@ -361,9 +362,12 @@ function dedupeToolCards(
   bubbles: Bubble[],
   keepId: number | null,
 ): { bubbles: Bubble[]; toolBubbleIds: Record<string, number> } {
+  // 履歴側の skillLoads に移った呼び出しは live カードから外す。カードだけ失った host も消える
+  const historySkillIds = skillLoadIdsOf(bubbles);
   const owners = new Map<string, Bubble>();
   for (const bubble of bubbles) {
     for (const card of bubble.tools) {
+      if (historySkillIds.has(card.id)) continue;
       const owner = owners.get(card.id);
       if (owner === undefined || (!hasVisibleText(owner.text) && hasVisibleText(bubble.text))) {
         owners.set(card.id, bubble);
@@ -375,6 +379,7 @@ function dedupeToolCards(
     // 繰り上げや履歴の突き合わせで同じ応答に同じ call が 2 度載っても、カードは 1 枚にする
     const seen = new Set<string>();
     const tools = bubble.tools.filter((card) => {
+      if (historySkillIds.has(card.id)) return false;
       if (owners.get(card.id) !== bubble || seen.has(card.id)) return false;
       seen.add(card.id);
       return true;

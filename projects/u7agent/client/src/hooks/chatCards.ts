@@ -4,6 +4,7 @@ import { hasVisibleText } from "../lib/chatText";
 import { isPendingAskUser } from "../lib/askUser";
 import { isToolHostBubble } from "../lib/chatTypes";
 import type { Bubble, ToolCard } from "../lib/chatTypes";
+import { skillLoadIdsOf } from "../lib/skillLoad";
 import type { ToolCall } from "../types";
 import type { ChatState } from "../lib/chatState";
 import { appendBubble, runningAssistantAgentOf, updateBubble } from "./chatReducerShared";
@@ -418,10 +419,7 @@ function appendOwnedAssistant(state: ChatState, ownerKey: string | undefined): {
 export function attachRunToolCards(state: ChatState, focus: boolean): ChatState {
   // 履歴が skillLoads として表示済みの呼び出しを live カードにすると、重複排除でバッジが消えた
   // 空の host だけが残る。応答IDも履歴側の本文 item と一致しないため、ここで除外する
-  const historySkillIds = new Set<string>();
-  for (const bubble of state.bubbles) {
-    for (const load of bubble.skillLoads) historySkillIds.add(load.id);
-  }
+  const historySkillIds = skillLoadIdsOf(state.bubbles);
   const calls = Object.values(state.runTools).filter(
     (call) => call.skill === undefined || !historySkillIds.has(call.id),
   );

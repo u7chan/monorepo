@@ -17,6 +17,15 @@ export function skillLoadSummary(load: Pick<SkillLoad, "name" | "offset" | "limi
   return `[skill] ${load.name}${formatReadLineRange(load.offset, load.limit)}`;
 }
 
+/** 履歴の skillLoads が既に表示している呼び出しID。live のカードと重複させないために使う */
+export function skillLoadIdsOf(bubbles: readonly Bubble[]): Set<string> {
+  const ids = new Set<string>();
+  for (const bubble of bubbles) {
+    for (const load of bubble.skillLoads) ids.add(load.id);
+  }
+  return ids;
+}
+
 /**
  * バッジの状態。ライブはカードの位相、履歴は isError から決める。実行中は成功 / 失敗の
  * どちらでもない (結果がまだ届いていない) ため、完了ともエラーとも別の状態にする。
