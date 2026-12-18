@@ -45,7 +45,11 @@ export function ZoomableImage({
       src={src}
       alt={alt}
       title={title}
-      onError={() => setFailedSrc(src)}
+      onError={() => {
+        setFailedSrc(src);
+        // 失敗で画像を消した後、src の再試行が成功しても開いていた dialog を再表示しない
+        if (hideOnError) setOpen(false);
+      }}
       className={cn(
         variant === "markdown" && "md-img object-contain",
         // 失敗時は button で包まず直に置くので、縮まないよう shrink-0 も持たせる
