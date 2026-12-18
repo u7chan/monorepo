@@ -2,7 +2,7 @@
 // 形式の正はサーバー (server/src/session-skills.ts) で、SDK の parseSkillBlock と互換。
 import assert from "node:assert/strict";
 import test from "node:test";
-import { skillCommandForm, splitSkillBlock } from "../src/lib/skillBlock";
+import { skillCommandForm, splitSkillBlock, splitSkillBlocks } from "../src/lib/skillBlock";
 
 const fileBlock = [
   '<skill name="writer" location="/workspace/.agents/skills/writer/SKILL.md">',
@@ -11,6 +11,16 @@ const fileBlock = [
   "# 書く",
   "",
   "本文です。",
+  "</skill>",
+].join("\n");
+
+const secondBlock = [
+  '<skill name="reviewer" location="/workspace/.agents/skills/reviewer/SKILL.md">',
+  "References are relative to /workspace/.agents/skills/reviewer.",
+  "",
+  "# レビュー",
+  "",
+  "確認します。",
   "</skill>",
 ].join("\n");
 
@@ -37,12 +47,26 @@ test("splitSkillBlock は References 行の無いカタログのブロックも�
   });
 });
 
+test("splitSkillBlocks は先頭に並ぶ複数ブロックと後ろの本文を分ける", () => {
+  const split = splitSkillBlocks(`${fileBlock}\n\n${secondBlock}\n\n3 行で書いて`);
+  assert.deepEqual(
+    split?.blocks.map((block) => block.name),
+    ["writer", "reviewer"],
+  );
+  assert.equal(split?.blocks[1]?.content, "# レビュー\n\n確認します。");
+  assert.equal(split?.userMessage, "3 行で書いて");
+  // 単一の入口は先頭ブロックに後ろの本文を添えて返す
+  assert.equal(splitSkillBlock(`${fileBlock}\n\n${secondBlock}\n\n3 行で書いて`)?.name, "writer");
+  assert.equal(splitSkillBlock(`${fileBlock}\n\n${secondBlock}\n\n3 行で書いて`)?.userMessage, "3 行で書いて");
+});
+
 test("splitSkillBlock は対象外の本文をそのまま扱う", () => {
   // 先頭がブロックでなければ分解しない (本文中の言及は触らない)
   assert.equal(splitSkillBlock('前置き\n<skill name="x" location="/x">\n本文\n</skill>'), null);
   assert.equal(splitSkillBlock("/skill:writer"), null);
   assert.equal(splitSkillBlock("ふつうのメッセージ"), null);
   assert.equal(splitSkillBlock(""), null);
+  assert.equal(splitSkillBlocks('前置き\n<skill name="x" location="/x">\n本文\n</skill>'), null);
   // 本文の改行や空行はそのまま保つ
   assert.equal(
     splitSkillBlock(
@@ -58,4 +82,17 @@ test("skillCommandForm は展開済みのブロックを打ったコマンドの
   // ブロックでない本文と、引数の前後の空白はそのまま / trim して返す
   assert.equal(skillCommandForm("ふつうの本文"), "ふつうの本文");
   assert.equal(skillCommandForm(`${fileBlock}\n\n  余白つき  `), "/skill:writer 余白つき");
+});
+
+test("skillCommandForm は複数ブロックを打ったコマンドの並びへ戻す", () => {
+  assert.equal(skillCommandForm(`${fileBlock}\n\n${secondBlock}`), "/skill:writer /skill:reviewer");
+  assert.equal(
+    skillCommandForm(`${fileBlock}\n\n${secondBlock}\n\n3 行で書いて`),
+    "/skill:writer /skill:reviewer 3 行で書いて",
+  );
+  // 途中まで展開された後に残った未知のコマンドも本文としてつなぐ
+  assert.equal(
+    skillCommandForm(`${fileBlock}\n\n/skill:unknown 3 行で書いて`),
+    "/skill:writer /skill:unknown 3 行で書いて",
+  );
 });

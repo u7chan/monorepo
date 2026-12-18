@@ -95,6 +95,21 @@ test("描画: スキルだけの送信は打った /skill: の文面を見せる
   assert.ok(html.includes(">/skill:writer</span>"));
 });
 
+test("描画: 複数スキルだけの送信は打ったコマンドの並びを見せる", () => {
+  const text = [
+    '<skill name="writer" location="/s/a/SKILL.md">',
+    "本文 A",
+    "</skill>",
+    "",
+    '<skill name="reviewer" location="/s/b/SKILL.md">',
+    "本文 B",
+    "</skill>",
+  ].join("\n");
+  const html = render({ sends: [send("run-1", text, 1)], onCancel: cancel });
+
+  assert.ok(html.includes(">/skill:writer /skill:reviewer</span>"));
+});
+
 test("描画: 件数だけを読み上げ、行の本文はライブにしない", () => {
   // What: 本文は実行に移った時点で transcript が読み上げる。ここで読むと二重になる
   const html = render({ sends: [send("run-1", "本文", 1)], onCancel: cancel });

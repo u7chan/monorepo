@@ -26,7 +26,7 @@
 - `resendSendId` は payload の `pendingSends` の `sendId` を指定する。本文はストアに保存済みの生テキストを使い、同じ送信IDで実行し直す（表示用のマスク済み本文を送り直さない）。実行へ割り当て直すときは新しい `runId` になる。配送中 / 実行中 / 注入済みの送信IDへの二重の再送は重ねず、現在の状態を返す。記録が無い（保存済み / 破棄済み）送信IDは 409。受理の記録はそのままで、user entry が保存された時点で未送信から外れる。受付後は `resync` を 1 件配り、別タブの未送信表示を更新する（キュー受付の `queued` は `sendId` を載せる）
 - `replaceSendId` は現在のブランチの最後の user メッセージを指す送信IDで、本文は今回の `text` を使う。`resendSendId` とは排他（同時指定は 400）。対象が最後でない・見つからない・実行中・回答待ち・キュー待ち・圧縮中・設定変更中・停止処理中・片付け中は 409。置換は同じ保存で会話を分岐し（`u7agent:message-rewind` の marker を残す）、`meta.historyGeneration` を更新して `resync` を 1 件配ってから通常の送信を始める。旧枝は表示・履歴・エクスポートから消えるが `session.jsonl` には残り、生ログには残る。ツール副作用・課金・通知・承認は戻らない。契約の詳細は [run-lifecycle.md](run-lifecycle.md#送信の送り直し)
 - `titleSource` は一覧タイトルの元にする本文で、定型プロンプト（チップ）を結合する前の入力を渡す。省略時は `text` を使う（従来形式のクライアントはタイトル用の情報を送らない）。`text` と同じ上限（413）を適用し、`text` を超える情報は受け付けない。タイトルの抽出規則と AI 要約は [session-title.md](session-title.md)
-- `text` が `/skill:` で始まるときは、BFF が本文ブロックへ展開してから送る（[`/skill:` の展開](#skill-の展開)）。タイトルは展開前の `titleSource` から、認識したスキル参照だけを外して作る（`<skill …>` の本文をタイトルへ混ぜない）。`/skill:` を参照として外すのは実際に展開できたときだけで、未知のスキル指定はタイトルにも本文のまま残す（[session-title.md](session-title.md#タイトルの作り方)）。
+- `text` の先頭に `/skill:` が並ぶときは、BFF が本文ブロックへ展開してから送る（[`/skill:` の展開](#skill-の展開)）。タイトルは展開前の `titleSource` から、認識したスキル参照だけを外して作る（`<skill …>` の本文をタイトルへ混ぜない）。`/skill:` を参照として外すのは実際に展開できたときだけで、未知のスキル指定はタイトルにも本文のまま残す（[session-title.md](session-title.md#タイトルの作り方)）。
 - エージェントを交代している間の送信は、**スキル展開の前に 409** にする（展開中に交代が失敗してフラグが消えても旧スキル本文を通さない）。展開は開始時のエージェント世代でスキルを解決するため、**展開中に交代が確定した送信も 409** で受理しない（旧エージェントだけが許可するスキル本文を、新しい SDK の送信に混ぜない。[api-session-state.md](api-session-state.md#patch-apisessionsidagent)）。
 - BFF は本文の末尾に注記を合成してから `SessionStore.postMessage` へ渡す（[注記](#添付の注記)）。
 - 圧縮中に送ると BFF の配送キューに積まれ、`queued: true` と `queueDepth` を返す（`sendId` は受け付けた時点で振り、`runId` は実行の開始時に確定する）。圧縮の終端処理の後に 1 回だけ pump し、先頭の送信を開始送信として次のランを始める（排他の判定は BFF の `compacting` フラグ。SDK は保存待ちの間 idle に見える）。
@@ -52,10 +52,10 @@
 
 ### `/skill:` の展開
 
-`/skill:<name> [args]` は **アプリ側 (BFF) で展開**してから `prompt()` へ渡す。SDK の `_expandSkillCommand` は BFF プロセスの `readFileSync` で本文を読むため、Docker（BFF に作業領域が無い）ではファイルスキルも組み込みスキルも展開できない（実ファイルが無い仮想パスのため）。
+先頭に並ぶ `/skill:<name>` は **アプリ側 (BFF) で展開**してから `prompt()` へ渡す。SDK の `_expandSkillCommand` は BFF プロセスの `readFileSync` で本文を読むため、Docker（BFF に作業領域が無い）ではファイルスキルも組み込みスキルも展開できない（実ファイルが無い仮想パスのため）。
 
 ```
-/skill:writer 3 行で書いて
+/skill:writer /skill:reviewer 3 行で書いて
 ```
 
 ```
@@ -65,15 +65,22 @@ References are relative to /workspace/.agents/skills/writer.
 （frontmatter を除いた SKILL.md の本文）
 </skill>
 
+<skill name="reviewer" location="/workspace/.agents/skills/reviewer/SKILL.md">
+References are relative to /workspace/.agents/skills/reviewer.
+
+（frontmatter を除いた SKILL.md の本文）
+</skill>
+
 3 行で書いて
 ```
 
-- 形式は SDK の `_expandSkillCommand` と同じ（`parseSkillBlock` で読み直せる）。`location` は `read` に渡す値と同じ絶対パス（組み込みは `<root>/.u7agent/builtin-skills/...` の仮想パス）。引数はブロックの後に空行を挟んでそのまま渡す
+- 先頭から空白（改行も可）で区切って `/skill:<name>` を並べられる。名前は空白まで。2 つ目以降も `/skill:` で始まる間だけスキルとして扱い、最初の非スキル以降を本文（引数）にする
+- 形式は SDK の `_expandSkillCommand` と同じブロックを空行で区切って並べる（先頭ブロックは `parseSkillBlock` で読み直せる）。`location` は `read` に渡す値と同じ絶対パス（組み込みは `<root>/.u7agent/builtin-skills/...` の仮想パス）。引数は最後のブロックの後に空行を挟んでそのまま渡す
 - 本文の取得元はスコープ別: ファイル（共通 / プロジェクト）→ サンドボックスの `GET /v1/files/preview`、組み込み → BFF の registry。どちらも**送信時点**の内容を読む
-- 名前は優先順位 `プロジェクト > 共通 > 組み込み` で一意に解決する（[一覧 API](#get-apisessionsidskills) と同じ解決を共有）。共通 / 組み込みスキルはセッションのエージェントスナップショットの `commonSkillNames` / `builtinSkillNames`（[api-catalog.md](api-catalog.md#エージェント定義のスキル許可リスト)）で絞られ、外した名前は未知の名前と同じに素通しする（エラーにしない）。`allowNaturalInvocationBuiltin` / `allowNaturalInvocationFile` は索引から外すだけで、展開は止めない（[api-catalog.md](api-catalog.md#自然文での発火)）。未知の名前、`/skill:` で始まらない本文も素通しする（SDK と同じ挙動）
+- 名前は優先順位 `プロジェクト > 共通 > 組み込み` で一意に解決する（[一覧 API](#get-apisessionsidskills) と同じ解決を共有）。共通 / 組み込みスキルはセッションのエージェントスナップショットの `commonSkillNames` / `builtinSkillNames`（[api-catalog.md](api-catalog.md#エージェント定義のスキル許可リスト)）で絞られ、外した名前は未知の名前と同じに素通しする（エラーにしない）。`allowNaturalInvocationBuiltin` / `allowNaturalInvocationFile` は索引から外すだけで、展開は止めない（[api-catalog.md](api-catalog.md#自然文での発火)）。未知の名前はそこで展開を打ち切り、その指定以降を本文に残す（先頭が未知なら全体を素通し）。`/skill:` で始まらない本文も素通しする（SDK と同じ挙動）
 - **本文は送信時点の内容**。ファイルが削除されていれば 404、2 MiB 超 / UTF-8 でない / バイナリは 400、サンドボックスへ到達できなければ 502 を返し、**メッセージは送らない**（切り詰めて黙って送るとモデルが読む本文が変わるため）
 - 実行中（キュー / steering）に送った場合も同じ経路で展開する（`postMessage` が展開してから `SessionStore` へ渡す）
-- 一覧のタイトルは展開前の入力（`/skill:writer 3 行で書いて`）から作る。履歴（`messages[].text`）と `run_start.prompt` には展開後の本文が入り、クライアントは user バブルでブロックを畳んで表示する（引数だけを吹き出しに残す）
+- 一覧のタイトルは展開前の入力（`/skill:writer /skill:reviewer 3 行で書いて`）から作る。履歴（`messages[].text`）と `run_start.prompt` には展開後の本文が入り、クライアントは user バブルで先頭に並ぶブロックをすべて畳んで表示する（引数だけを吹き出しに残す）。コピーは畳んだブロックを打ったコマンド形（`/skill:writer /skill:reviewer 3 行で書いて`）へ戻す
 - 二重展開はしない。展開結果は `<skill …>` で始まるため、SDK 側の展開（`/skill:` 接頭辞）には当たらない
 - 本文に `</skill>` だけの行を書かない（ブロックの終端と区別できず、クライアントの畳み込み表示が崩れる。SDK の `parseSkillBlock` も同じ位置で切れる）
 
@@ -91,7 +98,7 @@ References are relative to /workspace/.agents/skills/writer.
 - 添付の保存先はセッションの作業ディレクトリの外（プロジェクト所属ではリポジトリの外）にあるため、注記は**絶対パス**で示す。モデルはそのパスで `read` する
 - 履歴（`messages[].text`）と SSE の `run_start.prompt` には注記込みの本文が入る。組み立ては `server/src/attachments.ts` だけが行う
 - タイトルは注記を除いた本文から作る（添付だけの送信では空のまま）
-- クライアントは注記を分解し、user バブルにチップと本文を分けて表示する（コピーも注記を除いた本文が対象）。ローカルエコーは素の本文で先に出し、送信応答の `sendId` が付いた後（`echoSendId`）に `run_start` の注記込み本文へ差し替える。`run_start` が応答より先でも本文は控えておくため、別送信 (別タブ) の本文では差し替えない（`client/src/hooks/chatRunReducer.ts`。送信IDが無い旧経路だけ送信順の待ち行列と本文の正規形で突き合わせる）
+- クライアントは注記を分解し、user バブルにチップと本文を分けて表示する（コピーは注記を除き、スキルはコマンド形へ戻した本文が対象）。ローカルエコーは素の本文で先に出し、送信応答の `sendId` が付いた後（`echoSendId`）に `run_start` の注記込み本文へ差し替える。`run_start` が応答より先でも本文は控えておくため、別送信 (別タブ) の本文では差し替えない（`client/src/hooks/chatRunReducer.ts`。送信IDが無い旧経路だけ送信順の待ち行列と本文の正規形で突き合わせる）
 
 ### ask_user（`questions` / `answers`）
 

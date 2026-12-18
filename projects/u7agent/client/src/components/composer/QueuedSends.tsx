@@ -2,7 +2,7 @@ import { useState } from "react";
 import { splitAttachedFiles } from "../../lib/attachments";
 import { cn } from "../../lib/cn";
 import type { QueuedSend } from "../../lib/queueWait";
-import { splitSkillBlock } from "../../lib/skillBlock";
+import { skillCommandForm, splitSkillBlocks } from "../../lib/skillBlock";
 
 export type QueuedSendsProps = {
   /** 実行順に並んだ待機中の送信。0 件ならブロックごと出さない */
@@ -17,14 +17,15 @@ export type QueuedSendsProps = {
 const CANCEL_LABEL_HEAD_CHARS = 20;
 
 /**
- * 本文から、送信の時に混ぜた注記を外して打った文面だけを取り出す。スキルだけの送信 (`/skill:name`) は
- * 引数が空になるため、打った /skill:name が読めるよう元の文面へ戻す。
+ * 本文から、送信の時に混ぜた注記を外して打った文面だけを取り出す。スキルだけの送信は引数が空になるため、
+ * 打った /skill:name の並びが読めるよう元の文面へ戻す。
  */
 function queuedSendText(text: string): string {
   const { text: body } = splitAttachedFiles(text);
-  const skill = splitSkillBlock(body);
-  const shown = (skill ? (skill.userMessage ?? "") : body).trim();
-  return shown === "" ? text : shown;
+  const split = splitSkillBlocks(body);
+  const shown = (split ? (split.userMessage ?? "") : body).trim();
+  if (shown !== "") return shown;
+  return split ? skillCommandForm(body) : text;
 }
 
 /** 読み上げ名用の 1 行。改行と連続する空白は畳む (truncate は CSS の見た目だけを担う) */

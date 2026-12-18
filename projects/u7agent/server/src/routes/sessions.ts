@@ -10,7 +10,7 @@ import { HISTORY_PAGE_LIMIT_MAX, type HistoryPageResult } from "../history-proje
 import { isValidEntryName } from "../sandbox/protocol";
 import { SandboxRequestError, type SandboxWorkspaceClient } from "../sandbox/client";
 import { allowsNaturalInvocation } from "../agents";
-import { expandSkillCommand, hasProjectSkills, listSessionSkills, type SessionSkillsInput } from "../session-skills";
+import { expandSkillCommands, hasProjectSkills, listSessionSkills, type SessionSkillsInput } from "../session-skills";
 import { titleSkillCommandRecognized } from "../session-title";
 import { resolveAgentSkills } from "../sessions";
 import type { SpaceStore } from "../spaces";
@@ -410,7 +410,8 @@ export function createSessionRoutes({
       const agentGeneration = record.agentGeneration;
       // SDK の /skill: 展開は BFF プロセスの readFileSync で動くため、Docker ではファイル / 組み込みの
       // どちらも展開できない。アプリ側で本文を取り直してから prompt() へ渡す (docs/api-session-turns.md)。
-      const prompt = await expandSkillCommand(text, skillsInputOf(record));
+      const expanded = await expandSkillCommands(text, skillsInputOf(record));
+      const prompt = expanded.text;
       // タイトルの元は、定型プロンプトを結合する前の本文 (無ければ送信本文)
       const titleSource = body.titleSource ?? text;
       // 実行 (またはキュー位置) は SessionStore がバックグラウンドで進めるため即座に返す。
@@ -424,13 +425,14 @@ export function createSessionRoutes({
       // 定型プロンプトの結合前の本文が届いていれば、それを優先する (タイトルから固定文を除く)。
       // スキル参照は、タイトル用の文字列そのものが実際に展開されたときだけ外す (未知の `/skill:` や、
       // 定型プロンプト側の別スキルの展開結果を流用しない)
+      const skillCommandRecognized = titleSkillCommandRecognized({
+        titleSource,
+        sentText: text,
+        expandedText: prompt,
+      });
       const postOptions = {
         titleSource: titleSource,
-        skillCommandRecognized: titleSkillCommandRecognized({
-          titleSource,
-          sentText: text,
-          expandedText: prompt,
-        }),
+        recognizedSkillCount: skillCommandRecognized ? expanded.count : 0,
         expectAgentGeneration: agentGeneration,
       };
       const result =

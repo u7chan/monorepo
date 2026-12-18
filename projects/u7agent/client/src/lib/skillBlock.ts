@@ -13,32 +13,49 @@ export interface SkillBlock {
   userMessage?: string;
 }
 
-/**
- * SDK の `parseSkillBlock` と同じ形に加え、カタログスキル (baseDir が無い) の
- * 「References are relative to …」行が無い形も受ける。
- */
-const SKILL_BLOCK_PATTERN =
-  /^<skill name="([^"]+)" location="([^"]+)">\n(?:References are relative to [^\n]+\.\n\n)?([\s\S]*?)\n<\/skill>(?:\n\n([\s\S]+))?$/;
-
-/** 先頭がスキルブロックなら分解する。違えば null (通常の本文はそのまま表示する) */
-export function splitSkillBlock(text: string): SkillBlock | null {
-  const match = text.match(SKILL_BLOCK_PATTERN);
-  if (!match) return null;
-  const userMessage = match[4]?.trim();
-  return {
-    name: match[1] as string,
-    location: match[2] as string,
-    content: match[3] as string,
-    ...(userMessage ? { userMessage } : {}),
-  };
+export interface SplitSkillBlocks {
+  blocks: SkillBlock[];
+  userMessage?: string;
 }
 
 /**
- * 送信エコーの照合用の正規形。展開済みのブロックを、ユーザーが打った形 (`/skill:name 引数`) に戻す。
+ * SDK の `parseSkillBlock` と同じ形に加え、カタログスキル (baseDir が無い) の
+ * 「References are relative to …」行が無い形も受ける。ブロックは空行で区切って並ぶ。
+ */
+const SKILL_BLOCK_PATTERN =
+  /^<skill name="([^"]+)" location="([^"]+)">\n(?:References are relative to [^\n]+\.\n\n)?([\s\S]*?)\n<\/skill>(?:\n\n|$)/;
+
+/** 先頭に並ぶスキルブロックをすべて分解する。先頭がブロックでなければ null */
+export function splitSkillBlocks(text: string): SplitSkillBlocks | null {
+  const blocks: SkillBlock[] = [];
+  let rest = text;
+  while (true) {
+    const match = rest.match(SKILL_BLOCK_PATTERN);
+    if (!match) break;
+    blocks.push({ name: match[1] as string, location: match[2] as string, content: match[3] as string });
+    rest = rest.slice(match[0].length);
+  }
+  if (blocks.length === 0) return null;
+  const userMessage = rest.trim();
+  return userMessage ? { blocks, userMessage } : { blocks };
+}
+
+/** 先頭のスキルブロックだけを返す。複数ある場合も 1 つ目に後ろの本文を添える */
+export function splitSkillBlock(text: string): SkillBlock | null {
+  const split = splitSkillBlocks(text);
+  if (!split) return null;
+  const first = split.blocks[0] as SkillBlock;
+  return split.userMessage ? { ...first, userMessage: split.userMessage } : first;
+}
+
+/**
+ * 送信エコーの照合用の正規形。展開済みのブロックを、ユーザーが打った形 (`/skill:name ... 引数`) に戻す。
  * ローカルエコーは素の入力、`run_start` は展開後の本文で届くため、両者をこの形に寄せて突き合わせる。
  */
 export function skillCommandForm(text: string): string {
-  const block = splitSkillBlock(text);
-  if (!block) return text;
-  return block.userMessage ? `/skill:${block.name} ${block.userMessage}` : `/skill:${block.name}`;
+  const split = splitSkillBlocks(text);
+  if (!split) return text;
+  const commands = split.blocks.map((block) => `/skill:${block.name}`);
+  if (split.userMessage) commands.push(split.userMessage);
+  return commands.join(" ");
 }
