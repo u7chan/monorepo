@@ -165,7 +165,7 @@ test("cwd や rootCwd が未取得なら解決せずに出さない", () => {
       createElement(GenerationPreviewList, { previews: [preview], rootCwd, cwd: CWD, rawUrl, singleColumn: false }),
     );
   assert.equal(list(""), "", "コンポーネント側で rootCwd 未取得を拒否していない");
-  assert.ok(list(ROOT_CWD).includes("<img"), "rootCwd があっても出さない");
+  assert.ok(list(ROOT_CWD).includes("<img"), "rootCwd があれば出す");
 });
 
 test("生成物以外とパスが読めないカードでは出さない", () => {
@@ -235,6 +235,14 @@ test("本文の画像は同じターンの別バブルにあっても画像プ�
       ?.length,
     1,
     "前のターンの本文画像で画像プレビューを消している",
+  );
+});
+
+test("同じファイル名の別画像を本文に書いても、生成画像のプレビューは残す", () => {
+  assert.equal(
+    previewsAt([card()], { text: "![copy](images/cat.png)" }).length,
+    1,
+    "別ディレクトリの同じファイル名で生成画像のプレビューを消している",
   );
 });
 

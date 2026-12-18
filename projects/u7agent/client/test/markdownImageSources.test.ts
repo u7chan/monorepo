@@ -46,3 +46,9 @@ test("描画しない長さの本文では Markdown 画像を集めない", () =
   const text = "a".repeat(MARKDOWN_MAX_LENGTH) + "![a](generated/a.png)";
   assert.deepEqual(markdownImageSources(text), []);
 });
+
+test("同じ本文の解析結果をキャッシュし、呼び出し側の変更でキャッシュを壊さない", () => {
+  const text = "![b](generated/b.png) ![a](generated/a.png)";
+  markdownImageSources(text).sort();
+  assert.deepEqual(markdownImageSources(text), ["generated/b.png", "generated/a.png"]);
+});

@@ -118,12 +118,22 @@ export function generationPreviewsOf(
   const flush = (): void => {
     if (turn.length === 0) return;
     const entries = turn.map((bubble) => ({ bubble, badges: generationBadgesOf(bubble.tools) }));
-    const hasImage = entries.some(({ badges }) =>
-      badges.some((badge) => badge.info.kind === "image" && badge.info.path !== undefined),
-    );
+    const imageNames: string[] = [];
+    for (const { badges } of entries) {
+      for (const badge of badges) {
+        const { info } = badge;
+        if (info.kind !== "image" || info.path === undefined) continue;
+        const resolved = resolveFileRef(info.path, rootCwd, cwd);
+        if (resolved === null) continue;
+        const name = resolved.slice(resolved.lastIndexOf("/") + 1);
+        if (name !== "" && !imageNames.includes(name)) imageNames.push(name);
+      }
+    }
     const shown = new Set<string>();
-    if (hasImage) {
+    if (imageNames.length > 0) {
       for (const bubble of turn) {
+        // 生成画像のファイル名が本文に無ければ Markdown 画像として表示されていないため、解析を省く
+        if (!imageNames.some((name) => bubble.text.includes(name))) continue;
         for (const src of markdownImageSources(bubble.text)) {
           const resolved = resolveFileRef(src, rootCwd, cwd);
           if (resolved !== null) shown.add(fileTreeFetchPath(cwd, resolved));
