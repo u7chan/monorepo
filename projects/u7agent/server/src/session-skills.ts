@@ -29,6 +29,11 @@ export const SKILL_COMMAND_PREFIX = "/skill:";
 const SKILL_COMMAND_TOKEN = /^\/skill:(\S+)/;
 const SKILL_COMMAND_SPACE = /^\s+/;
 
+/** 1 つのメッセージで指定できるスキルの最大件数。本文を読む前に拒否する */
+export const MAX_SKILL_COMMANDS_PER_MESSAGE = 16;
+/** 展開後の最大文字数。単一スキルの最大 (2 MiB バイト) とヘッダーが収まる余裕を取る */
+export const MAX_EXPANDED_SKILL_CHARS = 4 * 1024 * 1024;
+
 export interface ParsedSkillCommands {
   /** 先頭から連続して並ぶスキル名 (構文上の並び。解決できるかは展開側が決める) */
   names: string[];
@@ -190,36 +195,57 @@ export interface ExpandedSkillCommands {
 
 /**
  * 送信経路で先頭に連続する `/skill:` をまとめて本文ブロックへ置換する。接頭辞なし・未知の名前で
- * 展開できなければ素通し。本文が取れないときだけ 4xx / 502 で止める (黙って欠いた本文を送らない)。
+ * 展開できなければ素通し。件数・合計文字数の上限を超えたときと本文が取れないときは送信を止める。
  */
 export async function expandSkillCommands(text: string, input: SessionSkillsInput): Promise<ExpandedSkillCommands> {
   const commands = parseSkillCommands(text);
   if (!commands) return { text, count: 0 };
+  if (commands.names.length > MAX_SKILL_COMMANDS_PER_MESSAGE) {
+    throw httpError(400, `1 つのメッセージで指定できるスキルは ${MAX_SKILL_COMMANDS_PER_MESSAGE} 件までです`);
+  }
   const resolved = await resolveSessionSkills(input);
+  const skillCache = new Map<string, ResolvedSessionSkill | null>();
+  const bodyCache = new Map<string, string>();
   const blocks: string[] = [];
   let rest = commands.args;
+  let totalChars = 0;
   for (let index = 0; index < commands.names.length; index += 1) {
     const name = commands.names[index] as string;
-    const skill = resolved.find((item) => item.info.name === name && !item.info.shadowed);
+    let skill = skillCache.get(name);
+    if (skill === undefined) {
+      skill = resolved.find((item) => item.info.name === name && !item.info.shadowed) ?? null;
+      skillCache.set(name, skill);
+    }
     if (!skill) {
       // 未知のスキル以降は展開せず、打った順のまま本文へ残す
       const unknown = commands.names.slice(index).map((unknownName) => `${SKILL_COMMAND_PREFIX}${unknownName}`);
       rest = [...unknown, commands.args].filter(Boolean).join(" ");
       break;
     }
-    const body = await resolveSkillBody(skill, input);
-    blocks.push(
-      formatSkillCommandBlock({
-        name: skill.info.name,
-        location: skill.info.location,
-        body,
-        // ファイル / 組み込みとも実体のある場所を示す (組み込みは仮想パスだが、案内の基準は同じ)
-        baseDir: dirname(skill.info.location),
-      }),
-    );
+    let body = bodyCache.get(name);
+    if (body === undefined) {
+      body = await resolveSkillBody(skill, input);
+      bodyCache.set(name, body);
+    }
+    const block = formatSkillCommandBlock({
+      name: skill.info.name,
+      location: skill.info.location,
+      body,
+      // ファイル / 組み込みとも実体のある場所を示す (組み込みは仮想パスだが、案内の基準は同じ)
+      baseDir: dirname(skill.info.location),
+    });
+    totalChars += block.length + (blocks.length > 0 ? 2 : 0);
+    if (totalChars > MAX_EXPANDED_SKILL_CHARS) {
+      throw httpError(413, `展開後のスキル本文が長すぎます（上限 ${MAX_EXPANDED_SKILL_CHARS} 文字）`);
+    }
+    blocks.push(block);
   }
   if (blocks.length === 0) return { text, count: 0 };
-  return { text: (rest ? [...blocks, rest] : blocks).join("\n\n"), count: blocks.length };
+  const expanded = (rest ? [...blocks, rest] : blocks).join("\n\n");
+  if (expanded.length > MAX_EXPANDED_SKILL_CHARS) {
+    throw httpError(413, `展開後のスキル本文が長すぎます（上限 ${MAX_EXPANDED_SKILL_CHARS} 文字）`);
+  }
+  return { text: expanded, count: blocks.length };
 }
 
 /** 単一の `/skill:` を展開した本文を返す互換の入口 */

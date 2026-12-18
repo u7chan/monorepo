@@ -25,6 +25,30 @@ export interface SplitSkillBlocks {
 const SKILL_BLOCK_PATTERN =
   /^<skill name="([^"]+)" location="([^"]+)">\n(?:References are relative to [^\n]+\.\n\n)?([\s\S]*?)\n<\/skill>(?:\n\n|$)/;
 
+/** 生の先頭 `/skill:` の並び。サーバーの parseSkillCommands と同じ区切り規則 */
+const RAW_SKILL_COMMAND = /^\/skill:(\S+)/;
+const RAW_SKILL_SPACE = /^\s+/;
+
+/** 生の `/skill:` の並びを 1 スペース区切りへ揃える。先頭がコマンドでなければ null */
+function normalizeRawSkillCommands(text: string): string | null {
+  const names: string[] = [];
+  let rest = text;
+  while (true) {
+    const token = RAW_SKILL_COMMAND.exec(rest);
+    if (!token) break;
+    names.push(token[1] as string);
+    rest = rest.slice(token[0].length);
+    const space = RAW_SKILL_SPACE.exec(rest);
+    if (!space) break;
+    rest = rest.slice(space[0].length);
+    if (!rest.startsWith("/skill:")) break;
+  }
+  if (names.length === 0) return null;
+  const commands = names.map((name) => `/skill:${name}`);
+  const args = rest.trim();
+  return args ? [...commands, args].join(" ") : commands.join(" ");
+}
+
 /** 先頭に並ぶスキルブロックをすべて分解する。先頭がブロックでなければ null */
 export function splitSkillBlocks(text: string): SplitSkillBlocks | null {
   const blocks: SkillBlock[] = [];
@@ -49,12 +73,12 @@ export function splitSkillBlock(text: string): SkillBlock | null {
 }
 
 /**
- * 送信エコーの照合用の正規形。展開済みのブロックを、ユーザーが打った形 (`/skill:name ... 引数`) に戻す。
- * ローカルエコーは素の入力、`run_start` は展開後の本文で届くため、両者をこの形に寄せて突き合わせる。
+ * 送信エコーの照合用の正規形。展開済みブロックと生の `/skill:` の並びを `/skill:name ... 引数` に戻し、
+ * 素のローカルエコーと展開後の `run_start` を突き合わせる。
  */
 export function skillCommandForm(text: string): string {
   const split = splitSkillBlocks(text);
-  if (!split) return text;
+  if (!split) return normalizeRawSkillCommands(text) ?? text;
   const commands = split.blocks.map((block) => `/skill:${block.name}`);
   if (split.userMessage) commands.push(split.userMessage);
   return commands.join(" ");

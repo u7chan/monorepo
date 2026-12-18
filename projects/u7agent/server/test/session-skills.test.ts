@@ -16,6 +16,8 @@ import {
   expandSkillCommand,
   expandSkillCommands,
   listSessionSkills,
+  MAX_EXPANDED_SKILL_CHARS,
+  MAX_SKILL_COMMANDS_PER_MESSAGE,
   parseSkillCommands,
   resolveSessionSkills,
   type SessionSkillsInput,
@@ -343,6 +345,45 @@ test("expandSkillCommands は未知のスキルに当たった時点で打ち切
     text: "/skill:unknown /skill:writer 本文",
     count: 0,
   });
+});
+
+test("expandSkillCommands は同じスキルの本文を 1 回だけ取得して使い回す", async () => {
+  const { input, previewed } = expansionFixture();
+  const expanded = await expandSkillCommands("/skill:writer /skill:writer 本文", input);
+
+  assert.equal(expanded.count, 2);
+  assert.equal(previewed.length, 1, "同じスキルの preview は 1 回だけ");
+  assert.equal(expanded.text.match(/<skill name="writer"/g)?.length, 2, "ブロックは出現ごとに並べる");
+});
+
+test("expandSkillCommands はスキル数が上限を超えると本文を取得せず拒否する", async () => {
+  const { input, previewed } = expansionFixture();
+  const text = Array.from({ length: MAX_SKILL_COMMANDS_PER_MESSAGE + 1 }, () => "/skill:writer").join(" ");
+  await assert.rejects(
+    () => expandSkillCommands(text, input),
+    (thrown: unknown) => {
+      assert.equal((thrown as { statusCode?: number }).statusCode, 400);
+      return true;
+    },
+  );
+  assert.deepEqual(previewed, [], "上限超過は本文を読みに行かない");
+});
+
+test("expandSkillCommands は展開後の合計文字数が上限を超えると拒否する", async () => {
+  const root = mkdtempSync(join(tmpdir(), "u7agent-expand-chars-"));
+  const path = join(root, "proj/.agents/skills/big/SKILL.md");
+  const { workspace } = stubWorkspace({
+    skills: { "proj/.agents/skills": [skillEntry(path, "big")] },
+    bodies: { [path]: "あ".repeat(MAX_EXPANDED_SKILL_CHARS) },
+  });
+  const input: SessionSkillsInput = { rootCwd: root, relativeCwd: "proj", client: workspace };
+  await assert.rejects(
+    () => expandSkillCommands("/skill:big", input),
+    (thrown: unknown) => {
+      assert.equal((thrown as { statusCode?: number }).statusCode, 413);
+      return true;
+    },
+  );
 });
 
 test("expandSkillCommand は上書きされた組み込みではなく採用側の本文を使う", async () => {

@@ -79,6 +79,7 @@ References are relative to /workspace/.agents/skills/reviewer.
 - 本文の取得元はスコープ別: ファイル（共通 / プロジェクト）→ サンドボックスの `GET /v1/files/preview`、組み込み → BFF の registry。どちらも**送信時点**の内容を読む
 - 名前は優先順位 `プロジェクト > 共通 > 組み込み` で一意に解決する（[一覧 API](#get-apisessionsidskills) と同じ解決を共有）。共通 / 組み込みスキルはセッションのエージェントスナップショットの `commonSkillNames` / `builtinSkillNames`（[api-catalog.md](api-catalog.md#エージェント定義のスキル許可リスト)）で絞られ、外した名前は未知の名前と同じに素通しする（エラーにしない）。`allowNaturalInvocationBuiltin` / `allowNaturalInvocationFile` は索引から外すだけで、展開は止めない（[api-catalog.md](api-catalog.md#自然文での発火)）。未知の名前はそこで展開を打ち切り、その指定以降を本文に残す（先頭が未知なら全体を素通し）。`/skill:` で始まらない本文も素通しする（SDK と同じ挙動）
 - **本文は送信時点の内容**。ファイルが削除されていれば 404、2 MiB 超 / UTF-8 でない / バイナリは 400、サンドボックスへ到達できなければ 502 を返し、**メッセージは送らない**（切り詰めて黙って送るとモデルが読む本文が変わるため）
+- 同じスキルを複数回並べても本文の取得は 1 回にまとめる。1 つのメッセージで指定できるスキル数と展開後の合計文字数には上限があり、超えると送信を拒否する（件数超過は 400、文字数超過は 413）
 - 実行中（キュー / steering）に送った場合も同じ経路で展開する（`postMessage` が展開してから `SessionStore` へ渡す）
 - 一覧のタイトルは展開前の入力（`/skill:writer /skill:reviewer 3 行で書いて`）から作る。履歴（`messages[].text`）と `run_start.prompt` には展開後の本文が入り、クライアントは user バブルで先頭に並ぶブロックをすべて畳んで表示する（引数だけを吹き出しに残す）。コピーは畳んだブロックを打ったコマンド形（`/skill:writer /skill:reviewer 3 行で書いて`）へ戻す
 - 二重展開はしない。展開結果は `<skill …>` で始まるため、SDK 側の展開（`/skill:` 接頭辞）には当たらない

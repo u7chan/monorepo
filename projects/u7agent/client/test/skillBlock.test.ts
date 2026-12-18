@@ -96,3 +96,13 @@ test("skillCommandForm は複数ブロックを打ったコマンドの並びへ
     "/skill:writer /skill:unknown 3 行で書いて",
   );
 });
+
+test("skillCommandForm は生の /skill: の並びも区切りを正規化する", () => {
+  // サーバーは改行・連続空白も区切りとして展開するため、ローカルエコーの正規形を揃える
+  assert.equal(skillCommandForm("/skill:a\n/skill:b\n本文"), "/skill:a /skill:b 本文");
+  assert.equal(skillCommandForm("/skill:a   /skill:b   本文"), "/skill:a /skill:b 本文");
+  assert.equal(skillCommandForm("/skill:a\n本文"), "/skill:a 本文");
+  assert.equal(skillCommandForm("/skill:unknown\n本文"), "/skill:unknown 本文");
+  // コマンドで始まらない本文の改行は変えない
+  assert.equal(skillCommandForm("ふつうの\n本文"), "ふつうの\n本文");
+});
