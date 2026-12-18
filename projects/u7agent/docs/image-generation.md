@@ -307,7 +307,7 @@ SDK の画像 API 名と送信先は版で変わる（1.7.0 は `openrouter-imag
 - ツール結果本文には保存パスと一緒に使用モデル（実行時に読んだ `model`。Codex は画像モデルが返らないため `Codex（画像モデル不明）` と `プロバイダー: Codex`）を行で残す。会話履歴は `session.jsonl` の `toolResult` の生 content を正とするため、別途 DB へは保存せず、ライブ・復元後の両方でツール履歴の出力から何で生成したかを追える。設定を変更した後の実行にはその時点のモデルが入る
 - モデル行は結果本文の先頭に置く。投影（`toolResultSummary`）は先頭 900 文字（`SUMMARY_TEXT_MAX`）で切るため、長い `path` を指定しても表示からモデルが欠けないようにする
 - 生成物の確認は `read`。SDK の `read` は画像を返せる
-- チャットには生成画像の自動プレビューも出す（`client/src/components/chat/GenerationPreviewList.tsx`）。`generate_image` の成功カードから保存パスを読み、音声 / BGM のプレイヤーと同じ一覧に呼び出し順で並べて `ZoomableImage`（variant `markdown`）で表示し、直下にキャプションを付ける。順序はバッジ行（本文の上）→ 本文 → プレビュー → メタ行で、音声の再生と同じ（[speech-generation.md](speech-generation.md#チャットのプレイヤー)）
+- チャットには生成画像の自動プレビューも出す（`client/src/components/chat/GenerationPreviewList.tsx`）。`generate_image` の成功カードから保存パスを読み、音声 / BGM のプレイヤーと同じ一覧に呼び出し順で並べて `ZoomableImage`（variant `markdown`、読み込み失敗時は画像を描画しない）で表示し、直下にキャプションを付ける。順序はバッジ行（本文の上）→ 本文 → プレビュー → メタ行で、音声の再生と同じ（[speech-generation.md](speech-generation.md#チャットのプレイヤー)）
 - 同じターンの本文に同じ画像が Markdown 画像として書かれている場合、本文側を正として自動プレビューを出さない（二重に表示しない）。判定は描画と同じ Markdown 解析で本文の画像 src を拾い（コードブロックの中は除き、見出し・リスト・引用・表を含む）、root 相対へ解決して照合する（`client/src/lib/markdown/images.ts` の `markdownImageSources()` と `client/src/lib/generationInfo.ts` の `generationPreviewsOf()`）。ツール完了直後で本文にまだ画像が無い間は自動プレビューが出て、本文に画像が書かれると本文側の画像に移る
 - 自動プレビューは音声プレイヤーと同じ条件で解決し、cwd / rootCwd が未取得、結果本文にモデル行が無い、保存パスが読めない、失敗したカードでは出さない。alt は「生成した画像」
 - 本文の Markdown 画像は cwd 相対解決で行う。`![alt](generated/cafe.png)` を 1) `resolveFileRef(src, rootCwd, cwd)` → 2) `fileTreeFetchPath(cwd, resolved)` → 3) `fileRawUrl(rootRelative, imageVersion)` の 3 段で解決し、添付画像と同じ `ZoomableImage`（variant `markdown`）で表示する（[markdown.md](markdown.md#画像の-src-解決)）。解決できなければ従来どおり src をそのまま描く（外部 URL は CSP で読み込めない）
@@ -333,7 +333,7 @@ SDK の画像 API 名と送信先は版で変わる（1.7.0 は `openrouter-imag
 - 対応付けの単位はターン（user バブルの次から次の user バブルまで）。生成カードの保存パスを root 相対へ解決した表を作り、そのターンの各バブルへ配る（`client/src/lib/generationInfo.ts` の `generationCaptionsOf`）。履歴の投影は**本文を持たない** assistant message を表示せず、その tool call を次の表示 message へ繰り上げる（`carriedTools`）ため、カードが前のバブルに残るのは本文と tool call を同居させた assistant message の後ろに最終本文の message が続く場合になる。繰り上げ先がターン内に無いときは同じターンの本文なし応答のツールを最後の 1 item にまとめる。どちらでも対応が取れるよう、バブル内では閉じない（ライブと復元で同じ見えにする）
 - 画像は本文の段落の中の **Markdown の `![alt](src)`** だけに出す（生 HTML の `<img>` は [拡大表示](markdown.md#画像の拡大表示)の対象だが、キャプションは持たない）。`src` は cwd 相対で書かれるため、`generated/x.png` と `./generated/x.png` の差では落とさない（[markdown.md](markdown.md#画像の-src-解決) の解決結果で引く）
 - 見た目はアイコン + モデル（音声はボイスも）+ 保存パスで、パスは結果本文の cwd 相対のまま。長い値は省略し、全文は `title` に置く
-- 画像の読み込みに失敗しても、対応が取れていれば出す（失敗時の表示は[画像の拡大表示](markdown.md#画像の拡大表示)の既存の契約に任せる）
+- 画像の読み込みに失敗しても、対応が取れていればキャプションは出す（画像自体は自動プレビュー側で描画しない。[画像の拡大表示](markdown.md#画像の拡大表示)）
 - 出さない条件: 対応が取れない画像（別のターンでの再掲・`cp` したコピー・リネーム後・外部 URL）、見出し / 表のセル / 引用の中、リンクの中の画像、添付画像、保存パスが結果本文に無いカード（モデル行を書く前のセッション / 投影で切れた）、`cwd` が未取得（画像の src も解決できない）
 
 ## API
