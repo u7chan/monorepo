@@ -5,7 +5,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import test from "node:test";
 import type { Bubble, ToolCard } from "../src/lib/chatTypes";
-import { generationCaptionsOf, type GenerationInfo } from "../src/lib/generationInfo";
+import { generationCaptionsOf, generationPreviewsOf, type GenerationInfo } from "../src/lib/generationInfo";
 
 // MessageView は AttachedFiles 経由で api/http.ts (location.origin を読む) を辿るため、先に shim を置く
 globalThis.location ??= { origin: "http://localhost:3000", hostname: "localhost" } as Location;
@@ -169,17 +169,14 @@ test("描画: 音声プレイヤーの直下にもボイスつきでキャプシ
     skillLoads: [],
   };
   const captions = generationCaptionsOf([bubble], { rootCwd: ROOT_CWD, cwd: CWD }).get(1);
-  const html = renderMessage(bubble, { captions });
+  const previews = generationPreviewsOf([bubble], { rootCwd: ROOT_CWD, cwd: CWD }).get(1) ?? [];
+  const html = renderMessage(bubble, { captions, previews });
   assert.ok(html.includes("</audio>"), "プレイヤーが出ていない");
   // モデルは本文の上のバッジにも出るため、プレイヤーより後ろだけを見る
   const afterPlayer = html.slice(html.indexOf("</audio>"));
   assert.ok(afterPlayer.includes(">google/gemini-3.8-flash-tts<"), "モデルが出ていない");
   assert.ok(afterPlayer.includes("ボイス Kore"), "ボイスが出ていない");
   assert.ok(afterPlayer.includes(">generated/intro.mp3<"), "保存パスが出ていない");
-  const withoutCaptions = renderMessage(bubble);
-  assert.equal(
-    withoutCaptions.slice(withoutCaptions.indexOf("</audio>")).includes("google/gemini-3.8-flash-tts"),
-    false,
-    "captions 未指定で出している",
-  );
+  const withoutPreviews = renderMessage(bubble, { captions });
+  assert.equal(withoutPreviews.includes("</audio>"), false, "previews 未指定で出している");
 });

@@ -5,6 +5,7 @@
 import type { Bubble, ToolCard } from "./chatTypes";
 import { fileTreeFetchPath } from "./fileTree";
 import { resolveFileRef } from "./fileRef";
+import { markdownImageSources } from "./markdown/images";
 import { headValue } from "./toolOutput";
 
 export type GenerationKind = "image" | "speech" | "bgm";
@@ -98,4 +99,68 @@ export function generationCaptionsOf(
     captions.set(bubble.id, turn);
   }
   return captions;
+}
+
+/** バブル id → そのバブルに出す生成物のプレビュー候補（呼び出し順） */
+export type GenerationPreviews = Map<number, GenerationBadge[]>;
+
+/**
+ * 生成物のプレビュー候補をバブルごとに返す。画像は同じターンの本文に Markdown 画像として
+ * 書かれたものを外し、本文と二重に表示しない。
+ */
+export function generationPreviewsOf(
+  bubbles: readonly Bubble[],
+  { rootCwd, cwd }: { rootCwd: string; cwd: string },
+): GenerationPreviews {
+  const previews: GenerationPreviews = new Map();
+  if (rootCwd === "" || cwd === "") return previews;
+  let turn: Bubble[] = [];
+  const flush = (): void => {
+    if (turn.length === 0) return;
+    const entries = turn.map((bubble) => ({ bubble, badges: generationBadgesOf(bubble.tools) }));
+    const imageNames: string[] = [];
+    for (const { badges } of entries) {
+      for (const badge of badges) {
+        const { info } = badge;
+        if (info.kind !== "image" || info.path === undefined) continue;
+        const resolved = resolveFileRef(info.path, rootCwd, cwd);
+        if (resolved === null) continue;
+        const name = resolved.slice(resolved.lastIndexOf("/") + 1);
+        if (name !== "" && !imageNames.includes(name)) imageNames.push(name);
+      }
+    }
+    const shown = new Set<string>();
+    if (imageNames.length > 0) {
+      for (const bubble of turn) {
+        // 生成画像のファイル名が本文に無ければ Markdown 画像として表示されていないため、解析を省く
+        if (!imageNames.some((name) => bubble.text.includes(name))) continue;
+        for (const src of markdownImageSources(bubble.text)) {
+          const resolved = resolveFileRef(src, rootCwd, cwd);
+          if (resolved !== null) shown.add(fileTreeFetchPath(cwd, resolved));
+        }
+      }
+    }
+    for (const { bubble, badges } of entries) {
+      const items: GenerationBadge[] = [];
+      for (const badge of badges) {
+        const { info } = badge;
+        if (info.path === undefined) continue;
+        const resolved = resolveFileRef(info.path, rootCwd, cwd);
+        if (resolved === null) continue;
+        if (info.kind === "image" && shown.has(fileTreeFetchPath(cwd, resolved))) continue;
+        items.push(badge);
+      }
+      previews.set(bubble.id, items);
+    }
+    turn = [];
+  };
+  for (const bubble of bubbles) {
+    if (bubble.role === "user") {
+      flush();
+      continue;
+    }
+    turn.push(bubble);
+  }
+  flush();
+  return previews;
 }
