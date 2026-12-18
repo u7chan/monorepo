@@ -122,14 +122,32 @@ export function SessionRow({
               {/* 状態ラベルは truncate の外に置く (長いエージェント名でも切れない)。
                   ラベルは button 内の可視テキストなので、読み上げ名にはそのまま入る */}
               {status.label ? (
-                <span
-                  className={cn(
-                    "shrink-0 rounded-full border px-1.5 leading-none whitespace-nowrap",
-                    LABEL_TONE[status.tone],
-                  )}
-                  title={status.label}
-                >
-                  {status.label}
+                <span className="relative inline-flex shrink-0">
+                  <span
+                    className={cn("rounded-full border px-1.5 leading-none whitespace-nowrap", LABEL_TONE[status.tone])}
+                    title={status.label}
+                  >
+                    {status.label}
+                  </span>
+                  {status.label === "実行中" ? (
+                    <svg className="session-status-orbit" aria-hidden="true" focusable="false">
+                      <rect
+                        className="session-status-orbit-tail"
+                        width="100%"
+                        height="100%"
+                        rx="999"
+                        pathLength="100"
+                      />
+                      <rect className="session-status-orbit-mid" width="100%" height="100%" rx="999" pathLength="100" />
+                      <rect
+                        className="session-status-orbit-head"
+                        width="100%"
+                        height="100%"
+                        rx="999"
+                        pathLength="100"
+                      />
+                    </svg>
+                  ) : null}
                 </span>
               ) : null}
             </small>

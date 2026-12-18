@@ -1462,6 +1462,52 @@
     animation: dot-pulse 1.2s ease-in-out infinite;
   }
 
+  /* 実行中バッジの外周を回る軌跡。状態はラベルとドットが示す装飾なので、reduced-motion / forced-colors では出さない */
+  .session-status-orbit {
+    position: absolute;
+    inset: -1px;
+    width: calc(100% + 2px);
+    height: calc(100% + 2px);
+    overflow: visible;
+    pointer-events: none;
+  }
+  .session-status-orbit rect {
+    fill: none;
+    stroke: var(--c-focus);
+    stroke-linecap: round;
+    animation: session-status-orbit-run 1.6s linear infinite;
+  }
+  .session-status-orbit-tail {
+    opacity: 0.22;
+    stroke-width: 2;
+    stroke-dasharray: 34 66;
+  }
+  .session-status-orbit-mid {
+    opacity: 0.48;
+    stroke-width: 1.5;
+    stroke-dasharray: 20 80;
+  }
+  .session-status-orbit-head {
+    opacity: 1;
+    stroke-width: 1.25;
+    stroke-dasharray: 7 93;
+  }
+  @keyframes session-status-orbit-run {
+    to {
+      stroke-dashoffset: -100;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .session-status-orbit {
+      display: none;
+    }
+  }
+  @media (forced-colors: active) {
+    .session-status-orbit {
+      display: none;
+    }
+  }
+
   /* サービスの状態表示 (トップバー)。状態は色だけでなく形 (塗りドット / 薄いドット / ! / スピナー) でも区別する */
   .serve-badge {
     @apply inline-flex h-7.5 items-center gap-1.5 rounded-full border border-line px-2.5 text-1xs whitespace-nowrap text-ink-soft;
