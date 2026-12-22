@@ -135,12 +135,22 @@ describe("names containing % in the API", () => {
     },
   )
 
+  it("lists a directory when the URL leaves % unescaped", async () => {
+    await mkdir(path.join(PUBLIC_DIR, "50%"), { recursive: true })
+    await Bun.write(path.join(PUBLIC_DIR, "50%", "in.txt"), "in")
+
+    const res = await get("/api/public/50%")
+
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ files: [{ name: "in.txt" }] })
+  })
+
   it.each([
     "public/%2e%2e%2fprivate",
     "public/%2e%2e%5cprivate",
     "public%2f..%2fprivate",
     "public/a%00b",
-    "public/%FF",
+    "public/%/..%2f..%2fprivate",
   ])("rejects the listing path %p", async (encodedPath) => {
     const res = await get(`/api/${encodedPath}`)
 

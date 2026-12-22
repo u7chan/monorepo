@@ -216,7 +216,8 @@ describe("GET /public/*", () => {
     "%2e%2e%5cprivate%5csecret.txt",
     "sub%2f..%2f..%2fprivate%2fsecret.txt",
     "secret%00.txt",
-    "%FF.txt",
+    "%/%2e%2e%2f%2e%2e%2fprivate%2fsecret.txt",
+    "%FF%2f..%2f..%2fprivate%2fsecret.txt",
   ])("rejects the encoded path %p", async (encodedPath) => {
     await writeFile(path.join(UPLOAD_DIR, "private", "secret.txt"), "secret")
 
@@ -225,6 +226,30 @@ describe("GET /public/*", () => {
     )
 
     expect(res.status).toBe(403)
+  })
+
+  it.each(["100%.txt", "50%/in.txt", "100%ab.txt", "日本語 100%.txt"])(
+    "serves %p when the URL leaves % unescaped",
+    async (name) => {
+      const filePath = path.join(UPLOAD_DIR, "public", name)
+      await mkdir(path.dirname(filePath), { recursive: true })
+      await writeFile(filePath, name)
+
+      const res = await app.request(
+        new Request(`http://localhost/public/${name}`),
+      )
+
+      expect(res.status).toBe(200)
+      expect(await res.text()).toBe(name)
+    },
+  )
+
+  it("returns 404 for an undecodable escape that names no file", async () => {
+    const res = await app.request(
+      new Request("http://localhost/public/%FF.txt"),
+    )
+
+    expect(res.status).toBe(404)
   })
 
   it("does not decode a double-encoded traversal", async () => {

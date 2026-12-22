@@ -336,7 +336,7 @@ No server-side changes are required to add an integrating system. It only needs 
 - `GET /public/<path>` — unauthenticated. Serves `UPLOAD_DIR/public/<path>` as-is, including HTML/XHTML/SVG.
 - `Content-Type` is inferred from the file extension (`mime-types`). Unknown extensions fall back to `application/octet-stream`.
 - Percent-encode each path segment exactly once (`100%.txt` -> `/public/100%25.txt`).
-- Directories return 404. Path traversal returns 403, and so does a path with an encoded separator (`%2f`, `%5c`), a NUL byte or a malformed escape.
+- Directories return 404. Path traversal returns 403, and so does a path with an encoded separator (`%2f`, `%5c`) or a NUL byte. An escape that cannot be decoded (a bare `%`, `%FF`) is taken literally.
 - No `Cache-Control` or CORS headers are sent, and `Range` requests are not supported (the whole file is returned).
 
 ### Write
