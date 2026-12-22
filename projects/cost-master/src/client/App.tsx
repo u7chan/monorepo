@@ -4,6 +4,7 @@ import {
   MASTER_KINDS,
   type CostKind,
   type CostMasterPayload,
+  type CostModelPrice,
   type CostUnit,
   type MasterKind,
 } from "../shared/contract";
@@ -40,9 +41,14 @@ export function App() {
   // null は未操作。読めないときはアップロードが復旧の手段なので、操作されるまで開いておく
   const [panel, setPanel] = useState<boolean | null>(null);
   const panelOpen = panel ?? state.status === "error";
-  const onUploaded = useCallback(() => {
-    // 読み直しで閉じると、反映した結果の通知まで消える
+  const onSettled = useCallback((applied: boolean) => {
+    // 反映中に閉じられていても、結果の通知を見落とさせない
     setPanel(true);
+
+    if (!applied) {
+      return;
+    }
+
     // アップロードで直した直後に、前回のトグル失敗の案内を残さない
     setToggleError(null);
     setNonce((value) => value + 1);
@@ -111,7 +117,10 @@ export function App() {
         </button>
       </header>
 
-      <div id="master-panel">{panelOpen ? <MasterPanel onUploaded={onUploaded} /> : null}</div>
+      {/* 閉じるたびに外すと、反映中の状態が消えて同じファイルを二重に送れてしまう */}
+      <div id="master-panel" hidden={!panelOpen}>
+        <MasterPanel onSettled={onSettled} />
+      </div>
 
       {state.status === "loading" ? (
         <p class="notice" role="status">
@@ -339,7 +348,7 @@ function ModelRow({
           {group.enabled ? null : <span class="model-state">出さない</span>}
           {group.note === null ? null : <p class="model-note">{group.note}</p>}
         </div>
-        {input === null ? null : <span class="model-input">入力 {formatAmount(input.costUsd, unit)}</span>}
+        {input === null ? null : <span class="model-input">入力 {priceText(input, unit)}</span>}
         {inputOnlyToken ? <span class="model-input">入力のみ</span> : null}
         {count > 1 ? (
           <button
@@ -368,7 +377,7 @@ function ModelRow({
           onChange={(event) => onToggle(group.modelId, event.currentTarget.checked)}
         />
       </label>
-      {open && count > 1 ? <PriceDetail lines={lines} unit={unit} /> : null}
+      {open && count > 1 ? <PriceDetail lines={lines} lowest={lowest} /> : null}
     </li>
   );
 }
@@ -386,7 +395,12 @@ function Price({ amount, suffix }: { amount: string; suffix: string }) {
   );
 }
 
-function PriceDetail({ lines, unit }: { lines: readonly PriceLine[]; unit: CostUnit }) {
+/** 見出しと違う単位の単価だけ、単位を付けて区別する */
+function priceText(price: CostModelPrice, headingUnit: CostUnit): string {
+  return price.unit === headingUnit ? formatAmount(price.costUsd, price.unit) : formatCost(price.costUsd, price.unit);
+}
+
+function PriceDetail({ lines, lowest }: { lines: readonly PriceLine[]; lowest: CostModelPrice }) {
   return (
     <div class="detail">
       {lines.map((line) => (
@@ -395,12 +409,11 @@ function PriceDetail({ lines, unit }: { lines: readonly PriceLine[]; unit: CostU
           <ul class="detail-prices">
             {line.prices.map(({ size, price }) => (
               <li key={priceKey(price)}>
-                <span class="variant">{size === "" ? "基本" : size}</span>
-                <span class="detail-price">
-                  {price.unit === unit
-                    ? formatAmount(price.costUsd, price.unit)
-                    : formatCost(price.costUsd, price.unit)}
+                <span class="variant">
+                  {sideOf(price) === sideOf(lowest) ? "" : "入力 "}
+                  {size === "" ? "基本" : size}
                 </span>
+                <span class="detail-price">{priceText(price, lowest.unit)}</span>
               </li>
             ))}
           </ul>
@@ -415,12 +428,12 @@ const MASTER_DESCRIPTION: Record<MasterKind, string> = {
   enabled: "一覧に出す / 出さないの判断。まとめて変えるときに使う",
 };
 
-function MasterPanel({ onUploaded }: { onUploaded: () => void }) {
+function MasterPanel({ onSettled }: { onSettled: (applied: boolean) => void }) {
   return (
     <section class="master" aria-label="マスタの更新">
       <div class="group">
         {MASTER_KINDS.map((kind) => (
-          <MasterFileRow key={kind} kind={kind} onUploaded={onUploaded} />
+          <MasterFileRow key={kind} kind={kind} onSettled={onSettled} />
         ))}
       </div>
       <p class="caption">
@@ -431,7 +444,7 @@ function MasterPanel({ onUploaded }: { onUploaded: () => void }) {
   );
 }
 
-function MasterFileRow({ kind, onUploaded }: { kind: MasterKind; onUploaded: () => void }) {
+function MasterFileRow({ kind, onSettled }: { kind: MasterKind; onSettled: (applied: boolean) => void }) {
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ text: string; error: boolean } | null>(null);
@@ -444,12 +457,13 @@ function MasterFileRow({ kind, onUploaded }: { kind: MasterKind; onUploaded: () 
 
       if (!result.ok) {
         setNote({ text: result.message, error: true });
+        onSettled(false);
         return;
       }
 
       setNote({ text: `反映しました${result.version === null ? "" : `（v${result.version}）`}`, error: false });
       setFile(null);
-      onUploaded();
+      onSettled(true);
     } finally {
       setBusy(false);
     }

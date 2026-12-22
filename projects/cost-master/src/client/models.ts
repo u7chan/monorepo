@@ -156,7 +156,7 @@ export type PriceSummary = {
   /** 並べ替えと行の右端に使う 1 件 */
   lowest: CostModelPrice;
   highestUsd: number;
-  /** `lowest` が出力側のときの、同じ単位の入力単価 */
+  /** `lowest` が出力側のときの入力単価。同じ単位を優先するが、`unit` と違うこともある */
   input: CostModelPrice | null;
   /** 内訳に出す価格の数。`input` は行に出すので含めない */
   count: number;
@@ -164,21 +164,22 @@ export type PriceSummary = {
 };
 
 export function summarizePrices(group: ModelGroup): PriceSummary | null {
-  const unit = SECTION_UNITS.find((candidate) => group.prices.some((price) => price.unit === candidate));
+  const outputs = group.prices.filter((price) => sideOf(price) === "output");
+  const basis = outputs.length > 0 ? outputs : group.prices;
+  const unit = SECTION_UNITS.find((candidate) => basis.some((price) => price.unit === candidate));
 
   if (unit === undefined) {
     return null;
   }
 
-  const sameUnit = group.prices.filter((price) => price.unit === unit);
-  const outputs = sameUnit.filter((price) => sideOf(price) === "output");
-  const candidates = outputs.length > 0 ? outputs : sameUnit;
+  const candidates = basis.filter((price) => price.unit === unit);
   // 加算オプション（style_references など）は単独では買えないので、基本か解像度の行があるうちは最安に選ばない
   const standalone = candidates.filter(
     ({ variant }) => variant === "" || variantOrder(splitVariant(variant).size).numeric,
   );
   const lowest = (standalone.length > 0 ? standalone : candidates).reduce((a, b) => (b.costUsd < a.costUsd ? b : a));
-  const input = outputs.length > 0 ? (sameUnit.find((price) => sideOf(price) === "input") ?? null) : null;
+  const inputs = outputs.length > 0 ? group.prices.filter((price) => sideOf(price) === "input") : [];
+  const input = inputs.find((price) => price.unit === unit) ?? inputs[0] ?? null;
   const details = group.prices.filter((price) => price !== input);
 
   return {

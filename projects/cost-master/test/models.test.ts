@@ -135,6 +135,18 @@ describe("summarizePrices", () => {
     expect(summary.count).toBe(1);
   });
 
+  test("入力と出力で単位が違っても出力を代表にし、入力は元の単位のまま持つ", () => {
+    const summary = summaryOf(
+      price({ kind: "speech", billable: "input_text", unit: "token", costUsd: 0.0000005 }),
+      price({ kind: "speech", billable: "output_audio", unit: "minute", costUsd: 0.15 }),
+    );
+
+    expect(summary.unit).toBe("minute");
+    expect(summary.lowest.billable).toBe("output_audio");
+    expect(summary.input?.unit).toBe("token");
+    expect(summary.count).toBe(1);
+  });
+
   test("内訳は品質ごとに分け、低い品質・小さい解像度から並べる", () => {
     const summary = summaryOf(
       price({ variant: "high_1k", costUsd: 0.0225 }),
