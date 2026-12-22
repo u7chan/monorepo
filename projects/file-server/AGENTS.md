@@ -342,7 +342,7 @@ No server-side changes are required to add an integrating system. It only needs 
 ### Write
 
 1. `POST /login` — only needed when auth is enabled (`AUTH_DIR`). Form fields `username`, `password`, `returnTo`. Success sets the `session` cookie and redirects; a failed login returns 401 with the login page HTML.
-2. `POST /api/upload` — multipart with `files` (up to 10) and `path` (virtual path). When `path` is an existing directory or ends with `/`, the uploaded file name is appended; otherwise `path` is used as the destination file path. Parent directories are created automatically, and same-name files are overwritten. Response: `{ success, uploaded: string[], failed: { name, reason }[] }`.
+2. `POST /api/upload` — multipart with `files` (up to 10) and `path` (virtual path). When `path` is an existing directory or ends with `/`, the uploaded file name is appended; otherwise `path` is used as the destination file path. Parent directories are created automatically, and same-name files are overwritten. Response: `{ success, uploaded: string[], failed: { name, reason }[] }`. `reason` is a fixed message (`mapUploadError`); never put a raw error message in it, because Node includes the absolute server path. Unexpected errors go to the server log.
 3. With auth disabled there is no login step: API requests are anonymous and have full write access.
 
 ### Health check
