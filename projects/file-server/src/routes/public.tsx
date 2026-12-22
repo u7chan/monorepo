@@ -4,7 +4,7 @@ import { Hono } from "hono"
 import type { AppBindings } from "../types"
 import { decodeVirtualPath } from "../utils/fileRouteUtils"
 import { resolveResponseMimeType } from "../utils/mimeType"
-import { isNodeErrorCode } from "../utils/nodeError"
+import { isMissingPathError } from "../utils/nodeError"
 import { isPathTraversal } from "../utils/pathTraversal"
 import {
   errorResponse,
@@ -41,7 +41,7 @@ publicRoutes.get("/*", async (c) => {
       headers: { "Content-Type": responseMimeType },
     })
   } catch (err: unknown) {
-    if (isNodeErrorCode(err, "ENOENT")) {
+    if (isMissingPathError(err)) {
       return errorResponse(c, "NotFound", "File not found", 404)
     }
     throw err

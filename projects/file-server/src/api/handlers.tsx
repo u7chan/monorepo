@@ -17,7 +17,7 @@ import {
 } from "../utils/fileRouteUtils"
 import { resolveUploadPath } from "../utils/fileUtils"
 import { lookupMimeType } from "../utils/mimeType"
-import { isNodeErrorCode } from "../utils/nodeError"
+import { isMissingPathError } from "../utils/nodeError"
 import { isPathTraversal } from "../utils/pathTraversal"
 import {
   errorResponse,
@@ -74,7 +74,7 @@ export async function listFilesHandler(c: Context<AppBindings>) {
       files: files.map(({ mtime, ...file }) => file),
     })
   } catch (err: unknown) {
-    if (isNodeErrorCode(err, "ENOENT")) {
+    if (isMissingPathError(err)) {
       return errorResponse(c, "DirNotFound", "Directory does not exist", 400)
     }
     throw err
@@ -183,7 +183,7 @@ export async function updateFileHandler(c: Context<AppBindings>) {
       return errorResponse(c, "NotAFile", "Path is not a file", 400)
     }
   } catch (err: unknown) {
-    if (isNodeErrorCode(err, "ENOENT")) {
+    if (isMissingPathError(err)) {
       return errorResponse(c, "FileNotFound", "File does not exist", 400)
     }
     throw err

@@ -105,6 +105,7 @@ tests/
 ├── update.test.ts         # ファイル更新テスト
 ├── file-preview.test.ts   # HTML/XHTML/SVG と Markdown のプレビューテスト
 ├── markdown.test.tsx      # Markdown レンダラのテスト
+├── file-as-directory.test.ts # ファイルをディレクトリとして扱うパスのテスト
 ├── percent-names.test.ts  # `%` を含む名前とエンコード済みトラバーサルのテスト
 └── public-route.test.ts   # 外部公開ルートテスト
 ```

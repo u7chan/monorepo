@@ -11,3 +11,11 @@ export function isNodeErrorCode(error: unknown, code: string): boolean {
     (error as { code?: string }).code === code
   )
 }
+
+/**
+ * Why not ENOENT alone: a path that continues below a file, such as
+ * `plain.txt/x`, fails with ENOTDIR although it does not exist either.
+ */
+export function isMissingPathError(error: unknown): boolean {
+  return isNodeErrorCode(error, "ENOENT") || isNodeErrorCode(error, "ENOTDIR")
+}
