@@ -1,15 +1,19 @@
 const BASE_URL = "https://openrouter.ai/api/v1"
 const TIMEOUT_MS = 180_000
 const MAX_RESPONSE_BYTES = 32 * 1024 * 1024
-const MAX_DETAIL_LENGTH = 500
+const MAX_MESSAGE_LENGTH = 500
 
 export type Media = { data: Buffer; mimeType: string }
 
 export type Post = (
   path: string,
   body: Record<string, unknown>,
-  signal: AbortSignal,
 ) => Promise<Response>
+
+export type Generate = (
+  signal: AbortSignal,
+  request: (post: Post) => Promise<Media>,
+) => Promise<Media>
 
 type ClientOptions = {
   apiKey: string
@@ -21,40 +25,51 @@ export class OpenRouterError extends Error {
   constructor(
     message: string,
     readonly status?: number,
-    readonly detail?: string,
   ) {
     super(message)
     this.name = "OpenRouterError"
   }
 }
 
-export function createPost({
+export function createGenerate({
   apiKey,
   fetch: send = fetch,
   timeoutMs = TIMEOUT_MS,
-}: ClientOptions): Post {
-  return async (path, body, signal) => {
-    const response = await send(`${BASE_URL}${path}`, {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${apiKey}`,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify(body),
-      signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
-    })
-    if (response.ok) return response
+}: ClientOptions): Generate {
+  return async (clientSignal, request) => {
+    const signal = AbortSignal.any([
+      clientSignal,
+      AbortSignal.timeout(timeoutMs),
+    ])
+    const post: Post = async (path, body) => {
+      const response = await send(`${BASE_URL}${path}`, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${apiKey}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(body),
+        signal,
+      })
+      if (response.ok) return response
 
-    const text = (await readBytes(response)).toString("utf8")
-    const detail = (errorMessageOf(parseJson(text)) ?? text)
-      .replaceAll(apiKey, "***")
-      .trim()
-      .slice(0, MAX_DETAIL_LENGTH)
-    throw new OpenRouterError(
-      describeFailure(response.status, detail),
-      response.status,
-      detail,
-    )
+      const text = (await readBytes(response)).toString("utf8")
+      const detail = errorMessageOf(parseJson(text)) ?? text.trim()
+      throw new OpenRouterError(
+        describeFailure(response.status, detail),
+        response.status,
+      )
+    }
+
+    try {
+      return await request(post)
+    } catch (error) {
+      if (!(error instanceof OpenRouterError)) throw error
+      throw new OpenRouterError(
+        error.message.replaceAll(apiKey, "***").slice(0, MAX_MESSAGE_LENGTH),
+        error.status,
+      )
+    }
   }
 }
 
@@ -92,6 +107,8 @@ export function parseJson(text: string): unknown {
 }
 
 export function errorMessageOf(body: unknown) {
-  const error = (body as { error?: { message?: unknown } } | undefined)?.error
-  return typeof error?.message === "string" ? error.message : undefined
+  const error = (body as { error?: unknown } | null | undefined)?.error
+  if (typeof error === "string") return error
+  const message = (error as { message?: unknown } | null | undefined)?.message
+  return typeof message === "string" ? message : undefined
 }

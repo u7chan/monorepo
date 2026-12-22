@@ -17,6 +17,11 @@ afterEach(async () => {
   await current.disposeAsync()
 })
 
+const untilAborted = (signal: AbortSignal | null | undefined) =>
+  new Promise<never>((_resolve, reject) => {
+    signal?.addEventListener("abort", () => reject(signal.reason))
+  })
+
 const generateImage = {
   name: "generate_image",
   arguments: { prompt: "赤い傘" },
@@ -162,6 +167,24 @@ describe("generate_speech", () => {
     expect(requests).toHaveLength(1)
   })
 
+  test("送り直しを含めて制限時間内に終わらなければ打ち切る", async () => {
+    const { client, requests } = await setup(
+      cleanups,
+      async (body, init) => {
+        await Promise.race([Bun.sleep(70), untilAborted(init.signal)])
+        return body.response_format === "pcm"
+          ? new Response(new Uint8Array([1, 2]), {
+              headers: { "content-type": "audio/pcm;rate=24000;channels=1" },
+            })
+          : errorReply(400, "only supports response_format=pcm")
+      },
+      { timeoutMs: 100 },
+    )
+    const result = await client.callTool(generateSpeech)
+    expect(requests).toHaveLength(2)
+    expect(JSON.stringify(result.content)).toContain("時間内に完了しません")
+  })
+
   test("長すぎる文章は OpenRouter に送らない", async () => {
     const { client, requests } = await setup(cleanups, mp3)
     const result = await client.callTool({
@@ -203,10 +226,31 @@ describe("generate_bgm", () => {
     })
   })
 
+  test("音声を含まない使用量だけのイベントは読み飛ばす", async () => {
+    const { client } = await setup(cleanups, () =>
+      sse(
+        audioFrame(btoa("abc")),
+        stopFrame,
+        { choices: [], usage: { completion_tokens: 1 } },
+        "[DONE]",
+      ),
+    )
+    const result = await client.callTool(generateBgm)
+    expect(result.isError).toBeFalsy()
+  })
+
   test.each([
     ["途中で切断", [audioFrame(btoa("abc"))]],
     ["ストリーム内のエラー", [{ error: { message: "overloaded" } }]],
     ["音声なしの完了", [stopFrame, "[DONE]"]],
+    [
+      "壊れた JSON を挟む応答",
+      [audioFrame(btoa("abc")), '{"choices":[{"delta":', stopFrame, "[DONE]"],
+    ],
+    [
+      "想定外の形を挟む応答",
+      [audioFrame(btoa("abc")), { choices: "?" }, stopFrame, "[DONE]"],
+    ],
   ])("%s はツールのエラーになる", async (_name, events) => {
     const { client } = await setup(cleanups, () => sse(...events))
     const result = await client.callTool(generateBgm)
@@ -215,6 +259,29 @@ describe("generate_bgm", () => {
 })
 
 describe("失敗の扱い", () => {
+  const longError = { error: { message: `${apiKey} ${"x".repeat(2_000)}` } }
+
+  test.each([
+    [
+      "HTTP 400",
+      generateImage,
+      () => Response.json(longError, { status: 400 }),
+    ],
+    ["HTTP 200 の画像応答", generateImage, () => Response.json(longError)],
+    ["HTTP 200 の BGM 応答", generateBgm, () => sse(longError)],
+  ])(
+    "%s のエラー文は API キーを伏せ、長さを抑えて返す",
+    async (_name, call, reply) => {
+      const { client } = await setup(cleanups, reply)
+      const result = await client.callTool(call)
+      const text = JSON.stringify(result.content)
+      expect(result.isError).toBe(true)
+      expect(text).toContain("***")
+      expect(text).not.toContain(apiKey)
+      expect(text.length).toBeLessThan(700)
+    },
+  )
+
   test.each([
     [401, "API キーが無効"],
     [402, "残高が不足"],
@@ -230,11 +297,6 @@ describe("失敗の扱い", () => {
     expect(text).toContain(reason)
     expect(text).not.toContain(apiKey)
   })
-
-  const untilAborted = (signal: AbortSignal | null | undefined) =>
-    new Promise<Response>((_resolve, reject) => {
-      signal?.addEventListener("abort", () => reject(signal.reason))
-    })
 
   test("時間内に終わらない生成は打ち切る", async () => {
     const { client } = await setup(

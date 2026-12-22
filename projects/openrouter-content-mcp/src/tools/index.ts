@@ -2,7 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/server"
 import * as z from "zod/v4"
 import type { Models } from "../config"
 import { generateBgm } from "../openrouter/bgm"
-import type { Post } from "../openrouter/client"
+import type { Generate } from "../openrouter/client"
 import { generateImage } from "../openrouter/image"
 import type { createSpeechGenerator } from "../openrouter/speech"
 import { runGeneration } from "./runGeneration"
@@ -11,7 +11,7 @@ import { runGeneration } from "./runGeneration"
 const SPEECH_TEXT_MAX_LENGTH = 1_200
 
 type ToolOptions = {
-  post: Post
+  generate: Generate
   generateSpeech: ReturnType<typeof createSpeechGenerator>
   models: Models
   progressIntervalMs: number
@@ -19,7 +19,7 @@ type ToolOptions = {
 
 export function registerTools(
   server: McpServer,
-  { post, generateSpeech, models, progressIntervalMs }: ToolOptions,
+  { generate, generateSpeech, models, progressIntervalMs }: ToolOptions,
 ) {
   server.registerTool(
     "generate_image",
@@ -45,8 +45,9 @@ export function registerTools(
         label: "画像",
         model: models.image,
         progressIntervalMs,
-        generate: (signal) =>
-          generateImage(post, { model: models.image, ...input }, signal),
+        generate,
+        request: (post) =>
+          generateImage(post, { model: models.image, ...input }),
       }),
   )
 
@@ -80,8 +81,9 @@ export function registerTools(
         label: "音声",
         model: models.speech,
         progressIntervalMs,
-        generate: (signal) =>
-          generateSpeech({ model: models.speech, text, voice }, signal),
+        generate,
+        request: (post) =>
+          generateSpeech(post, { model: models.speech, text, voice }),
       }),
   )
 
@@ -105,8 +107,8 @@ export function registerTools(
         label: "BGM",
         model: models.bgm,
         progressIntervalMs,
-        generate: (signal) =>
-          generateBgm(post, { model: models.bgm, prompt }, signal),
+        generate,
+        request: (post) => generateBgm(post, { model: models.bgm, prompt }),
       }),
   )
 }

@@ -4,7 +4,7 @@ import {
 } from "@modelcontextprotocol/client"
 import { createApp } from "../src/app"
 import { loadConfig } from "../src/config"
-import { createPost } from "../src/openrouter/client"
+import { createGenerate } from "../src/openrouter/client"
 
 export const apiKey = "test-key"
 
@@ -31,7 +31,7 @@ export async function setup(
     body: Record<string, unknown>
   }[] = []
   const { models } = loadConfig({ OPENROUTER_API_KEY: apiKey, ...env })
-  const post = createPost({
+  const generate = createGenerate({
     apiKey,
     timeoutMs,
     fetch: async (url, init) => {
@@ -43,7 +43,7 @@ export async function setup(
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
-    fetch: createApp({ post, models, progressIntervalMs }).fetch,
+    fetch: createApp({ generate, models, progressIntervalMs }).fetch,
   })
   cleanups.defer(() => server.stop(true))
 

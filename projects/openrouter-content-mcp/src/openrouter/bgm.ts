@@ -24,21 +24,16 @@ const frameSchema = z.object({
 export async function generateBgm(
   post: Post,
   { model, prompt }: BgmRequest,
-  signal: AbortSignal,
 ): Promise<Media> {
-  const response = await post(
-    "/chat/completions",
-    {
-      model,
-      messages: [
-        { role: "user", content: `${prompt}\n\nInstrumental only, no vocals.` },
-      ],
-      modalities: ["text", "audio"],
-      audio: { format: "mp3" },
-      stream: true,
-    },
-    signal,
-  )
+  const response = await post("/chat/completions", {
+    model,
+    messages: [
+      { role: "user", content: `${prompt}\n\nInstrumental only, no vocals.` },
+    ],
+    modalities: ["text", "audio"],
+    audio: { format: "mp3" },
+    stream: true,
+  })
 
   const audio: Buffer[] = []
   let undecoded = ""
@@ -49,7 +44,11 @@ export async function generateBgm(
     const body = parseJson(data)
     const failure = errorMessageOf(body)
     if (failure !== undefined) throw new OpenRouterError(failure)
-    const choice = frameSchema.safeParse(body).data?.choices[0]
+    const frame = frameSchema.safeParse(body)
+    if (!frame.success) {
+      throw new OpenRouterError("BGM の応答を読み取れませんでした")
+    }
+    const choice = frame.data.choices[0]
     finishReason = choice?.finish_reason ?? finishReason
 
     undecoded += choice?.delta?.audio?.data ?? ""

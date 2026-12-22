@@ -30,13 +30,14 @@ const responseSchema = z.object({
 export async function generateImage(
   post: Post,
   { model, prompt, aspectRatio, quality }: ImageRequest,
-  signal: AbortSignal,
 ): Promise<Media> {
-  const response = await post(
-    "/images",
-    { model, prompt, n: 1, aspect_ratio: aspectRatio, quality },
-    signal,
-  )
+  const response = await post("/images", {
+    model,
+    prompt,
+    n: 1,
+    aspect_ratio: aspectRatio,
+    quality,
+  })
   const body = parseJson((await readBytes(response)).toString("utf8"))
   const parsed = responseSchema.safeParse(body)
   const image = parsed.data?.data[0]

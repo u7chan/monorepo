@@ -2,19 +2,25 @@ import type {
   CallToolResult,
   ServerContext,
 } from "@modelcontextprotocol/server"
-import { type Media, OpenRouterError } from "../openrouter/client"
+import {
+  type Generate,
+  type Media,
+  OpenRouterError,
+  type Post,
+} from "../openrouter/client"
 
 type Generation = {
   type: "image" | "audio"
   label: string
   model: string
   progressIntervalMs: number
-  generate: (signal: AbortSignal) => Promise<Media>
+  generate: Generate
+  request: (post: Post) => Promise<Media>
 }
 
 export async function runGeneration(
   { mcpReq }: ServerContext,
-  { type, label, model, progressIntervalMs, generate }: Generation,
+  { type, label, model, progressIntervalMs, generate, request }: Generation,
 ): Promise<CallToolResult> {
   const progressToken = mcpReq._meta?.progressToken
   const startedAt = performance.now()
@@ -37,7 +43,7 @@ export async function runGeneration(
   }, progressIntervalMs)
 
   try {
-    const { data, mimeType } = await generate(mcpReq.signal)
+    const { data, mimeType } = await generate(mcpReq.signal, request)
     const size = Math.ceil(data.length / 1024)
     return {
       content: [

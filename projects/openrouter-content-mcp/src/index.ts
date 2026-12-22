@@ -1,6 +1,6 @@
 import { createApp } from "./app"
 import { loadConfig } from "./config"
-import { createPost } from "./openrouter/client"
+import { createGenerate } from "./openrouter/client"
 
 const { host, port, allowedHosts, apiKey, models } = loadConfig(process.env)
 
@@ -9,8 +9,11 @@ const server = Bun.serve({
   port,
   // 既定の 10 秒では、15 秒間隔の keep-alive が届く前に切断される
   idleTimeout: 60,
-  fetch: createApp({ post: createPost({ apiKey }), models, allowedHosts })
-    .fetch,
+  fetch: createApp({
+    generate: createGenerate({ apiKey }),
+    models,
+    allowedHosts,
+  }).fetch,
 })
 
 console.log(`MCP server listening on ${new URL("/mcp", server.url)}`)

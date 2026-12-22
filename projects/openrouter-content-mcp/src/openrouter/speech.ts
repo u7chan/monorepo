@@ -9,19 +9,20 @@ const supportedFormatPatterns = [
   /is not supported\b[\s\S]*?\bsupported(?:\s+formats?)?\s*:\s*["']?(pcm|mp3)/i,
 ]
 
-export function createSpeechGenerator(post: Post) {
+export function createSpeechGenerator() {
   const knownFormats = new Map<string, Format>()
 
   return async (
+    post: Post,
     { model, text, voice }: SpeechRequest,
-    signal: AbortSignal,
   ): Promise<Media> => {
     const request = (format: Format) =>
-      post(
-        "/audio/speech",
-        { model, input: text, voice, response_format: format },
-        signal,
-      )
+      post("/audio/speech", {
+        model,
+        input: text,
+        voice,
+        response_format: format,
+      })
 
     const format = knownFormats.get(model) ?? "mp3"
     // 対応形式はモデル一覧の API からは分からず、違う形式を送ったときの 400 で初めて分かる
@@ -41,7 +42,7 @@ export function createSpeechGenerator(post: Post) {
 function supportedFormatOf(error: unknown) {
   if (!(error instanceof OpenRouterError) || error.status !== 400) return
   for (const pattern of supportedFormatPatterns) {
-    const format = pattern.exec(error.detail ?? "")?.[1]
+    const format = pattern.exec(error.message)?.[1]
     if (format) return format.toLowerCase() as Format
   }
 }

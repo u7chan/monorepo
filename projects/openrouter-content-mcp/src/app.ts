@@ -7,24 +7,24 @@ import {
 } from "@modelcontextprotocol/server"
 import type { Context } from "hono"
 import type { Models } from "./config"
-import type { Post } from "./openrouter/client"
+import type { Generate } from "./openrouter/client"
 import { createSpeechGenerator } from "./openrouter/speech"
 import { registerTools } from "./tools"
 
 type AppOptions = {
-  post: Post
+  generate: Generate
   models: Models
   allowedHosts?: string[]
   progressIntervalMs?: number
 }
 
 export function createApp({
-  post,
+  generate,
   models,
   allowedHosts = [],
   progressIntervalMs = 5_000,
 }: AppOptions) {
-  const generateSpeech = createSpeechGenerator(post)
+  const generateSpeech = createSpeechGenerator()
 
   const handler = createMcpHandler(
     () => {
@@ -33,7 +33,7 @@ export function createApp({
         version: "0.1.0",
       })
       registerTools(server, {
-        post,
+        generate,
         generateSpeech,
         models,
         progressIntervalMs,
