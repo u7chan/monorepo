@@ -5,10 +5,12 @@ import {
 } from "@modelcontextprotocol/client"
 import { createApp } from "../src/app"
 
-const cleanups: (() => Promise<unknown>)[] = []
+let cleanups = new AsyncDisposableStack()
 
 afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
+  const current = cleanups
+  cleanups = new AsyncDisposableStack()
+  await current.disposeAsync()
 })
 
 function serve(options?: Parameters<typeof createApp>[0]) {
@@ -17,7 +19,7 @@ function serve(options?: Parameters<typeof createApp>[0]) {
     port: 0,
     fetch: createApp(options).fetch,
   })
-  cleanups.push(() => server.stop(true))
+  cleanups.defer(() => server.stop(true))
   return new URL("/mcp", server.url)
 }
 
@@ -27,7 +29,7 @@ async function connect(url: URL, mode: "auto" | "legacy" = "auto") {
     { versionNegotiation: { mode } },
   )
   await client.connect(new StreamableHTTPClientTransport(url))
-  cleanups.push(() => client.close())
+  cleanups.defer(() => client.close())
   return client
 }
 

@@ -10,6 +10,12 @@ describe("loadConfig", () => {
     })
   })
 
+  test.each(["", "  "])("空の値 %j は未指定として扱う", (value) => {
+    expect(
+      loadConfig({ HOST: value, PORT: value, ALLOWED_HOSTS: value }),
+    ).toEqual(loadConfig({}))
+  })
+
   test("ALLOWED_HOSTS はカンマ区切りで、空白と空要素を無視する", () => {
     const { allowedHosts } = loadConfig({
       ALLOWED_HOSTS: "a.example.com, b.example.com,",
