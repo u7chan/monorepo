@@ -81,6 +81,13 @@ adding screens.
   `after:absolute after:inset-0` layer, so the row stays a single click target
   and is reachable by keyboard. Everything else that is interactive in the row
   sits above that layer with `relative z-10`; do not put `hx-get` on the `<li>`.
+  A file links to its directory plus `open=<path>` (`buildViewerHref`), and
+  `modalScript` opens that viewer on page load and on history restore, so a new
+  tab, a reload and Forward show the same file as a click.
+- The htmx history cache is off (`htmx-config` in `PageShell`): Back refetches the
+  page, so it never shows a list from before an upload or delete. Those requests
+  carry `HX-History-Restore-Request` and must get the full page, which
+  `isHtmxRequest` takes care of.
 - Row actions are quiet, ring-less icon buttons (`row*ClassName` in
   `buttonStyles.ts`, `gap-1`): one bordered box per action and row would outweigh
   the file names. `Download` comes first and is always visible, for files
@@ -92,7 +99,7 @@ adding screens.
 - Modals are `role="dialog"` panels inside `#file-viewer-container` /
   `#move-picker-container`. `modalScript` in `pageShellScripts.ts` handles Escape,
   focus and `inert` on `#app-shell` for both, asks before discarding an unsaved
-  edit, and restores the URL of the visible list from its `data-browse-href`.
+  edit (closing, or any GET into the viewer such as `Cancel`), and restores the URL of the visible list from its `data-browse-href`.
   Close them through `window.fileServer.closeViewer()` / `closePicker()` instead
   of emptying the container.
 - Transient feedback (upload progress and result, request errors without an

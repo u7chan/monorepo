@@ -209,7 +209,21 @@ describe("browse endpoint /", () => {
     const res = await app.request(new Request("http://localhost/?path=public"))
     const text = await res.text()
     expect(text).toContain('<a href="/?path=public%2Fdocs" hx-get="/browse')
-    expect(text).toContain('<a href="/file?path=public%2Fnote.txt" hx-get')
+    expect(text).toContain(
+      '<a href="/?path=public&amp;open=public%2Fnote.txt" hx-get="/file?path=public%2Fnote.txt"',
+    )
+  })
+
+  it("should list the directory for a link that names a file to open", async () => {
+    await Bun.write(path.join(UPLOAD_DIR, "public", "note.txt"), "x")
+
+    const res = await app.request(
+      new Request("http://localhost/?path=public&open=public%2Fnote.txt"),
+    )
+    expect(res.status).toBe(200)
+    const text = await res.text()
+    expect(text).toContain("<html")
+    expect(text).toContain('data-browse-href="/?path=public"')
   })
 
   it("should keep file names out of inline scripts", async () => {
@@ -275,6 +289,18 @@ describe("browse endpoint /", () => {
     expect(text).not.toContain("<html")
     expect(text).not.toContain("<head>")
     expect(text).not.toContain("htmx.min.js")
+  })
+
+  it("should return the full page when htmx restores history", async () => {
+    const res = await app.request(
+      new Request("http://localhost/?path=public", {
+        headers: { "HX-Request": "true", "HX-History-Restore-Request": "true" },
+      }),
+    )
+    expect(res.status).toBe(200)
+    const text = await res.text()
+    expect(text).toContain("<html")
+    expect(text).toContain('id="file-list-container"')
   })
 
   it("should return 404 for non-existent path", async () => {

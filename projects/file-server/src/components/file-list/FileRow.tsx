@@ -10,7 +10,11 @@ import {
   rowDangerActionButtonClassName,
   rowIconButtonClassName,
 } from "../buttonStyles"
-import { buildBrowseHref, buildEntryDownloadHref } from "../fileUrls"
+import {
+  buildBrowseHref,
+  buildEntryDownloadHref,
+  buildViewerHref,
+} from "../fileUrls"
 import { DeleteIcon } from "../icons/DeleteIcon"
 import { DownloadIcon } from "../icons/DownloadIcon"
 import { EditIcon } from "../icons/EditIcon"
@@ -47,8 +51,7 @@ function deleteConfirmMessage(file: BrowseEntry): string {
 function EntryLink({ file }: FileRowProps) {
   const isDir = file.type === "dir"
   const encodedPath = encodeURIComponent(file.path)
-  const fileHref = `/file?path=${encodedPath}`
-  const href = isDir ? buildBrowseHref(file.path) : fileHref
+  const href = isDir ? buildBrowseHref(file.path) : buildViewerHref(file.path)
 
   return (
     /* The `after` layer stretches the link over the whole row, so the row stays
@@ -57,7 +60,7 @@ function EntryLink({ file }: FileRowProps) {
        partial carries the id, so `#file-list-container` stays unique. */
     <a
       href={href}
-      hx-get={isDir ? `/browse?path=${encodedPath}` : fileHref}
+      hx-get={`${isDir ? "/browse" : "/file"}?path=${encodedPath}`}
       hx-target={isDir ? "#file-list-container" : "#file-viewer-container"}
       hx-swap="outerHTML"
       hx-push-url={href}

@@ -44,14 +44,13 @@ export const notificationScript = `
       return;
     }
     notify("Uploading…", { sticky: true });
-  });
-
-  document.addEventListener("htmx:xhr:progress", (event) => {
-    if (!isUploadForm(event) || !event.detail.lengthComputable) {
-      return;
-    }
-    const percent = Math.floor((event.detail.loaded / event.detail.total) * 100);
-    notify("Uploading… " + percent + "%", { sticky: true });
+    // Why not htmx:xhr:progress: it also fires for the response body, which
+    // would make the percentage drop after the upload has finished.
+    event.detail.xhr.upload.addEventListener("progress", ({ lengthComputable, loaded, total }) => {
+      if (lengthComputable) {
+        notify("Uploading… " + Math.floor((loaded / total) * 100) + "%", { sticky: true });
+      }
+    });
   });
 
   document.addEventListener("htmx:afterRequest", (event) => {
@@ -117,9 +116,11 @@ export const modalScript = `
     );
   };
 
+  const canDiscardEdit = () => !hasUnsavedEdit() || confirm("Discard unsaved changes?");
+
   const closeViewer = () => {
     const viewer = getViewer();
-    if (!viewer || (hasUnsavedEdit() && !confirm("Discard unsaved changes?"))) {
+    if (!viewer || !canDiscardEdit()) {
       return;
     }
     viewer.innerHTML = "";
@@ -140,6 +141,13 @@ export const modalScript = `
 
   document.addEventListener("htmx:beforeRequest", (event) => {
     const targetId = event.detail?.target?.id;
+    // Saving posts the edit; any GET into the viewer replaces it.
+    const replacesViewer =
+      targetId === "file-viewer-container" && event.detail.requestConfig.verb === "get";
+    if (replacesViewer && !canDiscardEdit()) {
+      event.preventDefault();
+      return;
+    }
     const opensModal =
       targetId === "file-viewer-container" || targetId === "move-picker-container";
     if (opensModal && !getDialog()) {
@@ -148,6 +156,24 @@ export const modalScript = `
   });
 
   document.addEventListener("htmx:afterSettle", syncPageBehindModal);
+
+  const openViewerFromUrl = async () => {
+    const path = new URLSearchParams(location.search).get("open");
+    const link = [...document.querySelectorAll("[data-file-row] a[hx-get^='/file?']")].find(
+      (candidate) => new URL(candidate.href).searchParams.get("open") === path,
+    );
+    if (!path || !link) {
+      return;
+    }
+    await htmx.ajax("GET", link.getAttribute("hx-get"), {
+      target: "#file-viewer-container",
+      swap: "outerHTML",
+    });
+    opener = link;
+  };
+
+  document.addEventListener("DOMContentLoaded", openViewerFromUrl);
+  document.addEventListener("htmx:historyRestore", openViewerFromUrl);
 
   document.addEventListener("keydown", (event) => {
     // Why check isComposing: Escape also cancels an IME conversion, and that

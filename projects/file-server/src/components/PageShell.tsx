@@ -28,6 +28,9 @@ export const PageShell: FC<PageShellProps> = ({ children, user }) => {
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <title>File Server</title>
+        {/* Why no history cache: Back would show the list as it was before an
+            upload, rename or delete. Refetching keeps it current. */}
+        <meta name="htmx-config" content='{"historyCacheSize":0}' />
         <script src="https://cdn.jsdelivr.net/npm/htmx.org@2.0.8/dist/htmx.min.js"></script>
         <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
         <script dangerouslySetInnerHTML={{ __html: notificationScript }} />
