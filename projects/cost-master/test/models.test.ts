@@ -1,14 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import {
+  buildSections,
   countByKind,
-  filterByKind,
+  filterGroups,
   groupByModel,
   priceKey,
   sideOf,
-  sortGroups,
   splitModelId,
-  summarize,
+  summarizePrices,
   withModelEnabled,
+  type ModelSection,
 } from "../src/client/models";
 import type { CostModelPrice } from "../src/shared/contract";
 
@@ -56,11 +57,12 @@ describe("groupByModel", () => {
       price({ variant: "2k" }),
       price({ variant: "1.5k" }),
       price({ variant: "1k" }),
+      price({ variant: "768" }),
       price({ variant: "" }),
       price({ unit: "token", costUsd: 0.00003 }),
     ]);
 
-    expect(groups[0]?.prices.map((entry) => entry.variant)).toEqual(["", "1k", "1.5k", "2k", ""]);
+    expect(groups[0]?.prices.map((entry) => entry.variant)).toEqual(["", "768", "1k", "1.5k", "2k", ""]);
   });
 
   test("enabled と note はモデルの判断として 1 つだけ持つ", () => {
@@ -70,73 +72,183 @@ describe("groupByModel", () => {
   });
 });
 
-describe("sortGroups", () => {
-  test("名前順は modelId の昇順にする", () => {
-    const groups = groupByModel([price({ modelId: "b" }), price({ modelId: "c" }), price({ modelId: "a" })]);
+function summaryOf(...prices: CostModelPrice[]) {
+  const group = groupByModel(prices)[0];
+  const summary = group === undefined ? null : summarizePrices(group);
 
-    expect(sortGroups(groups, "name").map((group) => group.modelId)).toEqual(["a", "b", "c"]);
+  if (summary === null) {
+    throw new Error("要約できる価格がありません");
+  }
+
+  return summary;
+}
+
+describe("summarizePrices", () => {
+  test("品質つきの解像度でも、先頭の行ではなく最安の行を代表にする", () => {
+    const summary = summaryOf(
+      price({ variant: "high_1.5k", costUsd: 0.0315 }),
+      price({ variant: "high_4k", costUsd: 0.21 }),
+      price({ variant: "low_1k", costUsd: 0.01125 }),
+    );
+
+    expect(summary.lowest.variant).toBe("low_1k");
+    expect(summary.highestUsd).toBe(0.21);
   });
 
-  test("単価順は同じ unit の中で安い順にし、基本単価を使う", () => {
-    const groups = groupByModel([
-      price({ modelId: "x", variant: "2k", costUsd: 0.2 }),
-      price({ modelId: "x", variant: "", costUsd: 0.08 }),
-      price({ modelId: "y", costUsd: 0.05 }),
-      price({ modelId: "z", costUsd: 0.01 }),
+  test("基本単価があるときは、それより安い加算オプションを最安にしない", () => {
+    const summary = summaryOf(
+      price({ variant: "", costUsd: 0.06 }),
+      price({ variant: "style_references", costUsd: 0.005 }),
+    );
+
+    expect(summary.lowest.costUsd).toBe(0.06);
+  });
+
+  test("加算オプションの形の行しか無ければ、その中の最安を使う", () => {
+    const summary = summaryOf(
+      price({ variant: "moodboards", costUsd: 0.07 }),
+      price({ variant: "style_references", costUsd: 0.065 }),
+    );
+
+    expect(summary.lowest.costUsd).toBe(0.065);
+  });
+
+  test("別の単位の行は最安に混ぜず、内訳にだけ残す", () => {
+    const summary = summaryOf(
+      price({ variant: "", costUsd: 0.03 }),
+      price({ unit: "request", variant: "surcharge", costUsd: 0.02 }),
+    );
+
+    expect(summary.unit).toBe("image");
+    expect(summary.lowest.costUsd).toBe(0.03);
+    expect(summary.lines.flatMap((line) => line.prices.map((entry) => entry.price.unit))).toEqual(["image", "request"]);
+  });
+
+  test("入力と出力があるときは出力を代表にし、入力は別に持って種類に数えない", () => {
+    const summary = summaryOf(
+      price({ kind: "speech", billable: "input_text", unit: "token", costUsd: 0.0000005 }),
+      price({ kind: "speech", billable: "output_audio", unit: "token", costUsd: 0.00001 }),
+    );
+
+    expect(summary.lowest.billable).toBe("output_audio");
+    expect(summary.input?.costUsd).toBe(0.0000005);
+    expect(summary.count).toBe(1);
+  });
+
+  test("入力と出力で単位が違っても出力を代表にし、入力は元の単位のまま持つ", () => {
+    const summary = summaryOf(
+      price({ kind: "speech", billable: "input_text", unit: "token", costUsd: 0.0000005 }),
+      price({ kind: "speech", billable: "output_audio", unit: "minute", costUsd: 0.15 }),
+    );
+
+    expect(summary.unit).toBe("minute");
+    expect(summary.lowest.billable).toBe("output_audio");
+    expect(summary.input?.unit).toBe("token");
+    expect(summary.count).toBe(1);
+  });
+
+  test("内訳は品質ごとに分け、低い品質・小さい解像度から並べる", () => {
+    const summary = summaryOf(
+      price({ variant: "high_1k", costUsd: 0.0225 }),
+      price({ variant: "low_2k", costUsd: 0.03 }),
+      price({ variant: "low_1.5k", costUsd: 0.018 }),
+      price({ variant: "low_1k", costUsd: 0.01125 }),
+    );
+
+    expect(summary.lines.map((line) => [line.quality, line.prices.map((entry) => entry.size)])).toEqual([
+      ["low", ["1k", "1.5k", "2k"]],
+      ["high", ["1k"]],
     ]);
-
-    expect(sortGroups(groups, "cost").map((group) => group.modelId)).toEqual(["z", "y", "x"]);
   });
 
-  test("単位の違う単価は数値で比べず、image → megapixel → token → request の順に分ける", () => {
-    const groups = groupByModel([
-      price({ modelId: "request", unit: "request", costUsd: 0.02 }),
-      price({ modelId: "token", unit: "token", costUsd: 0.000001 }),
-      price({ modelId: "image", unit: "image", costUsd: 0.05 }),
-      price({ modelId: "megapixel", unit: "megapixel", costUsd: 0.01 }),
-    ]);
+  test("数字で終わらない variant は品質と解像度に分けない", () => {
+    const summary = summaryOf(price({ variant: "" }), price({ variant: "high_resolution", costUsd: 0.09 }));
 
-    expect(sortGroups(groups, "cost").map((group) => group.modelId)).toEqual([
-      "image",
-      "megapixel",
-      "token",
-      "request",
-    ]);
-  });
-
-  test("同じ単価なら名前順にする", () => {
-    const groups = groupByModel([price({ modelId: "b", costUsd: 0.05 }), price({ modelId: "a", costUsd: 0.05 })]);
-
-    expect(sortGroups(groups, "cost").map((group) => group.modelId)).toEqual(["a", "b"]);
-  });
-
-  test("元の配列とグループを書き換えない", () => {
-    const groups = groupByModel([price({ modelId: "b", costUsd: 0.05 }), price({ modelId: "a", costUsd: 0.01 })]);
-
-    sortGroups(groups, "cost");
-
-    expect(groups.map((group) => group.modelId)).toEqual(["b", "a"]);
+    expect(summary.lines.map((line) => line.prices.map((entry) => entry.size))).toEqual([["", "high_resolution"]]);
   });
 });
 
-describe("filterByKind", () => {
-  test("モデルの種類で絞り、all は全部を返す", () => {
-    const rows = [
-      price({ modelId: "img/a" }),
-      price({ modelId: "tts/a", kind: "speech", billable: "input_text", unit: "character", costUsd: 0.000015 }),
-    ];
+function idsOf(sections: readonly ModelSection[]) {
+  return sections.map((section) => [section.unit, section.entries.map((entry) => entry.group.modelId)]);
+}
 
-    expect(filterByKind(rows, "image").map((row) => row.modelId)).toEqual(["img/a"]);
-    expect(filterByKind(rows, "speech").map((row) => row.modelId)).toEqual(["tts/a"]);
-    expect(filterByKind(rows, "all")).toHaveLength(2);
+describe("buildSections", () => {
+  test("安い順は単位ごとに節を分け、その中で最安の単価を比べる", () => {
+    const groups = groupByModel([
+      price({ modelId: "request", unit: "request", costUsd: 0.02 }),
+      price({ modelId: "token", unit: "token", costUsd: 0.000001 }),
+      price({ modelId: "expensive", costUsd: 0.05 }),
+      price({ modelId: "cheapest-at-low", variant: "high_1k", costUsd: 0.2 }),
+      price({ modelId: "cheapest-at-low", variant: "low_1k", costUsd: 0.01 }),
+      price({ modelId: "megapixel", unit: "megapixel", costUsd: 0.001 }),
+    ]);
+
+    expect(idsOf(buildSections(groups, "cost"))).toEqual([
+      ["image", ["cheapest-at-low", "expensive"]],
+      ["megapixel", ["megapixel"]],
+      ["token", ["token"]],
+      ["request", ["request"]],
+    ]);
   });
 
-  test("元の配列を書き換えない", () => {
-    const rows = [price({ modelId: "a" })];
+  test("最安が同じなら上限の安い順、それも同じなら名前順にする", () => {
+    const groups = groupByModel([
+      price({ modelId: "wide", variant: "1k", costUsd: 0.03 }),
+      price({ modelId: "wide", variant: "2k", costUsd: 0.06 }),
+      price({ modelId: "b", costUsd: 0.03 }),
+      price({ modelId: "a", costUsd: 0.03 }),
+    ]);
 
-    filterByKind(rows, "all").pop();
+    expect(idsOf(buildSections(groups, "cost"))).toEqual([["image", ["a", "b", "wide"]]]);
+  });
 
-    expect(rows).toHaveLength(1);
+  test("入力単価しか無いモデルは、出力単価で並ぶモデルの後ろに置く", () => {
+    const groups = groupByModel([
+      price({ modelId: "input-only", kind: "speech", billable: "input_text", unit: "token", costUsd: 0.0000001 }),
+      price({ modelId: "with-output", kind: "speech", billable: "input_text", unit: "token", costUsd: 0.0000005 }),
+      price({ modelId: "with-output", kind: "speech", billable: "output_audio", unit: "token", costUsd: 0.00001 }),
+    ]);
+
+    expect(idsOf(buildSections(groups, "cost"))).toEqual([["token", ["with-output", "input-only"]]]);
+  });
+
+  test("名前順は単位をまたいで 1 つの節にまとめる", () => {
+    const groups = groupByModel([
+      price({ modelId: "b" }),
+      price({ modelId: "c", unit: "token" }),
+      price({ modelId: "a", unit: "megapixel" }),
+    ]);
+
+    expect(idsOf(buildSections(groups, "name"))).toEqual([[null, ["a", "b", "c"]]]);
+  });
+
+  test("モデルが無ければ節を作らない", () => {
+    expect(buildSections([], "cost")).toEqual([]);
+    expect(buildSections([], "name")).toEqual([]);
+  });
+});
+
+describe("filterGroups", () => {
+  const groups = groupByModel([
+    price({ modelId: "google/gemini-image" }),
+    price({ modelId: "openai/gpt-image", enabled: false }),
+    price({ modelId: "google/gemini-tts", kind: "speech", billable: "input_text", unit: "token" }),
+  ]);
+  const ids = (filter: Partial<Parameters<typeof filterGroups>[1]>) =>
+    filterGroups(groups, { kind: "image", query: "", onlyHidden: false, ...filter }).map((group) => group.modelId);
+
+  test("選んだ種類だけを返す", () => {
+    expect(ids({})).toEqual(["google/gemini-image", "openai/gpt-image"]);
+    expect(ids({ kind: "speech" })).toEqual(["google/gemini-tts"]);
+  });
+
+  test("モデル名と提供元の一部で絞り、大文字小文字と前後の空白は区別しない", () => {
+    expect(ids({ query: " GOOGLE " })).toEqual(["google/gemini-image"]);
+    expect(ids({ query: "gpt" })).toEqual(["openai/gpt-image"]);
+  });
+
+  test("一覧に出さないモデルだけに絞る", () => {
+    expect(ids({ onlyHidden: true })).toEqual(["openai/gpt-image"]);
   });
 });
 
@@ -148,19 +260,7 @@ describe("countByKind", () => {
       price({ modelId: "tts/a", kind: "speech", billable: "output_audio", unit: "token" }),
     ]);
 
-    expect(countByKind(groups)).toEqual({ all: 2, image: 1, speech: 1 });
-  });
-});
-
-describe("summarize", () => {
-  test("モデル数・行数・一覧に出さない件数を数える", () => {
-    const summary = summarize([
-      price({ modelId: "a", enabled: false }),
-      price({ modelId: "a", unit: "token" }),
-      price({ modelId: "b" }),
-    ]);
-
-    expect(summary).toEqual({ models: 2, rows: 3, hidden: 1 });
+    expect(countByKind(groups)).toEqual({ image: 1, speech: 1 });
   });
 });
 
@@ -188,24 +288,6 @@ describe("withModelEnabled", () => {
     withModelEnabled(payload, "a", false);
 
     expect(payload.models.every((model) => model.enabled)).toBe(true);
-  });
-});
-
-describe("sortGroups の単価順", () => {
-  test("種類 → 単位 → 単価の順。種類をまたいで混ぜない", () => {
-    const groups = groupByModel([
-      price({ modelId: "tts/cheap", kind: "speech", billable: "input_text", unit: "character", costUsd: 0.000001 }),
-      price({ modelId: "img/expensive", unit: "image", costUsd: 0.5 }),
-      price({ modelId: "img/cheap", unit: "image", costUsd: 0.01 }),
-      price({ modelId: "img/per-token", unit: "token", costUsd: 0.0000001 }),
-    ]);
-
-    expect(sortGroups(groups, "cost").map((group) => group.modelId)).toEqual([
-      "img/cheap",
-      "img/expensive",
-      "img/per-token",
-      "tts/cheap",
-    ]);
   });
 });
 

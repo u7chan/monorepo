@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { formatCost, formatFetchedAt } from "../src/shared/format";
+import { formatAmount, formatCost, formatFetchedAt, unitSuffix } from "../src/shared/format";
 
 describe("formatCost", () => {
   test("単位ごとの接尾辞を付ける（token は 1M あたりへ揃える）", () => {
@@ -33,6 +33,18 @@ describe("formatCost", () => {
     expect(formatCost(0.02, "second")).toBe("--");
     expect(formatCost(Number.NaN, "image")).toBe("--");
     expect(formatCost(-1, "image")).toBe("--");
+  });
+});
+
+describe("formatAmount", () => {
+  test("単位ごとの換算はそのままに、接尾辞だけを外す", () => {
+    expect(formatAmount(0.01125, "image")).toBe("$0.01125");
+    expect(formatAmount(0.00003, "token")).toBe("$30");
+  });
+
+  test("未知の単位は整形せず、接尾辞も付けない", () => {
+    expect(formatAmount(0.02, "second")).toBe("--");
+    expect(unitSuffix("second")).toBe("");
   });
 });
 

@@ -13,13 +13,26 @@ const UNIT_FORMAT: Record<string, { suffix: string; scale: number }> = {
  * 6 桁で切るのは、上流の最小単価（$0.000006）でも 0 に潰れないため。
  */
 export function formatCost(costUsd: number, unit: string): string {
+  const amount = formatAmount(costUsd, unit);
+
+  return amount === UNKNOWN ? amount : `${amount}${unitSuffix(unit)}`;
+}
+
+const UNKNOWN = "--";
+
+/** 単位を見出しなど別の場所に出すときの、接尾辞なしの単価 */
+export function formatAmount(costUsd: number, unit: string): string {
   const format = UNIT_FORMAT[unit];
 
   if (format === undefined || !Number.isFinite(costUsd) || costUsd < 0) {
-    return "--";
+    return UNKNOWN;
   }
 
-  return `$${trimFraction(costUsd * format.scale)}${format.suffix}`;
+  return `$${trimFraction(costUsd * format.scale)}`;
+}
+
+export function unitSuffix(unit: string): string {
+  return UNIT_FORMAT[unit]?.suffix ?? "";
 }
 
 function trimFraction(value: number): string {
