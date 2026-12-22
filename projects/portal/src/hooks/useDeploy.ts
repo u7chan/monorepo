@@ -3,6 +3,7 @@
 
 import { useCallback, useState } from "react";
 import { readJsonBody, requestJson } from "../lib/apiClient";
+import { initialDeployTag } from "../lib/deployPlan";
 import type {
   Container,
   DeployOptionsResponse,
@@ -64,14 +65,10 @@ export function useDeploy(container: Container): DeployController {
       const data = body as Partial<DeployOptionsResponse> | null;
       const nextTags = Array.isArray(data?.tags) ? data.tags.filter(isTagOption) : [];
       const nextCurrent = typeof data?.currentTag === "string" ? data.currentTag : "";
-      const hasCurrent =
-        nextCurrent.length > 0 && nextTags.some((option) => option.tag === nextCurrent);
 
-      // 現在のタグが一覧にない場合（latest は API で除外する）は、
-      // 先頭の不変タグを初期選択にする。
       setTags(nextTags);
       setCurrentTag(nextCurrent);
-      setSelectedTag(hasCurrent ? nextCurrent : (nextTags[0]?.tag ?? ""));
+      setSelectedTag(initialDeployTag(nextTags, nextCurrent));
     } catch (loadError) {
       setTags([]);
       setSelectedTag("");

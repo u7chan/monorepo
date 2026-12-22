@@ -76,6 +76,20 @@ describe("ContainerCard", () => {
     expect(markup).not.toContain(">3000</span>");
   });
 
+  test.each([
+    ["https の url は HTTPS", { url: "https://portal.example" }, ">HTTPS</span>"],
+    ["http の url は HTTP", { url: "http://portal.example:8004" }, ">HTTP</span>"],
+    ["公開ポートは HTTP", { ports: [PORT] }, ">HTTP</span>"],
+    [
+      "停止中の https の url も HTTPS",
+      { state: "exited" as const, url: "https://portal.example" },
+      ">HTTPS</span>",
+    ],
+  ])("%s と書く", (_, overrides, expected) => {
+    expect(renderCard(overrides)).toContain(expected);
+    expect(renderListItem(overrides)).toContain(expected);
+  });
+
   test("canDeploy でないコンテナに Deploy ボタンを出さない", () => {
     const markup = renderCard();
 

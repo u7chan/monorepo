@@ -40,6 +40,19 @@ export const mockContainers: Container[] = [
     url: "https://dozzle.home.arpa",
     created: "2024-01-16T09:00:00Z",
   },
+  // running状態 - TLS 終端していない単一の入口 (portal.url が http)
+  {
+    id: "cdf456ghi789013",
+    name: "notes",
+    image: "ghcr.io/u7chan/monorepo/notes:sha-0ff5c144",
+    state: "running",
+    status: "Up 35 minutes",
+    ports: [{ host: "0.0.0.0", publicPort: 8004, privatePort: 3000, protocol: "tcp" }],
+    url: "http://notes.home.arpa:8004",
+    deployTarget: "notes",
+    canDeploy: true,
+    created: "2024-01-17T09:00:00Z",
+  },
   // running状態 - 複数オリジンの HTTPS 入口 (portal.url.<ポート>)
   {
     id: "def456ghi789012",
@@ -155,10 +168,16 @@ export const mockContainers: Container[] = [
 
 // デプロイ UI のモック用タグ。実環境では GitHub Packages から取得する。
 // 先頭が最新的で、u7agent は 1 つ前のビルドを稼働中にして New の表示を確認できるようにする。
+// 件数は、デプロイ欄が折りたたむ件数より多くして、古いビルドを開く操作も確認できるようにする。
 export const mockImageTags: ImageTagOption[] = [
   { tag: "sha-0ff5c144", createdAt: "2026-11-13T13:06:22Z" },
   { tag: "manual-test-abc1234", createdAt: "2026-11-12T09:00:00Z" },
   { tag: "sha-0ff5c111", createdAt: "2026-11-10T09:00:00Z" },
+  { tag: "sha-0ff5c0a7", createdAt: "2026-11-08T02:41:10Z" },
+  { tag: "sha-0ff5c093", createdAt: "2026-11-05T14:20:33Z" },
+  { tag: "sha-0ff5c081", createdAt: "2026-10-30T07:05:48Z" },
+  { tag: "sha-0ff5c06e", createdAt: "2026-10-21T11:52:04Z" },
+  { tag: "sha-0ff5c052", createdAt: "2026-10-09T23:16:57Z" },
 ];
 
 // 大量データ生成（レイアウトテスト用）

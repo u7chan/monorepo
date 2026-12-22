@@ -128,15 +128,6 @@ export function DeployIcon({ className }: IconProps) {
   );
 }
 
-export function ChevronUpDownIcon({ className }: IconProps) {
-  return (
-    <Icon className={className}>
-      <path d="m8 9.5 4-4 4 4" />
-      <path d="m8 14.5 4 4 4-4" />
-    </Icon>
-  );
-}
-
 export function CloseIcon({ className }: IconProps) {
   return (
     <Icon className={className}>

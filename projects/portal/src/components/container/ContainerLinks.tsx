@@ -16,6 +16,28 @@ const TILE_ARROW =
   "size-[18px] shrink-0 transition-transform duration-150 can-hover:group-hover/port:translate-x-0.5 can-hover:group-hover/port:-translate-y-0.5";
 
 /**
+ * 接続方式。HTTPS だけに印を付けると、印の無い側が HTTP なのか不明なのかを読み手に
+ * 推測させるため、両方に書く。色だけに頼らず、塗り / 枠線と鍵の有無でも分ける。
+ */
+function SchemeTag({ url, reachable }: { url: string; reachable: boolean }) {
+  const secure = isHttpsUrl(url);
+  const tone = !secure
+    ? "border-current text-label-2"
+    : reachable
+      ? "border-transparent bg-accent-fill text-white"
+      : "border-transparent bg-surface text-label-2";
+
+  return (
+    <span
+      className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-caption font-semibold ${tone}`}
+    >
+      {secure && <LockIcon className="size-3" />}
+      {secure ? "HTTPS" : "HTTP"}
+    </span>
+  );
+}
+
+/**
  * ポート 1 件。
  * 起動中のコンテナのポートだけをリンクにする。停止中のポートは docker 上に
  * 公開設定が残っていても接続できないため、押しても失敗するリンクを出さない
@@ -33,6 +55,7 @@ function PortLink({
   dense: boolean;
 }) {
   const detail = describePort(port);
+  const url = buildPortUrl(host, port.publicPort);
 
   const className = [
     TILE_BASE,
@@ -45,6 +68,7 @@ function PortLink({
   const content = (withArrow: boolean) =>
     dense ? (
       <>
+        <SchemeTag url={url} reachable={reachable} />
         <span className="font-mono text-callout font-medium tabular-nums">{port.publicPort}</span>
         <span className="font-mono text-caption text-label-2">{detail}</span>
         {withArrow && <ArrowUpRightIcon className={TILE_ARROW} />}
@@ -52,9 +76,10 @@ function PortLink({
     ) : (
       <>
         <span className="flex items-start justify-between gap-2">
-          <span className="font-mono text-title-2 font-medium tabular-nums">{port.publicPort}</span>
-          {withArrow && <ArrowUpRightIcon className={`mt-0.5 ${TILE_ARROW}`} />}
+          <SchemeTag url={url} reachable={reachable} />
+          {withArrow && <ArrowUpRightIcon className={TILE_ARROW} />}
         </span>
+        <span className="font-mono text-title-2 font-medium tabular-nums">{port.publicPort}</span>
         <span className="font-mono text-caption text-label-2">{detail}</span>
       </>
     );
@@ -69,8 +94,6 @@ function PortLink({
       </span>
     );
   }
-
-  const url = buildPortUrl(host, port.publicPort);
 
   return (
     <a
@@ -111,27 +134,25 @@ export function HostLabel({ label }: { label: string }) {
 
 /**
  * ラベルで指定された URL のタイル。
- * SSL 化済みのアプリはポート番号を出さず、行き先のホスト名と鍵アイコンで表す
+ * SSL 化済みのアプリはポート番号を出さず、行き先のホスト名と接続方式で表す
  * (ポート番号は行き先を表さないし、TLS 終端の有無を推測させないため)。
  * ホスト名は省略せず折り返す。サブドメインの違いが読めなくなるため。
  */
 function UrlLink({ url, reachable, dense }: { url: string; reachable: boolean; dense: boolean }) {
   const label = describeUrl(url);
-  const secure = isHttpsUrl(url);
-  const scheme = secure ? "https" : "http";
 
   const className = [
     TILE_BASE,
     reachable ? TILE_LIVE : TILE_DORMANT,
     dense
       ? "min-h-10 max-w-full items-center gap-2 rounded-full px-4 py-2"
-      : "col-span-full min-h-[72px] items-center gap-3 px-4 py-3",
+      : "col-span-full min-h-[72px] flex-col justify-between gap-1.5 px-4 py-3",
   ].join(" ");
 
   const content = (withArrow: boolean) =>
     dense ? (
       <>
-        {secure && <LockIcon className="size-[18px] shrink-0" />}
+        <SchemeTag url={url} reachable={reachable} />
         <span className="min-w-0 font-mono text-callout font-medium [overflow-wrap:anywhere]">
           <HostLabel label={label} />
         </span>
@@ -139,14 +160,13 @@ function UrlLink({ url, reachable, dense }: { url: string; reachable: boolean; d
       </>
     ) : (
       <>
-        {secure && <LockIcon className="size-5 shrink-0" />}
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="font-mono text-callout font-semibold [overflow-wrap:anywhere]">
-            <HostLabel label={label} />
-          </span>
-          <span className="font-mono text-caption text-label-2">{scheme}</span>
+        <span className="flex items-start justify-between gap-2">
+          <SchemeTag url={url} reachable={reachable} />
+          {withArrow && <ArrowUpRightIcon className={TILE_ARROW} />}
         </span>
-        {withArrow && <ArrowUpRightIcon className={TILE_ARROW} />}
+        <span className="font-mono text-callout font-semibold [overflow-wrap:anywhere]">
+          <HostLabel label={label} />
+        </span>
       </>
     );
 
