@@ -10,12 +10,12 @@ ARG COMMIT_HASH=""
 # bun も可変タグ (`debian`) のままだと同じコミットでも再ビルドで中身が変わるため、版と digest で固定する。
 # digest は linux/amd64 と arm64 を含むマルチアーキテクチャの manifest index。更新は Dependabot の
 # `/projects/portfolio` docker エントリで受ける。
-FROM oven/bun:1.4.5@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18 AS bun
+FROM oven/bun:1.5.0@sha256:01967713f1169462f5d7a800801b3371a1061262bb44b9425a9049cee5d8eed8 AS bun
 # 26.14.0 は 2026-11-30 のリリース。可変タグ (`26-slim`) のままだと同じコミットでも
 # 再ビルドで中身が変わるため、版と digest で固定する。digest は linux/amd64 と arm64 を含む
 # マルチアーキテクチャの manifest index で、プラットフォーム別 manifest ではない。`-trixie-slim` を
 # 明示するのは、ベースが trixie から動いたときに apt で入れる postgresql-client などが変わるため。
-FROM node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS base
+FROM node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS base
 
 WORKDIR /app
 
