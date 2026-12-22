@@ -1,6 +1,6 @@
 {
-  "version": 3,
-  "fetchedAt": 1795178718333,
+  "version": 4,
+  "fetchedAt": 1797933842652,
   "models": [
     {
       "modelId": "assemblyai/assemblyai-tts-1",
@@ -9,6 +9,110 @@
       "unit": "character",
       "variant": "",
       "costUsd": 0.000015
+    },
+    {
+      "modelId": "assemblyai/assemblyai-tts-1-1",
+      "kind": "speech",
+      "billable": "input_text",
+      "unit": "character",
+      "variant": "",
+      "costUsd": 0.000015
+    },
+    {
+      "modelId": "black-forest-labs/flux-3-1-image",
+      "kind": "image",
+      "billable": "output_image",
+      "unit": "image",
+      "variant": "high_1.5k",
+      "costUsd": 0.0315
+    },
+    {
+      "modelId": "black-forest-labs/flux-3-1-image",
+      "kind": "image",
+      "billable": "output_image",
+      "unit": "image",
+      "variant": "high_1k",
+      "costUsd": 0.0225
+    },
+    {
+      "modelId": "black-forest-labs/flux-3-1-image",
+      "kind": "image",
+      "billable": "output_image",
+      "unit": "image",
+      "variant": "high_2.5k",
+      "costUsd": 0.0975
+    },
+    {
+      "modelId": "black-forest-labs/flux-3-1-image",
+      "kind": "image",
+      "billable": "output_image",
+      "unit": "image",
+      "variant": "high_2k",
+      "costUsd": 0.045
+    },
+    {
+      "modelId": "black-forest-labs/flux-3-1-image",
+      "kind": "image",
+      "billable": "output_image",
+      "unit": "image",
+      "variant": "high_3.5k",
+      "costUsd": 0.15225
+    },
+    {
+      "modelId": "black-forest-labs/flux-3-1-image",
+      "kind": "image",
+      "billable": "output_image",
+      "unit": "image",
+      "variant": "high_4k",
+      "costUsd": 0.21
+    },
+    {
+      "modelId": "black-forest-labs/flux-3-1-image",
+      "kind": "image",
+      "billable": "output_image",
+      "unit": "image",
+      "variant": "low_1.5k",
+      "costUsd": 0.018
+    },
+    {
+      "modelId": "black-forest-labs/flux-3-1-image",
+      "kind": "image",
+      "billable": "output_image",
+      "unit": "image",
+      "variant": "low_1k",
+      "costUsd": 0.01125
+    },
+    {
+      "modelId": "black-forest-labs/flux-3-1-image",
+      "kind": "image",
+      "billable": "output_image",
+      "unit": "image",
+      "variant": "low_2.5k",
+      "costUsd": 0.0495
+    },
+    {
+      "modelId": "black-forest-labs/flux-3-1-image",
+      "kind": "image",
+      "billable": "output_image",
+      "unit": "image",
+      "variant": "low_2k",
+      "costUsd": 0.03
+    },
+    {
+      "modelId": "black-forest-labs/flux-3-1-image",
+      "kind": "image",
+      "billable": "output_image",
+      "unit": "image",
+      "variant": "low_3.5k",
+      "costUsd": 0.06675
+    },
+    {
+      "modelId": "black-forest-labs/flux-3-1-image",
+      "kind": "image",
+      "billable": "output_image",
+      "unit": "image",
+      "variant": "low_4k",
+      "costUsd": 0.0825
     },
     {
       "modelId": "black-forest-labs/flux-3-image",
@@ -102,6 +206,14 @@
       "modelId": "black-forest-labs/flux.2-klein-4b",
       "kind": "image",
       "billable": "output_image",
+      "unit": "image",
+      "variant": "",
+      "costUsd": 0.014
+    },
+    {
+      "modelId": "black-forest-labs/flux.2-klein-4b",
+      "kind": "image",
+      "billable": "output_image",
       "unit": "megapixel",
       "variant": "",
       "costUsd": 0.014
@@ -129,6 +241,14 @@
       "unit": "minute",
       "variant": "",
       "costUsd": 0.15
+    },
+    {
+      "modelId": "bytedance-seed/seed-tts-3-0",
+      "kind": "speech",
+      "billable": "input_text",
+      "unit": "character",
+      "variant": "",
+      "costUsd": 0.00002
     },
     {
       "modelId": "bytedance-seed/seedream-4.5",
@@ -187,12 +307,20 @@
       "costUsd": 0.035
     },
     {
+      "modelId": "bytedance-seed/seedream-5-5",
+      "kind": "image",
+      "billable": "output_image",
+      "unit": "image",
+      "variant": "ultra_high_resolution",
+      "costUsd": 0.079
+    },
+    {
       "modelId": "canopylabs/orpheus-3b-0.1-ft",
       "kind": "speech",
       "billable": "input_text",
       "unit": "character",
       "variant": "",
-      "costUsd": 0.000015
+      "costUsd": 0.000007
     },
     {
       "modelId": "deepgram/aura-2",
@@ -315,6 +443,14 @@
       "costUsd": 0.000015
     },
     {
+      "modelId": "fish-audio/s3-pro",
+      "kind": "speech",
+      "billable": "input_text",
+      "unit": "byte",
+      "variant": "",
+      "costUsd": 0.000015
+    },
+    {
       "modelId": "google/gemini-2.5-flash-image",
       "kind": "image",
       "billable": "output_image",
@@ -376,7 +512,7 @@
       "billable": "output_image",
       "unit": "token",
       "variant": "",
-      "costUsd": 0.000066
+      "costUsd": 0.00006
     },
     {
       "modelId": "google/gemini-3.1-flash-image-preview",
@@ -451,6 +587,14 @@
       "costUsd": 0.00003
     },
     {
+      "modelId": "google/gemini-nano-banana-3",
+      "kind": "image",
+      "billable": "output_image",
+      "unit": "token",
+      "variant": "",
+      "costUsd": 0.00003
+    },
+    {
       "modelId": "hexgrad/kokoro-82m",
       "kind": "speech",
       "billable": "input_text",
@@ -481,6 +625,22 @@
       "unit": "character",
       "variant": "",
       "costUsd": 0
+    },
+    {
+      "modelId": "inworld/inworld-tts-2",
+      "kind": "speech",
+      "billable": "input_text",
+      "unit": "character",
+      "variant": "",
+      "costUsd": 0.00002
+    },
+    {
+      "modelId": "inworld/inworld-tts-2-flash",
+      "kind": "speech",
+      "billable": "input_text",
+      "unit": "character",
+      "variant": "",
+      "costUsd": 0.000015
     },
     {
       "modelId": "krea/k3-edit",
@@ -579,20 +739,20 @@
       "costUsd": 0.0175
     },
     {
-      "modelId": "microsoft/mai-image-2.5",
+      "modelId": "meta/muse-image",
       "kind": "image",
       "billable": "output_image",
-      "unit": "token",
+      "unit": "image",
       "variant": "",
-      "costUsd": 0.000047
+      "costUsd": 0.01
     },
     {
-      "modelId": "microsoft/mai-image-2.5-pro",
+      "modelId": "meta/muse-image-2",
       "kind": "image",
       "billable": "output_image",
-      "unit": "token",
+      "unit": "image",
       "variant": "",
-      "costUsd": 0.000108
+      "costUsd": 0.01
     },
     {
       "modelId": "microsoft/mai-image-2.6",
@@ -707,20 +867,12 @@
       "costUsd": 0.000013
     },
     {
-      "modelId": "openai/gpt-5-image",
-      "kind": "image",
-      "billable": "output_image",
-      "unit": "token",
+      "modelId": "mistralai/voxtral-mini-tts-3-1",
+      "kind": "speech",
+      "billable": "input_text",
+      "unit": "character",
       "variant": "",
-      "costUsd": 0.00004
-    },
-    {
-      "modelId": "openai/gpt-5-image-mini",
-      "kind": "image",
-      "billable": "output_image",
-      "unit": "token",
-      "variant": "",
-      "costUsd": 0.000008
+      "costUsd": 0.000013
     },
     {
       "modelId": "openai/gpt-5.4-image-2",
@@ -729,22 +881,6 @@
       "unit": "token",
       "variant": "",
       "costUsd": 0.00003
-    },
-    {
-      "modelId": "openai/gpt-image-1",
-      "kind": "image",
-      "billable": "output_image",
-      "unit": "token",
-      "variant": "",
-      "costUsd": 0.00004
-    },
-    {
-      "modelId": "openai/gpt-image-1-mini",
-      "kind": "image",
-      "billable": "output_image",
-      "unit": "token",
-      "variant": "",
-      "costUsd": 0.000008
     },
     {
       "modelId": "openai/gpt-image-2",
@@ -801,6 +937,46 @@
       "unit": "character",
       "variant": "",
       "costUsd": 0.00002
+    },
+    {
+      "modelId": "qwen/qwen-audio-3.1-tts-flash",
+      "kind": "speech",
+      "billable": "input_text",
+      "unit": "token",
+      "variant": "",
+      "costUsd": 2.3e-7
+    },
+    {
+      "modelId": "qwen/qwen-audio-3.1-tts-flash",
+      "kind": "speech",
+      "billable": "output_audio",
+      "unit": "token",
+      "variant": "",
+      "costUsd": 0.00000187
+    },
+    {
+      "modelId": "qwen/qwen-audio-3.1-tts-next",
+      "kind": "speech",
+      "billable": "input_text",
+      "unit": "token",
+      "variant": "",
+      "costUsd": 9.3e-7
+    },
+    {
+      "modelId": "qwen/qwen-audio-3.1-tts-next",
+      "kind": "speech",
+      "billable": "output_audio",
+      "unit": "token",
+      "variant": "",
+      "costUsd": 0.00000187
+    },
+    {
+      "modelId": "qwen/qwen-audio-3.1-tts-plus",
+      "kind": "speech",
+      "billable": "input_text",
+      "unit": "character",
+      "variant": "",
+      "costUsd": 0.00003
     },
     {
       "modelId": "qwen/qwen-image-2.1-pro",
@@ -865,6 +1041,22 @@
       "unit": "image",
       "variant": "2k",
       "costUsd": 0.075
+    },
+    {
+      "modelId": "qwen/qwen3-tts-1.7b",
+      "kind": "speech",
+      "billable": "input_text",
+      "unit": "character",
+      "variant": "",
+      "costUsd": 0.00002
+    },
+    {
+      "modelId": "recraft/recraft-v2",
+      "kind": "image",
+      "billable": "output_image",
+      "unit": "image",
+      "variant": "",
+      "costUsd": 0.022
     },
     {
       "modelId": "recraft/recraft-v3",
@@ -1003,6 +1195,14 @@
       "costUsd": 0.08
     },
     {
+      "modelId": "recraft/remove-background",
+      "kind": "image",
+      "billable": "output_image",
+      "unit": "image",
+      "variant": "",
+      "costUsd": 0.01
+    },
+    {
       "modelId": "sesame/csm-1b",
       "kind": "speech",
       "billable": "input_text",
@@ -1120,7 +1320,15 @@
       "billable": "input_text",
       "unit": "character",
       "variant": "",
-      "costUsd": 0.00001125
+      "costUsd": 0.000015
+    },
+    {
+      "modelId": "stepfun/stepaudio-3-tts",
+      "kind": "speech",
+      "billable": "input_text",
+      "unit": "character",
+      "variant": "",
+      "costUsd": 0.000014
     },
     {
       "modelId": "tencent/hy-image-v3.5-preview",
