@@ -197,7 +197,7 @@ tests/
 2. `POST /api/upload`: multipart で `files`（最大10件）と `path`（バーチャルパス）を送信する
    - `path` が既存ディレクトリ、または末尾が `/` の場合は `path/<ファイル名>`、それ以外は保存先のファイルパスとして扱う
    - 親ディレクトリは自動作成され、同名ファイルは上書きされる
-   - レスポンスは `{ success, uploaded: string[], failed: { name, reason }[] }`
+   - レスポンスは `{ success, uploaded: string[], failed: { name, reason }[] }`。`reason` は固定の英語メッセージで、サーバー内部のパスやエラーの原文は含まない（想定外のエラーはサーバーのログに出す）
    - auth 無効時はログイン不要で、API リクエストは匿名（書き込み可）として扱われる
 
 #### ヘルスチェック

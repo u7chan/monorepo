@@ -27,6 +27,7 @@ import {
   invalidPathResponse,
   isHtmxRequest,
 } from "../utils/requestUtils"
+import { mapUploadError } from "../utils/uploadFailure"
 import { MAX_UPLOAD_FILES } from "../utils/uploadLimits"
 import {
   requireWritePermission,
@@ -129,10 +130,14 @@ export async function uploadFileHandler(c: Context<AppBindings>) {
 
       await writeFile(savePath, Buffer.from(buffer))
       results.success.push(file.name)
-    } catch (err) {
+    } catch (err: unknown) {
+      const reason = mapUploadError(err)
+      if (!reason) {
+        console.error(err)
+      }
       results.failed.push({
         name: file.name,
-        reason: err instanceof Error ? err.message : "Unknown error",
+        reason: reason ?? "Failed to save the file",
       })
     }
   }

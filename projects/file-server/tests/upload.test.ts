@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test"
-import { mkdir, readFile, rm } from "node:fs/promises"
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test"
+import { mkdir, readFile, rm, symlink } from "node:fs/promises"
 import * as path from "node:path"
 import { createTestApp } from "./helpers/createTestApp"
 
@@ -238,6 +238,60 @@ describe("upload", () => {
     expect(text).toContain("htmx-multi2.txt")
     expect(text).toContain('id="file-list-container"')
     expect(text).not.toContain("<html")
+  })
+
+  describe("failure reasons", () => {
+    async function uploadAndReadFailure(uploadPath: string, fileName: string) {
+      const formData = new FormData()
+      formData.append("files", new File(["content"], fileName))
+      formData.append("path", uploadPath)
+      const res = await app.request(
+        new Request("http://localhost/api/upload", {
+          method: "POST",
+          body: formData,
+        }),
+      )
+      expect(res.status).toBe(200)
+      return (await res.json()) as {
+        success: boolean
+        failed: { name: string; reason: string }[]
+      }
+    }
+
+    beforeEach(async () => {
+      await mkdir(path.join(UPLOAD_DIR, "public/taken"))
+      await Bun.write(path.join(UPLOAD_DIR, "public/plain.txt"), "plain")
+    })
+
+    it.each([
+      ["public/plain.txt/x", "a.txt", "Parent path is not a directory"],
+      ["public/plain.txt/x/y", "a.txt", "Parent path is not a directory"],
+      ["public", "taken", "A directory with the same name already exists"],
+      ["public", "a".repeat(300), "Name is too long"],
+      [`public/${"a".repeat(300)}/`, "a.txt", "Name is too long"],
+    ])("explains a failed upload to %s", async (uploadPath, name, reason) => {
+      const data = await uploadAndReadFailure(uploadPath, name)
+
+      expect(data).toMatchObject({ success: false, failed: [{ name, reason }] })
+    })
+
+    it("hides an unexpected error from the client and logs it", async () => {
+      await symlink("loop", path.join(UPLOAD_DIR, "public/loop"))
+      const log = spyOn(console, "error").mockImplementation(() => {})
+
+      try {
+        const data = await uploadAndReadFailure("public", "loop")
+
+        expect(data).toMatchObject({
+          success: false,
+          failed: [{ name: "loop", reason: "Failed to save the file" }],
+        })
+        expect(log).toHaveBeenCalledTimes(1)
+        expect(log.mock.calls[0][0]).toMatchObject({ code: "ELOOP" })
+      } finally {
+        log.mockRestore()
+      }
+    })
   })
 
   it("should report uploaded and failed counts to the htmx client", async () => {
