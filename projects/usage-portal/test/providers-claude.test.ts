@@ -1,4 +1,4 @@
-// Claude の /usage と auth status の正規化を、公式 CLI 2.1.352 の出力を写した fixture で固定する。
+// Claude の /usage と auth status の正規化を、公式 CLI 2.1.355 の出力を写した fixture で固定する。
 import { describe, expect, test } from "bun:test";
 import {
   CLAUDE_AUTH_ARGS,
