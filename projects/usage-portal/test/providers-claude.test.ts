@@ -1,4 +1,4 @@
-// Claude の /usage と auth status の正規化を、公式 CLI 2.1.327 の出力を写した fixture で固定する。
+// Claude の /usage と auth status の正規化を、公式 CLI 2.1.355 の出力を写した fixture で固定する。
 import { describe, expect, test } from "bun:test";
 import {
   CLAUDE_AUTH_ARGS,
@@ -18,8 +18,8 @@ const PST = "America/Los_Angeles";
 const USAGE_TEXT = [
   "You are currently using your subscription to power your Claude Code usage",
   "",
-  "Current session: 12% used · resets Nov 19, 12:50am (America/Los_Angeles)",
-  "Current week (all models): 45% used · resets Nov 25, 6am (America/Los_Angeles)",
+  "Current session: 12% used · 2h 10m of 5h · resets Nov 19, 12:50am (America/Los_Angeles)",
+  "Current week (all models): 45% used · day 3 of 7 · resets Nov 25, 6am (America/Los_Angeles)",
 ].join("\n");
 
 function providerError(fn: () => unknown): ProviderError {
