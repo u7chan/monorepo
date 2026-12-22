@@ -67,10 +67,19 @@ body {
 .page {
   max-width: 960px;
   margin: 0 auto;
-  padding: 40px 20px 64px;
+  padding: 32px 20px 64px;
 }
 
 /* ---- header ---- */
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin-bottom: 16px;
+}
 
 .head h1 {
   margin: 0;
@@ -80,60 +89,16 @@ body {
   letter-spacing: -0.01em;
 }
 
-.lead {
-  max-width: 72ch;
-  margin: 8px 0 24px;
+/* ページの地に tint を重ねると 4.5:1 を割るため、面の色に載せる */
+.head .button.secondary {
+  background: var(--cm-surface);
+}
+
+.meta {
+  margin: 4px 0 0;
   color: var(--cm-muted);
   font-size: 13px;
-}
-
-.stats-wrap {
-  margin: 0 0 32px;
-}
-
-.stats {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(max-content, 1.3fr);
-  gap: 8px;
-  margin: 0;
-}
-
-.stat {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  padding: 12px 16px;
-  background: var(--cm-surface);
-  border-radius: var(--cm-radius-group);
-}
-
-.stat dt {
-  color: var(--cm-muted);
-  font-size: 12px;
-}
-
-.stat dd {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 600;
-  line-height: 28px;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.stat dd.stat-small {
-  font-size: 15px;
-}
-
-@media (max-width: 640px) {
-  .stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .stat:last-child {
-    grid-column: 1 / -1;
-  }
 }
 
 /* ---- notices ---- */
@@ -175,13 +140,64 @@ body {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px 16px;
+  gap: 8px 12px;
   margin: 0 -20px;
   padding: 10px 20px;
   background: var(--cm-material);
   -webkit-backdrop-filter: saturate(180%) blur(20px);
   backdrop-filter: saturate(180%) blur(20px);
+}
+
+/* 一覧の途中で切り替えに失敗しても見えるよう、固定ツールバーの中に出す */
+.toolbar .notice {
+  flex: 1 0 100%;
+  margin: 0;
+}
+
+.search,
+.filter {
+  min-height: 44px;
+  padding: 4px 14px;
+  background: var(--cm-fill-strong);
+  color: var(--cm-ink);
+  border: 0;
+  border-radius: 9px;
+  font: inherit;
+  font-size: 14px;
+}
+
+.search {
+  flex: 1 1 160px;
+  min-width: 0;
+  background: var(--cm-surface);
+}
+
+.search::placeholder {
+  color: var(--cm-muted);
+  opacity: 1;
+}
+
+.filter {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.filter[aria-pressed="true"] {
+  background: var(--cm-ink);
+  color: var(--cm-bg);
+}
+
+.section {
+  margin-top: 16px;
+}
+
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
+  padding: 0 4px 8px;
 }
 
 .section-title {
@@ -190,23 +206,10 @@ body {
   font-weight: 600;
 }
 
-/* 見出しと種類のセグメントを 1 かたまりにし、並び順のセグメントと役割を分ける */
-.toolbar-start {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 12px;
-  min-width: 0;
-}
-
 .caption {
-  margin: 6px 4px 0;
+  margin: 0;
   color: var(--cm-muted);
   font-size: 13px;
-}
-
-.toolbar + .caption {
-  margin: 0 4px 10px;
 }
 
 /* ---- segmented control ---- */
@@ -252,25 +255,16 @@ body {
   justify-content: center;
   gap: 5px;
   min-width: 0;
+  min-height: 40px;
   padding: 4px 14px;
-  font-size: 13px;
+  font-size: 14px;
   text-align: center;
   white-space: nowrap;
   cursor: pointer;
 }
 
-.seg-icon {
-  display: inline-flex;
-  color: var(--cm-muted);
-}
-
-.segmented label:has(input:checked) .seg-icon {
-  color: var(--cm-ink);
-}
-
 .seg-count {
-  color: var(--cm-muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
@@ -307,32 +301,14 @@ body {
 .model {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 10px 16px;
-  padding: 14px 16px;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  column-gap: 12px;
+  padding: 0 16px;
 }
 
-.model.has-icon {
-  grid-template-columns: 16px minmax(0, 1fr) auto;
-  gap: 10px 10px;
-}
-
-/* 単価タイルはモデル名の左端に揃える（アイコンの下へ潜らせない） */
-.model.has-icon .prices {
-  grid-column: 2 / -1;
-}
-
-.model-icon {
-  align-self: start;
-  margin-top: 1px;
-  color: var(--cm-muted);
-}
-
-.model-icon svg {
-  display: block;
-}
-
-.model + .model::before {
+.model + .model::before,
+.master-row + .master-row::before {
   position: absolute;
   top: 0;
   right: 0;
@@ -344,55 +320,144 @@ body {
   transform-origin: top;
 }
 
+.model-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 10px;
+  min-width: 0;
+  padding: 6px 0;
+}
+
+/* 幅が足りないときだけ内訳のボタンを次の行へ送り、名前を縮めない */
 .model-name {
+  display: flex;
+  flex: 1 1 200px;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
   min-width: 0;
 }
 
-.model-provider {
-  display: block;
-  color: var(--cm-muted);
-  font-size: 12px;
-}
-
 .model-title {
-  display: block;
-  font-size: 15px;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 
-.model-note {
-  margin: 2px 0 0;
+.model-provider,
+.model-input {
   color: var(--cm-muted);
   font-size: 13px;
 }
 
-.prices {
-  grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+.model-input {
+  font-variant-numeric: tabular-nums;
+}
+
+.model-state {
+  color: var(--cm-warn);
+  font-size: 13px;
+}
+
+.model-note {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--cm-muted);
+  font-size: 13px;
+}
+
+/* opacity で薄くすると補足の文字が 4.5:1 を割るため、名前と単価の色だけを Muted に落とす */
+.model.is-off .model-title,
+.model.is-off .price {
+  color: var(--cm-muted);
+}
+
+.more {
+  display: inline-flex;
+  align-items: center;
   gap: 6px;
+  min-height: 36px;
+  padding: 0;
+  background: none;
+  color: var(--cm-accent);
+  border: 0;
+  font: inherit;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.more[aria-expanded="true"] .more-arrow {
+  transform: rotate(180deg);
+}
+
+.price {
+  display: flex;
+  align-items: baseline;
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.price-integer {
+  min-width: 2.4em;
+  text-align: right;
+}
+
+.price-fraction {
+  min-width: 3.4em;
+}
+
+.price-unit {
+  min-width: 4.6em;
+  color: var(--cm-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.detail {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  background: var(--cm-fill);
+  border-radius: var(--cm-radius-tile);
+}
+
+.detail-line {
+  display: flex;
+  align-items: baseline;
+}
+
+.detail-quality {
+  flex: none;
+  width: 64px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.detail-prices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 0;
+  min-width: 0;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-/* opacity で薄くすると variant やタグの文字が 4.5:1 を割るため、単価の色だけを Muted に落とす */
-.model.is-off .price {
-  color: var(--cm-muted);
-}
-
-.price-tile {
+.detail-prices li {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 8px;
-  padding: 6px 10px;
-  background: var(--cm-fill);
-  border-radius: var(--cm-radius-tile);
+  flex-direction: column;
+  min-width: 100px;
+  padding-right: 16px;
 }
 
-.price {
+.detail-price {
   font-size: 14px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -404,34 +469,13 @@ body {
   font-size: 12px;
 }
 
-.tag {
-  padding: 0 6px;
-  color: var(--cm-accent);
-  border-radius: 4px;
-  box-shadow: inset 0 0 0 1px currentColor;
-  font-size: 11px;
-  font-weight: 600;
-}
-
 /* ---- switch ---- */
 
 .toggle {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  align-self: start;
-  gap: 10px;
-  min-height: 28px;
-  font-size: 13px;
+  min-height: 48px;
   cursor: pointer;
-}
-
-.toggle-state {
-  color: var(--cm-positive);
-  white-space: nowrap;
-}
-
-.toggle-state.off {
-  color: var(--cm-warn);
 }
 
 .switch {
@@ -480,58 +524,90 @@ body {
 
 /* ---- master upload ---- */
 
-.upload {
-  margin-top: 40px;
+.master {
+  margin-bottom: 20px;
 }
 
-.upload .section-title {
-  margin: 0 4px 8px;
+.master .caption {
+  margin: 8px 16px 0;
 }
 
-.form-row {
+.master-row {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px 16px;
-  padding: 12px 16px;
+  gap: 10px 12px;
+  padding: 14px 16px;
 }
 
-.form-row + .form-row {
-  border-top: 0.5px solid var(--cm-line);
+.master-text {
+  display: flex;
+  flex: 1 1 260px;
+  flex-direction: column;
+  min-width: 0;
 }
 
-.form-label {
-  min-width: 3em;
-  color: var(--cm-muted);
+.master-name {
+  font-weight: 600;
+}
+
+.master-description,
+.master-file,
+.master-note {
   font-size: 13px;
+}
+
+.master-description {
+  color: var(--cm-muted);
+}
+
+.master-file {
+  overflow-wrap: anywhere;
+}
+
+.master-note {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.master-note.error {
+  color: var(--cm-warn);
+}
+
+.master-note.ok {
+  color: var(--cm-positive);
 }
 
 .file {
-  flex: 1 1 220px;
-  min-width: 0;
-  color: var(--cm-muted);
-  font: inherit;
-  font-size: 13px;
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
 }
 
-.file::file-selector-button {
-  margin-right: 10px;
-  padding: 6px 14px;
+.button.neutral {
+  position: relative;
+  overflow: hidden;
   background: var(--cm-fill-strong);
   color: var(--cm-ink);
-  border: 0;
-  border-radius: 999px;
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
+}
+
+.button.neutral:has(:focus-visible) {
+  outline: 2px solid var(--cm-accent);
+  outline-offset: 2px;
+}
+
+.button.is-disabled {
+  opacity: 0.4;
 }
 
 .button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 32px;
-  padding: 6px 16px;
+  min-height: 44px;
+  padding: 6px 18px;
   border: 0;
   border-radius: 999px;
   font: inherit;
@@ -574,14 +650,6 @@ body {
   }
 }
 
-.upload .caption {
-  margin: 8px 16px 0;
-}
-
-.upload .notice {
-  margin: 12px 0 0;
-}
-
 code {
   padding: 0 3px;
   font-family: var(--cm-mono);
@@ -589,16 +657,8 @@ code {
 }
 
 @media (pointer: coarse) {
-  .toggle,
-  .button,
-  .segmented label {
+  .more {
     min-height: 44px;
-  }
-
-  .segmented label {
-    display: flex;
-    align-items: center;
-    justify-content: center;
   }
 }
 
