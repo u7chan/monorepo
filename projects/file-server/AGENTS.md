@@ -151,7 +151,7 @@ adding screens.
 - `src/utils/sessionSecret.ts` - Session-secret creation and cache
 - `src/utils/sessionToken.ts` - Session cookie signing and verification
 - `src/utils/markdown/` - Dependency-free Markdown block / inline parser
-- `tests/` - Tests (auth, auth-config, read, upload, create-file, delete, mkdir, update, rename, move, move-picker, public-route, file-preview, large-file-preview, markdown, history-restore)
+- `tests/` - Tests (auth, auth-config, read, upload, create-file, delete, mkdir, update, rename, move, move-picker, public-route, file-preview, large-file-preview, markdown, history-restore, percent-names)
 - `tests/helpers/` - `createTestApp.ts`, `auth.ts`, `userStore.ts` and `historySimulator.ts` helpers
 
 ### List Refresh (HTMX)
@@ -335,7 +335,8 @@ No server-side changes are required to add an integrating system. It only needs 
 
 - `GET /public/<path>` — unauthenticated. Serves `UPLOAD_DIR/public/<path>` as-is, including HTML/XHTML/SVG.
 - `Content-Type` is inferred from the file extension (`mime-types`). Unknown extensions fall back to `application/octet-stream`.
-- Directories return 404 and path traversal returns 403.
+- Percent-encode each path segment exactly once (`100%.txt` -> `/public/100%25.txt`).
+- Directories return 404. Path traversal returns 403, and so does a path with an encoded separator (`%2f`, `%5c`), a NUL byte or a malformed escape.
 - No `Cache-Control` or CORS headers are sent, and `Range` requests are not supported (the whole file is returned).
 
 ### Write
@@ -358,6 +359,7 @@ No server-side changes are required to add an integrating system. It only needs 
 ## Important
 
 - Path validation prevents directory traversal. Do not bypass this mechanism.
+- Decode a request path exactly once, before validating it: `getRequestPath` for `?path=` (Hono has already decoded the query) and `decodeVirtualPath` for paths in URL segments (`/public/*`, `/file/preview/*`; `c.req.path` keeps some escapes such as `%25` and `%23`).
 - If auth is enabled, preserve role-based isolation (`user` scoped to own private dir, `admin` global access).
 - Archive downloads use the same path validation and role-based scope rules.
 - Runtime and Docker images must provide the `zip` command for `/file/archive`.

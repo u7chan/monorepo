@@ -2,6 +2,7 @@ import { readFile, stat } from "node:fs/promises"
 import * as path from "node:path"
 import { Hono } from "hono"
 import type { AppBindings } from "../types"
+import { decodeVirtualPath } from "../utils/fileRouteUtils"
 import { resolveResponseMimeType } from "../utils/mimeType"
 import { isNodeErrorCode } from "../utils/nodeError"
 import { isPathTraversal } from "../utils/pathTraversal"
@@ -16,17 +17,17 @@ const publicRoutes = new Hono<AppBindings>()
 publicRoutes.get("/*", async (c) => {
   const baseDir = getUploadDir(c)
 
-  const rawPath = c.req.path.replace(/^\/public\/?/, "")
+  const publicPath = decodeVirtualPath(c.req.path.replace(/^\/public\/?/, ""))
 
-  if (!rawPath) {
+  if (publicPath === "") {
     return errorResponse(c, "NotFound", "File not found", 404)
   }
 
-  if (isPathTraversal(rawPath)) {
+  if (publicPath === null || isPathTraversal(publicPath)) {
     return forbiddenResponse(c)
   }
 
-  const resolvedPath = path.join(baseDir, "public", rawPath)
+  const resolvedPath = path.join(baseDir, "public", publicPath)
   const responseMimeType = resolveResponseMimeType(resolvedPath)
 
   try {

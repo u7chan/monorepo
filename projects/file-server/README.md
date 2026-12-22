@@ -105,6 +105,7 @@ tests/
 ├── update.test.ts         # ファイル更新テスト
 ├── file-preview.test.ts   # HTML/XHTML/SVG と Markdown のプレビューテスト
 ├── markdown.test.tsx      # Markdown レンダラのテスト
+├── percent-names.test.ts  # `%` を含む名前とエンコード済みトラバーサルのテスト
 └── public-route.test.ts   # 外部公開ルートテスト
 ```
 
@@ -185,7 +186,8 @@ tests/
 | GET | `/public/<path>` | 認証不要。`UPLOAD_DIR/public/<path>` をそのまま配信（HTML/XHTML/SVG を含む） |
 
 - `Content-Type` は拡張子から推定する（`mime-types`）。未知の拡張子は `application/octet-stream`
-- ディレクトリは 404、ディレクトリトラバーサルは 403
+- パスは URL セグメントごとに1回だけパーセントエンコードする（`100%.txt` → `/public/100%25.txt`）
+- ディレクトリは 404、ディレクトリトラバーサルと、エンコードした区切り文字（`%2f`・`%5c`）・NUL・不正なエスケープを含むパスは 403
 - `Cache-Control` と CORS ヘッダは付与しない。`Range` リクエストには未対応（常に全量を返す）
 
 #### 書き込み

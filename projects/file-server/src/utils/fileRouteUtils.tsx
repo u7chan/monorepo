@@ -161,7 +161,7 @@ export async function createDirectoryArchive(
   return { body, error: null }
 }
 
-export function decodePreviewPath(encodedPath: string): string | null {
+export function decodeVirtualPath(encodedPath: string): string | null {
   try {
     const segments = encodedPath
       .split("/")
