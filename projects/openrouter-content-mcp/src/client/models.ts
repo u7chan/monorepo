@@ -2,8 +2,13 @@ import {
   type CatalogModel,
   COST_UNITS,
   type CostUnit,
+  KINDS,
+  type Kind,
   type Price,
+  type Settings,
 } from "../shared/contract"
+
+export type Models = Pick<Settings, Kind>
 
 export type Sort = "cost" | "name"
 
@@ -35,6 +40,7 @@ export function summarizePrices(prices: Price[]): PriceSummary | undefined {
   const costs = (standalone.length > 0 ? standalone : candidates).map(
     ({ costUsd }) => costUsd,
   )
+  const inputs = prices.filter(({ side }) => side === "input")
   return {
     unit,
     side: outputs.length > 0 ? "output" : "input",
@@ -42,7 +48,7 @@ export function summarizePrices(prices: Price[]): PriceSummary | undefined {
     maxUsd: Math.max(...costs),
     input:
       outputs.length > 0
-        ? prices.find(({ side }) => side === "input")
+        ? (inputs.find((price) => price.unit === unit) ?? inputs[0])
         : undefined,
   }
 }
@@ -87,6 +93,22 @@ function compareByCost(a: Entry, b: Entry) {
     a.price.maxUsd - b.price.maxUsd ||
     compareByName(a, b)
   )
+}
+
+export function nextDraft(
+  saved: Models,
+  draft: Partial<Models>,
+  patch: Partial<Models>,
+): Partial<Models> {
+  const next = { ...saved, ...draft, ...patch }
+  // 差のない種類まで送ると、環境変数の値が画面で保存した値として固定される
+  const changed = KINDS.filter((kind) => !isSame(saved[kind], next[kind]))
+  return Object.fromEntries(changed.map((kind) => [kind, next[kind]]))
+}
+
+function isSame(a: Models[Kind], b: Models[Kind]) {
+  if (typeof a === "string" || typeof b === "string") return a === b
+  return a.model === b.model && a.voice === b.voice
 }
 
 export function speechFor(

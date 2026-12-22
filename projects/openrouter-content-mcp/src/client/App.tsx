@@ -11,6 +11,8 @@ import { fetchCatalog, fetchSettings, saveSettings } from "./api"
 import { formatAmount, unitSuffix } from "./format"
 import {
   buildSections,
+  type Models,
+  nextDraft,
   type PriceSummary,
   type Section,
   type Sort,
@@ -18,7 +20,7 @@ import {
   summarizePrices,
 } from "./models"
 
-type Models = Pick<Settings, Kind>
+type Task = "loading" | "saving"
 type Notice = { tone: "ok" | "error"; text: string }
 
 const KIND_LABELS: Record<Kind, string> = {
@@ -61,23 +63,25 @@ export function App() {
   const [catalog, setCatalog] = useState<Catalog>()
   const [draft, setDraft] = useState<Partial<Models>>({})
   const [kind, setKind] = useState<Kind>("image")
-  const [busy, setBusy] = useState(false)
+  const [task, setTask] = useState<Task>()
   const [notice, setNotice] = useState<Notice>()
 
-  const run = async (action: () => Promise<Notice | undefined>) => {
-    setBusy(true)
+  const busy = task !== undefined
+
+  const run = async (task: Task, action: () => Promise<Notice | undefined>) => {
+    setTask(task)
     setNotice(undefined)
     try {
       setNotice(await action())
     } catch (error) {
       setNotice({ tone: "error", text: messageOf(error) })
     } finally {
-      setBusy(false)
+      setTask(undefined)
     }
   }
 
   const load = () =>
-    run(async () => {
+    run("loading", async () => {
       setSettings(await fetchSettings())
       setCatalog(await fetchCatalog())
       return undefined
@@ -88,14 +92,14 @@ export function App() {
   }, [])
 
   const saveCostMasterUrl = (costMasterUrl: string) =>
-    run(async () => {
+    run("loading", async () => {
       setSettings(await saveSettings({ costMasterUrl }))
       setCatalog(await fetchCatalog())
       return undefined
     })
 
   const saveModels = () =>
-    run(async () => {
+    run("saving", async () => {
       setSettings(await saveSettings(draft))
       setDraft({})
       return {
@@ -103,11 +107,6 @@ export function App() {
         text: "保存しました。次のツール呼び出しから使います。",
       }
     })
-
-  const change = (patch: Partial<Models>) => {
-    setNotice(undefined)
-    setDraft((current) => ({ ...current, ...patch }))
-  }
 
   const header = (
     <header class="head">
@@ -136,11 +135,14 @@ export function App() {
   }
 
   const models: Models = { ...settings, ...draft }
-  const isChanged = (kind: Kind) =>
-    JSON.stringify(models[kind]) !== JSON.stringify(settings[kind])
-  const dirty = KINDS.some(isChanged)
+  const dirty = Object.keys(draft).length > 0
   const list = catalog?.models[kind] ?? []
   const listError = catalog?.errors[kind]
+
+  const change = (patch: Partial<Models>) => {
+    setNotice(undefined)
+    setDraft((current) => nextDraft(settings, current, patch))
+  }
 
   const select = (model: CatalogModel) => {
     if (kind !== "speech") return change({ [kind]: model.id })
@@ -175,7 +177,7 @@ export function App() {
                 {item === "speech" && models.speech.voice && (
                   <span class="caption">話者 {models.speech.voice}</span>
                 )}
-                {isChanged(item) && <span class="changed">未保存</span>}
+                {item in draft && <span class="changed">未保存</span>}
               </span>
               <PriceText price={summarizePrices(model?.prices ?? [])} />
             </label>
@@ -198,6 +200,7 @@ export function App() {
             list.find(({ id }) => id === models.speech.model)?.voices ?? []
           }
           voice={models.speech.voice}
+          disabled={task === "saving"}
           onChange={(voice) =>
             change({ speech: { model: models.speech.model, voice } })
           }
@@ -217,6 +220,7 @@ export function App() {
           kind={kind}
           models={list}
           selected={modelIdOf(models, kind)}
+          disabled={task === "saving"}
           onSelect={select}
         />
       )}
@@ -330,10 +334,11 @@ function CostMasterForm({
 type VoiceFieldProps = {
   voices: string[]
   voice?: string
+  disabled: boolean
   onChange: (voice?: string) => void
 }
 
-function VoiceField({ voices, voice, onChange }: VoiceFieldProps) {
+function VoiceField({ voices, voice, disabled, onChange }: VoiceFieldProps) {
   const listed = voice && !voices.includes(voice) ? [voice, ...voices] : voices
   return (
     <div class="group field">
@@ -345,6 +350,7 @@ function VoiceField({ voices, voice, onChange }: VoiceFieldProps) {
           id="voice"
           class="input"
           value={voice ?? ""}
+          disabled={disabled}
           onChange={(event) => onChange(event.currentTarget.value || undefined)}
         >
           <option value="">指定しない</option>
@@ -359,6 +365,7 @@ function VoiceField({ voices, voice, onChange }: VoiceFieldProps) {
           id="voice"
           class="input"
           value={voice ?? ""}
+          disabled={disabled}
           placeholder="指定しない"
           autocomplete="off"
           spellcheck={false}
@@ -376,10 +383,17 @@ type ModelListProps = {
   kind: Kind
   models: CatalogModel[]
   selected: string
+  disabled: boolean
   onSelect: (model: CatalogModel) => void
 }
 
-function ModelList({ kind, models, selected, onSelect }: ModelListProps) {
+function ModelList({
+  kind,
+  models,
+  selected,
+  disabled,
+  onSelect,
+}: ModelListProps) {
   const [sort, setSort] = useState<Sort>("cost")
   const [query, setQuery] = useState("")
   const sections = buildSections(models, { sort, query, selected })
@@ -430,6 +444,7 @@ function ModelList({ kind, models, selected, onSelect }: ModelListProps) {
                   type="radio"
                   name={`${kind}-model`}
                   checked={model.id === selected}
+                  disabled={disabled}
                   onChange={() => onSelect(model)}
                 />
                 <span class="row-main">

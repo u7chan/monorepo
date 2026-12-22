@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test"
 import { formatAmount } from "../src/client/format"
-import { buildSections, speechFor, summarizePrices } from "../src/client/models"
+import {
+  buildSections,
+  type Models,
+  nextDraft,
+  speechFor,
+  summarizePrices,
+} from "../src/client/models"
 import type { CatalogModel, Price } from "../src/shared/contract"
 
 const price = (costUsd: number, extra: Partial<Price> = {}): Price => ({
@@ -61,6 +67,45 @@ describe("代表の単価", () => {
       minUsd: 9,
       input,
     })
+  })
+})
+
+describe("入力の単価", () => {
+  test("複数あれば、行の順によらず出力と同じ単位を添える", () => {
+    const perCharacter = price(1, { unit: "character", side: "input" })
+    const perToken = price(0.5, { unit: "token", side: "input" })
+    const output = price(9, { unit: "token" })
+    for (const inputs of [
+      [perCharacter, perToken],
+      [perToken, perCharacter],
+    ]) {
+      expect(summarizePrices([...inputs, output])?.input).toEqual(perToken)
+    }
+  })
+})
+
+describe("未保存の変更", () => {
+  const saved: Models = {
+    image: "a/image",
+    speech: { model: "a/tts", voice: "Kore" },
+    bgm: "a/bgm",
+  }
+  const draftAfter = (...patches: Partial<Models>[]) =>
+    patches.reduce<Partial<Models>>(
+      (draft, patch) => nextDraft(saved, draft, patch),
+      {},
+    )
+
+  test("元のモデルに選び直した種類は、保存の対象に含めない", () => {
+    expect(
+      draftAfter({ image: "b/image" }, { image: "a/image" }, { bgm: "b/bgm" }),
+    ).toEqual({ bgm: "b/bgm" })
+  })
+
+  test("話者だけの変更も対象にし、元の話者に戻せば含めない", () => {
+    const changed = { speech: { model: "a/tts", voice: "Zephyr" } }
+    expect(draftAfter(changed)).toEqual(changed)
+    expect(draftAfter(changed, { speech: { ...saved.speech } })).toEqual({})
   })
 })
 
