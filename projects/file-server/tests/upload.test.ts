@@ -317,6 +317,9 @@ describe("upload", () => {
       ["public/plain.txt/x/y", "a.txt", "Parent path is not a directory"],
       ["public", "taken", "A directory with the same name already exists"],
       ["public", "a".repeat(300), "Name is too long"],
+      ["public", "missing.txt/", "Invalid path"],
+      ["public", "plain.txt/", "Invalid path"],
+      ["public/new/", "missing.txt/", "Invalid path"],
       [`public/${"a".repeat(300)}/`, "a.txt", "Name is too long"],
     ])("explains a failed upload to %s", async (uploadPath, name, reason) => {
       const data = await uploadAndReadFailure(uploadPath, name)
