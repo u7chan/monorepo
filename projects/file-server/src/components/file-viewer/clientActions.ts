@@ -1,7 +1,4 @@
-export const closeViewerScript =
-  "document.getElementById('file-viewer-container').innerHTML = ''; document.body.style.overflow = ''; history.pushState(null, '', '/');"
-
-export const lockBodyScrollScript = "document.body.style.overflow = 'hidden';"
+export const closeViewerScript = "window.fileServer.closeViewer()"
 
 export const copyFileContentScript = `
 function copyFileContent() {

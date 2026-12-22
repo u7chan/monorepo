@@ -1,10 +1,13 @@
 import type { FC } from "hono/jsx"
 
-export const UploadIcon: FC = () => (
+interface UploadIconProps {
+  size?: number
+}
+
+export const UploadIcon: FC<UploadIconProps> = ({ size = 16 }) => (
   <svg
-    class="inline-block mx-auto"
-    width="48"
-    height="48"
+    width={size}
+    height={size}
     viewBox="0 0 24 24"
     fill="none"
     stroke="currentColor"

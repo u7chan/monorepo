@@ -65,7 +65,7 @@ adding screens.
   match the compact text buttons beside them. Header toolbars group their
   ring-bordered icon buttons with `gap-2`: `gap-1` leaves less space between
   the rings than the 8px inset around each 16px icon, so the group reads as one
-  cramped strip. Row action groups keep `gap-1`. Header toolbars also put one
+  cramped strip. Header toolbars also put one
   `verticalDividerClassName` hairline between the actions and the dismissal
   (close), so the two roles stay distinguishable without extra chrome.
 - `#main-content` is a scroll container, so anything that overflows its padding
@@ -77,6 +77,30 @@ adding screens.
   (only its border box grows, by the same 4px). Do not remove it, and do not add
   padding to it that shifts the content column. The block start needs no bleed:
   `pt-3` already exceeds the 4px a ring can occupy.
+- A list row is one real link (`EntryLink`) stretched over the row with an
+  `after:absolute after:inset-0` layer, so the row stays a single click target
+  and is reachable by keyboard. Everything else that is interactive in the row
+  sits above that layer with `relative z-10`; do not put `hx-get` on the `<li>`.
+- Row actions are quiet, ring-less icon buttons (`row*ClassName` in
+  `buttonStyles.ts`, `gap-1`): one bordered box per action and row would outweigh
+  the file names. `Download` comes first and is always visible, for files
+  (`/file/download`) and directories (`/file/archive`). From `md` the other
+  actions share its column; below `md` they collapse behind `More actions`
+  (`aria-expanded` + `peer-aria-expanded:flex`) and open as a labelled strip.
+- The column header and the rows are separate flex containers. They line up only
+  through the widths in `src/components/file-list/columnStyles.ts`.
+- Modals are `role="dialog"` panels inside `#file-viewer-container` /
+  `#move-picker-container`. `modalScript` in `pageShellScripts.ts` handles Escape,
+  focus and `inert` on `#app-shell` for both, asks before discarding an unsaved
+  edit, and restores the URL of the visible list from its `data-browse-href`.
+  Close them through `window.fileServer.closeViewer()` / `closePicker()` instead
+  of emptying the container.
+- Transient feedback (upload progress and result, request errors without an
+  inline form message) goes through `window.fileServer.notify()`. Its markup
+  stays outside `#app-shell`, because inert content is not announced.
+- Inline scripts must not contain a file name or path, not even percent-encoded:
+  `encodeURIComponent` keeps `'`, which ends the string literal. Look elements up
+  relative to `this` (`closest('[data-file-row]')`).
 - Radius scale: `rounded-lg` for controls and inset panels, `rounded-xl` for
   floating surfaces. Plain text rows (breadcrumbs) are not boxed.
 - Toggle state is expressed with `aria-pressed` / `aria-expanded` and Tailwind
@@ -106,7 +130,8 @@ adding screens.
 - `src/components/file-viewer/` - Viewer modal and per-type viewers
 - `src/components/markdown/` - Markdown rendering and the standalone preview page
 - `src/components/pageShellStyles.ts` - Global inline CSS for the shell
-- `src/components/pageShellScripts.ts` - Inline behavior for the shell
+- `src/components/pageShellScripts.ts` - Inline behavior for the shell (notifications, modals, inline form errors)
+- `src/components/fileUrls.ts` - Browse, download and archive URLs used by the UI
 - `src/components/uiStyles.ts` - Shared surface, field and text class tokens
 - `src/components/buttonStyles.ts` - Shared button tones and sizes
 - `src/utils/` - Utilities (incl. `virtualPath.ts` for scope resolution)

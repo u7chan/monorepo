@@ -40,10 +40,24 @@ export const secondaryIconButtonClassName = `${buttonBaseClassName} ${secondaryT
 
 export const dismissIconButtonClassName = `${buttonBaseClassName} ${ghostToneClassName} ${iconSizeClassName}`
 
-export const dangerIconButtonClassName = `${buttonBaseClassName} ${dangerToneClassName} ${iconSizeClassName}`
+/** Row tones sit on a `hover:bg-slate-100` row, so their own hover has to be one
+ * step darker than the ghost and danger tones to stay visible. */
+const rowToneClassName =
+  "text-slate-500 not-disabled:hover:bg-slate-200 not-disabled:hover:text-slate-900 aria-expanded:bg-indigo-50 aria-expanded:text-indigo-700 aria-expanded:not-disabled:hover:bg-indigo-100"
 
-/** Row action button: icon-only on narrow screens, icon + label from `md`. */
-export const rowActionToggleClassName = `${buttonBaseClassName} ${secondaryToneClassName} h-8 w-8 p-0 text-sm md:w-auto md:px-3 aria-expanded:bg-indigo-50 aria-expanded:text-indigo-700 aria-expanded:ring-indigo-300 aria-expanded:not-disabled:hover:bg-indigo-100`
+const rowDangerToneClassName =
+  "text-slate-500 not-disabled:hover:bg-red-100 not-disabled:hover:text-red-600"
+
+/** Labelled and touch-sized inside the expanded strip, icon-only from `md`. */
+const rowActionSizeClassName =
+  "h-10 flex-1 px-3 text-sm md:h-8 md:w-8 md:flex-none md:p-0"
+
+/** Always-visible row control (download, more): touch-sized below `md`. */
+export const rowIconButtonClassName = `${buttonBaseClassName} ${rowToneClassName} h-10 w-10 shrink-0 p-0 md:h-8 md:w-8`
+
+export const rowActionButtonClassName = `${buttonBaseClassName} ${rowToneClassName} ${rowActionSizeClassName}`
+
+export const rowDangerActionButtonClassName = `${buttonBaseClassName} ${rowDangerToneClassName} ${rowActionSizeClassName}`
 
 /** Toolbar toggle; state is driven by `aria-pressed` rather than class juggling. */
 export const toggleButtonIdleClassName = `${buttonBaseClassName} ${secondaryToneClassName} ${smSizeClassName} w-full min-w-0 whitespace-nowrap sm:w-auto aria-pressed:bg-indigo-50 aria-pressed:text-indigo-700 aria-pressed:ring-indigo-300 aria-pressed:not-disabled:hover:bg-indigo-100`

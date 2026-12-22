@@ -240,6 +240,26 @@ describe("upload", () => {
     expect(text).not.toContain("<html")
   })
 
+  it("should report uploaded and failed counts to the htmx client", async () => {
+    await mkdir(path.join(UPLOAD_DIR, "public/taken"), { recursive: true })
+    const formData = new FormData()
+    formData.append("files", new File(["ok"], "ok.txt"))
+    formData.append("files", new File(["name of a directory"], "taken"))
+    formData.append("path", "public")
+
+    const res = await app.request(
+      new Request("http://localhost/api/upload", {
+        method: "POST",
+        body: formData,
+        headers: { "HX-Request": "true" },
+      }),
+    )
+    expect(res.status).toBe(200)
+    expect(JSON.parse(res.headers.get("HX-Trigger") ?? "null")).toEqual({
+      "file-server:uploaded": { uploaded: 1, failed: 1 },
+    })
+  })
+
   it("should upload files to nested directory via htmx", async () => {
     await mkdir(path.join(UPLOAD_DIR, "public/htmx/foo"), { recursive: true })
 

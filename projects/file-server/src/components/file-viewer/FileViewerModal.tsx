@@ -3,6 +3,7 @@ import {
   dismissIconButtonClassName,
   secondaryIconButtonClassName,
 } from "../buttonStyles"
+import { buildFileDownloadHref } from "../fileUrls"
 import { CloseIcon } from "../icons/CloseIcon"
 import { CopyIcon } from "../icons/CopyIcon"
 import { DownloadIcon } from "../icons/DownloadIcon"
@@ -10,11 +11,7 @@ import { EditIcon } from "../icons/EditIcon"
 import { ExternalLinkIcon } from "../icons/ExternalLinkIcon"
 import { PreviewIcon } from "../icons/PreviewIcon"
 import { modalSurfaceClassName, verticalDividerClassName } from "../uiStyles"
-import {
-  closeViewerScript,
-  copyFileContentScript,
-  lockBodyScrollScript,
-} from "./clientActions"
+import { closeViewerScript } from "./clientActions"
 
 interface FileViewerModalProps {
   fileName?: string
@@ -43,7 +40,7 @@ export const FileViewerModal: FC<FileViewerModalProps> = ({
 
   const downloadButton = path ? (
     <a
-      href={`/file/download?path=${encodedPath}`}
+      href={buildFileDownloadHref(path)}
       download={fileName || true}
       title="Download"
       aria-label="Download"
@@ -129,49 +126,59 @@ export const FileViewerModal: FC<FileViewerModalProps> = ({
 
   const panelClassName =
     layout === "pdf"
-      ? `${modalSurfaceClassName} modal-enter flex h-[92vh] max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden`
-      : `${modalSurfaceClassName} modal-enter flex max-h-[80vh] w-full max-w-4xl flex-col overflow-hidden`
+      ? `${modalSurfaceClassName} modal-enter flex h-[92dvh] max-h-[92dvh] w-full max-w-6xl flex-col overflow-hidden outline-none`
+      : `${modalSurfaceClassName} modal-enter flex max-h-[88dvh] w-full max-w-4xl flex-col overflow-hidden outline-none sm:max-h-[80dvh]`
 
   return (
     <div id="file-viewer-container">
-      <script dangerouslySetInnerHTML={{ __html: lockBodyScrollScript }} />
-      {showCopy ? (
-        <script dangerouslySetInnerHTML={{ __html: copyFileContentScript }} />
-      ) : null}
       <div
         className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm"
         hx-on:click={closeViewerScript}
       >
-        <div className={panelClassName} hx-on:click="event.stopPropagation();">
-          <div className="flex flex-shrink-0 items-center gap-3 border-b border-slate-200 px-5 py-3">
-            <h2 className="min-w-0 flex-1 truncate text-base font-semibold text-slate-900">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={fileName}
+          tabindex={-1}
+          className={panelClassName}
+          hx-on:click="event.stopPropagation();"
+        >
+          {/* Below `sm` the actions wrap to a second line: beside them the
+              title would be cut down to a few characters. */}
+          <div className="flex flex-shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-slate-200 px-4 py-3 sm:flex-nowrap sm:px-5">
+            <h2
+              title={fileName}
+              className="min-w-0 flex-1 truncate text-base font-semibold text-slate-900"
+            >
               {fileName}
             </h2>
             {/* Why not `gap-1`: it leaves 4px between the rings, less than the
                 8px inset around each 16px icon, so the group reads as one
                 cramped strip. */}
-            <div className="flex shrink-0 items-center gap-2">
-              {downloadButton}
-              {previewButton}
-              {publicUrlButton}
-              {copyButton}
-              {editButton}
-              {/* Actions and dismissal are different roles: keep one hairline
-                  between them instead of relying on tone alone. */}
-              {hasToolbarActions && (
-                <span
-                  aria-hidden="true"
-                  className={`${verticalDividerClassName} mx-1`}
-                />
-              )}
-              {closeButton}
-            </div>
+            {hasToolbarActions && (
+              <div className="order-last flex basis-full items-center gap-2 sm:order-none sm:shrink-0 sm:basis-auto">
+                {downloadButton}
+                {previewButton}
+                {publicUrlButton}
+                {copyButton}
+                {editButton}
+              </div>
+            )}
+            {/* Actions and dismissal are different roles: keep one hairline
+                between them instead of relying on tone alone. */}
+            {hasToolbarActions && (
+              <span
+                aria-hidden="true"
+                className={`${verticalDividerClassName} hidden sm:block`}
+              />
+            )}
+            {closeButton}
           </div>
           <div
             className={
               layout === "pdf"
                 ? "flex min-h-0 flex-1 flex-col p-4"
-                : "flex min-h-0 flex-1 flex-col p-5"
+                : "flex min-h-0 flex-1 flex-col p-4 sm:p-5"
             }
           >
             {children}

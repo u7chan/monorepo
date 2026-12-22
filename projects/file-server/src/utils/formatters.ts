@@ -1,7 +1,7 @@
 export function formatFileSize(bytes: number): string {
   if (bytes === 0) return "0 B"
   const k = 1024
-  const sizes = ["Byte", "KB", "MB", "GB", "TB"]
+  const sizes = ["B", "KB", "MB", "GB", "TB"]
   const i = Math.floor(Math.log(bytes) / Math.log(k))
   return `${parseFloat((bytes / k ** i).toFixed(2))} ${sizes[i]}`
 }
@@ -16,4 +16,8 @@ export function formatTimestamp(date: Date): string {
   const mi = pad2(date.getMinutes())
   const s = pad2(date.getSeconds())
   return `${y}-${mo}-${d} ${h}:${mi}:${s}`
+}
+
+export function formatTimestampToMinute(date: Date): string {
+  return formatTimestamp(date).slice(0, -3)
 }

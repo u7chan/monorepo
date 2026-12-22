@@ -434,4 +434,19 @@ describe("GET /file - viewer routing regression", () => {
     expect(text).toContain("<iframe")
     expect(text).not.toMatch(/<pre[^>]*>/)
   })
+
+  it("should offer a labelled download for a file that cannot be displayed", async () => {
+    await Bun.write(path.join(UPLOAD_DIR, "public", "app.bin"), "binary")
+    const res = await app.request(
+      new Request("http://localhost/file?path=public%2Fapp.bin", {
+        headers: { "HX-Request": "true" },
+      }),
+    )
+    const text = await res.text()
+    expect(text).toContain('role="dialog"')
+    expect(text).toContain("cannot be displayed")
+    expect(text).toMatch(
+      /<a href="\/file\/download\?path=public%2Fapp\.bin"[^>]*>(?:(?!<\/a>).)*Download<\/a>/s,
+    )
+  })
 })

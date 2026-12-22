@@ -1,21 +1,34 @@
-import { formatFileSize, formatTimestamp } from "../../utils/formatters"
 import {
-  dangerIconButtonClassName,
+  formatFileSize,
+  formatTimestamp,
+  formatTimestampToMinute,
+} from "../../utils/formatters"
+import {
   dismissButtonClassName,
   primaryButtonClassName,
-  rowActionToggleClassName,
+  rowActionButtonClassName,
+  rowDangerActionButtonClassName,
+  rowIconButtonClassName,
 } from "../buttonStyles"
+import { buildBrowseHref, buildEntryDownloadHref } from "../fileUrls"
 import { DeleteIcon } from "../icons/DeleteIcon"
+import { DownloadIcon } from "../icons/DownloadIcon"
 import { EditIcon } from "../icons/EditIcon"
 import { FileIcon } from "../icons/FileIcon"
 import { FolderIcon } from "../icons/FolderIcon"
+import { MoreIcon } from "../icons/MoreIcon"
 import { MoveIcon } from "../icons/MoveIcon"
 import { badgeClassName, fieldClassName } from "../uiStyles"
 import {
   closeRenameFormScript,
-  renameButtonScript,
-  stopPropagationScript,
+  toggleRenameFormScript,
+  toggleRowActionsScript,
 } from "./clientActions"
+import {
+  actionsColumnClassName,
+  modifiedColumnClassName,
+  sizeColumnClassName,
+} from "./columnStyles"
 import { FormErrorMessage } from "./FormErrorMessage"
 import type { BrowseEntry } from "./types"
 
@@ -23,149 +36,212 @@ interface FileRowProps {
   file: BrowseEntry
 }
 
-function buildBrowseHref(path: string): string {
-  return path ? `/?path=${encodeURIComponent(path)}` : "/"
+function deleteConfirmMessage(file: BrowseEntry): string {
+  const target =
+    file.type === "dir"
+      ? `"${file.name}" and everything inside it`
+      : `"${file.name}"`
+  return `Delete ${target}? This cannot be undone.`
+}
+
+function EntryLink({ file }: FileRowProps) {
+  const isDir = file.type === "dir"
+  const encodedPath = encodeURIComponent(file.path)
+  const fileHref = `/file?path=${encodedPath}`
+  const href = isDir ? buildBrowseHref(file.path) : fileHref
+
+  return (
+    /* The `after` layer stretches the link over the whole row, so the row stays
+       one click target while the keyboard and screen readers get a real link.
+       A directory swaps the list root itself with `outerHTML`: the FileList
+       partial carries the id, so `#file-list-container` stays unique. */
+    <a
+      href={href}
+      hx-get={isDir ? `/browse?path=${encodedPath}` : fileHref}
+      hx-target={isDir ? "#file-list-container" : "#file-viewer-container"}
+      hx-swap="outerHTML"
+      hx-push-url={href}
+      className="break-all font-medium text-slate-700 group-hover:text-indigo-700 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-indigo-500 focus-visible:after:ring-inset"
+    >
+      {file.name}
+      {isDir ? "/" : ""}
+    </a>
+  )
+}
+
+function RowActions({ file }: FileRowProps) {
+  const downloadLabel = file.type === "dir" ? "Download as Zip" : "Download"
+  const hasMoreActions = file.canMove || file.canRename || file.canDelete
+
+  return (
+    /* `contents` below `md` lets the action strip wrap to its own line of the
+       row; from `md` the same nodes line up as the actions column. */
+    <div className={`contents md:flex md:gap-1 ${actionsColumnClassName}`}>
+      <a
+        href={buildEntryDownloadHref(file)}
+        download
+        title={downloadLabel}
+        aria-label={downloadLabel}
+        className={`relative z-10 ${rowIconButtonClassName}`}
+      >
+        <DownloadIcon />
+      </a>
+      {!hasMoreActions && (
+        /* Keeps the download icons in one column below `md`. */
+        <span aria-hidden="true" className="w-10 shrink-0 md:hidden" />
+      )}
+      {hasMoreActions && (
+        <button
+          type="button"
+          title="More actions"
+          aria-label="More actions"
+          aria-expanded="false"
+          data-row-actions-button
+          className={`peer relative z-10 md:hidden ${rowIconButtonClassName}`}
+          hx-on:click={toggleRowActionsScript}
+        >
+          <MoreIcon />
+        </button>
+      )}
+      {hasMoreActions && (
+        <div className="relative z-10 hidden basis-full gap-1 peer-aria-expanded:flex md:flex md:basis-auto">
+          {file.canMove && (
+            <button
+              type="button"
+              title="Move"
+              aria-label="Move"
+              className={rowActionButtonClassName}
+              hx-get={`/api/move/picker?source=${encodeURIComponent(file.path)}`}
+              hx-target="#move-picker-container"
+              hx-swap="innerHTML"
+            >
+              <MoveIcon />
+              <span className="md:hidden">Move</span>
+            </button>
+          )}
+          {file.canRename && (
+            <button
+              type="button"
+              title="Rename"
+              aria-label="Rename"
+              aria-expanded="false"
+              data-rename-button
+              className={rowActionButtonClassName}
+              hx-on:click={toggleRenameFormScript}
+            >
+              <EditIcon />
+              <span className="md:hidden">Rename</span>
+            </button>
+          )}
+          {file.canDelete && (
+            <form
+              hx-post="/api/delete"
+              hx-target="#file-list-container"
+              hx-swap="outerHTML"
+              hx-confirm={deleteConfirmMessage(file)}
+              className="flex flex-1 md:flex-none"
+            >
+              <input type="hidden" name="path" value={file.path} />
+              <button
+                type="submit"
+                title="Delete"
+                aria-label="Delete"
+                className={rowDangerActionButtonClassName}
+              >
+                <DeleteIcon />
+                <span className="md:hidden">Delete</span>
+              </button>
+            </form>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function RenameForm({ file }: FileRowProps) {
+  return (
+    <form
+      data-rename-form
+      data-inline-error-form
+      hx-post="/api/rename"
+      hx-target="#file-list-container"
+      hx-swap="outerHTML"
+      className="relative z-10 hidden px-4 pb-4"
+    >
+      <input type="hidden" name="path" value={file.path} />
+      <div className="flex flex-col gap-2 border-t border-slate-200 pt-3 sm:flex-row">
+        <input
+          type="text"
+          name="name"
+          value={file.name}
+          aria-label="New name"
+          required
+          className={`${fieldClassName} sm:max-w-sm`}
+        />
+        <div className="flex gap-2">
+          <button type="submit" className={primaryButtonClassName}>
+            Save
+          </button>
+          <button
+            type="button"
+            data-rename-cancel
+            className={dismissButtonClassName}
+            hx-on:click={closeRenameFormScript}
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+      <FormErrorMessage />
+    </form>
+  )
 }
 
 export function FileRow({ file }: FileRowProps) {
-  const encodedPath = encodeURIComponent(file.path)
-  const renameFormId = `rename-form-${encodedPath}`
-  const renameInputId = `rename-input-${encodedPath}`
-  const browseHref = buildBrowseHref(file.path)
-  const showRowActions = file.canRename || file.canDelete || file.canMove
+  const size = file.type === "file" ? formatFileSize(file.size || 0) : null
+  const mtime = file.mtime ? new Date(file.mtime) : null
+  const modified = mtime ? (
+    <time datetime={mtime.toISOString()} title={formatTimestamp(mtime)}>
+      {formatTimestampToMinute(mtime)}
+    </time>
+  ) : null
 
   return (
-    /* The directory row replaces the list root itself: `outerHTML` carries the
-       FileList partial's id through the swap, so `#file-list-container` stays
-       unique. */
     <li
-      className="group cursor-pointer transition-colors hover:bg-slate-100"
-      hx-get={
-        file.type === "dir"
-          ? `/browse?path=${encodedPath}`
-          : `/file?path=${encodedPath}`
-      }
-      hx-target={
-        file.type === "dir" ? "#file-list-container" : "#file-viewer-container"
-      }
-      hx-swap={file.type === "dir" ? "outerHTML" : undefined}
-      hx-push-url={
-        file.type === "dir" ? browseHref : `/file?path=${encodedPath}`
-      }
+      data-file-row
+      className="group relative transition-colors hover:bg-slate-100"
     >
-      <div className="flex items-center justify-between gap-3 px-4 py-2.5">
-        <span className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden font-medium text-slate-700 group-hover:text-indigo-700">
-          <span className="flex-shrink-0 text-slate-400">
+      <div className="flex flex-wrap items-center gap-x-1 px-4 py-2 md:flex-nowrap md:gap-x-4 md:py-1.5">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <span className="shrink-0 text-slate-400">
             {file.type === "dir" ? <FolderIcon /> : <FileIcon />}
           </span>
-          <span className="min-w-0 break-all">
-            {file.name}
-            {file.type === "dir" ? "/" : ""}
-          </span>
-          {file.badge && <span className={badgeClassName}>{file.badge}</span>}
-        </span>
-
-        <div className="flex shrink-0 items-center gap-2 md:gap-4">
-          {file.type === "file" && (
-            <div className="hidden text-right text-sm text-slate-400 tabular-nums md:block md:w-24">
-              {formatFileSize(file.size || 0)}
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-x-2">
+              <EntryLink file={file} />
+              {file.badge && (
+                <span className={badgeClassName}>{file.badge}</span>
+              )}
             </div>
-          )}
-          <div className="hidden text-right text-sm text-slate-400 tabular-nums md:block md:w-40">
-            {file.mtime && formatTimestamp(new Date(file.mtime))}
+            {(size || modified) && (
+              <p className="text-xs text-slate-500 tabular-nums md:hidden">
+                {size}
+                {size && modified ? " · " : ""}
+                {modified}
+              </p>
+            )}
           </div>
-          {showRowActions && (
-            <div
-              className="flex shrink-0 items-center justify-end gap-1"
-              hx-on:click={stopPropagationScript}
-            >
-              {file.canMove && (
-                <button
-                  type="button"
-                  title="Move"
-                  aria-label="Move"
-                  className={rowActionToggleClassName}
-                  hx-get={`/api/move/picker?source=${encodedPath}`}
-                  hx-target="#move-picker-container"
-                  hx-swap="innerHTML"
-                >
-                  <MoveIcon />
-                  <span className="hidden md:inline">Move</span>
-                </button>
-              )}
-              {file.canRename && (
-                <button
-                  type="button"
-                  title="Rename"
-                  aria-label="Rename"
-                  aria-expanded="false"
-                  data-rename-button
-                  className={rowActionToggleClassName}
-                  hx-on:click={renameButtonScript(renameFormId, renameInputId)}
-                >
-                  <EditIcon />
-                  <span className="hidden md:inline">Rename</span>
-                </button>
-              )}
-              {file.canDelete && (
-                <form
-                  hx-post="/api/delete"
-                  hx-target="#file-list-container"
-                  hx-swap="outerHTML"
-                  hx-confirm={`Are you sure you want to delete ${file.name}?`}
-                >
-                  <input type="hidden" name="path" value={file.path} />
-                  <button
-                    type="submit"
-                    title="Delete"
-                    aria-label="Delete"
-                    className={dangerIconButtonClassName}
-                  >
-                    <DeleteIcon />
-                  </button>
-                </form>
-              )}
-            </div>
-          )}
         </div>
+        <div className={`text-sm text-slate-500 ${sizeColumnClassName}`}>
+          {size}
+        </div>
+        <div className={`text-sm text-slate-500 ${modifiedColumnClassName}`}>
+          {modified}
+        </div>
+        <RowActions file={file} />
       </div>
-      {file.canRename && (
-        <form
-          id={renameFormId}
-          data-rename-form
-          data-inline-error-form
-          hx-post="/api/rename"
-          hx-target="#file-list-container"
-          hx-swap="outerHTML"
-          className="hidden px-4 pb-4"
-          hx-on:click={stopPropagationScript}
-        >
-          <input type="hidden" name="path" value={file.path} />
-          <div className="flex flex-col gap-2 border-t border-slate-200 pt-3 sm:flex-row">
-            <input
-              id={renameInputId}
-              type="text"
-              name="name"
-              value={file.name}
-              required
-              className={`${fieldClassName} sm:max-w-sm`}
-            />
-            <div className="flex gap-2">
-              <button type="submit" className={primaryButtonClassName}>
-                Save
-              </button>
-              <button
-                type="button"
-                className={dismissButtonClassName}
-                hx-on:click={closeRenameFormScript(renameFormId)}
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-          <FormErrorMessage />
-        </form>
-      )}
+      {file.canRename && <RenameForm file={file} />}
     </li>
   )
 }

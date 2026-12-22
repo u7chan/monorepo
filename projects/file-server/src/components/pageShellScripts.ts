@@ -1,8 +1,176 @@
+import { MAX_UPLOAD_FILES } from "../utils/uploadLimits"
+
 /**
- * Why not attach these handlers from the components that render the forms:
+ * Why not attach the handlers in this file from the components they serve:
  * htmx swaps the list without re-rendering PageShell, so the document-level
  * listeners are installed once per page instead of once per swapped fragment.
+ *
+ * `window.fileServer` is the one global: inline `hx-on:*` handlers can only
+ * reach functions through it.
  */
+export const notificationScript = `
+(() => {
+  let hideTimer = null;
+
+  const notify = (message, { tone = "info", sticky = false } = {}) => {
+    const node = document.getElementById("notification");
+    if (!node) {
+      return;
+    }
+    clearTimeout(hideTimer);
+    node.dataset.tone = tone;
+    node.textContent = message;
+    if (!sticky) {
+      hideTimer = setTimeout(() => {
+        node.textContent = "";
+      }, tone === "error" ? 8000 : 3000);
+    }
+  };
+
+  window.fileServer = { ...window.fileServer, notify };
+
+  const isUploadForm = (event) => event.detail?.elt?.id === "drop-upload-form";
+  const getUploadInput = () => document.getElementById("drop-upload-input");
+
+  document.addEventListener("htmx:beforeRequest", (event) => {
+    if (!isUploadForm(event)) {
+      return;
+    }
+    const input = getUploadInput();
+    if (input && input.files.length > ${MAX_UPLOAD_FILES}) {
+      event.preventDefault();
+      input.value = "";
+      notify("You can upload up to ${MAX_UPLOAD_FILES} files at once.", { tone: "error" });
+      return;
+    }
+    notify("Uploading…", { sticky: true });
+  });
+
+  document.addEventListener("htmx:xhr:progress", (event) => {
+    if (!isUploadForm(event) || !event.detail.lengthComputable) {
+      return;
+    }
+    const percent = Math.floor((event.detail.loaded / event.detail.total) * 100);
+    notify("Uploading… " + percent + "%", { sticky: true });
+  });
+
+  document.addEventListener("htmx:afterRequest", (event) => {
+    const input = getUploadInput();
+    if (isUploadForm(event) && input) {
+      input.value = "";
+    }
+  });
+
+  document.addEventListener("file-server:uploaded", (event) => {
+    const { uploaded, failed } = event.detail;
+    const files = (count) => count + (count === 1 ? " file" : " files");
+    if (failed > 0) {
+      notify("Uploaded " + files(uploaded) + ", " + files(failed) + " failed.", { tone: "error" });
+      return;
+    }
+    notify("Uploaded " + files(uploaded) + ".");
+  });
+
+  document.addEventListener("htmx:sendError", () => {
+    notify("Could not reach the server.", { tone: "error" });
+  });
+})();
+`
+
+export const modalScript = `
+(() => {
+  let opener = null;
+
+  const getViewer = () => document.getElementById("file-viewer-container");
+  const getPicker = () => document.getElementById("move-picker-container");
+  const getDialog = () =>
+    getPicker()?.querySelector("[role=dialog]") ??
+    getViewer()?.querySelector("[role=dialog]") ??
+    null;
+
+  const syncPageBehindModal = () => {
+    const dialog = getDialog();
+    const shell = document.getElementById("app-shell");
+    if (shell) {
+      shell.inert = Boolean(dialog);
+    }
+    if (dialog && !dialog.contains(document.activeElement)) {
+      dialog.focus();
+    }
+  };
+
+  const releaseModal = () => {
+    syncPageBehindModal();
+    if (opener?.isConnected) {
+      opener.focus();
+    }
+    opener = null;
+  };
+
+  const normalizeNewlines = (text) => text.replace(/\\r\\n?/g, "\\n");
+
+  const hasUnsavedEdit = () => {
+    const editor = getViewer()?.querySelector("textarea[name=content]");
+    return Boolean(
+      editor &&
+        normalizeNewlines(editor.value) !== normalizeNewlines(editor.defaultValue),
+    );
+  };
+
+  const closeViewer = () => {
+    const viewer = getViewer();
+    if (!viewer || (hasUnsavedEdit() && !confirm("Discard unsaved changes?"))) {
+      return;
+    }
+    viewer.innerHTML = "";
+    const list = document.getElementById("file-list-container");
+    history.replaceState({ htmx: true }, "", list?.dataset.browseHref ?? "/");
+    releaseModal();
+  };
+
+  const closePicker = () => {
+    const picker = getPicker();
+    if (picker) {
+      picker.innerHTML = "";
+    }
+    releaseModal();
+  };
+
+  window.fileServer = { ...window.fileServer, closeViewer, closePicker };
+
+  document.addEventListener("htmx:beforeRequest", (event) => {
+    const targetId = event.detail?.target?.id;
+    const opensModal =
+      targetId === "file-viewer-container" || targetId === "move-picker-container";
+    if (opensModal && !getDialog()) {
+      opener = event.detail.elt;
+    }
+  });
+
+  document.addEventListener("htmx:afterSettle", syncPageBehindModal);
+
+  document.addEventListener("keydown", (event) => {
+    // Why check isComposing: Escape also cancels an IME conversion, and that
+    // keystroke must not close the editor around it.
+    if (event.key !== "Escape" || event.isComposing) {
+      return;
+    }
+    if (getPicker()?.firstElementChild) {
+      closePicker();
+      return;
+    }
+    if (getViewer()?.firstElementChild) {
+      closeViewer();
+      return;
+    }
+    event.target
+      .closest?.("[data-rename-form]")
+      ?.querySelector("[data-rename-cancel]")
+      ?.click();
+  });
+})();
+`
+
 export const inlineFormErrorScript = `
 (() => {
   const formEndpoints = new Set(["/api/file", "/api/mkdir", "/api/rename", "/api/move"]);
@@ -61,37 +229,36 @@ export const inlineFormErrorScript = `
     if (!event.detail?.successful) {
       return;
     }
-    const picker = document.getElementById("move-picker-container");
-    if (picker) {
-      picker.innerHTML = "";
-    }
+    window.fileServer.closePicker();
   });
 
-  document.addEventListener("htmx:responseError", (event) => {
-    const form = getForm(event.detail);
-    if (!form?.matches("[data-inline-error-form]")) {
-      return;
-    }
+  const isInlineErrorForm = (form) =>
+    Boolean(form?.matches("[data-inline-error-form]")) &&
+    formEndpoints.has(form.getAttribute("hx-post") || form.getAttribute("action") || "");
 
-    const xhr = event.detail?.xhr;
-    if (!xhr || xhr.status !== 400) {
-      return;
-    }
-
-    const action =
-      form.getAttribute("hx-post") || form.getAttribute("action") || "";
-    if (!formEndpoints.has(action)) {
-      return;
-    }
-
+  const readErrorMessage = (xhr) => {
     try {
-      const payload = JSON.parse(xhr.responseText);
-      if (typeof payload?.error?.message !== "string") {
-        return;
-      }
-      showFormError(form, payload.error.message);
+      const message = JSON.parse(xhr.responseText)?.error?.message;
+      return typeof message === "string" ? message : null;
     } catch {
+      return null;
     }
+  };
+
+  document.addEventListener("htmx:responseError", (event) => {
+    const xhr = event.detail?.xhr;
+    if (!xhr) {
+      return;
+    }
+
+    const form = getForm(event.detail);
+    const message = readErrorMessage(xhr);
+    if (message && xhr.status === 400 && isInlineErrorForm(form)) {
+      showFormError(form, message);
+      return;
+    }
+
+    window.fileServer.notify(message ?? "Something went wrong (" + xhr.status + ").", { tone: "error" });
   });
 })();
 `

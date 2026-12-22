@@ -1,6 +1,7 @@
 import * as path from "node:path"
 import { Hono } from "hono"
 import { FileViewer } from "../components/file-viewer"
+import { buildFileDownloadHref } from "../components/fileUrls"
 import { MarkdownPreviewPage } from "../components/markdown/MarkdownPreviewPage"
 import type { AppBindings } from "../types"
 import { readTextPreview } from "../utils/filePreviewLimits"
@@ -145,7 +146,7 @@ fileRoutes.get("/preview/*", async (c) => {
         fileName={path.basename(resolved.resolvedPath)}
         content={preview.content}
         truncatedFileSize={preview.truncated ? preview.size : undefined}
-        downloadUrl={`/file/download?path=${encodeURIComponent(requestPath)}`}
+        downloadUrl={buildFileDownloadHref(requestPath)}
       />,
       200,
       {

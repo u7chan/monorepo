@@ -20,6 +20,7 @@ export const TextEditor: FC<TextEditorProps> = ({ content, path }) => {
       <textarea
         data-copy-source
         name="content"
+        aria-label="File content"
         placeholder="This file is empty. Start typing..."
         className="w-full flex-1 resize-none rounded-lg border border-slate-300 bg-white p-4 font-mono text-sm leading-relaxed text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
         style="min-height: 300px;"
