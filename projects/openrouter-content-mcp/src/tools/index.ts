@@ -1,10 +1,10 @@
 import type { McpServer } from "@modelcontextprotocol/server"
 import * as z from "zod/v4"
-import type { Models } from "../config"
 import { generateBgm } from "../openrouter/bgm"
 import type { Generate } from "../openrouter/client"
 import { generateImage } from "../openrouter/image"
 import type { createSpeechGenerator } from "../openrouter/speech"
+import type { Settings } from "../shared/contract"
 import { runGeneration } from "./runGeneration"
 
 // 結果は base64 で返す。長文を無圧縮の WAV にすると、Claude Code が受け取れる 16 MiB を超える
@@ -13,13 +13,13 @@ const SPEECH_TEXT_MAX_LENGTH = 1_200
 type ToolOptions = {
   generate: Generate
   generateSpeech: ReturnType<typeof createSpeechGenerator>
-  models: Models
+  settings: Settings
   progressIntervalMs: number
 }
 
 export function registerTools(
   server: McpServer,
-  { generate, generateSpeech, models, progressIntervalMs }: ToolOptions,
+  { generate, generateSpeech, settings, progressIntervalMs }: ToolOptions,
 ) {
   server.registerTool(
     "generate_image",
@@ -43,11 +43,11 @@ export function registerTools(
       runGeneration(ctx, {
         type: "image",
         label: "画像",
-        model: models.image,
+        model: settings.image,
         progressIntervalMs,
         generate,
         request: (post) =>
-          generateImage(post, { model: models.image, ...input }),
+          generateImage(post, { model: settings.image, ...input }),
       }),
   )
 
@@ -71,19 +71,19 @@ export function registerTools(
           .min(1)
           .optional()
           .describe(
-            `話者名。使える名前はモデルによる（既定: ${models.speechVoice ?? "モデルの既定"}）`,
+            `話者名。使える名前はモデルによる（既定: ${settings.speech.voice ?? "モデルの既定"}）`,
           ),
       }),
     },
-    ({ text, voice = models.speechVoice }, ctx) =>
+    ({ text, voice = settings.speech.voice }, ctx) =>
       runGeneration(ctx, {
         type: "audio",
         label: "音声",
-        model: models.speech,
+        model: settings.speech.model,
         progressIntervalMs,
         generate,
         request: (post) =>
-          generateSpeech(post, { model: models.speech, text, voice }),
+          generateSpeech(post, { model: settings.speech.model, text, voice }),
       }),
   )
 
@@ -105,10 +105,10 @@ export function registerTools(
       runGeneration(ctx, {
         type: "audio",
         label: "BGM",
-        model: models.bgm,
+        model: settings.bgm,
         progressIntervalMs,
         generate,
-        request: (post) => generateBgm(post, { model: models.bgm, prompt }),
+        request: (post) => generateBgm(post, { model: settings.bgm, prompt }),
       }),
   )
 }

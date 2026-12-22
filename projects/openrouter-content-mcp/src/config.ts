@@ -1,4 +1,5 @@
 import * as z from "zod/v4"
+import type { Settings } from "./shared/contract"
 
 const DEFAULT_SPEECH_MODEL = "google/gemini-3.8-flash-tts"
 const DEFAULT_SPEECH_VOICE = "Zephyr"
@@ -16,6 +17,7 @@ const envSchema = z.object({
         .map((host) => host.trim())
         .filter((host) => host !== ""),
     ),
+  DATA_DIR: z.string().trim().default("./data"),
   IMAGE_MODEL: z.string().trim().default("openai/gpt-image-2.6-flare"),
   SPEECH_MODEL: z.string().trim().default(DEFAULT_SPEECH_MODEL),
   SPEECH_VOICE: z.string().trim().optional(),
@@ -32,18 +34,21 @@ export function loadConfig(env: Record<string, string | undefined>) {
     parsed.SPEECH_MODEL === DEFAULT_SPEECH_MODEL
       ? DEFAULT_SPEECH_VOICE
       : undefined
+  const defaults: Settings = {
+    image: parsed.IMAGE_MODEL,
+    speech: {
+      model: parsed.SPEECH_MODEL,
+      voice: parsed.SPEECH_VOICE ?? fallbackVoice,
+    },
+    bgm: parsed.BGM_MODEL,
+    costMasterUrl: "",
+  }
   return {
     host: parsed.HOST,
     port: parsed.PORT,
     allowedHosts: parsed.ALLOWED_HOSTS,
     apiKey: parsed.OPENROUTER_API_KEY,
-    models: {
-      image: parsed.IMAGE_MODEL,
-      speech: parsed.SPEECH_MODEL,
-      speechVoice: parsed.SPEECH_VOICE ?? fallbackVoice,
-      bgm: parsed.BGM_MODEL,
-    },
+    dataDir: parsed.DATA_DIR,
+    defaults,
   }
 }
-
-export type Models = ReturnType<typeof loadConfig>["models"]

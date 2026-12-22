@@ -6,21 +6,24 @@ import {
   McpServer,
 } from "@modelcontextprotocol/server"
 import type { Context } from "hono"
-import type { Models } from "./config"
+import type { LoadCatalog } from "./catalog"
 import type { Generate } from "./openrouter/client"
 import { createSpeechGenerator } from "./openrouter/speech"
+import { type SettingsStore, settingsPatchSchema } from "./settings"
 import { registerTools } from "./tools"
 
 type AppOptions = {
   generate: Generate
-  models: Models
+  settings: SettingsStore
+  loadCatalog: LoadCatalog
   allowedHosts?: string[]
   progressIntervalMs?: number
 }
 
 export function createApp({
   generate,
-  models,
+  settings,
+  loadCatalog,
   allowedHosts = [],
   progressIntervalMs = 5_000,
 }: AppOptions) {
@@ -35,7 +38,7 @@ export function createApp({
       registerTools(server, {
         generate,
         generateSpeech,
-        models,
+        settings: settings.current(),
         progressIntervalMs,
       })
       return server
@@ -52,6 +55,25 @@ export function createApp({
   // Context を省くと推論された型に parsedBody がなく、型エラーになる
   app.all("/mcp", (c: Context) =>
     handler.fetch(c.req.raw, { parsedBody: c.get("parsedBody") }),
+  )
+
+  app.get("/api/settings", (c) => c.json(settings.current()))
+
+  app.patch("/api/settings", (c: Context) => {
+    const patch = settingsPatchSchema.safeParse(c.get("parsedBody"))
+    if (!patch.success) {
+      return c.json({ error: patch.error.issues[0]?.message }, 400)
+    }
+    try {
+      return c.json(settings.update(patch.data))
+    } catch (error) {
+      console.error(error)
+      return c.json({ error: "設定をファイルに保存できませんでした" }, 500)
+    }
+  })
+
+  app.get("/api/catalog", async (c) =>
+    c.json(await loadCatalog(settings.current().costMasterUrl)),
   )
 
   return app
