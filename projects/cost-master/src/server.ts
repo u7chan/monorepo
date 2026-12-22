@@ -2,6 +2,7 @@ import index from "../index.html";
 import { createApp } from "./server/app";
 import { loadConfig } from "./server/config";
 import { createMasterStore } from "./server/master-store";
+import { staticRoutes } from "./server/static";
 import { MASTER_KINDS } from "./shared/contract";
 
 const config = loadConfig(process.env);
@@ -24,7 +25,7 @@ const server = Bun.serve({
   hostname: config.host,
   port: config.port,
   development: config.development,
-  routes: { "/": index },
+  routes: { "/": index, ...staticRoutes },
   fetch: (request) => app.fetch(request),
 });
 
