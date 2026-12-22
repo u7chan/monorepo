@@ -8,7 +8,7 @@ ARG COMMIT_HASH=""
 # -----------------------------------------------
 # base stage
 # -----------------------------------------------
-FROM oven/bun:1.4.5@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18 AS base
+FROM oven/bun:1.5.0@sha256:01967713f1169462f5d7a800801b3371a1061262bb44b9425a9049cee5d8eed8 AS base
 
 WORKDIR /app
 
@@ -60,7 +60,7 @@ RUN bun install --frozen-lockfile --production
 #   あれば PR にする。手で上げるときも CLAUDE_CODE_VERSION を変え、adapter の fixture
 #   （test/providers-claude.test.ts）を実際の出力と突き合わせ直す。
 # -----------------------------------------------
-FROM oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643 AS claude-cli
+FROM oven/bun:1.5.0-slim@sha256:87bb0c95059d336a4f0eeb75385e4035a6027e7323ac0d91587c2fa83e44123d AS claude-cli
 
 ARG CLAUDE_CODE_VERSION="2.1.355"
 
@@ -96,7 +96,7 @@ RUN set -eu; \
 #   adapter の fixture（test/providers-gemini.test.ts）を実際の `agy -p "/usage" --output-format json` と突き合わせ直す。
 #   URL の版が AGY_CLI_VERSION と食い違っていたら、ここで止める。
 # -----------------------------------------------
-FROM oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643 AS agy-cli
+FROM oven/bun:1.5.0-slim@sha256:87bb0c95059d336a4f0eeb75385e4035a6027e7323ac0d91587c2fa83e44123d AS agy-cli
 
 ARG AGY_CLI_VERSION="1.5.19"
 
@@ -130,7 +130,7 @@ RUN set -eu; \
 # -----------------------------------------------
 # final stage
 # -----------------------------------------------
-FROM oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643 AS final
+FROM oven/bun:1.5.0-slim@sha256:87bb0c95059d336a4f0eeb75385e4035a6027e7323ac0d91587c2fa83e44123d AS final
 
 # 上流 API は HTTPS を使う。slim には CA の束が入っていない。
 RUN apt-get update \
