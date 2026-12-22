@@ -196,8 +196,13 @@ function BuildPicker({ deploy }: { deploy: DeployController }) {
   const visible = expanded ? deploy.tags : collapsed;
   const newestTag = findNewestImageTag(deploy.tags)?.tag;
 
+  // 候補は自動で取り直されることもある。別の行を操作している人のフォーカスは奪わない。
   useEffect(() => {
-    listRef.current?.querySelector<HTMLInputElement>("input:checked")?.focus();
+    const active = document.activeElement;
+    const list = listRef.current;
+    if (active === document.body || list?.closest("article")?.contains(active)) {
+      list?.querySelector<HTMLInputElement>("input:checked")?.focus();
+    }
   }, []);
 
   // 押したボタンが消えるため、続きから読めるよう選択中の行へフォーカスを戻す。
@@ -386,7 +391,8 @@ export function DeployPanel({ deploy }: { deploy: DeployController }) {
         {deploy.tracked ? (
           <DeployStatus deploy={deploy} tracked={deploy.tracked} />
         ) : (
-          <DeployForm deploy={deploy} />
+          // 作り直されたコンテナに、前のコンテナへの確認や選択を引き継がない
+          <DeployForm key={deploy.containerId} deploy={deploy} />
         )}
       </AutoHeight>
     </div>

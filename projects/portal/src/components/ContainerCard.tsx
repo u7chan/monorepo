@@ -46,6 +46,7 @@ export function ContainerCard({
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 px-4 pt-4">
         <ContainerHeading container={container} />
         <ContainerActionSlot
+          key={container.id}
           container={container}
           pendingAction={pendingAction}
           onAction={onAction}
@@ -117,6 +118,7 @@ export function ContainerListItem({
         )}
         <div className="justify-self-end [grid-area:stop]">
           <ContainerActionSlot
+            key={container.id}
             container={container}
             pendingAction={pendingAction}
             onAction={onAction}
