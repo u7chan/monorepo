@@ -44,7 +44,9 @@ export function getUploadDir(c: Context<AppBindings>): string {
 }
 
 export function getRequestPath(c: Context<AppBindings>): string {
-  return decodeURIComponent(c.req.query("path") || "")
+  // Why not decodeURIComponent: `query()` already decodes once, so a second
+  // pass throws on `100%.txt` and turns `a%20b.txt` into another file's name.
+  return c.req.query("path") || ""
 }
 
 /**

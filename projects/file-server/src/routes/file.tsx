@@ -10,7 +10,7 @@ import {
   archiveFileName,
   buildFullTextUrl,
   createDirectoryArchive,
-  decodePreviewPath,
+  decodeVirtualPath,
   encodeVirtualPath,
   isActiveContent,
   isMarkdownFile,
@@ -125,7 +125,7 @@ fileRoutes.get("/", async (c) => {
 
 fileRoutes.get("/preview/*", async (c) => {
   const encodedPath = c.req.path.replace(/^\/file\/preview\/?/, "")
-  const requestPath = decodePreviewPath(encodedPath)
+  const requestPath = decodeVirtualPath(encodedPath)
   if (!requestPath) {
     return invalidPathResponse(c)
   }

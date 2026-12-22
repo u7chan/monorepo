@@ -10,7 +10,11 @@ import type { AppBindings } from "../types"
 import { renderFileListResponse } from "../utils/apiHelpers"
 import { getFileList } from "../utils/fileListing"
 import { readTextPreview } from "../utils/filePreviewLimits"
-import { buildFullTextUrl, isActiveContent } from "../utils/fileRouteUtils"
+import {
+  buildFullTextUrl,
+  decodeVirtualPath,
+  isActiveContent,
+} from "../utils/fileRouteUtils"
 import { resolveUploadPath } from "../utils/fileUtils"
 import { lookupMimeType } from "../utils/mimeType"
 import { isNodeErrorCode } from "../utils/nodeError"
@@ -44,9 +48,9 @@ const uploadRequestSchema = z.object({
 export async function listFilesHandler(c: Context<AppBindings>) {
   const baseDir = getUploadDir(c)
   const user = getUser(c)
-  const subPath = c.req.path.replace(BASE_PATH_REGEX, "")
+  const subPath = decodeVirtualPath(c.req.path.replace(BASE_PATH_REGEX, ""))
 
-  if (isPathTraversal(subPath)) {
+  if (subPath === null || isPathTraversal(subPath)) {
     return invalidPathResponse(c)
   }
 

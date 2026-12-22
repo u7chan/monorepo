@@ -174,6 +174,96 @@ describe("GET /public/*", () => {
     expect(res.headers.get("content-type")).toBe("text/html; charset=utf-8")
   })
 
+  it.each([
+    "100%.txt",
+    "a%20b.txt",
+    "x%2Fy.txt",
+    "c#.txt",
+    "what?.txt",
+    "a&b.txt",
+    "a+b.txt",
+    "日本語 100%.txt",
+  ])("serves %p by its percent-encoded name", async (name) => {
+    await mkdir(path.join(UPLOAD_DIR, "public", "50%"), { recursive: true })
+    await writeFile(path.join(UPLOAD_DIR, "public", "50%", name), name)
+
+    const res = await app.request(
+      new Request(`http://localhost/public/50%25/${encodeURIComponent(name)}`),
+    )
+
+    expect(res.status).toBe(200)
+    expect(await res.text()).toBe(name)
+  })
+
+  it("returns each file's own content when the decoded name also exists", async () => {
+    await writeFile(path.join(UPLOAD_DIR, "public", "a b.txt"), "space")
+    await writeFile(path.join(UPLOAD_DIR, "public", "a%20b.txt"), "percent")
+
+    const space = await app.request(
+      new Request("http://localhost/public/a%20b.txt"),
+    )
+    const percent = await app.request(
+      new Request("http://localhost/public/a%2520b.txt"),
+    )
+
+    expect(await space.text()).toBe("space")
+    expect(await percent.text()).toBe("percent")
+  })
+
+  it.each([
+    "%2e%2e%2fprivate%2fsecret.txt",
+    "..%2fprivate%2fsecret.txt",
+    "%2e%2e%5cprivate%5csecret.txt",
+    "sub%2f..%2f..%2fprivate%2fsecret.txt",
+    "secret%00.txt",
+    "%/%2e%2e%2f%2e%2e%2fprivate%2fsecret.txt",
+    "%FF%2f..%2f..%2fprivate%2fsecret.txt",
+  ])("rejects the encoded path %p", async (encodedPath) => {
+    await writeFile(path.join(UPLOAD_DIR, "private", "secret.txt"), "secret")
+
+    const res = await app.request(
+      new Request(`http://localhost/public/${encodedPath}`),
+    )
+
+    expect(res.status).toBe(403)
+  })
+
+  it.each(["100%.txt", "50%/in.txt", "100%ab.txt", "日本語 100%.txt"])(
+    "serves %p when the URL leaves % unescaped",
+    async (name) => {
+      const filePath = path.join(UPLOAD_DIR, "public", name)
+      await mkdir(path.dirname(filePath), { recursive: true })
+      await writeFile(filePath, name)
+
+      const res = await app.request(
+        new Request(`http://localhost/public/${name}`),
+      )
+
+      expect(res.status).toBe(200)
+      expect(await res.text()).toBe(name)
+    },
+  )
+
+  it("returns 404 for an undecodable escape that names no file", async () => {
+    const res = await app.request(
+      new Request("http://localhost/public/%FF.txt"),
+    )
+
+    expect(res.status).toBe(404)
+  })
+
+  it("does not decode a double-encoded traversal", async () => {
+    await writeFile(path.join(UPLOAD_DIR, "private", "secret.txt"), "secret")
+
+    const res = await app.request(
+      new Request(
+        "http://localhost/public/%252e%252e%252fprivate%252fsecret.txt",
+      ),
+    )
+
+    expect(res.status).toBe(404)
+  })
+
   it("does not add charset to binary content types", async () => {
     const pngHeader = Buffer.from([0x89, 0x50, 0x4e, 0x47])
     await writeFile(path.join(UPLOAD_DIR, "public", "binary.png"), pngHeader)
