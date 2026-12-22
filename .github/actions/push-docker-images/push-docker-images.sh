@@ -59,7 +59,16 @@ execute_docker_push() {
     echo "[MOCK] Push successful"
     return 0
   else
-    docker push "$image_uri"
+    # 新規パッケージの初回 push が一度だけ denied になった例があるため、即失敗にしない
+    local attempt
+    for attempt in 1 2 3; do
+      docker push "$image_uri" && return 0
+      if [[ "$attempt" -lt 3 ]]; then
+        echo "Push failed (attempt $attempt/3). Retrying..."
+        sleep "$((attempt * ${PUSH_RETRY_DELAY_SECONDS:-10}))"
+      fi
+    done
+    return 1
   fi
 }
 

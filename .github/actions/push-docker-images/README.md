@@ -173,6 +173,7 @@ MOCK_DOCKER_COMMANDS=false ./push-docker-images.sh "registry" "user" "pass"
 - `build_projects.txt` が存在しない場合はエラーで終了
 - ローカルにイメージが存在しない場合は警告を出力してスキップ
 - レジストリへのログインに失敗した場合はエラーで終了
+- `docker push` が失敗した場合は間隔を空けて合計3回まで試行し、すべて失敗したらエラーで終了
 
 ## 注意事項
 
