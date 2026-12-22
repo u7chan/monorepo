@@ -34,16 +34,19 @@ describe("loadConfig", () => {
   })
 
   test("音声モデルだけを変えると、既定の声は使わない", () => {
-    const { models } = loadConfig({ ...required, SPEECH_MODEL: "example/tts" })
-    expect(models.speechVoice).toBeUndefined()
+    const { defaults } = loadConfig({
+      ...required,
+      SPEECH_MODEL: "example/tts",
+    })
+    expect(defaults.speech.voice).toBeUndefined()
   })
 
   test("SPEECH_VOICE はどのモデルでも使う", () => {
-    const { models } = loadConfig({
+    const { defaults } = loadConfig({
       ...required,
       SPEECH_MODEL: "example/tts",
       SPEECH_VOICE: "alice",
     })
-    expect(models.speechVoice).toBe("alice")
+    expect(defaults.speech.voice).toBe("alice")
   })
 })

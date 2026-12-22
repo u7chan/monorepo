@@ -1,10 +1,15 @@
+import { mkdtemp, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import {
   Client,
   StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client"
 import { createApp } from "../src/app"
+import { createCatalogLoader } from "../src/catalog"
 import { loadConfig } from "../src/config"
 import { createGenerate } from "../src/openrouter/client"
+import { createSettingsStore } from "../src/settings"
 
 export const apiKey = "test-key"
 
@@ -30,7 +35,8 @@ export async function setup(
     headers: Headers
     body: Record<string, unknown>
   }[] = []
-  const { models } = loadConfig({ OPENROUTER_API_KEY: apiKey, ...env })
+  const { defaults } = loadConfig({ OPENROUTER_API_KEY: apiKey, ...env })
+  const dataDir = await createDataDir(cleanups)
   const generate = createGenerate({
     apiKey,
     timeoutMs,
@@ -43,7 +49,14 @@ export async function setup(
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
-    fetch: createApp({ generate, models, progressIntervalMs }).fetch,
+    fetch: createApp({
+      generate,
+      settings: createSettingsStore(dataDir, defaults),
+      loadCatalog: createCatalogLoader({
+        fetch: async () => new Response(null, { status: 503 }),
+      }),
+      progressIntervalMs,
+    }).fetch,
   })
   cleanups.defer(() => server.stop(true))
 
@@ -55,6 +68,12 @@ export async function setup(
   await client.connect(new StreamableHTTPClientTransport(url))
   cleanups.defer(() => client.close())
   return { client, requests, url }
+}
+
+export async function createDataDir(cleanups: AsyncDisposableStack) {
+  const dir = await mkdtemp(join(tmpdir(), "openrouter-content-mcp-"))
+  cleanups.defer(() => rm(dir, { recursive: true }))
+  return dir
 }
 
 export const imageReply = () =>

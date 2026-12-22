@@ -21,6 +21,19 @@ bun run dev
 claude mcp add --transport http openrouter-content http://127.0.0.1:3000/mcp
 ```
 
+## 設定画面
+
+`http://127.0.0.1:3000/` を開くと、ツールが使う画像・読み上げ・BGM のモデルと話者を選べます。保存した値は次のツール呼び出しから使い、接続し直す必要はありません。
+
+[cost-master](../cost-master/) の URL（`/api/models` まで）を指定すると、価格を表示して安い順に並べます。
+
+- 単価の単位が違うモデルは比べられないため、単位ごとに分けて、最安の設定の単価で並べます。
+- cost-master で「出さない」にしたモデルは一覧から除きます。使用中のモデルは残し、ツールからもそのまま使えます。
+- cost-master は BGM の価格を持たないため、BGM だけは OpenRouter の一覧にある 1 回ごとの料金を使います。候補もこの料金を持つモデルに絞るため、料金体系が変わったモデルは一覧から漏れることがあります。漏れたモデルは `BGM_MODEL` で指定できます。
+- モデルの一覧と価格は、画面を開いたとき、[一覧を更新]、cost-master の URL の保存で取り直します。ツールの呼び出しでは取得しません。
+
+保存先は `DATA_DIR` の `settings.json` です。保存した項目は環境変数より優先し、保存していない項目は環境変数の値を使います。環境変数の値に戻すには、このファイルを消して再起動します。
+
 ## ツール
 
 | 名前              | 引数                                               | 返すもの                                    |
@@ -41,24 +54,26 @@ claude mcp add --transport http openrouter-content http://127.0.0.1:3000/mcp
 | `HOST`               | `127.0.0.1`                    | 待ち受けるアドレス                                                     |
 | `PORT`               | `3000`                         | 待ち受けるポート                                                       |
 | `ALLOWED_HOSTS`      | なし                           | localhost 以外で受け付けるホスト名。ポートなし、カンマ区切りで指定する |
+| `DATA_DIR`           | `./data`                       | 設定画面で保存した値の置き場                                           |
 | `IMAGE_MODEL`        | `openai/gpt-image-2.6-flare`   | 画像のモデル                                                           |
 | `SPEECH_MODEL`       | `google/gemini-3.8-flash-tts`  | 読み上げのモデル                                                       |
 | `SPEECH_VOICE`       | `Zephyr`（既定のモデルのとき） | `voice` を省略したときの話者。別のモデルで未指定なら話者を送らない     |
 | `BGM_MODEL`          | `google/lyria-3-clip-preview`  | BGM のモデル。既定のモデルは約 30 秒の曲を返す                         |
 
-使えるモデルは OpenRouter の一覧で確認できます: [画像](https://openrouter.ai/api/v1/models?output_modalities=image) / [読み上げ](https://openrouter.ai/api/v1/models?output_modalities=speech) / [BGM](https://openrouter.ai/api/v1/models?output_modalities=audio)
+使えるモデルは設定画面か OpenRouter の一覧で確認できます: [画像](https://openrouter.ai/api/v1/images/models) / [読み上げ](https://openrouter.ai/api/v1/models?output_modalities=speech) / [BGM](https://openrouter.ai/api/v1/models?output_modalities=audio)
 
-許可していない `Host` / `Origin` は 403 になります。認証がなく、接続できる人は誰でもこの API キーで課金を発生させられるため、信頼できないネットワークには公開しないでください。
+許可していない `Host` / `Origin` は 403 になります。認証がなく、接続できる人は誰でもこの API キーで課金を発生させ、モデルを変え、指定した URL へサーバーから GET を送れるため、信頼できないネットワークには公開しないでください。
 
 ## Docker
 
 `main` にマージすると、CD が GHCR に `latest` と `sha-<commit>` のタグでイメージを配布します。
 
 ```sh
-docker run --rm -p 127.0.0.1:3000:3000 --env-file .env -e HOST=0.0.0.0 ghcr.io/u7chan/monorepo/openrouter-content-mcp:latest
+docker run --rm -p 127.0.0.1:3000:3000 --env-file .env -e HOST=0.0.0.0 -v openrouter-content-mcp:/app/data ghcr.io/u7chan/monorepo/openrouter-content-mcp:latest
 ```
 
-`.env` の `HOST=127.0.0.1` のままではコンテナの外から接続できないため、`HOST` を上書きしています。
+- `.env` の `HOST=127.0.0.1` のままではコンテナの外から接続できないため、`HOST` を上書きしています。
+- `/app/data` に volume を付けないと、設定画面で保存した値はコンテナと一緒に消えます。ホストのディレクトリを使う場合は、uid 1000（`bun`）が書き込めるようにしてください。
 
 ## 開発
 

@@ -44,6 +44,7 @@ ENV COMMIT_HASH=${COMMIT_HASH} \
 COPY --from=builder /app/node_modules ./node_modules
 COPY tsconfig.json ./
 COPY src ./src
+RUN mkdir data && chown bun:bun data
 
 USER bun
 
