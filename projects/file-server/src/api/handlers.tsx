@@ -116,7 +116,11 @@ export async function uploadFileHandler(c: Context<AppBindings>) {
         virtualPath,
         file.name,
       )
-      if (isPathTraversal(relativePath)) {
+      // Why not check relativePath alone: it also has to stay below `path`.
+      if (
+        isPathTraversal(relativePath) ||
+        isPathTraversal(path.relative(virtualPath, relativePath))
+      ) {
         results.failed.push({
           name: file.name,
           reason: "Invalid path",

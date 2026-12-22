@@ -184,6 +184,55 @@ describe("upload", () => {
     expect(data.error.name).toBe("Forbidden")
   })
 
+  it.each([
+    ["public/dir", "../outside.txt"],
+    ["public/dir/", "../outside.txt"],
+    ["public/dir", "sub/../../outside.txt"],
+    ["public/new/", "../outside.txt"],
+  ])(
+    "should keep a file uploaded to %s as %s inside the path",
+    async (uploadPath, name) => {
+      await mkdir(path.join(UPLOAD_DIR, "public/dir"))
+      const formData = new FormData()
+      formData.append("files", new File(["content"], name))
+      formData.append("path", uploadPath)
+
+      const res = await app.request(
+        new Request("http://localhost/api/upload", {
+          method: "POST",
+          body: formData,
+        }),
+      )
+
+      expect(await res.json()).toEqual({
+        success: false,
+        uploaded: [],
+        failed: [{ name, reason: "Invalid path" }],
+      })
+      expect(
+        await Bun.file(path.join(UPLOAD_DIR, "public/outside.txt")).exists(),
+      ).toBe(false)
+    },
+  )
+
+  it("should keep subdirectories in the uploaded file name", async () => {
+    const formData = new FormData()
+    formData.append("files", new File(["content"], "sub/nested.txt"))
+    formData.append("path", "public")
+
+    const res = await app.request(
+      new Request("http://localhost/api/upload", {
+        method: "POST",
+        body: formData,
+      }),
+    )
+
+    expect(await res.json()).toMatchObject({ success: true, failed: [] })
+    expect(
+      await Bun.file(path.join(UPLOAD_DIR, "public/sub/nested.txt")).text(),
+    ).toBe("content")
+  })
+
   it("should upload files via htmx and return HTML with file list", async () => {
     const testContent = "Hello htmx!"
     const formData = new FormData()
