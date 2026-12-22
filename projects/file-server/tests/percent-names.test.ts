@@ -119,6 +119,59 @@ describe("names containing % opened from the list", () => {
   })
 })
 
+describe("names containing % in the API", () => {
+  it.each(["50%", "a%20b", "c#d", "x%2Fy"])(
+    "lists the directory %p",
+    async (name) => {
+      await mkdir(path.join(PUBLIC_DIR, name), { recursive: true })
+      await Bun.write(path.join(PUBLIC_DIR, name, "in.txt"), "in")
+
+      const res = await get(`/api/public/${encodeURIComponent(name)}`)
+
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual({
+        files: [{ name: "in.txt", type: "file", size: 2 }],
+      })
+    },
+  )
+
+  it.each([
+    "public/%2e%2e%2fprivate",
+    "public/%2e%2e%5cprivate",
+    "public%2f..%2fprivate",
+    "public/a%00b",
+    "public/%FF",
+  ])("rejects the listing path %p", async (encodedPath) => {
+    const res = await get(`/api/${encodedPath}`)
+
+    expect(res.status).toBe(400)
+    expect(await res.json()).toMatchObject({ error: { name: "PathError" } })
+  })
+
+  it.each(["50%", "a%20b", "c#d", "e&f"])(
+    "redirects to the listing of %p after deleting a file in it",
+    async (name) => {
+      await mkdir(path.join(PUBLIC_DIR, name), { recursive: true })
+      await Bun.write(path.join(PUBLIC_DIR, name, "gone.txt"), "gone")
+      await Bun.write(path.join(PUBLIC_DIR, name, "kept.txt"), "kept")
+      const form = new FormData()
+      form.append("path", `public/${name}/gone.txt`)
+
+      const res = await app.request(
+        new Request("http://localhost/api/delete", {
+          method: "POST",
+          body: form,
+        }),
+      )
+      const listing = await get(res.headers.get("location") ?? "")
+
+      expect(res.status).toBe(301)
+      expect(listing.status).toBe(200)
+      expect(await listing.text()).toContain("kept.txt")
+    },
+  )
+})
+
 describe("path traversal through ?path=", () => {
   const SESSION_SECRET = "0123456789abcdef0123456789abcdef"
   let headers: Record<string, string>

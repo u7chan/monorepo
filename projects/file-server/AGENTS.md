@@ -359,7 +359,7 @@ No server-side changes are required to add an integrating system. It only needs 
 ## Important
 
 - Path validation prevents directory traversal. Do not bypass this mechanism.
-- Decode a request path exactly once, before validating it: `getRequestPath` for `?path=` (Hono has already decoded the query) and `decodeVirtualPath` for paths in URL segments (`/public/*`, `/file/preview/*`; `c.req.path` keeps some escapes such as `%25` and `%23`).
+- Decode a request path exactly once, before validating it: `getRequestPath` for `?path=` (Hono has already decoded the query) and `decodeVirtualPath` for paths in URL segments (`/public/*`, `/file/preview/*`, `GET /api/*`; `c.req.path` keeps some escapes such as `%25` and `%23`).
 - If auth is enabled, preserve role-based isolation (`user` scoped to own private dir, `admin` global access).
 - Archive downloads use the same path validation and role-based scope rules.
 - Runtime and Docker images must provide the `zip` command for `/file/archive`.

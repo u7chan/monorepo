@@ -78,9 +78,7 @@ export async function deleteFileHandler(c: Context<AppBindings>) {
 
   redirectVirtualPath = normalizeRelativePath(redirectVirtualPath)
 
-  return renderFileListResponse(c, baseDir, redirectVirtualPath, {
-    encodeRedirectPath: false,
-  })
+  return renderFileListResponse(c, baseDir, redirectVirtualPath)
 }
 
 export async function mkdirHandler(c: Context<AppBindings>) {

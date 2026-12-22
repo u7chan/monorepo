@@ -47,7 +47,7 @@ describe("delete", () => {
       }),
     )
     expect(res.status).toBe(301)
-    expect(res.headers.get("location")).toBe("/?path=public/foo/bar")
+    expect(res.headers.get("location")).toBe("/?path=public%2Ffoo%2Fbar")
     expect(Bun.file(path.join(UPLOAD_DIR, filePath)).text()).rejects.toThrow()
   })
 
