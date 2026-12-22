@@ -111,6 +111,15 @@ Apple の Human Interface Guidelines にある「グループ化したリスト�
 - **Notice**: 地 Surface、角丸 `8px`、`padding: 10px 14px`。文字は Muted / Positive / Warn、成功と失敗は左に文字色の 3px の帯（`inset 3px 0 0 currentColor`）。失敗は `role="alert"`、
   それ以外は `role="status"`。アラートダイアログは使わない。
 
+### App icon
+
+白い値札と `$` を Accent fill（`#0071e3`）の地に置く。元の図形は `src/client/assets/icon.svg` で、変えたら PNG と ICO も書き出し直す。
+
+- `icon-192` / `icon-512`: 角丸つき。`apple-touch-icon`（180px）は OS が角を切るため全面を塗る
+- `icon-maskable-512`: 全面を塗り、値札を 0.85 倍にして中央の安全領域（直径 80%）に収める
+- favicon の 32 / 48px は値札を 1.15 倍にする。16px は `$` が潰れるので外し、穴を大きくする
+- `theme-color` は Background のライト / ダークに合わせる。manifest は 1 色しか持てないためライトの値にする
+
 ### Navigation
 
 ページ遷移は無い。種類のセグメント・並び順のセグメント・検索・「出さない」の絞り込みを Toolbar にまとめ、
