@@ -14,7 +14,7 @@ import {
   renderFileListResponse,
 } from "../utils/apiHelpers"
 import { normalizeRelativePath } from "../utils/fileUtils"
-import { isNodeErrorCode } from "../utils/nodeError"
+import { isMissingPathError, isNodeErrorCode } from "../utils/nodeError"
 import { isPathTraversal } from "../utils/pathTraversal"
 import {
   errorResponse,
@@ -65,7 +65,7 @@ export async function deleteFileHandler(c: Context<AppBindings>) {
       await unlink(targetPath)
     }
   } catch (err: unknown) {
-    if (isNodeErrorCode(err, "ENOENT")) {
+    if (isMissingPathError(err)) {
       return errorResponse(
         c,
         "FileNotFound",
@@ -105,6 +105,9 @@ export async function mkdirHandler(c: Context<AppBindings>) {
     if (isNodeErrorCode(err, "EEXIST")) {
       return alreadyExistsResponse(c, folder)
     }
+    if (isMissingPathError(err)) {
+      return errorResponse(c, "DirNotFound", "Directory does not exist", 400)
+    }
     throw err
   }
 
@@ -135,6 +138,9 @@ export async function createFileHandler(c: Context<AppBindings>) {
   } catch (err: unknown) {
     if (isNodeErrorCode(err, "EEXIST")) {
       return alreadyExistsResponse(c, file)
+    }
+    if (isMissingPathError(err)) {
+      return errorResponse(c, "DirNotFound", "Directory does not exist", 400)
     }
     throw err
   }
@@ -176,7 +182,7 @@ export async function renameHandler(c: Context<AppBindings>) {
   try {
     await fsStat(sourcePath)
   } catch (err: unknown) {
-    if (isNodeErrorCode(err, "ENOENT")) {
+    if (isMissingPathError(err)) {
       return errorResponse(
         c,
         "FileNotFound",

@@ -5,7 +5,7 @@ import type { Context } from "hono"
 import { tryDecodeURIComponent } from "hono/utils/url"
 import type { AppBindings } from "../types"
 import { lookupMimeType, normalizeResponseMimeType } from "./mimeType"
-import { isNodeErrorCode } from "./nodeError"
+import { isMissingPathError } from "./nodeError"
 import {
   errorResponse,
   forbiddenResponse,
@@ -256,7 +256,7 @@ async function resolveEntryAtPath(
       mimeType,
     }
   } catch (err: unknown) {
-    if (isNodeErrorCode(err, "ENOENT")) {
+    if (isMissingPathError(err)) {
       return { response: errorResponse(c, "NotFound", notFoundMessage, 400) }
     }
     throw err

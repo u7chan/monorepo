@@ -16,7 +16,7 @@ import {
   getMoveScope,
   isWithinVirtualPath,
 } from "../utils/moveScope"
-import { isNodeErrorCode } from "../utils/nodeError"
+import { isMissingPathError, isNodeErrorCode } from "../utils/nodeError"
 import { isPathTraversal } from "../utils/pathTraversal"
 import {
   errorResponse,
@@ -83,7 +83,7 @@ export async function moveHandler(c: Context<AppBindings>) {
   try {
     sourceStat = await fsStat(sourcePath)
   } catch (err: unknown) {
-    if (isNodeErrorCode(err, "ENOENT")) {
+    if (isMissingPathError(err)) {
       return errorResponse(
         c,
         "FileNotFound",
@@ -106,7 +106,7 @@ export async function moveHandler(c: Context<AppBindings>) {
       )
     }
   } catch (err: unknown) {
-    if (isNodeErrorCode(err, "ENOENT")) {
+    if (isMissingPathError(err)) {
       return errorResponse(
         c,
         "DestNotFound",
@@ -241,7 +241,7 @@ export async function movePickerHandler(c: Context<AppBindings>) {
       />,
     )
   } catch (err: unknown) {
-    if (isNodeErrorCode(err, "ENOENT")) {
+    if (isMissingPathError(err)) {
       return errorResponse(c, "DestNotFound", "Destination does not exist", 400)
     }
     throw err

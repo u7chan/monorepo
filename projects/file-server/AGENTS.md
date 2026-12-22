@@ -151,7 +151,7 @@ adding screens.
 - `src/utils/sessionSecret.ts` - Session-secret creation and cache
 - `src/utils/sessionToken.ts` - Session cookie signing and verification
 - `src/utils/markdown/` - Dependency-free Markdown block / inline parser
-- `tests/` - Tests (auth, auth-config, read, upload, create-file, delete, mkdir, update, rename, move, move-picker, public-route, file-preview, large-file-preview, markdown, history-restore, percent-names)
+- `tests/` - Tests (auth, auth-config, read, upload, create-file, delete, mkdir, update, rename, move, move-picker, public-route, file-preview, large-file-preview, markdown, history-restore, percent-names, file-as-directory)
 - `tests/helpers/` - `createTestApp.ts`, `auth.ts`, `userStore.ts` and `historySimulator.ts` helpers
 
 ### List Refresh (HTMX)

@@ -8,7 +8,7 @@ import type {
 } from "../components/file-list/types"
 import type { UserState } from "../types"
 import { getFileList } from "./fileListing"
-import { isNodeErrorCode } from "./nodeError"
+import { isMissingPathError } from "./nodeError"
 import {
   getUserHomeVirtualPath,
   isUserHomeVirtualPath,
@@ -196,7 +196,7 @@ async function buildResolvedDirectoryView(
       },
     }
   } catch (error: unknown) {
-    if (isNodeErrorCode(error, "ENOENT")) {
+    if (isMissingPathError(error)) {
       return { kind: "notFound" }
     }
     throw error
