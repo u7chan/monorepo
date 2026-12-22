@@ -15,15 +15,15 @@
   },
   "dependencies": {
     "@hono/mcp": "^0.4.0",
-    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "hono": "^4.13.23",
     "preact": "^11.3.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/bun": "^1.4.4",
-    "oxfmt": "0.82.0",
-    "oxlint": "^1.97.0",
-    "typescript": "^7.0.2"
+    "@types/bun": "^1.5.0",
+    "oxfmt": "0.83.0",
+    "oxlint": "^1.98.0",
+    "typescript": "^7.1.2"
   }
 }
