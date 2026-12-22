@@ -12,3 +12,11 @@ const server = Bun.serve({
 })
 
 console.log(`MCP server listening on ${new URL("/mcp", server.url)}`)
+
+// コンテナの PID 1 ではシグナルの既定動作が働かず、登録しないと docker stop が強制終了まで待たされる
+for (const signal of ["SIGINT", "SIGTERM"]) {
+  process.on(signal, async () => {
+    await server.stop(true)
+    process.exit(0)
+  })
+}

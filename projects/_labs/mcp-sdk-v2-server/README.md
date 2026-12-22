@@ -38,6 +38,22 @@ claude mcp add --transport http mcp-sdk-v2-server http://127.0.0.1:3000/mcp
 
 許可していない `Host` / `Origin` は 403 になります。認証がないため、信頼できないネットワークには公開しないでください。
 
+## Docker
+
+`main` にマージすると、CD が GHCR に `latest` と `sha-<commit>` のタグでイメージを配布します。
+
+```sh
+docker run --rm -p 127.0.0.1:3000:3000 ghcr.io/u7chan/monorepo/mcp-sdk-v2-server:latest
+```
+
+コンテナ内では `HOST=0.0.0.0` で待ち受けます。localhost 以外のホスト名でアクセスする場合は、`-e ALLOWED_HOSTS=mcp.example.com` のように指定してください。
+
+手元でビルドする場合は次のとおりです。
+
+```sh
+docker build --target=final -t mcp-sdk-v2-server .
+```
+
 ## 開発
 
 ```sh
