@@ -92,6 +92,15 @@ export function CheckIcon({ className }: IconProps) {
   );
 }
 
+/** 完了の瞬間に出すチェック。書き順どおりに線を描く */
+export function DrawnCheckIcon({ className }: IconProps) {
+  return (
+    <Icon className={className}>
+      <path pathLength={1} className="animate-draw" d="m5 12.5 4.5 4.5L19 7.5" />
+    </Icon>
+  );
+}
+
 export function PlayIcon({ className }: IconProps) {
   return (
     <svg
@@ -124,15 +133,6 @@ export function DeployIcon({ className }: IconProps) {
       <path d="M12 16V5" />
       <path d="m7.5 9.5 4.5-4.5 4.5 4.5" />
       <path d="M5 19.5h14" />
-    </Icon>
-  );
-}
-
-export function ChevronUpDownIcon({ className }: IconProps) {
-  return (
-    <Icon className={className}>
-      <path d="m8 9.5 4-4 4 4" />
-      <path d="m8 14.5 4 4 4-4" />
     </Icon>
   );
 }

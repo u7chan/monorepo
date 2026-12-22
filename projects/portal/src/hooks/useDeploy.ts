@@ -1,8 +1,15 @@
 // イメージタグの取得とデプロイ起動を、カード/行の表示状態から分離する。
 // タグ一覧は Deploy を開いたときだけ取り、30 秒の一覧更新では叩き直さない。
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { readJsonBody, requestJson } from "../lib/apiClient";
+import {
+  EMPTY_DEPLOY_OPTIONS,
+  hasOptionsFor,
+  needsOptionsFor,
+  reduceDeployOptions,
+} from "../lib/deployOptions";
+import type { TrackedDeploy } from "../lib/deployTracking";
 import type {
   Container,
   DeployOptionsResponse,
@@ -11,6 +18,7 @@ import type {
 } from "../types/container";
 
 export interface DeployController {
+  containerId: string;
   isOpen: boolean;
   loading: boolean;
   pending: boolean;
@@ -18,11 +26,13 @@ export interface DeployController {
   currentTag: string;
   selectedTag: string;
   error: string | null;
-  workflowUrl: string | null;
+  /** 起動済みのデプロイ。欄はビルドの選択ではなく経過を出す */
+  tracked: TrackedDeploy | undefined;
   toggle: () => void;
   close: () => void;
   selectTag: (tag: string) => void;
   submit: () => Promise<void>;
+  chooseAnother: () => void;
 }
 
 function isTagOption(value: unknown): value is ImageTagOption {
@@ -33,26 +43,32 @@ function isTagOption(value: unknown): value is ImageTagOption {
   );
 }
 
-export function useDeploy(container: Container): DeployController {
+export interface DeployTrackingProps {
+  deploy?: TrackedDeploy;
+  onDeployStarted?: (container: Container, tag: string, workflowUrl: string | null) => void;
+  onDeployDismissed?: (container: Container) => void;
+}
+
+export function useDeploy(
+  container: Container,
+  { deploy: tracked, onDeployStarted, onDeployDismissed }: DeployTrackingProps,
+): DeployController {
   const [isOpen, setIsOpen] = useState(false);
-  const [loading, setLoading] = useState(false);
   const [pending, setPending] = useState(false);
-  const [tags, setTags] = useState<ImageTagOption[]>([]);
-  const [currentTag, setCurrentTag] = useState("");
-  const [selectedTag, setSelectedTag] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [workflowUrl, setWorkflowUrl] = useState<string | null>(null);
+  const [options, dispatch] = useReducer(reduceDeployOptions, EMPTY_DEPLOY_OPTIONS);
+  const requestCount = useRef(0);
+  const { selectedTag } = options;
+  const ready = hasOptionsFor(options, container.id);
 
   const close = useCallback(() => {
     setIsOpen(false);
-    setError(null);
+    dispatch({ type: "error-cleared" });
   }, []);
 
   const loadOptions = useCallback(async () => {
-    setIsOpen(true);
-    setLoading(true);
-    setError(null);
-    setWorkflowUrl(null);
+    const id = requestCount.current + 1;
+    requestCount.current = id;
+    dispatch({ type: "requested", id, containerId: container.id });
 
     try {
       const body = await requestJson(
@@ -62,40 +78,56 @@ export function useDeploy(container: Container): DeployController {
       );
 
       const data = body as Partial<DeployOptionsResponse> | null;
-      const nextTags = Array.isArray(data?.tags) ? data.tags.filter(isTagOption) : [];
-      const nextCurrent = typeof data?.currentTag === "string" ? data.currentTag : "";
-      const hasCurrent =
-        nextCurrent.length > 0 && nextTags.some((option) => option.tag === nextCurrent);
-
-      // 現在のタグが一覧にない場合（latest は API で除外する）は、
-      // 先頭の不変タグを初期選択にする。
-      setTags(nextTags);
-      setCurrentTag(nextCurrent);
-      setSelectedTag(hasCurrent ? nextCurrent : (nextTags[0]?.tag ?? ""));
+      dispatch({
+        type: "loaded",
+        id,
+        tags: Array.isArray(data?.tags) ? data.tags.filter(isTagOption) : [],
+        currentTag: typeof data?.currentTag === "string" ? data.currentTag : "",
+      });
     } catch (loadError) {
-      setTags([]);
-      setSelectedTag("");
-      setError(loadError instanceof Error ? loadError.message : "Failed to load image tags");
-    } finally {
-      setLoading(false);
+      dispatch({
+        type: "failed",
+        id,
+        error: loadError instanceof Error ? loadError.message : "Failed to load image tags",
+      });
     }
   }, [container.id]);
+
+  // 選択欄を開いたままコンテナが作り直されたら、稼働中のタグから取り直す。
+  const outdated = isOpen && !tracked && !pending && needsOptionsFor(options, container.id);
+  useEffect(() => {
+    if (outdated) {
+      void loadOptions();
+    }
+  }, [loadOptions, outdated]);
+
+  const chooseAnother = useCallback(() => {
+    onDeployDismissed?.(container);
+    setIsOpen(true);
+    void loadOptions();
+  }, [container, loadOptions, onDeployDismissed]);
 
   const toggle = useCallback(() => {
     if (isOpen) {
       close();
       return;
     }
-    void loadOptions();
-  }, [close, isOpen, loadOptions]);
+    if (tracked && tracked.finishedAt === undefined) {
+      setIsOpen(true);
+      return;
+    }
+    chooseAnother();
+  }, [chooseAnother, close, isOpen, tracked]);
+
+  const selectTag = useCallback((tag: string) => dispatch({ type: "selected", tag }), []);
 
   const submit = useCallback(async () => {
-    if (!selectedTag || pending) {
+    if (!ready || !selectedTag || pending) {
       return;
     }
 
     setPending(true);
-    setError(null);
+    dispatch({ type: "error-cleared" });
 
     try {
       const body = await requestJson(
@@ -112,26 +144,35 @@ export function useDeploy(container: Container): DeployController {
       );
 
       const data = body as Partial<DeployResponse> | null;
-      setWorkflowUrl(typeof data?.workflowUrl === "string" ? data.workflowUrl : null);
+      onDeployStarted?.(
+        container,
+        selectedTag,
+        typeof data?.workflowUrl === "string" ? data.workflowUrl : null,
+      );
     } catch (deployError) {
-      setError(deployError instanceof Error ? deployError.message : "Deploy request failed");
+      dispatch({
+        type: "submit-failed",
+        error: deployError instanceof Error ? deployError.message : "Deploy request failed",
+      });
     } finally {
       setPending(false);
     }
-  }, [container.id, pending, selectedTag]);
+  }, [container, onDeployStarted, pending, ready, selectedTag]);
 
   return {
+    containerId: container.id,
     isOpen,
-    loading,
+    loading: !ready,
     pending,
-    tags,
-    currentTag,
+    tags: options.tags,
+    currentTag: options.currentTag,
     selectedTag,
-    error,
-    workflowUrl,
+    error: options.error,
+    tracked,
     toggle,
     close,
-    selectTag: setSelectedTag,
+    selectTag,
     submit,
+    chooseAnother,
   };
 }

@@ -3,7 +3,7 @@
 import type { ContainerAction } from "../lib/containerState";
 import type { Container } from "../types/container";
 import { excludePortalContainers, parseContainerList } from "./dockerParser";
-import { mockContainers, isMockMode } from "./mockData";
+import { applyMockDeploys, mockContainers, isMockMode } from "./mockData";
 
 export type { ContainerAction };
 
@@ -26,7 +26,7 @@ export async function fetchContainers(all: boolean = false): Promise<Container[]
     console.log("[MOCK MODE] Returning mock container data");
     // 大量データテストが必要な場合はこちら
     // return generateManyContainers(20);
-    return excludePortalContainers(mockContainers);
+    return excludePortalContainers(applyMockDeploys(mockContainers));
   }
 
   try {

@@ -76,6 +76,20 @@ describe("ContainerCard", () => {
     expect(markup).not.toContain(">3000</span>");
   });
 
+  test.each([
+    ["https の url は HTTPS", { url: "https://portal.example" }, ">HTTPS</span>"],
+    ["http の url は HTTP", { url: "http://portal.example:8004" }, ">HTTP</span>"],
+    ["公開ポートは HTTP", { ports: [PORT] }, ">HTTP</span>"],
+    [
+      "停止中の https の url も HTTPS",
+      { state: "exited" as const, url: "https://portal.example" },
+      ">HTTPS</span>",
+    ],
+  ])("%s と書く", (_, overrides, expected) => {
+    expect(renderCard(overrides)).toContain(expected);
+    expect(renderListItem(overrides)).toContain(expected);
+  });
+
   test("canDeploy でないコンテナに Deploy ボタンを出さない", () => {
     const markup = renderCard();
 
@@ -112,6 +126,41 @@ describe("ContainerCard", () => {
     const markup = renderCard({ canDeploy: true, deployTarget: "app" });
 
     expect(markup).not.toContain("image available");
+  });
+});
+
+describe("起動したデプロイの表示", () => {
+  const app = container({ canDeploy: true, deployTarget: "app" });
+  const deploy = { tag: "sha-7654321", workflowUrl: null, containerId: "abc123" };
+
+  test("反映を待つ間は Deploying にし、New を出さない", () => {
+    const markup = renderToStaticMarkup(
+      <ContainerListItem
+        container={app}
+        update={UPDATE}
+        deploy={{ ...deploy, startedAt: Date.now() }}
+      />,
+    );
+
+    expect(markup).toContain("<span>Deploying</span>");
+    expect(markup).not.toContain("image available");
+  });
+
+  test("反映されたら Deployed にする", () => {
+    const now = Date.now();
+    const markup = renderToStaticMarkup(
+      <ContainerListItem container={app} deploy={{ ...deploy, startedAt: now, finishedAt: now }} />,
+    );
+
+    expect(markup).toContain("<span>Deployed</span>");
+  });
+
+  test("いつまでも反映されなければ Check deploy にする", () => {
+    const markup = renderToStaticMarkup(
+      <ContainerListItem container={app} deploy={{ ...deploy, startedAt: 0 }} />,
+    );
+
+    expect(markup).toContain("<span>Check deploy</span>");
   });
 });
 
