@@ -90,7 +90,9 @@ adding screens.
   `isHtmxRequest` takes care of. `modalScript` handles a restore that does not go
   through (refused because of an unsaved edit, directory gone, server unreachable)
   by returning the URL to what is on screen (`data-viewer-href` /
-  `data-browse-href`).
+  `data-browse-href`). It decides from which history entry is on screen, not from
+  a "restoring" flag; `tests/history-restore.test.ts` runs it against a simulated
+  history.
 - Row actions are quiet, ring-less icon buttons (`row*ClassName` in
   `buttonStyles.ts`, `gap-1`): one bordered box per action and row would outweigh
   the file names. `Download` comes first and is always visible, for files
@@ -149,8 +151,8 @@ adding screens.
 - `src/utils/sessionSecret.ts` - Session-secret creation and cache
 - `src/utils/sessionToken.ts` - Session cookie signing and verification
 - `src/utils/markdown/` - Dependency-free Markdown block / inline parser
-- `tests/` - Tests (auth, auth-config, read, upload, create-file, delete, mkdir, update, rename, move, move-picker, public-route, file-preview, large-file-preview, markdown)
-- `tests/helpers/` - `createTestApp.ts`, `auth.ts` and `userStore.ts` helpers
+- `tests/` - Tests (auth, auth-config, read, upload, create-file, delete, mkdir, update, rename, move, move-picker, public-route, file-preview, large-file-preview, markdown, history-restore)
+- `tests/helpers/` - `createTestApp.ts`, `auth.ts`, `userStore.ts` and `historySimulator.ts` helpers
 
 ### List Refresh (HTMX)
 

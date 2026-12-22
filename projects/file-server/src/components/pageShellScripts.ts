@@ -88,7 +88,10 @@ export const notificationScript = `
 export const modalScript = `
 (() => {
   let opener = null;
-  let viewerEntryIndex = null;
+  // On Back / Forward the browser changes the entry and the URL first, and htmx
+  // fetches the page afterwards. These two tell whether the screen has caught up.
+  let visibleEntryIndex = null;
+  let restoreRequest = null;
 
   const getViewer = () => document.getElementById("file-viewer-container");
   const getPicker = () => document.getElementById("move-picker-container");
@@ -97,7 +100,7 @@ export const modalScript = `
     getViewer()?.querySelector("[role=dialog]") ??
     null;
 
-  // Not in every browser; without it a refused Back assumes a single step.
+  // Not in every browser: null means the position is unknown.
   const getEntryIndex = () => window.navigation?.currentEntry?.index ?? null;
 
   const syncPageBehindModal = () => {
@@ -131,11 +134,35 @@ export const modalScript = `
 
   const canDiscardEdit = () => !hasUnsavedEdit() || confirm("Discard unsaved changes?");
 
-  const showUrlOfVisiblePage = () => {
+  const stopRestore = () => {
+    restoreRequest?.abort();
+    restoreRequest = null;
+  };
+
+  const markEntryAsVisible = () => {
+    stopRestore();
+    visibleEntryIndex = getEntryIndex();
+  };
+
+  // The current entry takes over the page on screen, whatever it stood for before.
+  const keepVisiblePage = () => {
+    markEntryAsVisible();
     const viewer = getViewer()?.querySelector("[data-viewer-href]");
     const list = document.getElementById("file-list-container");
     const href = viewer?.dataset.viewerHref ?? list?.dataset.browseHref ?? "/";
     history.replaceState({ htmx: true }, "", href);
+  };
+
+  const returnToVisiblePage = () => {
+    stopRestore();
+    const steps = visibleEntryIndex - getEntryIndex();
+    // Why not guess a step when the position is unknown: go() past the end does
+    // nothing and go(0) reloads the page, which would lose the edit.
+    if (steps === 0) {
+      keepVisiblePage();
+      return;
+    }
+    history.go(steps);
   };
 
   const closeViewer = () => {
@@ -144,7 +171,7 @@ export const modalScript = `
       return;
     }
     viewer.innerHTML = "";
-    showUrlOfVisiblePage();
+    keepVisiblePage();
     releaseModal();
   };
 
@@ -174,10 +201,7 @@ export const modalScript = `
     }
   });
 
-  document.addEventListener("htmx:afterSettle", () => {
-    syncPageBehindModal();
-    viewerEntryIndex = getEntryIndex();
-  });
+  document.addEventListener("htmx:afterSettle", syncPageBehindModal);
 
   const openViewerFromUrl = async () => {
     const path = new URLSearchParams(location.search).get("open");
@@ -194,50 +218,60 @@ export const modalScript = `
     opener = link;
   };
 
-  document.addEventListener("DOMContentLoaded", openViewerFromUrl);
-  document.addEventListener("htmx:historyRestore", openViewerFromUrl);
+  document.addEventListener("DOMContentLoaded", () => {
+    markEntryAsVisible();
+    openViewerFromUrl();
+  });
 
-  // On Back / Forward the browser changes the URL first and htmx fetches the page
-  // afterwards. Until that page is shown, the URL is ahead of the screen: every way
-  // the restore can stop has to bring the two back together.
-  let restoreRequest = null;
-  let isReturningToEditor = false;
+  document.addEventListener("htmx:pushedIntoHistory", markEntryAsVisible);
 
   document.addEventListener("htmx:historyCacheMiss", (event) => {
-    restoreRequest?.abort();
-    restoreRequest = null;
-
-    if (isReturningToEditor) {
-      isReturningToEditor = false;
+    stopRestore();
+    const isBackOnVisiblePage =
+      visibleEntryIndex !== null && visibleEntryIndex === getEntryIndex();
+    if (isBackOnVisiblePage) {
       event.preventDefault();
       return;
     }
     if (!canDiscardEdit()) {
       event.preventDefault();
-      isReturningToEditor = true;
-      history.go(viewerEntryIndex === null ? 1 : viewerEntryIndex - getEntryIndex());
+      returnToVisiblePage();
       return;
     }
 
     restoreRequest = event.detail.xhr;
     restoreRequest.addEventListener("error", () => {
-      showUrlOfVisiblePage();
+      keepVisiblePage();
       window.fileServer.notify("Could not reach the server.", { tone: "error" });
     });
+  });
+
+  // The editor stays usable while the restore loads, so an edit can begin after
+  // the check above.
+  document.addEventListener("input", () => {
+    if (restoreRequest && hasUnsavedEdit()) {
+      returnToVisiblePage();
+    }
+  });
+
+  document.addEventListener("htmx:historyRestore", () => {
+    restoreRequest = null;
+    markEntryAsVisible();
+    openViewerFromUrl();
   });
 
   document.addEventListener("htmx:historyCacheMissLoadError", (event) => {
     const { xhr } = event.detail;
     const loginUrl = xhr.getResponseHeader("HX-Redirect");
+    const message =
+      window.fileServer.readErrorMessage(xhr) ?? "Something went wrong (" + xhr.status + ").";
+    restoreRequest = null;
+    keepVisiblePage();
     if (loginUrl) {
       location.assign(loginUrl);
       return;
     }
-    showUrlOfVisiblePage();
-    window.fileServer.notify(
-      window.fileServer.readErrorMessage(xhr) ?? "Something went wrong (" + xhr.status + ").",
-      { tone: "error" },
-    );
+    window.fileServer.notify(message, { tone: "error" });
   });
 
   window.addEventListener("beforeunload", (event) => {
