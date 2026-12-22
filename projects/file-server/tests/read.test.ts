@@ -190,6 +190,75 @@ describe("browse endpoint /", () => {
     expect(text).toContain("Download Zip")
   })
 
+  it("should offer a direct download on every row", async () => {
+    await mkdir(path.join(UPLOAD_DIR, "public/docs"), { recursive: true })
+    await Bun.write(path.join(UPLOAD_DIR, "public", "a b#1.txt"), "x")
+
+    const res = await app.request(new Request("http://localhost/?path=public"))
+    const text = await res.text()
+    expect(text).toContain('href="/file/download?path=public%2Fa%20b%231.txt"')
+    expect(text).toContain('aria-label="Download"')
+    expect(text).toContain('href="/file/archive?path=public%2Fdocs"')
+    expect(text).toContain('aria-label="Download as Zip"')
+  })
+
+  it("should open entries through real links", async () => {
+    await mkdir(path.join(UPLOAD_DIR, "public/docs"), { recursive: true })
+    await Bun.write(path.join(UPLOAD_DIR, "public", "note.txt"), "x")
+
+    const res = await app.request(new Request("http://localhost/?path=public"))
+    const text = await res.text()
+    expect(text).toContain('<a href="/?path=public%2Fdocs" hx-get="/browse')
+    expect(text).toContain(
+      '<a href="/?path=public&amp;open=public%2Fnote.txt" hx-get="/file?path=public%2Fnote.txt"',
+    )
+  })
+
+  it("should list the directory for a link that names a file to open", async () => {
+    await Bun.write(path.join(UPLOAD_DIR, "public", "note.txt"), "x")
+
+    const res = await app.request(
+      new Request("http://localhost/?path=public&open=public%2Fnote.txt"),
+    )
+    expect(res.status).toBe(200)
+    const text = await res.text()
+    expect(text).toContain("<html")
+    expect(text).toContain('data-browse-href="/?path=public"')
+  })
+
+  it("should keep file names out of inline scripts", async () => {
+    await Bun.write(path.join(UPLOAD_DIR, "public", "'-alert(1)-'.txt"), "x")
+
+    const res = await app.request(new Request("http://localhost/?path=public"))
+    const handlers = [
+      ...(await res.text()).matchAll(/hx-on:[a-z]+="([^"]*)"/g),
+    ].map((match) => match[1])
+    expect(handlers.length).toBeGreaterThan(0)
+    expect(handlers.filter((handler) => handler?.includes("alert"))).toEqual([])
+  })
+
+  it("should expose the listed directory as the URL to return to", async () => {
+    await mkdir(path.join(UPLOAD_DIR, "public/foo"), { recursive: true })
+
+    const nested = await app.request(
+      new Request("http://localhost/browse?path=public%2Ffoo"),
+    )
+    expect(await nested.text()).toContain(
+      'data-browse-href="/?path=public%2Ffoo"',
+    )
+    const root = await app.request(new Request("http://localhost/browse"))
+    expect(await root.text()).toContain('data-browse-href="/"')
+  })
+
+  it("should show the upload button only where uploading is possible", async () => {
+    const writable = await app.request(
+      new Request("http://localhost/browse?path=public"),
+    )
+    expect(await writable.text()).toContain("Upload</button>")
+    const root = await app.request(new Request("http://localhost/browse"))
+    expect(await root.text()).not.toContain("Upload</button>")
+  })
+
   it("should redirect to /file when file is selected", async () => {
     await Bun.write(path.join(UPLOAD_DIR, "public", "hello.txt"), "hello world")
 
@@ -220,6 +289,18 @@ describe("browse endpoint /", () => {
     expect(text).not.toContain("<html")
     expect(text).not.toContain("<head>")
     expect(text).not.toContain("htmx.min.js")
+  })
+
+  it("should return the full page when htmx restores history", async () => {
+    const res = await app.request(
+      new Request("http://localhost/?path=public", {
+        headers: { "HX-Request": "true", "HX-History-Restore-Request": "true" },
+      }),
+    )
+    expect(res.status).toBe(200)
+    const text = await res.text()
+    expect(text).toContain("<html")
+    expect(text).toContain('id="file-list-container"')
   })
 
   it("should return 404 for non-existent path", async () => {

@@ -1,5 +1,10 @@
 import type { FC } from "hono/jsx"
-import { secondaryButtonClassName } from "../buttonStyles"
+import {
+  primaryButtonClassName,
+  secondaryButtonClassName,
+} from "../buttonStyles"
+import { buildFileDownloadHref } from "../fileUrls"
+import { DownloadIcon } from "../icons/DownloadIcon"
 
 interface DefaultViewerProps {
   path?: string
@@ -14,15 +19,25 @@ export const DefaultViewer: FC<DefaultViewerProps> = ({ path }) => {
         This file type cannot be displayed in the browser.
       </p>
       {path ? (
-        <button
-          type="button"
-          hx-get={`/file?path=${encodedPath}&view=text`}
-          hx-target="#file-viewer-container"
-          hx-swap="outerHTML"
-          className={secondaryButtonClassName}
-        >
-          Open as text
-        </button>
+        <div className="flex flex-wrap justify-center gap-2">
+          <a
+            href={buildFileDownloadHref(path)}
+            download
+            className={primaryButtonClassName}
+          >
+            <DownloadIcon />
+            Download
+          </a>
+          <button
+            type="button"
+            hx-get={`/file?path=${encodedPath}&view=text`}
+            hx-target="#file-viewer-container"
+            hx-swap="outerHTML"
+            className={secondaryButtonClassName}
+          >
+            Open as text
+          </button>
+        </div>
       ) : null}
     </div>
   )

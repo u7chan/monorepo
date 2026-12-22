@@ -1,9 +1,18 @@
 import type { Child, FC } from "hono/jsx"
 import type { UserState } from "../types"
 import { compactSecondaryButtonClassName } from "./buttonStyles"
-import { inlineFormErrorScript } from "./pageShellScripts"
+import { copyFileContentScript } from "./file-viewer/clientActions"
+import {
+  inlineFormErrorScript,
+  modalScript,
+  notificationScript,
+} from "./pageShellScripts"
 import { pageShellStyles } from "./pageShellStyles"
-import { badgeClassName, verticalDividerClassName } from "./uiStyles"
+import {
+  badgeClassName,
+  notificationClassName,
+  verticalDividerClassName,
+} from "./uiStyles"
 
 interface PageShellProps {
   children: Child
@@ -19,16 +28,32 @@ export const PageShell: FC<PageShellProps> = ({ children, user }) => {
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <title>File Server</title>
+        {/* Why no history cache: Back would show the list as it was before an
+            upload, rename or delete. Refetching keeps it current. */}
+        <meta name="htmx-config" content='{"historyCacheSize":0}' />
         <script src="https://cdn.jsdelivr.net/npm/htmx.org@2.0.8/dist/htmx.min.js"></script>
         <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+        <script dangerouslySetInnerHTML={{ __html: notificationScript }} />
+        <script dangerouslySetInnerHTML={{ __html: modalScript }} />
         <script dangerouslySetInnerHTML={{ __html: inlineFormErrorScript }} />
+        {/* Why not in the viewer partial: every open would re-run it, and its
+            top-level `let` throws on the second declaration. */}
+        <script dangerouslySetInnerHTML={{ __html: copyFileContentScript }} />
         <style>{pageShellStyles}</style>
       </head>
       <body className="box-border flex h-dvh flex-col overflow-hidden bg-slate-50 font-sans text-slate-900 antialiased">
-        <div className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col px-5 py-4">
+        <div
+          id="app-shell"
+          className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col px-4 py-3 sm:px-5 sm:py-4"
+        >
           <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
-            <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-              File Server
+            <h1 className="text-lg font-semibold tracking-tight text-slate-900">
+              <a
+                href="/"
+                className="rounded transition-colors hover:text-indigo-700"
+              >
+                File Server
+              </a>
             </h1>
             {isAuthenticated && (
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -70,17 +95,6 @@ export const PageShell: FC<PageShellProps> = ({ children, user }) => {
               </div>
             )}
           </header>
-          {isAuthenticated && (
-            <p className="shrink-0 pt-3 text-sm text-slate-500">
-              {user.role === "admin"
-                ? "Current / shows the top-level public and private scopes."
-                : "Current / is your home. Shared public files are shown as a shortcut."}
-            </p>
-          )}
-          <div
-            id="notification-area"
-            className="fixed top-4 right-4 z-50 max-w-md"
-          ></div>
           {/* The scroll container clips at its padding edge, so it bleeds on
               the inline sides and at the block end (`-mx-1 px-1 pb-1 -mb-1`):
               without it the hairline rings and focus rings of items flush with
@@ -101,6 +115,15 @@ export const PageShell: FC<PageShellProps> = ({ children, user }) => {
         </div>
         <div id="file-viewer-container"></div>
         <div id="move-picker-container"></div>
+        {/* Outside `#app-shell`, which turns inert while a modal is open: the
+            message has to stay announced and above the modal scrim. */}
+        <div
+          id="notification-area"
+          role="status"
+          className="pointer-events-none fixed inset-x-4 bottom-6 z-60 flex justify-center"
+        >
+          <p id="notification" className={notificationClassName}></p>
+        </div>
       </body>
     </html>
   )

@@ -1,12 +1,9 @@
-import { breadcrumbLinkClassName, mutedTextClassName } from "../uiStyles"
+import { buildBrowseHref } from "../fileUrls"
+import { breadcrumbLinkClassName } from "../uiStyles"
 import type { BrowseCrumb } from "./types"
 
 interface BreadcrumbsProps {
   breadcrumbs: BrowseCrumb[]
-}
-
-function buildBrowseHref(path: string): string {
-  return path ? `/?path=${encodeURIComponent(path)}` : "/"
 }
 
 function buildBreadcrumbs(breadcrumbs: BrowseCrumb[]) {
@@ -16,7 +13,10 @@ function buildBreadcrumbs(breadcrumbs: BrowseCrumb[]) {
     const hxGet = `/browse?path=${encodeURIComponent(crumb.path)}`
 
     return (
-      <span key={`${crumb.label}:${crumb.path}`} className="flex items-center">
+      <span
+        key={`${crumb.label}:${crumb.path}`}
+        className="flex min-w-0 items-center"
+      >
         {idx > 0 && <span className="text-slate-300">/</span>}
         <a
           href={href}
@@ -26,7 +26,9 @@ function buildBreadcrumbs(breadcrumbs: BrowseCrumb[]) {
           hx-push-url={href}
           aria-current={isLast ? "page" : undefined}
           className={
-            isLast ? "px-1 font-medium text-slate-900" : breadcrumbLinkClassName
+            isLast
+              ? "break-all px-1 font-semibold text-slate-900"
+              : breadcrumbLinkClassName
           }
         >
           {crumb.label}
@@ -40,7 +42,7 @@ export function Breadcrumbs({ breadcrumbs }: BreadcrumbsProps) {
   return (
     <nav
       aria-label="Breadcrumb"
-      className={`flex flex-wrap items-center gap-y-1 ${mutedTextClassName}`}
+      className="-ml-1 flex min-w-0 flex-wrap items-center gap-y-1 text-base"
     >
       {buildBreadcrumbs(breadcrumbs)}
     </nav>

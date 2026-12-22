@@ -47,8 +47,15 @@ export function getRequestPath(c: Context<AppBindings>): string {
   return decodeURIComponent(c.req.query("path") || "")
 }
 
+/**
+ * Why not HX-Request alone: on Back / Forward htmx refetches the URL and
+ * replaces the whole body, so a partial would drop the page shell.
+ */
 export function isHtmxRequest(c: Context<AppBindings>): boolean {
-  return c.req.header("HX-Request") === "true"
+  return (
+    c.req.header("HX-Request") === "true" &&
+    c.req.header("HX-History-Restore-Request") !== "true"
+  )
 }
 
 export function errorResponse(

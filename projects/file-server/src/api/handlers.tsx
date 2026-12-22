@@ -23,6 +23,7 @@ import {
   invalidPathResponse,
   isHtmxRequest,
 } from "../utils/requestUtils"
+import { MAX_UPLOAD_FILES } from "../utils/uploadLimits"
 import {
   requireWritePermission,
   resolveVirtualPath,
@@ -33,7 +34,7 @@ const uploadRequestSchema = z.object({
   files: z
     .preprocess(
       (val) => (Array.isArray(val) ? val : val ? [val] : []),
-      z.array(z.instanceof(File)).max(10),
+      z.array(z.instanceof(File)).max(MAX_UPLOAD_FILES),
     )
     .optional()
     .transform((files) => files ?? []),
@@ -133,6 +134,17 @@ export async function uploadFileHandler(c: Context<AppBindings>) {
   }
 
   if (isHtmxRequest(c)) {
+    // Why only counts: the list partial carries no per-file result, and header
+    // values cannot hold non-ASCII file names.
+    c.header(
+      "HX-Trigger",
+      JSON.stringify({
+        "file-server:uploaded": {
+          uploaded: results.success.length,
+          failed: results.failed.length,
+        },
+      }),
+    )
     return renderFileListResponse(c, baseDir, virtualPath)
   }
 

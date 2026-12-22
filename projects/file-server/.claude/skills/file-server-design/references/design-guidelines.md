@@ -35,22 +35,22 @@ The tokens are the definition of the role; the examples show how they are alread
 - Token: `primaryButtonClassName`
 - Intent: the commit action of the current context. One per local action group unless the buttons are truly equivalent submits.
 - Tone: solid `bg-indigo-600` with white text.
-- Examples: `Create File`, `Create Folder`, rename `Save`, move picker `Move here`, `Login`, user management `Create User` / `Change`.
+- Examples: `Create File`, `Create Folder`, rename `Save`, move picker `Move here`, `Login`, user management `Create User` / `Change`, `Download` in the viewer of a file that cannot be displayed.
 - Rule: a feature does not become primary by being new or visually prominent.
 
 ### Secondary
 
-- Tokens: `secondaryButtonClassName`, `compactSecondaryButtonClassName`, `secondaryIconButtonClassName`
+- Tokens: `secondaryButtonClassName`, `compactSecondaryButtonClassName`, `secondaryIconButtonClassName`; inside a list row `rowIconButtonClassName`, `rowActionButtonClassName`
 - Intent: non-destructive utility actions and entry points.
-- Tone: white surface, `text-slate-700`, hairline `ring-1 ring-slate-300`, hover `bg-slate-50`.
-- Examples: `Open as text`, admin `← Back`, `User Management`, `Change Role` / `Reset PW`, viewer `Download` / `Open public URL` / `Edit` / `Copy`.
+- Tone: white surface, `text-slate-700`, hairline `ring-1 ring-slate-300`, hover `bg-slate-50`. The row tokens drop the surface and ring and use `text-slate-500` with hover `bg-slate-200`, because they repeat on every row and sit on its `bg-slate-100` hover.
+- Examples: `Open as text`, admin `← Back`, `User Management`, `Change Role` / `Reset PW`, viewer `Download` / `Open public URL` / `Edit` / `Copy`, file row `Download` / `Move`.
 - Rule: secondary is the default for new utility actions. Do not promote one to primary for emphasis.
 
 ### Danger
 
-- Tokens: `compactDangerButtonClassName`, `dangerIconButtonClassName`
+- Tokens: `compactDangerButtonClassName`; inside a list row `rowDangerActionButtonClassName`
 - Intent: destructive actions only.
-- Tone: neutral `text-slate-500` at rest; `bg-red-50` with `text-red-600` on hover. Red is the hover state, not the resting state.
+- Tone: neutral `text-slate-500` at rest; `bg-red-50` with `text-red-600` on hover (`bg-red-100` in a list row). Red is the hover state, not the resting state.
 - Examples: file row `Delete`, admin row `Delete`.
 - Rule: never use danger styling for navigation, dismissal, or non-destructive exits.
 
@@ -64,10 +64,10 @@ The tokens are the definition of the role; the examples show how they are alread
 
 ### Toggle
 
-- Tokens: `toggleButtonIdleClassName` (`aria-pressed`), `rowActionToggleClassName` (`aria-expanded`)
+- Tokens: `toggleButtonIdleClassName` (`aria-pressed`); inside a list row the secondary row tokens (`aria-expanded`)
 - Intent: a control that opens/closes a form, selects something, or expands a row action.
 - Tone: the secondary tone at rest; the active state comes from ARIA variants (`aria-pressed:bg-indigo-50 aria-pressed:text-indigo-700 aria-pressed:ring-indigo-300`, and the same for `aria-expanded`).
-- Examples: `New File`, `New Folder` (toolbar toggles), `Download Zip` (toolbar link that borrows the same idle tone), file row `Move` / `Rename`.
+- Examples: `New File`, `New Folder` (toolbar toggles), `Upload` and `Download Zip` (toolbar actions that borrow the same idle tone), file row `More actions` / `Rename`.
 - Rule: keep the state in the ARIA attribute and let Tailwind variants express it. Do not add or remove class names from JavaScript, and do not give one peer toggle a permanent primary look.
 - Selection is the one place where the primary tone marks an active item: the move picker's root button uses the primary tone for the current root and the secondary tone for the others.
 
@@ -83,7 +83,7 @@ The tokens are the definition of the role; the examples show how they are alread
 ## Empty States
 
 - Empty content should look intentional. Never leave a bordered panel, editor, or dialog as a silent blank.
-- List: an empty directory shows a centered empty-state message instead of rows. When upload is possible it doubles as the drop target, so the copy describes the action (`Drop files here to upload`); otherwise it states the state (`This directory is empty.`).
+- List: an empty directory shows a centered empty-state message instead of rows. When upload is possible it doubles as the drop target, so the copy describes the action (`Drop files here or click to upload`); otherwise it states the state (`This directory is empty.`).
 - Viewer: read mode shows `This file is empty.` in the content area; edit mode uses the placeholder `This file is empty. Start typing...`.
 - Keep empty-state copy short, calm, and in English unless the product language changes.
 

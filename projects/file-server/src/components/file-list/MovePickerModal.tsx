@@ -39,7 +39,11 @@ export const MovePickerModal: FC<MovePickerModalProps> = ({
       hx-on:click={closePickerScript}
     >
       <div
-        className={`${modalSurfaceClassName} modal-enter flex max-h-[80vh] w-full max-w-lg flex-col overflow-hidden`}
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Move "${sourceName}"`}
+        tabindex={-1}
+        className={`${modalSurfaceClassName} modal-enter outline-none flex max-h-[80vh] w-full max-w-lg flex-col overflow-hidden`}
         hx-on:click="event.stopPropagation();"
       >
         <div className="flex flex-shrink-0 items-center justify-between gap-3 border-b border-slate-200 px-5 py-3">

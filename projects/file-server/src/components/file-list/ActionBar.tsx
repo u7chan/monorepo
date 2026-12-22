@@ -1,25 +1,38 @@
 import { toggleButtonIdleClassName } from "../buttonStyles"
+import { buildArchiveHref } from "../fileUrls"
 import { DownloadIcon } from "../icons/DownloadIcon"
 import { FileIcon } from "../icons/FileIcon"
 import { FolderIcon } from "../icons/FolderIcon"
-import { toggleCreateFormScript } from "./clientActions"
+import { UploadIcon } from "../icons/UploadIcon"
+import { openUploadDialogScript, toggleCreateFormScript } from "./clientActions"
 
 interface ActionBarProps {
   canCreate: boolean
+  canUpload: boolean
   archivePath?: string
 }
 
-export function ActionBar({ canCreate, archivePath }: ActionBarProps) {
-  if (!canCreate && !archivePath) {
+export function ActionBar({
+  canCreate,
+  canUpload,
+  archivePath,
+}: ActionBarProps) {
+  if (!canCreate && !canUpload && !archivePath) {
     return null
   }
 
-  const archiveHref = archivePath
-    ? `/file/archive?path=${encodeURIComponent(archivePath)}`
-    : null
-
   return (
-    <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+    <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap lg:shrink-0">
+      {canUpload && (
+        <button
+          type="button"
+          className={toggleButtonIdleClassName}
+          hx-on:click={openUploadDialogScript}
+        >
+          <UploadIcon />
+          Upload
+        </button>
+      )}
       {canCreate && (
         <button
           id="new-file-button"
@@ -52,10 +65,10 @@ export function ActionBar({ canCreate, archivePath }: ActionBarProps) {
           New Folder
         </button>
       )}
-      {archiveHref && (
+      {archivePath && (
         <a
-          href={archiveHref}
-          className={`${toggleButtonIdleClassName} col-span-2 no-underline sm:col-span-1`}
+          href={buildArchiveHref(archivePath)}
+          className={`${toggleButtonIdleClassName} no-underline only:col-span-2`}
         >
           <DownloadIcon />
           Download Zip

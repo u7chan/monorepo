@@ -1,5 +1,4 @@
-export const closePickerScript =
-  "document.getElementById('move-picker-container').innerHTML = '';"
+export const closePickerScript = "window.fileServer.closePicker()"
 
 interface PickerCrumb {
   label: string

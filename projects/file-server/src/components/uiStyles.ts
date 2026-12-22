@@ -43,5 +43,9 @@ export const alertErrorClassName =
 export const alertSuccessClassName =
   "rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700 ring-1 ring-emerald-100"
 
+/** Transient message. Empty text hides it, so scripts only set text and tone. */
+export const notificationClassName =
+  "max-w-md rounded-lg bg-slate-900 px-4 py-2.5 text-sm text-white tabular-nums empty:hidden data-[tone=error]:bg-red-700"
+
 export const breadcrumbLinkClassName =
-  "rounded px-1 text-slate-500 transition-colors hover:bg-slate-100 hover:text-indigo-600"
+  "rounded break-all px-1 text-slate-500 transition-colors hover:bg-slate-100 hover:text-indigo-600"

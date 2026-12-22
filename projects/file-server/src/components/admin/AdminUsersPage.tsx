@@ -161,6 +161,7 @@ export function AdminUsersPage({
                         <form
                           action={`/admin/users/${user.username}/delete`}
                           method="post"
+                          hx-on:submit="if (!confirm('Delete this user?')) event.preventDefault()"
                         >
                           <button
                             type="submit"
