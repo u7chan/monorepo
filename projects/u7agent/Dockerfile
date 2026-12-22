@@ -1,5 +1,5 @@
 # Keep Node and pnpm aligned with the monorepo CI.
-# 26.14.0 は 2026-11-30 のリリース。可変タグ (`26-trixie-slim`) のままだと同じ
+# 可変タグ (`26-trixie-slim`) のままだと同じ
 # コミットでも再ビルドで中身が変わるため、版と digest で固定する。digest は linux/amd64 と
 # arm64 を含むマルチアーキテクチャの manifest index で、プラットフォーム別 manifest ではない。
 FROM node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS base
