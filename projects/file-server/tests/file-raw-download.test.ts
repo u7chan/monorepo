@@ -444,6 +444,9 @@ describe("GET /file - viewer routing regression", () => {
     )
     const text = await res.text()
     expect(text).toContain('role="dialog"')
+    expect(text).toContain(
+      'data-viewer-href="/?path=public&amp;open=public%2Fapp.bin"',
+    )
     expect(text).toContain("cannot be displayed")
     expect(text).toMatch(
       /<a href="\/file\/download\?path=public%2Fapp\.bin"[^>]*>(?:(?!<\/a>).)*Download<\/a>/s,

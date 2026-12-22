@@ -27,7 +27,16 @@ export const notificationScript = `
     }
   };
 
-  window.fileServer = { ...window.fileServer, notify };
+  const readErrorMessage = (xhr) => {
+    try {
+      const message = JSON.parse(xhr.responseText)?.error?.message;
+      return typeof message === "string" ? message : null;
+    } catch {
+      return null;
+    }
+  };
+
+  window.fileServer = { ...window.fileServer, notify, readErrorMessage };
 
   const isUploadForm = (event) => event.detail?.elt?.id === "drop-upload-form";
   const getUploadInput = () => document.getElementById("drop-upload-input");
@@ -79,6 +88,7 @@ export const notificationScript = `
 export const modalScript = `
 (() => {
   let opener = null;
+  let viewerEntryIndex = null;
 
   const getViewer = () => document.getElementById("file-viewer-container");
   const getPicker = () => document.getElementById("move-picker-container");
@@ -86,6 +96,9 @@ export const modalScript = `
     getPicker()?.querySelector("[role=dialog]") ??
     getViewer()?.querySelector("[role=dialog]") ??
     null;
+
+  // Not in every browser; without it a refused Back assumes a single step.
+  const getEntryIndex = () => window.navigation?.currentEntry?.index ?? null;
 
   const syncPageBehindModal = () => {
     const dialog = getDialog();
@@ -118,14 +131,20 @@ export const modalScript = `
 
   const canDiscardEdit = () => !hasUnsavedEdit() || confirm("Discard unsaved changes?");
 
+  const showUrlOfVisiblePage = () => {
+    const viewer = getViewer()?.querySelector("[data-viewer-href]");
+    const list = document.getElementById("file-list-container");
+    const href = viewer?.dataset.viewerHref ?? list?.dataset.browseHref ?? "/";
+    history.replaceState({ htmx: true }, "", href);
+  };
+
   const closeViewer = () => {
     const viewer = getViewer();
     if (!viewer || !canDiscardEdit()) {
       return;
     }
     viewer.innerHTML = "";
-    const list = document.getElementById("file-list-container");
-    history.replaceState({ htmx: true }, "", list?.dataset.browseHref ?? "/");
+    showUrlOfVisiblePage();
     releaseModal();
   };
 
@@ -155,7 +174,10 @@ export const modalScript = `
     }
   });
 
-  document.addEventListener("htmx:afterSettle", syncPageBehindModal);
+  document.addEventListener("htmx:afterSettle", () => {
+    syncPageBehindModal();
+    viewerEntryIndex = getEntryIndex();
+  });
 
   const openViewerFromUrl = async () => {
     const path = new URLSearchParams(location.search).get("open");
@@ -174,6 +196,55 @@ export const modalScript = `
 
   document.addEventListener("DOMContentLoaded", openViewerFromUrl);
   document.addEventListener("htmx:historyRestore", openViewerFromUrl);
+
+  // On Back / Forward the browser changes the URL first and htmx fetches the page
+  // afterwards. Until that page is shown, the URL is ahead of the screen: every way
+  // the restore can stop has to bring the two back together.
+  let restoreRequest = null;
+  let isReturningToEditor = false;
+
+  document.addEventListener("htmx:historyCacheMiss", (event) => {
+    restoreRequest?.abort();
+    restoreRequest = null;
+
+    if (isReturningToEditor) {
+      isReturningToEditor = false;
+      event.preventDefault();
+      return;
+    }
+    if (!canDiscardEdit()) {
+      event.preventDefault();
+      isReturningToEditor = true;
+      history.go(viewerEntryIndex === null ? 1 : viewerEntryIndex - getEntryIndex());
+      return;
+    }
+
+    restoreRequest = event.detail.xhr;
+    restoreRequest.addEventListener("error", () => {
+      showUrlOfVisiblePage();
+      window.fileServer.notify("Could not reach the server.", { tone: "error" });
+    });
+  });
+
+  document.addEventListener("htmx:historyCacheMissLoadError", (event) => {
+    const { xhr } = event.detail;
+    const loginUrl = xhr.getResponseHeader("HX-Redirect");
+    if (loginUrl) {
+      location.assign(loginUrl);
+      return;
+    }
+    showUrlOfVisiblePage();
+    window.fileServer.notify(
+      window.fileServer.readErrorMessage(xhr) ?? "Something went wrong (" + xhr.status + ").",
+      { tone: "error" },
+    );
+  });
+
+  window.addEventListener("beforeunload", (event) => {
+    if (hasUnsavedEdit()) {
+      event.preventDefault();
+    }
+  });
 
   document.addEventListener("keydown", (event) => {
     // Why check isComposing: Escape also cancels an IME conversion, and that
@@ -262,15 +333,6 @@ export const inlineFormErrorScript = `
     Boolean(form?.matches("[data-inline-error-form]")) &&
     formEndpoints.has(form.getAttribute("hx-post") || form.getAttribute("action") || "");
 
-  const readErrorMessage = (xhr) => {
-    try {
-      const message = JSON.parse(xhr.responseText)?.error?.message;
-      return typeof message === "string" ? message : null;
-    } catch {
-      return null;
-    }
-  };
-
   document.addEventListener("htmx:responseError", (event) => {
     const xhr = event.detail?.xhr;
     if (!xhr) {
@@ -278,7 +340,7 @@ export const inlineFormErrorScript = `
     }
 
     const form = getForm(event.detail);
-    const message = readErrorMessage(xhr);
+    const message = window.fileServer.readErrorMessage(xhr);
     if (message && xhr.status === 400 && isInlineErrorForm(form)) {
       showFormError(form, message);
       return;

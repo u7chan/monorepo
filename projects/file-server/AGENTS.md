@@ -87,7 +87,10 @@ adding screens.
 - The htmx history cache is off (`htmx-config` in `PageShell`): Back refetches the
   page, so it never shows a list from before an upload or delete. Those requests
   carry `HX-History-Restore-Request` and must get the full page, which
-  `isHtmxRequest` takes care of.
+  `isHtmxRequest` takes care of. `modalScript` handles a restore that does not go
+  through (refused because of an unsaved edit, directory gone, server unreachable)
+  by returning the URL to what is on screen (`data-viewer-href` /
+  `data-browse-href`).
 - Row actions are quiet, ring-less icon buttons (`row*ClassName` in
   `buttonStyles.ts`, `gap-1`): one bordered box per action and row would outweigh
   the file names. `Download` comes first and is always visible, for files
@@ -99,7 +102,7 @@ adding screens.
 - Modals are `role="dialog"` panels inside `#file-viewer-container` /
   `#move-picker-container`. `modalScript` in `pageShellScripts.ts` handles Escape,
   focus and `inert` on `#app-shell` for both, asks before discarding an unsaved
-  edit (closing, or any GET into the viewer such as `Cancel`), and restores the URL of the visible list from its `data-browse-href`.
+  edit (closing, `Cancel`, Back / Forward, leaving the page), and restores the URL of the visible list from its `data-browse-href`.
   Close them through `window.fileServer.closeViewer()` / `closePicker()` instead
   of emptying the container.
 - Transient feedback (upload progress and result, request errors without an

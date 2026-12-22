@@ -3,7 +3,7 @@ import {
   dismissIconButtonClassName,
   secondaryIconButtonClassName,
 } from "../buttonStyles"
-import { buildFileDownloadHref } from "../fileUrls"
+import { buildFileDownloadHref, buildViewerHref } from "../fileUrls"
 import { CloseIcon } from "../icons/CloseIcon"
 import { CopyIcon } from "../icons/CopyIcon"
 import { DownloadIcon } from "../icons/DownloadIcon"
@@ -140,6 +140,7 @@ export const FileViewerModal: FC<FileViewerModalProps> = ({
           aria-modal="true"
           aria-label={fileName}
           tabindex={-1}
+          data-viewer-href={path ? buildViewerHref(path) : undefined}
           className={panelClassName}
           hx-on:click="event.stopPropagation();"
         >
