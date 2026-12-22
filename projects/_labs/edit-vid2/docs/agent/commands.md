@@ -1,6 +1,6 @@
 # Agent Commands
 
-Run from `projects/edit-vid2`.
+Run from `projects/_labs/edit-vid2`.
 
 ## Bun
 

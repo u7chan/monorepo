@@ -23,7 +23,7 @@
 複数の対象はカンマで区切ります。
 
 ```bash
-./scripts/check-licenses --targets projects/portfolio,projects/edit-vid/frontend
+./scripts/check-licenses --targets projects/portfolio,projects/_labs/edit-vid/frontend
 ```
 
 結果を JSON ファイルにも保存する場合は、`--json-output` を追加します。
@@ -41,8 +41,8 @@
 チェック対象は Docker プロジェクトのルートではなく、依存定義ファイルがある**マニフェストルート**です。一つのプロジェクト内に複数のマニフェストがあれば、それぞれを別の対象として扱います。
 
 ```text
-projects/edit-vid/           # Python のマニフェストルート
-projects/edit-vid/frontend/  # Node.js のマニフェストルート
+projects/_labs/edit-vid/           # Python のマニフェストルート
+projects/_labs/edit-vid/frontend/  # Node.js のマニフェストルート
 ```
 
 pnpm workspace は例外です。親に `pnpm-workspace.yaml` と `pnpm-lock.yaml` があり、ロックファイルの `importers` に登録されている子マニフェストは、親を対象にまとめて一度だけスキャンします。CLI の `--target`、`--all-targets` と PR の対象検出で同じ判定を使います。子が独立したロックファイルを持つ場合や、importer として未登録の場合は統合しません。対象は pnpm が生成する標準形式のロックファイルです。
