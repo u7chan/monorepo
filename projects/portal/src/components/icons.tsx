@@ -92,6 +92,15 @@ export function CheckIcon({ className }: IconProps) {
   );
 }
 
+/** 完了の瞬間に出すチェック。書き順どおりに線を描く */
+export function DrawnCheckIcon({ className }: IconProps) {
+  return (
+    <Icon className={className}>
+      <path pathLength={1} className="animate-draw" d="m5 12.5 4.5 4.5L19 7.5" />
+    </Icon>
+  );
+}
+
 export function PlayIcon({ className }: IconProps) {
   return (
     <svg

@@ -1,6 +1,6 @@
 // ContainerList Component - コンテナ一覧・絞り込み・表示形式の切り替え
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Container, ContainerFilter } from "../types/container";
 import { ContainerCard, ContainerListItem, type ContainerAction } from "./ContainerCard";
 import { GLASS } from "./glass";
@@ -12,7 +12,10 @@ import {
   isPortReachable,
   matchesContainerFilter,
 } from "../lib/containerState";
+import { useDeployTracking } from "../hooks/useDeployTracking";
 import { useImageUpdates } from "../hooks/useImageUpdates";
+import { extendOrder, sortByOrder } from "../lib/containerOrder";
+import { containerKey } from "../lib/deployTracking";
 
 interface ContainerListProps {
   refreshInterval?: number;
@@ -27,6 +30,9 @@ interface FetchState {
 }
 
 type ViewMode = "grid" | "list";
+
+/** デプロイの反映を待つ間の更新間隔。完了を 30 秒遅れで知らせないため */
+const DEPLOY_REFRESH_INTERVAL = 5000;
 
 const VIEW_MODE_STORAGE_KEY = "portal.containerViewMode";
 
@@ -114,7 +120,7 @@ function StatePanel({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center rounded-card bg-surface px-6 py-14 text-center shadow-card">
+    <div className="flex animate-fade-in flex-col items-center rounded-card bg-surface px-6 py-14 text-center shadow-card">
       <div className="grid size-14 place-items-center rounded-full bg-fill text-label-2">
         {icon}
       </div>
@@ -158,6 +164,12 @@ export function ContainerList({ refreshInterval = 30000 }: ContainerListProps) {
     action: ContainerAction;
   } | null>(null);
   const imageUpdates = useImageUpdates(refreshInterval);
+  const deployTracking = useDeployTracking(state.containers);
+  const containerOrder = useRef<readonly string[]>([]);
+  const listInterval =
+    deployTracking.waiting && refreshInterval > 0
+      ? Math.min(DEPLOY_REFRESH_INTERVAL, refreshInterval)
+      : refreshInterval;
 
   // 絞り込みはクライアント側で行う。フィルタごとの件数を出すには全件が要るのと、
   // 切り替えのたびに docker ps を叩き直さずに済むため。
@@ -171,8 +183,11 @@ export function ContainerList({ refreshInterval = 30000 }: ContainerListProps) {
         { readError: readStatusError },
       )) as { containers?: Container[] };
 
+      const containers = data.containers || [];
+      containerOrder.current = extendOrder(containerOrder.current, containers);
+
       setState({
-        containers: data.containers || [],
+        containers: sortByOrder(containers, containerOrder.current),
         loading: false,
         error: null,
         actionError: null,
@@ -235,11 +250,11 @@ export function ContainerList({ refreshInterval = 30000 }: ContainerListProps) {
   useEffect(() => {
     void load();
 
-    if (refreshInterval > 0) {
-      const interval = setInterval(() => void load(), refreshInterval);
+    if (listInterval > 0) {
+      const interval = setInterval(() => void load(), listInterval);
       return () => clearInterval(interval);
     }
-  }, [load, refreshInterval]);
+  }, [load, listInterval]);
 
   useEffect(() => {
     window.localStorage.setItem(VIEW_MODE_STORAGE_KEY, viewMode);
@@ -278,11 +293,14 @@ export function ContainerList({ refreshInterval = 30000 }: ContainerListProps) {
 
   const renderItem = (container: Container, Item: typeof ContainerCard) => (
     <Item
-      key={container.id}
+      key={containerKey(container)}
       container={container}
       update={imageUpdates.get(container.id)}
       pendingAction={pendingAction?.containerId === container.id ? pendingAction.action : null}
       onAction={runContainerAction}
+      deploy={deployTracking.deploys.get(containerKey(container))}
+      onDeployStarted={deployTracking.start}
+      onDeployDismissed={deployTracking.dismiss}
     />
   );
 
@@ -309,7 +327,7 @@ export function ContainerList({ refreshInterval = 30000 }: ContainerListProps) {
             {state.lastUpdated && (
               <p
                 className="text-footnote text-label-2 tabular-nums md:text-subhead"
-                title={`Refreshes every ${Math.round(refreshInterval / 1000)} seconds`}
+                title={`Refreshes every ${Math.round(listInterval / 1000)} seconds`}
               >
                 Updated {formatTime(state.lastUpdated)}
               </p>
@@ -329,7 +347,7 @@ export function ContainerList({ refreshInterval = 30000 }: ContainerListProps) {
       {state.actionError && (
         <div
           role="alert"
-          className="flex items-start gap-3 rounded-tile bg-surface px-4 py-3 text-subhead text-label shadow-card"
+          className="flex animate-rise-in items-start gap-3 rounded-tile bg-surface px-4 py-3 text-subhead text-label shadow-card"
         >
           <WarningIcon className="mt-px size-5 shrink-0 text-dead" />
           <span className="min-w-0 [overflow-wrap:anywhere]">{state.actionError}</span>

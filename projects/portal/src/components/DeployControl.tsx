@@ -1,23 +1,57 @@
 // イメージタグの選択 UI。デプロイはコンテナの再作成を伴うため、一覧の行を
 // その場で展開し、対象のイメージのすぐ近くで確認できるようにする。
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { DeployController } from "../hooks/useDeploy";
 import { collapseImageTags, describeDeployAction, type DeployAction } from "../lib/deployPlan";
+import { getDeployPhase, type DeployPhase, type TrackedDeploy } from "../lib/deployTracking";
 import { findNewestImageTag } from "../lib/image";
 import { formatTagAge, formatTagDateTime } from "../lib/tagDateTime";
 import type { ImageTagOption } from "../types/container";
+import { AutoHeight } from "./AutoHeight";
 import { ConfirmSheet } from "./ConfirmSheet";
-import { ArrowUpRightIcon, CloseIcon, DeployIcon } from "./icons";
+import { ArrowUpRightIcon, CloseIcon, DeployIcon, DrawnCheckIcon, WarningIcon } from "./icons";
+import { Spinner } from "./Spinner";
+
+interface ButtonFace {
+  label: string;
+  icon: ReactNode;
+}
+
+function describeButton(deploy: DeployController): ButtonFace {
+  // 開いている間は欄の中に実行ボタンと経過がある。同じ「Deploy」を 2 つ並べない
+  if (deploy.isOpen && !deploy.pending) {
+    return { label: "Close", icon: <CloseIcon className="size-4" /> };
+  }
+
+  const phase = deploy.tracked && getDeployPhase(deploy.tracked, Date.now());
+  if (deploy.pending || phase === "running") {
+    return { label: "Deploying", icon: <Spinner /> };
+  }
+  if (phase === "done") {
+    return { label: "Deployed", icon: <DrawnCheckIcon className="size-4 text-live" /> };
+  }
+  if (phase === "stalled") {
+    return { label: "Check deploy", icon: <WarningIcon className="size-4 text-warn" /> };
+  }
+  return { label: "Deploy", icon: <DeployIcon className="size-4" /> };
+}
 
 export function DeployButton({ deploy }: { deploy: DeployController }) {
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const wasOpen = useRef(false);
+  const { label, icon } = describeButton(deploy);
 
-  // パネルを閉じたとき、開く前に押したボタンへフォーカスを戻す。
+  // パネルを閉じたとき、開く前に押したボタンへフォーカスを戻す。完了後は自動で閉じるため、
+  // 別の行を操作している人のフォーカスは奪わない。
   useEffect(() => {
-    if (wasOpen.current && !deploy.isOpen) {
-      buttonRef.current?.focus();
+    const button = buttonRef.current;
+    if (
+      wasOpen.current &&
+      !deploy.isOpen &&
+      button?.closest("article")?.contains(document.activeElement)
+    ) {
+      button.focus({ preventScroll: true });
     }
     wasOpen.current = deploy.isOpen;
   }, [deploy.isOpen]);
@@ -30,28 +64,43 @@ export function DeployButton({ deploy }: { deploy: DeployController }) {
       disabled={deploy.pending}
       aria-expanded={deploy.isOpen}
       className={[
-        "hit-area inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-full px-4",
+        "hit-area inline-flex min-h-9 shrink-0 items-center justify-center rounded-full px-4",
         "text-subhead font-semibold text-label transition-[background-color,scale] duration-150 ease-ios",
         "can-hover:hover:bg-fill-strong active:scale-[0.97] active:bg-fill-strong",
         "disabled:cursor-not-allowed disabled:opacity-60",
         deploy.isOpen ? "bg-fill-strong" : "bg-fill",
       ].join(" ")}
     >
-      {deploy.pending ? (
-        <span
-          aria-hidden="true"
-          className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent"
-        />
-      ) : deploy.isOpen ? (
-        <CloseIcon className="size-4" />
-      ) : (
-        <DeployIcon className="size-4" />
-      )}
-      {/* 開いている間は欄の中に実行ボタンがある。同じ「Deploy」を 2 つ並べない */}
-      <span>{deploy.pending ? "Deploying" : deploy.isOpen ? "Close" : "Deploy"}</span>
+      <span key={label} className="inline-flex animate-fade-in items-center gap-1.5">
+        {icon}
+        <span>{label}</span>
+      </span>
     </button>
   );
 }
+
+/** デプロイが反映された行を一度だけ光らせる。他の行を見ていても、どこが変わったか分かるように */
+export function DeployedHighlight({
+  deploy,
+  className = "",
+}: {
+  deploy: DeployController;
+  className?: string;
+}) {
+  if (deploy.tracked?.finishedAt === undefined) {
+    return null;
+  }
+
+  return (
+    <span
+      aria-hidden="true"
+      className={`pointer-events-none absolute inset-0 animate-highlight ${className}`}
+    />
+  );
+}
+
+/** 完了表示を読める時間。DONE_VISIBLE_MS より先に閉じ、閉じる途中で中身が選択欄へ戻らないようにする */
+const DONE_PANEL_MS = 4000;
 
 const COLLAPSED_COUNT = 5;
 
@@ -88,6 +137,7 @@ function BuildOption({
   running,
   newest,
   now,
+  delay,
   onSelect,
 }: {
   option: ImageTagOption;
@@ -96,12 +146,16 @@ function BuildOption({
   running: boolean;
   newest: boolean;
   now: number;
+  delay: number;
   onSelect: (tag: string) => void;
 }) {
   const builtAt = formatTagDateTime(option.createdAt);
 
   return (
-    <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-control px-3 py-2 transition-colors duration-150 active:bg-fill has-checked:bg-accent-wash can-hover:hover:not-has-checked:bg-fill">
+    <label
+      style={{ animationDelay: `${delay}ms` }}
+      className="flex min-h-11 animate-rise-in cursor-pointer items-center gap-3 rounded-control px-3 py-2 transition-colors duration-150 active:bg-fill has-checked:bg-accent-wash can-hover:hover:not-has-checked:bg-fill"
+    >
       <input
         type="radio"
         name={name}
@@ -138,6 +192,7 @@ function BuildPicker({ deploy }: { deploy: DeployController }) {
   const [now] = useState(() => Date.now());
 
   const collapsed = collapseImageTags(deploy.tags, deploy.currentTag, COLLAPSED_COUNT);
+  const collapsedTags = new Set(collapsed.map((option) => option.tag));
   const visible = expanded ? deploy.tags : collapsed;
   const newestTag = findNewestImageTag(deploy.tags)?.tag;
 
@@ -156,7 +211,7 @@ function BuildPicker({ deploy }: { deploy: DeployController }) {
     <fieldset disabled={deploy.pending} className="min-w-0 disabled:opacity-60">
       <legend className="sr-only">Build to deploy</legend>
       <div ref={listRef} className="-m-1 flex max-h-[25rem] flex-col gap-0.5 overflow-y-auto p-1">
-        {visible.map((option) => (
+        {visible.map((option, index) => (
           <BuildOption
             key={option.tag}
             option={option}
@@ -165,6 +220,7 @@ function BuildPicker({ deploy }: { deploy: DeployController }) {
             running={option.tag === deploy.currentTag}
             newest={option.tag === newestTag}
             now={now}
+            delay={rowDelay(collapsedTags.has(option.tag) ? index : index - collapsed.length)}
             onSelect={deploy.selectTag}
           />
         ))}
@@ -176,6 +232,11 @@ function BuildPicker({ deploy }: { deploy: DeployController }) {
       )}
     </fieldset>
   );
+}
+
+/** 上から順に出す。後ろの行ほど待たされないよう、遅れは 8 行分で止める */
+function rowDelay(index: number): number {
+  return Math.min(Math.max(index, 0), 8) * 25;
 }
 
 function BuildSkeleton() {
@@ -212,62 +273,133 @@ function DeployTransition({
           <span className="sr-only"> to</span>{" "}
         </>
       )}
-      <span className="inline-block max-w-full font-semibold text-label">{selectedTag}</span>
+      <span
+        key={selectedTag}
+        className="inline-block max-w-full animate-rise-in font-semibold text-label"
+      >
+        {selectedTag}
+      </span>
       {action === "redeploy" && <span className="font-sans"> is already running</span>}
     </p>
   );
 }
 
-export function DeployPanel({ deploy }: { deploy: DeployController }) {
-  const transitionId = useId();
-  const successRef = useRef<HTMLAnchorElement | null>(null);
-  const [confirmOpen, setConfirmOpen] = useState(false);
+const STATUS_TEXT: Record<DeployPhase, { title: (tag: ReactNode) => ReactNode; detail: string }> = {
+  running: {
+    title: (tag) => <>Deploying {tag}</>,
+    detail: "GitHub Actions is recreating the container.",
+  },
+  stalled: {
+    title: (tag) => <>Still waiting for {tag}</>,
+    detail: "No new container after 5 minutes. Check the result in Actions.",
+  },
+  done: {
+    title: (tag) => <>{tag} is running</>,
+    detail: "The container was recreated.",
+  },
+};
 
-  // パネルが成功表示に切り替わると選択欄が消えるため、次の操作先へフォーカスを移す。
+function StatusIcon({ phase }: { phase: DeployPhase }) {
+  return (
+    <span key={phase} className="grid size-9 shrink-0 animate-pop-in place-items-center">
+      {phase === "running" ? (
+        <Spinner className="size-6 text-accent" />
+      ) : phase === "done" ? (
+        <span className="grid size-8 place-items-center rounded-full bg-live text-surface">
+          <DrawnCheckIcon className="size-5" />
+        </span>
+      ) : (
+        <WarningIcon className="size-7 text-warn" />
+      )}
+    </span>
+  );
+}
+
+/** 起動したデプロイの経過。コンテナが入れ替わるまでスピナーを出し、反映されたらチェックに変える。 */
+function DeployStatus({ deploy, tracked }: { deploy: DeployController; tracked: TrackedDeploy }) {
+  const linkRef = useRef<HTMLAnchorElement | null>(null);
+  const phase = getDeployPhase(tracked, Date.now());
+  const { title, detail } = STATUS_TEXT[phase];
+  const { close } = deploy;
+
+  // 選択欄が消えるため、次の操作先へフォーカスを移す。
   useEffect(() => {
-    if (deploy.workflowUrl) {
-      successRef.current?.focus();
+    linkRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    if (phase !== "done") {
+      return;
     }
-  }, [deploy.workflowUrl]);
+    const timer = window.setTimeout(close, DONE_PANEL_MS);
+    return () => window.clearTimeout(timer);
+  }, [phase, close]);
 
-  useEffect(() => {
-    setConfirmOpen(false);
-  }, [deploy.selectedTag]);
+  return (
+    <div className="flex animate-fade-in flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <div className="flex min-w-0 flex-1 basis-[16rem] items-center gap-3">
+        <StatusIcon phase={phase} />
+        <div role="status" className="min-w-0">
+          <div key={phase} className="animate-rise-in">
+            <p className="text-subhead font-semibold [overflow-wrap:anywhere] text-label">
+              {title(<span className="font-mono">{tracked.tag}</span>)}
+            </p>
+            <p className="mt-0.5 text-footnote text-label-2">{detail}</p>
+          </div>
+        </div>
+      </div>
+      <div className="ml-auto flex flex-wrap items-center justify-end">
+        {phase !== "done" && (
+          <button type="button" onClick={deploy.chooseAnother} className={TEXT_BUTTON}>
+            Choose another build
+          </button>
+        )}
+        {tracked.workflowUrl && (
+          <a
+            ref={linkRef}
+            href={tracked.workflowUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`inline-flex items-center gap-1.5 ${TEXT_BUTTON}`}
+          >
+            Open Actions
+            <ArrowUpRightIcon className="size-4" />
+          </a>
+        )}
+      </div>
+    </div>
+  );
+}
 
+export function DeployPanel({ deploy }: { deploy: DeployController }) {
+  // 確認シートで押した Esc も、React のツリーを伝ってここへ届く。シートだけを閉じる。
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === "Escape") {
+    if (event.key === "Escape" && !(event.target as Element).closest("dialog")) {
       event.stopPropagation();
       deploy.close();
     }
   };
 
-  if (deploy.workflowUrl) {
-    return (
-      <div
-        onKeyDown={handleKeyDown}
-        className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2"
-      >
-        <div className="min-w-0 flex-1 basis-[14rem]">
-          <p className="text-subhead font-semibold [overflow-wrap:anywhere] text-label">
-            Deploy of <span className="font-mono">{deploy.selectedTag}</span> started
-          </p>
-          <p className="mt-0.5 text-footnote text-label-2">
-            GitHub Actions recreates the container. This list updates when it is back up.
-          </p>
-        </div>
-        <a
-          ref={successRef}
-          href={deploy.workflowUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={`inline-flex items-center gap-1.5 ${TEXT_BUTTON}`}
-        >
-          Open Actions
-          <ArrowUpRightIcon className="size-4" />
-        </a>
-      </div>
-    );
-  }
+  return (
+    <div onKeyDown={handleKeyDown}>
+      <AutoHeight>
+        {deploy.tracked ? (
+          <DeployStatus deploy={deploy} tracked={deploy.tracked} />
+        ) : (
+          <DeployForm deploy={deploy} />
+        )}
+      </AutoHeight>
+    </div>
+  );
+}
+
+function DeployForm({ deploy }: { deploy: DeployController }) {
+  const transitionId = useId();
+  const [confirmOpen, setConfirmOpen] = useState(false);
+
+  useEffect(() => {
+    setConfirmOpen(false);
+  }, [deploy.selectedTag]);
 
   const action = describeDeployAction(deploy.tags, deploy.currentTag, deploy.selectedTag);
   const hasTags = deploy.tags.length > 0;
@@ -292,9 +424,7 @@ export function DeployPanel({ deploy }: { deploy: DeployController }) {
 
   return (
     <>
-      {/* 確認シートは onKeyDown の外に置く。中に置くと、シートで押した Esc が親へ伝わり、
-          シートと一緒にパネルまで閉じてしまう */}
-      <div onKeyDown={handleKeyDown} className="@container">
+      <div className="@container">
         {/* 広い行では 1 列目の幅を .list-row と揃え、一覧の縦の線を崩さない */}
         <div className="grid gap-x-2 gap-y-3 @3xl:grid-cols-[30%_minmax(0,1fr)]">
           <div className="@3xl:pr-4">
@@ -314,7 +444,10 @@ export function DeployPanel({ deploy }: { deploy: DeployController }) {
             )}
 
             {deploy.error && (
-              <p role="alert" className="mt-2 text-footnote [overflow-wrap:anywhere] text-dead">
+              <p
+                role="alert"
+                className="mt-2 animate-rise-in text-footnote [overflow-wrap:anywhere] text-dead"
+              >
                 {deploy.error}
               </p>
             )}
@@ -337,7 +470,13 @@ export function DeployPanel({ deploy }: { deploy: DeployController }) {
                   aria-haspopup={action === "rollback" ? "dialog" : undefined}
                   className="min-h-11 shrink-0 rounded-full bg-accent-fill px-5 text-subhead font-semibold text-white transition-[filter,scale] duration-150 ease-ios can-hover:hover:brightness-110 active:scale-[0.97] active:brightness-90 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  {deploy.pending ? "Starting…" : ACTION_LABEL[action]}
+                  <span
+                    key={deploy.pending ? "pending" : action}
+                    className="inline-flex animate-fade-in items-center gap-2"
+                  >
+                    {deploy.pending && <Spinner />}
+                    {deploy.pending ? "Starting…" : ACTION_LABEL[action]}
+                  </span>
                 </button>
               </div>
             )}

@@ -14,7 +14,7 @@ export function ImageUpdateBadge({ update }: { update: ImageUpdate }) {
   return (
     <span
       title={description}
-      className="inline-flex shrink-0 items-center gap-1 rounded-full bg-fill px-2 py-0.5 text-caption font-semibold text-info"
+      className="inline-flex shrink-0 animate-pop-in items-center gap-1 rounded-full bg-fill px-2 py-0.5 text-caption font-semibold text-info"
     >
       <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-info" />
       New

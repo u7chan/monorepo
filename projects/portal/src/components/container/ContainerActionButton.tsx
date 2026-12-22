@@ -3,6 +3,7 @@ import { getContainerAction, type ContainerAction } from "../../lib/containerSta
 import type { Container } from "../../types/container";
 import { ConfirmSheet } from "../ConfirmSheet";
 import { PlayIcon, StopIcon } from "../icons";
+import { Spinner } from "../Spinner";
 
 /**
  * 起動 / 停止ボタン。停止だけは不可逆なので、押したところで確認シートを出す。
@@ -56,10 +57,7 @@ function ContainerActionButton({
         ].join(" ")}
       >
         {pending ? (
-          <span
-            aria-hidden="true"
-            className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent"
-          />
+          <Spinner />
         ) : isStart ? (
           <PlayIcon className="size-3.5" />
         ) : (

@@ -129,6 +129,41 @@ describe("ContainerCard", () => {
   });
 });
 
+describe("起動したデプロイの表示", () => {
+  const app = container({ canDeploy: true, deployTarget: "app" });
+  const deploy = { tag: "sha-7654321", workflowUrl: null, containerId: "abc123" };
+
+  test("反映を待つ間は Deploying にし、New を出さない", () => {
+    const markup = renderToStaticMarkup(
+      <ContainerListItem
+        container={app}
+        update={UPDATE}
+        deploy={{ ...deploy, startedAt: Date.now() }}
+      />,
+    );
+
+    expect(markup).toContain("<span>Deploying</span>");
+    expect(markup).not.toContain("image available");
+  });
+
+  test("反映されたら Deployed にする", () => {
+    const now = Date.now();
+    const markup = renderToStaticMarkup(
+      <ContainerListItem container={app} deploy={{ ...deploy, startedAt: now, finishedAt: now }} />,
+    );
+
+    expect(markup).toContain("<span>Deployed</span>");
+  });
+
+  test("いつまでも反映されなければ Check deploy にする", () => {
+    const markup = renderToStaticMarkup(
+      <ContainerListItem container={app} deploy={{ ...deploy, startedAt: 0 }} />,
+    );
+
+    expect(markup).toContain("<span>Check deploy</span>");
+  });
+});
+
 describe("ContainerListItem", () => {
   test("コンテナ名と status を描画する", () => {
     const markup = renderListItem();

@@ -2,7 +2,7 @@ import { isDeployableImageTag, monorepoProject, parseImageReference } from "../l
 import { isJsonRequest, isSameOriginRequest } from "../lib/request";
 import { fetchContainers } from "../services/docker";
 import { DEPLOY_WORKFLOW_URL, dispatchDeploy, listImageTags } from "../services/github";
-import { isMockMode, mockImageTags } from "../services/mockData";
+import { isMockMode, mockImageTags, recordMockDeploy } from "../services/mockData";
 import type { Container } from "../types/container";
 import { crossOriginResponse, deployErrorResponse } from "./responses";
 
@@ -156,6 +156,7 @@ export async function postDeployment(
     }
 
     if (isMockMode()) {
+      recordMockDeploy(lookup.container.name, tag);
       return Response.json(
         {
           target: lookup.deployTarget,

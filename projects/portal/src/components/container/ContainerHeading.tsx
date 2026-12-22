@@ -29,7 +29,11 @@ function StatusLabel({ container }: { container: Container }) {
     <p className="mt-0.5 flex items-start gap-1.5 text-subhead">
       <span
         aria-hidden="true"
-        className={["mt-[0.4375rem] size-2 shrink-0 rounded-full", TONE_DOT[tone]].join(" ")}
+        className={[
+          "mt-[0.4375rem] size-2 shrink-0 rounded-full",
+          TONE_DOT[tone],
+          container.state === "restarting" ? "animate-pulse" : "",
+        ].join(" ")}
       />
       <span className={["min-w-0 [overflow-wrap:anywhere]", TONE_TEXT[tone]].join(" ")}>
         {label}

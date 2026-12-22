@@ -1,3 +1,4 @@
+import { parseImageReference } from "../lib/image";
 import type { Container, ImageTagOption } from "../types/container";
 
 // 各種状態のコンテナデータ
@@ -179,6 +180,45 @@ export const mockImageTags: ImageTagOption[] = [
   { tag: "sha-0ff5c06e", createdAt: "2026-10-21T11:52:04Z" },
   { tag: "sha-0ff5c052", createdAt: "2026-10-09T23:16:57Z" },
 ];
+
+// モックのデプロイが反映されるまでの時間。経過の表示を確認できる長さにする
+export const MOCK_DEPLOY_MS = 8000;
+
+export interface MockDeploy {
+  name: string;
+  tag: string;
+  startedAt: number;
+}
+
+const mockDeploys = new Map<string, MockDeploy>();
+
+export function recordMockDeploy(name: string, tag: string, startedAt = Date.now()): void {
+  mockDeploys.set(name, { name, tag, startedAt });
+}
+
+/**
+ * 起動から一定時間が過ぎたデプロイを、作り直されたコンテナ (別の ID・新しいタグ) として返す。
+ */
+export function applyMockDeploys(
+  containers: readonly Container[],
+  now = Date.now(),
+  deploys: ReadonlyMap<string, MockDeploy> = mockDeploys,
+): Container[] {
+  return containers.map((container) => {
+    const deploy = deploys.get(container.name);
+    if (!deploy || now - deploy.startedAt < MOCK_DEPLOY_MS) {
+      return container;
+    }
+
+    return {
+      ...container,
+      id: deploy.startedAt.toString(16).padStart(15, "0"),
+      image: `${parseImageReference(container.image).repository}:${deploy.tag}`,
+      state: "running",
+      status: "Up a few seconds",
+    };
+  });
+}
 
 // 大量データ生成（レイアウトテスト用）
 export function generateManyContainers(count: number): Container[] {
