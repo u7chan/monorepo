@@ -5,8 +5,8 @@ import type {
   PageAction,
   PageControl,
   PageFlow,
+  PageShot,
   PageText,
-  PageView,
 } from '../../shared/types'
 import { api } from '../api'
 import { isSignedOut } from '../auth/auth-store'
@@ -17,7 +17,7 @@ export type Pick = { name: string; css: string; text?: string | null }
 export const editorOpen = signal(false)
 export const editingFlow = signal<FlowSummary | null>(null)
 export const address = signal('')
-export const page = signal<PageView | null>(null)
+export const page = signal<PageShot | null>(null)
 export const actions = signal<PageAction[]>([])
 export const operating = signal(false)
 export const filling = signal<PageControl | null>(null)
@@ -109,6 +109,10 @@ async function visitPage(url: string, nextActions: PageAction[], startsOver = fa
       editorError.value = result.error
       return
     }
+    if (result.stopped !== null) {
+      editorError.value = result.stopped
+      return
+    }
     if (startsOver) {
       picks.value = []
       flowName.value = ''
@@ -119,7 +123,7 @@ async function visitPage(url: string, nextActions: PageAction[], startsOver = fa
     actions.value = result.actions
     openedActions.value = result.actions
     filling.value = null
-    page.value = result
+    page.value = result.shots.at(-1)!
     if (!editingFlow.value && !flowName.value) flowName.value = result.title.trim()
   } catch {
     if (opened === session) editorError.value = 'ページを開けませんでした'

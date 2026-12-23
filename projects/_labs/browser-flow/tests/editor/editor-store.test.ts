@@ -27,14 +27,19 @@ function answer({ url, actions: operated, saved }: PageRequest): Response {
   if (url.includes('broken')) return Response.json({ error: '開けません' }, { status: 502 })
   const view: PageView = {
     title: url,
-    width: 100,
-    height: 100,
-    cropped: false,
-    settled: true,
-    image: '',
-    texts: [],
-    controls: [],
+    shots: [
+      {
+        width: 100,
+        height: 100,
+        cropped: false,
+        settled: true,
+        image: '',
+        texts: [],
+        controls: [],
+      },
+    ],
     actions: operated,
+    stopped: null,
     saved: saved.map((css) => ({ css, text: '1円' })),
   }
   return Response.json(view)

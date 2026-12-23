@@ -6,7 +6,14 @@ import { parseFlow } from '../../src/server/flows/definition'
 import { saveFlow } from '../../src/server/flows/edit'
 import { inspectPage } from '../../src/server/pages/inspect'
 import { runFlow } from '../../src/server/runs/run-flow'
-import { flowWithSteps, serve, serveDemoSite, servePage, temporaryDir } from '../helpers'
+import {
+  flowWithSteps,
+  inspectLast,
+  serve,
+  serveDemoSite,
+  servePage,
+  temporaryDir,
+} from '../helpers'
 
 const servers: { stop: () => unknown }[] = []
 
@@ -42,7 +49,7 @@ async function colorAt({ image, x, y }: { image: string; x: number; y: number })
 
 async function textsOf(body: string) {
   const { origin } = started(servePage(body))
-  return (await inspectPage(origin, 1500)).texts
+  return (await inspectLast(origin, 1500)).texts
 }
 
 afterEach(async () => {
@@ -88,7 +95,7 @@ describe('写真で選んだ値の実行', () => {
     ],
   ])('%sページでも、選んだ値を取得する', async (_, open, text) => {
     const { origin } = started(open())
-    const source = (await inspectPage(origin, 1500)).texts.find((item) => item.text === text)!
+    const source = (await inspectLast(origin, 1500)).texts.find((item) => item.text === text)!
     const dir = await temporaryDir()
     const id = await saveFlow(dir, {
       url: origin,
@@ -107,7 +114,7 @@ describe('写真で選んだ値の実行', () => {
 describe('inspectPage', () => {
   it('写真の大きさとタイトルを返し、見つけた場所からそのまま同じ文字を取得できる', async () => {
     const { origin } = started(serveDemoSite())
-    const view = await inspectPage(`${origin}/prices`, 1500)
+    const view = await inspectLast(`${origin}/prices`, 1500)
     expect(view).toMatchObject({ title: 'ダミー会員サイト', width: 1280, cropped: false })
     expect(Buffer.from(view.image, 'base64').subarray(0, 2).toString('hex')).toBe('ffd8')
     expect(view.texts.map(({ text }) => text)).toContain('198円')
@@ -138,7 +145,7 @@ describe('inspectPage', () => {
       ),
     )
     const saved = ['body > p:first-child', 'p.a', '.missing', '((', 'i']
-    const view = await inspectPage(origin, 1500, saved)
+    const view = await inspectLast(origin, 1500, saved)
     expect(view.texts.map(({ css }) => css)).toContain('body > p:first-child')
     expect(view.saved).toEqual([
       { css: 'body > p:first-child', text: '100円' },
@@ -155,7 +162,7 @@ describe('inspectPage', () => {
         `<script>setTimeout(() => { document.body.innerHTML = '<p id="late">届いた</p>' }, 1200)</script>`,
       ),
     )
-    const view = await inspectPage(origin, 1500, ['#late'])
+    const view = await inspectLast(origin, 1500, ['#late'])
     expect(view.saved).toEqual([{ css: '#late', text: '届いた' }])
     expect(view.texts.map(({ css }) => css)).toEqual(['#late'])
   })
@@ -168,7 +175,7 @@ describe('inspectPage', () => {
         }, 1200)</script>`,
       ),
     )
-    const view = await inspectPage(origin, 1500, ['#late'])
+    const view = await inspectLast(origin, 1500, ['#late'])
     expect(view.height).toBeGreaterThan(1500)
     expect(view.texts.map(({ text }) => text)).toEqual(['上', '99円'])
   })
@@ -190,7 +197,7 @@ describe('inspectPage', () => {
 
   it('長いページは上の部分だけを返す', async () => {
     const { origin } = started(servePage('<p>上</p><div style="height:9000px"></div><p>下</p>'))
-    const view = await inspectPage(origin, 1500)
+    const view = await inspectLast(origin, 1500)
     expect(view).toMatchObject({ height: 6000, cropped: true })
     expect(view.texts.map(({ text }) => text)).toEqual(['上'])
   })
@@ -255,7 +262,7 @@ describe('inspectPage', () => {
           `<!doctype html><style>${lineStyle} .bar { background: red } ${css}</style>${top}<div>${lines}</div>`,
         ),
       )
-      const view = await inspectPage(origin, 5000)
+      const view = await inspectLast(origin, 5000)
       const browser = await openBrowser()
       const page = await openPage(browser, 5000)
       await page.goto(origin)
@@ -327,7 +334,7 @@ describe('inspectPage', () => {
       ],
     ])('%sページも、下まで写して選べる', async (_, css, body) => {
       const { origin } = inner(css, body)
-      const view = await inspectPage(origin, 1500)
+      const view = await inspectLast(origin, 1500)
       const last = view.texts.find(({ text }) => text === '39行目')!
       expect(view.texts.filter(({ text }) => text.endsWith('行目'))).toHaveLength(40)
       expect(view.cropped).toBe(false)
@@ -347,7 +354,7 @@ describe('inspectPage', () => {
         'html, body { height: 100%; overflow-x: hidden }',
         `${main}<div style="height:9000px"></div><p>下</p>`,
       )
-      const view = await inspectPage(origin, 1500)
+      const view = await inspectLast(origin, 1500)
       expect(view).toMatchObject({ height: 6000, cropped: true })
       expect(view.texts.map(({ text }) => text)).toEqual(lines.map((_, index) => `${index}行目`))
     })
@@ -383,7 +390,7 @@ describe('inspectPage', () => {
       await page.goto(origin)
       const box = await page.getByText('100円').boundingBox()
       await browser.close()
-      const { texts } = await inspectPage(origin, 1500)
+      const { texts } = await inspectLast(origin, 1500)
       const { y, height } = texts.find(({ text }) => text === '100円') ?? { y: NaN, height: NaN }
       expect(y + height / 2).toBeCloseTo(box!.y + box!.height / 2, -1)
     })
@@ -393,7 +400,7 @@ describe('inspectPage', () => {
         'main { height: 300px; overflow: auto }',
         `${main}<p id="below">枠の下</p><div style="height:1000px"></div>`,
       )
-      const { texts } = await inspectPage(origin, 1500)
+      const { texts } = await inspectLast(origin, 1500)
       expect(texts.find(({ text }) => text === '枠の下')!.y).toBeLessThan(400)
     })
   })

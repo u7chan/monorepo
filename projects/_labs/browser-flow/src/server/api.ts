@@ -15,7 +15,6 @@ import {
 } from './flows/edit'
 import { loadFlows } from './flows/load'
 import { inspectPage, validatePage } from './pages/inspect'
-import { OperationError } from './pages/operate'
 import { createRecords } from './runs/records'
 import { createRuns } from './runs/runs'
 import type { Secrets } from './runs/secrets'
@@ -65,7 +64,6 @@ export function createApi({ flowsDir, dataDir, secrets, stepTimeoutMs }: ApiOpti
         const { url, actions, saved } = c.req.valid('json')
         return c.json(await inspectPage(url, stepTimeoutMs, saved, actions), 200)
       } catch (error) {
-        if (error instanceof OperationError) return c.json({ error: error.message }, 502)
         return c.json({ error: `ページを開けませんでした: ${explain(error)}` }, 502)
       }
     })

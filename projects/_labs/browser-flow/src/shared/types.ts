@@ -42,8 +42,7 @@ export type PageText = Place & { text: string }
 
 export type PageControl = Place & { kind: PageAction['kind']; name: string }
 
-export type PageView = {
-  title: string
+export type PageShot = {
   width: number
   height: number
   cropped: boolean
@@ -51,7 +50,13 @@ export type PageView = {
   image: string
   texts: PageText[]
   controls: PageControl[]
+}
+
+export type PageView = {
+  title: string
+  shots: PageShot[]
   actions: PageAction[]
+  stopped: string | null
   saved: { css: string; text: string | null }[]
 }
 
