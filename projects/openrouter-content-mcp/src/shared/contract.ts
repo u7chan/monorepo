@@ -1,6 +1,12 @@
 export const KINDS = ["image", "speech", "bgm"] as const
 export type Kind = (typeof KINDS)[number]
 
+// 結果は base64 で返す。長文を無圧縮の WAV にすると、Claude Code が受け取れる 16 MiB を超える
+export const SPEECH_TEXT_MAX_LENGTH = 1_200
+export const BGM_PROMPT_MAX_LENGTH = 1_000
+
+export const IMAGE_QUALITIES = ["low", "medium", "high"] as const
+
 export const COST_UNITS = [
   "image",
   "megapixel",
