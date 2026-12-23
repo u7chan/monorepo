@@ -117,6 +117,10 @@ export function createDrafts(dataDir: string) {
   const save = ({ id, version, base, content }: DraftRequest) =>
     inOrder(async () => {
       const before = id && (await readVersion(id, version))
+      if (version !== null && !before)
+        throw new DraftConflictError(
+          'この下書きは、別の画面で削除されたか、フローとして保存されました。一覧に戻って確かめてください',
+        )
       // 時刻だけで決めない: 同じミリ秒の保存が同じ版になり、更新を見落とす
       const time = Math.max(Date.now(), before ? Date.parse(before.savedAt) + 1 : 0)
       const draft: Draft = {

@@ -5,6 +5,7 @@ import {
   check,
   chooseControl,
   draftWarning,
+  editorAlerts,
   editorError,
   flowName,
   isConfirmed,
@@ -345,6 +346,18 @@ describe('一時保存', () => {
     expect(draftWarning.value).toContain('変更されました')
     openEditor(null, draft)
     expect(draftWarning.value).toContain('新しいフロー')
+  })
+
+  it('一時保存を断られても、元のフローが変わっている知らせを残す', async () => {
+    const flow = savedFlow()
+    const { url, name, fields } = flow.editable!
+    openEditor(flow, { url, name, fields, steps: [], id: 'saved', savedAt: 'v1', base: null })
+    globalThis.fetch = (async () =>
+      Response.json({ error: '更新されました' }, { status: 409 })) as unknown as typeof fetch
+    flowName.value = '新しい名前'
+    await saveDraft()
+    expect(editorAlerts()).toEqual(['更新されました', draftWarning.value])
+    expect(draftWarning.value).toContain('変更されました')
   })
 
   it('一時保存していなければ、フローを保存しても下書きを消さない', async () => {

@@ -5,10 +5,9 @@ import {
   address,
   checking,
   checkingText,
-  draftWarning,
+  editorAlerts,
   closeEditor,
   editingFlow,
-  editorError,
   flowName,
   isDraftSaved,
   losesResult,
@@ -46,8 +45,12 @@ export function FlowEditor() {
           }}
         />
       </header>
-      {(editorError.value || draftWarning.value) && (
-        <Alert>{editorError.value || draftWarning.value}</Alert>
+      {editorAlerts().length > 0 && (
+        <Alert>
+          {editorAlerts().map((message) => (
+            <div key={message}>{message}</div>
+          ))}
+        </Alert>
       )}
       <div class="columns">
         <StepList />

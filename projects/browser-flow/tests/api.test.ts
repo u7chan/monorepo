@@ -136,6 +136,13 @@ describe('下書き', () => {
     expect((await list()).drafts).toMatchObject([{ id, name: '新しい' }])
   })
 
+  it('別の画面で削除された下書きを、古い版から復活させない', async () => {
+    const { id, savedAt } = await saved(await saveDraft(null))
+    await removeDraft(id, savedAt)
+    expect((await saveDraft(id, content, savedAt)).status).toBe(409)
+    expect((await list()).drafts).toEqual([])
+  })
+
   it('壊れた下書きだけを問題として知らせ、ほかのフローと下書きを返す', async () => {
     const { id } = await saved(await saveDraft(null))
     await writeFile(join(dataDir, 'drafts/broken.json'), '{')

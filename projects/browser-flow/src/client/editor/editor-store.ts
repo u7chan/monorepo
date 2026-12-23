@@ -103,6 +103,9 @@ export function select(value: Selection) {
   repicking.value = null
 }
 
+export const editorAlerts = () =>
+  [editorError.value, draftWarning.value].filter((message) => message !== '')
+
 // 写真の枚数で決めない: 最後の手順を外すと枚数は足りるが、値は外す前のまま残る
 export const isConfirmed = () => confirmed.value
 
