@@ -1,10 +1,21 @@
 // 同梱スキル (server/src/builtin-skills/<name>/SKILL.md) の規約と、仮想パスの解決・read 用の整形を固定する。
 // バンドル本体は SDK の loadSkillsFromDir で読み込むため、ここでも同じ入口で検証する。
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import test from "node:test";
+import test, { after } from "node:test";
 import { fileURLToPath } from "node:url";
 import { loadSkillsFromDir, DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, truncateHead } from "@earendil-works/pi-coding-agent";
 import {
@@ -25,6 +36,7 @@ const SKILL_CREATOR = builtinSkillByName("skill-creator");
 const SERVE = builtinSkillByName("serve");
 const BROWSER = builtinSkillByName("browser");
 const XLSX = builtinSkillByName("xlsx");
+const GITHUB_IMPORT = builtinSkillByName("github-import");
 
 test("同梱 SKILL.md は SDK の frontmatter 検証を通り、registry と名前が一致する", () => {
   const loaded = loadSkillsFromDir({ dir: BUNDLED_DIR, source: "u7agent" });
@@ -222,6 +234,43 @@ test("assertBuiltinSkillBodyFits は read と同じ上限 (truncateHead) で判�
   assertBuiltinSkillBodyFits("x".repeat(DEFAULT_MAX_BYTES), "boundary-bytes");
   assert.throws(() => assertBuiltinSkillBodyFits("x\n".repeat(DEFAULT_MAX_LINES + 1), "big"), /大きすぎます/);
   assert.throws(() => assertBuiltinSkillBodyFits("x".repeat(DEFAULT_MAX_BYTES + 1), "big"), /大きすぎます/);
+});
+
+test("github-import のコピー手順は既存のフォルダとリポジトリ外へのリンクを拒む", () => {
+  const block = (GITHUB_IMPORT?.body ?? "").match(/## 4\..*?```bash\n(.*?)```/s)?.[1];
+  assert.ok(block, "コピー手順のコマンドがある");
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "u7agent-github-import-")));
+  after(() => rmSync(root, { recursive: true, force: true }));
+  const tmp = join(root, "download");
+  const cwd = join(root, "work");
+  const outside = join(root, "outside");
+  const prepare = () => {
+    mkdirSync(join(tmp, "src/games/panda/assets"), { recursive: true });
+    writeFileSync(join(tmp, "src/games/panda/index.html"), "new");
+    writeFileSync(join(tmp, "src/games/panda/assets/a.bin"), "asset");
+    writeFileSync(join(tmp, "src/README.md"), "root");
+  };
+  const run = () => spawnSync("bash", ["-c", block], { cwd, env: { ...process.env, tmp }, encoding: "utf8" });
+  mkdirSync(cwd);
+  mkdirSync(outside);
+  writeFileSync(join(outside, "secret.txt"), "secret");
+
+  prepare();
+  assert.equal(run().status, 0);
+  assert.deepEqual(readdirSync(cwd), ["panda"]);
+  assert.deepEqual(readdirSync(join(cwd, "panda")).sort(), ["assets", "index.html"]);
+  assert.equal(existsSync(tmp), false, "取得した一時ファイルを残さない");
+
+  prepare();
+  writeFileSync(join(cwd, "panda/index.html"), "edited");
+  assert.notEqual(run().status, 0);
+  assert.equal(readFileSync(join(cwd, "panda/index.html"), "utf8"), "edited");
+
+  rmSync(join(cwd, "panda"), { recursive: true });
+  rmSync(join(tmp, "src/games/panda"), { recursive: true });
+  symlinkSync(outside, join(tmp, "src/games/panda"));
+  assert.notEqual(run().status, 0);
+  assert.deepEqual(readdirSync(cwd), []);
 });
 
 test("skill-creator は置き場所・frontmatter・検証・反映タイミングを書いている", () => {
