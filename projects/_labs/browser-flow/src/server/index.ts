@@ -1,11 +1,8 @@
-import { homedir } from 'node:os'
-import { join } from 'node:path'
 import { createApp } from './app'
+import { dataDir, flowsDir } from './paths'
 
 const { env } = process
 const hostname = env.HOST || '127.0.0.1'
-const flowsDir = env.BROWSER_FLOW_FLOWS_DIR || join(homedir(), '.config/browser-flow/flows')
-const dataDir = env.BROWSER_FLOW_DATA_DIR || join(homedir(), '.local/state/browser-flow')
 
 const server = Bun.serve({
   hostname,

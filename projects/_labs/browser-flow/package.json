@@ -8,6 +8,7 @@
     "dev:client": "bun build src/client/index.tsx --outdir static --target browser --watch",
     "dev:server": "bun --watch src/server/index.ts",
     "start": "bun run build && bun src/server/index.ts",
+    "clear-pin": "bun src/server/auth/clear-pin.ts",
     "demo": "bun run build && bun demo/start.ts",
     "lint": "bun lint src tests demo --max-warnings=0",
     "typecheck": "tsc --noEmit",

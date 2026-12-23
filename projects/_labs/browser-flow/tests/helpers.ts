@@ -39,3 +39,26 @@ export function flowWithSteps(origin: string, steps: string) {
     `id: test\nname: テスト\ndescription: テスト用\nbaseUrl: ${origin}\nsteps:\n${steps}`,
   )
 }
+
+type App = { request: (url: string, init?: RequestInit) => Response | Promise<Response> }
+
+export function submitPin(
+  app: App,
+  action: 'register' | 'login',
+  pin: unknown = '012345',
+  headers: Record<string, string> = {},
+) {
+  return app.request(`http://127.0.0.1:3000/api/auth/${action}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify({ pin }),
+  })
+}
+
+export function cookieOf(response: Response) {
+  return response.headers.get('Set-Cookie')!.split(';')[0]!
+}
+
+export async function registerPin(app: App) {
+  return cookieOf(await submitPin(app, 'register'))
+}
