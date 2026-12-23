@@ -96,6 +96,62 @@ describe('フローの一覧', () => {
   })
 })
 
+describe('並び順', () => {
+  const send = (method: string, path: string, body: unknown) =>
+    request(path, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+  const shownIds = async () => (await list()).flows.map(({ id }) => id)
+  const flowSource = async (id: string) =>
+    (await demoFlowSource('mypage', site.origin)).replace('demo-mypage', id)
+
+  beforeEach(async () => {
+    for (const id of ['a', 'b']) await writeFile(join(flowsDir, `${id}.yaml`), await flowSource(id))
+  })
+
+  it('変えた順番を、起動し直しても保つ', async () => {
+    expect(await shownIds()).toEqual(['a', 'b', 'demo-mypage'])
+    const ids = ['demo-mypage', 'a', 'b']
+    expect((await send('PUT', '/api/flow-order', { ids })).status).toBe(200)
+    app = openApp()
+    expect(await shownIds()).toEqual(ids)
+  })
+
+  it('画面から追加したフローと取り込んだフローを、追加した順に末尾へ置く', async () => {
+    const added: string[] = []
+    for (let count = 0; count < 3; count++) {
+      const page = { url: `${site.origin}/prices`, name: '価格', actions: [] }
+      const fields = [{ name: 'トマト', css: 'td' }]
+      const saved = await send('POST', '/api/flows', { ...page, fields })
+      const source = (await flowSource('c')).replace(/ {2}- fill:.*\n/g, '')
+      const imported = await send('POST', '/api/imports', { source })
+      for (const response of [saved, imported])
+        added.push(((await response.json()) as { id: string }).id)
+    }
+    expect(await shownIds()).toEqual(['a', 'b', 'demo-mypage', ...added])
+  })
+
+  it('消えたフローや知らないフローがあっても、残りの順番を保つ', async () => {
+    await send('PUT', '/api/flow-order', { ids: ['b', 'missing', 'a'] })
+    await rm(join(flowsDir, 'b.yaml'))
+    expect(await shownIds()).toEqual(['a', 'demo-mypage'])
+  })
+
+  it('並び順のファイルが壊れていても、一覧を返す', async () => {
+    await writeFile(join(dataDir, '.order.json'), '{')
+    expect(await shownIds()).toEqual(['a', 'b', 'demo-mypage'])
+  })
+
+  it.each([[{}], [{ ids: 'a' }], [{ ids: [1] }], [{ ids: ['../a'] }]])(
+    '正しくない並び順 %j を断る',
+    async (body) => {
+      expect((await send('PUT', '/api/flow-order', body)).status).toBe(400)
+    },
+  )
+})
+
 describe('下書き', () => {
   const content = {
     url: 'https://example.com/a',

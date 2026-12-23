@@ -8,11 +8,12 @@ import { DraftItem } from './draft-item'
 import { ExportFlowDialog } from './export-flow-dialog'
 import { FlowItem } from './flow-item'
 import './flow-list.css'
-import { errorMessage, flowList, openProblem } from './flows-store'
+import { errorMessage, flowList, moveNotice, openProblem, shownFlows } from './flows-store'
 import { ImportButton, ImportDialog } from './import-flows'
 
 export function FlowList() {
   const list = flowList.value
+  const flows = shownFlows()
   return (
     <main class="page">
       <header>
@@ -38,8 +39,8 @@ export function FlowList() {
         {list?.drafts.map((draft) => (
           <DraftItem key={`draft-${draft.id}`} draft={draft} />
         ))}
-        {list?.flows.map((flow) => (
-          <FlowItem key={flow.id} flow={flow} />
+        {flows.map((flow) => (
+          <FlowItem key={flow.id} flow={flow} canMove={flows.length > 1} />
         ))}
         {list && !list.flows.length && !list.drafts.length && !list.problems.length && (
           <p class="empty">
@@ -47,6 +48,9 @@ export function FlowList() {
           </p>
         )}
       </div>
+      <p class="move-notice" role="status">
+        {moveNotice.value}
+      </p>
       <DeleteFlowDialog />
       <ExportFlowDialog />
       <ImportDialog />
