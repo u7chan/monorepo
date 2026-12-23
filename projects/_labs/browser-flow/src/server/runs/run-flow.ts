@@ -99,7 +99,6 @@ async function runStep(step: Step, session: Session) {
       const field = locate(page, step.target)
       if (step.input.from === 'value') {
         await field.fill(step.input.text)
-        traffic.touch()
         return
       }
       // Locator のまま入力しない: 入力できるのを待つ間にページが移ると、移動先で要素を探し直す
@@ -108,12 +107,10 @@ async function runStep(step: Step, session: Session) {
         throw new BrowserError('baseUrl と違うサイトに移動したため、入力を中止しました')
       filled.push(field)
       await element.fill(secrets[step.input.name]!)
-      traffic.touch()
       return
     }
     case 'click':
       await locate(page, step.target).click()
-      traffic.touch()
       return
     case 'waitForUrl': {
       const { pathname } = new URL(step.path, flow.baseUrl)

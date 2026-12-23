@@ -36,25 +36,24 @@ export type Traffic = ReturnType<typeof watchTraffic>
 
 export function watchTraffic(page: Page) {
   const pending = new Set<Request>()
-  let changedAt = performance.now()
-  const touch = () => {
-    changedAt = performance.now()
-  }
+  let changedAt = 0
   const finish = (request: Request) => {
-    pending.delete(request)
-    touch()
+    if (pending.delete(request)) changedAt = performance.now()
   }
   page.on('request', (request) => {
+    // EventSource は数えない: 接続が終わらず、正しい値にも打ち切りのログが残る
+    if (request.resourceType() === 'eventsource') return
     pending.add(request)
-    touch()
+    changedAt = performance.now()
   })
   page.on('requestfinished', finish)
   page.on('requestfailed', finish)
   return {
-    touch,
     // networkidle で待たない: ページごとに一度しか起きず、操作で始まった通信を待てない
     async settle(): Promise<boolean> {
-      const deadline = performance.now() + settleMs
+      // 前の通信から数えない: waitForUrl などで時間が経つと、始まる直前の通信を待たずに進む
+      changedAt = performance.now()
+      const deadline = changedAt + settleMs
       while (performance.now() < deadline) {
         if (!pending.size && performance.now() - changedAt >= quietMs) return true
         await Bun.sleep(50)

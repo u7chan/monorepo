@@ -145,7 +145,12 @@ describe('runFlow', () => {
     function serveLateData(body: string, responseMs: number) {
       return started(
         serve(async (request) => {
-          if (new URL(request.url).pathname !== '/data')
+          const { pathname } = new URL(request.url)
+          if (pathname === '/events')
+            return new Response(new ReadableStream({ start: (c) => c.enqueue(': open\n\n') }), {
+              headers: { 'Content-Type': 'text/event-stream' },
+            })
+          if (pathname !== '/data')
             return new Response(body, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })
           await Bun.sleep(responseMs)
           return new Response('更新後')
@@ -166,6 +171,13 @@ describe('runFlow', () => {
         <script>setTimeout(() => { document.querySelector('input').disabled = false }, 1000)</script>`,
         'fill: { label: 検索, value: トマト }',
       ],
+      [
+        '遅れて URL が変わり、そのあとに通信が始まる',
+        `<p>更新前</p><button onclick="setTimeout(() => {
+          history.pushState(null, '', '/n'); ${load(100)}
+        }, 800)">更新</button>`,
+        'click: { role: button, name: 更新 }\n  - waitForUrl: /n',
+      ],
     ])('%s場合も、通信が終わってから取得する', async (_, body, step) => {
       const { origin } = serveLateData(body, 700)
       const flow = flowWithSteps(
@@ -173,6 +185,22 @@ describe('runFlow', () => {
         `  - goto: /\n  - ${step}\n  - extract: { 値: { css: p } }`,
       )
       expect(await runFlow(flow, options)).toMatchObject({ values: { 値: '更新後' } })
+    })
+
+    it('サーバーからの通知を受け続けるページでは、通知の接続が終わるのを待たない', async () => {
+      const { origin } = serveLateData(
+        `<p>更新前</p><button onclick="${load()}">更新</button>
+        <script>new EventSource('/events')</script>`,
+        700,
+      )
+      const flow = flowWithSteps(
+        origin,
+        '  - goto: /\n  - click: { role: button, name: 更新 }\n  - extract: { 値: { css: p } }',
+      )
+      const details: string[] = []
+      const outcome = await runFlow(flow, { ...options, onDetail: (text) => details.push(text) })
+      expect(outcome).toMatchObject({ values: { 値: '更新後' } })
+      expect(details).not.toContain('通信が終わる前に取得しました（古い値かもしれません）')
     })
 
     it('通信が続くページでは、待つのを打ち切って取得し、ログに残す', async () => {
