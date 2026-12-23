@@ -65,6 +65,10 @@ steps:
 | `BROWSER_FLOW_FLOWS_DIR` | `~/.config/browser-flow/flows` |
 | `BROWSER_FLOW_DATA_DIR`  | `~/.local/state/browser-flow`  |
 
+### Docker
+
+`main` に入ると CD が `ghcr.io/u7chan/monorepo/browser-flow` を push する。フローは `/app/flows`、結果は `/app/data` にマウントする。コンテナの中では `0.0.0.0` で待ち受けるので、ポートをそのまま公開せず、下の注意を読んでから置く。
+
 ## 注意
 
 - 画面にログイン機能はない。`HOST=0.0.0.0` にすると、同じネットワークの誰でも取得した値を見て実行できる
