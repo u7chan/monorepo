@@ -177,16 +177,24 @@ export function describeTarget(target: Target): string {
   }
 }
 
+export function readablePath(path: string): string {
+  try {
+    return decodeURIComponent(path)
+  } catch {
+    return path
+  }
+}
+
 export function describeStep(step: Step): string {
   switch (step.kind) {
     case 'goto':
-      return `${step.path} を開く`
+      return `${readablePath(step.path)} を開く`
     case 'fill':
       return `${describeTarget(step.target)}に入力する`
     case 'click':
       return `${describeTarget(step.target)}を押す`
     case 'waitForUrl':
-      return `${step.path} に移るのを待つ`
+      return `${readablePath(step.path)} に移るのを待つ`
     case 'extract':
       return `${[...step.fields.keys()].map((name) => `「${name}」`).join('')}を取得する`
   }

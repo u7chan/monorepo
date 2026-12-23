@@ -3,6 +3,7 @@ import type { Values } from '../../shared/types'
 import { BrowserError, explain, openBrowser, openPage, settle, visit } from '../browser'
 import {
   describeTarget,
+  readablePath,
   requiredSecrets,
   type ExtractField,
   type Flow,
@@ -74,7 +75,7 @@ async function extract({ page, detail }: Session, name: string, { target, type }
 
 function pageAddress(page: Page): string {
   const { origin, pathname } = new URL(page.url())
-  return origin + pathname
+  return origin + readablePath(pathname)
 }
 
 async function runStep(step: Step, session: Session) {
