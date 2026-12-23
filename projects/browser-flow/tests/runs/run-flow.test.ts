@@ -74,7 +74,7 @@ describe('runFlow', () => {
     )
     expect(await runFlow(flow, options)).toMatchObject({
       status: 'failed',
-      error: 'baseUrl と違うサイトに移動したため、入力を中止しました',
+      error: '最初の URL と違うサイトに移動したため、入力を中止しました',
     })
     expect(requests).toContain('/')
     expect(requests).not.toContain('/typed')

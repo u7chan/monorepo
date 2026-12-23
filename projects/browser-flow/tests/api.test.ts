@@ -92,7 +92,7 @@ describe('フローの一覧', () => {
   it('フォルダーがなければ空の一覧を返す', async () => {
     flowsDir = join(flowsDir, 'missing')
     app = openApp()
-    expect(await list()).toEqual({ flows: [], drafts: [], problems: [] })
+    expect(await list()).toMatchObject({ flows: [], drafts: [], problems: [] })
   })
 })
 

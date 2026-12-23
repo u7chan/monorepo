@@ -21,7 +21,7 @@ export function DeleteFlowDialog() {
       <p>
         {target?.kind === 'draft'
           ? `下書き「${target.name}」を削除しますか？`
-          : `「${target?.name}」を削除しますか？取得した値と下書きも消えます。`}
+          : `「${target?.name}」を削除しますか？取得した値、下書き、登録したシークレットも消えます。`}
       </p>
       <div>
         <Button look="quiet" onClick={() => dialog.current?.close()}>

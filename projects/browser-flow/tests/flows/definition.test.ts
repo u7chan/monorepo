@@ -33,11 +33,11 @@ describe('parseFlow', () => {
     ['要素の指定が2つある', '  - click: { text: a, css: .a }', 'どれか1つ'],
     ['知らないキー', '  - click: { txet: a }', '「txet」は使えません'],
     ['値を直接書いたシークレット', '  - fill: { label: ID, secret: my-id }', '環境変数名'],
-    ['入力する値がない', '  - fill: { label: 検索 }', 'secret か value のどちらか1つ'],
+    ['入力する値がない', '  - fill: { label: 検索 }', 'secret, credential, value のどれか1つ'],
     [
       '入力する値が2つある',
       '  - fill: { label: 検索, secret: WORD, value: トマト }',
-      'secret か value のどちらか1つ',
+      'secret, credential, value のどれか1つ',
     ],
     ['引用符のない数字の入力', '  - fill: { label: 番号, value: 007 }', '「value」を文字列で'],
     ['知らない型', '  - extract: { 日付: { css: .d, type: date } }', '「日付」: 「type」は'],

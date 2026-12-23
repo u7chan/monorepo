@@ -1,0 +1,258 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
+import { readdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { demoAccount } from '../../demo/site'
+import { createApp } from '../../src/server/app'
+import type { FlowList, PageAction, PageView } from '../../src/shared/types'
+import { demoSecrets, registerPin, serveDemoSite, temporaryDir } from '../helpers'
+
+const base = 'http://127.0.0.1:3000'
+const secretKey = 'a1'.repeat(32)
+let site: ReturnType<typeof serveDemoSite>
+let flowsDir: string
+let dataDir: string
+let app: ReturnType<typeof createApp>
+let cookie: string
+
+const openApp = (key: string | undefined = secretKey) =>
+  createApp({
+    hostname: '127.0.0.1',
+    flowsDir,
+    dataDir,
+    secrets: demoSecrets,
+    secretKey: key,
+    stepTimeoutMs: 1500,
+  })
+
+const send = async (method: string, path: string, body?: unknown) =>
+  app.request(base + path, {
+    method,
+    headers: { Origin: base, 'Content-Type': 'application/json', Cookie: cookie },
+    body: JSON.stringify(body),
+  })
+
+const list = async () => (await (await send('GET', '/api/flows')).json()) as FlowList
+
+const fill = (label: string, credential: string): PageAction => ({
+  kind: 'fill',
+  target: { by: 'label', label },
+  credential,
+})
+const login: PageAction[] = [
+  fill('ID', '会員 ID'),
+  fill('パスワード', 'パスワード'),
+  { kind: 'click', target: { by: 'role', role: 'button', name: 'ログイン' } },
+]
+const flowOf = (origin = site.origin) => ({
+  url: `${origin}/login`,
+  name: 'MyPage',
+  actions: login,
+  fields: [{ name: 'ポイント', css: '.point-value' }],
+})
+
+const register = (owner: string, name: string, value: string, origin = site.origin) =>
+  send('PUT', `/api/credentials/${owner}`, { origin, name, value })
+
+const removeKey = (owner: string, name: string) =>
+  send('DELETE', `/api/credentials/${owner}?${new URLSearchParams({ origin: site.origin, name })}`)
+
+async function registerAccount(owner: string) {
+  expect((await register(owner, '会員 ID', demoAccount.id)).status).toBe(200)
+  expect((await register(owner, 'パスワード', demoAccount.password)).status).toBe(200)
+}
+
+async function saveDraft() {
+  const content = { url: `${site.origin}/login`, name: '', steps: [], fields: [] }
+  const response = await send('POST', '/api/drafts', { id: null, version: null, content })
+  return (await response.json()) as { id: string; savedAt: string }
+}
+
+const removeDraft = ({ id, savedAt }: { id: string; savedAt: string }) =>
+  send('DELETE', `/api/drafts/${id}?version=${encodeURIComponent(savedAt)}`)
+
+async function saveFlow(query = '') {
+  const response = await send('POST', `/api/flows${query}`, flowOf())
+  expect(response.status).toBe(201)
+  return ((await response.json()) as { id: string }).id
+}
+
+async function runToEnd(id: string) {
+  expect((await send('POST', `/api/flows/${id}/run`)).status).toBe(202)
+  while (true) {
+    const flow = (await list()).flows.find((item) => item.id === id)!
+    if (flow.lastRun) return flow
+    await Bun.sleep(50)
+  }
+}
+
+const storedFiles = () => readdir(join(dataDir, 'credentials'))
+
+beforeAll(() => {
+  site = serveDemoSite()
+})
+
+afterAll(() => site.stop())
+
+beforeEach(async () => {
+  flowsDir = await temporaryDir()
+  dataDir = await temporaryDir()
+  app = openApp()
+  cookie = await registerPin(app)
+})
+
+describe('シークレットの登録', () => {
+  it('下書きに登録した値でログインを確かめ、保存したフローに引き継いで実行する', async () => {
+    const draft = await saveDraft()
+    await registerAccount(draft.id)
+    const { url, actions } = flowOf()
+    const opened = await send('POST', '/api/pages', { id: draft.id, url, actions })
+    const view = (await opened.json()) as PageView
+    expect(view.stopped).toBeNull()
+    expect(view.shots.at(-1)?.texts.map(({ text }) => text)).toContain('12,480 pt')
+
+    const id = await saveFlow(`?draft=${draft.id}`)
+    expect((await removeDraft(draft)).status).toBe(200)
+    expect(await storedFiles()).toEqual([`${id}.json`])
+    app = openApp()
+    const flow = await runToEnd(id)
+    expect(flow).toMatchObject({
+      lastSuccess: { values: { ポイント: '12,480 pt' } },
+      missingCredentials: [],
+      editable: { actions: login },
+    })
+    expect(flow.lastRun?.steps[2]).toBe('「パスワード」にシークレット「パスワード」を入力する')
+  })
+
+  it('値を平文で保存せず、API からも返さない', async () => {
+    const id = await saveFlow()
+    await registerAccount(id)
+    const path = join(dataDir, 'credentials', `${id}.json`)
+    const shown = [
+      await readFile(path, 'utf8'),
+      JSON.stringify(await list()),
+      JSON.stringify(await runToEnd(id)),
+    ].join('\n')
+    for (const value of Object.values(demoAccount)) {
+      expect(shown).not.toContain(value)
+      expect(shown).not.toContain(Buffer.from(value).toString('base64'))
+    }
+    expect((await stat(path)).mode & 0o777).toBe(0o600)
+    expect((await list()).credentials).toEqual(
+      ['会員 ID', 'パスワード'].map((name) => ({ owner: id, origin: site.origin, name })),
+    )
+  })
+
+  it('同時に登録しても失わず、同じ Key は上書きする', async () => {
+    const id = await saveFlow()
+    await register(id, 'パスワード', 'wrong')
+    await Promise.all([
+      register(id, '会員 ID', demoAccount.id),
+      register(id, 'パスワード', demoAccount.password),
+    ])
+    expect((await list()).credentials).toHaveLength(2)
+    expect((await runToEnd(id)).lastRun?.status).toBe('succeeded')
+  })
+
+  it('Key を削除すると、足りない Key を示して実行を断る', async () => {
+    const id = await saveFlow()
+    await registerAccount(id)
+    expect((await removeKey(id, 'パスワード')).status).toBe(200)
+    expect((await list()).flows[0]?.missingCredentials).toEqual(['パスワード'])
+    const response = await send('POST', `/api/flows/${id}/run`)
+    expect(response.status).toBe(409)
+    expect(await response.json()).toEqual({
+      error: 'シークレットが登録されていません: パスワード',
+    })
+  })
+
+  it('知らないフローと、正しくない内容を断る', async () => {
+    const id = await saveFlow()
+    expect((await register('unknown', 'KEY', 'x')).status).toBe(404)
+    expect((await register('..%2Fx', 'KEY', 'x')).status).toBe(404)
+    expect((await register(id, ' ', 'x')).status).toBe(400)
+    expect((await register(id, 'KEY', '')).status).toBe(400)
+    expect((await register(id, 'KEY', 'x', `${site.origin}/login`)).status).toBe(400)
+    expect((await list()).credentials).toEqual([])
+  })
+})
+
+describe('シークレットを使える範囲', () => {
+  it('フローの URL を別のサイトに変えると使えなくなり、消える', async () => {
+    const id = await saveFlow()
+    await registerAccount(id)
+    const other = serveDemoSite()
+    const { url, actions } = flowOf(other.origin)
+    const opened = await send('POST', '/api/pages', { id, url, actions })
+    expect(((await opened.json()) as PageView).stopped).toContain('登録されていません')
+    const change = { before: (await list()).flows[0]?.editable, after: flowOf(other.origin) }
+    expect((await send('PUT', `/api/flows/${id}`, change)).status).toBe(200)
+    await other.stop()
+    expect((await list()).flows[0]?.missingCredentials).toEqual(['会員 ID', 'パスワード'])
+    expect(await storedFiles()).toEqual([])
+  })
+
+  it('環境変数の名前を指定しても、その値は使わない', async () => {
+    const id = await saveFlow()
+    const opened = await send('POST', '/api/pages', {
+      id,
+      url: flowOf().url,
+      actions: [fill('ID', 'DEMO_ID')],
+    })
+    expect(((await opened.json()) as PageView).stopped).toContain('登録されていません')
+  })
+
+  it('保存されたファイルの行を別の Key に移しても、復号しない', async () => {
+    const id = await saveFlow()
+    await registerAccount(id)
+    const path = join(dataDir, 'credentials', `${id}.json`)
+    const [first, second] = JSON.parse(await readFile(path, 'utf8'))
+    await writeFile(path, JSON.stringify([{ ...first, value: second.value }, second]))
+    const response = await send('POST', `/api/flows/${id}/run`)
+    expect(response.status).toBe(409)
+    expect(JSON.stringify(await response.json())).toContain('復号できません')
+  })
+
+  it('フローを削除すると一緒に消え、下書きだけの削除ではフローの分を残す', async () => {
+    const id = await saveFlow()
+    await registerAccount(id)
+    const content = { url: flowOf().url, name: '', steps: [], fields: [] }
+    const saved = await send('POST', '/api/drafts', { id, version: null, content })
+    await removeDraft((await saved.json()) as { id: string; savedAt: string })
+    expect(await storedFiles()).toEqual([`${id}.json`])
+    await send('DELETE', `/api/flows/${id}`)
+    expect(await storedFiles()).toEqual([])
+  })
+})
+
+describe('暗号鍵', () => {
+  it('設定されていなければ、登録を断る', async () => {
+    const id = await saveFlow()
+    app = openApp('')
+    expect((await list()).canSaveCredentials).toBe(false)
+    expect((await register(id, 'KEY', 'x')).status).toBe(409)
+  })
+
+  it('変わったら復号できないことを伝え、上書きすれば使える', async () => {
+    const id = await saveFlow()
+    await registerAccount(id)
+    app = openApp('b2'.repeat(32))
+    const response = await send('POST', `/api/flows/${id}/run`)
+    expect(response.status).toBe(409)
+    expect(JSON.stringify(await response.json())).toContain('BROWSER_FLOW_SECRET_KEY を元に戻す')
+    await registerAccount(id)
+    expect((await runToEnd(id)).lastRun?.status).toBe('succeeded')
+  })
+
+  it('形が正しくなければ起動しない', () => {
+    expect(() => openApp('short')).toThrow('64 桁')
+  })
+
+  it('壊れたファイルは問題として知らせ、一覧は返す', async () => {
+    const id = await saveFlow()
+    await registerAccount(id)
+    await writeFile(join(dataDir, 'credentials', `${id}.json`), '{')
+    const { flows, problems } = await list()
+    expect(flows).toHaveLength(1)
+    expect(problems.map(({ file }) => file)).toEqual([`credentials/${id}.json`])
+  })
+})

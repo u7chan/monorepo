@@ -1,12 +1,20 @@
+import type { Credentials } from '../credentials/credentials'
 import type { ElementHandle, Locator, Page } from 'playwright'
 import { parse } from 'yaml'
 import { describeAction } from '../../shared/describe'
 import type { PageAction, Target } from '../../shared/types'
-import { BrowserError, explain, locate } from '../browser'
+import { BrowserError, explain, fillSecret, locate } from '../browser'
 
 export class OperationError extends BrowserError {}
 
 export const pickedPlace = 'css:light='
+
+export type Secrecy = {
+  origin: string
+  credentials: Credentials
+  mask: (text: string) => string
+  filled: ElementHandle[]
+}
 
 const maxNameLength = 40
 const trialMs = 500
@@ -41,7 +49,7 @@ async function pointsTo(place: Locator, chosen: ElementHandle<Node> | null): Pro
   )
 }
 
-async function readableTarget(page: Page, target: Target): Promise<Target> {
+async function readableTarget(page: Page, target: Target, mask: Secrecy['mask']): Promise<Target> {
   if (target.by !== 'css' || !target.css.startsWith(pickedPlace)) return target
   const place = locate(page, target)
   const chosen = await place.elementHandle()
@@ -50,7 +58,7 @@ async function readableTarget(page: Page, target: Target): Promise<Target> {
   for (const candidate of candidates) {
     const name = candidate.by === 'role' ? candidate.name : text
     // 長い名前は使わない: 商品名や価格などの中身を含み、次に開いたときに変わりやすい
-    if (!name || name.length > maxNameLength) continue
+    if (!name || name.length > maxNameLength || mask(name) !== name) continue
     if (await pointsTo(locate(page, candidate), chosen)) return candidate
   }
   return target
@@ -63,16 +71,32 @@ async function fillText(place: Locator, text: string) {
     const field = element instanceof HTMLLabelElement ? element.control : element
     return field instanceof HTMLInputElement && field.type === 'password'
   })
-  if (isPassword) throw new BrowserError('パスワード欄には入力できません')
+  if (isPassword)
+    throw new BrowserError('パスワード欄には、文字ではなくシークレットを入力してください')
   await place.fill(text)
 }
 
-export async function operate(page: Page, action: PageAction): Promise<PageAction> {
+async function fillCredential(
+  place: Locator,
+  name: string,
+  { origin, credentials, filled }: Secrecy,
+) {
+  const value = credentials.get(name)
+  if (value === undefined) throw new BrowserError('このサイト用のシークレットが登録されていません')
+  await fillSecret(place, value, origin, (element) => filled.push(element))
+}
+
+export async function operate(
+  page: Page,
+  action: PageAction,
+  secrecy: Secrecy,
+): Promise<PageAction> {
   let readable = action
   try {
-    readable = { ...action, target: await readableTarget(page, action.target) }
+    readable = { ...action, target: await readableTarget(page, action.target, secrecy.mask) }
     const place = locate(page, readable.target)
     if (readable.kind === 'click') await place.click()
+    else if ('credential' in readable) await fillCredential(place, readable.credential, secrecy)
     else await fillText(place, readable.text)
     return readable
   } catch (error) {

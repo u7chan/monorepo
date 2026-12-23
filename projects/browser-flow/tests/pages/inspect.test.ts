@@ -56,6 +56,70 @@ afterEach(async () => {
   await Promise.all(servers.splice(0).map((server) => server.stop()))
 })
 
+describe('シークレットの入力', () => {
+  const secret = 'top-secret-1'
+  const fill = (css: string, credential = 'KEY') => ({
+    kind: 'fill' as const,
+    target: { by: 'css' as const, css: `css:light=${css}` },
+    credential,
+  })
+  const click = {
+    kind: 'click' as const,
+    target: { by: 'css' as const, css: 'css:light=button' },
+  }
+  const credentials = new Map([['KEY', secret]])
+  const block = 'display: block; width: 300px; height: 100px; margin: 0; padding: 0; border: 0'
+
+  it('ページに出た値を、文字、名前、題名、写真のどれでも伏せる', async () => {
+    const { origin } = started(
+      servePage(`<body style="margin: 0; background: #fff">
+        <input style="${block}; background: #0f0">
+        <p style="${block}; background: #f00"></p>
+        <button style="${block}; background: #00f" onclick="
+          const { value } = document.querySelector('input')
+          document.querySelector('p').textContent = 'ID ' + value
+          document.title = this.textContent = value + ' さん'">表示</button>`),
+    )
+    const actions = [fill('input'), click]
+    const view = await inspectPage(origin, 1500, ['p'], actions, credentials)
+    expect(view.stopped).toBeNull()
+    expect(JSON.stringify(view)).not.toContain(secret)
+    expect([view.title, view.saved[0]?.text]).toEqual(['*** さん', 'ID ***'])
+    const { image, controls } = view.shots.at(-1)!
+    expect(controls.map(({ name }) => name)).toContain('*** さん')
+    // 塗りつぶしの灰色は、しきい値より暗いので黒になる
+    const browser = await openBrowser()
+    const page = await openPage(browser, 5000)
+    const colors = await Promise.all(
+      [50, 150, 250].map((y) => page.evaluate(colorAt, { image, x: 290, y })),
+    )
+    await browser.close()
+    expect(colors).toEqual(Array(3).fill([0, 0, 0]))
+  })
+
+  it('値を含む名前では、押すものを指定しない', async () => {
+    const { origin } = started(
+      servePage(`<input oninput="document.querySelector('button').textContent = this.value">
+        <button>前</button>`),
+    )
+    const { actions } = await inspectPage(origin, 1500, [], [fill('input'), click], credentials)
+    expect(actions[1]).toEqual(click)
+  })
+
+  it('別のサイトに移っていたら入力しない', async () => {
+    const other = started(servePage('<input>'))
+    const { origin } = started(serve(() => Response.redirect(other.origin)))
+    const view = await inspectPage(origin, 1500, [], [fill('input')], credentials)
+    expect(view.stopped).toContain('違うサイトに移動したため')
+  })
+
+  it('登録していなければ、入力の手前で止まる', async () => {
+    const { origin } = started(servePage('<input>'))
+    const view = await inspectPage(origin, 1500, [], [fill('input', 'OTHER')], credentials)
+    expect(view.stopped).toContain('登録されていません')
+  })
+})
+
 describe('写真で選んだ値の実行', () => {
   const slowPage = (body: string, script: string) =>
     serve(async ({ url }) => {

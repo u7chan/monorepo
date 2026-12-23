@@ -4,7 +4,8 @@ import type { Target } from '../../shared/types'
 
 export type ExtractField = { target: Target; type: 'text' | 'number' }
 
-export type FillInput = { from: 'secret'; name: string } | { from: 'value'; text: string }
+export type FillInput =
+  { from: 'secret' | 'credential'; name: string } | { from: 'value'; text: string }
 
 export type Step =
   | { kind: 'goto'; path: string }
@@ -29,6 +30,7 @@ const stepKinds = ['goto', 'fill', 'click', 'waitForUrl', 'extract']
 const targetKeys = ['label', 'role', 'name', 'text', 'css']
 export const idPattern = /^[a-z0-9][a-z0-9-]*$/
 const secretPattern = /^[A-Z][A-Z0-9_]*$/
+export const credentialPattern = /^(?!\s)[^\p{C}]{1,40}(?<!\s)$/u
 
 function fail(place: string, message: string): never {
   throw new FlowDefinitionError(place ? `${place}: ${message}` : message)
@@ -104,9 +106,15 @@ function parseFields(value: unknown, place: string): Map<string, ExtractField> {
 }
 
 function parseFillInput(source: Mapping, place: string): FillInput {
-  if ('secret' in source === 'value' in source)
-    fail(place, '入力する値は secret か value のどちらか1つで指定してください')
+  if (['secret', 'credential', 'value'].filter((key) => key in source).length !== 1)
+    fail(place, '入力する値は secret, credential, value のどれか1つで指定してください')
   if ('value' in source) return { from: 'value', text: text(source, 'value', place) }
+  if ('credential' in source) {
+    const name = text(source, 'credential', place)
+    if (!credentialPattern.test(name))
+      fail(place, '「credential」には、画面で登録した Key を 40 文字までで書いてください')
+    return { from: 'credential', name }
+  }
   const name = text(source, 'secret', place)
   if (!secretPattern.test(name))
     fail(place, '「secret」には値ではなく、大文字の環境変数名を書いてください')
@@ -126,7 +134,7 @@ export function parseStep(value: unknown, index: number, baseUrl: string): Step 
     case 'click':
       return { kind, target: parseTarget(mapping(body, place, targetKeys), place) }
     case 'fill': {
-      const source = mapping(body, place, [...targetKeys, 'secret', 'value'])
+      const source = mapping(body, place, [...targetKeys, 'secret', 'credential', 'value'])
       return { kind, target: parseTarget(source, place), input: parseFillInput(source, place) }
     }
     case 'extract':
@@ -165,12 +173,16 @@ export function parseFlow(source: string): Flow {
   }
 }
 
-export function requiredSecrets(flow: Flow): string[] {
+function requiredNames(flow: Flow, from: 'secret' | 'credential'): string[] {
   const names = flow.steps.flatMap((step) =>
-    step.kind === 'fill' && step.input.from === 'secret' ? [step.input.name] : [],
+    step.kind === 'fill' && step.input.from === from ? [step.input.name] : [],
   )
   return [...new Set(names)]
 }
+
+export const requiredSecrets = (flow: Flow) => requiredNames(flow, 'secret')
+
+export const requiredCredentials = (flow: Flow) => requiredNames(flow, 'credential')
 
 export function readablePath(path: string): string {
   return path.replace(/(?:%[0-9a-f]{2})+/gi, (encoded) => {
@@ -189,9 +201,14 @@ export function describeStep(step: Step, mask = (text: string) => text): string 
     case 'goto':
       return `${path(step.path)} を開く`
     case 'fill':
-      return step.input.from === 'value'
-        ? describeAction({ kind: 'fill', target: step.target, text: mask(step.input.text) })
-        : `${describeTarget(step.target)}に入力する`
+      if (step.input.from === 'secret') return `${describeTarget(step.target)}に入力する`
+      return describeAction({
+        kind: 'fill',
+        target: step.target,
+        ...(step.input.from === 'value'
+          ? { text: mask(step.input.text) }
+          : { credential: step.input.name }),
+      })
     case 'click':
       return describeAction(step)
     case 'waitForUrl':

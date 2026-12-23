@@ -1,4 +1,5 @@
 import type { FlowSummary } from '../../shared/types'
+import { openCredentials } from '../credentials/credentials-store'
 import { openEditor } from '../editor/editor-store'
 import { RunLog } from '../runs/run-log'
 import { RunFailure } from '../runs/run-failure'
@@ -11,7 +12,7 @@ import './flow-item.css'
 import { deleting, flowList, runningRun, startRun } from './flows-store'
 
 function FlowResult({ flow }: { flow: FlowSummary }) {
-  const { lastRun, lastSuccess, missingSecrets } = flow
+  const { lastRun, lastSuccess, missingSecrets, missingCredentials } = flow
   const ownRun = runningRun.value?.flowId === flow.id ? runningRun.value : null
   const failedRun = lastRun?.status === 'failed' ? lastRun : null
   const draft = flowList.value?.drafts.find(({ id }) => id === flow.id)
@@ -21,11 +22,14 @@ function FlowResult({ flow }: { flow: FlowSummary }) {
       {missingSecrets.length > 0 && (
         <Alert>環境変数が設定されていません: {missingSecrets.join(', ')}</Alert>
       )}
+      {missingCredentials.length > 0 && (
+        <Alert>シークレットが登録されていません: {missingCredentials.join(', ')}</Alert>
+      )}
       {lastSuccess && <RunValues values={lastSuccess.values} />}
       {lastSuccess && !isLatest && (
         <p class="note">{formatDateTime(lastSuccess.finishedAt)} に取得</p>
       )}
-      {!lastSuccess && isLatest && !missingSecrets.length && (
+      {!lastSuccess && isLatest && !missingSecrets.length && !missingCredentials.length && (
         <p class="note">まだ取得していません</p>
       )}
       {ownRun && <RunSteps run={ownRun} />}
@@ -33,6 +37,16 @@ function FlowResult({ flow }: { flow: FlowSummary }) {
       <div class="footer">
         {isLatest && lastRun && <RunLog run={lastRun} values={lastSuccess?.values ?? {}} />}
         <div class="manage">
+          {flow.credentials.length > 0 && (
+            <Button
+              look="quiet"
+              onClick={() =>
+                openCredentials({ owner: flow.id, origin: flow.origin }, missingCredentials[0])
+              }
+            >
+              シークレット
+            </Button>
+          )}
           {flow.editable && (
             <Button look="quiet" disabled={ownRun !== null} onClick={() => openEditor(flow, draft)}>
               編集
@@ -64,7 +78,9 @@ export function FlowItem({ flow }: { flow: FlowSummary }) {
       <div class="run">
         <Button
           look="outline"
-          disabled={running !== null || flow.missingSecrets.length > 0}
+          disabled={
+            running !== null || flow.missingSecrets.length > 0 || flow.missingCredentials.length > 0
+          }
           onClick={() => void startRun(flow.id)}
         >
           {running?.flowId === flow.id ? '実行中' : '実行'}

@@ -1,9 +1,10 @@
-import type { Browser, Locator, Page } from 'playwright'
+import type { Browser, ElementHandle, Page } from 'playwright'
 import { describeTarget } from '../../shared/describe'
 import type { Values } from '../../shared/types'
 import {
   BrowserError,
   explain,
+  fillSecret,
   locate,
   openBrowser,
   openPage,
@@ -11,7 +12,9 @@ import {
   watchTraffic,
   type Traffic,
 } from '../browser'
+import type { Credentials } from '../credentials/credentials'
 import { readablePath, type ExtractField, type Flow, type Step } from '../flows/definition'
+import { coverSecrets } from '../pages/cover'
 import { flowMask, type Secrets } from './secrets'
 
 export type FlowOutcome =
@@ -20,6 +23,7 @@ export type FlowOutcome =
 
 export type RunFlowOptions = {
   secrets: Secrets
+  credentials?: Credentials
   onStep?: (index: number) => void
   onDetail?: (text: string) => void
   stepTimeoutMs?: number
@@ -32,8 +36,9 @@ type Session = {
   traffic: Traffic
   flow: Flow
   secrets: Secrets
+  credentials: Credentials
   values: Values
-  filled: Locator[]
+  filled: ElementHandle[]
   mask: (text: string) => string
   detail: (text: string) => void
 }
@@ -67,7 +72,7 @@ function pageAddress({ page, mask }: Session): string {
 }
 
 async function runStep(step: Step, session: Session) {
-  const { page, traffic, flow, secrets, values, filled, detail } = session
+  const { page, traffic, flow, secrets, credentials, values, filled, detail } = session
   const needsQuiet = ['fill', 'click', 'extract'].includes(step.kind)
   if (needsQuiet && !(await traffic.settle()))
     detail('通信が終わる前に進みました（古い内容かもしれません）')
@@ -83,12 +88,9 @@ async function runStep(step: Step, session: Session) {
         await field.fill(step.input.text)
         return
       }
-      // Locator のまま入力しない: 入力できるのを待つ間にページが移ると、移動先で要素を探し直す
-      const element = (await field.elementHandle())!
-      if ((await element.evaluate(() => location.origin)) !== flow.baseUrl)
-        throw new BrowserError('baseUrl と違うサイトに移動したため、入力を中止しました')
-      filled.push(field)
-      await element.fill(secrets[step.input.name]!)
+      const { from, name } = step.input
+      const value = (from === 'secret' ? secrets[name] : credentials.get(name))!
+      await fillSecret(field, value, flow.baseUrl, (element) => filled.push(element))
       return
     }
     case 'click':
@@ -105,12 +107,16 @@ async function runStep(step: Step, session: Session) {
   }
 }
 
+async function takeCovered(page: Page, mask: Session['mask'], filled: ElementHandle[]) {
+  return page.screenshot({ mask: await coverSecrets(page, mask, filled) })
+}
+
 export async function runFlow(
   flow: Flow,
-  { secrets, onStep, onDetail, stepTimeoutMs = 15_000 }: RunFlowOptions,
+  { secrets, credentials = new Map(), onStep, onDetail, stepTimeoutMs = 15_000 }: RunFlowOptions,
 ): Promise<FlowOutcome> {
-  const mask = flowMask(flow, secrets)
-  const filled: Locator[] = []
+  const mask = flowMask(flow, secrets, credentials)
+  const filled: ElementHandle[] = []
   let browser: Browser | undefined
   let page: Page | undefined
   try {
@@ -121,6 +127,7 @@ export async function runFlow(
       traffic: watchTraffic(page),
       flow,
       secrets,
+      credentials,
       values: {},
       filled,
       mask,
@@ -141,8 +148,8 @@ export async function runFlow(
     ])
     return { status: 'succeeded', values: Object.fromEntries(values) }
   } catch (error) {
-    const screenshot = await page?.screenshot({ mask: filled }).catch(() => null)
-    return { status: 'failed', error: mask(explain(error)), screenshot: screenshot ?? null }
+    const screenshot = page ? await takeCovered(page, mask, filled).catch(() => null) : null
+    return { status: 'failed', error: mask(explain(error)), screenshot }
   } finally {
     await browser?.close().catch(console.error)
   }

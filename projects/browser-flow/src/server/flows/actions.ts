@@ -3,15 +3,19 @@ import { FlowDefinitionError, parseStep, type Step } from './definition'
 
 export function actionSource(action: PageAction) {
   const { by: _, ...place } = Object(action.target) as PageAction['target']
-  return action.kind === 'fill'
-    ? { fill: { ...place, value: action.text } }
-    : { [action.kind]: place }
+  if (action.kind !== 'fill') return { [action.kind]: place }
+  return 'credential' in action
+    ? { fill: { ...place, credential: action.credential } }
+    : { fill: { ...place, value: action.text } }
 }
 
 export function toAction(step: Step): PageAction | null {
   if (step.kind === 'click') return step
-  if (step.kind !== 'fill' || step.input.from !== 'value') return null
-  return { kind: 'fill', target: step.target, text: step.input.text }
+  if (step.kind !== 'fill' || step.input.from === 'secret') return null
+  const { target, input } = step
+  return input.from === 'value'
+    ? { kind: 'fill', target, text: input.text }
+    : { kind: 'fill', target, credential: input.name }
 }
 
 export function readActions(value: unknown): PageAction[] | null {

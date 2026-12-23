@@ -5,7 +5,9 @@ export type Target =
   | { by: 'css'; css: string }
 
 export type PageAction =
-  { kind: 'click'; target: Target } | { kind: 'fill'; target: Target; text: string }
+  | { kind: 'click'; target: Target }
+  | { kind: 'fill'; target: Target; text: string }
+  | { kind: 'fill'; target: Target; credential: string }
 
 export type Values = Record<string, string | number>
 
@@ -33,6 +35,9 @@ export type FlowSummary = FlowRecord & {
   name: string
   description: string
   missingSecrets: string[]
+  origin: string
+  credentials: string[]
+  missingCredentials: string[]
   editable: PageFlow | null
 }
 
@@ -42,7 +47,7 @@ type Place = Box & { css: string }
 
 export type PageText = Place & { text: string }
 
-export type PageControl = Place & { kind: PageAction['kind']; name: string }
+export type PageControl = Place & { kind: PageAction['kind']; name: string; password: boolean }
 
 export type PageShot = {
   width: number
@@ -75,6 +80,7 @@ export type DraftStep = {
   target: Target | null
   label: string
   text: string
+  credential: string | null
 }
 
 export type DraftContent = {
@@ -90,4 +96,12 @@ export type FlowChange = { before: PageFlow; after: PageFlow }
 
 export type FlowProblem = { file: string; message: string }
 
-export type FlowList = { flows: FlowSummary[]; drafts: Draft[]; problems: FlowProblem[] }
+export type CredentialKey = { origin: string; name: string }
+
+export type FlowList = {
+  flows: FlowSummary[]
+  drafts: Draft[]
+  problems: FlowProblem[]
+  credentials: (CredentialKey & { owner: string })[]
+  canSaveCredentials: boolean
+}

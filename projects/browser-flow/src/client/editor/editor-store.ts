@@ -16,6 +16,7 @@ import type {
 } from '../../shared/types'
 import { api } from '../api'
 import { isSignedOut } from '../auth/auth-store'
+import { openCredentials, originOf, registeredNames } from '../credentials/credentials-store'
 import { loadFlows } from '../flows/flows-store'
 
 export type Step = DraftStep & { id: number }
@@ -56,6 +57,7 @@ const newStep = (step: Partial<DraftStep> & { kind: Step['kind'] }): Step => ({
   target: null,
   label: '',
   text: '',
+  credential: null,
   ...step,
   id: ++lastId,
 })
@@ -148,18 +150,49 @@ export function rewriteStep(index: number, text: string) {
   steps.value = steps.value.map((step, at) => (at === index ? { ...step, text } : step))
 }
 
+export function changeInput(index: number, credential: string | null) {
+  keepShots(index)
+  steps.value = steps.value.map((step, at) =>
+    at === index ? { ...step, text: '', credential } : step,
+  )
+}
+
+export const credentialNames = () => registeredNames(draftId.value, originOf(address.value))
+
+export function manageCredentials(stepId?: Step['id']) {
+  openCredentials({
+    owner: draftId.value,
+    origin: originOf(address.value),
+    async prepareOwner() {
+      if (!draftId.value) await saveDraft()
+      return draftId.value
+    },
+    onSaved(name) {
+      const index = steps.value.findIndex(({ id }) => id === stepId)
+      if (steps.value[index]?.credential === '') changeInput(index, name)
+    },
+  })
+}
+
 const isSameBox = (a: Box, b: Box) =>
   a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height
 
 export const isChosen = (control: PageControl, shot: PageShot) =>
   shot.chosen !== null && isSameBox(control, shot.chosen)
 
-export function chooseControl({ css, name, x, y, width, height }: PageControl) {
+export function chooseControl({ css, name, password, x, y, width, height }: PageControl) {
   const index = steps.value.findIndex(({ id }) => id === selected.value)
   if (index < 0 || checking.value) return
   keepShots(index, { x, y, width, height })
   steps.value = steps.value.map((step, at) =>
-    at === index ? { ...step, target: { by: 'css', css }, label: name } : step,
+    at === index
+      ? {
+          ...step,
+          target: { by: 'css', css },
+          label: name,
+          ...(password && { text: '', credential: step.credential ?? '' }),
+        }
+      : step,
   )
 }
 
@@ -184,21 +217,28 @@ export function renamePick(index: number, name: string) {
   picks.value = picks.value.map((pick, at) => (at === index ? { ...pick, name } : pick))
 }
 
-export function describeStep({ kind, target, label, text }: Step): string {
+export function describeStep({ kind, target, label, text, credential }: Step): string {
   if (!target) return 'まだ選んでいません'
   const css = target.by === 'css' ? target.css.replace(/^css:light=/, '') : ''
   const place = css ? (label ? `「${label}」` : css) : describeTarget(target)
-  return kind === 'fill' ? `${place}に「${text}」` : place
+  if (kind === 'click') return place
+  return credential === null
+    ? `${place}に「${text}」`
+    : `${place}にシークレット${credential && `「${credential}」`}`
 }
 
 function missingInStep(step: Step): string {
   if (!step.target) return '場所を選ぶ'
-  return step.kind === 'fill' && !step.text.trim() ? '文字を入力' : ''
+  if (step.kind === 'click') return ''
+  if (step.credential === null) return step.text.trim() ? '' : '文字を入力'
+  if (!step.credential) return 'シークレットを選ぶ'
+  return credentialNames().includes(step.credential) ? '' : 'シークレットを登録'
 }
 
-function toAction({ kind, target, text }: Step): PageAction[] {
+function toAction({ kind, target, text, credential }: Step): PageAction[] {
   if (!target) return []
-  return kind === 'fill' ? [{ kind, target, text }] : [{ kind, target }]
+  if (kind === 'click') return [{ kind, target }]
+  return [credential === null ? { kind, target, text } : { kind, target, credential }]
 }
 
 function editedFlow(): PageFlow {
@@ -213,7 +253,7 @@ function editedFlow(): PageFlow {
 const draftContent = (): DraftContent => ({
   url: address.value,
   name: flowName.value,
-  steps: steps.value.map(({ kind, target, label, text }) => ({ kind, target, label, text })),
+  steps: steps.value.map(({ id: _, ...step }) => step),
   fields: picks.value.map(({ name, css }) => ({ name, css })),
 })
 
@@ -283,7 +323,7 @@ export async function check({ onlyOpen = false } = {}) {
   try {
     const saved = isWhole ? picks.value.map(({ css }) => css) : []
     const response = await api.pages.$post({
-      json: { url, actions: sent.flatMap(toAction), saved },
+      json: { id: draftId.value, url, actions: sent.flatMap(toAction), saved },
     })
     if (isSignedOut(response)) return
     const result = await response.json()
@@ -396,7 +436,7 @@ export async function saveFlow() {
           param: { id: flow.id },
           json: { before: flow.editable, after },
         })
-      : await api.flows.$post({ json: after })
+      : await api.flows.$post({ json: after, query: draft ? { draft: draft.id } : {} })
     if (isSignedOut(response)) return
     const result = await response.json()
     if (!('error' in result) && draft) await removeDraft(draft)

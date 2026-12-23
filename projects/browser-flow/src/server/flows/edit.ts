@@ -95,11 +95,18 @@ export function toPageFlow(flow: Flow, source: string): PageFlow | null {
   }
 }
 
-export async function saveFlow(dir: string, pageFlow: PageFlow): Promise<string> {
-  const site = URL.parse(pageFlow.url)
+export function newFlowId({ url }: PageFlow): string {
+  const site = URL.parse(url)
     ?.hostname.replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
-  const id = `${site}-${crypto.randomUUID().slice(0, 8)}`
+  return `${site}-${crypto.randomUUID().slice(0, 8)}`
+}
+
+export async function saveFlow(
+  dir: string,
+  pageFlow: PageFlow,
+  id = newFlowId(pageFlow),
+): Promise<string> {
   const source = pageFlowSource(id, pageFlow)
   await changeFiles(async () => {
     await mkdir(dir, { recursive: true, mode: 0o700 })

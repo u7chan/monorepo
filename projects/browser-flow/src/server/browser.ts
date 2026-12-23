@@ -1,4 +1,12 @@
-import { chromium, errors, type Browser, type Locator, type Page, type Request } from 'playwright'
+import {
+  chromium,
+  errors,
+  type Browser,
+  type ElementHandle,
+  type Locator,
+  type Page,
+  type Request,
+} from 'playwright'
 import type { Target } from '../shared/types'
 
 const settleMs = 3000
@@ -42,6 +50,20 @@ export function locate(page: Page, target: Target): Locator {
     case 'css':
       return page.locator(target.css)
   }
+}
+
+export async function fillSecret(
+  field: Locator,
+  value: string,
+  origin: string,
+  onFound: (element: ElementHandle) => void,
+) {
+  // Locator のまま入力しない: 入力できるのを待つ間にページが移ると、移動先で要素を探し直す
+  const element = (await field.elementHandle())!
+  if ((await element.evaluate(() => location.origin)) !== origin)
+    throw new BrowserError('最初の URL と違うサイトに移動したため、入力を中止しました')
+  onFound(element)
+  await element.fill(value)
 }
 
 export type Traffic = ReturnType<typeof watchTraffic>
