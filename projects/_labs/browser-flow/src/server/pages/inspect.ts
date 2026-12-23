@@ -1,6 +1,6 @@
 import { validator } from 'hono/validator'
 import type { ElementHandle, Page, Request } from 'playwright'
-import type { PageAction, PageControl, PageText, PageView } from '../../shared/types'
+import type { PageAction, PageControl, PageShot, PageText, PageView } from '../../shared/types'
 import { openBrowser, openPage, visit, watchTraffic } from '../browser'
 import { readActions } from '../flows/actions'
 import { operate, OperationError, pickedPlace } from './operate'
@@ -150,9 +150,11 @@ const openedStyle = `
   }
   [${openedMark}='fixed'] { position: absolute !important }`
 
-function markInnerScroll(mark: string) {
+type Scrolled = { element: Element; top: number; left: number }[]
+
+function markInnerScroll(mark: string): Scrolled {
   // 普通にスクロールするページでは開かない: 規約の枠などが伸びて、欲しい値が下に押し出される
-  if (document.documentElement.scrollHeight > innerHeight) return
+  if (document.documentElement.scrollHeight > innerHeight) return []
   const hiddenArea = (element: Element) =>
     (element.scrollHeight - element.clientHeight) * element.clientWidth
   const scroller = [...document.querySelectorAll('body, body :not(textarea)')]
@@ -164,8 +166,24 @@ function markInnerScroll(mark: string) {
         element.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
     )
     .sort((a, b) => hiddenArea(b) - hiddenArea(a))[0]
-  for (let element = scroller; element; element = element.parentElement ?? undefined)
+  const scrolled: Scrolled = []
+  for (let element = scroller; element; element = element.parentElement ?? undefined) {
+    scrolled.push({ element, top: element.scrollTop, left: element.scrollLeft })
     element.setAttribute(mark, getComputedStyle(element).position)
+  }
+  return scrolled
+}
+
+function restorePage(
+  scrolled: Scrolled,
+  { mark, sheets }: { mark: string; sheets: CSSStyleSheet[] },
+) {
+  document.adoptedStyleSheets = document.adoptedStyleSheets.filter(
+    (sheet) => !sheets.includes(sheet),
+  )
+  for (const { element } of scrolled) element.removeAttribute(mark)
+  for (const { element, top, left } of scrolled)
+    element.scrollTo({ top, left, behavior: 'instant' })
 }
 
 function closeIfBroken(sheet: CSSStyleSheet, mark: string) {
@@ -247,6 +265,38 @@ function belongsTo(page: Page, request: Request): boolean {
   }
 }
 
+async function takeShot(page: Page, places: SavedPlace[]): Promise<Omit<PageShot, 'settled'>> {
+  // 画面を縦に広げて済ませない: 100vh の要素まで伸び、実行時にはない文字が読み込まれることもある
+  const scrolled = await page.evaluateHandle(markInnerScroll, openedMark)
+  const openedSheet = await page.evaluateHandle(addStyleSheet, openedStyle)
+  await openedSheet.evaluate(closeIfBroken, openedMark)
+  const full = await page.evaluate(() => ({
+    width: innerWidth,
+    height: Math.max(innerHeight, document.documentElement.scrollHeight),
+  }))
+  const cropped = full.height > maxHeight
+  const size = { width: full.width, height: cropped ? maxHeight : full.height }
+  const sheet = cropped ? await page.evaluateHandle(addStyleSheet, steadyStyle) : null
+  const area: Area = { ...size, places, prefix: pickedPlace }
+  const { texts, controls } = await page.evaluate(collectPlaces, area)
+  if (sheet) {
+    // clip で範囲を絞るだけにしない: Chromium はページ全体の長さに応じて撮影に時間がかかる
+    await sheet.evaluate(cutPage, { steady: steadyStyle, height: maxHeight })
+    if (!isSameLayout(texts, (await page.evaluate(collectPlaces, area)).texts))
+      await sheet.evaluate((target, css) => target.replaceSync(css), steadyStyle)
+  }
+  const image = await page.screenshot({
+    fullPage: true,
+    clip: { x: 0, y: 0, ...size },
+    type: 'jpeg',
+    quality: 75,
+  })
+  // 開いたまま次へ進まない: 実行時とは違う配置のページを操作することになる
+  const sheets = sheet ? [openedSheet, sheet] : [openedSheet]
+  await scrolled.evaluate(restorePage, { mark: openedMark, sheets })
+  return { ...size, cropped, image: image.toString('base64'), texts, controls }
+}
+
 export async function inspectPage(
   url: string,
   timeoutMs = 15_000,
@@ -267,50 +317,32 @@ export async function inspectPage(
     page.context().on('request', (request) => {
       if (request.isNavigationRequest() && !belongsTo(page, request)) opensTab = true
     })
+    const shots: PageShot[] = []
     const operated: PageAction[] = []
     for (const action of actions) {
-      operated.push(await operate(page, action))
-      settled = await traffic.settle()
+      shots.push({ ...(await takeShot(page, [])), settled })
+      try {
+        const readable = await operate(page, action)
+        settled = await traffic.settle()
+        if (opensTab)
+          throw new OperationError(
+            '新しいタブが開く操作には対応していません。開いた先の URL から始めてください',
+          )
+        operated.push(readable)
+      } catch (error) {
+        if (!(error instanceof OperationError)) throw error
+        // 失敗として投げない: 止まった手順を直すには、その直前までの写真が要る
+        const title = await page.title()
+        return { title, shots, actions: operated, stopped: error.message, saved: [] }
+      }
     }
-    if (opensTab)
-      throw new OperationError(
-        '新しいタブが開く操作には対応していません。開いた先の URL から始めてください',
-      )
     const places = await findSaved(page, saved, Math.min(timeoutMs, savedTimeoutMs))
-    // 画面を縦に広げて済ませない: 100vh の要素まで伸び、実行時にはない文字が読み込まれることもある
-    await page.evaluate(markInnerScroll, openedMark)
-    const openedSheet = await page.evaluateHandle(addStyleSheet, openedStyle)
-    await openedSheet.evaluate(closeIfBroken, openedMark)
-    const full = await page.evaluate(() => ({
-      width: innerWidth,
-      height: Math.max(innerHeight, document.documentElement.scrollHeight),
-    }))
-    const cropped = full.height > maxHeight
-    const size = { width: full.width, height: cropped ? maxHeight : full.height }
-    const sheet = cropped ? await page.evaluateHandle(addStyleSheet, steadyStyle) : null
-    const area: Area = { ...size, places, prefix: pickedPlace }
-    const { texts, controls } = await page.evaluate(collectPlaces, area)
-    if (sheet) {
-      // clip で範囲を絞るだけにしない: Chromium はページ全体の長さに応じて撮影に時間がかかる
-      await sheet.evaluate(cutPage, { steady: steadyStyle, height: maxHeight })
-      if (!isSameLayout(texts, (await page.evaluate(collectPlaces, area)).texts))
-        await sheet.evaluate((target, css) => target.replaceSync(css), steadyStyle)
-    }
-    const image = await page.screenshot({
-      fullPage: true,
-      clip: { x: 0, y: 0, ...size },
-      type: 'jpeg',
-      quality: 75,
-    })
+    shots.push({ ...(await takeShot(page, places)), settled })
     return {
-      ...size,
       title: await page.title(),
-      cropped,
-      settled,
-      image: image.toString('base64'),
-      texts,
-      controls,
+      shots,
       actions: operated,
+      stopped: null,
       saved: await page.evaluate(readSaved, places),
     }
   } finally {

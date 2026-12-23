@@ -238,8 +238,11 @@ describe('画面からの追加、編集、削除', () => {
 
   it('写真で操作してから選んだ値を保存し、同じ操作で取得して、編集できる', async () => {
     const { url } = prices()
-    const open = async (actions: PageAction[]) =>
-      (await (await send('POST', '/api/pages', { url, actions })).json()) as PageView
+    const open = async (actions: PageAction[]) => {
+      const response = await send('POST', '/api/pages', { url, actions })
+      const view = (await response.json()) as PageView
+      return { ...view, ...view.shots.at(-1)! }
+    }
     const target = (controls: PageControl[], name: string) => ({
       by: 'css' as const,
       css: controls.find((control) => control.name === name)!.css,
@@ -300,12 +303,14 @@ describe('画面からの追加、編集、削除', () => {
     })
   })
 
-  it('操作で止まったときは、止まった操作と理由だけを返す', async () => {
+  it('操作で止まったときは、その直前の写真と、止まった理由を返す', async () => {
     const actions = [{ kind: 'click', target: { by: 'text', text: 'ない' } }]
     const response = await send('POST', '/api/pages', { url: prices().url, actions })
-    expect(response.status).toBe(502)
-    expect(await response.json()).toEqual({
-      error: '「ない」を押す操作で止まりました（時間内に終わりませんでした）',
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({
+      shots: [{ width: 1280 }],
+      actions: [],
+      stopped: '「ない」を押す操作で止まりました（時間内に終わりませんでした）',
     })
   })
 

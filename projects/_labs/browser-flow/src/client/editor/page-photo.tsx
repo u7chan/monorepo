@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'hono/jsx/dom'
-import type { PageControl, PageText, PageView } from '../../shared/types'
+import type { PageControl, PageShot, PageText } from '../../shared/types'
 import {
   actionsChanged,
   filling,
@@ -14,7 +14,7 @@ import {
 import { FillControl } from './fill-control'
 import './page-photo.css'
 
-function guide({ cropped, settled }: PageView): string {
+function guide({ cropped, settled }: PageShot): string {
   if (openingPage.value) return '最初から操作し直しています'
   if (actionsChanged()) return '操作を変える前の写真です。「開き直して確かめる」を押してください'
   const target = repicking.value === null ? undefined : picks.value[repicking.value]
@@ -66,7 +66,7 @@ function ControlSpot({ control, place }: { control: PageControl; place: Record<s
   )
 }
 
-export function PagePhoto({ page }: { page: PageView }) {
+export function PagePhoto({ page }: { page: PageShot }) {
   const across = (value: number) => `${(value / page.width) * 100}%`
   const down = (value: number) => `${(value / page.height) * 100}%`
   const place = ({ x, y, width, height }: PageText | PageControl) => ({

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createDemoSite, demoAccount } from '../demo/site'
 import { parseFlow } from '../src/server/flows/definition'
+import { inspectPage } from '../src/server/pages/inspect'
 
 setDefaultTimeout(20_000)
 
@@ -30,6 +31,11 @@ export function servePage(body: string) {
   return serve(
     () => new Response(body, { headers: { 'Content-Type': 'text/html; charset=utf-8' } }),
   )
+}
+
+export async function inspectLast(...page: Parameters<typeof inspectPage>) {
+  const { shots, ...view } = await inspectPage(...page)
+  return { ...view, ...shots.at(-1)! }
 }
 
 export async function demoFlowSource(name: 'mypage' | 'login-failure', origin: string) {

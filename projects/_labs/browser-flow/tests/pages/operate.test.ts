@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'bun:test'
 import { inspectPage } from '../../src/server/pages/inspect'
 import type { PageAction, Target } from '../../src/shared/types'
-import { serve, servePage } from '../helpers'
+import { inspectLast, serve, servePage } from '../helpers'
 
 const servers: { stop: () => unknown }[] = []
 
@@ -13,7 +13,7 @@ describe('写真での操作', () => {
   const open = (body: string, actions?: PageAction[]) => {
     const server = servePage(body)
     servers.push(server)
-    return inspectPage(server.origin, 1500, [], actions)
+    return inspectLast(server.origin, 1500, [], actions)
   }
   const click = (css: string): PageAction => ({
     kind: 'click',
@@ -123,9 +123,8 @@ describe('写真での操作', () => {
       return new Response(body, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })
     })
     servers.push(server)
-    await expect(inspectPage(server.origin, 1500, [], [click(css)])).rejects.toThrow(
-      '新しいタブが開く操作には対応していません',
-    )
+    const { stopped } = await inspectPage(server.origin, 1500, [], [click(css)])
+    expect(stopped).toContain('新しいタブが開く操作には対応していません')
   })
 
   it('押したあとに中の枠が読み込まれても、新しいタブとはみなさない', async () => {
@@ -150,7 +149,7 @@ describe('写真での操作', () => {
       })
     })
     servers.push(server)
-    expect((await inspectPage(server.origin, 1500)).settled).toBe(settled)
+    expect((await inspectLast(server.origin, 1500)).settled).toBe(settled)
   })
 
   it.each([
@@ -164,7 +163,7 @@ describe('写真での操作', () => {
     ['数字の欄に数字以外', 'input', '<input type="number">', 'この欄には数字だけを入力できます'],
   ])('%sを入力する操作は、理由を示して断る', async (_, css, body, message) => {
     const target: Target = { by: 'css', css }
-    await expect(open(body, [{ kind: 'fill', target, text: 'abc' }])).rejects.toThrow(message)
+    expect((await open(body, [{ kind: 'fill', target, text: 'abc' }])).stopped).toContain(message)
   })
 
   it('手で書いた場所は書き換えない', async () => {
@@ -186,6 +185,62 @@ describe('写真での操作', () => {
     ],
   ])('%sときは、理由を示して止まる', async (_, body, message) => {
     const target: Target = { by: 'role', role: 'button', name: '検索' }
-    await expect(open(body, [{ kind: 'click', target }])).rejects.toThrow(message)
+    expect((await open(body, [{ kind: 'click', target }])).stopped).toContain(message)
+  })
+
+  describe('手順ごとの写真', () => {
+    const visit = (body: string, actions: PageAction[]) => {
+      const server = servePage(body)
+      servers.push(server)
+      return inspectPage(server.origin, 1500, [], actions)
+    }
+    const counter = `<button onclick="document.querySelector('p').textContent += '+'">足す</button><p>0</p>`
+    const textsIn = (shots: { texts: { text: string }[] }[]) =>
+      shots.map(({ texts }) => texts.at(-1)!.text)
+
+    it('各操作の直前と、すべての操作のあとを、順番に返す', async () => {
+      const { shots, stopped } = await visit(counter, [click('button'), click('button')])
+      expect(textsIn(shots)).toEqual(['0', '0+', '0++'])
+      expect(new Set(shots.map(({ image }) => image)).size).toBe(3)
+      expect(stopped).toBeNull()
+    })
+
+    it('途中で止まったら、止まった操作の直前までの写真と、終わった操作を返す', async () => {
+      const { shots, actions, stopped } = await visit(counter, [
+        click('button'),
+        click('.missing'),
+        click('button'),
+      ])
+      expect(textsIn(shots)).toEqual(['0', '0+'])
+      expect(actions).toHaveLength(1)
+      expect(stopped).toContain('時間内に終わりませんでした')
+    })
+
+    it.each([
+      [
+        '中の枠がスクロールする',
+        'body { margin: 0; height: 100vh; overflow: auto } p { height: 3000px }',
+        'document.body.scrollTop = 120',
+      ],
+      ['写真に収まらないほど長い', 'body { overflow-x: hidden } p { height: 9000px }', ''],
+    ])('%sページも、撮る前の状態に戻してから操作する', async (_, css, prepare) => {
+      const state = `JSON.stringify([
+        document.body.clientHeight, document.body.scrollTop, getComputedStyle(document.body).overflow,
+        document.adoptedStyleSheets.length, document.body.getAttributeNames(),
+      ])`
+      const { shots } = await visit(
+        `<!doctype html><style>${css} button, output { position: fixed; top: 0 } output { left: 200px }</style>
+        <button>調べる</button><output>前</output><p></p>
+        <script>
+          ${prepare}
+          const before = ${state}
+          document.querySelector('button').onclick = () => {
+            document.querySelector('output').textContent = ${state} === before ? '同じ' : ${state}
+          }
+        </script>`,
+        [click('button')],
+      )
+      expect(shots[1]!.texts.map(({ text }) => text)).toContain('同じ')
+    })
   })
 })
