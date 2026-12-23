@@ -1,11 +1,25 @@
 @layer features {
   @scope (.run-log) to (.run-steps) {
     summary {
+      display: flex;
+      gap: 12px;
+      align-items: center;
       width: fit-content;
-      padding-block: 8px;
+      min-height: var(--control-height);
       color: var(--color-muted);
       font-size: 14px;
       cursor: pointer;
+    }
+
+    span {
+      text-decoration: underline;
+      text-decoration-color: var(--color-control);
+      text-underline-offset: 4px;
+    }
+
+    summary:hover span,
+    :scope[open] span {
+      color: var(--color-text);
     }
   }
 }

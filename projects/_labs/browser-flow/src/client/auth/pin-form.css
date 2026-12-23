@@ -5,17 +5,13 @@
       grid-template-columns: minmax(0, 1fr);
       gap: 12px;
       box-sizing: border-box;
-      width: min(100% - 32px, 380px);
-      margin: max(16px, 50dvh - 180px) auto 16px;
-      padding: clamp(20px, 6vw, 32px);
-      border: 1px solid var(--color-divider);
-      border-radius: 16px;
+      width: min(100% - 40px, 320px);
+      margin: max(24px, 38dvh - 90px) auto 24px;
     }
 
     h1 {
-      margin-bottom: 12px;
-      font-size: 26px;
-      text-align: center;
+      margin-bottom: 16px;
+      font-size: 18px;
     }
 
     label {
@@ -44,8 +40,8 @@
     span {
       display: grid;
       place-items: center;
-      border: 1px solid var(--color-muted);
-      border-radius: 8px;
+      border: 1px solid var(--color-control);
+      border-radius: var(--radius);
     }
 
     [data-filled='true']::after {
@@ -57,7 +53,7 @@
     }
 
     .digits:focus-within [data-current='true'] {
-      border: 2px solid var(--color-accent);
+      border: 2px solid var(--color-text);
     }
 
     .digits[data-wrong='true'] span {

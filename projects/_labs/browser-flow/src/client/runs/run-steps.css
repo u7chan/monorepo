@@ -1,6 +1,9 @@
 @layer features {
   @scope (.run-steps) {
     :scope {
+      display: grid;
+      gap: 4px;
+      padding-block: 4px 8px;
       list-style: none;
       font-size: 14px;
     }
@@ -34,12 +37,10 @@
       color: var(--color-muted);
       font-size: 13px;
       font-weight: 400;
-      overflow-wrap: anywhere;
     }
 
     [data-state='done']::before {
       content: '✓';
-      color: var(--color-accent);
     }
 
     [data-state='running'] {
@@ -48,7 +49,6 @@
 
       &::before {
         content: '●';
-        color: var(--color-accent);
       }
     }
 

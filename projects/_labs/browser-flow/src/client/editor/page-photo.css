@@ -1,9 +1,5 @@
 @layer features {
   @scope (.page-photo) {
-    :scope {
-      margin-bottom: 16px;
-    }
-
     p {
       color: var(--color-muted);
       font-size: 14px;
@@ -11,10 +7,9 @@
 
     .window {
       overflow: auto;
-      max-height: min(60vh, 560px);
+      max-height: 60dvh;
       margin-top: 8px;
       border: 1px solid var(--color-divider);
-      border-radius: 8px;
     }
 
     .photo {
@@ -31,19 +26,46 @@
       position: absolute;
       padding: 0;
       border: 0;
-      border-radius: 3px;
       background: none;
       cursor: pointer;
 
-      &:hover {
-        outline: 2px dashed #0b6b5d;
-        outline-offset: 1px;
+      &:hover:enabled,
+      &:focus-visible {
+        outline: 2px solid #1c1c1c;
+        outline-offset: 0;
+        box-shadow: 0 0 0 3px #ffffff;
       }
 
       &[aria-pressed='true'] {
-        outline: 3px solid #0b6b5d;
-        outline-offset: 2px;
-        background: rgb(11 107 93 / 0.16);
+        outline: 2px solid #1c1c1c;
+        outline-offset: 0;
+        box-shadow: 0 0 0 3px var(--color-marker);
+
+        &::before {
+          content: '';
+          position: absolute;
+          inset: 0;
+          background: var(--color-marker);
+          mix-blend-mode: multiply;
+        }
+      }
+    }
+
+    @media (pointer: coarse) {
+      .photo {
+        min-width: 900px;
+      }
+    }
+
+    @media (width >= 64rem) {
+      :scope {
+        position: sticky;
+        top: 16px;
+        align-self: start;
+      }
+
+      .window {
+        max-height: calc(100dvh - 72px);
       }
     }
   }

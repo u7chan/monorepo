@@ -1,25 +1,20 @@
-import type { FlowRecord } from '../../shared/types'
-import { formatDateTime } from '../ui/date-time'
+import type { Values } from '../../shared/types'
 import './run-values.css'
 
-export function RunValues({ result }: { result: FlowRecord['lastSuccess'] }) {
-  if (!result)
-    return (
-      <div class="run-values">
-        <p>まだ取得していません</p>
-      </div>
-    )
+const longTextLength = 24
+
+export function RunValues({ values, fresh }: { values: Values; fresh: boolean }) {
   return (
-    <div class="run-values">
-      <dl>
-        {Object.entries(result.values).map(([name, value]) => (
-          <div key={name}>
+    <dl class="run-values">
+      {Object.entries(values).map(([name, value]) => {
+        const text = typeof value === 'number' ? value.toLocaleString('ja-JP') : value
+        return (
+          <div key={name} data-long={String(text.length > longTextLength)}>
             <dt>{name}</dt>
-            <dd>{typeof value === 'number' ? value.toLocaleString('ja-JP') : value}</dd>
+            <dd>{fresh ? <mark>{text}</mark> : text}</dd>
           </div>
-        ))}
-      </dl>
-      <p>{formatDateTime(result.finishedAt)} に取得</p>
-    </div>
+        )
+      })}
+    </dl>
   )
 }

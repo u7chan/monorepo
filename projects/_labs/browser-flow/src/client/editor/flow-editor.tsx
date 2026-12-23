@@ -52,7 +52,11 @@ export function FlowEditor() {
               address.value = (event.currentTarget as HTMLInputElement).value
             }}
           />
-          <Button type="submit" disabled={openingPage.value}>
+          <Button
+            type="submit"
+            look={editing || page.value ? 'outline' : 'primary'}
+            disabled={openingPage.value}
+          >
             開く
           </Button>
         </div>
@@ -64,33 +68,37 @@ export function FlowEditor() {
       {openingPage.value && <p role="status">ページを開いています</p>}
       {(editing || page.value) && (
         <form
+          class="flow"
+          data-has-photo={String(page.value !== null)}
           onSubmit={(event: Event) => {
             event.preventDefault()
             void saveFlow()
           }}
         >
           {page.value && <PagePhoto page={page.value} />}
-          {picks.value.length > 0 && <PickedValues />}
-          <label for="flow-name">フローの名前</label>
-          <input
-            id="flow-name"
-            class="field"
-            value={flowName.value}
-            onInput={(event: Event) => {
-              flowName.value = (event.currentTarget as HTMLInputElement).value
-            }}
-          />
-          <footer>
-            <span role="status">
-              {problem || (losesResult() && '保存すると、前回の結果は消えます')}
-            </span>
-            <Button
-              type="submit"
-              disabled={savingFlow.value || openingPage.value || problem !== ''}
-            >
-              保存
-            </Button>
-          </footer>
+          <div class="settings">
+            {picks.value.length > 0 && <PickedValues />}
+            <label for="flow-name">フローの名前</label>
+            <input
+              id="flow-name"
+              class="field"
+              value={flowName.value}
+              onInput={(event: Event) => {
+                flowName.value = (event.currentTarget as HTMLInputElement).value
+              }}
+            />
+            <footer>
+              <span role="status">
+                {problem || (losesResult() && '保存すると、前回の結果は消えます')}
+              </span>
+              <Button
+                type="submit"
+                disabled={savingFlow.value || openingPage.value || problem !== ''}
+              >
+                保存
+              </Button>
+            </footer>
+          </div>
         </form>
       )}
     </main>

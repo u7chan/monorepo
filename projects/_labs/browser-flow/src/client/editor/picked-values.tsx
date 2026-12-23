@@ -29,7 +29,11 @@ function PickedValue({ pick: { name, text }, index }: { pick: Pick; index: numbe
       {text === null ? (
         <span class="missing">開いた時点では取れません</span>
       ) : (
-        <strong>{text}</strong>
+        text && (
+          <span class="text">
+            <mark>{text}</mark>
+          </span>
+        )
       )}
       <span class="actions">
         {editingFlow.value && page.value && (
