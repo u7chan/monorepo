@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { streamSSE } from 'hono/streaming'
 import type { FlowList, Run } from '../shared/types'
+import { createAuth } from './auth/auth'
 import { requiredSecrets, type Flow } from './flows/definition'
 import { loadFlows } from './flows/load'
 import { createRecords } from './runs/records'
@@ -17,11 +18,14 @@ export type ApiOptions = {
 const keepAliveMs = 5000
 
 export function createApi({ flowsDir, dataDir, secrets, stepTimeoutMs }: ApiOptions) {
+  const auth = createAuth(dataDir)
   const records = createRecords(dataDir)
   const runs = createRuns(records, { secrets, stepTimeoutMs })
   const missingSecrets = (flow: Flow) => requiredSecrets(flow).filter((name) => !secrets[name])
 
   return new Hono()
+    .route('/auth', auth.routes)
+    .use(auth.requireSession)
     .get('/flows', async (c) => {
       const { flows, problems } = await loadFlows(flowsDir)
       const list: FlowList = {

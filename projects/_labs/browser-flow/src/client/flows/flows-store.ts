@@ -1,6 +1,7 @@
 import { signal } from 'hono/jsx/signal'
 import type { FlowList, Run } from '../../shared/types'
 import { api } from '../api'
+import { isSignedOut } from '../auth/auth-store'
 
 export const flowList = signal<FlowList | null>(null)
 export const runningRun = signal<Run | null>(null)
@@ -9,6 +10,7 @@ export const errorMessage = signal('')
 export async function loadFlows() {
   try {
     const response = await api.flows.$get()
+    if (isSignedOut(response)) return
     if (!response.ok) throw new Error(String(response.status))
     flowList.value = await response.json()
     errorMessage.value = ''
@@ -20,6 +22,7 @@ export async function loadFlows() {
 export async function startRun(id: string) {
   try {
     const response = await api.flows[':id'].run.$post({ param: { id } })
+    if (isSignedOut(response)) return
     const result = await response.json()
     errorMessage.value = 'error' in result ? result.error : ''
   } catch {

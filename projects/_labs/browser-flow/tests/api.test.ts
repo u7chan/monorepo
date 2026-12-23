@@ -3,24 +3,29 @@ import { mkdir, readdir, readFile, stat, symlink, writeFile } from 'node:fs/prom
 import { join } from 'node:path'
 import { createApp } from '../src/server/app'
 import type { FlowList } from '../src/shared/types'
-import { demoFlowSource, demoSecrets, serveDemoSite, temporaryDir } from './helpers'
+import { demoFlowSource, demoSecrets, registerPin, serveDemoSite, temporaryDir } from './helpers'
 
 const base = 'http://127.0.0.1:3000'
 let site: ReturnType<typeof serveDemoSite>
 let flowsDir: string
 let dataDir: string
 let app: ReturnType<typeof createApp>
+let cookie: string
 
 function openApp(secrets: Record<string, string> = demoSecrets, hostname = '127.0.0.1') {
   return createApp({ hostname, flowsDir, dataDir, secrets, stepTimeoutMs: 1500 })
 }
 
+function request(path: string, init: RequestInit = {}) {
+  return app.request(base + path, { ...init, headers: { ...init.headers, Cookie: cookie } })
+}
+
 async function list(): Promise<FlowList> {
-  return (await app.request(`${base}/api/flows`)).json() as Promise<FlowList>
+  return (await request('/api/flows')).json() as Promise<FlowList>
 }
 
 function requestRun(id: string, origin = base) {
-  return app.request(`${base}/api/flows/${id}/run`, {
+  return request(`/api/flows/${id}/run`, {
     method: 'POST',
     headers: { Origin: origin },
   })
@@ -47,6 +52,7 @@ beforeEach(async () => {
   dataDir = await temporaryDir()
   await writeFile(join(flowsDir, 'mypage.yaml'), await demoFlowSource('mypage', site.origin))
   app = openApp()
+  cookie = await registerPin(app)
 })
 
 describe('フローの一覧', () => {
@@ -96,7 +102,7 @@ describe('実行', () => {
     const flow = await runToEnd('demo-mypage')
     expect(flow.lastRun).toMatchObject({ status: 'failed', step: 4, hasScreenshot: true })
     expect(flow.lastSuccess?.values).toMatchObject({ ポイント: 12480 })
-    const image = await app.request(`${base}/api/flows/demo-mypage/screenshot`)
+    const image = await request('/api/flows/demo-mypage/screenshot')
     expect(image.headers.get('Content-Type')).toBe('image/png')
   })
 
@@ -133,7 +139,7 @@ describe('実行', () => {
 
 describe('進捗の配信', () => {
   it('ステップの進みと完了を順に送る', async () => {
-    const response = await app.request(`${base}/api/events`)
+    const response = await request('/api/events')
     const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader()
     await requestRun('demo-mypage')
     let received = ''
@@ -152,8 +158,8 @@ describe('外部サイトからの要求', () => {
   })
 
   it('手元だけで待ち受けるときは、別のホスト名での要求を断る', async () => {
-    expect((await app.request('http://evil.example/api/flows')).status).toBe(403)
+    expect((await app.request('http://evil.example/')).status).toBe(403)
     app = openApp(demoSecrets, '0.0.0.0')
-    expect((await app.request('http://browser-flow.example/api/flows')).status).toBe(200)
+    expect((await app.request('http://browser-flow.example/')).status).toBe(200)
   })
 })
