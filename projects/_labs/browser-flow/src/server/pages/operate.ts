@@ -58,9 +58,11 @@ async function readableTarget(page: Page, target: Target): Promise<Target> {
 
 async function fillText(place: Locator, text: string) {
   // 写真で選べなくするだけで済ませない: 要求を直接送れば、パスワード欄も指定できる
-  const isPassword = await place.evaluate(
-    (element) => element instanceof HTMLInputElement && element.type === 'password',
-  )
+  const isPassword = await place.evaluate((element) => {
+    // 指定された要素だけを見ない: ラベルを指定すると、Playwright はラベルが指す欄に入力する
+    const field = element instanceof HTMLLabelElement ? element.control : element
+    return field instanceof HTMLInputElement && field.type === 'password'
+  })
   if (isPassword) throw new BrowserError('パスワード欄には入力できません')
   await place.fill(text)
 }

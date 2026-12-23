@@ -114,6 +114,26 @@ describe('写真での操作', () => {
     expect(texts.map(({ text }) => text)).toContain('外側')
   })
 
+  it.each([
+    ['リンク', '<a href="/slow" target="_blank">開く</a>', 'a'],
+    ['スクリプト', `<button onclick="window.open('/slow')">開く</button>`, 'button'],
+  ])('応答の遅い新しいタブを%sで開いたときも、理由を示して止まる', async (_, body, css) => {
+    const server = serve(async ({ url }) => {
+      if (new URL(url).pathname === '/slow') await Bun.sleep(5000)
+      return new Response(body, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })
+    })
+    servers.push(server)
+    await expect(inspectPage(server.origin, 1500, [], [click(css)])).rejects.toThrow(
+      '新しいタブが開く操作には対応していません',
+    )
+  })
+
+  it('押したあとに中の枠が読み込まれても、新しいタブとはみなさない', async () => {
+    const body = `<button onclick="document.querySelector('iframe').src = '/inner'">開く</button>
+      <iframe></iframe>`
+    expect((await open(body, [click('button')])).actions).toHaveLength(1)
+  })
+
   it('読み込んだだけで新しいタブを出すページも開ける', async () => {
     const { texts } = await open('<p>1円</p><script>window.open("about:blank")</script>')
     expect(texts.map(({ text }) => text)).toEqual(['1円'])
@@ -134,10 +154,16 @@ describe('写真での操作', () => {
   })
 
   it.each([
-    ['パスワード欄', '<input type="password">', 'パスワード欄には入力できません'],
-    ['数字の欄に数字以外', '<input type="number">', 'この欄には数字だけを入力できます'],
-  ])('%sを入力する操作は、理由を示して断る', async (_, body, message) => {
-    const target: Target = { by: 'css', css: 'input' }
+    ['パスワード欄に文字', 'input', '<input type="password">', 'パスワード欄には入力できません'],
+    [
+      'パスワード欄のラベルに文字',
+      'label',
+      '<label>合言葉 <input type="password"></label>',
+      'パスワード欄には入力できません',
+    ],
+    ['数字の欄に数字以外', 'input', '<input type="number">', 'この欄には数字だけを入力できます'],
+  ])('%sを入力する操作は、理由を示して断る', async (_, css, body, message) => {
+    const target: Target = { by: 'css', css }
     await expect(open(body, [{ kind: 'fill', target, text: 'abc' }])).rejects.toThrow(message)
   })
 

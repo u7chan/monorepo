@@ -1,5 +1,5 @@
 import { validator } from 'hono/validator'
-import type { ElementHandle, Page } from 'playwright'
+import type { ElementHandle, Page, Request } from 'playwright'
 import type { PageAction, PageControl, PageText, PageView } from '../../shared/types'
 import { openBrowser, openPage, visit, watchTraffic } from '../browser'
 import { readActions } from '../flows/actions'
@@ -238,6 +238,15 @@ function readSaved(places: { css: string; element: Node | null }[]): PageView['s
   }))
 }
 
+function belongsTo(page: Page, request: Request): boolean {
+  try {
+    return request.frame().page() === page
+  } catch {
+    // 新しいタブの最初の通信は、タブより先に届くことがある
+    return false
+  }
+}
+
 export async function inspectPage(
   url: string,
   timeoutMs = 15_000,
@@ -253,6 +262,10 @@ export async function inspectPage(
     let opensTab = false
     page.on('popup', () => {
       opensTab = true
+    })
+    // popup だけで見分けない: 新しいタブが最初の応答を受け取るまで届かない
+    page.context().on('request', (request) => {
+      if (request.isNavigationRequest() && !belongsTo(page, request)) opensTab = true
     })
     const operated: PageAction[] = []
     for (const action of actions) {
