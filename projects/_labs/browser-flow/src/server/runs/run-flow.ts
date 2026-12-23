@@ -43,7 +43,7 @@ export function readNumber(text: string): number | null {
   const normalized = text.normalize('NFKC').replaceAll('\u2212', '-')
   const [match, another] = normalized.matchAll(/-?[¥$]?\d[\d,]*(?:\.\d+)?/g)
   if (!match || another) return null
-  const hasUnclearSign = /[-▲△▼]\s*$/.test(normalized.slice(0, match.index))
+  const hasUnclearSign = /[-▲△▼]\s*\p{Sc}?\s*$/u.test(normalized.slice(0, match.index))
   return hasUnclearSign ? null : Number(match[0].replace(/[¥$,]/g, ''))
 }
 
