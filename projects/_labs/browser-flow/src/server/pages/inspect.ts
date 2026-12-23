@@ -77,6 +77,43 @@ function collectTexts({
   })
 }
 
+const openedMark = 'data-browser-flow-opened'
+
+const openedStyle = `
+  [${openedMark}] {
+    height: auto !important;
+    max-height: none !important;
+    bottom: auto !important;
+    overflow: visible !important;
+    &:not(body) { min-height: min-content !important }
+  }
+  [${openedMark}='fixed'] { position: absolute !important }`
+
+function markInnerScroll(mark: string) {
+  // 普通にスクロールするページでは開かない: 規約の枠などが伸びて、欲しい値が下に押し出される
+  if (document.documentElement.scrollHeight > innerHeight) return
+  const hiddenArea = (element: Element) =>
+    (element.scrollHeight - element.clientHeight) * element.clientWidth
+  const scroller = [...document.querySelectorAll('body, body :not(textarea)')]
+    .filter(
+      (element) =>
+        ['auto', 'scroll'].includes(getComputedStyle(element).overflowY) &&
+        hiddenArea(element) > 0 &&
+        element.clientWidth * element.clientHeight > (innerWidth * innerHeight) / 2 &&
+        element.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
+    )
+    .sort((a, b) => hiddenArea(b) - hiddenArea(a))[0]
+  for (let element = scroller; element; element = element.parentElement ?? undefined)
+    element.setAttribute(mark, getComputedStyle(element).position)
+}
+
+function closeIfBroken(sheet: CSSStyleSheet, mark: string) {
+  const scroller = [...document.querySelectorAll(`[${mark}]`)].at(-1)
+  if (!scroller) return
+  const isOpened = document.documentElement.scrollHeight > innerHeight
+  if (!isOpened || scroller.getBoundingClientRect().top < 0) sheet.replaceSync('')
+}
+
 const steadyStyle = '*, ::before, ::after { transition: none !important }'
 
 function addStyleSheet(css: string): CSSStyleSheet {
@@ -151,6 +188,10 @@ export async function inspectPage(
     await visit(page, url)
     await settle(page)
     const places = await findSaved(page, saved, Math.min(timeoutMs, savedTimeoutMs))
+    // 画面を縦に広げて済ませない: 100vh の要素まで伸び、実行時にはない文字が読み込まれることもある
+    await page.evaluate(markInnerScroll, openedMark)
+    const openedSheet = await page.evaluateHandle(addStyleSheet, openedStyle)
+    await openedSheet.evaluate(closeIfBroken, openedMark)
     const full = await page.evaluate(() => ({
       width: innerWidth,
       height: Math.max(innerHeight, document.documentElement.scrollHeight),
