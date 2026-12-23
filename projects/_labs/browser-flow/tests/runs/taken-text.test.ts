@@ -1,0 +1,37 @@
+import { describe, expect, it } from 'bun:test'
+import { splitTakenText } from '../../src/client/runs/taken-text'
+
+const taken = (html: string, values: Record<string, string | number>) =>
+  splitTakenText(html, values)
+    .filter(({ isTaken }) => isTaken)
+    .map(({ text }) => text)
+
+describe('splitTakenText', () => {
+  it.each([
+    ['そのままの文字', '<b>ゴールド</b>', 'ゴールド', ['ゴールド']],
+    ['子要素に分かれた文字', '<p>128<small>円</small></p>', '128円', ['128', '円']],
+    ['記号', '<p>A &amp; B</p>', 'A & B', ['A &amp; B']],
+    ['改行や空白の違い', '<p>\n  1 行目\n</p>', '1 行目', ['\n  1 行目\n']],
+    ['途中で切れた HTML', '<p>長い文…', '長い文章', ['長い文…']],
+    ['数値にした文字', '<b>12,480 pt</b>', 12480, ['12,480 pt']],
+    ['負の数にした文字', '<b>-1,200.50円</b>', -1200.5, ['-1,200.50円']],
+  ])('%sを、取り出した文字とみなす', (_, html, value, expected) => {
+    expect(taken(html, { 値: value })).toEqual(expected)
+  })
+
+  it.each([
+    ['隠れた文字', '<p><s hidden>999円</s>106円</p>', '106円', ['106円']],
+    ['スタイル', '<p><style>.a{}</style>106円</p>', '106円', ['106円']],
+    ['コメント', '<p><!-- a > b -->106円</p>', '106円', ['106円']],
+    ['別の数', '<p><s hidden>999円</s>106円</p>', 106, ['106円']],
+    ['タグの間の空白', '<p> <b>106円</b> </p>', '106円', ['106円']],
+  ])('%sは、取り出した文字とみなさない', (_, html, value, expected) => {
+    expect(taken(html, { 値: value })).toEqual(expected)
+  })
+
+  it('分けても元の HTML を失わない', () => {
+    const html = '<p class="a"><!-- x --> 106円<b>税込</b>…'
+    const parts = splitTakenText(html, { 値: '106円' })
+    expect(parts.map(({ text }) => text).join('')).toBe(html)
+  })
+})

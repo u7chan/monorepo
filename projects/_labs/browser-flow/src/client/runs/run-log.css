@@ -2,13 +2,20 @@
   @scope (.run-log) to (.run-steps) {
     summary {
       display: flex;
-      gap: 12px;
+      flex-wrap: wrap;
+      gap: 0 12px;
       align-items: center;
       width: fit-content;
       min-height: var(--control-height);
       color: var(--color-muted);
       font-size: 14px;
       cursor: pointer;
+    }
+
+    @media (width < 48rem) {
+      summary {
+        max-width: calc(100% - 96px);
+      }
     }
 
     span {

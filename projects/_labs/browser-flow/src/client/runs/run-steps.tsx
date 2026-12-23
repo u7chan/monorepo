@@ -1,5 +1,6 @@
-import type { Run } from '../../shared/types'
+import type { Run, Values } from '../../shared/types'
 import './run-steps.css'
+import { splitTakenText } from './taken-text'
 
 function stepState(run: Run, index: number) {
   if (run.step === null || index > run.step) return 'waiting'
@@ -11,20 +12,18 @@ function formatDuration(ms: number) {
   return ms < 1000 ? `${ms}ミリ秒` : `${(ms / 1000).toFixed(1)}秒`
 }
 
-function Detail({ text }: { text: string }) {
+function Detail({ text, values }: { text: string; values: Values }) {
   if (!text.startsWith('<')) return <code>{text}</code>
   return (
     <code>
-      {text
-        .split(/(<[^>]*(?:>|$))/)
-        .map((part, index) =>
-          part.trim() && !part.startsWith('<') ? <mark key={index}>{part}</mark> : part,
-        )}
+      {splitTakenText(text, values).map((part, index) =>
+        part.isTaken ? <mark key={index}>{part.text}</mark> : part.text,
+      )}
     </code>
   )
 }
 
-export function RunSteps({ run }: { run: Run }) {
+export function RunSteps({ run, values = {} }: { run: Run; values?: Values }) {
   return (
     <ol class="run-steps">
       {run.steps.map((label, index) => (
@@ -33,7 +32,7 @@ export function RunSteps({ run }: { run: Run }) {
             {label}
             {run.log?.[index]?.ms != null && <small>{formatDuration(run.log[index].ms)}</small>}
             {run.log?.[index]?.details.map((detail, line) => (
-              <Detail key={line} text={detail} />
+              <Detail key={line} text={detail} values={values} />
             ))}
           </div>
         </li>

@@ -48,6 +48,13 @@
           background: var(--color-marker);
           mix-blend-mode: multiply;
         }
+
+        &:focus-visible {
+          box-shadow:
+            0 0 0 4px var(--color-marker),
+            0 0 0 7px #1c1c1c,
+            0 0 0 9px #ffffff;
+        }
       }
     }
 
