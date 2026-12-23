@@ -1,5 +1,5 @@
 import { bodyLimit } from "hono/body-limit";
-import { getConnInfo } from "hono/bun";
+import { getConnInfo } from "@hono/bun";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { isFetchIntervalMinutes, isFetchIntervalProvider, type FetchIntervalProvider } from "../shared/fetch-interval";
