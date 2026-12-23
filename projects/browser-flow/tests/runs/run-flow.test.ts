@@ -18,6 +18,19 @@ function started<T extends { stop: () => unknown }>(server: T): T {
   return server
 }
 
+function serveTypedPage() {
+  const requests: string[] = []
+  const other = started(
+    serve((request) => {
+      requests.push(new URL(request.url).pathname)
+      return new Response('<label>ID <input oninput="fetch(`/typed`)"></label>', {
+        headers: { 'Content-Type': 'text/html' },
+      })
+    }),
+  )
+  return { other, requests }
+}
+
 afterEach(async () => {
   await Promise.all(servers.splice(0).map((server) => server.stop()))
 })
@@ -51,9 +64,7 @@ describe('runFlow', () => {
   })
 
   it('別のサイトに移されたらシークレットを入力しない', async () => {
-    const other = started(
-      servePage('<label>ID <input oninput="document.title=this.value"></label>'),
-    )
+    const { other, requests } = serveTypedPage()
     const { origin } = started(
       servePage(`<script>location.href = ${JSON.stringify(other.origin)}</script>`),
     )
@@ -65,18 +76,12 @@ describe('runFlow', () => {
       status: 'failed',
       error: 'baseUrl と違うサイトに移動したため、入力を中止しました',
     })
+    expect(requests).toContain('/')
+    expect(requests).not.toContain('/typed')
   })
 
   it('入力できるのを待つ間に別のサイトへ移されても、シークレットを入力しない', async () => {
-    const requests: string[] = []
-    const other = started(
-      serve((request) => {
-        requests.push(new URL(request.url).pathname)
-        return new Response('<label>ID <input oninput="fetch(`/typed`)"></label>', {
-          headers: { 'Content-Type': 'text/html' },
-        })
-      }),
-    )
+    const { other, requests } = serveTypedPage()
     const { origin } = started(
       servePage(
         `<label>ID <input disabled></label>
