@@ -27,7 +27,6 @@ import {
 import {
   deleteFlow,
   FlowStorageError,
-  newFlowId,
   saveFlow,
   updateFlow,
   validateFlowChange,
@@ -115,15 +114,17 @@ export function createApi({ flowsDir, dataDir, secrets, secretKey, stepTimeoutMs
     .post('/flows', validateDraftSource, validatePageFlow, async (c) => {
       const flow = c.req.valid('json')
       const { draft } = c.req.valid('query')
-      const id = newFlowId(flow)
+      const isDraft = (await drafts.list()).drafts.some(({ id }) => id === draft)
+      const inherited = draft && isDraft && !(await findFlow(draft)) ? draft : undefined
       try {
-        // 保存済みのフローからは引き継がない: 元の値を削除しても、複製が残る
-        if (draft && !(await findFlow(draft)))
-          await credentials.copy(draft, id, URL.parse(flow.url)?.origin ?? '')
-        return c.json({ id: await saveFlow(flowsDir, flow, id) }, 201)
+        const id = await saveFlow(flowsDir, flow, inherited)
+        if (inherited) {
+          await records.remove(id)
+          // 失敗を伝えない: フローは保存できていて、読めないシークレットは一覧で知らせる
+          await credentials.keepOrigin(id, new URL(flow.url).origin).catch(console.error)
+        }
+        return c.json({ id }, 201)
       } catch (error) {
-        await credentials.remove(id)
-        if (error instanceof CredentialError) return c.json({ error: error.message }, 409)
         if (error instanceof FlowDefinitionError) return c.json({ error: error.message }, 400)
         if (error instanceof FlowStorageError) return c.json({ error: error.message }, 500)
         throw error
@@ -153,6 +154,7 @@ export function createApi({ flowsDir, dataDir, secrets, secretKey, stepTimeoutMs
         throw error
       }
       if (!takesSameValues(before, after)) await records.remove(flow.id)
+      else if (!after.screenshots) await records.removeShots(flow.id)
       const { origin } = new URL(after.url)
       if (origin !== flow.baseUrl) await credentials.keepOrigin(flow.id, origin)
       return c.json({ id: flow.id }, 200)
@@ -240,6 +242,12 @@ export function createApi({ flowsDir, dataDir, secrets, secretKey, stepTimeoutMs
     .get('/flows/:id/screenshot', async (c) => {
       const flow = await findFlow(c.req.param('id'))
       const file = flow && Bun.file(records.screenshotPath(flow.id))
+      if (!file || !(await file.exists())) return c.notFound()
+      return new Response(file, { headers: { 'Cache-Control': 'no-store' } })
+    })
+    .get('/flows/:id/shots/:step{[0-9]+}', async (c) => {
+      const flow = await findFlow(c.req.param('id'))
+      const file = flow && Bun.file(records.shotPath(flow.id, Number(c.req.param('step'))))
       if (!file || !(await file.exists())) return c.notFound()
       return new Response(file, { headers: { 'Cache-Control': 'no-store' } })
     })

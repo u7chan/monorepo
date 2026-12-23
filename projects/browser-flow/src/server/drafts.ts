@@ -2,7 +2,7 @@ import { mkdir, readdir, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { validator } from 'hono/validator'
 import type { Draft, DraftContent, DraftStep, FlowProblem, PageFlow } from '../shared/types'
-import { createQueue, replaceFile } from './files'
+import { createQueue, newId, replaceFile } from './files'
 import { readActions } from './flows/actions'
 import { idPattern } from './flows/definition'
 import { readPageFlow } from './flows/edit'
@@ -19,13 +19,15 @@ function readStep(value: DraftStep | undefined): DraftStep | null {
 }
 
 function readContent(body: DraftContent | undefined): DraftContent | null {
-  const { url, name, steps, fields } = body ?? {}
+  const { url, name, steps, fields, screenshots = true } = body ?? {}
   if (!isString(url) || !url.trim() || !isString(name)) return null
+  if (typeof screenshots !== 'boolean') return null
   if (!Array.isArray(steps) || !Array.isArray(fields)) return null
   const readSteps = steps.map(readStep).filter((step) => step !== null)
   if (readSteps.length < steps.length) return null
   if (!fields.every((field) => isString(field?.name) && isString(field?.css))) return null
-  return { url, name, steps: readSteps, fields: fields.map(({ name, css }) => ({ name, css })) }
+  const readFields = fields.map(({ name, css }) => ({ name, css }))
+  return { url, name, steps: readSteps, fields: readFields, screenshots }
 }
 
 type DraftRequest = {
@@ -124,7 +126,7 @@ export function createDrafts(dataDir: string) {
       const time = Math.max(Date.now(), before ? Date.parse(before.savedAt) + 1 : 0)
       const draft: Draft = {
         ...content,
-        id: id ?? crypto.randomUUID(),
+        id: id ?? newId(),
         savedAt: new Date(time).toISOString(),
         base,
       }

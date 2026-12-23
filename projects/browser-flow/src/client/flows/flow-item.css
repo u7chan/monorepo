@@ -26,6 +26,13 @@
       gap: 8px;
     }
 
+    .taken {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 8px 16px;
+      align-items: start;
+    }
+
     .footer {
       display: grid;
       grid-template-columns: minmax(0, 1fr);
@@ -42,6 +49,10 @@
     }
 
     @media (width >= 48rem) {
+      .taken:has(> :nth-child(2)) {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      }
+
       :scope {
         position: relative;
         grid-template-columns: minmax(0, 15rem) minmax(0, 1fr) 6rem;

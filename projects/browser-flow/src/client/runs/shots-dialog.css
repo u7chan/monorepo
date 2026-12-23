@@ -1,0 +1,156 @@
+@layer features {
+  @scope (.shots-dialog) {
+    :scope {
+      --turn: 0s;
+      box-sizing: border-box;
+      width: min(100% - 32px, 1314px, (100dvh - 250px) * 16 / 9);
+      min-width: min(100% - 32px, 420px);
+      max-width: none;
+      padding: 16px;
+      border: 1px solid var(--color-divider);
+      border-radius: var(--radius);
+      background: var(--color-surface);
+      color: var(--color-text);
+    }
+
+    :scope::backdrop {
+      background: rgb(0 0 0 / 0.7);
+    }
+
+    .stepper {
+      display: flex;
+      overflow-x: auto;
+      list-style: none;
+    }
+
+    li {
+      position: relative;
+      flex: 1 0 var(--control-height);
+      display: grid;
+      place-items: center;
+
+      &:not(:first-child)::before,
+      &:not(:first-child)::after {
+        content: '';
+        position: absolute;
+        top: calc(50% - 1px);
+        right: calc(50% + 14px);
+        width: calc(100% - 28px);
+        height: 2px;
+        background: var(--color-divider);
+      }
+
+      &:not(:first-child)::after {
+        background: var(--color-text);
+        transform: scaleX(0);
+        transform-origin: left;
+        transition: transform var(--turn) ease-out;
+      }
+
+      &[data-passed='true']::after {
+        transform: scaleX(1);
+      }
+    }
+
+    li button {
+      display: grid;
+      place-items: center;
+      width: var(--control-height);
+      height: var(--control-height);
+      padding: 0;
+      border: 0;
+      background: none;
+      cursor: pointer;
+
+      &:focus-visible {
+        outline-offset: -2px;
+      }
+    }
+
+    li button span {
+      display: grid;
+      place-items: center;
+      box-sizing: border-box;
+      width: 28px;
+      height: 28px;
+      border: 2px solid var(--color-control);
+      border-radius: 50%;
+      background: var(--color-surface);
+      color: var(--color-muted);
+      font-size: 14px;
+      font-weight: 600;
+      transition:
+        background-color var(--turn),
+        border-color var(--turn),
+        color var(--turn),
+        box-shadow var(--turn);
+    }
+
+    [data-passed='true'] button span {
+      border-color: var(--color-text);
+      color: var(--color-text);
+    }
+
+    [data-failed='true'] button span {
+      border-color: var(--color-danger);
+      color: var(--color-danger);
+    }
+
+    li button[aria-current] span {
+      background: var(--color-text);
+      color: var(--color-surface);
+    }
+
+    [data-failed='true'] [aria-current] span {
+      background: var(--color-danger);
+      color: var(--color-surface);
+    }
+
+    p {
+      margin-block: 4px 12px;
+      font-size: 14px;
+      font-weight: 600;
+      text-align: center;
+
+      span {
+        display: inline-block;
+        animation: shots-dialog-appear var(--turn) ease-out;
+      }
+    }
+
+    .screens {
+      overflow: hidden;
+    }
+
+    .track {
+      display: flex;
+      transition: transform var(--turn) ease-out;
+
+      & > * {
+        flex: 0 0 100%;
+      }
+    }
+
+    .buttons {
+      display: flex;
+      gap: 8px;
+      margin-top: 12px;
+
+      & > :last-child {
+        margin-left: auto;
+      }
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      :scope {
+        --turn: 0.3s;
+      }
+    }
+  }
+
+  @keyframes shots-dialog-appear {
+    from {
+      opacity: 0;
+    }
+  }
+}

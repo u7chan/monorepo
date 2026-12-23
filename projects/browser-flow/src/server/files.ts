@@ -5,6 +5,8 @@ export async function replaceFile(path: string, data: string | Uint8Array) {
   await rename(`${path}.tmp`, path)
 }
 
+export const newId = () => crypto.randomUUID().slice(0, 8)
+
 export function createQueue() {
   let last: Promise<unknown> = Promise.resolve()
   return <T>(change: () => Promise<T>): Promise<T> => {

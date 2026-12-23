@@ -6,6 +6,7 @@ import { render } from 'hono/jsx/dom'
 import { App } from './app'
 import { AuthGate } from './auth/auth-gate'
 import { checkSession } from './auth/auth-store'
+import { syncEditorUrl } from './editor/editor-url'
 import { loadFlows, watchRuns } from './flows/flows-store'
 
 render(
@@ -15,8 +16,9 @@ render(
   document.getElementById('root')!,
 )
 
-void checkSession().then((signedIn) => {
+void checkSession().then(async (signedIn) => {
   if (!signedIn) return
-  void loadFlows()
+  await loadFlows()
+  syncEditorUrl()
   watchRuns()
 })

@@ -3,9 +3,11 @@ import { Alert } from '../ui/alert'
 import { formatDateTime } from '../ui/date-time'
 import './run-failure.css'
 import { RunSteps } from './run-steps'
+import { ShotButton } from './shot-button'
+import { failureFrame } from './shots-store'
 
 export function RunFailure({ run }: { run: Run }) {
-  const screenshot = `/api/flows/${run.flowId}/screenshot?at=${run.finishedAt}`
+  const frame = failureFrame(run)
   return (
     <div class="run-failure">
       <Alert>
@@ -13,10 +15,10 @@ export function RunFailure({ run }: { run: Run }) {
         {run.error}
       </Alert>
       <RunSteps run={run} />
-      {run.hasScreenshot && (
-        <a href={screenshot} target="_blank" rel="noreferrer">
-          <img src={screenshot} alt="失敗したときの画面" />
-        </a>
+      {frame && (
+        <div class="screen">
+          <ShotButton run={run} frame={frame} />
+        </div>
       )}
     </div>
   )

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'hono/jsx/dom'
 import type { Box, PageControl, PageShot, PageText } from '../../shared/types'
+import { Spinner } from '../ui/spinner'
 import { CheckButton } from './check-button'
 import {
   address,
@@ -138,13 +139,15 @@ export function StepPhoto() {
       {shot ? (
         <>
           <p role="status">
-            <b>手順 {selectedNumber()} の画面</b> {guide(step)}
+            <b>手順 {selectedNumber()} の画面</b> {checking.value && <Spinner />}
+            {guide(step)}
             {warning(shot) && <small>{warning(shot)}</small>}
           </p>
           <Photo shot={shot} step={step} />
         </>
       ) : (
         <div class="empty">
+          {checking.value && <Spinner />}
           <p role="status">{emptyMessage()}</p>
           {!checking.value && selected.value !== 'open' && address.value.trim() && <CheckButton />}
         </div>

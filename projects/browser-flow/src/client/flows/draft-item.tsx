@@ -2,6 +2,7 @@ import type { Draft } from '../../shared/types'
 import { openEditor } from '../editor/editor-store'
 import { Button } from '../ui/button'
 import { formatDateTime } from '../ui/date-time'
+import { PencilIcon } from '../ui/icons'
 import './draft-item.css'
 import { deleting, editableFlow } from './flows-store'
 
@@ -19,6 +20,7 @@ export function DraftItem({ draft }: { draft: Draft }) {
       </div>
       <div class="manage">
         <Button look="outline" onClick={() => openEditor(flow, draft)}>
+          <PencilIcon />
           続きを編集
         </Button>
         <Button

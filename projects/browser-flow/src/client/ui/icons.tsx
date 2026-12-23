@@ -1,0 +1,61 @@
+import type { Child } from 'hono/jsx'
+
+function LineIcon({ children }: { children: Child }) {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.6"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      {children}
+    </svg>
+  )
+}
+
+export function PlayIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true">
+      <path d="M3 1.6v10.8a.6.6 0 0 0 .9.5l8.7-5.4a.6.6 0 0 0 0-1L3.9 1.1a.6.6 0 0 0-.9.5Z" />
+    </svg>
+  )
+}
+
+export function PlusIcon() {
+  return (
+    <LineIcon>
+      <path d="M8 3v10M3 8h10" />
+    </LineIcon>
+  )
+}
+
+export function EyeIcon() {
+  return (
+    <LineIcon>
+      <path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8Z" />
+      <circle cx="8" cy="8" r="2" />
+    </LineIcon>
+  )
+}
+
+export function KeyIcon() {
+  return (
+    <LineIcon>
+      <circle cx="5" cy="11" r="3" />
+      <path d="M7.2 8.8 13.5 2.5M10.5 5.5l2.3 2.3" />
+    </LineIcon>
+  )
+}
+
+export function PencilIcon() {
+  return (
+    <LineIcon>
+      <path d="M10.8 2.7l2.5 2.5L5.5 13l-3.2.7.7-3.2ZM9 4.5 11.5 7" />
+    </LineIcon>
+  )
+}

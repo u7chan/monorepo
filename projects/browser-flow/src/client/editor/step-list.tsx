@@ -1,5 +1,6 @@
 import type { Child } from 'hono/jsx'
 import { Button } from '../ui/button'
+import { PlusIcon } from '../ui/icons'
 import { useInitialFocus } from '../ui/use-initial-focus'
 import {
   address,
@@ -7,6 +8,7 @@ import {
   addStep,
   checking,
   describeStep,
+  keepsShots,
   openProgress,
   picks,
   select,
@@ -94,10 +96,33 @@ function Connector({ index }: { index: number }) {
             addingAt.value = index
           }}
         >
-          ＋ 追加
+          <PlusIcon />
+          追加
         </button>
       )}
     </li>
+  )
+}
+
+function ShotsSetting() {
+  return (
+    <div class="shots-setting">
+      <label>
+        <input
+          type="checkbox"
+          checked={keepsShots.value}
+          aria-describedby="shots-note"
+          onChange={(event: Event) => {
+            keepsShots.value = (event.currentTarget as HTMLInputElement).checked
+          }}
+        />
+        実行した画面を残す
+      </label>
+      <p id="shots-note">
+        最新の 1
+        回分を手順ごとに残します。氏名などが写ることがあります。オフでも、失敗したときの画面は残します
+      </p>
+    </div>
   )
 }
 
@@ -145,6 +170,7 @@ export function StepList() {
           <PickedValues />
         </Item>
       </ol>
+      <ShotsSetting />
     </fieldset>
   )
 }

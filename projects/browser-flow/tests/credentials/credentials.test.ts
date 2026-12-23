@@ -111,6 +111,7 @@ describe('シークレットの登録', () => {
     expect(view.shots.at(-1)?.texts.map(({ text }) => text)).toContain('12,480 pt')
 
     const id = await saveFlow(`?draft=${draft.id}`)
+    expect(id).toBe(draft.id)
     expect((await removeDraft(draft)).status).toBe(200)
     expect(await storedFiles()).toEqual([`${id}.json`])
     app = openApp()

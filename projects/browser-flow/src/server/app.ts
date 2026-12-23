@@ -17,7 +17,8 @@ export function createApp({ hostname, ...options }: ApiOptions & { hostname: str
   app.use(csrf())
   app.route('/api', createApi(options))
   app.route('/', createIcons())
-  app.get('/', () => new Response(Bun.file(join(projectDir, 'src/client/index.html'))))
+  for (const path of ['/', '/edit/:id'])
+    app.get(path, () => new Response(Bun.file(join(projectDir, 'src/client/index.html'))))
   for (const name of ['index.js', 'index.css'])
     app.get(`/static/${name}`, () => new Response(Bun.file(join(projectDir, 'static', name))))
   return app

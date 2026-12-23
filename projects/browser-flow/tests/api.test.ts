@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
-import { chmod, mkdir, readdir, readFile, stat, symlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createApp } from '../src/server/app'
 import type { FlowList, PageAction, PageControl, PageView } from '../src/shared/types'
@@ -154,11 +154,37 @@ describe('下書き', () => {
       name: '価格',
       actions: [{ kind: 'click', target: { by: 'css', css: 'button' } }],
       fields: [{ name: '価格', css: 'p' }],
+      screenshots: true,
     }
     expect((await saveDraft('prices', content, null, flow)).status).toBe(200)
     app = openApp()
     expect((await list()).drafts.map((draft) => draft.base as unknown)).toEqual([flow])
     expect((await saveDraft(null, content, null, { ...flow, url: 1 })).status).toBe(400)
+  })
+
+  it('フローとして保存しても ID を変えず、同じ ID の YAML があれば上書きしない', async () => {
+    const flow = {
+      url: content.url,
+      name: '価格',
+      actions: [],
+      fields: [{ name: '価格', css: 'p' }],
+    }
+    const saveFlow = (draft: string) =>
+      request(`/api/flows?draft=${draft}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(flow),
+      })
+    const { id } = await saved(await saveDraft(null))
+    expect(id).toMatch(/^[0-9a-f]{8}$/)
+    const path = join(flowsDir, `${id}.yaml`)
+    await mkdir(flowsDir, { recursive: true })
+    await writeFile(path, 'broken')
+    const refused = await saveFlow(id)
+    expect([refused.status, await readFile(path, 'utf8')]).toEqual([500, 'broken'])
+    await rm(path)
+    expect(await (await saveFlow(id)).json()).toEqual({ id })
+    expect(((await (await saveFlow('missing')).json()) as { id: string }).id).not.toBe('missing')
   })
 
   it('別の画面で削除された下書きを、古い版から復活させない', async () => {
@@ -224,12 +250,31 @@ describe('実行', () => {
 
   it('シークレットを保存せず、ファイルは本人だけが読める', async () => {
     await runToEnd('demo-mypage')
-    for (const file of await readdir(dataDir)) {
-      const path = join(dataDir, file)
+    const files = await readdir(dataDir, { recursive: true, withFileTypes: true })
+    for (const file of files.filter((entry) => entry.isFile())) {
+      const path = join(file.parentPath, file.name)
       const text = await readFile(path, 'utf8')
       for (const secret of Object.values(demoSecrets)) expect(text).not.toContain(secret)
       expect((await stat(path)).mode & 0o777).toBe(0o600)
     }
+  })
+
+  it('手順ごとの画面を最新の 1 回分だけ残し、フローを削除すると消す', async () => {
+    const { lastRun } = await runToEnd('demo-mypage')
+    expect(lastRun?.log?.every(({ shot }) => shot?.width === 1280)).toBe(true)
+    const image = await request('/api/flows/demo-mypage/shots/5')
+    expect(image.headers.get('Content-Type')).toBe('image/jpeg')
+    expect((await request('/api/flows/demo-mypage/shots/6')).status).toBe(404)
+    const path = join(flowsDir, 'mypage.yaml')
+    const source = await readFile(path, 'utf8')
+    await writeFile(path, source.replace('steps:', 'screenshots: false\nsteps:'))
+    const { lastRun: latest } = await runToEnd('demo-mypage')
+    expect(latest?.log?.some(({ shot }) => shot)).toBe(false)
+    expect((await request('/api/flows/demo-mypage/shots/5')).status).toBe(404)
+    await writeFile(path, source)
+    await runToEnd('demo-mypage')
+    await request('/api/flows/demo-mypage', { method: 'DELETE', headers: { Origin: base } })
+    expect(await readdir(join(dataDir, 'shots'))).toEqual([])
   })
 
   it('実行中の追加の要求を断る', async () => {
@@ -459,6 +504,20 @@ steps:
         source().replace('店頭価格', '新しい名前'),
       )
       expect((await readdir(flowsDir)).sort()).toEqual(['mypage.yaml', file])
+    })
+
+    it('画面を残さないように変えると、残っていた画面だけを消す', async () => {
+      await writeFile(join(flowsDir, file), source())
+      const before = await runToEnd('prices')
+      expect((await request('/api/flows/prices/shots/1')).status).toBe(200)
+      expect((await update({ ...before.editable, screenshots: false })).status).toBe(200)
+      expect((await request('/api/flows/prices/shots/1')).status).toBe(404)
+      const after = (await list()).flows.find(({ id }) => id === 'prices')
+      expect(after?.lastSuccess).toEqual(before.lastSuccess)
+      expect(after?.lastRun?.log?.some(({ shot }) => shot)).toBe(false)
+      expect(after?.editable?.screenshots).toBe(false)
+      expect((await update({ ...after?.editable, screenshots: true })).status).toBe(200)
+      expect(await readFile(join(flowsDir, file), 'utf8')).toBe(source())
     })
 
     it('取得する値を変えると、前回の結果を消し、次の実行で新しい値を取る', async () => {

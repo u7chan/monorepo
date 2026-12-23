@@ -4,7 +4,7 @@ import { validator } from 'hono/validator'
 import { stringify } from 'yaml'
 import { normalizePageUrl } from '../../shared/page-url'
 import type { FlowChange, PageFlow } from '../../shared/types'
-import { replaceFile } from '../files'
+import { newId, replaceFile } from '../files'
 import { actionSource, readActions, toAction } from './actions'
 import { FlowDefinitionError, parseFlow, type Flow } from './definition'
 
@@ -15,12 +15,13 @@ const isText = (value: unknown): value is string => typeof value === 'string' &&
 const missingInput = '名前と取得する値を入力してください'
 
 export function readPageFlow(body: PageFlow | undefined): PageFlow | null {
-  const { url, name, fields } = body ?? {}
+  const { url, name, fields, screenshots = true } = body ?? {}
   const actions = readActions(body?.actions)
   if (
     actions &&
     isText(url) &&
     isText(name) &&
+    typeof screenshots === 'boolean' &&
     Array.isArray(fields) &&
     fields.every((field) => isText(field?.name) && isText(field?.css))
   )
@@ -29,6 +30,7 @@ export function readPageFlow(body: PageFlow | undefined): PageFlow | null {
       name: name.trim(),
       actions,
       fields: fields.map((field) => ({ name: field.name.trim(), css: field.css })),
+      screenshots,
     }
   return null
 }
@@ -48,13 +50,17 @@ async function changeFiles(change: () => Promise<unknown>) {
   try {
     await change()
   } catch (error) {
-    if (!['EROFS', 'EACCES', 'EPERM'].includes((error as NodeJS.ErrnoException).code ?? ''))
-      throw error
+    const { code = '' } = error as NodeJS.ErrnoException
+    if (code === 'EEXIST')
+      throw new FlowStorageError(
+        '同じ ID の YAML があります。YAML を直すか、別の場所に移してください',
+      )
+    if (!['EROFS', 'EACCES', 'EPERM'].includes(code)) throw error
     throw new FlowStorageError('フローを置くフォルダーに書き込めません')
   }
 }
 
-function pageFlowSource(id: string, { url, name, actions, fields }: PageFlow): string {
+function pageFlowSource(id: string, { url, name, actions, fields, screenshots }: PageFlow): string {
   const page = URL.parse(url)
   if (!page) throw new FlowDefinitionError('URL が正しくありません')
   // Map のまま書き出さない: 数字だけの名前は読み込むと順番が変わり、同じ内容に戻らない
@@ -65,6 +71,7 @@ function pageFlowSource(id: string, { url, name, actions, fields }: PageFlow): s
     id,
     name,
     baseUrl: page.origin,
+    ...(!screenshots && { screenshots }),
     steps: [
       { goto: page.pathname + page.search + page.hash },
       ...actions.map(actionSource),
@@ -84,7 +91,9 @@ export function toPageFlow(flow: Flow, source: string): PageFlow | null {
   const fields = [...extract.fields].flatMap(([name, { target }]) =>
     target.by === 'css' ? [{ name, css: target.css }] : [],
   )
-  const pageFlow = readPageFlow({ url: flow.baseUrl + goto.path, name: flow.name, actions, fields })
+  const { name, screenshots } = flow
+  const url = flow.baseUrl + goto.path
+  const pageFlow = readPageFlow({ url, name, actions, fields, screenshots })
   if (!pageFlow) return null
   // 手順の形だけで決めない: 手書きのコメントや type: number が、保存すると消える
   try {
@@ -95,18 +104,7 @@ export function toPageFlow(flow: Flow, source: string): PageFlow | null {
   }
 }
 
-export function newFlowId({ url }: PageFlow): string {
-  const site = URL.parse(url)
-    ?.hostname.replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '')
-  return `${site}-${crypto.randomUUID().slice(0, 8)}`
-}
-
-export async function saveFlow(
-  dir: string,
-  pageFlow: PageFlow,
-  id = newFlowId(pageFlow),
-): Promise<string> {
+export async function saveFlow(dir: string, pageFlow: PageFlow, id = newId()): Promise<string> {
   const source = pageFlowSource(id, pageFlow)
   await changeFiles(async () => {
     await mkdir(dir, { recursive: true, mode: 0o700 })
