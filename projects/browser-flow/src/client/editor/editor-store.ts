@@ -53,8 +53,8 @@ export const draftWarning = signal('')
 const confirmed = signal(false)
 export const editorId = signal<string | null>(null)
 const savedDraft = signal<DraftContent | null>(null)
-let savedContent: DraftContent | null = null
-let draftVersion: string | null = null
+const savedContent = signal<DraftContent | null>(null)
+const draftVersion = signal<string | null>(null)
 let draftBase: PageFlow | null = null
 let session = 0
 let lastId = 0
@@ -87,9 +87,9 @@ export function openEditor(
   shots.value = []
   confirmed.value = false
   editorId.value = draft?.id ?? flow?.id ?? null
-  savedContent = draftContent()
-  savedDraft.value = draft && savedContent
-  draftVersion = draft?.savedAt ?? null
+  savedContent.value = draftContent()
+  savedDraft.value = draft && savedContent.value
+  draftVersion.value = draft?.savedAt ?? null
   draftBase = draft ? draft.base : (flow?.editable ?? null)
   draftWarning.value = draft ? warnChangedFlow(draft.base, flow?.editable ?? null) : ''
   checking.value = false
@@ -110,8 +110,8 @@ function restoreEdit({ at, unsaved }: KeptEdit) {
     keepsShots.value = content.screenshots
     steps.value = content.steps.map(newStep)
     picks.value = content.fields
-    if (version !== draftVersion) savedDraft.value = null
-    draftVersion = version
+    if (version !== draftVersion.value) savedDraft.value = null
+    draftVersion.value = version
     draftBase = base
     draftWarning.value = warnChangedFlow(base, editingFlow.value?.editable ?? null)
   }
@@ -126,11 +126,11 @@ export function currentEdit(): KeptEdit | null {
       ? steps.value.findIndex(({ id }) => id === selected.value)
       : selected.value
   const content = draftContent()
-  const isUnchanged = isSame(content, savedContent)
+  const isUnchanged = isSame(content, savedContent.value)
   // 変えていない内容は控えない: 再読み込みしたときに、ほかで保存された新しい内容を隠してしまう
   return {
     at,
-    unsaved: isUnchanged ? null : { content, version: draftVersion, base: draftBase },
+    unsaved: isUnchanged ? null : { content, version: draftVersion.value, base: draftBase },
   }
 }
 
@@ -450,7 +450,7 @@ export async function saveDraft() {
   editorError.value = ''
   try {
     const response = await api.drafts.$post({
-      json: { id: editorId.value, version: draftVersion, base: draftBase, content },
+      json: { id: editorId.value, version: draftVersion.value, base: draftBase, content },
     })
     if (isSignedOut(response)) return
     const result = await response.json()
@@ -461,8 +461,8 @@ export async function saveDraft() {
       return
     }
     editorId.value = result.id
-    draftVersion = result.savedAt
-    savedContent = content
+    draftVersion.value = result.savedAt
+    savedContent.value = content
     savedDraft.value = content
   } catch {
     if (opened === session) editorError.value = '一時保存できませんでした'
@@ -476,7 +476,8 @@ export async function saveFlow() {
   const opened = session
   const flow = editingFlow.value
   const after = editedFlow()
-  const draft = editorId.value && draftVersion && { id: editorId.value, version: draftVersion }
+  const draft = editorId.value &&
+    draftVersion.value && { id: editorId.value, version: draftVersion.value }
   savingFlow.value = true
   editorError.value = ''
   try {

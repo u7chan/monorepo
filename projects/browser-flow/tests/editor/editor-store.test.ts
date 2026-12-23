@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { effect } from 'hono/jsx/signal'
 import {
   addStep,
   changeAddress,
@@ -398,6 +399,33 @@ describe('一時保存', () => {
     await saveDraft()
     expect(editorAlerts()).toEqual(['更新されました', draftWarning.value])
     expect(draftWarning.value).toContain('変更されました')
+  })
+
+  it('下書きの続きを一時保存すると、再読み込み用の控えも新しい版になる', async () => {
+    const draft: Draft = {
+      url,
+      name: '価格',
+      steps: [],
+      fields: [],
+      screenshots: true,
+      id: 'draft',
+      savedAt: 'v0',
+      base: null,
+    }
+    openEditor(null, draft)
+    let kept: ReturnType<typeof currentEdit> = null
+    const stop = effect(() => {
+      kept = currentEdit()
+    })
+    flowName.value = '新しい名前'
+    await saveDraft()
+    await Bun.sleep(0)
+    stop()
+    openEditor(null, { ...draft, ...sent[0]!.content, savedAt: 'v1' }, kept)
+    expect(isDraftSaved()).toBe(true)
+    flowName.value = '別の名前'
+    await saveDraft()
+    expect(sent.map(({ version }) => version)).toEqual(['v0', 'v1'])
   })
 
   it('一時保存していなければ、フローを保存しても下書きを消さない', async () => {
