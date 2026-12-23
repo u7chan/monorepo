@@ -1,0 +1,55 @@
+import { describe, expect, it } from 'bun:test'
+import { parseFlow, requiredSecrets } from '../../src/server/flows/definition'
+
+function source(steps: string, baseUrl = 'https://example.com') {
+  return `id: sample\nname: 例\ndescription: 例の説明\nbaseUrl: ${baseUrl}\nsteps:\n${steps}\n`
+}
+
+describe('parseFlow', () => {
+  it('5つの命令を読み込む', () => {
+    const flow = parseFlow(
+      source(`  - goto: /login
+  - fill: { label: ID, secret: EXAMPLE_ID }
+  - click: { role: button, name: ログイン }
+  - waitForUrl: /mypage
+  - extract:
+      ポイント: { css: .point, type: number }
+      ランク: { text: ゴールド }`),
+    )
+    expect(flow.steps.map(({ kind }) => kind)).toEqual([
+      'goto',
+      'fill',
+      'click',
+      'waitForUrl',
+      'extract',
+    ])
+    expect(requiredSecrets(flow)).toEqual(['EXAMPLE_ID'])
+  })
+
+  it.each([
+    ['知らない命令', '  - goto: /\n  - press: Enter', '2番目のステップ: 「press」という命令は'],
+    ['1ステップに複数の命令', '  - goto: /\n    click: { text: a }', '命令を1つだけ'],
+    ['要素の指定がない', '  - click: { name: 送信 }', '1番目のステップ（click）: 要素は'],
+    ['要素の指定が2つある', '  - click: { text: a, css: .a }', 'どれか1つ'],
+    ['知らないキー', '  - click: { txet: a }', '「txet」は使えません'],
+    ['値を直接書いたシークレット', '  - fill: { label: ID, secret: my-id }', '環境変数名'],
+    ['知らない型', '  - extract: { 日付: { css: .d, type: date } }', '「日付」: 「type」は'],
+    ['別サイトへの移動', '  - goto: //evil.example/', '同じサイト'],
+    ['重複したキー', '  - click:\n      css: .a\n      css: .b', '8行目: 同じキー'],
+    ['引用符のない * で始まるセレクター', '  - click: { css: *.a }', '引用符で囲んで'],
+    ['壊れた YAML', '  - goto: [/', 'YAML の書き方'],
+  ])('%sは場所を示して断る', (_, steps, message) => {
+    expect(() => parseFlow(source(steps))).toThrow(message)
+  })
+
+  it.each(['example.com', 'file:///etc/passwd', 'https://example.com/app'])(
+    'baseUrl が %s なら断る',
+    (baseUrl) => {
+      expect(() => parseFlow(source('  - goto: /', baseUrl))).toThrow('baseUrl')
+    },
+  )
+
+  it('ファイル名に使えない id を断る', () => {
+    expect(() => parseFlow(source('  - goto: /').replace('sample', '../sample'))).toThrow('「id」')
+  })
+})

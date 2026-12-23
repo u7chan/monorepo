@@ -1,0 +1,10 @@
+@layer ui {
+  .alert {
+    padding: 10px 14px;
+    border-radius: 8px;
+    background: var(--color-danger-fill);
+    color: var(--color-danger);
+    font-size: 14px;
+    overflow-wrap: anywhere;
+  }
+}

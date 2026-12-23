@@ -1,0 +1,35 @@
+@layer base, ui, features;
+
+@layer base {
+  :root {
+    color-scheme: light dark;
+    --color-surface: light-dark(#ffffff, #14181d);
+    --color-text: light-dark(#1d2630, #e4e9ee);
+    --color-muted: light-dark(#5a6875, #9aa8b5);
+    --color-divider: light-dark(#dde3e8, #2b333c);
+    --color-primary: light-dark(#0b6b5d, #0e7f6e);
+    --color-primary-text: #ffffff;
+    --color-accent: light-dark(#0b6b5d, #4fd1b8);
+    --color-danger: light-dark(#b3261e, #ff8a80);
+    --color-danger-fill: light-dark(#fdeeec, #3a1d1b);
+  }
+
+  body {
+    margin: 0;
+    background: var(--color-surface);
+    color: var(--color-text);
+    font-family: system-ui, sans-serif;
+    line-height: 1.6;
+  }
+
+  h1,
+  h2,
+  p,
+  dl,
+  dd,
+  ul,
+  ol {
+    margin: 0;
+    padding: 0;
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "name": "browser-flow",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun build src/client/index.tsx --outdir static --target browser --minify",
+    "dev": "bun run --parallel dev:client dev:server",
+    "dev:client": "bun build src/client/index.tsx --outdir static --target browser --watch",
+    "dev:server": "bun --watch src/server/index.ts",
+    "start": "bun run build && bun src/server/index.ts",
+    "demo": "bun run build && bun demo/start.ts",
+    "lint": "bun lint src tests demo --max-warnings=0",
+    "typecheck": "tsc --noEmit",
+    "check": "bun fmt --check && bun run lint && bun run typecheck && bun test"
+  },
+  "dependencies": {
+    "hono": "5.0.5",
+    "playwright": "^1.66.1",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.5.0",
+    "typescript": "^7.1.2"
+  }
+}

@@ -1,0 +1,90 @@
+# browser-flow
+
+YAML で書いた流れに沿ってブラウザーを動かし、ログイン先のページから値を取得する個人向けの実験アプリ。
+
+ID とパスワードだけでログインできるサイトが対象。2 段階認証と CAPTCHA には対応しない。使う前に、対象サイトの規約で自動アクセスが禁止されていないかを確かめる。
+
+## 準備
+
+```bash
+bun install
+npx playwright install --only-shell chromium
+```
+
+## 試す
+
+```bash
+bun run demo
+```
+
+http://127.0.0.1:3000 を開く。同梱のダミーサイト（ポート 3001）にログインし、成功と失敗の両方を確かめられる。
+
+## 使う
+
+1. `~/.config/browser-flow/flows/` に YAML を置く。実サイト用のフローはリポジトリに入れない
+2. YAML に書いた名前の環境変数に、ID とパスワードを設定する（このフォルダーの `.env` でもよい。Git の対象外）
+3. `bun run start` で起動し、画面の「実行」を押す
+
+YAML は画面を開くたびに読み直すので、書き換えても再起動は要らない。
+
+### フローの書き方
+
+```yaml
+id: example-mypage
+name: MyPage のポイント
+description: 会員ページから現在のポイントを取得する
+baseUrl: https://example.com
+steps:
+  - goto: /login
+  - fill: { label: ID, secret: EXAMPLE_ID }
+  - fill: { label: パスワード, secret: EXAMPLE_PASSWORD }
+  - click: { role: button, name: ログイン }
+  - waitForUrl: /mypage
+  - extract:
+      ポイント: { css: .point-value, type: number }
+```
+
+| 命令         | 内容                                                                        |
+| ------------ | --------------------------------------------------------------------------- |
+| `goto`       | `baseUrl` の中のパスを開く                                                  |
+| `fill`       | `secret` に書いた環境変数の値を入力する                                     |
+| `click`      | 要素を押す                                                                  |
+| `waitForUrl` | そのパスに移るのを待つ（`?` 以降は見ない）                                  |
+| `extract`    | 要素の文字を取得する。`type: number` なら `12,480 pt` を `12480` として読む |
+
+要素は `label`、`role`（`name` を添えられる）、`text`、`css` のどれか 1 つで指定する。`css` 以外は完全一致。各ステップは 15 秒で打ち切り、失敗しても再試行しない。
+
+`type: number` は、`▲1,200` や `△300` のように負の数か増減の印かを区別できないものを、値にせず失敗させる。
+
+### 環境変数
+
+| 名前                     | 既定値                         |
+| ------------------------ | ------------------------------ |
+| `HOST`                   | `127.0.0.1`                    |
+| `PORT`                   | `3000`                         |
+| `BROWSER_FLOW_FLOWS_DIR` | `~/.config/browser-flow/flows` |
+| `BROWSER_FLOW_DATA_DIR`  | `~/.local/state/browser-flow`  |
+
+## 注意
+
+- 画面にログイン機能はない。`HOST=0.0.0.0` にすると、同じネットワークの誰でも取得した値を見て実行できる
+- 取得した値と失敗時の画面は、暗号化せずに保存する。入力欄は塗りつぶすが、ページに表示された個人情報は写る
+- 入力した値は、取得した文字列とエラーの中では `***` に置き換える
+- シークレットは `baseUrl` と同じオリジンのページでだけ入力する
+
+## 開発
+
+```bash
+bun run dev    # 画面のビルドとサーバーを監視つきで動かす
+bun run check  # 整形、lint、型、テスト
+```
+
+| Path                                    | 役割                                  |
+| --------------------------------------- | ------------------------------------- |
+| `src/server/flows/`                     | YAML の読み込みと検証                 |
+| `src/server/runs/`                      | 実行と結果の保存。HTTP には依存しない |
+| `src/client/flows/`、`src/client/runs/` | 一覧と実行結果の表示                  |
+| `src/client/ui/`                        | 共通の部品                            |
+| `demo/`                                 | ダミーサイトとフローの例              |
+
+CSS は部品ごとに 1 ファイルとし、`@layer` と `@scope` で影響範囲を閉じる。

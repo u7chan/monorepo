@@ -1,0 +1,25 @@
+@layer ui {
+  .button {
+    flex: none;
+    min-width: 88px;
+    min-height: 44px;
+    padding: 0 18px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--color-primary);
+    color: var(--color-primary-text);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:active {
+      filter: brightness(0.88);
+    }
+
+    &:disabled {
+      opacity: 0.45;
+      filter: none;
+      cursor: default;
+    }
+  }
+}

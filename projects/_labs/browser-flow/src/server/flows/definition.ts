@@ -1,0 +1,193 @@
+import { parse, YAMLParseError } from 'yaml'
+
+export type Target =
+  | { by: 'label'; label: string }
+  | { by: 'role'; role: string; name?: string }
+  | { by: 'text'; text: string }
+  | { by: 'css'; css: string }
+
+export type ExtractField = { target: Target; type: 'text' | 'number' }
+
+export type Step =
+  | { kind: 'goto'; path: string }
+  | { kind: 'fill'; target: Target; secret: string }
+  | { kind: 'click'; target: Target }
+  | { kind: 'waitForUrl'; path: string }
+  | { kind: 'extract'; fields: Map<string, ExtractField> }
+
+export type Flow = {
+  id: string
+  name: string
+  description: string
+  baseUrl: string
+  steps: Step[]
+}
+
+export class FlowDefinitionError extends Error {}
+
+type Mapping = Record<string, unknown>
+
+const stepKinds = ['goto', 'fill', 'click', 'waitForUrl', 'extract']
+const targetKeys = ['label', 'role', 'name', 'text', 'css']
+const idPattern = /^[a-z0-9][a-z0-9-]*$/
+const secretPattern = /^[A-Z][A-Z0-9_]*$/
+
+function fail(place: string, message: string): never {
+  throw new FlowDefinitionError(place ? `${place}: ${message}` : message)
+}
+
+function mapping(value: unknown, place: string, allowedKeys?: string[]): Mapping {
+  if (typeof value !== 'object' || value === null || Array.isArray(value))
+    fail(place, '「キー: 値」の形で書いてください')
+  const unknownKey = allowedKeys && Object.keys(value).find((key) => !allowedKeys.includes(key))
+  if (unknownKey)
+    fail(place, `「${unknownKey}」は使えません（使えるもの: ${allowedKeys.join(', ')}）`)
+  return value as Mapping
+}
+
+function text(source: Mapping, key: string, place: string): string {
+  const value = source[key]
+  if (typeof value !== 'string' || !value.trim())
+    fail(place, `「${key}」を文字列で指定してください`)
+  return value
+}
+
+function parseBaseUrl(value: string): string {
+  const url = URL.parse(value)
+  if (!url || !['http:', 'https:'].includes(url.protocol))
+    fail('', '「baseUrl」は http:// か https:// で始まる URL にしてください')
+  if (value.replace(/\/$/, '') !== url.origin)
+    fail('', '「baseUrl」にはパスなどを付けず、https://example.com の形で書いてください')
+  return url.origin
+}
+
+function parsePath(value: unknown, baseUrl: string, place: string): string {
+  if (typeof value !== 'string' || !value.startsWith('/'))
+    fail(place, '「/」で始まるパスを指定してください')
+  if (URL.parse(value, baseUrl)?.origin !== baseUrl)
+    fail(place, 'baseUrl と同じサイトのパスだけを指定できます')
+  return value
+}
+
+function parseTarget(source: Mapping, place: string): Target {
+  const kinds = ['label', 'role', 'text', 'css'].filter((key) => key in source)
+  if (kinds.length !== 1) fail(place, '要素は label, role, text, css のどれか1つで指定してください')
+  if ('name' in source && !('role' in source))
+    fail(place, '「name」は role と一緒に指定してください')
+  switch (kinds[0]) {
+    case 'label':
+      return { by: 'label', label: text(source, 'label', place) }
+    case 'role':
+      return {
+        by: 'role',
+        role: text(source, 'role', place),
+        ...('name' in source && { name: text(source, 'name', place) }),
+      }
+    case 'text':
+      return { by: 'text', text: text(source, 'text', place) }
+    default:
+      return { by: 'css', css: text(source, 'css', place) }
+  }
+}
+
+function parseFields(value: unknown, place: string): Map<string, ExtractField> {
+  const entries = Object.entries(mapping(value, place))
+  if (!entries.length) fail(place, '取得する項目を1つ以上書いてください')
+  return new Map(
+    entries.map(([name, raw]) => {
+      const fieldPlace = `${place} の「${name}」`
+      const field = mapping(raw, fieldPlace, [...targetKeys, 'type'])
+      const type = field.type ?? 'text'
+      if (type !== 'text' && type !== 'number')
+        fail(fieldPlace, '「type」は text か number にしてください')
+      return [name, { target: parseTarget(field, fieldPlace), type }]
+    }),
+  )
+}
+
+function parseStep(value: unknown, index: number, baseUrl: string): Step {
+  const position = `${index + 1}番目のステップ`
+  const entries = Object.entries(mapping(value, position))
+  const [kind, body] = entries[0] ?? []
+  if (entries.length !== 1 || !kind) fail(position, '命令を1つだけ書いてください')
+  const place = `${position}（${kind}）`
+  switch (kind) {
+    case 'goto':
+    case 'waitForUrl':
+      return { kind, path: parsePath(body, baseUrl, place) }
+    case 'click':
+      return { kind, target: parseTarget(mapping(body, place, targetKeys), place) }
+    case 'fill': {
+      const source = mapping(body, place, [...targetKeys, 'secret'])
+      const secret = text(source, 'secret', place)
+      if (!secretPattern.test(secret))
+        fail(place, '「secret」には値ではなく、大文字の環境変数名を書いてください')
+      return { kind, target: parseTarget(source, place), secret }
+    }
+    case 'extract':
+      return { kind, fields: parseFields(body, place) }
+    default:
+      fail(position, `「${kind}」という命令はありません（使えるもの: ${stepKinds.join(', ')}）`)
+  }
+}
+
+function parseYaml(source: string): unknown {
+  try {
+    return parse(source)
+  } catch (error) {
+    if (!(error instanceof YAMLParseError))
+      return fail('', 'YAML を読めません。* や & で始まる値は引用符で囲んでください')
+    const line = error.linePos?.[0].line
+    const reason =
+      error.code === 'DUPLICATE_KEY' ? '同じキーが2回あります' : 'YAML の書き方が正しくありません'
+    return fail(line ? `${line}行目` : '', reason)
+  }
+}
+
+export function parseFlow(source: string): Flow {
+  const root = mapping(parseYaml(source), '', ['id', 'name', 'description', 'baseUrl', 'steps'])
+  const id = text(root, 'id', '')
+  if (!idPattern.test(id)) fail('', '「id」は英小文字、数字、ハイフンで書いてください')
+  const baseUrl = parseBaseUrl(text(root, 'baseUrl', ''))
+  if (!Array.isArray(root.steps) || !root.steps.length)
+    fail('', '「steps」にステップを1つ以上書いてください')
+  return {
+    id,
+    name: text(root, 'name', ''),
+    description: text(root, 'description', ''),
+    baseUrl,
+    steps: root.steps.map((step, index) => parseStep(step, index, baseUrl)),
+  }
+}
+
+export function requiredSecrets(flow: Flow): string[] {
+  return [...new Set(flow.steps.flatMap((step) => (step.kind === 'fill' ? [step.secret] : [])))]
+}
+
+function describeTarget(target: Target): string {
+  switch (target.by) {
+    case 'label':
+      return `「${target.label}」`
+    case 'role':
+      return target.name ? `「${target.name}」` : target.role
+    case 'text':
+      return `「${target.text}」`
+    case 'css':
+      return target.css
+  }
+}
+
+export function describeStep(step: Step): string {
+  switch (step.kind) {
+    case 'goto':
+      return `${step.path} を開く`
+    case 'fill':
+      return `${describeTarget(step.target)}に入力する`
+    case 'click':
+      return `${describeTarget(step.target)}を押す`
+    case 'waitForUrl':
+      return `${step.path} に移るのを待つ`
+    case 'extract':
+      return `${[...step.fields.keys()].map((name) => `「${name}」`).join('')}を取得する`
+  }
+}
