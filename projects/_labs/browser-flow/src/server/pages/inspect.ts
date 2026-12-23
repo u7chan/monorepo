@@ -63,6 +63,47 @@ function collectTexts({ width, height }: { width: number; height: number }): Pag
   })
 }
 
+const steadyStyle = '*, ::before, ::after { transition: none !important }'
+
+function addStyleSheet(css: string): CSSStyleSheet {
+  const sheet = new CSSStyleSheet()
+  sheet.replaceSync(css)
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
+  return sheet
+}
+
+function cutPage(sheet: CSSStyleSheet, { steady, height }: { steady: string; height: number }) {
+  // overflow を hidden にしない: 先頭の余白の重なり方が変わり、横にはみ出した部分も消える
+  sheet.replaceSync(`${steady}
+    :root { overflow: auto !important }
+    :root > body {
+      height: ${height}px !important;
+      max-height: none !important;
+      overflow-x: visible !important;
+      overflow-y: clip !important;
+    }`)
+  const body = getComputedStyle(document.body)
+  const isApplied =
+    body.height === `${height}px` &&
+    body.maxHeight === 'none' &&
+    body.overflowX === 'visible' &&
+    body.overflowY === 'clip'
+  // 文字の位置の比較に任せない: ページ側の !important に負けると、位置は同じまま写真だけが欠ける
+  if (!isApplied) sheet.replaceSync(steady)
+}
+
+function isSameLayout(before: PageText[], after: PageText[]): boolean {
+  // 完全な一致にしない: ページ自身のわずかな動きでも、遅い撮り方に戻ってしまう
+  const isNear = (a: number, b: number) => Math.abs(a - b) <= 2
+  return (
+    before.length === after.length &&
+    before.every(({ css, x, y }, index) => {
+      const moved = after[index]!
+      return css === moved.css && isNear(x, moved.x) && isNear(y, moved.y)
+    })
+  )
+}
+
 export async function inspectPage(url: string, timeoutMs = 15_000): Promise<PageView> {
   const browser = await openBrowser()
   try {
@@ -73,8 +114,16 @@ export async function inspectPage(url: string, timeoutMs = 15_000): Promise<Page
       width: innerWidth,
       height: Math.max(innerHeight, document.documentElement.scrollHeight),
     }))
-    const size = { width: full.width, height: Math.min(full.height, maxHeight) }
+    const cropped = full.height > maxHeight
+    const size = { width: full.width, height: cropped ? maxHeight : full.height }
+    const sheet = cropped ? await page.evaluateHandle(addStyleSheet, steadyStyle) : null
     const texts = await page.evaluate(collectTexts, size)
+    if (sheet) {
+      // clip で範囲を絞るだけにしない: Chromium はページ全体の長さに応じて撮影に時間がかかる
+      await sheet.evaluate(cutPage, { steady: steadyStyle, height: maxHeight })
+      if (!isSameLayout(texts, await page.evaluate(collectTexts, size)))
+        await sheet.evaluate((target, css) => target.replaceSync(css), steadyStyle)
+    }
     const image = await page.screenshot({
       fullPage: true,
       clip: { x: 0, y: 0, ...size },
@@ -84,7 +133,7 @@ export async function inspectPage(url: string, timeoutMs = 15_000): Promise<Page
     return {
       ...size,
       title: await page.title(),
-      cropped: full.height > maxHeight,
+      cropped,
       image: image.toString('base64'),
       texts,
     }
