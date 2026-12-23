@@ -12,7 +12,7 @@ import type {
 import { locate, openBrowser, openPage, visit, watchTraffic } from '../browser'
 import type { Credentials } from '../credentials/credentials'
 import { readActions } from '../flows/actions'
-import { maskSecrets } from '../runs/secrets'
+import { createMask } from '../runs/secrets'
 import { coverSecrets } from './cover'
 import { operate, OperationError, pickedPlace, type Secrecy } from './operate'
 
@@ -359,7 +359,7 @@ export async function inspectPage(
   credentials: Credentials = new Map(),
 ): Promise<PageView> {
   const used = usedCredentials(actions).flatMap((name) => credentials.get(name) ?? [])
-  const mask = (text: string) => maskSecrets(text, used)
+  const mask = createMask(used)
   const secrecy: Secrecy = { origin: new URL(url).origin, credentials, mask, filled: [] }
   const browser = await openBrowser()
   try {

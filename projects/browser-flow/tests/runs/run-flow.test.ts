@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it } from 'bun:test'
 import { parseFlow } from '../../src/server/flows/definition'
+import { openBrowser, openPage } from '../../src/server/browser'
 import { readNumber, runFlow } from '../../src/server/runs/run-flow'
 import {
+  colorAt,
   demoFlowSource,
   demoSecrets,
   flowWithSteps,
@@ -276,6 +278,26 @@ describe('runFlow', () => {
       })
     },
   )
+
+  it('全角で出た数字のシークレットを、取得した文字列と失敗時の画像で伏せる', async () => {
+    const { origin } = started(
+      servePage(`<body style="margin: 0"><p style="margin: 0; height: 100px; background: #f00">
+        １２３４５６７８</p><label>ID <input></label>`),
+    )
+    const steps = '  - goto: /\n  - fill: { label: ID, secret: DEMO_ID }\n  - extract: { 番号: '
+    const secrets = { DEMO_ID: '12345678' }
+    const text = flowWithSteps(origin, `${steps}{ css: p } }`)
+    expect(await runFlow(text, { ...options, secrets })).toMatchObject({ values: { 番号: '***' } })
+    const number = flowWithSteps(origin, `${steps}{ css: p, type: number } }`)
+    const outcome = await runFlow(number, { ...options, secrets })
+    if (outcome.status !== 'failed') throw new Error('失敗するはずの取得が成功しました')
+    const browser = await openBrowser()
+    const page = await openPage(browser, 5000)
+    const image = Buffer.from(outcome.screenshot!).toString('base64')
+    const color = await page.evaluate(colorAt, { image, x: 600, y: 50 })
+    await browser.close()
+    expect(color).toEqual([255, 0, 255])
+  })
 
   it.each([
     ['タグで分かれた', '<p><b>demo</b><b>-user</b></p>'],

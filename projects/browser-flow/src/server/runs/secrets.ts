@@ -12,26 +12,36 @@ function escapeHtml(value: string): string[] {
   ])
 }
 
-const groupDigits = (value: string): string[] =>
-  /^\d{4,}$/.test(value) ? [value.replace(/\B(?=(\d{3})+$)/g, ',')] : []
+const separator = '[,，\\s\\-－]?'
+
+function charPattern(char: string): string {
+  const half = char.normalize('NFKC')
+  if (!/^[!-~]$/.test(half)) return RegExp.escape(char)
+  const full = String.fromCharCode(half.charCodeAt(0) + 0xfee0)
+  return `[${RegExp.escape(half)}${full}]`
+}
+
+function secretPatterns(value: string): { length: number; pattern: string }[] {
+  const isNumber = /^\d{4,}$/.test(value.normalize('NFKC'))
+  return [value, encodeURIComponent(value), ...escapeHtml(value)].map((shown) => ({
+    length: shown.length,
+    pattern: [...shown].map(charPattern).join(isNumber && shown === value ? separator : ''),
+  }))
+}
 
 export function flowMask(flow: Flow, secrets: Secrets, credentials: Credentials) {
   const values = [
     ...requiredSecrets(flow).map((name) => secrets[name]),
     ...requiredCredentials(flow).map((name) => credentials.get(name)),
   ].filter((value) => value !== undefined)
-  return (text: string) => maskSecrets(text, values)
+  return createMask(values)
 }
 
-export function maskSecrets(text: string, values: string[]): string {
-  return values
-    .flatMap((value) => [
-      value,
-      encodeURIComponent(value),
-      ...escapeHtml(value),
-      ...groupDigits(value),
-    ])
-    .filter(Boolean)
-    .sort((a, b) => b.length - a.length)
-    .reduce((masked, value) => masked.replaceAll(value, '***'), text)
+export function createMask(values: string[]): (text: string) => string {
+  const patterns = values.filter(Boolean).flatMap(secretPatterns)
+  if (!patterns.length) return (text) => text
+  // パターンの長さで並べない: 短い数字が先に一致し、それで始まる長い値の残りが見える
+  patterns.sort((a, b) => b.length - a.length)
+  const shown = new RegExp(patterns.map(({ pattern }) => pattern).join('|'), 'gu')
+  return (text) => text.replace(shown, '***')
 }

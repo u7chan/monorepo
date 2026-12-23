@@ -7,6 +7,7 @@ import { saveFlow } from '../../src/server/flows/edit'
 import { inspectPage } from '../../src/server/pages/inspect'
 import { runFlow } from '../../src/server/runs/run-flow'
 import {
+  colorAt,
   flowWithSteps,
   inspectLast,
   serve,
@@ -34,17 +35,6 @@ async function largestDifference(images: string[]) {
     }),
   )
   return a!.reduce((largest, value, index) => Math.max(largest, Math.abs(value - b![index]!)), 0)
-}
-
-async function colorAt({ image, x, y }: { image: string; x: number; y: number }) {
-  const source = new Image()
-  source.src = `data:image/jpeg;base64,${image}`
-  await source.decode()
-  const context = new OffscreenCanvas(source.width, source.height).getContext('2d')!
-  context.drawImage(source, 0, 0)
-  return [...context.getImageData(x, y, 1, 1).data.slice(0, 3)].map((value) =>
-    value > 127 ? 255 : 0,
-  )
 }
 
 async function textsOf(body: string) {
