@@ -38,14 +38,21 @@ function requestRun(id: string, origin = base) {
   })
 }
 
-async function runToEnd(id: string) {
+async function startRun(id: string) {
   const before = (await list()).flows.find((flow) => flow.id === id)?.lastRun?.startedAt
   expect((await requestRun(id)).status).toBe(202)
-  while (true) {
-    const flow = (await list()).flows.find((item) => item.id === id)!
-    if (flow.lastRun && flow.lastRun.startedAt !== before) return flow
-    await Bun.sleep(50)
+  return async () => {
+    while (true) {
+      const flow = (await list()).flows.find((item) => item.id === id)!
+      if (flow.lastRun && flow.lastRun.startedAt !== before) return flow
+      await Bun.sleep(50)
+    }
   }
+}
+
+async function runToEnd(id: string) {
+  const finish = await startRun(id)
+  return finish()
 }
 
 beforeAll(() => {
@@ -99,11 +106,16 @@ describe('下書き', () => {
     ],
     fields: [{ name: '', css: 'p' }],
   }
-  const saveDraft = (id: unknown, body: unknown = content, version: string | null = null) =>
+  const saveDraft = (
+    id: unknown,
+    body: unknown = content,
+    version: string | null = null,
+    flow: unknown = null,
+  ) =>
     request('/api/drafts', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id, version, base: null, content: body }),
+      body: JSON.stringify({ id, version, base: flow, content: body }),
     })
 
   const saved = (response: Response) => response.json() as Promise<{ id: string; savedAt: string }>
@@ -126,14 +138,27 @@ describe('下書き', () => {
 
   it('別の画面で更新された下書きを、古い版から上書きも削除もしない', async () => {
     const { id, savedAt } = await saved(await saveDraft(null))
-    const newer = { ...content, name: '新しい' }
+    const names = ['画面 A', '画面 B']
     const statuses = await Promise.all(
-      [newer, content].map(async (body) => (await saveDraft(id, body, savedAt)).status),
+      names.map(async (name) => (await saveDraft(id, { ...content, name }, savedAt)).status),
     )
-    expect(statuses).toEqual([200, 409])
+    expect(statuses.toSorted()).toEqual([200, 409])
     expect((await removeDraft(id, savedAt)).status).toBe(409)
     expect((await saveDraft(id)).status).toBe(409)
-    expect((await list()).drafts).toMatchObject([{ id, name: '新しい' }])
+    expect((await list()).drafts).toMatchObject([{ id, name: names[statuses.indexOf(200)] }])
+  })
+
+  it('編集を始めたときのフローを残し、形の違うものは断る', async () => {
+    const flow = {
+      url: 'https://example.com/a',
+      name: '価格',
+      actions: [{ kind: 'click', target: { by: 'css', css: 'button' } }],
+      fields: [{ name: '価格', css: 'p' }],
+    }
+    expect((await saveDraft('prices', content, null, flow)).status).toBe(200)
+    app = openApp()
+    expect((await list()).drafts.map((draft) => draft.base as unknown)).toEqual([flow])
+    expect((await saveDraft(null, content, null, { ...flow, url: 1 })).status).toBe(400)
   })
 
   it('別の画面で削除された下書きを、古い版から復活させない', async () => {
@@ -208,10 +233,9 @@ describe('実行', () => {
   })
 
   it('実行中の追加の要求を断る', async () => {
-    const finished = runToEnd('demo-mypage')
-    await Bun.sleep(50)
+    const finish = await startRun('demo-mypage')
     expect((await requestRun('demo-mypage')).status).toBe(409)
-    await finished
+    await finish()
   })
 
   it('環境変数が足りなければ、変数名を示して断る', async () => {
@@ -538,19 +562,17 @@ steps:
     it('実行中のフローは変更しない', async () => {
       await writeFile(join(flowsDir, file), source())
       const body = await editable()
-      const finished = runToEnd('prices')
-      await Bun.sleep(50)
+      const finish = await startRun('prices')
       expect((await update({ ...body, name: '別の名前' })).status).toBe(409)
-      await finished
+      await finish()
       expect(await readFile(join(flowsDir, file), 'utf8')).toBe(source())
     })
   })
 
   it('実行中のフローは削除しない', async () => {
-    const finished = runToEnd('demo-mypage')
-    await Bun.sleep(50)
+    const finish = await startRun('demo-mypage')
     expect((await send('DELETE', '/api/flows/demo-mypage')).status).toBe(409)
-    await finished
+    await finish()
     expect(await readdir(flowsDir)).toEqual(['mypage.yaml'])
   })
 })
