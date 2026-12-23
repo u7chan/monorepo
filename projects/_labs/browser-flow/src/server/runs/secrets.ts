@@ -1,3 +1,5 @@
+import { requiredSecrets, type Flow } from '../flows/definition'
+
 export type Secrets = Record<string, string | undefined>
 
 function escapeHtml(value: string): string[] {
@@ -7,6 +9,11 @@ function escapeHtml(value: string): string[] {
     escaped,
     escaped.replaceAll('<', '&lt;').replaceAll('>', '&gt;'),
   ])
+}
+
+export function flowMask(flow: Flow, secrets: Secrets) {
+  const values = requiredSecrets(flow).flatMap((name) => secrets[name] ?? [])
+  return (text: string) => maskSecrets(text, values)
 }
 
 export function maskSecrets(text: string, values: string[]): string {

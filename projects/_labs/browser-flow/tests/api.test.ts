@@ -3,7 +3,14 @@ import { chmod, mkdir, readdir, readFile, stat, symlink, writeFile } from 'node:
 import { join } from 'node:path'
 import { createApp } from '../src/server/app'
 import type { FlowList } from '../src/shared/types'
-import { demoFlowSource, demoSecrets, registerPin, serveDemoSite, temporaryDir } from './helpers'
+import {
+  demoFlowSource,
+  demoSecrets,
+  registerPin,
+  serve,
+  serveDemoSite,
+  temporaryDir,
+} from './helpers'
 
 const base = 'http://127.0.0.1:3000'
 let site: ReturnType<typeof serveDemoSite>
@@ -156,6 +163,31 @@ describe('実行ログ', () => {
     await writeFile(join(flowsDir, 'mypage.yaml'), source.replace('.rank', '.member-id'))
     const { lastRun } = await runToEnd('demo-mypage')
     expect(lastRun?.log?.[5]?.details[1]).toBe('<span class="member-id">***</span>')
+  })
+
+  it.each([
+    ['エンコードした', '秘密/a@b', '%E7%A7%98%E5%AF%86%2Fa%40b'],
+    ['% を含むまま書いた', 'abc%2Bdef%3D', 'abc%2Bdef%3D'],
+  ])('%sシークレットが URL にあれば、手順と詳細の両方で伏せる', async (_, secret, path) => {
+    const page = serve(
+      () => new Response('<p>着いた</p>', { headers: { 'Content-Type': 'text/html' } }),
+    )
+    const source = `id: url
+name: URL
+baseUrl: ${page.origin}
+steps:
+  - goto: /${path}
+  - waitForUrl: /${path}
+  - fill: { label: ID, secret: DEMO_ID }`
+    await writeFile(join(flowsDir, 'url.yaml'), source)
+    app = openApp({ DEMO_ID: secret })
+    const { lastRun } = await runToEnd('url')
+    await page.stop()
+    expect(lastRun?.steps.slice(0, 2)).toEqual(['/*** を開く', '/*** に移るのを待つ'])
+    expect(lastRun?.log?.slice(0, 2).map(({ details }) => details)).toEqual([
+      [`200 ${page.origin}/***「」`],
+      [`${page.origin}/***`],
+    ])
   })
 
   it('失敗したときも、どこを探していたかを残す', async () => {

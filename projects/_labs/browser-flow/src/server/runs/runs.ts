@@ -2,6 +2,7 @@ import type { Run, StepLog } from '../../shared/types'
 import { describeStep, type Flow } from '../flows/definition'
 import type { createRecords } from './records'
 import { runFlow, type RunFlowOptions } from './run-flow'
+import { flowMask } from './secrets'
 
 export class AlreadyRunningError extends Error {}
 
@@ -21,6 +22,7 @@ export function createRuns(
 
   async function run(flow: Flow): Promise<Run> {
     if (current) throw new AlreadyRunningError()
+    const mask = flowMask(flow, options.secrets)
     const log: StepLog[] = []
     let stepStartedAt = 0
     const endStep = () => {
@@ -29,7 +31,7 @@ export function createRuns(
     }
     let running: Run = {
       flowId: flow.id,
-      steps: flow.steps.map(describeStep),
+      steps: flow.steps.map((step) => describeStep(step, mask)),
       step: null,
       status: 'running',
       startedAt: new Date().toISOString(),

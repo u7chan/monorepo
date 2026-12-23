@@ -2,6 +2,7 @@ import { useState } from 'hono/jsx/dom'
 import {
   authError,
   clearPinError,
+  newPin,
   registered,
   submitPin,
   submittingPin,
@@ -10,6 +11,11 @@ import {
 import './pin-form.css'
 
 const pinLength = 6
+
+function pinLabel() {
+  if (registered.value) return 'PIN（6桁）'
+  return newPin.value ? '確認のためもう一度（6桁）' : '新しいPIN（6桁）'
+}
 
 export function PinForm() {
   const [length, setLength] = useState(0)
@@ -26,7 +32,7 @@ export function PinForm() {
       }}
     >
       <h1>browser-flow</h1>
-      <label for="pin">{registered.value ? 'PIN（6桁）' : '新しいPIN（6桁）'}</label>
+      <label for="pin">{pinLabel()}</label>
       <div class="digits" data-wrong={String(wrongPin.value)}>
         <input
           id="pin"
@@ -43,7 +49,7 @@ export function PinForm() {
             const input = event.currentTarget as HTMLInputElement
             input.value = input.value.replace(/[^0-9]/g, '')
             setLength(input.value.length)
-            if (registered.value && input.value.length === pinLength) input.form?.requestSubmit()
+            if (input.value.length === pinLength) input.form?.requestSubmit()
           }}
           onClick={(event: Event) => {
             const input = event.currentTarget as HTMLInputElement
@@ -58,11 +64,6 @@ export function PinForm() {
           />
         ))}
       </div>
-      {!registered.value && (
-        <button type="submit" class="button" disabled={submittingPin.value}>
-          PINを登録
-        </button>
-      )}
       <p role="alert">{authError.value}</p>
     </form>
   )

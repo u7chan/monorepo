@@ -177,16 +177,28 @@ export function describeTarget(target: Target): string {
   }
 }
 
-export function describeStep(step: Step): string {
+export function readablePath(path: string): string {
+  return path.replace(/(?:%[0-9a-f]{2})+/gi, (encoded) => {
+    try {
+      return decodeURIComponent(encoded)
+    } catch {
+      return encoded
+    }
+  })
+}
+
+export function describeStep(step: Step, mask = (text: string) => text): string {
+  // 読める形に直したあとだけで伏せない: 直すと、書かれたままのシークレットと一致しなくなる
+  const path = (value: string) => mask(readablePath(mask(value)))
   switch (step.kind) {
     case 'goto':
-      return `${step.path} を開く`
+      return `${path(step.path)} を開く`
     case 'fill':
       return `${describeTarget(step.target)}に入力する`
     case 'click':
       return `${describeTarget(step.target)}を押す`
     case 'waitForUrl':
-      return `${step.path} に移るのを待つ`
+      return `${path(step.path)} に移るのを待つ`
     case 'extract':
       return `${[...step.fields.keys()].map((name) => `「${name}」`).join('')}を取得する`
   }

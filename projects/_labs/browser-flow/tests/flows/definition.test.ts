@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { parseFlow, requiredSecrets } from '../../src/server/flows/definition'
+import { describeStep, parseFlow, requiredSecrets } from '../../src/server/flows/definition'
 
 function source(steps: string, baseUrl = 'https://example.com') {
   return `id: sample\nname: 例\ndescription: 例の説明\nbaseUrl: ${baseUrl}\nsteps:\n${steps}\n`
@@ -51,5 +51,14 @@ describe('parseFlow', () => {
 
   it('ファイル名に使えない id を断る', () => {
     expect(() => parseFlow(source('  - goto: /').replace('sample', '../sample'))).toThrow('「id」')
+  })
+})
+
+describe('describeStep', () => {
+  it.each([
+    ['日本語の', '/wiki/%E3%83%88%E3%83%9E%E3%83%88', '/wiki/トマト を開く'],
+    ['一部だけ読める形に直せる', '/100%/%E7%A7%98/%FF', '/100%/秘/%FF を開く'],
+  ])('%sパスを読める形で示す', (_, path, text) => {
+    expect(describeStep({ kind: 'goto', path })).toBe(text)
   })
 })
