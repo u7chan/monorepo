@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { Hono } from 'hono'
 import { streamSSE } from 'hono/streaming'
+import { arrange } from '../shared/flow-order'
 import type { FlowList, PageFlow, Run } from '../shared/types'
 import { createAuth } from './auth/auth'
 import { explain } from './browser'
@@ -35,6 +36,7 @@ import {
 } from './flows/edit'
 import { attachmentHeader, importFlow, previewFlow, validateSource } from './flows/exchange'
 import { loadFlows } from './flows/load'
+import { createOrder, validateOrder } from './flows/order'
 import { inspectPage, usedCredentials, validatePage } from './pages/inspect'
 import { createRecords } from './runs/records'
 import { createRuns } from './runs/runs'
@@ -57,8 +59,21 @@ export function createApi({ flowsDir, dataDir, secrets, secretKey, stepTimeoutMs
   const auth = createAuth(dataDir)
   const records = createRecords(dataDir)
   const drafts = createDrafts(dataDir)
+  const order = createOrder(dataDir)
   const credentials = createCredentials(dataDir, secretKey)
   const runs = createRuns(records, { secrets, stepTimeoutMs })
+  const listFlows = async () => {
+    const { flows, problems } = await loadFlows(flowsDir)
+    return { flows: arrange(flows, await order.read()), problems }
+  }
+  // 失敗を伝えない: フローは追加できていて、もう一度追加すると二重になる
+  const putLast = (added: string) =>
+    order
+      .change(async () => {
+        const ids = (await listFlows()).flows.map(({ id }) => id)
+        return [...ids.filter((id) => id !== added), added]
+      })
+      .catch(console.error)
   const findFlow = async (id: string) =>
     (await loadFlows(flowsDir)).flows.find((flow) => flow.id === id)
   const missingSecrets = (flow: Flow) => requiredSecrets(flow).filter((name) => !secrets[name])
@@ -70,7 +85,7 @@ export function createApi({ flowsDir, dataDir, secrets, secretKey, stepTimeoutMs
     .route('/auth', auth.routes)
     .use(auth.requireSession)
     .get('/flows', async (c) => {
-      const { flows, problems } = await loadFlows(flowsDir)
+      const { flows, problems } = await listFlows()
       const saved = await drafts.list()
       const registered = await credentials.list()
       const missingCredentials = (flow: Flow) =>
@@ -102,6 +117,10 @@ export function createApi({ flowsDir, dataDir, secrets, secretKey, stepTimeoutMs
       }
       return c.json(list, 200)
     })
+    .put('/flow-order', validateOrder, async (c) => {
+      await order.change(async () => c.req.valid('json').ids)
+      return c.json({ ok: true }, 200)
+    })
     .post('/pages', validatePage, async (c) => {
       try {
         const { id, url, actions, saved } = c.req.valid('json')
@@ -120,6 +139,7 @@ export function createApi({ flowsDir, dataDir, secrets, secretKey, stepTimeoutMs
       const inherited = draft && isDraft && !(await findFlow(draft)) ? draft : undefined
       try {
         const id = await saveFlow(flowsDir, flow, inherited)
+        await putLast(id)
         if (inherited) {
           await records.remove(id)
           // 失敗を伝えない: フローは保存できていて、読めないシークレットは一覧で知らせる
@@ -198,7 +218,9 @@ export function createApi({ flowsDir, dataDir, secrets, secretKey, stepTimeoutMs
     })
     .post('/imports', validateSource, async (c) => {
       try {
-        return c.json({ id: await importFlow(flowsDir, c.req.valid('json').source) }, 201)
+        const id = await importFlow(flowsDir, c.req.valid('json').source)
+        await putLast(id)
+        return c.json({ id }, 201)
       } catch (error) {
         if (error instanceof FlowDefinitionError) return c.json({ error: error.message }, 400)
         if (error instanceof FlowStorageError) return c.json({ error: error.message }, 500)

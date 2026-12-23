@@ -10,8 +10,9 @@ import { stepFrame } from '../runs/shots-store'
 import { Alert } from '../ui/alert'
 import { Button } from '../ui/button'
 import { formatDateTime } from '../ui/date-time'
-import { KeyIcon, PlayIcon } from '../ui/icons'
+import { GripIcon, KeyIcon, PlayIcon } from '../ui/icons'
 import './flow-item.css'
+import { moveByKey, startDrag } from './flow-sorting'
 import { deleting, exporting, flowList, runningRun, startRun } from './flows-store'
 
 function FlowResult({ flow }: { flow: FlowSummary }) {
@@ -85,13 +86,30 @@ function FlowResult({ flow }: { flow: FlowSummary }) {
   )
 }
 
-export function FlowItem({ flow }: { flow: FlowSummary }) {
+function MoveHandle({ flow }: { flow: FlowSummary }) {
+  return (
+    <button
+      type="button"
+      class="move"
+      aria-label={`「${flow.name}」を並び替え（上下キーでも動かせます）`}
+      onPointerDown={(event: PointerEvent) => startDrag(event, flow.id)}
+      onKeyDown={(event: KeyboardEvent) => moveByKey(event, flow.id)}
+    >
+      <GripIcon />
+    </button>
+  )
+}
+
+export function FlowItem({ flow, canMove }: { flow: FlowSummary; canMove: boolean }) {
   const running = runningRun.value
   return (
     <section class="flow-item">
-      <div>
-        <h2>{flow.name}</h2>
-        {flow.description && <p class="description">{flow.description}</p>}
+      <div class="heading">
+        {canMove && <MoveHandle flow={flow} />}
+        <div>
+          <h2>{flow.name}</h2>
+          {flow.description && <p class="description">{flow.description}</p>}
+        </div>
       </div>
       <div class="run">
         <Button

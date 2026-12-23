@@ -1,7 +1,10 @@
 @layer features {
   @scope (.flow-list) to (.flow-item, .draft-item) {
-    :scope > .alert {
-      margin-bottom: 12px;
+    :scope {
+      display: grid;
+      position: relative;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 12px;
     }
 
     .empty {
@@ -12,6 +15,14 @@
   .add-flow {
     display: flex;
     gap: 8px;
+  }
+
+  .move-notice {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 
   @media (width < 48rem) {

@@ -4,8 +4,48 @@
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto;
       gap: 12px 16px;
-      padding-block: 16px 8px;
-      border-top: 1px solid var(--color-divider);
+      padding: 16px 16px 8px;
+      border: 1px solid var(--color-divider);
+      border-radius: var(--radius);
+      background: var(--color-surface);
+    }
+
+    :scope[data-dragging] {
+      z-index: 1;
+      border-color: var(--color-control);
+      box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
+    }
+
+    .heading {
+      display: flex;
+      gap: 4px;
+    }
+
+    .move {
+      display: grid;
+      flex: none;
+      place-items: center;
+      width: 32px;
+      height: var(--control-height);
+      margin-block: calc((24px - var(--control-height)) / 2);
+      margin-left: -8px;
+      padding: 0;
+      border: 0;
+      border-radius: var(--radius);
+      background: none;
+      color: var(--color-muted);
+      cursor: grab;
+      touch-action: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+
+      &:hover {
+        color: var(--color-text);
+      }
+
+      &:active {
+        cursor: grabbing;
+      }
     }
 
     h2 {
@@ -44,6 +84,18 @@
       margin-right: -8px;
     }
 
+    @media (prefers-reduced-motion: no-preference) {
+      :scope {
+        transition:
+          border-color 0.2s,
+          box-shadow 0.2s;
+      }
+
+      [data-sorting] > :scope:not([data-dragging]) {
+        transition: translate 0.2s ease-out;
+      }
+    }
+
     @media (width < 48rem) {
       .button:has(> .secret-label) {
         min-width: var(--control-height);
@@ -73,9 +125,9 @@
 
       :scope {
         position: relative;
-        grid-template-columns: minmax(0, 15rem) minmax(0, 1fr) 6rem;
+        grid-template-columns: minmax(0, 16rem) minmax(0, 1fr) 6rem;
         column-gap: 32px;
-        padding-block: 20px 12px;
+        padding: 20px 20px 12px;
       }
 
       .result {

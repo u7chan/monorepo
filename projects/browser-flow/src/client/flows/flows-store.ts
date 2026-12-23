@@ -1,4 +1,5 @@
 import { signal } from 'hono/jsx/signal'
+import { arrange } from '../../shared/flow-order'
 import type { FlowList, FlowSummary, Run } from '../../shared/types'
 import { api } from '../api'
 import { isSignedOut } from '../auth/auth-store'
@@ -14,6 +15,13 @@ export const openProblem = signal('')
 export const exporting = signal<{ id: string; name: string } | null>(null)
 export const deleting = signal<Deletion | null>(null)
 
+export const moveNotice = signal('')
+const movedOrder = signal<string[] | null>(null)
+let savingOrder = Promise.resolve()
+
+export const shownFlows = (): FlowSummary[] =>
+  arrange(flowList.value?.flows ?? [], movedOrder.value ?? [])
+
 export const editableFlow = (id: string): FlowSummary | null =>
   flowList.value?.flows.find((flow) => flow.id === id && flow.editable) ?? null
 
@@ -27,6 +35,32 @@ export async function loadFlows() {
   } catch {
     errorMessage.value = 'フローの一覧を取得できません'
   }
+}
+
+async function saveOrder(ids: string[]) {
+  if (movedOrder.value !== ids) return
+  try {
+    const response = await api['flow-order'].$put({ json: { ids } })
+    if (isSignedOut(response)) return
+    if (!response.ok) throw new Error(String(response.status))
+    await loadFlows()
+  } catch {
+    if (movedOrder.value === ids) errorMessage.value = '並び順を保存できませんでした'
+  } finally {
+    if (movedOrder.value === ids) movedOrder.value = null
+  }
+}
+
+export function moveFlow(id: string, to: number): Promise<void> {
+  const flows = shownFlows()
+  const from = flows.findIndex((flow) => flow.id === id)
+  if (from < 0 || from === to) return savingOrder
+  const ids = flows.map((flow) => flow.id)
+  const order = ids.toSpliced(from, 1).toSpliced(to, 0, id)
+  movedOrder.value = order
+  moveNotice.value = `「${flows[from]!.name}」を ${to + 1} 番目に移動しました`
+  savingOrder = savingOrder.then(() => saveOrder(order))
+  return savingOrder
 }
 
 export async function startRun(id: string) {
