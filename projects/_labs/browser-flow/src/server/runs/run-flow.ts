@@ -4,13 +4,12 @@ import { BrowserError, explain, openBrowser, openPage, settle, visit } from '../
 import {
   describeTarget,
   readablePath,
-  requiredSecrets,
   type ExtractField,
   type Flow,
   type Step,
   type Target,
 } from '../flows/definition'
-import { maskSecrets, type Secrets } from './secrets'
+import { flowMask, type Secrets } from './secrets'
 
 export type FlowOutcome =
   | { status: 'succeeded'; values: Values }
@@ -31,6 +30,7 @@ type Session = {
   secrets: Secrets
   values: Values
   filled: Locator[]
+  mask: (text: string) => string
   detail: (text: string) => void
 }
 
@@ -73,9 +73,9 @@ async function extract({ page, detail }: Session, name: string, { target, type }
   return value
 }
 
-function pageAddress(page: Page): string {
+function pageAddress({ page, mask }: Session): string {
   const { origin, pathname } = new URL(page.url())
-  return origin + readablePath(pathname)
+  return origin + readablePath(mask(pathname))
 }
 
 async function runStep(step: Step, session: Session) {
@@ -83,7 +83,7 @@ async function runStep(step: Step, session: Session) {
   switch (step.kind) {
     case 'goto': {
       const status = await visit(page, flow.baseUrl + step.path)
-      detail(`${status ?? ''} ${pageAddress(page)}「${await page.title()}」`.trim())
+      detail(`${status ?? ''} ${pageAddress(session)}「${await page.title()}」`.trim())
       return
     }
     case 'fill': {
@@ -102,7 +102,7 @@ async function runStep(step: Step, session: Session) {
     case 'waitForUrl': {
       const { pathname } = new URL(step.path, flow.baseUrl)
       await page.waitForURL((url) => url.origin === flow.baseUrl && url.pathname === pathname)
-      detail(pageAddress(page))
+      detail(pageAddress(session))
       return
     }
     case 'extract':
@@ -115,8 +115,7 @@ export async function runFlow(
   flow: Flow,
   { secrets, onStep, onDetail, stepTimeoutMs = 15_000 }: RunFlowOptions,
 ): Promise<FlowOutcome> {
-  const secretValues = requiredSecrets(flow).flatMap((name) => secrets[name] ?? [])
-  const mask = (text: string) => maskSecrets(text, secretValues)
+  const mask = flowMask(flow, secrets)
   const filled: Locator[] = []
   let browser: Browser | undefined
   let page: Page | undefined
@@ -129,6 +128,7 @@ export async function runFlow(
       secrets,
       values: {},
       filled,
+      mask,
       detail(text) {
         const masked = mask(text)
         onDetail?.(

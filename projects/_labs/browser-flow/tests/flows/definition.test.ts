@@ -57,7 +57,7 @@ describe('parseFlow', () => {
 describe('describeStep', () => {
   it.each([
     ['日本語の', '/wiki/%E3%83%88%E3%83%9E%E3%83%88', '/wiki/トマト を開く'],
-    ['読める形に直せない', '/100%', '/100% を開く'],
+    ['一部だけ読める形に直せる', '/100%/%E7%A7%98/%FF', '/100%/秘/%FF を開く'],
   ])('%sパスを読める形で示す', (_, path, text) => {
     expect(describeStep({ kind: 'goto', path })).toBe(text)
   })

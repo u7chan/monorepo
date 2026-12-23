@@ -165,22 +165,29 @@ describe('実行ログ', () => {
     expect(lastRun?.log?.[5]?.details[1]).toBe('<span class="member-id">***</span>')
   })
 
-  it('URL に形を変えて含まれるシークレットを伏せる', async () => {
+  it.each([
+    ['エンコードした', '秘密/a@b', '%E7%A7%98%E5%AF%86%2Fa%40b'],
+    ['% を含むまま書いた', 'abc%2Bdef%3D', 'abc%2Bdef%3D'],
+  ])('%sシークレットが URL にあれば、手順と詳細の両方で伏せる', async (_, secret, path) => {
     const page = serve(
       () => new Response('<p>着いた</p>', { headers: { 'Content-Type': 'text/html' } }),
     )
-    const secret = '秘密/a@b'
     const source = `id: url
 name: URL
 baseUrl: ${page.origin}
 steps:
-  - goto: /${encodeURIComponent(secret)}
+  - goto: /${path}
+  - waitForUrl: /${path}
   - fill: { label: ID, secret: DEMO_ID }`
     await writeFile(join(flowsDir, 'url.yaml'), source)
     app = openApp({ DEMO_ID: secret })
     const { lastRun } = await runToEnd('url')
     await page.stop()
-    expect(lastRun?.log?.[0]?.details).toEqual([`200 ${page.origin}/***「」`])
+    expect(lastRun?.steps.slice(0, 2)).toEqual(['/*** を開く', '/*** に移るのを待つ'])
+    expect(lastRun?.log?.slice(0, 2).map(({ details }) => details)).toEqual([
+      [`200 ${page.origin}/***「」`],
+      [`${page.origin}/***`],
+    ])
   })
 
   it('失敗したときも、どこを探していたかを残す', async () => {
