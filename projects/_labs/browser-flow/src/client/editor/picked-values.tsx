@@ -1,52 +1,47 @@
 import { Button } from '../ui/button'
 import { useInitialFocus } from '../ui/use-initial-focus'
-import {
-  editingFlow,
-  page,
-  picks,
-  removePick,
-  renamePick,
-  repicking,
-  startRepicking,
-  type Pick,
-} from './editor-store'
+import { isConfirmed, picks, removePick, renamePick, repicking, type Pick } from './editor-store'
 import './picked-values.css'
+
+function TakenText({ text }: { text: Pick['text'] }) {
+  if (text === undefined) return null
+  if (text === null) return <span class="missing">取れません</span>
+  return (
+    <span class="text">
+      <mark>{text}</mark>
+    </span>
+  )
+}
 
 function PickedValue({ pick: { name, text }, index }: { pick: Pick; index: number }) {
   const input = useInitialFocus(!name)
   const choosing = repicking.value === index
+  const taken = isConfirmed() ? text : undefined
   return (
-    <div>
+    <div class="value">
       <input
         ref={input}
         class="field"
-        aria-label={text ? `「${text}」の名前` : '値の名前'}
+        aria-label={taken ? `「${taken}」の名前` : '値の名前'}
         placeholder="名前"
         value={name}
         onInput={(event: Event) =>
           renamePick(index, (event.currentTarget as HTMLInputElement).value)
         }
       />
-      {text === null ? (
-        <span class="missing">開いた時点では取れません</span>
-      ) : (
-        text && (
-          <span class="text">
-            <mark>{text}</mark>
-          </span>
-        )
-      )}
+      <TakenText text={taken} />
       <span class="actions">
-        {editingFlow.value && page.value && (
-          <Button
-            look="quiet"
-            onClick={() => {
-              if (choosing) repicking.value = null
-              else startRepicking(index)
-            }}
-          >
-            {choosing ? 'やめる' : '選び直す'}
-          </Button>
+        {isConfirmed() && (
+          <span class="repick">
+            <Button
+              look="quiet"
+              onClick={() => {
+                repicking.value = choosing ? null : index
+              }}
+            >
+              {choosing ? 'やめる' : '選び直す'}
+            </Button>
+          </span>
         )}
         <Button look="quiet" onClick={() => removePick(index)}>
           外す
@@ -58,11 +53,11 @@ function PickedValue({ pick: { name, text }, index }: { pick: Pick; index: numbe
 
 export function PickedValues() {
   return (
-    <fieldset class="picked-values">
-      <legend>取得する値</legend>
+    <div class="picked-values">
       {picks.value.map((pick, index) => (
         <PickedValue key={index} pick={pick} index={index} />
       ))}
-    </fieldset>
+      {!picks.value.length && <p>確かめたあと、写真の文字を選ぶと、ここに加わります</p>}
+    </div>
   )
 }

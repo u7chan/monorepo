@@ -1,105 +1,227 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import {
-  actions,
-  address,
+  addStep,
+  changeAddress,
+  check,
+  chooseControl,
   editorError,
   flowName,
+  isConfirmed,
   openEditor,
-  openPage,
-  operate,
-  page,
   picks,
   pickText,
-  removeAction,
-  reopenPage,
+  removeStep,
+  renamePick,
+  rewriteStep,
   saveProblem,
+  select,
+  selected,
+  shots,
+  shownShot,
+  stepProgress,
+  steps,
+  stopped,
+  takeProgress,
 } from '../../src/client/editor/editor-store'
-import type { PageAction, PageView } from '../../src/shared/types'
+import type { FlowSummary, PageAction, PageShot, PageView } from '../../src/shared/types'
 
 type PageRequest = { url: string; actions: PageAction[]; saved: string[] }
 
+const url = 'https://example.com/a'
 const realFetch = globalThis.fetch
 const place = { x: 0, y: 0, width: 10, height: 10 }
-const button = { kind: 'click', name: '並べ替え', css: 'button', ...place } as const
+const button = { kind: 'click', name: '絞り込む', css: 'css:light=button', ...place } as const
+const input = { ...button, kind: 'fill', name: '品名', css: 'css:light=input', y: 20 } as const
+const price = { css: 'p', text: '1円', ...place }
 let requests: PageRequest[]
+let stopAt: number | null
 
-function answer({ url, actions: operated, saved }: PageRequest): Response {
+function shot(name: string): PageShot {
+  return {
+    width: 100,
+    height: 100,
+    cropped: false,
+    settled: true,
+    image: name,
+    texts: [],
+    controls: [button, input],
+    chosen: null,
+  }
+}
+
+function answer({ url, actions, saved }: PageRequest): Response {
   if (url.includes('broken')) return Response.json({ error: '開けません' }, { status: 502 })
+  const done = actions.slice(0, stopAt ?? actions.length)
+  const isStopped = done.length < actions.length
   const view: PageView = {
-    title: url,
-    shots: [
-      {
-        width: 100,
-        height: 100,
-        cropped: false,
-        settled: true,
-        image: '',
-        texts: [],
-        controls: [],
-      },
-    ],
-    actions: operated,
-    stopped: null,
-    saved: saved.map((css) => ({ css, text: '1円' })),
+    title: `${url} の題名`,
+    shots: [...done, null].map((_, index) => shot(`${index}`)),
+    actions: done,
+    stopped: isStopped ? '止まりました' : null,
+    saved: isStopped ? [] : saved.map((css) => ({ css, text: '1円' })),
   }
   return Response.json(view)
 }
 
-beforeEach(async () => {
+function savedFlow(): FlowSummary {
+  const actions: PageAction[] = [
+    { kind: 'fill', target: { by: 'role', role: 'textbox', name: '品名' }, text: 'トマト' },
+    { kind: 'click', target: { by: 'role', role: 'button', name: '絞り込む' } },
+  ]
+  return {
+    id: 'saved',
+    name: '価格',
+    description: '',
+    missingSecrets: [],
+    lastRun: null,
+    lastSuccess: null,
+    editable: { url, name: '価格', actions, fields: [{ name: '価格', css: 'p' }] },
+  }
+}
+
+beforeEach(() => {
   requests = []
+  stopAt = null
   globalThis.fetch = (async (_: unknown, init: RequestInit) => {
     const request = JSON.parse(init.body as string) as PageRequest
     requests.push(request)
     return answer(request)
   }) as unknown as typeof fetch
-  openEditor()
-  address.value = 'https://example.com/a'
-  await openPage()
-  await operate(button)
-  pickText({ css: 'p', text: '1円', ...place })
-  requests = []
 })
 
 afterEach(() => {
   globalThis.fetch = realFetch
 })
 
-describe('編集画面の状態', () => {
-  it('操作を変えたあとは、開き直すまで、古い写真からの操作を送らない', async () => {
-    removeAction(0)
-    await operate(button)
-    expect(requests).toEqual([])
-    expect(saveProblem()).toContain('開き直して')
-    await reopenPage()
-    await operate(button)
-    expect(requests.map((request) => request.actions.length)).toEqual([0, 1])
+describe('フローを新しく作る', () => {
+  beforeEach(async () => {
+    openEditor()
+    changeAddress(url)
+    await check()
   })
 
-  it('新しい URL を開けなければ、選んだ値、操作、名前を残す', async () => {
-    address.value = 'https://example.com/broken'
-    await openPage()
-    expect(editorError.value).toBe('開けません')
-    expect([actions.value.length, picks.value.length, flowName.value]).toEqual([
-      1,
-      1,
-      'https://example.com/a',
+  it('開いて、押すものと値を選び、確かめると保存できる', async () => {
+    addStep(0, 'click')
+    chooseControl(button)
+    expect(saveProblem()).toContain('確かめると')
+    await check()
+    expect(requests.at(-1)?.actions).toEqual([
+      { kind: 'click', target: { by: 'css', css: button.css } },
     ])
+    select('take')
+    pickText(price)
+    expect(saveProblem()).toContain('名前')
+    renamePick(0, '価格')
+    expect(saveProblem()).toBe('')
+  })
+
+  it('ページの題名をフローの名前にし、自分で付けた名前は変えない', async () => {
+    expect(flowName.value).toBe(`${url} の題名`)
+    changeAddress('https://example.com/b')
+    await check()
+    expect(flowName.value).toBe('https://example.com/b の題名')
+    flowName.value = '自分の名前'
+    changeAddress(url)
+    await check()
+    expect(flowName.value).toBe('自分の名前')
+  })
+
+  it('設定の終わっていない手順があれば、その手前までを確かめて、その手順を選ぶ', async () => {
+    addStep(0, 'click')
+    chooseControl(button)
+    addStep(1, 'fill')
+    const [, unset] = steps.value
+    select('take')
+    await check()
+    expect(requests.at(-1)).toMatchObject({ actions: [{ kind: 'click' }], saved: [] })
+    expect(selected.value).toBe(unset!.id)
+    expect(shownShot()?.image).toBe('1')
+    expect(saveProblem()).toBe('手順 3 の設定が終わっていません')
+  })
+
+  it('開けなければ、書きかけの手順と値を残す', async () => {
+    pickText(price)
+    addStep(0, 'click')
+    chooseControl(button)
+    changeAddress('https://example.com/broken')
+    await check()
+    expect(editorError.value).toBe('開けません')
+    expect([steps.value.length, picks.value.length, shots.value.length]).toEqual([1, 1, 0])
+  })
+})
+
+describe('保存したフローを編集する', () => {
+  beforeEach(() => openEditor(savedFlow()))
+
+  it('開いただけではページを操作せず、名前だけなら確かめずに保存できる', () => {
+    flowName.value = '新しい名前'
+    expect(requests).toEqual([])
+    expect(saveProblem()).toBe('')
+  })
+
+  it.each<[string, () => void, string[]]>([
+    ['文字を変える', () => rewriteStep(0, 'キャベツ'), ['0']],
+    ['押すものを選び直す', () => chooseControl({ ...button, css: 'css:light=a' }), ['0', '1']],
+    ['間に手順を足す', () => addStep(1, 'click'), ['0', '1']],
+    ['手順を外す', () => removeStep(0), ['0']],
+    ['最後の手順を外す', () => removeStep(1), ['0', '1']],
+    ['URL を変える', () => changeAddress('https://example.com/b'), []],
+  ])('%sと、その手順より前の写真だけが残り、確かめるまで保存できない', async (_, change, kept) => {
+    await check()
+    select(steps.value[1]!.id)
+    change()
+    expect(shots.value.map(({ image }) => image)).toEqual(kept)
     expect(saveProblem()).not.toBe('')
   })
 
-  it('新しい URL を開けたら、前のページの値、操作、名前を引き継がない', async () => {
-    address.value = 'https://example.com/b'
-    await openPage()
-    expect(requests).toEqual([{ url: 'https://example.com/b', actions: [], saved: [] }])
-    expect([actions.value, picks.value, flowName.value]).toEqual([[], [], 'https://example.com/b'])
+  it.each<[string, () => Promise<void>]>([
+    ['確かめたあとに、最後の手順を外した', async () => removeStep(1)],
+    [
+      '設定の終わっていない最後の手順の手前まで確かめて、その手順を外した',
+      async () => {
+        addStep(2, 'click')
+        await check()
+        removeStep(2)
+      },
+    ],
+  ])('%sときは、前の値を確認済みとして扱わない', async (_, change) => {
+    await check()
+    await change()
+    select('take')
+    expect(isConfirmed()).toBe(false)
+    expect(takeProgress().text).not.toBe('確認済み')
+    expect(shownShot()).toBeUndefined()
   })
 
-  it('開き直すときは、書きかけの URL ではなく、いまのページを開く', async () => {
-    address.value = 'https://example.com/broken'
-    removeAction(0)
-    await reopenPage()
-    expect(requests).toMatchObject([{ url: 'https://example.com/a', actions: [], saved: ['p'] }])
-    expect(page.value).not.toBeNull()
-    expect(picks.value).toHaveLength(1)
+  it('途中で止まったら、その手順と直前の写真を出し、直すまで保存できない', async () => {
+    rewriteStep(0, 'キャベツ')
+    stopAt = 1
+    await check()
+    expect(selected.value).toBe(steps.value[1]!.id)
+    expect(shownShot()?.image).toBe('1')
+    expect(stopped.value).toBe('止まりました')
+    expect([0, 1].map((index) => stepProgress(index).tone)).toEqual(['done', 'bad'])
+    expect(saveProblem()).toBe('手順 3 で止まりました')
+    stopAt = null
+    await check()
+    expect(saveProblem()).toBe('')
+  })
+
+  it('確かめている間は、押すものを選び直せない', async () => {
+    await check()
+    select(steps.value[1]!.id)
+    const checking = check()
+    chooseControl({ ...button, css: 'css:light=a' })
+    await checking
+    expect(steps.value[1]!.target).toEqual({ by: 'role', role: 'button', name: '絞り込む' })
+  })
+
+  it('取れなくなった値を知らせる', async () => {
+    globalThis.fetch = (async (_: unknown, init: RequestInit) => {
+      const view = (await answer(JSON.parse(init.body as string)).json()) as PageView
+      return Response.json({ ...view, saved: [{ css: 'p', text: null }] })
+    }) as unknown as typeof fetch
+    await check()
+    expect(takeProgress()).toEqual({ text: '取れない値あり', tone: 'bad' })
   })
 })

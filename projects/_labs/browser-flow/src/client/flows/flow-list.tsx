@@ -12,9 +12,11 @@ export function FlowList() {
     <main class="page">
       <header>
         <h1>browser-flow</h1>
-        <Button look="outline" onClick={() => openEditor()}>
-          追加
-        </Button>
+        <span class="add-flow">
+          <Button look="outline" onClick={() => openEditor()}>
+            追加
+          </Button>
+        </span>
       </header>
       <div class="flow-list">
         {errorMessage.value && <Alert>{errorMessage.value}</Alert>}
@@ -27,7 +29,7 @@ export function FlowList() {
           <FlowItem key={flow.id} flow={flow} />
         ))}
         {list && !list.flows.length && !list.problems.length && (
-          <p class="empty">フローがありません。「追加」から作れます</p>
+          <p class="empty">フローがありません。PC の画面の「追加」から作れます</p>
         )}
       </div>
       <DeleteFlowDialog />

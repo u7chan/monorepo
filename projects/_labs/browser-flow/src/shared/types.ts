@@ -36,7 +36,9 @@ export type FlowSummary = FlowRecord & {
   editable: PageFlow | null
 }
 
-type Place = { css: string; x: number; y: number; width: number; height: number }
+export type Box = { x: number; y: number; width: number; height: number }
+
+type Place = Box & { css: string }
 
 export type PageText = Place & { text: string }
 
@@ -50,6 +52,7 @@ export type PageShot = {
   image: string
   texts: PageText[]
   controls: PageControl[]
+  chosen: Box | null
 }
 
 export type PageView = {

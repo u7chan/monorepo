@@ -1,0 +1,27 @@
+@layer features {
+  @scope (.step-settings) {
+    :scope {
+      display: grid;
+      gap: 8px;
+      justify-items: start;
+    }
+
+    form {
+      width: 100%;
+    }
+
+    label {
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    p {
+      color: var(--color-muted);
+      font-size: 14px;
+    }
+
+    .button {
+      margin-left: -8px;
+    }
+  }
+}

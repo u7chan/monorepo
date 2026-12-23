@@ -1,7 +1,15 @@
 import { validator } from 'hono/validator'
 import type { ElementHandle, Page, Request } from 'playwright'
-import type { PageAction, PageControl, PageShot, PageText, PageView } from '../../shared/types'
-import { openBrowser, openPage, visit, watchTraffic } from '../browser'
+import type {
+  Box,
+  PageAction,
+  PageControl,
+  PageShot,
+  PageText,
+  PageView,
+  Target,
+} from '../../shared/types'
+import { locate, openBrowser, openPage, visit, watchTraffic } from '../browser'
 import { readActions } from '../flows/actions'
 import { operate, OperationError, pickedPlace } from './operate'
 
@@ -24,16 +32,26 @@ export const validatePage = validator('json', (body: PageRequest, c) => {
 
 type SavedPlace = { css: string; element: ElementHandle<Node> | null }
 
-type Area = { width: number; height: number; places: SavedPlace[]; prefix: string }
+type Area = {
+  width: number
+  height: number
+  places: SavedPlace[]
+  chosen: ElementHandle<Node> | null
+  prefix: string
+}
 
-type Collected = { texts: PageText[]; controls: PageControl[] }
+type Collected = { texts: PageText[]; controls: PageControl[]; chosen: Box | null }
 
 function collectPlaces({
   width,
   height,
   places,
+  chosen,
   prefix,
-}: Omit<Area, 'places'> & { places: { css: string; element: Node | null }[] }): Collected {
+}: Omit<Area, 'places' | 'chosen'> & {
+  places: { css: string; element: Node | null }[]
+  chosen: Node | null
+}): Collected {
   const savedCss = new Map(places.map(({ css, element }) => [element, css]))
   const isUnique = (css: string) => document.querySelectorAll(css).length === 1
 
@@ -135,7 +153,7 @@ function collectPlaces({
     const css = savedCss.get(element) ?? prefix + selector(element)
     return [{ text, css, ...place }]
   })
-  return { texts, controls }
+  return { texts, controls, chosen: chosen instanceof Element ? area(chosen) : null }
 }
 
 const openedMark = 'data-browser-flow-opened'
@@ -265,7 +283,18 @@ function belongsTo(page: Page, request: Request): boolean {
   }
 }
 
-async function takeShot(page: Page, places: SavedPlace[]): Promise<Omit<PageShot, 'settled'>> {
+async function findTarget(page: Page, target: Target): Promise<ElementHandle<Node> | null> {
+  const found = await locate(page, target)
+    .elementHandles()
+    .catch(() => [])
+  return found.length === 1 ? found[0]! : null
+}
+
+async function takeShot(
+  page: Page,
+  { places = [], target }: { places?: SavedPlace[]; target?: Target },
+): Promise<Omit<PageShot, 'settled'>> {
+  const element = target ? await findTarget(page, target) : null
   // 画面を縦に広げて済ませない: 100vh の要素まで伸び、実行時にはない文字が読み込まれることもある
   const scrolled = await page.evaluateHandle(markInnerScroll, openedMark)
   const openedSheet = await page.evaluateHandle(addStyleSheet, openedStyle)
@@ -277,8 +306,8 @@ async function takeShot(page: Page, places: SavedPlace[]): Promise<Omit<PageShot
   const cropped = full.height > maxHeight
   const size = { width: full.width, height: cropped ? maxHeight : full.height }
   const sheet = cropped ? await page.evaluateHandle(addStyleSheet, steadyStyle) : null
-  const area: Area = { ...size, places, prefix: pickedPlace }
-  const { texts, controls } = await page.evaluate(collectPlaces, area)
+  const area: Area = { ...size, places, chosen: element, prefix: pickedPlace }
+  const { texts, controls, chosen } = await page.evaluate(collectPlaces, area)
   if (sheet) {
     // clip で範囲を絞るだけにしない: Chromium はページ全体の長さに応じて撮影に時間がかかる
     await sheet.evaluate(cutPage, { steady: steadyStyle, height: maxHeight })
@@ -294,7 +323,7 @@ async function takeShot(page: Page, places: SavedPlace[]): Promise<Omit<PageShot
   // 開いたまま次へ進まない: 実行時とは違う配置のページを操作することになる
   const sheets = sheet ? [openedSheet, sheet] : [openedSheet]
   await scrolled.evaluate(restorePage, { mark: openedMark, sheets })
-  return { ...size, cropped, image: image.toString('base64'), texts, controls }
+  return { ...size, cropped, image: image.toString('base64'), texts, controls, chosen }
 }
 
 export async function inspectPage(
@@ -320,7 +349,7 @@ export async function inspectPage(
     const shots: PageShot[] = []
     const operated: PageAction[] = []
     for (const action of actions) {
-      shots.push({ ...(await takeShot(page, [])), settled })
+      shots.push({ ...(await takeShot(page, { target: action.target })), settled })
       try {
         const readable = await operate(page, action)
         settled = await traffic.settle()
@@ -337,7 +366,7 @@ export async function inspectPage(
       }
     }
     const places = await findSaved(page, saved, Math.min(timeoutMs, savedTimeoutMs))
-    shots.push({ ...(await takeShot(page, places)), settled })
+    shots.push({ ...(await takeShot(page, { places })), settled })
     return {
       title: await page.title(),
       shots,

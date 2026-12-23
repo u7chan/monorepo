@@ -1,57 +1,81 @@
 import { signal } from 'hono/jsx/signal'
+import { describeTarget } from '../../shared/describe'
 import { normalizePageUrl } from '../../shared/page-url'
 import type {
+  Box,
   FlowSummary,
   PageAction,
   PageControl,
   PageFlow,
   PageShot,
   PageText,
+  PageView,
+  Target,
 } from '../../shared/types'
 import { api } from '../api'
 import { isSignedOut } from '../auth/auth-store'
 import { loadFlows } from '../flows/flows-store'
 
+export type Step = {
+  id: number
+  kind: PageAction['kind']
+  target: Target | null
+  label: string
+  text: string
+}
+
 export type Pick = { name: string; css: string; text?: string | null }
+
+export type Selection = 'open' | 'take' | Step['id']
+
+export type Progress = { text: string; tone: 'done' | 'todo' | 'bad' }
 
 export const editorOpen = signal(false)
 export const editingFlow = signal<FlowSummary | null>(null)
 export const address = signal('')
-export const page = signal<PageShot | null>(null)
-export const actions = signal<PageAction[]>([])
-export const operating = signal(false)
-export const filling = signal<PageControl | null>(null)
+export const steps = signal<Step[]>([])
 export const picks = signal<Pick[]>([])
-export const repicking = signal<number | null>(null)
 export const flowName = signal('')
-export const openingPage = signal(false)
+export const shots = signal<PageShot[]>([])
+export const selected = signal<Selection>('open')
+export const addingAt = signal<number | null>(null)
+export const repicking = signal<number | null>(null)
+export const checking = signal(false)
 export const savingFlow = signal(false)
 export const editorError = signal('')
+export const stopped = signal('')
 
-const pickedUrl = signal('')
-const openedActions = signal<PageAction[]>([])
+const confirmed = signal(false)
 let session = 0
+let lastId = 0
+let titledName = ''
+
+const newStep = (kind: Step['kind'], target: Target | null = null, text = ''): Step => ({
+  id: ++lastId,
+  kind,
+  target,
+  label: '',
+  text,
+})
 
 export function openEditor(flow: FlowSummary | null = null) {
   session++
-  const { url, name, fields, ...saved } = flow?.editable ?? {
-    url: '',
-    name: '',
-    actions: [],
-    fields: [],
-  }
+  const saved = flow?.editable
   editingFlow.value = flow
-  address.value = url
-  pickedUrl.value = url
-  flowName.value = name
-  actions.value = saved.actions
-  openedActions.value = saved.actions
-  picks.value = fields
-  page.value = null
-  setOperating(false)
-  openingPage.value = false
+  address.value = saved?.url ?? ''
+  flowName.value = saved?.name ?? ''
+  titledName = ''
+  steps.value = (saved?.actions ?? []).map((action) =>
+    newStep(action.kind, action.target, action.kind === 'fill' ? action.text : ''),
+  )
+  picks.value = saved?.fields ?? []
+  shots.value = []
+  confirmed.value = false
+  checking.value = false
   savingFlow.value = false
   editorError.value = ''
+  stopped.value = ''
+  select(flow ? 'take' : 'open')
   editorOpen.value = true
 }
 
@@ -60,76 +84,67 @@ export function closeEditor() {
   editorOpen.value = false
 }
 
-export function setOperating(value: boolean) {
-  operating.value = value
-  filling.value = null
+export function select(value: Selection) {
+  selected.value = value
+  addingAt.value = null
   repicking.value = null
 }
 
-export function startRepicking(index: number) {
-  setOperating(false)
-  repicking.value = index
+// 写真の枚数で決めない: 最後の手順を外すと枚数は足りるが、値は外す前のまま残る
+export const isConfirmed = () => confirmed.value
+
+export function shownShot(): PageShot | undefined {
+  if (selected.value === 'open') return shots.value[0]
+  if (selected.value === 'take') return isConfirmed() ? shots.value.at(-1) : undefined
+  return shots.value[steps.value.findIndex(({ id }) => id === selected.value)]
 }
 
-export async function openPage() {
-  const url = address.value.trim()
-  const startsOver = !editingFlow.value && normalizePageUrl(url) !== pickedUrl.value
-  page.value = null
-  setOperating(false)
-  await visitPage(url, startsOver ? [] : actions.value, startsOver)
+function keepShots(index: number, chosen = shots.value[index]?.chosen ?? null) {
+  shots.value = shots.value
+    .slice(0, index + 1)
+    .map((shot, at) => (at === index ? { ...shot, chosen } : shot))
+  confirmed.value = false
+  stopped.value = ''
 }
 
-export async function reopenPage() {
-  page.value = null
-  setOperating(false)
-  await visitPage(pickedUrl.value, actions.value)
+export function changeAddress(value: string) {
+  address.value = value
+  shots.value = []
+  confirmed.value = false
+  stopped.value = ''
 }
 
-export async function operate({ css, kind }: PageControl, text = '') {
-  // ボタンを無効にするだけで済ませない: 古い写真の場所は、やり直した画面では別のボタンに当たる
-  if (actionsChanged()) return
-  const target = { by: 'css', css } as const
-  const action = kind === 'fill' ? { kind, target, text } : { kind, target }
-  await visitPage(pickedUrl.value, [...actions.value, action])
+export function addStep(index: number, kind: Step['kind']) {
+  const step = newStep(kind)
+  keepShots(index, null)
+  steps.value = steps.value.toSpliced(index, 0, step)
+  select(step.id)
 }
 
-async function visitPage(url: string, nextActions: PageAction[], startsOver = false) {
-  const opened = session
-  const saved = startsOver ? [] : picks.value.map(({ css }) => css)
-  editorError.value = ''
-  openingPage.value = true
-  try {
-    const response = await api.pages.$post({
-      json: { url, actions: nextActions, saved },
-    })
-    if (isSignedOut(response)) return
-    const result = await response.json()
-    if (opened !== session) return
-    if ('error' in result) {
-      editorError.value = result.error
-      return
-    }
-    if (result.stopped !== null) {
-      editorError.value = result.stopped
-      return
-    }
-    if (startsOver) {
-      picks.value = []
-      flowName.value = ''
-    }
-    const texts = new Map(result.saved.map(({ css, text }) => [css, text]))
-    picks.value = picks.value.map((pick) => ({ ...pick, text: texts.get(pick.css) ?? null }))
-    pickedUrl.value = normalizePageUrl(url)
-    actions.value = result.actions
-    openedActions.value = result.actions
-    filling.value = null
-    page.value = result.shots.at(-1)!
-    if (!editingFlow.value && !flowName.value) flowName.value = result.title.trim()
-  } catch {
-    if (opened === session) editorError.value = 'ページを開けませんでした'
-  } finally {
-    if (opened === session) openingPage.value = false
-  }
+export function removeStep(index: number) {
+  keepShots(index, null)
+  steps.value = steps.value.toSpliced(index, 1)
+  select(steps.value[index]?.id ?? 'take')
+}
+
+export function rewriteStep(index: number, text: string) {
+  keepShots(index)
+  steps.value = steps.value.map((step, at) => (at === index ? { ...step, text } : step))
+}
+
+const isSameBox = (a: Box, b: Box) =>
+  a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height
+
+export const isChosen = (control: PageControl, shot: PageShot) =>
+  shot.chosen !== null && isSameBox(control, shot.chosen)
+
+export function chooseControl({ css, name, x, y, width, height }: PageControl) {
+  const index = steps.value.findIndex(({ id }) => id === selected.value)
+  if (index < 0 || checking.value) return
+  keepShots(index, { x, y, width, height })
+  steps.value = steps.value.map((step, at) =>
+    at === index ? { ...step, target: { by: 'css', css }, label: name } : step,
+  )
 }
 
 export function pickText({ css, text }: PageText) {
@@ -146,51 +161,150 @@ export function pickText({ css, text }: PageText) {
 
 export function removePick(index: number) {
   repicking.value = null
-  picks.value = picks.value.filter((_, at) => at !== index)
+  picks.value = picks.value.toSpliced(index, 1)
 }
 
 export function renamePick(index: number, name: string) {
   picks.value = picks.value.map((pick, at) => (at === index ? { ...pick, name } : pick))
 }
 
-export function removeAction(index: number) {
-  filling.value = null
-  actions.value = actions.value.filter((_, at) => at !== index)
+export function describeStep({ kind, target, label, text }: Step): string {
+  if (!target) return 'まだ選んでいません'
+  const css = target.by === 'css' ? target.css.replace(/^css:light=/, '') : ''
+  const place = css ? (label ? `「${label}」` : css) : describeTarget(target)
+  return kind === 'fill' ? `${place}に「${text}」` : place
 }
 
-export function rewriteAction(index: number, text: string) {
-  filling.value = null
-  actions.value = actions.value.map((action, at) =>
-    at === index && action.kind === 'fill' ? { ...action, text } : action,
-  )
+function missingInStep(step: Step): string {
+  if (!step.target) return '場所を選ぶ'
+  return step.kind === 'fill' && !step.text.trim() ? '文字を入力' : ''
 }
 
-const isSame = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
-
-export const actionsChanged = () => !isSame(actions.value, openedActions.value)
+function toAction({ kind, target, text }: Step): PageAction[] {
+  if (!target) return []
+  return kind === 'fill' ? [{ kind, target, text }] : [{ kind, target }]
+}
 
 function editedFlow(): PageFlow {
   return {
-    url: pickedUrl.value,
+    url: normalizePageUrl(address.value.trim()),
     name: flowName.value.trim(),
-    actions: actions.value,
+    actions: steps.value.flatMap(toAction),
     fields: picks.value.map(({ name, css }) => ({ name: name.trim(), css })),
   }
 }
 
+const isSame = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+
+function keepsSavedSteps(): boolean {
+  const saved = editingFlow.value?.editable
+  const { url, actions } = editedFlow()
+  return (
+    !!saved &&
+    actions.length === steps.value.length &&
+    isSame([url, actions], [saved.url, saved.actions])
+  )
+}
+
+function missingInPicks(): string {
+  const names = picks.value.map(({ name }) => name.trim())
+  if (!names.length) return '値を選ぶ'
+  if (names.includes('')) return '名前を付ける'
+  return new Set(names).size < names.length ? '名前が重複' : ''
+}
+
+function progress(missing: string, isDone: boolean): Progress {
+  if (missing) return { text: missing, tone: 'todo' }
+  if (isDone) return { text: '確認済み', tone: 'done' }
+  return { text: keepsSavedSteps() ? '' : '未確認', tone: 'todo' }
+}
+
+export const openProgress = () =>
+  progress(address.value.trim() ? '' : 'URL を入力', shots.value.length > 0)
+
+export function stepProgress(index: number): Progress {
+  if (stopped.value && index === shots.value.length - 1) return { text: 'ここで停止', tone: 'bad' }
+  return progress(missingInStep(steps.value[index]!), shots.value.length > index + 1)
+}
+
+export function takeProgress(): Progress {
+  const missing = missingInPicks()
+  if (!missing && isConfirmed() && picks.value.some(({ text }) => text === null))
+    return { text: '取れない値あり', tone: 'bad' }
+  return progress(missing, isConfirmed())
+}
+
+export async function check() {
+  const url = address.value.trim()
+  if (checking.value || savingFlow.value || !url) return
+  const opened = session
+  const incomplete = steps.value.find((step) => missingInStep(step))
+  const sent = incomplete ? steps.value.slice(0, steps.value.indexOf(incomplete)) : steps.value
+  addingAt.value = null
+  repicking.value = null
+  editorError.value = ''
+  stopped.value = ''
+  checking.value = true
+  try {
+    const saved = incomplete ? [] : picks.value.map(({ css }) => css)
+    const response = await api.pages.$post({
+      json: { url, actions: sent.flatMap(toAction), saved },
+    })
+    if (isSignedOut(response)) return
+    const result = await response.json()
+    if (opened !== session) return
+    if ('error' in result) {
+      editorError.value = result.error
+      return
+    }
+    showResult(result, incomplete)
+  } catch {
+    if (opened === session) editorError.value = 'ページを開けませんでした'
+  } finally {
+    if (opened === session) checking.value = false
+  }
+}
+
+function showResult(result: PageView, incomplete: Step | undefined) {
+  shots.value = result.shots
+  confirmed.value = result.stopped === null && !incomplete
+  steps.value = steps.value.map((step, index) => {
+    const shot = result.shots[index]
+    const control = shot?.controls.find((item) => isChosen(item, shot))
+    return {
+      ...step,
+      target: result.actions[index]?.target ?? step.target,
+      label: control?.name || step.label,
+    }
+  })
+  if (!editingFlow.value && (!flowName.value || flowName.value === titledName)) {
+    titledName = result.title.trim()
+    flowName.value = titledName
+  }
+  if (result.stopped !== null) {
+    stopped.value = result.stopped
+    select(steps.value[result.shots.length - 1]!.id)
+  } else if (incomplete) {
+    select(incomplete.id)
+  } else {
+    const texts = new Map(result.saved.map(({ css, text }) => [css, text]))
+    picks.value = picks.value.map((pick) => ({ ...pick, text: texts.get(pick.css) ?? null }))
+  }
+}
+
 export function saveProblem(): string {
-  const { name, fields } = editedFlow()
-  const names = fields.map((field) => field.name)
-  if (actions.value.some((action) => action.kind === 'fill' && !action.text.trim()))
-    return '入力する文字を書いてください'
-  if (actionsChanged()) return '操作を変えたので、開き直して確かめてください'
-  if (normalizePageUrl(address.value.trim()) !== pickedUrl.value)
-    return '「開く」を押して、ページを確かめてください'
-  if (!names.length)
-    return page.value ? '写真から値を選んでください' : 'ページを開いて、値を選んでください'
-  if (names.includes('')) return '値に名前を付けてください'
-  if (new Set(names).size < names.length) return '値の名前が重なっています'
-  return name ? '' : 'フローに名前を付けてください'
+  if (!address.value.trim()) return 'ページの URL を入れてください'
+  const incomplete = steps.value.findIndex((step) => missingInStep(step))
+  if (incomplete >= 0) return `手順 ${incomplete + 2} の設定が終わっていません`
+  if (!isConfirmed() && !keepsSavedSteps())
+    return stopped.value
+      ? `手順 ${shots.value.length + 1} で止まりました`
+      : '最初から確かめると、保存できます'
+  const missing = missingInPicks()
+  if (missing === '値を選ぶ') return '取得する値を選んでください'
+  if (missing === '名前を付ける') return '値に名前を付けてください'
+  if (missing) return '値の名前が重なっています'
+  return flowName.value.trim() ? '' : 'フローに名前を付けてください'
 }
 
 export function losesResult(): boolean {
@@ -202,7 +316,7 @@ export function losesResult(): boolean {
 }
 
 export async function saveFlow() {
-  if (saveProblem()) return
+  if (saveProblem() || checking.value || savingFlow.value) return
   const opened = session
   const flow = editingFlow.value
   const after = editedFlow()
