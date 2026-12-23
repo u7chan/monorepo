@@ -18,6 +18,25 @@
       }
     }
 
+    li > div {
+      min-width: 0;
+    }
+
+    small {
+      margin-left: 8px;
+      color: var(--color-muted);
+      font-size: 13px;
+      font-weight: 400;
+    }
+
+    code {
+      display: block;
+      color: var(--color-muted);
+      font-size: 13px;
+      font-weight: 400;
+      overflow-wrap: anywhere;
+    }
+
     [data-state='done']::before {
       content: '✓';
       color: var(--color-accent);

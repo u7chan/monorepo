@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
-import { mkdir, readdir, readFile, stat, symlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readdir, readFile, stat, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createApp } from '../src/server/app'
 import type { FlowList } from '../src/shared/types'
@@ -134,6 +134,102 @@ describe('実行', () => {
 
   it('知らないフローには 404 を返す', async () => {
     expect((await requestRun('unknown')).status).toBe(404)
+  })
+})
+
+describe('実行ログ', () => {
+  it('開いたページと、値を取り出した要素の HTML を手順ごとに残す', async () => {
+    const log = (await runToEnd('demo-mypage')).lastRun!.log!
+    expect(log).toHaveLength(6)
+    expect(log[0]?.details).toEqual([`200 ${site.origin}/login「ダミー会員サイト」`])
+    expect(log[5]?.details).toEqual([
+      '「会員ランク」を探す場所: .rank',
+      '<span class="rank">ゴールド</span>',
+      '「ポイント」を探す場所: .point-value',
+      '<span class="point-value">12,480 pt</span>',
+    ])
+    for (const { ms } of log) expect(ms).toBeGreaterThanOrEqual(0)
+  })
+
+  it('要素の HTML に含まれるシークレットを伏せる', async () => {
+    const source = await demoFlowSource('mypage', site.origin)
+    await writeFile(join(flowsDir, 'mypage.yaml'), source.replace('.rank', '.member-id'))
+    const { lastRun } = await runToEnd('demo-mypage')
+    expect(lastRun?.log?.[5]?.details[1]).toBe('<span class="member-id">***</span>')
+  })
+
+  it('失敗したときも、どこを探していたかを残す', async () => {
+    const source = await demoFlowSource('mypage', site.origin)
+    await writeFile(join(flowsDir, 'mypage.yaml'), source.replace('.rank', '.missing'))
+    const { lastRun } = await runToEnd('demo-mypage')
+    expect(lastRun?.status).toBe('failed')
+    expect(lastRun?.log?.at(-1)?.details).toEqual(['「会員ランク」を探す場所: .missing'])
+  })
+})
+
+describe('画面からの追加と削除', () => {
+  const send = (method: string, path: string, body?: unknown) =>
+    request(path, {
+      method,
+      headers: { Origin: base, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+  const prices = (extra = {}) => ({
+    url: `${site.origin}/prices`,
+    name: '店頭価格',
+    fields: [{ name: 'トマト', css: 'tr:nth-of-type(1) > td.price' }],
+    ...extra,
+  })
+
+  it('選んだ値をフローとして保存し、実行して、削除できる', async () => {
+    const view = await (await send('POST', '/api/pages', { url: prices().url })).json()
+    expect(view).toMatchObject({ title: 'ダミー会員サイト' })
+    const saved = await send('POST', '/api/flows', prices())
+    expect(saved.status).toBe(201)
+    const { id } = (await saved.json()) as { id: string }
+    expect((await runToEnd(id)).lastSuccess?.values).toEqual({ トマト: '128円' })
+    expect((await send('DELETE', `/api/flows/${id}`)).status).toBe(200)
+    expect(await readdir(flowsDir)).toEqual(['mypage.yaml'])
+    expect((await readdir(dataDir)).filter((name) => name.startsWith(id))).toEqual([])
+  })
+
+  it.each([
+    ['値がない', { fields: [] }],
+    ['値の名前が重なっている', { fields: [1, 2].map(() => ({ name: 'a', css: 'p' })) }],
+    ['フローの名前がない', { name: ' ' }],
+    ['http でない URL', { url: 'file:///etc/passwd' }],
+  ])('%sものは保存しない', async (_, extra) => {
+    expect((await send('POST', '/api/flows', prices(extra))).status).toBe(400)
+    expect(await readdir(flowsDir)).toEqual(['mypage.yaml'])
+  })
+
+  it('http でない URL は開かない', async () => {
+    expect((await send('POST', '/api/pages', { url: 'file:///etc/passwd' })).status).toBe(400)
+  })
+
+  it('開けないページは理由を返す', async () => {
+    const response = await send('POST', '/api/pages', { url: `${site.origin}/unknown` })
+    expect(response.status).toBe(502)
+    expect(await response.json()).toEqual({
+      error: 'ページを開けませんでした: ページが 404 を返しました',
+    })
+  })
+
+  // root は権限を無視して書き込めるため、CI のコンテナでは確かめられない
+  it.skipIf(process.getuid?.() === 0)('フォルダーに書き込めなければ、そう伝える', async () => {
+    await chmod(flowsDir, 0o500)
+    const response = await send('POST', '/api/flows', prices())
+    await chmod(flowsDir, 0o700)
+    expect(response.status).toBe(500)
+    expect(await response.json()).toEqual({ error: 'フローを置くフォルダーに書き込めません' })
+  })
+
+  it('実行中のフローは削除しない', async () => {
+    const finished = runToEnd('demo-mypage')
+    await Bun.sleep(50)
+    expect((await send('DELETE', '/api/flows/demo-mypage')).status).toBe(409)
+    await finished
+    expect(await readdir(flowsDir)).toEqual(['mypage.yaml'])
   })
 })
 

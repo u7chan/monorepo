@@ -2,8 +2,11 @@ import { Hono } from 'hono'
 import { streamSSE } from 'hono/streaming'
 import type { FlowList, Run } from '../shared/types'
 import { createAuth } from './auth/auth'
-import { requiredSecrets, type Flow } from './flows/definition'
+import { explain } from './browser'
+import { FlowDefinitionError, requiredSecrets, type Flow } from './flows/definition'
+import { deleteFlow, FlowStorageError, saveFlow, validateNewFlow } from './flows/edit'
 import { loadFlows } from './flows/load'
+import { inspectPage, validatePageUrl } from './pages/inspect'
 import { createRecords } from './runs/records'
 import { createRuns } from './runs/runs'
 import type { Secrets } from './runs/secrets'
@@ -21,6 +24,8 @@ export function createApi({ flowsDir, dataDir, secrets, stepTimeoutMs }: ApiOpti
   const auth = createAuth(dataDir)
   const records = createRecords(dataDir)
   const runs = createRuns(records, { secrets, stepTimeoutMs })
+  const findFlow = async (id: string) =>
+    (await loadFlows(flowsDir)).flows.find((flow) => flow.id === id)
   const missingSecrets = (flow: Flow) => requiredSecrets(flow).filter((name) => !secrets[name])
 
   return new Hono()
@@ -42,9 +47,38 @@ export function createApi({ flowsDir, dataDir, secrets, stepTimeoutMs }: ApiOpti
       }
       return c.json(list, 200)
     })
+    .post('/pages', validatePageUrl, async (c) => {
+      try {
+        return c.json(await inspectPage(c.req.valid('json').url, stepTimeoutMs), 200)
+      } catch (error) {
+        return c.json({ error: `ページを開けませんでした: ${explain(error)}` }, 502)
+      }
+    })
+    .post('/flows', validateNewFlow, async (c) => {
+      try {
+        return c.json({ id: await saveFlow(flowsDir, c.req.valid('json')) }, 201)
+      } catch (error) {
+        if (error instanceof FlowDefinitionError) return c.json({ error: error.message }, 400)
+        if (error instanceof FlowStorageError) return c.json({ error: error.message }, 500)
+        throw error
+      }
+    })
+    .delete('/flows/:id', async (c) => {
+      const flow = await findFlow(c.req.param('id'))
+      if (!flow) return c.json({ error: 'フローが見つかりません' }, 404)
+      if (runs.current()?.flowId === flow.id)
+        return c.json({ error: '実行中のフローは削除できません' }, 409)
+      try {
+        await deleteFlow(flowsDir, flow.file)
+      } catch (error) {
+        if (error instanceof FlowStorageError) return c.json({ error: error.message }, 500)
+        throw error
+      }
+      await records.remove(flow.id)
+      return c.json({ ok: true }, 200)
+    })
     .post('/flows/:id/run', async (c) => {
-      const { flows } = await loadFlows(flowsDir)
-      const flow = flows.find(({ id }) => id === c.req.param('id'))
+      const flow = await findFlow(c.req.param('id'))
       if (!flow) return c.json({ error: 'フローが見つかりません' }, 404)
       const missing = missingSecrets(flow)
       if (missing.length)
@@ -54,8 +88,7 @@ export function createApi({ flowsDir, dataDir, secrets, stepTimeoutMs }: ApiOpti
       return c.json({ ok: true }, 202)
     })
     .get('/flows/:id/screenshot', async (c) => {
-      const { flows } = await loadFlows(flowsDir)
-      const flow = flows.find(({ id }) => id === c.req.param('id'))
+      const flow = await findFlow(c.req.param('id'))
       const file = flow && Bun.file(records.screenshotPath(flow.id))
       if (!file || !(await file.exists())) return c.notFound()
       return new Response(file, { headers: { 'Cache-Control': 'no-store' } })

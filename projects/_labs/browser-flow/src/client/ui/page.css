@@ -4,8 +4,19 @@
     margin-inline: auto;
     padding: 24px 20px 64px;
 
-    & > h1 {
-      margin-bottom: 12px;
+    &.wide {
+      max-width: 960px;
+    }
+
+    & > header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+
+    h1 {
       font-size: 18px;
     }
   }

@@ -27,5 +27,10 @@ export function createRecords(dir: string) {
     await replace(recordPath(flowId), JSON.stringify(record, null, 2))
   }
 
-  return { read, save, screenshotPath }
+  async function remove(flowId: string) {
+    await rm(screenshotPath(flowId), { force: true })
+    await rm(recordPath(flowId), { force: true })
+  }
+
+  return { read, save, remove, screenshotPath }
 }

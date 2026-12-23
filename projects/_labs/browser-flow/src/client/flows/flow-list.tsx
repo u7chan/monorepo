@@ -1,4 +1,7 @@
+import { openEditor } from '../editor/editor-store'
 import { Alert } from '../ui/alert'
+import { Button } from '../ui/button'
+import { DeleteFlowDialog } from './delete-flow-dialog'
 import { FlowItem } from './flow-item'
 import './flow-list.css'
 import { errorMessage, flowList } from './flows-store'
@@ -6,19 +9,26 @@ import { errorMessage, flowList } from './flows-store'
 export function FlowList() {
   const list = flowList.value
   return (
-    <div class="flow-list">
-      {errorMessage.value && <Alert>{errorMessage.value}</Alert>}
-      {list?.problems.map(({ file, message }) => (
-        <Alert key={file}>
-          {file}: {message}
-        </Alert>
-      ))}
-      {list?.flows.map((flow) => (
-        <FlowItem key={flow.id} flow={flow} />
-      ))}
-      {list && !list.flows.length && !list.problems.length && (
-        <p class="empty">フローがありません。README の手順で YAML を置いてください</p>
-      )}
-    </div>
+    <main class="page">
+      <header>
+        <h1>browser-flow</h1>
+        <Button onClick={openEditor}>追加</Button>
+      </header>
+      <div class="flow-list">
+        {errorMessage.value && <Alert>{errorMessage.value}</Alert>}
+        {list?.problems.map(({ file, message }) => (
+          <Alert key={file}>
+            {file}: {message}
+          </Alert>
+        ))}
+        {list?.flows.map((flow) => (
+          <FlowItem key={flow.id} flow={flow} />
+        ))}
+        {list && !list.flows.length && !list.problems.length && (
+          <p class="empty">フローがありません。「追加」から作れます</p>
+        )}
+      </div>
+      <DeleteFlowDialog />
+    </main>
   )
 }

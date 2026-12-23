@@ -154,7 +154,7 @@ export function parseFlow(source: string): Flow {
   return {
     id,
     name: text(root, 'name', ''),
-    description: text(root, 'description', ''),
+    description: 'description' in root ? text(root, 'description', '') : '',
     baseUrl,
     steps: root.steps.map((step, index) => parseStep(step, index, baseUrl)),
   }
@@ -164,7 +164,7 @@ export function requiredSecrets(flow: Flow): string[] {
   return [...new Set(flow.steps.flatMap((step) => (step.kind === 'fill' ? [step.secret] : [])))]
 }
 
-function describeTarget(target: Target): string {
+export function describeTarget(target: Target): string {
   switch (target.by) {
     case 'label':
       return `「${target.label}」`

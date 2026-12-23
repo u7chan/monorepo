@@ -5,6 +5,11 @@ import { html } from 'hono/html'
 export const demoAccount = { id: 'demo-user', password: 'demo-p@ss/word' }
 
 const sessionValue = 'logged-in'
+const prices = [
+  ['トマト', '128円'],
+  ['キャベツ', '198円'],
+  ['にんじん', '88円'],
+]
 
 export function createDemoSite() {
   const page = (body: unknown) =>
@@ -33,6 +38,23 @@ export function createDemoSite() {
     `)
 
   return new Hono()
+    .get('/prices', (c) =>
+      c.html(
+        page(html`
+          <h1>本日の店頭価格</h1>
+          <p>更新: <time id="updated">9:00</time></p>
+          <table>
+            ${prices.map(
+              ([name, price]) =>
+                html`<tr>
+                  <td>${name}</td>
+                  <td class="price">${price}</td>
+                </tr>`,
+            )}
+          </table>
+        `),
+      ),
+    )
     .get('/login', (c) => c.html(loginForm()))
     .post('/login', async (c) => {
       const { id, password } = await c.req.parseBody()

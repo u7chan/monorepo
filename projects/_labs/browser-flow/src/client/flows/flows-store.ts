@@ -1,11 +1,12 @@
 import { signal } from 'hono/jsx/signal'
-import type { FlowList, Run } from '../../shared/types'
+import type { FlowList, FlowSummary, Run } from '../../shared/types'
 import { api } from '../api'
 import { isSignedOut } from '../auth/auth-store'
 
 export const flowList = signal<FlowList | null>(null)
 export const runningRun = signal<Run | null>(null)
 export const errorMessage = signal('')
+export const deletingFlow = signal<FlowSummary | null>(null)
 
 export async function loadFlows() {
   try {
@@ -27,6 +28,19 @@ export async function startRun(id: string) {
     errorMessage.value = 'error' in result ? result.error : ''
   } catch {
     errorMessage.value = '実行を始められませんでした'
+  }
+}
+
+export async function deleteFlow(id: string) {
+  deletingFlow.value = null
+  try {
+    const response = await api.flows[':id'].$delete({ param: { id } })
+    if (isSignedOut(response)) return
+    const result = await response.json()
+    await loadFlows()
+    if ('error' in result) errorMessage.value = result.error
+  } catch {
+    errorMessage.value = '削除できませんでした'
   }
 }
 

@@ -7,12 +7,22 @@ function stepState(run: Run, index: number) {
   return run.status === 'succeeded' ? 'done' : run.status
 }
 
+function formatDuration(ms: number) {
+  return ms < 1000 ? `${ms}ミリ秒` : `${(ms / 1000).toFixed(1)}秒`
+}
+
 export function RunSteps({ run }: { run: Run }) {
   return (
     <ol class="run-steps">
       {run.steps.map((label, index) => (
         <li key={index} data-state={stepState(run, index)}>
-          {label}
+          <div>
+            {label}
+            {run.log?.[index]?.ms != null && <small>{formatDuration(run.log[index].ms)}</small>}
+            {run.log?.[index]?.details.map((detail, line) => (
+              <code key={line}>{detail}</code>
+            ))}
+          </div>
         </li>
       ))}
     </ol>
