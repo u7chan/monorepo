@@ -14,7 +14,8 @@ import {
   validatePageFlow,
 } from './flows/edit'
 import { loadFlows } from './flows/load'
-import { inspectPage, validatePageUrl } from './pages/inspect'
+import { inspectPage, validatePage } from './pages/inspect'
+import { OperationError } from './pages/operate'
 import { createRecords } from './runs/records'
 import { createRuns } from './runs/runs'
 import type { Secrets } from './runs/secrets'
@@ -29,7 +30,7 @@ export type ApiOptions = {
 const keepAliveMs = 5000
 
 const takesSameValues = (a: PageFlow, b: PageFlow) =>
-  a.url === b.url && isDeepStrictEqual(a.fields, b.fields)
+  a.url === b.url && isDeepStrictEqual([a.actions, a.fields], [b.actions, b.fields])
 
 export function createApi({ flowsDir, dataDir, secrets, stepTimeoutMs }: ApiOptions) {
   const auth = createAuth(dataDir)
@@ -59,11 +60,12 @@ export function createApi({ flowsDir, dataDir, secrets, stepTimeoutMs }: ApiOpti
       }
       return c.json(list, 200)
     })
-    .post('/pages', validatePageUrl, async (c) => {
+    .post('/pages', validatePage, async (c) => {
       try {
-        const { url, saved } = c.req.valid('json')
-        return c.json(await inspectPage(url, stepTimeoutMs, saved), 200)
+        const { url, actions, saved } = c.req.valid('json')
+        return c.json(await inspectPage(url, stepTimeoutMs, saved, actions), 200)
       } catch (error) {
+        if (error instanceof OperationError) return c.json({ error: error.message }, 502)
         return c.json({ error: `ページを開けませんでした: ${explain(error)}` }, 502)
       }
     })

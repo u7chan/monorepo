@@ -1,30 +1,39 @@
 import { validator } from 'hono/validator'
-import type { ElementHandle, Page } from 'playwright'
-import type { PageText, PageView } from '../../shared/types'
-import { openBrowser, openPage, settle, visit } from '../browser'
+import type { ElementHandle, Page, Request } from 'playwright'
+import type { PageAction, PageControl, PageText, PageView } from '../../shared/types'
+import { openBrowser, openPage, visit, watchTraffic } from '../browser'
+import { readActions } from '../flows/actions'
+import { operate, OperationError, pickedPlace } from './operate'
 
 const maxHeight = 6000
 const savedTimeoutMs = 3000
 
-export const validatePageUrl = validator('json', (body: { url: string; saved?: string[] }, c) => {
+type PageRequest = { url: string; actions?: PageAction[]; saved?: string[] }
+
+export const validatePage = validator('json', (body: PageRequest, c) => {
   const url = typeof body?.url === 'string' ? URL.parse(body.url) : null
   if (!url || !['http:', 'https:'].includes(url.protocol))
     return c.json({ error: 'http:// か https:// で始まる URL を入れてください' }, 400)
+  const actions = readActions(body.actions ?? [])
+  if (!actions) return c.json({ error: '操作の内容が正しくありません' }, 400)
   const saved = body.saved ?? []
   if (!Array.isArray(saved) || !saved.every((css) => typeof css === 'string'))
     return c.json({ error: '値の場所の形が正しくありません' }, 400)
-  return { url: url.href, saved }
+  return { url: url.href, actions, saved }
 })
 
 type SavedPlace = { css: string; element: ElementHandle<Node> | null }
 
-type Area = { width: number; height: number; places: SavedPlace[] }
+type Area = { width: number; height: number; places: SavedPlace[]; prefix: string }
 
-function collectTexts({
+type Collected = { texts: PageText[]; controls: PageControl[] }
+
+function collectPlaces({
   width,
   height,
   places,
-}: Omit<Area, 'places'> & { places: { css: string; element: Node | null }[] }): PageText[] {
+  prefix,
+}: Omit<Area, 'places'> & { places: { css: string; element: Node | null }[] }): Collected {
   const savedCss = new Map(places.map(({ css, element }) => [element, css]))
   const isUnique = (css: string) => document.querySelectorAll(css).length === 1
 
@@ -57,24 +66,76 @@ function collectTexts({
     return rest.slice(3)
   }
 
-  return [...document.body.querySelectorAll('*')].flatMap((element) => {
+  function area(shape: Element | Range) {
+    const rect = shape.getBoundingClientRect()
+    const x = rect.x + scrollX
+    const y = rect.y + scrollY
+    if (rect.width < 1 || rect.height < 1) return null
+    if (x < 0 || y < 0 || x + rect.width > width || y + rect.height > height) return null
+    return { x, y, width: rect.width, height: rect.height }
+  }
+
+  function controlKind(element: HTMLElement): PageControl['kind'] | null {
+    if (element.matches(':disabled')) return null
+    if (element instanceof HTMLTextAreaElement || element instanceof HTMLInputElement) {
+      // password は選ばせない: 入力した文字が、フローと実行ログにそのまま残る
+      const isText = /^(textarea|text|search|tel|url|email|number)$/.test(element.type)
+      // type だけで見分けない: 「表示」を押すと、パスワード欄が text に変わるページが多い
+      const isPassword = element.autocomplete.includes('password')
+      if (isText) return element.readOnly || isPassword ? null : 'fill'
+      return /^(submit|button|image|reset|checkbox|radio)$/.test(element.type) ? 'click' : null
+    }
+    const roles = ['button', 'link', 'tab', 'menuitem', 'option', 'checkbox', 'radio', 'switch']
+    if (element.matches('a[href], button, summary') || roles.includes(element.role ?? ''))
+      return 'click'
+    // タグと role だけで決めない: スクリプトで押せるようにしただけの要素が多い
+    const isPointer = (node: Element | null) => node && getComputedStyle(node).cursor === 'pointer'
+    const isSelect = element.matches('select, option, label:has(select)')
+    return isPointer(element) && !isPointer(element.parentElement) && !isSelect ? 'click' : null
+  }
+
+  function controlName(element: HTMLElement): string {
+    const { labels, placeholder, value } = element as HTMLInputElement
+    const names = [
+      element.ariaLabel,
+      labels?.[0]?.innerText,
+      element.innerText,
+      placeholder,
+      element.matches('[type=submit], [type=button], [type=reset]') ? value : '',
+      element.querySelector('img')?.alt,
+      element.title,
+    ]
+    return names.find((name) => name?.trim())?.trim() ?? ''
+  }
+
+  const elements = [...document.body.querySelectorAll('*')].filter(
+    (element): element is HTMLElement =>
+      element instanceof HTMLElement &&
+      element.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
+  )
+
+  const controls = elements.flatMap((element) => {
+    const kind = controlKind(element)
+    const place = kind && area(element)
+    if (!place) return []
+    return [{ kind, name: controlName(element), css: prefix + selector(element), ...place }]
+  })
+
+  const texts = elements.flatMap((element) => {
     const hasOwnText = [...element.childNodes].some(
       (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
     )
-    if (!hasOwnText || !(element instanceof HTMLElement)) return []
-    if (!element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return []
+    if (!hasOwnText) return []
     const range = document.createRange()
     range.selectNodeContents(element)
-    const rect = range.getBoundingClientRect()
-    const x = rect.x + scrollX
-    const y = rect.y + scrollY
+    const place = area(range)
     const text = element.innerText.trim()
-    if (!text || rect.width < 1 || rect.height < 1) return []
-    if (x < 0 || y < 0 || x + rect.width > width || y + rect.height > height) return []
+    if (!text || !place) return []
     // css= にしない: 実行時に shadow root の中まで探し、ここで数えていない要素にも当たる
-    const css = savedCss.get(element) ?? `css:light=${selector(element)}`
-    return [{ text, css, x, y, width: rect.width, height: rect.height }]
+    const css = savedCss.get(element) ?? prefix + selector(element)
+    return [{ text, css, ...place }]
   })
+  return { texts, controls }
 }
 
 const openedMark = 'data-browser-flow-opened'
@@ -177,16 +238,44 @@ function readSaved(places: { css: string; element: Node | null }[]): PageView['s
   }))
 }
 
+function belongsTo(page: Page, request: Request): boolean {
+  try {
+    return request.frame().page() === page
+  } catch {
+    // 新しいタブの最初の通信は、タブより先に届くことがある
+    return false
+  }
+}
+
 export async function inspectPage(
   url: string,
   timeoutMs = 15_000,
   saved: string[] = [],
+  actions: PageAction[] = [],
 ): Promise<PageView> {
   const browser = await openBrowser()
   try {
     const page = await openPage(browser, timeoutMs)
+    const traffic = watchTraffic(page)
     await visit(page, url)
-    await settle(page)
+    let settled = await traffic.settle()
+    let opensTab = false
+    page.on('popup', () => {
+      opensTab = true
+    })
+    // popup だけで見分けない: 新しいタブが最初の応答を受け取るまで届かない
+    page.context().on('request', (request) => {
+      if (request.isNavigationRequest() && !belongsTo(page, request)) opensTab = true
+    })
+    const operated: PageAction[] = []
+    for (const action of actions) {
+      operated.push(await operate(page, action))
+      settled = await traffic.settle()
+    }
+    if (opensTab)
+      throw new OperationError(
+        '新しいタブが開く操作には対応していません。開いた先の URL から始めてください',
+      )
     const places = await findSaved(page, saved, Math.min(timeoutMs, savedTimeoutMs))
     // 画面を縦に広げて済ませない: 100vh の要素まで伸び、実行時にはない文字が読み込まれることもある
     await page.evaluate(markInnerScroll, openedMark)
@@ -199,12 +288,12 @@ export async function inspectPage(
     const cropped = full.height > maxHeight
     const size = { width: full.width, height: cropped ? maxHeight : full.height }
     const sheet = cropped ? await page.evaluateHandle(addStyleSheet, steadyStyle) : null
-    const area: Area = { ...size, places }
-    const texts = await page.evaluate(collectTexts, area)
+    const area: Area = { ...size, places, prefix: pickedPlace }
+    const { texts, controls } = await page.evaluate(collectPlaces, area)
     if (sheet) {
       // clip で範囲を絞るだけにしない: Chromium はページ全体の長さに応じて撮影に時間がかかる
       await sheet.evaluate(cutPage, { steady: steadyStyle, height: maxHeight })
-      if (!isSameLayout(texts, await page.evaluate(collectTexts, area)))
+      if (!isSameLayout(texts, (await page.evaluate(collectPlaces, area)).texts))
         await sheet.evaluate((target, css) => target.replaceSync(css), steadyStyle)
     }
     const image = await page.screenshot({
@@ -217,8 +306,11 @@ export async function inspectPage(
       ...size,
       title: await page.title(),
       cropped,
+      settled,
       image: image.toString('base64'),
       texts,
+      controls,
+      actions: operated,
       saved: await page.evaluate(readSaved, places),
     }
   } finally {

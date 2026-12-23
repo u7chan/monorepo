@@ -7,6 +7,7 @@ import {
   removePick,
   renamePick,
   repicking,
+  startRepicking,
   type Pick,
 } from './editor-store'
 import './picked-values.css'
@@ -40,7 +41,8 @@ function PickedValue({ pick: { name, text }, index }: { pick: Pick; index: numbe
           <Button
             look="quiet"
             onClick={() => {
-              repicking.value = choosing ? null : index
+              if (choosing) repicking.value = null
+              else startRepicking(index)
             }}
           >
             {choosing ? 'やめる' : '選び直す'}

@@ -1,10 +1,6 @@
 import { parse, YAMLParseError } from 'yaml'
-
-export type Target =
-  | { by: 'label'; label: string }
-  | { by: 'role'; role: string; name?: string }
-  | { by: 'text'; text: string }
-  | { by: 'css'; css: string }
+import { describeAction, describeTarget } from '../../shared/describe'
+import type { Target } from '../../shared/types'
 
 export type ExtractField = { target: Target; type: 'text' | 'number' }
 
@@ -117,7 +113,7 @@ function parseFillInput(source: Mapping, place: string): FillInput {
   return { from: 'secret', name }
 }
 
-function parseStep(value: unknown, index: number, baseUrl: string): Step {
+export function parseStep(value: unknown, index: number, baseUrl: string): Step {
   const position = `${index + 1}番目のステップ`
   const entries = Object.entries(mapping(value, position))
   const [kind, body] = entries[0] ?? []
@@ -176,19 +172,6 @@ export function requiredSecrets(flow: Flow): string[] {
   return [...new Set(names)]
 }
 
-export function describeTarget(target: Target): string {
-  switch (target.by) {
-    case 'label':
-      return `「${target.label}」`
-    case 'role':
-      return target.name ? `「${target.name}」` : target.role
-    case 'text':
-      return `「${target.text}」`
-    case 'css':
-      return target.css
-  }
-}
-
 export function readablePath(path: string): string {
   return path.replace(/(?:%[0-9a-f]{2})+/gi, (encoded) => {
     try {
@@ -207,10 +190,10 @@ export function describeStep(step: Step, mask = (text: string) => text): string 
       return `${path(step.path)} を開く`
     case 'fill':
       return step.input.from === 'value'
-        ? `${describeTarget(step.target)}に「${mask(step.input.text)}」と入力する`
+        ? describeAction({ kind: 'fill', target: step.target, text: mask(step.input.text) })
         : `${describeTarget(step.target)}に入力する`
     case 'click':
-      return `${describeTarget(step.target)}を押す`
+      return describeAction(step)
     case 'waitForUrl':
       return `${path(step.path)} に移るのを待つ`
     case 'extract':

@@ -1,22 +1,17 @@
 import type { Browser, Locator, Page } from 'playwright'
+import { describeTarget } from '../../shared/describe'
 import type { Values } from '../../shared/types'
 import {
   BrowserError,
   explain,
+  locate,
   openBrowser,
   openPage,
   visit,
   watchTraffic,
   type Traffic,
 } from '../browser'
-import {
-  describeTarget,
-  readablePath,
-  type ExtractField,
-  type Flow,
-  type Step,
-  type Target,
-} from '../flows/definition'
+import { readablePath, type ExtractField, type Flow, type Step } from '../flows/definition'
 import { flowMask, type Secrets } from './secrets'
 
 export type FlowOutcome =
@@ -41,22 +36,6 @@ type Session = {
   filled: Locator[]
   mask: (text: string) => string
   detail: (text: string) => void
-}
-
-function locate(page: Page, target: Target): Locator {
-  switch (target.by) {
-    case 'label':
-      return page.getByLabel(target.label, { exact: true })
-    case 'role':
-      return page.getByRole(target.role as Parameters<Page['getByRole']>[0], {
-        name: target.name,
-        exact: true,
-      })
-    case 'text':
-      return page.getByText(target.text, { exact: true })
-    case 'css':
-      return page.locator(target.css)
-  }
 }
 
 export function readNumber(text: string): number | null {
@@ -89,6 +68,9 @@ function pageAddress({ page, mask }: Session): string {
 
 async function runStep(step: Step, session: Session) {
   const { page, traffic, flow, secrets, values, filled, detail } = session
+  const needsQuiet = ['fill', 'click', 'extract'].includes(step.kind)
+  if (needsQuiet && !(await traffic.settle()))
+    detail('通信が終わる前に進みました（古い内容かもしれません）')
   switch (step.kind) {
     case 'goto': {
       const status = await visit(page, flow.baseUrl + step.path)
@@ -119,7 +101,6 @@ async function runStep(step: Step, session: Session) {
       return
     }
     case 'extract':
-      if (!(await traffic.settle())) detail('通信が終わる前に取得しました（古い値かもしれません）')
       for (const [name, field] of step.fields) values[name] = await extract(session, name, field)
   }
 }

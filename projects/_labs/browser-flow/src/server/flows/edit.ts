@@ -5,6 +5,7 @@ import { stringify } from 'yaml'
 import { normalizePageUrl } from '../../shared/page-url'
 import type { FlowChange, PageFlow } from '../../shared/types'
 import { replaceFile } from '../files'
+import { actionSource, readActions, toAction } from './actions'
 import { FlowDefinitionError, parseFlow, type Flow } from './definition'
 
 export class FlowStorageError extends Error {}
@@ -15,7 +16,9 @@ const missingInput = '名前と取得する値を入力してください'
 
 function readPageFlow(body: PageFlow | undefined): PageFlow | null {
   const { url, name, fields } = body ?? {}
+  const actions = readActions(body?.actions)
   if (
+    actions &&
     isText(url) &&
     isText(name) &&
     Array.isArray(fields) &&
@@ -24,6 +27,7 @@ function readPageFlow(body: PageFlow | undefined): PageFlow | null {
     return {
       url: normalizePageUrl(url),
       name: name.trim(),
+      actions,
       fields: fields.map((field) => ({ name: field.name.trim(), css: field.css })),
     }
   return null
@@ -50,7 +54,7 @@ async function changeFiles(change: () => Promise<unknown>) {
   }
 }
 
-function pageFlowSource(id: string, { url, name, fields }: PageFlow): string {
+function pageFlowSource(id: string, { url, name, actions, fields }: PageFlow): string {
   const page = URL.parse(url)
   if (!page) throw new FlowDefinitionError('URL が正しくありません')
   // Map のまま書き出さない: 数字だけの名前は読み込むと順番が変わり、同じ内容に戻らない
@@ -61,19 +65,26 @@ function pageFlowSource(id: string, { url, name, fields }: PageFlow): string {
     id,
     name,
     baseUrl: page.origin,
-    steps: [{ goto: page.pathname + page.search + page.hash }, { extract: targets }],
+    steps: [
+      { goto: page.pathname + page.search + page.hash },
+      ...actions.map(actionSource),
+      { extract: targets },
+    ],
   })
   parseFlow(source)
   return source
 }
 
 export function toPageFlow(flow: Flow, source: string): PageFlow | null {
-  const [goto, extract, ...rest] = flow.steps
-  if (goto?.kind !== 'goto' || extract?.kind !== 'extract' || rest.length) return null
+  const [goto, ...rest] = flow.steps
+  const extract = rest.pop()
+  if (goto?.kind !== 'goto' || extract?.kind !== 'extract') return null
+  const actions = rest.flatMap((step) => toAction(step) ?? [])
+  if (actions.length < rest.length) return null
   const fields = [...extract.fields].flatMap(([name, { target }]) =>
     target.by === 'css' ? [{ name, css: target.css }] : [],
   )
-  const pageFlow = readPageFlow({ url: flow.baseUrl + goto.path, name: flow.name, fields })
+  const pageFlow = readPageFlow({ url: flow.baseUrl + goto.path, name: flow.name, actions, fields })
   if (!pageFlow) return null
   // 手順の形だけで決めない: 手書きのコメントや type: number が、保存すると消える
   try {

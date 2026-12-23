@@ -1,3 +1,12 @@
+export type Target =
+  | { by: 'label'; label: string }
+  | { by: 'role'; role: string; name?: string }
+  | { by: 'text'; text: string }
+  | { by: 'css'; css: string }
+
+export type PageAction =
+  { kind: 'click'; target: Target } | { kind: 'fill'; target: Target; text: string }
+
 export type Values = Record<string, string | number>
 
 export type StepLog = { ms: number | null; details: string[] }
@@ -27,28 +36,29 @@ export type FlowSummary = FlowRecord & {
   editable: PageFlow | null
 }
 
-export type PageText = {
-  text: string
-  css: string
-  x: number
-  y: number
-  width: number
-  height: number
-}
+type Place = { css: string; x: number; y: number; width: number; height: number }
+
+export type PageText = Place & { text: string }
+
+export type PageControl = Place & { kind: PageAction['kind']; name: string }
 
 export type PageView = {
   title: string
   width: number
   height: number
   cropped: boolean
+  settled: boolean
   image: string
   texts: PageText[]
+  controls: PageControl[]
+  actions: PageAction[]
   saved: { css: string; text: string | null }[]
 }
 
 export type PageFlow = {
   url: string
   name: string
+  actions: PageAction[]
   fields: { name: string; css: string }[]
 }
 
