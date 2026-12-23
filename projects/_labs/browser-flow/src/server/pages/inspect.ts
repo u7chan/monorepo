@@ -4,6 +4,7 @@ import type { PageText, PageView } from '../../shared/types'
 import { openBrowser, openPage, settle, visit } from '../browser'
 
 const maxHeight = 6000
+const savedTimeoutMs = 3000
 
 export const validatePageUrl = validator('json', (body: { url: string; saved?: string[] }, c) => {
   const url = typeof body?.url === 'string' ? URL.parse(body.url) : null
@@ -117,14 +118,17 @@ function isSameLayout(before: PageText[], after: PageText[]): boolean {
   )
 }
 
-function findSaved(page: Page, saved: string[]): Promise<SavedPlace[]> {
+function findSaved(page: Page, saved: string[], timeoutMs: number): Promise<SavedPlace[]> {
   return Promise.all(
     saved.map(async (css) => {
-      const elements = await page
-        .locator(css)
-        .elementHandles()
-        .catch(() => [])
-      return { css, element: elements.length === 1 ? elements[0]! : null }
+      const place = page.locator(css)
+      try {
+        await place.first().waitFor({ state: 'attached', timeout: timeoutMs })
+        const elements = await place.elementHandles()
+        return { css, element: elements.length === 1 ? elements[0]! : null }
+      } catch {
+        return { css, element: null }
+      }
     }),
   )
 }
@@ -153,7 +157,7 @@ export async function inspectPage(
     const cropped = full.height > maxHeight
     const size = { width: full.width, height: cropped ? maxHeight : full.height }
     const sheet = cropped ? await page.evaluateHandle(addStyleSheet, steadyStyle) : null
-    const places = await findSaved(page, saved)
+    const places = await findSaved(page, saved, Math.min(timeoutMs, savedTimeoutMs))
     const area: Area = { ...size, places }
     const texts = await page.evaluate(collectTexts, area)
     if (sheet) {

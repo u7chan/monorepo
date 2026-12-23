@@ -27,7 +27,7 @@ function PickedValue({ pick: { name, text }, index }: { pick: Pick; index: numbe
         }
       />
       {text === null ? (
-        <span class="missing">このページでは取れません</span>
+        <span class="missing">開いた時点では取れません</span>
       ) : (
         <strong>{text}</strong>
       )}

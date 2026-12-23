@@ -137,6 +137,17 @@ describe('inspectPage', () => {
     ])
   })
 
+  it('通信が落ち着いたあとに表示される値も、保存済みなら待って見つける', async () => {
+    const { origin } = started(
+      servePage(
+        `<script>setTimeout(() => { document.body.innerHTML = '<p id="late">届いた</p>' }, 1200)</script>`,
+      ),
+    )
+    const view = await inspectPage(origin, 1500, ['#late'])
+    expect(view.saved).toEqual([{ css: '#late', text: '届いた' }])
+    expect(view.texts.map(({ css }) => css)).toEqual(['#late'])
+  })
+
   it('見えない文字と画面の外の文字を除く', async () => {
     const texts = await textsOf(
       `<p>見える</p><p hidden>隠れている</p><p style="opacity:0">透明</p>

@@ -1,4 +1,5 @@
 import { signal } from 'hono/jsx/signal'
+import { normalizePageUrl } from '../../shared/page-url'
 import type { FlowSummary, PageFlow, PageText, PageView } from '../../shared/types'
 import { api } from '../api'
 import { isSignedOut } from '../auth/auth-store'
@@ -65,7 +66,7 @@ export async function openPage() {
     }
     const texts = new Map(result.saved.map(({ css, text }) => [css, text]))
     picks.value = picks.value.map((pick) => ({ ...pick, text: texts.get(pick.css) ?? null }))
-    pickedUrl.value = url
+    pickedUrl.value = normalizePageUrl(url)
     page.value = result
     if (!editingFlow.value) flowName.value = result.title.trim()
   } catch {
@@ -107,7 +108,8 @@ function editedFlow(): PageFlow {
 export function saveProblem(): string {
   const { name, fields } = editedFlow()
   const names = fields.map((field) => field.name)
-  if (address.value.trim() !== pickedUrl.value) return '「開く」を押して、ページを確かめてください'
+  if (normalizePageUrl(address.value.trim()) !== pickedUrl.value)
+    return '「開く」を押して、ページを確かめてください'
   if (!names.length)
     return page.value ? '写真から値を選んでください' : 'ページを開いて、値を選んでください'
   if (names.includes('')) return '値に名前を付けてください'
@@ -127,21 +129,24 @@ export function losesResult(): boolean {
 export async function saveFlow() {
   if (saveProblem()) return
   const opened = session
-  const id = editingFlow.value?.id
-  const json = editedFlow()
+  const flow = editingFlow.value
+  const after = editedFlow()
   savingFlow.value = true
   editorError.value = ''
   try {
-    const response = id
-      ? await api.flows[':id'].$put({ param: { id }, json })
-      : await api.flows.$post({ json })
+    const response = flow?.editable
+      ? await api.flows[':id'].$put({
+          param: { id: flow.id },
+          json: { before: flow.editable, after },
+        })
+      : await api.flows.$post({ json: after })
     if (isSignedOut(response)) return
     const result = await response.json()
+    await loadFlows()
     if ('error' in result) {
       if (opened === session) editorError.value = result.error
       return
     }
-    await loadFlows()
     if (opened === session) closeEditor()
   } catch {
     if (opened === session) editorError.value = '保存できませんでした'

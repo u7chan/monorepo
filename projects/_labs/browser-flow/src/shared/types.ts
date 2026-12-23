@@ -52,6 +52,8 @@ export type PageFlow = {
   fields: { name: string; css: string }[]
 }
 
+export type FlowChange = { before: PageFlow; after: PageFlow }
+
 export type FlowProblem = { file: string; message: string }
 
 export type FlowList = { flows: FlowSummary[]; problems: FlowProblem[] }

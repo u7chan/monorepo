@@ -271,7 +271,8 @@ steps:
         css: tr:nth-of-type(2) > td.price
 `
     const editable = async () => (await list()).flows.find(({ id }) => id === 'prices')?.editable
-    const update = (body: unknown) => send('PUT', '/api/flows/prices', body)
+    const update = async (after: unknown, before?: unknown) =>
+      send('PUT', '/api/flows/prices', { before: before ?? (await editable()), after })
 
     it('名前だけを変えたときは、前回の結果を残す', async () => {
       await writeFile(join(flowsDir, file), source())
@@ -293,6 +294,37 @@ steps:
       const after = (await list()).flows.find(({ id }) => id === 'prices')
       expect(after).toMatchObject({ lastRun: null, lastSuccess: null, editable: { fields } })
       expect((await runToEnd('prices')).lastSuccess?.values).toEqual({ にんじん: '88円' })
+    })
+
+    it('URL の表記だけを変えたときは、前回の結果を残す', async () => {
+      await writeFile(join(flowsDir, file), source())
+      const before = await runToEnd('prices')
+      const url = `${site.origin.toUpperCase()}/x/../prices?`
+      expect((await update({ ...before.editable, url })).status).toBe(200)
+      const after = (await list()).flows.find(({ id }) => id === 'prices')
+      expect(after?.lastSuccess).toEqual(before.lastSuccess)
+      expect(await readFile(join(flowsDir, file), 'utf8')).toBe(source())
+    })
+
+    it('画面から保存できないパスのフローも、問題のある定義にしない', async () => {
+      const yaml = source().replace('goto: /prices', 'goto: /a/..//prices')
+      await writeFile(join(flowsDir, file), yaml)
+      expect((await list()).problems).toEqual([])
+      expect(await editable()).toBeNull()
+    })
+
+    it('編集を始めたあとにファイルが変わっていたら、上書きせず、前回の結果も残す', async () => {
+      await writeFile(join(flowsDir, file), source())
+      const { editable: before, lastSuccess } = await runToEnd('prices')
+      const byHand = source().replace(
+        'tr:nth-of-type(2) > td.price',
+        'tr:nth-of-type(3) > td.price',
+      )
+      await writeFile(join(flowsDir, file), byHand)
+      expect((await update({ ...before, name: '新しい名前' }, before)).status).toBe(409)
+      expect(await readFile(join(flowsDir, file), 'utf8')).toBe(byHand)
+      const after = (await list()).flows.find(({ id }) => id === 'prices')
+      expect(after?.lastSuccess).toEqual(lastSuccess)
     })
 
     it('追加したフローは、数字だけの名前の値があっても編集できる', async () => {
@@ -318,14 +350,16 @@ steps:
       await writeFile(join(flowsDir, file), edit(source()))
       expect((await list()).problems).toEqual([])
       expect(await editable()).toBeNull()
-      expect((await update(body)).status).toBe(409)
+      expect((await update(body, body)).status).toBe(409)
       expect(await readFile(join(flowsDir, file), 'utf8')).toBe(edit(source()))
     })
 
     it('正しくない内容と、知らないフローを断る', async () => {
       await writeFile(join(flowsDir, file), source())
       expect((await update(prices({ fields: [] }))).status).toBe(400)
-      expect((await send('PUT', '/api/flows/unknown', prices())).status).toBe(404)
+      expect(
+        (await send('PUT', '/api/flows/unknown', { before: prices(), after: prices() })).status,
+      ).toBe(404)
       expect(await readFile(join(flowsDir, file), 'utf8')).toBe(source())
     })
 

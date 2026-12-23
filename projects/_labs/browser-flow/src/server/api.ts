@@ -1,10 +1,18 @@
+import { isDeepStrictEqual } from 'node:util'
 import { Hono } from 'hono'
 import { streamSSE } from 'hono/streaming'
 import type { FlowList, PageFlow, Run } from '../shared/types'
 import { createAuth } from './auth/auth'
 import { explain } from './browser'
 import { FlowDefinitionError, requiredSecrets, type Flow } from './flows/definition'
-import { deleteFlow, FlowStorageError, saveFlow, updateFlow, validatePageFlow } from './flows/edit'
+import {
+  deleteFlow,
+  FlowStorageError,
+  saveFlow,
+  updateFlow,
+  validateFlowChange,
+  validatePageFlow,
+} from './flows/edit'
 import { loadFlows } from './flows/load'
 import { inspectPage, validatePageUrl } from './pages/inspect'
 import { createRecords } from './runs/records'
@@ -21,7 +29,7 @@ export type ApiOptions = {
 const keepAliveMs = 5000
 
 const takesSameValues = (a: PageFlow, b: PageFlow) =>
-  a.url === b.url && JSON.stringify(a.fields) === JSON.stringify(b.fields)
+  a.url === b.url && isDeepStrictEqual(a.fields, b.fields)
 
 export function createApi({ flowsDir, dataDir, secrets, stepTimeoutMs }: ApiOptions) {
   const auth = createAuth(dataDir)
@@ -68,22 +76,30 @@ export function createApi({ flowsDir, dataDir, secrets, stepTimeoutMs }: ApiOpti
         throw error
       }
     })
-    .put('/flows/:id', validatePageFlow, async (c) => {
+    .put('/flows/:id', validateFlowChange, async (c) => {
       const flow = await findFlow(c.req.param('id'))
       if (!flow) return c.json({ error: 'フローが見つかりません' }, 404)
       if (!flow.editable)
         return c.json({ error: 'このフローは画面から変更できません。YAML を直してください' }, 409)
       if (runs.current()?.flowId === flow.id)
         return c.json({ error: '実行中のフローは変更できません' }, 409)
-      const changed = c.req.valid('json')
+      const { before, after } = c.req.valid('json')
+      if (!isDeepStrictEqual(before, flow.editable))
+        return c.json(
+          {
+            error:
+              '編集を始めたあとに、フローが変更されました。一覧に戻って、もう一度編集してください',
+          },
+          409,
+        )
       try {
-        await updateFlow(flowsDir, flow, changed)
+        await updateFlow(flowsDir, flow, after)
       } catch (error) {
         if (error instanceof FlowDefinitionError) return c.json({ error: error.message }, 400)
         if (error instanceof FlowStorageError) return c.json({ error: error.message }, 500)
         throw error
       }
-      if (!takesSameValues(flow.editable, changed)) await records.remove(flow.id)
+      if (!takesSameValues(before, after)) await records.remove(flow.id)
       return c.json({ id: flow.id }, 200)
     })
     .delete('/flows/:id', async (c) => {
