@@ -99,11 +99,19 @@ function markInnerScroll(mark: string) {
       (element) =>
         ['auto', 'scroll'].includes(getComputedStyle(element).overflowY) &&
         hiddenArea(element) > 0 &&
+        element.clientWidth * element.clientHeight > (innerWidth * innerHeight) / 2 &&
         element.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
     )
     .sort((a, b) => hiddenArea(b) - hiddenArea(a))[0]
   for (let element = scroller; element; element = element.parentElement ?? undefined)
     element.setAttribute(mark, getComputedStyle(element).position)
+}
+
+function closeIfBroken(sheet: CSSStyleSheet, mark: string) {
+  const scroller = [...document.querySelectorAll(`[${mark}]`)].at(-1)
+  if (!scroller) return
+  const isOpened = document.documentElement.scrollHeight > innerHeight
+  if (!isOpened || scroller.getBoundingClientRect().top < 0) sheet.replaceSync('')
 }
 
 const steadyStyle = '*, ::before, ::after { transition: none !important }'
@@ -182,7 +190,8 @@ export async function inspectPage(
     const places = await findSaved(page, saved, Math.min(timeoutMs, savedTimeoutMs))
     // 画面を縦に広げて済ませない: 100vh の要素まで伸び、実行時にはない文字が読み込まれることもある
     await page.evaluate(markInnerScroll, openedMark)
-    await page.evaluateHandle(addStyleSheet, openedStyle)
+    const openedSheet = await page.evaluateHandle(addStyleSheet, openedStyle)
+    await openedSheet.evaluate(closeIfBroken, openedMark)
     const full = await page.evaluate(() => ({
       width: innerWidth,
       height: Math.max(innerHeight, document.documentElement.scrollHeight),

@@ -351,6 +351,42 @@ describe('inspectPage', () => {
       expect(view.texts.map(({ text }) => text)).toEqual(lines.map((_, index) => `${index}行目`))
     })
 
+    it.each([
+      [
+        '小さな枠の下',
+        'main { height: 300px; overflow: auto } .line { height: 300px }',
+        `${main}<p>100円</p>`,
+      ],
+      [
+        '中央に置いた小さな枠の中',
+        `main { position: fixed; top: 50%; left: 50%; width: 600px; height: 400px;
+          transform: translate(-50%, -50%); overflow: auto }`,
+        `<main><p>100円</p>${lines.join('')}</main>`,
+      ],
+      [
+        '中央に置いた大きな枠の中',
+        `main { position: fixed; top: 50%; left: 50%; width: 1000px; height: 600px;
+          transform: translate(-50%, -50%); overflow: auto }`,
+        `<main><p>100円</p>${lines.join('')}</main>`,
+      ],
+      [
+        '1 画面ずつめくる枠の中',
+        `body { overflow: hidden } main { height: 100vh; overflow: auto }
+        section { position: relative; height: 100%; overflow: hidden } p { position: absolute; top: 50%; translate: 0 -50% }`,
+        '<main><section><p>100円</p></section><section><p>200円</p></section></main>',
+      ],
+    ])('%sの値は、開く前と同じ位置で選べる', async (_, css, body) => {
+      const { origin } = inner(css, body)
+      const browser = await openBrowser()
+      const page = await openPage(browser, 5000)
+      await page.goto(origin)
+      const box = await page.getByText('100円').boundingBox()
+      await browser.close()
+      const { texts } = await inspectPage(origin, 1500)
+      const { y, height } = texts.find(({ text }) => text === '100円') ?? { y: NaN, height: NaN }
+      expect(y + height / 2).toBeCloseTo(box!.y + box!.height / 2, -1)
+    })
+
     it('ページ全体もスクロールするなら、中の枠は開かない', async () => {
       const { origin } = inner(
         'main { height: 300px; overflow: auto }',
