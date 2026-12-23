@@ -24,7 +24,7 @@ export function DraftItem({ draft }: { draft: Draft }) {
         <Button
           look="quiet"
           onClick={() => {
-            deleting.value = { kind: 'draft', id: draft.id, name }
+            deleting.value = { kind: 'draft', id: draft.id, name, version: draft.savedAt }
           }}
         >
           削除

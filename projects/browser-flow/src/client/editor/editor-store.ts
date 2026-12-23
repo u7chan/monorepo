@@ -41,10 +41,13 @@ export const previewing = signal(false)
 export const savingFlow = signal(false)
 export const editorError = signal('')
 export const stopped = signal('')
+export const draftWarning = signal('')
 
 const confirmed = signal(false)
 const draftId = signal<string | null>(null)
 const savedDraft = signal<DraftContent | null>(null)
+let draftVersion: string | null = null
+let draftBase: PageFlow | null = null
 let session = 0
 let lastId = 0
 let titledName = ''
@@ -70,6 +73,9 @@ export function openEditor(flow: FlowSummary | null = null, draft: Draft | null 
   confirmed.value = false
   draftId.value = draft?.id ?? flow?.id ?? null
   savedDraft.value = draft && draftContent()
+  draftVersion = draft?.savedAt ?? null
+  draftBase = draft ? draft.base : (flow?.editable ?? null)
+  draftWarning.value = draft ? warnChangedFlow(draft.base, flow?.editable ?? null) : ''
   checking.value = false
   previewing.value = false
   savingFlow.value = false
@@ -77,6 +83,13 @@ export function openEditor(flow: FlowSummary | null = null, draft: Draft | null 
   stopped.value = ''
   select(flow && !draft ? 'take' : 'open')
   editorOpen.value = true
+}
+
+function warnChangedFlow(base: PageFlow | null, current: PageFlow | null): string {
+  if (isSame(base, current)) return ''
+  return current
+    ? '編集を始めたあとに、元のフローが変更されました。この下書きを保存すると、その変更は消えます'
+    : '元のフローがないか、画面から変更できなくなっています。保存すると、新しいフローになります'
 }
 
 export function closeEditor() {
@@ -333,9 +346,9 @@ export function losesResult(): boolean {
   return !isSame(edited, before)
 }
 
-async function removeDraft(id: string) {
+async function removeDraft({ id, version }: { id: string; version: string }) {
   // 失敗を伝えない: フローは保存できていて、残った下書きは一覧から消せる
-  await api.drafts[':id'].$delete({ param: { id } }).catch(console.error)
+  await api.drafts[':id'].$delete({ param: { id }, query: { version } }).catch(console.error)
 }
 
 export async function saveDraft() {
@@ -345,7 +358,9 @@ export async function saveDraft() {
   savingFlow.value = true
   editorError.value = ''
   try {
-    const response = await api.drafts.$post({ json: { id: draftId.value, content } })
+    const response = await api.drafts.$post({
+      json: { id: draftId.value, version: draftVersion, base: draftBase, content },
+    })
     if (isSignedOut(response)) return
     const result = await response.json()
     await loadFlows()
@@ -355,6 +370,7 @@ export async function saveDraft() {
       return
     }
     draftId.value = result.id
+    draftVersion = result.savedAt
     savedDraft.value = content
   } catch {
     if (opened === session) editorError.value = '一時保存できませんでした'
@@ -368,7 +384,7 @@ export async function saveFlow() {
   const opened = session
   const flow = editingFlow.value
   const after = editedFlow()
-  const draft = savedDraft.value && draftId.value
+  const draft = draftId.value && draftVersion && { id: draftId.value, version: draftVersion }
   savingFlow.value = true
   editorError.value = ''
   try {

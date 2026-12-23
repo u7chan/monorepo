@@ -99,22 +99,51 @@ describe('下書き', () => {
     ],
     fields: [{ name: '', css: 'p' }],
   }
-  const saveDraft = (id: unknown, body: unknown = content) =>
+  const saveDraft = (id: unknown, body: unknown = content, version: string | null = null) =>
     request('/api/drafts', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id, content: body }),
+      body: JSON.stringify({ id, version, base: null, content: body }),
+    })
+
+  const saved = (response: Response) => response.json() as Promise<{ id: string; savedAt: string }>
+  const removeDraft = (id: string, version: string) =>
+    request(`/api/drafts/${id}?version=${encodeURIComponent(version)}`, {
+      method: 'DELETE',
+      headers: { Origin: base },
     })
 
   it('設定の終わっていない内容を残し、上書きして、削除できる', async () => {
-    const { id } = (await (await saveDraft(null)).json()) as { id: string }
+    const { id, savedAt } = await saved(await saveDraft(null))
     app = openApp()
     expect((await list()).drafts).toMatchObject([{ ...content, id }])
-    await saveDraft(id, { ...content, name: '価格' })
+    const updated = await saved(await saveDraft(id, { ...content, name: '価格' }, savedAt))
     expect((await list()).drafts).toMatchObject([{ id, name: '価格' }])
     expect((await stat(join(dataDir, 'drafts', `${id}.json`))).mode & 0o777).toBe(0o600)
-    await request(`/api/drafts/${id}`, { method: 'DELETE', headers: { Origin: base } })
+    expect((await removeDraft(id, updated.savedAt)).status).toBe(200)
     expect((await list()).drafts).toEqual([])
+  })
+
+  it('別の画面で更新された下書きを、古い版から上書きも削除もしない', async () => {
+    const { id, savedAt } = await saved(await saveDraft(null))
+    const newer = { ...content, name: '新しい' }
+    const statuses = await Promise.all(
+      [newer, content].map(async (body) => (await saveDraft(id, body, savedAt)).status),
+    )
+    expect(statuses).toEqual([200, 409])
+    expect((await removeDraft(id, savedAt)).status).toBe(409)
+    expect((await saveDraft(id)).status).toBe(409)
+    expect((await list()).drafts).toMatchObject([{ id, name: '新しい' }])
+  })
+
+  it('壊れた下書きだけを問題として知らせ、ほかのフローと下書きを返す', async () => {
+    const { id } = await saved(await saveDraft(null))
+    await writeFile(join(dataDir, 'drafts/broken.json'), '{')
+    await writeFile(join(dataDir, 'drafts/empty.json'), 'null')
+    await symlink(join(dataDir, 'missing'), join(dataDir, 'drafts/gone.json'))
+    const { flows, drafts, problems } = await list()
+    expect([flows.length, drafts.map((draft) => draft.id)]).toEqual([1, [id]])
+    expect(problems.map(({ file }) => file)).toEqual(['drafts/broken.json', 'drafts/empty.json'])
   })
 
   it('元のフローを変えず、フローを削除すると一緒に消える', async () => {

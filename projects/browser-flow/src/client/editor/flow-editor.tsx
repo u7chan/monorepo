@@ -5,6 +5,7 @@ import {
   address,
   checking,
   checkingText,
+  draftWarning,
   closeEditor,
   editingFlow,
   editorError,
@@ -45,7 +46,9 @@ export function FlowEditor() {
           }}
         />
       </header>
-      {editorError.value && <Alert>{editorError.value}</Alert>}
+      {(editorError.value || draftWarning.value) && (
+        <Alert>{editorError.value || draftWarning.value}</Alert>
+      )}
       <div class="columns">
         <StepList />
         <StepPhoto />

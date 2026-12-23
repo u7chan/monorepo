@@ -84,7 +84,7 @@ export type DraftContent = {
   fields: PageFlow['fields']
 }
 
-export type Draft = DraftContent & { id: string; savedAt: string }
+export type Draft = DraftContent & { id: string; savedAt: string; base: PageFlow | null }
 
 export type FlowChange = { before: PageFlow; after: PageFlow }
 

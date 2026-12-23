@@ -4,6 +4,7 @@ import {
   changeAddress,
   check,
   chooseControl,
+  draftWarning,
   editorError,
   flowName,
   isConfirmed,
@@ -273,19 +274,19 @@ describe('プレビュー', () => {
 
 describe('一時保存', () => {
   let calls: [string, string][]
-  let sent: { id: string | null; content: DraftContent }[]
+  let sent: { id: string | null; version: string | null; content: DraftContent }[]
 
   beforeEach(() => {
     calls = []
     sent = []
     const inspect = globalThis.fetch
     globalThis.fetch = (async (input: string, init: RequestInit = {}) => {
-      const path = new URL(input, 'http://localhost').pathname
+      const { pathname: path, search } = new URL(input, 'http://localhost')
       if (path === '/api/pages') return inspect(input, init)
-      calls.push([init.method ?? 'GET', path])
+      calls.push([init.method ?? 'GET', path + search])
       if (path === '/api/drafts') {
         sent.push(JSON.parse(init.body as string))
-        return Response.json({ id: sent.at(-1)!.id ?? 'draft' })
+        return Response.json({ id: sent.at(-1)!.id ?? 'draft', savedAt: `v${sent.length}` })
       }
       if (init.method === 'GET') return Response.json({ flows: [], drafts: [], problems: [] })
       return Response.json({ id: 'saved', ok: true })
@@ -301,7 +302,7 @@ describe('一時保存', () => {
     await saveDraft()
     expect(requests).toEqual([])
     expect(isDraftSaved()).toBe(true)
-    const draft: Draft = { ...sent[0]!.content, id: 'draft', savedAt: '' }
+    const draft: Draft = { ...sent[0]!.content, id: 'draft', savedAt: 'v1', base: null }
     openEditor(null, draft)
     expect(steps.value).toMatchObject([
       { kind: 'click', label: '絞り込む', target: { css: button.css } },
@@ -311,7 +312,10 @@ describe('一時保存', () => {
     flowName.value = '価格'
     expect(isDraftSaved()).toBe(false)
     await saveDraft()
-    expect(sent.map(({ id }) => id)).toEqual([null, 'draft'])
+    expect(sent.map(({ id, version }) => [id, version])).toEqual([
+      [null, null],
+      ['draft', 'v1'],
+    ])
   })
 
   it('保存したフローの変更は、そのフローの下書きになり、フローを保存すると消える', async () => {
@@ -321,7 +325,26 @@ describe('一時保存', () => {
     expect(sent[0]!.id).toBe('saved')
     await saveFlow()
     expect(calls).toContainEqual(['PUT', '/api/flows/saved'])
-    expect(calls).toContainEqual(['DELETE', '/api/drafts/saved'])
+    expect(calls).toContainEqual(['DELETE', '/api/drafts/saved?version=v1'])
+  })
+
+  it('編集を始めたあとに元のフローが変わっていれば、下書きを開いたときに知らせる', async () => {
+    const flow = savedFlow()
+    openEditor(flow)
+    rewriteStep(0, 'キャベツ')
+    await saveDraft()
+    const draft: Draft = {
+      ...sent[0]!.content,
+      id: 'saved',
+      savedAt: 'v1',
+      base: flow.editable,
+    }
+    openEditor(flow, draft)
+    expect(draftWarning.value).toBe('')
+    openEditor({ ...flow, editable: { ...flow.editable!, name: '別の名前' } }, draft)
+    expect(draftWarning.value).toContain('変更されました')
+    openEditor(null, draft)
+    expect(draftWarning.value).toContain('新しいフロー')
   })
 
   it('一時保存していなければ、フローを保存しても下書きを消さない', async () => {

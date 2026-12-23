@@ -1,10 +1,11 @@
 import { mkdir, readdir, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { validator } from 'hono/validator'
-import type { Draft, DraftContent, DraftStep } from '../shared/types'
+import type { Draft, DraftContent, DraftStep, FlowProblem, PageFlow } from '../shared/types'
 import { replaceFile } from './files'
 import { readActions } from './flows/actions'
 import { idPattern } from './flows/definition'
+import { readPageFlow } from './flows/edit'
 
 const isString = (value: unknown): value is string => typeof value === 'string'
 
@@ -26,51 +27,115 @@ function readContent(body: DraftContent | undefined): DraftContent | null {
   return { url, name, steps: readSteps, fields: fields.map(({ name, css }) => ({ name, css })) }
 }
 
-export const validateDraft = validator(
-  'json',
-  (body: { id: string | null; content: DraftContent }, c) => {
-    const id = body?.id ?? null
-    const content = readContent(body?.content)
-    return content && (id === null || (isString(id) && idPattern.test(id)))
-      ? { id, content }
-      : c.json({ error: '一時保存する内容が正しくありません' }, 400)
-  },
+type DraftRequest = {
+  id: string | null
+  version: string | null
+  base: PageFlow | null
+  content: DraftContent
+}
+
+export const validateDraft = validator('json', (body: DraftRequest, c) => {
+  const { id = null, version = null } = body ?? {}
+  const base = body?.base ? readPageFlow(body.base) : null
+  const content = readContent(body?.content)
+  if (
+    !content ||
+    (body.base && !base) ||
+    (id !== null && !(isString(id) && idPattern.test(id))) ||
+    (version !== null && !isString(version))
+  )
+    return c.json({ error: '一時保存する内容が正しくありません' }, 400)
+  return { id, version, base, content }
+})
+
+export const validateDraftVersion = validator('query', ({ version }, c) =>
+  isString(version) ? { version } : c.json({ error: '下書きの版を指定してください' }, 400),
 )
+
+export class DraftConflictError extends Error {}
+
+function parseDraft(id: string, source: string): Draft | null {
+  try {
+    const value = JSON.parse(source) as Draft
+    const content = readContent(value)
+    if (!content || !isString(value.savedAt) || Number.isNaN(Date.parse(value.savedAt))) return null
+    return { ...content, id, savedAt: value.savedAt, base: readPageFlow(value.base ?? undefined) }
+  } catch (error) {
+    if (error instanceof SyntaxError) return null
+    throw error
+  }
+}
 
 export function createDrafts(dataDir: string) {
   const dir = join(dataDir, 'drafts')
   const pathOf = (id: string) => join(dir, `${id}.json`)
+  let last: Promise<unknown> = Promise.resolve()
 
-  async function list(): Promise<Draft[]> {
+  function inOrder<T>(change: () => Promise<T>): Promise<T> {
+    const result = last.then(change)
+    last = result.catch(() => {})
+    return result
+  }
+
+  async function read(id: string): Promise<Draft | FlowProblem | null> {
+    const broken = { file: `drafts/${id}.json`, message: '下書きを読めません' }
+    try {
+      return parseDraft(id, await readFile(pathOf(id), 'utf8')) ?? broken
+    } catch (error) {
+      return (error as NodeJS.ErrnoException).code === 'ENOENT' ? null : broken
+    }
+  }
+
+  async function readVersion(id: string, version: string | null): Promise<Draft | null> {
+    const draft = await read(id)
+    if (draft && 'message' in draft) throw new DraftConflictError(`${draft.file}: ${draft.message}`)
+    if (draft && draft.savedAt !== version)
+      throw new DraftConflictError(
+        '別の画面で、この下書きが更新されました。一覧に戻って、新しい下書きを確かめてください',
+      )
+    return draft
+  }
+
+  async function list(): Promise<{ drafts: Draft[]; problems: FlowProblem[] }> {
     let files: string[]
     try {
       files = await readdir(dir)
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { drafts: [], problems: [] }
       throw error
     }
-    const drafts = await Promise.all(
-      files
-        .filter((file) => file.endsWith('.json'))
-        .map(async (file): Promise<Draft> => JSON.parse(await readFile(join(dir, file), 'utf8'))),
-    )
-    return drafts.sort((a, b) => b.savedAt.localeCompare(a.savedAt))
-  }
-
-  async function save(id: string | null, content: DraftContent): Promise<string> {
-    const draft: Draft = {
-      ...content,
-      id: id ?? crypto.randomUUID(),
-      savedAt: new Date().toISOString(),
+    const ids = files.filter((file) => file.endsWith('.json')).map((file) => file.slice(0, -5))
+    const results = (await Promise.all(ids.sort().map(read))).filter((result) => result !== null)
+    return {
+      drafts: results
+        .filter((result) => 'savedAt' in result)
+        .sort((a, b) => b.savedAt.localeCompare(a.savedAt)),
+      problems: results.filter((result) => 'message' in result),
     }
-    await mkdir(dir, { recursive: true, mode: 0o700 })
-    await replaceFile(pathOf(draft.id), JSON.stringify(draft, null, 2))
-    return draft.id
   }
 
-  async function remove(id: string) {
-    if (idPattern.test(id)) await rm(pathOf(id), { force: true })
-  }
+  const save = ({ id, version, base, content }: DraftRequest) =>
+    inOrder(async () => {
+      const before = id && (await readVersion(id, version))
+      // 時刻だけで決めない: 同じミリ秒の保存が同じ版になり、更新を見落とす
+      const time = Math.max(Date.now(), before ? Date.parse(before.savedAt) + 1 : 0)
+      const draft: Draft = {
+        ...content,
+        id: id ?? crypto.randomUUID(),
+        savedAt: new Date(time).toISOString(),
+        base,
+      }
+      await mkdir(dir, { recursive: true, mode: 0o700 })
+      await replaceFile(pathOf(draft.id), JSON.stringify(draft, null, 2))
+      return { id: draft.id, savedAt: draft.savedAt }
+    })
 
-  return { list, save, remove }
+  const remove = (id: string) => inOrder(() => rm(pathOf(id), { force: true }))
+
+  const removeVersion = (id: string, version: string) =>
+    inOrder(async () => {
+      if (idPattern.test(id) && (await readVersion(id, version))) await rm(pathOf(id))
+    })
+
+  return { list, save, remove, removeVersion }
 }
