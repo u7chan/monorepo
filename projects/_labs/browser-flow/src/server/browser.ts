@@ -1,6 +1,7 @@
-import { chromium, errors, type Browser, type Page } from 'playwright'
+import { chromium, errors, type Browser, type Page, type Request } from 'playwright'
 
 const settleMs = 3000
+const quietMs = 500
 
 export class BrowserError extends Error {}
 
@@ -29,6 +30,38 @@ export async function visit(page: Page, url: string): Promise<number | null> {
 export async function settle(page: Page) {
   // 時間切れを失敗にしない: 通信を続けるページは networkidle にならない
   await page.waitForLoadState('networkidle', { timeout: settleMs }).catch(() => {})
+}
+
+export type Traffic = ReturnType<typeof watchTraffic>
+
+export function watchTraffic(page: Page) {
+  const pending = new Set<Request>()
+  let changedAt = performance.now()
+  const touch = () => {
+    changedAt = performance.now()
+  }
+  const finish = (request: Request) => {
+    pending.delete(request)
+    touch()
+  }
+  page.on('request', (request) => {
+    pending.add(request)
+    touch()
+  })
+  page.on('requestfinished', finish)
+  page.on('requestfailed', finish)
+  return {
+    touch,
+    // networkidle で待たない: ページごとに一度しか起きず、操作で始まった通信を待てない
+    async settle(): Promise<boolean> {
+      const deadline = performance.now() + settleMs
+      while (performance.now() < deadline) {
+        if (!pending.size && performance.now() - changedAt >= quietMs) return true
+        await Bun.sleep(50)
+      }
+      return false
+    },
+  }
 }
 
 export function explain(error: unknown): string {

@@ -33,6 +33,13 @@ describe('parseFlow', () => {
     ['要素の指定が2つある', '  - click: { text: a, css: .a }', 'どれか1つ'],
     ['知らないキー', '  - click: { txet: a }', '「txet」は使えません'],
     ['値を直接書いたシークレット', '  - fill: { label: ID, secret: my-id }', '環境変数名'],
+    ['入力する値がない', '  - fill: { label: 検索 }', 'secret か value のどちらか1つ'],
+    [
+      '入力する値が2つある',
+      '  - fill: { label: 検索, secret: WORD, value: トマト }',
+      'secret か value のどちらか1つ',
+    ],
+    ['引用符のない数字の入力', '  - fill: { label: 番号, value: 007 }', '「value」を文字列で'],
     ['知らない型', '  - extract: { 日付: { css: .d, type: date } }', '「日付」: 「type」は'],
     ['別サイトへの移動', '  - goto: //evil.example/', '同じサイト'],
     ['重複したキー', '  - click:\n      css: .a\n      css: .b', '8行目: 同じキー'],
@@ -40,6 +47,11 @@ describe('parseFlow', () => {
     ['壊れた YAML', '  - goto: [/', 'YAML の書き方'],
   ])('%sは場所を示して断る', (_, steps, message) => {
     expect(() => parseFlow(source(steps))).toThrow(message)
+  })
+
+  it('フローに書いた値の入力は、環境変数を必要としない', () => {
+    const flow = parseFlow(source('  - fill: { label: 検索, value: トマト }'))
+    expect(requiredSecrets(flow)).toEqual([])
   })
 
   it.each(['example.com', 'file:///etc/passwd', 'https://example.com/app'])(
@@ -60,5 +72,15 @@ describe('describeStep', () => {
     ['一部だけ読める形に直せる', '/100%/%E7%A7%98/%FF', '/100%/秘/%FF を開く'],
   ])('%sパスを読める形で示す', (_, path, text) => {
     expect(describeStep({ kind: 'goto', path })).toBe(text)
+  })
+
+  it('フローに書いた値の入力は、値も示す', () => {
+    const [step] = parseFlow(source('  - fill: { label: 検索, value: トマト }')).steps
+    expect(describeStep(step!)).toBe('「検索」に「トマト」と入力する')
+  })
+
+  it('環境変数の入力は、値も変数名も示さない', () => {
+    const [step] = parseFlow(source('  - fill: { label: ID, secret: EXAMPLE_ID }')).steps
+    expect(describeStep(step!)).toBe('「ID」に入力する')
   })
 })

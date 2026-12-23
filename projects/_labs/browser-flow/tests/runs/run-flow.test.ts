@@ -119,6 +119,72 @@ describe('runFlow', () => {
     },
   )
 
+  it('フローに書いた値を入力し、取得した文字列の中でも伏せない', async () => {
+    const { origin } = started(
+      servePage(
+        `<label>検索 <input oninput="document.querySelector('p').textContent = this.value"></label>
+        <p></p>`,
+      ),
+    )
+    const flow = flowWithSteps(
+      origin,
+      '  - goto: /\n  - fill: { label: 検索, value: トマト }\n  - extract: { 結果: { css: p } }',
+    )
+    expect(await runFlow(flow, options)).toEqual({
+      status: 'succeeded',
+      values: { 結果: 'トマト' },
+    })
+  })
+
+  describe('操作のあとに書き換わる値', () => {
+    const load = (delayMs = 0) =>
+      `setTimeout(async () => {
+        document.querySelector('p').textContent = await (await fetch('/data')).text()
+      }, ${delayMs})`
+
+    function serveLateData(body: string, responseMs: number) {
+      return started(
+        serve(async (request) => {
+          if (new URL(request.url).pathname !== '/data')
+            return new Response(body, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })
+          await Bun.sleep(responseMs)
+          return new Response('更新後')
+        }),
+      )
+    }
+
+    it.each([
+      [
+        '読み込みが落ち着いてから押した',
+        `<p>更新前</p><button hidden onclick="${load()}">更新</button>
+        <script>setTimeout(() => { document.querySelector('button').hidden = false }, 1000)</script>`,
+        'click: { role: button, name: 更新 }',
+      ],
+      [
+        '入力の少しあとに通信が始まる',
+        `<p>更新前</p><label>検索 <input disabled oninput="${load(300)}"></label>
+        <script>setTimeout(() => { document.querySelector('input').disabled = false }, 1000)</script>`,
+        'fill: { label: 検索, value: トマト }',
+      ],
+    ])('%s場合も、通信が終わってから取得する', async (_, body, step) => {
+      const { origin } = serveLateData(body, 700)
+      const flow = flowWithSteps(
+        origin,
+        `  - goto: /\n  - ${step}\n  - extract: { 値: { css: p } }`,
+      )
+      expect(await runFlow(flow, options)).toMatchObject({ values: { 値: '更新後' } })
+    })
+
+    it('通信が続くページでは、待つのを打ち切って取得し、ログに残す', async () => {
+      const { origin } = serveLateData(`<p>表示中</p><script>${load()}</script>`, 8000)
+      const flow = flowWithSteps(origin, '  - goto: /\n  - extract: { 値: { css: p } }')
+      const details: string[] = []
+      const outcome = await runFlow(flow, { ...options, onDetail: (text) => details.push(text) })
+      expect(outcome).toMatchObject({ values: { 値: '表示中' } })
+      expect(details).toContain('通信が終わる前に取得しました（古い値かもしれません）')
+    })
+  })
+
   it('入力したシークレットが取得した文字列に含まれていれば伏せる', async () => {
     const { origin } = started(servePage('<label>ID <input></label><p>demo-user さん</p>'))
     const flow = flowWithSteps(
