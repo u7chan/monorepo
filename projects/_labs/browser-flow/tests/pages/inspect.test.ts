@@ -29,6 +29,17 @@ async function largestDifference(images: string[]) {
   return a!.reduce((largest, value, index) => Math.max(largest, Math.abs(value - b![index]!)), 0)
 }
 
+async function colorAt({ image, x, y }: { image: string; x: number; y: number }) {
+  const source = new Image()
+  source.src = `data:image/jpeg;base64,${image}`
+  await source.decode()
+  const context = new OffscreenCanvas(source.width, source.height).getContext('2d')!
+  context.drawImage(source, 0, 0)
+  return [...context.getImageData(x, y, 1, 1).data.slice(0, 3)].map((value) =>
+    value > 127 ? 255 : 0,
+  )
+}
+
 async function textsOf(body: string) {
   const { origin } = started(servePage(body))
   return (await inspectPage(origin, 1500)).texts
@@ -271,6 +282,82 @@ describe('inspectPage', () => {
       )
       // 0 にしない: 文字の縁の色は、撮るたびにわずかに変わる
       expect(difference).toBeLessThan(32)
+    })
+  })
+
+  describe('中の枠がスクロールするページ', () => {
+    const lines = Array.from({ length: 40 }, (_, index) => `<p class="line">${index}行目</p>`)
+    const style = `<style>
+      body { margin: 0 } .line { height: 100px; margin: 0 }
+      .line:last-child { background: #00f }
+    </style>`
+    const inner = (css: string, body: string) =>
+      started(servePage(`<!doctype html>${style}<style>${css}</style>${body}`))
+    const main = `<main>${lines.join('')}</main>`
+
+    it.each([
+      [
+        'body が枠になる',
+        'html, body { height: 100%; overflow-x: hidden } body { display: flex }',
+        main,
+      ],
+      [
+        '見出しの下が枠になる',
+        `body { display: flex; flex-direction: column; height: 100vh; overflow: hidden }
+        main { flex: 1 1 0px; min-height: 0; overflow-y: auto }`,
+        `<header>見出し</header>${main}`,
+      ],
+      [
+        'メニューの横が枠になる',
+        `body > div { display: flex; height: 100vh } nav { width: 200px; overflow-y: auto }
+        main { flex: 1; height: 100%; overflow-y: scroll }`,
+        `<div><nav>メニュー</nav>${main}</div>`,
+      ],
+      [
+        '格子の 1 マスが枠になる',
+        `body { display: grid; grid-template: 60px minmax(0, 1fr) / 200px 1fr; height: 100vh }
+        header { grid-column: 1 / -1 } main { overflow: auto }`,
+        `<header>見出し</header><nav>メニュー</nav>${main}`,
+      ],
+      [
+        '画面に固定した枠の',
+        '.app { position: fixed; inset: 0 } main { position: absolute; inset: 50px 0 0 200px; overflow: auto }',
+        `<div class="app">${main}</div>`,
+      ],
+    ])('%sページも、下まで写して選べる', async (_, css, body) => {
+      const { origin } = inner(css, body)
+      const view = await inspectPage(origin, 1500)
+      const last = view.texts.find(({ text }) => text === '39行目')!
+      expect(view.texts.filter(({ text }) => text.endsWith('行目'))).toHaveLength(40)
+      expect(view.cropped).toBe(false)
+      const browser = await openBrowser()
+      const page = await openPage(browser, 5000)
+      const color = await page.evaluate(colorAt, {
+        image: view.image,
+        x: last.x + 1,
+        y: last.y + last.height + 20,
+      })
+      await browser.close()
+      expect(color).toEqual([0, 0, 255])
+    })
+
+    it('枠の中身が長すぎれば、上の部分だけを返す', async () => {
+      const { origin } = inner(
+        'html, body { height: 100%; overflow-x: hidden }',
+        `${main}<div style="height:9000px"></div><p>下</p>`,
+      )
+      const view = await inspectPage(origin, 1500)
+      expect(view).toMatchObject({ height: 6000, cropped: true })
+      expect(view.texts.map(({ text }) => text)).toEqual(lines.map((_, index) => `${index}行目`))
+    })
+
+    it('ページ全体もスクロールするなら、中の枠は開かない', async () => {
+      const { origin } = inner(
+        'main { height: 300px; overflow: auto }',
+        `${main}<p id="below">枠の下</p><div style="height:1000px"></div>`,
+      )
+      const { texts } = await inspectPage(origin, 1500)
+      expect(texts.find(({ text }) => text === '枠の下')!.y).toBeLessThan(400)
     })
   })
 
