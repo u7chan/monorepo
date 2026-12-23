@@ -174,6 +174,26 @@ describe('inspectPage', () => {
           document.adoptedStyleSheets = [sheet]
         </script>`,
       ],
+      [
+        'body の高さを強く指定した',
+        'html { height: 100% } html:root:root > body { height: 100% !important }',
+        '',
+      ],
+      [
+        'body の高さの上限を強く指定した',
+        'html, body { height: 100% }',
+        `<div></div><script>document.body.style.setProperty('max-height', '100%', 'important')</script>`,
+      ],
+      [
+        'body からはみ出す部分を強く隠した',
+        'body { width: 700px } .bar { width: 1200px; height: 50px }',
+        `${bar}<script>document.body.style.setProperty('overflow', 'hidden', 'important')</script>`,
+      ],
+      [
+        'body のゆっくりした変化を強く指定した',
+        'html, body { height: 100% } body { transition: all 0.5s !important }',
+        '',
+      ],
       ['body が縦並びの', 'body { display: flex; flex-direction: column; height: 100vh }', bar],
     ])('%sページでも、写真と文字の位置は切らずに撮ったものと同じ', async (_, css, top) => {
       const { origin } = started(
@@ -210,6 +230,18 @@ describe('inspectPage', () => {
       // 0 にしない: 文字の縁の色は、撮るたびにわずかに変わる
       expect(difference).toBeLessThan(32)
     })
+  })
+
+  it('開いた直後に動いている長いページは、動き終わった位置を返す', async () => {
+    const texts = await textsOf(
+      `<style>body { margin: 0 } p { margin: 0 } div { height: 0; transition: height 9s }</style>
+      <div></div><p>本文</p><p style="height:9000px"></p>
+      <script>
+        document.querySelector('div').getBoundingClientRect()
+        document.querySelector('div').style.height = '600px'
+      </script>`,
+    )
+    expect(texts[0]?.y).toBeGreaterThanOrEqual(600)
   })
 
   it('エラーのページは失敗にする', async () => {

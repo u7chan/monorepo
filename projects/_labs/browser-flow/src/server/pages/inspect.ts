@@ -1,5 +1,4 @@
 import { validator } from 'hono/validator'
-import type { Page } from 'playwright'
 import type { PageText, PageView } from '../../shared/types'
 import { openBrowser, openPage, settle, visit } from '../browser'
 
@@ -66,20 +65,31 @@ function collectTexts({ width, height }: { width: number; height: number }): Pag
 
 const steadyStyle = '*, ::before, ::after { transition: none !important }'
 
-// overflow を hidden にしない: 先頭の余白の重なり方が変わり、横にはみ出した部分も消える
-const cutStyle = (height: number) => `
-  :root { overflow: auto !important }
-  :root > body {
-    height: ${height}px !important;
-    max-height: none !important;
-    overflow-x: visible !important;
-    overflow-y: clip !important;
-  }`
-
-function addStyleSheet(): CSSStyleSheet {
+function addStyleSheet(css: string): CSSStyleSheet {
   const sheet = new CSSStyleSheet()
+  sheet.replaceSync(css)
   document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
   return sheet
+}
+
+function cutPage(sheet: CSSStyleSheet, { steady, height }: { steady: string; height: number }) {
+  // overflow を hidden にしない: 先頭の余白の重なり方が変わり、横にはみ出した部分も消える
+  sheet.replaceSync(`${steady}
+    :root { overflow: auto !important }
+    :root > body {
+      height: ${height}px !important;
+      max-height: none !important;
+      overflow-x: visible !important;
+      overflow-y: clip !important;
+    }`)
+  const body = getComputedStyle(document.body)
+  const isApplied =
+    body.height === `${height}px` &&
+    body.maxHeight === 'none' &&
+    body.overflowX === 'visible' &&
+    body.overflowY === 'clip'
+  // 文字の位置の比較に任せない: ページ側の !important に負けると、位置は同じまま写真だけが欠ける
+  if (!isApplied) sheet.replaceSync(steady)
 }
 
 function isSameLayout(before: PageText[], after: PageText[]): boolean {
@@ -94,14 +104,6 @@ function isSameLayout(before: PageText[], after: PageText[]): boolean {
   )
 }
 
-// clip で範囲を絞るだけにしない: Chromium はページ全体の長さに応じて撮影に時間がかかる
-async function shortenPage(page: Page, size: { width: number; height: number }, texts: PageText[]) {
-  const sheet = await page.evaluateHandle(addStyleSheet)
-  const apply = (css: string) => sheet.evaluate((target, source) => target.replaceSync(source), css)
-  await apply(steadyStyle + cutStyle(size.height))
-  if (!isSameLayout(texts, await page.evaluate(collectTexts, size))) await apply(steadyStyle)
-}
-
 export async function inspectPage(url: string, timeoutMs = 15_000): Promise<PageView> {
   const browser = await openBrowser()
   try {
@@ -114,8 +116,14 @@ export async function inspectPage(url: string, timeoutMs = 15_000): Promise<Page
     }))
     const cropped = full.height > maxHeight
     const size = { width: full.width, height: cropped ? maxHeight : full.height }
+    const sheet = cropped ? await page.evaluateHandle(addStyleSheet, steadyStyle) : null
     const texts = await page.evaluate(collectTexts, size)
-    if (cropped) await shortenPage(page, size, texts)
+    if (sheet) {
+      // clip で範囲を絞るだけにしない: Chromium はページ全体の長さに応じて撮影に時間がかかる
+      await sheet.evaluate(cutPage, { steady: steadyStyle, height: maxHeight })
+      if (!isSameLayout(texts, await page.evaluate(collectTexts, size)))
+        await sheet.evaluate((target, css) => target.replaceSync(css), steadyStyle)
+    }
     const image = await page.screenshot({
       fullPage: true,
       clip: { x: 0, y: 0, ...size },
