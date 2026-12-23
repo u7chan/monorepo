@@ -40,8 +40,11 @@ function locate(page: Page, target: Target): Locator {
 }
 
 export function readNumber(text: string): number | null {
-  const numbers = text.normalize('NFKC').match(/-?\d[\d,]*(?:\.\d+)?/g)
-  return numbers?.length === 1 ? Number(numbers[0].replaceAll(',', '')) : null
+  const normalized = text.normalize('NFKC').replaceAll('\u2212', '-')
+  const [match, another] = normalized.matchAll(/-?[¥$]?\d[\d,]*(?:\.\d+)?/g)
+  if (!match || another) return null
+  const hasUnclearSign = /[-▲△▼]\s*$/.test(normalized.slice(0, match.index))
+  return hasUnclearSign ? null : Number(match[0].replace(/[¥$,]/g, ''))
 }
 
 async function extract(page: Page, name: string, { target, type }: ExtractField) {
@@ -62,19 +65,22 @@ async function runStep(step: Step, { page, flow, secrets, values, filled }: Sess
     }
     case 'fill': {
       const field = locate(page, step.target)
-      await field.waitFor()
-      if (new URL(page.url()).origin !== flow.baseUrl)
+      // Locator のまま入力しない: 入力できるのを待つ間にページが移ると、移動先で要素を探し直す
+      const element = (await field.elementHandle())!
+      if ((await element.evaluate(() => location.origin)) !== flow.baseUrl)
         throw new StepError('baseUrl と違うサイトに移動したため、入力を中止しました')
       filled.push(field)
-      await field.fill(secrets[step.secret]!)
+      await element.fill(secrets[step.secret]!)
       return
     }
     case 'click':
       await locate(page, step.target).click()
       return
-    case 'waitForUrl':
-      await page.waitForURL((url) => url.origin === flow.baseUrl && url.pathname === step.path)
+    case 'waitForUrl': {
+      const { pathname } = new URL(step.path, flow.baseUrl)
+      await page.waitForURL((url) => url.origin === flow.baseUrl && url.pathname === pathname)
       return
+    }
     case 'extract':
       for (const [name, field] of step.fields) values[name] = await extract(page, name, field)
   }
@@ -85,6 +91,8 @@ function explain(error: unknown): string {
   if (error instanceof errors.TimeoutError) return '時間内に終わりませんでした'
   const message = error instanceof Error ? error.message : String(error)
   if (message.includes('strict mode violation')) return '条件に合う要素が複数あります'
+  if (/not attached to the DOM|Execution context was destroyed/.test(message))
+    return '操作の途中でページが切り替わりました'
   return message.split('\n')[0]!
 }
 

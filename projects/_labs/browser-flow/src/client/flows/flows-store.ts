@@ -35,7 +35,8 @@ export function watchRuns() {
       runningRun.value = run
       return
     }
+    const finishedRun = runningRun.value
     await loadFlows()
-    runningRun.value = null
+    if (runningRun.value === finishedRun) runningRun.value = null
   }
 }

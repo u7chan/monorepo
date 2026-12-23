@@ -135,7 +135,8 @@ function parseYaml(source: string): unknown {
   try {
     return parse(source)
   } catch (error) {
-    if (!(error instanceof YAMLParseError)) throw error
+    if (!(error instanceof YAMLParseError))
+      return fail('', 'YAML を読めません。* や & で始まる値は引用符で囲んでください')
     const line = error.linePos?.[0].line
     const reason =
       error.code === 'DUPLICATE_KEY' ? '同じキーが2回あります' : 'YAML の書き方が正しくありません'

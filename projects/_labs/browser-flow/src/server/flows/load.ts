@@ -12,12 +12,20 @@ async function flowFiles(dir: string): Promise<string[]> {
   }
 }
 
+async function readSource(path: string): Promise<string> {
+  try {
+    return await readFile(path, 'utf8')
+  } catch {
+    throw new FlowDefinitionError('ファイルを読めません')
+  }
+}
+
 export async function loadFlows(dir: string): Promise<{ flows: Flow[]; problems: FlowProblem[] }> {
   const flows = new Map<string, Flow>()
   const problems: FlowProblem[] = []
   for (const file of await flowFiles(dir)) {
     try {
-      const flow = parseFlow(await readFile(join(dir, file), 'utf8'))
+      const flow = parseFlow(await readSource(join(dir, file)))
       if (flows.has(flow.id))
         throw new FlowDefinitionError(`id「${flow.id}」は別のファイルで使われています`)
       flows.set(flow.id, flow)

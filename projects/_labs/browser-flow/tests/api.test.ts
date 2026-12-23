@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
-import { readdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, stat, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createApp } from '../src/server/app'
 import type { FlowList } from '../src/shared/types'
@@ -56,6 +56,17 @@ describe('フローの一覧', () => {
     const { flows, problems } = await list()
     expect(flows.map(({ id }) => id)).toEqual(['demo-mypage'])
     expect(problems.map(({ file }) => file)).toEqual(['broken.yaml', 'same-id.yaml'])
+  })
+
+  it('読めないものが混ざっていても、ほかのフローを返す', async () => {
+    await mkdir(join(flowsDir, 'folder.yaml'))
+    await symlink(join(flowsDir, 'missing'), join(flowsDir, 'link.yaml'))
+    const { flows, problems } = await list()
+    expect(flows).toHaveLength(1)
+    expect(problems).toEqual([
+      { file: 'folder.yaml', message: 'ファイルを読めません' },
+      { file: 'link.yaml', message: 'ファイルを読めません' },
+    ])
   })
 
   it('フォルダーがなければ空の一覧を返す', async () => {

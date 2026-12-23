@@ -1,7 +1,14 @@
 import { afterEach, describe, expect, it } from 'bun:test'
 import { parseFlow } from '../../src/server/flows/definition'
 import { readNumber, runFlow } from '../../src/server/runs/run-flow'
-import { demoFlowSource, demoSecrets, flowWithSteps, serveDemoSite, servePage } from '../helpers'
+import {
+  demoFlowSource,
+  demoSecrets,
+  flowWithSteps,
+  serve,
+  serveDemoSite,
+  servePage,
+} from '../helpers'
 
 const servers: { stop: () => unknown }[] = []
 const options = { secrets: demoSecrets, stepTimeoutMs: 1500 }
@@ -60,6 +67,58 @@ describe('runFlow', () => {
     })
   })
 
+  it('入力できるのを待つ間に別のサイトへ移されても、シークレットを入力しない', async () => {
+    const requests: string[] = []
+    const other = started(
+      serve((request) => {
+        requests.push(new URL(request.url).pathname)
+        return new Response('<label>ID <input oninput="fetch(`/typed`)"></label>', {
+          headers: { 'Content-Type': 'text/html' },
+        })
+      }),
+    )
+    const { origin } = started(
+      servePage(
+        `<label>ID <input disabled></label>
+        <script>setTimeout(() => { location.href = ${JSON.stringify(other.origin)} }, 400)</script>`,
+      ),
+    )
+    const flow = flowWithSteps(
+      origin,
+      '  - goto: /\n  - fill: { label: ID, secret: DEMO_PASSWORD }',
+    )
+    expect(await runFlow(flow, options)).toMatchObject({
+      status: 'failed',
+      error: '操作の途中でページが切り替わりました',
+    })
+    expect(requests).toContain('/')
+    expect(requests).not.toContain('/typed')
+  })
+
+  it('遅れて有効になる入力欄には、有効になってから入力する', async () => {
+    const { origin } = started(
+      servePage(
+        `<label>ID <input disabled oninput="document.querySelector('p').textContent = '入力済み'"></label>
+        <p>未入力</p>
+        <script>setTimeout(() => { document.querySelector('input').disabled = false }, 300)</script>`,
+      ),
+    )
+    const flow = flowWithSteps(
+      origin,
+      '  - goto: /\n  - fill: { label: ID, secret: DEMO_ID }\n  - extract: { 状態: { css: p } }',
+    )
+    expect(await runFlow(flow, options)).toMatchObject({ values: { 状態: '入力済み' } })
+  })
+
+  it.each(['/mypage?tab=points', '/マイページ', '/my page'])(
+    'waitForUrl は %s に着いたら次へ進む',
+    async (path) => {
+      const { origin } = started(servePage('<p>着いた</p>'))
+      const flow = flowWithSteps(origin, `  - goto: ${path}\n  - waitForUrl: ${path}`)
+      expect(await runFlow(flow, options)).toMatchObject({ status: 'succeeded' })
+    },
+  )
+
   it('入力したシークレットが取得した文字列に含まれていれば伏せる', async () => {
     const { origin } = started(servePage('<label>ID <input></label><p>demo-user さん</p>'))
     const flow = flowWithSteps(
@@ -88,6 +147,11 @@ describe('readNumber', () => {
     ['¥-1,200.5', -1200.5],
     ['１２３', 123],
     ['0', 0],
+    ['−500 円', -500],
+    ['-¥1,200', -1200],
+    ['▲1,200', null],
+    ['△ 300', null],
+    ['- 500', null],
     ['2026-12-23', null],
     ['なし', null],
   ])('%s を %p と読む', (text, value) => {

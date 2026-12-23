@@ -36,6 +36,7 @@ describe('parseFlow', () => {
     ['知らない型', '  - extract: { 日付: { css: .d, type: date } }', '「日付」: 「type」は'],
     ['別サイトへの移動', '  - goto: //evil.example/', '同じサイト'],
     ['重複したキー', '  - click:\n      css: .a\n      css: .b', '8行目: 同じキー'],
+    ['引用符のない * で始まるセレクター', '  - click: { css: *.a }', '引用符で囲んで'],
     ['壊れた YAML', '  - goto: [/', 'YAML の書き方'],
   ])('%sは場所を示して断る', (_, steps, message) => {
     expect(() => parseFlow(source(steps))).toThrow(message)
