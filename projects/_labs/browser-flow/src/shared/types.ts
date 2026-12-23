@@ -24,6 +24,7 @@ export type FlowSummary = FlowRecord & {
   name: string
   description: string
   missingSecrets: string[]
+  editable: PageFlow | null
 }
 
 export type PageText = {
@@ -42,9 +43,10 @@ export type PageView = {
   cropped: boolean
   image: string
   texts: PageText[]
+  saved: { css: string; text: string | null }[]
 }
 
-export type NewFlow = {
+export type PageFlow = {
   url: string
   name: string
   fields: { name: string; css: string }[]

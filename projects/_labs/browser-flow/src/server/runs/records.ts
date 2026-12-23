@@ -1,6 +1,7 @@
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { FlowRecord } from '../../shared/types'
+import { replaceFile } from '../files'
 
 export function createRecords(dir: string) {
   const recordPath = (flowId: string) => join(dir, `${flowId}.json`)
@@ -8,8 +9,7 @@ export function createRecords(dir: string) {
 
   async function replace(path: string, data: string | Uint8Array) {
     await mkdir(dir, { recursive: true, mode: 0o700 })
-    await writeFile(`${path}.tmp`, data, { mode: 0o600 })
-    await rename(`${path}.tmp`, path)
+    await replaceFile(path, data)
   }
 
   async function read(flowId: string): Promise<FlowRecord> {

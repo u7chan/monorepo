@@ -1,4 +1,5 @@
 import type { FlowSummary } from '../../shared/types'
+import { openEditor } from '../editor/editor-store'
 import { RunLog } from '../runs/run-log'
 import { RunFailure } from '../runs/run-failure'
 import { RunSteps } from '../runs/run-steps'
@@ -19,6 +20,11 @@ export function FlowItem({ flow }: { flow: FlowSummary }) {
           {flow.description && <p class="description">{flow.description}</p>}
         </div>
         <div class="actions">
+          {flow.editable && (
+            <Button look="quiet" disabled={ownRun !== null} onClick={() => openEditor(flow)}>
+              編集
+            </Button>
+          )}
           <Button
             look="quiet"
             disabled={ownRun !== null}

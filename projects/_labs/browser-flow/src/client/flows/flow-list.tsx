@@ -12,7 +12,7 @@ export function FlowList() {
     <main class="page">
       <header>
         <h1>browser-flow</h1>
-        <Button onClick={openEditor}>追加</Button>
+        <Button onClick={() => openEditor()}>追加</Button>
       </header>
       <div class="flow-list">
         {errorMessage.value && <Alert>{errorMessage.value}</Alert>}

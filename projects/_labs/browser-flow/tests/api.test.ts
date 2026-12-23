@@ -199,7 +199,7 @@ steps:
   })
 })
 
-describe('画面からの追加と削除', () => {
+describe('画面からの追加、編集、削除', () => {
   const send = (method: string, path: string, body?: unknown) =>
     request(path, {
       method,
@@ -254,6 +254,90 @@ describe('画面からの追加と削除', () => {
     await chmod(flowsDir, 0o700)
     expect(response.status).toBe(500)
     expect(await response.json()).toEqual({ error: 'フローを置くフォルダーに書き込めません' })
+  })
+
+  describe('編集', () => {
+    const file = 'prices.yaml'
+    const source = () => `id: prices
+name: 店頭価格
+baseUrl: ${site.origin}
+steps:
+  - goto: /prices
+  - extract:
+      トマト:
+        css: css:light=html > body > table > tbody > tr:nth-of-type(1) >
+          td:nth-of-type(2)
+      キャベツ:
+        css: tr:nth-of-type(2) > td.price
+`
+    const editable = async () => (await list()).flows.find(({ id }) => id === 'prices')?.editable
+    const update = (body: unknown) => send('PUT', '/api/flows/prices', body)
+
+    it('名前だけを変えたときは、前回の結果を残す', async () => {
+      await writeFile(join(flowsDir, file), source())
+      const before = await runToEnd('prices')
+      expect((await update({ ...before.editable, name: '新しい名前' })).status).toBe(200)
+      const after = (await list()).flows.find(({ id }) => id === 'prices')
+      expect(after).toMatchObject({ name: '新しい名前', lastSuccess: before.lastSuccess })
+      expect(await readFile(join(flowsDir, file), 'utf8')).toBe(
+        source().replace('店頭価格', '新しい名前'),
+      )
+      expect((await readdir(flowsDir)).sort()).toEqual(['mypage.yaml', file])
+    })
+
+    it('取得する値を変えると、前回の結果を消し、次の実行で新しい値を取る', async () => {
+      await writeFile(join(flowsDir, file), source())
+      const { editable: before } = await runToEnd('prices')
+      const fields = [{ name: 'にんじん', css: 'tr:nth-of-type(3) > td.price' }]
+      expect((await update({ ...before, fields })).status).toBe(200)
+      const after = (await list()).flows.find(({ id }) => id === 'prices')
+      expect(after).toMatchObject({ lastRun: null, lastSuccess: null, editable: { fields } })
+      expect((await runToEnd('prices')).lastSuccess?.values).toEqual({ にんじん: '88円' })
+    })
+
+    it('追加したフローは、数字だけの名前の値があっても編集できる', async () => {
+      const fields = ['2025', '2024'].map((name) => ({ name, css: 'p' }))
+      const { id } = (await (await send('POST', '/api/flows', prices({ fields }))).json()) as {
+        id: string
+      }
+      const flow = (await list()).flows.find((item) => item.id === id)
+      expect(flow?.editable?.fields).toHaveLength(2)
+    })
+
+    it.each([
+      ['コメント', (yaml: string) => `# メモ\n${yaml}`],
+      ['説明', (yaml: string) => yaml.replace('baseUrl', 'description: 説明\nbaseUrl')],
+      ['数値の指定', (yaml: string) => `${yaml}        type: number\n`],
+      ['css 以外の指定', (yaml: string) => yaml.replace(/css: tr.*/, 'text: 198円')],
+      ['css 以外だけの指定', (yaml: string) => yaml.replace(/css: .*/g, 'text: 198円')],
+      ['入力の手順', (yaml: string) => `${yaml}  - fill: { label: ID, secret: DEMO_ID }\n`],
+    ])('保存すると%sが失われるフローは、変更しない', async (_, edit) => {
+      await writeFile(join(flowsDir, file), source())
+      const body = await editable()
+      expect(body).toBeTruthy()
+      await writeFile(join(flowsDir, file), edit(source()))
+      expect((await list()).problems).toEqual([])
+      expect(await editable()).toBeNull()
+      expect((await update(body)).status).toBe(409)
+      expect(await readFile(join(flowsDir, file), 'utf8')).toBe(edit(source()))
+    })
+
+    it('正しくない内容と、知らないフローを断る', async () => {
+      await writeFile(join(flowsDir, file), source())
+      expect((await update(prices({ fields: [] }))).status).toBe(400)
+      expect((await send('PUT', '/api/flows/unknown', prices())).status).toBe(404)
+      expect(await readFile(join(flowsDir, file), 'utf8')).toBe(source())
+    })
+
+    it('実行中のフローは変更しない', async () => {
+      await writeFile(join(flowsDir, file), source())
+      const body = await editable()
+      const finished = runToEnd('prices')
+      await Bun.sleep(50)
+      expect((await update({ ...body, name: '別の名前' })).status).toBe(409)
+      await finished
+      expect(await readFile(join(flowsDir, file), 'utf8')).toBe(source())
+    })
   })
 
   it('実行中のフローは削除しない', async () => {

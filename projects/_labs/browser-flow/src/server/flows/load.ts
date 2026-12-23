@@ -1,7 +1,8 @@
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { FlowProblem } from '../../shared/types'
+import type { FlowProblem, PageFlow } from '../../shared/types'
 import { FlowDefinitionError, parseFlow, type Flow } from './definition'
+import { toPageFlow } from './edit'
 
 async function flowFiles(dir: string): Promise<string[]> {
   try {
@@ -20,7 +21,7 @@ async function readSource(path: string): Promise<string> {
   }
 }
 
-export type LoadedFlow = Flow & { file: string }
+export type LoadedFlow = Flow & { file: string; editable: PageFlow | null }
 
 export async function loadFlows(
   dir: string,
@@ -29,10 +30,11 @@ export async function loadFlows(
   const problems: FlowProblem[] = []
   for (const file of await flowFiles(dir)) {
     try {
-      const flow = parseFlow(await readSource(join(dir, file)))
+      const source = await readSource(join(dir, file))
+      const flow = parseFlow(source)
       if (flows.has(flow.id))
         throw new FlowDefinitionError(`id「${flow.id}」は別のファイルで使われています`)
-      flows.set(flow.id, { ...flow, file })
+      flows.set(flow.id, { ...flow, file, editable: toPageFlow(flow, source) })
     } catch (error) {
       if (!(error instanceof FlowDefinitionError)) throw error
       problems.push({ file, message: error.message })
