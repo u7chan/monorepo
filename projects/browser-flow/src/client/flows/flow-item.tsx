@@ -10,7 +10,7 @@ import { stepFrame } from '../runs/shots-store'
 import { Alert } from '../ui/alert'
 import { Button } from '../ui/button'
 import { formatDateTime } from '../ui/date-time'
-import { PlayIcon } from '../ui/icons'
+import { KeyIcon, PlayIcon } from '../ui/icons'
 import './flow-item.css'
 import { deleting, flowList, runningRun, startRun } from './flows-store'
 
@@ -53,7 +53,8 @@ function FlowResult({ flow }: { flow: FlowSummary }) {
                 openCredentials({ owner: flow.id, origin: flow.origin }, missingCredentials[0])
               }
             >
-              シークレット
+              <KeyIcon />
+              <span class="secret-label">シークレット</span>
             </Button>
           )}
           {flow.editable && (

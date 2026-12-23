@@ -48,7 +48,25 @@
       margin-right: -8px;
     }
 
+    @media (width < 48rem) {
+      .button:has(> .secret-label) {
+        min-width: var(--control-height);
+      }
+
+      .secret-label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+    }
+
     @media (width >= 48rem) {
+      .button:has(> .secret-label) svg {
+        display: none;
+      }
+
       .taken:has(> :nth-child(2)) {
         grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
       }
