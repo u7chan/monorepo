@@ -1,17 +1,31 @@
 import { validator } from 'hono/validator'
+import type { ElementHandle, Page } from 'playwright'
 import type { PageText, PageView } from '../../shared/types'
 import { openBrowser, openPage, settle, visit } from '../browser'
 
 const maxHeight = 6000
+const savedTimeoutMs = 3000
 
-export const validatePageUrl = validator('json', (body: { url: string }, c) => {
+export const validatePageUrl = validator('json', (body: { url: string; saved?: string[] }, c) => {
   const url = typeof body?.url === 'string' ? URL.parse(body.url) : null
-  return url && ['http:', 'https:'].includes(url.protocol)
-    ? { url: url.href }
-    : c.json({ error: 'http:// か https:// で始まる URL を入れてください' }, 400)
+  if (!url || !['http:', 'https:'].includes(url.protocol))
+    return c.json({ error: 'http:// か https:// で始まる URL を入れてください' }, 400)
+  const saved = body.saved ?? []
+  if (!Array.isArray(saved) || !saved.every((css) => typeof css === 'string'))
+    return c.json({ error: '値の場所の形が正しくありません' }, 400)
+  return { url: url.href, saved }
 })
 
-function collectTexts({ width, height }: { width: number; height: number }): PageText[] {
+type SavedPlace = { css: string; element: ElementHandle<Node> | null }
+
+type Area = { width: number; height: number; places: SavedPlace[] }
+
+function collectTexts({
+  width,
+  height,
+  places,
+}: Omit<Area, 'places'> & { places: { css: string; element: Node | null }[] }): PageText[] {
+  const savedCss = new Map(places.map(({ css, element }) => [element, css]))
   const isUnique = (css: string) => document.querySelectorAll(css).length === 1
 
   function names(element: Element): string[] {
@@ -58,7 +72,7 @@ function collectTexts({ width, height }: { width: number; height: number }): Pag
     if (!text || rect.width < 1 || rect.height < 1) return []
     if (x < 0 || y < 0 || x + rect.width > width || y + rect.height > height) return []
     // css= にしない: 実行時に shadow root の中まで探し、ここで数えていない要素にも当たる
-    const css = `css:light=${selector(element)}`
+    const css = savedCss.get(element) ?? `css:light=${selector(element)}`
     return [{ text, css, x, y, width: rect.width, height: rect.height }]
   })
 }
@@ -104,12 +118,39 @@ function isSameLayout(before: PageText[], after: PageText[]): boolean {
   )
 }
 
-export async function inspectPage(url: string, timeoutMs = 15_000): Promise<PageView> {
+function findSaved(page: Page, saved: string[], timeoutMs: number): Promise<SavedPlace[]> {
+  return Promise.all(
+    saved.map(async (css) => {
+      const place = page.locator(css)
+      try {
+        await place.first().waitFor({ state: 'attached', timeout: timeoutMs })
+        const elements = await place.elementHandles()
+        return { css, element: elements.length === 1 ? elements[0]! : null }
+      } catch {
+        return { css, element: null }
+      }
+    }),
+  )
+}
+
+function readSaved(places: { css: string; element: Node | null }[]): PageView['saved'] {
+  return places.map(({ css, element }) => ({
+    css,
+    text: element && ((element as HTMLElement).innerText ?? element.textContent ?? '').trim(),
+  }))
+}
+
+export async function inspectPage(
+  url: string,
+  timeoutMs = 15_000,
+  saved: string[] = [],
+): Promise<PageView> {
   const browser = await openBrowser()
   try {
     const page = await openPage(browser, timeoutMs)
     await visit(page, url)
     await settle(page)
+    const places = await findSaved(page, saved, Math.min(timeoutMs, savedTimeoutMs))
     const full = await page.evaluate(() => ({
       width: innerWidth,
       height: Math.max(innerHeight, document.documentElement.scrollHeight),
@@ -117,11 +158,12 @@ export async function inspectPage(url: string, timeoutMs = 15_000): Promise<Page
     const cropped = full.height > maxHeight
     const size = { width: full.width, height: cropped ? maxHeight : full.height }
     const sheet = cropped ? await page.evaluateHandle(addStyleSheet, steadyStyle) : null
-    const texts = await page.evaluate(collectTexts, size)
+    const area: Area = { ...size, places }
+    const texts = await page.evaluate(collectTexts, area)
     if (sheet) {
       // clip で範囲を絞るだけにしない: Chromium はページ全体の長さに応じて撮影に時間がかかる
       await sheet.evaluate(cutPage, { steady: steadyStyle, height: maxHeight })
-      if (!isSameLayout(texts, await page.evaluate(collectTexts, size)))
+      if (!isSameLayout(texts, await page.evaluate(collectTexts, area)))
         await sheet.evaluate((target, css) => target.replaceSync(css), steadyStyle)
     }
     const image = await page.screenshot({
@@ -136,6 +178,7 @@ export async function inspectPage(url: string, timeoutMs = 15_000): Promise<Page
       cropped,
       image: image.toString('base64'),
       texts,
+      saved: await page.evaluate(readSaved, places),
     }
   } finally {
     await browser.close().catch(console.error)

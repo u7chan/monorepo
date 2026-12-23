@@ -17,6 +17,7 @@
       gap: 8px;
     }
 
+    .hint,
     [role='status'] {
       color: var(--color-muted);
       font-size: 14px;

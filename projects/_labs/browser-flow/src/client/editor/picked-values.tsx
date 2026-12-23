@@ -1,26 +1,51 @@
 import { Button } from '../ui/button'
 import { useInitialFocus } from '../ui/use-initial-focus'
-import { picks, renamePick, togglePick, type Pick } from './editor-store'
+import {
+  editingFlow,
+  page,
+  picks,
+  removePick,
+  renamePick,
+  repicking,
+  type Pick,
+} from './editor-store'
 import './picked-values.css'
 
-function PickedValue({ pick: { source, name } }: { pick: Pick }) {
-  const input = useInitialFocus()
+function PickedValue({ pick: { name, text }, index }: { pick: Pick; index: number }) {
+  const input = useInitialFocus(!name)
+  const choosing = repicking.value === index
   return (
     <div>
       <input
         ref={input}
         class="field"
-        aria-label={`「${source.text}」の名前`}
+        aria-label={text ? `「${text}」の名前` : '値の名前'}
         placeholder="名前"
         value={name}
         onInput={(event: Event) =>
-          renamePick(source, (event.currentTarget as HTMLInputElement).value)
+          renamePick(index, (event.currentTarget as HTMLInputElement).value)
         }
       />
-      <strong>{source.text}</strong>
-      <Button look="quiet" onClick={() => togglePick(source)}>
-        外す
-      </Button>
+      {text === null ? (
+        <span class="missing">開いた時点では取れません</span>
+      ) : (
+        <strong>{text}</strong>
+      )}
+      <span class="actions">
+        {editingFlow.value && page.value && (
+          <Button
+            look="quiet"
+            onClick={() => {
+              repicking.value = choosing ? null : index
+            }}
+          >
+            {choosing ? 'やめる' : '選び直す'}
+          </Button>
+        )}
+        <Button look="quiet" onClick={() => removePick(index)}>
+          外す
+        </Button>
+      </span>
     </div>
   )
 }
@@ -29,8 +54,8 @@ export function PickedValues() {
   return (
     <fieldset class="picked-values">
       <legend>取得する値</legend>
-      {picks.value.map((pick) => (
-        <PickedValue key={pick.source.css} pick={pick} />
+      {picks.value.map((pick, index) => (
+        <PickedValue key={index} pick={pick} index={index} />
       ))}
     </fieldset>
   )

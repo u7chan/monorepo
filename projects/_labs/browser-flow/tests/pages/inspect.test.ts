@@ -119,6 +119,48 @@ describe('inspectPage', () => {
     expect((await textsOf(body))[0]).toMatchObject({ text: '1', css })
   })
 
+  it('保存済みの場所は、同じ書き方のまま一覧に入れ、取れないものと区別する', async () => {
+    const { origin } = started(
+      servePage(
+        '<p id="total">100円</p><p class="a">1</p><p class="a">2</p><p style="height:9000px"></p><i>下</i>',
+      ),
+    )
+    const saved = ['body > p:first-child', 'p.a', '.missing', '((', 'i']
+    const view = await inspectPage(origin, 1500, saved)
+    expect(view.texts.map(({ css }) => css)).toContain('body > p:first-child')
+    expect(view.saved).toEqual([
+      { css: 'body > p:first-child', text: '100円' },
+      { css: 'p.a', text: null },
+      { css: '.missing', text: null },
+      { css: '((', text: null },
+      { css: 'i', text: '下' },
+    ])
+  })
+
+  it('通信が落ち着いたあとに表示される値も、保存済みなら待って見つける', async () => {
+    const { origin } = started(
+      servePage(
+        `<script>setTimeout(() => { document.body.innerHTML = '<p id="late">届いた</p>' }, 1200)</script>`,
+      ),
+    )
+    const view = await inspectPage(origin, 1500, ['#late'])
+    expect(view.saved).toEqual([{ css: '#late', text: '届いた' }])
+    expect(view.texts.map(({ css }) => css)).toEqual(['#late'])
+  })
+
+  it('保存済みの値を待つ間にページが伸びても、写真に収める', async () => {
+    const { origin } = started(
+      servePage(
+        `<p>上</p><script>setTimeout(() => {
+          document.body.insertAdjacentHTML('beforeend', '<div style="height:1500px"></div><p id="late">99円</p>')
+        }, 1200)</script>`,
+      ),
+    )
+    const view = await inspectPage(origin, 1500, ['#late'])
+    expect(view.height).toBeGreaterThan(1500)
+    expect(view.texts.map(({ text }) => text)).toEqual(['上', '99円'])
+  })
+
   it('見えない文字と画面の外の文字を除く', async () => {
     const texts = await textsOf(
       `<p>見える</p><p hidden>隠れている</p><p style="opacity:0">透明</p>

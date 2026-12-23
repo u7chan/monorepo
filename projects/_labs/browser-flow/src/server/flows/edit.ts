@@ -2,14 +2,18 @@ import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { validator } from 'hono/validator'
 import { stringify } from 'yaml'
-import type { NewFlow } from '../../shared/types'
-import { FlowDefinitionError, parseFlow } from './definition'
+import { normalizePageUrl } from '../../shared/page-url'
+import type { FlowChange, PageFlow } from '../../shared/types'
+import { replaceFile } from '../files'
+import { FlowDefinitionError, parseFlow, type Flow } from './definition'
 
 export class FlowStorageError extends Error {}
 
 const isText = (value: unknown): value is string => typeof value === 'string' && !!value.trim()
 
-export const validateNewFlow = validator('json', (body: NewFlow, c) => {
+const missingInput = '名前と取得する値を入力してください'
+
+function readPageFlow(body: PageFlow | undefined): PageFlow | null {
   const { url, name, fields } = body ?? {}
   if (
     isText(url) &&
@@ -17,8 +21,23 @@ export const validateNewFlow = validator('json', (body: NewFlow, c) => {
     Array.isArray(fields) &&
     fields.every((field) => isText(field?.name) && isText(field?.css))
   )
-    return { url, name, fields }
-  return c.json({ error: '名前と取得する値を入力してください' }, 400)
+    return {
+      url: normalizePageUrl(url),
+      name: name.trim(),
+      fields: fields.map((field) => ({ name: field.name.trim(), css: field.css })),
+    }
+  return null
+}
+
+export const validatePageFlow = validator(
+  'json',
+  (body: PageFlow, c) => readPageFlow(body) ?? c.json({ error: missingInput }, 400),
+)
+
+export const validateFlowChange = validator('json', (body: FlowChange, c) => {
+  const before = readPageFlow(body?.before)
+  const after = readPageFlow(body?.after)
+  return before && after ? { before, after } : c.json({ error: missingInput }, 400)
 })
 
 async function changeFiles(change: () => Promise<unknown>) {
@@ -31,25 +50,60 @@ async function changeFiles(change: () => Promise<unknown>) {
   }
 }
 
-export async function saveFlow(dir: string, { url, name, fields }: NewFlow): Promise<string> {
+function pageFlowSource(id: string, { url, name, fields }: PageFlow): string {
   const page = URL.parse(url)
   if (!page) throw new FlowDefinitionError('URL が正しくありません')
-  const targets = new Map(fields.map((field) => [field.name.trim(), { css: field.css }]))
-  if (targets.size < fields.length) throw new FlowDefinitionError('値の名前が重なっています')
-  const site = page.hostname.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
-  const id = `${site}-${crypto.randomUUID().slice(0, 8)}`
+  // Map のまま書き出さない: 数字だけの名前は読み込むと順番が変わり、同じ内容に戻らない
+  const targets = Object.fromEntries(fields.map((field) => [field.name, { css: field.css }]))
+  if (Object.keys(targets).length < fields.length)
+    throw new FlowDefinitionError('値の名前が重なっています')
   const source = stringify({
     id,
-    name: name.trim(),
+    name,
     baseUrl: page.origin,
     steps: [{ goto: page.pathname + page.search + page.hash }, { extract: targets }],
   })
   parseFlow(source)
+  return source
+}
+
+export function toPageFlow(flow: Flow, source: string): PageFlow | null {
+  const [goto, extract, ...rest] = flow.steps
+  if (goto?.kind !== 'goto' || extract?.kind !== 'extract' || rest.length) return null
+  const fields = [...extract.fields].flatMap(([name, { target }]) =>
+    target.by === 'css' ? [{ name, css: target.css }] : [],
+  )
+  const pageFlow = readPageFlow({ url: flow.baseUrl + goto.path, name: flow.name, fields })
+  if (!pageFlow) return null
+  // 手順の形だけで決めない: 手書きのコメントや type: number が、保存すると消える
+  try {
+    return pageFlowSource(flow.id, pageFlow) === source ? pageFlow : null
+  } catch (error) {
+    if (error instanceof FlowDefinitionError) return null
+    throw error
+  }
+}
+
+export async function saveFlow(dir: string, pageFlow: PageFlow): Promise<string> {
+  const site = URL.parse(pageFlow.url)
+    ?.hostname.replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+  const id = `${site}-${crypto.randomUUID().slice(0, 8)}`
+  const source = pageFlowSource(id, pageFlow)
   await changeFiles(async () => {
     await mkdir(dir, { recursive: true, mode: 0o700 })
     await writeFile(join(dir, `${id}.yaml`), source, { flag: 'wx', mode: 0o600 })
   })
   return id
+}
+
+export async function updateFlow(
+  dir: string,
+  { id, file }: { id: string; file: string },
+  pageFlow: PageFlow,
+) {
+  const source = pageFlowSource(id, pageFlow)
+  await changeFiles(() => replaceFile(join(dir, file), source))
 }
 
 export async function deleteFlow(dir: string, file: string) {

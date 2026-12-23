@@ -2,9 +2,12 @@ import { Alert } from '../ui/alert'
 import { Button } from '../ui/button'
 import { useInitialFocus } from '../ui/use-initial-focus'
 import {
+  address,
   closeEditor,
+  editingFlow,
   editorError,
   flowName,
+  losesResult,
   openingPage,
   openPage,
   page,
@@ -18,11 +21,13 @@ import { PagePhoto } from './page-photo'
 import { PickedValues } from './picked-values'
 
 export function FlowEditor() {
-  const urlInput = useInitialFocus()
+  const editing = editingFlow.value !== null
+  const urlInput = useInitialFocus(!editing)
+  const problem = saveProblem()
   return (
     <main class="page wide flow-editor">
       <header>
-        <h1>フローを追加</h1>
+        <h1>{editing ? 'フローを編集' : 'フローを追加'}</h1>
         <Button look="quiet" onClick={closeEditor}>
           一覧に戻る
         </Button>
@@ -31,35 +36,40 @@ export function FlowEditor() {
         noValidate
         onSubmit={(event: Event) => {
           event.preventDefault()
-          const form = new FormData(event.currentTarget as HTMLFormElement)
-          void openPage(String(form.get('url')).trim())
+          void openPage()
         }}
       >
         <label for="url">ページの URL</label>
         <div class="address">
           <input
             id="url"
-            name="url"
             type="url"
             class="field"
             placeholder="https://"
             ref={urlInput}
+            value={address.value}
+            onInput={(event: Event) => {
+              address.value = (event.currentTarget as HTMLInputElement).value
+            }}
           />
           <Button type="submit" disabled={openingPage.value}>
             開く
           </Button>
         </div>
+        {editing && !page.value && (
+          <p class="hint">値を足すときや選び直すときは、「開く」を押してください</p>
+        )}
       </form>
       {editorError.value && <Alert>{editorError.value}</Alert>}
       {openingPage.value && <p role="status">ページを開いています</p>}
-      {page.value && (
+      {(editing || page.value) && (
         <form
           onSubmit={(event: Event) => {
             event.preventDefault()
             void saveFlow()
           }}
         >
-          <PagePhoto page={page.value} />
+          {page.value && <PagePhoto page={page.value} />}
           {picks.value.length > 0 && <PickedValues />}
           <label for="flow-name">フローの名前</label>
           <input
@@ -71,8 +81,13 @@ export function FlowEditor() {
             }}
           />
           <footer>
-            <span role="status">{saveProblem()}</span>
-            <Button type="submit" disabled={savingFlow.value || saveProblem() !== ''}>
+            <span role="status">
+              {problem || (losesResult() && '保存すると、前回の結果は消えます')}
+            </span>
+            <Button
+              type="submit"
+              disabled={savingFlow.value || openingPage.value || problem !== ''}
+            >
               保存
             </Button>
           </footer>
