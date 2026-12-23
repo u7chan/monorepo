@@ -98,6 +98,14 @@ export type Draft = DraftContent & { id: string; savedAt: string; base: PageFlow
 
 export type FlowChange = { before: PageFlow; after: PageFlow }
 
+export type FlowPreview = {
+  name: string
+  description: string
+  origin: string
+  steps: string[]
+  credentials: string[]
+}
+
 export type FlowProblem = { file: string; message: string }
 
 export type CredentialKey = { origin: string; name: string }

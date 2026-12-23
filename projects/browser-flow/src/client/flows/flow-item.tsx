@@ -12,7 +12,7 @@ import { Button } from '../ui/button'
 import { formatDateTime } from '../ui/date-time'
 import { KeyIcon, PlayIcon } from '../ui/icons'
 import './flow-item.css'
-import { deleting, flowList, runningRun, startRun } from './flows-store'
+import { deleting, exporting, flowList, runningRun, startRun } from './flows-store'
 
 function FlowResult({ flow }: { flow: FlowSummary }) {
   const { lastRun, lastSuccess, missingSecrets, missingCredentials } = flow
@@ -57,6 +57,14 @@ function FlowResult({ flow }: { flow: FlowSummary }) {
               <span class="secret-label">シークレット</span>
             </Button>
           )}
+          <Button
+            look="quiet"
+            onClick={() => {
+              exporting.value = { id: flow.id, name: flow.name }
+            }}
+          >
+            書き出す
+          </Button>
           {flow.editable && (
             <Button look="quiet" disabled={ownRun !== null} onClick={() => openEditor(flow, draft)}>
               編集

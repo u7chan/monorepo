@@ -1,5 +1,5 @@
 @layer features {
-  @scope (.delete-flow-dialog) {
+  @scope (.confirm-dialog) {
     :scope {
       box-sizing: border-box;
       width: min(100% - 32px, 380px);

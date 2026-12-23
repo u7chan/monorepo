@@ -9,8 +9,13 @@
     }
   }
 
+  .add-flow {
+    display: flex;
+    gap: 8px;
+  }
+
   @media (width < 48rem) {
-    .add-flow {
+    .add-flow > .create {
       display: none;
     }
   }

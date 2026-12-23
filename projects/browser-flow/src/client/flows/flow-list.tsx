@@ -5,9 +5,11 @@ import { Button } from '../ui/button'
 import { PlusIcon } from '../ui/icons'
 import { DeleteFlowDialog } from './delete-flow-dialog'
 import { DraftItem } from './draft-item'
+import { ExportFlowDialog } from './export-flow-dialog'
 import { FlowItem } from './flow-item'
 import './flow-list.css'
 import { errorMessage, flowList, openProblem } from './flows-store'
+import { ImportButton, ImportDialog } from './import-flows'
 
 export function FlowList() {
   const list = flowList.value
@@ -15,12 +17,15 @@ export function FlowList() {
     <main class="page">
       <header>
         <h1>browser-flow</h1>
-        <span class="add-flow">
-          <Button look="outline" onClick={() => openEditor()}>
-            <PlusIcon />
-            追加
-          </Button>
-        </span>
+        <div class="add-flow">
+          <ImportButton />
+          <span class="create">
+            <Button look="outline" onClick={() => openEditor()}>
+              <PlusIcon />
+              追加
+            </Button>
+          </span>
+        </div>
       </header>
       <div class="flow-list">
         {errorMessage.value && <Alert>{errorMessage.value}</Alert>}
@@ -37,10 +42,14 @@ export function FlowList() {
           <FlowItem key={flow.id} flow={flow} />
         ))}
         {list && !list.flows.length && !list.drafts.length && !list.problems.length && (
-          <p class="empty">フローがありません。PC の画面の「追加」から作れます</p>
+          <p class="empty">
+            フローがありません。PC の画面の「追加」から作るか、「取り込む」で YAML を読み込めます
+          </p>
         )}
       </div>
       <DeleteFlowDialog />
+      <ExportFlowDialog />
+      <ImportDialog />
       <ShotsDialog />
     </main>
   )

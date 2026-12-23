@@ -1,0 +1,67 @@
+@layer features {
+  @scope (.import-flows) {
+    :scope {
+      box-sizing: border-box;
+      width: min(100% - 32px, 560px);
+      max-height: calc(100dvh - 32px);
+      padding: 24px;
+      border: 1px solid var(--color-divider);
+      border-radius: var(--radius);
+      background: var(--color-surface);
+      color: var(--color-text);
+    }
+
+    :scope[open] {
+      display: flex;
+      flex-direction: column;
+    }
+
+    :scope::backdrop {
+      background: rgb(0 0 0 / 0.5);
+    }
+
+    h2,
+    h3 {
+      margin: 0;
+      font-size: 16px;
+    }
+
+    p,
+    small {
+      color: var(--color-muted);
+      font-size: 14px;
+    }
+
+    b {
+      color: var(--color-text);
+    }
+
+    ul {
+      overflow-y: auto;
+      margin-top: 12px;
+      list-style: none;
+
+      & > li {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 4px;
+        padding-block: 12px;
+        border-top: 1px solid var(--color-divider);
+      }
+    }
+
+    ol {
+      padding: 8px 12px 8px 36px;
+      border-radius: var(--radius);
+      background: var(--color-code);
+      font-size: 14px;
+    }
+
+    .buttons {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 16px;
+    }
+  }
+}

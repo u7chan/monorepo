@@ -1,6 +1,7 @@
 import { effect } from 'hono/jsx/signal'
 import { closeCredentials } from '../credentials/credentials-store'
-import { deleting, editableFlow, flowList, openProblem } from '../flows/flows-store'
+import { deleting, editableFlow, exporting, flowList, openProblem } from '../flows/flows-store'
+import { closeImport } from '../flows/import-store'
 import { closeShots } from '../runs/shots-store'
 import {
   closeEditor,
@@ -18,6 +19,8 @@ const editorPath = () => (editorOpen.value ? `/edit/${editorId.value ?? 'new'}` 
 function openFromUrl() {
   closeCredentials()
   deleting.value = null
+  exporting.value = null
+  closeImport()
   closeShots()
   openProblem.value = ''
   const path = location.pathname
