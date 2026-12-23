@@ -4,7 +4,7 @@ import { isConfirmed, picks, removePick, renamePick, repicking, type Pick } from
 import './picked-values.css'
 
 function TakenText({ text }: { text: Pick['text'] }) {
-  if (!isConfirmed() || text === undefined) return null
+  if (text === undefined) return null
   if (text === null) return <span class="missing">取れません</span>
   return (
     <span class="text">
@@ -16,19 +16,20 @@ function TakenText({ text }: { text: Pick['text'] }) {
 function PickedValue({ pick: { name, text }, index }: { pick: Pick; index: number }) {
   const input = useInitialFocus(!name)
   const choosing = repicking.value === index
+  const taken = isConfirmed() ? text : undefined
   return (
     <div class="value">
       <input
         ref={input}
         class="field"
-        aria-label={text ? `「${text}」の名前` : '値の名前'}
+        aria-label={taken ? `「${taken}」の名前` : '値の名前'}
         placeholder="名前"
         value={name}
         onInput={(event: Event) =>
           renamePick(index, (event.currentTarget as HTMLInputElement).value)
         }
       />
-      <TakenText text={text} />
+      <TakenText text={taken} />
       <span class="actions">
         {isConfirmed() && (
           <span class="repick">
