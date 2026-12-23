@@ -73,7 +73,8 @@ export function toPageFlow(flow: Flow, source: string): PageFlow | null {
   const fields = [...extract.fields].flatMap(([name, { target }]) =>
     target.by === 'css' ? [{ name, css: target.css }] : [],
   )
-  const pageFlow = { url: flow.baseUrl + goto.path, name: flow.name, fields }
+  const pageFlow = readPageFlow({ url: flow.baseUrl + goto.path, name: flow.name, fields })
+  if (!pageFlow) return null
   // 手順の形だけで決めない: 手書きのコメントや type: number が、保存すると消える
   try {
     return pageFlowSource(flow.id, pageFlow) === source ? pageFlow : null

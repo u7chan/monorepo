@@ -150,6 +150,7 @@ export async function inspectPage(
     const page = await openPage(browser, timeoutMs)
     await visit(page, url)
     await settle(page)
+    const places = await findSaved(page, saved, Math.min(timeoutMs, savedTimeoutMs))
     const full = await page.evaluate(() => ({
       width: innerWidth,
       height: Math.max(innerHeight, document.documentElement.scrollHeight),
@@ -157,7 +158,6 @@ export async function inspectPage(
     const cropped = full.height > maxHeight
     const size = { width: full.width, height: cropped ? maxHeight : full.height }
     const sheet = cropped ? await page.evaluateHandle(addStyleSheet, steadyStyle) : null
-    const places = await findSaved(page, saved, Math.min(timeoutMs, savedTimeoutMs))
     const area: Area = { ...size, places }
     const texts = await page.evaluate(collectTexts, area)
     if (sheet) {

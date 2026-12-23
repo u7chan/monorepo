@@ -148,6 +148,19 @@ describe('inspectPage', () => {
     expect(view.texts.map(({ css }) => css)).toEqual(['#late'])
   })
 
+  it('保存済みの値を待つ間にページが伸びても、写真に収める', async () => {
+    const { origin } = started(
+      servePage(
+        `<p>上</p><script>setTimeout(() => {
+          document.body.insertAdjacentHTML('beforeend', '<div style="height:1500px"></div><p id="late">99円</p>')
+        }, 1200)</script>`,
+      ),
+    )
+    const view = await inspectPage(origin, 1500, ['#late'])
+    expect(view.height).toBeGreaterThan(1500)
+    expect(view.texts.map(({ text }) => text)).toEqual(['上', '99円'])
+  })
+
   it('見えない文字と画面の外の文字を除く', async () => {
     const texts = await textsOf(
       `<p>見える</p><p hidden>隠れている</p><p style="opacity:0">透明</p>

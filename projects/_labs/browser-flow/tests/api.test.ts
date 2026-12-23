@@ -342,6 +342,8 @@ steps:
       ['数値の指定', (yaml: string) => `${yaml}        type: number\n`],
       ['css 以外の指定', (yaml: string) => yaml.replace(/css: tr.*/, 'text: 198円')],
       ['css 以外だけの指定', (yaml: string) => yaml.replace(/css: .*/g, 'text: 198円')],
+      ['フロー名の空白', (yaml: string) => yaml.replace('店頭価格', '" 店頭価格"')],
+      ['値の名前の空白', (yaml: string) => yaml.replace('キャベツ', '"キャベツ "')],
       ['入力の手順', (yaml: string) => `${yaml}  - fill: { label: ID, secret: DEMO_ID }\n`],
     ])('保存すると%sが失われるフローは、変更しない', async (_, edit) => {
       await writeFile(join(flowsDir, file), source())
