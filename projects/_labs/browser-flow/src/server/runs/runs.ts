@@ -1,4 +1,4 @@
-import type { Run } from '../../shared/types'
+import type { Run, StepLog } from '../../shared/types'
 import { describeStep, type Flow } from '../flows/definition'
 import type { createRecords } from './records'
 import { runFlow, type RunFlowOptions } from './run-flow'
@@ -21,6 +21,12 @@ export function createRuns(
 
   async function run(flow: Flow): Promise<Run> {
     if (current) throw new AlreadyRunningError()
+    const log: StepLog[] = []
+    let stepStartedAt = 0
+    const endStep = () => {
+      const last = log.at(-1)
+      if (last) last.ms = Math.round(performance.now() - stepStartedAt)
+    }
     let running: Run = {
       flowId: flow.id,
       steps: flow.steps.map(describeStep),
@@ -30,16 +36,24 @@ export function createRuns(
       finishedAt: null,
       error: null,
       hasScreenshot: false,
+      log,
     }
     update(running)
     try {
       const outcome = await runFlow(flow, {
         ...options,
         onStep(step) {
+          endStep()
+          log.push({ ms: null, details: [] })
+          stepStartedAt = performance.now()
           running = { ...running, step }
           update(running)
         },
+        onDetail(text) {
+          log.at(-1)?.details.push(text)
+        },
       })
+      endStep()
       const finishedAt = new Date().toISOString()
       const failed = outcome.status === 'failed'
       const finished: Run = {

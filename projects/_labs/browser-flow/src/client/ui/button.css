@@ -16,6 +16,18 @@
       filter: brightness(0.88);
     }
 
+    &[data-look='quiet'] {
+      min-width: 0;
+      padding-inline: 10px;
+      background: none;
+      color: var(--color-muted);
+      font-weight: 400;
+    }
+
+    &[data-look='danger'] {
+      background: var(--color-danger-solid);
+    }
+
     &:disabled {
       opacity: 0.45;
       filter: none;

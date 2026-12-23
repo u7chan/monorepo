@@ -11,6 +11,7 @@
     --color-primary-text: #ffffff;
     --color-accent: light-dark(#0b6b5d, #4fd1b8);
     --color-danger: light-dark(#b3261e, #ff8a80);
+    --color-danger-solid: #b3261e;
     --color-danger-fill: light-dark(#fdeeec, #3a1d1b);
   }
 

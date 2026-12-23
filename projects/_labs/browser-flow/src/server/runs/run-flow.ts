@@ -1,6 +1,8 @@
-import { chromium, errors, type Browser, type Locator, type Page } from 'playwright'
+import type { Browser, Locator, Page } from 'playwright'
 import type { Values } from '../../shared/types'
+import { BrowserError, explain, openBrowser, openPage, settle, visit } from '../browser'
 import {
+  describeTarget,
   requiredSecrets,
   type ExtractField,
   type Flow,
@@ -16,12 +18,20 @@ export type FlowOutcome =
 export type RunFlowOptions = {
   secrets: Secrets
   onStep?: (index: number) => void
+  onDetail?: (text: string) => void
   stepTimeoutMs?: number
 }
 
-class StepError extends Error {}
+const maxDetailLength = 300
 
-type Session = { page: Page; flow: Flow; secrets: Secrets; values: Values; filled: Locator[] }
+type Session = {
+  page: Page
+  flow: Flow
+  secrets: Secrets
+  values: Values
+  filled: Locator[]
+  detail: (text: string) => void
+}
 
 function locate(page: Page, target: Target): Locator {
   switch (target.by) {
@@ -47,20 +57,32 @@ export function readNumber(text: string): number | null {
   return hasUnclearSign ? null : Number(match[0].replace(/[¥$,]/g, ''))
 }
 
-async function extract(page: Page, name: string, { target, type }: ExtractField) {
-  const text = (await locate(page, target).innerText()).trim()
+async function extract({ page, detail }: Session, name: string, { target, type }: ExtractField) {
+  detail(`「${name}」を探す場所: ${describeTarget(target)}`)
+  // 文字と HTML を別々に読まない: 間にページが書き換わると、ログが値の根拠にならない
+  const { content, source } = await locate(page, target).evaluate((element) => ({
+    content: (element as HTMLElement).innerText ?? element.textContent ?? '',
+    source: element.outerHTML,
+  }))
+  detail(source)
+  const text = content.trim()
   if (type === 'text') return text
   const value = readNumber(text)
-  if (value === null) throw new StepError(`「${name}」を数値として読めません: ${text}`)
+  if (value === null) throw new BrowserError(`「${name}」を数値として読めません: ${text}`)
   return value
 }
 
-async function runStep(step: Step, { page, flow, secrets, values, filled }: Session) {
+function pageAddress(page: Page): string {
+  const { origin, pathname } = new URL(page.url())
+  return origin + pathname
+}
+
+async function runStep(step: Step, session: Session) {
+  const { page, flow, secrets, values, filled, detail } = session
   switch (step.kind) {
     case 'goto': {
-      const response = await page.goto(flow.baseUrl + step.path)
-      if (response && !response.ok())
-        throw new StepError(`ページが ${response.status()} を返しました`)
+      const status = await visit(page, flow.baseUrl + step.path)
+      detail(`${status ?? ''} ${pageAddress(page)}「${await page.title()}」`.trim())
       return
     }
     case 'fill': {
@@ -68,7 +90,7 @@ async function runStep(step: Step, { page, flow, secrets, values, filled }: Sess
       // Locator のまま入力しない: 入力できるのを待つ間にページが移ると、移動先で要素を探し直す
       const element = (await field.elementHandle())!
       if ((await element.evaluate(() => location.origin)) !== flow.baseUrl)
-        throw new StepError('baseUrl と違うサイトに移動したため、入力を中止しました')
+        throw new BrowserError('baseUrl と違うサイトに移動したため、入力を中止しました')
       filled.push(field)
       await element.fill(secrets[step.secret]!)
       return
@@ -79,35 +101,18 @@ async function runStep(step: Step, { page, flow, secrets, values, filled }: Sess
     case 'waitForUrl': {
       const { pathname } = new URL(step.path, flow.baseUrl)
       await page.waitForURL((url) => url.origin === flow.baseUrl && url.pathname === pathname)
+      detail(pageAddress(page))
       return
     }
     case 'extract':
-      for (const [name, field] of step.fields) values[name] = await extract(page, name, field)
-  }
-}
-
-function explain(error: unknown): string {
-  if (error instanceof StepError) return error.message
-  if (error instanceof errors.TimeoutError) return '時間内に終わりませんでした'
-  const message = error instanceof Error ? error.message : String(error)
-  if (message.includes('strict mode violation')) return '条件に合う要素が複数あります'
-  if (/not attached to the DOM|Execution context was destroyed/.test(message))
-    return '操作の途中でページが切り替わりました'
-  return message.split('\n')[0]!
-}
-
-async function launch(): Promise<Browser> {
-  try {
-    return await chromium.launch()
-  } catch (error) {
-    console.error(error)
-    throw new StepError('ブラウザーを起動できません。README の準備の手順を確認してください')
+      await settle(page)
+      for (const [name, field] of step.fields) values[name] = await extract(session, name, field)
   }
 }
 
 export async function runFlow(
   flow: Flow,
-  { secrets, onStep, stepTimeoutMs = 15_000 }: RunFlowOptions,
+  { secrets, onStep, onDetail, stepTimeoutMs = 15_000 }: RunFlowOptions,
 ): Promise<FlowOutcome> {
   const secretValues = requiredSecrets(flow).flatMap((name) => secrets[name] ?? [])
   const mask = (text: string) => maskSecrets(text, secretValues)
@@ -115,10 +120,21 @@ export async function runFlow(
   let browser: Browser | undefined
   let page: Page | undefined
   try {
-    browser = await launch()
-    page = await browser.newPage({ locale: 'ja-JP' })
-    page.setDefaultTimeout(stepTimeoutMs)
-    const session: Session = { page, flow, secrets, values: {}, filled }
+    browser = await openBrowser()
+    page = await openPage(browser, stepTimeoutMs)
+    const session: Session = {
+      page,
+      flow,
+      secrets,
+      values: {},
+      filled,
+      detail(text) {
+        const masked = mask(text)
+        onDetail?.(
+          masked.length > maxDetailLength ? `${masked.slice(0, maxDetailLength)}…` : masked,
+        )
+      },
+    }
     for (const [index, step] of flow.steps.entries()) {
       onStep?.(index)
       await runStep(step, session)

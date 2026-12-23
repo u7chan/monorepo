@@ -1,11 +1,23 @@
 import type { Child } from 'hono/jsx'
 import './button.css'
 
-type ButtonProps = { disabled?: boolean; onClick: () => void; children: Child }
+type ButtonProps = {
+  type?: 'button' | 'submit'
+  look?: 'primary' | 'quiet' | 'danger'
+  disabled?: boolean
+  onClick?: () => void
+  children: Child
+}
 
-export function Button({ disabled, onClick, children }: ButtonProps) {
+export function Button({
+  type = 'button',
+  look = 'primary',
+  disabled,
+  onClick,
+  children,
+}: ButtonProps) {
   return (
-    <button type="button" class="button" disabled={disabled} onClick={onClick}>
+    <button type={type} class="button" data-look={look} disabled={disabled} onClick={onClick}>
       {children}
     </button>
   )

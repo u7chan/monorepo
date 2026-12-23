@@ -1,5 +1,7 @@
 export type Values = Record<string, string | number>
 
+export type StepLog = { ms: number | null; details: string[] }
+
 export type Run = {
   flowId: string
   steps: string[]
@@ -9,6 +11,7 @@ export type Run = {
   finishedAt: string | null
   error: string | null
   hasScreenshot: boolean
+  log?: StepLog[]
 }
 
 export type FlowRecord = {
@@ -21,6 +24,30 @@ export type FlowSummary = FlowRecord & {
   name: string
   description: string
   missingSecrets: string[]
+}
+
+export type PageText = {
+  text: string
+  css: string
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+export type PageView = {
+  title: string
+  width: number
+  height: number
+  cropped: boolean
+  image: string
+  texts: PageText[]
+}
+
+export type NewFlow = {
+  url: string
+  name: string
+  fields: { name: string; css: string }[]
 }
 
 export type FlowProblem = { file: string; message: string }

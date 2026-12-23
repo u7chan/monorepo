@@ -1,0 +1,50 @@
+@layer features {
+  @scope (.page-photo) {
+    :scope {
+      margin-bottom: 16px;
+    }
+
+    p {
+      color: var(--color-muted);
+      font-size: 14px;
+    }
+
+    .window {
+      overflow: auto;
+      max-height: min(60vh, 560px);
+      margin-top: 8px;
+      border: 1px solid var(--color-divider);
+      border-radius: 8px;
+    }
+
+    .photo {
+      position: relative;
+      min-width: 680px;
+    }
+
+    img {
+      display: block;
+      width: 100%;
+    }
+
+    button {
+      position: absolute;
+      padding: 0;
+      border: 0;
+      border-radius: 3px;
+      background: none;
+      cursor: pointer;
+
+      &:hover {
+        outline: 2px dashed #0b6b5d;
+        outline-offset: 1px;
+      }
+
+      &[aria-pressed='true'] {
+        outline: 3px solid #0b6b5d;
+        outline-offset: 2px;
+        background: rgb(11 107 93 / 0.16);
+      }
+    }
+  }
+}

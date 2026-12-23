@@ -1,0 +1,11 @@
+@layer features {
+  @scope (.run-log) to (.run-steps) {
+    summary {
+      width: fit-content;
+      padding-block: 8px;
+      color: var(--color-muted);
+      font-size: 14px;
+      cursor: pointer;
+    }
+  }
+}

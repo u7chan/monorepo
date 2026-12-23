@@ -1,0 +1,39 @@
+@layer features {
+  @scope (.flow-editor) to (.page-photo) {
+    form {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 4px;
+      margin-bottom: 20px;
+    }
+
+    label {
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .address {
+      display: flex;
+      gap: 8px;
+    }
+
+    [role='status'] {
+      color: var(--color-muted);
+      font-size: 14px;
+    }
+
+    .alert {
+      margin-bottom: 20px;
+    }
+
+    footer {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 16px;
+      margin-top: 16px;
+      padding-top: 16px;
+      border-top: 1px solid var(--color-divider);
+    }
+  }
+}
