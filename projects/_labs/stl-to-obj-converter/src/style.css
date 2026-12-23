@@ -105,6 +105,20 @@ button:disabled {
 #result {
   font-size: 0.8125rem;
 }
+dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 12px;
+  margin: 0 0 16px;
+}
+dt {
+  color: #59616a;
+}
+dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
 table {
   width: 100%;
   border-collapse: collapse;
@@ -132,6 +146,21 @@ td:first-child {
 #preview canvas {
   position: absolute;
   inset: 0;
+}
+#view-options {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 1;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 12px;
+  font-size: 0.875rem;
+  background: #fff;
+  border: 1px solid #d5d9dd;
+  border-radius: 6px;
+  cursor: pointer;
 }
 #hint {
   position: absolute;

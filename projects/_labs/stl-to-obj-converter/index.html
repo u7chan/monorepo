@@ -40,12 +40,19 @@
         </div>
 
         <div id="result" hidden>
-          <p>出力の大きさ: <span id="size"></span></p>
+          <dl>
+            <dt>総ポリゴン数</dt>
+            <dd id="total-triangles"></dd>
+            <dt>総頂点数</dt>
+            <dd id="total-vertices"></dd>
+            <dt>出力の大きさ</dt>
+            <dd id="size"></dd>
+          </dl>
           <table>
             <thead>
               <tr>
                 <th>パーツ</th>
-                <th>面</th>
+                <th>ポリゴン</th>
                 <th>頂点</th>
               </tr>
             </thead>
@@ -54,6 +61,10 @@
         </div>
       </section>
       <section id="preview" aria-label="変換後のプレビュー">
+        <label id="view-options" hidden>
+          <input id="wireframe" type="checkbox" />
+          <span>ワイヤーフレーム</span>
+        </label>
         <p id="hint">ここに変換後の形を表示します</p>
       </section>
     </main>

@@ -7,6 +7,7 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 
 const input = $<HTMLInputElement>("files")
 const yUp = $<HTMLInputElement>("y-up")
+const wireframe = $<HTMLInputElement>("wireframe")
 const scale = $<HTMLSelectElement>("scale")
 const saveOne = $<HTMLButtonElement>("save-one")
 const saveZip = $<HTMLButtonElement>("save-zip")
@@ -16,6 +17,7 @@ let outputName = "model"
 let preview: ReturnType<typeof createPreview> | undefined
 try {
   preview = createPreview($("preview"))
+  preview.setWireframe(wireframe.checked)
 } catch {
   $("hint").textContent = "WebGL を使えないため、プレビューを表示できません（変換はできます）"
 }
@@ -48,6 +50,9 @@ function showErrors(errors: string[]) {
 
 function refresh() {
   const triangles = parts.map(({ mesh }) => mesh.indices.length / 3)
+  const vertices = parts.map(({ mesh }) => mesh.positions.length / 3)
+  $("total-triangles").textContent = sum(triangles).toLocaleString()
+  $("total-vertices").textContent = sum(vertices).toLocaleString()
   $("parts").replaceChildren(
     ...parts.map(({ name, mesh }, i) => {
       const row = document.createElement("tr")
@@ -55,19 +60,24 @@ function refresh() {
       row.append(
         element("td", name + note),
         element("td", triangles[i]!.toLocaleString()),
-        element("td", (mesh.positions.length / 3).toLocaleString()),
+        element("td", vertices[i]!.toLocaleString()),
       )
       return row
     }),
   )
   $("result").hidden = parts.length === 0
   if (preview) $("hint").hidden = parts.length > 0
+  $("view-options").hidden = !preview || parts.length === 0
   $("size").textContent = parts.length > 0 ? describeSize() : ""
   saveOne.disabled = parts.length === 0
   saveZip.disabled = parts.length === 0
   saveZip.hidden = parts.length < 2
   saveOne.textContent = parts.length < 2 ? "OBJ を保存" : "1 つの OBJ で保存"
   preview?.show(parts, options())
+}
+
+function sum(values: number[]): number {
+  return values.reduce((total, value) => total + value, 0)
 }
 
 function describeSize(): string {
@@ -105,6 +115,7 @@ input.addEventListener("change", () => {
 })
 yUp.addEventListener("change", refresh)
 scale.addEventListener("change", refresh)
+wireframe.addEventListener("change", () => preview?.setWireframe(wireframe.checked))
 saveOne.addEventListener("click", () =>
   save(toObj(parts, options()), "model/obj", `${outputName}.obj`),
 )

@@ -7,6 +7,7 @@ import {
   Group,
   HemisphereLight,
   Mesh,
+  MeshBasicMaterial,
   MeshStandardMaterial,
   PerspectiveCamera,
   Scene,
@@ -29,7 +30,9 @@ export function createPreview(container: HTMLElement) {
   sun.position.set(2, 3, 4)
   scene.add(new HemisphereLight(0xffffff, 0x8a8f98, 1.8), sun)
 
-  const material = new MeshStandardMaterial({ color: 0xd9a066, roughness: 0.8, flatShading: true })
+  const solid = new MeshStandardMaterial({ color: 0xd9a066, roughness: 0.8, flatShading: true })
+  const wire = new MeshBasicMaterial({ color: 0x2b4a5e, wireframe: true })
+  let material: MeshStandardMaterial | MeshBasicMaterial = solid
   let model = new Group()
   let grid: GridHelper | undefined
 
@@ -46,6 +49,11 @@ export function createPreview(container: HTMLElement) {
   }).observe(container)
 
   return {
+    setWireframe(enabled: boolean) {
+      material = enabled ? wire : solid
+      for (const child of model.children) (child as Mesh).material = material
+      render()
+    },
     show(parts: Part[], options: Options) {
       for (const child of model.children) (child as Mesh).geometry.dispose()
       scene.remove(model)
