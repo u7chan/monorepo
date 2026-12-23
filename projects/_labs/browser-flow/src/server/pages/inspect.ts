@@ -64,30 +64,42 @@ function collectTexts({ width, height }: { width: number; height: number }): Pag
   })
 }
 
-function cutPage(height: number): string[] {
-  const elements = [document.documentElement, document.body]
-  const styles = elements.map(({ style }) => style.cssText)
-  const set = (element: HTMLElement, name: string, value: string) =>
-    element.style.setProperty(name, value, 'important')
-  set(document.documentElement, 'overflow', 'auto')
-  set(document.body, 'height', `${height}px`)
-  set(document.body, 'max-height', 'none')
-  // hidden にしない: 先頭の余白の重なり方が変わり、横にはみ出した部分も消える
-  set(document.body, 'overflow-x', 'visible')
-  set(document.body, 'overflow-y', 'clip')
-  return styles
+const steadyStyle = '*, ::before, ::after { transition: none !important }'
+
+// overflow を hidden にしない: 先頭の余白の重なり方が変わり、横にはみ出した部分も消える
+const cutStyle = (height: number) => `
+  :root { overflow: auto !important }
+  :root > body {
+    height: ${height}px !important;
+    max-height: none !important;
+    overflow-x: visible !important;
+    overflow-y: clip !important;
+  }`
+
+function addStyleSheet(): CSSStyleSheet {
+  const sheet = new CSSStyleSheet()
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
+  return sheet
 }
 
-function restorePage([root, body]: string[]) {
-  document.documentElement.style.cssText = root!
-  document.body.style.cssText = body!
+function isSameLayout(before: PageText[], after: PageText[]): boolean {
+  // 完全な一致にしない: ページ自身のわずかな動きでも、遅い撮り方に戻ってしまう
+  const isNear = (a: number, b: number) => Math.abs(a - b) <= 2
+  return (
+    before.length === after.length &&
+    before.every(({ css, x, y }, index) => {
+      const moved = after[index]!
+      return css === moved.css && isNear(x, moved.x) && isNear(y, moved.y)
+    })
+  )
 }
 
 // clip で範囲を絞るだけにしない: Chromium はページ全体の長さに応じて撮影に時間がかかる
 async function shortenPage(page: Page, size: { width: number; height: number }, texts: PageText[]) {
-  const styles = await page.evaluate(cutPage, size.height)
-  const textsAfterCut = await page.evaluate(collectTexts, size)
-  if (!Bun.deepEquals(texts, textsAfterCut)) await page.evaluate(restorePage, styles)
+  const sheet = await page.evaluateHandle(addStyleSheet)
+  const apply = (css: string) => sheet.evaluate((target, source) => target.replaceSync(source), css)
+  await apply(steadyStyle + cutStyle(size.height))
+  if (!isSameLayout(texts, await page.evaluate(collectTexts, size))) await apply(steadyStyle)
 }
 
 export async function inspectPage(url: string, timeoutMs = 15_000): Promise<PageView> {

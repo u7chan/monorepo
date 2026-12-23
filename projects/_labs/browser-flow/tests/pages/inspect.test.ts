@@ -155,6 +155,26 @@ describe('inspectPage', () => {
       ['横にはみ出す要素がある', 'body { width: 700px } .bar { width: 1200px; height: 50px }', bar],
       ['body の高さに上限がある', 'html, body { height: 100% } body { max-height: 100% }', ''],
       ['body の横を隠す', 'html, body { overflow-x: hidden }', ''],
+      [
+        'body の高さがゆっくり変わる',
+        'html, body { height: 100% } body { transition: all 0.5s }',
+        '',
+      ],
+      [
+        '中の要素の高さがゆっくり変わる',
+        'html, body, .bar { height: 100% } * { transition: all 0.5s }',
+        bar,
+      ],
+      [
+        'スタイルをスクリプトで足した',
+        '',
+        `<script>
+          const sheet = new CSSStyleSheet()
+          sheet.replaceSync('.line { background: blue }')
+          document.adoptedStyleSheets = [sheet]
+        </script>`,
+      ],
+      ['body が縦並びの', 'body { display: flex; flex-direction: column; height: 100vh }', bar],
     ])('%sページでも、写真と文字の位置は切らずに撮ったものと同じ', async (_, css, top) => {
       const { origin } = started(
         servePage(
