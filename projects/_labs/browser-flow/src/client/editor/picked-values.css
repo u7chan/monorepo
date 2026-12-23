@@ -2,8 +2,8 @@
   @scope (.picked-values) {
     :scope {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
-      gap: 8px 12px;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 4px 12px;
       min-width: 0;
       margin: 0 0 16px;
       padding: 0;
@@ -21,13 +21,22 @@
       display: grid;
       grid-column: 1 / -1;
       grid-template-columns: subgrid;
+      gap: 4px 12px;
       align-items: center;
+      margin-bottom: 8px;
     }
 
-    strong {
+    input {
+      grid-column: 1 / -1;
+    }
+
+    div:not(:has(.text, .missing)) input {
+      grid-column: 1;
+    }
+
+    .text {
       display: -webkit-box;
       overflow: hidden;
-      overflow-wrap: anywhere;
       -webkit-box-orient: vertical;
       -webkit-line-clamp: 2;
     }
@@ -35,21 +44,13 @@
     .missing {
       color: var(--color-danger);
       font-size: 14px;
+      font-weight: 600;
     }
 
     .actions {
       display: flex;
-      justify-content: flex-end;
-    }
-
-    @media (width < 560px) {
-      :scope {
-        grid-template-columns: minmax(0, 1fr) auto;
-      }
-
-      input {
-        grid-column: 1 / -1;
-      }
+      grid-column: 2;
+      margin-right: -8px;
     }
   }
 }

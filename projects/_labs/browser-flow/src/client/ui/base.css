@@ -3,16 +3,23 @@
 @layer base {
   :root {
     color-scheme: light dark;
-    --color-surface: light-dark(#ffffff, #14181d);
-    --color-text: light-dark(#1d2630, #e4e9ee);
-    --color-muted: light-dark(#5a6875, #9aa8b5);
-    --color-divider: light-dark(#dde3e8, #2b333c);
-    --color-primary: light-dark(#0b6b5d, #0e7f6e);
-    --color-primary-text: #ffffff;
-    --color-accent: light-dark(#0b6b5d, #4fd1b8);
+    --color-surface: light-dark(#ffffff, #171717);
+    --color-text: light-dark(#1c1c1c, #ececec);
+    --color-muted: light-dark(#5f5f5f, #a6a6a6);
+    --color-divider: light-dark(#dcdcdc, #363636);
+    --color-control: light-dark(#8a8a8a, #757575);
+    --color-marker: #ffe34d;
+    --color-marker-text: #1c1c1c;
     --color-danger: light-dark(#b3261e, #ff8a80);
     --color-danger-solid: #b3261e;
-    --color-danger-fill: light-dark(#fdeeec, #3a1d1b);
+    --radius: 6px;
+    --control-height: 40px;
+  }
+
+  @media (pointer: coarse) {
+    :root {
+      --control-height: 44px;
+    }
   }
 
   body {
@@ -21,6 +28,7 @@
     color: var(--color-text);
     font-family: system-ui, sans-serif;
     line-height: 1.6;
+    overflow-wrap: anywhere;
   }
 
   h1,
@@ -32,5 +40,23 @@
   ol {
     margin: 0;
     padding: 0;
+  }
+
+  h1,
+  h2,
+  p,
+  [role='alert'] {
+    text-wrap: pretty;
+    word-break: auto-phrase;
+  }
+
+  mark {
+    background: var(--color-marker);
+    color: var(--color-marker-text);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-text);
+    outline-offset: 2px;
   }
 }

@@ -2,7 +2,8 @@
   @scope (.run-failure) {
     :scope {
       display: grid;
-      gap: 12px;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 8px 24px;
     }
 
     img {
@@ -10,7 +11,16 @@
       box-sizing: border-box;
       width: 100%;
       border: 1px solid var(--color-divider);
-      border-radius: 8px;
+    }
+
+    @media (width >= 64rem) {
+      :scope:has(img) {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      }
+
+      .alert {
+        grid-column: 1 / -1;
+      }
     }
   }
 }

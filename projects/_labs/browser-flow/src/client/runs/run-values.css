@@ -1,6 +1,6 @@
 @layer features {
   @scope (.run-values) {
-    dl {
+    :scope {
       display: flex;
       flex-wrap: wrap;
       gap: 8px 32px;
@@ -9,6 +9,7 @@
     dt {
       color: var(--color-muted);
       font-size: 13px;
+      line-height: 24px;
     }
 
     dd {
@@ -16,13 +17,17 @@
       font-weight: 600;
       line-height: 1.35;
       font-variant-numeric: tabular-nums;
-      overflow-wrap: anywhere;
     }
 
-    p {
-      margin-top: 6px;
-      color: var(--color-muted);
-      font-size: 13px;
+    [data-long='true'] {
+      flex-basis: 100%;
+
+      dd {
+        font-size: 16px;
+        font-weight: 400;
+        line-height: 1.6;
+        white-space: pre-line;
+      }
     }
   }
 }

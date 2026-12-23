@@ -3,7 +3,7 @@ import './button.css'
 
 type ButtonProps = {
   type?: 'button' | 'submit'
-  look?: 'primary' | 'quiet' | 'danger'
+  look?: 'primary' | 'outline' | 'quiet' | 'danger'
   disabled?: boolean
   onClick?: () => void
   children: Child

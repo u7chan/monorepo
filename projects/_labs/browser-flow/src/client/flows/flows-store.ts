@@ -5,6 +5,7 @@ import { isSignedOut } from '../auth/auth-store'
 
 export const flowList = signal<FlowList | null>(null)
 export const runningRun = signal<Run | null>(null)
+export const freshRunStartedAt = signal<string | null>(null)
 export const errorMessage = signal('')
 export const deletingFlow = signal<FlowSummary | null>(null)
 
@@ -54,6 +55,7 @@ export function watchRuns() {
     }
     const finishedRun = runningRun.value
     await loadFlows()
+    if (finishedRun) freshRunStartedAt.value = finishedRun.startedAt
     if (runningRun.value === finishedRun) runningRun.value = null
   }
 }

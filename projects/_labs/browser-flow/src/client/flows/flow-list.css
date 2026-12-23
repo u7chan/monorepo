@@ -1,8 +1,7 @@
 @layer features {
   @scope (.flow-list) to (.flow-item) {
-    :scope {
-      display: grid;
-      gap: 12px;
+    :scope > .alert {
+      margin-bottom: 12px;
     }
 
     .empty {
