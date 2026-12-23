@@ -8,4 +8,10 @@
       color: var(--color-muted);
     }
   }
+
+  @media (width < 48rem) {
+    .add-flow {
+      display: none;
+    }
+  }
 }

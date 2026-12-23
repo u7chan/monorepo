@@ -1,0 +1,155 @@
+import { useEffect, useRef } from 'hono/jsx/dom'
+import type { Box, PageControl, PageShot, PageText } from '../../shared/types'
+import { Button } from '../ui/button'
+import {
+  address,
+  check,
+  checking,
+  chooseControl,
+  isChosen,
+  picks,
+  pickText,
+  repicking,
+  selected,
+  shots,
+  shownShot,
+  steps,
+  type Step,
+} from './editor-store'
+import './step-photo.css'
+
+const selectedStep = () => steps.value.find(({ id }) => id === selected.value)
+
+function selectedNumber(): number {
+  if (selected.value === 'open') return 1
+  if (selected.value === 'take') return steps.value.length + 2
+  return steps.value.findIndex(({ id }) => id === selected.value) + 2
+}
+
+function guide(step: Step | undefined): string {
+  if (checking.value) return '最初から操作しています'
+  if (step?.kind === 'click')
+    return step.target
+      ? '押す直前の画面です。別の場所を押すように変えるときは、それを選んでください'
+      : '押すものを選んでください'
+  if (step)
+    return step.target
+      ? '入力する直前の画面です。別の欄に変えるときは、それを選んでください'
+      : '入力する欄を選んでください'
+  if (selected.value === 'open') return '開いた直後の画面です'
+  const target = repicking.value === null ? undefined : picks.value[repicking.value]
+  return target
+    ? `「${target.name}」の新しい場所を選んでください`
+    : '欲しい文字を選んでください。もう一度選ぶと外れます'
+}
+
+function warning({ cropped, settled }: PageShot): string {
+  return [
+    settled ? '' : '通信が終わる前の写真なので、内容が古いかもしれません。',
+    cropped ? '長いページなので、上の部分だけを写しています。' : '',
+  ].join('')
+}
+
+function TextSpot({ source, place }: { source: PageText; place: Record<string, string> }) {
+  const target = repicking.value === null ? undefined : picks.value[repicking.value]
+  return (
+    <button
+      type="button"
+      disabled={
+        checking.value ||
+        (target !== undefined &&
+          picks.value.some((pick) => pick !== target && pick.css === source.css))
+      }
+      aria-label={source.text}
+      aria-pressed={String(picks.value.some((pick) => pick.css === source.css))}
+      style={place}
+      onClick={() => pickText(source)}
+    />
+  )
+}
+
+type ControlSpotProps = { control: PageControl; shot: PageShot; place: Record<string, string> }
+
+function ControlSpot({ control, shot, place }: ControlSpotProps) {
+  return (
+    <button
+      type="button"
+      class="control"
+      disabled={checking.value}
+      aria-label={control.name || '名前のない要素'}
+      aria-pressed={String(isChosen(control, shot))}
+      style={place}
+      onClick={() => {
+        if (!isChosen(control, shot)) chooseControl(control)
+      }}
+    />
+  )
+}
+
+function Photo({ shot, step }: { shot: PageShot; step: Step | undefined }) {
+  const photo = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    photo.current
+      ?.querySelector('[aria-pressed=true], .chosen')
+      ?.scrollIntoView({ block: 'center' })
+  }, [selected.value, shot.image])
+  const across = (value: number) => `${(value / shot.width) * 100}%`
+  const down = (value: number) => `${(value / shot.height) * 100}%`
+  const place = ({ x, y, width, height }: Box) => ({
+    left: across(x),
+    top: down(y),
+    width: across(width),
+    height: down(height),
+  })
+  const controls = step ? shot.controls.filter(({ kind }) => kind === step.kind) : []
+  return (
+    <div class="window" aria-busy={String(checking.value)}>
+      <div class="photo" ref={photo} style={{ maxWidth: `${shot.width}px` }}>
+        <img src={`data:image/jpeg;base64,${shot.image}`} alt="" />
+        {step && shot.chosen && !controls.some((control) => isChosen(control, shot)) && (
+          <span class="chosen" style={place(shot.chosen)} />
+        )}
+        {controls.map((control, index) => (
+          <ControlSpot key={`c${index}`} control={control} shot={shot} place={place(control)} />
+        ))}
+        {selected.value === 'take' &&
+          shot.texts.map((source, index) => (
+            <TextSpot key={`t${index}`} source={source} place={place(source)} />
+          ))}
+      </div>
+    </div>
+  )
+}
+
+function emptyMessage(): string {
+  if (checking.value) return '最初から操作しています'
+  if (!address.value.trim()) return '手順 1 にページの URL を入れてください'
+  return shots.value.length
+    ? '前の手順を変えたので、画面が変わっているかもしれません'
+    : 'ページを開いて確かめると、ここに画面が出ます'
+}
+
+export function StepPhoto() {
+  const shot = shownShot()
+  const step = selectedStep()
+  return (
+    <section class="step-photo" aria-label="選んだ手順の画面">
+      {shot ? (
+        <>
+          <p role="status">
+            <b>手順 {selectedNumber()} の画面</b> {guide(step)}
+            {warning(shot) && <small>{warning(shot)}</small>}
+          </p>
+          <Photo shot={shot} step={step} />
+        </>
+      ) : (
+        <div class="empty">
+          <p role="status">{emptyMessage()}</p>
+          {!checking.value && address.value.trim() && (
+            <Button onClick={() => void check()}>最初から確かめる</Button>
+          )}
+        </div>
+      )}
+    </section>
+  )
+}

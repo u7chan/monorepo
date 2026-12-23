@@ -2,36 +2,23 @@
   @scope (.picked-values) {
     :scope {
       display: grid;
+      gap: 12px;
+    }
+
+    p {
+      color: var(--color-muted);
+      font-size: 14px;
+    }
+
+    .value {
+      display: grid;
       grid-template-columns: minmax(0, 1fr) auto;
       gap: 4px 12px;
-      min-width: 0;
-      margin: 0 0 16px;
-      padding: 0;
-      border: 0;
-    }
-
-    legend {
-      margin-bottom: 4px;
-      padding: 0;
-      font-size: 14px;
-      font-weight: 600;
-    }
-
-    div {
-      display: grid;
-      grid-column: 1 / -1;
-      grid-template-columns: subgrid;
-      gap: 4px 12px;
       align-items: center;
-      margin-bottom: 8px;
     }
 
     input {
       grid-column: 1 / -1;
-    }
-
-    div:not(:has(.text, .missing)) input {
-      grid-column: 1;
     }
 
     .text {
@@ -51,6 +38,12 @@
       display: flex;
       grid-column: 2;
       margin-right: -8px;
+    }
+
+    @media (width < 48rem) {
+      .repick {
+        display: none;
+      }
     }
   }
 }

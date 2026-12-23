@@ -1,0 +1,172 @@
+@layer features {
+  @scope (.step-list) to (.settings > *) {
+    :scope {
+      min-width: 0;
+      margin: 0;
+      padding: 16px;
+      border: 0;
+      background: var(--color-code);
+    }
+
+    ol {
+      list-style: none;
+    }
+
+    .item {
+      border: 1px solid var(--color-divider);
+      border-radius: 8px;
+      background: var(--color-surface);
+
+      &[data-selected='true'] {
+        border-color: var(--color-text);
+        box-shadow: 0 0 0 1px var(--color-text);
+      }
+    }
+
+    :where(button:not(.button)) {
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+
+      &:disabled {
+        cursor: default;
+      }
+    }
+
+    .head {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      gap: 10px;
+      align-items: center;
+      width: 100%;
+      min-height: 60px;
+      padding: 8px 12px;
+      border: 0;
+      border-radius: 8px;
+      background: none;
+      text-align: left;
+    }
+
+    .number {
+      display: grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--color-text);
+      color: var(--color-surface);
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .title {
+      font-size: 15px;
+      font-weight: 600;
+      line-height: 1.45;
+    }
+
+    small {
+      display: -webkit-box;
+      overflow: hidden;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      color: var(--color-muted);
+      font-size: 14px;
+      font-weight: 400;
+    }
+
+    .progress {
+      font-size: 13px;
+      font-weight: 600;
+
+      &[data-tone='done'] {
+        color: var(--color-muted);
+        font-weight: 400;
+      }
+
+      &[data-tone='bad'] {
+        color: var(--color-danger);
+      }
+    }
+
+    .settings {
+      padding: 0 12px 12px;
+    }
+
+    .connector {
+      position: relative;
+      display: grid;
+      place-items: center;
+      min-height: 16px;
+
+      &::before {
+        content: '';
+        position: absolute;
+        inset: 0 auto 0 25px;
+        width: 2px;
+        background: var(--color-control);
+      }
+    }
+
+    .add,
+    .menu {
+      display: none;
+    }
+
+    @media (width >= 48rem) {
+      :scope {
+        overflow-y: auto;
+        border-right: 1px solid var(--color-divider);
+      }
+
+      .settings {
+        padding-left: 50px;
+      }
+
+      .connector {
+        min-height: 40px;
+      }
+
+      .add {
+        position: relative;
+        display: block;
+        min-height: 28px;
+        padding: 0 12px;
+        border: 1px dashed var(--color-control);
+        border-radius: 14px;
+        background: var(--color-code);
+        font-size: 13px;
+
+        &:hover:enabled {
+          border-style: solid;
+          border-color: var(--color-text);
+          background: var(--color-surface);
+        }
+      }
+
+      .menu {
+        position: relative;
+        display: flex;
+        gap: 8px;
+        margin-block: 8px;
+        padding: 8px;
+        border: 1px solid var(--color-text);
+        border-radius: 8px;
+        background: var(--color-surface);
+
+        button:not(.button) {
+          min-height: var(--control-height);
+          padding: 0 16px;
+          border: 1px solid var(--color-control);
+          border-radius: var(--radius);
+          background: none;
+          font-weight: 600;
+
+          &:hover {
+            border-color: var(--color-text);
+          }
+        }
+      }
+    }
+  }
+}

@@ -205,6 +205,15 @@ describe('写真での操作', () => {
       expect(stopped).toBeNull()
     })
 
+    it('写真ごとに、次に操作する場所を返す', async () => {
+      const link: PageAction = { kind: 'click', target: { by: 'text', text: 'ない' } }
+      const { shots } = await visit(counter, [click('button'), link])
+      const [first, second] = shots
+      const { x, y, width, height } = first!.controls[0]!
+      expect(first!.chosen).toEqual({ x, y, width, height })
+      expect(second!.chosen).toBeNull()
+    })
+
     it('途中で止まったら、止まった操作の直前までの写真と、終わった操作を返す', async () => {
       const { shots, actions, stopped } = await visit(counter, [
         click('button'),

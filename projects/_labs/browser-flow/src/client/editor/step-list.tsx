@@ -1,0 +1,150 @@
+import type { Child } from 'hono/jsx'
+import { Button } from '../ui/button'
+import { useInitialFocus } from '../ui/use-initial-focus'
+import {
+  address,
+  addingAt,
+  addStep,
+  checking,
+  describeStep,
+  openProgress,
+  picks,
+  select,
+  selected,
+  stepProgress,
+  steps,
+  takeProgress,
+  type Progress,
+  type Selection,
+  type Step,
+} from './editor-store'
+import { PickedValues } from './picked-values'
+import './step-list.css'
+import { OpenSettings, StepSettings } from './step-settings'
+
+type ItemProps = {
+  number: number
+  selection: Selection
+  title: string
+  summary: string
+  progress: Progress
+  isNew?: boolean
+  children: Child
+}
+
+function Item({ number, selection, title, summary, progress, isNew = false, children }: ItemProps) {
+  const isSelected = selected.value === selection
+  const head = useInitialFocus<HTMLButtonElement>(isNew)
+  return (
+    <li class="item" data-selected={String(isSelected)}>
+      <button
+        type="button"
+        class="head"
+        ref={head}
+        aria-expanded={String(isSelected)}
+        onClick={() => select(selection)}
+      >
+        <span class="number">{number}</span>
+        <span class="title">
+          {title}
+          <small>{summary}</small>
+        </span>
+        <span class="progress" data-tone={progress.tone}>
+          {progress.text}
+        </span>
+      </button>
+      {isSelected && <div class="settings">{children}</div>}
+    </li>
+  )
+}
+
+function AddMenu({ index }: { index: number }) {
+  const first = useInitialFocus<HTMLButtonElement>()
+  return (
+    <div class="menu" role="group" aria-label="追加する手順">
+      <button type="button" ref={first} onClick={() => addStep(index, 'click')}>
+        押す
+      </button>
+      <button type="button" onClick={() => addStep(index, 'fill')}>
+        入力する
+      </button>
+      <Button
+        look="quiet"
+        onClick={() => {
+          addingAt.value = null
+        }}
+      >
+        やめる
+      </Button>
+    </div>
+  )
+}
+
+function Connector({ index }: { index: number }) {
+  return (
+    <li class="connector">
+      {addingAt.value === index ? (
+        <AddMenu index={index} />
+      ) : (
+        <button
+          type="button"
+          class="add"
+          aria-label={`手順 ${index + 1} のあとに追加`}
+          onClick={() => {
+            addingAt.value = index
+          }}
+        >
+          ＋ 追加
+        </button>
+      )}
+    </li>
+  )
+}
+
+const titles: Record<Step['kind'], string> = { click: '押す', fill: '入力する' }
+
+export function StepList() {
+  return (
+    <fieldset class="step-list" disabled={checking.value} aria-label="手順">
+      <ol>
+        <Item
+          key="open"
+          number={1}
+          selection="open"
+          title="ページを開く"
+          summary={address.value || 'まだ入れていません'}
+          progress={openProgress()}
+        >
+          <OpenSettings />
+        </Item>
+        <Connector key="add-0" index={0} />
+        {steps.value.flatMap((step, index) => [
+          <Item
+            key={step.id}
+            number={index + 2}
+            selection={step.id}
+            title={titles[step.kind]}
+            summary={describeStep(step)}
+            progress={stepProgress(index)}
+            isNew={!step.target}
+          >
+            <StepSettings step={step} index={index} />
+          </Item>,
+          <Connector key={`add-${step.id}`} index={index + 1} />,
+        ])}
+        <Item
+          key="take"
+          number={steps.value.length + 2}
+          selection="take"
+          title="値を取得"
+          summary={
+            picks.value.map(({ name }) => name || '名前なし').join('、') || 'まだ選んでいません'
+          }
+          progress={takeProgress()}
+        >
+          <PickedValues />
+        </Item>
+      </ol>
+    </fieldset>
+  )
+}

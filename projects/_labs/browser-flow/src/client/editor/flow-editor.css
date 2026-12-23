@@ -1,71 +1,108 @@
 @layer features {
-  @scope (.flow-editor) to (.page-photo) {
-    form:not(.flow) {
+  @scope (.flow-editor) to (.columns > *) {
+    header {
       display: grid;
-      grid-template-columns: minmax(0, 1fr);
-      gap: 4px;
-      margin-bottom: 24px;
+      grid-template-columns: auto minmax(0, 1fr);
+      gap: 4px 8px;
+      align-items: center;
+      padding: 8px 16px 12px;
+
+      .button {
+        margin-left: -8px;
+      }
+
+      input {
+        grid-column: 1 / -1;
+        font-weight: 600;
+      }
     }
 
-    label {
-      font-size: 14px;
-      font-weight: 600;
-    }
-
-    .address {
-      display: flex;
-      gap: 8px;
-    }
-
-    .hint,
-    [role='status'] {
-      color: var(--color-muted);
-      font-size: 14px;
+    h1 {
+      font-size: 16px;
     }
 
     .alert {
-      margin-bottom: 20px;
-    }
-
-    .flow {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr);
-      gap: 24px;
-    }
-
-    .settings {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr);
-      gap: 4px;
-      align-content: start;
+      padding: 0 16px 12px;
     }
 
     footer {
       position: sticky;
       bottom: 0;
       display: flex;
+      flex-wrap: wrap;
+      gap: 8px 12px;
       align-items: center;
-      justify-content: flex-end;
-      gap: 16px;
-      margin-top: 12px;
-      padding-block: 12px;
+      padding: 12px 16px;
       border-top: 1px solid var(--color-divider);
       background: var(--color-surface);
+
+      .button {
+        flex: 1;
+      }
     }
 
-    @media (width >= 64rem) {
-      .flow[data-has-photo='true'] {
-        grid-template-columns: minmax(0, 1fr) 340px;
-        gap: 32px;
+    [role='status'] {
+      flex-basis: 100%;
+      color: var(--color-muted);
+      font-size: 14px;
+
+      &:empty {
+        display: none;
+      }
+    }
+
+    @media (width >= 48rem) {
+      :scope {
+        display: grid;
+        grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr) auto;
+        height: 100dvh;
       }
 
-      :scope:not(:has(.page-photo)) form {
-        max-width: 640px;
+      header {
+        grid-area: 1 / 1;
+        grid-template-columns: auto auto minmax(0, 24rem);
+        justify-content: start;
+        gap: 12px;
+        padding-block: 12px;
+
+        input {
+          grid-column: auto;
+        }
+      }
+
+      .alert {
+        grid-area: 2 / 1 / auto / -1;
+      }
+
+      .columns {
+        display: grid;
+        grid-area: 3 / 1 / auto / -1;
+        grid-template-columns: clamp(300px, 30vw, 400px) minmax(0, 1fr);
+        min-height: 0;
+        border-top: 1px solid var(--color-divider);
+      }
+
+      footer {
+        position: static;
+        grid-area: 1 / 2;
+        flex-wrap: nowrap;
+        border: 0;
+
+        .button {
+          flex: none;
+        }
+      }
+
+      [role='status'] {
+        flex-basis: auto;
+        text-align: right;
       }
     }
   }
 
-  :root:has(.flow-editor) {
-    scroll-padding-bottom: 88px;
+  @media (width < 48rem) {
+    :root:has(.flow-editor) {
+      scroll-padding-bottom: 120px;
+    }
   }
 }

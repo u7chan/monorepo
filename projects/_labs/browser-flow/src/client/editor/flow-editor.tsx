@@ -1,110 +1,64 @@
 import { Alert } from '../ui/alert'
 import { Button } from '../ui/button'
-import { useInitialFocus } from '../ui/use-initial-focus'
 import {
-  actions,
-  actionsChanged,
   address,
+  check,
+  checking,
   closeEditor,
   editingFlow,
   editorError,
   flowName,
   losesResult,
-  openingPage,
-  openPage,
-  page,
-  picks,
   saveFlow,
   saveProblem,
   savingFlow,
 } from './editor-store'
 import './flow-editor.css'
-import { PageActions } from './page-actions'
-import { PagePhoto } from './page-photo'
-import { PickedValues } from './picked-values'
+import { StepList } from './step-list'
+import { StepPhoto } from './step-photo'
+
+function status(): string {
+  if (checking.value) return '最初から操作しています'
+  return saveProblem() || (losesResult() ? '保存すると、前回の結果は消えます' : '')
+}
 
 export function FlowEditor() {
-  const editing = editingFlow.value !== null
-  const urlInput = useInitialFocus(!editing)
-  const problem = saveProblem()
+  const busy = checking.value || savingFlow.value
   return (
-    <main class="page wide flow-editor">
+    <main class="flow-editor">
       <header>
-        <h1>{editing ? 'フローを編集' : 'フローを追加'}</h1>
         <Button look="quiet" onClick={closeEditor}>
           一覧に戻る
         </Button>
-      </header>
-      <form
-        noValidate
-        onSubmit={(event: Event) => {
-          event.preventDefault()
-          void openPage()
-        }}
-      >
-        <label for="url">ページの URL</label>
-        <div class="address">
-          <input
-            id="url"
-            type="url"
-            class="field"
-            placeholder="https://"
-            ref={urlInput}
-            value={address.value}
-            onInput={(event: Event) => {
-              address.value = (event.currentTarget as HTMLInputElement).value
-            }}
-          />
-          <Button
-            type="submit"
-            look={editing || page.value ? 'outline' : 'primary'}
-            disabled={openingPage.value}
-          >
-            開く
-          </Button>
-        </div>
-        {editing && !page.value && (
-          <p class="hint">写真から値や操作を選ぶときは、「開く」を押してください</p>
-        )}
-      </form>
-      {editorError.value && <Alert>{editorError.value}</Alert>}
-      {openingPage.value && !page.value && <p role="status">ページを開いています</p>}
-      {(editing || page.value || actions.value.length > 0 || picks.value.length > 0) && (
-        <form
-          class="flow"
-          data-has-photo={String(page.value !== null)}
-          onSubmit={(event: Event) => {
-            event.preventDefault()
-            void saveFlow()
+        <h1>{editingFlow.value ? 'フローを編集' : 'フローを追加'}</h1>
+        <input
+          class="field"
+          aria-label="フローの名前"
+          placeholder="フローの名前"
+          value={flowName.value}
+          onInput={(event: Event) => {
+            flowName.value = (event.currentTarget as HTMLInputElement).value
           }}
+        />
+      </header>
+      {editorError.value && <Alert>{editorError.value}</Alert>}
+      <div class="columns">
+        <StepList />
+        <StepPhoto />
+      </div>
+      <footer>
+        <span role="status">{status()}</span>
+        <Button
+          look="outline"
+          disabled={busy || !address.value.trim()}
+          onClick={() => void check()}
         >
-          {page.value && <PagePhoto page={page.value} />}
-          <div class="settings">
-            {(actions.value.length > 0 || actionsChanged()) && <PageActions />}
-            {picks.value.length > 0 && <PickedValues />}
-            <label for="flow-name">フローの名前</label>
-            <input
-              id="flow-name"
-              class="field"
-              value={flowName.value}
-              onInput={(event: Event) => {
-                flowName.value = (event.currentTarget as HTMLInputElement).value
-              }}
-            />
-            <footer>
-              <span role="status">
-                {problem || (losesResult() && '保存すると、前回の結果は消えます')}
-              </span>
-              <Button
-                type="submit"
-                disabled={savingFlow.value || openingPage.value || problem !== ''}
-              >
-                保存
-              </Button>
-            </footer>
-          </div>
-        </form>
-      )}
+          最初から確かめる
+        </Button>
+        <Button disabled={busy || saveProblem() !== ''} onClick={() => void saveFlow()}>
+          保存
+        </Button>
+      </footer>
     </main>
   )
 }
