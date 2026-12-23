@@ -1,6 +1,14 @@
 import type { Browser, Locator, Page } from 'playwright'
 import type { Values } from '../../shared/types'
-import { BrowserError, explain, openBrowser, openPage, settle, visit } from '../browser'
+import {
+  BrowserError,
+  explain,
+  openBrowser,
+  openPage,
+  visit,
+  watchTraffic,
+  type Traffic,
+} from '../browser'
 import {
   describeTarget,
   readablePath,
@@ -26,6 +34,7 @@ const maxDetailLength = 300
 
 type Session = {
   page: Page
+  traffic: Traffic
   flow: Flow
   secrets: Secrets
   values: Values
@@ -79,7 +88,7 @@ function pageAddress({ page, mask }: Session): string {
 }
 
 async function runStep(step: Step, session: Session) {
-  const { page, flow, secrets, values, filled, detail } = session
+  const { page, traffic, flow, secrets, values, filled, detail } = session
   switch (step.kind) {
     case 'goto': {
       const status = await visit(page, flow.baseUrl + step.path)
@@ -88,12 +97,16 @@ async function runStep(step: Step, session: Session) {
     }
     case 'fill': {
       const field = locate(page, step.target)
+      if (step.input.from === 'value') {
+        await field.fill(step.input.text)
+        return
+      }
       // Locator のまま入力しない: 入力できるのを待つ間にページが移ると、移動先で要素を探し直す
       const element = (await field.elementHandle())!
       if ((await element.evaluate(() => location.origin)) !== flow.baseUrl)
         throw new BrowserError('baseUrl と違うサイトに移動したため、入力を中止しました')
       filled.push(field)
-      await element.fill(secrets[step.secret]!)
+      await element.fill(secrets[step.input.name]!)
       return
     }
     case 'click':
@@ -106,7 +119,7 @@ async function runStep(step: Step, session: Session) {
       return
     }
     case 'extract':
-      await settle(page)
+      if (!(await traffic.settle())) detail('通信が終わる前に取得しました（古い値かもしれません）')
       for (const [name, field] of step.fields) values[name] = await extract(session, name, field)
   }
 }
@@ -124,6 +137,7 @@ export async function runFlow(
     page = await openPage(browser, stepTimeoutMs)
     const session: Session = {
       page,
+      traffic: watchTraffic(page),
       flow,
       secrets,
       values: {},
