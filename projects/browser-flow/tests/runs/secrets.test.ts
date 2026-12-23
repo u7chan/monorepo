@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
-import { maskSecrets } from '../../src/server/runs/secrets'
+import { createMask } from '../../src/server/runs/secrets'
 
-describe('maskSecrets', () => {
+describe('createMask', () => {
   it.each([
     ['そのまま', 'a&b"<c>'],
     ['URL', 'a%26b%22%3Cc%3E'],
@@ -9,6 +9,25 @@ describe('maskSecrets', () => {
     ['HTML の属性', 'a&amp;b&quot;<c>'],
     ['< と > も置き換えた HTML の属性', 'a&amp;b&quot;&lt;c&gt;'],
   ])('%sの形で現れたシークレットを伏せる', (_, text) => {
-    expect(maskSecrets(`[${text}]`, ['a&b"<c>'])).toBe('[***]')
+    expect(createMask(['a&b"<c>'])(`[${text}]`)).toBe('[***]')
+  })
+
+  it.each([
+    ['桁区切りの付いた', '12345678', '12,345,678'],
+    ['ハイフンの入った', '09012345678', '090-1234-5678'],
+    ['全角の', '00123456', '００１２３４５６'],
+    ['全角で桁区切りの付いた', '12345678', '１２，３４５，６７８'],
+    ['全角で登録し、半角で出た', '１２３４５６７８', '12345678'],
+  ])('%s数字のシークレットを伏せる', (_, secret, text) => {
+    expect(createMask([secret])(`番号 ${text} です`)).toBe('番号 *** です')
+  })
+
+  it('全角で出た英字と記号のシークレットを伏せる', () => {
+    expect(createMask(['demo-user'])('ＩＤ ｄｅｍｏ－ｕｓｅｒ')).toBe('ＩＤ ***')
+  })
+
+  it('長いシークレットを先に伏せ、関係のない文字は残す', () => {
+    const mask = createMask(['1234', '1234-abc', ''])
+    expect(mask('1234-abc / 1234 / 12 / 12,480 pt')).toBe('*** / *** / 12 / 12,480 pt')
   })
 })

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import {
   addStep,
   changeAddress,
+  changeInput,
   check,
   chooseControl,
   draftWarning,
@@ -29,6 +30,7 @@ import {
   stopped,
   takeProgress,
 } from '../../src/client/editor/editor-store'
+import { flowList } from '../../src/client/flows/flows-store'
 import type {
   Draft,
   DraftContent,
@@ -38,12 +40,18 @@ import type {
   PageView,
 } from '../../src/shared/types'
 
-type PageRequest = { url: string; actions: PageAction[]; saved: string[] }
+type PageRequest = { id: string | null; url: string; actions: PageAction[]; saved: string[] }
 
 const url = 'https://example.com/a'
 const realFetch = globalThis.fetch
 const place = { x: 0, y: 0, width: 10, height: 10 }
-const button = { kind: 'click', name: '絞り込む', css: 'css:light=button', ...place } as const
+const button = {
+  kind: 'click',
+  name: '絞り込む',
+  css: 'css:light=button',
+  password: false,
+  ...place,
+} as const
 const input = { ...button, kind: 'fill', name: '品名', css: 'css:light=input', y: 20 } as const
 const price = { css: 'p', text: '1円', ...place }
 let requests: PageRequest[]
@@ -86,6 +94,9 @@ function savedFlow(): FlowSummary {
     name: '価格',
     description: '',
     missingSecrets: [],
+    origin: 'https://example.com',
+    credentials: [],
+    missingCredentials: [],
     lastRun: null,
     lastSuccess: null,
     editable: { url, name: '価格', actions, fields: [{ name: '価格', css: 'p' }] },
@@ -256,7 +267,9 @@ describe('プレビュー', () => {
     select('open')
     changeAddress('https://example.com/b')
     await preview()
-    expect(requests).toEqual([{ url: 'https://example.com/b', actions: [], saved: [] }])
+    expect(requests).toEqual([
+      { id: 'saved', url: 'https://example.com/b', actions: [], saved: [] },
+    ])
     expect(shownShot()?.image).toBe('0')
     expect(selected.value).toBe('open')
     expect(isConfirmed()).toBe(false)
@@ -365,5 +378,55 @@ describe('一時保存', () => {
     flowName.value = '新しい名前'
     await saveFlow()
     expect(calls.map(([method]) => method)).not.toContain('DELETE')
+  })
+})
+
+describe('シークレットの入力', () => {
+  const password = { ...input, name: 'パスワード', password: true }
+  const registered = (origin: string) => {
+    flowList.value = {
+      flows: [],
+      drafts: [],
+      problems: [],
+      credentials: [{ owner: 'saved', origin, name: 'パスワード' }],
+      canSaveCredentials: true,
+    }
+  }
+
+  beforeEach(async () => {
+    registered('https://example.com')
+    openEditor(savedFlow())
+    await check()
+    addStep(2, 'fill')
+  })
+
+  afterEach(() => {
+    flowList.value = null
+  })
+
+  it('パスワード欄を選ぶと、入力した文字を捨てて、シークレットを選ばせる', () => {
+    rewriteStep(2, 'typed')
+    chooseControl(password)
+    expect(steps.value[2]).toMatchObject({ text: '', credential: '' })
+    expect(stepProgress(2).text).toBe('シークレットを選ぶ')
+  })
+
+  it('選んだシークレットの Key だけを送る', async () => {
+    chooseControl(password)
+    changeInput(2, 'パスワード')
+    await check()
+    expect(requests.at(-1)?.actions[2]).toEqual({
+      kind: 'fill',
+      target: { by: 'css', css: password.css },
+      credential: 'パスワード',
+    })
+  })
+
+  it('URL を別のサイトに変えると、登録し直すまで保存できない', () => {
+    chooseControl(password)
+    changeInput(2, 'パスワード')
+    changeAddress('https://other.example/a')
+    expect(stepProgress(2).text).toBe('シークレットを登録')
+    expect(saveProblem()).toContain('手順 4')
   })
 })

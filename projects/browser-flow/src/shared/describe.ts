@@ -15,5 +15,8 @@ export function describeTarget(target: Target): string {
 
 export function describeAction(action: PageAction): string {
   const place = describeTarget(action.target)
-  return action.kind === 'click' ? `${place}を押す` : `${place}に「${action.text}」と入力する`
+  if (action.kind === 'click') return `${place}を押す`
+  return 'credential' in action
+    ? `${place}にシークレット「${action.credential}」を入力する`
+    : `${place}に「${action.text}」と入力する`
 }

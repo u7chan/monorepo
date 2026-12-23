@@ -10,13 +10,16 @@ import type {
   Target,
 } from '../../shared/types'
 import { locate, openBrowser, openPage, visit, watchTraffic } from '../browser'
+import type { Credentials } from '../credentials/credentials'
 import { readActions } from '../flows/actions'
-import { operate, OperationError, pickedPlace } from './operate'
+import { createMask } from '../runs/secrets'
+import { coverSecrets } from './cover'
+import { operate, OperationError, pickedPlace, type Secrecy } from './operate'
 
 const maxHeight = 6000
 const savedTimeoutMs = 3000
 
-type PageRequest = { url: string; actions?: PageAction[]; saved?: string[] }
+type PageRequest = { id?: string | null; url: string; actions?: PageAction[]; saved?: string[] }
 
 export const validatePage = validator('json', (body: PageRequest, c) => {
   const url = typeof body?.url === 'string' ? URL.parse(body.url) : null
@@ -27,7 +30,8 @@ export const validatePage = validator('json', (body: PageRequest, c) => {
   const saved = body.saved ?? []
   if (!Array.isArray(saved) || !saved.every((css) => typeof css === 'string'))
     return c.json({ error: '値の場所の形が正しくありません' }, 400)
-  return { url: url.href, actions, saved }
+  const id = typeof body.id === 'string' ? body.id : null
+  return { id, url: url.href, actions, saved }
 })
 
 type SavedPlace = { css: string; element: ElementHandle<Node> | null }
@@ -96,11 +100,8 @@ function collectPlaces({
   function controlKind(element: HTMLElement): PageControl['kind'] | null {
     if (element.matches(':disabled')) return null
     if (element instanceof HTMLTextAreaElement || element instanceof HTMLInputElement) {
-      // password は選ばせない: 入力した文字が、フローと実行ログにそのまま残る
-      const isText = /^(textarea|text|search|tel|url|email|number)$/.test(element.type)
-      // type だけで見分けない: 「表示」を押すと、パスワード欄が text に変わるページが多い
-      const isPassword = element.autocomplete.includes('password')
-      if (isText) return element.readOnly || isPassword ? null : 'fill'
+      const isText = /^(textarea|text|search|tel|url|email|number|password)$/.test(element.type)
+      if (isText) return element.readOnly ? null : 'fill'
       return /^(submit|button|image|reset|checkbox|radio)$/.test(element.type) ? 'click' : null
     }
     const roles = ['button', 'link', 'tab', 'menuitem', 'option', 'checkbox', 'radio', 'switch']
@@ -111,6 +112,11 @@ function collectPlaces({
     const isSelect = element.matches('select, option, label:has(select)')
     return isPointer(element) && !isPointer(element.parentElement) && !isSelect ? 'click' : null
   }
+
+  // type だけで見分けない: 「表示」を押すと、パスワード欄が text に変わるページが多い
+  const isPassword = (element: HTMLElement) =>
+    element instanceof HTMLInputElement &&
+    (element.type === 'password' || element.autocomplete.includes('password'))
 
   function controlName(element: HTMLElement): string {
     const { labels, placeholder, value } = element as HTMLInputElement
@@ -136,7 +142,8 @@ function collectPlaces({
     const kind = controlKind(element)
     const place = kind && area(element)
     if (!place) return []
-    return [{ kind, name: controlName(element), css: prefix + selector(element), ...place }]
+    const css = prefix + selector(element)
+    return [{ kind, name: controlName(element), css, password: isPassword(element), ...place }]
   })
 
   const texts = elements.flatMap((element) => {
@@ -292,6 +299,7 @@ async function findTarget(page: Page, target: Target): Promise<ElementHandle<Nod
 
 async function takeShot(
   page: Page,
+  { mask, filled }: Secrecy,
   { places = [], target }: { places?: SavedPlace[]; target?: Target },
 ): Promise<Omit<PageShot, 'settled'>> {
   const element = target ? await findTarget(page, target) : null
@@ -319,19 +327,40 @@ async function takeShot(
     clip: { x: 0, y: 0, ...size },
     type: 'jpeg',
     quality: 75,
+    mask: await coverSecrets(page, mask, filled),
+    maskColor: '#767676',
   })
   // 開いたまま次へ進まない: 実行時とは違う配置のページを操作することになる
   const sheets = sheet ? [openedSheet, sheet] : [openedSheet]
   await scrolled.evaluate(restorePage, { mark: openedMark, sheets })
-  return { ...size, cropped, image: image.toString('base64'), texts, controls, chosen }
+  const hasSecret = ({ css }: { css: string }) => mask(css) !== css
+  return {
+    ...size,
+    cropped,
+    image: image.toString('base64'),
+    texts: texts
+      .filter((item) => !hasSecret(item))
+      .map((item) => ({ ...item, text: mask(item.text) })),
+    controls: controls
+      .filter((item) => !hasSecret(item))
+      .map((item) => ({ ...item, name: mask(item.name) })),
+    chosen,
+  }
 }
+
+export const usedCredentials = (actions: PageAction[]): string[] =>
+  actions.flatMap((action) => ('credential' in action ? [action.credential] : []))
 
 export async function inspectPage(
   url: string,
   timeoutMs = 15_000,
   saved: string[] = [],
   actions: PageAction[] = [],
+  credentials: Credentials = new Map(),
 ): Promise<PageView> {
+  const used = usedCredentials(actions).flatMap((name) => credentials.get(name) ?? [])
+  const mask = createMask(used)
+  const secrecy: Secrecy = { origin: new URL(url).origin, credentials, mask, filled: [] }
   const browser = await openBrowser()
   try {
     const page = await openPage(browser, timeoutMs)
@@ -349,9 +378,9 @@ export async function inspectPage(
     const shots: PageShot[] = []
     const operated: PageAction[] = []
     for (const action of actions) {
-      shots.push({ ...(await takeShot(page, { target: action.target })), settled })
+      shots.push({ ...(await takeShot(page, secrecy, { target: action.target })), settled })
       try {
-        const readable = await operate(page, action)
+        const readable = await operate(page, action, secrecy)
         settled = await traffic.settle()
         if (opensTab)
           throw new OperationError(
@@ -361,18 +390,22 @@ export async function inspectPage(
       } catch (error) {
         if (!(error instanceof OperationError)) throw error
         // 失敗として投げない: 止まった手順を直すには、その直前までの写真が要る
-        const title = await page.title()
-        return { title, shots, actions: operated, stopped: error.message, saved: [] }
+        const title = mask(await page.title())
+        const stopped = mask(error.message)
+        return { title, shots, actions: operated, stopped, saved: [] }
       }
     }
     const places = await findSaved(page, saved, Math.min(timeoutMs, savedTimeoutMs))
-    shots.push({ ...(await takeShot(page, { places })), settled })
+    shots.push({ ...(await takeShot(page, secrecy, { places })), settled })
     return {
-      title: await page.title(),
+      title: mask(await page.title()),
       shots,
       actions: operated,
       stopped: null,
-      saved: await page.evaluate(readSaved, places),
+      saved: (await page.evaluate(readSaved, places)).map(({ css, text }) => ({
+        css,
+        text: text && mask(text),
+      })),
     }
   } finally {
     await browser.close().catch(console.error)

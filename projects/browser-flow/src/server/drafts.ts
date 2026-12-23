@@ -2,7 +2,7 @@ import { mkdir, readdir, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { validator } from 'hono/validator'
 import type { Draft, DraftContent, DraftStep, FlowProblem, PageFlow } from '../shared/types'
-import { replaceFile } from './files'
+import { createQueue, replaceFile } from './files'
 import { readActions } from './flows/actions'
 import { idPattern } from './flows/definition'
 import { readPageFlow } from './flows/edit'
@@ -10,11 +10,12 @@ import { readPageFlow } from './flows/edit'
 const isString = (value: unknown): value is string => typeof value === 'string'
 
 function readStep(value: DraftStep | undefined): DraftStep | null {
-  const { kind, target, label, text } = value ?? {}
+  const { kind, target, label, text, credential = null } = value ?? {}
   if ((kind !== 'click' && kind !== 'fill') || !isString(label) || !isString(text)) return null
-  if (target === null) return { kind, target, label, text }
+  if (credential !== null && !isString(credential)) return null
+  if (target === null) return { kind, target, label, text, credential }
   const action = target && readActions([{ kind: 'click', target }])?.[0]
-  return action ? { kind, target: action.target, label, text } : null
+  return action ? { kind, target: action.target, label, text, credential } : null
 }
 
 function readContent(body: DraftContent | undefined): DraftContent | null {
@@ -52,6 +53,10 @@ export const validateDraftVersion = validator('query', ({ version }, c) =>
   isString(version) ? { version } : c.json({ error: '下書きの版を指定してください' }, 400),
 )
 
+export const validateDraftSource = validator('query', ({ draft }): { draft?: string } =>
+  isString(draft) && idPattern.test(draft) ? { draft } : {},
+)
+
 export class DraftConflictError extends Error {}
 
 function parseDraft(id: string, source: string): Draft | null {
@@ -69,13 +74,7 @@ function parseDraft(id: string, source: string): Draft | null {
 export function createDrafts(dataDir: string) {
   const dir = join(dataDir, 'drafts')
   const pathOf = (id: string) => join(dir, `${id}.json`)
-  let last: Promise<unknown> = Promise.resolve()
-
-  function inOrder<T>(change: () => Promise<T>): Promise<T> {
-    const result = last.then(change)
-    last = result.catch(() => {})
-    return result
-  }
+  const inOrder = createQueue()
 
   async function read(id: string): Promise<Draft | FlowProblem | null> {
     const broken = { file: `drafts/${id}.json`, message: '下書きを読めません' }

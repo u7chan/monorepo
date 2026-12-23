@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it } from 'bun:test'
 import { parseFlow } from '../../src/server/flows/definition'
+import { openBrowser, openPage } from '../../src/server/browser'
 import { readNumber, runFlow } from '../../src/server/runs/run-flow'
 import {
+  colorAt,
   demoFlowSource,
   demoSecrets,
   flowWithSteps,
@@ -74,7 +76,7 @@ describe('runFlow', () => {
     )
     expect(await runFlow(flow, options)).toMatchObject({
       status: 'failed',
-      error: 'baseUrl と違うサイトに移動したため、入力を中止しました',
+      error: '最初の URL と違うサイトに移動したため、入力を中止しました',
     })
     expect(requests).toContain('/')
     expect(requests).not.toContain('/typed')
@@ -248,6 +250,82 @@ describe('runFlow', () => {
       status: 'succeeded',
       values: { 名前: '*** さん' },
     })
+  })
+
+  it.each([
+    ['そのまま出た', '12345678', '会員番号 12345678'],
+    ['桁区切りの付いた', '12345678', '12,345,678'],
+    ['先頭が 0 の', '00123456', '00123456'],
+    ['全角で出た', '12345678', '１２３４５６７８'],
+  ])(
+    '%s数字のシークレットは、数値として取得せず、実行ログにも残さない',
+    async (_, secret, shown) => {
+      const { origin } = started(servePage(`<label>ID <input></label><p>${shown}</p>`))
+      const flow = flowWithSteps(
+        origin,
+        '  - goto: /\n  - fill: { label: ID, secret: DEMO_ID }\n  - extract: { 番号: { css: p, type: number } }',
+      )
+      const details: string[] = []
+      const outcome = await runFlow(flow, {
+        ...options,
+        secrets: { DEMO_ID: secret },
+        onDetail: (text) => details.push(text),
+      })
+      expect(details.slice(1)).toEqual(['「番号」を探す場所: p', '***'])
+      expect(outcome).toMatchObject({
+        status: 'failed',
+        error: '「番号」にシークレットが含まれるため、数値として取得しません',
+      })
+    },
+  )
+
+  it('全角で出た数字のシークレットを、取得した文字列と失敗時の画像で伏せる', async () => {
+    const { origin } = started(
+      servePage(`<body style="margin: 0"><p style="margin: 0; height: 100px; background: #f00">
+        １２３４５６７８</p><label>ID <input></label>`),
+    )
+    const steps = '  - goto: /\n  - fill: { label: ID, secret: DEMO_ID }\n  - extract: { 番号: '
+    const secrets = { DEMO_ID: '12345678' }
+    const text = flowWithSteps(origin, `${steps}{ css: p } }`)
+    expect(await runFlow(text, { ...options, secrets })).toMatchObject({ values: { 番号: '***' } })
+    const number = flowWithSteps(origin, `${steps}{ css: p, type: number } }`)
+    const outcome = await runFlow(number, { ...options, secrets })
+    if (outcome.status !== 'failed') throw new Error('失敗するはずの取得が成功しました')
+    const browser = await openBrowser()
+    const page = await openPage(browser, 5000)
+    const image = Buffer.from(outcome.screenshot!).toString('base64')
+    const color = await page.evaluate(colorAt, { image, x: 600, y: 50 })
+    await browser.close()
+    expect(color).toEqual([255, 0, 255])
+  })
+
+  it.each([
+    ['タグで分かれた', '<p><b>demo</b><b>-user</b></p>'],
+    ['属性にもあり、タグで分かれた', '<p title="demo-user"><b>demo</b><b>-user</b></p>'],
+  ])('%sシークレットを、実行ログに残さない', async (_, body) => {
+    const { origin } = started(servePage(`<label>ID <input></label>${body}`))
+    const flow = flowWithSteps(
+      origin,
+      '  - goto: /\n  - fill: { label: ID, secret: DEMO_ID }\n  - extract: { 名前: { css: p } }',
+    )
+    const details: string[] = []
+    const outcome = await runFlow(flow, { ...options, onDetail: (text) => details.push(text) })
+    expect(outcome).toMatchObject({ values: { 名前: '***' } })
+    expect(details.at(-1)).toBe('***')
+  })
+
+  it('隠れた部分でタグに分かれたシークレットも、実行ログに残さない', async () => {
+    const { origin } = started(
+      servePage('<label>ID <input></label><p>表示<i hidden><b>demo</b><b>-user</b></i></p>'),
+    )
+    const flow = flowWithSteps(
+      origin,
+      '  - goto: /\n  - fill: { label: ID, secret: DEMO_ID }\n  - extract: { 名前: { css: p } }',
+    )
+    const details: string[] = []
+    const outcome = await runFlow(flow, { ...options, onDetail: (text) => details.push(text) })
+    expect(outcome).toMatchObject({ values: { 名前: '表示' } })
+    expect(details.at(-1)).toBe('***')
   })
 
   it.each([

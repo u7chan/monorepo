@@ -68,3 +68,14 @@ export function cookieOf(response: Response) {
 export async function registerPin(app: App) {
   return cookieOf(await submitPin(app, 'register'))
 }
+
+export async function colorAt({ image, x, y }: { image: string; x: number; y: number }) {
+  const source = new Image()
+  source.src = `data:image/jpeg;base64,${image}`
+  await source.decode()
+  const context = new OffscreenCanvas(source.width, source.height).getContext('2d')!
+  context.drawImage(source, 0, 0)
+  return [...context.getImageData(x, y, 1, 1).data.slice(0, 3)].map((value) =>
+    value > 127 ? 255 : 0,
+  )
+}

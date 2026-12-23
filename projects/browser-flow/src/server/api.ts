@@ -4,18 +4,37 @@ import { streamSSE } from 'hono/streaming'
 import type { FlowList, PageFlow, Run } from '../shared/types'
 import { createAuth } from './auth/auth'
 import { explain } from './browser'
-import { createDrafts, DraftConflictError, validateDraft, validateDraftVersion } from './drafts'
-import { FlowDefinitionError, requiredSecrets, type Flow } from './flows/definition'
+import {
+  createCredentials,
+  CredentialError,
+  validateCredential,
+  validateCredentialKey,
+} from './credentials/credentials'
+import {
+  createDrafts,
+  DraftConflictError,
+  validateDraft,
+  validateDraftSource,
+  validateDraftVersion,
+} from './drafts'
+import {
+  FlowDefinitionError,
+  idPattern,
+  requiredCredentials,
+  requiredSecrets,
+  type Flow,
+} from './flows/definition'
 import {
   deleteFlow,
   FlowStorageError,
+  newFlowId,
   saveFlow,
   updateFlow,
   validateFlowChange,
   validatePageFlow,
 } from './flows/edit'
 import { loadFlows } from './flows/load'
-import { inspectPage, validatePage } from './pages/inspect'
+import { inspectPage, usedCredentials, validatePage } from './pages/inspect'
 import { createRecords } from './runs/records'
 import { createRuns } from './runs/runs'
 import type { Secrets } from './runs/secrets'
@@ -24,6 +43,7 @@ export type ApiOptions = {
   flowsDir: string
   dataDir: string
   secrets: Secrets
+  secretKey?: string
   stepTimeoutMs?: number
 }
 
@@ -32,14 +52,18 @@ const keepAliveMs = 5000
 const takesSameValues = (a: PageFlow, b: PageFlow) =>
   a.url === b.url && isDeepStrictEqual([a.actions, a.fields], [b.actions, b.fields])
 
-export function createApi({ flowsDir, dataDir, secrets, stepTimeoutMs }: ApiOptions) {
+export function createApi({ flowsDir, dataDir, secrets, secretKey, stepTimeoutMs }: ApiOptions) {
   const auth = createAuth(dataDir)
   const records = createRecords(dataDir)
   const drafts = createDrafts(dataDir)
+  const credentials = createCredentials(dataDir, secretKey)
   const runs = createRuns(records, { secrets, stepTimeoutMs })
   const findFlow = async (id: string) =>
     (await loadFlows(flowsDir)).flows.find((flow) => flow.id === id)
   const missingSecrets = (flow: Flow) => requiredSecrets(flow).filter((name) => !secrets[name])
+
+  const hasOwner = async (id: string) =>
+    !!(await findFlow(id)) || (await drafts.list()).drafts.some((draft) => draft.id === id)
 
   return new Hono()
     .route('/auth', auth.routes)
@@ -47,6 +71,15 @@ export function createApi({ flowsDir, dataDir, secrets, stepTimeoutMs }: ApiOpti
     .get('/flows', async (c) => {
       const { flows, problems } = await loadFlows(flowsDir)
       const saved = await drafts.list()
+      const registered = await credentials.list()
+      const missingCredentials = (flow: Flow) =>
+        requiredCredentials(flow).filter(
+          (name) =>
+            !registered.credentials.some(
+              (item) =>
+                item.owner === flow.id && item.origin === flow.baseUrl && item.name === name,
+            ),
+        )
       const list: FlowList = {
         flows: await Promise.all(
           flows.map(async (flow) => ({
@@ -54,27 +87,43 @@ export function createApi({ flowsDir, dataDir, secrets, stepTimeoutMs }: ApiOpti
             name: flow.name,
             description: flow.description,
             missingSecrets: missingSecrets(flow),
+            origin: flow.baseUrl,
+            credentials: requiredCredentials(flow),
+            missingCredentials: missingCredentials(flow),
             editable: flow.editable,
             ...(await records.read(flow.id)),
           })),
         ),
         drafts: saved.drafts,
-        problems: [...problems, ...saved.problems],
+        problems: [...problems, ...saved.problems, ...registered.problems],
+        credentials: registered.credentials,
+        canSaveCredentials: credentials.isReady,
       }
       return c.json(list, 200)
     })
     .post('/pages', validatePage, async (c) => {
       try {
-        const { url, actions, saved } = c.req.valid('json')
-        return c.json(await inspectPage(url, stepTimeoutMs, saved, actions), 200)
+        const { id, url, actions, saved } = c.req.valid('json')
+        const { origin } = new URL(url)
+        const values = await credentials.read(id ?? '', origin, usedCredentials(actions))
+        return c.json(await inspectPage(url, stepTimeoutMs, saved, actions, values), 200)
       } catch (error) {
+        if (error instanceof CredentialError) return c.json({ error: error.message }, 409)
         return c.json({ error: `ページを開けませんでした: ${explain(error)}` }, 502)
       }
     })
-    .post('/flows', validatePageFlow, async (c) => {
+    .post('/flows', validateDraftSource, validatePageFlow, async (c) => {
+      const flow = c.req.valid('json')
+      const { draft } = c.req.valid('query')
+      const id = newFlowId(flow)
       try {
-        return c.json({ id: await saveFlow(flowsDir, c.req.valid('json')) }, 201)
+        // 保存済みのフローからは引き継がない: 元の値を削除しても、複製が残る
+        if (draft && !(await findFlow(draft)))
+          await credentials.copy(draft, id, URL.parse(flow.url)?.origin ?? '')
+        return c.json({ id: await saveFlow(flowsDir, flow, id) }, 201)
       } catch (error) {
+        await credentials.remove(id)
+        if (error instanceof CredentialError) return c.json({ error: error.message }, 409)
         if (error instanceof FlowDefinitionError) return c.json({ error: error.message }, 400)
         if (error instanceof FlowStorageError) return c.json({ error: error.message }, 500)
         throw error
@@ -104,6 +153,8 @@ export function createApi({ flowsDir, dataDir, secrets, stepTimeoutMs }: ApiOpti
         throw error
       }
       if (!takesSameValues(before, after)) await records.remove(flow.id)
+      const { origin } = new URL(after.url)
+      if (origin !== flow.baseUrl) await credentials.keepOrigin(flow.id, origin)
       return c.json({ id: flow.id }, 200)
     })
     .delete('/flows/:id', async (c) => {
@@ -119,6 +170,7 @@ export function createApi({ flowsDir, dataDir, secrets, stepTimeoutMs }: ApiOpti
       }
       await records.remove(flow.id)
       await drafts.remove(flow.id)
+      await credentials.remove(flow.id)
       return c.json({ ok: true }, 200)
     })
     .post('/drafts', validateDraft, async (c) => {
@@ -131,10 +183,34 @@ export function createApi({ flowsDir, dataDir, secrets, stepTimeoutMs }: ApiOpti
     })
     .delete('/drafts/:id', validateDraftVersion, async (c) => {
       try {
-        await drafts.removeVersion(c.req.param('id'), c.req.valid('query').version)
+        const id = c.req.param('id')
+        await drafts.removeVersion(id, c.req.valid('query').version)
+        if (idPattern.test(id) && !(await hasOwner(id))) await credentials.remove(id)
         return c.json({ ok: true }, 200)
       } catch (error) {
         if (error instanceof DraftConflictError) return c.json({ error: error.message }, 409)
+        throw error
+      }
+    })
+    .put('/credentials/:id', validateCredential, async (c) => {
+      const id = c.req.param('id')
+      if (!(await hasOwner(id))) return c.json({ error: 'フローが見つかりません' }, 404)
+      try {
+        await credentials.save(id, c.req.valid('json'))
+        return c.json({ ok: true }, 200)
+      } catch (error) {
+        if (error instanceof CredentialError) return c.json({ error: error.message }, 409)
+        throw error
+      }
+    })
+    .delete('/credentials/:id', validateCredentialKey, async (c) => {
+      const id = c.req.param('id')
+      if (!(await hasOwner(id))) return c.json({ error: 'フローが見つかりません' }, 404)
+      try {
+        await credentials.removeKey(id, c.req.valid('query'))
+        return c.json({ ok: true }, 200)
+      } catch (error) {
+        if (error instanceof CredentialError) return c.json({ error: error.message }, 409)
         throw error
       }
     })
@@ -144,9 +220,22 @@ export function createApi({ flowsDir, dataDir, secrets, stepTimeoutMs }: ApiOpti
       const missing = missingSecrets(flow)
       if (missing.length)
         return c.json({ error: `環境変数が設定されていません: ${missing.join(', ')}` }, 409)
-      if (runs.current()) return c.json({ error: '別のフローを実行中です' }, 409)
-      void runs.run(flow).catch(console.error)
-      return c.json({ ok: true }, 202)
+      try {
+        const names = requiredCredentials(flow)
+        const values = await credentials.read(flow.id, flow.baseUrl, names)
+        const unregistered = names.filter((name) => !values.has(name))
+        if (unregistered.length)
+          return c.json(
+            { error: `シークレットが登録されていません: ${unregistered.join(', ')}` },
+            409,
+          )
+        if (runs.current()) return c.json({ error: '別のフローを実行中です' }, 409)
+        void runs.run(flow, values).catch(console.error)
+        return c.json({ ok: true }, 202)
+      } catch (error) {
+        if (error instanceof CredentialError) return c.json({ error: error.message }, 409)
+        throw error
+      }
     })
     .get('/flows/:id/screenshot', async (c) => {
       const flow = await findFlow(c.req.param('id'))

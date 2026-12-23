@@ -39,9 +39,20 @@ describe('写真での操作', () => {
     ])
   })
 
-  it('パスワード欄と、操作できないものは返さない', async () => {
+  it('パスワード欄は、「表示」で文字が見える状態でも、パスワード欄として返す', async () => {
     const { controls } = await open(`
-      <input type="password"><input autocomplete="current-password"><input type="date"><input readonly>
+      <input aria-label="A" type="password"><input aria-label="B" autocomplete="current-password">
+      <input aria-label="C">`)
+    expect(controls.map(({ name, password }) => [name, password])).toEqual([
+      ['A', true],
+      ['B', true],
+      ['C', false],
+    ])
+  })
+
+  it('操作できないものは返さない', async () => {
+    const { controls } = await open(`
+      <input type="date"><input readonly><input type="password" readonly>
       <select style="cursor: pointer"><option>1</option></select>
       <button disabled>押せない</button><button style="visibility: hidden">隠れた</button>`)
     expect(controls).toEqual([])
@@ -153,12 +164,17 @@ describe('写真での操作', () => {
   })
 
   it.each([
-    ['パスワード欄に文字', 'input', '<input type="password">', 'パスワード欄には入力できません'],
+    [
+      'パスワード欄に文字',
+      'input',
+      '<input type="password">',
+      'パスワード欄には、文字ではなくシークレットを入力してください',
+    ],
     [
       'パスワード欄のラベルに文字',
       'label',
       '<label>合言葉 <input type="password"></label>',
-      'パスワード欄には入力できません',
+      'パスワード欄には、文字ではなくシークレットを入力してください',
     ],
     ['数字の欄に数字以外', 'input', '<input type="number">', 'この欄には数字だけを入力できます'],
   ])('%sを入力する操作は、理由を示して断る', async (_, css, body, message) => {

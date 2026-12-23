@@ -6,6 +6,42 @@
       justify-items: start;
     }
 
+    .inputs {
+      display: flex;
+
+      button {
+        min-height: var(--control-height);
+        padding: 0 16px;
+        border: 1px solid var(--color-control);
+        background: none;
+        color: var(--color-text);
+        font: inherit;
+        font-size: 14px;
+        cursor: pointer;
+
+        &:first-child {
+          border-radius: var(--radius) 0 0 var(--radius);
+        }
+
+        &:last-child {
+          border-left: 0;
+          border-radius: 0 var(--radius) var(--radius) 0;
+        }
+
+        &[aria-pressed='true'] {
+          background: var(--color-text);
+          color: var(--color-surface);
+        }
+      }
+    }
+
+    .credential {
+      display: grid;
+      gap: 8px;
+      justify-items: start;
+      width: 100%;
+    }
+
     form {
       width: 100%;
     }

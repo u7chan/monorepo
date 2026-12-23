@@ -3,8 +3,11 @@ import { Button } from '../ui/button'
 import { useInitialFocus } from '../ui/use-initial-focus'
 import {
   address,
+  changeInput,
   changeAddress,
   check,
+  credentialNames,
+  manageCredentials,
   preview,
   removeStep,
   rewriteStep,
@@ -62,12 +65,82 @@ function FillText({ step, index }: { step: Step; index: number }) {
   )
 }
 
+function FillCredential({ step, index }: { step: Step; index: number }) {
+  const names = credentialNames()
+  const missing = step.credential && !names.includes(step.credential) ? step.credential : ''
+  return (
+    <div class="credential">
+      <label for="fill-credential">入力するシークレット</label>
+      <select
+        id="fill-credential"
+        class="field"
+        onChange={(event: Event) =>
+          changeInput(index, (event.currentTarget as HTMLSelectElement).value)
+        }
+      >
+        <option value="" selected={!step.credential}>
+          {names.length ? '選んでください' : 'まだ登録していません'}
+        </option>
+        {missing && (
+          <option value={missing} selected>
+            {missing}（未登録）
+          </option>
+        )}
+        {names.map((name) => (
+          <option key={name} value={name} selected={name === step.credential}>
+            {name}
+          </option>
+        ))}
+      </select>
+      <Button
+        look="outline"
+        disabled={!address.value.trim()}
+        onClick={() => manageCredentials(step.id)}
+      >
+        シークレットを設定
+      </Button>
+      <p>
+        確かめるたびに、実際に入力します。ログインに失敗したまま繰り返すと、アカウントがロックされることがあります
+      </p>
+    </div>
+  )
+}
+
+function FillInput({ step, index }: { step: Step; index: number }) {
+  const isCredential = step.credential !== null
+  return (
+    <>
+      <div class="inputs" role="group" aria-label="入力するもの">
+        <button
+          type="button"
+          aria-pressed={String(!isCredential)}
+          onClick={() => isCredential && changeInput(index, null)}
+        >
+          文字
+        </button>
+        <button
+          type="button"
+          aria-pressed={String(isCredential)}
+          onClick={() => !isCredential && changeInput(index, '')}
+        >
+          シークレット
+        </button>
+      </div>
+      {isCredential ? (
+        <FillCredential step={step} index={index} />
+      ) : (
+        <FillText step={step} index={index} />
+      )}
+    </>
+  )
+}
+
 export function StepSettings({ step, index }: { step: Step; index: number }) {
   const stopsHere = stopped.value !== '' && index === shots.value.length - 1
   return (
     <div class="step-settings">
       {stopsHere && <Alert>{stopped.value}</Alert>}
-      {step.kind === 'fill' && step.target && <FillText step={step} index={index} />}
+      {step.kind === 'fill' && step.target && <FillInput step={step} index={index} />}
       {step.kind === 'click' && (
         <p>確かめるたびに実際に押すので、購入や送信のボタンは選ばないでください</p>
       )}
