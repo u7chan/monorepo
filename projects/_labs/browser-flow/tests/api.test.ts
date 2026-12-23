@@ -1,0 +1,148 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
+import { readdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { createApp } from '../src/server/app'
+import type { FlowList } from '../src/shared/types'
+import { demoFlowSource, demoSecrets, serveDemoSite, temporaryDir } from './helpers'
+
+const base = 'http://127.0.0.1:3000'
+let site: ReturnType<typeof serveDemoSite>
+let flowsDir: string
+let dataDir: string
+let app: ReturnType<typeof createApp>
+
+function openApp(secrets: Record<string, string> = demoSecrets, hostname = '127.0.0.1') {
+  return createApp({ hostname, flowsDir, dataDir, secrets, stepTimeoutMs: 1500 })
+}
+
+async function list(): Promise<FlowList> {
+  return (await app.request(`${base}/api/flows`)).json() as Promise<FlowList>
+}
+
+function requestRun(id: string, origin = base) {
+  return app.request(`${base}/api/flows/${id}/run`, {
+    method: 'POST',
+    headers: { Origin: origin },
+  })
+}
+
+async function runToEnd(id: string) {
+  const before = (await list()).flows.find((flow) => flow.id === id)?.lastRun?.startedAt
+  expect((await requestRun(id)).status).toBe(202)
+  while (true) {
+    const flow = (await list()).flows.find((item) => item.id === id)!
+    if (flow.lastRun && flow.lastRun.startedAt !== before) return flow
+    await Bun.sleep(50)
+  }
+}
+
+beforeAll(() => {
+  site = serveDemoSite()
+})
+
+afterAll(() => site.stop())
+
+beforeEach(async () => {
+  flowsDir = await temporaryDir()
+  dataDir = await temporaryDir()
+  await writeFile(join(flowsDir, 'mypage.yaml'), await demoFlowSource('mypage', site.origin))
+  app = openApp()
+})
+
+describe('フローの一覧', () => {
+  it('壊れた定義と重複した id を、正しいフローと分けて返す', async () => {
+    await writeFile(join(flowsDir, 'broken.yaml'), 'id: broken')
+    await writeFile(join(flowsDir, 'same-id.yaml'), await demoFlowSource('mypage', site.origin))
+    const { flows, problems } = await list()
+    expect(flows.map(({ id }) => id)).toEqual(['demo-mypage'])
+    expect(problems.map(({ file }) => file)).toEqual(['broken.yaml', 'same-id.yaml'])
+  })
+
+  it('フォルダーがなければ空の一覧を返す', async () => {
+    flowsDir = join(flowsDir, 'missing')
+    app = openApp()
+    expect(await list()).toEqual({ flows: [], problems: [] })
+  })
+})
+
+describe('実行', () => {
+  it('取得した値を保存し、作り直したアプリからも読める', async () => {
+    await runToEnd('demo-mypage')
+    app = openApp()
+    expect((await list()).flows[0]?.lastSuccess?.values).toEqual({
+      会員ランク: 'ゴールド',
+      ポイント: 12480,
+    })
+  })
+
+  it('失敗しても前回取得した値を残し、画面の画像を返す', async () => {
+    await runToEnd('demo-mypage')
+    const failing = await demoFlowSource('login-failure', site.origin)
+    await writeFile(
+      join(flowsDir, 'mypage.yaml'),
+      failing.replace('demo-login-failure', 'demo-mypage'),
+    )
+    const flow = await runToEnd('demo-mypage')
+    expect(flow.lastRun).toMatchObject({ status: 'failed', step: 4, hasScreenshot: true })
+    expect(flow.lastSuccess?.values).toMatchObject({ ポイント: 12480 })
+    const image = await app.request(`${base}/api/flows/demo-mypage/screenshot`)
+    expect(image.headers.get('Content-Type')).toBe('image/png')
+  })
+
+  it('シークレットを保存せず、ファイルは本人だけが読める', async () => {
+    await runToEnd('demo-mypage')
+    for (const file of await readdir(dataDir)) {
+      const path = join(dataDir, file)
+      const text = await readFile(path, 'utf8')
+      for (const secret of Object.values(demoSecrets)) expect(text).not.toContain(secret)
+      expect((await stat(path)).mode & 0o777).toBe(0o600)
+    }
+  })
+
+  it('実行中の追加の要求を断る', async () => {
+    const finished = runToEnd('demo-mypage')
+    await Bun.sleep(50)
+    expect((await requestRun('demo-mypage')).status).toBe(409)
+    await finished
+  })
+
+  it('環境変数が足りなければ、変数名を示して断る', async () => {
+    app = openApp({ DEMO_ID: 'demo-user' })
+    const response = await requestRun('demo-mypage')
+    expect(response.status).toBe(409)
+    expect(await response.json()).toEqual({
+      error: '環境変数が設定されていません: DEMO_PASSWORD',
+    })
+  })
+
+  it('知らないフローには 404 を返す', async () => {
+    expect((await requestRun('unknown')).status).toBe(404)
+  })
+})
+
+describe('進捗の配信', () => {
+  it('ステップの進みと完了を順に送る', async () => {
+    const response = await app.request(`${base}/api/events`)
+    const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader()
+    await requestRun('demo-mypage')
+    let received = ''
+    while (!/"step":5.*data: null/s.test(received)) received += (await reader.read()).value
+    await reader.cancel()
+    expect(received).toStartWith('data: null')
+    const steps = [...received.matchAll(/"step":(\d+),"status":"running"/g)].map((m) => m[1])
+    expect(steps).toEqual(['0', '1', '2', '3', '4', '5'])
+  })
+})
+
+describe('外部サイトからの要求', () => {
+  it('別のサイトから送られた実行の要求を断る', async () => {
+    const response = await requestRun('demo-mypage', 'https://evil.example')
+    expect(response.status).toBe(403)
+  })
+
+  it('手元だけで待ち受けるときは、別のホスト名での要求を断る', async () => {
+    expect((await app.request('http://evil.example/api/flows')).status).toBe(403)
+    app = openApp(demoSecrets, '0.0.0.0')
+    expect((await app.request('http://browser-flow.example/api/flows')).status).toBe(200)
+  })
+})

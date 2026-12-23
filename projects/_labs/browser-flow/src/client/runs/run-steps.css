@@ -1,0 +1,57 @@
+@layer features {
+  @scope (.run-steps) {
+    :scope {
+      list-style: none;
+      font-size: 14px;
+    }
+
+    li {
+      display: flex;
+      gap: 8px;
+      color: var(--color-muted);
+
+      &::before {
+        content: '○';
+        flex: none;
+        width: 1.2em;
+        text-align: center;
+      }
+    }
+
+    [data-state='done']::before {
+      content: '✓';
+      color: var(--color-accent);
+    }
+
+    [data-state='running'] {
+      color: var(--color-text);
+      font-weight: 600;
+
+      &::before {
+        content: '●';
+        color: var(--color-accent);
+      }
+    }
+
+    [data-state='failed'] {
+      color: var(--color-danger);
+      font-weight: 600;
+
+      &::before {
+        content: '✕';
+      }
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      [data-state='running']::before {
+        animation: run-steps-pulse 1s ease-in-out infinite alternate;
+      }
+    }
+  }
+
+  @keyframes run-steps-pulse {
+    to {
+      opacity: 0.25;
+    }
+  }
+}

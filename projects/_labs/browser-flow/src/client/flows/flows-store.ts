@@ -1,0 +1,41 @@
+import { signal } from 'hono/jsx/signal'
+import type { FlowList, Run } from '../../shared/types'
+import { api } from '../api'
+
+export const flowList = signal<FlowList | null>(null)
+export const runningRun = signal<Run | null>(null)
+export const errorMessage = signal('')
+
+export async function loadFlows() {
+  try {
+    const response = await api.flows.$get()
+    if (!response.ok) throw new Error(String(response.status))
+    flowList.value = await response.json()
+    errorMessage.value = ''
+  } catch {
+    errorMessage.value = 'フローの一覧を取得できません'
+  }
+}
+
+export async function startRun(id: string) {
+  try {
+    const response = await api.flows[':id'].run.$post({ param: { id } })
+    const result = await response.json()
+    errorMessage.value = 'error' in result ? result.error : ''
+  } catch {
+    errorMessage.value = '実行を始められませんでした'
+  }
+}
+
+export function watchRuns() {
+  const events = new EventSource('/api/events')
+  events.onmessage = async ({ data }) => {
+    const run: Run | null = JSON.parse(data)
+    if (run) {
+      runningRun.value = run
+      return
+    }
+    await loadFlows()
+    runningRun.value = null
+  }
+}

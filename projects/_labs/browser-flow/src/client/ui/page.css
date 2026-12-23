@@ -1,0 +1,12 @@
+@layer ui {
+  .page {
+    max-width: 680px;
+    margin-inline: auto;
+    padding: 24px 20px 64px;
+
+    & > h1 {
+      margin-bottom: 12px;
+      font-size: 18px;
+    }
+  }
+}

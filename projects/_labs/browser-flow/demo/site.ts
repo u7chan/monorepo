@@ -1,0 +1,55 @@
+import { Hono } from 'hono'
+import { getCookie, setCookie } from 'hono/cookie'
+import { html } from 'hono/html'
+
+export const demoAccount = { id: 'demo-user', password: 'demo-p@ss/word' }
+
+const sessionValue = 'logged-in'
+
+export function createDemoSite() {
+  const page = (body: unknown) =>
+    html`<!doctype html>
+      <html lang="ja">
+        <meta charset="utf-8" />
+        <title>ダミー会員サイト</title>
+        <body>
+          ${body}
+        </body>
+      </html>`
+
+  const loginForm = (error = '') =>
+    page(html`
+      <h1>ログイン</h1>
+      <p>${error}</p>
+      <form method="post" action="/login">
+        <p>
+          <label>ID <input name="id" /></label>
+        </p>
+        <p>
+          <label>パスワード <input name="password" type="password" /></label>
+        </p>
+        <button>ログイン</button>
+      </form>
+    `)
+
+  return new Hono()
+    .get('/login', (c) => c.html(loginForm()))
+    .post('/login', async (c) => {
+      const { id, password } = await c.req.parseBody()
+      if (id !== demoAccount.id || password !== demoAccount.password)
+        return c.html(loginForm('ID かパスワードが違います'), 401)
+      setCookie(c, 'session', sessionValue, { httpOnly: true })
+      return c.redirect('/mypage')
+    })
+    .get('/mypage', (c) => {
+      if (getCookie(c, 'session') !== sessionValue) return c.redirect('/login')
+      return c.html(
+        page(html`
+          <h1>マイページ</h1>
+          <p>ID: <span class="member-id">${demoAccount.id}</span></p>
+          <p>会員ランク: <span class="rank">ゴールド</span></p>
+          <p>ポイント: <span class="point-value">12,480 pt</span></p>
+        `),
+      )
+    })
+}

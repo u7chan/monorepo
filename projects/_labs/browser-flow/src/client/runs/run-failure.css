@@ -1,0 +1,16 @@
+@layer features {
+  @scope (.run-failure) {
+    :scope {
+      display: grid;
+      gap: 12px;
+    }
+
+    img {
+      display: block;
+      box-sizing: border-box;
+      width: 100%;
+      border: 1px solid var(--color-divider);
+      border-radius: 8px;
+    }
+  }
+}

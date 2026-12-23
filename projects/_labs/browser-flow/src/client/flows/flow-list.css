@@ -1,0 +1,12 @@
+@layer features {
+  @scope (.flow-list) to (.flow-item) {
+    :scope {
+      display: grid;
+      gap: 12px;
+    }
+
+    .empty {
+      color: var(--color-muted);
+    }
+  }
+}
