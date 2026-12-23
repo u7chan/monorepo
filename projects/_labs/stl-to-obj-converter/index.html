@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>STL → OBJ コンバーター</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <main>
+      <section class="panel">
+        <h1>STL → OBJ</h1>
+        <p class="lead">ファイルはブラウザの中だけで変換し、どこにも送信しません。</p>
+
+        <label class="drop">
+          <input id="files" type="file" accept=".stl,.zip" multiple />
+          <strong>STL か zip を選ぶ</strong>
+          <span>画面へのドロップでも開けます（複数可）</span>
+        </label>
+        <ul id="errors" role="alert" hidden></ul>
+
+        <label class="option">
+          <input id="y-up" type="checkbox" checked />
+          <span>Z が上のモデルを、Y が上になるように回す</span>
+        </label>
+        <label class="option">
+          <span>大きさ</span>
+          <select id="scale">
+            <option value="1">そのまま</option>
+            <option value="0.1">0.1 倍（mm → cm）</option>
+            <option value="0.001">0.001 倍（mm → m）</option>
+          </select>
+        </label>
+
+        <div class="actions">
+          <button id="save-one" type="button" disabled>OBJ を保存</button>
+          <button id="save-zip" type="button" class="secondary" disabled hidden>
+            パーツ別に zip で保存
+          </button>
+        </div>
+
+        <div id="result" hidden>
+          <p>出力の大きさ: <span id="size"></span></p>
+          <table>
+            <thead>
+              <tr>
+                <th>パーツ</th>
+                <th>面</th>
+                <th>頂点</th>
+              </tr>
+            </thead>
+            <tbody id="parts"></tbody>
+          </table>
+        </div>
+      </section>
+      <section id="preview" aria-label="変換後のプレビュー">
+        <p id="hint">ここに変換後の形を表示します</p>
+      </section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
