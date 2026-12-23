@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'bun:test'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { openBrowser, openPage } from '../../src/server/browser'
 import { parseFlow } from '../../src/server/flows/definition'
 import { saveFlow } from '../../src/server/flows/edit'
 import { inspectPage } from '../../src/server/pages/inspect'
@@ -12,6 +13,20 @@ const servers: { stop: () => unknown }[] = []
 function started<T extends { stop: () => unknown }>(server: T): T {
   servers.push(server)
   return server
+}
+
+async function largestDifference(images: string[]) {
+  const [a, b] = await Promise.all(
+    images.map(async (image) => {
+      const source = new Image()
+      source.src = `data:image/jpeg;base64,${image}`
+      await source.decode()
+      const context = new OffscreenCanvas(source.width, source.height).getContext('2d')!
+      context.drawImage(source, 0, 0)
+      return context.getImageData(0, 0, source.width, source.height).data
+    }),
+  )
+  return a!.reduce((largest, value, index) => Math.max(largest, Math.abs(value - b![index]!)), 0)
 }
 
 async function textsOf(body: string) {
@@ -126,10 +141,55 @@ describe('inspectPage', () => {
     expect(view.texts.map(({ text }) => text)).toEqual(['上'])
   })
 
-  it('長いページを切っても、文字の位置は変わらない', async () => {
-    const top = '<h1>見出し</h1><p>本文</p>'
-    const long = await textsOf(`${top}<div style="height:9000px"></div>`)
-    expect(long).toEqual(await textsOf(top))
+  describe('長いページ', () => {
+    const lines = Array.from({ length: 90 }, (_, index) => `<p class="line">${index}行目</p>`).join(
+      '',
+    )
+    const lineStyle = '.line { height: 100px; margin: 0 }'
+    const bar = '<div class="bar"></div>'
+
+    it.each([
+      ['普通の', '', ''],
+      ['body で中央に寄せる', 'body { display: flex; place-items: center; min-height: 100vh }', ''],
+      ['高さを % で指定した', 'html, body, .bar { height: 100% }', bar],
+      ['横にはみ出す要素がある', 'body { width: 700px } .bar { width: 1200px; height: 50px }', bar],
+      ['body の高さに上限がある', 'html, body { height: 100% } body { max-height: 100% }', ''],
+      ['body の横を隠す', 'html, body { overflow-x: hidden }', ''],
+    ])('%sページでも、写真と文字の位置は切らずに撮ったものと同じ', async (_, css, top) => {
+      const { origin } = started(
+        servePage(
+          `<!doctype html><style>${lineStyle} .bar { background: red } ${css}</style>${top}<div>${lines}</div>`,
+        ),
+      )
+      const view = await inspectPage(origin, 5000)
+      const browser = await openBrowser()
+      const page = await openPage(browser, 5000)
+      await page.goto(origin)
+      const positions = await page.evaluate(() =>
+        [...document.querySelectorAll('.line')].map((line) => {
+          const range = document.createRange()
+          range.selectNodeContents(line)
+          const { y, bottom } = range.getBoundingClientRect()
+          return { text: line.textContent, y, bottom }
+        }),
+      )
+      const whole = await page.screenshot({
+        fullPage: true,
+        clip: { x: 0, y: 0, width: 1280, height: 6000 },
+        type: 'jpeg',
+        quality: 75,
+      })
+      const difference = await page.evaluate(largestDifference, [
+        view.image,
+        whole.toString('base64'),
+      ])
+      await browser.close()
+      expect(view.texts.map(({ text, y }) => ({ text, y }))).toEqual(
+        positions.filter(({ bottom }) => bottom <= 6000).map(({ text, y }) => ({ text: text!, y })),
+      )
+      // 0 にしない: 文字の縁の色は、撮るたびにわずかに変わる
+      expect(difference).toBeLessThan(32)
+    })
   })
 
   it('エラーのページは失敗にする', async () => {

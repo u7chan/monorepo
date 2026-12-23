@@ -1,4 +1,5 @@
 import { validator } from 'hono/validator'
+import type { Page } from 'playwright'
 import type { PageText, PageView } from '../../shared/types'
 import { openBrowser, openPage, settle, visit } from '../browser'
 
@@ -63,12 +64,30 @@ function collectTexts({ width, height }: { width: number; height: number }): Pag
   })
 }
 
-function cutPage(height: number) {
-  // clip で範囲を絞るだけにしない: Chromium はページ全体の長さに応じて時間がかかる
-  document.documentElement.style.setProperty('overflow', 'auto', 'important')
-  document.body.style.setProperty('height', `${height}px`, 'important')
-  // hidden にしない: 先頭の余白の重なり方が変わり、全体がずれる
-  document.body.style.setProperty('overflow', 'clip', 'important')
+function cutPage(height: number): string[] {
+  const elements = [document.documentElement, document.body]
+  const styles = elements.map(({ style }) => style.cssText)
+  const set = (element: HTMLElement, name: string, value: string) =>
+    element.style.setProperty(name, value, 'important')
+  set(document.documentElement, 'overflow', 'auto')
+  set(document.body, 'height', `${height}px`)
+  set(document.body, 'max-height', 'none')
+  // hidden にしない: 先頭の余白の重なり方が変わり、横にはみ出した部分も消える
+  set(document.body, 'overflow-x', 'visible')
+  set(document.body, 'overflow-y', 'clip')
+  return styles
+}
+
+function restorePage([root, body]: string[]) {
+  document.documentElement.style.cssText = root!
+  document.body.style.cssText = body!
+}
+
+// clip で範囲を絞るだけにしない: Chromium はページ全体の長さに応じて撮影に時間がかかる
+async function shortenPage(page: Page, size: { width: number; height: number }, texts: PageText[]) {
+  const styles = await page.evaluate(cutPage, size.height)
+  const textsAfterCut = await page.evaluate(collectTexts, size)
+  if (!Bun.deepEquals(texts, textsAfterCut)) await page.evaluate(restorePage, styles)
 }
 
 export async function inspectPage(url: string, timeoutMs = 15_000): Promise<PageView> {
@@ -83,8 +102,8 @@ export async function inspectPage(url: string, timeoutMs = 15_000): Promise<Page
     }))
     const cropped = full.height > maxHeight
     const size = { width: full.width, height: cropped ? maxHeight : full.height }
-    if (cropped) await page.evaluate(cutPage, maxHeight)
     const texts = await page.evaluate(collectTexts, size)
+    if (cropped) await shortenPage(page, size, texts)
     const image = await page.screenshot({
       fullPage: true,
       clip: { x: 0, y: 0, ...size },
