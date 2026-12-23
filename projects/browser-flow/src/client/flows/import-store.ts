@@ -54,6 +54,7 @@ async function send(item: ImportItem): Promise<ImportItem | null> {
 export async function confirmImport() {
   if (sendingImport.value) return
   sendingImport.value = true
+  const chosen = importing.value
   const failed: ImportItem[] = []
   for (const item of readyItems()) {
     const rest = await send(item)
@@ -61,6 +62,8 @@ export async function confirmImport() {
   }
   await loadFlows()
   // 失敗した分だけを残す: 追加できた分まで残すと、もう一度押したときに二重に追加される
-  importing.value = failed.length ? failed : null
+  const added = importing.value === chosen ? [] : (importing.value ?? [])
+  const rest = [...failed, ...added]
+  importing.value = rest.length ? rest : null
   sendingImport.value = false
 }
