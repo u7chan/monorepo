@@ -190,7 +190,9 @@ export function Playground({
           </span>
         )}
       </div>
+      {/* 使い回すと、上限の無い種類に戻したとき Preact が maxlength を 0 にして入力できなくなる */}
       <textarea
+        key={kind}
         id="play-text"
         ref={textarea}
         class="input textarea"
@@ -272,38 +274,31 @@ export function Playground({
       )}
 
       <div class="play-foot">
-        {run ? (
-          <>
-            <div class="play-status">
-              <Elapsed label={KIND_LABELS[run.kind]} />
-              <p class="caption">
-                最長 180 秒。中断しても料金が発生している場合があります。
-              </p>
-            </div>
-            <button
-              class="button secondary"
-              type="button"
-              onClick={() => run.controller.abort()}
-            >
-              中断
-            </button>
-          </>
-        ) : (
-          <>
-            <p class="play-status caption">
-              生成するたびに OpenRouter
-              の料金がかかります。自由入力は履歴に残ります。
-            </p>
-            <button
-              class="button primary"
-              type="button"
-              disabled={prompt === ""}
-              onClick={start}
-            >
-              生成
-            </button>
-          </>
-        )}
+        <div class="play-status">
+          {run && <Elapsed label={KIND_LABELS[run.kind]} />}
+          <p class="caption">
+            {run
+              ? "最長 180 秒。中断しても料金が発生している場合があります。"
+              : "生成するたびに OpenRouter の料金がかかります。自由入力は履歴に残ります。"}
+          </p>
+        </div>
+        {/* 1 つのボタンに入れ替えると、連打や完了直後の [中断] が次の生成になり、意図せず課金される */}
+        <button
+          class="button secondary"
+          type="button"
+          disabled={!run}
+          onClick={() => run?.controller.abort()}
+        >
+          中断
+        </button>
+        <button
+          class="button primary"
+          type="button"
+          disabled={run !== undefined || prompt === ""}
+          onClick={start}
+        >
+          生成
+        </button>
       </div>
 
       {outcome && <OutcomeView outcome={outcome} />}
