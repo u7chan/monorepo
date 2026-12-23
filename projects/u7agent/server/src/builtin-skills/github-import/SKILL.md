@@ -56,10 +56,14 @@ find "$tmp/src" -name node_modules -prune -o -name index.html -printf '%P\n' | s
 
 ```bash
 src='games/panda'; dest='panda'
-real=$(realpath -e -- "$tmp/src/$src") &&
-case "$real/" in "$tmp/src/"*) ;; *) echo "リポジトリの外を指しています" >&2; false ;; esac &&
-mkdir -- "./$dest" && cp -R -- "$real/." "./$dest/" && rm -rf -- "$tmp"
+base=$(realpath -e -- "$tmp/src") && real=$(realpath -e -- "$base/$src") &&
+case "$real/" in "$base/"*) ;; *) echo "リポジトリの外を指しています" >&2; false ;; esac &&
+mkdir -- "./$dest" && cp -R -- "$real/." "./$dest/" &&
+find "$base" -maxdepth 1 \( -iname 'licen[sc]e*' -o -iname 'copying*' \) -printf 'ライセンス: %f\n' &&
+rm -rf -- "$tmp"
 ```
+
+最後に一時フォルダを消すため、リポジトリ直下のライセンスの有無はこの出力で控える（手順 6 で使う）。
 
 `mkdir` は同名のフォルダがあると失敗する。**既存のフォルダを消したり上書きしたりしない。** 別名で置くか、置き換えるかをユーザーに聞く。
 
@@ -93,4 +97,4 @@ grep -rnIoE "(src|href)=[\"'](\.\./|/)[^\"']*" --include='*.html' "./$dest" | he
 
 直下に `index.html` があれば、公開の方法も添える。**このスキルでは公開しない。** 返答が終わってから、右パネルの作業フォルダでそのフォルダの行の ⋯ →「共有」を押すと Cloudflare へ公開できる（会話の実行中は押せない）。
 
-リポジトリに LICENSE が見当たらず、ユーザー本人のものと分からないときは、公開の前に利用条件を確かめるよう一言添える。
+手順 4 で `ライセンス:` が出ず、取り込んだフォルダにもライセンスが無く、ユーザー本人のものと分からないときは、公開の前に利用条件を確かめるよう一言添える。

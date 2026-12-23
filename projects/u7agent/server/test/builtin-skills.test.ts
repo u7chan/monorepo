@@ -8,7 +8,6 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
-  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -239,9 +238,12 @@ test("assertBuiltinSkillBodyFits は read と同じ上限 (truncateHead) で判�
 test("github-import のコピー手順は既存のフォルダとリポジトリ外へのリンクを拒む", () => {
   const block = (GITHUB_IMPORT?.body ?? "").match(/## 4\..*?```bash\n(.*?)```/s)?.[1];
   assert.ok(block, "コピー手順のコマンドがある");
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "u7agent-github-import-")));
+  const root = mkdtempSync(join(tmpdir(), "u7agent-github-import-"));
   after(() => rmSync(root, { recursive: true, force: true }));
-  const tmp = join(root, "download");
+  // /tmp がシンボリックリンクの環境でも取り込めることを、リンク越しのパスで確かめる
+  mkdirSync(join(root, "real-tmp"));
+  symlinkSync(join(root, "real-tmp"), join(root, "linked-tmp"));
+  const tmp = join(root, "linked-tmp/download");
   const cwd = join(root, "work");
   const outside = join(root, "outside");
   const prepare = () => {
@@ -249,6 +251,7 @@ test("github-import のコピー手順は既存のフォルダとリポジトリ
     writeFileSync(join(tmp, "src/games/panda/index.html"), "new");
     writeFileSync(join(tmp, "src/games/panda/assets/a.bin"), "asset");
     writeFileSync(join(tmp, "src/README.md"), "root");
+    writeFileSync(join(tmp, "src/LICENSE"), "MIT");
   };
   const run = () => spawnSync("bash", ["-c", block], { cwd, env: { ...process.env, tmp }, encoding: "utf8" });
   mkdirSync(cwd);
@@ -256,7 +259,9 @@ test("github-import のコピー手順は既存のフォルダとリポジトリ
   writeFileSync(join(outside, "secret.txt"), "secret");
 
   prepare();
-  assert.equal(run().status, 0);
+  const copied = run();
+  assert.equal(copied.status, 0, copied.stderr);
+  assert.match(copied.stdout, /ライセンス: LICENSE/, "一時ファイルを消す前にライセンスの有無を出す");
   assert.deepEqual(readdirSync(cwd), ["panda"]);
   assert.deepEqual(readdirSync(join(cwd, "panda")).sort(), ["assets", "index.html"]);
   assert.equal(existsSync(tmp), false, "取得した一時ファイルを残さない");
