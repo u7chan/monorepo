@@ -14,7 +14,7 @@ const isText = (value: unknown): value is string => typeof value === 'string' &&
 
 const missingInput = '名前と取得する値を入力してください'
 
-function readPageFlow(body: PageFlow | undefined): PageFlow | null {
+export function readPageFlow(body: PageFlow | undefined): PageFlow | null {
   const { url, name, fields } = body ?? {}
   const actions = readActions(body?.actions)
   if (

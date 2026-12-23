@@ -57,7 +57,7 @@ export function PickedValues() {
       {picks.value.map((pick, index) => (
         <PickedValue key={index} pick={pick} index={index} />
       ))}
-      {!picks.value.length && <p>確かめたあと、写真の文字を選ぶと、ここに加わります</p>}
+      {!picks.value.length && <p>画面を出したあと、写真の文字を選ぶと、ここに加わります</p>}
     </div>
   )
 }

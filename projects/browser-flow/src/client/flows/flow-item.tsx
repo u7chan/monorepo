@@ -8,12 +8,13 @@ import { Alert } from '../ui/alert'
 import { Button } from '../ui/button'
 import { formatDateTime } from '../ui/date-time'
 import './flow-item.css'
-import { deletingFlow, runningRun, startRun } from './flows-store'
+import { deleting, flowList, runningRun, startRun } from './flows-store'
 
 function FlowResult({ flow }: { flow: FlowSummary }) {
   const { lastRun, lastSuccess, missingSecrets } = flow
   const ownRun = runningRun.value?.flowId === flow.id ? runningRun.value : null
   const failedRun = lastRun?.status === 'failed' ? lastRun : null
+  const draft = flowList.value?.drafts.find(({ id }) => id === flow.id)
   const isLatest = !ownRun && !failedRun
   return (
     <>
@@ -33,7 +34,7 @@ function FlowResult({ flow }: { flow: FlowSummary }) {
         {isLatest && lastRun && <RunLog run={lastRun} values={lastSuccess?.values ?? {}} />}
         <div class="manage">
           {flow.editable && (
-            <Button look="quiet" disabled={ownRun !== null} onClick={() => openEditor(flow)}>
+            <Button look="quiet" disabled={ownRun !== null} onClick={() => openEditor(flow, draft)}>
               編集
             </Button>
           )}
@@ -41,7 +42,7 @@ function FlowResult({ flow }: { flow: FlowSummary }) {
             look="quiet"
             disabled={ownRun !== null}
             onClick={() => {
-              deletingFlow.value = flow
+              deleting.value = { kind: 'flow', id: flow.id, name: flow.name }
             }}
           >
             削除

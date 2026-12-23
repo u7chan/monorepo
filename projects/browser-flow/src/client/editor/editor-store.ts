@@ -3,6 +3,9 @@ import { describeTarget } from '../../shared/describe'
 import { normalizePageUrl } from '../../shared/page-url'
 import type {
   Box,
+  Draft,
+  DraftContent,
+  DraftStep,
   FlowSummary,
   PageAction,
   PageControl,
@@ -10,19 +13,12 @@ import type {
   PageShot,
   PageText,
   PageView,
-  Target,
 } from '../../shared/types'
 import { api } from '../api'
 import { isSignedOut } from '../auth/auth-store'
 import { loadFlows } from '../flows/flows-store'
 
-export type Step = {
-  id: number
-  kind: PageAction['kind']
-  target: Target | null
-  label: string
-  text: string
-}
+export type Step = DraftStep & { id: number }
 
 export type Pick = { name: string; css: string; text?: string | null }
 
@@ -41,42 +37,59 @@ export const selected = signal<Selection>('open')
 export const addingAt = signal<number | null>(null)
 export const repicking = signal<number | null>(null)
 export const checking = signal(false)
+export const previewing = signal(false)
 export const savingFlow = signal(false)
 export const editorError = signal('')
 export const stopped = signal('')
+export const draftWarning = signal('')
 
 const confirmed = signal(false)
+const draftId = signal<string | null>(null)
+const savedDraft = signal<DraftContent | null>(null)
+let draftVersion: string | null = null
+let draftBase: PageFlow | null = null
 let session = 0
 let lastId = 0
 let titledName = ''
 
-const newStep = (kind: Step['kind'], target: Target | null = null, text = ''): Step => ({
-  id: ++lastId,
-  kind,
-  target,
+const newStep = (step: Partial<DraftStep> & { kind: Step['kind'] }): Step => ({
+  target: null,
   label: '',
-  text,
+  text: '',
+  ...step,
+  id: ++lastId,
 })
 
-export function openEditor(flow: FlowSummary | null = null) {
+export function openEditor(flow: FlowSummary | null = null, draft: Draft | null = null) {
   session++
-  const saved = flow?.editable
+  const saved = draft ?? flow?.editable
   editingFlow.value = flow
   address.value = saved?.url ?? ''
   flowName.value = saved?.name ?? ''
   titledName = ''
-  steps.value = (saved?.actions ?? []).map((action) =>
-    newStep(action.kind, action.target, action.kind === 'fill' ? action.text : ''),
-  )
+  steps.value = (draft?.steps ?? flow?.editable?.actions ?? []).map(newStep)
   picks.value = saved?.fields ?? []
   shots.value = []
   confirmed.value = false
+  draftId.value = draft?.id ?? flow?.id ?? null
+  savedDraft.value = draft && draftContent()
+  draftVersion = draft?.savedAt ?? null
+  draftBase = draft ? draft.base : (flow?.editable ?? null)
+  draftWarning.value = draft ? warnChangedFlow(draft.base, flow?.editable ?? null) : ''
   checking.value = false
+  previewing.value = false
   savingFlow.value = false
   editorError.value = ''
   stopped.value = ''
-  select(flow ? 'take' : 'open')
+  select(flow && !draft ? 'take' : 'open')
   editorOpen.value = true
+}
+
+function warnChangedFlow(base: PageFlow | null, current: PageFlow | null): string {
+  if (isSame(base, current)) return ''
+  return current
+    ? '編集を始めたあとに、元のフローが変更されました。この下書きを保存すると、その変更は消えます'
+    : '元のフローがないか、画面から変更できなくなっています。保存すると、新しいフローになります'
 }
 
 export function closeEditor() {
@@ -89,6 +102,9 @@ export function select(value: Selection) {
   addingAt.value = null
   repicking.value = null
 }
+
+export const editorAlerts = () =>
+  [editorError.value, draftWarning.value].filter((message) => message !== '')
 
 // 写真の枚数で決めない: 最後の手順を外すと枚数は足りるが、値は外す前のまま残る
 export const isConfirmed = () => confirmed.value
@@ -115,7 +131,7 @@ export function changeAddress(value: string) {
 }
 
 export function addStep(index: number, kind: Step['kind']) {
-  const step = newStep(kind)
+  const step = newStep({ kind })
   keepShots(index, null)
   steps.value = steps.value.toSpliced(index, 0, step)
   select(step.id)
@@ -194,6 +210,15 @@ function editedFlow(): PageFlow {
   }
 }
 
+const draftContent = (): DraftContent => ({
+  url: address.value,
+  name: flowName.value,
+  steps: steps.value.map(({ kind, target, label, text }) => ({ kind, target, label, text })),
+  fields: picks.value.map(({ name, css }) => ({ name, css })),
+})
+
+export const isDraftSaved = () => isSame(savedDraft.value, draftContent())
+
 const isSame = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 function keepsSavedSteps(): boolean {
@@ -234,19 +259,29 @@ export function takeProgress(): Progress {
   return progress(missing, isConfirmed())
 }
 
-export async function check() {
+export async function preview() {
+  if (!shots.value.length) await check({ onlyOpen: true })
+}
+
+export const checkingText = () =>
+  previewing.value ? 'ページを開いています' : '最初から操作しています'
+
+export async function check({ onlyOpen = false } = {}) {
   const url = address.value.trim()
   if (checking.value || savingFlow.value || !url) return
   const opened = session
   const incomplete = steps.value.find((step) => missingInStep(step))
-  const sent = incomplete ? steps.value.slice(0, steps.value.indexOf(incomplete)) : steps.value
+  const ready = incomplete ? steps.value.slice(0, steps.value.indexOf(incomplete)) : steps.value
+  const sent = onlyOpen ? [] : ready
+  const isWhole = sent.length === steps.value.length
   addingAt.value = null
   repicking.value = null
   editorError.value = ''
   stopped.value = ''
+  previewing.value = onlyOpen
   checking.value = true
   try {
-    const saved = incomplete ? [] : picks.value.map(({ css }) => css)
+    const saved = isWhole ? picks.value.map(({ css }) => css) : []
     const response = await api.pages.$post({
       json: { url, actions: sent.flatMap(toAction), saved },
     })
@@ -257,7 +292,8 @@ export async function check() {
       editorError.value = result.error
       return
     }
-    showResult(result, incomplete)
+    showResult(result, isWhole)
+    if (incomplete && !onlyOpen && result.stopped === null) select(incomplete.id)
   } catch {
     if (opened === session) editorError.value = 'ページを開けませんでした'
   } finally {
@@ -265,9 +301,9 @@ export async function check() {
   }
 }
 
-function showResult(result: PageView, incomplete: Step | undefined) {
+function showResult(result: PageView, isWhole: boolean) {
   shots.value = result.shots
-  confirmed.value = result.stopped === null && !incomplete
+  confirmed.value = result.stopped === null && isWhole
   steps.value = steps.value.map((step, index) => {
     const shot = result.shots[index]
     const control = shot?.controls.find((item) => isChosen(item, shot))
@@ -284,9 +320,7 @@ function showResult(result: PageView, incomplete: Step | undefined) {
   if (result.stopped !== null) {
     stopped.value = result.stopped
     select(steps.value[result.shots.length - 1]!.id)
-  } else if (incomplete) {
-    select(incomplete.id)
-  } else {
+  } else if (isWhole) {
     const texts = new Map(result.saved.map(({ css, text }) => [css, text]))
     picks.value = picks.value.map((pick) => ({ ...pick, text: texts.get(pick.css) ?? null }))
   }
@@ -315,11 +349,45 @@ export function losesResult(): boolean {
   return !isSame(edited, before)
 }
 
+async function removeDraft({ id, version }: { id: string; version: string }) {
+  // 失敗を伝えない: フローは保存できていて、残った下書きは一覧から消せる
+  await api.drafts[':id'].$delete({ param: { id }, query: { version } }).catch(console.error)
+}
+
+export async function saveDraft() {
+  if (!address.value.trim() || checking.value || savingFlow.value) return
+  const opened = session
+  const content = draftContent()
+  savingFlow.value = true
+  editorError.value = ''
+  try {
+    const response = await api.drafts.$post({
+      json: { id: draftId.value, version: draftVersion, base: draftBase, content },
+    })
+    if (isSignedOut(response)) return
+    const result = await response.json()
+    await loadFlows()
+    if (opened !== session) return
+    if ('error' in result) {
+      editorError.value = result.error
+      return
+    }
+    draftId.value = result.id
+    draftVersion = result.savedAt
+    savedDraft.value = content
+  } catch {
+    if (opened === session) editorError.value = '一時保存できませんでした'
+  } finally {
+    if (opened === session) savingFlow.value = false
+  }
+}
+
 export async function saveFlow() {
   if (saveProblem() || checking.value || savingFlow.value) return
   const opened = session
   const flow = editingFlow.value
   const after = editedFlow()
+  const draft = draftId.value && draftVersion && { id: draftId.value, version: draftVersion }
   savingFlow.value = true
   editorError.value = ''
   try {
@@ -331,6 +399,7 @@ export async function saveFlow() {
       : await api.flows.$post({ json: after })
     if (isSignedOut(response)) return
     const result = await response.json()
+    if (!('error' in result) && draft) await removeDraft(draft)
     await loadFlows()
     if ('error' in result) {
       if (opened === session) editorError.value = result.error

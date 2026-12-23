@@ -1,5 +1,5 @@
 @layer features {
-  @scope (.flow-list) to (.flow-item) {
+  @scope (.flow-list) to (.flow-item, .draft-item) {
     :scope > .alert {
       margin-bottom: 12px;
     }

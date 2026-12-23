@@ -2,6 +2,7 @@ import { openEditor } from '../editor/editor-store'
 import { Alert } from '../ui/alert'
 import { Button } from '../ui/button'
 import { DeleteFlowDialog } from './delete-flow-dialog'
+import { DraftItem } from './draft-item'
 import { FlowItem } from './flow-item'
 import './flow-list.css'
 import { errorMessage, flowList } from './flows-store'
@@ -25,10 +26,13 @@ export function FlowList() {
             {file}: {message}
           </Alert>
         ))}
+        {list?.drafts.map((draft) => (
+          <DraftItem key={`draft-${draft.id}`} draft={draft} />
+        ))}
         {list?.flows.map((flow) => (
           <FlowItem key={flow.id} flow={flow} />
         ))}
-        {list && !list.flows.length && !list.problems.length && (
+        {list && !list.flows.length && !list.drafts.length && !list.problems.length && (
           <p class="empty">フローがありません。PC の画面の「追加」から作れます</p>
         )}
       </div>

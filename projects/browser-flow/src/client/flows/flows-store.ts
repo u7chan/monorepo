@@ -3,10 +3,17 @@ import type { FlowList, FlowSummary, Run } from '../../shared/types'
 import { api } from '../api'
 import { isSignedOut } from '../auth/auth-store'
 
+type Deletion = { id: string; name: string } & (
+  { kind: 'flow' } | { kind: 'draft'; version: string }
+)
+
 export const flowList = signal<FlowList | null>(null)
 export const runningRun = signal<Run | null>(null)
 export const errorMessage = signal('')
-export const deletingFlow = signal<FlowSummary | null>(null)
+export const deleting = signal<Deletion | null>(null)
+
+export const editableFlow = (id: string): FlowSummary | null =>
+  flowList.value?.flows.find((flow) => flow.id === id && flow.editable) ?? null
 
 export async function loadFlows() {
   try {
@@ -31,10 +38,16 @@ export async function startRun(id: string) {
   }
 }
 
-export async function deleteFlow(id: string) {
-  deletingFlow.value = null
+export async function confirmDeletion() {
+  if (!deleting.value) return
+  const target = deleting.value
+  const param = { id: target.id }
+  deleting.value = null
   try {
-    const response = await api.flows[':id'].$delete({ param: { id } })
+    const response =
+      target.kind === 'flow'
+        ? await api.flows[':id'].$delete({ param })
+        : await api.drafts[':id'].$delete({ param, query: { version: target.version } })
     if (isSignedOut(response)) return
     const result = await response.json()
     await loadFlows()

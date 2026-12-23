@@ -20,8 +20,14 @@
       font-size: 14px;
     }
 
-    .button {
+    .button[data-look='quiet'] {
       margin-left: -8px;
+    }
+
+    @media (width < 48rem) {
+      .preview {
+        display: none;
+      }
     }
   }
 }

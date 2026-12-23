@@ -4,6 +4,7 @@ import { streamSSE } from 'hono/streaming'
 import type { FlowList, PageFlow, Run } from '../shared/types'
 import { createAuth } from './auth/auth'
 import { explain } from './browser'
+import { createDrafts, DraftConflictError, validateDraft, validateDraftVersion } from './drafts'
 import { FlowDefinitionError, requiredSecrets, type Flow } from './flows/definition'
 import {
   deleteFlow,
@@ -34,6 +35,7 @@ const takesSameValues = (a: PageFlow, b: PageFlow) =>
 export function createApi({ flowsDir, dataDir, secrets, stepTimeoutMs }: ApiOptions) {
   const auth = createAuth(dataDir)
   const records = createRecords(dataDir)
+  const drafts = createDrafts(dataDir)
   const runs = createRuns(records, { secrets, stepTimeoutMs })
   const findFlow = async (id: string) =>
     (await loadFlows(flowsDir)).flows.find((flow) => flow.id === id)
@@ -44,6 +46,7 @@ export function createApi({ flowsDir, dataDir, secrets, stepTimeoutMs }: ApiOpti
     .use(auth.requireSession)
     .get('/flows', async (c) => {
       const { flows, problems } = await loadFlows(flowsDir)
+      const saved = await drafts.list()
       const list: FlowList = {
         flows: await Promise.all(
           flows.map(async (flow) => ({
@@ -55,7 +58,8 @@ export function createApi({ flowsDir, dataDir, secrets, stepTimeoutMs }: ApiOpti
             ...(await records.read(flow.id)),
           })),
         ),
-        problems,
+        drafts: saved.drafts,
+        problems: [...problems, ...saved.problems],
       }
       return c.json(list, 200)
     })
@@ -114,7 +118,25 @@ export function createApi({ flowsDir, dataDir, secrets, stepTimeoutMs }: ApiOpti
         throw error
       }
       await records.remove(flow.id)
+      await drafts.remove(flow.id)
       return c.json({ ok: true }, 200)
+    })
+    .post('/drafts', validateDraft, async (c) => {
+      try {
+        return c.json(await drafts.save(c.req.valid('json')), 200)
+      } catch (error) {
+        if (error instanceof DraftConflictError) return c.json({ error: error.message }, 409)
+        throw error
+      }
+    })
+    .delete('/drafts/:id', validateDraftVersion, async (c) => {
+      try {
+        await drafts.removeVersion(c.req.param('id'), c.req.valid('query').version)
+        return c.json({ ok: true }, 200)
+      } catch (error) {
+        if (error instanceof DraftConflictError) return c.json({ error: error.message }, 409)
+        throw error
+      }
     })
     .post('/flows/:id/run', async (c) => {
       const flow = await findFlow(c.req.param('id'))

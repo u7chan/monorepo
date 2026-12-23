@@ -70,8 +70,24 @@ export type PageFlow = {
   fields: { name: string; css: string }[]
 }
 
+export type DraftStep = {
+  kind: PageAction['kind']
+  target: Target | null
+  label: string
+  text: string
+}
+
+export type DraftContent = {
+  url: string
+  name: string
+  steps: DraftStep[]
+  fields: PageFlow['fields']
+}
+
+export type Draft = DraftContent & { id: string; savedAt: string; base: PageFlow | null }
+
 export type FlowChange = { before: PageFlow; after: PageFlow }
 
 export type FlowProblem = { file: string; message: string }
 
-export type FlowList = { flows: FlowSummary[]; problems: FlowProblem[] }
+export type FlowList = { flows: FlowSummary[]; drafts: Draft[]; problems: FlowProblem[] }
