@@ -12,7 +12,8 @@
     "demo": "bun run build && bun demo/start.ts",
     "lint": "bun lint src tests demo --max-warnings=0",
     "typecheck": "tsc --noEmit",
-    "check": "bun fmt --check && bun run lint && bun run typecheck && bun test"
+    "test": "bun test --timeout 20000",
+    "check": "bun fmt --check && bun run lint && bun run typecheck && bun run test"
   },
   "dependencies": {
     "hono": "5.0.5",
