@@ -36,10 +36,6 @@
     .footer {
       display: grid;
       grid-template-columns: minmax(0, 1fr);
-
-      & > * {
-        grid-area: 1 / 1;
-      }
     }
 
     .manage {
@@ -63,6 +59,10 @@
     }
 
     @media (width >= 48rem) {
+      .footer > * {
+        grid-area: 1 / 1;
+      }
+
       .button:has(> .secret-label) svg {
         display: none;
       }
@@ -86,11 +86,11 @@
         display: grid;
         grid-area: 1 / 3;
         align-content: start;
-        min-height: calc(var(--control-height) * 2 + 4px);
+        min-height: calc(var(--control-height) * 3 + 4px);
       }
 
-      :scope:has(.manage > :nth-child(3)) .run {
-        min-height: calc(var(--control-height) * 3 + 4px);
+      :scope:has(.secret-label) .run {
+        min-height: calc(var(--control-height) * 4 + 4px);
       }
 
       .manage {

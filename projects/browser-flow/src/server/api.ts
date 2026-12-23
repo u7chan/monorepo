@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { Hono } from 'hono'
 import { streamSSE } from 'hono/streaming'
@@ -32,6 +33,7 @@ import {
   validateFlowChange,
   validatePageFlow,
 } from './flows/edit'
+import { attachmentHeader, importFlow, previewFlow, validateSource } from './flows/exchange'
 import { loadFlows } from './flows/load'
 import { inspectPage, usedCredentials, validatePage } from './pages/inspect'
 import { createRecords } from './runs/records'
@@ -174,6 +176,34 @@ export function createApi({ flowsDir, dataDir, secrets, secretKey, stepTimeoutMs
       await drafts.remove(flow.id)
       await credentials.remove(flow.id)
       return c.json({ ok: true }, 200)
+    })
+    .get('/flows/:id/export', async (c) => {
+      const flow = await findFlow(c.req.param('id'))
+      if (!flow) return c.json({ error: 'フローが見つかりません' }, 404)
+      return new Response(Bun.file(join(flowsDir, flow.file)), {
+        headers: {
+          'Content-Type': 'application/yaml; charset=utf-8',
+          'Content-Disposition': attachmentHeader(flow.name),
+          'Cache-Control': 'no-store',
+        },
+      })
+    })
+    .post('/imports/check', validateSource, (c) => {
+      try {
+        return c.json(previewFlow(c.req.valid('json').source), 200)
+      } catch (error) {
+        if (error instanceof FlowDefinitionError) return c.json({ error: error.message }, 400)
+        throw error
+      }
+    })
+    .post('/imports', validateSource, async (c) => {
+      try {
+        return c.json({ id: await importFlow(flowsDir, c.req.valid('json').source) }, 201)
+      } catch (error) {
+        if (error instanceof FlowDefinitionError) return c.json({ error: error.message }, 400)
+        if (error instanceof FlowStorageError) return c.json({ error: error.message }, 500)
+        throw error
+      }
     })
     .post('/drafts', validateDraft, async (c) => {
       try {

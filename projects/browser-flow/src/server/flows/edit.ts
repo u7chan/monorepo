@@ -104,12 +104,15 @@ export function toPageFlow(flow: Flow, source: string): PageFlow | null {
   }
 }
 
-export async function saveFlow(dir: string, pageFlow: PageFlow, id = newId()): Promise<string> {
-  const source = pageFlowSource(id, pageFlow)
+export async function writeNewFlow(dir: string, id: string, source: string) {
   await changeFiles(async () => {
     await mkdir(dir, { recursive: true, mode: 0o700 })
     await writeFile(join(dir, `${id}.yaml`), source, { flag: 'wx', mode: 0o600 })
   })
+}
+
+export async function saveFlow(dir: string, pageFlow: PageFlow, id = newId()): Promise<string> {
+  await writeNewFlow(dir, id, pageFlowSource(id, pageFlow))
   return id
 }
 

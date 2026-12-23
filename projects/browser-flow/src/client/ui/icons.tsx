@@ -34,6 +34,14 @@ export function PlusIcon() {
   )
 }
 
+export function ImportIcon() {
+  return (
+    <LineIcon>
+      <path d="M8 2v8M5 7l3 3 3-3M2.5 11v2.5h11V11" />
+    </LineIcon>
+  )
+}
+
 export function EyeIcon() {
   return (
     <LineIcon>

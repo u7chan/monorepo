@@ -224,6 +224,125 @@ describe('下書き', () => {
   })
 })
 
+describe('書き出しと取り込み', () => {
+  const send = (path: string, source: string) =>
+    request(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ source }),
+    })
+  const importFlow = async (source: string) => {
+    const response = await send('/api/imports', source)
+    expect(response.status).toBe(201)
+    return ((await response.json()) as { id: string }).id
+  }
+  const flowOf = async (id: string) => (await list()).flows.find((flow) => flow.id === id)!
+  const pageFlow = () => ({
+    url: `${site.origin}/prices`,
+    name: '店頭価格: 1/2',
+    actions: [
+      { kind: 'fill', target: { by: 'role', role: 'textbox', name: '品名' }, credential: '品名' },
+    ],
+    fields: [
+      {
+        name: 'トマト',
+        css: 'css:light=html > body > table > tbody > tr:nth-of-type(1) > td:nth-of-type(2)',
+      },
+    ],
+    screenshots: false,
+  })
+
+  it('書き出した YAML を取り込むと、今あるフローを残し、新しい ID で同じ内容を編集できる', async () => {
+    const saved = await request('/api/flows', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(pageFlow()),
+    })
+    const { id } = (await saved.json()) as { id: string }
+    const exported = await request(`/api/flows/${id}/export`)
+    expect(exported.headers.get('Content-Disposition')).toContain(
+      `filename*=UTF-8''${encodeURIComponent('店頭価格_ 1_2.yaml')}`,
+    )
+    const source = await exported.text()
+    const preview = await send('/api/imports/check', source)
+    expect(await preview.json()).toEqual({
+      name: '店頭価格: 1/2',
+      description: '',
+      origin: site.origin,
+      steps: ['/prices を開く', '「品名」にシークレット「品名」を入力する', '「トマト」を取得する'],
+      credentials: ['品名'],
+    })
+    expect((await list()).flows).toHaveLength(2)
+    const imported = await importFlow(source)
+    expect(imported).not.toBe(id)
+    expect((await flowOf(imported)).editable).toEqual((await flowOf(id)).editable)
+    expect((await flowOf(imported)).missingCredentials).toEqual(['品名'])
+  })
+
+  it.each(['95092455', '1e234567', 'abcdef01'])(
+    '元の ID が %s でも、取り込んだフローを画面から編集できる',
+    async (original) => {
+      const saved = await request('/api/flows', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(pageFlow()),
+      })
+      const { id } = (await saved.json()) as { id: string }
+      const source = await readFile(join(flowsDir, `${id}.yaml`), 'utf8')
+      const quoted = /^\d/.test(original) ? `"${original}"` : original
+      const renamed = source.replace(/^id: .*$/m, `id: ${quoted}`)
+      const imported = await Promise.all(Array.from({ length: 20 }, () => importFlow(renamed)))
+      const { flows } = await list()
+      const editable = flows.filter((flow) => flow.editable).map((flow) => flow.id)
+      expect(imported.filter((item) => !editable.includes(item))).toEqual([])
+    },
+  )
+
+  it('ID をほかの場所で使い回す YAML は、確かめた内容と変わるため断る', async () => {
+    const source = `id: &a foo
+name: *a
+baseUrl: ${site.origin}
+steps:
+  - goto: /prices
+  - fill: { label: 品名, value: *a }
+`
+    for (const path of ['/api/imports/check', '/api/imports']) {
+      const response = await send(path, source)
+      expect(response.status).toBe(400)
+      expect(JSON.stringify(await response.json())).toContain('アンカー')
+    }
+  })
+
+  it('手書きのコメントを残し、取り込んだフローを実行できる', async () => {
+    const source = `# 店頭の値段
+id: prices
+name: 価格
+baseUrl: ${site.origin}
+steps:
+  - goto: /prices # 毎朝変わる
+  - extract: { トマト: { css: 'tr:first-child > .price', type: number } }
+`
+    const id = await importFlow(source)
+    const saved = await readFile(join(flowsDir, `${id}.yaml`), 'utf8')
+    expect(saved).toContain('# 店頭の値段')
+    expect(saved).toContain('# 毎朝変わる')
+    expect((await runToEnd(id)).lastSuccess?.values).toEqual({ トマト: 128 })
+  })
+
+  it.each([
+    ['環境変数を使うフロー', () => demoFlowSource('mypage', site.origin), '環境変数'],
+    ['YAML でないもの', async () => 'a: [', 'YAML'],
+    ['大きすぎるもの', async () => `# ${'a'.repeat(100_000)}`, '大きすぎます'],
+  ])('%sは、確かめる段階でも追加でも断る', async (_, source, message) => {
+    for (const path of ['/api/imports/check', '/api/imports']) {
+      const response = await send(path, await source())
+      expect(response.status).toBe(400)
+      expect(JSON.stringify(await response.json())).toContain(message)
+    }
+    expect(await readdir(flowsDir)).toEqual(['mypage.yaml'])
+  })
+})
+
 describe('実行', () => {
   it('取得した値を保存し、作り直したアプリからも読める', async () => {
     await runToEnd('demo-mypage')

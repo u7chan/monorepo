@@ -11,6 +11,7 @@ export const flowList = signal<FlowList | null>(null)
 export const runningRun = signal<Run | null>(null)
 export const errorMessage = signal('')
 export const openProblem = signal('')
+export const exporting = signal<{ id: string; name: string } | null>(null)
 export const deleting = signal<Deletion | null>(null)
 
 export const editableFlow = (id: string): FlowSummary | null =>

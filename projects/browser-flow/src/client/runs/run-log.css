@@ -16,12 +16,6 @@
       animation: var(--expand);
     }
 
-    @media (width < 48rem) {
-      summary {
-        max-width: calc(100% - 136px);
-      }
-    }
-
     span {
       text-decoration: underline;
       text-decoration-color: var(--color-control);

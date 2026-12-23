@@ -34,6 +34,8 @@ describe('ログインしていないとき', () => {
     ['GET', '/api/flows'],
     ['GET', '/api/events'],
     ['GET', '/api/flows/any/screenshot'],
+    ['GET', '/api/flows/any/export'],
+    ['POST', '/api/imports'],
     ['POST', '/api/flows/any/run'],
   ])('%s %s を断る', async (method, path) => {
     await registerPin(app)
