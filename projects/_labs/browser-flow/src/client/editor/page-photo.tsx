@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'hono/jsx/dom'
 import type { PageControl, PageText, PageView } from '../../shared/types'
 import {
+  actionsChanged,
   filling,
   openingPage,
   operate,
@@ -13,10 +14,14 @@ import {
 import { FillControl } from './fill-control'
 import './page-photo.css'
 
-function guide(cropped: boolean): string {
+function guide({ cropped, settled }: PageView): string {
   if (openingPage.value) return '最初から操作し直しています'
+  if (actionsChanged()) return '操作を変える前の写真です。「開き直して確かめる」を押してください'
   const target = repicking.value === null ? undefined : picks.value[repicking.value]
-  const photo = cropped ? '。長いページなので、上の部分だけを写しています' : ''
+  const photo = [
+    settled ? '' : '。通信が終わる前の写真なので、内容が古いかもしれません',
+    cropped ? '。長いページなので、上の部分だけを写しています' : '',
+  ].join('')
   if (operating.value)
     return `押すものか、入力欄をタップしてください。実際に操作し、開くたびに繰り返すので、購入や送信のボタンは選ばないでください${photo}`
   return target
@@ -31,6 +36,7 @@ function TextSpot({ source, place }: { source: PageText; place: Record<string, s
       type="button"
       disabled={
         openingPage.value ||
+        actionsChanged() ||
         (target !== undefined &&
           picks.value.some((pick) => pick !== target && pick.css === source.css))
       }
@@ -48,7 +54,7 @@ function ControlSpot({ control, place }: { control: PageControl; place: Record<s
     <button
       type="button"
       class="control"
-      disabled={openingPage.value}
+      disabled={openingPage.value || actionsChanged()}
       aria-label={`${control.name || '名前のない要素'}${isFill ? 'に入力する' : 'を押す'}`}
       aria-pressed={isFill ? String(filling.value === control) : undefined}
       style={place}
@@ -88,9 +94,13 @@ export function PagePhoto({ page }: { page: PageView }) {
           </label>
         ))}
       </div>
-      <p role="status">{guide(page.cropped)}</p>
+      <p role="status">{guide(page)}</p>
       {filling.value && <FillControl key={filling.value.css} control={filling.value} />}
-      <div class="window" aria-busy={String(openingPage.value)}>
+      <div
+        class="window"
+        aria-busy={String(openingPage.value)}
+        data-outdated={String(actionsChanged())}
+      >
         <div class="photo">
           <img src={`data:image/jpeg;base64,${page.image}`} alt="" />
           {operating.value

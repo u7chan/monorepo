@@ -69,7 +69,7 @@ export function FlowEditor() {
       </form>
       {editorError.value && <Alert>{editorError.value}</Alert>}
       {openingPage.value && !page.value && <p role="status">ページを開いています</p>}
-      {(editing || page.value || actions.value.length > 0) && (
+      {(editing || page.value || actions.value.length > 0 || picks.value.length > 0) && (
         <form
           class="flow"
           data-has-photo={String(page.value !== null)}

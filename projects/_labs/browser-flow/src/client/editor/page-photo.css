@@ -43,7 +43,7 @@
       width: 100%;
     }
 
-    [aria-busy='true'] .photo {
+    :is([aria-busy='true'], [data-outdated='true']) .photo {
       opacity: 0.45;
     }
 

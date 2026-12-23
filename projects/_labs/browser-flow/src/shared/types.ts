@@ -47,6 +47,7 @@ export type PageView = {
   width: number
   height: number
   cropped: boolean
+  settled: boolean
   image: string
   texts: PageText[]
   controls: PageControl[]

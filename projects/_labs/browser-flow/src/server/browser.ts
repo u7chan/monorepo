@@ -84,6 +84,8 @@ export function explain(error: unknown): string {
       : '時間内に終わりませんでした'
   const message = error instanceof Error ? error.message : String(error)
   if (message.includes('strict mode violation')) return '条件に合う要素が複数あります'
+  if (message.includes('Cannot type text into input[type=number]'))
+    return 'この欄には数字だけを入力できます'
   if (/not attached to the DOM|Execution context was destroyed/.test(message))
     return '操作の途中でページが切り替わりました'
   return message.split('\n')[0]!

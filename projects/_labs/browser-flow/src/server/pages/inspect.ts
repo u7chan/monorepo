@@ -80,7 +80,9 @@ function collectPlaces({
     if (element instanceof HTMLTextAreaElement || element instanceof HTMLInputElement) {
       // password は選ばせない: 入力した文字が、フローと実行ログにそのまま残る
       const isText = /^(textarea|text|search|tel|url|email|number)$/.test(element.type)
-      if (isText) return element.readOnly ? null : 'fill'
+      // type だけで見分けない: 「表示」を押すと、パスワード欄が text に変わるページが多い
+      const isPassword = element.autocomplete.includes('password')
+      if (isText) return element.readOnly || isPassword ? null : 'fill'
       return /^(submit|button|image|reset|checkbox|radio)$/.test(element.type) ? 'click' : null
     }
     const roles = ['button', 'link', 'tab', 'menuitem', 'option', 'checkbox', 'radio', 'switch']
@@ -246,16 +248,16 @@ export async function inspectPage(
   try {
     const page = await openPage(browser, timeoutMs)
     const traffic = watchTraffic(page)
+    await visit(page, url)
+    let settled = await traffic.settle()
     let opensTab = false
     page.on('popup', () => {
       opensTab = true
     })
-    await visit(page, url)
-    await traffic.settle()
     const operated: PageAction[] = []
     for (const action of actions) {
       operated.push(await operate(page, action))
-      await traffic.settle()
+      settled = await traffic.settle()
     }
     if (opensTab)
       throw new OperationError(
@@ -291,6 +293,7 @@ export async function inspectPage(
       ...size,
       title: await page.title(),
       cropped,
+      settled,
       image: image.toString('base64'),
       texts,
       controls,

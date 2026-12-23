@@ -5,8 +5,8 @@ import {
   actions,
   actionsChanged,
   openingPage,
-  openPage,
   removeAction,
+  reopenPage,
   rewriteAction,
 } from './editor-store'
 import './page-actions.css'
@@ -46,7 +46,7 @@ export function PageActions() {
         ))}
       </ol>
       {actionsChanged() && (
-        <Button look="outline" onClick={() => void openPage()}>
+        <Button look="outline" onClick={() => void reopenPage()}>
           開き直して確かめる
         </Button>
       )}

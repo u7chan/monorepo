@@ -24,7 +24,8 @@ export function FillControl({ control }: { control: PageControl }) {
         value={text}
         onInput={(event: Event) => setText((event.currentTarget as HTMLInputElement).value)}
         onKeyDown={(event: KeyboardEvent) => {
-          if (event.key !== 'Enter' || event.isComposing) return
+          // isComposing だけで見分けない: Safari は、変換を確定する Enter を false で送る
+          if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229) return
           event.preventDefault()
           fill()
         }}

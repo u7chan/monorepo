@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'bun:test'
 import { inspectPage } from '../../src/server/pages/inspect'
 import type { PageAction, Target } from '../../src/shared/types'
-import { servePage } from '../helpers'
+import { serve, servePage } from '../helpers'
 
 const servers: { stop: () => unknown }[] = []
 
@@ -41,7 +41,7 @@ describe('写真での操作', () => {
 
   it('パスワード欄と、操作できないものは返さない', async () => {
     const { controls } = await open(`
-      <input type="password"><input type="date"><input readonly>
+      <input type="password"><input autocomplete="current-password"><input type="date"><input readonly>
       <select style="cursor: pointer"><option>1</option></select>
       <button disabled>押せない</button><button style="visibility: hidden">隠れた</button>`)
     expect(controls).toEqual([])
@@ -77,6 +77,68 @@ describe('写真での操作', () => {
     ],
   ])('%sなら、選んだ場所のまま表す', async (_, body, css) => {
     expect((await open(body, [click(css)])).actions).toEqual([click(css)])
+  })
+
+  it.each([
+    [
+      '見えない大きさにした',
+      'position: absolute; width: 1px; height: 1px; clip-path: inset(50%)',
+      '',
+    ],
+    ['透明にして潰した', 'opacity: 0; width: 0; height: 0', ''],
+    [
+      '別の要素を重ねた',
+      '',
+      '<span style="position: absolute; inset: 0; background: #ccc"></span>',
+    ],
+  ])('チェックボックスを%sラベルも、選んだとおりに押せる', async (_, style, cover) => {
+    const body = `<label style="cursor: pointer; position: relative; display: block">
+        <input type="checkbox" style="${style}" onchange="document.querySelector('p').textContent = '在庫だけ'">在庫あり${cover}
+      </label><p>すべて</p>`
+    const { texts } = await open(body, [click('label')])
+    expect(texts.map(({ text }) => text)).toContain('在庫だけ')
+  })
+
+  it.each([
+    ['空の', '', '<p>外側</p>'],
+    [
+      '中に別のリンクがある',
+      `<a href="#x" onclick="event.stopPropagation(); document.querySelector('p').textContent = '内側'">詳細</a>`,
+      '<p>前</p>',
+    ],
+  ])('%s要素を選ぶと、その要素を押す', async (_, inner, after) => {
+    const body = `<div id="a" style="cursor: pointer; width: 400px; height: 200px"
+      onclick="document.querySelector('p').textContent = '外側'">${inner}</div>${after}`
+    const { actions, texts } = await open(body, [click('#a')])
+    expect(actions).toEqual([click('#a')])
+    expect(texts.map(({ text }) => text)).toContain('外側')
+  })
+
+  it('読み込んだだけで新しいタブを出すページも開ける', async () => {
+    const { texts } = await open('<p>1円</p><script>window.open("about:blank")</script>')
+    expect(texts.map(({ text }) => text)).toEqual(['1円'])
+  })
+
+  it.each([
+    ['続いている', 9000, false],
+    ['終わった', 0, true],
+  ])('通信が%s写真かどうかを返す', async (_, ms, settled) => {
+    const server = serve(async ({ url }) => {
+      if (new URL(url).pathname === '/data') await Bun.sleep(ms)
+      return new Response('<p>1円</p><script>if (!location.hash) fetch("/data")</script>', {
+        headers: { 'Content-Type': 'text/html' },
+      })
+    })
+    servers.push(server)
+    expect((await inspectPage(server.origin, 1500)).settled).toBe(settled)
+  })
+
+  it.each([
+    ['パスワード欄', '<input type="password">', 'パスワード欄には入力できません'],
+    ['数字の欄に数字以外', '<input type="number">', 'この欄には数字だけを入力できます'],
+  ])('%sを入力する操作は、理由を示して断る', async (_, body, message) => {
+    const target: Target = { by: 'css', css: 'input' }
+    await expect(open(body, [{ kind: 'fill', target, text: 'abc' }])).rejects.toThrow(message)
   })
 
   it('手で書いた場所は書き換えない', async () => {

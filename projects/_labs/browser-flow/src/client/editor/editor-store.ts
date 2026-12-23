@@ -73,31 +73,34 @@ export function startRepicking(index: number) {
 
 export async function openPage() {
   const url = address.value.trim()
-  const isNewPage = normalizePageUrl(url) !== pickedUrl.value
-  if (isNewPage && !editingFlow.value) {
-    actions.value = []
-    openedActions.value = []
-    picks.value = []
-    flowName.value = ''
-  }
+  const startsOver = !editingFlow.value && normalizePageUrl(url) !== pickedUrl.value
   page.value = null
   setOperating(false)
-  await visitPage(url, actions.value)
+  await visitPage(url, startsOver ? [] : actions.value, startsOver)
+}
+
+export async function reopenPage() {
+  page.value = null
+  setOperating(false)
+  await visitPage(pickedUrl.value, actions.value)
 }
 
 export async function operate({ css, kind }: PageControl, text = '') {
+  // ボタンを無効にするだけで済ませない: 古い写真の場所は、やり直した画面では別のボタンに当たる
+  if (actionsChanged()) return
   const target = { by: 'css', css } as const
   const action = kind === 'fill' ? { kind, target, text } : { kind, target }
   await visitPage(pickedUrl.value, [...actions.value, action])
 }
 
-async function visitPage(url: string, nextActions: PageAction[]) {
+async function visitPage(url: string, nextActions: PageAction[], startsOver = false) {
   const opened = session
+  const saved = startsOver ? [] : picks.value.map(({ css }) => css)
   editorError.value = ''
   openingPage.value = true
   try {
     const response = await api.pages.$post({
-      json: { url, actions: nextActions, saved: picks.value.map(({ css }) => css) },
+      json: { url, actions: nextActions, saved },
     })
     if (isSignedOut(response)) return
     const result = await response.json()
@@ -105,6 +108,10 @@ async function visitPage(url: string, nextActions: PageAction[]) {
     if ('error' in result) {
       editorError.value = result.error
       return
+    }
+    if (startsOver) {
+      picks.value = []
+      flowName.value = ''
     }
     const texts = new Map(result.saved.map(({ css, text }) => [css, text]))
     picks.value = picks.value.map((pick) => ({ ...pick, text: texts.get(pick.css) ?? null }))
@@ -143,10 +150,12 @@ export function renamePick(index: number, name: string) {
 }
 
 export function removeAction(index: number) {
+  filling.value = null
   actions.value = actions.value.filter((_, at) => at !== index)
 }
 
 export function rewriteAction(index: number, text: string) {
+  filling.value = null
   actions.value = actions.value.map((action, at) =>
     at === index && action.kind === 'fill' ? { ...action, text } : action,
   )
