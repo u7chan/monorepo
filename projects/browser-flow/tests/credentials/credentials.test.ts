@@ -191,6 +191,17 @@ describe('シークレットを使える範囲', () => {
     expect(await storedFiles()).toEqual([])
   })
 
+  it('保存済みのフローの値は、新しいフローに引き継がない', async () => {
+    const id = await saveFlow()
+    await registerAccount(id)
+    const content = { url: flowOf().url, name: '', steps: [], fields: [] }
+    await send('POST', '/api/drafts', { id, version: null, content })
+    const copied = await saveFlow(`?draft=${id}`)
+    expect(await storedFiles()).toEqual([`${id}.json`])
+    const flow = (await list()).flows.find((item) => item.id === copied)
+    expect(flow?.missingCredentials).toEqual(['会員 ID', 'パスワード'])
+  })
+
   it('環境変数の名前を指定しても、その値は使わない', async () => {
     const id = await saveFlow()
     const opened = await send('POST', '/api/pages', {

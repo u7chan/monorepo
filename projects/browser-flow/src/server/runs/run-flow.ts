@@ -51,18 +51,27 @@ export function readNumber(text: string): number | null {
   return hasUnclearSign ? null : Number(match[0].replace(/[¥$,]/g, ''))
 }
 
-async function extract({ page, detail }: Session, name: string, { target, type }: ExtractField) {
+async function extract(
+  { page, mask, detail }: Session,
+  name: string,
+  { target, type }: ExtractField,
+) {
   detail(`「${name}」を探す場所: ${describeTarget(target)}`)
   // 文字と HTML を別々に読まない: 間にページが書き換わると、ログが値の根拠にならない
   const { content, source } = await locate(page, target).evaluate((element) => ({
     content: (element as HTMLElement).innerText ?? element.textContent ?? '',
     source: element.outerHTML,
   }))
-  detail(source)
+  const hasSecret = (value: string) => mask(value) !== value
+  // HTML を伏せるだけにしない: タグで分かれた値は一致せず、そのまま残る
+  detail(hasSecret(content) && !hasSecret(source) ? '***' : source)
   const text = content.trim()
   if (type === 'text') return text
   const value = readNumber(text)
   if (value === null) throw new BrowserError(`「${name}」を数値として読めません: ${text}`)
+  // 数値にしたあとで伏せない: 桁区切りや先頭の 0 が消え、シークレットと一致しなくなる
+  if (hasSecret(text) || hasSecret(String(value)))
+    throw new BrowserError(`「${name}」にシークレットが含まれるため、数値として取得しません`)
   return value
 }
 

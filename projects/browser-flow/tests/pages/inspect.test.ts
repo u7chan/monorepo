@@ -97,6 +97,31 @@ describe('シークレットの入力', () => {
     expect(colors).toEqual(Array(3).fill([0, 0, 0]))
   })
 
+  it.each([
+    ['続けて', '<b>top-</b><b>secret-1</b>'],
+    ['改行を挟んで', '<b>top-</b>\n  <i><b>secret</b></i>\n  <b>-1</b>'],
+  ])('%s複数の要素に分かれた値も、写真では最小の範囲だけを塗りつぶす', async (_, parts) => {
+    const { origin } = started(
+      servePage(`<body style="margin: 0; background: #fff">
+        <input style="${block}">
+        <section style="background: #0f0; width: 600px">
+          <p style="${block}; background: #f00">${parts}</p>
+        </section>`),
+    )
+    const view = await inspectPage(origin, 1500, [], [fill('input')], credentials)
+    const { image } = view.shots.at(-1)!
+    const browser = await openBrowser()
+    const page = await openPage(browser, 5000)
+    const colors = await Promise.all(
+      [290, 500].map((x) => page.evaluate(colorAt, { image, x, y: 150 })),
+    )
+    await browser.close()
+    expect(colors).toEqual([
+      [0, 0, 0],
+      [0, 255, 0],
+    ])
+  })
+
   it('値を含む名前では、押すものを指定しない', async () => {
     const { origin } = started(
       servePage(`<input oninput="document.querySelector('button').textContent = this.value">

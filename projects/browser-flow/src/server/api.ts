@@ -117,7 +117,9 @@ export function createApi({ flowsDir, dataDir, secrets, secretKey, stepTimeoutMs
       const { draft } = c.req.valid('query')
       const id = newFlowId(flow)
       try {
-        if (draft) await credentials.copy(draft, id, URL.parse(flow.url)?.origin ?? '')
+        // 保存済みのフローからは引き継がない: 元の値を削除しても、複製が残る
+        if (draft && !(await findFlow(draft)))
+          await credentials.copy(draft, id, URL.parse(flow.url)?.origin ?? '')
         return c.json({ id: await saveFlow(flowsDir, flow, id) }, 201)
       } catch (error) {
         await credentials.remove(id)

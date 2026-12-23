@@ -251,6 +251,35 @@ describe('runFlow', () => {
   })
 
   it.each([
+    ['そのまま出た', '12345678', '会員番号 12345678'],
+    ['桁区切りの付いた', '12345678', '12,345,678'],
+    ['先頭が 0 の', '00123456', '00123456'],
+  ])('%s数字のシークレットは、数値として取得しない', async (_, secret, shown) => {
+    const { origin } = started(servePage(`<label>ID <input></label><p>${shown}</p>`))
+    const flow = flowWithSteps(
+      origin,
+      '  - goto: /\n  - fill: { label: ID, secret: DEMO_ID }\n  - extract: { 番号: { css: p, type: number } }',
+    )
+    const outcome = await runFlow(flow, { ...options, secrets: { DEMO_ID: secret } })
+    expect(outcome).toMatchObject({
+      status: 'failed',
+      error: '「番号」にシークレットが含まれるため、数値として取得しません',
+    })
+  })
+
+  it('タグで分かれたシークレットも、実行ログに残さない', async () => {
+    const { origin } = started(servePage('<label>ID <input></label><p><b>demo</b><b>-user</b></p>'))
+    const flow = flowWithSteps(
+      origin,
+      '  - goto: /\n  - fill: { label: ID, secret: DEMO_ID }\n  - extract: { 名前: { css: p } }',
+    )
+    const details: string[] = []
+    const outcome = await runFlow(flow, { ...options, onDetail: (text) => details.push(text) })
+    expect(outcome).toMatchObject({ values: { 名前: '***' } })
+    expect(details.at(-1)).toBe('***')
+  })
+
+  it.each([
     ['要素が複数ある', '<p>1</p><p>2</p>', '条件に合う要素が複数あります'],
     ['数値がない', '<p>なし</p>', '「値」を数値として読めません: なし'],
   ])('%sと失敗の理由を示す', async (_, body, error) => {
