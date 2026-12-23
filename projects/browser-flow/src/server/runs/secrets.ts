@@ -12,6 +12,9 @@ function escapeHtml(value: string): string[] {
   ])
 }
 
+const groupDigits = (value: string): string[] =>
+  /^\d{4,}$/.test(value) ? [value.replace(/\B(?=(\d{3})+$)/g, ',')] : []
+
 export function flowMask(flow: Flow, secrets: Secrets, credentials: Credentials) {
   const values = [
     ...requiredSecrets(flow).map((name) => secrets[name]),
@@ -22,7 +25,12 @@ export function flowMask(flow: Flow, secrets: Secrets, credentials: Credentials)
 
 export function maskSecrets(text: string, values: string[]): string {
   return values
-    .flatMap((value) => [value, encodeURIComponent(value), ...escapeHtml(value)])
+    .flatMap((value) => [
+      value,
+      encodeURIComponent(value),
+      ...escapeHtml(value),
+      ...groupDigits(value),
+    ])
     .filter(Boolean)
     .sort((a, b) => b.length - a.length)
     .reduce((masked, value) => masked.replaceAll(value, '***'), text)

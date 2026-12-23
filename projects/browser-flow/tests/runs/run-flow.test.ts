@@ -254,21 +254,34 @@ describe('runFlow', () => {
     ['そのまま出た', '12345678', '会員番号 12345678'],
     ['桁区切りの付いた', '12345678', '12,345,678'],
     ['先頭が 0 の', '00123456', '00123456'],
-  ])('%s数字のシークレットは、数値として取得しない', async (_, secret, shown) => {
-    const { origin } = started(servePage(`<label>ID <input></label><p>${shown}</p>`))
-    const flow = flowWithSteps(
-      origin,
-      '  - goto: /\n  - fill: { label: ID, secret: DEMO_ID }\n  - extract: { 番号: { css: p, type: number } }',
-    )
-    const outcome = await runFlow(flow, { ...options, secrets: { DEMO_ID: secret } })
-    expect(outcome).toMatchObject({
-      status: 'failed',
-      error: '「番号」にシークレットが含まれるため、数値として取得しません',
-    })
-  })
+    ['全角で出た', '12345678', '１２３４５６７８'],
+  ])(
+    '%s数字のシークレットは、数値として取得せず、実行ログにも残さない',
+    async (_, secret, shown) => {
+      const { origin } = started(servePage(`<label>ID <input></label><p>${shown}</p>`))
+      const flow = flowWithSteps(
+        origin,
+        '  - goto: /\n  - fill: { label: ID, secret: DEMO_ID }\n  - extract: { 番号: { css: p, type: number } }',
+      )
+      const details: string[] = []
+      const outcome = await runFlow(flow, {
+        ...options,
+        secrets: { DEMO_ID: secret },
+        onDetail: (text) => details.push(text),
+      })
+      expect(details.slice(1)).toEqual(['「番号」を探す場所: p', '***'])
+      expect(outcome).toMatchObject({
+        status: 'failed',
+        error: '「番号」にシークレットが含まれるため、数値として取得しません',
+      })
+    },
+  )
 
-  it('タグで分かれたシークレットも、実行ログに残さない', async () => {
-    const { origin } = started(servePage('<label>ID <input></label><p><b>demo</b><b>-user</b></p>'))
+  it.each([
+    ['タグで分かれた', '<p><b>demo</b><b>-user</b></p>'],
+    ['属性にもあり、タグで分かれた', '<p title="demo-user"><b>demo</b><b>-user</b></p>'],
+  ])('%sシークレットを、実行ログに残さない', async (_, body) => {
+    const { origin } = started(servePage(`<label>ID <input></label>${body}`))
     const flow = flowWithSteps(
       origin,
       '  - goto: /\n  - fill: { label: ID, secret: DEMO_ID }\n  - extract: { 名前: { css: p } }',
@@ -276,6 +289,20 @@ describe('runFlow', () => {
     const details: string[] = []
     const outcome = await runFlow(flow, { ...options, onDetail: (text) => details.push(text) })
     expect(outcome).toMatchObject({ values: { 名前: '***' } })
+    expect(details.at(-1)).toBe('***')
+  })
+
+  it('隠れた部分でタグに分かれたシークレットも、実行ログに残さない', async () => {
+    const { origin } = started(
+      servePage('<label>ID <input></label><p>表示<i hidden><b>demo</b><b>-user</b></i></p>'),
+    )
+    const flow = flowWithSteps(
+      origin,
+      '  - goto: /\n  - fill: { label: ID, secret: DEMO_ID }\n  - extract: { 名前: { css: p } }',
+    )
+    const details: string[] = []
+    const outcome = await runFlow(flow, { ...options, onDetail: (text) => details.push(text) })
+    expect(outcome).toMatchObject({ values: { 名前: '表示' } })
     expect(details.at(-1)).toBe('***')
   })
 

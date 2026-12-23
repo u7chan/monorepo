@@ -266,11 +266,11 @@ describe('実行ログ', () => {
     for (const { ms } of log) expect(ms).toBeGreaterThanOrEqual(0)
   })
 
-  it('要素の HTML に含まれるシークレットを伏せる', async () => {
+  it('シークレットを含む要素は、HTML ごと伏せる', async () => {
     const source = await demoFlowSource('mypage', site.origin)
     await writeFile(join(flowsDir, 'mypage.yaml'), source.replace('.rank', '.member-id'))
     const { lastRun } = await runToEnd('demo-mypage')
-    expect(lastRun?.log?.[5]?.details[1]).toBe('<span class="member-id">***</span>')
+    expect(lastRun?.log?.[5]?.details[1]).toBe('***')
   })
 
   it.each([

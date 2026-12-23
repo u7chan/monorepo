@@ -11,4 +11,8 @@ describe('maskSecrets', () => {
   ])('%sの形で現れたシークレットを伏せる', (_, text) => {
     expect(maskSecrets(`[${text}]`, ['a&b"<c>'])).toBe('[***]')
   })
+
+  it('桁区切りの付いた数字のシークレットを伏せる', () => {
+    expect(maskSecrets('会員番号 12,345,678', ['12345678'])).toBe('会員番号 ***')
+  })
 })
