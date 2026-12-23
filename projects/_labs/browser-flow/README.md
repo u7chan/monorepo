@@ -84,6 +84,12 @@ steps:
 
 `main` に入ると CD が `ghcr.io/u7chan/monorepo/browser-flow` を push する。フローは `/app/flows`、結果は `/app/data` にマウントする。コンテナの中では `0.0.0.0` で待ち受けるので、ポートをそのまま公開せず、下の注意を読んでから置く。
 
+PIN を消すときは、コンテナの中で実行する（`browser-flow` はコンテナ名）。
+
+```bash
+docker exec browser-flow bun src/server/auth/clear-pin.ts
+```
+
 ## 注意
 
 - HTTP では PIN と Cookie が暗号化されない。`HOST=0.0.0.0` にするときは、HTTPS の入口を手前に置くか、信頼できるネットワークだけで使う
