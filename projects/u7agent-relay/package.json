@@ -14,6 +14,7 @@
     "check": "bun run lint && bun run fmt:check && bun run typecheck && bun run test"
   },
   "dependencies": {
+    "@hono/bun": "^1.0.3",
     "@hono/mcp": "^0.4.0",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "hono": "^4.13.23",
