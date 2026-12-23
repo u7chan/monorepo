@@ -126,6 +126,12 @@ describe('inspectPage', () => {
     expect(view.texts.map(({ text }) => text)).toEqual(['上'])
   })
 
+  it('長いページを切っても、文字の位置は変わらない', async () => {
+    const top = '<h1>見出し</h1><p>本文</p>'
+    const long = await textsOf(`${top}<div style="height:9000px"></div>`)
+    expect(long).toEqual(await textsOf(top))
+  })
+
   it('エラーのページは失敗にする', async () => {
     const { origin } = started(serve(() => new Response('なし', { status: 404 })))
     await expect(inspectPage(origin, 1500)).rejects.toThrow('ページが 404 を返しました')

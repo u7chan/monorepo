@@ -63,6 +63,14 @@ function collectTexts({ width, height }: { width: number; height: number }): Pag
   })
 }
 
+function cutPage(height: number) {
+  // clip で範囲を絞るだけにしない: Chromium はページ全体の長さに応じて時間がかかる
+  document.documentElement.style.setProperty('overflow', 'auto', 'important')
+  document.body.style.setProperty('height', `${height}px`, 'important')
+  // hidden にしない: 先頭の余白の重なり方が変わり、全体がずれる
+  document.body.style.setProperty('overflow', 'clip', 'important')
+}
+
 export async function inspectPage(url: string, timeoutMs = 15_000): Promise<PageView> {
   const browser = await openBrowser()
   try {
@@ -73,7 +81,9 @@ export async function inspectPage(url: string, timeoutMs = 15_000): Promise<Page
       width: innerWidth,
       height: Math.max(innerHeight, document.documentElement.scrollHeight),
     }))
-    const size = { width: full.width, height: Math.min(full.height, maxHeight) }
+    const cropped = full.height > maxHeight
+    const size = { width: full.width, height: cropped ? maxHeight : full.height }
+    if (cropped) await page.evaluate(cutPage, maxHeight)
     const texts = await page.evaluate(collectTexts, size)
     const image = await page.screenshot({
       fullPage: true,
@@ -84,7 +94,7 @@ export async function inspectPage(url: string, timeoutMs = 15_000): Promise<Page
     return {
       ...size,
       title: await page.title(),
-      cropped: full.height > maxHeight,
+      cropped,
       image: image.toString('base64'),
       texts,
     }
