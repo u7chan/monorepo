@@ -1,16 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { effect } from 'hono/jsx/signal'
 import {
   addStep,
   changeAddress,
   changeInput,
   check,
   chooseControl,
+  closeEditor,
+  currentEdit,
   draftWarning,
   editorAlerts,
   editorError,
   flowName,
   isConfirmed,
   isDraftSaved,
+  keepsShots,
+  losesResult,
   openEditor,
   picks,
   preview,
@@ -99,7 +104,13 @@ function savedFlow(): FlowSummary {
     missingCredentials: [],
     lastRun: null,
     lastSuccess: null,
-    editable: { url, name: '価格', actions, fields: [{ name: '価格', css: 'p' }] },
+    editable: {
+      url,
+      name: '価格',
+      actions,
+      fields: [{ name: '価格', css: 'p' }],
+      screenshots: true,
+    },
   }
 }
 
@@ -181,6 +192,14 @@ describe('保存したフローを編集する', () => {
     flowName.value = '新しい名前'
     expect(requests).toEqual([])
     expect(saveProblem()).toBe('')
+  })
+
+  it('画面を残すかどうかだけなら、確かめずに保存でき、前回の結果も消えない', () => {
+    openEditor({ ...savedFlow(), lastRun: {} as FlowSummary['lastRun'] })
+    keepsShots.value = false
+    expect([saveProblem(), losesResult()]).toEqual(['', false])
+    rewriteStep(0, 'キャベツ')
+    expect(losesResult()).toBe(true)
   })
 
   it.each<[string, () => void, string[]]>([
@@ -364,7 +383,16 @@ describe('一時保存', () => {
   it('一時保存を断られても、元のフローが変わっている知らせを残す', async () => {
     const flow = savedFlow()
     const { url, name, fields } = flow.editable!
-    openEditor(flow, { url, name, fields, steps: [], id: 'saved', savedAt: 'v1', base: null })
+    openEditor(flow, {
+      url,
+      name,
+      fields,
+      steps: [],
+      screenshots: true,
+      id: 'saved',
+      savedAt: 'v1',
+      base: null,
+    })
     globalThis.fetch = (async () =>
       Response.json({ error: '更新されました' }, { status: 409 })) as unknown as typeof fetch
     flowName.value = '新しい名前'
@@ -373,11 +401,105 @@ describe('一時保存', () => {
     expect(draftWarning.value).toContain('変更されました')
   })
 
+  it('下書きの続きを一時保存すると、再読み込み用の控えも新しい版になる', async () => {
+    const draft: Draft = {
+      url,
+      name: '価格',
+      steps: [],
+      fields: [],
+      screenshots: true,
+      id: 'draft',
+      savedAt: 'v0',
+      base: null,
+    }
+    openEditor(null, draft)
+    let kept: ReturnType<typeof currentEdit> = null
+    const stop = effect(() => {
+      kept = currentEdit()
+    })
+    flowName.value = '新しい名前'
+    await saveDraft()
+    await Bun.sleep(0)
+    stop()
+    openEditor(null, { ...draft, ...sent[0]!.content, savedAt: 'v1' }, kept)
+    expect(isDraftSaved()).toBe(true)
+    flowName.value = '別の名前'
+    await saveDraft()
+    expect(sent.map(({ version }) => version)).toEqual(['v0', 'v1'])
+  })
+
   it('一時保存していなければ、フローを保存しても下書きを消さない', async () => {
     openEditor(savedFlow())
     flowName.value = '新しい名前'
     await saveFlow()
     expect(calls.map(([method]) => method)).not.toContain('DELETE')
+  })
+})
+
+describe('再読み込みしたときの復元', () => {
+  const reopen = (flow: FlowSummary | null, draft: Draft | null = null) => {
+    const kept = structuredClone(currentEdit())
+    closeEditor()
+    openEditor(flow, draft, kept)
+  }
+
+  it('保存していない変更と、選んでいた手順を戻し、写真は撮り直すまで出さない', async () => {
+    openEditor()
+    changeAddress(url)
+    await check()
+    addStep(0, 'click')
+    chooseControl(button)
+    addStep(1, 'fill')
+    reopen(null)
+    expect(flowName.value).toBe(`${url} の題名`)
+    expect(steps.value).toMatchObject([
+      { kind: 'click', label: '絞り込む', target: { css: button.css } },
+      { kind: 'fill', target: null },
+    ])
+    expect(selected.value).toBe(steps.value[1]!.id)
+    expect([shots.value.length, isConfirmed(), requests.length]).toEqual([0, false, 1])
+  })
+
+  it('変えていなければ、ほかで保存された新しい内容を出す', () => {
+    const flow = savedFlow()
+    openEditor(flow)
+    select('open')
+    reopen({ ...flow, editable: { ...flow.editable!, name: '新しい名前' } })
+    expect(flowName.value).toBe('新しい名前')
+    expect(selected.value).toBe('open')
+    expect(draftWarning.value).toBe('')
+  })
+
+  it('変えたあとに元のフローが変わっていれば、変更を残して知らせる', () => {
+    const flow = savedFlow()
+    openEditor(flow)
+    rewriteStep(0, 'キャベツ')
+    reopen({ ...flow, editable: { ...flow.editable!, name: '別の名前' } })
+    expect(steps.value[0]!.text).toBe('キャベツ')
+    expect(draftWarning.value).toContain('変更されました')
+  })
+
+  it('下書きを変えていれば、同じ版の下書きだけを一時保存済みと比べる', () => {
+    const draft: Draft = {
+      url,
+      name: '価格',
+      steps: [],
+      fields: [],
+      screenshots: true,
+      id: 'd',
+      savedAt: 'v1',
+      base: null,
+    }
+    openEditor(null, draft)
+    flowName.value = '新しい名前'
+    reopen(null, draft)
+    expect([flowName.value, isDraftSaved()]).toEqual(['新しい名前', false])
+    flowName.value = '価格'
+    expect(isDraftSaved()).toBe(true)
+    flowName.value = '新しい名前'
+    reopen(null, { ...draft, savedAt: 'v2' })
+    flowName.value = '価格'
+    expect(isDraftSaved()).toBe(false)
   })
 })
 

@@ -19,6 +19,7 @@ export type Flow = {
   name: string
   description: string
   baseUrl: string
+  screenshots: boolean
   steps: Step[]
 }
 
@@ -158,10 +159,13 @@ function parseYaml(source: string): unknown {
 }
 
 export function parseFlow(source: string): Flow {
-  const root = mapping(parseYaml(source), '', ['id', 'name', 'description', 'baseUrl', 'steps'])
+  const keys = ['id', 'name', 'description', 'baseUrl', 'screenshots', 'steps']
+  const root = mapping(parseYaml(source), '', keys)
   const id = text(root, 'id', '')
   if (!idPattern.test(id)) fail('', '「id」は英小文字、数字、ハイフンで書いてください')
   const baseUrl = parseBaseUrl(text(root, 'baseUrl', ''))
+  const { screenshots = true } = root
+  if (typeof screenshots !== 'boolean') fail('', '「screenshots」は true か false にしてください')
   if (!Array.isArray(root.steps) || !root.steps.length)
     fail('', '「steps」にステップを1つ以上書いてください')
   return {
@@ -169,6 +173,7 @@ export function parseFlow(source: string): Flow {
     name: text(root, 'name', ''),
     description: 'description' in root ? text(root, 'description', '') : '',
     baseUrl,
+    screenshots,
     steps: root.steps.map((step, index) => parseStep(step, index, baseUrl)),
   }
 }

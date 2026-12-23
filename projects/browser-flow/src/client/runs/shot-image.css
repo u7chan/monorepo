@@ -1,0 +1,24 @@
+@layer features {
+  @scope (.shot-image) {
+    :scope {
+      position: relative;
+      display: block;
+      overflow: hidden;
+      aspect-ratio: 16 / 9;
+      background: var(--color-code);
+    }
+
+    img {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .mark {
+      position: absolute;
+      background: var(--color-marker);
+      box-shadow: 0 0 0 2px var(--color-marker);
+      mix-blend-mode: multiply;
+    }
+  }
+}

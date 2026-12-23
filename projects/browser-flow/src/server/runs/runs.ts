@@ -4,6 +4,7 @@ import { describeStep, type Flow } from '../flows/definition'
 import type { createRecords } from './records'
 import { runFlow, type RunFlowOptions } from './run-flow'
 import { flowMask } from './secrets'
+import type { TakenShot } from './shots'
 
 export class AlreadyRunningError extends Error {}
 
@@ -11,7 +12,7 @@ type Listener = (run: Run | null) => void
 
 export function createRuns(
   records: ReturnType<typeof createRecords>,
-  options: Omit<RunFlowOptions, 'onStep' | 'credentials'>,
+  options: Omit<RunFlowOptions, 'onStep' | 'onShot' | 'credentials'>,
 ) {
   const listeners = new Set<Listener>()
   let current: Run | null = null
@@ -25,6 +26,7 @@ export function createRuns(
     if (current) throw new AlreadyRunningError()
     const mask = flowMask(flow, options.secrets, credentials)
     const log: StepLog[] = []
+    const shots = new Map<number, TakenShot>()
     let stepStartedAt = 0
     const endStep = () => {
       const last = log.at(-1)
@@ -56,12 +58,17 @@ export function createRuns(
         onDetail(text) {
           log.at(-1)?.details.push(text)
         },
+        ...(flow.screenshots && { onShot: (step, shot) => void shots.set(step, shot) }),
       })
       endStep()
       const finishedAt = new Date().toISOString()
       const failed = outcome.status === 'failed'
       const finished: Run = {
         ...running,
+        log: log.map((entry, index) => {
+          const { image: _, ...shot } = shots.get(index) ?? {}
+          return 'marks' in shot ? { ...entry, shot } : entry
+        }),
         status: outcome.status,
         finishedAt,
         error: failed ? outcome.error : null,
@@ -75,6 +82,7 @@ export function createRuns(
           lastSuccess: failed ? lastSuccess : { values: outcome.values, finishedAt },
         },
         failed ? outcome.screenshot : null,
+        new Map([...shots].map(([step, { image }]) => [step, image])),
       )
       return finished
     } finally {

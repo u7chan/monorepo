@@ -18,15 +18,22 @@
       font-size: 14px;
     }
 
+    p .spinner {
+      margin-right: 6px;
+      vertical-align: -0.125em;
+    }
+
     .window {
       overflow: auto;
       min-height: 0;
       border: 1px solid var(--color-divider);
+      background: var(--color-code);
     }
 
     .photo {
       position: relative;
       min-width: 680px;
+      margin-inline: auto;
     }
 
     img {
@@ -97,6 +104,10 @@
 
       p {
         font-size: 16px;
+      }
+
+      > .spinner {
+        font-size: 32px;
       }
     }
 

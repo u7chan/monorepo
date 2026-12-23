@@ -5,9 +5,12 @@ import { RunLog } from '../runs/run-log'
 import { RunFailure } from '../runs/run-failure'
 import { RunSteps } from '../runs/run-steps'
 import { RunValues } from '../runs/run-values'
+import { ShotButton } from '../runs/shot-button'
+import { stepFrame } from '../runs/shots-store'
 import { Alert } from '../ui/alert'
 import { Button } from '../ui/button'
 import { formatDateTime } from '../ui/date-time'
+import { KeyIcon, PlayIcon } from '../ui/icons'
 import './flow-item.css'
 import { deleting, flowList, runningRun, startRun } from './flows-store'
 
@@ -17,6 +20,7 @@ function FlowResult({ flow }: { flow: FlowSummary }) {
   const failedRun = lastRun?.status === 'failed' ? lastRun : null
   const draft = flowList.value?.drafts.find(({ id }) => id === flow.id)
   const isLatest = !ownRun && !failedRun
+  const lastFrame = isLatest && lastRun && stepFrame(lastRun, lastRun.steps.length - 1)
   return (
     <>
       {missingSecrets.length > 0 && (
@@ -25,7 +29,12 @@ function FlowResult({ flow }: { flow: FlowSummary }) {
       {missingCredentials.length > 0 && (
         <Alert>シークレットが登録されていません: {missingCredentials.join(', ')}</Alert>
       )}
-      {lastSuccess && <RunValues values={lastSuccess.values} />}
+      {lastSuccess && (
+        <div class="taken">
+          <RunValues values={lastSuccess.values} />
+          {lastFrame && <ShotButton run={lastRun} frame={lastFrame} />}
+        </div>
+      )}
       {lastSuccess && !isLatest && (
         <p class="note">{formatDateTime(lastSuccess.finishedAt)} に取得</p>
       )}
@@ -44,7 +53,8 @@ function FlowResult({ flow }: { flow: FlowSummary }) {
                 openCredentials({ owner: flow.id, origin: flow.origin }, missingCredentials[0])
               }
             >
-              シークレット
+              <KeyIcon />
+              <span class="secret-label">シークレット</span>
             </Button>
           )}
           {flow.editable && (
@@ -83,7 +93,14 @@ export function FlowItem({ flow }: { flow: FlowSummary }) {
           }
           onClick={() => void startRun(flow.id)}
         >
-          {running?.flowId === flow.id ? '実行中' : '実行'}
+          {running?.flowId === flow.id ? (
+            '実行中'
+          ) : (
+            <>
+              <PlayIcon />
+              実行
+            </>
+          )}
         </Button>
       </div>
       <div class="result">

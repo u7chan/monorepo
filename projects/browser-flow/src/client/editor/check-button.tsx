@@ -1,5 +1,5 @@
 import { Button } from '../ui/button'
-import { PlayIcon } from '../ui/play-icon'
+import { PlayIcon } from '../ui/icons'
 import { address, check, checking, savingFlow } from './editor-store'
 
 export function CheckButton({ look }: { look?: 'outline' }) {

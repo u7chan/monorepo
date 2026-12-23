@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'bun:test'
 import { parseFlow } from '../../src/server/flows/definition'
 import { openBrowser, openPage } from '../../src/server/browser'
 import { readNumber, runFlow } from '../../src/server/runs/run-flow'
+import type { TakenShot } from '../../src/server/runs/shots'
 import {
   colorAt,
   demoFlowSource,
@@ -335,6 +336,68 @@ describe('runFlow', () => {
     const { origin } = started(servePage(body))
     const flow = flowWithSteps(origin, '  - goto: /\n  - extract: { 値: { css: p, type: number } }')
     expect(await runFlow(flow, options)).toMatchObject({ status: 'failed', error })
+  })
+})
+
+describe('手順ごとの画面', () => {
+  async function takeShots(origin: string, steps: string) {
+    const shots = new Map<number, TakenShot>()
+    const outcome = await runFlow(flowWithSteps(origin, steps), {
+      ...options,
+      onShot: (index, shot) => shots.set(index, shot),
+    })
+    return { outcome, shots }
+  }
+
+  async function colorsIn({ image }: TakenShot, places: { x: number; y: number }[]) {
+    const browser = await openBrowser()
+    const page = await openPage(browser, 5000)
+    const encoded = Buffer.from(image).toString('base64')
+    const colors = await Promise.all(
+      places.map((place) => page.evaluate(colorAt, { image: encoded, ...place })),
+    )
+    await browser.close()
+    return colors
+  }
+
+  it('操作は直前、値は取り出したあとの画面を撮り、画面の外にある場所まで動かして印を付ける', async () => {
+    const { origin } = started(
+      servePage(`<body style="margin: 0; background: #f00">
+        <button onclick="document.body.style.background = '#00f'">変える</button>
+        <p style="margin: 3000px 0">値</p>`),
+    )
+    const { outcome, shots } = await takeShots(
+      origin,
+      '  - goto: /\n  - click: { text: 変える }\n  - extract: { 値: { css: p } }',
+    )
+    expect(outcome.status).toBe('succeeded')
+    expect([...shots.keys()]).toEqual([0, 1, 2])
+    const place = [{ x: 1000, y: 100 }]
+    expect(await colorsIn(shots.get(1)!, place)).toEqual([[255, 0, 0]])
+    expect(await colorsIn(shots.get(2)!, place)).toEqual([[0, 0, 255]])
+    expect([0, 1, 2].map((index) => shots.get(index)!.marks.length)).toEqual([0, 1, 1])
+  })
+
+  it('ページに出たシークレットを塗りつぶす', async () => {
+    const { origin } = started(
+      servePage(`<body style="margin: 0"><p style="margin: 0; height: 100px; background: #f00">
+        demo-user</p><label>ID <input></label><b>値</b>`),
+    )
+    const { shots } = await takeShots(
+      origin,
+      '  - goto: /\n  - fill: { label: ID, secret: DEMO_ID }\n  - extract: { 値: { css: b } }',
+    )
+    expect(await colorsIn(shots.get(2)!, [{ x: 600, y: 50 }])).not.toEqual([[255, 0, 0]])
+  })
+
+  it('失敗したときは、止まった手順までの画面を残す', async () => {
+    const { origin } = started(servePage('<p>1</p>'))
+    const { outcome, shots } = await takeShots(
+      origin,
+      '  - goto: /\n  - click: { text: ない }\n  - extract: { 値: { css: p } }',
+    )
+    expect(outcome.status).toBe('failed')
+    expect([...shots.keys()]).toEqual([0, 1])
   })
 })
 

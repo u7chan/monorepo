@@ -10,6 +10,7 @@ type Deletion = { id: string; name: string } & (
 export const flowList = signal<FlowList | null>(null)
 export const runningRun = signal<Run | null>(null)
 export const errorMessage = signal('')
+export const openProblem = signal('')
 export const deleting = signal<Deletion | null>(null)
 
 export const editableFlow = (id: string): FlowSummary | null =>

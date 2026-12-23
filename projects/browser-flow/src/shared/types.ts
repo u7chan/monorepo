@@ -11,7 +11,11 @@ export type PageAction =
 
 export type Values = Record<string, string | number>
 
-export type StepLog = { ms: number | null; details: string[] }
+export type Box = { x: number; y: number; width: number; height: number }
+
+export type StepShot = { width: number; height: number; marks: Box[] }
+
+export type StepLog = { ms: number | null; details: string[]; shot?: StepShot }
 
 export type Run = {
   flowId: string
@@ -40,8 +44,6 @@ export type FlowSummary = FlowRecord & {
   missingCredentials: string[]
   editable: PageFlow | null
 }
-
-export type Box = { x: number; y: number; width: number; height: number }
 
 type Place = Box & { css: string }
 
@@ -73,6 +75,7 @@ export type PageFlow = {
   name: string
   actions: PageAction[]
   fields: { name: string; css: string }[]
+  screenshots: boolean
 }
 
 export type DraftStep = {
@@ -88,6 +91,7 @@ export type DraftContent = {
   name: string
   steps: DraftStep[]
   fields: PageFlow['fields']
+  screenshots: boolean
 }
 
 export type Draft = DraftContent & { id: string; savedAt: string; base: PageFlow | null }

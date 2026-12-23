@@ -15,6 +15,28 @@
     --color-danger-solid: #b3261e;
     --radius: 6px;
     --control-height: 40px;
+    --expand: none;
+    interpolate-size: allow-keywords;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    :root {
+      --expand: expand 0.2s ease-out;
+    }
+  }
+
+  @keyframes expand {
+    from {
+      height: 0;
+      margin-block: 0;
+      padding-block: 0;
+      opacity: 0;
+      overflow: clip;
+    }
+
+    to {
+      overflow: clip;
+    }
   }
 
   @media (pointer: coarse) {

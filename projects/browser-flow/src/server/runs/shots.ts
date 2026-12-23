@@ -1,0 +1,50 @@
+import type { ElementHandle, Page } from 'playwright'
+import type { Box, StepShot, Target } from '../../shared/types'
+import { locate } from '../browser'
+import { coverSecrets } from '../pages/cover'
+
+export type TakenShot = StepShot & { image: Uint8Array }
+
+type Secrecy = { mask: (text: string) => string; filled: ElementHandle[] }
+
+const timeoutMs = 3000
+
+function showElements(elements: Node[]): Box[] {
+  const place = (element: Element) => element.getBoundingClientRect()
+  const shown = elements.filter((element) => element instanceof Element)
+  // 先頭の要素を最後に動かす: 離れた要素が一度に収まらないとき、先頭のほうを写す
+  for (const element of shown.toReversed()) {
+    const { x, y } = place(element)
+    element.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+    const moved = place(element)
+    if (moved.x !== x || moved.y !== y)
+      element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' })
+  }
+  return shown.flatMap((element) => {
+    const { x, y, width, height, right, bottom } = place(element)
+    const isInside = x >= 0 && y >= 0 && right <= innerWidth && bottom <= innerHeight
+    return isInside && width && height ? [{ x, y, width, height }] : []
+  })
+}
+
+async function findTargets(page: Page, targets: Target[]) {
+  const found = await Promise.all(targets.map((target) => locate(page, target).elementHandles()))
+  return found.flatMap((elements) => (elements.length === 1 ? elements : []))
+}
+
+export async function takeStepShot(
+  page: Page,
+  { mask, filled }: Secrecy,
+  targets: Target[],
+): Promise<TakenShot> {
+  const marks = await page.evaluate(showElements, await findTargets(page, targets))
+  // ページ全体を撮らない: 長いページでは時間がかかり、撮るための変更が実行の結果に影響しうる
+  const image = await page.screenshot({
+    type: 'jpeg',
+    quality: 75,
+    timeout: timeoutMs,
+    mask: await coverSecrets(page, mask, filled),
+    maskColor: '#767676',
+  })
+  return { ...page.viewportSize()!, marks, image }
+}

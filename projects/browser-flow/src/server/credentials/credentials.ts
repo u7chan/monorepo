@@ -151,17 +151,7 @@ export function createCredentials(dataDir: string, secretKey?: string) {
       if (kept.length < entries.length) await store(owner, kept)
     })
 
-  const copy = (from: string, to: string, origin: string) =>
-    inOrder(async () => {
-      const entries = (await load(from)).filter((entry) => entry.origin === origin)
-      const copied = entries.map((entry) => ({
-        ...entry,
-        value: requireCipher().encrypt(decrypt(from, entry), placeOf(to, entry)),
-      }))
-      if (copied.length) await store(to, copied)
-    })
-
   const remove = (owner: string) => inOrder(() => rm(pathOf(owner), { force: true }))
 
-  return { isReady: cipher !== null, list, read, save, removeKey, keepOrigin, copy, remove }
+  return { isReady: cipher !== null, list, read, save, removeKey, keepOrigin, remove }
 }

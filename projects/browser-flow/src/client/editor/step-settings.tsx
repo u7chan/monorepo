@@ -1,5 +1,6 @@
 import { Alert } from '../ui/alert'
 import { Button } from '../ui/button'
+import { EyeIcon, KeyIcon } from '../ui/icons'
 import { useInitialFocus } from '../ui/use-initial-focus'
 import {
   address,
@@ -39,6 +40,7 @@ export function OpenSettings() {
       {!shots.value.length && (
         <span class="preview">
           <Button type="submit" look="outline" disabled={!address.value.trim()}>
+            <EyeIcon />
             プレビュー
           </Button>
         </span>
@@ -97,6 +99,7 @@ function FillCredential({ step, index }: { step: Step; index: number }) {
         disabled={!address.value.trim()}
         onClick={() => manageCredentials(step.id)}
       >
+        <KeyIcon />
         シークレットを設定
       </Button>
       <p>

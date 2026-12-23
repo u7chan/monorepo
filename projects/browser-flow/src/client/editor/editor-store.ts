@@ -17,13 +17,18 @@ import type {
 import { api } from '../api'
 import { isSignedOut } from '../auth/auth-store'
 import { openCredentials, originOf, registeredNames } from '../credentials/credentials-store'
-import { loadFlows } from '../flows/flows-store'
+import { loadFlows, openProblem } from '../flows/flows-store'
 
 export type Step = DraftStep & { id: number }
 
 export type Pick = { name: string; css: string; text?: string | null }
 
 export type Selection = 'open' | 'take' | Step['id']
+
+export type KeptEdit = {
+  at: number | 'open' | 'take'
+  unsaved: { content: DraftContent; version: string | null; base: PageFlow | null } | null
+}
 
 export type Progress = { text: string; tone: 'done' | 'todo' | 'bad' }
 
@@ -33,6 +38,7 @@ export const address = signal('')
 export const steps = signal<Step[]>([])
 export const picks = signal<Pick[]>([])
 export const flowName = signal('')
+export const keepsShots = signal(true)
 export const shots = signal<PageShot[]>([])
 export const selected = signal<Selection>('open')
 export const addingAt = signal<number | null>(null)
@@ -45,9 +51,10 @@ export const stopped = signal('')
 export const draftWarning = signal('')
 
 const confirmed = signal(false)
-const draftId = signal<string | null>(null)
+export const editorId = signal<string | null>(null)
 const savedDraft = signal<DraftContent | null>(null)
-let draftVersion: string | null = null
+const savedContent = signal<DraftContent | null>(null)
+const draftVersion = signal<string | null>(null)
 let draftBase: PageFlow | null = null
 let session = 0
 let lastId = 0
@@ -62,20 +69,27 @@ const newStep = (step: Partial<DraftStep> & { kind: Step['kind'] }): Step => ({
   id: ++lastId,
 })
 
-export function openEditor(flow: FlowSummary | null = null, draft: Draft | null = null) {
+export function openEditor(
+  flow: FlowSummary | null = null,
+  draft: Draft | null = null,
+  kept: KeptEdit | null = null,
+) {
   session++
+  openProblem.value = ''
   const saved = draft ?? flow?.editable
   editingFlow.value = flow
   address.value = saved?.url ?? ''
   flowName.value = saved?.name ?? ''
+  keepsShots.value = saved?.screenshots ?? true
   titledName = ''
   steps.value = (draft?.steps ?? flow?.editable?.actions ?? []).map(newStep)
   picks.value = saved?.fields ?? []
   shots.value = []
   confirmed.value = false
-  draftId.value = draft?.id ?? flow?.id ?? null
-  savedDraft.value = draft && draftContent()
-  draftVersion = draft?.savedAt ?? null
+  editorId.value = draft?.id ?? flow?.id ?? null
+  savedContent.value = draftContent()
+  savedDraft.value = draft && savedContent.value
+  draftVersion.value = draft?.savedAt ?? null
   draftBase = draft ? draft.base : (flow?.editable ?? null)
   draftWarning.value = draft ? warnChangedFlow(draft.base, flow?.editable ?? null) : ''
   checking.value = false
@@ -84,7 +98,40 @@ export function openEditor(flow: FlowSummary | null = null, draft: Draft | null 
   editorError.value = ''
   stopped.value = ''
   select(flow && !draft ? 'take' : 'open')
+  if (kept) restoreEdit(kept)
   editorOpen.value = true
+}
+
+function restoreEdit({ at, unsaved }: KeptEdit) {
+  if (unsaved) {
+    const { content, version, base } = unsaved
+    address.value = content.url
+    flowName.value = content.name
+    keepsShots.value = content.screenshots
+    steps.value = content.steps.map(newStep)
+    picks.value = content.fields
+    if (version !== draftVersion.value) savedDraft.value = null
+    draftVersion.value = version
+    draftBase = base
+    draftWarning.value = warnChangedFlow(base, editingFlow.value?.editable ?? null)
+  }
+  const selection = typeof at === 'number' ? steps.value[at]?.id : at
+  if (selection !== undefined) select(selection)
+}
+
+export function currentEdit(): KeptEdit | null {
+  if (!editorOpen.value) return null
+  const at =
+    typeof selected.value === 'number'
+      ? steps.value.findIndex(({ id }) => id === selected.value)
+      : selected.value
+  const content = draftContent()
+  const isUnchanged = isSame(content, savedContent.value)
+  // 変えていない内容は控えない: 再読み込みしたときに、ほかで保存された新しい内容を隠してしまう
+  return {
+    at,
+    unsaved: isUnchanged ? null : { content, version: draftVersion.value, base: draftBase },
+  }
 }
 
 function warnChangedFlow(base: PageFlow | null, current: PageFlow | null): string {
@@ -157,15 +204,15 @@ export function changeInput(index: number, credential: string | null) {
   )
 }
 
-export const credentialNames = () => registeredNames(draftId.value, originOf(address.value))
+export const credentialNames = () => registeredNames(editorId.value, originOf(address.value))
 
 export function manageCredentials(stepId?: Step['id']) {
   openCredentials({
-    owner: draftId.value,
+    owner: editorId.value,
     origin: originOf(address.value),
     async prepareOwner() {
-      if (!draftId.value) await saveDraft()
-      return draftId.value
+      if (!editorId.value) await saveDraft()
+      return editorId.value
     },
     onSaved(name) {
       const index = steps.value.findIndex(({ id }) => id === stepId)
@@ -247,6 +294,7 @@ function editedFlow(): PageFlow {
     name: flowName.value.trim(),
     actions: steps.value.flatMap(toAction),
     fields: picks.value.map(({ name, css }) => ({ name: name.trim(), css })),
+    screenshots: keepsShots.value,
   }
 }
 
@@ -255,6 +303,7 @@ const draftContent = (): DraftContent => ({
   name: flowName.value,
   steps: steps.value.map(({ id: _, ...step }) => step),
   fields: picks.value.map(({ name, css }) => ({ name, css })),
+  screenshots: keepsShots.value,
 })
 
 export const isDraftSaved = () => isSame(savedDraft.value, draftContent())
@@ -323,7 +372,7 @@ export async function check({ onlyOpen = false } = {}) {
   try {
     const saved = isWhole ? picks.value.map(({ css }) => css) : []
     const response = await api.pages.$post({
-      json: { id: draftId.value, url, actions: sent.flatMap(toAction), saved },
+      json: { id: editorId.value, url, actions: sent.flatMap(toAction), saved },
     })
     if (isSignedOut(response)) return
     const result = await response.json()
@@ -384,9 +433,8 @@ export function saveProblem(): string {
 export function losesResult(): boolean {
   const flow = editingFlow.value
   if (!flow?.editable || !flow.lastRun) return false
-  const { name: _, ...edited } = editedFlow()
-  const { name: __, ...before } = flow.editable
-  return !isSame(edited, before)
+  const taken = ({ url, actions, fields }: PageFlow) => [url, actions, fields]
+  return !isSame(taken(editedFlow()), taken(flow.editable))
 }
 
 async function removeDraft({ id, version }: { id: string; version: string }) {
@@ -402,7 +450,7 @@ export async function saveDraft() {
   editorError.value = ''
   try {
     const response = await api.drafts.$post({
-      json: { id: draftId.value, version: draftVersion, base: draftBase, content },
+      json: { id: editorId.value, version: draftVersion.value, base: draftBase, content },
     })
     if (isSignedOut(response)) return
     const result = await response.json()
@@ -412,8 +460,9 @@ export async function saveDraft() {
       editorError.value = result.error
       return
     }
-    draftId.value = result.id
-    draftVersion = result.savedAt
+    editorId.value = result.id
+    draftVersion.value = result.savedAt
+    savedContent.value = content
     savedDraft.value = content
   } catch {
     if (opened === session) editorError.value = '一時保存できませんでした'
@@ -427,7 +476,8 @@ export async function saveFlow() {
   const opened = session
   const flow = editingFlow.value
   const after = editedFlow()
-  const draft = draftId.value && draftVersion && { id: draftId.value, version: draftVersion }
+  const draft = editorId.value &&
+    draftVersion.value && { id: editorId.value, version: draftVersion.value }
   savingFlow.value = true
   editorError.value = ''
   try {

@@ -12,9 +12,13 @@
       cursor: pointer;
     }
 
+    :scope[open]::details-content {
+      animation: var(--expand);
+    }
+
     @media (width < 48rem) {
       summary {
-        max-width: calc(100% - 96px);
+        max-width: calc(100% - 136px);
       }
     }
 

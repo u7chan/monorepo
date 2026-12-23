@@ -1,11 +1,13 @@
 import { openEditor } from '../editor/editor-store'
+import { ShotsDialog } from '../runs/shots-dialog'
 import { Alert } from '../ui/alert'
 import { Button } from '../ui/button'
+import { PlusIcon } from '../ui/icons'
 import { DeleteFlowDialog } from './delete-flow-dialog'
 import { DraftItem } from './draft-item'
 import { FlowItem } from './flow-item'
 import './flow-list.css'
-import { errorMessage, flowList } from './flows-store'
+import { errorMessage, flowList, openProblem } from './flows-store'
 
 export function FlowList() {
   const list = flowList.value
@@ -15,12 +17,14 @@ export function FlowList() {
         <h1>browser-flow</h1>
         <span class="add-flow">
           <Button look="outline" onClick={() => openEditor()}>
+            <PlusIcon />
             追加
           </Button>
         </span>
       </header>
       <div class="flow-list">
         {errorMessage.value && <Alert>{errorMessage.value}</Alert>}
+        {openProblem.value && <Alert>{openProblem.value}</Alert>}
         {list?.problems.map(({ file, message }) => (
           <Alert key={file}>
             {file}: {message}
@@ -37,6 +41,7 @@ export function FlowList() {
         )}
       </div>
       <DeleteFlowDialog />
+      <ShotsDialog />
     </main>
   )
 }

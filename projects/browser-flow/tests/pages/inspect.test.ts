@@ -181,6 +181,7 @@ describe('写真で選んだ値の実行', () => {
       name: '例',
       actions: [],
       fields: [{ name: '値', css: source.css }],
+      screenshots: true,
     })
     const flow = parseFlow(await readFile(join(dir, `${id}.yaml`), 'utf8'))
     expect(await runFlow(flow, { secrets: {}, stepTimeoutMs: 1500 })).toEqual({

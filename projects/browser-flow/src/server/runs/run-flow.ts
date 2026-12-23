@@ -1,6 +1,6 @@
 import type { Browser, ElementHandle, Page } from 'playwright'
 import { describeTarget } from '../../shared/describe'
-import type { Values } from '../../shared/types'
+import type { Target, Values } from '../../shared/types'
 import {
   BrowserError,
   explain,
@@ -16,6 +16,7 @@ import type { Credentials } from '../credentials/credentials'
 import { readablePath, type ExtractField, type Flow, type Step } from '../flows/definition'
 import { coverSecrets } from '../pages/cover'
 import { flowMask, type Secrets } from './secrets'
+import { takeStepShot, type TakenShot } from './shots'
 
 export type FlowOutcome =
   | { status: 'succeeded'; values: Values }
@@ -26,6 +27,7 @@ export type RunFlowOptions = {
   credentials?: Credentials
   onStep?: (index: number) => void
   onDetail?: (text: string) => void
+  onShot?: (index: number, shot: TakenShot) => void
   stepTimeoutMs?: number
 }
 
@@ -82,11 +84,47 @@ function pageAddress({ page, mask }: Session): string {
   return origin + readablePath(mask(pathname))
 }
 
+function targetsOf(step: Step): Target[] {
+  if (step.kind === 'extract') return [...step.fields.values()].map(({ target }) => target)
+  return 'target' in step ? [step.target] : []
+}
+
+function createShooter(session: Session, onShot: RunFlowOptions['onShot']) {
+  let isStopped = !onShot
+  return async (index: number, targets: Target[] = []) => {
+    if (isStopped) return
+    try {
+      onShot?.(index, await takeStepShot(session.page, session, targets))
+    } catch (error) {
+      // 次の手順でも試し続けない: 撮れないページでは、手順のたびに時間切れを待つことになる
+      isStopped = true
+      console.error(error)
+      session.detail('画面を撮れなかったため、このあとの画面は残しません')
+    }
+  }
+}
+
+async function runSteps(session: Session, { onStep, onShot }: RunFlowOptions) {
+  const shoot = createShooter(session, onShot)
+  let arrived: number | null = null
+  for (const [index, step] of session.flow.steps.entries()) {
+    onStep?.(index)
+    const targets = targetsOf(step)
+    if (targets.length && !(await session.traffic.settle()))
+      session.detail('通信が終わる前に進みました（古い内容かもしれません）')
+    // 着いた直後に撮らない: 通信が続いていて、まだ中身のない画面になることが多い
+    if (arrived !== null) await shoot(arrived)
+    arrived = targets.length ? null : index
+    if (targets.length && step.kind !== 'extract') await shoot(index, targets)
+    await runStep(step, session)
+    // 値は読む前に撮らない: 遅れて出る要素がまだなく、値と違う画面が残ることがある
+    if (step.kind === 'extract') await shoot(index, targets)
+  }
+  if (arrived !== null) await shoot(arrived)
+}
+
 async function runStep(step: Step, session: Session) {
-  const { page, traffic, flow, secrets, credentials, values, filled, detail } = session
-  const needsQuiet = ['fill', 'click', 'extract'].includes(step.kind)
-  if (needsQuiet && !(await traffic.settle()))
-    detail('通信が終わる前に進みました（古い内容かもしれません）')
+  const { page, flow, secrets, credentials, values, filled, detail } = session
   switch (step.kind) {
     case 'goto': {
       const status = await visit(page, flow.baseUrl + step.path)
@@ -122,10 +160,8 @@ async function takeCovered(page: Page, mask: Session['mask'], filled: ElementHan
   return page.screenshot({ mask: await coverSecrets(page, mask, filled) })
 }
 
-export async function runFlow(
-  flow: Flow,
-  { secrets, credentials = new Map(), onStep, onDetail, stepTimeoutMs = 15_000 }: RunFlowOptions,
-): Promise<FlowOutcome> {
+export async function runFlow(flow: Flow, options: RunFlowOptions): Promise<FlowOutcome> {
+  const { secrets, credentials = new Map(), onDetail, stepTimeoutMs = 15_000 } = options
   const mask = flowMask(flow, secrets, credentials)
   const filled: ElementHandle[] = []
   let browser: Browser | undefined
@@ -149,10 +185,7 @@ export async function runFlow(
         )
       },
     }
-    for (const [index, step] of flow.steps.entries()) {
-      onStep?.(index)
-      await runStep(step, session)
-    }
+    await runSteps(session, options)
     const values = Object.entries(session.values).map(([name, value]) => [
       name,
       typeof value === 'string' ? mask(value) : value,
