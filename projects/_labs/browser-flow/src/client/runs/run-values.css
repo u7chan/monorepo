@@ -1,33 +1,30 @@
 @layer features {
   @scope (.run-values) {
     :scope {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px 32px;
+      border-radius: var(--radius);
+      background: var(--color-code);
     }
 
-    dt {
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-inline: 12px 4px;
       color: var(--color-muted);
       font-size: 13px;
-      line-height: 24px;
     }
 
-    dd {
-      font-size: 24px;
-      font-weight: 600;
-      line-height: 1.35;
-      font-variant-numeric: tabular-nums;
+    pre {
+      margin: 0;
+      padding: 0 12px 12px;
+      font-family: ui-monospace, monospace;
+      font-size: 14px;
+      line-height: 1.7;
+      white-space: pre-wrap;
     }
 
-    [data-long='true'] {
-      flex-basis: 100%;
-
-      dd {
-        font-size: 16px;
-        font-weight: 400;
-        line-height: 1.6;
-        white-space: pre-line;
-      }
+    code {
+      font: inherit;
     }
   }
 }
