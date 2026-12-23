@@ -1,5 +1,7 @@
 import { chromium, errors, type Browser, type Page } from 'playwright'
 
+const settleMs = 3000
+
 export class BrowserError extends Error {}
 
 export async function openBrowser(): Promise<Browser> {
@@ -22,6 +24,11 @@ export async function visit(page: Page, url: string): Promise<number | null> {
   if (response && !response.ok())
     throw new BrowserError(`ページが ${response.status()} を返しました`)
   return response?.status() ?? null
+}
+
+export async function settle(page: Page) {
+  // 時間切れを失敗にしない: 通信を続けるページは networkidle にならない
+  await page.waitForLoadState('networkidle', { timeout: settleMs }).catch(() => {})
 }
 
 export function explain(error: unknown): string {

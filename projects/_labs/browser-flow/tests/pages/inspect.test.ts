@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, it } from 'bun:test'
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { parseFlow } from '../../src/server/flows/definition'
+import { saveFlow } from '../../src/server/flows/edit'
 import { inspectPage } from '../../src/server/pages/inspect'
 import { runFlow } from '../../src/server/runs/run-flow'
-import { flowWithSteps, serve, serveDemoSite, servePage } from '../helpers'
+import { flowWithSteps, serve, serveDemoSite, servePage, temporaryDir } from '../helpers'
 
 const servers: { stop: () => unknown }[] = []
 
@@ -17,6 +21,60 @@ async function textsOf(body: string) {
 
 afterEach(async () => {
   await Promise.all(servers.splice(0).map((server) => server.stop()))
+})
+
+describe('写真で選んだ値の実行', () => {
+  const slowPage = (body: string, script: string) =>
+    serve(async ({ url }) => {
+      if (new URL(url).pathname === '/data') {
+        await Bun.sleep(400)
+        return new Response('')
+      }
+      return new Response(`${body}<script>fetch('/data').then(() => { ${script} })</script>`, {
+        headers: { 'Content-Type': 'text/html; charset=utf-8' },
+      })
+    })
+
+  it.each([
+    [
+      '中身があとから入る',
+      () =>
+        slowPage('<p id="a">読み込み中</p>', `document.querySelector('p').textContent = '1,234円'`),
+      '1,234円',
+    ],
+    [
+      '行があとから増える',
+      () =>
+        slowPage(
+          '<ul><li>A 100円</li><li>C 300円</li></ul>',
+          `document.querySelector('ul').insertAdjacentHTML('afterbegin', '<li>B 200円</li>')`,
+        ),
+      'A 100円',
+    ],
+    [
+      '同じクラスが shadow root の中にもある',
+      () =>
+        servePage(
+          `<p class="price">500円</p>
+          <div><template shadowrootmode="open"><p class="price">900円</p></template></div>`,
+        ),
+      '500円',
+    ],
+  ])('%sページでも、選んだ値を取得する', async (_, open, text) => {
+    const { origin } = started(open())
+    const source = (await inspectPage(origin, 1500)).texts.find((item) => item.text === text)!
+    const dir = await temporaryDir()
+    const id = await saveFlow(dir, {
+      url: origin,
+      name: '例',
+      fields: [{ name: '値', css: source.css }],
+    })
+    const flow = parseFlow(await readFile(join(dir, `${id}.yaml`), 'utf8'))
+    expect(await runFlow(flow, { secrets: {}, stepTimeoutMs: 1500 })).toEqual({
+      status: 'succeeded',
+      values: { 値: text },
+    })
+  })
 })
 
 describe('inspectPage', () => {
@@ -35,12 +93,12 @@ describe('inspectPage', () => {
   })
 
   it.each([
-    ['ID', '<p id="total">1</p><p>2</p>', '#total'],
-    ['クラス', '<p class="total">1</p><p>2</p>', 'p.total'],
+    ['ID', '<p id="total">1</p><p>2</p>', 'css:light=#total'],
+    ['クラス', '<p class="total">1</p><p>2</p>', 'css:light=p.total'],
     [
       '自動生成らしい名前を避けた位置',
       '<p id="r1" class="css-1a2b">1</p><p>2</p>',
-      'body > p:nth-of-type(1)',
+      'css:light=body > p:nth-of-type(1)',
     ],
   ])('%sで場所を表す', async (_, body, css) => {
     expect((await textsOf(body))[0]).toMatchObject({ text: '1', css })

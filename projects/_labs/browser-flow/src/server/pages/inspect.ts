@@ -1,9 +1,8 @@
 import { validator } from 'hono/validator'
 import type { PageText, PageView } from '../../shared/types'
-import { openBrowser, openPage, visit } from '../browser'
+import { openBrowser, openPage, settle, visit } from '../browser'
 
 const maxHeight = 6000
-const settleMs = 3000
 
 export const validatePageUrl = validator('json', (body: { url: string }, c) => {
   const url = typeof body?.url === 'string' ? URL.parse(body.url) : null
@@ -58,7 +57,9 @@ function collectTexts({ width, height }: { width: number; height: number }): Pag
     const text = element.innerText.trim()
     if (!text || rect.width < 1 || rect.height < 1) return []
     if (x < 0 || y < 0 || x + rect.width > width || y + rect.height > height) return []
-    return [{ text, css: selector(element), x, y, width: rect.width, height: rect.height }]
+    // css= にしない: 実行時に shadow root の中まで探し、ここで数えていない要素にも当たる
+    const css = `css:light=${selector(element)}`
+    return [{ text, css, x, y, width: rect.width, height: rect.height }]
   })
 }
 
@@ -67,8 +68,7 @@ export async function inspectPage(url: string, timeoutMs = 15_000): Promise<Page
   try {
     const page = await openPage(browser, timeoutMs)
     await visit(page, url)
-    // 時間切れを失敗にしない: 通信を続けるページは networkidle にならない
-    await page.waitForLoadState('networkidle', { timeout: settleMs }).catch(() => {})
+    await settle(page)
     const full = await page.evaluate(() => ({
       width: innerWidth,
       height: Math.max(innerHeight, document.documentElement.scrollHeight),

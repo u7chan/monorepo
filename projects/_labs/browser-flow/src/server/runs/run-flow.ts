@@ -1,6 +1,6 @@
 import type { Browser, Locator, Page } from 'playwright'
 import type { Values } from '../../shared/types'
-import { BrowserError, explain, openBrowser, openPage, visit } from '../browser'
+import { BrowserError, explain, openBrowser, openPage, settle, visit } from '../browser'
 import {
   describeTarget,
   requiredSecrets,
@@ -105,6 +105,7 @@ async function runStep(step: Step, session: Session) {
       return
     }
     case 'extract':
+      await settle(page)
       for (const [name, field] of step.fields) values[name] = await extract(session, name, field)
   }
 }
