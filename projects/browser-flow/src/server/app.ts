@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { Hono } from 'hono'
 import { csrf } from 'hono/csrf'
 import { createApi, type ApiOptions } from './api'
+import { createIcons } from './icons'
 
 const projectDir = join(import.meta.dir, '../..')
 const loopbackNames = ['localhost', '127.0.0.1', '::1', '[::1]']
@@ -15,6 +16,7 @@ export function createApp({ hostname, ...options }: ApiOptions & { hostname: str
     })
   app.use(csrf())
   app.route('/api', createApi(options))
+  app.route('/', createIcons())
   app.get('/', () => new Response(Bun.file(join(projectDir, 'src/client/index.html'))))
   for (const name of ['index.js', 'index.css'])
     app.get(`/static/${name}`, () => new Response(Bun.file(join(projectDir, 'static', name))))

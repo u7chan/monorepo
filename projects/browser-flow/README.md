@@ -102,6 +102,10 @@ steps:
 | `BROWSER_FLOW_FLOWS_DIR` | `~/.config/browser-flow/flows` |
 | `BROWSER_FLOW_DATA_DIR`  | `~/.local/state/browser-flow`  |
 
+### ホーム画面に追加する
+
+スマホのホーム画面や PC に追加すると、単独の画面で開く。Chrome 系でアプリとして入れるには、HTTPS か `localhost` で開く。オフラインでは動かない。
+
 ### Docker
 
 `main` に入ると CD が `ghcr.io/u7chan/monorepo/browser-flow` を push する。フローは `/app/flows`、結果は `/app/data` にマウントする。コンテナの中では `0.0.0.0` で待ち受けるので、ポートをそのまま公開せず、下の注意を読んでから置く。
@@ -137,5 +141,11 @@ bun run check  # 整形、lint、型、テスト
 | `src/client/editor/`                    | フローを追加・編集する画面            |
 | `src/client/ui/`                        | 共通の部品                            |
 | `demo/`                                 | ダミーサイトとフローの例              |
+
+アイコンの元の図は `src/client/assets/icon.svg`。変えたら PNG と ICO も書き出し直す。
+
+- `icon-192`、`icon-512` は角丸つき。`apple-touch-icon`（180px）は OS が角を切るので、全面を塗る
+- `icon-maskable-512` は全面を塗り、線を 0.85 倍にして、中央の安全領域（直径 80%）に収める
+- favicon は線を大きくする。32px と 48px は 1.15 倍、16px は 1.2 倍。太さは 32px で 42、16px で 48 にする
 
 CSS は部品ごとに 1 ファイルとし、`@layer` と `@scope` で影響範囲を閉じる。
