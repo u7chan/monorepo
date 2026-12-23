@@ -17,7 +17,7 @@
     "@hono/bun": "^1.0.3",
     "@hono/mcp": "^0.4.0",
     "@modelcontextprotocol/sdk": "^1.32.3",
-    "hono": "^4.13.23",
+    "hono": "^5.0.3",
     "preact": "^11.3.0",
     "zod": "^4.6.7"
   },
