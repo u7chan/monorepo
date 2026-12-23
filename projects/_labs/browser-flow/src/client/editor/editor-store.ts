@@ -45,6 +45,7 @@ export const savingFlow = signal(false)
 export const editorError = signal('')
 export const stopped = signal('')
 
+const confirmed = signal(false)
 let session = 0
 let lastId = 0
 let titledName = ''
@@ -69,6 +70,7 @@ export function openEditor(flow: FlowSummary | null = null) {
   )
   picks.value = saved?.fields ?? []
   shots.value = []
+  confirmed.value = false
   checking.value = false
   savingFlow.value = false
   editorError.value = ''
@@ -88,11 +90,12 @@ export function select(value: Selection) {
   repicking.value = null
 }
 
-export const isConfirmed = () => shots.value.length > steps.value.length
+// 写真の枚数で決めない: 最後の手順を外すと枚数は足りるが、値は外す前のまま残る
+export const isConfirmed = () => confirmed.value
 
 export function shownShot(): PageShot | undefined {
   if (selected.value === 'open') return shots.value[0]
-  if (selected.value === 'take') return shots.value[steps.value.length]
+  if (selected.value === 'take') return isConfirmed() ? shots.value.at(-1) : undefined
   return shots.value[steps.value.findIndex(({ id }) => id === selected.value)]
 }
 
@@ -100,12 +103,14 @@ function keepShots(index: number, chosen = shots.value[index]?.chosen ?? null) {
   shots.value = shots.value
     .slice(0, index + 1)
     .map((shot, at) => (at === index ? { ...shot, chosen } : shot))
+  confirmed.value = false
   stopped.value = ''
 }
 
 export function changeAddress(value: string) {
   address.value = value
   shots.value = []
+  confirmed.value = false
   stopped.value = ''
 }
 
@@ -262,6 +267,7 @@ export async function check() {
 
 function showResult(result: PageView, incomplete: Step | undefined) {
   shots.value = result.shots
+  confirmed.value = result.stopped === null && !incomplete
   steps.value = steps.value.map((step, index) => {
     const shot = result.shots[index]
     const control = shot?.controls.find((item) => isChosen(item, shot))

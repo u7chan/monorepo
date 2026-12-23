@@ -6,6 +6,7 @@ import {
   chooseControl,
   editorError,
   flowName,
+  isConfirmed,
   openEditor,
   picks,
   pickText,
@@ -163,6 +164,7 @@ describe('保存したフローを編集する', () => {
     ['押すものを選び直す', () => chooseControl({ ...button, css: 'css:light=a' }), ['0', '1']],
     ['間に手順を足す', () => addStep(1, 'click'), ['0', '1']],
     ['手順を外す', () => removeStep(0), ['0']],
+    ['最後の手順を外す', () => removeStep(1), ['0', '1']],
     ['URL を変える', () => changeAddress('https://example.com/b'), []],
   ])('%sと、その手順より前の写真だけが残り、確かめるまで保存できない', async (_, change, kept) => {
     await check()
@@ -170,6 +172,25 @@ describe('保存したフローを編集する', () => {
     change()
     expect(shots.value.map(({ image }) => image)).toEqual(kept)
     expect(saveProblem()).not.toBe('')
+  })
+
+  it.each<[string, () => Promise<void>]>([
+    ['確かめたあとに、最後の手順を外した', async () => removeStep(1)],
+    [
+      '設定の終わっていない最後の手順の手前まで確かめて、その手順を外した',
+      async () => {
+        addStep(2, 'click')
+        await check()
+        removeStep(2)
+      },
+    ],
+  ])('%sときは、前の値を確認済みとして扱わない', async (_, change) => {
+    await check()
+    await change()
+    select('take')
+    expect(isConfirmed()).toBe(false)
+    expect(takeProgress().text).not.toBe('確認済み')
+    expect(shownShot()).toBeUndefined()
   })
 
   it('途中で止まったら、その手順と直前の写真を出し、直すまで保存できない', async () => {
