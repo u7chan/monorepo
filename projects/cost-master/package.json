@@ -16,7 +16,7 @@
     "check": "bun run lint && bun run fmt:check && bun run typecheck && bun run test && bun run docs:check"
   },
   "dependencies": {
-    "hono": "^4.13.23",
+    "hono": "^5.0.3",
     "preact": "^11.3.0"
   },
   "devDependencies": {
