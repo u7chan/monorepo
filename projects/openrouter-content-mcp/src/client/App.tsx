@@ -8,7 +8,7 @@ import {
   type Settings,
 } from "../shared/contract"
 import { fetchCatalog, fetchSettings, saveSettings } from "./api"
-import { formatAmount, unitSuffix } from "./format"
+import { formatAmount, KIND_LABELS, unitSuffix } from "./format"
 import {
   buildSections,
   type Models,
@@ -19,15 +19,11 @@ import {
   speechFor,
   summarizePrices,
 } from "./models"
+import { Playground } from "./Playground"
+import { VoiceInput } from "./VoiceInput"
 
 type Task = "loading" | "saving"
 type Notice = { tone: "ok" | "error"; text: string }
-
-const KIND_LABELS: Record<Kind, string> = {
-  image: "画像",
-  speech: "読み上げ",
-  bgm: "BGM",
-}
 
 const SORT_LABELS: Record<Sort, string> = { cost: "安い順", name: "名前順" }
 
@@ -185,6 +181,16 @@ export function App() {
         })}
       </fieldset>
 
+      <Playground
+        kind={kind}
+        settings={settings}
+        voices={
+          catalog?.models.speech.find(({ id }) => id === settings.speech.model)
+            ?.voices ?? []
+        }
+        unsaved={kind in draft}
+      />
+
       <CostMasterForm
         key={settings.costMasterUrl}
         url={settings.costMasterUrl}
@@ -339,39 +345,19 @@ type VoiceFieldProps = {
 }
 
 function VoiceField({ voices, voice, disabled, onChange }: VoiceFieldProps) {
-  const listed = voice && !voices.includes(voice) ? [voice, ...voices] : voices
   return (
     <div class="group field">
       <label class="field-label" for="voice">
         既定の話者
       </label>
-      {voices.length > 0 ? (
-        <select
-          id="voice"
-          class="input"
-          value={voice ?? ""}
-          disabled={disabled}
-          onChange={(event) => onChange(event.currentTarget.value || undefined)}
-        >
-          <option value="">指定しない</option>
-          {listed.map((name) => (
-            <option key={name} value={name}>
-              {name}
-            </option>
-          ))}
-        </select>
-      ) : (
-        <input
-          id="voice"
-          class="input"
-          value={voice ?? ""}
-          disabled={disabled}
-          placeholder="指定しない"
-          autocomplete="off"
-          spellcheck={false}
-          onInput={(event) => onChange(event.currentTarget.value || undefined)}
-        />
-      )}
+      <VoiceInput
+        id="voice"
+        voices={voices}
+        voice={voice}
+        emptyLabel="指定しない"
+        disabled={disabled}
+        onChange={onChange}
+      />
       <p class="field-note">
         ツールで話者を省略したときに使います。話者の指定が必須のモデルでは、「指定しない」にすると生成に失敗します。
       </p>

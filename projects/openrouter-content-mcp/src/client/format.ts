@@ -1,4 +1,10 @@
-import type { CostUnit } from "../shared/contract"
+import type { CostUnit, Kind } from "../shared/contract"
+
+export const KIND_LABELS: Record<Kind, string> = {
+  image: "画像",
+  speech: "読み上げ",
+  bgm: "BGM",
+}
 
 const UNITS: Record<CostUnit, { suffix: string; scale: number }> = {
   image: { suffix: "/枚", scale: 1 },

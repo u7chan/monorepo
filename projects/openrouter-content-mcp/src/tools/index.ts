@@ -4,11 +4,13 @@ import { generateBgm } from "../openrouter/bgm"
 import type { Generate } from "../openrouter/client"
 import { generateImage } from "../openrouter/image"
 import type { createSpeechGenerator } from "../openrouter/speech"
-import type { Settings } from "../shared/contract"
+import {
+  BGM_PROMPT_MAX_LENGTH,
+  IMAGE_QUALITIES,
+  type Settings,
+  SPEECH_TEXT_MAX_LENGTH,
+} from "../shared/contract"
 import { runGeneration } from "./runGeneration"
-
-// 結果は base64 で返す。長文を無圧縮の WAV にすると、Claude Code が受け取れる 16 MiB を超える
-const SPEECH_TEXT_MAX_LENGTH = 1_200
 
 type ToolOptions = {
   generate: Generate
@@ -34,7 +36,7 @@ export function registerTools(
           .optional()
           .describe("縦横比（例: 1:1, 16:9, 9:16）。対応値はモデルによる"),
         quality: z
-          .enum(["low", "medium", "high"])
+          .enum(IMAGE_QUALITIES)
           .optional()
           .describe("品質。高いほど遅く高額。対応の有無はモデルによる"),
       }),
@@ -97,7 +99,7 @@ export function registerTools(
           .string()
           .trim()
           .min(1)
-          .max(1_000)
+          .max(BGM_PROMPT_MAX_LENGTH)
           .describe("曲の説明（ジャンル、雰囲気、楽器、テンポなど）"),
       }),
     },
