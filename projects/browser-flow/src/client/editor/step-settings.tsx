@@ -5,6 +5,7 @@ import {
   address,
   changeAddress,
   check,
+  preview,
   removeStep,
   rewriteStep,
   shots,
@@ -13,15 +14,15 @@ import {
 } from './editor-store'
 import './step-settings.css'
 
-const checkOnEnter = (event: Event) => {
+const onSubmit = (action: () => Promise<void>) => (event: Event) => {
   event.preventDefault()
-  void check()
+  void action()
 }
 
 export function OpenSettings() {
   const input = useInitialFocus(!address.value)
   return (
-    <form class="step-settings" noValidate onSubmit={checkOnEnter}>
+    <form class="step-settings" noValidate onSubmit={onSubmit(preview)}>
       <label for="url">ページの URL</label>
       <input
         id="url"
@@ -32,6 +33,13 @@ export function OpenSettings() {
         value={address.value}
         onInput={(event: Event) => changeAddress((event.currentTarget as HTMLInputElement).value)}
       />
+      {!shots.value.length && (
+        <span class="preview">
+          <Button type="submit" look="outline" disabled={!address.value.trim()}>
+            プレビュー
+          </Button>
+        </span>
+      )}
     </form>
   )
 }
@@ -39,7 +47,7 @@ export function OpenSettings() {
 function FillText({ step, index }: { step: Step; index: number }) {
   const input = useInitialFocus(!step.text)
   return (
-    <form onSubmit={checkOnEnter}>
+    <form onSubmit={onSubmit(check)}>
       <label for="fill-text">入力する文字</label>
       <input
         id="fill-text"

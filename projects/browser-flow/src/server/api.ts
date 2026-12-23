@@ -4,6 +4,7 @@ import { streamSSE } from 'hono/streaming'
 import type { FlowList, PageFlow, Run } from '../shared/types'
 import { createAuth } from './auth/auth'
 import { explain } from './browser'
+import { createDrafts, validateDraft } from './drafts'
 import { FlowDefinitionError, requiredSecrets, type Flow } from './flows/definition'
 import {
   deleteFlow,
@@ -34,6 +35,7 @@ const takesSameValues = (a: PageFlow, b: PageFlow) =>
 export function createApi({ flowsDir, dataDir, secrets, stepTimeoutMs }: ApiOptions) {
   const auth = createAuth(dataDir)
   const records = createRecords(dataDir)
+  const drafts = createDrafts(dataDir)
   const runs = createRuns(records, { secrets, stepTimeoutMs })
   const findFlow = async (id: string) =>
     (await loadFlows(flowsDir)).flows.find((flow) => flow.id === id)
@@ -55,6 +57,7 @@ export function createApi({ flowsDir, dataDir, secrets, stepTimeoutMs }: ApiOpti
             ...(await records.read(flow.id)),
           })),
         ),
+        drafts: await drafts.list(),
         problems,
       }
       return c.json(list, 200)
@@ -114,6 +117,15 @@ export function createApi({ flowsDir, dataDir, secrets, stepTimeoutMs }: ApiOpti
         throw error
       }
       await records.remove(flow.id)
+      await drafts.remove(flow.id)
+      return c.json({ ok: true }, 200)
+    })
+    .post('/drafts', validateDraft, async (c) => {
+      const { id, content } = c.req.valid('json')
+      return c.json({ id: await drafts.save(id, content) }, 200)
+    })
+    .delete('/drafts/:id', async (c) => {
+      await drafts.remove(c.req.param('id'))
       return c.json({ ok: true }, 200)
     })
     .post('/flows/:id/run', async (c) => {

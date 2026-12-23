@@ -1,10 +1,10 @@
 import { useEffect, useRef } from 'hono/jsx/dom'
 import type { Box, PageControl, PageShot, PageText } from '../../shared/types'
-import { Button } from '../ui/button'
+import { CheckButton } from './check-button'
 import {
   address,
-  check,
   checking,
+  checkingText,
   chooseControl,
   isChosen,
   picks,
@@ -27,7 +27,7 @@ function selectedNumber(): number {
 }
 
 function guide(step: Step | undefined): string {
-  if (checking.value) return '最初から操作しています'
+  if (checking.value) return checkingText()
   if (step?.kind === 'click')
     return step.target
       ? '押す直前の画面です。別の場所を押すように変えるときは、それを選んでください'
@@ -122,8 +122,9 @@ function Photo({ shot, step }: { shot: PageShot; step: Step | undefined }) {
 }
 
 function emptyMessage(): string {
-  if (checking.value) return '最初から操作しています'
+  if (checking.value) return checkingText()
   if (!address.value.trim()) return '手順 1 にページの URL を入れてください'
+  if (selected.value === 'open') return '「プレビュー」を押すと、ここに画面が出ます'
   return shots.value.length
     ? '前の手順を変えたので、画面が変わっているかもしれません'
     : 'ページを開いて確かめると、ここに画面が出ます'
@@ -145,9 +146,7 @@ export function StepPhoto() {
       ) : (
         <div class="empty">
           <p role="status">{emptyMessage()}</p>
-          {!checking.value && address.value.trim() && (
-            <Button onClick={() => void check()}>最初から確かめる</Button>
-          )}
+          {!checking.value && selected.value !== 'open' && address.value.trim() && <CheckButton />}
         </div>
       )}
     </section>

@@ -7,12 +7,16 @@ import {
   editorError,
   flowName,
   isConfirmed,
+  isDraftSaved,
   openEditor,
   picks,
+  preview,
   pickText,
   removeStep,
   renamePick,
   rewriteStep,
+  saveDraft,
+  saveFlow,
   saveProblem,
   select,
   selected,
@@ -23,7 +27,14 @@ import {
   stopped,
   takeProgress,
 } from '../../src/client/editor/editor-store'
-import type { FlowSummary, PageAction, PageShot, PageView } from '../../src/shared/types'
+import type {
+  Draft,
+  DraftContent,
+  FlowSummary,
+  PageAction,
+  PageShot,
+  PageView,
+} from '../../src/shared/types'
 
 type PageRequest = { url: string; actions: PageAction[]; saved: string[] }
 
@@ -223,5 +234,100 @@ describe('保存したフローを編集する', () => {
     }) as unknown as typeof fetch
     await check()
     expect(takeProgress()).toEqual({ text: '取れない値あり', tone: 'bad' })
+  })
+})
+
+describe('プレビュー', () => {
+  it('手順がなければ、そのまま値を選んで保存できる', async () => {
+    openEditor()
+    changeAddress(url)
+    await preview()
+    expect(shownShot()?.image).toBe('0')
+    select('take')
+    pickText(price)
+    renamePick(0, '価格')
+    expect(saveProblem()).toBe('')
+  })
+
+  it('手順があっても操作せず、最初の画面だけを出し、確認済みにしない', async () => {
+    openEditor(savedFlow())
+    select('open')
+    changeAddress('https://example.com/b')
+    await preview()
+    expect(requests).toEqual([{ url: 'https://example.com/b', actions: [], saved: [] }])
+    expect(shownShot()?.image).toBe('0')
+    expect(selected.value).toBe('open')
+    expect(isConfirmed()).toBe(false)
+    expect(stepProgress(0).text).toBe('未確認')
+    expect(saveProblem()).toContain('確かめると')
+  })
+
+  it('画面が出ているときは、開き直さない', async () => {
+    openEditor(savedFlow())
+    await check()
+    await preview()
+    expect(requests).toHaveLength(1)
+    expect(isConfirmed()).toBe(true)
+  })
+})
+
+describe('一時保存', () => {
+  let calls: [string, string][]
+  let sent: { id: string | null; content: DraftContent }[]
+
+  beforeEach(() => {
+    calls = []
+    sent = []
+    const inspect = globalThis.fetch
+    globalThis.fetch = (async (input: string, init: RequestInit = {}) => {
+      const path = new URL(input, 'http://localhost').pathname
+      if (path === '/api/pages') return inspect(input, init)
+      calls.push([init.method ?? 'GET', path])
+      if (path === '/api/drafts') {
+        sent.push(JSON.parse(init.body as string))
+        return Response.json({ id: sent.at(-1)!.id ?? 'draft' })
+      }
+      if (init.method === 'GET') return Response.json({ flows: [], drafts: [], problems: [] })
+      return Response.json({ id: 'saved', ok: true })
+    }) as unknown as typeof fetch
+  })
+
+  it('確かめていない書きかけを残し、続きから開ける', async () => {
+    openEditor()
+    changeAddress(url)
+    addStep(0, 'click')
+    chooseControl(button)
+    addStep(1, 'fill')
+    await saveDraft()
+    expect(requests).toEqual([])
+    expect(isDraftSaved()).toBe(true)
+    const draft: Draft = { ...sent[0]!.content, id: 'draft', savedAt: '' }
+    openEditor(null, draft)
+    expect(steps.value).toMatchObject([
+      { kind: 'click', label: '絞り込む', target: { css: button.css } },
+      { kind: 'fill', target: null },
+    ])
+    expect(isDraftSaved()).toBe(true)
+    flowName.value = '価格'
+    expect(isDraftSaved()).toBe(false)
+    await saveDraft()
+    expect(sent.map(({ id }) => id)).toEqual([null, 'draft'])
+  })
+
+  it('保存したフローの変更は、そのフローの下書きになり、フローを保存すると消える', async () => {
+    openEditor(savedFlow())
+    flowName.value = '新しい名前'
+    await saveDraft()
+    expect(sent[0]!.id).toBe('saved')
+    await saveFlow()
+    expect(calls).toContainEqual(['PUT', '/api/flows/saved'])
+    expect(calls).toContainEqual(['DELETE', '/api/drafts/saved'])
+  })
+
+  it('一時保存していなければ、フローを保存しても下書きを消さない', async () => {
+    openEditor(savedFlow())
+    flowName.value = '新しい名前'
+    await saveFlow()
+    expect(calls.map(([method]) => method)).not.toContain('DELETE')
   })
 })

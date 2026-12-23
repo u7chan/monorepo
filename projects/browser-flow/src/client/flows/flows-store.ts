@@ -6,7 +6,10 @@ import { isSignedOut } from '../auth/auth-store'
 export const flowList = signal<FlowList | null>(null)
 export const runningRun = signal<Run | null>(null)
 export const errorMessage = signal('')
-export const deletingFlow = signal<FlowSummary | null>(null)
+export const deleting = signal<{ kind: 'flow' | 'draft'; id: string; name: string } | null>(null)
+
+export const editableFlow = (id: string): FlowSummary | null =>
+  flowList.value?.flows.find((flow) => flow.id === id && flow.editable) ?? null
 
 export async function loadFlows() {
   try {
@@ -31,10 +34,13 @@ export async function startRun(id: string) {
   }
 }
 
-export async function deleteFlow(id: string) {
-  deletingFlow.value = null
+export async function confirmDeletion() {
+  if (!deleting.value) return
+  const { kind, id } = deleting.value
+  deleting.value = null
   try {
-    const response = await api.flows[':id'].$delete({ param: { id } })
+    const target = kind === 'flow' ? api.flows : api.drafts
+    const response = await target[':id'].$delete({ param: { id } })
     if (isSignedOut(response)) return
     const result = await response.json()
     await loadFlows()

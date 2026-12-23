@@ -1,29 +1,33 @@
 import { useEffect, useRef } from 'hono/jsx/dom'
 import { Button } from '../ui/button'
 import './delete-flow-dialog.css'
-import { deleteFlow, deletingFlow } from './flows-store'
+import { confirmDeletion, deleting } from './flows-store'
 
 export function DeleteFlowDialog() {
   const dialog = useRef<HTMLDialogElement>(null)
-  const flow = deletingFlow.value
+  const target = deleting.value
   useEffect(() => {
-    if (flow) dialog.current?.showModal()
+    if (target) dialog.current?.showModal()
     else dialog.current?.close()
-  }, [flow])
+  }, [target])
   return (
     <dialog
       ref={dialog}
       class="delete-flow-dialog"
       onClose={() => {
-        deletingFlow.value = null
+        deleting.value = null
       }}
     >
-      <p>「{flow?.name}」を削除しますか？取得した値も消えます。</p>
+      <p>
+        {target?.kind === 'draft'
+          ? `下書き「${target.name}」を削除しますか？`
+          : `「${target?.name}」を削除しますか？取得した値と下書きも消えます。`}
+      </p>
       <div>
         <Button look="quiet" onClick={() => dialog.current?.close()}>
           やめる
         </Button>
-        <Button look="danger" onClick={() => flow && void deleteFlow(flow.id)}>
+        <Button look="danger" onClick={() => void confirmDeletion()}>
           削除
         </Button>
       </div>

@@ -85,7 +85,55 @@ describe('フローの一覧', () => {
   it('フォルダーがなければ空の一覧を返す', async () => {
     flowsDir = join(flowsDir, 'missing')
     app = openApp()
-    expect(await list()).toEqual({ flows: [], problems: [] })
+    expect(await list()).toEqual({ flows: [], drafts: [], problems: [] })
+  })
+})
+
+describe('下書き', () => {
+  const content = {
+    url: 'https://example.com/a',
+    name: '',
+    steps: [
+      { kind: 'click', target: { by: 'css', css: 'button' }, label: '絞り込む', text: '' },
+      { kind: 'fill', target: null, label: '', text: '' },
+    ],
+    fields: [{ name: '', css: 'p' }],
+  }
+  const saveDraft = (id: unknown, body: unknown = content) =>
+    request('/api/drafts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, content: body }),
+    })
+
+  it('設定の終わっていない内容を残し、上書きして、削除できる', async () => {
+    const { id } = (await (await saveDraft(null)).json()) as { id: string }
+    app = openApp()
+    expect((await list()).drafts).toMatchObject([{ ...content, id }])
+    await saveDraft(id, { ...content, name: '価格' })
+    expect((await list()).drafts).toMatchObject([{ id, name: '価格' }])
+    expect((await stat(join(dataDir, 'drafts', `${id}.json`))).mode & 0o777).toBe(0o600)
+    await request(`/api/drafts/${id}`, { method: 'DELETE', headers: { Origin: base } })
+    expect((await list()).drafts).toEqual([])
+  })
+
+  it('元のフローを変えず、フローを削除すると一緒に消える', async () => {
+    const before = (await list()).flows
+    await saveDraft('demo-mypage')
+    expect((await list()).flows).toEqual(before)
+    await request('/api/flows/demo-mypage', { method: 'DELETE', headers: { Origin: base } })
+    expect(await list()).toMatchObject({ flows: [], drafts: [] })
+  })
+
+  it.each<[string, unknown, unknown]>([
+    ['フォルダーの外を指す id', '../x', content],
+    ['URL のない内容', null, { ...content, url: ' ' }],
+    ['知らない手順', null, { ...content, steps: [{ kind: 'goto' }] }],
+    ['場所のない値', null, { ...content, fields: [{ name: '価格' }] }],
+    ['空の内容', null, null],
+  ])('%sを断る', async (_, id, body) => {
+    expect((await saveDraft(id, body)).status).toBe(400)
+    expect((await list()).drafts).toEqual([])
   })
 })
 

@@ -27,7 +27,7 @@ type Mapping = Record<string, unknown>
 
 const stepKinds = ['goto', 'fill', 'click', 'waitForUrl', 'extract']
 const targetKeys = ['label', 'role', 'name', 'text', 'css']
-const idPattern = /^[a-z0-9][a-z0-9-]*$/
+export const idPattern = /^[a-z0-9][a-z0-9-]*$/
 const secretPattern = /^[A-Z][A-Z0-9_]*$/
 
 function fail(place: string, message: string): never {

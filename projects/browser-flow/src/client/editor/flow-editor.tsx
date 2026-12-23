@@ -1,14 +1,17 @@
 import { Alert } from '../ui/alert'
 import { Button } from '../ui/button'
+import { CheckButton } from './check-button'
 import {
   address,
-  check,
   checking,
+  checkingText,
   closeEditor,
   editingFlow,
   editorError,
   flowName,
+  isDraftSaved,
   losesResult,
+  saveDraft,
   saveFlow,
   saveProblem,
   savingFlow,
@@ -18,8 +21,9 @@ import { StepList } from './step-list'
 import { StepPhoto } from './step-photo'
 
 function status(): string {
-  if (checking.value) return '最初から操作しています'
-  return saveProblem() || (losesResult() ? '保存すると、前回の結果は消えます' : '')
+  if (checking.value) return checkingText()
+  const note = saveProblem() || (losesResult() ? '保存すると、前回の結果は消えます' : '')
+  return [isDraftSaved() ? '一時保存済み' : '', note].filter(Boolean).join('。')
 }
 
 export function FlowEditor() {
@@ -48,12 +52,13 @@ export function FlowEditor() {
       </div>
       <footer>
         <span role="status">{status()}</span>
+        <CheckButton look="outline" />
         <Button
           look="outline"
-          disabled={busy || !address.value.trim()}
-          onClick={() => void check()}
+          disabled={busy || !address.value.trim() || isDraftSaved()}
+          onClick={() => void saveDraft()}
         >
-          最初から確かめる
+          一時保存
         </Button>
         <Button disabled={busy || saveProblem() !== ''} onClick={() => void saveFlow()}>
           保存
