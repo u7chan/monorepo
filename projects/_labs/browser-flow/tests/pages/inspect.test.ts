@@ -93,6 +93,7 @@ describe('写真で選んだ値の実行', () => {
     const id = await saveFlow(dir, {
       url: origin,
       name: '例',
+      actions: [],
       fields: [{ name: '値', css: source.css }],
     })
     const flow = parseFlow(await readFile(join(dir, `${id}.yaml`), 'utf8'))

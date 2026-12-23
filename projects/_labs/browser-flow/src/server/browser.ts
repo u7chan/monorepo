@@ -1,4 +1,5 @@
-import { chromium, errors, type Browser, type Page, type Request } from 'playwright'
+import { chromium, errors, type Browser, type Locator, type Page, type Request } from 'playwright'
+import type { Target } from '../shared/types'
 
 const settleMs = 3000
 const quietMs = 500
@@ -27,9 +28,20 @@ export async function visit(page: Page, url: string): Promise<number | null> {
   return response?.status() ?? null
 }
 
-export async function settle(page: Page) {
-  // 時間切れを失敗にしない: 通信を続けるページは networkidle にならない
-  await page.waitForLoadState('networkidle', { timeout: settleMs }).catch(() => {})
+export function locate(page: Page, target: Target): Locator {
+  switch (target.by) {
+    case 'label':
+      return page.getByLabel(target.label, { exact: true })
+    case 'role':
+      return page.getByRole(target.role as Parameters<Page['getByRole']>[0], {
+        name: target.name,
+        exact: true,
+      })
+    case 'text':
+      return page.getByText(target.text, { exact: true })
+    case 'css':
+      return page.locator(target.css)
+  }
 }
 
 export type Traffic = ReturnType<typeof watchTraffic>
@@ -49,6 +61,7 @@ export function watchTraffic(page: Page) {
   page.on('requestfinished', finish)
   page.on('requestfailed', finish)
   return {
+    // 時間切れを失敗にしない: 通信を続けるページは静かにならない
     // networkidle で待たない: ページごとに一度しか起きず、操作で始まった通信を待てない
     async settle(): Promise<boolean> {
       // 前の通信から数えない: waitForUrl などで時間が経つと、始まる直前の通信を待たずに進む
@@ -65,7 +78,10 @@ export function watchTraffic(page: Page) {
 
 export function explain(error: unknown): string {
   if (error instanceof BrowserError) return error.message
-  if (error instanceof errors.TimeoutError) return '時間内に終わりませんでした'
+  if (error instanceof errors.TimeoutError)
+    return error.message.includes('intercepts pointer events')
+      ? '別の要素が重なっていて押せませんでした'
+      : '時間内に終わりませんでした'
   const message = error instanceof Error ? error.message : String(error)
   if (message.includes('strict mode violation')) return '条件に合う要素が複数あります'
   if (/not attached to the DOM|Execution context was destroyed/.test(message))

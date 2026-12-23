@@ -80,7 +80,7 @@ describe('runFlow', () => {
     const { origin } = started(
       servePage(
         `<label>ID <input disabled></label>
-        <script>setTimeout(() => { location.href = ${JSON.stringify(other.origin)} }, 400)</script>`,
+        <script>setTimeout(() => { location.href = ${JSON.stringify(other.origin)} }, 1200)</script>`,
       ),
     )
     const flow = flowWithSteps(
@@ -187,6 +187,26 @@ describe('runFlow', () => {
       expect(await runFlow(flow, options)).toMatchObject({ values: { 値: '更新後' } })
     })
 
+    it('続けて押すときは、書き換わったあとのボタンを押す', async () => {
+      const next = `<button onclick="document.querySelector('p').textContent = `
+      const { origin } = serveLateData(
+        `<p>更新前</p><button onclick="fetch('/data').then(() => {
+          document.querySelector('div').innerHTML = document.querySelector('template').innerHTML
+        })">検索</button>
+        <div>${next}'古い詳細'">詳細</button></div>
+        <template>${next}'新しい詳細'">詳細</button></template>`,
+        300,
+      )
+      const flow = flowWithSteps(
+        origin,
+        `  - goto: /
+  - click: { role: button, name: 検索 }
+  - click: { role: button, name: 詳細 }
+  - extract: { 値: { css: p } }`,
+      )
+      expect(await runFlow(flow, options)).toMatchObject({ values: { 値: '新しい詳細' } })
+    })
+
     it('サーバーからの通知を受け続けるページでは、通知の接続が終わるのを待たない', async () => {
       const { origin } = serveLateData(
         `<p>更新前</p><button onclick="${load()}">更新</button>
@@ -200,7 +220,7 @@ describe('runFlow', () => {
       const details: string[] = []
       const outcome = await runFlow(flow, { ...options, onDetail: (text) => details.push(text) })
       expect(outcome).toMatchObject({ values: { 値: '更新後' } })
-      expect(details).not.toContain('通信が終わる前に取得しました（古い値かもしれません）')
+      expect(details).not.toContain('通信が終わる前に進みました（古い内容かもしれません）')
     })
 
     it('通信が続くページでは、待つのを打ち切って取得し、ログに残す', async () => {
@@ -209,7 +229,7 @@ describe('runFlow', () => {
       const details: string[] = []
       const outcome = await runFlow(flow, { ...options, onDetail: (text) => details.push(text) })
       expect(outcome).toMatchObject({ values: { 値: '表示中' } })
-      expect(details).toContain('通信が終わる前に取得しました（古い値かもしれません）')
+      expect(details).toContain('通信が終わる前に進みました（古い内容かもしれません）')
     })
   })
 

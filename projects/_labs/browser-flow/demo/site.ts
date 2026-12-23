@@ -43,6 +43,20 @@ export function createDemoSite() {
         page(html`
           <h1>本日の店頭価格</h1>
           <p>更新: <time id="updated">9:00</time></p>
+          <p>
+            <label>品名 <input id="word" /></label>
+            <button onclick="filterRows()">絞り込む</button>
+          </p>
+          <script>
+            let rows
+            function filterRows() {
+              rows ??= [...document.querySelectorAll('tr')]
+              const word = document.querySelector('#word').value
+              document
+                .querySelector('tbody')
+                .replaceChildren(...rows.filter((row) => row.textContent.includes(word)))
+            }
+          </script>
           <table>
             ${prices.map(
               ([name, price]) =>

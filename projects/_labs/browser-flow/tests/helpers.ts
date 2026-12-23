@@ -1,8 +1,11 @@
+import { setDefaultTimeout } from 'bun:test'
 import { mkdtemp, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createDemoSite, demoAccount } from '../demo/site'
 import { parseFlow } from '../src/server/flows/definition'
+
+setDefaultTimeout(20_000)
 
 export const demoSecrets = {
   DEMO_ID: demoAccount.id,

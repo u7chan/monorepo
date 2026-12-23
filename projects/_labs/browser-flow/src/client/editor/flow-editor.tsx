@@ -2,6 +2,8 @@ import { Alert } from '../ui/alert'
 import { Button } from '../ui/button'
 import { useInitialFocus } from '../ui/use-initial-focus'
 import {
+  actions,
+  actionsChanged,
   address,
   closeEditor,
   editingFlow,
@@ -17,6 +19,7 @@ import {
   savingFlow,
 } from './editor-store'
 import './flow-editor.css'
+import { PageActions } from './page-actions'
 import { PagePhoto } from './page-photo'
 import { PickedValues } from './picked-values'
 
@@ -61,12 +64,12 @@ export function FlowEditor() {
           </Button>
         </div>
         {editing && !page.value && (
-          <p class="hint">値を足すときや選び直すときは、「開く」を押してください</p>
+          <p class="hint">写真から値や操作を選ぶときは、「開く」を押してください</p>
         )}
       </form>
       {editorError.value && <Alert>{editorError.value}</Alert>}
-      {openingPage.value && <p role="status">ページを開いています</p>}
-      {(editing || page.value) && (
+      {openingPage.value && !page.value && <p role="status">ページを開いています</p>}
+      {(editing || page.value || actions.value.length > 0) && (
         <form
           class="flow"
           data-has-photo={String(page.value !== null)}
@@ -77,6 +80,7 @@ export function FlowEditor() {
         >
           {page.value && <PagePhoto page={page.value} />}
           <div class="settings">
+            {(actions.value.length > 0 || actionsChanged()) && <PageActions />}
             {picks.value.length > 0 && <PickedValues />}
             <label for="flow-name">フローの名前</label>
             <input

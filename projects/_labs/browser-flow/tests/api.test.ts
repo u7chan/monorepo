@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { chmod, mkdir, readdir, readFile, stat, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createApp } from '../src/server/app'
-import type { FlowList } from '../src/shared/types'
+import type { FlowList, PageAction, PageControl, PageView } from '../src/shared/types'
 import {
   demoFlowSource,
   demoSecrets,
@@ -209,6 +209,7 @@ describe('画面からの追加、編集、削除', () => {
   const prices = (extra = {}) => ({
     url: `${site.origin}/prices`,
     name: '店頭価格',
+    actions: [] as PageAction[],
     fields: [{ name: 'トマト', css: 'tr:nth-of-type(1) > td.price' }],
     ...extra,
   })
@@ -235,6 +236,58 @@ describe('画面からの追加、編集、削除', () => {
     expect(await readdir(flowsDir)).toEqual(['mypage.yaml'])
   })
 
+  it('写真で操作してから選んだ値を保存し、同じ操作で取得して、編集できる', async () => {
+    const { url } = prices()
+    const open = async (actions: PageAction[]) =>
+      (await (await send('POST', '/api/pages', { url, actions })).json()) as PageView
+    const target = (controls: PageControl[], name: string) => ({
+      by: 'css' as const,
+      css: controls.find((control) => control.name === name)!.css,
+    })
+    const first = await open([])
+    const typed = await open([
+      { kind: 'fill', target: target(first.controls, '品名'), text: 'キャベツ' },
+    ])
+    const { actions, texts } = await open([
+      ...typed.actions,
+      { kind: 'click', target: target(typed.controls, '絞り込む') },
+    ])
+    expect(texts.map(({ text }) => text)).not.toContain('128円')
+    const { css } = texts.find(({ text }) => text === '198円')!
+    const flow = prices({ actions, fields: [{ name: '価格', css }] })
+    const { id } = (await (await send('POST', '/api/flows', flow)).json()) as { id: string }
+    expect(await readFile(join(flowsDir, `${id}.yaml`), 'utf8')).toContain(`steps:
+  - goto: /prices
+  - fill:
+      role: textbox
+      name: 品名
+      value: キャベツ
+  - click:
+      role: button
+      name: 絞り込む
+  - extract:`)
+    expect(await runToEnd(id)).toMatchObject({
+      lastSuccess: { values: { 価格: '198円' } },
+      editable: { actions, fields: flow.fields },
+    })
+  })
+
+  it.each([
+    [
+      'シークレットの入力',
+      { kind: 'fill', target: { by: 'label', label: 'ID', secret: 'DEMO_ID' } },
+    ],
+    ['知らない操作', { kind: 'goto', target: { by: 'css', css: 'a' } }],
+    ['場所のない操作', { kind: 'click' }],
+    ['文字のない入力', { kind: 'fill', target: { by: 'css', css: 'input' }, text: ' ' }],
+    ['形の違うもの', null],
+  ])('%sは、開くときも保存するときも断る', async (_, action) => {
+    const body = { ...prices(), actions: [action] }
+    expect((await send('POST', '/api/pages', body)).status).toBe(400)
+    expect((await send('POST', '/api/flows', body)).status).toBe(400)
+    expect(await readdir(flowsDir)).toEqual(['mypage.yaml'])
+  })
+
   it('http でない URL は開かない', async () => {
     expect((await send('POST', '/api/pages', { url: 'file:///etc/passwd' })).status).toBe(400)
   })
@@ -244,6 +297,15 @@ describe('画面からの追加、編集、削除', () => {
     expect(response.status).toBe(502)
     expect(await response.json()).toEqual({
       error: 'ページを開けませんでした: ページが 404 を返しました',
+    })
+  })
+
+  it('操作で止まったときは、止まった操作と理由だけを返す', async () => {
+    const actions = [{ kind: 'click', target: { by: 'text', text: 'ない' } }]
+    const response = await send('POST', '/api/pages', { url: prices().url, actions })
+    expect(response.status).toBe(502)
+    expect(await response.json()).toEqual({
+      error: '「ない」を押す操作で止まりました（時間内に終わりませんでした）',
     })
   })
 
@@ -296,6 +358,17 @@ steps:
       expect((await runToEnd('prices')).lastSuccess?.values).toEqual({ にんじん: '88円' })
     })
 
+    it('操作を変えると、前回の結果を消す', async () => {
+      const click = '  - click:\n      role: button\n      name: 絞り込む\n  - extract:'
+      await writeFile(join(flowsDir, file), source().replace('  - extract:', click))
+      const { editable: before } = await runToEnd('prices')
+      expect(before?.actions).toHaveLength(1)
+      expect((await update({ ...before, actions: [] })).status).toBe(200)
+      expect(await readFile(join(flowsDir, file), 'utf8')).toBe(source())
+      const after = (await list()).flows.find(({ id }) => id === 'prices')
+      expect(after).toMatchObject({ lastRun: null, lastSuccess: null })
+    })
+
     it('URL の表記だけを変えたときは、前回の結果を残す', async () => {
       await writeFile(join(flowsDir, file), source())
       const before = await runToEnd('prices')
@@ -344,7 +417,15 @@ steps:
       ['css 以外だけの指定', (yaml: string) => yaml.replace(/css: .*/g, 'text: 198円')],
       ['フロー名の空白', (yaml: string) => yaml.replace('店頭価格', '" 店頭価格"')],
       ['値の名前の空白', (yaml: string) => yaml.replace('キャベツ', '"キャベツ "')],
-      ['入力の手順', (yaml: string) => `${yaml}  - fill: { label: ID, secret: DEMO_ID }\n`],
+      ['取得のあとの手順', (yaml: string) => `${yaml}  - click:\n      text: 絞り込む\n`],
+      [
+        'シークレットの入力',
+        (yaml: string) =>
+          yaml.replace(
+            '  - extract:',
+            '  - fill:\n      label: ID\n      secret: DEMO_ID\n  - extract:',
+          ),
+      ],
     ])('保存すると%sが失われるフローは、変更しない', async (_, edit) => {
       await writeFile(join(flowsDir, file), source())
       const body = await editable()
