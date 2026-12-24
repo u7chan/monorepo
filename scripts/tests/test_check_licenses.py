@@ -202,6 +202,53 @@ class PnpmWorkspaceTargetTest(unittest.TestCase):
                 self.assertIn("LICENSE_CHECK_PNPM_REQUIRED: true", result.stdout)
 
 
+class ChangedTargetsActionTest(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        for project in ("a", "b"):
+            (self.root / "projects" / project).mkdir(parents=True)
+            (self.root / "projects" / project / "package.json").write_text(json.dumps({"name": project}))
+        (self.root / "projects/a/bun.lock").write_text("".join(f"{line}\n" for line in range(100)))
+        (self.root / "scripts").mkdir()
+        shutil.copyfile(MODULE_PATH, self.root / "scripts/check_licenses.py")
+        self.git("init", "-q")
+        self.commit()
+
+    def git(self, *args: str) -> None:
+        subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", *args], cwd=self.root, check=True, capture_output=True)
+
+    def commit(self) -> None:
+        self.git("add", "projects", "scripts")
+        self.git("commit", "-q", "-m", "change")
+
+    def run_action(self, **env: str) -> subprocess.CompletedProcess[str]:
+        action = MODULE_PATH.parents[1] / ".github/actions/get-license-check-targets/get-license-check-targets.sh"
+        inherited = {key: value for key, value in os.environ.items() if key not in ("GITHUB_BASE_REF", "GITHUB_ENV")}
+        return subprocess.run(["bash", str(action)], cwd=self.root, env={**inherited, **env}, text=True, capture_output=True)
+
+    def targets(self) -> list[str]:
+        return (self.root / "license_check_targets.txt").read_text().split()
+
+    def test_unresolvable_base_fails(self) -> None:
+        self.assertNotEqual(self.run_action(GITHUB_BASE_REF="missing").returncode, 0)
+
+    def test_lockfile_moved_between_projects_selects_both(self) -> None:
+        self.git("mv", "projects/a/bun.lock", "projects/b/bun.lock")
+        self.commit()
+        self.assertEqual(self.run_action().returncode, 0)
+        self.assertEqual(self.targets(), ["projects/a", "projects/b"])
+
+    def test_manifest_under_japanese_path_is_selected(self) -> None:
+        project = self.root / "projects/メモ"
+        project.mkdir()
+        (project / "package.json").write_text("{}")
+        self.commit()
+        self.assertEqual(self.run_action().returncode, 0)
+        self.assertEqual(self.targets(), ["projects/メモ"])
+
+
 class TargetDetectionTest(unittest.TestCase):
     def test_dependency_free_package_json_does_not_require_lockfile(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
