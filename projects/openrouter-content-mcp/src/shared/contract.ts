@@ -45,3 +45,14 @@ export type Catalog = {
   costFetchedAt?: number
   errors: Partial<Record<Kind | "cost", string>>
 }
+
+export type Balance = {
+  key: {
+    limit: number | null
+    limitRemaining: number | null
+    usageDaily: number
+    usageMonthly: number
+    expiresAt: string | null
+  }
+  account?: { remaining: number; totalCredits: number; totalUsage: number }
+}

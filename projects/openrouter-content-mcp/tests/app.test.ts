@@ -33,13 +33,14 @@ const generateSpeech = {
 const generateBgm = { name: "generate_bgm", arguments: { prompt: "lo-fi" } }
 
 describe.each(["auto", "legacy"] as const)("%s クライアント", (mode) => {
-  test("3 つのツールを列挙できる", async () => {
+  test("すべてのツールを列挙できる", async () => {
     const { client } = await setup(cleanups, imageReply, { mode })
     const { tools } = await client.listTools()
     expect(tools.map((tool) => tool.name)).toEqual([
       "generate_image",
       "generate_speech",
       "generate_bgm",
+      "get_balance",
     ])
   })
 

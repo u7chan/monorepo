@@ -23,3 +23,29 @@ export function formatAmount(costUsd: number, unit: CostUnit) {
 export function unitSuffix(unit: CostUnit) {
   return UNITS[unit].suffix
 }
+
+const DAY_MS = 24 * 60 * 60 * 1000
+const EXPIRY_WARNING_DAYS = 14
+
+export function formatUsd(usd: number) {
+  return usd.toLocaleString("en-US", { style: "currency", currency: "USD" })
+}
+
+export function describeExpiry(
+  expiresAt: string | null,
+  now: number,
+): { date: string; note?: string; soon: boolean } {
+  if (expiresAt === null) return { date: "期限なし", soon: false }
+
+  const expires = new Date(expiresAt)
+  const date = expires.toLocaleDateString("ja-JP", { dateStyle: "medium" })
+  const rest = expires.getTime() - now
+  if (rest <= 0) return { date, note: "期限切れ", soon: true }
+
+  const days = Math.floor(rest / DAY_MS)
+  return {
+    date,
+    note: days === 0 ? "残り 1 日未満" : `残り ${days} 日`,
+    soon: rest <= EXPIRY_WARNING_DAYS * DAY_MS,
+  }
+}

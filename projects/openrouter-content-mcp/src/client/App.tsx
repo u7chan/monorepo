@@ -7,8 +7,10 @@ import {
   type Kind,
   type Settings,
 } from "../shared/contract"
-import { fetchCatalog, fetchSettings, saveSettings } from "./api"
+import { fetchBalance, fetchCatalog, fetchSettings, saveSettings } from "./api"
+import { BalanceCard, type BalanceState } from "./BalanceCard"
 import { formatAmount, KIND_LABELS, unitSuffix } from "./format"
+import { createLatest } from "./latest"
 import {
   buildSections,
   type Models,
@@ -57,6 +59,8 @@ const messageOf = (error: unknown) =>
 export function App() {
   const [settings, setSettings] = useState<Settings>()
   const [catalog, setCatalog] = useState<Catalog>()
+  const [balance, setBalance] = useState<BalanceState>({})
+  const [applyLatest] = useState(createLatest)
   const [draft, setDraft] = useState<Partial<Models>>({})
   const [kind, setKind] = useState<Kind>("image")
   const [task, setTask] = useState<Task>()
@@ -76,12 +80,21 @@ export function App() {
     }
   }
 
-  const load = () =>
-    run("loading", async () => {
+  const loadBalance = () =>
+    applyLatest(
+      fetchBalance(),
+      (balance) => setBalance({ balance }),
+      (error) => setBalance({ error: messageOf(error) }),
+    )
+
+  const load = () => {
+    void loadBalance()
+    return run("loading", async () => {
       setSettings(await fetchSettings())
       setCatalog(await fetchCatalog())
       return undefined
     })
+  }
 
   useEffect(() => {
     void load()
@@ -116,7 +129,7 @@ export function App() {
         disabled={busy}
         onClick={load}
       >
-        {busy && !catalog ? "読み込み中…" : "一覧を更新"}
+        {busy && !catalog ? "読み込み中…" : "残高と一覧を更新"}
       </button>
     </header>
   )
@@ -154,6 +167,8 @@ export function App() {
     <main class="page">
       {header}
 
+      <BalanceCard {...balance} />
+
       <fieldset class="group">
         <legend class="visually-hidden">設定する種類</legend>
         {KINDS.map((item) => {
@@ -189,6 +204,7 @@ export function App() {
             ?.voices ?? []
         }
         unsaved={kind in draft}
+        onSettled={loadBalance}
       />
 
       <CostMasterForm
