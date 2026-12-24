@@ -1,4 +1,4 @@
-const BASE_URL = "https://openrouter.ai/api/v1"
+export const BASE_URL = "https://openrouter.ai/api/v1"
 const TIMEOUT_MS = 180_000
 const MAX_RESPONSE_BYTES = 32 * 1024 * 1024
 const MAX_MESSAGE_LENGTH = 500
@@ -65,15 +65,19 @@ export function createGenerate({
       return await request(post)
     } catch (error) {
       if (!(error instanceof OpenRouterError)) throw error
-      throw new OpenRouterError(
-        error.message.replaceAll(apiKey, "***").slice(0, MAX_MESSAGE_LENGTH),
-        error.status,
-      )
+      throw redact(error, apiKey)
     }
   }
 }
 
-function describeFailure(status: number, detail: string) {
+export function redact(error: OpenRouterError, apiKey: string) {
+  return new OpenRouterError(
+    error.message.replaceAll(apiKey, "***").slice(0, MAX_MESSAGE_LENGTH),
+    error.status,
+  )
+}
+
+export function describeFailure(status: number, detail: string) {
   if (status === 401) return "OpenRouter の API キーが無効です"
   if (status === 402) return "OpenRouter の残高が不足しています"
   const summary =

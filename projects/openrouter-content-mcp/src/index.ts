@@ -2,6 +2,7 @@ import { createApp } from "./app"
 import { createCatalogLoader } from "./catalog"
 import page from "./client/index.html"
 import { loadConfig } from "./config"
+import { createBalanceLoader } from "./openrouter/balance"
 import { createGenerate } from "./openrouter/client"
 import { createSettingsStore } from "./settings"
 
@@ -19,6 +20,7 @@ const server = Bun.serve({
     generate: createGenerate({ apiKey }),
     settings: createSettingsStore(dataDir, defaults),
     loadCatalog: createCatalogLoader(),
+    loadBalance: createBalanceLoader({ apiKey }),
     allowedHosts,
   }).fetch,
 })

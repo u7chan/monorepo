@@ -7,7 +7,8 @@ import {
 } from "@modelcontextprotocol/server"
 import type { Context } from "hono"
 import type { LoadCatalog } from "./catalog"
-import type { Generate } from "./openrouter/client"
+import type { LoadBalance } from "./openrouter/balance"
+import { type Generate, OpenRouterError } from "./openrouter/client"
 import { createSpeechGenerator } from "./openrouter/speech"
 import { type SettingsStore, settingsPatchSchema } from "./settings"
 import { registerTools } from "./tools"
@@ -16,6 +17,7 @@ type AppOptions = {
   generate: Generate
   settings: SettingsStore
   loadCatalog: LoadCatalog
+  loadBalance: LoadBalance
   allowedHosts?: string[]
   progressIntervalMs?: number
 }
@@ -24,6 +26,7 @@ export function createApp({
   generate,
   settings,
   loadCatalog,
+  loadBalance,
   allowedHosts = [],
   progressIntervalMs = 5_000,
 }: AppOptions) {
@@ -38,6 +41,7 @@ export function createApp({
       registerTools(server, {
         generate,
         generateSpeech,
+        loadBalance,
         settings: settings.current(),
         progressIntervalMs,
       })
@@ -75,6 +79,15 @@ export function createApp({
   app.get("/api/catalog", async (c) =>
     c.json(await loadCatalog(settings.current().costMasterUrl)),
   )
+
+  app.get("/api/balance", async (c) => {
+    try {
+      return c.json(await loadBalance())
+    } catch (error) {
+      if (!(error instanceof OpenRouterError)) throw error
+      return c.json({ error: error.message }, 502)
+    }
+  })
 
   return app
 }

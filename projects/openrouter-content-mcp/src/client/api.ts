@@ -1,9 +1,11 @@
 import type { SettingsPatch } from "../settings"
-import type { Catalog, Settings } from "../shared/contract"
+import type { Balance, Catalog, Settings } from "../shared/contract"
 
 export const fetchSettings = () => request<Settings>("/api/settings")
 
 export const fetchCatalog = () => request<Catalog>("/api/catalog")
+
+export const fetchBalance = () => request<Balance>("/api/balance")
 
 export const saveSettings = (patch: SettingsPatch) =>
   request<Settings>("/api/settings", {

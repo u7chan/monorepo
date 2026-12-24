@@ -48,6 +48,7 @@ type PlaygroundProps = {
   settings: Settings
   voices: string[]
   unsaved: boolean
+  onSettled: () => void
 }
 
 export function Playground({
@@ -55,6 +56,7 @@ export function Playground({
   settings,
   voices,
   unsaved,
+  onSettled,
 }: PlaygroundProps) {
   const [texts, setTexts] = useState(SAMPLES)
   const [aspectRatio, setAspectRatio] = useState<string>()
@@ -128,6 +130,7 @@ export function Playground({
       )
     } finally {
       setRun(undefined)
+      onSettled()
     }
   }
 

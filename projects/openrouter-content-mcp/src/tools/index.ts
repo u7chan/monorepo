@@ -1,7 +1,8 @@
 import type { McpServer } from "@modelcontextprotocol/server"
 import * as z from "zod/v4"
 import { generateBgm } from "../openrouter/bgm"
-import type { Generate } from "../openrouter/client"
+import type { LoadBalance } from "../openrouter/balance"
+import { type Generate, OpenRouterError } from "../openrouter/client"
 import { generateImage } from "../openrouter/image"
 import type { createSpeechGenerator } from "../openrouter/speech"
 import {
@@ -15,13 +16,47 @@ import { runGeneration } from "./runGeneration"
 type ToolOptions = {
   generate: Generate
   generateSpeech: ReturnType<typeof createSpeechGenerator>
+  loadBalance: LoadBalance
   settings: Settings
   progressIntervalMs: number
 }
 
+const balanceSchema = z.object({
+  key: z.object({
+    limit: z
+      .number()
+      .nullable()
+      .describe("API キーの上限（USD）。null は上限なし"),
+    limitRemaining: z
+      .number()
+      .nullable()
+      .describe("API キーの上限の残り（USD）。null は上限なし"),
+    usageDaily: z.number().describe("API キーの今日の使用額（USD）"),
+    usageMonthly: z.number().describe("API キーの今月の使用額（USD）"),
+    expiresAt: z
+      .string()
+      .nullable()
+      .describe("API キーの期限（ISO 8601）。null は期限なし"),
+  }),
+  account: z
+    .object({
+      remaining: z.number(),
+      totalCredits: z.number(),
+      totalUsage: z.number(),
+    })
+    .optional()
+    .describe("口座全体の残高（USD）。取得できないキーでは省く"),
+})
+
 export function registerTools(
   server: McpServer,
-  { generate, generateSpeech, settings, progressIntervalMs }: ToolOptions,
+  {
+    generate,
+    generateSpeech,
+    loadBalance,
+    settings,
+    progressIntervalMs,
+  }: ToolOptions,
 ) {
   server.registerTool(
     "generate_image",
@@ -112,5 +147,36 @@ export function registerTools(
         generate,
         request: (post) => generateBgm(post, { model: settings.bgm, prompt }),
       }),
+  )
+
+  server.registerTool(
+    "get_balance",
+    {
+      description:
+        "OpenRouter の API キーの残り・期限と、口座の残高を返す（課金なし）",
+      inputSchema: z.object({}),
+      outputSchema: balanceSchema,
+      annotations: { readOnlyHint: true },
+    },
+    async () => {
+      try {
+        const balance = await loadBalance()
+        return {
+          content: [{ type: "text", text: JSON.stringify(balance) }],
+          structuredContent: balance,
+        }
+      } catch (error) {
+        if (!(error instanceof OpenRouterError)) throw error
+        return {
+          content: [
+            {
+              type: "text",
+              text: `残高を取得できませんでした: ${error.message}`,
+            },
+          ],
+          isError: true,
+        }
+      }
+    },
   )
 }

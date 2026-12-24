@@ -8,6 +8,7 @@ import {
 import { createApp } from "../src/app"
 import { createCatalogLoader } from "../src/catalog"
 import { loadConfig } from "../src/config"
+import { createBalanceLoader } from "../src/openrouter/balance"
 import { createGenerate } from "../src/openrouter/client"
 import { createSettingsStore } from "../src/settings"
 
@@ -23,12 +24,19 @@ type SetupOptions = {
   timeoutMs?: number
   progressIntervalMs?: number
   mode?: "auto" | "legacy"
+  balanceReply?: (path: string, init: RequestInit) => Response
 }
 
 export async function setup(
   cleanups: AsyncDisposableStack,
   reply: Reply,
-  { env, timeoutMs, progressIntervalMs, mode = "auto" }: SetupOptions = {},
+  {
+    env,
+    timeoutMs,
+    progressIntervalMs,
+    mode = "auto",
+    balanceReply = () => new Response(null, { status: 503 }),
+  }: SetupOptions = {},
 ) {
   const requests: {
     url: string
@@ -54,6 +62,10 @@ export async function setup(
       settings: createSettingsStore(dataDir, defaults),
       loadCatalog: createCatalogLoader({
         fetch: async () => new Response(null, { status: 503 }),
+      }),
+      loadBalance: createBalanceLoader({
+        apiKey,
+        fetch: async (url, init) => balanceReply(new URL(url).pathname, init),
       }),
       progressIntervalMs,
     }).fetch,
