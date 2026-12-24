@@ -1,5 +1,6 @@
 import type { RowValue } from '../../shared/types'
 import { Button } from '../ui/button'
+import { PlusIcon } from '../ui/icons'
 import { useInitialFocus } from '../ui/use-initial-focus'
 import { Choices } from '../ui/choices'
 import {
@@ -11,6 +12,7 @@ import {
   renameCell,
   renamePick,
   resizeRange,
+  setPlain,
   shownTexts,
   take,
   taking,
@@ -41,21 +43,18 @@ function CellName({ index, at, name }: { index: number; at: number; name: string
 }
 
 function Cell({ pick, index, at, rows }: ListProps & { at: number; rows?: RowValue[][] | null }) {
-  const { cells } = pick.list
+  const { cells, plain } = pick.list
   const cell = cells[at]!
-  const isAlone = cells.length === 1
   const sample = rows && sampleOf(rows.map((row) => row[at] ?? null))
   const toggle = () => toggleMany(index, at)
   const canToggle = isConfirmed() && otherCell(pick, at, shownTexts()) !== undefined
   return (
     <li class="cell">
-      {(!isAlone || cell.name) && <CellName index={index} at={at} name={cell.name} />}
+      {!plain && <CellName index={index} at={at} name={cell.name} />}
       <span class="sample">{sample && <mark>{sample}</mark>}</span>
-      {!isAlone && (
-        <Button look="quiet" onClick={() => removeCell(index, at)}>
-          外す
-        </Button>
-      )}
+      <Button look="quiet" onClick={() => removeCell(index, at)}>
+        外す
+      </Button>
       {canToggle && (
         <span class="many">
           <Choices
@@ -72,44 +71,43 @@ function Cell({ pick, index, at, rows }: ListProps & { at: number; rows?: RowVal
 }
 
 function RangeActions({ index }: { index: number }) {
-  const current = taking.value
-  const isChoosing = current.kind === 'range' && current.pick === index
-  const isActive = current.kind === 'cells' && current.pick === index
   return (
     <div class="range" role="group" aria-label="1 件の範囲">
-      {isActive ? (
-        <>
-          <span>1 件の範囲</span>
-          <Button
-            look="quiet"
-            disabled={!nextRange(index, 1)}
-            onClick={() => resizeRange(index, 1)}
-          >
-            広げる
-          </Button>
-          <Button
-            look="quiet"
-            disabled={!nextRange(index, -1)}
-            onClick={() => resizeRange(index, -1)}
-          >
-            狭める
-          </Button>
-          <Button look="quiet" onClick={() => take({ kind: 'range', pick: index })}>
-            選び直す
-          </Button>
-        </>
-      ) : (
-        <Button look="outline" onClick={() => take({ kind: 'cells', pick: index })}>
-          {isChoosing ? '範囲の選び直しをやめる' : '項目を選ぶ'}
-        </Button>
-      )}
+      <span>1 件の範囲</span>
+      <Button look="quiet" disabled={!nextRange(index, 1)} onClick={() => resizeRange(index, 1)}>
+        広げる
+      </Button>
+      <Button look="quiet" disabled={!nextRange(index, -1)} onClick={() => resizeRange(index, -1)}>
+        狭める
+      </Button>
+      <Button look="quiet" onClick={() => take({ kind: 'range', pick: index })}>
+        選び直す
+      </Button>
     </div>
+  )
+}
+
+function AddCell({ index, hasCells }: { index: number; hasCells: boolean }) {
+  const current = taking.value
+  const isActive = current.kind === 'cells' && current.pick === index
+  const next = hasCells ? '次の項目' : '最初の項目'
+  return (
+    <button
+      type="button"
+      class="add-cell"
+      aria-pressed={String(isActive)}
+      onClick={() => take({ kind: 'cells', pick: index })}
+    >
+      <PlusIcon />
+      {isActive ? `写真の枠の中で、${next}を選んでください` : `写真で${next}を選ぶ`}
+    </button>
   )
 }
 
 export function ListValue({ pick, index }: ListProps) {
   const input = useInitialFocus(!pick.name)
-  const { cells, limit } = pick.list
+  const { cells, limit, plain } = pick.list
+  const isActive = taking.value.kind === 'cells' && taking.value.pick === index
   const rows = isConfirmed() ? listRows(pick, shownTexts()) : undefined
   return (
     <div class="list-value" role="group" aria-label={`一覧「${pick.name || '名前なし'}」`}>
@@ -131,7 +129,19 @@ export function ListValue({ pick, index }: ListProps) {
           外す
         </Button>
       </div>
-      {isConfirmed() && <RangeActions index={index} />}
+      {isConfirmed() && isActive && <RangeActions index={index} />}
+      <Choices
+        label="1 件の形"
+        choices={[
+          { label: 'オブジェクト', isChosen: !plain, choose: () => setPlain(index, false) },
+          {
+            label: '文字だけ',
+            isChosen: !!plain,
+            disabled: cells.length > 1,
+            choose: () => setPlain(index, true),
+          },
+        ]}
+      />
       {cells.length > 0 && (
         <ul class="cells">
           {cells.map((_, at) => (
@@ -139,6 +149,7 @@ export function ListValue({ pick, index }: ListProps) {
           ))}
         </ul>
       )}
+      {isConfirmed() && <AddCell index={index} hasCells={cells.length > 0} />}
       <label class="limit">
         先頭から
         <input

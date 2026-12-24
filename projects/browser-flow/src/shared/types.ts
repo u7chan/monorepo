@@ -87,7 +87,7 @@ export type PageView = {
 
 export type PageCell = { name: string; css: string; many?: true }
 
-export type PageList = { limit: number | null; cells: PageCell[] }
+export type PageList = { limit: number | null; cells: PageCell[]; plain?: true }
 
 export type PageField = { name: string; css: string; list?: PageList }
 

@@ -38,6 +38,11 @@
         color: var(--color-surface);
       }
 
+      &:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+
       &:focus-visible {
         outline-offset: -4px;
       }

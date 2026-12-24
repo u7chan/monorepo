@@ -14,17 +14,18 @@ const isComplete = ({ name, css, list }: PageField): boolean =>
   isText(css) &&
   (!list ||
     (list.cells.length > 0 &&
-      list.cells.every(
-        (cell) => isText(cell.css) && (list.cells.length === 1 || isText(cell.name)),
-      )))
+      (!list.plain || list.cells.length === 1) &&
+      list.cells.every((cell) => isText(cell.css) && (list.plain || isText(cell.name)))))
 
 const trimNames = ({ name, css, list }: PageField): PageField => ({
   name: name.trim(),
   css,
   ...(list && {
     list: {
-      limit: list.limit,
-      cells: list.cells.map((cell) => toCell({ ...cell, name: cell.name.trim() })),
+      ...list,
+      cells: list.cells.map((cell) =>
+        toCell({ ...cell, name: list.plain ? '' : cell.name.trim() }),
+      ),
     },
   }),
 })
@@ -33,13 +34,11 @@ const cellSource = ({ css, many }: PageCell) => ({ css, ...(many && { many }) })
 
 function fieldSource({ css, list }: PageField) {
   if (!list) return { css }
-  const { limit, cells } = list
+  const { limit, cells, plain } = list
   return {
     list: { css },
     ...(limit !== null && { limit }),
-    ...(cells[0]!.name
-      ? { fields: sourceByName(cells, cellSource) }
-      : { value: cellSource(cells[0]!) }),
+    ...(plain ? { value: cellSource(cells[0]!) } : { fields: sourceByName(cells, cellSource) }),
   }
 }
 
@@ -130,7 +129,12 @@ function toPageField(name: string, field: ExtractField): PageField | null {
     const cells = field.cells.map(({ name, css, many }) =>
       toCell({ name: name ?? '', css, ...(many && { many }) }),
     )
-    return { name, css: field.css, list: { limit: field.limit, cells } }
+    const isPlain = field.cells[0]!.name === null
+    return {
+      name,
+      css: field.css,
+      list: { limit: field.limit, cells, ...(isPlain && { plain: true }) },
+    }
   }
   return field.target.by === 'css' ? { name, css: field.target.css } : null
 }

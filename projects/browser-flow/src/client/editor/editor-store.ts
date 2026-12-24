@@ -325,10 +325,12 @@ function setRange(index: number | null, css: string, at: Point) {
       !pick.list &&
       texts.some((text) => text.css === pick.css && text.rows.some((row) => row.css === css)),
   )
+  const cells = cellsWithin(css, before, joined)
+  const isPlain = before?.list?.plain && cells.length <= 1
   const pick: Pick = {
     name: before?.name ?? '',
     css,
-    list: { limit: before?.list?.limit ?? null, cells: cellsWithin(css, before, joined) },
+    list: { limit: before?.list?.limit ?? null, cells, ...(isPlain && { plain: true }) },
     at,
   }
   const changed = before
@@ -339,7 +341,9 @@ function setRange(index: number | null, css: string, at: Point) {
 }
 
 export function chooseRange(css: string, at: Point) {
-  if (taking.value.kind === 'range') setRange(taking.value.pick, css, at)
+  if (taking.value.kind !== 'range') return
+  const existing = picks.value.findIndex((pick) => pick.list && pick.css === css)
+  setRange(taking.value.pick ?? (existing < 0 ? null : existing), css, at)
 }
 
 export function nextRange(index: number, step: 1 | -1): PageGroup | undefined {
@@ -401,12 +405,15 @@ export function renameCell(index: number, cellIndex: number, name: string) {
 }
 
 export function removeCell(index: number, cellIndex: number) {
-  changeList(index, (list) => {
-    const cells = list.cells.toSpliced(cellIndex, 1)
-    return {
-      ...list,
-      cells: cells.length > 1 ? cells : cells.map((cell) => ({ ...cell, name: '' })),
-    }
+  changeList(index, (list) => ({ ...list, cells: list.cells.toSpliced(cellIndex, 1) }))
+}
+
+export function setPlain(index: number, plain: boolean) {
+  // changeList を使わない: 形だけの変更で、確かめた値を捨ててしまう
+  picks.value = picks.value.map((pick, at) => {
+    if (at !== index || !pick.list || (plain && pick.list.cells.length > 1)) return pick
+    const { limit, cells } = pick.list
+    return { ...pick, list: { limit, cells, ...(plain && { plain }) } }
   })
 }
 
@@ -426,7 +433,12 @@ function pickInList(index: number, pick: Pick & ListPick, source: PageText) {
   const at = cellAt(source, pick)
   const { cell } = source.rows.find(({ css }) => css === pick.css)!
   if (at >= 0) removeCell(index, at)
-  else changeList(index, (list) => ({ ...list, cells: [...list.cells, { name: '', css: cell }] }))
+  else
+    changeList(index, ({ limit, cells, plain }) => ({
+      limit,
+      cells: [...cells, { name: '', css: cell }],
+      ...(plain && !cells.length && { plain }),
+    }))
 }
 
 export function pickText(source: PageText) {
@@ -494,7 +506,10 @@ const trimField = ({ name, css, list }: Pick): PageField => ({
   name: name.trim(),
   css,
   ...(list && {
-    list: { ...list, cells: list.cells.map((cell) => ({ ...cell, name: cell.name.trim() })) },
+    list: {
+      ...list,
+      cells: list.cells.map((cell) => ({ ...cell, name: list.plain ? '' : cell.name.trim() })),
+    },
   }),
 })
 
@@ -540,7 +555,8 @@ function missingInPicks(): string {
   const lists = picks.value.flatMap(({ list }) => list ?? [])
   const cellNames = lists.map(({ cells }) => cells.map(({ name }) => name.trim()))
   if (cellNames.some((names) => !names.length)) return '項目を選ぶ'
-  if (cellNames.some((names) => names.length > 1 && names.includes(''))) return '項目に名前を付ける'
+  if (lists.some(({ plain }, at) => !plain && cellNames[at]!.includes('')))
+    return '項目に名前を付ける'
   return cellNames.some((names) => new Set(names).size < names.length) ? '項目の名前が重複' : ''
 }
 

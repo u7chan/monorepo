@@ -9,13 +9,12 @@ const nameOf = (name: string, index: number) => name.trim() || `（名前なし 
 function listSample(pick: Pick & ListPick) {
   const rows = listRows(pick, shownTexts())
   if (!rows) return null
-  const { cells } = pick.list
+  const { cells, plain } = pick.list
   if (!cells.length) return []
-  const isPlain = cells.length === 1 && !cells[0]!.name.trim()
   const samples = rows
     .slice(0, maxRows)
     .map((row) =>
-      isPlain
+      plain
         ? row[0]
         : Object.fromEntries(cells.map((cell, at) => [nameOf(cell.name, at), row[at]])),
     )

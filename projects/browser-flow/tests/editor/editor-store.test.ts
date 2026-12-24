@@ -8,6 +8,7 @@ import {
   chooseRange,
   nextRange,
   resizeRange,
+  setPlain,
   take,
   taking,
   toggleMany,
@@ -705,9 +706,11 @@ describe('一覧', () => {
     expect(picks.value[0]).toMatchObject({ css: 'li', list: { cells: [{ name: 'tag' }] } })
   })
 
-  it('枠の中の文字を選ぶと項目が増え、もう一度選ぶと外れる', async () => {
+  it('枠の中の文字を選ぶたびに、名前の要る項目が増え、もう一度選ぶと外れる', async () => {
     await openList()
     renamePick(0, 'news')
+    expect(saveProblem()).toBe('一覧の項目に名前を付けてください')
+    renameCell(0, 0, 'x')
     expect(saveProblem()).toBe('')
     pickText(texts[5]!)
     expect(rowsOf(0)).toEqual([
@@ -717,13 +720,36 @@ describe('一覧', () => {
       ['a3', null],
     ])
     expect(saveProblem()).toBe('一覧の項目に名前を付けてください')
-    renameCell(0, 0, 'x')
     renameCell(0, 1, 'x')
     expect(saveProblem()).toBe('項目の名前が重なっています')
     pickText(texts[1]!)
     expect(saveProblem()).toBe('')
     pickText(texts[0]!)
     expect(saveProblem()).toBe('一覧の中で取得する項目を選んでください')
+  })
+
+  it('文字だけにすると名前が要らず、項目を足すとオブジェクトに戻る', async () => {
+    await openList()
+    renamePick(0, 'news')
+    setPlain(0, true)
+    expect(saveProblem()).toBe('')
+    pickText(texts[1]!)
+    expect(picks.value[0]!.list!.plain).toBeUndefined()
+    setPlain(0, true)
+    expect(picks.value[0]!.list!.plain).toBeUndefined()
+  })
+
+  it('同じ枠をもう一度選ぶと、一覧を増やさず続きから選べる', async () => {
+    await openList()
+    renamePick(0, 'news')
+    renameCell(0, 0, 'title')
+    take({ kind: 'value' })
+    take({ kind: 'range', pick: null })
+    chooseRange('li', inTag)
+    expect(picks.value).toMatchObject([
+      { name: 'news', list: { cells: [{ name: 'title', css: 'a' }] } },
+    ])
+    expect(taking.value).toEqual({ kind: 'cells', pick: 0 })
   })
 
   it('項目を全部に切り替えると配列になり、ない件は空になる', async () => {

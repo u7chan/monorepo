@@ -555,7 +555,7 @@ describe('画面からの追加、編集、削除', () => {
       {
         name: '価格',
         css: 'css:light=tbody > tr',
-        list: { limit: 2, cells: [{ name: '', css: 'td.price' }] },
+        list: { limit: 2, cells: [{ name: '', css: 'td.price' }], plain: true },
       },
       {
         name: '価格表',
@@ -598,6 +598,12 @@ describe('画面からの追加、編集、削除', () => {
 
   it.each([
     ['値がない', { fields: [] }],
+    [
+      '一覧の項目に名前がない',
+      {
+        fields: [{ name: 'a', css: 'li', list: { limit: null, cells: [{ name: '', css: 'b' }] } }],
+      },
+    ],
     ['一覧の項目がない', { fields: [{ name: 'a', css: 'li', list: { limit: null, cells: [] } }] }],
     ['値の名前が重なっている', { fields: [1, 2].map(() => ({ name: 'a', css: 'p' })) }],
     ['フローの名前がない', { name: ' ' }],

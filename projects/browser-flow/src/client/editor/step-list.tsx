@@ -150,7 +150,7 @@ function ShotsSetting() {
 }
 
 function summarize({ name, list }: Pick): string {
-  const names = list?.cells.flatMap((cell) => cell.name || []) ?? []
+  const names = list && !list.plain ? list.cells.flatMap((cell) => cell.name || []) : []
   return `${name || '名前なし'}${names.length ? `（${names.join('、')}）` : ''}`
 }
 
