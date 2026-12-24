@@ -10,6 +10,7 @@ import {
 } from "../shared/contract";
 import { formatAmount, formatCost, formatFetchedAt, unitSuffix } from "../shared/format";
 import { fetchModels, masterDownloadUrl, updateJudgment, uploadMaster } from "./api";
+import { Icon, type IconName } from "./Icon";
 import {
   buildSections,
   countByKind,
@@ -98,21 +99,22 @@ export function App() {
   return (
     <main class="page">
       <header class="head">
-        <div>
-          <h1>Cost Master</h1>
-          {state.status === "ok" ? (
-            <p class="meta">
-              価格の取得 {formatFetchedAt(state.payload.fetchedAt)} ・ v{state.payload.version}
-            </p>
-          ) : null}
+        <img class="brand-mark" src="/icons/icon-192.png" alt="" width="40" height="40" />
+        <div class="head-text">
+          <h1>
+            Cost Master
+            {state.status === "ok" ? <span class="badge">v{state.payload.version}</span> : null}
+          </h1>
+          {state.status === "ok" ? <p class="caption">価格の取得 {formatFetchedAt(state.payload.fetchedAt)}</p> : null}
         </div>
         <button
-          class="button secondary"
+          class="button"
           type="button"
           aria-expanded={panelOpen}
           aria-controls="master-panel"
           onClick={() => setPanel(!panelOpen)}
         >
+          <Icon name={panelOpen ? "close" : "upload"} />
           {panelOpen ? "閉じる" : "マスタを更新"}
         </button>
       </header>
@@ -122,31 +124,52 @@ export function App() {
         <MasterPanel onSettled={onSettled} />
       </div>
 
-      {state.status === "loading" ? (
-        <p class="notice" role="status">
-          読み込み中…
-        </p>
-      ) : null}
-      {state.status === "error" ? (
-        <p class="notice error" role="alert">
-          {state.message}
-        </p>
-      ) : null}
+      {state.status === "loading" ? <ModelListSkeleton /> : null}
+      {state.status === "error" ? <ErrorNotice text={state.message} /> : null}
       {state.status === "ok" ? (
         <ModelList
           payload={state.payload}
           view={view}
           onViewChange={(change) => setView((current) => ({ ...current, ...change }))}
           pending={pending}
-          toggleError={toggleError}
           onToggle={toggle}
         />
       ) : null}
+      {toggleError === null ? null : (
+        <div class="toast">
+          <ErrorNotice text={toggleError} />
+        </div>
+      )}
     </main>
   );
 }
 
-type SegmentOption<T extends string> = { value: T; label: string; count?: number };
+function ErrorNotice({ text }: { text: string }) {
+  return (
+    <p class="notice error" role="alert">
+      <Icon name="alert" />
+      <span>{text}</span>
+    </p>
+  );
+}
+
+function ModelListSkeleton() {
+  return (
+    <div class="panel" role="status">
+      <span class="visually-hidden">読み込み中…</span>
+      <div class="toolbar">
+        <span class="skeleton" />
+      </div>
+      {Array.from({ length: 8 }, (_, index) => (
+        <div key={index} class="skeleton-row">
+          <span class="skeleton" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+type SegmentOption<T extends string> = { value: T; label: string; icon?: IconName; count?: number };
 
 function Segmented<T extends string>({
   name,
@@ -183,6 +206,7 @@ function Segmented<T extends string>({
             checked={option.value === value}
             onChange={() => onChange(option.value)}
           />
+          {option.icon === undefined ? null : <Icon name={option.icon} />}
           {option.label}
           {option.count === undefined ? null : <span class="seg-count">{option.count}</span>}
         </label>
@@ -233,20 +257,18 @@ function ModelList({
   view,
   onViewChange,
   pending,
-  toggleError,
   onToggle,
 }: {
   payload: CostMasterPayload;
   view: ListView;
   onViewChange: (change: Partial<ListView>) => void;
   pending: string | null;
-  toggleError: string | null;
   onToggle: (modelId: string, enabled: boolean) => void;
 }) {
   const groups = groupByModel(payload.models);
 
   if (groups.length === 0) {
-    return <p class="notice">価格が宣言されているモデルがありません。prices.json をアップロードしてください。</p>;
+    return <p class="panel empty">価格が宣言されているモデルがありません。prices.json をアップロードしてください。</p>;
   }
 
   const counts = countByKind(groups);
@@ -254,12 +276,17 @@ function ModelList({
   const sections = buildSections(filterGroups(groups, view), view.sort);
 
   return (
-    <>
+    <div class="panel">
       <div class="toolbar">
         <Segmented
           name="category"
           label="モデルの種類"
-          options={COST_KINDS.map((kind) => ({ value: kind, label: KIND_LABEL[kind], count: counts[kind] }))}
+          options={COST_KINDS.map((kind) => ({
+            value: kind,
+            label: KIND_LABEL[kind],
+            icon: kind,
+            count: counts[kind],
+          }))}
           value={view.kind}
           onChange={(kind) => onViewChange({ kind })}
         />
@@ -270,29 +297,27 @@ function ModelList({
           value={view.sort}
           onChange={(sort) => onViewChange({ sort })}
         />
-        <input
-          class="search"
-          type="search"
-          aria-label="モデル名・提供元で絞り込む"
-          placeholder="モデル名・提供元"
-          value={view.query}
-          onInput={(event) => onViewChange({ query: event.currentTarget.value })}
-        />
+        <div class="search">
+          <Icon name="search" />
+          <input
+            type="search"
+            aria-label="モデル名・提供元で絞り込む"
+            placeholder="モデル名・提供元"
+            value={view.query}
+            onInput={(event) => onViewChange({ query: event.currentTarget.value })}
+          />
+        </div>
         <button
-          class="filter"
+          class="button filter"
           type="button"
           aria-pressed={view.onlyHidden}
           onClick={() => onViewChange({ onlyHidden: !view.onlyHidden })}
         >
+          <Icon name="hidden" />
           出さない {hiddenCount}
         </button>
-        {toggleError === null ? null : (
-          <p class="notice error" role="alert">
-            {toggleError}
-          </p>
-        )}
       </div>
-      {sections.length === 0 ? <p class="notice">{emptyMessage(view)}</p> : null}
+      {sections.length === 0 ? <p class="empty">{emptyMessage(view)}</p> : null}
       {sections.map(({ unit, entries }) => {
         const heading = headingOf(unit, view.kind);
         const id = `section-${unit ?? "name"}`;
@@ -300,10 +325,11 @@ function ModelList({
         return (
           <section key={id} class="section" aria-labelledby={id}>
             <div class="section-head">
-              <h2 id={id} class="section-title">
-                {heading.title}
-              </h2>
+              <h2 id={id}>{heading.title}</h2>
               <span class="caption">{heading.caption}</span>
+              <span class="switch-label" aria-hidden="true">
+                一覧に出す
+              </span>
             </div>
             <ul class="group">
               {entries.map((entry) => (
@@ -319,7 +345,7 @@ function ModelList({
           </section>
         );
       })}
-    </>
+    </div>
   );
 }
 
@@ -341,13 +367,13 @@ function ModelRow({
 
   return (
     <li class={group.enabled ? "model" : "model is-off"}>
-      <div class="model-main">
-        <div class="model-name">
-          <span class="model-title">{name}</span>
-          {provider === "" ? null : <span class="model-provider">{provider}</span>}
-          {group.enabled ? null : <span class="model-state">出さない</span>}
-          {group.note === null ? null : <p class="model-note">{group.note}</p>}
-        </div>
+      <div class="model-name">
+        <span class="model-title">{name}</span>
+        {group.enabled ? null : <span class="badge warn">出さない</span>}
+        {group.note === null ? null : <p class="caption">{group.note}</p>}
+      </div>
+      <div class="model-facts">
+        <span class="model-provider">{provider}</span>
         {input === null ? null : <span class="model-input">入力 {priceText(input, unit)}</span>}
         {inputOnlyToken ? <span class="model-input">入力のみ</span> : null}
         {count > 1 ? (
@@ -359,9 +385,7 @@ function ModelRow({
             onClick={() => setOpen(!open)}
           >
             {count} 種類{highestUsd > lowest.costUsd ? ` 〜${formatAmount(highestUsd, unit)}` : ""}
-            <svg class="more-arrow" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" focusable="false">
-              <path d="M1.5 3.5 5 7l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" />
-            </svg>
+            <Icon name="chevron" />
           </button>
         ) : null}
       </div>
@@ -430,13 +454,11 @@ const MASTER_DESCRIPTION: Record<MasterKind, string> = {
 
 function MasterPanel({ onSettled }: { onSettled: (applied: boolean) => void }) {
   return (
-    <section class="master" aria-label="マスタの更新">
-      <div class="group">
-        {MASTER_KINDS.map((kind) => (
-          <MasterFileRow key={kind} kind={kind} onSettled={onSettled} />
-        ))}
-      </div>
-      <p class="caption">
+    <section class="panel" aria-label="マスタの更新">
+      {MASTER_KINDS.map((kind) => (
+        <MasterFileRow key={kind} kind={kind} onSettled={onSettled} />
+      ))}
+      <p class="caption master-foot">
         直前のファイルは <code>.bak</code> に 1 世代だけ残り、スイッチの操作でも上書きされます。
         戻す用のファイルは先にダウンロードしてください。
       </p>
@@ -471,49 +493,59 @@ function MasterFileRow({ kind, onSettled }: { kind: MasterKind; onSettled: (appl
 
   return (
     <div class="master-row">
+      <span class="master-icon">
+        <Icon name="file" />
+      </span>
       <div class="master-text">
         <span class="master-name">{kind}.json</span>
-        <span class="master-description">{MASTER_DESCRIPTION[kind]}</span>
-        {file === null ? null : <span class="master-file">選択中: {file.name}</span>}
+        <span class="caption">{MASTER_DESCRIPTION[kind]}</span>
       </div>
-      <a class="button secondary" href={masterDownloadUrl(kind)} aria-label={`現在の ${kind}.json をダウンロード`}>
-        ダウンロード
-      </a>
-      <label class={busy ? "button neutral is-disabled" : "button neutral"}>
-        ファイルを選ぶ
-        <input
-          class="file"
-          type="file"
-          accept="application/json,.json"
-          aria-label={`アップロードする ${kind}.json を選ぶ`}
-          disabled={busy}
-          onChange={(event) => {
-            const selected = event.currentTarget.files?.[0];
+      <div class="master-actions">
+        <a class="button" href={masterDownloadUrl(kind)} aria-label={`現在の ${kind}.json をダウンロード`}>
+          <Icon name="download" />
+          ダウンロード
+        </a>
+        <label class={busy ? "button is-disabled" : "button"}>
+          <Icon name="upload" />
+          ファイルを選ぶ
+          <input
+            class="file"
+            type="file"
+            accept="application/json,.json"
+            aria-label={`アップロードする ${kind}.json を選ぶ`}
+            disabled={busy}
+            onChange={(event) => {
+              const selected = event.currentTarget.files?.[0];
 
-            // 同じファイルを直して選び直しても change が起きるように、選択は state に移して input を空へ戻す
-            event.currentTarget.value = "";
+              // 同じファイルを直して選び直しても change が起きるように、選択は state に移して input を空へ戻す
+              event.currentTarget.value = "";
 
-            if (selected !== undefined) {
-              setFile(selected);
-              setNote(null);
-            }
-          }}
-        />
-      </label>
+              if (selected !== undefined) {
+                setFile(selected);
+                setNote(null);
+              }
+            }}
+          />
+        </label>
+      </div>
       {file === null ? null : (
-        <button
-          class="button primary"
-          type="button"
-          aria-label={`選択した ${file.name} を ${kind}.json に反映する`}
-          onClick={() => void submit(file)}
-          disabled={busy}
-        >
-          {busy ? "反映中" : "反映する"}
-        </button>
+        <div class="master-selected">
+          <span class="master-file">選択中: {file.name}</span>
+          <button
+            class="button primary"
+            type="button"
+            aria-label={`選択した ${file.name} を ${kind}.json に反映する`}
+            onClick={() => void submit(file)}
+            disabled={busy}
+          >
+            {busy ? "反映中" : "反映する"}
+          </button>
+        </div>
       )}
       {note === null ? null : (
-        <p class={note.error ? "master-note error" : "master-note ok"} role={note.error ? "alert" : "status"}>
-          {note.text}
+        <p class={note.error ? "notice error" : "notice ok"} role={note.error ? "alert" : "status"}>
+          <Icon name={note.error ? "alert" : "check"} />
+          <span>{note.text}</span>
         </p>
       )}
     </div>
