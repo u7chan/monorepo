@@ -159,7 +159,7 @@ test("終了行は終了時刻と、所要時間があるときだけ「所要�
     [summary({ status: "completed", finishedAt: NOW - 60_000, lastRunDurationMs: 18 * 60_000 + 24_000 })],
     NOW,
   );
-  assert.equal(activityFinishedLabel(withDuration, NOW, { timeZone: "UTC" }), "05:31 終了 · 所要 18分24秒");
+  assert.equal(activityFinishedLabel(withDuration, NOW, { timeZone: "UTC" }), "05:31 終了（所要 18分24秒）");
   const [withoutDuration] = activityRows([summary({ status: "stopped", finishedAt: NOW - 60_000 })], NOW);
   assert.equal(activityFinishedLabel(withoutDuration, NOW, { timeZone: "UTC" }), "05:31 終了");
   assert.equal(activityElapsedLabel(withDuration, NOW), undefined, "終了行に毎秒の数字は出さない");

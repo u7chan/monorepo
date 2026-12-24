@@ -113,26 +113,18 @@ function RowBody({
   return (
     <span className="grid min-w-0 flex-1 gap-1">
       <span className="min-w-0 text-1sm font-medium break-words text-ink-strong min-[641px]:truncate">{row.title}</span>
-      <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-1xs text-ink-soft">
+      <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-1xs text-ink-soft">
         <span className="inline-flex max-w-full min-w-0 items-center rounded-full border border-line px-1.5 text-1xs text-ink-soft">
           <span className="min-w-0 truncate">{spaceName ?? "不明なスペース"}</span>
         </span>
         <span className="min-w-0 truncate">{row.agentName}</span>
         {elapsed !== undefined ? (
-          <>
-            <span aria-hidden="true">·</span>
-            {/* 毎秒変わる数字は読み上げの live region にしない (視覚更新だけ) */}
-            <span className="min-w-12 shrink-0 tabular-nums" title={sinceTitle}>
-              {elapsed}
-            </span>
-          </>
+          // 毎秒変わる数字は読み上げの live region にしない (視覚更新だけ)
+          <span className="min-w-12 shrink-0 tabular-nums" title={sinceTitle}>
+            {elapsed}
+          </span>
         ) : null}
-        {finished !== undefined ? (
-          <>
-            <span aria-hidden="true">·</span>
-            <span className="shrink-0 tabular-nums">{finished}</span>
-          </>
-        ) : null}
+        {finished !== undefined ? <span className="shrink-0 tabular-nums">{finished}</span> : null}
         {served ? (
           <span
             title="この会話のサービスが公開中"
