@@ -5,6 +5,7 @@
 import type { Space } from "server";
 import type { Route } from "./route";
 import { ownerLinkSpace } from "./spaceSelection";
+import { switchSpace, type SpaceSwitchDeps } from "./spaceSwitch";
 
 export type OwnerLinkDeps = {
   spaces: Space[];
@@ -24,4 +25,21 @@ export function openOwnerSession(sessionId: string, spaceId: string | undefined,
   }
   deps.navigate({ view: "chat", sessionId });
   deps.selectSpace(switchTo);
+}
+
+export type PushSessionDeps = Omit<SpaceSwitchDeps, "navigateToChat"> & Pick<OwnerLinkDeps, "navigate" | "openInPlace">;
+
+/** Web 通知から会話を開く。入力中に押されることがあるため、別スペースへは通常の切替と同じ確認を通す */
+export async function openPushSession(
+  sessionId: string,
+  spaceId: string | undefined,
+  { navigate, openInPlace, ...deps }: PushSessionDeps,
+): Promise<void> {
+  const { spaces, selectedId } = deps.current();
+  const switchTo = ownerLinkSpace(spaceId, selectedId, [...spaces]);
+  if (!switchTo) {
+    openInPlace(sessionId);
+    return;
+  }
+  await switchSpace(switchTo, { ...deps, navigateToChat: () => navigate({ view: "chat", sessionId }) });
 }

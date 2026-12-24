@@ -1,12 +1,14 @@
 // Web 通知の純ロジック。使えない端末の理由・この端末の結果・ベルを On にできる条件・会話を開く依頼の検査を固定する。
 
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import test from "node:test";
 import { notificationHasFailure, notifyCannotEnable, notifyDeliverable } from "../src/lib/notifications";
 import {
   currentPushDevice,
   openSessionRequest,
   pushBlocker,
+  pushDeviceId,
   pushResultView,
   subscribedWithKey,
 } from "../src/lib/webPush";
@@ -71,4 +73,9 @@ test("会話を開く依頼は、形の合うものだけ受け付ける", () =>
   for (const bad of [null, "s1", { type: "other", sessionId: "s1" }, { type: "u7agent:open-session" }]) {
     assert.equal(openSessionRequest(bad), null);
   }
+});
+
+test("端末の id は、サーバーと同じ endpoint の SHA-256 になる", async () => {
+  const endpoint = "https://fcm.googleapis.com/fcm/send/a:b";
+  assert.equal(await pushDeviceId(endpoint), createHash("sha256").update(endpoint).digest("hex"));
 });

@@ -149,6 +149,7 @@ export class WebPushChannel {
     if (!this.#vapid) throw httpError(409, PUSH_KEY_UNAVAILABLE_MESSAGE);
     const id = createHash("sha256").update(normalized).digest("hex");
     this.#retainSecret(normalized);
+    this.#retainSecret(keys.auth);
     const plaintext = JSON.stringify({ endpoint: normalized, keys: { p256dh: keys.p256dh, auth: keys.auth } });
     const encrypted = cipher.encrypt("push_subscriptions", pushSubscriptionOwner(id), plaintext);
     this.#db.savePushSubscription({ id, ...encrypted, updatedAt: Date.now() }, PUSH_DEVICES_MAX);
@@ -257,7 +258,6 @@ export class WebPushChannel {
     if (!this.#vapid) throw new Error("no vapid key");
     const plaintext = this.#requireCipher().decrypt("push_subscriptions", pushSubscriptionOwner(device.id), device);
     const target = JSON.parse(plaintext) as PushSubscriptionBody;
-    this.#retainSecret(target.endpoint);
     const details = generateRequestDetails(target, JSON.stringify(message), {
       vapidDetails: { subject: VAPID_SUBJECT, ...this.#vapid },
       TTL: UNDELIVERED_EXPIRY_SECONDS,

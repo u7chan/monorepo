@@ -43,6 +43,12 @@ export function pushResultView(result: NotificationResult | undefined): Notifica
   return { ok: false, headline: `通知の配信サーバーが受け付けませんでした${status}` };
 }
 
+/** サーバーが端末の id に使う、endpoint の SHA-256。登録し直さずに、この端末の登録を一覧から見つける */
+export async function pushDeviceId(endpoint: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(new URL(endpoint).href));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 /** 購読がサーバーの今の公開鍵で作られているか。違う購読へは送れない */
 export function subscribedWithKey(applicationServerKey: ArrayBuffer | null, publicKey: string): boolean {
   if (!applicationServerKey) return false;

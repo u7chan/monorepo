@@ -11,6 +11,7 @@ import { createBffApp } from "../src/app";
 import { AppDb } from "../src/app-db";
 import { APP_SECRET_MASTER_KEY_MESSAGE } from "../src/app-secrets";
 import { NotificationService } from "../src/notifications";
+import { retainStoredSecrets } from "../src/stored-secrets";
 import { createSecretMasker } from "../src/redact";
 import { SECRET_MASTER_KEY_ENV, type AppSecretCipher } from "../src/secret-crypto";
 import {
@@ -252,6 +253,25 @@ test("master key が変わったら送らず、有効にし直すと鍵を作り
   assert.notEqual(changed.service.push.status().publicKey, previousKey);
   assert.equal(changed.service.push.status().devices.length, 1, "古い鍵の端末は残さない");
   assert.equal(changed.service.push.status().errorMessage, null);
+});
+
+test("端末の宛先と鍵は、登録した時点と、再起動後の最初の送信より前に伏せる対象になる", () => {
+  const retained: string[] = [];
+  const db = AppDb.open({ storeDir: null });
+  const service = new NotificationService({
+    db,
+    cipher: testAppCipher(),
+    retainSecret: (value) => retained.push(value),
+  });
+  const target = subscription("masked");
+  service.push.ensureKey();
+  service.push.subscribe(target);
+  assert.ok(retained.includes(target.endpoint) && retained.includes(target.keys.auth));
+
+  const restored: string[] = [];
+  const result = retainStoredSecrets(db, { app: testAppCipher(), secret: null }, (value) => restored.push(value));
+  assert.deepEqual(result, { retained: 2, undecryptable: 0 });
+  assert.deepEqual(restored, [target.endpoint, target.keys.auth]);
 });
 
 test("API は宛先と鍵を返さず、再起動後も同じ端末へ送れる", async () => {

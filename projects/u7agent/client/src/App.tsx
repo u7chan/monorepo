@@ -55,7 +55,7 @@ import { classifyFileRefFailure, createFileRefOpener, fileRefCheckPath, type Fil
 import { resolveActivitySidebarPlacement, resolveSidebarPlacement } from "./lib/layout";
 import { useOpenSessionFromPush, usePushViewingReport } from "./hooks/usePushDevice";
 import { listenConversationReset, notifyConversationReset } from "./lib/conversationResetSignal";
-import { openOwnerSession } from "./lib/ownerLink";
+import { openOwnerSession, openPushSession } from "./lib/ownerLink";
 import { queuedSendsOf } from "./lib/queueWait";
 import { sessionPath, settingsTabRoute } from "./lib/route";
 import {
@@ -69,7 +69,7 @@ import { sessionFilesRoot } from "./lib/sessionFiles";
 import { sessionEnvScope } from "./lib/sessionEnv";
 import { sessionsInSpace } from "./lib/spaceSessions";
 import { spaceSwitchConfirmRequest } from "./lib/spaceSettings";
-import { switchSpace } from "./lib/spaceSwitch";
+import { switchSpace, type SpaceSwitchDeps } from "./lib/spaceSwitch";
 import { serveTunnelEntry } from "./lib/serveTunnel";
 import {
   servedAppBusy,
@@ -255,14 +255,14 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
     composerDraftRef.current = hasDraft;
   }, []);
   const spaceRef = useLatestRef(space);
+  const spaceSwitchDeps: Omit<SpaceSwitchDeps, "navigateToChat"> = {
+    current: () => ({ spaces: spaceRef.current.spaces, selectedId: spaceRef.current.selected.id }),
+    hasUnsentInput: () => composerDraftRef.current || app.attachments.length > 0 || voiceInputPhase !== "idle",
+    confirm: (target) => confirm(spaceSwitchConfirmRequest(target)),
+    select: (id) => spaceRef.current.select(id),
+  };
   const handleSelectSpace = (spaceId: string) =>
-    void switchSpace(spaceId, {
-      current: () => ({ spaces: spaceRef.current.spaces, selectedId: spaceRef.current.selected.id }),
-      hasUnsentInput: () => composerDraftRef.current || app.attachments.length > 0 || voiceInputPhase !== "idle",
-      confirm: (target) => confirm(spaceSwitchConfirmRequest(target)),
-      navigateToChat: openChatWithoutSession,
-      select: (id) => spaceRef.current.select(id),
-    });
+    void switchSpace(spaceId, { ...spaceSwitchDeps, navigateToChat: openChatWithoutSession });
   /** 会話の全削除の直後。他タブへ知らせ、選択中のスペースが残っていれば一覧と開いた会話を取り直す */
   const syncAfterConversationReset = async (): Promise<void> => {
     try {
@@ -640,7 +640,7 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
   );
 
   /**
-   * 設定面のリンク（共有物の公開元 / ランタイムの起動元）と Web 通知から会話へ移る。所属が別スペースなら
+   * 設定面のリンク（共有物の公開元 / ランタイムの起動元）から会話へ移る。所属が別スペースなら
    * 会話を URL に載せてから切り替える (切替は App ごと作り直すため順序を入れ替えない)。
    */
   const openSettingsSession = useCallback(
@@ -662,7 +662,14 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
     [app, backToChat, navigate, space],
   );
 
-  useOpenSessionFromPush(({ sessionId, spaceId }) => openSettingsSession(sessionId, spaceId));
+  useOpenSessionFromPush(
+    ({ sessionId, spaceId }) =>
+      void openPushSession(sessionId, spaceId, {
+        ...spaceSwitchDeps,
+        navigate,
+        openInPlace: (id) => openSettingsSession(id),
+      }),
+  );
   usePushViewingReport(app.notifications.push.deviceId, route.view === "chat" ? app.sessionId : "");
 
   // 会話の通知トグル。note は On で配信できない間は常に、Off では押した後だけ出す (Off へは常に戻せる)。

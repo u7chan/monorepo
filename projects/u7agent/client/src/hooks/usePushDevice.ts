@@ -5,6 +5,7 @@ import {
   currentPushDevice,
   openSessionRequest,
   pushBlocker,
+  pushDeviceId,
   subscribedWithKey,
   type OpenSessionRequest,
   type PushBlocker,
@@ -81,6 +82,28 @@ export function usePushDevice(settings: NotificationsResponse | null, refresh: (
       }
     })();
   }, [blocker, publicKey, refresh]);
+
+  // 別のタブで切り替えると購読も変わる。登録はせず照合だけにする (登録すると、失効で外れた端末が戻る)
+  const deviceIds = (settings?.push.devices ?? [])
+    .map(({ id }) => id)
+    .sort()
+    .join();
+  useEffect(() => {
+    if (blocker || !publicKey) return;
+    let current = true;
+    void (async () => {
+      try {
+        const subscription = await (await pushManager()).getSubscription();
+        const id = subscription ? await pushDeviceId(subscription.endpoint) : null;
+        if (current) setDeviceId(id);
+      } catch {
+        // 照合できない間は、直前の状態を保つ
+      }
+    })();
+    return () => {
+      current = false;
+    };
+  }, [blocker, publicKey, deviceIds]);
 
   const setEnabled = useCallback(
     async (enabled: boolean): Promise<void> => {
