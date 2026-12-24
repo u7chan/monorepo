@@ -99,6 +99,21 @@ assert_contains "出力先を渡す" "--output type=cacheonly" "$DOCKER_LOG"
 assert_contains "test ステージを対象にする" "--target=test" "$DOCKER_LOG"
 
 echo ""
+echo "=== アクション経由の入力のテスト ==="
+
+# action.yml の run をそのまま実行する。式が残っていれば Bash の構文エラーで失敗する
+RUN_BLOCK="$(sed -n '/^      run: |$/,$p' "$SCRIPT_DIR/action.yml" | tail -n +2)"
+: > "$DOCKER_LOG"
+GITHUB_ACTION_PATH="$SCRIPT_DIR" STAGE="test" IMAGE_TAGS="ci-test" \
+  BUILD_ARGS='LABEL=$HOME CMD=$(id) GLOB=*' OUTPUT="type=cacheonly" \
+  bash -c "$RUN_BLOCK" > "$WORK_DIR/script.log" 2>&1
+
+assert_contains "変数を展開せずに渡す" '--build-arg LABEL=$HOME' "$DOCKER_LOG"
+assert_contains "コマンド置換を実行せずに渡す" '--build-arg CMD=$(id)' "$DOCKER_LOG"
+assert_contains "glob を展開せずに渡す" '--build-arg GLOB=*' "$DOCKER_LOG"
+assert_contains "アクション経由で出力先を渡す" "--output type=cacheonly" "$DOCKER_LOG"
+
+echo ""
 echo "=== Results ==="
 echo "Passed: $PASS"
 echo "Failed: $FAIL"

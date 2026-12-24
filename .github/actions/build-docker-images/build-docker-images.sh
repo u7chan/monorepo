@@ -28,7 +28,8 @@ echo "> Building Docker images for stage: $STAGE"
 echo "> Docker image tags: $IMAGE_TAGS"
 
 BUILD_OPTIONS=()
-for build_arg in $EXTRA_BUILD_ARGS; do
+read -ra EXTRA_BUILD_ARG_LIST <<< "$EXTRA_BUILD_ARGS"
+for build_arg in "${EXTRA_BUILD_ARG_LIST[@]}"; do
   BUILD_OPTIONS+=(--build-arg "$build_arg")
 done
 if [[ -n "$OUTPUT" ]]; then
