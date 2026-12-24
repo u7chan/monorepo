@@ -73,6 +73,8 @@ README、`docs/`、アプリケーションコードだけの変更では実ス�
 
 ロックファイルが複数ある場合は、Bun、npm、pnpm の順に判定します。
 
+`workspace:../lib` や `file:../lib` のように対象の外にあるローカルパッケージへ依存している場合は、リポジトリ内のものに限り、同じ位置関係でコピーしてから取得します。ローカルパッケージ自体は判定しません。
+
 次の構成には対応していません。
 
 - Yarn
@@ -104,8 +106,10 @@ PR の CI では、`oven-sh/setup-bun@v2` と `astral-sh/setup-uv@v6` を使っ�
 | 区分 | ライセンス |
 | --- | --- |
 | `allowed` | `MIT`、`Apache-2.0`、`BSD-*`、`ISC`、`0BSD`、`Unlicense`、`Python-2.0`、`BlueOak-*`、`MPL-2.0` |
-| `review` | `LGPL-*`、`MPL-1.*`、`EPL-*`、`CDDL-*` |
-| `denied` | `AGPL-*`、`GPL-*`、`SSPL-*`、`Commons Clause` |
+| `review` | `LGPL`、`LGPL-*`、`LGPLv*`、`MPL-1.*`、`EPL-*`、`CDDL-*` |
+| `denied` | `AGPL`、`AGPL-*`、`AGPLv*`、`GPL`、`GPL-*`、`GPLv*`、`SSPL-*`、`Commons Clause` |
+
+`Commons Clause` のように空白を含む `denied` の項目は、ライセンス表記のどこかに含まれていれば `FAIL` にします。空白とハイフンは区別しません。
 
 `MPL-2.0` は通常の依存パッケージやビルドツールとしての利用を許可します。MPL 対象コードを改変して配布する場合や、MPL 対象物を成果物として再配布する場合は個別に確認します。
 
@@ -143,7 +147,10 @@ PR の CI では、`oven-sh/setup-bun@v2` と `astral-sh/setup-uv@v6` を使っ�
 | `A AND B` | すべて `allowed` なら `PASS` |
 | `A AND B` に `review` を含む | `WARN` |
 | `A AND B` に `denied` を含む | `FAIL` |
+| `A, B`（関係が分からない列挙） | すべて同じ判定ならその結果、割れれば `WARN` |
 | 不明・複雑・解析不能な式 | `WARN` |
+
+Python パッケージは `License-Expression`、分類情報（`Classifier`）、`License` の順に参照します。分類情報に複数のライセンスがある場合、選択なのか両方に従うのかを区別できないため、`A, B` の列挙として扱います。
 
 ## ログを読む
 

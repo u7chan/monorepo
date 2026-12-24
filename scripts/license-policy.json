@@ -11,14 +11,20 @@
     "MPL-2.0"
   ],
   "review": [
+    "LGPL",
     "LGPL-*",
+    "LGPLv*",
     "MPL-1.*",
     "EPL-*",
     "CDDL-*"
   ],
   "denied": [
+    "AGPL",
     "AGPL-*",
+    "AGPLv*",
+    "GPL",
     "GPL-*",
+    "GPLv*",
     "SSPL-*",
     "Commons Clause"
   ],
