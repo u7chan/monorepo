@@ -447,6 +447,16 @@ test("所属不一致の全 API と SSE は SDK 復元・作業生成・会話�
   assert.equal((await f.bff.app.request(`/api/sessions/${normal.sessionId}?spaceId=${space.id}`)).status, 404);
 });
 
+test("更新前の画面が送るプロジェクト指定は、会話を作らずに再読み込みを案内する", async (t) => {
+  const f = await setup(t);
+  const response = await f.bff.app.request("/api/sessions", json({ projectId: "old" }));
+  assert.equal(response.status, 400);
+  assert.match((await jsonBody(response)).error, /再読み込み/);
+  assert.deepEqual((await jsonBody(f.bff.app.request("/api/sessions"))).sessions, []);
+  assert.equal(f.dirs.length, 0);
+  assert.equal(f.pi.sessions.length, 0);
+});
+
 test("未知・不正スペースは副作用なしで拒否する", async (t) => {
   const f = await setup(t);
   const dirs = f.dirs.length;

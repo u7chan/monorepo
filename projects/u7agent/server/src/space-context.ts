@@ -41,6 +41,10 @@ export function spaceContextGuard(spaces: SpaceStore, store: SessionStore): Midd
     }
     const body =
       parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};
+    // 読み捨てると、更新前の画面が指定した作業先とは別のフォルダに会話を作ってしまう
+    if (creation && "projectId" in body) {
+      throw httpError(400, "プロジェクトは廃止されました。画面を再読み込みしてから、もう一度送信してください");
+    }
     const spaceId = spaces.require(creation ? body.spaceId : c.req.query("spaceId"));
     const sessionId = body.sessionId ?? c.req.query("sessionId");
     const id = typeof sessionId === "string" ? sessionId.trim() : "";

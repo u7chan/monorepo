@@ -74,6 +74,7 @@
 - `agentId` は optional。省略するとビルトインの汎用アシスタント（`agent-general`）を使うので、ユーザー定義が 0 件でも作成できる（[api-catalog.md](api-catalog.md#ビルトインの汎用エージェント)）。未知の id は 400。
 - `model` / `thinkingLevel` はそれぞれ optional（`null` は 400）。省略した項目は「エージェント定義 → アプリ既定」の順に解決する。アプリ既定が未設定（`health.defaultModelUnset`）の間はモデルを指定しない作成が 503 になる（候補の先頭では代用しない）。
 - セッションの作業ディレクトリは、所属スペースのスクラッチ（既定スペースは `.u7agent/sessions/<id>`。置き場は [session-files.md](session-files.md#スペースごとの配置)）。以降のツール実行とファイル一覧の起点になり、`write` / `edit` の書き込み範囲でもある（共通スキル置き場 `<root>/.agents/skills` は別枠。 [working-directory.md](working-directory.md#write--edit-の書き込み範囲)）。スクラッチは作成時にサンドボックスの `POST /v1/dirs` で作る。会話の永続化が有効なときは `meta.json` / `session.jsonl` も同じ id で会話ストアへ作る（[session-files.md](session-files.md)）。詳細は [working-directory.md](working-directory.md#セッション-cwd)。
+- 廃止した `projectId` を含む要求は、会話を作らずに 400 で拒否する（読み捨てると、更新前から開いている画面が指定したのとは別のフォルダに会話ができるため）。
 - 明示されたモデルは利用可能一覧の provider/id と厳密照合し、利用不能なら 400、利用可能モデル自体がゼロなら 503。いずれも pi SDK のセッション作成前に拒否する。
 - 作成時に指定した値はそのチャット内だけに適用され、定義や他のチャットへは波及しない。201 でセッションペイロードを返す。
 

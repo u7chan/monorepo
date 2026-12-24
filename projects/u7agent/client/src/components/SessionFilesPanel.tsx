@@ -226,7 +226,12 @@ function SessionFilesContent({
       ) : (
         // cwd を共有する会話の切替でも要求元が変われば別の key になり、フォームのドラフトを破棄する
         // (決定事項 4。パネル自体は key={filesRoot} なので、cwd が同じ切替では再 mount されない)
-        <EnvVarsTab key={sessionEnvScopeKey(envScope)} scope={envScope} reloadToken={reloadToken} />
+        <EnvVarsTab
+          key={sessionEnvScopeKey(envScope)}
+          scope={envScope}
+          shared={projectSession === true}
+          reloadToken={reloadToken}
+        />
       )}
       {/* ダイアログは面の外側の兄弟に置く (ファイル一覧のグリッド行に混ぜない)。開閉は state で、閉じたら対象も捨てる */}
       {shareTarget !== null && envScope.sessionId !== undefined ? (
