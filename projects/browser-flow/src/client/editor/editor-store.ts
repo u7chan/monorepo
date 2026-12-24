@@ -8,8 +8,11 @@ import type {
   DraftStep,
   FlowSummary,
   PageAction,
+  PageCell,
   PageControl,
+  PageField,
   PageFlow,
+  PageGroup,
   PageShot,
   PageText,
   PageView,
@@ -18,10 +21,28 @@ import { api } from '../api'
 import { isSignedOut } from '../auth/auth-store'
 import { openCredentials, originOf, registeredNames } from '../credentials/credentials-store'
 import { loadFlows, openProblem } from '../flows/flows-store'
+import { centerOf, groupsAt, onlyCell, type Point } from './list-range'
+import {
+  cellAt,
+  cellOf,
+  isInList,
+  otherCell,
+  type ListPick,
+  type PickedCell,
+  type PickedList,
+} from './picked-list'
 
 export type Step = DraftStep & { id: number }
 
-export type Pick = { name: string; css: string; text?: string | null }
+export type Pick = Omit<PageField, 'list'> & {
+  list?: PickedList
+  text?: string | null
+  rows?: ListPick['rows']
+  at?: Point
+}
+
+export type Taking =
+  { kind: 'value' } | { kind: 'range'; pick: number | null } | { kind: 'cells'; pick: number }
 
 export type Selection = 'open' | 'take' | Step['id']
 
@@ -44,6 +65,7 @@ export const shots = signal<PageShot[]>([])
 export const selected = signal<Selection>('open')
 export const addingAt = signal<number | null>(null)
 export const repicking = signal<number | null>(null)
+export const taking = signal<Taking>({ kind: 'value' })
 export const checking = signal(false)
 export const previewing = signal(false)
 export const savingFlow = signal(false)
@@ -160,8 +182,26 @@ export function closeEditor() {
 export function select(value: Selection) {
   selected.value = value
   addingAt.value = null
+  stopPicking()
+  const isOnlyLists = picks.value.length > 0 && picks.value.every(isListPick)
+  taking.value = isOnlyLists ? { kind: 'cells', pick: 0 } : { kind: 'value' }
+}
+
+function stopPicking() {
   repicking.value = null
 }
+
+export function toggleRepicking(index: number) {
+  repicking.value = repicking.value === index ? null : index
+  taking.value = { kind: 'value' }
+}
+
+export function take(next: Taking) {
+  stopPicking()
+  taking.value = next
+}
+
+export const isListPick = (pick: Pick): pick is Pick & ListPick => pick.list !== undefined
 
 export const editorAlerts = () =>
   [editorError.value, draftWarning.value].filter((message) => message !== '')
@@ -254,21 +294,192 @@ export function chooseControl({ css, name, password, x, y, width, height }: Page
   )
 }
 
-export function pickText({ css, text }: PageText) {
+export const shownTexts = () => (isConfirmed() ? (shots.value.at(-1)?.texts ?? []) : [])
+
+const shownGroups = () => (isConfirmed() ? (shots.value.at(-1)?.groups ?? []) : [])
+
+function movedCell({ name, many }: PickedCell, source: PageText, css: string): PickedCell[] {
+  const all = many && source.rows.find((row) => row.css === css && row.many)?.many
+  if (all) return [{ name, css: all, many }]
+  const cell = cellOf(source, css)
+  return cell ? [{ name, ...cell }] : []
+}
+
+const addCells = (cells: PickedCell[], added: PickedCell[]) =>
+  added.reduce(
+    (all, cell) => (all.some(({ css }) => css === cell.css) ? all : [...all, cell]),
+    cells,
+  )
+
+function cellsWithin(css: string, before: Pick | undefined, joined: Pick[]): PickedCell[] {
+  const texts = shownTexts()
+  const kept = before && isListPick(before) ? before : undefined
+  const moved = (kept?.list.cells ?? []).flatMap((cell, at) => {
+    const source = texts.find(
+      (text) => cellAt(text, kept!) === at && text.rows.some((row) => row.css === css),
+    )
+    return source ? movedCell(cell, source, css) : []
+  })
+  const added = joined.flatMap(({ name, css: place }) => {
+    const source = texts.find((text) => text.css === place)
+    return source ? movedCell({ name, css: '' }, source, css) : []
+  })
+  // 同じ範囲では作り直さない: 全部を取得する項目どうしは場所が同じで、1 つにまとまってしまう
+  const cells =
+    kept?.css === css ? addCells(kept.list.cells, added) : addCells([], [...moved, ...added])
+  const only = cells.length ? undefined : onlyCell(css, texts)
+  return only ? [{ name: '', css: only }] : cells
+}
+
+function setRange(index: number | null, css: string, at: Point) {
+  const before = index === null ? undefined : picks.value[index]
+  const texts = shownTexts()
+  const joined = picks.value.filter(
+    (pick) =>
+      !pick.list &&
+      texts.some((text) => text.css === pick.css && text.rows.some((row) => row.css === css)),
+  )
+  const cells = cellsWithin(css, before, joined)
+  const isPlain = before?.list?.plain && cells.length <= 1
+  const pick: Pick = {
+    name: before?.name ?? '',
+    css,
+    list: { limit: before?.list?.limit ?? null, cells, ...(isPlain && { plain: true }) },
+    at,
+  }
+  const changed = before
+    ? picks.value.map((other) => (other === before ? pick : other))
+    : [...picks.value, pick]
+  picks.value = changed.filter((other) => !joined.includes(other))
+  take({ kind: 'cells', pick: picks.value.indexOf(pick) })
+}
+
+export function chooseRange(css: string, at: Point) {
+  if (taking.value.kind !== 'range') return
+  const existing = picks.value.findIndex((pick) => pick.list && pick.css === css)
+  setRange(taking.value.pick ?? (existing < 0 ? null : existing), css, at)
+}
+
+export function nextRange(index: number, step: 1 | -1): PageGroup | undefined {
+  const pick = picks.value[index]!
+  const groups = shownGroups()
+  const row = groups.find(({ css }) => css === pick.css)?.rows[0]
+  const point = pick.at ?? (row && centerOf(row))
+  if (!point) return undefined
+  const found = groupsAt(groups, point, pick.css)
+  const at = found.findIndex(({ css }) => css === pick.css)
+  return at < 0 ? undefined : found[at + step]
+}
+
+export function resizeRange(index: number, step: 1 | -1) {
+  const group = nextRange(index, step)
+  const { at } = picks.value[index]!
+  const row = shownGroups().find(({ css }) => css === picks.value[index]!.css)?.rows[0]
+  if (group && row) setRange(index, group.css, at ?? centerOf(row))
+}
+
+export function framedRows(): Box[] {
+  if (taking.value.kind !== 'cells') return []
+  const pick = picks.value[taking.value.pick]
+  if (!pick?.list) return []
+  const { limit } = pick.list
+  const rows = shownGroups().find(({ css }) => css === pick.css)?.rows ?? []
+  return rows.filter(({ index }) => limit === null || index < limit)
+}
+
+function changeList(index: number, change: (list: PickedList) => PickedList) {
+  picks.value = picks.value.map((pick, at) =>
+    at === index && pick.list ? { ...pick, list: change(pick.list), rows: undefined } : pick,
+  )
+}
+
+export function limitList(index: number, value: string) {
+  const limit = Number(value)
+  changeList(index, (list) => ({
+    ...list,
+    limit: Number.isSafeInteger(limit) && limit > 0 ? limit : null,
+  }))
+}
+
+export function renameCell(index: number, cellIndex: number, name: string) {
+  // changeList を使わない: 名前だけの変更で、確かめた値を捨ててしまう
+  picks.value = picks.value.map((pick, at) =>
+    at === index && pick.list
+      ? {
+          ...pick,
+          list: {
+            ...pick.list,
+            cells: pick.list.cells.map((cell, position) =>
+              position === cellIndex ? { ...cell, name } : cell,
+            ),
+          },
+        }
+      : pick,
+  )
+}
+
+export function removeCell(index: number, cellIndex: number) {
+  changeList(index, (list) => ({ ...list, cells: list.cells.toSpliced(cellIndex, 1) }))
+}
+
+export function setPlain(index: number, plain: boolean) {
+  // changeList を使わない: 形だけの変更で、確かめた値を捨ててしまう
+  picks.value = picks.value.map((pick, at) => {
+    if (at !== index || !pick.list || (plain && pick.list.cells.length > 1)) return pick
+    const { limit, cells } = pick.list
+    return { ...pick, list: { limit, cells, ...(plain && { plain }) } }
+  })
+}
+
+export function toggleMany(index: number, cellIndex: number) {
+  const pick = picks.value[index]!
+  const css = isListPick(pick) ? otherCell(pick, cellIndex, shownTexts()) : undefined
+  if (css === undefined) return
+  changeList(index, (list) => {
+    const { name, many, css: single } = list.cells[cellIndex]!
+    const cell: PickedCell = many ? { name, css } : { name, css, many: true, single }
+    return { ...list, cells: list.cells.with(cellIndex, cell) }
+  })
+}
+
+function pickInList(index: number, pick: Pick & ListPick, source: PageText) {
+  if (!isInList(source, pick)) return
+  const at = cellAt(source, pick)
+  const cell = cellOf(source, pick.css)!
+  if (at >= 0) removeCell(index, at)
+  else
+    changeList(index, ({ limit, cells, plain }) => ({
+      limit,
+      cells: [...cells, { name: '', ...cell }],
+      ...(plain && !cells.length && { plain }),
+    }))
+}
+
+export function pickText(source: PageText) {
+  const { css, text } = source
+  if (taking.value.kind === 'cells') {
+    const list = picks.value[taking.value.pick]
+    if (list && isListPick(list)) pickInList(taking.value.pick, list, source)
+    return
+  }
   const index = repicking.value
   if (index !== null) {
     picks.value = picks.value.map((pick, at) => (at === index ? { ...pick, css, text } : pick))
     repicking.value = null
     return
   }
-  picks.value = picks.value.some((pick) => pick.css === css)
-    ? picks.value.filter((pick) => pick.css !== css)
-    : [...picks.value, { name: '', css, text }]
+  const alone = picks.value.findIndex((pick) => !pick.list && pick.css === css)
+  if (alone >= 0) removePick(alone)
+  else picks.value = [...picks.value, { name: '', css, text }]
 }
 
 export function removePick(index: number) {
-  repicking.value = null
+  stopPicking()
   picks.value = picks.value.toSpliced(index, 1)
+  const current = taking.value
+  if (current.kind === 'value' || current.pick === null || current.pick < index) return
+  taking.value =
+    current.pick === index ? { kind: 'range', pick: null } : { ...current, pick: current.pick - 1 }
 }
 
 export function renamePick(index: number, name: string) {
@@ -299,13 +510,35 @@ function toAction({ kind, target, text, credential }: Step): PageAction[] {
   return [credential === null ? { kind, target, text } : { kind, target, credential }]
 }
 
-function editedFlow(): PageFlow {
+const toCell = ({ single: _, ...cell }: PickedCell): PageCell => cell
+
+const toField = ({ name, css, list }: Pick): PageField => ({
+  name,
+  css,
+  ...(list && { list: { ...list, cells: list.cells.map(toCell) } }),
+})
+
+const trimField = ({ name, css, list }: Pick): PageField => ({
+  name: name.trim(),
+  css,
+  ...(list && {
+    list: {
+      ...list,
+      cells: list.cells.map((cell) => ({
+        ...toCell(cell),
+        name: list.plain ? '' : cell.name.trim(),
+      })),
+    },
+  }),
+})
+
+export function editedFlow(): PageFlow {
   return {
     url: normalizePageUrl(address.value.trim()),
     name: flowName.value.trim(),
     description: flowDescription.value.trim(),
     actions: steps.value.flatMap(toAction),
-    fields: picks.value.map(({ name, css }) => ({ name: name.trim(), css })),
+    fields: picks.value.map(trimField),
     screenshots: keepsShots.value,
   }
 }
@@ -315,7 +548,7 @@ const draftContent = (): DraftContent => ({
   name: flowName.value,
   description: flowDescription.value,
   steps: steps.value.map(({ id: _, ...step }) => step),
-  fields: picks.value.map(({ name, css }) => ({ name, css })),
+  fields: picks.value.map(toField),
   screenshots: keepsShots.value,
 })
 
@@ -337,7 +570,13 @@ function missingInPicks(): string {
   const names = picks.value.map(({ name }) => name.trim())
   if (!names.length) return '値を選ぶ'
   if (names.includes('')) return '名前を付ける'
-  return new Set(names).size < names.length ? '名前が重複' : ''
+  if (new Set(names).size < names.length) return '名前が重複'
+  const lists = picks.value.flatMap(({ list }) => list ?? [])
+  const cellNames = lists.map(({ cells }) => cells.map(({ name }) => name.trim()))
+  if (cellNames.some((names) => !names.length)) return '項目を選ぶ'
+  if (lists.some(({ plain }, at) => !plain && cellNames[at]!.includes('')))
+    return '項目に名前を付ける'
+  return cellNames.some((names) => new Set(names).size < names.length) ? '項目の名前が重複' : ''
 }
 
 function progress(missing: string, isDone: boolean): Progress {
@@ -356,7 +595,11 @@ export function stepProgress(index: number): Progress {
 
 export function takeProgress(): Progress {
   const missing = missingInPicks()
-  if (!missing && isConfirmed() && picks.value.some(({ text }) => text === null))
+  if (
+    !missing &&
+    isConfirmed() &&
+    picks.value.some(({ text, rows }) => text === null || rows === null)
+  )
     return { text: '取れない値あり', tone: 'bad' }
   return progress(missing, isConfirmed())
 }
@@ -377,15 +620,21 @@ export async function check({ onlyOpen = false } = {}) {
   const sent = onlyOpen ? [] : ready
   const isWhole = sent.length === steps.value.length
   addingAt.value = null
-  repicking.value = null
+  stopPicking()
   editorError.value = ''
   stopped.value = ''
   previewing.value = onlyOpen
   checking.value = true
   try {
-    const saved = isWhole ? picks.value.map(({ css }) => css) : []
+    const sentPicks = isWhole ? picks.value : []
+    const saved = sentPicks.filter((pick) => !pick.list).map(({ css }) => css)
+    const lists = sentPicks.filter(isListPick).map(({ css, list: { limit, cells } }) => ({
+      css,
+      limit,
+      cells: cells.map((cell) => ({ css: cell.css, many: !!cell.many })),
+    }))
     const response = await api.pages.$post({
-      json: { id: editorId.value, url, actions: sent.flatMap(toAction), saved },
+      json: { id: editorId.value, url, actions: sent.flatMap(toAction), saved, lists },
     })
     if (isSignedOut(response)) return
     const result = await response.json()
@@ -424,7 +673,12 @@ function showResult(result: PageView, isWhole: boolean) {
     select(steps.value[result.shots.length - 1]!.id)
   } else if (isWhole) {
     const texts = new Map(result.saved.map(({ css, text }) => [css, text]))
-    picks.value = picks.value.map((pick) => ({ ...pick, text: texts.get(pick.css) ?? null }))
+    const lists = result.lists.values()
+    picks.value = picks.value.map((pick) =>
+      pick.list
+        ? { ...pick, rows: lists.next().value ?? null }
+        : { ...pick, text: texts.get(pick.css) ?? null },
+    )
   }
 }
 
@@ -439,7 +693,9 @@ export function saveProblem(): string {
   const missing = missingInPicks()
   if (missing === '値を選ぶ') return '取得する値を選んでください'
   if (missing === '名前を付ける') return '値に名前を付けてください'
-  if (missing) return '値の名前が重なっています'
+  if (missing === '項目を選ぶ') return '一覧の中で取得する項目を選んでください'
+  if (missing === '項目に名前を付ける') return '一覧の項目に名前を付けてください'
+  if (missing) return `${missing.startsWith('項目') ? '項目' : '値'}の名前が重なっています`
   return flowName.value.trim() ? '' : 'フローに名前を付けてください'
 }
 

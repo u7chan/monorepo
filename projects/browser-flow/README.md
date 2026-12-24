@@ -140,6 +140,40 @@ steps:
 | `waitForUrl` | そのパスに移るのを待つ（`?` 以降は見ない）                                           |
 | `extract`    | 要素の文字を取得する。`type: number` なら `12,480 pt` を `12480` として読む          |
 
+同じ形で並ぶものは、`list` で行を指定して配列にする。
+
+```yaml
+- extract:
+    topics:
+      list: { css: .topics > li }
+      limit: 6
+      value: { css: a }
+    articles:
+      list: { css: .articles > li }
+      fields:
+        title: { css: .title }
+        comments: { css: .comments, type: number }
+        tags: { css: .tag, many: true }
+```
+
+```json
+{
+  "topics": ["…", "…"],
+  "articles": [
+    { "title": "…", "comments": 1204, "tags": ["…", "…"] },
+    { "title": "…", "comments": null, "tags": [] }
+  ]
+}
+```
+
+- `value` は値の配列、`fields` はオブジェクトの配列になる。どちらの `css` も行の中だけを探し、行そのものは `:scope` で表す
+- `limit` は先頭からの件数。省くと全部を取得し、足りないときはあるだけ返す
+- `many: true` を付けた項目は、行の中で当てはまるものを全部、配列にする。ない行は `[]` になる
+- 行の中に項目がなければ `null` にする。行が 1 つもないとき、どの行にも項目がないとき、1 つの行に `many` のない項目が複数あるときは失敗する
+- 画面では「一覧」に切り替え、写真で 1 件分の枠を選んでから、その中の文字を 1 つずつ選ぶ。`fields` は「オブジェクト」、`value` は「文字だけ」にあたる。`type: number` は YAML だけで使える
+
+画面の「実行テスト」は、編集中の内容を保存せずに最初から実行し、返す JSON を全件見せる。前回の結果は変わらない。
+
 検索や絞り込みは、`value` で入力する文字を書く。
 
 ```yaml

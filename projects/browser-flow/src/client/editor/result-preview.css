@@ -1,0 +1,21 @@
+@layer features {
+  @scope (.result-preview) {
+    :scope {
+      min-width: 0;
+    }
+
+    h2 {
+      margin: 0 0 4px;
+      font-size: 14px;
+    }
+
+    pre {
+      overflow: auto;
+      max-height: 320px;
+      margin: 0;
+      padding: 8px;
+      background: var(--color-code);
+      font-size: 12px;
+    }
+  }
+}

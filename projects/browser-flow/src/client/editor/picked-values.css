@@ -40,7 +40,18 @@
       margin-right: -8px;
     }
 
+    .taking {
+      display: grid;
+      gap: 8px;
+    }
+
+    .value,
+    .list-value {
+      animation: var(--expand);
+    }
+
     @media (width < 48rem) {
+      .taking,
       .repick {
         display: none;
       }

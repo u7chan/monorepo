@@ -1,0 +1,18 @@
+id: demo-news
+name: ダミーサイトのニュース
+description: 主なトピックと新着記事の一覧を取得する
+baseUrl: http://127.0.0.1:3001
+steps:
+  - goto: /news
+  - extract:
+      topics:
+        list: { css: .topics > li }
+        limit: 6
+        value: { css: a }
+      articles:
+        list: { css: .articles > li }
+        fields:
+          title: { css: .title }
+          source: { css: .source }
+          comments: { css: .comments, type: number }
+          tags: { css: .tag, many: true }

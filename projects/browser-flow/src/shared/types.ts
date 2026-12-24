@@ -9,7 +9,13 @@ export type PageAction =
   | { kind: 'fill'; target: Target; text: string }
   | { kind: 'fill'; target: Target; credential: string }
 
-export type Values = Record<string, string | number>
+export type Value = string | number
+
+export type CellValue = Value | null | Value[]
+
+export type Values = Record<string, Value | (CellValue | Record<string, CellValue>)[]>
+
+export type RowValue = string | null | string[]
 
 export type Box = { x: number; y: number; width: number; height: number }
 
@@ -50,9 +56,13 @@ export type FlowSummary = FlowRecord & {
 
 type Place = Box & { css: string }
 
-export type PageText = Place & { text: string }
+export type PageRow = { css: string; index: number; cell: string; many?: string }
+
+export type PageText = Place & { text: string; rows: PageRow[] }
 
 export type PageControl = Place & { kind: PageAction['kind']; name: string; password: boolean }
+
+export type PageGroup = { css: string; rows: (Box & { index: number })[] }
 
 export type PageShot = {
   width: number
@@ -61,6 +71,7 @@ export type PageShot = {
   settled: boolean
   image: string
   texts: PageText[]
+  groups: PageGroup[]
   controls: PageControl[]
   chosen: Box | null
 }
@@ -71,14 +82,21 @@ export type PageView = {
   actions: PageAction[]
   stopped: string | null
   saved: { css: string; text: string | null }[]
+  lists: (RowValue[][] | null)[]
 }
+
+export type PageCell = { name: string; css: string; many?: true }
+
+export type PageList = { limit: number | null; cells: PageCell[]; plain?: true }
+
+export type PageField = { name: string; css: string; list?: PageList }
 
 export type PageFlow = {
   url: string
   name: string
   description: string
   actions: PageAction[]
-  fields: { name: string; css: string }[]
+  fields: PageField[]
   screenshots: boolean
 }
 

@@ -1,0 +1,34 @@
+import { validator } from 'hono/validator'
+import type { PageFlow, Values } from '../../shared/types'
+import type { Credentials } from '../credentials/credentials'
+import type { Flow } from '../flows/definition'
+import { missingInput, readPageFlow } from '../flows/edit'
+import { runFlow } from './run-flow'
+
+type TestRequest = { id?: string | null; flow: PageFlow }
+
+export const validateTest = validator('json', (body: TestRequest, c) => {
+  const flow = readPageFlow(body?.flow)
+  if (!flow) return c.json({ error: missingInput }, 400)
+  return { id: typeof body.id === 'string' ? body.id : '', flow }
+})
+
+export async function testFlow(
+  flow: Flow,
+  credentials: Credentials,
+  stepTimeoutMs?: number,
+): Promise<{ values: Values; ms: number } | { error: string }> {
+  const startedAt = performance.now()
+  let step = 0
+  const outcome = await runFlow(flow, {
+    secrets: {},
+    credentials,
+    stepTimeoutMs,
+    onStep(index) {
+      step = index
+    },
+  })
+  if (outcome.status === 'failed')
+    return { error: `手順 ${step + 1} で失敗しました: ${outcome.error}` }
+  return { values: outcome.values, ms: Math.round(performance.now() - startedAt) }
+}

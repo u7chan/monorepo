@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { chmod, mkdir, readdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createApp } from '../src/server/app'
-import type { FlowList, PageAction, PageControl, PageView } from '../src/shared/types'
+import type { FlowList, PageAction, PageControl, PageFlow, PageView } from '../src/shared/types'
 import {
   demoFlowSource,
   demoSecrets,
@@ -550,6 +550,70 @@ describe('画面からの追加、編集、削除', () => {
     ...extra,
   })
 
+  it('一覧を保存すると、配列で取得でき、同じ内容のまま画面で編集できる', async () => {
+    const fields: PageFlow['fields'] = [
+      {
+        name: '価格',
+        css: 'css:light=tbody > tr',
+        list: { limit: 2, cells: [{ name: '', css: 'td.price' }], plain: true },
+      },
+      {
+        name: '価格表',
+        css: 'css:light=tbody > tr',
+        list: {
+          limit: null,
+          cells: [
+            { name: '名前', css: ':scope > td:nth-of-type(1)' },
+            { name: '価格', css: 'td.price' },
+            { name: '全部', css: 'td', many: true },
+          ],
+        },
+      },
+    ]
+    const saved = await send('POST', '/api/flows', prices({ fields }))
+    const { id } = (await saved.json()) as { id: string }
+    const flow = await runToEnd(id)
+    expect(flow.lastSuccess?.values).toEqual({
+      価格: ['128円', '198円'],
+      価格表: [
+        { 名前: 'トマト', 価格: '128円', 全部: ['トマト', '128円'] },
+        { 名前: 'キャベツ', 価格: '198円', 全部: ['キャベツ', '198円'] },
+        { 名前: 'にんじん', 価格: '88円', 全部: ['にんじん', '88円'] },
+      ],
+    })
+    expect(flow.editable?.fields).toEqual(fields)
+  })
+
+  it('実行テストは、保存も記録もせずに全件の値を返す', async () => {
+    const fields: PageFlow['fields'] = [
+      {
+        name: '価格',
+        css: 'tbody > tr',
+        list: { limit: null, cells: [{ name: '', css: 'td.price' }], plain: true },
+      },
+    ]
+    const response = await send('POST', '/api/test-runs', { flow: prices({ fields }) })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({ values: { 価格: ['128円', '198円', '88円'] } })
+    expect(await readdir(flowsDir)).toEqual(['mypage.yaml'])
+  })
+
+  it('実行テストの失敗は、止まった手順と理由を返す', async () => {
+    const fields = [{ name: '価格', css: '.missing' }]
+    const response = await send('POST', '/api/test-runs', { flow: prices({ fields }) })
+    expect(response.status).toBe(502)
+    expect(await response.json()).toEqual({
+      error: '手順 2 で失敗しました: 時間内に終わりませんでした',
+    })
+  })
+
+  it('実行テストは、登録していないシークレットがあれば始めない', async () => {
+    const target = { by: 'css', css: '#word' }
+    const actions = [{ kind: 'fill', target, credential: 'パスワード' }] as PageAction[]
+    const response = await send('POST', '/api/test-runs', { flow: prices({ actions }) })
+    expect(response.status).toBe(409)
+  })
+
   it('選んだ値をフローとして保存し、実行して、削除できる', async () => {
     const view = await (await send('POST', '/api/pages', { url: prices().url })).json()
     expect(view).toMatchObject({ title: 'ダミー会員サイト' })
@@ -564,6 +628,13 @@ describe('画面からの追加、編集、削除', () => {
 
   it.each([
     ['値がない', { fields: [] }],
+    [
+      '一覧の項目に名前がない',
+      {
+        fields: [{ name: 'a', css: 'li', list: { limit: null, cells: [{ name: '', css: 'b' }] } }],
+      },
+    ],
+    ['一覧の項目がない', { fields: [{ name: 'a', css: 'li', list: { limit: null, cells: [] } }] }],
     ['値の名前が重なっている', { fields: [1, 2].map(() => ({ name: 'a', css: 'p' })) }],
     ['フローの名前がない', { name: ' ' }],
     ['http でない URL', { url: 'file:///etc/passwd' }],

@@ -20,6 +20,8 @@
 - KISS / YAGNI。今必要な機能だけをシンプルに作る。
 - 起動時のデータ取得は `src/client/index.tsx` から始め、コンポーネントの `useEffect` では取得しない。
 - API の呼び出しと Signal の更新は `*-store.ts` にまとめ、コンポーネントは Signal を読んで表示する。
+- 状態の切り替えは一瞬で変えず、0.2 秒前後のトランジションで変化を見せる。`prefers-reduced-motion` のときは動かさない。
+- 択一の切り替えは `src/client/ui/choices.tsx` を使い、個別に作らない。
 - 色は `src/client/ui/base.css` の変数を使い、タップできる要素の高さは `--control-height` に合わせる。
 
 ## 確認

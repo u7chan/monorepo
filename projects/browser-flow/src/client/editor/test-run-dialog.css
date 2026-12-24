@@ -1,0 +1,68 @@
+@layer features {
+  @scope (.test-run-dialog) {
+    :scope {
+      box-sizing: border-box;
+      width: min(800px, 100vw - 32px);
+      max-height: calc(100dvh - 32px);
+      padding: 20px;
+      border: 1px solid var(--color-divider);
+      border-radius: var(--radius);
+      background: var(--color-surface);
+      color: var(--color-text);
+
+      &[open] {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      &::backdrop {
+        background: rgb(0 0 0 / 50%);
+      }
+    }
+
+    h2 {
+      margin: 0;
+      font-size: 18px;
+    }
+
+    .result {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-height: 0;
+    }
+
+    p {
+      font-size: 14px;
+    }
+
+    ul {
+      margin: 0;
+      padding-left: 20px;
+      font-size: 14px;
+    }
+
+    .values {
+      overflow: auto;
+      min-height: 0;
+    }
+
+    .buttons {
+      display: flex;
+      gap: 8px;
+      justify-content: end;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      :scope,
+      :scope::backdrop {
+        transition: opacity 0.2s ease-out;
+
+        @starting-style {
+          opacity: 0;
+        }
+      }
+    }
+  }
+}

@@ -1,9 +1,10 @@
-import type { ElementHandle, Page } from 'playwright'
-import type { Box, StepShot, Target } from '../../shared/types'
-import { locate } from '../browser'
+import type { ElementHandle, Locator, Page } from 'playwright'
+import type { Box, StepShot } from '../../shared/types'
 import { coverSecrets } from '../pages/cover'
 
 export type TakenShot = StepShot & { image: Uint8Array }
+
+export type ShotPlace = { place: Locator; rows?: number }
 
 type Secrecy = { mask: (text: string) => string; filled: ElementHandle[] }
 
@@ -27,17 +28,23 @@ function showElements(elements: Node[]): Box[] {
   })
 }
 
-async function findTargets(page: Page, targets: Target[]) {
-  const found = await Promise.all(targets.map((target) => locate(page, target).elementHandles()))
-  return found.flatMap((elements) => (elements.length === 1 ? elements : []))
+async function findElements(places: ShotPlace[]) {
+  const found = await Promise.all(
+    places.map(async ({ place, rows }) => {
+      const elements = await place.elementHandles()
+      if (rows !== undefined) return elements.slice(0, rows)
+      return elements.length === 1 ? elements : []
+    }),
+  )
+  return found.flat()
 }
 
 export async function takeStepShot(
   page: Page,
   { mask, filled }: Secrecy,
-  targets: Target[],
+  places: ShotPlace[],
 ): Promise<TakenShot> {
-  const marks = await page.evaluate(showElements, await findTargets(page, targets))
+  const marks = await page.evaluate(showElements, await findElements(places))
   // ページ全体を撮らない: 長いページでは時間がかかり、撮るための変更が実行の結果に影響しうる
   const image = await page.screenshot({
     type: 'jpeg',

@@ -2,6 +2,16 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { effect } from 'hono/jsx/signal'
 import {
   addStep,
+  isListPick,
+  limitList,
+  renameCell,
+  chooseRange,
+  nextRange,
+  resizeRange,
+  setPlain,
+  take,
+  taking,
+  toggleMany,
   changeAddress,
   changeInput,
   check,
@@ -21,6 +31,9 @@ import {
   picks,
   preview,
   pickText,
+  removeCell,
+  editedFlow,
+  removePick,
   removeStep,
   renamePick,
   rewriteStep,
@@ -36,6 +49,8 @@ import {
   stopped,
   takeProgress,
 } from '../../src/client/editor/editor-store'
+import { suggestedSpots } from '../../src/client/editor/list-range'
+import { cellAt, listRows } from '../../src/client/editor/picked-list'
 import { flowList } from '../../src/client/flows/flows-store'
 import type {
   Draft,
@@ -43,10 +58,17 @@ import type {
   FlowSummary,
   PageAction,
   PageShot,
+  PageText,
   PageView,
 } from '../../src/shared/types'
 
-type PageRequest = { id: string | null; url: string; actions: PageAction[]; saved: string[] }
+type PageRequest = {
+  id: string | null
+  url: string
+  actions: PageAction[]
+  saved: string[]
+  lists: { css: string; limit: number | null; cells: { css: string; many: boolean }[] }[]
+}
 
 const url = 'https://example.com/a'
 const realFetch = globalThis.fetch
@@ -59,7 +81,7 @@ const button = {
   ...place,
 } as const
 const input = { ...button, kind: 'fill', name: '品名', css: 'css:light=input', y: 20 } as const
-const price = { css: 'p', text: '1円', ...place }
+const price = { css: 'p', text: '1円', rows: [], ...place }
 let requests: PageRequest[]
 let stopAt: number | null
 
@@ -71,12 +93,13 @@ function shot(name: string): PageShot {
     settled: true,
     image: name,
     texts: [],
+    groups: [],
     controls: [button, input],
     chosen: null,
   }
 }
 
-function answer({ url, actions, saved }: PageRequest): Response {
+function answer({ url, actions, saved, lists }: PageRequest): Response {
   if (url.includes('broken')) return Response.json({ error: '開けません' }, { status: 502 })
   const done = actions.slice(0, stopAt ?? actions.length)
   const isStopped = done.length < actions.length
@@ -86,6 +109,7 @@ function answer({ url, actions, saved }: PageRequest): Response {
     actions: done,
     stopped: isStopped ? '止まりました' : null,
     saved: isStopped ? [] : saved.map((css) => ({ css, text: '1円' })),
+    lists: isStopped ? [] : lists.map(() => [['1円'], ['2円']]),
   }
   return Response.json(view)
 }
@@ -291,7 +315,7 @@ describe('プレビュー', () => {
     changeAddress('https://example.com/b')
     await preview()
     expect(requests).toEqual([
-      { id: 'saved', url: 'https://example.com/b', actions: [], saved: [] },
+      { id: 'saved', url: 'https://example.com/b', actions: [], saved: [], lists: [] },
     ])
     expect(shownShot()?.image).toBe('0')
     expect(selected.value).toBe('open')
@@ -584,5 +608,286 @@ describe('シークレットの入力', () => {
     changeAddress('https://other.example/a')
     expect(stepProgress(2).text).toBe('シークレットを登録')
     expect(saveProblem()).toContain('手順 4')
+  })
+})
+
+describe('一覧', () => {
+  const cellText = (index: number, cell: string, text = `${cell}${index}`): PageText => ({
+    ...price,
+    css: `${text}-${index}`,
+    text,
+    rows: [
+      ...(cell.startsWith('t') ? [{ css: `tags${index}`, index: Number(cell[1]), cell: 'b' }] : []),
+      { css: 'li', index, cell, ...(cell.startsWith('t') && { many: 't' }) },
+    ],
+  })
+  const texts = [
+    cellText(0, 'a'),
+    cellText(0, 't1'),
+    cellText(0, 't2'),
+    cellText(1, 'a'),
+    cellText(2, 'a'),
+    cellText(2, 't1'),
+    cellText(3, 'a'),
+  ]
+  const row = (index: number, y: number, size: number) => ({
+    index,
+    x: 0,
+    y,
+    width: size,
+    height: size,
+  })
+  const groups = [
+    { css: 'tags0', rows: [row(1, 0, 10), row(2, 10, 10)] },
+    { css: 'li', rows: [row(0, 0, 50), row(1, 50, 50), row(2, 100, 50), row(3, 150, 50)] },
+  ]
+  const inTag = { x: 5, y: 5 }
+
+  async function openTexts() {
+    openEditor()
+    changeAddress(url)
+    select('take')
+    await check()
+    shots.value = [{ ...shot('list'), texts, groups }]
+  }
+
+  async function openList() {
+    await openTexts()
+    take({ kind: 'range', pick: null })
+    chooseRange('li', inTag)
+  }
+
+  const rowsOf = (index: number) => {
+    const pick = picks.value[index]!
+    return isListPick(pick) ? listRows(pick, texts) : undefined
+  }
+
+  it('1 件の中のタグではなく、まとまりの大きい並びを 1 件分の候補にする', () => {
+    const spots = suggestedSpots(groups, texts)
+    expect(new Set(spots.map(({ group }) => group.css))).toEqual(new Set(['li']))
+  })
+
+  it('大きな枠の上に小さな枠を重ね、どちらも選べるようにする', () => {
+    const wide = { css: 'main', rows: [row(0, 0, 5), row(1, 0, 500)] }
+    const outer = [0, 1].map((index) => ({
+      ...cellText(0, 'x'),
+      rows: [{ css: 'main', index, cell: 'x' }],
+    }))
+    const spots = suggestedSpots([wide, ...groups], [...texts, ...outer])
+    expect(spots.map((spot) => spot.row.width)).toEqual([500, 50, 50, 50, 50, 5])
+  })
+
+  it('範囲を選ぶと、どの件にもある唯一の文字を取得し、確かめるときに送る', async () => {
+    await openList()
+    expect(taking.value).toEqual({ kind: 'cells', pick: 0 })
+    expect(rowsOf(0)).toEqual([['a0'], ['a1'], ['a2'], ['a3']])
+    limitList(0, '2')
+    await check()
+    expect(requests.at(-1)?.lists).toEqual([
+      { css: 'li', limit: 2, cells: [{ css: 'a', many: false }] },
+    ])
+    expect(picks.value[0]!.rows).toEqual([['1円'], ['2円']])
+  })
+
+  it('範囲を狭めても広げても、残せる項目は引き継ぐ', async () => {
+    await openTexts()
+    pickText(texts[1]!)
+    renamePick(0, 'tag')
+    take({ kind: 'range', pick: null })
+    chooseRange('li', inTag)
+    expect(picks.value).toMatchObject([
+      { name: '', css: 'li', list: { cells: [{ name: 'tag', css: 't1' }] } },
+    ])
+    expect(nextRange(0, 1)).toBeUndefined()
+    resizeRange(0, -1)
+    expect(picks.value).toMatchObject([
+      { css: 'tags0', list: { cells: [{ name: 'tag', css: 'b' }] } },
+    ])
+    expect(nextRange(0, -1)).toBeUndefined()
+    resizeRange(0, 1)
+    expect(picks.value[0]).toMatchObject({ css: 'li', list: { cells: [{ name: 'tag' }] } })
+  })
+
+  it('枠の中の文字を選ぶたびに、名前の要る項目が増え、もう一度選ぶと外れる', async () => {
+    await openList()
+    renamePick(0, 'news')
+    expect(saveProblem()).toBe('一覧の項目に名前を付けてください')
+    renameCell(0, 0, 'x')
+    expect(saveProblem()).toBe('')
+    pickText(texts[5]!)
+    expect(rowsOf(0)).toEqual([
+      ['a0', 't10'],
+      ['a1', null],
+      ['a2', 't12'],
+      ['a3', null],
+    ])
+    expect(saveProblem()).toBe('一覧の項目に名前を付けてください')
+    renameCell(0, 1, 'x')
+    expect(saveProblem()).toBe('項目の名前が重なっています')
+    pickText(texts[1]!)
+    expect(saveProblem()).toBe('')
+    pickText(texts[0]!)
+    expect(saveProblem()).toBe('一覧の中で取得する項目を選んでください')
+  })
+
+  it('文字だけにすると名前が要らず、項目を足すとオブジェクトに戻る', async () => {
+    await openList()
+    renamePick(0, 'news')
+    setPlain(0, true)
+    expect(saveProblem()).toBe('')
+    pickText(texts[1]!)
+    expect(picks.value[0]!.list!.plain).toBeUndefined()
+    setPlain(0, true)
+    expect(picks.value[0]!.list!.plain).toBeUndefined()
+  })
+
+  it('同じ枠をもう一度選ぶと、一覧を増やさず続きから選べる', async () => {
+    await openList()
+    renamePick(0, 'news')
+    renameCell(0, 0, 'title')
+    take({ kind: 'value' })
+    take({ kind: 'range', pick: null })
+    chooseRange('li', inTag)
+    expect(picks.value).toMatchObject([
+      { name: 'news', list: { cells: [{ name: 'title', css: 'a' }] } },
+    ])
+    expect(taking.value).toEqual({ kind: 'cells', pick: 0 })
+  })
+
+  it('項目を全部に切り替えると配列になり、ない件は空になる', async () => {
+    await openList()
+    pickText(texts[1]!)
+    toggleMany(0, 1)
+    expect(picks.value[0]!.list!.cells[1]).toEqual({ name: '', css: 't', many: true, single: 't1' })
+    expect(rowsOf(0)).toEqual([
+      ['a0', ['t10', 't20']],
+      ['a1', []],
+      ['a2', ['t12']],
+      ['a3', []],
+    ])
+    toggleMany(0, 1)
+    expect(picks.value[0]!.list!.cells[1]).toEqual({ name: '', css: 't1' })
+  })
+
+  it('全部から 1 つに戻すと、もとに選んでいた場所に戻る', async () => {
+    await openList()
+    pickText(texts[2]!)
+    toggleMany(0, 1)
+    toggleMany(0, 1)
+    expect(picks.value[0]!.list!.cells[1]).toEqual({ name: '', css: 't2' })
+  })
+
+  describe('同じ並びの 2 つを、どちらも全部にしたとき', () => {
+    const cells = () => picks.value[0]!.list!.cells.map(({ name, css }) => [name, css])
+
+    async function openTags() {
+      await openList()
+      renamePick(0, 'news')
+      renameCell(0, 0, 'title')
+      pickText(texts[1]!)
+      renameCell(0, 1, 'first')
+      pickText(texts[2]!)
+      renameCell(0, 2, 'second')
+      toggleMany(0, 1)
+      toggleMany(0, 2)
+    }
+
+    it('それぞれが、もとに選んでいた場所に戻る', async () => {
+      await openTags()
+      toggleMany(0, 1)
+      toggleMany(0, 2)
+      expect(cells()).toEqual([
+        ['title', 'a'],
+        ['first', 't1'],
+        ['second', 't2'],
+      ])
+    })
+
+    it('片方を外しても、残りはもとの場所に戻る', async () => {
+      await openTags()
+      removeCell(0, 1)
+      toggleMany(0, 1)
+      expect(cells()).toEqual([
+        ['title', 'a'],
+        ['second', 't2'],
+      ])
+    })
+
+    it('同じ枠を選び直しても、項目ともとの場所が残る', async () => {
+      await openTags()
+      take({ kind: 'range', pick: 0 })
+      chooseRange('li', inTag)
+      toggleMany(0, 1)
+      toggleMany(0, 2)
+      expect(cells()).toEqual([
+        ['title', 'a'],
+        ['first', 't1'],
+        ['second', 't2'],
+      ])
+    })
+
+    it('もとの場所は、保存する内容に含めない', async () => {
+      await openTags()
+      const [field] = editedFlow().fields
+      expect(field!.list!.cells[2]).toEqual({ name: 'second', css: 't', many: true })
+    })
+  })
+
+  describe('全部を取得する項目を確かめ直したあと', () => {
+    const savedTag = (text: PageText, others = text.rows): PageText => ({
+      ...text,
+      rows: [{ css: 'li', index: 0, cell: 't', many: 't' }, ...others],
+    })
+
+    it('外して選び直すと、選んだ 1 つを取得し、全部にも切り替えられる', async () => {
+      await openList()
+      const tags = [savedTag(texts[1]!), savedTag(texts[2]!)]
+      shots.value = [{ ...shot('list'), texts: [texts[0]!, ...tags], groups }]
+      pickText(tags[1]!)
+      expect(picks.value[0]!.list!.cells[1]).toEqual({ name: '', css: 't2' })
+      toggleMany(0, 1)
+      expect(picks.value[0]!.list!.cells[1]).toEqual({
+        name: '',
+        css: 't',
+        many: true,
+        single: 't2',
+      })
+      pickText(tags[0]!)
+      expect(picks.value[0]!.list!.cells).toHaveLength(1)
+    })
+
+    it('1 つだけの場所がなければ、全部を取得する', async () => {
+      await openList()
+      const tag = savedTag(texts[1]!, [])
+      shots.value = [{ ...shot('list'), texts: [texts[0]!, tag], groups }]
+      pickText(tag)
+      expect(picks.value[0]!.list!.cells[1]).toEqual({ name: '', css: 't', many: true })
+    })
+
+    it('先に選んだ 1 つの値を取り込むときも、1 つだけの場所を使う', async () => {
+      await openTexts()
+      const tag = savedTag(texts[2]!)
+      shots.value = [{ ...shot('list'), texts: [texts[0]!, tag], groups }]
+      pickText(tag)
+      take({ kind: 'range', pick: null })
+      chooseRange('li', inTag)
+      expect(picks.value[0]!.list!.cells).toEqual([{ name: '', css: 't2' }])
+    })
+  })
+
+  it('一覧を外すと、選んでいる一覧の位置もずらす', async () => {
+    await openList()
+    take({ kind: 'range', pick: null })
+    chooseRange('tags0', inTag)
+    expect(taking.value).toEqual({ kind: 'cells', pick: 1 })
+    removePick(0)
+    expect(taking.value).toEqual({ kind: 'cells', pick: 0 })
+    removePick(0)
+    expect(taking.value).toEqual({ kind: 'range', pick: null })
+  })
+
+  it('件数を絞ると、その外の行は取得しないものとして見せる', () => {
+    const place = { css: 'li', list: { limit: 1, cells: [{ name: '', css: 'a' }] } }
+    expect([texts[0]!, texts[3]!].map((text) => cellAt(text, place))).toEqual([0, -1])
   })
 })
