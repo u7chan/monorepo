@@ -244,6 +244,11 @@ def classify_tokens(policy: dict, tokens: list[str]) -> tuple[str, str]:
     return STATUS_WARN, REASON_EXPRESSION_UNSUPPORTED
 
 
+def contains_denied_phrase(policy: dict, license_text: str) -> bool:
+    words = re.sub(r"[\s-]+", " ", license_text).lower()
+    return any(" " in pattern and pattern.lower() in words for pattern in policy.get("denied", []))
+
+
 def classify_license(policy: dict, package: PackageInfo) -> tuple[str, str]:
     override = find_override(policy, package)
     if override:
@@ -257,7 +262,17 @@ def classify_license(policy: dict, package: PackageInfo) -> tuple[str, str]:
     if not package.license:
         return STATUS_WARN, REASON_UNKNOWN
 
-    tokens = tokenize_expression(package.license)
+    if contains_denied_phrase(policy, package.license):
+        return STATUS_FAIL, REASON_DENIED
+
+    results = [classify_expression(policy, part) for part in package.license.split(",")]
+    if len({status for status, _ in results}) == 1:
+        return results[0]
+    return STATUS_WARN, REASON_EXPRESSION_UNSUPPORTED
+
+
+def classify_expression(policy: dict, expression: str) -> tuple[str, str]:
+    tokens = tokenize_expression(expression)
     if tokens is None:
         return STATUS_WARN, REASON_EXPRESSION_UNSUPPORTED
     return classify_tokens(policy, tokens)
@@ -287,7 +302,43 @@ def copy_target(target: Path, destination: Path) -> None:
         ignored = {".git", ".venv", "node_modules", "__pycache__", ".pytest_cache", ".mypy_cache"}
         return ignored.intersection(names)
 
-    shutil.copytree(target, destination, ignore=ignore)
+    shutil.copytree(target, destination, ignore=ignore, dirs_exist_ok=True)
+
+
+def local_node_dependencies(target: Path) -> list[Path]:
+    found: list[Path] = []
+    pending = [target]
+    while pending:
+        current = pending.pop()
+        for spec in node_dependency_specs(current / "package.json"):
+            match = re.fullmatch(r"(?:workspace|file|link):(\.\.?/.+)", spec)
+            if not match:
+                continue
+            path = (current / match.group(1)).resolve()
+            if path.is_dir() and path.is_relative_to(ROOT) and not path.is_relative_to(target) and path not in found:
+                found.append(path)
+                pending.append(path)
+    return found
+
+
+def node_dependency_specs(package_json: Path) -> list[str]:
+    try:
+        data = json.loads(package_json.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return []
+    if not isinstance(data, dict):
+        return []
+    fields = [data.get(field) for field in NODE_DEPENDENCY_FIELDS]
+    return [spec for field in fields if isinstance(field, dict) for spec in field.values() if isinstance(spec, str)]
+
+
+def copy_node_target(target: Path, destination: Path) -> Path:
+    if not target.is_relative_to(ROOT):
+        copy_target(target, destination)
+        return destination
+    for path in (target, *local_node_dependencies(target)):
+        copy_target(path, destination / path.relative_to(ROOT))
+    return destination / target.relative_to(ROOT)
 
 
 def detect_target_managers(target: Path) -> list[tuple[str, str | None]]:
@@ -344,8 +395,7 @@ def has_node_dependencies(package_json: Path) -> bool:
 
 def collect_node_packages(target: Path, manager: str) -> tuple[list[PackageInfo], CheckItem | None]:
     with tempfile.TemporaryDirectory(prefix="license-check-node-") as tmp:
-        workdir = Path(tmp) / "target"
-        copy_target(target, workdir)
+        workdir = copy_node_target(target, Path(tmp) / "target")
         if manager == "bun":
             command = [
                 "bun",
@@ -552,17 +602,20 @@ def license_from_classifiers(classifiers: Iterable[str]) -> str | None:
         "Apache Software License": "Apache-2.0",
         "BSD License": "BSD-*",
         "ISC License": "ISC",
-        "Mozilla Public License": "MPL-*",
+        "Mozilla Public License 1.0": "MPL-1.0",
+        "Mozilla Public License 1.1": "MPL-1.1",
+        "Mozilla Public License 2.0": "MPL-2.0",
         "GNU Lesser General Public License": "LGPL-*",
         "GNU General Public License": "GPL-*",
         "GNU Affero General Public License": "AGPL-*",
         "Eclipse Public License": "EPL-*",
     }
-    for classifier in classifiers:
-        for marker, spdx in mapping.items():
-            if marker in classifier:
-                return spdx
-    return None
+    categories = ("License :: OSI Approved", "License :: DFSG approved")
+    names = [name for name in classifiers if name.startswith("License ::") and name not in categories]
+    known = {name: spdx for name in names for marker, spdx in mapping.items() if marker in name}
+    if not known:
+        return None
+    return ", ".join(dict.fromkeys(known.get(name, name.rsplit(" :: ", 1)[-1]) for name in names))
 
 
 def compact_output(output: str, limit: int = 1200) -> str:

@@ -56,6 +56,23 @@ class PolicyValidationTest(unittest.TestCase):
                 package = check_licenses.PackageInfo("npm", "example", "1.0.0", expression)
                 self.assertEqual(check_licenses.classify_license(policy, package), expected)
 
+    def test_repository_policy_covers_non_spdx_gpl_names(self) -> None:
+        policy = check_licenses.load_policy()
+        cases = {
+            "GPL": "FAIL",
+            "GPLv3": "FAIL",
+            "GPLv2+": "FAIL",
+            "AGPLv3": "FAIL",
+            "MIT AND GPLv3": "FAIL",
+            "MIT OR GPLv3": "PASS",
+            "LGPLv3": "WARN",
+            "LGPL": "WARN",
+        }
+        for expression, expected in cases.items():
+            with self.subTest(expression=expression):
+                package = check_licenses.PackageInfo("npm", "example", "1.0.0", expression)
+                self.assertEqual(check_licenses.classify_license(policy, package)[0], expected)
+
     def test_valid_policy_passes(self) -> None:
         self.assertEqual(check_licenses.validate_policy(POLICY), [])
 
@@ -119,6 +136,69 @@ class LicenseExpressionTest(unittest.TestCase):
 
     def test_unsupported_expression_warns(self) -> None:
         self.assertEqual(self.classify("MIT / Apache-2.0"), ("WARN", "EXPRESSION_UNSUPPORTED"))
+
+    def test_commons_clause_is_denied_in_any_form(self) -> None:
+        for expression in (
+            "Commons Clause",
+            "MIT AND Commons Clause",
+            "Apache-2.0 WITH Commons-Clause",
+            "Apache 2.0 with\nCommons  Clause",
+        ):
+            with self.subTest(expression=expression):
+                self.assertEqual(self.classify(expression), ("FAIL", "LICENSE_DENIED"))
+
+    def test_list_is_classified_only_when_every_license_agrees(self) -> None:
+        cases = {
+            "MIT, Apache-2.0": ("PASS", "LICENSE_ALLOWED"),
+            "GPL-2.0-only, AGPL-3.0-only": ("FAIL", "LICENSE_DENIED"),
+            "MIT, GPL-3.0-only": ("WARN", "EXPRESSION_UNSUPPORTED"),
+            "GPL-3.0-only, MIT": ("WARN", "EXPRESSION_UNSUPPORTED"),
+            "MIT, see LICENSE": ("WARN", "EXPRESSION_UNSUPPORTED"),
+        }
+        for expression, expected in cases.items():
+            with self.subTest(expression=expression):
+                self.assertEqual(self.classify(expression), expected)
+
+
+class PythonMetadataTest(unittest.TestCase):
+    def scan(self, *lines: str) -> list[tuple[str, str | None]]:
+        with tempfile.TemporaryDirectory() as tmp:
+            metadata = Path(tmp) / "lib/python3.13/site-packages/example-1.0.0.dist-info/METADATA"
+            metadata.parent.mkdir(parents=True)
+            metadata.write_text("\n".join(["Name: example", "Version: 1.0.0", *lines, "", "body"]))
+            return [(package.name, package.license) for package in check_licenses.scan_python_metadata(Path(tmp))]
+
+    def classifier(self, name: str) -> str:
+        return f"Classifier: License :: OSI Approved :: {name}"
+
+    def test_mpl_classifier_keeps_its_version(self) -> None:
+        for version in ("1.0", "1.1", "2.0"):
+            with self.subTest(version=version):
+                line = self.classifier(f"Mozilla Public License {version} (MPL {version})")
+                self.assertEqual(self.scan(line), [("example", f"MPL-{version}")])
+
+    def test_every_classifier_is_kept(self) -> None:
+        lines = [self.classifier("MIT License"), self.classifier("GNU General Public License v3 (GPLv3)")]
+        self.assertEqual(self.scan(*lines), [("example", "MIT, GPL-*")])
+
+    def test_unknown_classifier_next_to_allowed_license_warns(self) -> None:
+        mit = self.classifier("MIT License")
+        for unknown in ("Classifier: License :: Other/Proprietary License", "Classifier: License :: Public Domain"):
+            for lines in ((mit, unknown), (unknown, mit)):
+                with self.subTest(lines=lines):
+                    [(name, license_text)] = self.scan(*lines)
+                    package = check_licenses.PackageInfo("pypi", name, "1.0.0", license_text)
+                    self.assertEqual(check_licenses.classify_license(POLICY, package), ("WARN", "EXPRESSION_UNSUPPORTED"))
+
+    def test_classifier_category_is_not_a_license(self) -> None:
+        lines = ("Classifier: License :: OSI Approved", self.classifier("MIT License"))
+        self.assertEqual(self.scan(*lines), [("example", "MIT")])
+
+    def test_license_expression_takes_precedence(self) -> None:
+        self.assertEqual(self.scan("License-Expression: MIT", self.classifier("BSD License")), [("example", "MIT")])
+
+    def test_license_field_is_used_without_known_classifier(self) -> None:
+        self.assertEqual(self.scan("License: GPLv3", "Classifier: Topic :: Software Development"), [("example", "GPLv3")])
 
 
 class PnpmWorkspaceTargetTest(unittest.TestCase):
@@ -459,6 +539,32 @@ class TargetDetectionTest(unittest.TestCase):
                     self.assertTrue(command[-1].startswith("--cache-dir="))
                 else:
                     self.assertTrue(command[-1].endswith("/npm-cache"))
+
+
+class LocalNodeDependencyTest(unittest.TestCase):
+    def test_local_dependencies_are_placed_next_to_the_target(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            manifests = {
+                "projects/app": {"dependencies": {"lib": "workspace:../lib", "react": "19.2.0"}},
+                "projects/lib": {"dependencies": {"shared": "file:../../shared", "app": "link:../app"}},
+                "shared": {},
+                "projects/unrelated": {},
+            }
+            for path, manifest in manifests.items():
+                (root / path).mkdir(parents=True)
+                (root / path / "package.json").write_text(json.dumps(manifest))
+
+            seen: list[str] = []
+
+            def install(command: list[str], cwd: Path, env: dict[str, str]) -> mock.Mock:
+                copied = cwd.parents[1]
+                seen.extend(sorted(path.parent.relative_to(copied).as_posix() for path in copied.rglob("package.json")))
+                return mock.Mock(returncode=0, stdout="")
+
+            with mock.patch.object(check_licenses, "ROOT", root), mock.patch.object(check_licenses, "run_command", install):
+                check_licenses.collect_node_packages(root / "projects/app", "bun")
+            self.assertEqual(seen, ["projects/app", "projects/lib", "shared"])
 
 
 class PythonVersionSelectionTest(unittest.TestCase):
