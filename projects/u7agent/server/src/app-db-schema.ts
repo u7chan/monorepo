@@ -11,7 +11,7 @@ import { DEFAULT_GIT_IDENTITY } from "./git-identity";
 import { AGENT_PROMPT_LIMIT, AGENT_UPLOADED_ICONS_MAX, PROMPT_LABEL_MAX, PROMPT_TEXT_MAX } from "./schema";
 
 /** テーブル定義を変えたら上げる。新規作成と加算移行はこの版へ揃え、未知の版は作り直す */
-export const APP_DB_SCHEMA_VERSION = 52;
+export const APP_DB_SCHEMA_VERSION = 53;
 
 // 既存 DB のテーブル再構築を避けるため旧 mention 列は残し、現行アプリからは参照しない。
 /**
@@ -407,7 +407,8 @@ CREATE TABLE IF NOT EXISTS shared_contents (
   thumbnailUpdatedAt INTEGER,
   thumbnailWidth INTEGER,
   thumbnailHeight INTEGER,
-  thumbnailBytes INTEGER
+  thumbnailBytes INTEGER,
+  extraExcludeNames TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS shared_contents_remote ON shared_contents (provider, providerAccount, remoteId);
 `;
@@ -990,6 +991,8 @@ export class AppDbSchema {
       this.#addColumnIfMissing("shared_contents", "thumbnailWidth", "INTEGER");
       this.#addColumnIfMissing("shared_contents", "thumbnailHeight", "INTEGER");
       this.#addColumnIfMissing("shared_contents", "thumbnailBytes", "INTEGER");
+      // v52 -> v53: 共有物ごとの追加除外 (JSON 配列)。既存行は NULL = 追加なしとして読む
+      this.#addColumnIfMissing("shared_contents", "extraExcludeNames", "TEXT");
       // v19 以前に無い列 (質問通知)。既存行は既定 (ON) で埋める
       this.#addColumnIfMissing("notification_settings", "askUser", "INTEGER NOT NULL DEFAULT 1");
       // v30 -> v31: 平文の APIキー / Webhook URL を落とし、暗号文の列だけを持つ形へ移す

@@ -575,7 +575,7 @@ test("何も保存しない失敗は state: not_stored のまま行を変えな�
   }
 });
 
-// What: 一覧・詳細・プレビュー (GET) は読み取りで何も保存しないので、失敗応答に
+// What: 一覧・詳細・プレビューは読み取りで何も保存しないので、失敗応答に
 // `state` を付けないこと。
 test("一覧・詳細・プレビューの失敗応答に state を付けない", async () => {
   const { bff, restore } = await setup();
@@ -584,7 +584,10 @@ test("一覧・詳細・プレビューの失敗応答に state を付けない"
     assert.equal(detail.status, 404);
     assert.deepEqual(await jsonBody(detail), { error: "Shared content not found" });
 
-    const preview = await bff.app.request("/api/shared-contents/preview?sessionId=unknown&directory=dist");
+    const preview = await bff.app.request(
+      "/api/shared-contents/preview",
+      jsonPost({ sessionId: "unknown", directory: "dist" }),
+    );
     assert.equal(preview.status, 404);
     assert.deepEqual(await jsonBody(preview), { error: "Session not found" });
   } finally {
@@ -611,13 +614,13 @@ test("停止 / 再公開 / 削除は存在しない id を 404、遷移できな
   }
 });
 
-// プレビューは `GET /api/shared-contents/:id` より前に登録した専用ルートで、id="preview" として扱わせない。
+// プレビューは本文で受ける POST で、`GET /api/shared-contents/:id` の id="preview" とは別の経路。
 // 資格情報を使わないので、接続未登録でも見えることをここで固定する。
 test("preview は :id と衝突せず、資格情報なしでも公開前の一覧を返す", async () => {
   const { bff, sessionId, planCalls, restore } = await setup();
   try {
     await bff.app.request("/api/settings/cloudflare", { method: "DELETE" });
-    const response = await bff.app.request(`/api/shared-contents/preview?sessionId=${sessionId}&directory=dist`);
+    const response = await bff.app.request("/api/shared-contents/preview", jsonPost({ sessionId, directory: "dist" }));
     const body = await jsonBody(response);
     assert.equal(response.status, 200, JSON.stringify(body));
     assert.deepEqual(body, {
@@ -633,6 +636,8 @@ test("preview は :id と衝突せず、資格情報なしでも公開前の一�
       hasIndexHtml: true,
       skipped: [],
       excludeNames: [...DEFAULT_SHARED_CONTENT_EXCLUDE_NAMES],
+      commonExcludeNames: [...DEFAULT_SHARED_CONTENT_EXCLUDE_NAMES],
+      extraExcludeNames: [],
       limited: false,
       problems: [],
     });
@@ -658,7 +663,7 @@ test("preview は index.html 不在と 1 ファイル超過を problems にし�
   });
   try {
     const body = await jsonBody(
-      await bff.app.request(`/api/shared-contents/preview?sessionId=${sessionId}&directory=dist`),
+      await bff.app.request("/api/shared-contents/preview", jsonPost({ sessionId, directory: "dist" })),
     );
     assert.equal(body.limited, false);
     assert.equal(body.hasIndexHtml, false);
@@ -680,7 +685,7 @@ test("preview の 413 は limited に写し、一覧と index.html の不在を�
     const { bff, sessionId, restore } = await setup({ plan: new SandboxRequestError(message, 413) });
     try {
       const body = await jsonBody(
-        await bff.app.request(`/api/shared-contents/preview?sessionId=${sessionId}&directory=dist`),
+        await bff.app.request("/api/shared-contents/preview", jsonPost({ sessionId, directory: "dist" })),
       );
       assert.equal(body.limited, true);
       assert.equal(body.entries, null);
@@ -697,20 +702,23 @@ test("preview の 413 は limited に写し、一覧と index.html の不在を�
 test("preview の異常系はセッションなし 404 / パス不正 400 / ファイル 409 / sandbox 未設定 503", async () => {
   const { bff, sessionId, restore } = await setup({ plan: previewPlan({ kind: "file", name: "dist" }) });
   try {
-    assert.equal((await bff.app.request("/api/shared-contents/preview?sessionId=unknown&directory=dist")).status, 404);
+    assert.equal(
+      (await bff.app.request("/api/shared-contents/preview", jsonPost({ sessionId: "unknown", directory: "dist" })))
+        .status,
+      404,
+    );
     for (const directory of ["/etc", "../outside", "  "]) {
       const response = await bff.app.request(
-        `/api/shared-contents/preview?sessionId=${sessionId}&directory=${encodeURIComponent(directory)}`,
+        "/api/shared-contents/preview",
+        jsonPost({ sessionId, directory: directory }),
       );
       assert.equal(response.status, 400, directory);
     }
-    const file = await bff.app.request(`/api/shared-contents/preview?sessionId=${sessionId}&directory=dist`);
+    const file = await bff.app.request("/api/shared-contents/preview", jsonPost({ sessionId, directory: "dist" }));
     assert.equal(file.status, 409);
     assert.equal((await jsonBody(file)).error, "公開するディレクトリではありません");
     // 作業フォルダ自身の共有は non-project 会話だけ (この session はプロジェクト配下)
-    const root = await bff.app.request(
-      `/api/shared-contents/preview?sessionId=${sessionId}&directory=${encodeURIComponent(".")}`,
-    );
+    const root = await bff.app.request("/api/shared-contents/preview", jsonPost({ sessionId, directory: "." }));
     assert.equal(root.status, 409);
     assert.equal((await jsonBody(root)).error, SHARED_CONTENT_PROJECT_SESSION_ROOT);
   } finally {
@@ -720,7 +728,8 @@ test("preview の異常系はセッションなし 404 / パス不正 400 / フ�
   const unavailable = await setup({ planSandbox: null });
   try {
     const response = await unavailable.bff.app.request(
-      `/api/shared-contents/preview?sessionId=${unavailable.sessionId}&directory=dist`,
+      "/api/shared-contents/preview",
+      jsonPost({ sessionId: unavailable.sessionId, directory: "dist" }),
     );
     assert.equal(response.status, 503);
   } finally {
@@ -741,9 +750,7 @@ test("`.` はプロジェクト会話で 409、非プロジェクト会話で作
     const scratchId = scratch.sessionId as string;
     const root = `${SESSION_DIR_REL}/${scratchId}`;
     const preview = await jsonBody(
-      await bff.app.request(
-        `/api/shared-contents/preview?sessionId=${scratchId}&directory=${encodeURIComponent("./")}`,
-      ),
+      await bff.app.request("/api/shared-contents/preview", jsonPost({ sessionId: scratchId, directory: "./" })),
     );
     assert.equal(preview.sourcePath, root);
 
@@ -794,7 +801,7 @@ test("共有の除外名は設定 API で保存し、プレビューと公開の
     assert.equal(archive.overridden, false);
 
     const preview = await jsonBody(
-      await bff.app.request(`/api/shared-contents/preview?sessionId=${sessionId}&directory=dist`),
+      await bff.app.request("/api/shared-contents/preview", jsonPost({ sessionId, directory: "dist" })),
     );
     assert.deepEqual(preview.excludeNames, ["AGENTS.md", ".env"], "対象ディレクトリ自身の名前は落とす");
     assert.deepEqual(planCalls.at(-1)?.exclude, ["AGENTS.md", ".env"]);
@@ -875,6 +882,104 @@ test("表示名の変更の検証: 空・空白だけ・長すぎる名前と不
     // 拒否した要求で名前が変わっていない
     const detail = await jsonBody(await bff.app.request(`/api/shared-contents/${created.id}`));
     assert.equal(detail.name, "dist");
+  } finally {
+    await restore();
+  }
+});
+
+// 追加除外は共有物ごとの行に残り、本文なしの更新でも効く。共通の除外は打ち消せない。
+test("追加除外: 公開・更新・プレビューに同じ和集合が効き、本文なしの更新は保存値を維持する", async () => {
+  const { bff, sessionId, planCalls, downloadCalls, restore } = await setup();
+  const publish = (id: string, init: RequestInit = { method: "POST" }) =>
+    bff.app.request(`/api/shared-contents/${id}/publish`, init);
+  const preview = async (body: Record<string, unknown>) =>
+    jsonBody(
+      await bff.app.request("/api/shared-contents/preview", jsonPost({ sessionId, directory: "dist", ...body })),
+    );
+  try {
+    await bff.app.request("/api/settings/shared-content-exclusions", jsonPut({ excludeNames: [".env"] }));
+    const created = await jsonBody(
+      await bff.app.request(
+        "/api/shared-contents",
+        jsonPost({ sessionId, directory: "dist", extraExcludeNames: [" notes.md ", "notes.md", ".env", "dist"] }),
+      ),
+    );
+    const settled = await waitForSettled(bff, created.id);
+    assert.deepEqual(settled.extraExcludeNames, ["notes.md", ".env", "dist"], "整えた値を保存して返す");
+    assert.deepEqual(
+      downloadCalls.at(-1)?.exclude,
+      [".env", "notes.md"],
+      "対象ディレクトリ自身の名前は和集合から落とす",
+    );
+
+    // 既存の共有物を指定したプレビューは保存値を使い、指定しなければ他の共有物の値を混ぜない
+    const saved = await preview({ id: created.id });
+    assert.deepEqual(saved.excludeNames, [".env", "notes.md"]);
+    assert.deepEqual(saved.commonExcludeNames, [".env"]);
+    assert.deepEqual(saved.extraExcludeNames, ["notes.md", ".env"]);
+    assert.deepEqual(planCalls.at(-1)?.exclude, [".env", "notes.md"]);
+    assert.deepEqual((await preview({})).excludeNames, [".env"]);
+    assert.deepEqual((await preview({ id: created.id, extraExcludeNames: ["a.txt"] })).excludeNames, [".env", "a.txt"]);
+
+    // 共通の変更は次の更新から効き、追加分は残る
+    await bff.app.request("/api/settings/shared-content-exclusions", jsonPut({ excludeNames: ["README.md"] }));
+    assert.equal((await publish(created.id)).status, 202);
+    assert.deepEqual((await waitForSettled(bff, created.id)).extraExcludeNames, ["notes.md", ".env", "dist"]);
+    assert.deepEqual(downloadCalls.at(-1)?.exclude, ["README.md", "notes.md", ".env"]);
+
+    // 空配列は追加なし。共通の除外は残る
+    assert.equal((await publish(created.id, jsonPost({ extraExcludeNames: [] }))).status, 202);
+    assert.deepEqual((await waitForSettled(bff, created.id)).extraExcludeNames, []);
+    assert.deepEqual(downloadCalls.at(-1)?.exclude, ["README.md"]);
+  } finally {
+    await restore();
+  }
+});
+
+test("追加除外: 不正な値は 400 で何も保存せず、共通と追加の合計では縛らない", async () => {
+  const { bff, sessionId, downloadCalls, restore } = await setup();
+  const names = (prefix: string, length: number) => Array.from({ length }, (_, index) => `${prefix}-${index}`);
+  try {
+    const created = await jsonBody(
+      await bff.app.request(
+        "/api/shared-contents",
+        jsonPost({ sessionId, directory: "dist", extraExcludeNames: ["notes.md"] }),
+      ),
+    );
+    await waitForSettled(bff, created.id);
+    const downloads = downloadCalls.length;
+
+    for (const extraExcludeNames of [["index.html"], ["a/b"], [".."], names("n", 101), "notes.md", [1], null]) {
+      const label = JSON.stringify(extraExcludeNames).slice(0, 40);
+      for (const [path, body] of [
+        [`/api/shared-contents/${created.id}/publish`, { extraExcludeNames }],
+        ["/api/shared-contents", { sessionId, directory: "dist", extraExcludeNames }],
+      ] as const) {
+        const response = await bff.app.request(path, jsonPost(body));
+        assert.equal(response.status, 400, `${path} ${label}`);
+        assert.equal((await jsonBody(response)).state, "not_stored");
+      }
+      const preview = await bff.app.request(
+        "/api/shared-contents/preview",
+        jsonPost({ sessionId, directory: "dist", extraExcludeNames }),
+      );
+      assert.equal(preview.status, 400, `preview ${label}`);
+      assert.equal("state" in (await jsonBody(preview)), false);
+    }
+    const items = (await jsonBody(await bff.app.request("/api/shared-contents"))).items;
+    assert.equal(items.length, 1, "拒否した作成の行を残さない");
+    assert.deepEqual(items[0].extraExcludeNames, ["notes.md"]);
+    assert.equal(downloadCalls.length, downloads, "拒否した更新は公開を始めない");
+
+    // 共通・追加がそれぞれ上限いっぱいでも更新できる
+    await bff.app.request("/api/settings/shared-content-exclusions", jsonPut({ excludeNames: names("common", 100) }));
+    const response = await bff.app.request(
+      `/api/shared-contents/${created.id}/publish`,
+      jsonPost({ extraExcludeNames: names("extra", 100) }),
+    );
+    assert.equal(response.status, 202);
+    assert.equal((await waitForSettled(bff, created.id)).status, "published");
+    assert.equal(downloadCalls.at(-1)?.exclude.length, 200);
   } finally {
     await restore();
   }

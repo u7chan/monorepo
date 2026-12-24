@@ -39,13 +39,20 @@ export function sharePreviewSummary(preview: SharedContentPreviewResponse): Shar
     .map((file) => ({ name: file.name, size: formatByteSize(file.size) }));
   const notes: string[] = [];
   // 除外は「何件落とす設定か」と「実際に落ちた名前」を分ける。skipped は走査で見つかった名前だけ
-  if (preview.excludeNames.length > 0) {
-    notes.push(`除外 ${preview.excludeNames.length} 件（設定 → 共有 → 公開の除外）`);
-  }
-  if (preview.skipped.length > 0) {
-    const shown = preview.skipped.slice(0, NOTE_PATHS).join(", ");
-    const rest = preview.skipped.length - NOTE_PATHS;
-    notes.push(`除外した名前: ${shown}${rest > 0 ? ` ほか ${rest} 件` : ""}`);
+  const layers = [
+    { label: "共通", setting: "共通の除外", from: "（設定 → 共有 → 公開の除外）", names: preview.commonExcludeNames },
+    { label: "この公開物", setting: "この公開物の除外", from: "", names: preview.extraExcludeNames },
+  ];
+  for (const { label, setting, from, names } of layers) {
+    if (names.length === 0) continue;
+    notes.push(`${setting} ${names.length} 件${from}`);
+    // 両方の層にある名前は両方に出す（片方から外しても、もう片方で落ちることが分かる）
+    const skipped = preview.skipped.filter((name) => names.includes(name));
+    if (skipped.length === 0) continue;
+    const rest = skipped.length - NOTE_PATHS;
+    notes.push(
+      `除外した名前（${label}）: ${skipped.slice(0, NOTE_PATHS).join(", ")}${rest > 0 ? ` ほか ${rest} 件` : ""}`,
+    );
   }
   if (preview.limited) {
     notes.push("上限を超えているため、一覧と index.html の有無を確認できませんでした。");

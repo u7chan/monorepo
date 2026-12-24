@@ -23,7 +23,7 @@ import {
 } from "./cloudflare-api";
 import { httpError, messageFor, statusCodeOf } from "./http";
 import type { SandboxDownloadPlanClient, SandboxWorkspaceClient } from "./sandbox/client";
-import type { SandboxDownloadPlan } from "./sandbox/protocol";
+import { ARCHIVE_EXCLUDE_TOO_MANY_ERROR, type SandboxDownloadPlan } from "./sandbox/protocol";
 import { extractZipEntry, readZipArchive, type ZipReadEntry } from "./sandbox/zip-read";
 import type { SharedContentExclusions } from "./shared-content-exclusions";
 import type { SharedContentRow, SharedContentSourceKind, SharedContentStatus } from "./shared-content-repository";
@@ -33,9 +33,16 @@ import {
   type SharedThumbnailEntry,
   type SharedThumbnailStore,
 } from "./shared-thumbnails";
-import { effectiveSharedContentExcludeNames } from "./shared-content-rules";
+import {
+  layerSharedContentExcludeNames,
+  normalizeSharedContentExcludeNames,
+  validateSharedContentExcludeNames,
+  type SharedContentExcludeLayers,
+} from "./shared-content-rules";
 import type {
   CreateSharedContentBody,
+  PreviewSharedContentBody,
+  PublishSharedContentBody,
   RenameSharedContentBody,
   SharedContentMutationResponse,
   SharedContentPreviewResponse,
@@ -85,6 +92,13 @@ export const SHARED_CONTENT_READ_ERROR = "共有コンテンツを読み取れ�
 export const SHARED_CONTENT_NAME_REQUIRED = "表示名を入力してください";
 /** 作業フォルダ全体の公開はプロジェクト会話では受け付けない (公開範囲がプロジェクト全体になるため) */
 export const SHARED_CONTENT_PROJECT_SESSION_ROOT = "プロジェクトの会話では作業フォルダ全体を共有できません";
+/** 追加なしとして扱うと、除外したファイルが公開される。設定し直すまで更新とプレビューを止める */
+export const SHARED_CONTENT_EXTRA_EXCLUDES_BROKEN =
+  "この公開物の除外を読み取れません。会話の共有ダイアログで設定し直してください";
+/** 件数・長さの上限が小さい旧サンドボックスが、共通と追加の合計を受けられなかったとき */
+export const SHARED_CONTENT_EXCLUDES_OVER_SANDBOX_LIMIT =
+  "除外名の合計がサンドボックスの上限を超えています。サンドボックスを更新するか、除外名を減らしてください";
+export const SHARED_CONTENT_PREVIEW_MISMATCH = "プレビューの対象が、指定した共有物の公開元と一致しません";
 /** サムネイルは公開の状態と独立して差し替える。進行中の排他は共有物の削除との取り違えを防ぐだけ */
 export const SHARED_CONTENT_THUMBNAIL_BUSY = "サムネイルを保存中です。完了してから操作してください";
 export const SHARED_CONTENT_THUMBNAIL_INVALID = "画像を読み取れませんでした。別の画像を選んでください";
@@ -145,6 +159,8 @@ export interface SharedContentStore {
       publishedAt: number | null;
       stoppedAt: number | null;
       lastError: string | null;
+      /** 渡したときだけ、状態と同じ 1 つの書き込みで置き換える */
+      extraExcludeNames?: readonly string[];
     },
   ): void;
   getSharedContent(id: string): SharedContentRow | undefined;
@@ -410,21 +426,23 @@ export class SharedContentsService {
    * 公開前のプレビュー。対象の解決と sandbox の走査は作成と同じ経路を通し、除外は公開時と同じ実効値を渡す。
    * 上限超過 (413) は走査が終わっていないので limited に写す。
    */
-  async preview(input: { sessionId: string; directory: string }): Promise<SharedContentPreviewResponse> {
+  async preview(input: PreviewSharedContentBody): Promise<SharedContentPreviewResponse> {
     const sessionCwd = this.#sessions.workdirOfId(input.sessionId);
     if (!sessionCwd) throw httpError(404, "Session not found");
     this.#assertSessionRootAllowed(input.sessionId, input.directory);
     const sourcePath = resolveSharedContentSource(this.#rootCwd, sessionCwd, input.directory);
     const sandbox = this.#planSandbox;
     if (!sandbox) throw httpError(503, SHARED_CONTENT_SANDBOX_UNAVAILABLE);
-    const excludeNames = effectiveSharedContentExcludeNames(sourcePath, this.#exclusions.effectiveNames());
+    const excludes = this.#excludeLayers(sourcePath, this.#previewExtraExcludeNames(input, sourcePath));
+    const excludeNames = excludes.names;
     let plan: SandboxDownloadPlan;
     try {
       plan = await sandbox.planDownload(sourcePath, excludeNames, SHARED_CONTENT_MAX_FILE_BYTES);
     } catch (error) {
       // 413 は上限超過。それ以外はソース確認 (作成時の #requireSource) と同じ分類へ寄せる
       const status = errorStatus(error);
-      if (status === 413) return limitedPreview(sourcePath, excludeNames, messageFor(error));
+      if (status === 413) return limitedPreview(sourcePath, excludes, messageFor(error));
+      if (isExcludeLimitError(error)) throw httpError(409, SHARED_CONTENT_EXCLUDES_OVER_SANDBOX_LIMIT);
       if (status === 404) throw httpError(409, SHARED_CONTENT_SOURCE_REQUIRED);
       if (status === 400) throw httpError(400, "公開するディレクトリを指定できません");
       throw httpError(503, SHARED_CONTENT_SANDBOX_UNAVAILABLE);
@@ -447,7 +465,7 @@ export class SharedContentsService {
       oversizeTruncated: plan.oversizeTruncated,
       hasIndexHtml: plan.hasIndexHtml,
       skipped: plan.skipped,
-      excludeNames,
+      ...previewExcludes(excludes),
       limited: false,
       problems,
     };
@@ -462,6 +480,7 @@ export class SharedContentsService {
     this.#assertSessionRootAllowed(input.sessionId, input.directory);
     const sourcePath = resolveSharedContentSource(this.#rootCwd, sessionCwd, input.directory);
     const name = normalizeSharedContentName(input.name, sourcePath);
+    const extraExcludeNames = parseExtraExcludeNames(input.extraExcludeNames ?? []);
     await this.#requireSource(sourcePath);
 
     const client = this.#createCloudflare(credential);
@@ -492,6 +511,7 @@ export class SharedContentsService {
       publishedAt: null,
       stoppedAt: null,
       lastError: null,
+      extraExcludeNames,
     };
     try {
       this.#store.insertSharedContent(row);
@@ -499,12 +519,17 @@ export class SharedContentsService {
       throw httpError(503, SHARED_CONTENT_STORE_ERROR);
     }
     // 除外は受付時に確定してジョブへ渡す（実行中に設定が変わっても、見た目と上がるものをずらさない）
-    this.#start(row, null, effectiveSharedContentExcludeNames(sourcePath, this.#exclusions.effectiveNames()));
+    this.#start(row, null, this.#excludeLayers(sourcePath, extraExcludeNames).names);
     return { id, status: "publishing" };
   }
 
-  /** 更新 / 未公開からの再試行。ソースとセッションが揃っているときだけ受け付ける */
-  async publish(id: string): Promise<SharedContentMutationResponse> {
+  /**
+   * 更新 / 未公開からの再試行。ソースとセッションが揃っているときだけ受け付ける。
+   * 追加除外は省略なら保存値を維持し、配列なら置き換える（保存値が壊れた行は配列を渡して復旧する）。
+   */
+  async publish(id: string, input: PublishSharedContentBody = {}): Promise<SharedContentMutationResponse> {
+    const replacement =
+      input.extraExcludeNames === undefined ? undefined : parseExtraExcludeNames(input.extraExcludeNames);
     return this.#mutate(id, async () => {
       const row = this.#requireRow(id);
       if (row.status === "publishing") throw httpError(409, SHARED_CONTENT_BUSY);
@@ -515,16 +540,17 @@ export class SharedContentsService {
       if (!sessionCwd) throw httpError(409, SHARED_CONTENT_SESSION_REQUIRED);
       this.#assertWorkdirIdle(sessionCwd);
       this.#assertSourceUnderSession(row.sourcePath, sessionCwd);
+      const extraExcludeNames = replacement ?? requireExtraExcludeNames(row);
       await this.#requireSource(row.sourcePath);
       this.#requireRowCredential(row);
 
       // 受付で stoppedAt を消すと、更新が確定失敗したときに停止した事実まで失う
-      this.#persistState(row, "publishing", null, { publishedAt: row.publishedAt, stoppedAt: row.stoppedAt });
-      this.#start(
-        row,
-        row.status,
-        effectiveSharedContentExcludeNames(row.sourcePath, this.#exclusions.effectiveNames()),
-      );
+      this.#persistState(row, "publishing", null, {
+        publishedAt: row.publishedAt,
+        stoppedAt: row.stoppedAt,
+        ...(replacement === undefined ? {} : { extraExcludeNames: replacement }),
+      });
+      this.#start(row, row.status, this.#excludeLayers(row.sourcePath, extraExcludeNames).names);
       return { id, status: "publishing" as const };
     });
   }
@@ -644,7 +670,7 @@ export class SharedContentsService {
     row: SharedContentRow,
     status: SharedContentStatus,
     lastError: string | null,
-    times: { publishedAt?: number | null; stoppedAt?: number | null },
+    times: { publishedAt?: number | null; stoppedAt?: number | null; extraExcludeNames?: readonly string[] },
   ): void {
     try {
       this.#setState(row, status, lastError, times);
@@ -1066,7 +1092,7 @@ export class SharedContentsService {
     row: SharedContentRow,
     status: SharedContentStatus,
     lastError: string | null,
-    times: { publishedAt?: number | null; stoppedAt?: number | null } = {},
+    times: { publishedAt?: number | null; stoppedAt?: number | null; extraExcludeNames?: readonly string[] } = {},
   ): void {
     this.#store.updateSharedContentState(row.id, {
       status,
@@ -1074,7 +1100,20 @@ export class SharedContentsService {
       publishedAt: times.publishedAt !== undefined ? times.publishedAt : row.publishedAt,
       stoppedAt: times.stoppedAt !== undefined ? times.stoppedAt : row.stoppedAt,
       lastError,
+      ...(times.extraExcludeNames === undefined ? {} : { extraExcludeNames: times.extraExcludeNames }),
     });
+  }
+
+  #excludeLayers(sourcePath: string, extra: readonly string[]): SharedContentExcludeLayers {
+    return layerSharedContentExcludeNames(sourcePath, this.#exclusions.effectiveNames(), extra);
+  }
+
+  #previewExtraExcludeNames(input: PreviewSharedContentBody, sourcePath: string): readonly string[] {
+    const given = input.extraExcludeNames === undefined ? undefined : parseExtraExcludeNames(input.extraExcludeNames);
+    if (input.id === undefined) return given ?? [];
+    const row = this.#requireRow(input.id);
+    if (row.sourcePath !== sourcePath) throw httpError(409, SHARED_CONTENT_PREVIEW_MISMATCH);
+    return given ?? requireExtraExcludeNames(row);
   }
 
   #credentialFor(row: SharedContentRow): CloudflareCredential | null {
@@ -1204,11 +1243,32 @@ function parseSharedContentName(raw: string): string {
   return name;
 }
 
+/** 受け取った追加除外を保存できる形へ整える。不正な名前・`index.html`・件数超過は 400 */
+function parseExtraExcludeNames(names: readonly string[]): string[] {
+  const normalized = normalizeSharedContentExcludeNames(names);
+  const reason = validateSharedContentExcludeNames(normalized);
+  if (reason) throw httpError(400, reason);
+  return normalized;
+}
+
+function requireExtraExcludeNames(row: SharedContentRow): readonly string[] {
+  if (row.extraExcludeNames === null) throw httpError(409, SHARED_CONTENT_EXTRA_EXCLUDES_BROKEN);
+  return row.extraExcludeNames ?? [];
+}
+
+function previewExcludes({ names, common, extra }: SharedContentExcludeLayers) {
+  return { excludeNames: names, commonExcludeNames: common, extraExcludeNames: extra };
+}
+
 /**
  * 413 (上限超過) のプレビュー。走査が終わっていないため件数・サイズ・index.html の有無は判定できず、
  * `index.html` 不在も problems に出さない (判定不能を「問題なし」とも言わない)。
  */
-function limitedPreview(sourcePath: string, excludeNames: string[], message: string): SharedContentPreviewResponse {
+function limitedPreview(
+  sourcePath: string,
+  excludes: SharedContentExcludeLayers,
+  message: string,
+): SharedContentPreviewResponse {
   return {
     sourcePath,
     entries: null,
@@ -1221,7 +1281,7 @@ function limitedPreview(sourcePath: string, excludeNames: string[], message: str
     oversizeTruncated: false,
     hasIndexHtml: null,
     skipped: [],
-    excludeNames,
+    ...previewExcludes(excludes),
     limited: true,
     problems: [
       /too many/i.test(message)
@@ -1335,8 +1395,15 @@ function isRecordLike(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
+/** 除外名を受けきれなかった失敗。件数は 400 の本文、長さはヘッダの上限 (431) で見分ける */
+function isExcludeLimitError(error: unknown): boolean {
+  const status = errorStatus(error);
+  return status === 431 || (status === 400 && messageFor(error).startsWith(ARCHIVE_EXCLUDE_TOO_MANY_ERROR));
+}
+
 function sourceErrorFor(error: unknown): SharedContentSourceError {
   const status = errorStatus(error);
+  if (isExcludeLimitError(error)) return new SharedContentSourceError(SHARED_CONTENT_EXCLUDES_OVER_SANDBOX_LIMIT);
   if (status === 404) return new SharedContentSourceError(SHARED_CONTENT_SOURCE_REQUIRED);
   if (status === 413) return new SharedContentSourceError("公開するファイルの合計が大きすぎます（最大 100 MiB）");
   return new SharedContentSourceError("公開する成果物を取得できませんでした");
@@ -1396,5 +1463,6 @@ function toResponse(row: SharedContentRow): SharedContentResponse {
     stoppedAt: row.stoppedAt,
     lastError: row.lastError,
     thumbnail: row.thumbnail ?? null,
+    extraExcludeNames: row.extraExcludeNames === null ? null : [...(row.extraExcludeNames ?? [])],
   };
 }

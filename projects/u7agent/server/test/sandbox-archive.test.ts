@@ -7,8 +7,10 @@ import { mkdir, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import test from "node:test";
+import { serve } from "@hono/node-server";
+import { createSandboxToolClient } from "../src/sandbox/client";
 import { createSandboxService, type SandboxServiceOptions } from "../src/sandbox/service";
-import type { SandboxDownloadCheck, SandboxDownloadPlan } from "../src/sandbox/protocol";
+import { SANDBOX_MAX_HEADER_BYTES, type SandboxDownloadCheck, type SandboxDownloadPlan } from "../src/sandbox/protocol";
 import { authHeaders } from "./http-helpers";
 import { parseZip, type ParsedZipEntry } from "./zip-reader";
 
@@ -224,7 +226,7 @@ test("`exclude` の省略は既定、空値だけは「除外なし」になる"
   }
 });
 
-test("不正な `exclude` と 100 件超は 400 で断る", async () => {
+test("不正な `exclude` と 200 件超は 400 で断る", async () => {
   const root = makeRoot("exclude-invalid");
   const service = createService(root);
   try {
@@ -240,13 +242,13 @@ test("不正な `exclude` と 100 件超は 400 で断る", async () => {
       assert.equal((await check(service.app, "app", bad)).status, 400, JSON.stringify(bad));
     }
 
-    // 100 件は通り、101 件で断る (URL が長くなるだけの一覧を走査させない)
-    const max = Array.from({ length: 100 }, (_, index) => `name-${index}`);
+    // 公開は共通の除外と追加除外の和集合を渡すので、設定 2 つ分の 200 件までは通す
+    const max = Array.from({ length: 200 }, (_, index) => `name-${index}`);
     assert.equal((await check(service.app, "app", max)).status, 200);
     const tooMany = await download(service.app, "app", [...max, "extra"]);
     assert.equal(tooMany.status, 400);
     assert.deepEqual(JSON.parse(tooMany.body.toString("utf8")), {
-      error: "Too many archive exclude names (max 100)",
+      error: "Too many archive exclude names (max 200)",
     });
   } finally {
     service.close();
@@ -656,6 +658,34 @@ test("plan の認証なしは 401", async () => {
   try {
     await mkdir(join(root, "src"));
     assert.equal((await service.app.request("/v1/files/download/plan?path=src")).status, 401);
+  } finally {
+    service.close();
+  }
+});
+
+// 除外名は query で渡すので、件数と長さの上限まで使うと Node の既定のヘッダ上限を超える。
+test("件数と長さの上限いっぱいの除外名を HTTP で受け、上限の小さい待受の拒否は 431 のまま伝える", async () => {
+  const root = makeRoot("exclude-http");
+  await mkdir(join(root, "app"));
+  await writeFile(join(root, "app", "index.html"), "x");
+  const service = createService(root);
+  const names = Array.from({ length: 200 }, (_, index) => `${"あ".repeat(196)}${1000 + index}`);
+  const planWith = async (serverOptions: { maxHeaderSize?: number }) => {
+    let listening: (port: number) => void = () => {};
+    const port = new Promise<number>((resolve) => (listening = resolve));
+    const server = serve({ fetch: service.app.fetch, port: 0, hostname: "127.0.0.1", serverOptions }, (info) =>
+      listening(info.port),
+    );
+    try {
+      const client = createSandboxToolClient({ baseUrl: `http://127.0.0.1:${await port}`, token: TOKEN });
+      return await client.planDownload("app", names);
+    } finally {
+      server.close();
+    }
+  };
+  try {
+    assert.equal((await planWith({ maxHeaderSize: SANDBOX_MAX_HEADER_BYTES })).entries, 1);
+    await assert.rejects(planWith({}), { status: 431 });
   } finally {
     service.close();
   }

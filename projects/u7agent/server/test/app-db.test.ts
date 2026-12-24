@@ -2885,6 +2885,7 @@ test("migrates a v23 db additively and adds the sharing tables", () => {
       "thumbnailWidth",
       "thumbnailHeight",
       "thumbnailBytes",
+      "extraExcludeNames",
     ]);
     assert.deepEqual(columnNames(check, "cloudflare_settings"), [
       "id",
@@ -2976,6 +2977,71 @@ test("migrates a v28 db additively and round-trips title_summary_settings.thinki
     assert.ok(columnNames(check, "title_summary_settings").includes("thinkingLevel"));
     assert.equal(Number(check.prepare("PRAGMA user_version").get()?.user_version), APP_DB_SCHEMA_VERSION);
     check.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// v52 までの shared_contents には追加除外が無く、既存行は追加なしとして読む。読めない保存値は空へ倒さず、
+// その行の値だけを null にして一覧の取得を通す (空にすると、除外したファイルが次の更新で公開される)。
+test("migrates a v52 db additively and round-trips shared_contents.extraExcludeNames", () => {
+  const dir = tempStoreDir();
+  const row = (id: string, createdAt: number) => ({
+    id,
+    sessionId: "s1",
+    name: id,
+    sourcePath: "projects/app/dist",
+    provider: "cloudflare",
+    providerAccount: "acc-a",
+    remoteId: `u7s-${id}`,
+    publicUrl: null,
+    status: "published" as const,
+    createdAt,
+    updatedAt: createdAt,
+    publishedAt: createdAt,
+    stoppedAt: null,
+    lastError: null,
+  });
+  const state = { status: "publishing" as const, updatedAt: 9, publishedAt: 1, stoppedAt: null, lastError: null };
+  try {
+    const seed = AppDb.open({ storeDir: dir });
+    seed.sharedContents.insertSharedContent(row("old", 1));
+    seed.close();
+    const raw = new DatabaseSync(join(dir, APP_DB_FILENAME));
+    raw.exec("ALTER TABLE shared_contents DROP COLUMN extraExcludeNames");
+    raw.exec("PRAGMA user_version = 52");
+    raw.close();
+
+    const db = AppDb.open({ storeDir: dir });
+    assert.deepEqual(db.sharedContents.getSharedContent("old")?.extraExcludeNames, []);
+    db.sharedContents.insertSharedContent({ ...row("new", 2), extraExcludeNames: ["notes.md"] });
+    // 渡さない更新は保存値を維持し、渡した更新は状態と一緒に置き換える
+    db.sharedContents.updateSharedContentState("new", state);
+    assert.deepEqual(db.sharedContents.getSharedContent("new")?.extraExcludeNames, ["notes.md"]);
+    db.sharedContents.updateSharedContentState("new", { ...state, extraExcludeNames: ["a", "b"] });
+    db.close();
+
+    const reopened = AppDb.open({ storeDir: dir });
+    assert.deepEqual(reopened.sharedContents.getSharedContent("new")?.extraExcludeNames, ["a", "b"]);
+    reopened.sharedContents.updateSharedContentState("new", { ...state, extraExcludeNames: [] });
+    assert.deepEqual(reopened.sharedContents.getSharedContent("new")?.extraExcludeNames, []);
+    reopened.close();
+
+    for (const value of ["{", "{}", '["a",1]', '["index.html"]', ""]) {
+      const edit = new DatabaseSync(join(dir, APP_DB_FILENAME));
+      edit.prepare("UPDATE shared_contents SET extraExcludeNames = ? WHERE id = 'old'").run(value);
+      edit.close();
+      const broken = AppDb.open({ storeDir: dir });
+      assert.deepEqual(
+        broken.sharedContents.listSharedContents().map((item) => [item.id, item.extraExcludeNames]),
+        [
+          ["new", []],
+          ["old", null],
+        ],
+        value,
+      );
+      broken.close();
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -5,6 +5,7 @@
  */
 import type { DatabaseSync } from "node:sqlite";
 import { jsonArrayColumn, optionalNumber, optionalText, text, type Row } from "./db-values";
+import { parseStoredExtraExcludeNames } from "./shared-content-rules";
 
 /**
  * 接続の入口。`AppDb.transaction()` の内側から呼んでも同じ接続を使う (リポジトリを跨ぐ処理でも
@@ -71,6 +72,8 @@ export interface SharedContentRow {
    * 差し替えがキャッシュから出なくなる）。未設定のまま一度も保存していなければ null
    */
   thumbnailVersion?: number | null;
+  /** 次の更新で使う追加除外。null は保存値の破損（更新とプレビューだけを拒否する）、省略は追加なし */
+  extraExcludeNames?: readonly string[] | null;
 }
 
 /** 未知の状態は公開中 / 公開済みへ寄せず、行の破損として失敗させる */
@@ -104,6 +107,7 @@ function sharedContentOf(row: Row): SharedContentRow {
     lastError: optionalText(row.lastError) ?? null,
     thumbnail: sharedContentThumbnailOf(row),
     thumbnailVersion: sharedContentThumbnailVersionOf(row),
+    extraExcludeNames: parseStoredExtraExcludeNames(row.extraExcludeNames),
   };
 }
 
@@ -159,8 +163,8 @@ export class SharedContentRepository {
         .prepare(
           `INSERT INTO shared_contents
              (id, sessionId, name, sourcePath, sourceKind, provider, providerAccount, remoteId, publicUrl, status,
-              createdAt, updatedAt, publishedAt, stoppedAt, lastError)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              createdAt, updatedAt, publishedAt, stoppedAt, lastError, extraExcludeNames)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           row.id,
@@ -178,10 +182,14 @@ export class SharedContentRepository {
           row.publishedAt,
           row.stoppedAt,
           row.lastError,
+          row.extraExcludeNames?.length ? JSON.stringify(row.extraExcludeNames) : null,
         ),
     );
   }
-  /** 状態と時刻だけを更新する。ID / ソース / provider の識別子は公開後に変えない */
+  /**
+   * 状態と時刻を更新する。ID / ソース / provider の識別子は公開後に変えない。
+   * 追加除外は渡したときだけ同じ文で書き換える（受付と保存の片方だけが残らないようにする）。
+   */
   updateSharedContentState(
     id: string,
     patch: {
@@ -190,16 +198,27 @@ export class SharedContentRepository {
       publishedAt: number | null;
       stoppedAt: number | null;
       lastError: string | null;
+      extraExcludeNames?: readonly string[];
     },
   ): void {
+    const extra = patch.extraExcludeNames;
     this.db.query((db) =>
       db
         .prepare(
           `UPDATE shared_contents
               SET status = ?, updatedAt = ?, publishedAt = ?, stoppedAt = ?, lastError = ?
+                  ${extra === undefined ? "" : ", extraExcludeNames = ?"}
             WHERE id = ?`,
         )
-        .run(patch.status, patch.updatedAt, patch.publishedAt, patch.stoppedAt, patch.lastError, id),
+        .run(
+          patch.status,
+          patch.updatedAt,
+          patch.publishedAt,
+          patch.stoppedAt,
+          patch.lastError,
+          ...(extra === undefined ? [] : [extra.length === 0 ? null : JSON.stringify(extra)]),
+          id,
+        ),
     );
   }
   /**

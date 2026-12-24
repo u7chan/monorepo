@@ -39,7 +39,7 @@ export const DEFAULT_SHARED_CONTENT_EXCLUDE_NAMES: readonly string[] = [
 /** 1 セグメント名の上限。設定 API が画面へ開示する値と、保存時の検証が同じものを見る */
 export const SHARED_CONTENT_EXCLUDE_MAX_NAME_LENGTH = SANDBOX_MAX_ENTRY_NAME_LENGTH;
 
-/** 件数上限。サンドボックスの query 検証と同じ値を使う */
+/** 件数上限。共通の除外と共有物ごとの追加除外でそれぞれ数える (和集合では縛らない) */
 export const SHARED_CONTENT_EXCLUDE_MAX_NAMES = ARCHIVE_EXCLUDE_MAX_NAMES;
 
 /** 不正な名前の理由。件数と合わせて設定 API の 400 と画面のエラーに出す */
@@ -88,4 +88,38 @@ export function resolveSharedContentExcludeNames(overrides?: readonly string[] |
 export function effectiveSharedContentExcludeNames(sourcePath: string, names: readonly string[]): string[] {
   const folder = posix.basename(sourcePath);
   return names.filter((name) => name !== folder);
+}
+
+/** 1 回の要求の除外を層ごとに持つ。サンドボックスへ渡すのは和集合の `names` だけ */
+export interface SharedContentExcludeLayers {
+  names: string[];
+  common: string[];
+  extra: string[];
+}
+
+/** 共通の除外と追加除外を重ねる。追加除外は足すだけで、共通の除外を打ち消す表現を持たない */
+export function layerSharedContentExcludeNames(
+  sourcePath: string,
+  common: readonly string[],
+  extra: readonly string[],
+): SharedContentExcludeLayers {
+  const layers = {
+    common: effectiveSharedContentExcludeNames(sourcePath, common),
+    extra: effectiveSharedContentExcludeNames(sourcePath, extra),
+  };
+  return { ...layers, names: [...new Set([...layers.common, ...layers.extra])] };
+}
+
+/** 追加除外の保存値を読む。列が NULL なら追加なし、読めない値は null（空へ倒すと除外したファイルが公開される） */
+export function parseStoredExtraExcludeNames(value: unknown): string[] | null {
+  if (value === null || value === undefined) return [];
+  if (typeof value !== "string") return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(parsed) || !parsed.every((name): name is string => typeof name === "string")) return null;
+  return validateSharedContentExcludeNames(parsed) === undefined ? parsed : null;
 }

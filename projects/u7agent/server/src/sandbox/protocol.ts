@@ -280,11 +280,17 @@ export const RECURSIVE_QUERY_ERROR = 'recursive must be exactly "true" when pres
 /** 不正な `dryRun` の説明。取り込みの mode を暗黙に apply へ倒さない */
 export const DRY_RUN_QUERY_ERROR = 'dryRun must be exactly "true" when present';
 
-/**
- * ダウンロード ZIP の除外名の上限。BFF の設定 (archive-rules) とサンドボックスの query 検証が同じ値を見る
- * ため、両者が import するこのモジュールに置く。
- */
+/** 1 つの除外設定に保存できる件数の上限 (ダウンロードの除外・公開の共通の除外・共有物ごとの追加除外で共通) */
 export const ARCHIVE_EXCLUDE_MAX_NAMES = 100;
+
+/** 1 要求で受ける除外名の上限。公開は共通の除外と追加除外の和集合を渡すため、設定 2 つ分を受ける */
+export const SANDBOX_EXCLUDE_QUERY_MAX_NAMES = ARCHIVE_EXCLUDE_MAX_NAMES * 2;
+
+/** 要求行を含むヘッダの上限。除外名は query で届き、件数・長さの上限まで使うと Node の既定 (16 KiB) を超える */
+export const SANDBOX_MAX_HEADER_BYTES = 512 * 1024;
+
+/** 除外名の件数超過の本文の先頭。BFF は上限の小さい旧サンドボックスの拒否もこの文言で見分ける */
+export const ARCHIVE_EXCLUDE_TOO_MANY_ERROR = "Too many archive exclude names";
 
 /**
  * `exclude` query の解釈結果。省略 (undefined / 空配列) は「BFF が指定していない」= 既定を使う意図で、
@@ -299,8 +305,8 @@ export type ArchiveExcludeQuery = { ok: true; names?: string[] } | { ok: false; 
 export function parseArchiveExcludeQuery(values: string[] | undefined): ArchiveExcludeQuery {
   if (!values || values.length === 0) return { ok: true };
   const names = [...new Set(values.filter((name) => name.length > 0))];
-  if (names.length > ARCHIVE_EXCLUDE_MAX_NAMES) {
-    return { ok: false, message: `Too many archive exclude names (max ${ARCHIVE_EXCLUDE_MAX_NAMES})` };
+  if (names.length > SANDBOX_EXCLUDE_QUERY_MAX_NAMES) {
+    return { ok: false, message: `${ARCHIVE_EXCLUDE_TOO_MANY_ERROR} (max ${SANDBOX_EXCLUDE_QUERY_MAX_NAMES})` };
   }
   const invalid = names.find((name) => !isValidEntryName(name));
   if (invalid !== undefined) return { ok: false, message: `Invalid archive exclude name: ${invalid}` };

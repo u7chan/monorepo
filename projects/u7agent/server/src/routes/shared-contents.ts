@@ -1,6 +1,11 @@
 import type { Context } from "hono";
 import { messageFor, readRawBody, statusCodeOf } from "../http";
-import type { CreateSharedContentBody, RenameSharedContentBody } from "../schema";
+import type {
+  CreateSharedContentBody,
+  PreviewSharedContentBody,
+  PublishSharedContentBody,
+  RenameSharedContentBody,
+} from "../schema";
 import {
   SHARED_CONTENT_THUMBNAIL_TOO_LARGE,
   SharedContentStoredFailure,
@@ -34,15 +39,10 @@ export function createSharedContentRoutes({ sharedContents }: { sharedContents: 
       }
     },
 
-    /**
-     * 公開前のプレビュー。`GET /api/shared-contents/:id` より前に登録しないと id="preview" として拾われる。
-     * Cloudflare の資格情報は使わない (接続未登録でも見られる)。
-     */
-    preview: async (c: Context) => {
+    /** 公開前のプレビュー。Cloudflare の資格情報は使わない (接続未登録でも見られる) */
+    preview: async (c: Context, body: PreviewSharedContentBody) => {
       try {
-        const sessionId = (c.req.query("sessionId") ?? "").trim();
-        const directory = c.req.query("directory") ?? "";
-        return c.json(await sharedContents.preview({ sessionId, directory }));
+        return c.json(await sharedContents.preview(body));
       } catch (error) {
         return readFailure(c, error);
       }
@@ -56,9 +56,9 @@ export function createSharedContentRoutes({ sharedContents }: { sharedContents: 
       }
     },
 
-    publish: async (c: Context) => {
+    publish: async (c: Context, body: PublishSharedContentBody) => {
       try {
-        return c.json(await sharedContents.publish(c.req.param("id") ?? ""), 202);
+        return c.json(await sharedContents.publish(c.req.param("id") ?? "", body), 202);
       } catch (error) {
         return failure(c, error);
       }
@@ -158,7 +158,7 @@ function failure(c: Context, error: unknown) {
     : c.json({ ...body, state: "not_stored" as const }, status);
 }
 
-/** 一覧・詳細・プレビュー (GET) の失敗。読み取りは何も保存しないので `state` を付けない */
+/** 一覧・詳細・プレビューの失敗。読み取りは何も保存しないので `state` を付けない */
 function readFailure(c: Context, error: unknown) {
   return c.json({ error: messageFor(error) }, (statusCodeOf(error) ?? 500) as 400);
 }

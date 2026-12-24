@@ -1,6 +1,7 @@
 import { client, ensureOk, read } from "./http";
 import type {
   CreateSharedContentBody,
+  PreviewSharedContentBody,
   SharedContentExclusionsResponse,
   SharedContentMutationResponse,
   SharedContentPreviewResponse,
@@ -33,15 +34,10 @@ export const getSharedContent = async (id: string, signal?: AbortSignal): Promis
  * 補助情報なので、取得できなくても公開の受付はそのまま行う。
  */
 export const getSharedContentPreview = async (
-  input: { sessionId: string; directory: string },
+  input: PreviewSharedContentBody,
   signal?: AbortSignal,
 ): Promise<SharedContentPreviewResponse> => {
-  const res = await ensureOk(
-    client.api["shared-contents"].preview.$get(
-      { query: { sessionId: input.sessionId, directory: input.directory } },
-      { init: { signal } },
-    ),
-  );
+  const res = await ensureOk(client.api["shared-contents"].preview.$post({ json: input }, { init: { signal } }));
   return res.json();
 };
 
@@ -51,9 +47,16 @@ export const createSharedContent = async (input: CreateSharedContentBody): Promi
   return res.json();
 };
 
-/** 状態は応答ではなく GET で読み直す。失敗の固定文言は BFF の `error` をそのまま使う */
-export const publishSharedContent = async (id: string): Promise<SharedContentMutationResponse> => {
-  const res = await ensureOk(client.api["shared-contents"][":id"].publish.$post({ param: { id } }));
+/**
+ * 状態は応答ではなく GET で読み直す。失敗の固定文言は BFF の `error` をそのまま使う。
+ * 追加除外は省略すると保存値を維持し、配列なら置き換える
+ */
+export const publishSharedContent = async (
+  id: string,
+  extraExcludeNames?: readonly string[],
+): Promise<SharedContentMutationResponse> => {
+  const json = extraExcludeNames === undefined ? {} : { extraExcludeNames: [...extraExcludeNames] };
+  const res = await ensureOk(client.api["shared-contents"][":id"].publish.$post({ param: { id }, json }));
   return res.json();
 };
 

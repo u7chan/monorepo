@@ -526,6 +526,8 @@ test("共有のプレビューは sessionId と directory を query で送り、
     hasIndexHtml: true,
     skipped: [],
     excludeNames: [],
+    commonExcludeNames: [],
+    extraExcludeNames: [],
     limited: false,
     problems: [],
   };
@@ -534,13 +536,14 @@ test("共有のプレビューは sessionId と directory を query で送り、
     requests.push(new Request(input, init));
     return answer();
   });
-  assert.deepEqual(await getSharedContentPreview({ sessionId: "session-a", directory: "dist" }), preview);
+  const input = { sessionId: "session-a", directory: "dist", extraExcludeNames: ["notes.md"] };
+  assert.deepEqual(await getSharedContentPreview(input), preview);
   const url = new URL(requests[0].url);
-  assert.equal(requests[0].method, "GET");
-  // :id より前に登録したルートなので、id ではなく固定の preview パスへ送る
+  // 追加除外は query の長さを超え得るので、本文で送る
+  assert.equal(requests[0].method, "POST");
   assert.equal(url.pathname, "/api/shared-contents/preview");
-  assert.equal(url.searchParams.get("sessionId"), "session-a");
-  assert.equal(url.searchParams.get("directory"), "dist");
+  assert.equal(url.search, "");
+  assert.deepEqual(await requests[0].json(), input);
 
   answer = () => Response.json({ error: "公開するディレクトリではありません" }, { status: 409 });
   await assert.rejects(getSharedContentPreview({ sessionId: "session-a", directory: "dist" }), {
@@ -567,6 +570,7 @@ test("共有物の名前の変更は PATCH で id と名前だけを送り、失
       stoppedAt: null,
       lastError: null,
       thumbnail: null,
+      extraExcludeNames: [],
     });
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
     requests.push(new Request(input, init));

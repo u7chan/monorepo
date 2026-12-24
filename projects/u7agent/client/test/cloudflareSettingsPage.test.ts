@@ -129,6 +129,7 @@ function contentItem(overrides: Partial<SharedContentResponse> = {}): SharedCont
     stoppedAt: null,
     lastError: null,
     thumbnail: null,
+    extraExcludeNames: [],
     ...overrides,
   };
 }

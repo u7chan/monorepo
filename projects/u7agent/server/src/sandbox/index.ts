@@ -5,7 +5,7 @@
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
-import { SANDBOX_DEFAULT_PORT } from "./protocol";
+import { SANDBOX_DEFAULT_PORT, SANDBOX_MAX_HEADER_BYTES } from "./protocol";
 import { prepareRootCwd } from "./root-cwd";
 import { createSandboxService } from "./service";
 import { recoverSkillSources } from "./skill-sources";
@@ -41,10 +41,18 @@ async function main() {
   void warmSkillsScanner().catch((error: unknown) => {
     console.warn(`[u7agent-sandbox] スキル走査スレッドを起動できませんでした: ${String(error)}`);
   });
-  const server = serve({ fetch: service.app.fetch, port: PORT, hostname: HOST }, (info) => {
-    console.log(`[u7agent-sandbox] http://${HOST}:${info.port}`);
-    console.log(`[u7agent-sandbox] working directory: ${prepared.path}`);
-  });
+  const server = serve(
+    {
+      fetch: service.app.fetch,
+      port: PORT,
+      hostname: HOST,
+      serverOptions: { maxHeaderSize: SANDBOX_MAX_HEADER_BYTES },
+    },
+    (info) => {
+      console.log(`[u7agent-sandbox] http://${HOST}:${info.port}`);
+      console.log(`[u7agent-sandbox] working directory: ${prepared.path}`);
+    },
+  );
 
   const shutdown = () => {
     service.close();
