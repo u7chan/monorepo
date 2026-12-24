@@ -3,7 +3,8 @@
 # build-docker-images のタグ付けテスト
 # What: ビルド引数と出力先の指定を docker build へ渡し、省略時は付けないことと、
 #       スペース区切りの複数タグを1回の docker build に -t で渡し、
-#       COMMIT_HASH と --target を維持することを検証する
+#       COMMIT_HASH と --target を維持することと、
+#       1つのプロジェクトが失敗しても残りをビルドしてから失敗で終わることを検証する
 
 set -euo pipefail
 
@@ -54,6 +55,7 @@ mkdir -p "$WORK_DIR/bin" "$WORK_DIR/projects/example"
 cat > "$WORK_DIR/bin/docker" << 'EOF'
 #!/bin/bash
 echo "docker $*" >> "$DOCKER_LOG"
+[[ "${*: -1}" != "${FAILING_PROJECT:-}" ]]
 EOF
 chmod +x "$WORK_DIR/bin/docker"
 
@@ -97,6 +99,28 @@ assert_contains "1 つ目のビルド引数を渡す" "--build-arg FOO=1" "$DOCK
 assert_contains "2 つ目のビルド引数を渡す" "--build-arg BAR=two" "$DOCKER_LOG"
 assert_contains "出力先を渡す" "--output type=cacheonly" "$DOCKER_LOG"
 assert_contains "test ステージを対象にする" "--target=test" "$DOCKER_LOG"
+
+echo ""
+echo "=== 一部のビルドが失敗したときのテスト ==="
+
+mkdir -p projects/broken projects/bad-prebuild projects/last
+cp projects/example/Dockerfile projects/broken/
+cp projects/example/Dockerfile projects/bad-prebuild/
+cp projects/example/Dockerfile projects/last/
+printf '#!/bin/bash\nexit 3\n' > projects/bad-prebuild/pre-docker-build.sh
+echo "projects/broken,projects/bad-prebuild,projects/last" > build_projects.txt
+
+: > "$DOCKER_LOG"
+rc=0
+FAILING_PROJECT="projects/broken" bash "$SCRIPT" "final" "latest" > "$WORK_DIR/script.log" 2>&1 || rc=$?
+
+assert_eq "失敗で終わる" "1" "$rc"
+assert_contains "残りのプロジェクトをビルドする" "--target=final projects/last" "$DOCKER_LOG"
+assert_eq "プレビルドに失敗したプロジェクトはビルドしない" "0" "$(grep -c 'projects/bad-prebuild$' "$DOCKER_LOG" || true)"
+assert_contains "失敗したプロジェクトを示す" "Failed to build: projects/broken projects/bad-prebuild" "$WORK_DIR/script.log"
+assert_eq "失敗したプロジェクトを成功と示さない" "ghcr.io/owner/repo/last:latest" "$(sed -n 's/^Successfully built: //p' "$WORK_DIR/script.log")"
+
+echo "projects/example" > build_projects.txt
 
 echo ""
 echo "=== アクション経由の入力のテスト ==="

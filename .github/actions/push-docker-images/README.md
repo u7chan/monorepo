@@ -171,7 +171,7 @@ MOCK_DOCKER_COMMANDS=false ./push-docker-images.sh "registry" "user" "pass"
 
 - 必須パラメータが不足している場合はエラーで終了
 - `build_projects.txt` が存在しない場合はエラーで終了
-- ローカルにイメージが存在しない場合は警告を出力してスキップ
+- ローカルにイメージが存在しない場合は警告を出力してスキップし、`project_names_csv` にも含めない
 - レジストリへのログインに失敗した場合はエラーで終了
 - `docker push` が失敗した場合は間隔を空けて合計3回まで試行し、すべて失敗したらエラーで終了
 

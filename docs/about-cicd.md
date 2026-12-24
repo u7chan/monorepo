@@ -68,7 +68,7 @@ CMD ["./start.sh"]
 CI は `test` と `final` の両ステージを指定してビルドします。`final` は配布するイメージそのもので、`final` からしか参照しないステージ（`usage-portal` の `claude-cli` など）の検証も兼ねます。ただし、現在のビルドスクリプトは指定したステージがない場合にターゲット指定を外し、Dockerfile の既定ステージをビルドします。
 一方、CD は対象検出の時点で `final` ステージの有無を確認するため、`final` ステージがないプロジェクトのイメージは送信しません。
 
-自動実行の CD は変更の検出に push の差分を使いますが、ビルドするソースはジョブ開始時点の最新 `main` です。`Dockerfile` の有無と `final` ステージの判定も、checkout した最新 `main` の内容で行います。`projects` 配下の `docs` だけを変更した push では、ワークフロー自体が起動しません。
+自動実行の CD は変更の検出に push の差分（直前の CD が成功していなければ、最後に成功した CD からの差分）を使いますが、ビルドするソースはジョブ開始時点の最新 `main` です。`Dockerfile` の有無と `final` ステージの判定も、checkout した最新 `main` の内容で行います。`projects` 配下の `docs` だけを変更した push では、ワークフロー自体が起動しません。
 
 ## CI：PR の変更を検証する
 
@@ -121,15 +121,17 @@ gh api repos/<owner>/<repository>/actions/permissions/fork-pr-contributor-approv
 `main` への push で `.github/workflows/docker-build.yml` が起動します。ただし `projects` 配下の `docs` だけを変更した push では起動しません（`paths-ignore`）。`docs` は `final` ステージへ同梱しない方針のため、同梱が必要なファイルは `docs` 以外のディレクトリへ置きます。
 
 1. ジョブ開始時点の最新 `main` を checkout する（push の SHA には固定しない）
-2. push の `before`〜`after` の差分から変更プロジェクトを検出する
+2. push の `before`〜`after` の差分から変更プロジェクトを検出する。直前の CD が成功していなければ、最後に成功した CD のコミットから `after` までの差分を使う
 3. `final` ステージがあるプロジェクトだけを選ぶ
 4. checkout した最新 `main` から `final` ステージを `latest` と `sha-<short sha>` タグでビルドする
 5. `ghcr.io/<owner>/<repository>/<project>:latest` と `:sha-<short sha>` へ送信する
 6. 送信したプロジェクトを対象に、古いイメージの削除を依頼する
 
+一部のプロジェクトのビルドが失敗しても、残りはビルドして送信します。その場合もジョブは失敗で終わります。
+
 CD は同じブランチの実行を直列に処理し、後続の push があっても進行中の実行をキャンセルしません。ただし GitHub Actions は concurrency グループ内の実行順を保証しません（FIFO で処理されますが、順序は起動時刻ではなく待機開始時刻に依存します）。そのため CD では実行順に依存しないよう、ジョブ開始時点の最新 `main` をビルド元にしています。これにより、すべての push の CD が成功すれば、最後に成功した実行で最新状態へ収束します。`projects` 配下の `docs` だけを変更した push では CD が起動しないため、その push はこの判定に含めません。
 
-> 実行が失敗またはキャンセルされた push の変更対象プロジェクトは、後続の push が別プロジェクトだけを変更した場合や、`docs` のみの push では再ビルドされません。自動 CD が失敗したプロジェクトの `latest` を更新するには、失敗した実行を再実行するか、そのプロジェクトのコードを変更する push を行います。手動実行は `manual-*` タグだけを作り、`latest` / `sha-*` は更新しません。
+> 実行が失敗またはキャンセルされた push の変更対象プロジェクトは、次に CD が起動する push で再ビルドされます。`docs` のみの push では CD が起動しないため、再ビルドされません。次の push を待たずに `latest` を更新するには、失敗した実行を再実行します。手動実行は `manual-*` タグだけを作り、`latest` / `sha-*` は更新しません。
 
 ### 手動実行
 

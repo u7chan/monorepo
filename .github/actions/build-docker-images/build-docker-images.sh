@@ -68,10 +68,10 @@ fi
 
 echo "Build project count: ${#PROJECT_ARRAY[@]}"
 
-for project in "${PROJECT_ARRAY[@]}"; do
-  # 空行をスキップ
-  [[ -z "$project" ]] && continue
-
+# `||` の左側で呼ぶため、この中では set -e が効かない。失敗し得るコマンドは個別に return する。
+build_project() {
+  local project="$1"
+  local project_name
   # プロジェクト名を取得（パスの最後の部分）
   project_name=$(basename "$project")
 
@@ -103,32 +103,42 @@ for project in "${PROJECT_ARRAY[@]}"; do
   # Dockerfileの存在チェック
   if [[ ! -f "$DOCKER_FILE" ]]; then
     echo "Error: Dockerfile not found at $DOCKER_FILE"
-    continue
+    return 0
   fi
 
   # プレビルドスクリプトがプロジェクト配下に存在する場合は実行
   if [[ -f "$project/$PREBUILD_SCRIPT_NAME" ]]; then
     echo "Running pre-build script: $PREBUILD_SCRIPT_NAME"
-    cd "$project"
-    chmod +x "$PREBUILD_SCRIPT_NAME" && "./$PREBUILD_SCRIPT_NAME"
-    cd - > /dev/null
+    (cd "$project" && chmod +x "$PREBUILD_SCRIPT_NAME" && "./$PREBUILD_SCRIPT_NAME") || return 1
   fi
 
   # Dockerfile内に指定したステージが存在するかチェック
   if grep -q "$SEARCH_KEYWORD" "$DOCKER_FILE" 2>/dev/null; then
     echo "Found stage: $STAGE"
     echo "Building with target: $STAGE"
-    docker build --build-arg COMMIT_HASH="$COMMIT_HASH" "${BUILD_OPTIONS[@]}" "${TAG_ARGS[@]}" --target="$STAGE" "$project"
+    docker build --build-arg COMMIT_HASH="$COMMIT_HASH" "${BUILD_OPTIONS[@]}" "${TAG_ARGS[@]}" --target="$STAGE" "$project" || return 1
   else
     echo "Stage '$STAGE' not found in Dockerfile"
     echo "Building without target"
-    docker build --build-arg COMMIT_HASH="$COMMIT_HASH" "${BUILD_OPTIONS[@]}" "${TAG_ARGS[@]}" "$project"
+    docker build --build-arg COMMIT_HASH="$COMMIT_HASH" "${BUILD_OPTIONS[@]}" "${TAG_ARGS[@]}" "$project" || return 1
   fi
 
   for uri in "${GHCR_URIS[@]}"; do
     echo "Successfully built: $uri"
   done
+}
+
+FAILED_PROJECTS=()
+for project in "${PROJECT_ARRAY[@]}"; do
+  # 空行をスキップ
+  [[ -z "$project" ]] && continue
+
+  build_project "$project" || FAILED_PROJECTS+=("$project")
 done
 
 echo ""
+if [[ ${#FAILED_PROJECTS[@]} -gt 0 ]]; then
+  echo "Error: Failed to build: ${FAILED_PROJECTS[*]}"
+  exit 1
+fi
 echo "Docker image build completed."
