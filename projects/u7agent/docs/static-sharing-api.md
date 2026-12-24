@@ -28,9 +28,11 @@
 | `PUT` | `/api/settings/shared-content-exclusions` | 一覧を丸ごと差し替える（空配列は「除外なし」） |
 | `DELETE` | `/api/settings/shared-content-exclusions` | 保存行を消して未設定（既定）へ戻す |
 
-作成の入力は `{ sessionId, directory, name?, extraExcludeNames? }`。`directory` はセッションの作業ディレクトリ相対で、BFF が root 相対の `sourcePath` へ解決して保存する。絶対パス・`..`・ワークスペース root 自身を指す指定は 400。字面が `.` のときだけセッションの作業フォルダ自身を指し、プロジェクト会話では 409（[セッションと作業ディレクトリ](static-sharing-design.md#セッションと作業ディレクトリ)）。`name` を省略したときはディレクトリ名（root ではセッション ID）を使う。
+作成の入力は `{ sessionId, directory, name?, extraExcludeNames?, releasedPaths? }`。`directory` はセッションの作業ディレクトリ相対で、BFF が root 相対の `sourcePath` へ解決して保存する。絶対パス・`..`・ワークスペース root 自身を指す指定は 400。字面が `.` のときだけセッションの作業フォルダ自身を指し、プロジェクト会話では 409（[セッションと作業ディレクトリ](static-sharing-design.md#セッションと作業ディレクトリ)）。`name` を省略したときはディレクトリ名（root ではセッション ID）を使う。
 
-`extraExcludeNames` は共有物ごとの追加除外（[公開の除外](static-sharing-design.md#公開の除外)）で、整形と検証は共通の除外の PUT と同じ（400 は `state: "not_stored"`）。更新（`POST /api/shared-contents/:id/publish`）の入力は `{ extraExcludeNames? }` で、**本文なし・省略は保存値を維持し、配列は置き換える**（`[]` は追加なし）。`null` は 400。応答の一覧・詳細は保存値を `extraExcludeNames` で返し、壊れた保存値は `null` にする。その行の更新は配列を渡すまで 409。
+`extraExcludeNames` は共有物ごとの追加除外（[公開の除外](static-sharing-design.md#公開の除外)）で、整形と検証は共通の除外の PUT と同じ（400 は `state: "not_stored"`）。更新（`POST /api/shared-contents/:id/publish`）の入力は `{ extraExcludeNames?, releasedPaths? }` で、**本文なし・省略は保存値を維持し、配列は置き換える**（`[]` は追加なし）。`null` は 400。応答の一覧・詳細は保存値を `extraExcludeNames` で返し、壊れた保存値は `null` にする。その行の更新は配列を渡すまで 409。
+
+`releasedPaths` は [危険ファイルの検出](static-sharing-design.md#危険ファイルの検出) を解除するパス（公開元からの相対）。省略・配列・`null`・壊れた保存値の扱いは `extraExcludeNames` と同じ。不正なパスと件数の上限超は 400。パスは字面で照合するので空白を整えず、重複だけを畳む。応答の `autoExcluded` は直近の公開処理で自動除外したファイル `{ files: [{ path, reason }], truncated }` で、検出を通した公開処理がまだ無ければ `null`。
 
 一覧は `sessionId` クエリで絞り込める（共有ダイアログの「この会話の共有物」）。省略時は全件で、管理一覧はこちらを使う。空文字は指定なしとして扱う。
 
@@ -38,9 +40,10 @@
 
 公開の受付時に `sourcePath` の存在を sandbox へ確認する。ソースは `GET /v1/files/download?path=<dir>&exclude=…` で ZIP 全量を取得し、`exclude` には受付時に解決した公開の除外名（[公開の除外](static-sharing-design.md#公開の除外)）を渡す（空でも明示する）。ZIP は一時ディレクトリへ展開し、成功・失敗にかかわらず削除する。
 
-プレビューは `POST /api/shared-contents/preview` で、入力は `{ sessionId, directory, id?, extraExcludeNames? }`（追加除外が query の長さを超え得るため本文で受ける）。`id` は既存の共有物の指定で、`extraExcludeNames` を省略するとその保存値を使う。公開元が `directory` と一致しない `id` と、保存値が壊れた `id` は 409。`id` も `extraExcludeNames` も無ければ追加なし。公開と同じ対象解決と `GET /v1/files/download/plan` を使うが、**公開の入力には使わない**（差し替えの競合と秘密値の検査は公開ジョブだけが確定できる）。応答は `{ sourcePath, entries, bytes, files, truncated, links, linksTruncated, oversizeFiles, oversizeTruncated, hasIndexHtml, skipped, excludeNames, commonExcludeNames, extraExcludeNames, limited, problems }`。
+プレビューは `POST /api/shared-contents/preview` で、入力は `{ sessionId, directory, id?, extraExcludeNames?, releasedPaths? }`（追加除外が query の長さを超え得るため本文で受ける）。`id` は既存の共有物の指定で、`extraExcludeNames` / `releasedPaths` を省略するとその保存値を使う。公開元が `directory` と一致しない `id` と、保存値が壊れた `id` は 409。`id` も値も無ければ、追加も解除もなし。公開と同じ対象解決と `GET /v1/files/download/plan` を使うが、**公開の入力には使わない**（差し替えの競合と秘密値の検査は公開ジョブだけが確定できる）。応答は `{ sourcePath, entries, bytes, files, truncated, links, linksTruncated, oversizeFiles, oversizeTruncated, hasIndexHtml, skipped, excludeNames, commonExcludeNames, extraExcludeNames, dangerous, limited, problems }`。
 
 - `excludeNames` は実効値（和集合）で、`commonExcludeNames` / `extraExcludeNames` はその内訳。両方にある名前は両方に出す
+- `dangerous` は `{ checked, files, truncated, released }`。`files` は自動で除外するファイル、`released` は解除済みで公開元に実在するファイル。`entries` / `bytes` / `files` / `oversizeFiles` は前者を含めず後者を含める。`checked: false` は未確認（検出に対応しないサンドボックス、または `limited`）で、「見つからなかった」ではない
 - 除外名の合計を受けられない旧サンドボックスでは 409（公開ジョブでは同じ文言が `lastError` に入る）
 - `entries` はディレクトリも数える。`files` / `links` / `oversizeFiles` は先頭だけを返し、それぞれ打ち切りの印を持つ
 - 上限超過（413）は `limited: true` にし、`entries` / `bytes` / `hasIndexHtml` は `null`、一覧は空、`problems` は上限超過の 1 件だけにする（走査が終わっていないので `index.html` の不在は判定しない）
@@ -95,7 +98,7 @@
 
 公開は BFF のバックグラウンドジョブで、受付は応答だけを返す。`publishing` 中の状態遷移を伴う別の変更は `409`（表示名の変更だけは受け付ける）。受付の失敗（セッションなし 404、ソースなし / 資格情報なし / アカウント不一致 / 状態不一致 409、DB・sandbox 503、Cloudflare の受付失敗 502）は 202 を返さない。
 
-一覧・詳細の DTO は `{ id, sessionId, name, sourcePath, provider, status, publicUrl, createdAt, updatedAt, publishedAt, stoppedAt, lastError, thumbnail, extraExcludeNames }`。`lastError` は利用者に見せられる分類済みの文言だけを入れ、provider のレスポンス本文やトークンを含めない。`remoteId` / `providerAccount` は通常の UI に出さない。
+一覧・詳細の DTO は `{ id, sessionId, name, sourcePath, provider, status, publicUrl, createdAt, updatedAt, publishedAt, stoppedAt, lastError, thumbnail, extraExcludeNames, releasedPaths, autoExcluded }`。`lastError` は利用者に見せられる分類済みの文言だけを入れ、provider のレスポンス本文やトークンを含めない。`remoteId` / `providerAccount` は通常の UI に出さない。
 
 状態遷移:
 

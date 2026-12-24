@@ -6,6 +6,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import test from "node:test";
 import { SHARED_CONTENT_SESSION_MISSING_NOTE, SHARED_CONTENT_UNDEPLOYED_NOTE } from "../src/lib/sharedContents";
+import { SHARED_CONTENT_RELEASED_BROKEN_ROW_NOTE } from "../src/lib/sharedContentDangerous";
 import { SHARED_CONTENT_EXTRA_BROKEN_ROW_NOTE } from "../src/lib/sharedContentExtraExcludes";
 import type { SharedContentResponse } from "../src/types";
 
@@ -33,6 +34,8 @@ const item = (overrides: Partial<SharedContentResponse> = {}): SharedContentResp
   lastError: null,
   thumbnail: null,
   extraExcludeNames: [],
+  releasedPaths: [],
+  autoExcluded: null,
   ...overrides,
 });
 
@@ -363,4 +366,23 @@ test("この公開物の除外: 保存値が壊れた行は更新と再試行だ
     const remove = buttonMarkup(html).find((markup) => markup.replace(/<[^>]*>/g, "").trim() === "削除");
     assert.ok(remove && !/ disabled=""/.test(remove), "削除は使える");
   }
+});
+
+test("危険なファイル: 解除済みと直近の自動除外を行で確認できる", () => {
+  const html = render(
+    item({
+      releasedPaths: ["docs/demo.key"],
+      autoExcluded: { files: [{ path: ".env", reason: "env" }], truncated: false },
+    }),
+  );
+  assert.match(html, /除外を解除 1 件/);
+  assert.ok(html.includes("docs/demo.key"));
+  assert.match(html, /自動除外 1 件/);
+  assert.ok(html.includes("環境設定"));
+});
+
+test("危険なファイル: 解除の保存値が壊れた行は再試行を理由付きで止める", () => {
+  const html = render(item({ status: "failed", publishedAt: null, releasedPaths: null }));
+  assert.ok(html.includes(SHARED_CONTENT_RELEASED_BROKEN_ROW_NOTE));
+  assert.match(html, /<button[^>]*disabled=""[^>]*title="[^"]*更新できません"/);
 });

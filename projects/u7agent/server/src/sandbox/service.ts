@@ -9,6 +9,7 @@ import { Hono } from "hono";
 import { DEFAULT_ARCHIVE_EXCLUDE_NAMES } from "../archive-rules";
 import { messageFor } from "../errors";
 import { KeyedSerialLock, SerialLock } from "../serial-lock";
+import { parseDetectionQuery } from "../shared-content-detection";
 import {
   archiveContentDisposition,
   archiveDownloadName,
@@ -529,6 +530,8 @@ export function createSandboxService(options: SandboxServiceOptions): SandboxSer
     if (!exclude.ok) return c.json({ error: exclude.message }, 400);
     const maxFileBytes = parseMaxFileBytesQuery(c.req.queries("maxFileBytes"));
     if (!maxFileBytes.ok) return c.json({ error: maxFileBytes.message }, 400);
+    const detection = parseDetectionQuery(c.req.queries("detectDangerous"), c.req.queries("release"));
+    if (!detection.ok) return c.json({ error: detection.message }, 400);
     try {
       const plan = await planDownload({
         rootCwd,
@@ -538,6 +541,7 @@ export function createSandboxService(options: SandboxServiceOptions): SandboxSer
         limits: archiveLimits,
         planLimits,
         ...(maxFileBytes.value === undefined ? {} : { maxFileBytes: maxFileBytes.value }),
+        ...(detection.releasedPaths === undefined ? {} : { releasedPaths: detection.releasedPaths }),
       });
       return c.json(downloadPlanFor(plan, maxFileBytes.value));
     } catch (error) {
@@ -570,6 +574,8 @@ export function createSandboxService(options: SandboxServiceOptions): SandboxSer
     if (!exclude.ok) return c.json({ error: exclude.message }, 400);
     const noFollowParents = parseTrueOnlyQuery(c.req.queries("noFollowParents"));
     if (!noFollowParents.ok) return c.json({ error: NO_FOLLOW_PARENTS_QUERY_ERROR }, 400);
+    const detection = parseDetectionQuery(c.req.queries("detectDangerous"), c.req.queries("release"));
+    if (!detection.ok) return c.json({ error: detection.message }, 400);
     try {
       const plan = await planDownload({
         rootCwd,
@@ -577,6 +583,7 @@ export function createSandboxService(options: SandboxServiceOptions): SandboxSer
         excludeNames: exclude.names ?? DEFAULT_ARCHIVE_EXCLUDE_NAMES,
         limits: archiveLimits,
         noFollowParents: noFollowParents.value,
+        ...(detection.releasedPaths === undefined ? {} : { releasedPaths: detection.releasedPaths }),
       });
       return downloadResponseFor(plan);
     } catch (error) {

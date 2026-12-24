@@ -44,6 +44,8 @@ const item = (overrides: Partial<SharedContentResponse> = {}): SharedContentResp
   lastError: null,
   thumbnail: null,
   extraExcludeNames: [],
+  releasedPaths: [],
+  autoExcluded: null,
   ...overrides,
 });
 

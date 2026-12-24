@@ -7,6 +7,12 @@ import test from "node:test";
 import type { SharedContentsController } from "../src/hooks/useSharedContents";
 import { SHARE_EXTRA_BROKEN_NOTE, SHARE_EXTRA_RESOLVING_NOTE } from "../src/lib/sharedContentExtraExcludes";
 import {
+  SHARE_DANGEROUS_FIRST_UPDATE_NOTE,
+  SHARE_DANGEROUS_NONE_NOTE,
+  SHARE_DANGEROUS_UNCHECKED_NOTE,
+  SHARE_RELEASED_BROKEN_NOTE,
+} from "../src/lib/sharedContentDangerous";
+import {
   SHARE_CLOSE_HINT,
   SHARE_CONFIRM_NOTES,
   SHARE_CONFIRM_SUMMARY,
@@ -50,6 +56,8 @@ const item = (overrides: Partial<SharedContentResponse> = {}): SharedContentResp
   lastError: null,
   thumbnail: null,
   extraExcludeNames: [],
+  releasedPaths: [],
+  autoExcluded: null,
   ...overrides,
 });
 
@@ -60,6 +68,9 @@ function controller(overrides: Partial<SharedContentsController> = {}): SharedCo
     sourcePath,
     extraExcludeNames: extraTarget === undefined ? [] : extraTarget.extraExcludeNames,
     setExtraExcludeNames: () => {},
+    detection: overrides.preview?.status === "ready" ? overrides.preview.preview.dangerous : null,
+    releasedPaths: extraTarget === undefined ? [] : extraTarget.releasedPaths,
+    setReleasedPaths: () => {},
     items: [],
     loading: false,
     failed: false,
@@ -90,6 +101,7 @@ function readyPreview(sourcePath: string): SharedContentPreviewResponse {
     excludeNames: [],
     commonExcludeNames: [],
     extraExcludeNames: [],
+    dangerous: { checked: true, files: [], truncated: false, released: [] },
     limited: false,
     problems: [],
   };
@@ -629,6 +641,7 @@ test("プレビュー: 件数（ディレクトリを含む）・合計サイズ
           excludeNames: [],
           commonExcludeNames: [],
           extraExcludeNames: [],
+          dangerous: { checked: true, files: [], truncated: false, released: [] },
           limited: false,
           problems: [],
         },
@@ -662,6 +675,7 @@ test("プレビュー: 問題と、公開されないもの・打ち切りを出
           excludeNames: [],
           commonExcludeNames: [],
           extraExcludeNames: [],
+          dangerous: { checked: true, files: [], truncated: false, released: [] },
           limited: false,
           problems: ["公開するディレクトリに index.html がありません"],
         },
@@ -693,6 +707,7 @@ test("プレビュー: 上限超過 (limited) は件数と index.html の有無�
           excludeNames: [],
           commonExcludeNames: [],
           extraExcludeNames: [],
+          dangerous: { checked: true, files: [], truncated: false, released: [] },
           limited: true,
           problems: ["公開するファイルが多すぎます（最大 10,000 件）"],
         },
@@ -726,6 +741,7 @@ test("プレビュー: 除外の件数（設定 → 共有 → 公開の除外�
           excludeNames: ["AGENTS.md", ".env", "README.md"],
           commonExcludeNames: ["AGENTS.md", ".env", "README.md"],
           extraExcludeNames: [],
+          dangerous: { checked: true, files: [], truncated: false, released: [] },
           limited: false,
           problems: [],
         },
@@ -766,4 +782,62 @@ test("この公開物の除外: 更新先が決まる前は、既存の共有物
   // プレビューの失敗は公開を塞がない
   const failed = render(controller({ items, preview: { status: "failed", message: "取得できません" } }));
   assert.equal(isDisabled(actionTag(failed, "共有する")), false);
+});
+
+const detected = (dangerous: Partial<SharedContentPreviewResponse["dangerous"]>) => ({
+  status: "ready" as const,
+  preview: {
+    ...readyPreview("projects/app/dist"),
+    dangerous: { checked: true, files: [], truncated: false, released: [], ...dangerous },
+  },
+});
+
+test("危険なファイル: 除くファイルと解除済みを分け、1 件ずつ切り替えられる", () => {
+  const share = updatable({ releasedPaths: ["demo.key"], autoExcluded: { files: [], truncated: false } });
+  const preview = detected({
+    files: [{ path: "docs/.env", reason: "env" }],
+    released: [{ path: "demo.key", reason: "private-key" }],
+  });
+  const html = render({ ...share, preview, detection: preview.preview.dangerous });
+  assert.match(html, /aria-label="docs\/\.env の除外を解除して公開に含める"/);
+  assert.match(html, /aria-label="demo\.key の解除をやめて公開から除く"/);
+  assert.equal(html.includes(SHARE_DANGEROUS_FIRST_UPDATE_NOTE), false);
+  assert.equal(isDisabled(actionTag(html, "更新する")), false);
+});
+
+test("危険なファイル: 見つからないことと、確認できていないことを区別する", () => {
+  const none = render(controller({ preview: detected({}) }));
+  assert.ok(none.includes(SHARE_DANGEROUS_NONE_NOTE));
+  assert.equal(none.includes(SHARE_DANGEROUS_UNCHECKED_NOTE), false);
+  for (const preview of [detected({ checked: false }), { status: "failed" as const, message: "取得できません" }]) {
+    const html = render(controller({ preview }));
+    assert.ok(html.includes(SHARE_DANGEROUS_UNCHECKED_NOTE), preview.status);
+    assert.equal(html.includes(SHARE_DANGEROUS_NONE_NOTE), false, preview.status);
+  }
+});
+
+test("危険なファイル: 検出より前の公開を更新するときは、公開物から消え得ることを出す", () => {
+  const preview = detected({ files: [{ path: ".env", reason: "env" }] });
+  const html = render({ ...updatable(), preview, detection: preview.preview.dangerous });
+  assert.ok(html.includes(SHARE_DANGEROUS_FIRST_UPDATE_NOTE));
+});
+
+test("危険なファイル: 解除の保存値が壊れているときは、設定し直すまで公開できない", () => {
+  const html = render(updatable({ releasedPaths: null }));
+  assert.ok(html.includes(SHARE_RELEASED_BROKEN_NOTE));
+  assert.ok(actionTag(html, "解除をやめて設定し直す"));
+  assert.equal(html.includes("公開される内容"), false);
+  assert.equal(isDisabled(actionTag(html, "更新する")), true);
+  assert.equal(isDisabled(actionTag(html, "新しく共有")), true);
+});
+
+test("危険なファイル: 確認画面に出ていなかった自動除外も、完了後の結果に出す", () => {
+  const done = item({
+    status: "published",
+    publishedAt: PUBLISHED_AT,
+    autoExcluded: { files: [{ path: "late/server.pem", reason: "private-key" }], truncated: false },
+  });
+  const html = render(controller({ items: [done], activeId: done.id }));
+  assert.match(html, /自動除外 1 件/);
+  assert.ok(html.includes("late/server.pem"));
 });

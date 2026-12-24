@@ -890,6 +890,7 @@ async function startPublishing(input: {
     skillSandbox,
     skillArchiveSandbox,
     previewSandbox,
+    capabilitySandbox,
     sharedContentExclusions,
   } = conversation;
   // serve の実体はアプリデータ (実績) とサンドボックスの両方を持つここで作り、GUI のルートと
@@ -942,6 +943,7 @@ async function startPublishing(input: {
     sessions: store,
     workspace,
     planSandbox: previewSandbox,
+    capabilities: capabilitySandbox,
     credentials: cloudflareSettings,
     createCloudflare,
     rootCwd: cwd,

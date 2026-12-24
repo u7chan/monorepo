@@ -115,6 +115,7 @@ BFF の agent dir（`PI_CODING_AGENT_DIR`。未設定なら `$HOME/.pi/agent`）
 - `content_settings` 1 行の積が `generate_image` / `generate_speech` / `generate_bgm` の公開ゲートになる（行の有無・`enabled`・キーが使えるかの積）。キー削除は行ごと消えるため、画像パラメータの既定も一緒に失われる。`image_settings` に生成元だけを分けるのは、その行が消えても生成元の選択を残すためで、OpenRouter のモデルは `content_settings.imageModel` を正のまま写さない（同じ値の正を 2 箇所に持たない）。
 - `custom_providers` の読取は暗号文の有無だけを見て、定義の検証はサービス側の行単位の処理で行う（手編集された 1 行の不正値で一覧全体・他の行の復元・削除を止めない）。`hasKey` は暗号文から導出し、平文キーの列は持たない。
 - `shared_contents.extraExcludeNames` は共有物ごとの追加除外（JSON 配列、`NULL` = 追加なし）。読めない値は例外にせず、その行の値だけを「壊れている」として返す（1 行の破損で一覧・停止・削除を止めない）。**この列を知らない古いビルドへ戻すと、更新時に追加除外が効かない。** 値は行に残るが、戻している間は追加除外のある共有物を更新しない。
+- `shared_contents.releasedPaths` は危険ファイルの検出を解除したパス（JSON 配列、`NULL` = 解除なし）で、読めない値の扱いは追加除外と同じ。`shared_contents.autoExcluded` は直近の公開処理で自動除外したファイルの記録で、表示だけに使うため、読めない値は記録なしとして扱う。**検出を知らない古いビルドへ戻すと、危険ファイルは自動で除外されない。** 戻している間は公開と更新をしない。
 - `shared_contents` はサムネイルのメタだけを持ち、**行が「存在の正」、実体の PNG が「ファイル」**である。更新時刻は版として使い、解除しても消さない（戻すと同じ版・同じ配信 URL が再利用される）。実体の無い行は未設定として読み、起動時の再照合で行のメタを落とし、行の無いファイルは消す（表示や公開の操作は止めない）。
 - `serve_commands` と `secrets` の `cwd` は root 相対の同じキー空間で、プロジェクトレコードへ従属させない（登録を解除しても `meta.projectCwd` は残るため）。
 - `title_summary_settings` は Off に戻してもモデル・Effort・定義を消さない（本会話のモデルや compaction の要約とは別の行）。`git_settings` の初期 identity は、新規 DB と未設定の既存 DB にだけ入れ、`DELETE` した行を後の版の移行で復活させない。

@@ -29,6 +29,7 @@ import {
   shareExtraBlockedReason,
   shareExtraResolving,
 } from "../lib/sharedContentExtraExcludes";
+import { SHARE_RELEASED_RESET_NOTE } from "../lib/sharedContentDangerous";
 import { sharePreviewSummary } from "../lib/sharedContentPreview";
 import type { SharedContentResponse } from "../types";
 import {
@@ -42,10 +43,12 @@ import {
   TrashIcon,
   WarningIcon,
 } from "./icons";
+import { AutoExcludedFiles } from "./AutoExcludedFiles";
 import { CollapsibleNotice } from "./CollapsibleNotice";
 import { LoadingMark } from "./LoadingMark";
 import { ModalDialog, type ModalDialogHandle } from "./ModalDialog";
 import { QrCodeDialog } from "./QrCodeDialog";
+import { ShareDangerousFiles } from "./ShareDangerousFiles";
 
 /** 行の ⋯ から渡す公開対象 */
 export type ShareContentTarget = {
@@ -134,7 +137,8 @@ export function ShareContentDialogView({
   // 同じ公開元の共有物があれば、主操作を「更新する」にして新しい URL を増やさない。
   // 公開中だけは、閉じて開き直して `started` が失われても再送させない (Worker と URL を二重に作らない)
   const primary = sharePrimaryAction(share.sourcePath, share.items);
-  const extraNames = share.extraExcludeNames;
+  const { extraExcludeNames: extraNames, releasedPaths } = share;
+  const scope = extraNames === null || releasedPaths === null ? null : { extraExcludeNames: extraNames, releasedPaths };
   const extraResolving = shareExtraResolving({
     listLoading: share.loading,
     previewLoading: share.preview.status === "loading",
@@ -148,22 +152,23 @@ export function ShareContentDialogView({
       input: extraInput,
       resolving: extraResolving,
       primary: primary.kind,
-    });
+    }) ??
+    (releasedPaths === null && primary.kind !== "publishing" ? SHARE_RELEASED_RESET_NOTE : undefined);
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (busy || started || primary.kind === "publishing" || blockedReason !== undefined || extraNames === null) return;
+    if (busy || started || primary.kind === "publishing" || blockedReason !== undefined || scope === null) return;
     // フッターは両タブに出すので、一覧側から確定しても結果は「公開」タブに出す
     setTab("publish");
-    if (primary.kind === "update") void share.update(primary.item.id, extraNames);
-    else void share.share(target.directory, name, extraNames);
+    if (primary.kind === "update") void share.update(primary.item.id, scope);
+    else void share.share(target.directory, name, scope);
   };
 
   // 副次の新規作成は、押したときだけ実行する (同じ公開元の更新がある間の既定は更新)
   const createNew = () => {
-    if (busy || started || primary.kind === "publishing" || blockedReason !== undefined || extraNames === null) return;
+    if (busy || started || primary.kind === "publishing" || blockedReason !== undefined || scope === null) return;
     setTab("publish");
-    void share.share(target.directory, name, extraNames);
+    void share.share(target.directory, name, scope);
   };
 
   // 設定面へ移る前にモーダルを閉じる (設定面の上にダイアログを残さない)
@@ -271,8 +276,24 @@ export function ShareContentDialogView({
                     onChange={share.setExtraExcludeNames}
                   />
                 )}
+                {/* 追加除外が決まらないと検出できない。先にそちらを設定し直してもらう */}
+                {primary.kind === "publishing" || (extraNames === null && releasedPaths !== null) ? null : (
+                  <ShareDangerousFiles
+                    detection={share.detection}
+                    settled={share.preview.status === "ready"}
+                    loading={share.preview.status === "loading"}
+                    releasedPaths={releasedPaths}
+                    firstUpdate={
+                      primary.kind === "update" &&
+                      primary.item.autoExcluded === null &&
+                      primary.item.publishedAt !== null
+                    }
+                    disabled={extraResolving}
+                    onChange={share.setReleasedPaths}
+                  />
+                )}
                 {/* 除外を読み取れない間は、効かない一覧を「公開される内容」として見せない */}
-                {extraNames === null ? null : <SharePreview state={share.preview} />}
+                {scope === null ? null : <SharePreview state={share.preview} />}
                 {/* プレビューが失敗すると公開元が分からない。存在を断定せず、更新する逃げ道だけを案内する */}
                 {share.preview.status === "failed" && share.sourcePath === null ? (
                   <p className="text-1xs break-words text-ink-muted">{SHARE_PREVIEW_FAILED_UPDATE_HINT}</p>
@@ -594,6 +615,7 @@ function ShareOutcome({
       {view.openUrl === null ? null : <ShareUrl url={view.openUrl} id={active.id} onQr={() => onQr(active.id)} />}
       <ShareId id={active.id} />
       <ShareNote view={view} />
+      <AutoExcludedFiles item={active} />
     </div>
   );
 }
@@ -614,6 +636,7 @@ function ShareListItem({ item, onQr }: { item: SharedContentResponse; onQr: (id:
       {isSharedContentUndeployed(item) && item.lastError !== null ? (
         <p className="text-1xs break-words text-ink-muted">{item.lastError}</p>
       ) : null}
+      <AutoExcludedFiles item={item} />
     </li>
   );
 }

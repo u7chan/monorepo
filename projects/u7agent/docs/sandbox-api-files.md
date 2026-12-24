@@ -154,6 +154,7 @@ X-Content-Type-Options: nosniff
   - **param なし = BFF 未指定**として既定の一覧（`DEFAULT_ARCHIVE_EXCLUDE_NAMES`）を使う（直叩きでも安全側）
   - **値があればその一覧が正**で、空値だけの指定（`?exclude=`）は「除外なし」を表す（未設定と明示空を区別するマーカー）
   - 値は空値を落とし、重複は先勝ちで畳む。1 セグメント名として不正（空・`.`・`..`・区切り・制御文字・200 文字超）または件数の上限超は走査の前に 400（`Invalid archive exclude name: <name>` / `Too many archive exclude names (max <上限>)`）。上限は `server/src/sandbox/protocol.ts` を正とし、公開が渡す和集合（共通の除外 + 追加の除外）を受けられる値にする
+- **`detectDangerous=true` は共有だけが使う危険ファイルの検出**（`download` と `download/plan`）。該当する通常ファイルを落とし、`release`（対象からの相対パス、繰り返し可）に完全一致するものだけを通す。`download` は落としたファイルを名前だけの空のエントリで残し、`plan` は `dangerous`（`{ files, truncated, released }`）で返す。どちらも件数・合計サイズに数えない。`true` 以外の値と不正な `release` は 400。省略時は検出しない（利用者のダウンロードは名前で落とさない）。理由は [static-sharing-design.md](static-sharing-design.md#危険ファイルの検出)
 - **symlink はエントリにも入れない**。socket / fifo / device などの特殊ファイルも入れない
 - **空ディレクトリは末尾 `/` のエントリ**として入れる（入れないと展開後に消える）。ZIP の中身は**フォルダ直下をルートに置く**（フォルダ自身は前置しない）
 - **エントリの更新時刻**: ファイルは元ファイルの mtime を書く（ZIP の DOS 時刻はローカル時刻・2 秒粒度で、1980 年より前と 2107 年より先は年だけを丸める）。ディレクトリのエントリは walk が stat を持たないため ZIP を生成した時刻になる

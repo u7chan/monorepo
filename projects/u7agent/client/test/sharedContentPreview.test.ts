@@ -23,6 +23,7 @@ const preview = (overrides: Partial<SharedContentPreviewResponse> = {}): SharedC
   excludeNames: [],
   commonExcludeNames: [],
   extraExcludeNames: [],
+  dangerous: { checked: true, files: [], truncated: false, released: [] },
   limited: false,
   problems: [],
   ...overrides,

@@ -2886,6 +2886,8 @@ test("migrates a v23 db additively and adds the sharing tables", () => {
       "thumbnailHeight",
       "thumbnailBytes",
       "extraExcludeNames",
+      "releasedPaths",
+      "autoExcluded",
     ]);
     assert.deepEqual(columnNames(check, "cloudflare_settings"), [
       "id",
@@ -3040,6 +3042,67 @@ test("migrates a v52 db additively and round-trips shared_contents.extraExcludeN
         ],
         value,
       );
+      broken.close();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// v53 までの shared_contents には検出の列が無い。既存行は「解除なし・検出の記録なし」として読み、
+// 読めない解除は空へ倒さず null にする。記録は表示だけに使うので、読めなければ記録なしとして扱う。
+test("migrates a v53 db additively and round-trips the dangerous file columns", () => {
+  const dir = tempStoreDir();
+  const row = {
+    id: "a",
+    sessionId: "s1",
+    name: "a",
+    sourcePath: "projects/app/dist",
+    provider: "cloudflare",
+    providerAccount: "acc-a",
+    remoteId: "u7s-a",
+    publicUrl: null,
+    status: "published" as const,
+    createdAt: 1,
+    updatedAt: 1,
+    publishedAt: 1,
+    stoppedAt: null,
+    lastError: null,
+  };
+  const state = { status: "published" as const, updatedAt: 9, publishedAt: 1, stoppedAt: null, lastError: null };
+  const record = { files: [{ path: ".env", reason: "env" as const }], truncated: true };
+  try {
+    const seed = AppDb.open({ storeDir: dir });
+    seed.sharedContents.insertSharedContent(row);
+    seed.close();
+    const raw = new DatabaseSync(join(dir, APP_DB_FILENAME));
+    raw.exec("ALTER TABLE shared_contents DROP COLUMN releasedPaths");
+    raw.exec("ALTER TABLE shared_contents DROP COLUMN autoExcluded");
+    raw.exec("PRAGMA user_version = 53");
+    raw.close();
+
+    const db = AppDb.open({ storeDir: dir });
+    const read = () => {
+      const item = db.sharedContents.getSharedContent("a");
+      return [item?.releasedPaths, item?.autoExcluded, item?.updatedAt];
+    };
+    assert.deepEqual(read(), [[], null, 1]);
+    db.sharedContents.updateSharedContentAutoExcluded("a", record);
+    assert.deepEqual(read(), [[], record, 1], "記録だけの更新は時刻を進めない");
+    db.sharedContents.updateSharedContentState("a", { ...state, releasedPaths: ["x/ a.key"] });
+    db.sharedContents.updateSharedContentState("a", state);
+    assert.deepEqual(read(), [["x/ a.key"], record, 9], "渡さない更新は保存値を維持する");
+    db.sharedContents.insertSharedContent({ ...row, id: "b", remoteId: "u7s-b", releasedPaths: ["b.pem"] });
+    assert.deepEqual(db.sharedContents.getSharedContent("b")?.releasedPaths, ["b.pem"]);
+    db.close();
+
+    for (const value of ["{", "{}", '["a.key",1]', '["../a.key"]', '["a.key","a.key"]', '{"files":[{"path":"a"}]}']) {
+      const edit = new DatabaseSync(join(dir, APP_DB_FILENAME));
+      edit.prepare("UPDATE shared_contents SET releasedPaths = ?, autoExcluded = ? WHERE id = 'a'").run(value, value);
+      edit.close();
+      const broken = AppDb.open({ storeDir: dir });
+      const item = broken.sharedContents.listSharedContents().find((entry) => entry.id === "a");
+      assert.deepEqual([item?.releasedPaths, item?.autoExcluded], [null, null], value);
       broken.close();
     }
   } finally {

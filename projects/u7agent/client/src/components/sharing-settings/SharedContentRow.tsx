@@ -2,6 +2,10 @@ import { Fragment, type ReactNode } from "react";
 import { cn } from "../../lib/cn";
 import { fileTimeLabel, messageFullTimeLabel } from "../../lib/messageTime";
 import { sessionEntryHref } from "../../lib/route";
+import {
+  sharedContentReleasedSummary,
+  SHARED_CONTENT_RELEASED_BROKEN_ROW_NOTE,
+} from "../../lib/sharedContentDangerous";
 import { SHARED_CONTENT_EXTRA_BROKEN_ROW_NOTE, sharedContentExtraSummary } from "../../lib/sharedContentExtraExcludes";
 import {
   type SharedContentAction,
@@ -18,6 +22,7 @@ import {
   type ShareStatusTone,
 } from "../../lib/sharedContents";
 import type { SessionSummary, SharedContentResponse } from "../../types";
+import { AutoExcludedFiles } from "../AutoExcludedFiles";
 import {
   CheckIcon,
   CopyIcon,
@@ -127,15 +132,23 @@ function MetaItem({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-/** 追加除外の有無と内容。件数だけを行に出し、名前は開いて読む（タッチでも全件を読めるようにする） */
-function ExtraExcludes({ names }: { names: readonly string[] | null }) {
+/** 保存した除外・解除の有無と内容。件数だけを行に出し、中身は開いて読む（タッチでも全件を読めるようにする） */
+function StoredList({
+  names,
+  summary,
+  brokenNote,
+}: {
+  names: readonly string[] | null;
+  summary: (names: readonly string[]) => string;
+  brokenNote: string;
+}) {
   if (names === null) {
     return (
       <p className="flex items-start gap-1.5 text-2xs break-words text-warn-text">
         <span className="mt-0.5 shrink-0">
           <WarningIcon />
         </span>
-        <span className="min-w-0">{SHARED_CONTENT_EXTRA_BROKEN_ROW_NOTE}</span>
+        <span className="min-w-0">{brokenNote}</span>
       </p>
     );
   }
@@ -144,7 +157,7 @@ function ExtraExcludes({ names }: { names: readonly string[] | null }) {
     <details className="min-w-0 text-2xs text-ink-muted">
       <summary className="disclosure-summary flex w-fit cursor-pointer items-center gap-1 rounded-md transition-colors outline-none hover:text-ink focus-visible:ring-1 focus-visible:ring-focus singleColumn:min-h-11">
         <DisclosureChevronIcon />
-        {sharedContentExtraSummary(names)}
+        {summary(names)}
       </summary>
       <ul className="flex min-w-0 flex-wrap gap-1 pt-1">
         {names.map((name) => (
@@ -364,7 +377,17 @@ export function SharedContentRow({
           ))}
         </div>
 
-        <ExtraExcludes names={item.extraExcludeNames} />
+        <StoredList
+          names={item.extraExcludeNames}
+          summary={sharedContentExtraSummary}
+          brokenNote={SHARED_CONTENT_EXTRA_BROKEN_ROW_NOTE}
+        />
+        <StoredList
+          names={item.releasedPaths}
+          summary={sharedContentReleasedSummary}
+          brokenNote={SHARED_CONTENT_RELEASED_BROKEN_ROW_NOTE}
+        />
+        <AutoExcludedFiles item={item} />
 
         {view.note === null ? null : (
           <p
