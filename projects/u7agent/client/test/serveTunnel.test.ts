@@ -226,7 +226,7 @@ test("状態の見え方は、共有中・準備中・利用不可・取得失�
   assert.deepEqual([idle.phase, idle.sharing, idle.badge], ["idle", false, null]);
 
   const active = serveTunnelView(tunnelState({ known: activeTunnelStatus() }));
-  assert.deepEqual([active.phase, active.sharing, active.badge], ["active", true, "共有中・残り 52 分"]);
+  assert.deepEqual([active.phase, active.sharing, active.badge], ["active", true, "共有中（残り 52 分）"]);
   assert.equal(active.remaining, "残り 52 分");
   assert.equal(active.stopLabel, "共有を停止");
   assert.equal(active.active?.url, "https://quiet-example-demo.trycloudflare.com");
@@ -256,9 +256,9 @@ test("状態の見え方は、共有中・準備中・利用不可・取得失�
 test("残り時間は状態を公開した時刻から数え、描画のたびに時計を読まない", () => {
   const known = activeTunnelStatus();
   const at = (observedAt: number) => serveTunnelView(tunnelState({ known, observedAt })).badge;
-  assert.equal(at(TUNNEL_NOW), "共有中・残り 52 分");
-  assert.equal(at(TUNNEL_NOW + 30 * MINUTE), "共有中・残り 22 分");
-  assert.equal(at(TUNNEL_NOW + 52 * MINUTE - 1), "共有中・まもなく終了");
+  assert.equal(at(TUNNEL_NOW), "共有中（残り 52 分）");
+  assert.equal(at(TUNNEL_NOW + 30 * MINUTE), "共有中（残り 22 分）");
+  assert.equal(at(TUNNEL_NOW + 52 * MINUTE - 1), "共有中（まもなく終了）");
 });
 
 test("利用不可が確定していて共有も無い間だけ取得を省く", () => {

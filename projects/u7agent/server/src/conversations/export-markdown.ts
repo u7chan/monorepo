@@ -19,6 +19,7 @@ import { CONTEXT_RESET_CUSTOM_TYPE } from "../pi-runtime";
 import type { SessionEntryLike, SessionMeta, UnsentSend } from "../session-store";
 import { ASK_USER_TOOL_NAME } from "../wait-total";
 import { REQUEST_NETWORK_ACCESS_TOOL_NAME } from "../request-network-access-tool";
+import { META_GAP } from "../meta-text.js";
 
 /** 添付として画像を埋め込む拡張子。client の `IMAGE_EXTENSIONS` と同じ (SVG は同一オリジンで動くため含めない) */
 const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "ico"]);
@@ -187,7 +188,7 @@ function baseName(path: string): string {
 }
 
 function timeLabel(at: unknown): string {
-  return typeof at === "number" && Number.isFinite(at) ? ` · ${formatJstDateTime(at)}` : "";
+  return typeof at === "number" && Number.isFinite(at) ? `${META_GAP}${formatJstDateTime(at)}` : "";
 }
 
 /** user 本文と添付の注記を Markdown にする。同梱した実ファイルだけリンクにし、無いものは名前だけを並べる */
@@ -330,7 +331,7 @@ function renderAssistant(
   }
   const model =
     typeof item.message.provider === "string" && typeof item.message.model === "string"
-      ? ` · ${item.message.provider}/${item.message.model}`
+      ? `${META_GAP}${item.message.provider}/${item.message.model}`
       : "";
   const heading = `### Assistant${model}${timeLabel(item.message.timestamp)}`;
   return [heading, ...(blocks.length > 0 ? blocks : ["（本文なし）"])].join("\n\n");

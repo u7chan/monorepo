@@ -431,7 +431,7 @@ test("runEnd (completed) は runStatus を idle へ戻し、状態行の語だ�
   assert.equal(ended.runStatus, "idle", "completion の表示は runStatus が idle へ戻っても残る");
   // 実行中の経過時間は終了と同時に落とす (状態行の数字と二重に出さない)
   assert.equal(ended.runStartedAt, undefined);
-  // 合計時間は会話のメタ行 (`Done · 1m 12s`) が担う。状態行に残すとリロード / 再接続で消える値が二重になる
+  // 合計時間は会話のメタ行 (`Done 1m 12s`) が担う。状態行に残すとリロード / 再接続で消える値が二重になる
   assert.equal(ended.activity, "完了");
 });
 

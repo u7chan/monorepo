@@ -209,7 +209,7 @@ test("コピー成功: アイコンのラベルをコピー済みへ変える", 
   assert.equal(html.includes('aria-label="URL をコピー"'), false);
 });
 
-test("メタ情報: 公開元・会話・更新を ・ で区切って 1 行に並べる", () => {
+test("メタ情報: 公開元・会話・更新を区切り記号なしで 1 行に並べる", () => {
   const html = renderToStaticMarkup(
     createElement(SharedContentRow, {
       item: item(),
@@ -236,7 +236,7 @@ test("メタ情報: 公開元・会話・更新を ・ で区切って 1 行に�
   assert.match(html, /公開元/);
   assert.match(html, /会話の題/);
   assert.match(html, /更新/);
-  assert.match(html, /・/);
+  assert.doesNotMatch(html, /[・·]/);
 });
 
 test("未デプロイの公開済み: URL とコピーを出さず、行は更新、⋯ は名前を変更 / 削除にする", () => {

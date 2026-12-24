@@ -14,6 +14,7 @@ import type {
   SandboxRuntimeEnvironment,
 } from "../types";
 import { messageFor } from "./errors";
+import { META_GAP } from "./metaText";
 
 export type RuntimeEnvironmentSummary = {
   label: string;
@@ -182,10 +183,10 @@ export function runtimeGitConfigRow(response: {
     return {
       label,
       value: "準備に失敗",
-      note: [gitConfigFailureReason(git.reason), git.path, ownership].filter(Boolean).join(" · "),
+      note: [gitConfigFailureReason(git.reason), git.path, ownership].filter(Boolean).join(META_GAP),
     };
   }
-  return { label, value: "準備済み", note: [git.path, ownership].filter(Boolean).join(" · ") };
+  return { label, value: "準備済み", note: [git.path, ownership].filter(Boolean).join(META_GAP) };
 }
 
 /**
@@ -248,12 +249,12 @@ function runtimeLandlockReason(landlock: SandboxLandlockStatus): string {
 
 export function runtimeStoreStatus(store: Health["sessionStore"]): string {
   if (!store) return "情報なし";
-  return `${store.ok ? "利用可能" : "利用できません"} · ${store.path ?? "永続化なし"}`;
+  return `${store.ok ? "利用可能" : "利用できません"}（${store.path ?? "永続化なし"}）`;
 }
 
 export function runtimeAppDbStatus(db: Health["appDb"]): string {
   if (!db) return "情報なし";
-  return `${db.ok ? "利用可能" : "利用できません"} · ${db.path ?? "永続化なし"}`;
+  return `${db.ok ? "利用可能" : "利用できません"}（${db.path ?? "永続化なし"}）`;
 }
 
 /** 「利用中のモデル」カードの取得状態。失敗はカード内に閉じ、実行環境のカードを巻き込まない */
@@ -324,7 +325,7 @@ function runtimeTitleRow(title: RuntimeInUseResponse["title"] | null): RuntimeIn
   const state = runtimeTitleStateNote(title);
   const note = [state, title.effectiveThinkingLevel ? `Effort: ${title.effectiveThinkingLevel}` : null]
     .filter((part): part is string => part !== null)
-    .join(" · ");
+    .join("、");
   return identifierRow(label, title.model, "会話タイトルのモデルIDをコピー", "未選択", note);
 }
 
@@ -420,7 +421,7 @@ function runtimeWebSearchRow(inUse: RuntimeInUseResponse | null): RuntimeInfoRow
   return {
     label,
     value: provider,
-    note: `${host} · ${enabled ? "有効" : "停止中"}`,
+    note: `${host}、${enabled ? "有効" : "停止中"}`,
     copy: { text: provider, label: "Web 検索の provider ID をコピー" },
   };
 }

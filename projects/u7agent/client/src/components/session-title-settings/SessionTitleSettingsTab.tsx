@@ -122,12 +122,12 @@ export function SessionTitleSettingsTab({
             />
           </div>
           {/* On にする前に、送信先・費用・試行回数の方針を同じ面で確認できるようにする */}
-          <ul className="grid gap-1 text-2xs leading-relaxed text-ink-muted">
-            <li>・送信先は要約モデルのプロバイダー（本会話とは別）</li>
-            <li>・短い入出力でも課金対象（usage は診断で確認）</li>
-            <li>・自動実行は会話ごとに 1 回だけ（失敗しても再試行しない）</li>
-            <li>・会話の送信・保存はタイトル生成を待たない</li>
-            <li>・手動で変えたタイトルは上書きしない</li>
+          <ul className="grid list-disc gap-1 pl-4 text-2xs leading-relaxed text-ink-muted">
+            <li>送信先は要約モデルのプロバイダー（本会話とは別）</li>
+            <li>短い入出力でも課金対象（usage は診断で確認）</li>
+            <li>自動実行は会話ごとに 1 回だけ（失敗しても再試行しない）</li>
+            <li>会話の送信・保存はタイトル生成を待たない</li>
+            <li>手動で変えたタイトルは上書きしない</li>
           </ul>
           {enabled ? null : (
             <p className="rounded border border-line bg-base px-2 py-1.5 text-2xs leading-relaxed text-ink-muted">
@@ -253,7 +253,7 @@ function TestResult({ result }: { result: TitleSummaryTestResponse }) {
     result.inputTokens === undefined && result.outputTokens === undefined
       ? undefined
       : `入力 ${result.inputTokens ?? 0} / 出力 ${result.outputTokens ?? 0}${
-          result.costTotal === undefined ? "" : ` ・ ${formatCost(result.costTotal)}`
+          result.costTotal === undefined ? "" : `（${formatCost(result.costTotal)}）`
         }`;
   const seconds = result.durationMs > 0 ? `${(result.durationMs / 1000).toFixed(1)} 秒` : undefined;
   const title = result.title ?? "";

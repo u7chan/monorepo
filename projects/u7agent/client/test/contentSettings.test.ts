@@ -761,7 +761,7 @@ test("描画用の選択肢は visible だけを外し、保存中の無効値�
   const saved = settings({ models, model: "acme/image-b" });
   assert.deepEqual(
     visibleImageModelOptions(saved).map((option) => option.label),
-    ["Acme B（一覧に出していません・保存済み）", "Acme A"],
+    ["Acme B（一覧に出していません、保存済み）", "Acme A"],
     "表示名に価格を混ぜない（行の右端が price を持つ）",
   );
   assert.deepEqual(
@@ -995,7 +995,7 @@ test("音声の選択肢は価格を添え、非表示は描画だけから外�
   const visible = visibleSpeechModelOptions(settings({}, {}, { model: "tts/b", models }));
   assert.deepEqual(
     visible.map((option) => option.label),
-    ["B（一覧に出していません・保存済み）", "A（$15/M 文字）"],
+    ["B（一覧に出していません、保存済み）", "A（$15/M 文字）"],
   );
   assert.equal(hiddenSpeechModelCount(settings({}, {}, { model: "tts/b", models })), 1);
   assert.equal(speechModelVisibilityNotice(settings({}, {}, { model: "tts/b", models }))?.kind, "hidden");

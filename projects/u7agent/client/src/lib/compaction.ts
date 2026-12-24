@@ -2,6 +2,7 @@
 import type { CompactionInfo } from "../types";
 import type { ConfirmRequest } from "./confirmDialog";
 import { formatTokens } from "./usageFormat";
+import { META_GAP } from "./metaText";
 
 const REASON_LABELS: Record<string, string> = {
   manual: "手動",
@@ -39,7 +40,7 @@ export function compactionSummaryHeading(compaction: CompactionInfo, index: numb
   const reason = compactionReasonLabel(compaction.reason);
   if (reason) parts.push(reason);
   parts.push(`${formatTokens(compaction.tokensBefore)} tokens`);
-  return parts.join(" · ");
+  return parts.join(META_GAP);
 }
 
 export function compactionHistoryLabel(count: number): string | undefined {

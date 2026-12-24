@@ -317,7 +317,7 @@ export interface ServeTunnelView {
   /** 共有中 (準備中を含む)。表示と停止はサービスの状態に関係なく出す */
   sharing: boolean;
   active: ServeTunnelActive | null;
-  /** 「共有中・残り 52 分」。共有中でなければ null */
+  /** 「共有中（残り 52 分）」。共有中でなければ null */
   badge: string | null;
   /** 「残り 52 分」。active のときだけ */
   remaining: string | null;
@@ -347,7 +347,7 @@ export function serveTunnelView(state: ServeTunnelState): ServeTunnelView {
     phase,
     sharing,
     active,
-    badge: phase === "starting" ? "共有を準備中…" : remaining === null ? null : `共有中・${remaining}`,
+    badge: phase === "starting" ? "共有を準備中…" : remaining === null ? null : `共有中（${remaining}）`,
     remaining,
     stopLabel: phase === "starting" ? "準備を中断" : "共有を停止",
     unavailableReason: phase === "unavailable" ? (state.known?.unavailableReason ?? null) : null,

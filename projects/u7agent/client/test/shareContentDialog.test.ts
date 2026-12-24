@@ -649,7 +649,7 @@ test("プレビュー: 件数（ディレクトリを含む）・合計サイズ
       },
     }),
   );
-  assert.match(html, /1,200 件（ディレクトリを含む）・合計 2 KB/);
+  assert.match(html, /1,200 件（ディレクトリを含む）、合計 2 KB/);
   assert.match(html, /index\.html/);
   assert.match(html, /assets\/app\.js/);
   assert.equal(html.includes("ファイル数"), false, "件数はディレクトリも数える");

@@ -691,7 +691,7 @@ export function Composer({
               <button
                 type="button"
                 aria-label="ファイルを添付"
-                title="ファイルを添付（最大10件・100 MiBまで）"
+                title="ファイルを添付（最大10件、100 MiBまで）"
                 onClick={() => fileRef.current?.click()}
                 className={cn(
                   "grid shrink-0 cursor-pointer place-items-center rounded-full border border-line bg-raised text-ink-faint transition-colors hover:text-ink-soft",

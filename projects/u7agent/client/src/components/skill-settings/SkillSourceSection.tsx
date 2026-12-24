@@ -28,7 +28,7 @@ export function SkillSourceSection({ group, onSync, onUnsync, children }: SkillS
           {
             kind: "sync",
             label: SKILL_SOURCE_SYNC_LABEL,
-            description: `最終同期 ${fileTimeLabel(source.syncedAt)} · ${shortCommit(source.commit)}`,
+            description: `最終同期 ${fileTimeLabel(source.syncedAt)}（${shortCommit(source.commit)}）`,
           },
           {
             kind: "unsync",
@@ -59,15 +59,12 @@ export function SkillSourceSection({ group, onSync, onUnsync, children }: SkillS
               <span className="min-w-0 truncate">{repo}</span>
             </a>
           </h4>
-          <p className="flex min-w-0 items-center gap-1.5 pl-4 text-2xs leading-4 text-ink-muted">
+          <p className="flex min-w-0 items-center gap-2.5 pl-4 text-2xs leading-4 text-ink-muted">
             <span className="shrink-0 font-semibold text-ink-soft">{count} 件</span>
             {source ? (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="min-w-0 truncate" title={`最終同期: ${messageFullTimeLabel(source.syncedAt)}`}>
-                  最終同期 {fileTimeLabel(source.syncedAt)}
-                </span>
-              </>
+              <span className="min-w-0 truncate" title={`最終同期: ${messageFullTimeLabel(source.syncedAt)}`}>
+                最終同期 {fileTimeLabel(source.syncedAt)}
+              </span>
             ) : null}
           </p>
         </div>

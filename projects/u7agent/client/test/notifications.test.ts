@@ -253,7 +253,7 @@ test("プレビューは baseUrl があるときだけリンク行を足す", ()
   const base = draftFromSettings(SETTINGS);
   assert.deepEqual(notificationPreviewLines(base).slice(0, 3), [
     "✅ 完了  パンくずの折り返しを直す",
-    "実装担当 ・ 4分12秒 ・ ツール 12件",
+    "実装担当\u20034分12秒\u2003ツール 12件",
     "テストが 3 件失敗しています。修正して再実行してください。",
   ]);
   assert.equal(
@@ -271,13 +271,13 @@ test("プレビューは質問通知の見本を askUser の下書きに追従�
   const lines = notificationPreviewLines(base);
   assert.deepEqual(lines.slice(3, 6), [
     "❓ 回答待ち  パンくずの折り返しを直す",
-    "実装担当 ・ 質問 2件",
+    "実装担当\u2003質問 2件",
     "どちらの方式で進めますか。",
   ]);
   // 送らない設定では見本も出さない
   assert.deepEqual(notificationPreviewLines({ ...base, askUser: false }), [
     "✅ 完了  パンくずの折り返しを直す",
-    "実装担当 ・ 4分12秒 ・ ツール 12件",
+    "実装担当\u20034分12秒\u2003ツール 12件",
     "テストが 3 件失敗しています。修正して再実行してください。",
     "http://127.0.0.1:5173/s/a1b2c3d4e5?space=space-a1b2c3d4e5f6a7b8",
   ]);

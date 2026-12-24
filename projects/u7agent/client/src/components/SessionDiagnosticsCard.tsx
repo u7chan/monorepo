@@ -142,7 +142,7 @@ export function SessionDiagnosticsCard({
           value={target}
           fallbackLabel={selectedTitle}
           searchable
-          searchPlaceholder="タイトル・スペース名で絞り込む"
+          searchPlaceholder="タイトルやスペース名で絞り込む"
           controls={spaceControls}
           filterOptions={filterOptions}
           note={

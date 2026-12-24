@@ -113,7 +113,7 @@ test("run が実行中でなければ状態行に出さない (停止で done �
 test("状態行は最新ツールのサマリーを出し、並列は件数を添える", () => {
   const one = liveToolStatus({ t1: call("t1", "bash", "ls -la", false) }, "running");
   assert.deepEqual(liveToolStatusView(one), {
-    text: "実行中 · bash — ls -la",
+    text: "実行中: bash — ls -la",
     title: "bash — ls -la\n実行中のツール",
     latestId: "t1",
   });
@@ -125,7 +125,7 @@ test("状態行は最新ツールのサマリーを出し、並列は件数を�
     },
     "running",
   );
-  assert.equal(liveToolStatusView(two)?.text, "2件実行中 · read — a.md", "最新の行を件数の後ろに出す");
+  assert.equal(liveToolStatusView(two)?.text, "2件実行中: read — a.md", "最新の行を件数の後ろに出す");
 });
 
 test("状態行は investigate の現在の活動を優先し、本文末尾は title に残す", () => {
@@ -138,7 +138,7 @@ test("状態行は investigate の現在の活動を優先し、本文末尾は 
     "running",
   );
   const view = liveToolStatusView(status);
-  assert.equal(view?.text, "実行中 · investigate — bash rg -n foo", "現在の子の活動を優先する");
+  assert.equal(view?.text, "実行中: investigate — bash rg -n foo", "現在の子の活動を優先する");
   assert.equal(
     view?.title,
     "investigate — docs を調べて\nbash rg -n foo\n結論: docs にある\n実行中のツール",
@@ -157,7 +157,7 @@ test("title は省略前のサマリーを使い、長い引数の末尾も残�
   assert.ok(view.title.includes("MUST_BE_VISIBLE"));
 });
 
-const statusView = (latestId: string, text = `実行中 · ${latestId}`) => ({
+const statusView = (latestId: string, text = `実行中: ${latestId}`) => ({
   latestId,
   text,
   title: `${latestId}\n実行中のツール`,
@@ -181,7 +181,7 @@ test("新規ツールは前回表示から時間が経っていても120ms待つ
 test("新規ツールの保留中は同じ id でタイマーを引き直さない", () => {
   assert.deepEqual(
     liveToolDisplayPlan({
-      view: statusView("b", "2件実行中 · b"),
+      view: statusView("b", "2件実行中: b"),
       display: statusView("a"),
       lastShownAt: 1_000,
       pendingNewId: "b",
@@ -193,8 +193,8 @@ test("新規ツールの保留中は同じ id でタイマーを引き直さな�
 
 test("同じツールの進捗は間隔で更新し、間隔内は待つ", () => {
   const shown = liveToolDisplayPlan({
-    view: statusView("b", "実行中 · b — 進捗2"),
-    display: statusView("b", "実行中 · b — 進捗1"),
+    view: statusView("b", "実行中: b — 進捗2"),
+    display: statusView("b", "実行中: b — 進捗1"),
     lastShownAt: 10_000,
     pendingNewId: undefined,
     now: 10_500,
@@ -202,8 +202,8 @@ test("同じツールの進捗は間隔で更新し、間隔内は待つ", () =>
   assert.deepEqual(shown, { type: "show" });
 
   const waited = liveToolDisplayPlan({
-    view: statusView("b", "実行中 · b — 進捗2"),
-    display: statusView("b", "実行中 · b — 進捗1"),
+    view: statusView("b", "実行中: b — 進捗2"),
+    display: statusView("b", "実行中: b — 進捗1"),
     lastShownAt: 10_000,
     pendingNewId: undefined,
     now: 10_050,

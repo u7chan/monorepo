@@ -18,8 +18,8 @@ export type ActivityEntryProps = {
 };
 
 function entryLabel({ count, stale }: Pick<ActivityEntryProps, "count" | "stale">): string {
-  if (count === undefined) return "実行状況（全スペース・件数は未取得）";
-  return `実行状況（全スペースの進行中 ${count} 件${stale ? "・更新できていません" : ""}）`;
+  if (count === undefined) return "実行状況（全スペース、件数は未取得）";
+  return `実行状況（全スペースの進行中 ${count} 件${stale ? "、更新できていません" : ""}）`;
 }
 
 /** サイドバーの nav モードの入口。「すべてのスペース」をサブテキストで明示する */

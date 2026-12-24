@@ -43,6 +43,7 @@ import { SegmentedControl } from "./SegmentedControl";
 import { MarkdownFilePreview } from "./markdown/MarkdownFilePreview";
 import { CopyButton } from "./chat/CopyButton";
 import { CloseIcon, CollapseIcon, DownloadIcon, ExpandIcon, ExternalLinkIcon } from "./icons";
+import { META_GAP } from "../lib/metaText";
 
 const PREVIEW_MODES: { value: PreviewMode; label: string }[] = [
   { value: "source", label: "ソース" },
@@ -269,7 +270,9 @@ export function FilePreview({
         ) : null}
         {code !== null && code.lineCount > 0 ? (
           <span className="shrink-0 text-3xs text-ink-ghost">
-            {code.highlight?.lang ?? "text"} · {code.lineCount} 行
+            {code.highlight?.lang ?? "text"}
+            {META_GAP}
+            {code.lineCount} 行
           </span>
         ) : null}
         {imageMeta === null ? null : <span className="shrink-0 text-3xs text-ink-ghost tabular-nums">{imageMeta}</span>}

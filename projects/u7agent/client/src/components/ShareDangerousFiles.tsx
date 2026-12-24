@@ -71,7 +71,7 @@ export function ShareDangerousFiles({
             </span>
             <span className="min-w-0 break-words">
               公開しない {excludedCount} 件{detection?.truncated === true ? "以上" : ""}
-              {releasedPaths.length === 0 ? "" : `・解除済み ${releasedPaths.length} 件`}
+              {releasedPaths.length === 0 ? "" : `、解除済み ${releasedPaths.length} 件`}
             </span>
           </p>
           <ul className="grid min-w-0 gap-1">
@@ -82,7 +82,7 @@ export function ShareDangerousFiles({
                   <span
                     className={row.released && row.present !== false ? "text-1xs text-warn" : "text-1xs text-ink-muted"}
                   >
-                    {row.reason === null ? "" : `${dangerousReasonLabel(row.reason)}・`}
+                    {row.reason === null ? "" : `${dangerousReasonLabel(row.reason)}: `}
                     {rowStateLabel(row)}
                   </span>
                 </span>

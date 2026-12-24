@@ -1,4 +1,4 @@
-// ターンの結末 (応答のメタ行に足す `Done · 1m 20s`) の文言・整形と、ライブの run_end.status (7 値)
+// ターンの結末 (応答のメタ行に足す `Done 1m 20s`) の文言・整形と、ライブの run_end.status (7 値)
 // から終端の結末を取り出す純関数のテスト。
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -22,9 +22,9 @@ test("所要時間は状態行と同じ formatElapsed の表記で、1 秒未満
 });
 
 test("メタ行のセグメントは結末と時間を 1 つの量にする", () => {
-  assert.equal(turnEndText({ outcome: "completed", durationMs: 80_000 }), "Done · 1m 20s");
-  assert.equal(turnEndText({ outcome: "stopped", durationMs: 1000 }), "Stopped · 1s");
-  assert.equal(turnEndText({ outcome: "error", durationMs: 400 }), "Failed · <1s");
+  assert.equal(turnEndText({ outcome: "completed", durationMs: 80_000 }), "Done 1m 20s");
+  assert.equal(turnEndText({ outcome: "stopped", durationMs: 1000 }), "Stopped 1s");
+  assert.equal(turnEndText({ outcome: "error", durationMs: 400 }), "Failed <1s");
 });
 
 test("run_end.status は終端の 3 値だけを結末として通す", () => {

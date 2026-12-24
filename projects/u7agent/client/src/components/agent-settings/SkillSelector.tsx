@@ -34,7 +34,7 @@ import { SwitchRow } from "./SwitchRow";
 
 /** 組み込み行の見出し。ビルトインの閲覧ビューも同じ語で出す */
 export const BUILTIN_SECTION_LABEL = "組み込み";
-export const SKILL_SEARCH_PLACEHOLDER = "スキル名・説明で絞り込む";
+export const SKILL_SEARCH_PLACEHOLDER = "スキル名や説明で絞り込む";
 export const SKILL_SEARCH_ARIA_LABEL = "スキルを絞り込む";
 /**
  * 組み込み行の注記。スイッチを外すとこのエージェントの会話へ読み込まれなくなることをここ 1 箇所で伝える

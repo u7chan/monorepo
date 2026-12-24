@@ -135,7 +135,7 @@ test("確認の要約は追加・更新・削除・変更なしの件数を出�
       change,
     })),
   };
-  assert.equal(skillSourceSummary(preview), "追加 1 · 更新 2 · 削除 1 · 変更なし 0");
+  assert.equal(skillSourceSummary(preview), "追加 1\u2003更新 2\u2003削除 1\u2003変更なし 0");
 });
 
 function skill(name: string, overrides: Partial<FileSkillInfo> = {}): FileSkillInfo {

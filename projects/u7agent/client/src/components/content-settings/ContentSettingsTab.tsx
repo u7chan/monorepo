@@ -301,7 +301,7 @@ export function ContentSettingsTab({
       ? imageModelValue(settings) || "モデル未選択"
       : contentSubsection === "speech"
         ? `${speechSelectionOfScreen.selectedModel}${
-            speechSelectionOfScreen.selectedVoice === "" ? "" : ` · ${speechSelectionOfScreen.selectedVoice}`
+            speechSelectionOfScreen.selectedVoice === "" ? "" : `（${speechSelectionOfScreen.selectedVoice}）`
           }`
         : (settings.bgm.model ?? "モデル未取得");
 
@@ -425,8 +425,8 @@ export function ContentSettingsTab({
           <span className="grid min-w-0 flex-1 gap-0.5">
             <span className="text-xs font-semibold text-ink-strong">履歴を見る</span>
             <span className="truncate text-2xs text-ink-faint" title={trialStorageNote(trialArtifactUsage)}>
-              この種別の履歴 {trials?.length ?? 0} 件 · 保存済み {trialArtifactUsage.count} 件 ·{" "}
-              {trialByteSizeLabel(trialArtifactUsage.bytes)} · 画像 / 音声 / BGM をまとめて見る
+              この種別の履歴 {trials?.length ?? 0} 件、保存済み {trialArtifactUsage.count} 件（
+              {trialByteSizeLabel(trialArtifactUsage.bytes)}）。画像 / 音声 / BGM をまとめて見られます
             </span>
           </span>
           <span className="btn-quiet shrink-0">すべて見る</span>

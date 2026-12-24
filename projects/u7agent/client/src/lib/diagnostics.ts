@@ -18,6 +18,7 @@ import type {
   SSEEventType,
   ToolCall,
 } from "../types";
+import { META_GAP } from "./metaText";
 
 export const DIAGNOSTICS_KIND = "u7agent-diagnostics";
 export const DIAGNOSTICS_VERSION = 1;
@@ -616,7 +617,7 @@ export function diagnosticsTargetOptions({
       value: openSessionId,
       label: openSession?.title || "無題のセッション",
       // 所属名を説明に含め、固定見出しのままでもスペース名の検索に当たるようにする
-      description: `${openSpaceName}・${DIAGNOSTICS_CLIENT_OPEN_BADGE}`,
+      description: `${openSpaceName}（${DIAGNOSTICS_CLIENT_OPEN_BADGE}）`,
       group: DIAGNOSTICS_OPEN_GROUP,
       groupKey: "open",
     });
@@ -626,7 +627,7 @@ export function diagnosticsTargetOptions({
     if (!items || items.length === 0) continue;
     const name = spaceNames.get(spaceId) ?? DIAGNOSTICS_UNKNOWN_SPACE;
     const current = spaceId === currentSpaceId ? "（現在のスペース）" : "";
-    const group = `${name}${current}・${items.length} 件`;
+    const group = `${name}${current}${META_GAP}${items.length} 件`;
     for (const session of items) {
       options.push({
         value: session.sessionId,

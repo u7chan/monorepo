@@ -75,5 +75,5 @@ export function blockedButtonsNotice(input: { compact?: string; retry?: string }
   const target =
     compact !== undefined && retry !== undefined ? "圧縮も再実行も" : compact !== undefined ? "圧縮" : "再実行";
   const reasons = [...new Set([compact, retry].filter((reason): reason is string => reason !== undefined))];
-  return `今は${target}できません（${reasons.join("・")}）`;
+  return `今は${target}できません（${reasons.join("、")}）`;
 }

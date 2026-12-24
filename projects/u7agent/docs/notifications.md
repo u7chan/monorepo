@@ -19,7 +19,7 @@ Discord 通知リンク `/s/<sessionId>?space=<spaceId>` は会話を指定し�
 
 ```
 ✅ 完了  <会話のタイトル>
-<エージェント名> ・ <実行時間> ・ ツール <n>件
+<エージェント名> <実行時間> ツール <n>件
 <最終 assistant テキストの先頭 200 文字>
 <ベース URL>/s/<sessionId>?space=<spaceId>   ← 会話の所属。ベース URL 未設定なら行ごと出さない
 ```

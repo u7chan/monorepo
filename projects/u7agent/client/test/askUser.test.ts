@@ -746,7 +746,7 @@ test("承認カードは固定の質問文と接続先を分けて出し、理�
   assert.match(html, /この通信を許可しますか？/, "見出しは固定の質問文だけ");
   assert.match(html, /指定された日本語版 Wikipedia の記事を取得し/, "理由は本文として別に出す");
   assert.match(html, /ja\.wikipedia\.org/, "接続先のチップを出す");
-  assert.match(html, /HTTPS · 443/);
+  assert.match(html, /HTTPS 443/);
   assert.match(html, /この会話のあいだ、bash から ja\.wikipedia\.org:443 を開きます/, "許可で何が起きるかを添える");
   assert.match(html, /外部通信なしで作業を続けます/);
 });

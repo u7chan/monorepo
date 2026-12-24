@@ -13,6 +13,7 @@ import { useTrialSection } from "../../hooks/useTrialSection";
 import type { ContentSettingsResponse, ContentTrial, ContentTrialSummary, CreateContentTrialBody } from "../../types";
 import { TrialArtifactMeta, TrialResultViewport } from "./TrialResultViewport";
 import { TrialEmptyNote, TrialNoteLines, TrialRunControls, TrialRunSection } from "./TrialRun";
+import { META_GAP } from "../../lib/metaText";
 
 export type BgmTrialSectionProps = {
   settings: ContentSettingsResponse;
@@ -171,7 +172,7 @@ function BgmResultViewport({
             />
             <TrialArtifactMeta trialId={trial.id} label={trialArtifactSummary(trial)}>
               <p className="text-2xs text-ink-faint">
-                モデル仕様の目安: {expectedDurationSeconds} 秒 · 実測: {bgmDurationLabel(measured)}
+                モデル仕様の目安: {expectedDurationSeconds} 秒{META_GAP}実測: {bgmDurationLabel(measured)}
               </p>
             </TrialArtifactMeta>
           </div>

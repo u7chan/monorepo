@@ -4,6 +4,7 @@
  */
 import type { FileSkillInfo, PreviewSkillSourceBody, SkillSource, SkillSourcePreview } from "../types";
 import { messageFor } from "./errors";
+import { META_GAP } from "./metaText";
 
 export const SKILL_SOURCE_DIALOG_TITLE = "スキルをインポート";
 export const SKILL_SOURCE_SYNC_TITLE = "GitHub と同期";
@@ -102,7 +103,7 @@ export function skillSourceSummary(preview: SkillSourcePreview): string {
     preview.skills.filter((skill) => skill.change === change).length;
   return (["added", "updated", "removed", "unchanged"] as const)
     .map((change) => `${SKILL_SOURCE_CHANGE_LABEL[change]} ${count(change)}`)
-    .join(" · ");
+    .join(META_GAP);
 }
 
 export type SkillSourceTarget = { kind: "url"; url: string } | { kind: "sync"; repoId: number; name: string };

@@ -56,10 +56,10 @@ const SERVICE_CASES: Array<[string, Partial<ServedAppProps>]> = [
   ["サービスの状態の取得に失敗", { status: null, failed: true }],
 ];
 
-test("desktop: 共有中は、サービスの状態に関係なく「共有中・残り N 分」と停止を出す", () => {
+test("desktop: 共有中は、サービスの状態に関係なく「共有中（残り N 分）」と停止を出す", () => {
   for (const [name, props] of SERVICE_CASES) {
     const html = group({ ...props, tunnel: SHARING });
-    assert.match(html, /共有中・残り 52 分/, name);
+    assert.match(html, /共有中（残り 52 分）/, name);
     assert.match(html, /共有を停止/, name);
     // 押すとダイアログを開く
     assert.match(html, /aria-haspopup="dialog"/, name);
@@ -73,7 +73,7 @@ test("desktop: 共有中は、サービスの状態に関係なく「共有中�
 test("singleColumn: 共有中は、サービスの状態に関係なくメニューに表示と停止を出す", () => {
   for (const [name, props] of SERVICE_CASES) {
     const html = indicator({ ...props, tunnel: SHARING });
-    assert.match(html, /aria-label="共有中・残り 52 分。メニューを開く"/, name);
+    assert.match(html, /aria-label="共有中（残り 52 分）。メニューを開く"/, name);
     assert.match(html, /共有の画面を開く/, name);
     assert.match(html, /共有を停止/, name);
   }
@@ -194,7 +194,7 @@ test("設定 → ランタイム: 稼働中なら、誰が起動したアプリ�
 test("設定 → ランタイム: 共有中の表示と停止は、サービスが停止中でも取得に失敗していても残す", () => {
   for (const state of [{ status: RUNNING }, { status: STOPPED_RUNTIME }, { failed: true }, { loading: true }]) {
     const html = card(state, SHARING);
-    assert.match(html, /共有中・残り 52 分/, JSON.stringify(state));
+    assert.match(html, /共有中（残り 52 分）/, JSON.stringify(state));
     assert.match(html, /共有を停止/, JSON.stringify(state));
     assert.match(html, /共有の画面を開く/, JSON.stringify(state));
   }
@@ -316,7 +316,7 @@ test("ダイアログ(共有中): QR・URL・開く・コピー・残り時間�
   assert.ok(html.includes(url));
   assert.ok(html.includes(`href="${url}"`));
   assert.match(html, /URL をコピー/);
-  assert.match(html, /共有中・残り 52 分/);
+  assert.match(html, /共有中（残り 52 分）/);
   assert.match(html, /トップページの改修/);
   assert.match(html, /projects\/foo/);
   assert.match(html, /pnpm dev/);

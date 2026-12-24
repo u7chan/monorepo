@@ -84,7 +84,7 @@ function StartingBadge() {
 }
 
 /**
- * 一時共有の表示と操作。共有中は「共有中・残り N 分」(押すとダイアログ) と停止を、サービスの状態に関係なく
+ * 一時共有の表示と操作。共有中は「共有中（残り N 分）」(押すとダイアログ) と停止を、サービスの状態に関係なく
  * 出す。共有中でなければ、この会話が起動したアプリ (`canShare`) のときだけ始める入口を出す。
  */
 function ServeShareControls({ canShare, tunnel }: { canShare: boolean; tunnel: ServeTunnelEntry }) {
@@ -96,7 +96,7 @@ function ServeShareControls({ canShare, tunnel }: { canShare: boolean; tunnel: S
           type="button"
           onClick={tunnel.onOpen}
           aria-haspopup="dialog"
-          title="QR・URL・残り時間を開きます"
+          title="QR、URL、残り時間を開きます"
           className="btn-quiet shrink-0 border-accent/50 text-accent-text"
         >
           {view.phase === "starting" ? <RunSpinnerIcon /> : <ShareIcon />}
@@ -344,7 +344,7 @@ export function ServedAppIndicator({
           key: "share-open",
           icon: <QrCodeIcon />,
           label: "共有の画面を開く",
-          description: "QR・URL・残り時間",
+          description: "QR、URL、残り時間",
           descriptionKind: "disclosure" as const,
           run: tunnel.onOpen,
         },
@@ -422,7 +422,7 @@ export function ServedAppIndicator({
                 {starting ? <RunSpinnerIcon /> : <ServeMark view={view} />}
                 {starting ? "起動中…" : view.label}
               </span>
-              {/* cwd · コマンドは桁数が決まらないため折り返す (1 行に固定すると cwd だけで埋まり、command の頭だけになる) */}
+              {/* cwd とコマンドは桁数が決まらないため折り返す (1 行に固定すると cwd だけで埋まり、command の頭だけになる) */}
               <span className="text-2xs break-words text-ink-muted singleColumn:text-1xs">
                 {starting ? "8080 に到達できるかを確認しています" : servedAppMenuSub(view)}
               </span>

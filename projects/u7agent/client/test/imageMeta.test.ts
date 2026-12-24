@@ -1,13 +1,13 @@
-// 画像プレビューのパス行に出すメタ表記 (寸法 · サイズ)。寸法は `<img>` の読み込み後に、サイズはツリーの行から
+// 画像プレビューのパス行に出すメタ表記 (寸法とサイズ)。寸法は `<img>` の読み込み後に、サイズはツリーの行から
 // 来るため、片方だけ分かることがある。どちらも無いときは null にして行ごと出さない契約が崩れると、
 // 「undefined × undefined」や空の行がパス行に出る。値の丸めは formatBytes (添付のチップと同じ) が正。
 import assert from "node:assert/strict";
 import test from "node:test";
 import { imageMetaLabel } from "../src/lib/imageMeta";
 
-test("寸法とサイズの両方が分かるときは 寸法 · サイズ の順に並べる", () => {
-  assert.equal(imageMetaLabel(25000, { width: 1536, height: 1536 }), "1536 × 1536 · 24.4 KB");
-  assert.equal(imageMetaLabel(512, { width: 32, height: 32 }), "32 × 32 · 512 B");
+test("寸法とサイズの両方が分かるときは 寸法、サイズの順に並べる", () => {
+  assert.equal(imageMetaLabel(25000, { width: 1536, height: 1536 }), "1536 × 1536\u200324.4 KB");
+  assert.equal(imageMetaLabel(512, { width: 32, height: 32 }), "32 × 32\u2003512 B");
 });
 
 test("片方だけ分かるときは分かる項目だけを出す", () => {

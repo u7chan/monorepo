@@ -30,6 +30,7 @@ import { ProviderIcon } from "../ProviderIcon";
 import { SelectField } from "../SelectField";
 import { ModelDefaultPicker } from "./ModelDefaultPicker";
 import { ProviderBadgeTag } from "./ProviderBadgeTag";
+import { META_GAP } from "../../lib/metaText";
 
 export type ModelsTabProps = {
   settings: ModelsSettingsResponse;
@@ -236,7 +237,8 @@ export function ModelsTab({
               <h3 className="text-2xs font-semibold tracking-label text-ink-faint uppercase">モデル候補</h3>
               {catalog ? (
                 <span className="text-2xs text-ink-muted">
-                  認証済みの provider {authenticatedProviders} ・ モデル {counts.available}
+                  認証済みの provider {authenticatedProviders}
+                  {META_GAP}モデル {counts.available}
                 </span>
               ) : null}
             </div>
@@ -430,7 +432,8 @@ function CandidateGroupSection({
           <>
             <ProviderBadgeTag badge={group.badge} />
             <span className="min-w-40 shrink-0 text-right text-2xs whitespace-nowrap text-ink-muted tabular-nums">
-              利用可能 {group.availableCount}/{group.catalogCount} ・ 選択 {group.selectedCount}
+              利用可能 {group.availableCount}/{group.catalogCount}
+              {META_GAP}選択 {group.selectedCount}
             </span>
           </>
         )}

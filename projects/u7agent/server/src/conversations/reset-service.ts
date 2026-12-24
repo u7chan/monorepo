@@ -309,7 +309,7 @@ export function createConversationReset(deps: ConversationResetDeps) {
         ok = false;
       }
     }
-    if (!ok) failed.push({ target: "作業フォルダ・添付", reason: FAILED_REASON });
+    if (!ok) failed.push({ target: "作業フォルダと添付", reason: FAILED_REASON });
     return ok;
   }
 

@@ -221,7 +221,7 @@ export const HistoryContextStateSchema = z.enum(["active", "summarized", "exclud
 export type HistoryContextState = z.infer<typeof HistoryContextStateSchema>;
 /**
  * ターンの結末。値の定義は `run_end` と同じで、キュー待ちと回答待ち (ask_user の実行区間) を含めず、
- * status を終端の 3 値へ絞ったもの。メタ行の `Done · 1m 20s` はこの値から作る
+ * status を終端の 3 値へ絞ったもの。メタ行の `Done 1m 20s` はこの値から作る
  */
 export const TurnEndSchema = z.object({
   outcome: RunOutcomeSchema,

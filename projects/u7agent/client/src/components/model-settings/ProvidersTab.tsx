@@ -43,6 +43,7 @@ import { MetaChip } from "./MetaChip";
 import { OAuthSignInSection } from "./OAuthSignInSection";
 import { ProviderBadgeTag } from "./ProviderBadgeTag";
 import { ProviderRow } from "./ProviderRow";
+import { META_GAP } from "../../lib/metaText";
 
 /**
  * provider への操作の束。タブの props と詳細ペインの props で同じ 12 個を数え直さないよう
@@ -218,7 +219,7 @@ export function ProvidersTab({
                     id={provider.id}
                     name={provider.name}
                     badge={customProviderBadge(provider)}
-                    detail={`${provider.id} · ${provider.model.id}`}
+                    detail={`${provider.id}${META_GAP}${provider.model.id}`}
                     active={!addingCustom && provider.id === customSelected?.id}
                     onSelect={() => {
                       dispatch({ type: "select-row", key: customProviderSelectionKey(provider.id) });
@@ -486,7 +487,7 @@ function ProviderDetail({
       ? null
       : usage.lastUsedAt === null
         ? "この provider の会話はありません"
-        : `最終使用: ${messageTimeLabel(usage.lastUsedAt)} · この provider の会話 ${usage.sessions} 件`;
+        : `最終使用: ${messageTimeLabel(usage.lastUsedAt)}${META_GAP}この provider の会話 ${usage.sessions} 件`;
 
   // タブの中ではタブ名が見出しの役割を持つため、セクション自身の見出しは消す
   const apiKeySection = (heading: boolean) => (

@@ -1,4 +1,4 @@
-// 応答のメタ行に足すターンの結末 (`Done · 1m 20s`) の描画。
+// 応答のメタ行に足すターンの結末 (`Done 1m 20s`) の描画。
 // DOM 基盤が無いため react-dom/server の静的描画で固定する。
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -61,17 +61,17 @@ function renderBubble(target: Bubble, turnEnd?: TurnEnd): string {
 test("結末はメタ行の末尾に結末と時間を 1 つの量で出し、Done は緑にする", () => {
   // What: どれぐらいかかったかを先に読ませるため、結末と時間を同じ色の 1 セグメントにまとめる
   const html = render("completed");
-  assert.ok(html.indexOf("228 tok/s") < html.indexOf("Done · 1m 20s"), "メタ行の数字より後ろに置く");
-  assert.match(html, /text-ok-text[^>]*>Done · 1m 20s</);
+  assert.ok(html.indexOf("228 tok/s") < html.indexOf("Done 1m 20s"), "メタ行の数字より後ろに置く");
+  assert.match(html, /text-ok-text[^>]*>Done 1m 20s</);
 });
 
 test("異常の結末は warn / danger の色で残し、語でも区別できる状態を保つ", () => {
-  assert.match(render("stopped"), /text-warn[^>]*>Stopped · 1m 20s</);
-  assert.match(render("error"), /text-danger-text[^>]*>Failed · 1m 20s</);
+  assert.match(render("stopped"), /text-warn[^>]*>Stopped 1m 20s</);
+  assert.match(render("error"), /text-danger-text[^>]*>Failed 1m 20s</);
 });
 
 test("結末のセグメントは二重読み上げを止め、時間の範囲を title で示す", () => {
-  const segment = /<span([^>]*)>Done · 1m 20s<\/span>/.exec(render("completed"));
+  const segment = /<span([^>]*)>Done 1m 20s<\/span>/.exec(render("completed"));
   assert.ok(segment, "1 つの span にまとめる");
   assert.ok(segment[1].includes('aria-live="off"'), "状態行の「完了」と同じ値の二重読み上げを止める");
   assert.ok(segment[1].includes('lang="en"'), "日本語 UI の中でここだけ英語");
@@ -79,7 +79,7 @@ test("結末のセグメントは二重読み上げを止め、時間の範囲�
 });
 
 test("結末の値が無いターンではセグメントを出さない", () => {
-  assert.ok(!render().includes("Done ·"), "値が無ければメタ行は今までどおり");
+  assert.ok(!render().includes("Done "), "値が無ければメタ行は今までどおり");
 });
 
 test("履歴 item の結末は bubble を経てメタ行に出る", () => {
@@ -103,5 +103,5 @@ test("履歴 item の結末は bubble を経てメタ行に出る", () => {
   });
   const item = rendered[0];
   assert.ok(item?.kind === "message" && item.turnEnd !== undefined);
-  assert.match(renderBubble(item.bubble, item.turnEnd), /text-ok-text[^>]*>Done · 1m 20s</);
+  assert.match(renderBubble(item.bubble, item.turnEnd), /text-ok-text[^>]*>Done 1m 20s</);
 });

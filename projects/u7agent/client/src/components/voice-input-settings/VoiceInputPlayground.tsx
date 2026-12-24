@@ -107,7 +107,7 @@ export function VoiceInputPlayground({
 
           {/* 確定テキストは読取専用。保存も送信もしないので、ここから先の操作は無い */}
           <label className="grid min-w-0 gap-1">
-            <span className="text-2xs text-ink-muted">確定テキスト（読取専用・保存しません）</span>
+            <span className="text-2xs text-ink-muted">確定テキスト（読取専用、保存しません）</span>
             <textarea
               className="field min-h-16 min-w-0 resize-y text-xs"
               value={state.transcript}

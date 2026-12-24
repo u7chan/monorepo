@@ -477,9 +477,9 @@ test("診断の対象は開いている会話→現在のスペース→他の�
   assert.deepEqual(
     options.map((option) => [option.value, option.group, option.description]),
     [
-      ["open", "このタブで開いている会話", "既定・このタブで開いています"],
-      ["same", "既定（現在のスペース）・1 件", "実装役"],
-      ["dev", "開発補助・1 件", "調査役"],
+      ["open", "このタブで開いている会話", "既定（このタブで開いています）"],
+      ["same", "既定（現在のスペース）\u20031 件", "実装役"],
+      ["dev", "開発補助\u20031 件", "調査役"],
     ],
     "開いている会話を別のグループへ重複させない",
   );
@@ -505,8 +505,8 @@ test("追加スペースが現在地なら、そのスペースを既定より�
     options.map((option) => [option.value, option.group]),
     [
       ["dev-open", "このタブで開いている会話"],
-      ["dev-other", "開発補助（現在のスペース）・1 件"],
-      ["default-1", "既定・1 件"],
+      ["dev-other", "開発補助（現在のスペース）\u20031 件"],
+      ["default-1", "既定\u20031 件"],
     ],
   );
 });
@@ -528,7 +528,7 @@ test("スペースで絞るとそのスペースだけを出し、別スペー�
     options.map((option) => option.value),
     ["dev-1", "dev-2"],
   );
-  assert.equal(options[0]?.group, "開発補助・2 件");
+  assert.equal(options[0]?.group, "開発補助\u20032 件");
 });
 
 test("開いている会話は所属スペース名でも検索できる", () => {
@@ -560,8 +560,8 @@ test("同名のスペースは ID で別グループにする", () => {
   assert.deepEqual(
     options.map((option) => [option.value, option.group, option.groupKey]),
     [
-      ["a-1", "同名（現在のスペース）・1 件", "space:a"],
-      ["b-1", "同名・1 件", "space:b"],
+      ["a-1", "同名（現在のスペース）\u20031 件", "space:a"],
+      ["b-1", "同名\u20031 件", "space:b"],
     ],
   );
 });
@@ -580,8 +580,8 @@ test("所属が無い旧データは既定へ寄せ、spaces に無い所属は�
   assert.deepEqual(
     options.map((option) => [option.value, option.group]),
     [
-      ["legacy", "既定（現在のスペース）・1 件"],
-      ["unknown", "不明なスペース・1 件"],
+      ["legacy", "既定（現在のスペース）\u20031 件"],
+      ["unknown", "不明なスペース\u20031 件"],
     ],
   );
 });

@@ -193,7 +193,7 @@ test("a completed run posts one embed with the link and masked body", async () =
       assert.equal(payload.embeds[0].title, "✅ 完了  実行して");
       assert.equal("allowed_mentions" in payload, false);
       const lines = String(payload.embeds[0].description).split("\n");
-      assert.match(lines[0], /^汎用アシスタント ・ \d+秒 ・ ツール 0件$/);
+      assert.match(lines[0], /^汎用アシスタント\u2003\d+秒\u2003ツール 0件$/);
       // 通知本文の Webhook URL は専用マスクで潰す
       assert.equal(lines[1], "結果です [REDACTED]");
       assert.equal(lines[2], `http://127.0.0.1:5173/s/${created.sessionId}?space=${space.space.id}`);
@@ -435,7 +435,7 @@ test("質問の登録で 1 通だけ送り、並行する 2 件目と settle 済
       // 会話の通知が On なのでタイトルと第 1 問を載せる。N は最初の呼び出しの質問数
       assert.equal(embed.title, "❓ 回答待ち  パンくずの折り返しを直す");
       assert.deepEqual(embed.description.split("\n"), [
-        "汎用アシスタント ・ 質問 2件",
+        "汎用アシスタント\u2003質問 2件",
         "どちらの方式で進めますか",
         `http://127.0.0.1:5173/s/${created.sessionId}?space=default`,
       ]);
@@ -452,7 +452,7 @@ test("質問の登録で 1 通だけ送り、並行する 2 件目と settle 済
       const again = bff.store.askUserHost().ask(created.sessionId, "call-3", [{ question: "再質問" }], undefined);
       await waitFor(() => calls.length === 2, 1000, "再質問で再通知");
       assert.deepEqual(embedOf(calls[1]).description.split("\n").slice(0, 2), [
-        "汎用アシスタント ・ 質問 1件",
+        "汎用アシスタント\u2003質問 1件",
         "再質問",
       ]);
       assert.equal(bff.store.answerQuestion(record!, "call-3", [{ index: 0, text: "x" }]).status, "ok");
@@ -485,7 +485,7 @@ test("会話の通知が Off の会話では質問通知にタイトルと質問
       const embed = embedOf(calls[0]);
       assert.equal(embed.title, "❓ 質問があります");
       assert.deepEqual(embed.description.split("\n"), [
-        "汎用アシスタント ・ 質問 2件",
+        "汎用アシスタント\u2003質問 2件",
         `http://127.0.0.1:5173/s/${created.sessionId}?space=default`,
       ]);
       assert.equal(bff.store.answerQuestion(record!, "call-1", ASK_ANSWERS).status, "ok");

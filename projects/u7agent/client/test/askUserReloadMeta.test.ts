@@ -320,7 +320,7 @@ test("復元したカードは履歴の件数・ページ境界を変えず、Do
   const item = askItem(merged);
   assert.equal(item.turnEnd, undefined, "本文なしカードにターンの結末を付けない");
   const html = renderMessage(item.bubble, item.turnEnd === undefined ? {} : { turnEnd: item.turnEnd });
-  assert.doesNotMatch(html, /Done ·|Stopped ·/);
+  assert.doesNotMatch(html, /Done \d|Stopped \d/);
 
   // 最新ページの適用後に SSE 再接続の resync が来ても、同じカード 1 枚とメタ行を保つ
   const reconnected = chatReducer(merged, {

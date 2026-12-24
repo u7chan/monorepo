@@ -54,7 +54,7 @@ test("描画: 実行中のツールは状態行に最新1件を出し、サー�
     },
   });
 
-  assert.ok(html.includes("実行中 · read — docs/frontend.md"), "最新の実行中ツールを出す");
+  assert.ok(html.includes("実行中: read — docs/frontend.md"), "最新の実行中ツールを出す");
   assert.equal(html.includes("実行中…"), false, "汎用の活動文言ではなくツールを出す");
   assert.ok(html.includes('title="read — docs/frontend.md'), "全文を title に残す");
 });
@@ -68,7 +68,7 @@ test("描画: 実行中ツールの文言は読み上げの連発を避けて ar
 
   const liveStart = html.indexOf('aria-live="off"');
   assert.ok(liveStart >= 0, "ツール文言は live の対象から外す");
-  assert.ok(html.slice(liveStart, html.indexOf("</span>", liveStart)).includes("実行中 · bash — ls"));
+  assert.ok(html.slice(liveStart, html.indexOf("</span>", liveStart)).includes("実行中: bash — ls"));
   assert.equal(html.includes('aria-live="polite"'), false, "ツール名を polite で読み上げない");
 });
 
@@ -84,7 +84,7 @@ test("描画: 並列実行は件数を出し、investigate の進捗を優先す
     },
   });
 
-  assert.ok(html.includes("2件実行中 · investigate — bash rg -n foo"), "件数と現在の活動を出す");
+  assert.ok(html.includes("2件実行中: investigate — bash rg -n foo"), "件数と現在の活動を出す");
   assert.ok(html.includes("結論: docs にある"), "本文末尾は title に残す");
 });
 

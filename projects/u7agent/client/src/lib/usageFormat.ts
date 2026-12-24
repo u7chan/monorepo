@@ -3,6 +3,7 @@
  * 0 は「プロバイダが報告していない」と同じ意味になり得るため、表示側では値を出さない。
  */
 import type { ContextUsage, MessageMetrics, Usage } from "../types";
+import { META_GAP } from "./metaText";
 
 /** pi TUI footer と同じ刻み (999 / 1.0k / 12k / 1.2M) */
 export function formatTokens(count: number): string {
@@ -55,15 +56,15 @@ export function messageMetaLine(
     }
   }
   // singleColumn は metrics の有無で分岐させない (metrics が無ければトークンだけを出すのではなく何も出さない)
-  if (singleColumn) return parts.join(" · ");
+  if (singleColumn) return parts.join(META_GAP);
   const tokens: string[] = [];
   if (usage) {
     if (usage.input > 0) tokens.push(`↑${formatTokens(usage.input)}`);
     if (usage.output > 0) tokens.push(`↓${formatTokens(usage.output)}`);
   }
-  // ↑ と ↓ は 1 つの量 (入出力トークン) なので、区切りを他と同じ " · " にはしない
+  // ↑ と ↓ は 1 つの量 (入出力トークン) なので、他の値と同じ余白では離さない
   if (tokens.length > 0) parts.push(tokens.join(" "));
-  return parts.join(" · ");
+  return parts.join(META_GAP);
 }
 
 export function messageMetaTitle(usage: Usage | undefined, metrics: MessageMetrics | undefined): string | undefined {
