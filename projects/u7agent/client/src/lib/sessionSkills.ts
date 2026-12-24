@@ -9,7 +9,6 @@ import { skillSourceName } from "./skillSources";
 
 /** ピッカーのグループ名。共通は同期元を持つ行だけを GitHub 同期として分ける */
 export const SESSION_SKILL_GROUP_LABEL = {
-  project: "プロジェクト",
   common: "共通",
   github: "GitHub 同期",
   builtin: "組み込み",
@@ -40,38 +39,31 @@ export type SessionSkillsState =
   | { status: "unavailable" }
   | { status: "loading" }
   /** `reloadError` は一覧を保ったまま再取得に失敗したときだけ入る (一覧は索引なので捨てない) */
-  | { status: "ready"; skills: SessionSkillInfo[]; projectSkills: boolean; reloadError?: string }
+  | { status: "ready"; skills: SessionSkillInfo[]; reloadError?: string }
   | { status: "error"; message: string };
 
 /** 一覧の取得先。セッションが確定していればセッション基準、無ければ新規チャットのプレビュー */
 export type SessionSkillsSource =
   | { kind: "session"; sessionId: string; agentId: string }
-  | { kind: "preview"; projectId: string; agentId: string };
+  | { kind: "preview"; agentId: string };
 
 /**
  * 取得先。sessionId があれば既存 API (セッションのスナップショットで解決する)、無ければ作成前の
- * 選択 (プロジェクト / エージェント。未選択は "") を使う。
+ * エージェントの選択 (未選択は "") を使う。
  */
-export function sessionSkillsSource(
-  sessionId: string,
-  projectId: string,
-  agentId: string,
-  sessionAgentId = "",
-): SessionSkillsSource {
-  return sessionId ? { kind: "session", sessionId, agentId: sessionAgentId } : { kind: "preview", projectId, agentId };
+export function sessionSkillsSource(sessionId: string, agentId: string, sessionAgentId = ""): SessionSkillsSource {
+  return sessionId ? { kind: "session", sessionId, agentId: sessionAgentId } : { kind: "preview", agentId };
 }
 
 /** 取得キー。これが変わるときだけ取り直す。セッション中はスナップショットのエージェントも含める */
 export function sessionSkillsSourceKey(source: SessionSkillsSource): string {
-  return source.kind === "session"
-    ? `session:${source.sessionId}:${source.agentId}`
-    : `preview:${source.projectId}:${source.agentId}`;
+  return source.kind === "session" ? `session:${source.sessionId}:${source.agentId}` : `preview:${source.agentId}`;
 }
 
 /** 一覧の取得。フックは `api/sessions.ts` の取得関数を渡し、テストは stub を渡す */
 export type SessionSkillsFetchers = {
   session: (sessionId: string) => Promise<SessionSkillsResponse>;
-  preview: (input: { projectId: string; agentId: string }) => Promise<SessionSkillsPreview>;
+  preview: (input: { agentId: string }) => Promise<SessionSkillsPreview>;
 };
 
 /**
@@ -87,10 +79,7 @@ export async function fetchSessionSkills(
   try {
     const response =
       source.kind === "session" ? await fetchers.session(source.sessionId) : await fetchers.preview(source);
-    if (canApply())
-      setState((previous) =>
-        reduceSessionSkills(previous, { ok: true, skills: response.skills, projectSkills: response.projectSkills }),
-      );
+    if (canApply()) setState((previous) => reduceSessionSkills(previous, { ok: true, skills: response.skills }));
   } catch (error) {
     const message = messageFor(error);
     if (canApply()) setState((previous) => reduceSessionSkills(previous, { ok: false, message }));
@@ -98,16 +87,14 @@ export async function fetchSessionSkills(
 }
 
 /** 取得の結果。`ok` は一覧が取れたことだけを指し、失敗の行き先は前の状態が決める */
-export type SessionSkillsResult =
-  | { ok: true; skills: SessionSkillInfo[]; projectSkills: boolean }
-  | { ok: false; message: string };
+export type SessionSkillsResult = { ok: true; skills: SessionSkillInfo[] } | { ok: false; message: string };
 
 /**
  * 取得の結果を今の状態へ重ねる。一覧を持っている間の失敗は `reloadError` にして一覧を残す
  * (索引として使える方が得なので、一瞬の失敗で消さない)。持っていなければ `error` にする。
  */
 export function reduceSessionSkills(previous: SessionSkillsState, result: SessionSkillsResult): SessionSkillsState {
-  if (result.ok) return { status: "ready", skills: result.skills, projectSkills: result.projectSkills };
+  if (result.ok) return { status: "ready", skills: result.skills };
   if (previous.status === "ready") return { ...previous, reloadError: result.message };
   return { status: "error", message: result.message };
 }
@@ -154,7 +141,6 @@ export type SessionSkillSourceGroup = {
 
 /** ピッカーに出す表示用の一覧。使われない行 (shadowed) は落とし、共通を手動と同期元に分ける */
 export type SessionSkillsView = {
-  project: SessionSkillInfo[];
   common: SessionSkillInfo[];
   sources: SessionSkillSourceGroup[];
   builtin: SessionSkillInfo[];
@@ -172,13 +158,11 @@ export function sessionSkillsView(skills: readonly SessionSkillInfo[], query: st
     query,
     (skill) => [skill.name, skill.description, ...(skill.source ? [skillSourceName(skill.source)] : [])],
   );
-  const project: SessionSkillInfo[] = [];
   const common: SessionSkillInfo[] = [];
   const builtin: SessionSkillInfo[] = [];
   const bySource = new Map<number, SessionSkillSourceGroup>();
   for (const skill of visible) {
-    if (skill.scope === "project") project.push(skill);
-    else if (skill.scope === "builtin") builtin.push(skill);
+    if (skill.scope === "builtin") builtin.push(skill);
     else if (skill.source) {
       const group = bySource.get(skill.source.repoId);
       if (group) group.skills.push(skill);
@@ -192,7 +176,6 @@ export function sessionSkillsView(skills: readonly SessionSkillInfo[], query: st
   }
   const sources = [...bySource.values()].sort((a, b) => (a.label < b.label ? -1 : a.label > b.label ? 1 : 0));
   return {
-    project,
     common,
     sources,
     builtin,

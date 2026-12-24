@@ -99,7 +99,7 @@ export type SessionHandoffDialogText = {
   spaceLabel: string;
   memoLabel: string;
   memoDescription: string;
-  /** プロジェクト所属だけの注意 (リポジトリ直下にできる。コミット / 除外は利用者判断) */
+  /** 過去のプロジェクト会話だけの注意 (リポジトリ直下にできる。コミット / 除外は利用者判断) */
   memoProjectNote?: string;
   confirmLabel: string;
   note: string;
@@ -107,7 +107,7 @@ export type SessionHandoffDialogText = {
 
 /**
  * 引き継ぎの確認文言。消えるもの (履歴と未送信) と残るもの (ファイルと添付)、移動先のスペースへ
- * 切り替わることを実行前に示す (プロジェクト所属ではメモがリポジトリ直下にできることも足す)。
+ * 切り替わることを実行前に示す (過去のプロジェクト会話ではメモがリポジトリ直下にできることも足す)。
  */
 export function sessionHandoffDialogText(title: string, projectSession = false): SessionHandoffDialogText {
   return {
@@ -128,6 +128,6 @@ export function sessionHandoffDialogText(title: string, projectSession = false):
   };
 }
 
-/** メモの説明に足す、プロジェクト所属だけの注意 (リポジトリ直下にできる) */
+/** メモの説明に足す、過去のプロジェクト会話だけの注意 (リポジトリ直下にできる) */
 export const HANDOFF_PROJECT_MEMO_NOTE =
-  "プロジェクトではリポジトリ直下にできます。コミットするか除外設定に入れるかはご判断ください。";
+  "過去のプロジェクトの会話ではリポジトリ直下にできます。コミットするか除外設定に入れるかはご判断ください。";

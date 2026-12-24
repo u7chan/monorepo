@@ -97,8 +97,6 @@ export type {
   OAuthLoginState,
   PendingSend,
   PostMessageResult,
-  Project,
-  ProjectsResponse,
   PromptDef,
   PromptRef,
   PromptResponse,

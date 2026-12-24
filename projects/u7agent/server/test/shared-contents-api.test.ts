@@ -16,6 +16,7 @@ import { DEFAULT_SHARED_CONTENT_EXCLUDE_NAMES } from "../src/shared-content-rule
 import type { SharedContentRow } from "../src/shared-content-repository";
 import { SHARED_CONTENT_PROJECT_SESSION_ROOT, SHARED_CONTENT_RECONCILE_FAILED } from "../src/shared-contents";
 import { jsonBody, jsonPatch, jsonPost, jsonPut } from "./http-helpers";
+import { createLegacyProjectSession } from "./legacy-project-session";
 import { asPiBff, createStubPi } from "./stub-pi";
 
 const KEY = `1:${Buffer.alloc(SECRET_KEY_BYTES, 11).toString("base64")}`;
@@ -170,15 +171,12 @@ async function setup(options: SetupOptions = {}) {
     previewSandbox: planSandbox,
     cloudflareFetch: (options.cloudflareFetch ?? cloudflareFetch)(calls),
   });
-  const project = await jsonBody(
-    await bff.app.request("/api/projects", jsonPost({ cwd: "projects/app", name: "app" })),
-  );
-  const session = await jsonBody(await bff.app.request("/api/sessions", jsonPost({ projectId: project.project.id })));
+  const session = await createLegacyProjectSession(bff.store, "projects/app");
   await bff.app.request("/api/settings/cloudflare", jsonPut({ accountId: ACCOUNT, apiToken: TOKEN }));
   return {
     bff,
     pi,
-    sessionId: session.sessionId as string,
+    sessionId: session.id,
     downloadCalls,
     calls,
     planCalls,
@@ -295,17 +293,12 @@ test("資格情報が未登録なら 409 で受け付けず、行を作らない
 test("一覧は sessionId で絞れる (この会話の共有物) が、指定しなければ全件を返す", async () => {
   const { bff, sessionId, restore } = await setup();
   try {
-    const project = await jsonBody(
-      await bff.app.request("/api/projects", jsonPost({ cwd: "projects/other", name: "other" })),
-    );
-    const otherSession = await jsonBody(
-      await bff.app.request("/api/sessions", jsonPost({ projectId: project.project.id })),
-    );
+    const otherSession = await createLegacyProjectSession(bff.store, "projects/other");
     const first = await jsonBody(
       await bff.app.request("/api/shared-contents", jsonPost({ sessionId, directory: "dist" })),
     );
     const second = await jsonBody(
-      await bff.app.request("/api/shared-contents", jsonPost({ sessionId: otherSession.sessionId, directory: "dist" })),
+      await bff.app.request("/api/shared-contents", jsonPost({ sessionId: otherSession.id, directory: "dist" })),
     );
 
     const mine = await jsonBody(await bff.app.request(`/api/shared-contents?sessionId=${sessionId}`));
@@ -313,7 +306,7 @@ test("一覧は sessionId で絞れる (この会話の共有物) が、指定�
       mine.items.map((item: { id: string }) => item.id),
       [first.id],
     );
-    const theirs = await jsonBody(await bff.app.request(`/api/shared-contents?sessionId=${otherSession.sessionId}`));
+    const theirs = await jsonBody(await bff.app.request(`/api/shared-contents?sessionId=${otherSession.id}`));
     assert.deepEqual(
       theirs.items.map((item: { id: string }) => item.id),
       [second.id],

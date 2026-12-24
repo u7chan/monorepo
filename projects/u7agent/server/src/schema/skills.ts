@@ -77,8 +77,8 @@ export const FileSkillInfoSchema = z.object({
   path: z.string(),
   /** root 相対 (表示用)。root の外へ解決する場合は絶対パスのまま */
   relativePath: z.string(),
-  /** 発見元。優先順位は project > user > builtin */
-  scope: z.enum(["user", "project", "builtin"]),
+  /** 発見元。優先順位は user > builtin */
+  scope: z.enum(["user", "builtin"]),
   disableModelInvocation: z.boolean(),
   shadowed: z.array(FileSkillShadowedSchema),
   /** 同名の上位スコープがあり読み込まれない (組み込みだけが true になり得る) */
@@ -202,13 +202,13 @@ export const SaveFileSkillBodySchema = z.object({
 export type SaveFileSkillBody = z.infer<typeof SaveFileSkillBodySchema>;
 /**
  * セッションで使えるスキル 1 件 (GET /api/sessions/:id/skills)。設定の FileSkillInfo と違い、
- * プロジェクトスキルを含み、本文は持たない (送信時に取り直す)。
- * 優先順位は project > user > builtin で、負けた行は shadowed / shadowedBy で示す。
+ * 本文は持たない (送信時に取り直す)。
+ * 優先順位は user > builtin で、負けた行は shadowed / shadowedBy で示す。
  */
 export const SessionSkillInfoSchema = z.object({
   name: z.string(),
   description: z.string(),
-  scope: z.enum(["project", "user", "builtin"]),
+  scope: z.enum(["user", "builtin"]),
   /** read に渡せる場所。ファイル / 組み込みとも絶対パス (組み込みは実体の無い仮想パス) */
   location: z.string(),
   /** 表示用の root 相対パス。root の外は null */
@@ -232,14 +232,12 @@ export const SessionSkillsResponseSchema = z.object({
   sessionId: z.string(),
   /** root 相対の作業ディレクトリ ("" は root) */
   cwd: z.string(),
-  /** プロジェクトスキルを探索するセッションか (未所属のスクラッチと root 直下は false) */
-  projectSkills: z.boolean(),
   skills: z.array(SessionSkillInfoSchema),
 });
 export type SessionSkillsResponse = z.infer<typeof SessionSkillsResponseSchema>;
 /**
  * GET /api/skills/session の応答。セッション未確定 (新規チャット) のプレビューなので sessionId を持たない。
- * `cwd` は未所属なら "" で、永続化されたセッションのスクラッチ (既定スペースは `.u7agent/sessions/<id>`) とは別の値。
+ * 作業フォルダもまだ無いため `cwd` も載せない。
  */
-export const SessionSkillsPreviewSchema = SessionSkillsResponseSchema.omit({ sessionId: true });
+export const SessionSkillsPreviewSchema = SessionSkillsResponseSchema.omit({ sessionId: true, cwd: true });
 export type SessionSkillsPreview = z.infer<typeof SessionSkillsPreviewSchema>;

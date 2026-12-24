@@ -182,7 +182,7 @@ export interface PiRuntimeLike {
     builtinSkillNames?: string[];
     /** 組み込みスキルを自然文でも発火させるか (false なら索引から外す)。ファイルスキル側とは独立 */
     allowNaturalInvocationBuiltin?: boolean;
-    /** ファイルスキル (共通 / プロジェクト) 側の同じスイッチ */
+    /** 共通スキル側の同じスイッチ */
     allowNaturalInvocationFile?: boolean;
     /** ツールの許可リスト。undefined = 全部 ON、`[]` = すべて OFF */
     toolNames?: string[];

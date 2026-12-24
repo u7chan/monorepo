@@ -18,15 +18,12 @@ export type { SessionSkillsState } from "../lib/sessionSkills";
 export function useSessionSkills({
   sessionId,
   sessionAgentId,
-  projectId,
   agentId,
   enabled,
 }: {
   sessionId: string;
   /** 表示中のセッションのエージェント (作成時スナップショット)。交代で変わると一覧を取り直す */
   sessionAgentId: string;
-  /** プレビューで使う所属。未所属は "" */
-  projectId: string;
   /** プレビューで使うエージェント。未選択は "" (サーバーがビルトインへ解決する) */
   agentId: string;
   /** 取得先が判明しているか。起動直後は保存された選択がまだ検証されていないため取得しない */
@@ -46,18 +43,18 @@ export function useSessionSkills({
   const keepListRef = useRef(false);
 
   // 常に最新の取得先を使うが、依存は取得キーだけにする (Effect Event は依存に含めない)。セッションがある間の
-  // projectId / agentId の切替では取得先が変わらないため、一覧を取り直さない (再走査と読込表示を避ける)
+  // agentId の切替では取得先が変わらないため、一覧を取り直さない (再走査と読込表示を避ける)
   const load = useEffectEvent((canApply: () => boolean) => {
     // 取得中の判定は「いまの要求」だけを見る (前の要求が返らなくても次の要求を塞がない)
     const done = requests.begin();
     void fetchSessionSkills(
-      sessionSkillsSource(sessionId, projectId, agentId, sessionAgentId),
+      sessionSkillsSource(sessionId, agentId, sessionAgentId),
       { session: getSessionSkills, preview: getSessionSkillsPreview },
       canApply,
       setState,
     ).finally(done);
   });
-  const sourceKey = sessionSkillsSourceKey(sessionSkillsSource(sessionId, projectId, agentId, sessionAgentId));
+  const sourceKey = sessionSkillsSourceKey(sessionSkillsSource(sessionId, agentId, sessionAgentId));
 
   useEffect(() => {
     // 新規チャットへ移ったときも取得を無効化する。早期 return で抜けると、旧セッションの

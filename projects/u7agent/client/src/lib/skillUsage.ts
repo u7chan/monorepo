@@ -6,7 +6,7 @@ import { commonSkillKey, parseGithubSkillRef } from "server/skill-source";
 import type { AgentDef, FileSkillInfo } from "../types";
 import { allowedNames } from "./agentAllowlist";
 
-/** 実効の種別。同名なら共通 (プロジェクト / ユーザー) が組み込みに勝つ */
+/** 実効の種別。同名なら共通が組み込みに勝つ */
 type EffectiveScope = "common" | "builtin";
 
 /** relativePath → そのスキルを使うユーザー定義エージェント */
@@ -22,8 +22,8 @@ export type SkillUsageInput = {
 };
 
 /**
- * 許可リストと突き合わせる値の一覧。共通側はプロジェクト / ユーザーの両方を含み (どちらも
- * `commonSkillNames` の対象)、GitHub 同期は同期元の ID 付きの参照になる。
+ * 許可リストと突き合わせる値の一覧。共通側は `commonSkillNames` の対象で、
+ * GitHub 同期は同期元の ID 付きの参照になる。
  */
 function namesOf(skills: readonly FileSkillInfo[]): { common: string[]; builtin: string[] } {
   const common: string[] = [];

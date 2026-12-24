@@ -4,10 +4,10 @@ import { AUTH_REQUIRED_MESSAGE } from "../src/model-state";
 import { createAgentCatalog } from "../src/agents";
 import type { AssistantMetricsRow, AssistantMetricsStore } from "../src/app-db";
 import { composeRunError } from "../src/error-classify";
-import { ProjectStore } from "../src/projects";
 import { computeMessageMetrics, SessionStore } from "../src/sessions";
 import type { ContextUsage, EventEntry, Usage } from "../src/schema";
-import { createStubPi, STUB_CONTEXT_USAGE, STUB_USAGE, type StubSession, waitFor } from "./stub-pi";
+import { createStubPi, STUB_CONTEXT_USAGE, STUB_USAGE, waitFor } from "./stub-pi";
+import { createLegacyProjectSession } from "./legacy-project-session";
 
 test("runs a message in the background and records the conversation history", async () => {
   const catalog = createAgentCatalog();
@@ -136,121 +136,18 @@ test("destroy aborts, disposes and notifies subscribers", async () => {
   await store.close();
 });
 
-test("projects resolve the session cwd and are reported as a root-relative path", async () => {
-  const catalog = createAgentCatalog();
-  const pi = createStubPi();
-  const projects = new ProjectStore();
-  const project = projects.create({ cwd: "nested/proj" });
-  const store = new SessionStore({ pi, catalog, projects });
+test("過去のプロジェクト会話だけが projectCwd を返し、payload.cwd は root 相対になる", async () => {
+  const store = new SessionStore({ pi: createStubPi(), catalog: createAgentCatalog() });
 
-  const unaffiliated = await store.create();
-  assert.equal(pi.createInputs.at(-1)?.cwd, "", "未所属は root を渡す");
-  assert.equal(store.payload(unaffiliated).cwd, "");
-  assert.equal("projectId" in store.payload(unaffiliated), false);
-  assert.equal("projectId" in store.summary(unaffiliated), false);
+  const plain = await store.create();
+  assert.equal(store.payload(plain).cwd, "");
+  assert.equal(store.summary(plain).projectSession, false);
+  assert.equal("projectCwd" in store.summary(plain), false);
 
-  const record = await store.create({ projectId: project.id });
-  assert.equal(pi.createInputs.at(-1)?.cwd, "nested/proj");
-  assert.equal(record.projectId, project.id);
-  assert.equal(store.payload(record).cwd, "nested/proj");
-  assert.equal(store.payload(record).projectId, project.id);
-  assert.equal(store.summary(record).projectId, project.id);
-
-  // 未知の projectId は未所属へ落とさず 400
-  await assert.rejects(
-    () => store.create({ projectId: "ghost" }),
-    (error: Error & { statusCode?: number }) => {
-      assert.equal(error.statusCode, 400);
-      assert.match(error.message, /Project not found/);
-      return true;
-    },
-  );
-  assert.equal(pi.sessions.length, 2, "400 のセッションは作らない");
-
-  await store.close();
-});
-
-test("create rejects a project that disappears while the runtime is creating the session", async () => {
-  // create() は resolveProject() の後で await pi.createSession() を挟むため、その間に
-  // DELETE /api/projects/:id (remove + destroyByProject) が走ると破棄対象のスナップショットに載らない。
-  // 登録直前の再確認で孤児を残さず 400 にすることを固定する。
-  const catalog = createAgentCatalog();
-  const projects = new ProjectStore();
-  const project = projects.create({ cwd: "proj-a" });
-  const base = createStubPi();
-  let releaseCreate: () => void = () => {};
-  const creating = new Promise<void>((resolveCreate) => {
-    releaseCreate = resolveCreate;
-  });
-  let started = false;
-  const pi = {
-    ...base,
-    createSession: async (input: Parameters<typeof base.createSession>[0] = {}) => {
-      started = true;
-      await creating;
-      return base.createSession(input);
-    },
-  };
-  const store = new SessionStore({ pi, catalog, projects });
-
-  const pending = store.create({ projectId: project.id });
-  await waitFor(() => started, 3000, "runtime session creation started");
-
-  // セッション作成中にプロジェクトを解除する (解除対象の捕捉にはこのセッションが見えていない)
-  projects.remove(project.id);
-  await store.releaseProject(project.cwd);
-  releaseCreate();
-
-  await assert.rejects(pending, (error: Error & { statusCode?: number }) => {
-    assert.equal(error.statusCode, 400);
-    assert.match(error.message, /Project not found/);
-    return true;
-  });
-  assert.equal(store.size, 0, "削除済みプロジェクトを参照するセッションを登録しない");
-  assert.deepEqual(store.list(), []);
-
-  const created = base.sessions.at(-1) as StubSession;
-  await waitFor(() => created.disposed === true, 3000, "created session disposal");
-  assert.equal(created.disposed, true, "作成済みの SDK セッションは dispose する");
-
-  await store.close();
-});
-
-test("releaseProject aborts running sessions and keeps them as unaffiliated", async () => {
-  const catalog = createAgentCatalog();
-  const projects = new ProjectStore();
-  const store = new SessionStore({ pi: createStubPi({ chunkDelayMs: 30 }), catalog, projects });
-  const project = projects.create({ cwd: "proj-a" });
-  const other = projects.create({ cwd: "proj-b" });
-
-  const target = await store.create({ projectId: project.id });
-  const sibling = await store.create({ projectId: other.id });
-  const unaffiliated = await store.create();
-  store.postMessage(target, "停止される実行");
-
-  const seen: EventEntry[] = [];
-  let closed = false;
-  store.subscribe(
-    target,
-    undefined,
-    (entry) => seen.push(entry),
-    () => {
-      closed = true;
-    },
-  );
-
-  await store.releaseProject(project.cwd);
-
-  const stub = target.session as StubSession;
-  assert.equal(store.get(target.id), target, "セッションは live のまま残る");
-  assert.equal(stub.disposed, false, "dispose しない");
-  assert.equal(stub.abortRequested, true, "実行中は abort する");
-  assert.equal(closed, false, "購読中の接続は閉じない");
-  assert.equal(seen.at(-1)?.type, "resync", "所属が外れた payload を配る");
-  // 他のプロジェクトと未所属のセッションは変わらない
-  assert.equal(store.get(sibling.id), sibling);
-  assert.equal(store.get(unaffiliated.id), unaffiliated);
-  assert.equal(sibling.session.disposed, false);
+  const legacy = await createLegacyProjectSession(store, "nested/proj");
+  assert.equal(store.payload(legacy).cwd, "nested/proj");
+  assert.equal(store.summary(legacy).projectSession, true);
+  assert.equal(store.summary(legacy).projectCwd, "nested/proj");
 
   await store.close();
 });

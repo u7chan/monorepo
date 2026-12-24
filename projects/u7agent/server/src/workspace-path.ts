@@ -34,7 +34,7 @@ export function parseToolPath(rawPath: string): ToolPathTarget {
   return { dir: segments.join("/"), name };
 }
 
-/** セッション cwd（root 相対）を前置する 1 段。projects.ts の cwd 解決とは混ぜない */
+/** セッション cwd（root 相対）を前置する 1 段。workspace-cwd.ts の cwd 解決とは混ぜない */
 export function rootRelativeDir(cwd: string, dir: string): string {
   const root = segmentsOf(cwd).join("/");
   const child = segmentsOf(dir).join("/");

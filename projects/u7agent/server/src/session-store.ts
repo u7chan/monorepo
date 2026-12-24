@@ -116,7 +116,7 @@ export interface SessionMeta {
   forkedAt?: number;
   /**
    * 旧形式の分岐で作業フォルダを共有する会話 id (root 相対のスクラッチを持つ会話)。省略 = 自分。
-   * 現在の未所属の分岐は専用のスクラッチを持ち、プロジェクト所属は projectCwd を使う。10 hex 以外は
+   * 現在の分岐は専用のスクラッチを持ち、過去のプロジェクト会話は projectCwd を使う。10 hex 以外は
    * 壊れた meta として扱う (自分の id へフォールバックしない)。
    */
   workdirOwner?: string;

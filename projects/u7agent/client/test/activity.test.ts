@@ -12,7 +12,7 @@ import {
   formatActivityClock,
   formatActivityDuration,
 } from "../src/lib/activity";
-import type { Project, SessionSummary } from "../src/types";
+import type { SessionSummary } from "../src/types";
 
 const NOW = Date.UTC(2026, 9, 23, 5, 32, 8);
 
@@ -56,7 +56,6 @@ test("区分は排他で、圧縮中 → 回答待ち → 実行中 (queued を�
       summary({ sessionId: "idle", status: "idle" }),
       summary({ sessionId: "unknown-finish", status: "completed" }),
     ],
-    [],
     NOW,
   );
   const kindOf = new Map(rows.map((row) => [row.sessionId, row.kind]));
@@ -72,7 +71,7 @@ test("区分は排他で、圧縮中 → 回答待ち → 実行中 (queued を�
 });
 
 test("終了は 120 分の境界まで表示し、超えたら外す", () => {
-  const at = (finishedAt: number) => activityRows([summary({ status: "completed", finishedAt })], [], NOW).length;
+  const at = (finishedAt: number) => activityRows([summary({ status: "completed", finishedAt })], NOW).length;
   assert.equal(at(NOW - ACTIVITY_FINISHED_WINDOW_MS), 1, "ちょうど 120 分は残す");
   assert.equal(at(NOW - ACTIVITY_FINISHED_WINDOW_MS - 1), 0, "120 分を超えたら外す");
   assert.equal(at(NOW + 1_000), 1, "時計のずれで未来になっても落とさない");
@@ -88,7 +87,6 @@ test("回答待ちを先頭にし、処理中は lastUsedAt・終了は finished
       summary({ sessionId: "run-new", status: "running", lastUsedAt: NOW - 10_000 }),
       summary({ sessionId: "run-new-b", status: "running", lastUsedAt: NOW - 10_000 }),
     ],
-    [],
     NOW,
   );
   assert.deepEqual(ids(rows), ["wait", "run-new", "run-new-b", "run-old", "done-new", "done-old"]);
@@ -103,7 +101,6 @@ test("同じエージェントの並列実行も会話ごとに 1 行とし、�
       summary({ sessionId: "d", status: "running", awaitingAnswer: true, awaitingSince: NOW - 1_000 }),
       summary({ sessionId: "e", status: "completed", finishedAt: NOW - 1_000 }),
     ],
-    [],
     NOW,
   );
   assert.equal(rows.length, 5, "同じエージェントでも 2 会話は 2 行");
@@ -139,33 +136,31 @@ test("経過時間は mm:ss / h:mm:ss で、回答待ちには「待ち」を付
 
   const [waiting] = activityRows(
     [summary({ status: "running", awaitingAnswer: true, awaitingSince: NOW - 252_000 })],
-    [],
     NOW,
   );
   assert.equal(activityElapsedLabel(waiting, NOW), "04:12 待ち");
 
-  const [compacting] = activityRows([summary({ status: "compacting", compactionStartedAt: NOW - 110_000 })], [], NOW);
+  const [compacting] = activityRows([summary({ status: "compacting", compactionStartedAt: NOW - 110_000 })], NOW);
   assert.equal(activityElapsedLabel(compacting, NOW), "01:50");
 
-  const [running] = activityRows([summary({ status: "running", runStartedAt: NOW - 758_000 })], [], NOW);
+  const [running] = activityRows([summary({ status: "running", runStartedAt: NOW - 758_000 })], NOW);
   assert.equal(activityElapsedLabel(running, NOW), "12:38");
 
   // queued はラン開始前なので出さない。lastUsedAt を開始時刻に使わない
-  const [queued] = activityRows([summary({ status: "queued", lastUsedAt: NOW - 60_000 })], [], NOW);
+  const [queued] = activityRows([summary({ status: "queued", lastUsedAt: NOW - 60_000 })], NOW);
   assert.equal(activityElapsedLabel(queued, NOW), undefined);
   // 旧サーバー・時刻欠落
-  const [missing] = activityRows([summary({ status: "running" })], [], NOW);
+  const [missing] = activityRows([summary({ status: "running" })], NOW);
   assert.equal(activityElapsedLabel(missing, NOW), undefined);
 });
 
 test("終了行は終了時刻と、所要時間があるときだけ「所要」を出す", () => {
   const [withDuration] = activityRows(
     [summary({ status: "completed", finishedAt: NOW - 60_000, lastRunDurationMs: 18 * 60_000 + 24_000 })],
-    [],
     NOW,
   );
   assert.equal(activityFinishedLabel(withDuration, NOW, { timeZone: "UTC" }), "05:31 終了 · 所要 18分24秒");
-  const [withoutDuration] = activityRows([summary({ status: "stopped", finishedAt: NOW - 60_000 })], [], NOW);
+  const [withoutDuration] = activityRows([summary({ status: "stopped", finishedAt: NOW - 60_000 })], NOW);
   assert.equal(activityFinishedLabel(withoutDuration, NOW, { timeZone: "UTC" }), "05:31 終了");
   assert.equal(activityElapsedLabel(withDuration, NOW), undefined, "終了行に毎秒の数字は出さない");
 });
@@ -181,7 +176,7 @@ test("所要時間は 1 分未満だけ秒を出し、1 時間以上は時間と
 
 test("状態ラベルは区分と終端の結末から決め、queued は実行中にまとめる", () => {
   const labelOf = (overrides: Partial<SessionSummary>) => {
-    const [row] = activityRows([summary(overrides)], [], NOW);
+    const [row] = activityRows([summary(overrides)], NOW);
     return activityStatusLabel(row);
   };
   assert.equal(labelOf({ status: "running", awaitingAnswer: true }), "回答待ち");
@@ -193,20 +188,11 @@ test("状態ラベルは区分と終端の結末から決め、queued は実行�
   assert.equal(labelOf({ status: "error", finishedAt: NOW - 1_000 }), "失敗");
 });
 
-test("所属プロジェクト名を出し、未所属・名前欠落・未知のスペースでも行を残す", () => {
-  const projects: Project[] = [{ id: "project-1", cwd: "proj-a", name: "デモ", createdAt: 0 }];
-  const rows = activityRows(
-    [
-      summary({ sessionId: "a", status: "running", projectId: "project-1" }),
-      summary({ sessionId: "b", status: "running", projectId: "gone" }),
-      summary({ sessionId: "c", status: "running", agentName: undefined, spaceId: "space-unknown" }),
-    ],
-    projects,
+test("名前欠落・未知のスペースでも行を残す", () => {
+  const [row] = activityRows(
+    [summary({ sessionId: "c", status: "running", agentName: undefined, spaceId: "space-unknown" })],
     NOW,
   );
-  const byId = new Map(rows.map((row) => [row.sessionId, row]));
-  assert.equal(byId.get("a")?.projectLabel, "デモ");
-  assert.equal(byId.get("b")?.projectLabel, "未所属");
-  assert.equal(byId.get("c")?.agentName, "エージェント名不明");
-  assert.equal(byId.get("c")?.spaceId, "space-unknown");
+  assert.equal(row?.agentName, "エージェント名不明");
+  assert.equal(row?.spaceId, "space-unknown");
 });

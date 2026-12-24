@@ -13,7 +13,7 @@ import type {
 /** 一括エクスポートの範囲 */
 export type ConversationExportScope = { kind: "all" } | { kind: "space"; spaceId: string };
 
-/** 含めるカテゴリ。サーバーの既定 (添付・作業フォルダ ON、プロジェクト OFF) と同じ値を画面の初期値にする */
+/** 含めるカテゴリ。サーバーの既定 (添付・作業フォルダ ON、過去のプロジェクト OFF) と同じ値を画面の初期値にする */
 export interface ConversationExportOptions {
   attachments: boolean;
   workspaces: boolean;

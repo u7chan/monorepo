@@ -346,12 +346,6 @@ export function SkillPicker({
           {view ? (
             <>
               <SessionSkillGroup
-                label={SESSION_SKILL_GROUP_LABEL.project}
-                skills={view.project}
-                rootCwd={rootCwd}
-                onSelect={select}
-              />
-              <SessionSkillGroup
                 label={SESSION_SKILL_GROUP_LABEL.common}
                 skills={view.common}
                 rootCwd={rootCwd}

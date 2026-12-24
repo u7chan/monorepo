@@ -40,20 +40,20 @@ export type ServeBusyKind = "self" | "other";
 export function servedAppBusyKind({
   selfStatus,
   sessionId,
-  projectId,
+  projectCwd,
   sessions,
 }: {
   selfStatus: RunStatus;
   sessionId: string;
-  projectId?: string;
-  sessions: readonly Pick<SessionSummary, "sessionId" | "projectId" | "status">[];
+  projectCwd?: string;
+  sessions: readonly Pick<SessionSummary, "sessionId" | "projectCwd" | "status">[];
 }): ServeBusyKind | undefined {
   const isBusy = (status: RunStatus) => status === "running" || status === "queued";
   if (isBusy(selfStatus)) return "self";
   if (
-    projectId &&
+    projectCwd &&
     sessions.some(
-      (session) => session.sessionId !== sessionId && session.projectId === projectId && isBusy(session.status),
+      (session) => session.sessionId !== sessionId && session.projectCwd === projectCwd && isBusy(session.status),
     )
   ) {
     return "other";

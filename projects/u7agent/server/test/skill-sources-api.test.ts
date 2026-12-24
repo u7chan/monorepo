@@ -224,7 +224,6 @@ test("同期スキルは SDK のスキル一覧に渡さず、起動モードの
     await importSource(env);
     const composed = await discoverSessionFileSkills(env.client, {
       rootCwd: env.root,
-      relativeCwd: "",
       allowNaturalInvocationFile: true,
     });
     const row = composed.response.skills.find((item) => item.name === "alpha");

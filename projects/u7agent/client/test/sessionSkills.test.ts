@@ -48,17 +48,12 @@ test("sessionSkillsView は使われない行を落とし、共通を手動と�
   const view = sessionSkillsView(
     [
       sessionSkill({ name: "common", scope: "user" }),
-      sessionSkill({ name: "proj", scope: "project" }),
       sessionSkill({ name: "synced", scope: "user", source: { repoId: 2, owner: "u7chan", repo: "skills" } }),
       sessionSkill({ name: "other", scope: "user", source: { repoId: 1, owner: "acme", repo: "shared" } }),
       sessionSkill({ name: "builtin", scope: "builtin" }),
       sessionSkill({ name: "hidden", scope: "builtin", shadowed: true }),
     ],
     "",
-  );
-  assert.deepEqual(
-    view.project.map((skill) => skill.name),
-    ["proj"],
   );
   assert.deepEqual(
     view.common.map((skill) => skill.name),
@@ -82,9 +77,8 @@ test("sessionSkillsView は使われない行を落とし、共通を手動と�
     [1, 2],
   );
   assert.equal(view.githubCount, 2);
-  assert.equal(view.total, 5);
+  assert.equal(view.total, 4);
   assert.deepEqual(sessionSkillsView([], ""), {
-    project: [],
     common: [],
     sources: [],
     builtin: [],
@@ -171,30 +165,29 @@ test("sessionSkillLocation は relativePath をそのまま示し、無ければ
 });
 
 test("sessionSkillsSource はセッションを優先し、新規チャットでは作成前の選択を使う", () => {
-  assert.deepEqual(sessionSkillsSource("s1", "p1", "a1", "snap-1"), {
+  assert.deepEqual(sessionSkillsSource("s1", "a1", "snap-1"), {
     kind: "session",
     sessionId: "s1",
     agentId: "snap-1",
   });
-  assert.deepEqual(sessionSkillsSource("", "p1", "a1"), { kind: "preview", projectId: "p1", agentId: "a1" });
-  // 未所属 / エージェント未選択もそのまま渡す (初期値の解決はサーバーが行う)
-  assert.deepEqual(sessionSkillsSource("", "", ""), { kind: "preview", projectId: "", agentId: "" });
+  assert.deepEqual(sessionSkillsSource("", "a1"), { kind: "preview", agentId: "a1" });
+  // エージェント未選択もそのまま渡す (初期値の解決はサーバーが行う)
+  assert.deepEqual(sessionSkillsSource("", ""), { kind: "preview", agentId: "" });
 });
 
 test("sessionSkillsSourceKey は取得先が変わるときだけ変わる", () => {
-  const key = (sessionId: string, projectId: string, agentId: string, sessionAgentId = "") =>
-    sessionSkillsSourceKey(sessionSkillsSource(sessionId, projectId, agentId, sessionAgentId));
-  assert.equal(key("s1", "p1", "a1", "snap-1"), "session:s1:snap-1");
+  const key = (sessionId: string, agentId: string, sessionAgentId = "") =>
+    sessionSkillsSourceKey(sessionSkillsSource(sessionId, agentId, sessionAgentId));
+  assert.equal(key("s1", "a1", "snap-1"), "session:s1:snap-1");
   // 同じセッションでも、エージェントの交代では一覧を取り直す
-  assert.notEqual(key("s1", "p1", "a1", "snap-1"), key("s1", "p1", "a1", "snap-2"));
-  assert.equal(key("", "p1", "a1"), "preview:p1:a1");
-  // セッションがある間のプロジェクト / エージェントの切替では取り直さない (取得先がセッションに固定される)
-  assert.equal(key("s1", "p1", "a1", "snap-1"), key("s1", "p2", "a2", "snap-1"));
-  // 新規チャットはプロジェクト / エージェントの切替で取り直す
-  assert.notEqual(key("", "p1", "a1"), key("", "p2", "a1"));
-  assert.notEqual(key("", "p1", "a1"), key("", "p1", "a2"));
+  assert.notEqual(key("s1", "a1", "snap-1"), key("s1", "a1", "snap-2"));
+  assert.equal(key("", "a1"), "preview:a1");
+  // セッションがある間の選択の切替では取り直さない (取得先がセッションに固定される)
+  assert.equal(key("s1", "a1", "snap-1"), key("s1", "a2", "snap-1"));
+  // 新規チャットはエージェントの切替で取り直す
+  assert.notEqual(key("", "a1"), key("", "a2"));
   // セッションの確定 (新規チャット → 送信後) でセッション基準へ切り替える
-  assert.notEqual(key("", "p1", "a1"), key("s1", "p1", "a1", "snap-1"));
+  assert.notEqual(key("", "a1"), key("s1", "a1", "snap-1"));
 });
 
 /**
@@ -221,27 +214,22 @@ test("fetchSessionSkills は取得先に応じて API を呼び、応答を read
   const fetchers: SessionSkillsFetchers = {
     session: async (sessionId: string): Promise<SessionSkillsResponse> => {
       calls.push(`session:${sessionId}`);
-      return { sessionId, cwd: "proj", projectSkills: true, skills: [sessionSkill({ name: "from-session" })] };
+      return { sessionId, cwd: "proj", skills: [sessionSkill({ name: "from-session" })] };
     },
-    preview: async (input: { projectId: string; agentId: string }): Promise<SessionSkillsPreview> => {
-      calls.push(`preview:${input.projectId}:${input.agentId}`);
-      return { cwd: "proj", projectSkills: true, skills: [sessionSkill({ name: "from-preview" })] };
+    preview: async (input: { agentId: string }): Promise<SessionSkillsPreview> => {
+      calls.push(`preview:${input.agentId}`);
+      return { skills: [sessionSkill({ name: "from-preview" })] };
     },
   };
   const applied = collector({ status: "loading" });
 
   await fetchSessionSkills({ kind: "session", sessionId: "s1", agentId: "a1" }, fetchers, () => true, applied.apply);
-  await fetchSessionSkills({ kind: "preview", projectId: "p1", agentId: "" }, fetchers, () => true, applied.apply);
+  await fetchSessionSkills({ kind: "preview", agentId: "a1" }, fetchers, () => true, applied.apply);
 
-  assert.deepEqual(calls, ["session:s1", "preview:p1:"], "セッションがあれば既存 API だけを使う");
+  assert.deepEqual(calls, ["session:s1", "preview:a1"], "セッションがあれば既存 API だけを使う");
   assert.deepEqual(
-    applied.states.map((state) =>
-      state.status === "ready" ? [state.skills[0]?.name, state.projectSkills] : state.status,
-    ),
-    [
-      ["from-session", true],
-      ["from-preview", true],
-    ],
+    applied.states.map((state) => (state.status === "ready" ? state.skills[0]?.name : state.status)),
+    ["from-session", "from-preview"],
   );
 });
 
@@ -252,7 +240,7 @@ test("fetchSessionSkills は失敗を error にし、切替後に届いた古い
   });
   const failed = collector({ status: "loading" });
   await fetchSessionSkills(
-    { kind: "preview", projectId: "", agentId: "" },
+    { kind: "preview", agentId: "" },
     {
       session: async () => {
         throw new Error("使わない");
@@ -275,28 +263,18 @@ test("fetchSessionSkills は失敗を error にし、切替後に届いた古い
   const beginRequest = createRequestGate();
   let releaseOld!: () => void;
   const oldResponse = new Promise<SessionSkillsPreview>((resolve) => {
-    releaseOld = () => resolve({ cwd: "", projectSkills: false, skills: [sessionSkill({ name: "old" })] });
+    releaseOld = () => resolve({ skills: [sessionSkill({ name: "old" })] });
   });
   const fetchers: SessionSkillsFetchers = {
     session: async () => {
       throw new Error("使わない");
     },
-    preview: async ({ projectId }: { projectId: string }) =>
-      projectId === "p1" ? oldResponse : { cwd: "", projectSkills: false, skills: [sessionSkill({ name: "new" })] },
+    preview: async ({ agentId }: { agentId: string }) =>
+      agentId === "a1" ? oldResponse : { skills: [sessionSkill({ name: "new" })] },
   };
   const switched = collector({ status: "loading" });
-  const oldRequest = fetchSessionSkills(
-    { kind: "preview", projectId: "p1", agentId: "" },
-    fetchers,
-    beginRequest(),
-    switched.apply,
-  );
-  const latest = fetchSessionSkills(
-    { kind: "preview", projectId: "p2", agentId: "" },
-    fetchers,
-    beginRequest(),
-    switched.apply,
-  );
+  const oldRequest = fetchSessionSkills({ kind: "preview", agentId: "a1" }, fetchers, beginRequest(), switched.apply);
+  const latest = fetchSessionSkills({ kind: "preview", agentId: "a2" }, fetchers, beginRequest(), switched.apply);
   await latest;
   releaseOld();
   await oldRequest;
@@ -308,7 +286,7 @@ test("fetchSessionSkills は失敗を error にし、切替後に届いた古い
 });
 
 test("reduceSessionSkills は一覧を持っている間の失敗で一覧を捨てない", () => {
-  const list: SessionSkillsState = { status: "ready", skills: [sessionSkill()], projectSkills: true };
+  const list: SessionSkillsState = { status: "ready", skills: [sessionSkill()] };
   // 再取得の失敗は reloadError として重ね、索引として使える一覧は残す
   assert.deepEqual(reduceSessionSkills(list, { ok: false, message: "503" }), { ...list, reloadError: "503" });
   // 一覧が無いときの失敗は error (理由を出すしかない)
@@ -317,22 +295,18 @@ test("reduceSessionSkills は一覧を持っている間の失敗で一覧を捨
     message: "503",
   });
   // 再取得の成功は前の reloadError を消す (状態を ready で作り直す)
-  assert.deepEqual(
-    reduceSessionSkills({ ...list, reloadError: "503" }, { ok: true, skills: [], projectSkills: false }),
-    { status: "ready", skills: [], projectSkills: false },
-  );
-  assert.deepEqual(
-    reduceSessionSkills({ status: "error", message: "503" }, { ok: true, skills: [], projectSkills: false }),
-    {
-      status: "ready",
-      skills: [],
-      projectSkills: false,
-    },
-  );
+  assert.deepEqual(reduceSessionSkills({ ...list, reloadError: "503" }, { ok: true, skills: [] }), {
+    status: "ready",
+    skills: [],
+  });
+  assert.deepEqual(reduceSessionSkills({ status: "error", message: "503" }, { ok: true, skills: [] }), {
+    status: "ready",
+    skills: [],
+  });
 });
 
 test("startSessionSkillsReload は持っている一覧を消さず、無いときだけ読込表示へ戻す", () => {
-  const list: SessionSkillsState = { status: "ready", skills: [sessionSkill()], projectSkills: false };
+  const list: SessionSkillsState = { status: "ready", skills: [sessionSkill()] };
   assert.deepEqual(startSessionSkillsReload(list), list, "開き直しで一覧を消さない (高さを跳ねさせない)");
   assert.deepEqual(startSessionSkillsReload({ ...list, reloadError: "503" }), { ...list, reloadError: "503" });
   assert.deepEqual(startSessionSkillsReload({ status: "error", message: "503" }), { status: "loading" });
@@ -356,18 +330,19 @@ test("sessionSkillsNotice は状態ごとの 1 行と再取得の要否を返す
     warn: true,
     retry: true,
   });
-  assert.deepEqual(sessionSkillsNotice({ status: "ready", skills: [], projectSkills: false }), {
+  assert.deepEqual(sessionSkillsNotice({ status: "ready", skills: [] }), {
     text: SESSION_SKILL_EMPTY_NOTE,
     warn: false,
     retry: true,
   });
-  assert.equal(sessionSkillsNotice({ status: "ready", skills: [sessionSkill()], projectSkills: true }), null);
+  assert.equal(sessionSkillsNotice({ status: "ready", skills: [sessionSkill()] }), null);
   // 一覧を持ったままの再取得失敗は、0 件の注意ではなく理由を見せる
-  assert.deepEqual(
-    sessionSkillsNotice({ status: "ready", skills: [sessionSkill()], projectSkills: true, reloadError: "503" }),
-    { text: `${SESSION_SKILL_RELOAD_ERROR_PREFIX}: 503`, warn: true, retry: true },
-  );
-  assert.deepEqual(sessionSkillsNotice({ status: "ready", skills: [], projectSkills: false, reloadError: "503" }), {
+  assert.deepEqual(sessionSkillsNotice({ status: "ready", skills: [sessionSkill()], reloadError: "503" }), {
+    text: `${SESSION_SKILL_RELOAD_ERROR_PREFIX}: 503`,
+    warn: true,
+    retry: true,
+  });
+  assert.deepEqual(sessionSkillsNotice({ status: "ready", skills: [], reloadError: "503" }), {
     text: `${SESSION_SKILL_RELOAD_ERROR_PREFIX}: 503`,
     warn: true,
     retry: true,

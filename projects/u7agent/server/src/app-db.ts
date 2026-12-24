@@ -22,7 +22,6 @@ import type {
   ImageParameterValues,
   ModelRef,
   NotificationResult,
-  Project,
   PromptRef,
   Space,
   UploadedAgentIcon,
@@ -344,7 +343,7 @@ export type PromptRow = PromptRef;
 export type UploadedAgentIconRow = UploadedAgentIcon;
 
 /**
- * serve (サービス) の起動実績。**作業ディレクトリ単位**で、同じプロジェクトの他会話でも使える。
+ * serve (サービス) の起動実績。**作業ディレクトリ単位**で、同じ作業フォルダの他会話でも使える。
  * 稼働記録 (誰が動かしているか) ではないため、プロセスが消えても残る。
  */
 export interface ServeCommandRow {
@@ -439,7 +438,16 @@ export interface OpenAppDbOptions {
   sanitizeError?: (text: string) => string;
 }
 
-function projectOf(row: Row): Project {
+/** 過去に登録されたプロジェクトの行。追加する入口はもう無く、会話データの全削除だけが行を消す */
+export interface ProjectRow {
+  id: string;
+  name: string;
+  /** rootCwd 相対 */
+  cwd: string;
+  createdAt: number;
+}
+
+function projectOf(row: Row): ProjectRow {
   return {
     id: text(row.id),
     name: text(row.name),
@@ -2061,30 +2069,17 @@ export class AppDb {
     });
   }
 
-  listProjects(): Project[] {
+  listProjects(): ProjectRow[] {
     return this.#query((db) => (db.prepare("SELECT * FROM projects ORDER BY rowid").all() as Row[]).map(projectOf));
   }
 
-  getProject(id: string): Project | undefined {
-    const row = this.#query((db) => db.prepare("SELECT * FROM projects WHERE id = ?").get(id) as Row | undefined);
-    return row ? projectOf(row) : undefined;
-  }
-
-  findProjectByCwd(cwd: string): Project | undefined {
-    const row = this.#query((db) => db.prepare("SELECT * FROM projects WHERE cwd = ?").get(cwd) as Row | undefined);
-    return row ? projectOf(row) : undefined;
-  }
-
-  insertProject(project: Project): void {
+  /** 移行と全削除のテストが、過去の登録を再現するためにだけ使う */
+  insertProject(project: ProjectRow): void {
     this.#query((db) =>
       db
         .prepare("INSERT INTO projects (id, name, cwd, createdAt) VALUES (?, ?, ?, ?)")
         .run(project.id, project.name, project.cwd, project.createdAt),
     );
-  }
-
-  deleteProject(id: string): boolean {
-    return this.#query((db) => db.prepare("DELETE FROM projects WHERE id = ?").run(id).changes > 0);
   }
 
   /** 表示順 (sortOrder 昇順)。移行前の行は NULL なので、同じ NULL 同士は rowid = 作成順で並ぶ */

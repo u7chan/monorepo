@@ -1,6 +1,5 @@
 import type { RuntimeStatus } from "../hooks/runtimeStatus";
 import { cn } from "../lib/cn";
-import type { ChatScope } from "../lib/chatScope";
 import type { LayoutMode } from "../lib/layout";
 import { servedAppErrorText, servedAppRowHref } from "../lib/servedApp";
 import { ActivityEntryButton, type ActivityEntryProps } from "./ActivityEntry";
@@ -15,8 +14,8 @@ export type SingleColumnBarProps = {
   mode: Exclude<LayoutMode, "desktop">;
   title: string;
   agentName?: string;
-  /** 作業先。エージェント名の行 (landscape はタイトルの左) に前置する */
-  scope: ChatScope;
+  /** 他の会話と共有している作業フォルダ (過去のプロジェクト会話だけ)。エージェント名の行に前置する */
+  sharedFolder?: string;
   /** サービスの状態と操作。状態アイコン 1 個をナビの次・通知の左に置く */
   serve: ServedAppProps;
   runtimeStatus: RuntimeStatus;
@@ -42,7 +41,7 @@ export function SingleColumnBar({
   mode,
   title,
   agentName,
-  scope,
+  sharedFolder,
   serve,
   runtimeStatus,
   notify,
@@ -51,8 +50,8 @@ export function SingleColumnBar({
   onOpenNav,
 }: SingleColumnBarProps) {
   const landscape = mode === "landscape";
-  // 2 行目 (landscape はタイトルの左) に「作業先 · エージェント名」を出す
-  const scopeLine = `${scope.label} · ${agentName || "エージェント未選択"}`;
+  // 2 行目 (landscape はタイトルの左) にエージェント名を出す
+  const scopeLine = [sharedFolder, agentName || "エージェント未選択"].filter(Boolean).join(" · ");
   // 配信できない On は、押しても切り替わらない理由を読み上げ名と title でも示す (色だけに頼らない)
   const notifyLabel = notify.on && !notify.deliverable ? "通知（停止中）" : "通知";
   const serveError = servedAppErrorText(serve.error);
@@ -77,7 +76,7 @@ export function SingleColumnBar({
         {activity ? <ActivityEntryButton {...activity} /> : null}
         <ServedAppIndicator {...serve} />
         {landscape ? (
-          // プロジェクト名に長さ制限は無い。行の半分を上限にして収縮と省略を許し、タイトルと固定幅の
+          // エージェント名と共有フォルダに長さ制限は無い。行の半分を上限にして収縮と省略を許し、タイトルと固定幅の
           // ボタンを viewport 内に残す (shrink-0 だと名前の分だけ右へ押し出す)
           <span className="max-w-1/2 min-w-0 shrink truncate text-1xs text-ink-faint">{scopeLine}</span>
         ) : null}

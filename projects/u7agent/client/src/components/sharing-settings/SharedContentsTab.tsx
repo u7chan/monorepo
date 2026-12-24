@@ -72,8 +72,8 @@ export function SharedContentsTab({
   const groups = sharedContentGroups(visible);
   // フィルタ中は 1 つの状態しか残らないので、見出しは絞り込みの言い換えにしかならない
   const grouped = filter === "all" && groups.length > 1;
-  // 共有物の会話と同じ作業フォルダ (同じプロジェクト) で実行中の会話があれば、更新と再試行を押せなくする
-  // (未所属の会話は会話ごとの scratch なので、兄弟は存在しない)
+  // 共有物の会話と同じ作業フォルダで実行中の会話があれば、更新と再試行を押せなくする
+  // (兄弟がいるのは、作業フォルダを共有する過去のプロジェクト会話だけ)
   const sessionBusyIds = useMemo(() => {
     const ids = new Set<string>();
     for (const item of visible) {
@@ -82,7 +82,7 @@ export function SharedContentsTab({
       const kind = workdirBusyKind({
         selfStatus: session.status,
         sessionId: item.sessionId,
-        projectId: session.projectId,
+        projectCwd: session.projectCwd,
         sessions,
       });
       if (kind !== undefined) ids.add(item.id);

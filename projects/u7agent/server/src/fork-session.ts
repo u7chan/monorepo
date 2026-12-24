@@ -179,13 +179,13 @@ export interface ForkedSessionInput {
   thinkingLevel?: string;
   /** agentId を指定したときだけ、現在の定義から作り直したスナップショット */
   agent?: { agentInfo: AgentPayloadInfo; promptSnapshot: PromptSnapshot };
-  /** プロジェクト所属の子が親と同じ作業フォルダを共有するときだけ写す。未所属は子が自分のフォルダを持つ */
+  /** 過去のプロジェクト会話の子が親と同じ作業フォルダを共有するときだけ写す。それ以外は子が自分のフォルダを持つ */
   workdirOwner?: string;
 }
 
 /**
- * 子の meta。タイトル・由来・依頼本文・試行と、プロジェクト所属の作業フォルダの持ち主を親から写す。
- * 未所属の子は自分自身の作業フォルダ / 添付を持つ。ピン・通知・引き継ぎの記録・未送信は引き継がない。
+ * 子の meta。タイトル・由来・依頼本文・試行と、過去のプロジェクト会話の作業フォルダの持ち主を親から写す。
+ * それ以外の子は自分自身の作業フォルダ / 添付を持つ。ピン・通知・引き継ぎの記録・未送信は引き継がない。
  */
 export function forkedSessionMeta(current: SessionMeta, input: ForkedSessionInput): SessionMeta {
   const model = input.model ?? current.model;

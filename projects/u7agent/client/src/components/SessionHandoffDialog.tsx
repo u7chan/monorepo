@@ -23,7 +23,7 @@ export type SessionHandoffDialogProps = {
   /** 移動先の候補。現在のスペースを含む */
   spaces: Space[];
   currentSpaceId: string;
-  /** プロジェクト所属は移動先スペースを選ばない (作業ディレクトリが同じで移す先がない) */
+  /** 過去のプロジェクト会話は移動先スペースを選ばない (作業ディレクトリが同じで移す先がない) */
   projectSession: boolean;
   /** メモのトグルを無効にする理由。空ならトグルできる (メッセージ 0 件では材料が無い) */
   memoDisabledReason: string;

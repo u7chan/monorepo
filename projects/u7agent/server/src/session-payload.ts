@@ -89,7 +89,6 @@ export function projectSessionPayload({
   record,
   status,
   cwd,
-  projectId,
   masker,
   rootCwd,
   networkAccess,
@@ -97,7 +96,6 @@ export function projectSessionPayload({
   record: SessionRecord;
   status: RunStatus;
   cwd: string;
-  projectId?: string;
   masker: SecretMasker;
   /** 相対 cwd を絶対へ解決し、スキル読み込み判定をライブ経路と同じ cwd に揃えるために使う */
   rootCwd: string;
@@ -146,7 +144,6 @@ export function projectSessionPayload({
     eventGeneration: record.generation,
     // 履歴クリアでだけ変わる世代。旧 data は空文字で、クライアントは省略を空文字として読む
     historyGeneration: record.meta.historyGeneration ?? "",
-    ...(projectId ? { projectId } : {}),
     model: modelLabel(session.model),
     thinkingLevel: session.thinkingLevel,
     supportsThinking: session.supportsThinking(),
@@ -221,7 +218,6 @@ export function projectSessionSummary({
   awaitingAnswer,
   awaitingSince,
   lastRunDurationMs,
-  projectId,
   masker,
   cwd,
   hasRawLog,
@@ -236,7 +232,6 @@ export function projectSessionSummary({
   awaitingSince?: number;
   /** 直近のランの所要時間。runOutcomes に無ければ省略する */
   lastRunDurationMs?: number;
-  projectId?: string;
   masker: SecretMasker;
   /** スキル読み込みの判定に使う絶対 cwd。件数を履歴ページと同じ表示集合で数えるために要る */
   cwd: string;
@@ -244,7 +239,7 @@ export function projectSessionSummary({
   hasRawLog: boolean;
   /** その作業ディレクトリの serve 成功実績。無ければ null (実行状況からの起動可否と確認) */
   serveCommand: ServeCommand | null;
-  /** 会話と一緒に作業フォルダと添付を削除できるか (プロジェクト所属・旧形式で共有中は false) */
+  /** 会話と一緒に作業フォルダと添付を削除できるか (過去のプロジェクト会話・旧形式で共有中は false) */
   canDeleteFiles?: boolean;
 }): SessionSummary {
   return {
@@ -261,6 +256,7 @@ export function projectSessionSummary({
     pinned: record.pinned,
     canHandoff: true,
     projectSession: record.projectCwd !== undefined,
+    ...(record.projectCwd === undefined ? {} : { projectCwd: record.projectCwd }),
     ...(canDeleteFiles ? { canDeleteFiles: true } : {}),
     ...(record.meta.handoffCleanup ? { handoffCleanup: true } : {}),
     ...(record.meta.historyCleanup ? { historyCleanup: true } : {}),
@@ -276,7 +272,6 @@ export function projectSessionSummary({
     ...(lastRunDurationMs !== undefined ? { lastRunDurationMs } : {}),
     ...(record.compactionStartedAt !== undefined ? { compactionStartedAt: record.compactionStartedAt } : {}),
     ...(awaitingSince !== undefined ? { awaitingSince } : {}),
-    ...(projectId ? { projectId } : {}),
     ...(record.meta.parentSessionId ? { parentSessionId: record.meta.parentSessionId } : {}),
   };
 }

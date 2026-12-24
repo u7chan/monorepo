@@ -821,7 +821,7 @@ test("壊れた model_settings は制限なしで起動し、health と設定 AP
       assert.equal(response.status, 503, "設定 API は同じ行で 503 になる");
 
       // 別テーブルだけを使う API は動き続け、その成功で health の失敗が消えない
-      assert.equal((await reopened.app.request("/api/projects")).status, 200);
+      assert.equal((await reopened.app.request("/api/prompts")).status, 200);
       const again = await jsonBody(await reopened.app.request("/api/health"));
       assert.equal(again.appDb.ok, false, "別テーブルの読取成功で失敗状態を消さない");
     } finally {

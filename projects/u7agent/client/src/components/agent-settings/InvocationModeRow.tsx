@@ -6,11 +6,8 @@ export const NATURAL_INVOCATION_LABEL = "自然文でも発火";
 export const MANUAL_ONLY_LABEL = "手動のみ";
 /** 組み込みスキル側の行見出し。読み上げ名にも同じ語を入れて 2 つのスイッチを区別する */
 export const NATURAL_INVOCATION_BUILTIN_SCOPE_LABEL = "組み込みスキル";
-/**
- * ファイルスキル側の行見出し。API の `allowNaturalInvocationFile` は共通 `.agents/skills` と
- * プロジェクト `<cwd>/.agents/skills` の両方を指すので、画面では対象を括弧で明示する。
- */
-export const NATURAL_INVOCATION_FILE_SCOPE_LABEL = "ユーザー作成スキル（共通・プロジェクト）";
+/** ファイルスキル側の行見出し。API の `allowNaturalInvocationFile` は共通 `.agents/skills` を指す */
+export const NATURAL_INVOCATION_FILE_SCOPE_LABEL = "ユーザー作成スキル（共通）";
 /** ON の説明。行ごとの「使用」ではなく、そのスコープのスキル全体に掛かることを示す */
 export const NATURAL_INVOCATION_ON_NOTE = "このスコープのスキルを自然文でも発火します。";
 /** OFF の説明。手動でも使えることを、行のチェックを外すのと混同させない */

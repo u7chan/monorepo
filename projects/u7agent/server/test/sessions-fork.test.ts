@@ -22,6 +22,7 @@ import { SandboxRequestError } from "../src/sandbox/client";
 import { HANDOFF_FILE_NAME } from "../src/handoff-memo";
 import { parseSessionFile, sessionJsonlPath, sessionMetaPath } from "../src/session-store";
 import { jsonBody, jsonPatch, jsonPost } from "./http-helpers";
+import { createLegacyProjectSession } from "./legacy-project-session";
 import { createServeSandboxStub } from "./serve-stub";
 import { STUB_PLAIN_MODEL, asPiBff, createStubPi, waitFor, type StubPiOptions } from "./stub-pi";
 
@@ -943,19 +944,18 @@ test("DELETE は既定で作業フォルダと添付を残し、deleteFiles=true
   });
 });
 
-test("deleteFiles=true はプロジェクト所属を 409 にし、分岐した会話は独立して削除できる", async () => {
+test("deleteFiles=true は過去のプロジェクト会話を 409 にし、分岐した会話は独立して削除できる", async () => {
   await withPaths(async (paths) => {
     const { bff } = await openBff(paths);
     try {
       const projectDir = join(paths.root, "work", "app");
       await mkdir(projectDir, { recursive: true });
       await writeFile(join(projectDir, "keep.txt"), "残す");
-      const project = (await jsonBody(bff.app.request("/api/projects", jsonPost({ cwd: "work/app" })))).project;
-      const projectSession = (await createSession(bff, { projectId: project.id })).sessionId as string;
+      const projectSession = (await createLegacyProjectSession(bff.store, "work/app")).id;
       const projectSummary = (await jsonBody(bff.app.request("/api/sessions"))).sessions.find(
         (item: { sessionId: string }) => item.sessionId === projectSession,
       );
-      assert.equal(projectSummary.canDeleteFiles, undefined, "プロジェクト所属では選択肢を出さない");
+      assert.equal(projectSummary.canDeleteFiles, undefined, "過去のプロジェクト会話では選択肢を出さない");
       assert.equal(
         (await bff.app.request(`/api/sessions/${projectSession}?deleteFiles=true`, { method: "DELETE" })).status,
         409,
@@ -1256,29 +1256,21 @@ test("子の load に失敗したら子を回収し、親はそのまま開け�
   });
 });
 
-test("プロジェクト解除でも共有フォルダと子会話は消えない", async () => {
+test("過去のプロジェクト会話の分岐は、同じ作業フォルダを共有する", async () => {
   await withPaths(async (paths) => {
     const { bff } = await openBff(paths);
     try {
-      // プロジェクト会話は projectCwd を共有するため、子も同じディレクトリを使う
       const projectDir = join(paths.root, "work", "app");
       await mkdir(projectDir, { recursive: true });
-      await writeFile(join(projectDir, "keep.txt"), "残す");
-      const project = (await jsonBody(bff.app.request("/api/projects", jsonPost({ cwd: "work/app", name: "app" }))))
-        .project;
-      const created = await createSession(bff, { projectId: project.id });
-      const id = created.sessionId as string;
+      const { id } = await createLegacyProjectSession(bff.store, "work/app");
       await sendText(bff, id, "プロジェクトの会話");
       const child = await jsonBody(fork(bff, id));
-      assert.equal(child.cwd, "work/app", "子も同じ作業フォルダを共有する");
-
-      assert.equal((await bff.app.request(`/api/projects/${project.id}`, { method: "DELETE" })).status, 200);
-      assert.equal(existsSync(join(projectDir, "keep.txt")), true, "解除で作業フォルダを消さない");
-      for (const sessionId of [id, child.sessionId as string]) {
-        const payload = await jsonBody(bff.app.request(`/api/sessions/${sessionId}`));
-        assert.equal(payload.cwd, "work/app");
-        assert.equal(payload.projectId, undefined, "解除後は未所属として返る");
-      }
+      assert.equal(child.cwd, "work/app");
+      const listed = await jsonBody(bff.app.request("/api/sessions"));
+      assert.deepEqual(
+        listed.sessions.map((item: { projectCwd?: string }) => item.projectCwd),
+        ["work/app", "work/app"],
+      );
     } finally {
       await bff.close();
     }
@@ -1374,7 +1366,7 @@ test("未ロードの親の作業フォルダが無ければ、復元の mkdir �
   });
 });
 
-test("プロジェクト所属の子も、共有フォルダが無ければ復元を 409 にする", async () => {
+test("過去のプロジェクト会話の子も、共有フォルダが無ければ復元を 409 にする", async () => {
   await withPaths(async (paths) => {
     let childId = "";
     let projectDir = "";
@@ -1382,16 +1374,15 @@ test("プロジェクト所属の子も、共有フォルダが無ければ復�
     try {
       projectDir = join(paths.root, "work", "app");
       await mkdir(projectDir, { recursive: true });
-      const project = (await jsonBody(first.bff.app.request("/api/projects", jsonPost({ cwd: "work/app" })))).project;
-      const created = await createSession(first.bff, { projectId: project.id });
-      await sendText(first.bff, created.sessionId as string, "プロジェクトの会話");
-      const child = await jsonBody(fork(first.bff, created.sessionId as string));
+      const { id } = await createLegacyProjectSession(first.bff.store, "work/app");
+      await sendText(first.bff, id, "プロジェクトの会話");
+      const child = await jsonBody(fork(first.bff, id));
       childId = child.sessionId as string;
       assert.equal(child.cwd, "work/app");
     } finally {
       await first.bff.close();
     }
-    // BFF 停止中にプロジェクトのディレクトリが消える
+    // BFF 停止中に共有ディレクトリが消える
     await rm(projectDir, { recursive: true, force: true });
 
     const reopened = await openBff(paths);

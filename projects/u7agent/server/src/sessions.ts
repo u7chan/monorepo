@@ -73,7 +73,6 @@ import {
   type PiSessionLike,
   type PiSessionMessageLike,
 } from "./pi-runtime";
-import type { ProjectStore } from "./projects";
 import { createSecretMasker, type SecretMasker } from "./redact";
 import { classifyRunError, composeRunError, retryWaitingText } from "./error-classify";
 import { computeMessageMetrics, createRunEventBridge, type RunSettlement } from "./run-events";
@@ -159,7 +158,6 @@ import type {
   EventEntry,
   MessageMetrics,
   ModelRef,
-  Project,
   ResyncReason,
   RunStatus,
   SessionCompactionResult,
@@ -257,7 +255,7 @@ function compactionFailure(error: unknown): CompactionFailure {
 export interface ConversationDataRow {
   id: string;
   meta: SessionMeta;
-  /** 作業フォルダ (root 相対)。プロジェクト所属ならプロジェクトの実ディレクトリ */
+  /** 作業フォルダ (root 相対)。過去のプロジェクト会話なら他の会話と共有するディレクトリ */
   workdir: string;
   /** 添付の置き場 (root 相対) */
   uploads: string;
@@ -283,7 +281,6 @@ export interface SessionStoreOptions {
   pi?: PiRuntimeLike | null;
   catalog?: AgentCatalog;
   masker?: SecretMasker | null;
-  projects?: ProjectStore | null;
   /** 会話ストアの絶対パス。未指定は永続化なし (テスト・未設定のデプロイ) */
   storeDir?: string | null;
   /** ストアの設定エラー (ワークスペース内の指定など)。あるとセッション作成を 503 で拒む */
@@ -428,8 +425,6 @@ export class SessionStore {
   catalog: AgentCatalog;
   /** SSE / ログへ出すテキストから既知の秘密値を除く (保護対象が無ければ素通し) */
   masker: SecretMasker;
-  /** セッションの cwd 解決元。未指定なら projectId を受け付けない (未所属のみ) */
-  projects: ProjectStore | null;
   /**
    * bash の外向き TCP 443 を開いてよいセッション (メモリのみ)。abort と会話削除で未承認へ戻し、
    * 再起動では失われる (DB へ保存しない)。
@@ -513,7 +508,6 @@ export class SessionStore {
     pi,
     catalog,
     masker,
-    projects,
     storeDir,
     storeError,
     workspace,
@@ -534,7 +528,6 @@ export class SessionStore {
     this.pi = pi || null;
     this.catalog = catalog;
     this.masker = masker ?? createSecretMasker([]);
-    this.projects = projects ?? null;
     this.storeDir = storeDir ?? null;
     this.storeError = storeError;
     this.workspace = workspace ?? null;
@@ -637,29 +630,21 @@ export class SessionStore {
     agentId,
     model,
     thinkingLevel,
-    projectId,
     notify,
   }: CreateSessionOptions): Promise<SessionRecord> {
     const spaceId = spaceIdOf(requestedSpaceId);
-    if (spaceId !== "default" && projectId !== undefined)
-      throw httpError(400, "追加スペースではプロジェクトを利用できません");
     if (this.closing) throw httpError(503, "サーバーを終了しています");
     if (this.storeError) throw httpError(503, `会話ストアを利用できません: ${this.storeError}`);
     if (!this.pi) {
       throw httpError(503, "ランタイムを利用できません");
     }
-    const project = this.resolveProject(projectId);
     // 表示用のエージェント情報は作成時にスナップショット化する (以降の定義編集を遡及させない)
     const { agent, agentInfo, promptSnapshot } = resolveAgentSkills(this.catalog, agentId);
     const id = this.storeDir ? generateSessionId(this.storeDir) : randomBytes(5).toString("hex");
-    // 所属セッションの cwd は登録ディレクトリそのもの。プロジェクトのディレクトリは作らず存在だけ確かめる。
-    // スクラッチを作るのは未所属だけ (永続化なしでは作業フォルダのライフサイクルを持たない)
-    const placement = this.placementOf({ id, ...(project ? { projectCwd: project.cwd } : {}), spaceId });
+    // スクラッチを作るのは永続化があるときだけ (永続化なしの既定スペースは作業フォルダのライフサイクルを持たない)
+    const placement = this.placementOf({ id, spaceId });
     const workdir = placement.workdir;
-    if (this.storeDir || spaceId !== "default") {
-      if (project) await this.requireProjectDir(project.cwd);
-      else await this.ensureWorkdir(workdir);
-    }
+    if (this.storeDir || spaceId !== "default") await this.ensureWorkdir(workdir);
     const created = await this.pi.createSession({
       agent: { ...agent },
       // 共通スキルの許可リストは注入経路 (skillsOverride) にも渡す (一覧と /skill: の解決と揃える)
@@ -683,13 +668,6 @@ export class SessionStore {
       // 参照画像の添付許可範囲。保存先はスペースで変わるため、ここで確定した値をツールへ渡す
       uploadsDirRel: placement.uploads,
     });
-    // 上記の await 中に DELETE /api/projects/:id が走ると、このセッションは破棄対象の
-    // スナップショットに含まれない。登録の直前に存在を再確認し、消えていれば作った SDK セッションを
-    // dispose して 400 にする (削除済みプロジェクトを参照する孤児を records に残さない)。
-    if (projectId !== undefined && !this.projects?.get(projectId)) {
-      (created.session as PiSessionLike).dispose?.();
-      throw httpError(400, `Project not found: ${projectId}`);
-    }
     const record = this.buildRecord({
       spaceId,
       id,
@@ -698,7 +676,6 @@ export class SessionStore {
       agent: agentInfo,
       promptSnapshot: created.promptSnapshot ?? promptSnapshot,
       workdir,
-      project,
       title: "",
       createdAt: Date.now(),
       notify: notify === true,
@@ -721,7 +698,6 @@ export class SessionStore {
     agent,
     promptSnapshot,
     workdir,
-    project,
     title,
     titleOrigin,
     titleAttempt,
@@ -736,7 +712,6 @@ export class SessionStore {
     agent: AgentPayloadInfo;
     promptSnapshot: PromptSnapshot;
     workdir: string;
-    project: Project | undefined;
     title: string;
     titleOrigin?: TitleOrigin;
     titleAttempt?: TitleAttempt;
@@ -757,7 +732,6 @@ export class SessionStore {
       agentId,
       agent,
       promptSnapshot,
-      ...(project ? { projectCwd: project.cwd, projectName: project.name } : {}),
       ...(modelLabel(session.model) ? { model: modelLabel(session.model) } : {}),
       ...(session.thinkingLevel ? { thinkingLevel: session.thinkingLevel } : {}),
       ...(notify ? { notify: true } : {}),
@@ -769,7 +743,6 @@ export class SessionStore {
       id,
       session,
       agentId,
-      ...(project ? { projectId: project.id, projectCwd: project.cwd, projectName: project.name } : {}),
       workdir,
       storeDir: this.storeDir ?? "",
       promptSnapshot,
@@ -823,9 +796,9 @@ export class SessionStore {
   }
 
   /**
-   * 会話の配置 (root 相対) を決める唯一の入口。作業フォルダは所属があれば登録ディレクトリ、無ければ
+   * 会話の配置 (root 相対) を決める唯一の入口。作業フォルダは過去のプロジェクト会話なら `projectCwd`、無ければ
    * 共有の持ち主 (`workdirOwner`。省略 = 自分) のスクラッチ。添付も同じ持ち主 (`uploadsOwner`) を辿る。
-   * 旧形式の分岐だけが親の id を持ち、現在の未所属の分岐は自分の id のスクラッチを使う。
+   * 旧形式の分岐だけが親の id を持ち、現在の分岐は自分の id のスクラッチを使う。
    */
   private placementOf(meta: {
     id: string;
@@ -842,7 +815,7 @@ export class SessionStore {
   }
 
   /**
-   * 未所属のスクラッチ (root 相対)。root ("") になるのは永続化なしの既定スペースだけ
+   * 会話ごとのスクラッチ (root 相対)。root ("") になるのは永続化なしの既定スペースだけ
    * (既存のテスト・未設定デプロイ)。
    */
   private scratchOf(id: string, spaceId = "default"): string {
@@ -864,7 +837,7 @@ export class SessionStore {
     return meta.uploadsOwner ?? meta.id;
   }
 
-  /** セッション専用の作業フォルダと添付の置き場。プロジェクト所属・共有中・置き場なしは理由を返す */
+  /** セッション専用の作業フォルダと添付の置き場。過去のプロジェクト会話・共有中・置き場なしは理由を返す */
   private sessionFolderPlan(
     id: string,
     meta: SessionMeta,
@@ -916,7 +889,7 @@ export class SessionStore {
     for (const record of this.records.values()) {
       seen.add(record.id);
       const placement = this.placementOf(record.meta);
-      // live の workdir は SDK へ渡した値が正 (プロジェクト解除などで meta とずれていても後勝ちにしない)
+      // live の workdir は SDK へ渡した値が正 (meta とずれていても後勝ちにしない)
       yield [record.id, { workdir: record.workdir || placement.workdir, uploads: placement.uploads }];
     }
     for (const meta of this.descriptors.values()) {
@@ -926,7 +899,7 @@ export class SessionStore {
   }
 
   /**
-   * 分岐の前に親の作業フォルダの存在を確かめる。未ロードの会話は復元 (`load`) が未所属のスクラッチを
+   * 分岐の前に親の作業フォルダの存在を確かめる。未ロードの会話は復元 (`load`) が会話のスクラッチを
    * mkdir するため、解決より先にここで検査しないと「フォルダが無い」を空フォルダの作成で隠す。
    * 未知の id は何もしない (404 は解決する側が返す)。
    */
@@ -1000,24 +973,6 @@ export class SessionStore {
     }
   }
 
-  /**
-   * 登録ディレクトリの存在確認。セッション作成では mkdir しない (誤った cwd を黙って作らない)。
-   * サンドボックスの 404 は「登録したディレクトリが消えた」なので 400 に寄せる。永続化なしは作業フォルダを
-   * 持たないため確認せず、プレビュー (GET /api/skills/session) も作成と同じ条件でここを呼ぶ。
-   */
-  async requireProjectDir(cwd: string): Promise<void> {
-    if (!this.storeDir) return;
-    if (!this.workspace) throw httpError(503, SANDBOX_SETUP_REQUIRED_MESSAGE);
-    try {
-      await this.workspace.listFiles(cwd);
-    } catch (error) {
-      if (error instanceof SandboxRequestError) {
-        throw httpError(error.status === 404 ? 400 : error.status, error.message);
-      }
-      throw httpError(502, messageFor(error));
-    }
-  }
-
   /** 未ロードならストアから復元する。deleting / closing / eviction 中の id は復元の完了を待つ */
   async resolve(id: string): Promise<SessionRecord | undefined> {
     for (;;) {
@@ -1073,9 +1028,9 @@ export class SessionStore {
       );
     }
     const entries = parsed.kind === "ok" ? parsed.entries : [];
-    // cwd は保存値の projectCwd をそのまま使う (登録解除・消失していても復元先を変えない)。
+    // cwd は保存値の projectCwd をそのまま使う (ディレクトリが消失していても復元先を変えない)。
     // 自分だけのスクラッチは作って保証し、共有している会話 (owner 付き) は作らずに存在を確かめる。
-    // プロジェクト所属でも、持ち主が別の会話ならそのフォルダを mkdir しない
+    // 過去のプロジェクト会話でも、持ち主が別の会話ならそのフォルダを mkdir しない
     const placement = this.placementOf(current);
     const workdir = placement.workdir;
     if (this.workdirOwnerOf(current) !== id) await this.requireSharedWorkdir(workdir);
@@ -1115,7 +1070,6 @@ export class SessionStore {
       agent: current.agent,
       promptSnapshot: current.promptSnapshot,
       workdir,
-      project: undefined,
       title: current.title,
       titleOrigin: titleOriginOf(current),
       ...(current.titleAttempt ? { titleAttempt: current.titleAttempt } : {}),
@@ -1126,10 +1080,8 @@ export class SessionStore {
     record.lastUsedAt = current.lastUsedAt;
     record.meta = current;
     if (current.titleRequest) record.titleRequest = current.titleRequest;
-    // 所属は保存値から復元し、projectId だけを読み取り時に解決する
     record.projectCwd = current.projectCwd;
     record.projectName = current.projectName;
-    record.projectId = this.projectIdOfCwd(current.projectCwd);
     // 実測は再起動・sweep でメモリから消えるため、DB に写した行を応答IDで引き当てる
     record.savedMetrics = this.loadSavedMetrics(id);
     // 送信対応は JSONL の entry へ写した注記を正とする (entry の存在が証跡なので、本文や時刻での
@@ -3030,7 +2982,6 @@ export class SessionStore {
       record,
       status: this.statusOf(record),
       cwd: this.cwdOf(record),
-      projectId: this.projectIdOf(record),
       masker: this.masker,
       rootCwd: this.rootCwd,
       networkAccess: { mode: networkAccessMode(), approved: this.networkAccess.isApproved(record.id) },
@@ -3063,7 +3014,6 @@ export class SessionStore {
         undefined,
       ),
       lastRunDurationMs: record.run ? record.runOutcomes.get(record.run.id)?.durationMs : undefined,
-      projectId: this.projectIdOf(record),
       masker: this.masker,
       cwd: workspaceAbs(this.rootCwd, record.workdir),
       hasRawLog: this.hasRawLogOf(record.id, record.storeDir, record.meta),
@@ -3073,7 +3023,7 @@ export class SessionStore {
   }
 
   /**
-   * その作業ディレクトリの serve 成功実績。cwd を共有するプロジェクト会話は同じ値を返し、
+   * その作業ディレクトリの serve 成功実績。cwd を共有する会話は同じ値を返し、
    * 実績が無い会話は null (他ディレクトリの実績は返さない)。
    */
   private serveCommandOf(workdir: string): ServeCommand | null {
@@ -3149,7 +3099,6 @@ export class SessionStore {
             spaceId: record.meta.spaceId ?? "default",
             agentId: record.agentId,
             agentName: record.agent.name,
-            ...(record.projectId ? { projectId: record.projectId } : {}),
             ...(record.projectName ? { projectName: record.projectName } : {}),
             workdir: record.workdir,
             createdAt: record.createdAt,
@@ -3186,7 +3135,6 @@ export class SessionStore {
           spaceId: meta.spaceId ?? "default",
           agentId: meta.agentId,
           agentName: meta.agent.name,
-          ...(this.projectIdOfCwd(meta.projectCwd) ? { projectId: this.projectIdOfCwd(meta.projectCwd) } : {}),
           ...(meta.projectName ? { projectName: meta.projectName } : {}),
           workdir: this.placementOf(meta).workdir,
           createdAt: meta.createdAt,
@@ -3221,6 +3169,7 @@ export class SessionStore {
       pinned: meta.pinned === true,
       canHandoff: true,
       projectSession: meta.projectCwd !== undefined,
+      ...(meta.projectCwd === undefined ? {} : { projectCwd: meta.projectCwd }),
       ...(this.canDeleteFilesOf(meta.id, meta, workdir, shared) ? { canDeleteFiles: true } : {}),
       ...(meta.handoffCleanup ? { handoffCleanup: true } : {}),
       ...(meta.historyCleanup ? { historyCleanup: true } : {}),
@@ -3230,7 +3179,6 @@ export class SessionStore {
       createdAt: meta.createdAt,
       lastUsedAt: meta.lastUsedAt,
       ...(meta.model ? { model: meta.model } : {}),
-      ...(this.projectIdOfCwd(meta.projectCwd) ? { projectId: this.projectIdOfCwd(meta.projectCwd) } : {}),
       ...(meta.parentSessionId ? { parentSessionId: meta.parentSessionId } : {}),
     };
   }
@@ -3257,8 +3205,8 @@ export class SessionStore {
 
   /**
    * 同じ作業フォルダを使う live の会話に実行中 (実行 / キュー待ち / 圧縮) のものがあるか。
-   * プロジェクト会話は同じ `projectCwd` を全セッションで共有するため、自分の会話が idle でも
-   * 兄弟会話が成果物を書き換えていることがある。未所属の会話は会話ごとの scratch なので、
+   * 過去のプロジェクト会話は同じ `projectCwd` を共有するため、自分の会話が idle でも
+   * 兄弟会話が成果物を書き換えていることがある。それ以外は会話ごとの scratch なので、
    * 自分の会話以外と一致しない。live でない会話に run は無い (SDK セッションは開かない)。
    * `exceptSessionId` は、自分の実行中に公開を求めるツールが、呼び出し元だけを数えないために渡す。
    */
@@ -3275,50 +3223,16 @@ export class SessionStore {
     return meta ? (meta.spaceId ?? "default") : undefined;
   }
 
-  /**
-   * 会話がプロジェクト配下か。保存値の `projectCwd` の有無で判定し、`projectId` の解決結果は使わない
-   * (登録解除で `projectId` が undefined に戻るため)。未知の会話は undefined。
-   */
+  /** 過去のプロジェクト会話が共有する作業ディレクトリ。専用のスクラッチを持つ会話と未知の会話は undefined */
   projectCwdOfId(id: string): string | undefined {
     const live = this.records.get(id);
     if (live) return live.projectCwd;
     return this.descriptors.get(id)?.projectCwd;
   }
 
-  /** SessionPayload.cwd は rootCwd 相対。所属があれば登録ディレクトリ、未所属は所属スペースのスクラッチ (root は永続化なしの既定スペースだけ) */
+  /** SessionPayload.cwd は rootCwd 相対。`placementOf` が決めた作業フォルダ (root は永続化なしの既定スペースだけ) */
   cwdOf(record: SessionRecord): string {
     return record.workdir;
-  }
-
-  private projectIdOf(record: SessionRecord): string | undefined {
-    return this.projectIdOfCwd(record.projectCwd);
-  }
-
-  private projectIdOfCwd(projectCwd: string | undefined): string | undefined {
-    if (!projectCwd) return undefined;
-    return this.projects?.findByCwd(projectCwd)?.id;
-  }
-
-  /** 未知の projectId は未所属へ落とさず 400 にする (登録漏れ・誤参照を黙って通さない)。 */
-  resolveProject(projectId?: string): Project | undefined {
-    if (projectId === undefined) return undefined;
-    const project = this.projects?.get(projectId);
-    if (!project) throw httpError(400, `Project not found: ${projectId}`);
-    return project;
-  }
-
-  /** プロジェクト解除: 配下の live セッションを停止し、所属が外れた payload を購読者へ配る */
-  async releaseProject(projectCwd: string): Promise<void> {
-    for (const record of Array.from(this.records.values())) {
-      if (record.projectCwd !== projectCwd) continue;
-      // 待機メッセージは解除後に実行しない (stop で queue を破棄してから abort する)
-      if (record.queue.length > 0 || this.isBusy(record) || record.session.isStreaming) {
-        await this.stop(record);
-      }
-      // projectCwd は残す。所属は読み取り時に解決するため、同じ cwd の再登録で戻る
-      record.projectId = undefined;
-      this.emitResync(record);
-    }
   }
 
   /** 旧 API 互換: live な session を削除する (deleteSession と同じ) */
@@ -3357,7 +3271,7 @@ export class SessionStore {
         if (plan.kind !== "ok") {
           const message =
             plan.kind === "project"
-              ? "プロジェクト所属のセッションは作業フォルダと添付を削除できません"
+              ? "過去のプロジェクトの会話は作業フォルダと添付を削除できません"
               : plan.kind === "missing"
                 ? "このセッションには削除できる作業フォルダがありません"
                 : "他の会話と共有している作業フォルダまたは添付は削除できません";
@@ -3534,9 +3448,9 @@ export class SessionStore {
     const moving = fromSpace !== target;
     if (meta.handoffCleanup) throw httpError(409, HANDOFF_CLEANUP_PENDING_MESSAGE);
     if (meta.historyCleanup) throw httpError(409, HISTORY_CLEANUP_PENDING_MESSAGE);
-    // プロジェクト所属は作業ディレクトリが同じで移す先がないため、同じスペースへの引き継ぎだけを許す
+    // 過去のプロジェクト会話は作業ディレクトリが同じで移す先がないため、同じスペースへの引き継ぎだけを許す
     if (meta.projectCwd && moving) {
-      throw httpError(400, "プロジェクト所属のセッションは同じ会話スペースへだけ引き継げます");
+      throw httpError(400, "過去のプロジェクトの会話は同じ会話スペースへだけ引き継げます");
     }
     // スクラッチ以外 (projectCwd の残骸など) を動かさないための不変条件。スペースをまたぐ移動だけに適用し、
     // 同じスペースのエージェント交代はファイルを動かさないので owner を持つ子でも通す
@@ -3996,7 +3910,7 @@ export class SessionStore {
     });
     const copied: string[] = [];
     try {
-      // 子は親の作業フォルダと添付を複製して独立した環境を持つ (プロジェクト所属はプロジェクトの
+      // 子は親の作業フォルダと添付を複製して独立した環境を持つ (過去のプロジェクト会話は共有の
       // フォルダを共有するため複製しない)。添付が無い会話では 404 をコピーなしとして扱う
       if (!current.projectCwd) {
         try {

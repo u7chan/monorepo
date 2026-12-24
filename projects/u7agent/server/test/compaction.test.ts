@@ -7,7 +7,6 @@ import { join } from "node:path";
 import test from "node:test";
 import { compactionSettingsFromEnv, parseCompactionTokenKnob } from "../src/session-settings";
 import { createAgentCatalog } from "../src/agents";
-import { ProjectStore } from "../src/projects";
 import { createSecretMasker, REDACTED } from "../src/redact";
 import type { SandboxWorkspaceClient } from "../src/sandbox/client";
 import { SessionStore } from "../src/sessions";
@@ -41,7 +40,7 @@ async function createFixture(options: { masker?: ReturnType<typeof createSecretM
 }
 
 /** storeDir を使う store。永続化と、persist を止めた保存待ちの再現に使う */
-async function createPersistentFixture(options: { stub?: StubPiOptions; projects?: ProjectStore } = {}) {
+async function createPersistentFixture(options: { stub?: StubPiOptions } = {}) {
   const storeDir = await mkdtemp(join(tmpdir(), "u7agent-compaction-"));
   // create / restore が必要とするのは dir の作成と存在確認だけ
   const workspace = {
@@ -56,7 +55,6 @@ async function createPersistentFixture(options: { stub?: StubPiOptions; projects
     storeDir,
     workspace,
     rootCwd: "/tmp/project",
-    ...(options.projects ? { projects: options.projects } : {}),
   });
   await store.init();
   const record = await store.create();
@@ -765,30 +763,6 @@ test("圧縮中は sweep の対象外になる", async () => {
 
   assert.equal(store.get(record.id), record, "圧縮中は外さない");
   await compacting;
-  await store.close();
-});
-
-test("プロジェクト解除は圧縮の settle 後に所属変更の resync を配る", async () => {
-  const projects = new ProjectStore();
-  const { store, record } = await createPersistentFixture({ projects, stub: { manualCompaction: { delayMs: 100 } } });
-  const project = projects.create({ cwd: "proj-a" });
-  assert.ok(project);
-  record.projectCwd = project.cwd;
-  record.projectId = project.id;
-  const events = collect(store, record);
-
-  const compacting = store.compact(record).catch(() => undefined);
-  await waitFor(() => record.compacting, 1000, "compaction started");
-  projects.remove(project.id);
-  await store.releaseProject(project.cwd);
-  await compacting;
-
-  const types = events.map((entry) => entry.type);
-  assert.deepEqual(types, ["resync", "resync", "status", "resync"], "解除の resync は圧縮の settle の後");
-  const last = events.at(-1);
-  assert.equal(last?.type === "resync" ? last.data.projectId : project.id, undefined, "所属が外れた payload");
-  assert.equal(record.queue.length, 0);
-
   await store.close();
 });
 

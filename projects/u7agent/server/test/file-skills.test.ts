@@ -30,55 +30,6 @@ function skillsClient(listSkills: (dir: string) => Promise<SandboxSkillsResponse
   return { listSkills } as unknown as SandboxToolClient;
 }
 
-test("composeFileSkills は project > user の優先順位で同名を一意化し、影を記録する", () => {
-  const root = mkdtempSync(join(tmpdir(), "u7agent-file-skills-"));
-  const projectPath = join(root, "proj/.agents/skills/shared/SKILL.md");
-  const commonPath = join(root, ".agents/skills/shared/SKILL.md");
-  const otherPath = join(root, ".agents/skills/other/SKILL.md");
-
-  const composed = composeFileSkills(
-    [
-      { scope: "project", entries: [skillEntry(projectPath, { name: "shared", description: "プロジェクト側" })] },
-      {
-        scope: "user",
-        entries: [
-          skillEntry(commonPath, { name: "shared", description: "共通側" }),
-          skillEntry(otherPath, { name: "other" }),
-        ],
-      },
-    ],
-    root,
-  );
-
-  // SDK へ渡すのは同名を畳んだ一覧 (name は一意)
-  assert.deepEqual(
-    composed.skills.map((skill) => [skill.name, skill.filePath, skill.sourceInfo.scope]),
-    [
-      ["shared", projectPath, "project"],
-      ["other", otherPath, "user"],
-    ],
-  );
-  assert.deepEqual(
-    composed.response.skills.map((skill) => [skill.name, skill.relativePath, skill.scope]),
-    [
-      ["shared", "proj/.agents/skills/shared/SKILL.md", "project"],
-      ["other", ".agents/skills/other/SKILL.md", "user"],
-    ],
-  );
-  // 影になった側は表示用の相対パスつきで記録し、有効な側へ紐づける
-  assert.deepEqual(
-    composed.response.skills[0].shadowed.map((item) => item.relativePath),
-    [".agents/skills/shared/SKILL.md"],
-  );
-  assert.deepEqual(composed.shadowed, [
-    {
-      name: "shared",
-      keptPath: projectPath,
-      shadowedPath: commonPath,
-    },
-  ]);
-});
-
 test("composeFileSkills は同じスコープ内の同名も先勝ちで一意化する", () => {
   const root = mkdtempSync(join(tmpdir(), "u7agent-file-skills-dupe-"));
   const first = join(root, ".agents/skills/a/SKILL.md");
@@ -96,57 +47,40 @@ test("composeFileSkills は同じスコープ内の同名も先勝ちで一意�
 
 test("composeFileSkills は共通スコープだけを許可リストで絞り、一意化の前に当てる", () => {
   const root = mkdtempSync(join(tmpdir(), "u7agent-file-skills-allowlist-"));
-  const projectPath = join(root, "proj/.agents/skills/shared/SKILL.md");
-  const commonShared = join(root, ".agents/skills/shared/SKILL.md");
-  const commonKeep = join(root, ".agents/skills/keep/SKILL.md");
+  const builtinNames = BUILTIN_SKILLS.map((skill) => skill.name);
+  const overridden = builtinNames[0] as string;
   const sources: FileSkillSource[] = [
-    { scope: "project", entries: [skillEntry(projectPath, { name: "shared", description: "プロジェクト側" })] },
     {
       scope: "user",
       entries: [
-        skillEntry(commonShared, { name: "shared", description: "共通側" }),
-        skillEntry(commonKeep, { name: "keep" }),
+        skillEntry(join(root, ".agents/skills", overridden, "SKILL.md")),
+        skillEntry(join(root, ".agents/skills/keep/SKILL.md")),
       ],
     },
     { scope: "builtin", entries: builtinSkillEntries(root) },
   ];
-  const builtinNames = BUILTIN_SKILLS.map((skill) => skill.name);
+  const builtinRows = (hidden?: string) => builtinNames.map((name) => [name, "builtin", name === hidden]);
+  const rowsOf = (composed: ReturnType<typeof composeFileSkills>) =>
+    composed.response.skills.map((row) => [row.name, row.scope, row.overridden]);
 
-  // 未指定は従来どおり全可視 (共通側も一意化に参加する)
-  const all = composeFileSkills(sources, root);
-  assert.deepEqual(
-    all.response.skills.map((row) => [row.name, row.scope]),
-    [["shared", "project"], ["keep", "user"], ...builtinNames.map((name) => [name, "builtin"])],
-  );
-  assert.deepEqual(
-    all.response.skills[0]?.shadowed.map((item) => item.relativePath),
-    [".agents/skills/shared/SKILL.md"],
-  );
+  // 未指定は全可視
+  assert.deepEqual(rowsOf(composeFileSkills(sources, root)), [
+    [overridden, "user", false],
+    ["keep", "user", false],
+    ...builtinRows(overridden),
+  ]);
 
-  // ["keep"] は共通を keep だけにし、外した共通の shared はプロジェクト側が浮上して有効になる
+  // 外した共通スキルと同名の組み込みが浮上し、影の組み合わせ自体が消える
   const filtered = composeFileSkills(sources, root, { commonSkillNames: ["keep"] });
-  assert.deepEqual(
-    filtered.response.skills.map((row) => [row.name, row.scope]),
-    [["shared", "project"], ["keep", "user"], ...builtinNames.map((name) => [name, "builtin"])],
-  );
-  // 一意化の前に落とすので、影の組み合わせ自体が消える
-  assert.deepEqual(filtered.response.skills[0]?.shadowed, []);
+  assert.deepEqual(rowsOf(filtered), [["keep", "user", false], ...builtinRows()]);
   assert.deepEqual(filtered.shadowed, []);
   assert.deepEqual(
     filtered.skills.map((skill) => skill.name),
-    ["shared", "keep", ...builtinNames],
+    ["keep", ...builtinNames],
   );
 
-  // `[]` は共通を全部落とす。プロジェクト / 組み込みは影響を受けない
-  const none = composeFileSkills(sources, root, { commonSkillNames: [] });
-  assert.deepEqual(
-    none.response.skills.map((row) => [row.name, row.scope]),
-    [["shared", "project"], ...builtinNames.map((name) => [name, "builtin"])],
-  );
-  assert.deepEqual(
-    none.skills.map((skill) => skill.name),
-    ["shared", ...builtinNames],
-  );
+  // `[]` は共通を全部落とす。組み込みは影響を受けない
+  assert.deepEqual(rowsOf(composeFileSkills(sources, root, { commonSkillNames: [] })), builtinRows());
 });
 
 test("discoverSessionFileSkills は許可リストで発見とモデル索引を揃える", async () => {
@@ -161,7 +95,6 @@ test("discoverSessionFileSkills は許可リストで発見とモデル索引を
   // `[]` は共通を全部落とし、system prompt の available_skills にも残さない
   const off = await discoverSessionFileSkills(client, {
     rootCwd: root,
-    relativeCwd: "",
     commonSkillNames: [],
   });
   assert.deepEqual(
@@ -172,7 +105,6 @@ test("discoverSessionFileSkills は許可リストで発見とモデル索引を
 
   const kept = await discoverSessionFileSkills(client, {
     rootCwd: root,
-    relativeCwd: "",
     commonSkillNames: ["keep"],
   });
   assert.deepEqual(
@@ -182,7 +114,7 @@ test("discoverSessionFileSkills は許可リストで発見とモデル索引を
   assert.deepEqual(fileSkillNamesForPrompt(kept), ["keep", ...builtinNames]);
 
   // 未指定は従来どおり全可視 (既存挙動を変えない)
-  const all = await discoverSessionFileSkills(client, { rootCwd: root, relativeCwd: "" });
+  const all = await discoverSessionFileSkills(client, { rootCwd: root });
   assert.deepEqual(
     all.response.skills.map((row) => row.name),
     ["keep", "drop", ...builtinNames],
@@ -191,7 +123,6 @@ test("discoverSessionFileSkills は許可リストで発見とモデル索引を
   // 組み込みの許可リストも同じ経路で索引から落ちる (`[]` は全部 OFF)
   const builtinOff = await discoverSessionFileSkills(client, {
     rootCwd: root,
-    relativeCwd: "",
     builtinSkillNames: [],
   });
   assert.deepEqual(
@@ -202,7 +133,6 @@ test("discoverSessionFileSkills は許可リストで発見とモデル索引を
 
   const builtinKept = await discoverSessionFileSkills(client, {
     rootCwd: root,
-    relativeCwd: "",
     builtinSkillNames: [builtinNames[0] as string],
   });
   assert.deepEqual(
@@ -211,13 +141,13 @@ test("discoverSessionFileSkills は許可リストで発見とモデル索引を
   );
 });
 
-test("builtinSkillNames は一意化の前に効き、外した組み込みと同名のプロジェクト側を浮上させる", () => {
+test("builtinSkillNames は一意化の前に効き、外した組み込みと同名の共通側は影を持たない", () => {
   const root = mkdtempSync(join(tmpdir(), "u7agent-file-skills-builtin-allowlist-"));
   const [first, second] = BUILTIN_SKILLS;
   assert.ok(first && second);
-  const overridingPath = join(root, "proj/.agents/skills", first.name, "SKILL.md");
+  const overridingPath = join(root, ".agents/skills", first.name, "SKILL.md");
   const sources: FileSkillSource[] = [
-    { scope: "project", entries: [skillEntry(overridingPath, { name: first.name })] },
+    { scope: "user", entries: [skillEntry(overridingPath, { name: first.name })] },
     { scope: "builtin", entries: builtinSkillEntries(root) },
   ];
 
@@ -226,17 +156,17 @@ test("builtinSkillNames は一意化の前に効き、外した組み込みと�
   assert.deepEqual(
     all.response.skills.map((row) => [row.name, row.scope, row.overridden]),
     [
-      [first.name, "project", false],
+      [first.name, "user", false],
       [first.name, "builtin", true],
       ...BUILTIN_SKILLS.slice(1).map((skill) => [skill.name, "builtin", false]),
     ],
   );
 
-  // `[]` は組み込みを全部落とす。一意化の前に当てるので同名のプロジェクト側が浮上し、影も消える
+  // `[]` は組み込みを全部落とす。一意化の前に当てるので影も消える
   const none = composeFileSkills(sources, root, { builtinSkillNames: [] });
   assert.deepEqual(
     none.response.skills.map((row) => [row.name, row.scope, row.overridden]),
-    [[first.name, "project", false]],
+    [[first.name, "user", false]],
   );
   assert.deepEqual(none.response.skills[0]?.shadowed, []);
   assert.deepEqual(none.shadowed, []);
@@ -246,72 +176,41 @@ test("builtinSkillNames は一意化の前に効き、外した組み込みと�
   assert.deepEqual(
     onlySecond.response.skills.map((row) => [row.name, row.scope]),
     [
-      [first.name, "project"],
+      [first.name, "user"],
       [second.name, "builtin"],
     ],
   );
 });
 
-test("discoverSessionFileSkills はプロジェクト → 共通の順で発見する", async () => {
+test("discoverSessionFileSkills はワークスペース直下の共通スキルだけを探す", async () => {
   const root = mkdtempSync(join(tmpdir(), "u7agent-file-skills-discovery-"));
   const calls: string[] = [];
   const client = skillsClient(async (dir) => {
     calls.push(dir);
-    return {
-      skills: [skillEntry(join(root, dir, `${dir.replaceAll("/", "-") || "root"}/SKILL.md`))],
-    };
+    return { skills: [skillEntry(join(root, dir, "alpha/SKILL.md"))] };
   });
 
-  const composed = await discoverSessionFileSkills(client, { rootCwd: root, relativeCwd: "proj" });
-  assert.deepEqual(calls, [`proj/${COMMON_SKILLS_DIR}`, COMMON_SKILLS_DIR]);
+  const composed = await discoverSessionFileSkills(client, { rootCwd: root });
+  assert.deepEqual(calls, [COMMON_SKILLS_DIR]);
   assert.deepEqual(
     composed.response.skills.map((skill) => skill.scope),
-    ["project", "user", ...BUILTIN_SKILLS.map(() => "builtin")],
+    ["user", ...BUILTIN_SKILLS.map(() => "builtin")],
   );
-});
-
-test("discoverSessionFileSkills は未所属チャットのスクラッチと root 直下でプロジェクトを探さない", async () => {
-  const root = mkdtempSync(join(tmpdir(), "u7agent-file-skills-scratch-"));
-  const calls: string[] = [];
-  const client = skillsClient(async (dir) => {
-    calls.push(dir);
-    return { skills: [] };
-  });
-
-  for (const relativeCwd of ["", ".u7agent/sessions/abcdef0123"]) {
-    calls.length = 0;
-    const composed = await discoverSessionFileSkills(client, { rootCwd: root, relativeCwd });
-    assert.deepEqual(calls, [COMMON_SKILLS_DIR]);
-    // サンドボックスから見つかった分は空で、組み込みだけが残る
-    assert.deepEqual(
-      composed.response.skills.map((skill) => skill.scope),
-      BUILTIN_SKILLS.map(() => "builtin"),
-    );
-  }
 });
 
 test("discoverSessionFileSkills は 404 とサンドボックス障害でスキル無しに落として続行する", async () => {
   const root = mkdtempSync(join(tmpdir(), "u7agent-file-skills-degrade-"));
-  const commonPath = join(root, ".agents/skills/alpha/SKILL.md");
-  const client = skillsClient(async (dir) => {
-    if (dir === COMMON_SKILLS_DIR) return { skills: [skillEntry(commonPath)] };
-    throw new SandboxRequestError("Path not found: proj/.agents/skills", 404);
-  });
-  const missing = await discoverSessionFileSkills(client, { rootCwd: root, relativeCwd: "proj" });
-  assert.deepEqual(
-    missing.response.skills.map((skill) => skill.name),
-    ["alpha", ...BUILTIN_SKILLS.map((skill) => skill.name)],
-  );
-
-  // 接続失敗 (502) でも例外を投げず、その dir だけ落とす。組み込みはサンドボックスに依らないので残る
-  const failing = skillsClient(async () => {
-    throw new SandboxRequestError("サンドボックスに接続できません", 502);
-  });
-  const degraded = await discoverSessionFileSkills(failing, { rootCwd: root, relativeCwd: "proj" });
-  assert.deepEqual(
-    degraded.response.skills.map((skill) => skill.name),
-    BUILTIN_SKILLS.map((skill) => skill.name),
-  );
+  for (const status of [404, 502]) {
+    const client = skillsClient(async () => {
+      throw new SandboxRequestError("共通スキルを取得できません", status);
+    });
+    const composed = await discoverSessionFileSkills(client, { rootCwd: root });
+    // 組み込みはサンドボックスに依らないので残る
+    assert.deepEqual(
+      composed.response.skills.map((skill) => skill.name),
+      BUILTIN_SKILLS.map((skill) => skill.name),
+    );
+  }
 });
 
 test("composeFileSkills は組み込みを最低優先にし、上書きされた組み込みも一覧に残す", () => {
@@ -376,23 +275,17 @@ test("composeFileSkills は上書きが無ければ組み込みを SDK の Skill
 
 test("自然文での発火はスコープ別で、片方の false が他方へ波及しない", () => {
   const root = mkdtempSync(join(tmpdir(), "u7agent-manual-skills-"));
-  const projectPath = join(root, "proj/.agents/skills/project-only/SKILL.md");
   const commonPath = join(root, ".agents/skills/user-only/SKILL.md");
   const sources: FileSkillSource[] = [
-    { scope: "project", entries: [skillEntry(projectPath, { name: "project-only" })] },
     { scope: "user", entries: [skillEntry(commonPath, { name: "user-only" })] },
     { scope: "builtin", entries: builtinSkillEntries(root) },
   ];
 
   // 既定は両方 ON。ファイル側の指定だけに従う
   const on = composeFileSkills(sources, root);
-  assert.deepEqual(fileSkillNamesForPrompt(on), [
-    "project-only",
-    "user-only",
-    ...BUILTIN_SKILLS.map((skill) => skill.name),
-  ]);
+  assert.deepEqual(fileSkillNamesForPrompt(on), ["user-only", ...BUILTIN_SKILLS.map((skill) => skill.name)]);
 
-  // 組み込み ON / ファイル OFF: 組み込みだけが索引に残り、共通 / プロジェクトは手動
+  // 組み込み ON / ファイル OFF: 組み込みだけが索引に残り、共通は手動
   const fileOff = composeFileSkills(sources, root, { allowNaturalInvocationFile: false });
   assert.deepEqual(
     fileSkillNamesForPrompt(fileOff),
@@ -404,7 +297,7 @@ test("自然文での発火はスコープ別で、片方の false が他方へ�
 
   // 組み込み OFF / ファイル ON: 逆になる
   const builtinOff = composeFileSkills(sources, root, { allowNaturalInvocationBuiltin: false });
-  assert.deepEqual(fileSkillNamesForPrompt(builtinOff), ["project-only", "user-only"]);
+  assert.deepEqual(fileSkillNamesForPrompt(builtinOff), ["user-only"]);
   for (const row of builtinOff.response.skills) {
     assert.equal(row.disableModelInvocation, row.scope === "builtin" ? true : false, `${row.scope}:${row.name}`);
   }
@@ -519,7 +412,7 @@ test("GET /api/skills/files は同名の共通スキルがあると組み込み�
 test("discoverSessionFileSkills は組み込みを読み取り専用で SDK の一覧に載せる", async () => {
   const root = mkdtempSync(join(tmpdir(), "u7agent-builtin-loader-"));
   const client = skillsClient(async () => ({ skills: [] }));
-  const composed = await discoverSessionFileSkills(client, { rootCwd: root, relativeCwd: "" });
+  const composed = await discoverSessionFileSkills(client, { rootCwd: root });
   const loader = createSessionResourceLoader({
     cwd: root,
     agentDir: join(root, "agent-dir"),

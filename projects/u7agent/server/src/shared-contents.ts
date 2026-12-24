@@ -129,8 +129,8 @@ export const SHARED_CONTENT_STORE_ERROR = "共有コンテンツを保存でき�
 export const SHARED_CONTENT_READ_ERROR = "共有コンテンツを読み取れません";
 /** 改名で空欄を送ったとき。作成と違い、ディレクトリ名へ黙って落とさない */
 export const SHARED_CONTENT_NAME_REQUIRED = "表示名を入力してください";
-/** 作業フォルダ全体の公開はプロジェクト会話では受け付けない (公開範囲がプロジェクト全体になるため) */
-export const SHARED_CONTENT_PROJECT_SESSION_ROOT = "プロジェクトの会話では作業フォルダ全体を共有できません";
+/** 作業フォルダ全体の公開は過去のプロジェクト会話では受け付けない (他の会話のファイルまで公開範囲に入るため) */
+export const SHARED_CONTENT_PROJECT_SESSION_ROOT = "過去のプロジェクトの会話では作業フォルダ全体を共有できません";
 /** 追加なしとして扱うと、除外したファイルが公開される。設定し直すまで更新とプレビューを止める */
 export const SHARED_CONTENT_EXTRA_EXCLUDES_BROKEN =
   "この公開物の除外を読み取れません。会話の共有ダイアログで設定し直してください";
@@ -301,10 +301,9 @@ export class SharedContentCancelledError extends Error {}
 export interface SharedContentsOptions {
   store: SharedContentStore;
   /**
-   * `projectCwdOfId` は会話がプロジェクト配下かを `projectId` ではなく保存された `projectCwd` の有無で答える
-   * (登録解除で `projectId` は undefined に戻り、解除済みのプロジェクト会話が非プロジェクトに化けるため)
+   * `projectCwdOfId` は過去のプロジェクト会話だけが値を返す (それ以外は undefined)。
    * `busyInWorkdir` はその作業フォルダを使う会話に実行中 (実行 / キュー待ち / 圧縮) のものがあるか。
-   * プロジェクト会話は同じ cwd を共有するので、公開元の会話だけでなく兄弟会話も見る
+   * 過去のプロジェクト会話は同じ cwd を共有するので、公開元の会話だけでなく兄弟会話も見る
    */
   sessions: {
     workdirOfId(id: string): string | undefined;
@@ -1560,7 +1559,7 @@ export class SharedContentsService {
   /**
    * 実行中の会話の公開を断る。作業フォルダを書き換えている最中の ZIP は半端なスナップショットになり得て、
    * 公開は取り消しの効かない外部公開なので、受付で止める (`stop` / `resume` / `remove` / `rename` は通す)。
-   * 見るのは公開元の会話だけでなく、同じ cwd を使う会話全体 (プロジェクト会話は cwd を共有する)。
+   * 見るのは公開元の会話だけでなく、同じ cwd を使う会話全体 (過去のプロジェクト会話は cwd を共有する)。
    */
   #assertWorkdirIdle(workdir: string): void {
     if (this.#sessions.busyInWorkdir(workdir)) throw httpError(409, SHARED_CONTENT_RUNNING);
@@ -1689,7 +1688,7 @@ export function resolveSharedContentSource(rootCwd: string, sessionCwd: string, 
   if (normalized === "." && !isSessionRootDirectory(directory)) {
     throw httpError(400, "公開するディレクトリのパスが不正です");
   }
-  // SessionStore は登録プロジェクトの cwd を root 相対で返す。絶対パスで来た場合だけ root から落とす
+  // SessionStore は作業フォルダを root 相対で返す。絶対パスで来た場合だけ root から落とす
   const sessionRelative = posix.isAbsolute(sessionCwd)
     ? posix.relative(rootCwd, sessionCwd)
     : posix.normalize(sessionCwd).replace(/\/+$/, "");

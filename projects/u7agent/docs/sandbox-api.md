@@ -54,8 +54,8 @@ BFF が作業用ツール（`read` / `bash` / `edit` / `write` / `grep` / `find`
 - `networkAccess` — この実行の子プロセスが 443 を connect してよいか。`false` のとき許可ポートから 443 を外す（8080 / 18000-18099 / 18100-18199 は残す）。省略は 443 を含む従来の許可ポート（serve の起動・停止など BFF 内部の実行）。`undefined` / `true` / `false` 以外（`null` / 文字列 / 数値）は 400。bash のときだけ送る（[sandbox.md](sandbox.md#セッション単位の-egress-ポリシー承認)）
 - `env` — この実行の子プロセスへ足す環境変数（作業フォルダの「変数」と、serve 起動時の「変数 + シークレット」）。`bash` のときだけ使い、`spawnHook` で親 env へ重ねる。名前は `isInjectableEnvName()`（大文字の `[A-Z_][A-Z0-9_]*`・64 文字以内・`PI_*` / `PI_SANDBOX_*` / `U7AGENT_*` と実行制御系を拒否）を通るものだけで、値の NUL も拒否する。`PI_SANDBOX_TOKEN` と master key（`U7AGENT_SECRET_MASTER_KEY` / `U7AGENT_SECRET_MASTER_KEY_FILE`）はこの後で必ず剥がす（子プロセスへ渡さない）
 - `bash` は **Landlock のラッパー経由で実行**し、ファイルの作成・書き込み・削除・rename・truncate を許可 root の外側で `EACCES` にする（起動 cwd は基準集合に含み、子孫へ継承される）。外向きの TCP は接続先ポートが `443` / `8080` / `18000-18099` / `18100-18199` に限られ、それ以外は `EACCES` になる（[sandbox.md](sandbox.md#外向き-tcp-の制限)）。ラッパーが使えない / ABI 4 未満の環境では実行せず、`error` イベントで理由を返す
-- `write` / `edit` の書き込み先は、実行 cwd（`cwd` を解決した実パス）、要求 cwd の lexical 形（`resolve(PI_SANDBOX_CWD, cwd)`）、および `<PI_SANDBOX_CWD>/.agents/skills` の内側だけ。SDK が解決した絶対パスを `resolve()` で `..` まで畳み、**実在する候補は `realpath` で許可 root の実パスと比較する**（root 内を指す symlink は通し、root 外を指す symlink と壊れた symlink は拒否する）。**許可 root の実パスは判定のたびに解決し直す**（未作成の root を祖先の実パスで固定しない）。外側は拒否する（[projects.md](projects.md#write--edit-の書き込み範囲)）
-  - 対象外: 他会話のスクラッチ、workdir を除く `.u7agent` 配下、他プロジェクト、`.u7agent/builtin-skills/**`、workspace root 直下（`PI_SESSION_STORE` 未設定の縮退では root が作業ディレクトリになるため root 直下も通る）
+- `write` / `edit` の書き込み先は、実行 cwd（`cwd` を解決した実パス）、要求 cwd の lexical 形（`resolve(PI_SANDBOX_CWD, cwd)`）、および `<PI_SANDBOX_CWD>/.agents/skills` の内側だけ。SDK が解決した絶対パスを `resolve()` で `..` まで畳み、**実在する候補は `realpath` で許可 root の実パスと比較する**（root 内を指す symlink は通し、root 外を指す symlink と壊れた symlink は拒否する）。**許可 root の実パスは判定のたびに解決し直す**（未作成の root を祖先の実パスで固定しない）。外側は拒否する（[working-directory.md](working-directory.md#write--edit-の書き込み範囲)）
+  - 対象外: 他会話のスクラッチ、workdir を除く `.u7agent` 配下、`.u7agent/builtin-skills/**`、workspace root 直下（`PI_SESSION_STORE` 未設定の縮退では root が作業ディレクトリになるため root 直下も通る）
   - write は `mkdir` と `writeFile`、edit は `access` / `readFile` / `writeFile` のすべてで同じ判定を通す（write は `mkdir` を先に許すと拒否パスでも親ディレクトリができるため `mkdir` でも拒否する）
   - `read` / `grep` / `find` / `ls` は制限しない。`bash` の書き込みはファイルツールのポリシーではなく Landlock で強制する（[sandbox.md](sandbox.md#パスと並行実行)）
 - `start` — 実行開始。`executionId` は cancel に使う
@@ -71,11 +71,11 @@ root 相対のディレクトリを `mkdir -p` 相当で作る（親が無くて
 
 - `path` は root 相対。`..` で root の外を指す指定は 400。既存の symlink が root 外を指す場合も、その先には作らず 400（作成前に既存の最も深い祖先を realpath で検証する）
 - 既存ファイルと同名のディレクトリ、途中にファイルがあるパス（`file.txt/nested`）は 400
-- 作業領域へ書き込む API は `POST /v1/dirs` / `POST /v1/dirs/copy` / `POST /v1/files/rename` / `POST /v1/files/move` / `POST /v1/files/upload` / `DELETE /v1/files` / `DELETE /v1/dirs` で、`GET /v1/files` は読み取り専用。これらのうち共通スキル置き場（とその祖先、または共通へ出入りする対象）を触る要求は、共通スキルの編集と同じ外側の gate に参加する（[共通スキルの編集](sandbox-api-skills.md#共通スキルの編集v1skillsfile)）。共通の外だけを触る要求は直列化しない。`write` / `edit` の書き込み範囲（workdir と `<root>/.agents/skills`）はこれらより狭く、`POST /v1/dirs` / `POST /v1/dirs/copy` / `POST /v1/files/rename` / `POST /v1/files/move` / `POST /v1/files/upload` 自体は root 配下ならどこへでも書ける（BFF の添付・プロジェクト作成・設定画面が使う）
+- 作業領域へ書き込む API は `POST /v1/dirs` / `POST /v1/dirs/copy` / `POST /v1/files/rename` / `POST /v1/files/move` / `POST /v1/files/upload` / `DELETE /v1/files` / `DELETE /v1/dirs` で、`GET /v1/files` は読み取り専用。これらのうち共通スキル置き場（とその祖先、または共通へ出入りする対象）を触る要求は、共通スキルの編集と同じ外側の gate に参加する（[共通スキルの編集](sandbox-api-skills.md#共通スキルの編集v1skillsfile)）。共通の外だけを触る要求は直列化しない。`write` / `edit` の書き込み範囲（workdir と `<root>/.agents/skills`）はこれらより狭く、`POST /v1/dirs` / `POST /v1/dirs/copy` / `POST /v1/files/rename` / `POST /v1/files/move` / `POST /v1/files/upload` 自体は root 配下ならどこへでも書ける（BFF の添付・設定画面が使う）
 
 ## `POST /v1/dirs/copy`
 
-root 相対のディレクトリを別の親へ再帰的に複製する。本文は `{ from, to }` で、応答は複製後の root 相対の正規化パス（root は `"."`）。会話の分岐で、未所属セッションの作業フォルダと添付を子の置き場へ写すために BFF が使う。
+root 相対のディレクトリを別の親へ再帰的に複製する。本文は `{ from, to }` で、応答は複製後の root 相対の正規化パス（root は `"."`）。会話の分岐で、作業フォルダと添付を子の置き場へ写すために BFF が使う。
 
 - `from` / `to` は strict な root 相対パス（`.` / `..` / 空セグメント / 絶対パス / 末尾の区切りは 400）。**親セグメントに symlink が 1 つでもあれば 400** にし、`from` と `to` のどちらの親にも同じ規則を適用する（`.u7agent` 配下の差し替えを辿らない）。そのため利用は capability `copy-dir-v1` と `no-follow-parents-v1` を確認した BFF の分岐経路に限る
 - 複製できるのは実在するディレクトリ（symlink は 400、通常ファイルは 400、不存在は 404）。移動先の親は実在するディレクトリで、既存の移動先は 409 で変更しない。自分自身の配下への複製は 400
@@ -94,7 +94,7 @@ DELETE /v1/dirs?path=uploads/3a7bfba36f&recursive=true
 - パスの検証は [`DELETE /v1/files`](sandbox-api-files.md#delete-v1files) と同じ形（親を realpath、最終要素を `lstat`）。`""` / `"."` はワークスペース root、`".."` と末尾 `/` は削除対象の名前を表さない形式として 400。root 外へ解決される指定は 400（200 相当の別名で root 内へ解決する経由は [`GET /v1/files`](sandbox-api-files.md#get-v1files) と同じ）
 - 消せるのはディレクトリだけ。通常ファイルと特殊ファイルは 400（`Not a directory: …`）。実在しないパスは 404
 - 削除対象そのものが symlink なら 400（`Symbolic links cannot be deleted: …`。リンク自身も消さない）。削除対象の親が root 内の symlink なら、一覧・ファイル削除と同じく辿った先のディレクトリを消す
-- `noFollowParents=true`（完全一致だけ。それ以外の値と重複は 400）を付けると、**親のセグメントに symlink が 1 つでもあれば 400**（`Symbolic links are not allowed in parent directories: …`）にし、`.` / `..` / 空セグメント / 絶対パスも字句のまま断る。省略時は従来どおり root 内に限って親の symlink を辿る。BFF は `.u7agent/` 配下の削除にだけ付ける（実体が差し替えられるとプロジェクトの実ディレクトリへ削除が波及するため）。これを守る印が capability の `no-follow-parents-v1` で、無いサンドボックスへ BFF は送らない（[実行環境の診断](sandbox-api-runtime.md#get-v1runtimeinfo)）
+- `noFollowParents=true`（完全一致だけ。それ以外の値と重複は 400）を付けると、**親のセグメントに symlink が 1 つでもあれば 400**（`Symbolic links are not allowed in parent directories: …`）にし、`.` / `..` / 空セグメント / 絶対パスも字句のまま断る。省略時は従来どおり root 内に限って親の symlink を辿る。BFF は `.u7agent/` 配下の削除にだけ付ける（実体が差し替えられると`.u7agent/` の外の実ディレクトリへ削除が波及するため）。これを守る印が capability の `no-follow-parents-v1` で、無いサンドボックスへ BFF は送らない（[実行環境の診断](sandbox-api-runtime.md#get-v1runtimeinfo)）
 - 再帰削除は `fs.rm(target, { recursive: true })`。**配下の symlink は辿らず、リンクだけを unlink してリンク先は残す**（`rm -rf` と同じ）。件数の上限は設けない
 - `lstat` の直後に他の実行が消した `ENOENT` は成功（204）にする（既存のファイル削除と同じ）
 - 入力検証は**競合がない場合**の契約。親を realpath し最終要素を `lstat` した後に祖先が rename + symlink へ差し替えられると、`fs.rm` が root 外を消し得る（TOCTOU）。Node に fd 相対の削除が無く、完全な防御は入れない。既存のファイル削除と同クラスだが、再帰では被害が subtree に広がる点が違う

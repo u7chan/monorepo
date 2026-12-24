@@ -2,7 +2,7 @@
 
 pi SDK を BFF に埋め込んだ小さなブラウザ GUI です（`projects/u7agent`）。client は Vite + React 19 + TypeScript + Tailwind CSS v4、BFF は Hono + TypeScript です。client は `hono/client` で型安全に API を呼びます。
 
-セッションは BFF 専用の会話ストア（`PI_SESSION_STORE`）へ保存するため、再起動後も一覧・履歴・続きの送信を復元できます。エージェント定義とプロジェクトはアプリデータの SQLite（`<PI_SESSION_STORE>/u7agent.db`）へ保存し、再起動後も残ります。スキルはワークスペースの `.agents/skills`（共通・プロジェクト）とアプリ同梱の組み込みをファイルとして扱います。
+セッションは BFF 専用の会話ストア（`PI_SESSION_STORE`）へ保存するため、再起動後も一覧・履歴・続きの送信を復元できます。エージェント定義と設定はアプリデータの SQLite（`<PI_SESSION_STORE>/u7agent.db`）へ保存し、再起動後も残ります。スキルはワークスペースの `.agents/skills`（共通）とアプリ同梱の組み込みをファイルとして扱います。
 
 メッセージの送信は即時に返り、エージェントはバックグラウンドで動き続けます（ブラウザを閉じても継続します）。作業用ツール（read / bash / edit / write / grep / find / ls）は、BFF から分離したサンドボックスプロセスで実行します。
 
@@ -24,14 +24,14 @@ pnpm dev   # サンドボックス + BFF + Vite をまとめて起動 → http:/
 
 `bash` を実行するには、Linux と Landlock ABI 4 以上（カーネル 6.7 以上）が必要です。`bash` は書き込みを作業ディレクトリ・共通スキル・`/tmp`・ホーム配下のキャッシュへ限るため、要件を満たさない環境（macOS、カーネル 6.7 未満など）では実行できません。`pnpm dev` は、エージェントに書き換えられないよう、許可 root の外にある `$HOME/.local/libexec/u7agent` へラッパーを配置します。一時共有に使う `cloudflared` も、サンドボックスの `PATH` に入れない `$HOME/.local/libexec/u7agent-bff` へ配置します（取得に失敗しても `pnpm dev` は続行し、一時共有だけが使えません）。
 
-- 作業領域は既定でこのディレクトリです。変えるときは `PI_APP_CWD=/path/to/project pnpm dev` を使います（プロジェクト登録と未所属チャットの起点になります）
+- 作業領域は既定でこのディレクトリです。変えるときは `PI_APP_CWD=/path/to/project pnpm dev` を使います（会話の作業フォルダと共通スキルの起点になります）
 - APIキーは起動後に 設定 → モデル から登録できます。アプリのデータベースに保存され、再起動後も使われます。`~/.pi/agent/auth.json` があれば不要です
 
 ## 機能
 
-### 会話とプロジェクト
+### 会話と作業フォルダ
 
-- **プロジェクトとセッションの作業ディレクトリ**: 登録したプロジェクトのセッションはそのディレクトリを cwd にします。未所属チャットは、既定スペースでは `<workspace root>/.u7agent/sessions/<id>` のスクラッチで動きます（[docs/projects.md](docs/projects.md)）
+- **セッションの作業ディレクトリ**: 会話ごとに専用のフォルダを作ります。既定スペースでは `<workspace root>/.u7agent/sessions/<id>` です（[docs/working-directory.md](docs/working-directory.md)）
 - **会話の引き継ぎ**: 会話の行の ⋯ から、同じ会話のままエージェントや会話スペースを代えて続けられます。履歴は破棄し、タイトル・ピン・通知は維持します（[docs/run-lifecycle.md](docs/run-lifecycle.md#引き継ぎと復旧) / [docs/api-session-state.md](docs/api-session-state.md#post-apisessionsidmove)）
 - **引き継ぎのメモ**: 要点を作業フォルダ直下の `HANDOFF.md` に書き出せます。引き継ぎ直後の入力欄にはチップが出て、必要なときだけ参照させられます（[docs/run-lifecycle.md](docs/run-lifecycle.md#引き継ぎと復旧)）
 - **スキル**: ファイルスキル（`.agents/skills`）と組み込みスキルの 2 種類があり、入力欄から `/skill:<name>` で展開します（[docs/persistence.md](docs/persistence.md#スキルの扱い) / [docs/api-catalog.md](docs/api-catalog.md#ファイルスキルagentsskills)）

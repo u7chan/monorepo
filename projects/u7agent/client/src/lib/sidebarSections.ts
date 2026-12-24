@@ -4,7 +4,7 @@ import { isRecord } from "./isRecord";
 export const SIDEBAR_SECTIONS_KEY = "u7agent-expanded-sidebar-sections";
 export const SIDEBAR_SECTIONS_VERSION = 1;
 
-export const SIDEBAR_SECTION_IDS = ["projects", "unassigned"] as const;
+export const SIDEBAR_SECTION_IDS = ["unassigned"] as const;
 export type SidebarSectionId = (typeof SIDEBAR_SECTION_IDS)[number];
 
 const DEFAULT_EXPANDED_SECTIONS: SidebarSectionId[] = [...SIDEBAR_SECTION_IDS];

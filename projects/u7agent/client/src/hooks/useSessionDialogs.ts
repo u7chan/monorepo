@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { CreateProjectInput } from "../api/sessions";
 import type { SpaceContextValue } from "../SpaceContext";
 import { sessionExportBlockedReason } from "../lib/conversationData";
 import { missingLinkNote } from "../lib/notifications";
@@ -34,6 +33,7 @@ export type SessionForkTarget = {
   title: string;
   agentId: string;
   agentName: string;
+  projectSession: boolean;
   blockedNote: string;
 };
 
@@ -55,18 +55,11 @@ export type UseSessionDialogsParams = {
   sessions: SessionSummary[];
   /** 設定 ⇄ チャットの往復と同じ経路。ダイアログの後に会話へ戻るときに使う */
   backToChat: () => void;
-  /** 新規会話の入口 (プロジェクトの追加後はそのプロジェクトで始める) */
-  newChat: (agentId?: string, projectId?: string) => void;
   /** 引き継ぎの警告を、スペース切替をまたいで渡す (移動先の App が表示する) */
   onHandoffNote?: (note: HandoffNote) => void;
 };
 
 export type SessionDialogs = {
-  projectOpen: boolean;
-  openProject: () => void;
-  closeProject: () => void;
-  /** 失敗は throw してフォームに出す。成功後はダイアログの退場を待って、そのプロジェクトの新規会話へ入る */
-  createProject: (input: CreateProjectInput) => Promise<unknown>;
   /** AI要約のダイアログの対象。会話の削除 / スペース切替で消えたら閉じる */
   titleSummaryTarget: SessionSummary | undefined;
   openTitleSummary: (sessionId: string) => void;
@@ -95,10 +88,8 @@ export function useSessionDialogs({
   view,
   sessions,
   backToChat,
-  newChat,
   onHandoffNote,
 }: UseSessionDialogsParams): SessionDialogs {
-  const [projectOpen, setProjectOpen] = useState(false);
   const [titleSummaryTargetId, setTitleSummaryTargetId] = useState<string | null>(null);
   const [forkTarget, setForkTarget] = useState<SessionForkTarget | null>(null);
   const [handoffTarget, setHandoffTarget] = useState<SessionHandoffTarget | null>(null);
@@ -111,18 +102,6 @@ export function useSessionDialogs({
     close();
     after?.();
   }, []);
-
-  const openProject = useCallback(() => setProjectOpen(true), []);
-  const closeProject = useCallback(() => runAfterClose(() => setProjectOpen(false)), [runAfterClose]);
-  const createProject = useCallback(
-    async (input: CreateProjectInput) => {
-      const project = await app.createProject(input);
-      // 新しい会話へ入るのは、追加のダイアログが閉じ切ってから (退場の後ろへ回す)
-      afterDialogCloseRef.current = () => newChat(undefined, project.id);
-      return project;
-    },
-    [app, newChat],
-  );
 
   const openTitleSummary = useCallback((sessionId: string) => setTitleSummaryTargetId(sessionId), []);
   const closeTitleSummary = useCallback(() => setTitleSummaryTargetId(null), []);
@@ -142,6 +121,7 @@ export function useSessionDialogs({
         title: item?.title ?? "",
         agentId: item?.agentId ?? "",
         agentName: item?.agentName ?? "",
+        projectSession: item?.projectSession === true,
         blockedNote: item ? forkBlockedReason(item) : "会話が見つかりません",
       });
     },
@@ -237,10 +217,6 @@ export function useSessionDialogs({
   );
 
   return {
-    projectOpen,
-    openProject,
-    closeProject,
-    createProject,
     titleSummaryTarget,
     openTitleSummary,
     closeTitleSummary,

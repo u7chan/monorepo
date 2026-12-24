@@ -12,7 +12,6 @@ import {
   canSubmitEnvValue,
   ENV_IGNORED_BY_GIT_NOTE,
   ENV_KIND_LEGEND,
-  ENV_PROJECT_NOTE,
   ENV_SAVE_LABEL,
   ENV_TRIM_NOTE,
   envKindLabel,
@@ -38,10 +37,7 @@ import { useConfirm } from "./ConfirmProvider";
 import { RowMenu } from "./RowMenu";
 
 export type EnvVarsTabProps = {
-  /**
-   * 要求元。会話 (sessionId) か、まだ会話が無いプロジェクト起点の新規会話 (projectId) のどちらか一方。
-   * cwd はサーバーが解決するため client からは送らない。
-   */
+  /** 要求元の会話。cwd はサーバーが解決するため client からは送らない */
   scope: SecretsScope;
   /** 取り直しの合図 (作業フォルダタブの「再読み込み」と同じ token) */
   reloadToken: number;
@@ -349,7 +345,6 @@ export function EnvVarsTab({ scope, reloadToken }: EnvVarsTabProps) {
       />
 
       <div className="grid gap-2 px-4 py-3">
-        {list?.projectScoped ? <p className="text-2xs text-ink-faint">{ENV_PROJECT_NOTE}</p> : null}
         <dl className="grid gap-1 text-2xs leading-4">
           {ENV_KIND_LEGEND.map((entry) => (
             <div key={entry.kind} className="flex items-baseline gap-3">

@@ -67,7 +67,7 @@ export function createCatalogRoutes({
 
     /**
      * 共通スキル (`<root>/.agents/skills`) と組み込みスキルの一覧。同名は優先順位
-     * (project > user > builtin) で一意化済みで、影になったファイル側は shadowed、上書きされた組み込みは
+     * (user > builtin) で一意化済みで、影になったファイル側は shadowed、上書きされた組み込みは
      * overridden に入る。旧 DB カタログの CRUD API は置かず、新しい API へも転送しない
      * (利用者には通常の未対応 API として 404 になる)。
      */

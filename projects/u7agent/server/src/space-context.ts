@@ -24,11 +24,10 @@ export function spaceContextGuard(spaces: SpaceStore, store: SessionStore): Midd
   return async (c, next) => {
     const path = c.req.path;
     const creation = path === "/api/sessions" && c.req.method === "POST";
-    const projects = path === "/api/projects" || path.startsWith("/api/projects/");
     const preview = path === "/api/skills/session";
     const secrets = path === "/api/secrets" || path.startsWith("/api/secrets/");
     const serve = ["/api/serve/status", "/api/serve/start", "/api/serve/stop"].includes(path);
-    if (!creation && path !== "/api/sessions" && !projects && !preview && !secrets && !serve) {
+    if (!creation && path !== "/api/sessions" && !preview && !secrets && !serve) {
       await next();
       return;
     }
@@ -43,19 +42,7 @@ export function spaceContextGuard(spaces: SpaceStore, store: SessionStore): Midd
     const body =
       parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};
     const spaceId = spaces.require(creation ? body.spaceId : c.req.query("spaceId"));
-    const projectId = body.projectId ?? c.req.query("projectId");
-    if (spaceId !== "default" && ((projects && c.req.method !== "GET") || projectId !== undefined)) {
-      throw httpError(400, "追加スペースではプロジェクトを利用できません");
-    }
     const sessionId = body.sessionId ?? c.req.query("sessionId");
-    if (
-      secrets &&
-      typeof sessionId === "string" &&
-      sessionId.trim() &&
-      typeof projectId === "string" &&
-      projectId.trim()
-    )
-      throw httpError(400, "sessionId と projectId はどちらか一方だけ指定できます");
     const id = typeof sessionId === "string" ? sessionId.trim() : "";
     const owner = store.spaceOfId(id);
     if ((secrets || serve) && id && (owner !== undefined || spaceId !== "default") && owner !== spaceId) {

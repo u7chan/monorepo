@@ -118,8 +118,6 @@ function RowBody({
           <span className="min-w-0 truncate">{spaceName ?? "不明なスペース"}</span>
         </span>
         <span className="min-w-0 truncate">{row.agentName}</span>
-        <span aria-hidden="true">·</span>
-        <span className="min-w-0 truncate">{row.projectLabel}</span>
         {elapsed !== undefined ? (
           <>
             <span aria-hidden="true">·</span>

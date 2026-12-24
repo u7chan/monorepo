@@ -1,7 +1,6 @@
 /**
- * アプリ専用ディレクトリ (`<workspace root>/.u7agent`) の配置。プロジェクト (ユーザーが登録する
- * ディレクトリ) と同じツリーを共有するため、境界 (プロジェクトとして登録できない範囲・未所属セッションの
- * スクラッチ・添付の保存先) をここ 1 箇所で決める。
+ * アプリ専用ディレクトリ (`<workspace root>/.u7agent`) の配置。ユーザーのファイルと
+ * 同じツリーを共有するため、境界 (会話のスクラッチ・添付の保存先) をここ 1 箇所で決める。
  */
 import { resolve } from "node:path";
 import { spaceIdOf } from "./spaces";
@@ -36,7 +35,7 @@ export function assertSessionId(id: string): void {
   if (!isSessionId(id)) throw new Error(`セッション ID が不正です: ${id}`);
 }
 
-/** 共通スキル (`.agents/skills`) の置き場 (workspace root 相対)。プロジェクトスキルは `<session cwd>/.agents/skills` */
+/** 共通スキル (`.agents/skills`) の置き場 (workspace root 相対) */
 export const COMMON_SKILLS_DIR = ".agents/skills";
 
 /** 共通スキル置き場の root 相対セグメント。分割はここだけで行う (`.split("/")` を各所に書かない) */
@@ -45,7 +44,7 @@ export const COMMON_SKILLS_SEGMENTS = COMMON_SKILLS_DIR.split("/");
 /** GitHub 同期元の実体・登録情報・確認用の一時展開。サンドボックスだけが変更する (読み取りは通常どおり) */
 export const SKILL_SOURCES_DIR_REL = `${APP_DIR_REL}/skill-sources`;
 
-/** `<appdir>` 自身と配下。プロジェクトとして登録できない (ファイル画面の root には置けない)。 */
+/** `<appdir>` 自身と配下 */
 export function isAppDirPath(relative: string): boolean {
   return relative === APP_DIR_REL || relative.startsWith(`${APP_DIR_REL}/`);
 }
@@ -56,7 +55,7 @@ export function spaceDirRel(spaceId = "default"): string {
   return spaceIdOf(spaceId) === "default" ? "" : `${SPACES_DIR_REL}/${spaceId}`;
 }
 
-/** 未所属セッションのスクラッチ (root 相対)。既定 (default) は `SESSION_DIR_REL` 配下、追加スペースは
+/** 会話のスクラッチ (root 相対)。既定 (default) は `SESSION_DIR_REL` 配下、追加スペースは
  * `<appdir>/spaces/<spaceId>/sessions` 配下になる。 */
 export function sessionWorkdirRel(id: string, spaceId = "default"): string {
   assertSessionId(id);
@@ -65,7 +64,7 @@ export function sessionWorkdirRel(id: string, spaceId = "default"): string {
 }
 
 /** 添付の保存先 (root 相対)。既定 (default) は `UPLOADS_DIR_REL` 配下、追加スペースは
- * `<appdir>/spaces/<spaceId>/uploads` 配下になる (プロジェクト所属でもリポジトリ内には作らない)。 */
+ * `<appdir>/spaces/<spaceId>/uploads` 配下になる (過去のプロジェクト会話でも、その共有ディレクトリ内には作らない)。 */
 export function sessionUploadsRel(id: string, spaceId = "default"): string {
   assertSessionId(id);
   const dir = spaceDirRel(spaceId);

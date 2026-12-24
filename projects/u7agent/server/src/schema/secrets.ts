@@ -22,8 +22,6 @@ export const SecretsListSchema = z.object({
   items: z.array(SecretItemSchema),
   /** 変更のたびに変わる世代。serve の `secretGeneration` と比べて「再起動で反映」を出せる */
   generation: z.string(),
-  /** cwd が登録プロジェクトのディレクトリか (「このプロジェクトの設定です」の根拠) */
-  projectScoped: z.boolean(),
 });
 export type SecretsListResponse = z.infer<typeof SecretsListSchema>;
 export const SecretMutationResponseSchema = z.object({
@@ -35,10 +33,9 @@ export const SecretMutationResponseSchema = z.object({
 export type SecretMutationResponse = z.infer<typeof SecretMutationResponseSchema>;
 export const SecretRemovalResponseSchema = z.object({ removed: z.boolean(), generation: z.string() });
 export type SecretRemovalResponse = z.infer<typeof SecretRemovalResponseSchema>;
-/** 要求元は会話 (sessionId) か、まだ会話が無いプロジェクト起点の新規会話 (projectId) のどちらか一方 */
+/** 要求元の会話。省略の拒否は secrets.ts を正とする */
 const secretScopeShape = {
   sessionId: z.string().optional(),
-  projectId: z.string().optional(),
 };
 /** 登録。名前 / 値の規則 (上限・拒否リスト・trim) は secrets.ts を正とする */
 export const CreateSecretBodySchema = z.object({

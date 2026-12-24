@@ -7,17 +7,6 @@ import type { RowMenuAction } from "./rowMenu";
 import { sessionTitleStatusOf } from "./sessionTitleStatus";
 import type { SessionTitleSummary } from "../types";
 
-/** プロジェクト行の ⋯ の種別 (開閉は行のボタン、通知はベルが持つ) */
-export type ProjectRowKind = "new-chat" | "delete";
-
-/** プロジェクト行の ⋯。開いた行も保存する (畳んだ行から始めた会話の所属が左バーで見えるように) */
-export function projectRowActions(): RowMenuAction<ProjectRowKind>[] {
-  return [
-    { kind: "new-chat", label: "このプロジェクトに新しい会話" },
-    { kind: "delete", label: "プロジェクトを削除", danger: true },
-  ];
-}
-
 /** セッション行の ⋯ の種別 (通知のベルとピンは状態の印として行にも残す) */
 export type SessionRowKind =
   | "pin"
@@ -32,7 +21,7 @@ export type SessionRowKind =
 /** セッション行の ⋯ の出し分けに使う状態。省略は「ピン無し / 引き継ぎ不可」 */
 export type SessionRowMenuOptions = {
   pinned?: boolean;
-  /** 操作の受け取りがあるか (未指定 = 項目を出さない)。プロジェクト所属でも渡す */
+  /** 操作の受け取りがあるか (未指定 = 項目を出さない) */
   canHandoff?: boolean;
   /** 引き継ぎを止める理由。空なら実行できる (項目ごと隠さず、理由を説明行へ出す) */
   handoffBlockedReason?: string;

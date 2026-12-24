@@ -254,7 +254,6 @@ export type DiagnosticsInput = {
     spaceId: string;
     agentId: string;
     agentName: string;
-    projectId?: string;
     projectName?: string;
     workdir: string;
     createdAt: number;
@@ -298,7 +297,6 @@ export function projectSessionDiagnostics({
       spaceId: meta.spaceId,
       agentId: meta.agentId,
       agentName: masker.mask(meta.agentName),
-      ...(meta.projectId ? { projectId: meta.projectId } : {}),
       ...(meta.projectName ? { projectName: masker.mask(meta.projectName) } : {}),
       workdir: meta.workdir,
       createdAt: meta.createdAt,

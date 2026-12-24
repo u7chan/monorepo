@@ -9,7 +9,7 @@ import type { SecretMasker } from "./redact";
 import { contentText } from "./session-projection";
 import type { SessionEntryLike } from "./session-store";
 
-/** 作業フォルダ直下の固定名。プロジェクト所属ではリポジトリ直下にできる */
+/** 作業フォルダ直下の固定名。過去のプロジェクト会話ではリポジトリ直下にできる */
 export const HANDOFF_FILE_NAME = "HANDOFF.md";
 /** 1 回の追記分の上限 (文字数)。超えたら古い方から落とし、見出しと末尾の依頼行は残す */
 export const HANDOFF_SECTION_MAX = 6000;

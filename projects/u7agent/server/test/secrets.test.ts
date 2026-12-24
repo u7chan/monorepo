@@ -46,8 +46,8 @@ function setup(options: SetupOptions = {}) {
   return { db, service, retained };
 }
 
-const SCOPE: SecretScope = { cwd: "projects/alpha", projectScoped: true };
-const OTHER: SecretScope = { cwd: "projects/beta", projectScoped: true };
+const SCOPE: SecretScope = { cwd: "projects/alpha" };
+const OTHER: SecretScope = { cwd: "projects/beta" };
 
 test("名前は正規化 (trim + 大文字化) して保存し、入力の前後空白を受け付ける", () => {
   const { service, db } = setup();
@@ -156,7 +156,6 @@ test("一覧は名前・種別・更新時刻だけで、値も桁数も返さ�
     ["API_KEY", "NODE_ENV"],
     "追加は MAX(sortOrder) + 1 の昇順",
   );
-  assert.equal(list.projectScoped, true);
   assert.equal(typeof list.generation, "string");
   // シークレットの詳細は値を返さず、変数の詳細だけが平文を返す
   const secret = list.items.find((item) => item.kind === "secret");
@@ -352,41 +351,22 @@ test("世代は値ではなく名前と更新時刻で決まる (空の cwd は�
   db.close();
 });
 
-test("要求元は会話かプロジェクトのどちらか一方で、cwd への解決はサーバーだけが行う", () => {
+test("要求元は会話で、cwd への解決はサーバーだけが行う", () => {
   const scope = createSecretScope({
-    sessions: { workdirOfId: (id) => (id === "known" ? "projects/alpha" : undefined) },
-    projects: {
-      get: (id) => (id === "p1" ? { cwd: "projects/alpha" } : undefined),
-      findByCwd: (cwd) => (cwd === "projects/alpha" ? { id: "p1" } : undefined),
-    },
+    sessions: { workdirOfId: (id) => (id === "known" ? ".u7agent/sessions/s1" : undefined) },
   });
-  assert.deepEqual(scope.resolve({ sessionId: "known" }), { cwd: "projects/alpha", projectScoped: true });
-  assert.deepEqual(scope.resolve({ projectId: "p1" }), { cwd: "projects/alpha", projectScoped: true });
-  // 未所属の会話は cwd がスクラッチで、プロジェクト所属ではない
-  const scratch = createSecretScope({
-    sessions: { workdirOfId: () => ".u7agent/sessions/s1" },
-    projects: { get: () => undefined, findByCwd: () => undefined },
-  });
-  assert.deepEqual(scratch.resolve({ sessionId: "s1" }), { cwd: ".u7agent/sessions/s1", projectScoped: false });
-  const rejected: { input: { sessionId?: string; projectId?: string }; status: number }[] = [
-    { input: { sessionId: "known", projectId: "p1" }, status: 400 },
-    { input: { sessionId: "missing" }, status: 404 },
-    { input: { projectId: "missing" }, status: 404 },
-  ];
-  for (const { input, status } of rejected) {
-    assert.throws(
-      () => scope.resolve(input),
-      (error: unknown) => {
-        assertStatus(error, status, JSON.stringify(input));
-        return true;
-      },
-    );
-  }
-  // どちらも無い指定は 400 (曖昧なまま操作させない)
+  assert.deepEqual(scope.resolve({ sessionId: "known" }), { cwd: ".u7agent/sessions/s1" });
   assert.throws(
     () => scope.resolve({}),
     (error: unknown) => {
       assertStatus(error, 400, "指定なし");
+      return true;
+    },
+  );
+  assert.throws(
+    () => scope.resolve({ sessionId: "missing" }),
+    (error: unknown) => {
+      assertStatus(error, 404, "未知の会話");
       return true;
     },
   );

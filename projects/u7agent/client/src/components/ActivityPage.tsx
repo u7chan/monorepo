@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Space } from "server";
-import type { Project, SessionSummary } from "../types";
+import type { SessionSummary } from "../types";
 import {
   ACTIVITY_GROUP_ORDER,
   activityCounts,
@@ -23,7 +23,6 @@ import { ReloadButton } from "./ReloadButton";
 export type ActivityPageProps = {
   /** 全スペースの一覧 (現在スペースで絞らない) */
   sessions: SessionSummary[];
-  projects: Project[];
   spaces: Space[];
   /** 一覧の取得状態。初回未取得 / 取得中 / 失敗 / 最終成功時刻を 0 件と区別する */
   fetch: SessionsFetchSnapshot;
@@ -55,7 +54,6 @@ const GROUP_DOT: Record<ActivityKind, string> = {
  */
 export function ActivityPage({
   sessions,
-  projects,
   spaces,
   fetch,
   onReload,
@@ -68,7 +66,7 @@ export function ActivityPage({
 }: ActivityPageProps) {
   const now = useActivityNow();
   const service = useRuntimeServe();
-  const rows = useMemo(() => activityRows(sessions, projects, now), [sessions, projects, now]);
+  const rows = useMemo(() => activityRows(sessions, now), [sessions, now]);
   const counts = useMemo(() => activityCounts(rows), [rows]);
   // 初回成功前は一覧が空でも「0 件」と断定しない (未取得として出す)
   const countsReady = fetch.loaded;

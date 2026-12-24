@@ -8,23 +8,22 @@ export function sessionBusy(runStatus: string): boolean {
   return runStatus === "running" || runStatus === "queued" || runStatus === "compacting";
 }
 
-/** 同じ作業フォルダを共有し得る会話の最小情報。プロジェクト会話は全セッションが同じ cwd を共有する */
-type WorkdirSession = Pick<SessionSummary, "sessionId" | "projectId" | "status">;
+/** 作業フォルダを共有し得る会話の最小情報。共有するのは projectCwd を持つ過去のプロジェクト会話だけ */
+type WorkdirSession = Pick<SessionSummary, "sessionId" | "projectCwd" | "status">;
 
 /**
- * 公開元と同じ作業フォルダを共有する他会話が実行中か。一覧に cwd が載らないので `projectId` で兄弟を
- * 探す (登録解除した会話は見つけられないが、受付は BFF が 409 で止める。ここは先回り)。
+ * 公開元と同じ作業フォルダを共有する他会話が実行中か。受付は BFF が 409 で止めるので、ここは先回り。
  */
 export function siblingRunBusy(input: {
   sessionId: string;
-  projectId?: string;
+  projectCwd?: string;
   sessions: readonly WorkdirSession[];
 }): boolean {
-  const { sessionId, projectId, sessions } = input;
+  const { sessionId, projectCwd, sessions } = input;
   return (
-    projectId !== undefined &&
+    projectCwd !== undefined &&
     sessions.some(
-      (entry) => entry.sessionId !== sessionId && entry.projectId === projectId && sessionBusy(entry.status),
+      (entry) => entry.sessionId !== sessionId && entry.projectCwd === projectCwd && sessionBusy(entry.status),
     )
   );
 }
@@ -39,7 +38,7 @@ export type WorkdirBusyKind = "self" | "other";
 export function workdirBusyKind(input: {
   selfStatus: RunStatus;
   sessionId: string;
-  projectId?: string;
+  projectCwd?: string;
   sessions: readonly WorkdirSession[];
 }): WorkdirBusyKind | undefined {
   if (sessionBusy(input.selfStatus)) return "self";

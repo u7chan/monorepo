@@ -25,7 +25,7 @@ export const BUILTIN_SKILLS_SOURCE = "u7agent";
 const VERSIONS: Record<string, string> = {
   browser: "2",
   "github-import": "2",
-  "skill-creator": "4",
+  "skill-creator": "5",
   serve: "4",
   xlsx: "1",
 };

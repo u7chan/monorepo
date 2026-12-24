@@ -240,8 +240,8 @@ test("置き換えの確認は所有者名を 1 回だけ独立した行に出�
 
 test("閲覧中の会話が running / queued なら、所属にかかわらず self を返す", () => {
   for (const selfStatus of ["running", "queued"] as const) {
-    for (const projectId of ["project-a", "", undefined]) {
-      assert.equal(servedAppBusyKind({ selfStatus, sessionId: "self", projectId, sessions: [] }), "self");
+    for (const projectCwd of ["project-a", "", undefined]) {
+      assert.equal(servedAppBusyKind({ selfStatus, sessionId: "self", projectCwd, sessions: [] }), "self");
     }
   }
 });
@@ -252,15 +252,15 @@ test("圧縮中・待機中・終端の閲覧中会話だけでは実行中と�
   }
 });
 
-test("同じプロジェクトの他会話が running / queued のときだけ other を返す", () => {
+test("同じ作業フォルダの他会話が running / queued のときだけ other を返す", () => {
   for (const status of ["running", "queued", "compacting", "idle", "completed", "stopped", "error"] as const) {
     for (const selfStatus of ["idle", "compacting"] as const) {
       assert.equal(
         servedAppBusyKind({
           selfStatus,
           sessionId: "self",
-          projectId: "project-a",
-          sessions: [{ sessionId: "other", projectId: "project-a", status }],
+          projectCwd: "project-a",
+          sessions: [{ sessionId: "other", projectCwd: "project-a", status }],
         }),
         status === "running" || status === "queued" ? "other" : undefined,
       );
@@ -270,16 +270,16 @@ test("同じプロジェクトの他会話が running / queued のときだけ o
 
 test("他会話の所属が違う場合と、非空の所属を照合できない場合は実行中と判定しない", () => {
   const projects = ["project-a", "project-b", "", undefined];
-  for (const projectId of projects) {
-    for (const otherProjectId of projects) {
+  for (const projectCwd of projects) {
+    for (const otherProjectCwd of projects) {
       assert.equal(
         servedAppBusyKind({
           selfStatus: "idle",
           sessionId: "self",
-          projectId,
-          sessions: [{ sessionId: "other", projectId: otherProjectId, status: "running" }],
+          projectCwd,
+          sessions: [{ sessionId: "other", projectCwd: otherProjectCwd, status: "running" }],
         }),
-        projectId && projectId === otherProjectId ? "other" : undefined,
+        projectCwd && projectCwd === otherProjectCwd ? "other" : undefined,
       );
     }
   }
@@ -291,22 +291,22 @@ test("他会話の照合から自分自身を除き、一覧の古い実行状�
       servedAppBusyKind({
         selfStatus: "completed",
         sessionId: "self",
-        projectId: "project-a",
-        sessions: [{ sessionId: "self", projectId: "project-a", status }],
+        projectCwd: "project-a",
+        sessions: [{ sessionId: "self", projectCwd: "project-a", status }],
       }),
       undefined,
     );
   }
 });
 
-test("閲覧中の会話と同じプロジェクトの他会話が実行中なら self を優先する", () => {
+test("閲覧中の会話と同じ作業フォルダの他会話が実行中なら self を優先する", () => {
   for (const selfStatus of ["running", "queued"] as const) {
     assert.equal(
       servedAppBusyKind({
         selfStatus,
         sessionId: "self",
-        projectId: "project-a",
-        sessions: [{ sessionId: "other", projectId: "project-a", status: "running" }],
+        projectCwd: "project-a",
+        sessions: [{ sessionId: "other", projectCwd: "project-a", status: "running" }],
       }),
       "self",
     );
@@ -370,7 +370,6 @@ function renderSingleColumnBar(overrides: Partial<ServedAppProps>, note?: string
       createElement(SingleColumnBar, {
         mode: "portrait",
         title: "ピアノゲーム",
-        scope: { label: "未所属", project: false, root: "" },
         serve: serveProps(overrides),
         runtimeStatus: { text: "", error: false },
         notify: { on: false, ring: 0, deliverable: true, note, onToggle: () => {} },

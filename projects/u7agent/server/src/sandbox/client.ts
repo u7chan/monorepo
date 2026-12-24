@@ -317,7 +317,7 @@ export interface SandboxToolClient extends SandboxRuntimeDiagnostics {
   scanListenerRange(from: number, to: number): Promise<SandboxListenerRangeScan>;
 }
 
-/** /api/files とプロジェクト作成・アップロードが使うサンドボックス機能 (テストはこれを stub に差し替える)。 */ export type SandboxWorkspaceClient =
+/** /api/files とアップロードが使うサンドボックス機能 (テストはこれを stub に差し替える)。 */ export type SandboxWorkspaceClient =
   Pick<
     SandboxToolClient,
     | "listFiles"

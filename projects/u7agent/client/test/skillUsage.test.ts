@@ -115,16 +115,6 @@ test("影になった共通行 (shadowed) は実効にならない", () => {
   assert.equal(countOf(usage, shadowed), 0);
 });
 
-test("プロジェクトスコープも共通の許可リストで数える", () => {
-  const project = skill("alpha", {
-    scope: "project",
-    path: "/workspace/project/.agents/skills/alpha/SKILL.md",
-    relativePath: ".agents/skills/alpha/SKILL.md",
-  });
-  const usage = skillUsageByPath({ agents: [agent("a1", { commonSkillNames: ["alpha"] })], skills: [project] });
-  assert.equal(countOf(usage, project), 1);
-});
-
 test("実効集合は名前ごとに共通 / 組み込みの 1 つだけを持つ", () => {
   const effective = effectiveSkills(
     { commonSkillNames: ["serve", "alpha"], builtinSkillNames: ["serve", "browser"] },

@@ -37,7 +37,7 @@ pi SDK (BFF)                       sandbox service (別プロセス / 別コン�
 - **稼働中は「閲覧中の会話のサービスが公開されている」の意味**で、ポートの空き状況ではない。稼働判定の一次情報は常にプローブで、記録は表示と操作権限のためだけに使う（コンテナ再作成後に記録が残っていても「稼働中」と嘘をつかない）。
 - 稼働記録は全体で 1 つ。所有者セッション id / 作業ディレクトリ / 起動コマンド / 起動 PID / 起動時刻 / 起動世代を持ち、サンドボックスの作業領域の `<workspace root>/.u7agent/serve/state.json` へ同じ内容を書く（BFF 再起動後はそれを読んで復元する。BFF 単独の再起動では serve プロセスは消えない）。読み書きはサンドボックスの bash 実行経由で行い、BFF は作業領域に触れない。ログは同じ `<appdir>` 配下の `.u7agent/serve/app.log`（公開枠が 1 本なので 1 ファイル）。
 - 所有者は「記録と**いま待受しているプロセス**の照合」で決める。照合の根拠は待受ソケットの inode（`/proc/net/tcp` の listen エントリ）で、記録があるだけでは所有者とみなさず、`mine`（閲覧中の会話）/ `other`（他会話）/ `unknown`（記録と一致しない）/ `none`（到達不可）に分ける。**inode の読み取りは状態表示でも行うが、重い fd 走査（`/proc/<pid>/fd` をたどって PID を特定する処理）は必要なときだけ行う**（停止対象の決定と、起動したプロセスが待受を始めたかの判定）。**この走査は bash 実行ではなくサンドボックス service 本体で行う**（`GET /v1/procs/listeners`）: bash 実行は Landlock の ptrace 制限で他ドメインの `/proc/<pid>/fd` を読めない（自分の子孫は読める）ため、制限の外にいる service が代行する。走査は service の 1 プロセスで行い、fd ごとに外部コマンドを起動しない（高負荷時に 15 秒以上かかり、状態取得のタイムアウトと表示のスタックを起こしていた）。
-- 起動コマンド（作業ディレクトリ単位の成功実績）はアプリデータの `serve_commands` テーブルへ記録し、同じプロジェクトの他会話でも使える（[persistence.md](persistence.md#アプリデータsqlite)）。推測はせず、実際に serve して到達できたコマンドだけを記録する。
+- 起動コマンド（作業ディレクトリ単位の成功実績）はアプリデータの `serve_commands` テーブルへ記録し、同じ作業ディレクトリの他会話でも使える（[persistence.md](persistence.md#アプリデータsqlite)）。推測はせず、実際に serve して到達できたコマンドだけを記録する。
 - セッションの引っ越し（[api-session-state.md](api-session-state.md#post-apisessionsidmove)）は稼働中でも許可し、`serve_commands` は移動先の cwd へ付け替える。ただし `.u7agent/serve/state.json` の記録 cwd と稼働中プロセスの cwd inode は移動前に残るため、status の起動コマンドの cwd が実プロセスと食い違い得る（相対パスで動くアプリは継続し、絶対パス前提のアプリは壊れ得る）。これは既知の制限で、移動を 409 で止める案は採らない。
 - 起動時の環境変数（作業環境 → 環境変数）は、`POST /v1/tools/bash/execute` の `env` フィールドで渡し、起動したプロセスの子孫へ継承させる。**値は起動スクリプトのコマンド文字列へ埋めない**（base64 化もしない）。解決は起動元の作業フォルダの `cwd` から行い、解決に失敗したら起動しない（[secrets.md](secrets.md#作業フォルダの環境変数)、[sandbox-api.md](sandbox-api.md#post-v1toolstoolexecute)）。サンドボックスの `bash` は子プロセスから `PI_SANDBOX_TOKEN` と master key を剥がす
 - 起動・停止・記録の読み書きは既存のサンドボックス実行 API（`POST /v1/tools/bash/execute`）を BFF から呼ぶ（作業領域を触る処理は bash 実行に集め、BFF は作業領域に触れない）。待受ソケットと PID の観測だけは上の `GET /v1/procs/listeners`（読み取り専用）を使う。作業ディレクトリも起動コマンドも base64 で渡し、shell の構文として評価させない（パス中の `$` やバッククォートで起動が壊れない）。**起動したアプリは作業ディレクトリと `/tmp`・ホームのキャッシュの外へ書けない**（起動の writeScope に起動対象の workdir と `<root>/.u7agent/serve` だけを渡し、子孫へ Landlock が継承されるため。ログは `<root>/.u7agent/serve/app.log` に落とす）。成功の境界は「バックグラウンド起動の shell が終わってから、期限（10 秒）までにプローブが到達可になり、**かつ到達した待受プロセスがその起動に由来すること**（起動 PID 自身か、その子孫）を確かめられること」。期限超過した別の起動が遅れて listen しても、それを今回の成功とは扱わない（所有者も実績も更新しない）。到達できたら「いま待受しているプロセス」を正として記録を書き直し、実績を更新する（失敗したコマンドで以前の成功を上書きしない）。失敗・中断でも起動を試みた事実（所有者・起動時刻・PID・ログ）は残す。
@@ -61,7 +61,7 @@ pi SDK (BFF)                       sandbox service (別プロセス / 別コン�
 
 ## パスと並行実行
 
-- BFF のワークスペース root（`PI_APP_CWD=/workspace`）とサンドボックスの作業領域 root（`PI_SANDBOX_CWD=/workspace`）を同じコンテナ内パスに揃え、パス変換なしでサンドボックス側へ解決させる。セッションごとの作業ディレクトリは root 相対で渡し、サンドボックスが root と結合して実パスにする（[projects.md](projects.md)）。作業領域の永続マウントはサンドボックスだけへ付け、BFF には付けない
+- BFF のワークスペース root（`PI_APP_CWD=/workspace`）とサンドボックスの作業領域 root（`PI_SANDBOX_CWD=/workspace`）を同じコンテナ内パスに揃え、パス変換なしでサンドボックス側へ解決させる。セッションごとの作業ディレクトリは root 相対で渡し、サンドボックスが root と結合して実パスにする（[working-directory.md](working-directory.md)）。作業領域の永続マウントはサンドボックスだけへ付け、BFF には付けない
 - `..` の適用順はカーネル（symlink を辿ってから `..`）に合わせ、lexical な畳み込みはしない。サンドボックスのパス検証（`server/src/sandbox/fs-path.ts`）は realpath で解決した実パスを、`server/src/path-strings.ts` のパス内包判定へ渡す
 - **bash とその子プロセスは Landlock でファイルの作成・書き込み・削除・rename・truncate を制限する**。許可 root は実行ごとにサンドボックスが組み立て、pi SDK の `BashToolOptions.shellPath` に渡したラッパー（`u7agent-landlock`）が `PR_SET_NO_NEW_PRIVS` → `landlock_restrict_self` → `exec` する。結果は許可 root の外側で `EACCES`（HTTP 400 ではない）になり、リダイレクト・`cp`・`mv` も同じ。子プロセスへ継承されるため、bash から起動したサーバーやビルドも同じ制限の下で動く
   - エージェントの bash の許可 root（基準集合）は実行 cwd（realpath）・`<root>/.agents/skills`・`/tmp`・ホーム配下のキャッシュ（`~/.cache` / `~/.npm` / `~/.local/share/pnpm`）・`/dev/null` と `/dev/shm`。読み取りは制限しない（Landlock の read 権利は扱わない）
@@ -69,7 +69,7 @@ pi SDK (BFF)                       sandbox service (別プロセス / 別コン�
   - ラッパーは許可 root の外の固定パス（イメージは `/usr/local/bin`、dev は `$HOME/.local/libexec/u7agent`）に置き、PATH ではなく実体（realpath）を確認してから使う。見つからない / カーネルが Landlock に対応しない / ABI 4 未満では**bash を実行しない**（fail-closed）。`bash` の実行は 200 の `error` イベントで理由を返し、サービス自体は起動して診断（設定 → ランタイム の環境タブ）で理由を見られる
   - Landlock は存在するパスにしか rule を付けられない。無ければ作ってよいと宣言された root（`<root>/.agents/skills`、`<root>/.u7agent/serve`、ホームのキャッシュ）だけを mkdir してから rule を追加し、要求由来のパスは作らない
   - 権利は ABI に応じて決める（ABI 4 未満は実行しない）。`LANDLOCK_ACCESS_FS_TRUNCATE` は ABI 3、`LANDLOCK_ACCESS_FS_REFER` は ABI 2 で追加された。ディレクトリ以外のパス（`/dev/null`）にはディレクトリ向けの権利を渡さない（`LANDLOCK_ACCESS_FS_MAKE_*` を渡すと `landlock_add_rule` が `EINVAL` になる）
-- `write` / `edit` はセッションの作業ディレクトリと `<root>/.agents/skills` の内側だけに書ける。判定は SDK が解決した絶対パスを `resolve()` で `..` まで畳んだうえで行うが、**実在する候補は `realpath` で解決した実パスと許可 root の実パスを比較する**ため、cwd 内に置いた外部向け symlink 経由の脱出も拒否する（root 内を指す symlink は通す）。**許可 root の実パスは判定のたびに解決し直す**（未作成の root を祖先で固定すると、後から symlink に置き換えられたときに root 外を通してしまう）。拒否は 200 の `error` イベントで返す（HTTP 400 の JSON ラッパーをモデルに見せない）。`read` / `grep` / `find` / `ls` は制限しない（[projects.md](projects.md#write--edit-の書き込み範囲)）
+- `write` / `edit` はセッションの作業ディレクトリと `<root>/.agents/skills` の内側だけに書ける。判定は SDK が解決した絶対パスを `resolve()` で `..` まで畳んだうえで行うが、**実在する候補は `realpath` で解決した実パスと許可 root の実パスを比較する**ため、cwd 内に置いた外部向け symlink 経由の脱出も拒否する（root 内を指す symlink は通す）。**許可 root の実パスは判定のたびに解決し直す**（未作成の root を祖先で固定すると、後から symlink に置き換えられたときに root 外を通してしまう）。拒否は 200 の `error` イベントで返す（HTTP 400 の JSON ラッパーをモデルに見せない）。`read` / `grep` / `find` / `ls` は制限しない（[working-directory.md](working-directory.md#write--edit-の書き込み範囲)）
 - 実行は toolCallId / executionId 単位で独立し、複数セッションの並行実行でも要求と出力が混線しない。ブラウザ切断はランに影響せず、明示停止（`POST /stop` → `session.abort()`）だけが対象のツール実行を中断する
 
 ## Git identity
@@ -145,8 +145,8 @@ pi SDK (BFF)                       sandbox service (別プロセス / 別コン�
 - 外向きの通信は **TCP の接続先ポートだけ**を制限する（[外向き TCP の制限](#外向き-tcp-の制限)）。UDP は対象外で、DNS トンネルと QUIC による迂回は残る。許可したポート（443 / 8080 / 18000-18099 / 18100-18199）は全宛先に開くため、そのポートで待ち受ける内部サービスには届く
 - リソース上限（CPU / メモリ / ディスク / プロセス数）はデプロイ側の運用に委ねる
 - ユーザーが作業領域へ置いたファイルの内容はツールから読める。認証情報を作業領域へ置かない運用とする
-- `write` / `edit` の許可場所はファイルツールのポリシーだが、bash 側は Landlock で強制される。同じプロジェクトの複数セッションは cwd を共有するため互いのファイルは壊せ、`/tmp` と `/dev/shm` も全セッション共有。読み取りは制限しないため、プロンプトインジェクションによる既存ファイルの持ち出しは残る
-- Landlock は `chmod` / `chown` / `utime` / `setxattr` を制限できない（カーネルドキュメントの limitations）。許可 root の外でもファイル属性は変更できるため、**内容の作成・変更・削除・rename・truncate までが保証**で、他プロジェクトの破壊を完全には防げない。同じ理由で `flock` / `stat` / `chdir` も制限しない
-- Landlock のない環境（Linux 6.7 未満、macOS、ラッパー未配置）では `bash` を実行できない（fail-closed）。dev は同一ユーザーで動くため、`~/.cache` / `~/.npm` の許可は開発者本人の実キャッシュへの書き込み許可になる。`pnpm dev` で検証するときは `PI_SESSION_STORE` を設定し、既定スペースの未所属 cwd が root になる縮退（root 全体が許可される）を避ける（[projects.md](projects.md#write--edit-の書き込み範囲)）
+- `write` / `edit` の許可場所はファイルツールのポリシーだが、bash 側は Landlock で強制される。過去のプロジェクト会話どうしは cwd を共有するため互いのファイルは壊せ、`/tmp` と `/dev/shm` も全セッション共有。読み取りは制限しないため、プロンプトインジェクションによる既存ファイルの持ち出しは残る
+- Landlock は `chmod` / `chown` / `utime` / `setxattr` を制限できない（カーネルドキュメントの limitations）。許可 root の外でもファイル属性は変更できるため、**内容の作成・変更・削除・rename・truncate までが保証**で、作業ディレクトリの外の破壊を完全には防げない。同じ理由で `flock` / `stat` / `chdir` も制限しない
+- Landlock のない環境（Linux 6.7 未満、macOS、ラッパー未配置）では `bash` を実行できない（fail-closed）。dev は同一ユーザーで動くため、`~/.cache` / `~/.npm` の許可は開発者本人の実キャッシュへの書き込み許可になる。`pnpm dev` で検証するときは `PI_SESSION_STORE` を設定し、既定スペースの cwd が root になる縮退（root 全体が許可される）を避ける（[working-directory.md](working-directory.md#write--edit-の書き込み範囲)）
 - ABI 4（Linux 6.8）では device ioctl が対象外（ABI 5 で追加）
 - bash ツールの出力が切り詰められた場合、フル出力はサンドボックス内の一時ファイルへ書かれる。ファイル自体はマスクされないが、それを読むツール出力はマスクされる（[secrets.md](secrets.md)）

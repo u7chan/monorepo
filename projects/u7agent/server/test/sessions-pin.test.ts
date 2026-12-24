@@ -198,20 +198,13 @@ test("a restore started during an unloaded pin write receives the updated metada
   });
 });
 
-test("pin state survives restore, later full saves, and project unregistration", async () => {
+test("pin state survives restore, and later full saves", async () => {
   await withStoreDir(async (dir) => {
     const bff = await openBff(dir, { pi: createStubPi({ chunkDelayMs: 5 }) });
     try {
-      const project = await jsonBody(bff.app.request("/api/projects", jsonPost({ cwd: "project-a", create: true })));
-      const created = await jsonBody(bff.app.request("/api/sessions", jsonPost({ projectId: project.project.id })));
+      const created = await jsonBody(bff.app.request("/api/sessions", jsonPost({})));
       await bff.app.request(`/api/sessions/${created.sessionId}/pin`, jsonPatch({ pinned: true }));
       assert.equal((await readMeta(created.sessionId, dir)).pinned, true);
-
-      const removed = await bff.app.request(`/api/projects/${project.project.id}`, { method: "DELETE" });
-      assert.equal(removed.status, 200);
-      const unassigned = (await jsonBody(bff.app.request("/api/sessions"))).sessions[0];
-      assert.equal(unassigned.pinned, true);
-      assert.equal(unassigned.projectId, undefined);
 
       await bff.app.request(`/api/sessions/${created.sessionId}/messages`, jsonPost({ text: "後続保存" }));
       const record = bff.store.records.get(created.sessionId);

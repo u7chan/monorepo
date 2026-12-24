@@ -4,8 +4,6 @@ import { useSpaceApi } from "../SpaceContext";
 import { attachmentRejection, attachmentsForSend, attachmentsForSession, type Attachment } from "../lib/attachments";
 import { messageFor } from "../lib/errors";
 import { entryResolvedInitially } from "../lib/route";
-import { projectDeleteConfirmRequest } from "../lib/sidebarProjects";
-import { useConfirm } from "../components/ConfirmProvider";
 import { deriveComposerSettings } from "../lib/composerSettings";
 import type { AskUserAnswer, RunStatus, SessionSummary } from "../types";
 import { initialChatState } from "../lib/chatState";
@@ -23,7 +21,6 @@ import {
 import { useArchiveSettings } from "./useArchiveSettings";
 import { useSharedContentExclusions } from "./useSharedContentExclusions";
 import { useNotifications } from "./useNotifications";
-import { useProjects } from "./useProjects";
 import { useRuntimeCatalog } from "./useRuntimeCatalog";
 import { useServeStatus } from "./useServeStatus";
 import { useSessionSkills } from "./useSessionSkills";
@@ -32,7 +29,7 @@ import { useSessions, type PendingEntry } from "./useSessions";
 
 /**
  * 画面 (App) から見た facade。実装は責務ごとに分ける: health / catalog は useRuntimeCatalog、
- * project は useProjects、session と SSE は useSessions、送信 / 停止は sessionActions。
+ * session と SSE は useSessions、送信 / 停止は sessionActions。
  */
 export type UseU7AgentOptions = {
   /** `/s/<id>` が指定する会話。一覧のロード後にこの会話だけを選ぶ */
@@ -69,7 +66,6 @@ export function useU7Agent({ pendingSessionId }: UseU7AgentOptions = {}) {
     stopSession,
     uploadSessionFile,
   } = useSpaceApi();
-  const confirm = useConfirm();
   const [chat, dispatch] = useReducer(chatReducer, initialChatState);
   /**
    * URL が指定した会話の解決状態。未解決の間は URL を保ち、解決してから未選択の `/` へ畳ませる
@@ -110,16 +106,6 @@ export function useU7Agent({ pendingSessionId }: UseU7AgentOptions = {}) {
     refreshHealth,
     applyHealth,
   } = useRuntimeCatalog({ dispatch });
-  const {
-    projects,
-    selectedProjectId,
-    selectedProjectIdRef,
-    selectedProject,
-    selectProject,
-    refreshProjects,
-    createProject,
-    deleteProject: removeProject,
-  } = useProjects();
   // 通知設定はナビの ⚠ にも使うため、設定ページを開いていなくても facade が読み込む
   const notifications = useNotifications();
   // アーカイブの除外名はツリーの行の出し分けにも使うため、同じく facade が持つ
@@ -174,8 +160,6 @@ export function useU7Agent({ pendingSessionId }: UseU7AgentOptions = {}) {
     agentId,
     agents,
     setAgentId,
-    selectProject,
-    selectedProjectIdRef,
     historyStateRef,
     refreshHealth,
     setRuntimeStatus,
@@ -191,12 +175,11 @@ export function useU7Agent({ pendingSessionId }: UseU7AgentOptions = {}) {
   const stateSeqRef = useRef(chat.stateSeq);
   stateSeqRef.current = chat.stateSeq;
 
-  // セッションのスキル一覧 (`/skill:` の入力補助)。新規チャットは選択中のプロジェクト / エージェントで
+  // セッションのスキル一覧 (`/skill:` の入力補助)。新規チャットは選択中のエージェントで
   // プレビューし、カタログ (エージェント定義) の読み込みまでは取得先が確定しない
   const { state: sessionSkills, revalidate: revalidateSessionSkills } = useSessionSkills({
     sessionId,
     sessionAgentId: chat.sessionAgentId ?? "",
-    projectId: selectedProjectId,
     agentId,
     enabled: Boolean(sessionId) || Boolean(selectedAgent),
   });
@@ -413,28 +396,14 @@ export function useU7Agent({ pendingSessionId }: UseU7AgentOptions = {}) {
     [resyncSession, sessionIdRef],
   );
 
-  const deleteProject = useCallback(
-    async (projectId: string): Promise<void> => {
-      const project = projects.find((item) => item.id === projectId);
-      const count = sessions.filter((item) => item.projectId === projectId).length;
-      if (!(await confirm(projectDeleteConfirmRequest(project, count)))) return;
-      if (!(await removeProject(projectId))) return;
-      // サーバーは配下セッションまで停止・破棄する。一覧が取れなければ再選択は次の一覧 (ポーリング / SSE) に任せる
-      const list = await refreshSessionsNow();
-      if (list) await reselectIfMissing(list);
-    },
-    [projects, refreshSessionsNow, removeProject, reselectIfMissing, sessions, confirm],
-  );
-
   /**
-   * 会話の全削除の後に、プロジェクトと会話の一覧を取り直し、開いていた会話が消えていれば表示を移す。
-   * 一覧が取れなければ再選択は次の一覧 (ポーリング / SSE) に任せる (`deleteProject` と同じ)。
+   * 会話の全削除の後に、会話の一覧を取り直し、開いていた会話が消えていれば表示を移す。
+   * 一覧が取れなければ再選択は次の一覧 (ポーリング / SSE) に任せる。
    */
   const resyncConversations = useCallback(async (): Promise<void> => {
-    await refreshProjects();
     const list = await refreshSessionsNow();
     if (list) await reselectIfMissing(list);
-  }, [refreshProjects, refreshSessionsNow, reselectIfMissing]);
+  }, [refreshSessionsNow, reselectIfMissing]);
 
   /**
    * まだ解決していない、URL が指定した会話 (`/s/<id>`)。一覧の取得に成功した時点で 1 度だけ解決する。
@@ -455,7 +424,7 @@ export function useU7Agent({ pendingSessionId }: UseU7AgentOptions = {}) {
   const boot = useEffectEvent(async (isCurrent: () => boolean) => {
     try {
       // 保留の入口は、起動処理を始めた時点の選択世代と比べる。ここを最初の await の後ろに置くと、
-      // health / catalog / projects の待ちの間の選択を、遅れて届いた URL の会話が奪う
+      // health / catalog の待ちの間の選択を、遅れて届いた URL の会話が奪う
       pendingEntryRef.current = pendingSessionId
         ? { sessionId: pendingSessionId, selection: selectionSeqRef.current }
         : null;
@@ -463,9 +432,6 @@ export function useU7Agent({ pendingSessionId }: UseU7AgentOptions = {}) {
       if (!isCurrent()) return;
       applyHealth(h);
       await loadCatalog(isCurrent);
-      if (!isCurrent()) return;
-      // プロジェクトを先に取る。配下セッションを持たない一覧で描画すると、起動直後に Chats へ一瞬出る
-      await refreshProjects(isCurrent);
       if (!isCurrent()) return;
       const list = await refreshSessions(isCurrent);
       if (!isCurrent()) return;
@@ -529,9 +495,6 @@ export function useU7Agent({ pendingSessionId }: UseU7AgentOptions = {}) {
     sessionsLoaded,
     /** 一覧の取得状態 (初回未取得 / 取得中 / 失敗 / 最終成功時刻)。サイドバーと実行状況が共有する */
     sessionsFetch,
-    projects,
-    selectedProject,
-    selectedProjectId,
     sessionId,
     /** 選択中セッションの最新値 (state より先に進む)。要求の登録と同じ値を見る用途に限る */
     sessionIdRef,
@@ -576,7 +539,6 @@ export function useU7Agent({ pendingSessionId }: UseU7AgentOptions = {}) {
     refreshHealth,
     refreshSessions,
     reloadSessions,
-    refreshProjects,
     selectSession,
     newChat,
     sendMessage,
@@ -596,8 +558,6 @@ export function useU7Agent({ pendingSessionId }: UseU7AgentOptions = {}) {
     forkSession,
     clearHistory,
     renameSession,
-    createProject,
-    deleteProject,
     resyncConversations,
     changeModel,
     changeThinkingLevel,

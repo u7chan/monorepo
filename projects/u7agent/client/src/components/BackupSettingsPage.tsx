@@ -203,8 +203,7 @@ export function BackupSettingsPage({
                   {BACKUP_EXPORT_HEADING}
                 </h3>
                 <p className="text-2xs leading-relaxed break-words text-ink-muted">
-                  選んだ対象を 1 つの ZIP にまとめます。会話・プロジェクト・設定・API
-                  キー・プロジェクト側スキルは含まれません。
+                  選んだ対象を 1 つの ZIP にまとめます。会話・設定・API キーは含まれません。
                 </p>
                 <BackupExportTargets
                   targets={targets}

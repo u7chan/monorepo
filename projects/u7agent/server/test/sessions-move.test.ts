@@ -20,6 +20,7 @@ import { SECRET_MASTER_KEY_ENV } from "../src/secret-crypto";
 import { sessionJsonlPath, sessionMetaPath, sessionSendsPath } from "../src/session-store";
 import { SessionStore } from "../src/sessions";
 import { jsonBody, jsonPatch, jsonPost } from "./http-helpers";
+import { createLegacyProjectSession } from "./legacy-project-session";
 import { asPiBff, createStubPi, waitFor } from "./stub-pi";
 import { createServeSandboxStub } from "./serve-stub";
 
@@ -377,21 +378,16 @@ test("allows the same space, restricts project sessions to it, and keeps the scr
       assert.equal(sameSpace.status, 200);
       assert.equal(existsSync(join(paths.root, sessionWorkdirRel(id, "default"))), true);
 
-      // プロジェクト所属は projectCwd で判定する。同じスペースへの引き継ぎは通り、別スペースは 400
+      // 過去のプロジェクト会話は、同じスペースへの引き継ぎだけを通し、別スペースは 400
       await mkdir(join(paths.root, "proj"), { recursive: true });
-      const project = await jsonBody(bff.app.request("/api/projects", jsonPost({ cwd: "proj", name: "P" })));
-      const projectSession = await createSession(bff, { projectId: project.project.id });
+      const { id: projectSession } = await createLegacyProjectSession(bff.store, "proj");
       const projectSummary = (await jsonBody(bff.app.request("/api/sessions"))).sessions.find(
-        (item: { sessionId: string }) => item.sessionId === projectSession.sessionId,
+        (item: { sessionId: string }) => item.sessionId === projectSession,
       );
       assert.equal(projectSummary.canHandoff, true);
       assert.equal(projectSummary.projectSession, true);
-      assert.equal((await moveTo(bff, projectSession.sessionId, "default")).status, 200);
-      assert.equal((await moveTo(bff, projectSession.sessionId, space)).status, 400);
-      // 登録解除しても meta の projectCwd は残るため、別スペースは 400 のまま (同じスペースは通る)
-      assert.equal((await bff.app.request(`/api/projects/${project.project.id}`, { method: "DELETE" })).status, 200);
-      assert.equal((await moveTo(bff, projectSession.sessionId, space)).status, 400);
-      assert.equal((await moveTo(bff, projectSession.sessionId, "default")).status, 200);
+      assert.equal((await moveTo(bff, projectSession, "default")).status, 200);
+      assert.equal((await moveTo(bff, projectSession, space)).status, 400);
 
       // workdir がスクラッチでない record は動かさない (不変条件)
       (await bff.store.resolve(id))!.workdir = ".u7agent/sessions/other";

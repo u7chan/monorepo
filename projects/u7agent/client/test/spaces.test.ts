@@ -278,7 +278,7 @@ test("起動元リンクは所属が一覧にある別スペースだけ切り�
   assert.equal(ownerLinkSpace(demo.id, normal.id, [normal]), null);
 });
 
-test("会話・プロジェクト・作業環境の全操作へ固定スペースを渡し、共通 API は分割しない", async (t) => {
+test("会話・作業環境の全操作へ固定スペースを渡し、共通 API は分割しない", async (t) => {
   const requests: Request[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     requests.push(new Request(input, init));
@@ -304,10 +304,7 @@ test("会話・プロジェクト・作業環境の全操作へ固定スペー�
   await api.answerQuestion(id, "tool", []);
   await api.uploadSessionFile(id, new File(["a"], "日本語.txt"));
   await api.getSessionSkills(id);
-  await api.getSessionSkillsPreview({ projectId: "", agentId: "" });
-  await api.listProjects();
-  await api.createProject({ cwd: "p" });
-  await api.deleteProject("p");
+  await api.getSessionSkillsPreview({ agentId: "" });
   await api.getServeStatus(id, controller.signal);
   await api.startServe({ ...scope, generation: null }, controller.signal);
   await api.stopServe({ ...scope, generation: null });
@@ -316,7 +313,7 @@ test("会話・プロジェクト・作業環境の全操作へ固定スペー�
   await api.createSecret({ ...scope, kind: "variable", name: "X", value: "v" });
   await api.updateSecret(scope, "secret", "v");
   await api.deleteSecret(scope, "secret");
-  assert.equal(requests.length, 28);
+  assert.equal(requests.length, 25);
   // 一覧は実行状況のため全スペース横断 (scope=all) の unscoped な取得にし、他の会話操作は固定スペースを渡す
   const listUrl = new URL(requests[0].url);
   assert.equal(listUrl.searchParams.get("scope"), "all");
