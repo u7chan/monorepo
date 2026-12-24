@@ -71,7 +71,15 @@ describe('一覧の取得', () => {
       },
       { title: '川沿いの遊歩道に新しいベンチ', source: '見本ニュース', comments: 38, tags: [] },
     ])
-    expect(taken.at(-1)!.marks).toHaveLength(9)
+    const { marks, hiddenKeys } = taken.at(-1)!
+    const countOf = (...key: string[]) =>
+      marks.filter((mark) => mark.key?.join() === key.join()).length
+    expect(countOf('topics')).toBe(6)
+    expect(countOf('articles')).toBe(3)
+    expect(countOf('articles', 'title')).toBe(3)
+    expect(countOf('articles', 'comments')).toBe(2)
+    expect(countOf('articles', 'tags')).toBe(5)
+    expect(hiddenKeys).toEqual([])
   })
 
   it('limit より少なければ、あるだけ返す', async () => {
@@ -447,6 +455,53 @@ describe('手順ごとの画面', () => {
     expect(await colorsIn(shots.get(1)!, place)).toEqual([[255, 0, 0]])
     expect(await colorsIn(shots.get(2)!, place)).toEqual([[0, 0, 255]])
     expect([0, 1, 2].map((index) => shots.get(index)!.marks.length)).toEqual([0, 1, 1])
+  })
+
+  it('写真に写らなかったキーを残し、操作の印にはキーを付けない', async () => {
+    const { origin } = started(
+      servePage(`<button>押す</button><h1>見出し</h1>
+        <ul><li><b>a</b><i style="position: absolute; top: 5000px">b</i></li></ul>
+        <p style="margin-top: 3000px">下</p>`),
+    )
+    const { outcome, shots } = await takeShots(
+      origin,
+      `  - goto: /
+  - click: { text: 押す }
+  - extract:
+      上: { css: h1 }
+      下: { css: p }
+      一覧: { list: { css: li }, fields: { 行: { css: ":scope" }, 中: { css: b }, 外: { css: i } } }`,
+    )
+    expect(outcome.status).toBe('succeeded')
+    expect(shots.get(1)).not.toHaveProperty('hiddenKeys')
+    expect(shots.get(1)!.marks[0]).not.toHaveProperty('key')
+    expect(shots.get(2)!.marks.map(({ key }) => key)).toEqual([
+      ['上'],
+      ['一覧'],
+      ['一覧', '行'],
+      ['一覧', '中'],
+    ])
+    expect(shots.get(2)!.hiddenKeys).toEqual([['下'], ['一覧', '外']])
+  })
+
+  it.each([
+    ['値が写れば、行ではなく値にキーを付ける', '', 'b', [undefined, ['一覧']], []],
+    [
+      '行だけが写れば、値のキーは写っていないことにする',
+      'position: absolute; top: 5000px',
+      'b',
+      [undefined],
+      [['一覧']],
+    ],
+    ['行そのものが値なら、行にキーを付ける', '', ':scope', [['一覧']], []],
+  ])('項目名のない一覧: %s', async (_, style, css, keys, hiddenKeys) => {
+    const { origin } = started(servePage(`<ul><li>行 <b style="${style}">値</b></li></ul>`))
+    const { shots } = await takeShots(
+      origin,
+      `  - goto: /\n  - extract: { 一覧: { list: { css: li }, value: { css: "${css}" } } }`,
+    )
+    expect(shots.get(1)!.marks.map(({ key }) => key)).toEqual(keys)
+    expect(shots.get(1)!.hiddenKeys).toEqual(hiddenKeys)
   })
 
   it('ページに出たシークレットを塗りつぶす', async () => {

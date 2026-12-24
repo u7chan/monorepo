@@ -19,7 +19,14 @@ export type RowValue = string | null | string[]
 
 export type Box = { x: number; y: number; width: number; height: number }
 
-export type StepShot = { width: number; height: number; marks: Box[] }
+export type ShotMark = Box & { key?: string[] }
+
+export type StepShot = {
+  width: number
+  height: number
+  marks: ShotMark[]
+  hiddenKeys?: string[][]
+}
 
 export type StepLog = { ms: number | null; details: string[]; shot?: StepShot }
 

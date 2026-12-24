@@ -12,6 +12,7 @@ export type Frame = {
 type Viewing = { frames: Frame[]; index: number }
 
 export const viewing = signal<Viewing | null>(null)
+export const isNaming = signal(false)
 
 const pathOf = (run: Run, path: string) => `/api/flows/${run.flowId}/${path}?at=${run.finishedAt}`
 

@@ -2,7 +2,7 @@
   @scope (.shots-dialog) {
     :scope {
       --turn: 0s;
-      width: min(100% - 32px, 1314px, (100dvh - 250px) * 16 / 9);
+      width: min(100% - 32px, 1314px, (100dvh - 310px) * 16 / 9);
       min-width: min(100% - 32px, 420px);
       max-width: none;
       padding: 16px;
@@ -120,6 +120,31 @@
 
       & > * {
         flex: 0 0 100%;
+      }
+    }
+
+    .keys {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 16px;
+      margin-top: 12px;
+
+      @media (prefers-reduced-motion: no-preference) {
+        animation: var(--expand);
+      }
+    }
+
+    .hidden-keys {
+      display: flex;
+      flex: 1 1 240px;
+      flex-wrap: wrap;
+      gap: 4px 8px;
+      color: var(--color-muted);
+      font-size: 14px;
+
+      code {
+        color: var(--color-text);
       }
     }
 

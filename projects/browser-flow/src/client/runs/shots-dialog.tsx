@@ -1,8 +1,10 @@
 import { useEffect, useRef } from 'hono/jsx/dom'
 import { Button } from '../ui/button'
+import { Choices } from '../ui/choices'
 import { ShotImage } from './shot-image'
+import { fullName } from './key-labels'
 import './shots-dialog.css'
-import { closeShots, moveShot, showShot, viewing, type Frame } from './shots-store'
+import { closeShots, isNaming, moveShot, showShot, viewing, type Frame } from './shots-store'
 
 function Stepper({ frames, index }: { frames: Frame[]; index: number }) {
   const list = useRef<HTMLOListElement>(null)
@@ -29,8 +31,35 @@ function Stepper({ frames, index }: { frames: Frame[]; index: number }) {
   )
 }
 
+function KeyBar({ hiddenKeys }: { hiddenKeys: string[][] }) {
+  return (
+    <div class="keys">
+      <Choices
+        label="写真の印"
+        choices={[
+          {
+            label: '印だけ',
+            isChosen: !isNaming.value,
+            choose: () => (isNaming.value = false),
+          },
+          { label: 'キー名', isChosen: isNaming.value, choose: () => (isNaming.value = true) },
+        ]}
+      />
+      {hiddenKeys.length > 0 && (
+        <div class="hidden-keys">
+          写真に写っていないキー:
+          {hiddenKeys.map((key) => (
+            <code key={fullName(key)}>{fullName(key)}</code>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function Viewer({ frames, index }: { frames: Frame[]; index: number }) {
   const frame = frames[index]!
+  const hiddenKeys = frame.shot?.hiddenKeys
   return (
     <>
       <Stepper frames={frames} index={index} />
@@ -40,10 +69,16 @@ function Viewer({ frames, index }: { frames: Frame[]; index: number }) {
       <div class="screens">
         <div class="track" style={{ transform: `translateX(${index * -100}%)` }}>
           {frames.map((item) => (
-            <ShotImage key={item.source} frame={item} isLazy={false} />
+            <ShotImage
+              key={item.source}
+              frame={item}
+              isLazy={false}
+              isNaming={isNaming.value && item.shot?.hiddenKeys !== undefined}
+            />
           ))}
         </div>
       </div>
+      {hiddenKeys && <KeyBar hiddenKeys={hiddenKeys} />}
     </>
   )
 }

@@ -16,9 +16,40 @@
 
     .mark {
       position: absolute;
-      background: var(--color-marker);
-      box-shadow: 0 0 0 2px var(--color-marker);
-      mix-blend-mode: multiply;
+      box-shadow:
+        0 0 0 1px var(--color-marker),
+        0 0 0 2px var(--color-ground);
+
+      &::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: var(--color-marker);
+        mix-blend-mode: multiply;
+      }
+    }
+
+    :scope[data-naming='true'] .mark::before {
+      opacity: 0;
+    }
+
+    :scope[data-naming='true'] .mark[data-named='true'] {
+      box-shadow:
+        0 0 0 2px var(--color-marker),
+        0 0 0 3px var(--color-ground);
+
+      &::before {
+        opacity: 0.45;
+      }
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      .mark,
+      .mark::before {
+        transition:
+          opacity 0.2s ease-out,
+          box-shadow 0.2s ease-out;
+      }
     }
   }
 }
