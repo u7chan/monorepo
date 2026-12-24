@@ -36,9 +36,12 @@ export function SpaceSettingsPage({
   onBack,
   onOpenNav,
   onSelectSpace,
+  onSpaceRemoved,
 }: SettingsPageProps & {
-  /** 行の選択。切替は App ごと作り直すため、URL の会話を切り離してから選ぶ (親が会話なしの chat へ戻す) */
-  onSelectSpace?: () => void;
+  /** 行の選択。確認と切替の手順はサイドバーの切替と共有するので親が持つ */
+  onSelectSpace?: (spaceId: string) => void;
+  /** 選択中のスペースを消した。作り直しの前に、親が会話なしの chat へ戻す */
+  onSpaceRemoved?: () => void;
 }) {
   const space = useSpace();
   const confirm = useConfirm();
@@ -98,7 +101,7 @@ export function SpaceSettingsPage({
     try {
       // 選択中のスペースを消したら、App の作り直しに任せず会話を持たない chat へ移る。作り直しは
       // 現在の URL (設定ページ) を読むため、移らないと削除後の F5 でも設定に戻ってしまう
-      await space.remove(item.id, () => onSelectSpace?.());
+      await space.remove(item.id, () => onSpaceRemoved?.());
     } catch (reason) {
       setDeleteError(reason instanceof Error ? reason.message : "スペースを削除できませんでした。");
     } finally {
@@ -199,11 +202,7 @@ export function SpaceSettingsPage({
                       variant="choice"
                       selected={item.id === space.selected.id}
                       current="true"
-                      onClick={() => {
-                        if (item.id === space.selected.id) return;
-                        onSelectSpace?.();
-                        space.select(item.id);
-                      }}
+                      onClick={() => onSelectSpace?.(item.id)}
                     />
                     {actions.length > 0 ? (
                       <RowMenu

@@ -62,11 +62,7 @@ export function SessionRow({
   onOpenTitleSummary?: () => void;
 }) {
   const status = sidebarStatus(item.status, item.awaitingAnswer === true);
-  const bits = [
-    item.agentName,
-    // 同じ表記をセッション一覧にも使う (locale 依存の toLocaleTimeString をやめる)
-    messageTimeLabel(item.lastUsedAt),
-  ].filter(Boolean);
+  const time = messageTimeLabel(item.lastUsedAt);
   // kind から行の props を引く表。actions と同じ種別に狭め、表の無い kind を型で検出する
   const handlers: Record<SessionRowKind, (() => void) | undefined> = {
     pin: onTogglePin,
@@ -116,9 +112,11 @@ export function SessionRow({
             <small
               className={cn("flex min-w-0 items-center gap-1 text-2xs", active ? "text-ink-soft" : "text-ink-muted")}
             >
-              {/* アイコンはエージェント名の隣にだけ置く (名前が無いセッションでは時刻から始める) */}
+              {/* 日時を truncate の外に置く (長いエージェント名で切れるのは名前だけにする) */}
+              {time ? <span className="shrink-0 tabular-nums">{time}</span> : null}
+              {time && item.agentName ? <span>·</span> : null}
               {item.agentName ? <AgentIcon icon={agentIconOf(agents, item.agentId)} variant="inline" /> : null}
-              <span className="flex-1 truncate">{bits.join(" · ")}</span>
+              <span className="min-w-0 flex-1 truncate">{item.agentName}</span>
               {/* 状態ラベルは truncate の外に置く (長いエージェント名でも切れない)。
                   ラベルは button 内の可視テキストなので、読み上げ名にはそのまま入る */}
               {status.label ? (

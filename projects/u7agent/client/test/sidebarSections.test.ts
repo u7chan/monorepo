@@ -33,8 +33,9 @@ test("カテゴリの保存値が無い場合は会話の一覧を開く", () =>
 
   const html = renderToStaticMarkup(
     createElement(Sidebar, {
-      spaceName: "既定",
-      conversationOnly: false,
+      spaces: [{ id: "default", name: "既定", createdAt: 0 }],
+      spaceId: "default",
+      onSelectSpace: () => {},
       mode: "nav",
       onSelectMode: () => {},
       activeSettingsSection: "agents",

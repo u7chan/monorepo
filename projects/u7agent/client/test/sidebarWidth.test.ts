@@ -148,8 +148,9 @@ const resize: SidebarResize = {
 function renderSidebar(withResize: boolean): string {
   return renderToStaticMarkup(
     createElement(Sidebar, {
-      spaceName: "既定",
-      conversationOnly: false,
+      spaces: [{ id: "default", name: "既定", createdAt: 0 }],
+      spaceId: "default",
+      onSelectSpace: () => {},
       mode: "nav",
       onSelectMode: () => {},
       activeSettingsSection: "agents",
