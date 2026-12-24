@@ -1,181 +1,116 @@
 ---
 name: dockerfile-designer
-description: Activates when asked to create a Dockerfile or when working on a new project in the monorepo. Designs Dockerfiles that follow the monorepo's CI/CD conventions with proper test and final stages.
+description: >
+  `projects/` 配下の Dockerfile / .dockerignore / pre-docker-build.sh を新規作成・変更・レビューする時、
+  またはプロジェクトを CI/CD の Docker ビルド対象に加える時に使う。
 ---
 
 # Dockerfile Designer
 
-## Overview
+monorepo の CI/CD に載る Dockerfile を書くための導線です。CI/CD の仕様の正は `docs/about-cicd.md` です。
 
-Designs Dockerfiles that comply with the monorepo's CI/CD pipeline requirements.
-Ensures proper multi-stage builds with test and final stages for seamless integration with GitHub Actions.
+## 進め方
 
-## When to Use This Skill
+1. イメージを配布するか決める。配布するなら `test` と `final`、検証だけなら `test` のみを作る。
+2. 下の雛形か「手本」の Dockerfile を元に、`Dockerfile` と `.dockerignore` を書く。
+3. ベースイメージを固定し、Dependabot に `docker` エントリを足す。
+4. 「確認」のコマンドを通す。
 
-- When told "create a Dockerfile" or "design a Dockerfile"
-- When creating a new project in `projects/`
-- When migrating an existing project to use the monorepo CI/CD
-- When reviewing a Dockerfile for CI/CD compliance
+## CI/CD との約束
 
-## What the Agent Does
+- `test` でテストと lint を実行する。`test` がないと CI は既定ステージをビルドするため、**テストが動かないまま成功する**。
+- `final` が配布イメージになる。`final` がないプロジェクトは CD の対象外で、エラーも出ない。
+- PR では `test` と `final` の両方をビルドする。CD がビルドするのは `final` だけなので、`final` が参照しない `test` は CD では走らない。
+- ステージは `AS test` / `AS final` と、大文字の `AS` と半角スペース 1 つで書く。CI/CD は文字列の部分一致で判定するため、小文字の `as` は見つからず、コメント中の `AS final` には一致する。
+- ビルドコンテキストはプロジェクトのディレクトリで、外のファイルは `COPY` できない。
+- イメージ名はディレクトリ名になる。`_labs/` や `_samples/` も含めて、同じ名前のプロジェクトを作らない。
+- `COMMIT_HASH` がビルド引数で渡る。`FROM` より前の `ARG` はステージ内から見えないので、使うステージの中で宣言する。
+- `docs/` は `final` に入れない。`docs/` だけの push では CD が起動せず、イメージが古いまま残る。
 
-1. Check if the project is CI-only (test only) or full CI/CD (test + final)
-2. Read the project structure and entry point
-3. Design a multi-stage Dockerfile with appropriate stages
-4. Include COMMIT_HASH build argument support
-5. Add pre-docker-build.sh hook if needed
-6. Validate the Dockerfile against CI/CD requirements
+## 雛形（Bun）
 
-## Input and Output
-
-**Input:**
-- Project path (e.g., `projects/my-app/`)
-- Project type (application, library, tool)
-- Whether the project needs deployment (CI/CD) or just testing (CI-only)
-
-**Output:**
-- `Dockerfile` - Multi-stage build configuration
-- `pre-docker-build.sh` (optional) - Pre-build hook script
-
-## Step Details
-
-### Step 1: Determine Project Type
-
-Ask or determine:
-- Does this project need to be deployed (requires final stage)?
-- Is this a library/test tool that only needs validation (CI-only)?
-- What is the runtime (Node.js, Python, Go, etc.)?
-
-Project types:
-| Type | CI Stage | CD Stage | Use Case |
-|------|----------|----------|----------|
-| CI-only | test | (none) | Libraries, test tools, validators |
-| Full CI/CD | test | final | Applications, services, deployable tools |
-
-**Important:** CD workflow uses `required-stage: final` filter. Projects without `final` stage are skipped during CD and no image is built or pushed.
-
-### Step 2: Design the Dockerfile Structure
-
-Create a Dockerfile with these required stages:
+`<...>` を置き換える。版と digest は `projects/cost-master/Dockerfile` の現在の値に揃える（通常版と slim 版で digest は別）。
 
 ```dockerfile
-# ---- base stage ----
-FROM {base-image} AS base
+FROM oven/bun:<version>@sha256:<digest> AS base
 WORKDIR /app
-COPY package*.json ./  # or requirements.txt, go.mod, etc.
-RUN install-dependencies
+COPY package.json bun.lock ./
 
-# ---- test stage (REQUIRED for CI) ----
 FROM base AS test
+RUN bun install --frozen-lockfile
 COPY . .
-RUN ./run-tests.sh
+RUN bun run check
 
-# ---- final stage (REQUIRED for CD) ----
-FROM base AS final
-COPY . .
-CMD ["./start.sh"]
+FROM base AS production-dependencies
+RUN bun install --frozen-lockfile --production
+
+FROM oven/bun:<version>-slim@sha256:<slim-digest> AS final
+ARG COMMIT_HASH=""
+ENV COMMIT_HASH=${COMMIT_HASH} \
+    NODE_ENV=production \
+    HOST=0.0.0.0 \
+    PORT=3000
+WORKDIR /app
+COPY --from=production-dependencies /app/node_modules ./node_modules
+COPY package.json tsconfig.json ./
+COPY src ./src
+USER bun
+EXPOSE 3000
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+    CMD bun -e "fetch('http://127.0.0.1:3000/<health-path>').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+CMD ["bun", "src/<entry>.ts"]
 ```
 
-Required elements:
-- `AS test` stage - CI builds with `--target=test`
-- `AS final` stage - CD builds with `--target=final` (skip for CI-only)
-- `COMMIT_HASH` build argument - passed by the CI/CD pipeline
+`.dockerignore`:
 
-### Step 3: Include COMMIT_HASH Build Argument
-
-Add this to both test and final stages:
-
-```dockerfile
-ARG COMMIT_HASH
-ENV COMMIT_HASH=${COMMIT_HASH}
+```gitignore
+node_modules
+data
+.env
+.env.*
+!.env.example
+*.log
+.git
 ```
 
-This enables version tracking in built images.
+## 書くときの決まり
 
-### Step 4: Add pre-docker-build.sh (Optional)
+- **ベースイメージ**: 版と digest の両方で固定する。digest はプラットフォーム別ではなく manifest index のものを使う。`ARG` で共通化すると Dependabot が更新できないので、各 `FROM` に直接書く。
+- **Dependabot**: `docker` エントリは自動メンテナンスの対象外なので、`docs/dependabot-guide.md` の「Docker」に従って手で足す。
+- **final の中身**: 本番依存と実行に要るファイルだけを個別に `COPY` する。`COPY . .` や、開発用の依存を入れたステージの継承はしない。
+- **実行ユーザー**: 非 root にする。書き込むディレクトリだけを作成して `chown` する。
+- **HEALTHCHECK**: HTTP サーバーなら付ける。ヘルス用のパスがなければ行ごと削る。
+- **コメント**: `#` は行頭にだけ書く。命令の後ろに書くとコメントにならず、引数として解釈される。
 
-If the project needs build-time preparation:
+## pre-docker-build.sh
 
-1. Create `pre-docker-build.sh` in the project root
-2. Make it executable: `chmod +x pre-docker-build.sh`
-3. The CI/CD pipeline runs this before docker build automatically
+コンテキスト外のファイルが要る場合だけ、プロジェクト直下に置く。CI/CD が `docker build` の前に実行する。
 
-Example use cases:
-- Generate code from templates
-- Build frontend assets
-- Download external resources
+- コンテナではなくランナー上で動く。Bun や uv が入っている前提で書かない。
+- PR では `test` と `final` の前に 1 回ずつ、計 2 回走る。2 回目でも失敗しないように書く。
+- 手元の `docker build` では実行されない。
 
-### Step 5: Validate Against CI/CD Requirements
+## 手本
 
-Checklist:
-- [ ] Dockerfile exists in project root
-- [ ] `test` stage exists (FROM ... AS test)
-- [ ] `final` stage exists (for deployable projects)
-- [ ] COMMIT_HASH is accepted as build argument
-- [ ] File follows best practices (minimal layers, .dockerignore)
+| 用途 | 参照先 |
+| --- | --- |
+| Bun のサーバー | `projects/cost-master/` |
+| 永続ボリューム、外部への HTTPS（slim に `ca-certificates` を追加） | `projects/u7agent-relay/` |
+| Playwright / Chromium の同梱 | `projects/browser-flow/` |
+| Node.js で実行、Vite でビルド | `projects/portfolio/` |
+| 静的ファイルを nginx で配信 | `projects/raw-webgl2-shader/` |
+| Python（uv） | `projects/_samples/fastapi-api-base/` |
+| `test` のみ（CI 専用） | `projects/_samples/cicd-ci-sample/` |
 
-## Examples
+ベースイメージを固定していないものもある。構成だけを参考にし、固定は上の決まりに従う。
 
-### Example 1: CI-Only Project (Library/Test Tool)
+## 確認
 
-Reference: `projects/_samples/cicd-ci-sample/Dockerfile`
+```bash
+docker build --target test --progress plain projects/<name>
+docker build --target final --build-arg COMMIT_HASH="$(git rev-parse --short HEAD)" -t <name>:local projects/<name>
+docker run --rm --entrypoint id <name>:local -u   # 0 なら root のまま
+docker run --rm -p 3000:3000 <name>:local
+```
 
-    # CI専用 - testステージのみ
-    FROM alpine:3.21 AS base
-
-    ARG COMMIT_HASH=""
-
-    WORKDIR /app
-
-    FROM base AS test
-    COPY scripts/ scripts/
-    COPY tests/ tests/
-
-    RUN chmod +x scripts/test.sh && \
-        ./scripts/test.sh
-
-    # finalステージはない - CI専用
-
-### Example 2: Full CI/CD Project (Application)
-
-Reference: `projects/_samples/cicd-cd-sample/Dockerfile`
-
-    # CD用 - マルチステージビルド
-    FROM alpine:3.21 AS base
-
-    ARG COMMIT_HASH=""
-
-    WORKDIR /app
-
-    FROM base AS builder
-    COPY src/ src/
-    RUN mkdir -p dist && \
-        cp src/* dist/
-
-    FROM base AS final
-    ARG COMMIT_HASH
-    ENV APP_VERSION="${COMMIT_HASH}"
-    COPY --from=builder /app/dist/ dist/
-    CMD ["cat", "dist/build-info.txt"]
-
-**Note:** For full CI/CD projects that need PR validation, add a `test` stage:
-
-    FROM base AS test
-    COPY . .
-    RUN ./run-tests.sh
-
-## Quality Check
-
-- [ ] Dockerfile has `test` stage defined with `AS test`
-- [ ] For CI/CD projects: `final` stage exists with `AS final`
-- [ ] For full CI/CD: both `test` and `final` stages exist
-- [ ] COMMIT_HASH build argument is handled
-- [ ] Base stage is used to share layers between test and final
-- [ ] Only necessary files are copied (use .dockerignore)
-- [ ] Commands are ordered by change frequency (dependencies first)
-
-## References
-
-- `docs/about-cicd.md` - CI/CD documentation
-- `projects/_samples/cicd-ci-sample/` - CI-only sample project
-- `projects/_samples/cicd-cd-sample/` - CD sample project
+実行できなかった確認は、済んだことにせず PR の Verification に書く。
