@@ -105,6 +105,8 @@ export type ComposerProps = {
   voiceInputScope?: string;
   /** 音声の操作中の phase。再実行 / 未送信の再送を App が止める根拠 */
   onVoiceInputPhaseChange?: (phase: VoiceInputComposerPhase) => void;
+  /** 本文に書きかけがあるか。会話スペースの切替が、消す前に確認を挟む根拠 */
+  onDraftChange?: (hasDraft: boolean) => void;
   /** 送信済みメッセージの編集対象。seq が変わったときだけ本文を入れる */
   editTarget?: { text: string; seq: number } | null;
   /** 編集モードをやめる。本文は下書きとして残す */
@@ -177,6 +179,7 @@ export function Composer({
   voiceInputModel = "",
   voiceInputScope,
   onVoiceInputPhaseChange,
+  onDraftChange,
   editTarget = null,
   onCancelEdit,
   onSend,
@@ -220,6 +223,8 @@ export function Composer({
     valueRef.current = next;
     setValue(next);
   }, []);
+  const hasDraft = value.trim() !== "";
+  useEffect(() => onDraftChange?.(hasDraft), [hasDraft, onDraftChange]);
   const readBody = useCallback(() => valueRef.current, []);
   const voice = useComposerVoiceDraft({
     inputRef,

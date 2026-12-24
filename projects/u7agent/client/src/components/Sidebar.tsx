@@ -1,17 +1,19 @@
 import { useState } from "react";
+import type { Space } from "server";
 import type { SidebarResize } from "../hooks/useSidebarWidth";
 import type { U7Agent } from "../hooks/useU7Agent";
 import { cn } from "../lib/cn";
 import { type SettingsSection, type SidebarMode } from "../lib/settingsNav";
 import { sortSessions } from "../lib/sessionList";
 import { sidebarSectionsStore, type SidebarSectionId } from "../lib/sidebarSections";
-import { CloseIcon, DisclosureChevronIcon, GearIcon, LogoStarIcon, PlusIcon } from "./icons";
+import { CloseIcon, DisclosureChevronIcon, GearIcon, PlusIcon } from "./icons";
 import { ActivityEntry, type ActivityEntryProps } from "./ActivityEntry";
 import { MenuItem } from "./MenuItem";
 import { SessionList } from "./sidebar/SessionList";
 import { SidebarResizeHandle } from "./sidebar/SidebarResizeHandle";
 import { SettingsNav } from "./sidebar/SettingsNav";
-import { SpaceChip } from "./sidebar/SpaceChip";
+import { SidebarBrand } from "./sidebar/SidebarBrand";
+import { SpaceSwitcher } from "./sidebar/SpaceSwitcher";
 
 export type SidebarProps = Omit<
   Pick<
@@ -37,13 +39,13 @@ export type SidebarProps = Omit<
   | "deleteSession"
   | "togglePinned"
 > & {
-  /** 会話一覧の見出しに出す現在の会話スペース名 */
-  spaceName: string;
+  /** 先頭の切替に出す会話スペースの一覧と、選択中の id */
+  spaces: readonly Space[];
+  spaceId: string;
+  onSelectSpace: (spaceId: string) => void;
   pinError?: string;
   /** BFF が返すデプロイ済みビルドの識別子 (health の `versions.commitHash`)。ローカル開発では未設定 */
   commitHash?: string;
-  /** 追加スペースか。スペースのチップをアクセントで出す */
-  conversationOnly: boolean;
   mode: SidebarMode;
   onSelectMode: (mode: SidebarMode) => void;
   activeSettingsSection: SettingsSection;
@@ -84,10 +86,11 @@ export function Sidebar({
   onClose,
   variant = "sidebar",
   resize,
-  spaceName,
+  spaces,
+  spaceId,
+  onSelectSpace,
   pinError,
   commitHash,
-  conversationOnly,
   ...props
 }: SidebarProps) {
   const sheet = variant === "sheet";
@@ -132,14 +135,20 @@ export function Sidebar({
         sheet ? null : "border-r border-line",
       )}
     >
-      <div className="flex items-center gap-3">
-        <div className="grid size-8 shrink-0 place-items-center rounded-xl border border-accent/25 bg-accent-wash text-accent-strong">
-          <LogoStarIcon />
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="text-sm font-semibold text-ink-strong">u7agent</div>
-          <div className="text-2xs text-ink-faint">local workspace</div>
-        </div>
+      <div className="flex min-w-0 items-center gap-2">
+        {/* 設定は全スペースで共通なので、settings モードでは切替を出さない */}
+        {mode === "settings" ? (
+          <div className="flex min-h-11 min-w-0 flex-1 items-center px-1.5">
+            <SidebarBrand />
+          </div>
+        ) : (
+          <SpaceSwitcher
+            spaces={spaces}
+            selectedId={spaceId}
+            onSelect={onSelectSpace}
+            onManage={() => onOpenSettingsSection("spaces")}
+          />
+        )}
         {sheet && onClose ? (
           <button
             type="button"
@@ -180,7 +189,7 @@ export function Sidebar({
               scrollbar-gutter が幅を取らず、2px だとサムが行の右端に重なる。::-webkit-scrollbar と同じ 8px */}
           <div className="scrollbar-stable grid min-h-0 flex-1 scroll-pt-8.5 scrollbar-thin content-start gap-4 overflow-y-auto pr-2">
             <section className="grid min-w-0">
-              <div className="sticky top-0 z-10 flex min-w-0 items-center gap-2 bg-panel">
+              <div className="sticky top-0 z-10 flex min-w-0 items-center bg-panel">
                 <button
                   type="button"
                   aria-expanded={chatsOpen}
@@ -193,7 +202,6 @@ export function Sidebar({
                     Chats
                   </span>
                 </button>
-                <SpaceChip name={spaceName} accent={conversationOnly} onOpen={() => onOpenSettingsSection("spaces")} />
               </div>
               <div id="sidebar-unassigned-content" className="tree-fold" data-open={chatsOpen} inert={!chatsOpen}>
                 <div>

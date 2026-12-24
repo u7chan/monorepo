@@ -124,6 +124,8 @@ export function NavSheet({ mode, onClose, ...sidebarProps }: NavSheetProps) {
           {...sidebarProps}
           newChat={closeThen(sidebarProps.newChat)}
           selectSession={closeThen(sidebarProps.selectSession)}
+          // 下書きがあると確認ダイアログを開くため、閉じ切ってから切り替える
+          onSelectSpace={closeAfter(sidebarProps.onSelectSpace)}
           handoffSession={closeAfter(sidebarProps.handoffSession)}
           forkSession={closeAfter(sidebarProps.forkSession)}
           onOpenSettingsSection={closeThen(sidebarProps.onOpenSettingsSection)}

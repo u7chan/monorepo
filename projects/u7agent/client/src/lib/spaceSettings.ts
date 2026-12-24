@@ -41,6 +41,17 @@ export function spaceRenameRequest(space: Space): PromptRequest {
   };
 }
 
+/** 切替の確認。App の作り直しで消える入力があるときだけ出し、止まらないものも併記する */
+export function spaceSwitchConfirmRequest(space: Space): ConfirmRequest {
+  return {
+    kind: "confirm",
+    title: "会話スペースを切り替え",
+    subject: { label: "切り替え先", value: space.name },
+    body: ["入力中の内容と未送信の添付は破棄されます。", "会話は残り、実行中の処理も止まりません。"],
+    confirmLabel: "切り替える",
+  };
+}
+
 /**
  * 削除の確認。会話の件数は出さず、消える対象と実行中・選択中の帰結だけを示す
  * (`docs/ui-layout.md#スペース`。件数を出すには一覧 DTO か別 API が要り、他タブで古くなる)。

@@ -876,6 +876,24 @@ export function ChevronDownIcon() {
   );
 }
 
+/** 押すと候補から選び直せる見出しに添える上下の chevron */
+export function SelectorIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="size-4"
+    >
+      <path d="M5 6.25 8 3.25l3 3M5 9.75l3 3 3-3" />
+    </svg>
+  );
+}
+
 /**
  * user の長文折りたたみ (UserMessageBody) の開閉。開いた状態の回転は CSS が
  * button の `aria-expanded` を見て行う (.user-message-chevron)

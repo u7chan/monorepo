@@ -81,11 +81,11 @@ export function SpacesApp() {
   }, [selection.fromUrl, selected, lingering]);
   const select = useCallback(
     (id: string) => {
-      if (!spaces.some((space) => space.id === id)) return;
+      if (!spacesRef.current.some((space) => space.id === id)) return;
       spaceSelectionStore.write(id);
       applySelection({ id, fromUrl: false, error: "" });
     },
-    [spaces, applySelection],
+    [applySelection],
   );
   const create = useCallback(async (name: string) => {
     const { space } = await createSpace(name);

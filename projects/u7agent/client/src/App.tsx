@@ -28,6 +28,7 @@ import { MarkdownImageProvider } from "./components/markdown/MarkdownImageRefs";
 import { useU7Agent, type SendMessageOptions } from "./hooks/useU7Agent";
 import { useElapsedMs } from "./hooks/useElapsedMs";
 import { useExitPhase } from "./hooks/useExitPhase";
+import { useLatestRef } from "./hooks/useLatestRef";
 import { useLayoutMode } from "./hooks/useLayoutMode";
 import { useMarkdownImageRawUrl } from "./hooks/useMarkdownImageRawUrl";
 import { useWorkFolderFiles } from "./hooks/useWorkFolderFiles";
@@ -66,6 +67,8 @@ import {
 import { sessionFilesRoot } from "./lib/sessionFiles";
 import { sessionEnvScope } from "./lib/sessionEnv";
 import { sessionsInSpace } from "./lib/spaceSessions";
+import { spaceSwitchConfirmRequest } from "./lib/spaceSettings";
+import { switchSpace } from "./lib/spaceSwitch";
 import { serveTunnelEntry } from "./lib/serveTunnel";
 import {
   servedAppBusy,
@@ -246,6 +249,19 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
   // スペースの切替は App ごと作り直すため、URL に会話を残すと新しいスペースで「見つかりません」になる。
   // 会話を持たない chat へ戻してから選ばせる (戻るボタンの backToChat とは目的が違う)
   const openChatWithoutSession = useCallback(() => navigate({ view: "chat" }), [navigate]);
+  const composerDraftRef = useRef(false);
+  const handleComposerDraftChange = useCallback((hasDraft: boolean) => {
+    composerDraftRef.current = hasDraft;
+  }, []);
+  const spaceRef = useLatestRef(space);
+  const handleSelectSpace = (spaceId: string) =>
+    void switchSpace(spaceId, {
+      current: () => ({ spaces: spaceRef.current.spaces, selectedId: spaceRef.current.selected.id }),
+      hasUnsentInput: () => composerDraftRef.current || app.attachments.length > 0 || voiceInputPhase !== "idle",
+      confirm: (target) => confirm(spaceSwitchConfirmRequest(target)),
+      navigateToChat: openChatWithoutSession,
+      select: (id) => spaceRef.current.select(id),
+    });
   /** 会話の全削除の直後。他タブへ知らせ、選択中のスペースが残っていれば一覧と開いた会話を取り直す */
   const syncAfterConversationReset = async (): Promise<void> => {
     try {
@@ -668,10 +684,11 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
   }, [app.dispatch, app.entryResolved, app.sessionId, handoffNote, onHandoffNoteShown]);
 
   const navProps = {
-    spaceName: space.selected.name,
+    spaces: space.spaces,
+    spaceId: space.selected.id,
+    onSelectSpace: handleSelectSpace,
     pinError: app.pinnedError,
     commitHash: app.health?.versions?.commitHash,
-    conversationOnly: space.selected.id !== "default",
     activity: activityEntry,
     mode: sidebarMode,
     onSelectMode: selectMode,
@@ -878,6 +895,7 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
               voiceInputModel={voiceInputAvailability.model}
               voiceInputScope={app.sessionId}
               onVoiceInputPhaseChange={setVoiceInputPhase}
+              onDraftChange={handleComposerDraftChange}
               activity={activity.text}
               activityState={activity.state}
               thinkingText={app.chat.thinkingText}
@@ -948,7 +966,8 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
                 onFilesRevealHandled={handleFilesRevealHandled}
                 onOpenTab={openSettingsTab}
                 onOpenSession={openSettingsSession}
-                onSelectSpace={openChatWithoutSession}
+                onSelectSpace={handleSelectSpace}
+                onSpaceRemoved={openChatWithoutSession}
                 onConversationsReset={syncAfterConversationReset}
                 onConversationsSettled={settleConversationReset}
                 onVoiceInputKeyChanged={voiceInputAvailability.reload}

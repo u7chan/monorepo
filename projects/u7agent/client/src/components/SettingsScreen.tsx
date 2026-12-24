@@ -49,8 +49,10 @@ export type SettingsScreenProps = {
   onOpenTab: <S extends SettingsTabSection>(section: S, subsection: SettingsSubsection<S>) => void;
   /** 設定面のリンクから会話へ移る (共有物の公開元 / ランタイムの起動元) */
   onOpenSession: (sessionId: string, spaceId?: string) => void;
-  /** 会話スペースの画面から、会話を持たないチャットへ移る */
-  onSelectSpace: () => void;
+  /** 会話スペースの切替 (確認と URL の扱いは App が持つ) */
+  onSelectSpace: (spaceId: string) => void;
+  /** 選択中の会話スペースを消した。会話を持たないチャットへ移る */
+  onSpaceRemoved: () => void;
   /** 会話の全削除が済んだ直後の取り直し (スペースと会話の一覧と、開いていた会話) */
   onConversationsReset: () => Promise<void>;
   /** 全削除の結果ダイアログを閉じた後。選択中のスペースが消えていたら既定スペースへ切り替える */
@@ -78,13 +80,14 @@ export function SettingsScreen({
   onOpenTab,
   onOpenSession,
   onSelectSpace,
+  onSpaceRemoved,
   onConversationsReset,
   onConversationsSettled,
   onVoiceInputKeyChanged,
 }: SettingsScreenProps): ReactElement {
   switch (section) {
     case "spaces":
-      return <SpaceSettingsPage {...page} onSelectSpace={onSelectSpace} />;
+      return <SpaceSettingsPage {...page} onSelectSpace={onSelectSpace} onSpaceRemoved={onSpaceRemoved} />;
     case "agents":
       return (
         <AgentSettingsPage

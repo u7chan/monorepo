@@ -178,7 +178,7 @@ export function activityFinishedLabel(
   const time = messageTimeLabel(row.finishedAt, { now, timeZone: options.timeZone });
   return row.durationMs === undefined
     ? `${time} 終了`
-    : `${time} 終了 · 所要 ${formatActivityDuration(row.durationMs)}`;
+    : `${time} 終了（所要 ${formatActivityDuration(row.durationMs)}）`;
 }
 
 /** 所要時間の読み上げ用の表記 (18分24秒 / 1時間2分)。秒は所要が 1 分未満のときだけ出す */
