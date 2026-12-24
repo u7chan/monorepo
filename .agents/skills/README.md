@@ -6,7 +6,7 @@
 
 | Skill | Description |
 |-------|-------------|
-| [dockerfile-designer](dockerfile-designer/SKILL.md) | Activates when asked to create a Dockerfile or when working on a new project in the monorepo |
+| [dockerfile-designer](dockerfile-designer/SKILL.md) | `projects/` 配下の Dockerfile を CI/CD の約束に沿って作成・変更・レビューする |
 | [license-check](license-check/SKILL.md) | Node/Python dependency の OSS ライセンスチェックをこの monorepo でローカル実行する時に使う |
 | [github-dependabot-maintain](github-dependabot-maintain/SKILL.md) | `.github/dependabot.yml` を `projects/` 構成と同期させる |
 | [dependabot-pr-batch-process](dependabot-pr-batch-process/SKILL.md) | 明示依頼時のみ、ラベル付き Dependabot PR を保守的に監査し順に squash merge |
