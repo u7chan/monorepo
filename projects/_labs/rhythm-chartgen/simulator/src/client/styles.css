@@ -204,6 +204,7 @@ h1 b {
   grid-area: stage;
   position: relative;
   overflow: hidden;
+  container-type: inline-size;
 }
 
 .stage canvas {
@@ -215,10 +216,64 @@ h1 b {
   -webkit-user-select: none;
 }
 
-.auto {
+.options {
   position: absolute;
-  top: 10px;
-  right: 12px;
+  inset: 10px 12px auto;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.options > * {
+  pointer-events: auto;
+}
+
+/* レーンの横に置けない幅では、叩くつもりで押してしまう */
+@container (max-width: 710px) {
+  .options.tapping {
+    display: none;
+  }
+}
+
+.hi-speed {
+  display: flex;
+}
+
+.hi-speed button {
+  width: 40px;
+  min-height: 40px;
+  padding: 0;
+  font-size: 16px;
+}
+
+.hi-speed button:first-child {
+  border-radius: 6px 0 0 6px;
+}
+
+.hi-speed button:last-child {
+  border-radius: 0 6px 6px 0;
+}
+
+.hi-speed output {
+  display: grid;
+  align-content: center;
+  width: 66px;
+  font-size: 17px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  text-align: center;
+  background: var(--raised);
+  border-block: 1px solid var(--line);
+}
+
+.hi-speed small {
+  font-size: 10px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.auto {
   min-height: 40px;
   font-size: 13px;
 }
@@ -258,7 +313,7 @@ h1 b {
 
 .meter {
   position: absolute;
-  top: 10px;
+  top: 60px;
   left: 12px;
   display: grid;
   grid-template-columns: auto auto;
@@ -620,15 +675,14 @@ h1 b {
   pointer-events: none;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 900px), (max-height: 500px) {
   .app {
-    grid-template:
-      "library" auto "stage" minmax(0, 1fr)
-      "dock" auto "side" auto / minmax(0, 1fr);
-    height: auto;
+    grid-template-areas: "library" "stage" "dock" "side";
     grid-template-rows:
-      auto calc(100dvh - 300px - env(safe-area-inset-bottom))
+      auto max(320px, 100dvh - 300px - env(safe-area-inset-bottom))
       auto auto;
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
   }
 
   .library {
@@ -664,11 +718,6 @@ h1 b {
     padding: 5px 10px;
   }
 
-  /* 演奏中も出しておくと、右端のレーンを叩くつもりで押してしまう */
-  .auto.playing {
-    display: none;
-  }
-
   .side {
     border-top: 1px solid var(--line);
     border-left: 0;
@@ -702,6 +751,24 @@ h1 b {
 
   .timeline {
     height: 80px;
+  }
+}
+
+/* スマートフォンの横向き。縦に積むと、譜面の高さがほとんど残らない */
+@media (max-height: 500px) and (min-width: 600px) {
+  .app {
+    grid-template:
+      "stage library" auto
+      "stage dock" auto
+      "stage side" auto / minmax(0, 1fr) minmax(0, 1fr);
+    padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  }
+
+  .stage {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    height: 100dvh;
   }
 }
 

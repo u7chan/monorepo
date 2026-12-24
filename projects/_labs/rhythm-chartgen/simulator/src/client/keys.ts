@@ -1,7 +1,7 @@
 import { DIFFICULTIES } from "../shared/contract"
 import { LEAD_IN_MS } from "./audio/transport"
 import { player } from "./player"
-import { settings } from "./settings"
+import { changeHiSpeed, settings } from "./settings"
 
 const LANE_KEYS = ["KeyD", "KeyF", "KeyJ", "KeyK"]
 
@@ -47,9 +47,9 @@ function shortcut({ code, shiftKey }: KeyboardEvent): (() => void) | undefined {
     case "ArrowRight":
       return () => player.step(beats)
     case "ArrowUp":
-      return () => changeSpeed(0.5)
+      return () => changeHiSpeed(shiftKey ? 0.1 : 0.5)
     case "ArrowDown":
-      return () => changeSpeed(-0.5)
+      return () => changeHiSpeed(shiftKey ? -0.1 : -0.5)
     case "KeyA":
       return () => (settings.auto.value = !settings.auto.value)
     case "Home":
@@ -66,11 +66,4 @@ function shortcut({ code, shiftKey }: KeyboardEvent): (() => void) | undefined {
       return () =>
         player.selectDifficulty(DIFFICULTIES[Number(code.at(-1)) - 1]!)
   }
-}
-
-function changeSpeed(amount: number) {
-  settings.speed.value = Math.min(
-    Math.max(settings.speed.value + amount, 1),
-    10,
-  )
 }

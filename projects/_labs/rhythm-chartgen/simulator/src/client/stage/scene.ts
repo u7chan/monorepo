@@ -312,10 +312,13 @@ export class Scene {
 
   #drawNotes({ position, travel, states, noteColors }: Frame) {
     const sprites = this.#sprites
-    const { lane, left, height } = this.#layout
+    const { lane, left, height, line } = this.#layout
     const { times, lanes } = this.#track
     const colors = this.#colors[noteColors]
-    const thickness = Math.round(Math.min(Math.max(lane * 0.23, 14), 20))
+    // 幅だけで決めると、背の低い画面で前後のノーツがくっついて見える
+    const thickness = Math.round(
+      Math.min(Math.max(Math.min(lane * 0.23, line * 0.034), 12), 20),
+    )
     for (
       let index = lowerBound(times, position - travel);
       index < times.length;

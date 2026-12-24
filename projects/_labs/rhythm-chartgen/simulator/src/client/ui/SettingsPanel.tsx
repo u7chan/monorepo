@@ -1,5 +1,6 @@
 import type { Signal } from "hono/jsx/signal"
 import { settings } from "../settings"
+import { HI_SPEED, travelMs } from "../stage/hiSpeed"
 import { formatSigned } from "./format"
 
 export function SettingsPanel() {
@@ -11,12 +12,12 @@ export function SettingsPanel() {
         state={settings.clap}
       />
       <Slider
-        label="ノーツの速さ"
-        state={settings.speed}
-        min={1}
-        max={10}
-        step={0.5}
-        show={(v) => v.toFixed(1)}
+        label="ハイスピード"
+        state={settings.hiSpeed}
+        min={HI_SPEED.min}
+        max={HI_SPEED.max}
+        step={HI_SPEED.step}
+        show={(v) => `${v.toFixed(1)}（${travelMs(v).toFixed(0)} ms）`}
       />
       <Slider
         label="再生速度"
@@ -132,7 +133,7 @@ const KEYS = [
   ["A", "自動演奏"],
   ["Space", "再生 / 停止"],
   ["← →", "1 拍ずつ移動（Shift で 4 拍）"],
-  ["↑ ↓", "ノーツの速さ"],
+  ["↑ ↓", "ハイスピード（Shift で細かく）"],
   ["Home", "先頭へ"],
   ["1 2 3", "難易度"],
   ["[ ]", "区間の始め / 終わり（Esc で解除）"],

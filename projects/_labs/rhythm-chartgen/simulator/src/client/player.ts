@@ -18,7 +18,8 @@ import {
   type Tally,
   type Track,
 } from "./game/session"
-import { settings, travelMs } from "./settings"
+import { settings } from "./settings"
+import { travelMs } from "./stage/hiSpeed"
 import type { Frame, Scene } from "./stage/scene"
 import { createWaveform, type Waveform } from "./timeline/waveform"
 
@@ -178,7 +179,7 @@ class Player {
     if (!this.#scene) return
     this.seek(
       this.position +
-        this.#scene.toDuration(pixels, travelMs(settings.speed.value)),
+        this.#scene.toDuration(pixels, travelMs(settings.hiSpeed.value)),
     )
   }
 
@@ -346,7 +347,7 @@ class Player {
       combo: session.tally.combo,
       auto: session.auto,
       playing,
-      travel: travelMs(settings.speed.value),
+      travel: travelMs(settings.hiSpeed.value),
       noteColors: settings.noteColors.value,
       showEvents: settings.events.value,
       wall: settings.wall.value,

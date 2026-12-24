@@ -1,6 +1,7 @@
 import { signal } from "hono/jsx/signal"
 import { player } from "../player"
-import { settings } from "../settings"
+import { changeHiSpeed, settings } from "../settings"
+import { HI_SPEED } from "../stage/hiSpeed"
 import { Scene } from "../stage/scene"
 
 const LINE_HEIGHT = 32
@@ -83,10 +84,48 @@ export function Stage() {
         onPointerCancel={release}
         onWheel={scroll}
       />
-      <AutoPlay />
+      <Options />
       <Status />
       <Meter />
     </section>
+  )
+}
+
+function Options() {
+  const tapping = player.playing.value && !settings.auto.value
+  return (
+    <div class={tapping ? "options tapping" : "options"}>
+      <HiSpeed />
+      <AutoPlay />
+    </div>
+  )
+}
+
+function HiSpeed() {
+  const value = settings.hiSpeed.value
+  return (
+    <div class="hi-speed" role="group" aria-label="ハイスピード">
+      <button
+        type="button"
+        aria-label="遅くする"
+        disabled={value <= HI_SPEED.min}
+        onClick={() => changeHiSpeed(-0.5)}
+      >
+        −
+      </button>
+      <output>
+        <small aria-hidden="true">HI-SPEED</small>
+        {value.toFixed(1)}
+      </output>
+      <button
+        type="button"
+        aria-label="速くする"
+        disabled={value >= HI_SPEED.max}
+        onClick={() => changeHiSpeed(0.5)}
+      >
+        ＋
+      </button>
+    </div>
   )
 }
 
@@ -94,7 +133,7 @@ function AutoPlay() {
   return (
     <button
       type="button"
-      class={player.playing.value ? "auto playing" : "auto"}
+      class="auto"
       aria-pressed={`${settings.auto.value}`}
       onClick={() => (settings.auto.value = !settings.auto.value)}
     >
