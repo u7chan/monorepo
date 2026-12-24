@@ -3,6 +3,7 @@ import { readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { demoAccount } from '../../demo/site'
 import { createApp } from '../../src/server/app'
+import { createSecretKey } from '../../src/server/credentials/secret-key'
 import type { FlowList, PageAction, PageView } from '../../src/shared/types'
 import { demoSecrets, registerPin, serveDemoSite, temporaryDir } from '../helpers'
 
@@ -263,6 +264,40 @@ describe('暗号鍵', () => {
       register(id, 'パスワード', demoAccount.password),
     ])
     expect((await runToEnd(id)).lastRun?.status).toBe('succeeded')
+  })
+
+  it('別々のサーバーが同時に作っても、先にできた鍵を全員が使う', async () => {
+    const servers = Array.from({ length: 5 }, () => createSecretKey(keysDir))
+    const ciphers = await Promise.all(servers.map(({ create }) => create()))
+    const values = ciphers.map((cipher) => cipher.encrypt('x', 'place'))
+    const reopened = (await createSecretKey(keysDir).read())!
+    expect(values.map((value) => reopened.decrypt(value, 'place'))).toEqual(Array(5).fill('x'))
+    expect(await readdir(keysDir)).toEqual(['secret-key'])
+    expect((await stat(keyPath())).mode & 0o777).toBe(0o600)
+  })
+
+  it('別々のサーバーで最初の登録が重なっても、起動し直して両方を使える', async () => {
+    const ids = [await saveFlow(), await saveFlow()]
+    const apps = [openApp(), openApp()]
+    await Promise.all(
+      ids.map(async (id, index) => {
+        const response = await apps[index]!.request(`${base}/api/credentials/${id}`, {
+          method: 'PUT',
+          headers: { Origin: base, 'Content-Type': 'application/json', Cookie: cookie },
+          body: JSON.stringify({ origin: site.origin, name: 'ID', value: 'x' }),
+        })
+        expect(response.status).toBe(200)
+      }),
+    )
+    app = openApp()
+    for (const id of ids) {
+      const opened = await send('POST', '/api/pages', {
+        id,
+        url: flowOf().url,
+        actions: [fill('ID', 'ID')],
+      })
+      expect(((await opened.json()) as PageView).stopped).toBeNull()
+    }
   })
 
   it('なくなっても作り直さず、戻せば使え、すべて削除すれば登録し直せる', async () => {
