@@ -1,4 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" rx="7" fill="#17201b"/>
-  <path d="M9 16h13M18 11l5 5-5 5" fill="none" stroke="#4ade80" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>u7agent Relay</title>
+  <rect width="512" height="512" rx="112" fill="#17201b"/>
+  <path d="M196 256h120" fill="none" stroke="#4ade80" stroke-width="44"/>
+  <g fill="none" stroke="#4ade80" stroke-width="44">
+    <circle cx="136" cy="256" r="60"/>
+    <circle cx="376" cy="256" r="60"/>
+  </g>
 </svg>
