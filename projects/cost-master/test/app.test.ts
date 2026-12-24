@@ -252,6 +252,17 @@ describe("PUT /api/judgments", () => {
     expect(written).toHaveLength(0);
   });
 
+  test("メモだけを送ると前後の空白を除いて書き、判断は変えない", async () => {
+    const { store, written } = recordingStore(() => JSON.stringify({ models: [{ modelId: "a", enabled: false }] }));
+    const response = await appOf({ ok: true, payload: PAYLOAD }, store).request(
+      ENDPOINT,
+      bodyOf({ modelId: "a", note: " 高価 " }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(JSON.parse(written[0] ?? "")).toEqual({ models: [{ modelId: "a", enabled: false, note: "高価" }] });
+  });
+
   test("形の違う要求は理由付きで 400", async () => {
     const app = appOf({ ok: true, payload: PAYLOAD });
     const cases: [unknown, string][] = [
@@ -260,6 +271,10 @@ describe("PUT /api/judgments", () => {
       [{ enabled: false }, "model-id"],
       [{ modelId: "", enabled: false }, "model-id"],
       [{ modelId: "a", enabled: "false" }, "enabled"],
+      [{ modelId: "a", enabled: "false", note: "高価" }, "enabled"],
+      [{ modelId: "a" }, "enabled"],
+      [{ modelId: "a", note: 1 }, "note"],
+      [{ modelId: "a", enabled: false, note: null }, "note"],
     ];
 
     for (const [body, reason] of cases) {

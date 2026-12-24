@@ -7,6 +7,7 @@ import {
   type CostMasterPayload,
   type CostModelPrice,
   type CostUnit,
+  type JudgmentChange,
 } from "../shared/contract";
 
 /** `src/server/data/prices.json` の 1 行。請求単位（billable）ごとに持つ */
@@ -255,10 +256,10 @@ export function parseJudgmentFile(value: unknown): JudgmentParseResult {
 export type JudgmentPlan = { changed: false } | { changed: true; text: string };
 
 /**
- * 画面からの 1 行更新の計画。有効値の既定 true は `buildPayload` と同じ規則。
+ * 画面からの 1 行更新の計画。`change` に無い項目は変えない。有効値の既定 true は `buildPayload` と同じ規則。
  * 一致する行が複数ある入力は想定外（呼び出し側が `parseJudgmentFile` の `dropped` で先に止める）。
  */
-export function planJudgment(value: unknown, modelId: string, enabled: boolean): JudgmentPlan | null {
+export function planJudgment(value: unknown, modelId: string, change: JudgmentChange): JudgmentPlan | null {
   if (typeof value !== "object" || value === null) {
     return null;
   }
@@ -270,18 +271,30 @@ export function planJudgment(value: unknown, modelId: string, enabled: boolean):
   }
 
   const index = models.findIndex((item) => isJudgmentRowOf(item, modelId));
-  const current = index === -1 ? true : (models[index] as { enabled?: unknown }).enabled === true;
+  const row: Record<string, unknown> =
+    index === -1 ? { modelId, enabled: true } : { ...(models[index] as Record<string, unknown>) };
+  const enabled = change.enabled ?? row["enabled"] === true;
+  const currentNote = typeof row["note"] === "string" ? row["note"] : "";
+  const note = change.note ?? currentNote;
 
-  if (current === enabled) {
+  if (enabled === (row["enabled"] === true) && note === currentNote) {
     return { changed: false };
+  }
+
+  row["enabled"] = enabled;
+
+  if (note === "") {
+    delete row["note"];
+  } else {
+    row["note"] = note;
   }
 
   const next = models.slice();
 
   if (index === -1) {
-    next.push({ modelId, enabled });
+    next.push(row);
   } else {
-    next[index] = { ...(models[index] as Record<string, unknown>), enabled };
+    next[index] = row;
   }
 
   return { changed: true, text: JSON.stringify({ ...(value as Record<string, unknown>), models: next }, null, 2) };

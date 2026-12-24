@@ -27,7 +27,7 @@ export type AppDeps = {
 /** マスタのアップロード上限。実データは 30 KiB 程度で、1 MiB を超えるものは壊れた入力として扱う */
 export const MASTER_UPLOAD_MAX_BYTES = 1_048_576;
 
-/** 1 行だけ変える要求の上限。`modelId` と boolean だけなので、全体を置き換えるアップロードと分ける */
+/** 1 行だけ変える要求の上限。1 モデル分の判断とメモだけなので、全体を置き換えるアップロードと分ける */
 export const JUDGMENT_MAX_BYTES = 16_384;
 
 /**
@@ -123,7 +123,7 @@ export function createApp(deps: AppDeps) {
     },
   );
 
-  // 画面のスイッチから 1 行だけ変える。全体を置き換えるアップロードとは別の経路
+  // 画面のスイッチとメモから 1 行だけ変える。全体を置き換えるアップロードとは別の経路
   app.put(
     "/api/judgments",
     bodyLimit({
@@ -172,7 +172,7 @@ export function createApp(deps: AppDeps) {
         return c.json({ error: "invalid", reason: "rows" }, 400);
       }
 
-      const plan = planJudgment(value, update.modelId, update.enabled);
+      const plan = planJudgment(value, update.modelId, update);
 
       if (plan === null) {
         return masterUnavailable(c);
@@ -232,7 +232,7 @@ function masterUnavailable(c: Context) {
 /** 要求の形だけを見る。現在のマスタと突き合わせる判定は呼び出し側で行う */
 async function readJudgmentUpdate(
   request: Request,
-): Promise<JudgmentUpdate | { reason: "body" | "model-id" | "enabled" }> {
+): Promise<JudgmentUpdate | { reason: "body" | "model-id" | "enabled" | "note" }> {
   let text: string;
 
   try {
@@ -253,17 +253,25 @@ async function readJudgmentUpdate(
     return { reason: "body" };
   }
 
-  const row = value as { modelId?: unknown; enabled?: unknown };
+  const row = value as { modelId?: unknown; enabled?: unknown; note?: unknown };
 
   if (typeof row.modelId !== "string" || row.modelId === "") {
     return { reason: "model-id" };
   }
 
-  if (typeof row.enabled !== "boolean") {
+  if (row.note !== undefined && typeof row.note !== "string") {
+    return { reason: "note" };
+  }
+
+  if (row.enabled === undefined ? row.note === undefined : typeof row.enabled !== "boolean") {
     return { reason: "enabled" };
   }
 
-  return { modelId: row.modelId, enabled: row.enabled };
+  return {
+    modelId: row.modelId,
+    ...(typeof row.enabled === "boolean" ? { enabled: row.enabled } : {}),
+    ...(row.note === undefined ? {} : { note: row.note.trim() }),
+  };
 }
 
 /**

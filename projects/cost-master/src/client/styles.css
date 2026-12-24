@@ -316,10 +316,11 @@ code {
   pointer-events: none;
 }
 
-.search input {
+.search input,
+.note-input {
   width: 100%;
   min-height: 44px;
-  padding: 8px 6px 8px 36px;
+  padding: 8px 12px;
   background: var(--cm-surface);
   color: var(--cm-ink);
   border: 1px solid var(--cm-control-line);
@@ -330,12 +331,18 @@ code {
   text-overflow: ellipsis;
 }
 
-.search input:focus-visible {
+.search input {
+  padding: 8px 6px 8px 36px;
+}
+
+.search input:focus-visible,
+.note-input:focus-visible {
   border-color: var(--cm-accent);
   outline-offset: 0;
 }
 
-.search input::placeholder {
+.search input::placeholder,
+.note-input::placeholder {
   color: var(--cm-muted);
   font-size: 13px;
   opacity: 1;
@@ -431,6 +438,7 @@ code {
   grid-template-areas:
     "name name toggle"
     "facts price toggle"
+    "note note note"
     "detail detail detail";
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
@@ -504,8 +512,44 @@ code {
   height: 16px;
 }
 
-.more[aria-expanded="true"] .icon {
+.more[aria-expanded="true"]:not(.note-button) .icon {
   transform: rotate(180deg);
+}
+
+.note-button {
+  gap: 4px;
+  color: var(--cm-muted);
+  font-size: 13px;
+}
+
+.note-button[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.model-note {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.note-form {
+  grid-area: note;
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 6px 0;
+}
+
+.note-input {
+  flex: 1 1 100%;
+  width: auto;
+  resize: vertical;
+  min-width: 0;
+}
+
+.note-form .notice {
+  flex: 1 1 100%;
 }
 
 .price {
@@ -795,6 +839,10 @@ code {
     padding-left: 0;
   }
 
+  .note-input {
+    flex: 1 1 0;
+  }
+
   .master-actions,
   .master-actions .button {
     flex: none;
@@ -805,6 +853,7 @@ code {
   .model {
     grid-template-areas:
       "name facts price toggle"
+      "note note note note"
       "detail detail detail detail";
     grid-template-columns: minmax(0, 1fr) 350px auto auto;
     padding-block: 2px;
@@ -819,7 +868,7 @@ code {
     flex: 0 0 150px;
   }
 
-  .more {
+  .more:not(.note-button) {
     margin-left: auto;
   }
 }

@@ -99,10 +99,13 @@ export type CostMasterHealth = {
 
 export type CostMasterError = { error: "master_unavailable" };
 
-/** 画面のスイッチから 1 モデルの判断を変える要求 */
-export type JudgmentUpdate = {
-  modelId: string;
-  enabled: boolean;
+/** 1 モデルの判断のうち変える項目。`note` の "" はメモの削除 */
+export type JudgmentChange = {
+  enabled?: boolean;
+  note?: string;
 };
+
+/** 画面から 1 モデルの判断を変える要求。`enabled` と `note` の少なくとも片方を持つ */
+export type JudgmentUpdate = JudgmentChange & { modelId: string };
 
 export type JudgmentApplied = { applied: true };

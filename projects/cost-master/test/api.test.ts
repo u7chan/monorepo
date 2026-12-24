@@ -11,7 +11,7 @@ describe("judgmentErrorMessage", () => {
 
   test("400 は reason で案内を分け、未知の理由は入力の誤りとして扱う", () => {
     expect(judgmentErrorMessage(400, "rows")).toBe(
-      "現在の enabled.json に不正な行があります。ダウンロードして直し、アップロードしてください",
+      "現在の enabled.json に不正な行があります。README の「enabled.json の復旧」の手順で直してください",
     );
     expect(judgmentErrorMessage(400, "")).toBe("送信内容が不正です。画面を再読み込みしてやり直してください");
   });

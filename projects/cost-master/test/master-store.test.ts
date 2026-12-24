@@ -271,7 +271,7 @@ describe("画面からの判断の反映", () => {
     writeFileSync(join(dir, "enabled.json"), JSON.stringify({ models: [] }));
     const store = newStore(dir);
     const before = readFileSync(join(dir, "enabled.json"), "utf8");
-    const plan = planJudgment(JSON.parse(before), "krea/krea-2-large", false);
+    const plan = planJudgment(JSON.parse(before), "krea/krea-2-large", { enabled: false });
 
     expect(plan?.changed).toBe(true);
 

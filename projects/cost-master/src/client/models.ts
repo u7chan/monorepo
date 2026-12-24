@@ -5,7 +5,9 @@ import {
   type CostModelPrice,
   type CostSide,
   type CostUnit,
+  type JudgmentChange,
 } from "../shared/contract";
+import { formatCost, formatFetchedAt } from "../shared/format";
 
 export type ModelGroup = {
   modelId: string;
@@ -272,11 +274,57 @@ function compareByCost(a: ModelEntry, b: ModelEntry): number {
 }
 
 /** 画面で確定した判断を 1 モデル分だけ反映する。同じモデルに価格行が複数あるので全行を揃える */
-export function withModelEnabled(payload: CostMasterPayload, modelId: string, enabled: boolean): CostMasterPayload {
+export function withJudgment(payload: CostMasterPayload, modelId: string, change: JudgmentChange): CostMasterPayload {
   return {
     ...payload,
-    models: payload.models.map((model) => (model.modelId === modelId ? { ...model, enabled } : model)),
+    models: payload.models.map((model) =>
+      model.modelId === modelId
+        ? {
+            ...model,
+            enabled: change.enabled ?? model.enabled,
+            note: change.note === undefined ? model.note : change.note || null,
+          }
+        : model,
+    ),
   };
+}
+
+export const KIND_LABEL: Record<CostKind, string> = { image: "画像", speech: "音声" };
+
+/** 人が読むための書き出し。取り込みには使わない */
+export function judgmentsMarkdown(payload: CostMasterPayload): string {
+  const entries = buildSections(groupByModel(payload.models), "name").flatMap((section) => section.entries);
+  const hidden = entries.filter(({ group }) => !group.enabled);
+  const noted = entries.filter(({ group }) => group.enabled && group.note !== null);
+
+  return [
+    "# コストマスタの判断",
+    `価格の取得: ${formatFetchedAt(payload.fetchedAt)}（v${payload.version}）`,
+    ...markdownSection("出さないモデル", hidden),
+    ...(noted.length === 0 ? [] : markdownSection("メモのある「出す」モデル", noted)),
+  ]
+    .join("\n\n")
+    .concat("\n");
+}
+
+function markdownSection(title: string, entries: readonly ModelEntry[]): string[] {
+  const rows = entries.map(({ group, summary: { lowest } }) => {
+    const price = formatCost(lowest.costUsd, lowest.unit);
+
+    return `| ${[group.modelId, KIND_LABEL[group.kind], price, group.note ?? ""].map(markdownCell).join(" | ")} |`;
+  });
+
+  return [
+    `## ${title}（${entries.length} 件）`,
+    rows.length === 0
+      ? "なし"
+      : ["| モデル | 種類 | 最安単価 | メモ |", "| --- | --- | --- | --- |", ...rows].join("\n"),
+  ];
+}
+
+/** 表と文字装飾を崩す記号を無効にする。メモは自由入力なので、改行も 1 行に畳む */
+function markdownCell(text: string): string {
+  return text.replace(/[\\|`*_[\]<>~]/g, "\\$&").replace(/\s*[\r\n]+\s*/g, " ");
 }
 
 /** 一覧で名前を拾いやすくするため、`modelId` を提供元と名前に分ける。`/` が無い id は名前だけにする */
