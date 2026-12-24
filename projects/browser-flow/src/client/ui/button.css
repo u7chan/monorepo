@@ -62,7 +62,7 @@
       color: #ffffff;
 
       &:hover:enabled {
-        filter: brightness(1.08);
+        background: var(--color-danger-solid-hover);
       }
     }
 
