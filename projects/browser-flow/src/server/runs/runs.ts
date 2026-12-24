@@ -22,7 +22,11 @@ export function createRuns(
     for (const listener of listeners) listener(run)
   }
 
-  async function run(flow: Flow, credentials: Credentials): Promise<Run> {
+  async function run(
+    flow: Flow,
+    credentials: Credentials,
+    id: string = crypto.randomUUID(),
+  ): Promise<Run> {
     if (current) throw new AlreadyRunningError()
     const mask = flowMask(flow, options.secrets, credentials)
     const log: StepLog[] = []
@@ -33,6 +37,7 @@ export function createRuns(
       if (last) last.ms = Math.round(performance.now() - stepStartedAt)
     }
     let running: Run = {
+      id,
       flowId: flow.id,
       steps: flow.steps.map((step) => describeStep(step, mask)),
       step: null,

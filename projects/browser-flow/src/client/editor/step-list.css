@@ -109,6 +109,27 @@
       }
     }
 
+    .description-setting {
+      display: grid;
+      gap: 4px;
+      margin-top: 16px;
+
+      label {
+        font-size: 14px;
+        font-weight: 600;
+      }
+
+      textarea {
+        padding-block: 8px;
+        resize: vertical;
+      }
+
+      p {
+        color: var(--color-muted);
+        font-size: 13px;
+      }
+    }
+
     .shots-setting {
       margin-top: 16px;
 

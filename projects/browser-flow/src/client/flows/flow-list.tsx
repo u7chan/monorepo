@@ -1,4 +1,5 @@
 import { openEditor } from '../editor/editor-store'
+import { McpButton, McpDialog } from '../mcp/mcp-dialog'
 import { ShotsDialog } from '../runs/shots-dialog'
 import { Alert } from '../ui/alert'
 import { Button } from '../ui/button'
@@ -19,6 +20,7 @@ export function FlowList() {
       <header>
         <h1>browser-flow</h1>
         <div class="add-flow">
+          <McpButton />
           <ImportButton />
           <span class="create">
             <Button look="outline" onClick={() => openEditor()}>
@@ -54,6 +56,7 @@ export function FlowList() {
       <DeleteFlowDialog />
       <ExportFlowDialog />
       <ImportDialog />
+      <McpDialog />
       <ShotsDialog />
     </main>
   )

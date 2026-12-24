@@ -1,0 +1,44 @@
+@layer features {
+  @scope (.mcp-dialog) to (.copy-block > *) {
+    :scope {
+      box-sizing: border-box;
+      width: min(100% - 32px, 480px);
+      padding: 24px;
+      border: 1px solid var(--color-divider);
+      border-radius: var(--radius);
+      background: var(--color-surface);
+      color: var(--color-text);
+    }
+
+    :scope::backdrop {
+      background: rgb(0 0 0 / 0.5);
+    }
+
+    h2 {
+      font-size: 16px;
+    }
+
+    p {
+      margin-top: 8px;
+      color: var(--color-muted);
+      font-size: 14px;
+    }
+
+    .alert,
+    .copy-block {
+      margin-top: 12px;
+    }
+
+    .buttons {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .close {
+      display: grid;
+      margin-top: 16px;
+    }
+  }
+}

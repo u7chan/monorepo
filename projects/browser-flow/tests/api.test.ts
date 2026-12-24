@@ -208,6 +208,7 @@ describe('下書き', () => {
     const flow = {
       url: 'https://example.com/a',
       name: '価格',
+      description: '',
       actions: [{ kind: 'click', target: { by: 'css', css: 'button' } }],
       fields: [{ name: '価格', css: 'p' }],
       screenshots: true,
@@ -681,6 +682,17 @@ steps:
       expect((await readdir(flowsDir)).sort()).toEqual(['mypage.yaml', file])
     })
 
+    it('説明を書いて保存しても、前回の結果を残し、もう一度編集できる', async () => {
+      await writeFile(join(flowsDir, file), source())
+      const before = await runToEnd('prices')
+      const description = '店頭価格を取る。\n朝に更新: 9:00'
+      expect((await update({ ...before.editable, description })).status).toBe(200)
+      const after = (await list()).flows.find(({ id }) => id === 'prices')
+      expect(after).toMatchObject({ description, lastSuccess: before.lastSuccess })
+      expect((await update({ ...after?.editable, description: '' })).status).toBe(200)
+      expect(await readFile(join(flowsDir, file), 'utf8')).toBe(source())
+    })
+
     it('画面を残さないように変えると、残っていた画面だけを消す', async () => {
       await writeFile(join(flowsDir, file), source())
       const before = await runToEnd('prices')
@@ -758,7 +770,7 @@ steps:
 
     it.each([
       ['コメント', (yaml: string) => `# メモ\n${yaml}`],
-      ['説明', (yaml: string) => yaml.replace('baseUrl', 'description: 説明\nbaseUrl')],
+      ['説明の引用符', (yaml: string) => yaml.replace('baseUrl', 'description: "説明"\nbaseUrl')],
       ['数値の指定', (yaml: string) => `${yaml}        type: number\n`],
       ['css 以外の指定', (yaml: string) => yaml.replace(/css: tr.*/, 'text: 198円')],
       ['css 以外だけの指定', (yaml: string) => yaml.replace(/css: .*/g, 'text: 198円')],

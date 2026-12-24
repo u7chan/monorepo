@@ -1,5 +1,5 @@
 @layer features {
-  @scope (.run-values) {
+  @scope (.copy-block) {
     :scope {
       border-radius: var(--radius);
       background: var(--color-code);

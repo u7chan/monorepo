@@ -16,11 +16,14 @@
     "check": "bun fmt --check && bun run lint && bun run typecheck && bun run test"
   },
   "dependencies": {
+    "@modelcontextprotocol/server": "^2.6.0",
     "hono": "5.0.5",
     "playwright": "^1.66.1",
-    "yaml": "^2.9.1"
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "^2.6.0",
     "@types/bun": "^1.5.0",
     "typescript": "^7.1.2"
   }

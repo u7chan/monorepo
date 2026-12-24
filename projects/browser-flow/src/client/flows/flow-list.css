@@ -26,6 +26,15 @@
   }
 
   @media (width < 48rem) {
+    .add-flow {
+      margin-left: -8px;
+
+      .button {
+        min-width: 0;
+        padding-inline: 10px;
+      }
+    }
+
     .add-flow > .create {
       display: none;
     }

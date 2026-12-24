@@ -19,15 +19,15 @@ function readStep(value: DraftStep | undefined): DraftStep | null {
 }
 
 function readContent(body: DraftContent | undefined): DraftContent | null {
-  const { url, name, steps, fields, screenshots = true } = body ?? {}
+  const { url, name, description = '', steps, fields, screenshots = true } = body ?? {}
   if (!isString(url) || !url.trim() || !isString(name)) return null
-  if (typeof screenshots !== 'boolean') return null
+  if (!isString(description) || typeof screenshots !== 'boolean') return null
   if (!Array.isArray(steps) || !Array.isArray(fields)) return null
   const readSteps = steps.map(readStep).filter((step) => step !== null)
   if (readSteps.length < steps.length) return null
   if (!fields.every((field) => isString(field?.name) && isString(field?.css))) return null
   const readFields = fields.map(({ name, css }) => ({ name, css }))
-  return { url, name, steps: readSteps, fields: readFields, screenshots }
+  return { url, name, description, steps: readSteps, fields: readFields, screenshots }
 }
 
 type DraftRequest = {

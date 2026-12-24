@@ -38,6 +38,7 @@ export const address = signal('')
 export const steps = signal<Step[]>([])
 export const picks = signal<Pick[]>([])
 export const flowName = signal('')
+export const flowDescription = signal('')
 export const keepsShots = signal(true)
 export const shots = signal<PageShot[]>([])
 export const selected = signal<Selection>('open')
@@ -80,6 +81,7 @@ export function openEditor(
   editingFlow.value = flow
   address.value = saved?.url ?? ''
   flowName.value = saved?.name ?? ''
+  flowDescription.value = saved?.description ?? ''
   keepsShots.value = saved?.screenshots ?? true
   titledName = ''
   steps.value = (draft?.steps ?? flow?.editable?.actions ?? []).map(newStep)
@@ -107,6 +109,7 @@ function restoreEdit({ at, unsaved }: KeptEdit) {
     const { content, version, base } = unsaved
     address.value = content.url
     flowName.value = content.name
+    flowDescription.value = content.description
     keepsShots.value = content.screenshots
     steps.value = content.steps.map(newStep)
     picks.value = content.fields
@@ -292,6 +295,7 @@ function editedFlow(): PageFlow {
   return {
     url: normalizePageUrl(address.value.trim()),
     name: flowName.value.trim(),
+    description: flowDescription.value.trim(),
     actions: steps.value.flatMap(toAction),
     fields: picks.value.map(({ name, css }) => ({ name: name.trim(), css })),
     screenshots: keepsShots.value,
@@ -301,6 +305,7 @@ function editedFlow(): PageFlow {
 const draftContent = (): DraftContent => ({
   url: address.value,
   name: flowName.value,
+  description: flowDescription.value,
   steps: steps.value.map(({ id: _, ...step }) => step),
   fields: picks.value.map(({ name, css }) => ({ name, css })),
   screenshots: keepsShots.value,

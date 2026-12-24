@@ -8,6 +8,7 @@ import {
   addStep,
   checking,
   describeStep,
+  flowDescription,
   keepsShots,
   openProgress,
   picks,
@@ -104,6 +105,27 @@ function Connector({ index }: { index: number }) {
   )
 }
 
+function DescriptionSetting() {
+  return (
+    <div class="description-setting">
+      <label for="flow-description">説明</label>
+      <textarea
+        id="flow-description"
+        class="field"
+        rows={3}
+        aria-describedby="description-note"
+        value={flowDescription.value}
+        onInput={(event: Event) => {
+          flowDescription.value = (event.currentTarget as HTMLTextAreaElement).value
+        }}
+      />
+      <p id="description-note">
+        何を取得するフローかを書きます。Agent は、名前と説明を見てフローを選びます
+      </p>
+    </div>
+  )
+}
+
 function ShotsSetting() {
   return (
     <div class="shots-setting">
@@ -170,6 +192,7 @@ export function StepList() {
           <PickedValues />
         </Item>
       </ol>
+      <DescriptionSetting />
       <ShotsSetting />
     </fieldset>
   )
