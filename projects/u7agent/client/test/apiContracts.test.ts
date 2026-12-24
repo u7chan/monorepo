@@ -511,7 +511,7 @@ test("存在確認は root 相対の path を送り、不存在と拒否の stat
   }
 });
 
-test("共有のプレビューは sessionId と directory を query で送り、補助なので失敗は理由と status を保つ", async (t) => {
+test("共有のプレビューは対象と追加除外を POST の本文で送り、補助なので失敗は理由と status を保つ", async (t) => {
   const requests: Request[] = [];
   const preview = {
     sourcePath: "projects/app/dist",

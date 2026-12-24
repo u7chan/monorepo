@@ -121,5 +121,8 @@ export function parseStoredExtraExcludeNames(value: unknown): string[] | null {
     return null;
   }
   if (!Array.isArray(parsed) || !parsed.every((name): name is string => typeof name === "string")) return null;
+  // 保存は必ず正規化した値で行う。空白付きの名前などは効かないまま通るので、破損として扱う
+  const normalized = normalizeSharedContentExcludeNames(parsed);
+  if (normalized.length !== parsed.length || normalized.some((name, index) => name !== parsed[index])) return null;
   return validateSharedContentExcludeNames(parsed) === undefined ? parsed : null;
 }

@@ -3027,7 +3027,7 @@ test("migrates a v52 db additively and round-trips shared_contents.extraExcludeN
     assert.deepEqual(reopened.sharedContents.getSharedContent("new")?.extraExcludeNames, []);
     reopened.close();
 
-    for (const value of ["{", "{}", '["a",1]', '["index.html"]', ""]) {
+    for (const value of ["{", "{}", '["a",1]', '["index.html"]', '[" notes.md "]', '["  "]', '["a","a"]', ""]) {
       const edit = new DatabaseSync(join(dir, APP_DB_FILENAME));
       edit.prepare("UPDATE shared_contents SET extraExcludeNames = ? WHERE id = 'old'").run(value);
       edit.close();

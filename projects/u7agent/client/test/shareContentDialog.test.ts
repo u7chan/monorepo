@@ -758,8 +758,8 @@ test("この公開物の除外: 保存値が壊れているときは、設定し
   assert.equal(isDisabled(actionTag(html, "新しく共有")), true);
 });
 
-test("この公開物の除外: 更新先が決まる前は、保存済みの除外があり得る間だけ公開を止める", () => {
-  const items = [item({ status: "published", publishedAt: PUBLISHED_AT, extraExcludeNames: ["notes.md"] })];
+test("この公開物の除外: 更新先が決まる前は、既存の共有物がある会話だけ公開を止める", () => {
+  const items = [item({ status: "published", publishedAt: PUBLISHED_AT })];
   const pending = render(controller({ items }));
   assert.equal(isDisabled(actionTag(pending, "共有する")), true);
   assert.ok(pending.includes(SHARE_EXTRA_RESOLVING_NOTE));

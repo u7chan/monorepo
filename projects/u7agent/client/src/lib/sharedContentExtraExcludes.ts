@@ -23,7 +23,7 @@ export const SHARED_CONTENT_EXTRA_BROKEN_UPDATE_NOTE = "この公開物の除外
 export const SHARED_CONTENT_EXTRA_BROKEN_ROW_NOTE =
   "この公開物の除外を読み取れません。会話の共有ダイアログで設定し直すと更新できます。";
 
-/** 編集した一覧。どの共有物（null は新規）への編集かを持ち、対象が変わったら使わない */
+/** 編集した一覧。どの共有物への編集かを持つ（null は新規か、更新先が決まる前の編集） */
 export type ShareExtraDraft = { targetId: string | null; names: readonly string[] };
 
 type ShareExtraTarget = Pick<SharedContentResponse, "id" | "extraExcludeNames">;
@@ -36,7 +36,11 @@ export function shareExtraExcludeNames(
   target: ShareExtraTarget | undefined,
 ): readonly string[] | null {
   if (draft !== null && draft.targetId === (target?.id ?? null)) return draft.names;
-  return target === undefined ? NO_NAMES : target.extraExcludeNames;
+  if (target === undefined) return NO_NAMES;
+  const saved = target.extraExcludeNames;
+  // 更新先が後から決まったときに捨てると、足した名前が黙って公開される。破損した保存値は合流で隠さない
+  if (draft?.targetId === null && saved !== null) return [...new Set([...saved, ...draft.names])];
+  return saved;
 }
 
 /** 1 件足す。保存ボタンを持たない一覧なので、不正な名前は足す時点で理由を返す */
@@ -56,18 +60,18 @@ export function addShareExtraExcludeName(
 }
 
 /**
- * 更新先が決まる前か。この間に押すと、保存済みの追加除外を使わずに新しい URL を作り得る。
+ * 更新先が決まる前か。この間に押すと、既存の共有物を更新せずに新しい URL を作り得る。
  * プレビューの失敗では塞がない（公開元が分からないときは新規だけを受け付ける）。
  */
 export function shareExtraResolving(input: {
   listLoading: boolean;
   previewLoading: boolean;
   sourcePath: string | null;
-  items: readonly ShareExtraTarget[];
+  items: readonly unknown[];
 }): boolean {
   if (input.sourcePath !== null) return input.listLoading;
   if (!input.previewLoading) return false;
-  return input.listLoading || input.items.some((item) => item.extraExcludeNames?.length !== 0);
+  return input.listLoading || input.items.length > 0;
 }
 
 /** 追加除外のために公開を押せない理由 */
