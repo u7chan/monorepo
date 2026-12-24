@@ -49,13 +49,16 @@ export const createSharedContent = async (input: CreateSharedContentBody): Promi
 
 /**
  * 状態は応答ではなく GET で読み直す。失敗の固定文言は BFF の `error` をそのまま使う。
- * 追加除外は省略すると保存値を維持し、配列なら置き換える
+ * 追加除外と検出の解除は、省略すると保存値を維持し、配列なら置き換える
  */
 export const publishSharedContent = async (
   id: string,
-  extraExcludeNames?: readonly string[],
+  scope: { extraExcludeNames?: readonly string[]; releasedPaths?: readonly string[] } = {},
 ): Promise<SharedContentMutationResponse> => {
-  const json = extraExcludeNames === undefined ? {} : { extraExcludeNames: [...extraExcludeNames] };
+  const json = {
+    ...(scope.extraExcludeNames === undefined ? {} : { extraExcludeNames: [...scope.extraExcludeNames] }),
+    ...(scope.releasedPaths === undefined ? {} : { releasedPaths: [...scope.releasedPaths] }),
+  };
   const res = await ensureOk(client.api["shared-contents"][":id"].publish.$post({ param: { id }, json }));
   return res.json();
 };

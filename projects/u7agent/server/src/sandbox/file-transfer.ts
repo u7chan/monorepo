@@ -86,6 +86,8 @@ export async function planDownload(input: {
   maxFileBytes?: number;
   /** 親セグメントの symlink を辿らない (`.u7agent` 配下のように、差し替えが他の領域へ波及する対象向け) */
   noFollowParents?: boolean;
+  /** 渡すと危険ファイルを検出し、このパス以外は落とす (共有だけが使う) */
+  releasedPaths?: readonly string[];
 }): Promise<DownloadPlan> {
   const target = await resolveDownloadTarget(input.rootCwd, input.requested, {
     noFollowParents: input.noFollowParents === true,
@@ -102,6 +104,7 @@ export async function planDownload(input: {
     limits: input.limits,
     ...(input.planLimits ? { planLimits: input.planLimits } : {}),
     ...(input.maxFileBytes === undefined ? {} : { maxFileBytes: input.maxFileBytes }),
+    ...(input.releasedPaths === undefined ? {} : { releasedPaths: input.releasedPaths }),
   });
   return { ...target, kind: "archive", walk };
 }
@@ -140,6 +143,7 @@ export function downloadPlanFor(plan: DownloadPlan, maxFileBytes: number | undef
     oversizeTruncated: plan.walk.oversizeTruncated,
     hasIndexHtml: plan.walk.hasIndexHtml,
     skipped: plan.walk.skipped,
+    ...(plan.walk.dangerous === undefined ? {} : { dangerous: plan.walk.dangerous }),
   };
 }
 

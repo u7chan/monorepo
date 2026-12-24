@@ -23,7 +23,7 @@ import type { ConversationExportCheck, ConversationExportFolder, Space } from ".
 import type { ConversationDataRow, ConversationExportSnapshot } from "../sessions";
 import { listSessionIds } from "../session-store";
 import { isAppDirPath } from "../app-paths";
-import { isValidAssetPath } from "../shared-contents";
+import { isValidAssetPath } from "../shared-content-detection";
 import type { ConversationDataLock } from "./data-lock";
 import { renderConversationExport } from "./export-markdown";
 import { composeSegment, relativeHref, stampOf } from "./export-paths";

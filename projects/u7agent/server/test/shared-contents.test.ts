@@ -25,6 +25,7 @@ import {
   SHARED_CONTENT_MAX_FILE_BYTES,
   SHARED_CONTENT_PROJECT_SESSION_ROOT,
   SHARED_CONTENT_RECONCILE_FAILED,
+  SHARED_CONTENT_RELEASED_PATHS_BROKEN,
   SHARED_CONTENT_RESUME_UNPUBLISHED,
   SHARED_CONTENT_RUNNING,
   SHARED_CONTENT_STOP_UNPUBLISHED,
@@ -54,6 +55,7 @@ class FakeStore implements SharedContentStore {
   failNameUpdate = false;
   failDeleteRow = false;
   failThumbnailUpdate = false;
+  failAutoExcluded = false;
 
   insertSharedContent(row: SharedContentRow): void {
     if (this.failInsert) throw new Error("db insert boom");
@@ -70,6 +72,7 @@ class FakeStore implements SharedContentStore {
       stoppedAt: number | null;
       lastError: string | null;
       extraExcludeNames?: readonly string[];
+      releasedPaths?: readonly string[];
     },
   ): void {
     if (this.failPublishedUpdate && patch.status === "published") throw new Error("db write boom");
@@ -82,6 +85,13 @@ class FakeStore implements SharedContentStore {
     const row = this.rows.get(id);
     if (!row) throw new Error("missing row");
     this.rows.set(id, { ...row, ...patch });
+  }
+
+  updateSharedContentAutoExcluded(id: string, autoExcluded: SharedContentRow["autoExcluded"]): void {
+    if (this.failAutoExcluded) throw new Error("db exclusion boom");
+    const row = this.rows.get(id);
+    if (!row) throw new Error("missing row");
+    this.rows.set(id, { ...row, autoExcluded });
   }
 
   updateSharedContentName(id: string, name: string): void {
@@ -2676,4 +2686,169 @@ test("サンドボックスが除外名を受けきれないときは、プレ�
       zip.cleanup();
     }
   }
+});
+
+// サンドボックスが検出に対応しない (中身ごと送ってくる) 場合でも、BFF の判定だけで落とす。
+test("危険ファイル: サイズ・秘密値の検証より先に落として残りを公開し、落としたパスを記録する", async () => {
+  const secret = "sk-super-secret-value";
+  const zip = zipFactory({
+    "index.html": "<h1>hi</h1>",
+    ".env": `KEY=${secret}`,
+    "docs/.ENV.staging": "x",
+    "docs/.env.example": "sample",
+    "big.pem": "0".repeat(SHARED_CONTENT_MAX_FILE_BYTES + 1),
+  });
+  const { service, cloudflare } = setup({ zip, secretValues: [secret] });
+  try {
+    const id = await publishNow(service);
+    const done = service.get(id);
+    assert.equal(done.status, "published", done.lastError ?? "");
+    assert.deepEqual(
+      cloudflare.published[0].map((asset) => asset.path),
+      ["index.html", "docs/.env.example"],
+    );
+    assert.deepEqual(done.autoExcluded, {
+      files: [
+        { path: ".env", reason: "env" },
+        { path: "docs/.ENV.staging", reason: "env" },
+        { path: "big.pem", reason: "private-key" },
+      ],
+      truncated: false,
+      confirmed: true,
+    });
+  } finally {
+    zip.cleanup();
+  }
+});
+
+test("危険ファイルの解除: 指定したパスだけに効き、保存して次の更新でも使う", async () => {
+  const zip = zipFactory({ "index.html": "<h1>hi</h1>", "a/demo.key": "1", "b/demo.key": "2", "a/DEMO.key": "3" });
+  const { service, cloudflare } = setup({ zip });
+  const published = () => cloudflare.published.at(-1)?.map((asset) => asset.path);
+  try {
+    const id = await publishNow(service, payload({ releasedPaths: ["a/demo.key", "a/demo.key"] }));
+    assert.deepEqual(published(), ["index.html", "a/demo.key"], "別の階層・大文字小文字違いは解除しない");
+    assert.deepEqual(service.get(id).releasedPaths, ["a/demo.key"]);
+
+    await service.publish(id);
+    await service.waitForIdle(id);
+    assert.deepEqual(published(), ["index.html", "a/demo.key"]);
+    assert.deepEqual(
+      service.get(id).autoExcluded?.files.map((file) => file.path),
+      ["b/demo.key", "a/DEMO.key"],
+    );
+
+    await service.publish(id, { releasedPaths: [] });
+    await service.waitForIdle(id);
+    assert.deepEqual(published(), ["index.html"]);
+    assert.deepEqual(service.get(id).releasedPaths, []);
+  } finally {
+    zip.cleanup();
+  }
+});
+
+test("危険ファイルの解除の検証: 不正なパスと件数超過は 400 で何も保存しない", async () => {
+  const zip = zipFactory({ "index.html": "<h1>hi</h1>" });
+  const { service, store, planCalls } = setup({ zip });
+  try {
+    const many = Array.from({ length: 101 }, (_, index) => `${index}.key`);
+    for (const releasedPaths of [["/a.key"], ["../a.key"], ["a//b.key"], ["a\\b.key"], [""], many]) {
+      const label = String(releasedPaths[0]);
+      await assert.rejects(service.create(payload({ releasedPaths })), { statusCode: 400 }, label);
+      await assert.rejects(service.preview(payload({ releasedPaths })), { statusCode: 400 }, label);
+    }
+    assert.deepEqual([store.rows.size, planCalls.length], [0, 0]);
+  } finally {
+    zip.cleanup();
+  }
+});
+
+test("危険ファイルの解除の保存値が壊れた行: 更新とプレビューだけを拒否し、配列を渡した更新で復旧する", async () => {
+  const zip = zipFactory({ "index.html": "<h1>hi</h1>" });
+  const { service, store } = setup({ zip });
+  try {
+    store.rows.set("a", rowOf("a", { status: "published", publishedAt: 1, remoteId: "u7s-a", releasedPaths: null }));
+    const rejected = { statusCode: 409, message: SHARED_CONTENT_RELEASED_PATHS_BROKEN };
+    await assert.rejects(service.publish("a"), rejected);
+    await assert.rejects(service.publish("a", { extraExcludeNames: [] }), rejected);
+    await assert.rejects(service.preview(payload({ id: "a" })), rejected);
+    assert.equal(service.get("a").releasedPaths, null);
+    assert.equal((await service.stop("a")).status, "stopped");
+
+    await service.publish("a", { releasedPaths: ["demo.key"] });
+    await service.waitForIdle("a");
+    assert.equal(service.get("a").status, "published");
+    assert.deepEqual(service.get("a").releasedPaths, ["demo.key"]);
+  } finally {
+    zip.cleanup();
+  }
+});
+
+test("危険ファイルの記録を保存できなければ、何も送らずに失敗する", async () => {
+  const zip = zipFactory({ "index.html": "<h1>hi</h1>", ".env": "x" });
+  const { service, store, cloudflare } = setup({ zip });
+  try {
+    store.failAutoExcluded = true;
+    const { id } = await service.create(payload());
+    await service.waitForIdle(id);
+    assert.equal(service.get(id).status, "failed");
+    assert.equal(cloudflare.published.length, 0);
+  } finally {
+    zip.cleanup();
+  }
+});
+
+// 公開中の版は変わらないので、記録も「検出より前の公開」のまま残す (画面の注意が消えない)。
+test("危険ファイルの記録: 送信の前に止まった更新では、前回の記録を変えない", async () => {
+  const secret = "sk-super-secret-value";
+  const cases: [string, Record<string, string>, Partial<SetupOptions>][] = [
+    ["index.html なし", { "main.html": "x", ".env": "x" }, {}],
+    ["秘密値", { "index.html": secret, ".env": "x" }, { secretValues: [secret] }],
+  ];
+  for (const [label, files, options] of cases) {
+    const zip = zipFactory(files);
+    const { service, store } = setup({ zip, ...options });
+    try {
+      const previous = { files: [], truncated: false, confirmed: true };
+      for (const [id, autoExcluded] of [
+        ["before", null],
+        ["after", previous],
+      ] as const) {
+        store.rows.set(id, rowOf(id, { status: "published", publishedAt: 1, autoExcluded }));
+        await service.publish(id);
+        await service.waitForIdle(id);
+        const row = service.get(id);
+        assert.deepEqual([row.status, row.lastError === null], ["published", false], label);
+        assert.deepEqual(row.autoExcluded, autoExcluded, label);
+      }
+    } finally {
+      zip.cleanup();
+    }
+  }
+});
+
+test("危険ファイルの記録: 送信が成功で終わるまで未確定とし、次の成功で確定する", async () => {
+  const zip = zipFactory({ "index.html": "<h1>hi</h1>", ".env": "x" });
+  const files = [{ path: ".env", reason: "env" }];
+  for (const kind of ["invalid", "timeout"] as const) {
+    let fail = true;
+    const { service, store } = setup({
+      zip,
+      cloudflare: {
+        publishAssets: async () => {
+          assert.equal(store.rows.get("a")?.autoExcluded?.confirmed, false, "送信の前に記録がある");
+          if (fail) throw new CloudflareApiError(kind);
+        },
+      },
+    });
+    store.rows.set("a", rowOf("a", { status: "published", publishedAt: 1, autoExcluded: null }));
+    await service.publish("a");
+    await service.waitForIdle("a");
+    assert.deepEqual(service.get("a").autoExcluded, { files, truncated: false, confirmed: false }, kind);
+    fail = false;
+    await service.publish("a");
+    await service.waitForIdle("a");
+    assert.deepEqual(service.get("a").autoExcluded, { files, truncated: false, confirmed: true }, kind);
+  }
+  zip.cleanup();
 });

@@ -1,5 +1,6 @@
 /** 共有コンテンツ (公開 / 停止 / サムネイル) の DTO。DTO のフィールド名と optional の扱いは client と揃える。 */
 import { z } from "zod";
+import { DANGEROUS_FILE_REASONS } from "../shared-content-detection";
 
 /** 共有物の状態。値の正は `server/src/shared-content-repository.ts` の `SharedContentStatus` */
 export const SharedContentStatusSchema = z.enum(["publishing", "published", "stopped", "failed"]);
@@ -26,6 +27,12 @@ export const SharedContentThumbnailResponseSchema = z.object({
   thumbnail: SharedContentThumbnailSchema,
 });
 export type SharedContentThumbnailResponse = z.infer<typeof SharedContentThumbnailResponseSchema>;
+/** 名前から危険と判断したファイル。`path` は公開元からの相対パス */
+export const SharedContentDangerousFileSchema = z.object({
+  path: z.string(),
+  reason: z.enum(DANGEROUS_FILE_REASONS),
+});
+export type SharedContentDangerousFile = z.infer<typeof SharedContentDangerousFileSchema>;
 export const SharedContentResponseSchema = z.object({
   id: z.string(),
   sessionId: z.string(),
@@ -44,6 +51,15 @@ export const SharedContentResponseSchema = z.object({
   thumbnail: SharedContentThumbnailSchema.nullable(),
   /** 次の更新で使う追加除外（配信中の版とは限らない）。null は保存値の破損で、設定し直すまで更新できない */
   extraExcludeNames: z.array(z.string()).nullable(),
+  /** 次の更新でも検出を解除するパス。null は保存値の破損で、設定し直すまで更新できない */
+  releasedPaths: z.array(z.string()).nullable(),
+  /**
+   * 直近に送信した内容で自動除外したファイル。null は検出を通して送信したことがまだ無い。
+   * `confirmed: false` は送信が成功で終わっておらず、公開中の版と一致するか分からない
+   */
+  autoExcluded: z
+    .object({ files: z.array(SharedContentDangerousFileSchema), truncated: z.boolean(), confirmed: z.boolean() })
+    .nullable(),
 });
 export type SharedContentResponse = z.infer<typeof SharedContentResponseSchema>;
 export const SharedContentsResponseSchema = z.object({
@@ -57,22 +73,26 @@ export const CreateSharedContentBodySchema = z.object({
   name: z.string().max(100).optional(),
   /** この共有物だけで落とす名前。共通の除外に足すだけで、値の検証は service が持つ */
   extraExcludeNames: z.array(z.string()).optional(),
+  /** 危険ファイルの検出を解除するパス (公開元からの相対)。検出だけに効き、名前の除外は打ち消さない */
+  releasedPaths: z.array(z.string()).optional(),
 });
 export type CreateSharedContentBody = z.infer<typeof CreateSharedContentBodySchema>;
-/** POST /api/shared-contents/:id/publish。省略は保存値の維持、配列は置き換え（空配列は追加なし） */
+/** POST /api/shared-contents/:id/publish。どちらも省略は保存値の維持、配列は置き換え（空配列は「なし」） */
 export const PublishSharedContentBodySchema = z.object({
   extraExcludeNames: z.array(z.string()).optional(),
+  releasedPaths: z.array(z.string()).optional(),
 });
 export type PublishSharedContentBody = z.infer<typeof PublishSharedContentBodySchema>;
 /**
  * POST /api/shared-contents/preview。追加除外は query の長さを超え得るため本文で受ける。
- * `id` を渡して追加除外を省略すると、その共有物の保存値を使う
+ * `id` を渡して追加除外・解除を省略すると、その共有物の保存値を使う
  */
 export const PreviewSharedContentBodySchema = z.object({
   sessionId: z.string().min(1).max(64),
   directory: z.string().min(1).max(1024),
   id: z.string().min(1).max(64).optional(),
   extraExcludeNames: z.array(z.string()).optional(),
+  releasedPaths: z.array(z.string()).optional(),
 });
 export type PreviewSharedContentBody = z.infer<typeof PreviewSharedContentBodySchema>;
 /** PATCH /api/shared-contents/:id。表示名だけを変える (URL・状態・成果物は変えない) */
@@ -114,6 +134,16 @@ export const SharedContentPreviewResponseSchema = z.object({
   /** `excludeNames` の内訳。両方の層に入る名前は両方に出す */
   commonExcludeNames: z.array(z.string()),
   extraExcludeNames: z.array(z.string()),
+  /**
+   * 危険ファイルの検出。件数・サイズ・一覧は `files` を含めず `released` を含める。
+   * `checked: false` は未確認 (旧サンドボックス / 上限超過) で、公開時の判定は省かれない
+   */
+  dangerous: z.object({
+    checked: z.boolean(),
+    files: z.array(SharedContentDangerousFileSchema),
+    truncated: z.boolean(),
+    released: z.array(SharedContentDangerousFileSchema),
+  }),
   /** 合計サイズ・件数の上限超過。このとき一覧と index.html の有無は判定しない */
   limited: z.boolean(),
   /** 公開すると失敗する条件。問題なしと言い切らない (秘密値の検査は ZIP を読むまでできない) */

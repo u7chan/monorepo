@@ -7,6 +7,7 @@ import {
   publishSharedContent,
 } from "../api/shared";
 import { messageFor } from "../lib/errors";
+import { shareReleasedPaths, type ShareDetection, type ShareReleasedDraft } from "../lib/sharedContentDangerous";
 import { shareExtraExcludeNames, type ShareExtraDraft } from "../lib/sharedContentExtraExcludes";
 import {
   settleAcceptedDetail,
@@ -28,6 +29,9 @@ export type SharePreviewState =
   | { status: "loading" }
   | { status: "failed"; message: string }
   | { status: "ready"; preview: SharedContentPreviewResponse };
+
+/** 公開する範囲の指定。プレビューと公開で同じ値を使う */
+export type ShareScope = { extraExcludeNames: readonly string[]; releasedPaths: readonly string[] };
 
 /**
  * 共有ダイアログの state。この会話の共有物だけを扱い、公開中だけ状態を読み直して終端は
@@ -67,6 +71,9 @@ export function useSharedContents({ sessionId, directory }: { sessionId: string;
   // 追加除外を変えるたびにプレビューを取り直すので、その間も更新先を見失わないよう公開元だけを残す
   const [resolved, setResolved] = useState<{ directory: string; sourcePath: string } | null>(null);
   const [draft, setDraft] = useState<ShareExtraDraft | null>(null);
+  const [releasedDraft, setReleasedDraft] = useState<ShareReleasedDraft | null>(null);
+  // 解除のたびにプレビューを取り直すので、その間も一覧が消えて押す場所が動かないよう直前の検出を残す
+  const [lastDetection, setLastDetection] = useState<{ directory: string; value: ShareDetection } | null>(null);
   /** 発行した取得の通し番号。遅れて届いた古い応答を適用しない */
   const requestSeq = useRef(0);
   const appliedSeq = useRef(0);
@@ -88,6 +95,8 @@ export function useSharedContents({ sessionId, directory }: { sessionId: string;
     setAcceptedPublishing([]);
     setResolved(null);
     setDraft(null);
+    setReleasedDraft(null);
+    setLastDetection(null);
     requestSeq.current = 0;
     appliedSeq.current = 0;
     detailInFlight.current = false;
@@ -122,19 +131,24 @@ export function useSharedContents({ sessionId, directory }: { sessionId: string;
   const sourcePath = resolved?.directory === directory ? resolved.sourcePath : null;
   const extraTarget = shareExtraTarget(sourcePath, state.items);
   const extraExcludeNames = shareExtraExcludeNames(draft, extraTarget);
-  const extraKey = extraExcludeNames === null ? null : JSON.stringify(extraExcludeNames);
+  const releasedPaths = shareReleasedPaths(releasedDraft, extraTarget);
+  const scopeKey =
+    extraExcludeNames === null || releasedPaths === null ? null : JSON.stringify({ extraExcludeNames, releasedPaths });
+  const detection = lastDetection?.directory === directory ? lastDetection.value : null;
   const previewPaused = state.submitting || state.activeId !== null;
 
-  // 開いた時点と、追加除外を変えた時点の見え方を取る (受付した後は取り直さず、公開中に古い一覧を混ぜない)
+  // 開いた時点と、追加除外・解除を変えた時点の見え方を取る (受付した後は取り直さず、公開中に古い一覧を混ぜない)
   useEffect(() => {
-    if (previewPaused || extraKey === null) return;
+    if (previewPaused || scopeKey === null) return;
     const session = sessionId;
     let cancelled = false;
     setPreview({ status: "loading" });
-    getSharedContentPreview({ sessionId: session, directory, extraExcludeNames: JSON.parse(extraKey) as string[] })
+    const scope = JSON.parse(scopeKey) as { extraExcludeNames: string[]; releasedPaths: string[] };
+    getSharedContentPreview({ sessionId: session, directory, ...scope })
       .then((value) => {
         if (cancelled || sessionRef.current !== session) return;
         setResolved({ directory, sourcePath: value.sourcePath });
+        setLastDetection({ directory, value: value.dangerous });
         setPreview({ status: "ready", preview: value });
       })
       .catch((error: unknown) => {
@@ -143,11 +157,15 @@ export function useSharedContents({ sessionId, directory }: { sessionId: string;
     return () => {
       cancelled = true;
     };
-  }, [sessionId, directory, extraKey, previewPaused]);
+  }, [sessionId, directory, scopeKey, previewPaused]);
 
   const extraTargetId = extraTarget?.id ?? null;
   const setExtraExcludeNames = useCallback(
     (names: readonly string[]): void => setDraft({ targetId: extraTargetId, names }),
+    [extraTargetId],
+  );
+  const setReleasedPaths = useCallback(
+    (paths: readonly string[]): void => setReleasedDraft({ targetId: extraTargetId, paths }),
     [extraTargetId],
   );
 
@@ -163,12 +181,12 @@ export function useSharedContents({ sessionId, directory }: { sessionId: string;
 
   /** 受付して公開を開始する。202 の後に一覧を取り直し、以降は状態をポーリングする */
   const share = useCallback(
-    async (directory: string, name = "", extra: readonly string[] = []): Promise<void> => {
+    async (directory: string, name: string, scope: ShareScope): Promise<void> => {
       const session = sessionId;
       setState((prev) => ({ ...prev, submitting: true, error: undefined }));
       try {
         const accepted = await createSharedContent(
-          sharedContentCreateBody({ sessionId: session, directory, name, extraExcludeNames: extra }),
+          sharedContentCreateBody({ sessionId: session, directory, name, ...scope }),
         );
         if (sessionRef.current !== session) return;
         accept(accepted.id);
@@ -181,13 +199,13 @@ export function useSharedContents({ sessionId, directory }: { sessionId: string;
     [sessionId, accept, loadList],
   );
 
-  /** 同じ URL への更新。画面に出ている追加除外を必ず送り、プレビューと公開で違う一覧を使わない */
+  /** 同じ URL への更新。画面に出ている追加除外と解除を必ず送り、プレビューと公開で違う一覧を使わない */
   const update = useCallback(
-    async (id: string, extra: readonly string[]): Promise<void> => {
+    async (id: string, scope: ShareScope): Promise<void> => {
       const session = sessionId;
       setState((prev) => ({ ...prev, submitting: true, error: undefined }));
       try {
-        const accepted = await publishSharedContent(id, extra);
+        const accepted = await publishSharedContent(id, scope);
         if (sessionRef.current !== session) return;
         accept(accepted.id);
         await loadList();
@@ -246,7 +264,19 @@ export function useSharedContents({ sessionId, directory }: { sessionId: string;
     };
   }, [pollDetailId, pollList, sessionId, loadList]);
 
-  return { ...state, preview, sourcePath, extraExcludeNames, setExtraExcludeNames, share, update, reload: loadList };
+  return {
+    ...state,
+    preview,
+    sourcePath,
+    extraExcludeNames,
+    setExtraExcludeNames,
+    detection,
+    releasedPaths,
+    setReleasedPaths,
+    share,
+    update,
+    reload: loadList,
+  };
 }
 
 export type SharedContentsController = ReturnType<typeof useSharedContents>;

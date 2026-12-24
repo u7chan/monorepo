@@ -638,6 +638,7 @@ test("preview は :id と衝突せず、資格情報なしでも公開前の一�
       excludeNames: [...DEFAULT_SHARED_CONTENT_EXCLUDE_NAMES],
       commonExcludeNames: [...DEFAULT_SHARED_CONTENT_EXCLUDE_NAMES],
       extraExcludeNames: [],
+      dangerous: { checked: false, files: [], truncated: false, released: [] },
       limited: false,
       problems: [],
     });

@@ -6,11 +6,13 @@
 import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { httpError, messageFor, type HttpError } from "../errors";
+import { detectDangerousFile } from "../shared-content-detection";
 import {
   SANDBOX_MAX_ARCHIVE_BYTES,
   SANDBOX_MAX_ARCHIVE_ENTRIES,
   SANDBOX_MAX_PLAN_FILES,
   SANDBOX_MAX_PLAN_PATHS,
+  type SandboxDangerousFiles,
 } from "./protocol";
 import { zipCompressionFor, type ZipCompression, type ZipEntry } from "./zip";
 
@@ -63,6 +65,8 @@ export interface ArchivePlan {
   oversizeTruncated: boolean;
   /** 最上位に `index.html` があるか。一覧の打ち切りとは別に、走査で見た結果だけで決める */
   hasIndexHtml: boolean;
+  /** `releasedPaths` を渡したときだけ付く、危険ファイルの検出結果 */
+  dangerous?: SandboxDangerousFiles;
 }
 
 export interface ArchivePlanFile {
@@ -126,6 +130,11 @@ export async function walkArchive(input: {
   skillsOnly?: boolean;
   /** 直下をこの名前の項目 1 つだけに絞る。パスを組み立てず、readdir の名前と照合する */
   onlyTopLevel?: string;
+  /**
+   * 渡すと危険ファイルを検出し、このパス以外は中身を入れない。落としたことを受け手が記録できるよう、
+   * 名前だけの空のエントリは残す (件数・サイズの上限には数えない)。
+   */
+  releasedPaths?: readonly string[];
 }): Promise<ArchivePlan> {
   const { dir, excludeNames } = input;
   const limits = input.limits ?? DEFAULT_ARCHIVE_LIMITS;
@@ -133,6 +142,8 @@ export async function walkArchive(input: {
   const maxFileBytes = input.maxFileBytes;
   const exclude = new Set(excludeNames);
   const seen = new Set<string>();
+  const released = input.releasedPaths === undefined ? undefined : new Set(input.releasedPaths);
+  const dangerous: SandboxDangerousFiles = { files: [], truncated: false, released: [] };
   const plan: ArchivePlan = {
     entries: [],
     entryCount: 0,
@@ -145,6 +156,7 @@ export async function walkArchive(input: {
     oversizeFiles: [],
     oversizeTruncated: false,
     hasIndexHtml: false,
+    ...(released === undefined ? {} : { dangerous }),
   };
 
   /** パスの一覧は先頭 maxPaths 件だけを持ち、打ち切ったことを記録する */
@@ -156,6 +168,14 @@ export async function walkArchive(input: {
   const addOversize = (path: string): void => {
     if (plan.oversizeFiles.length < planLimits.maxPaths) plan.oversizeFiles.push(path);
     else plan.oversizeTruncated = true;
+  };
+
+  /** 上限を超えた分は、打ち切りが伝わるよう空のエントリを 1 件だけ残す */
+  const addDangerous = (file: SandboxDangerousFiles["files"][number]): void => {
+    if (dangerous.truncated) return;
+    if (dangerous.files.length < planLimits.maxPaths) dangerous.files.push(file);
+    else dangerous.truncated = true;
+    plan.entries.push({ name: file.path, data: new Uint8Array(0), size: 0, compression: "store" });
   };
 
   const addEntry = (entry: ArchiveFileEntry, size: number): void => {
@@ -200,6 +220,15 @@ export async function walkArchive(input: {
       }
       // 直下の通常ファイルはスキルフォルダではない (import の検証も同じ規則を要求する)
       if (topLevel && input.skillsOnly) continue;
+      const reason = released === undefined ? undefined : detectDangerousFile(zipName);
+      if (reason !== undefined) {
+        const file = { path: zipName, reason };
+        if (!released?.has(zipName)) {
+          addDangerous(file);
+          continue;
+        }
+        dangerous.released.push(file);
+      }
       const stats = await lstat(target).catch((error: unknown) => {
         throw archiveError(400, `Cannot read file: ${messageFor(error)}`);
       });

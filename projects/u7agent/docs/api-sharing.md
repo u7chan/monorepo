@@ -146,11 +146,11 @@
 
 ```json
 // POST /api/shared-contents の入力
-{ "sessionId": "…", "directory": "dist", "name": "デモ", "extraExcludeNames": ["notes.md"] }
+{ "sessionId": "…", "directory": "dist", "name": "デモ", "extraExcludeNames": ["notes.md"], "releasedPaths": ["docs/demo.key"] }
 // POST /api/shared-contents/:id/publish の入力（本文なし・省略は保存値を維持、[] は追加なし）
-{ "extraExcludeNames": ["notes.md"] }
-// POST /api/shared-contents/preview の入力（id を渡すと、省略した追加除外にその共有物の保存値を使う）
-{ "sessionId": "…", "directory": "dist", "id": "…", "extraExcludeNames": ["notes.md"] }
+{ "extraExcludeNames": ["notes.md"], "releasedPaths": ["docs/demo.key"] }
+// POST /api/shared-contents/preview の入力（id を渡すと、省略した追加除外・解除にその共有物の保存値を使う）
+{ "sessionId": "…", "directory": "dist", "id": "…", "extraExcludeNames": ["notes.md"], "releasedPaths": ["docs/demo.key"] }
 // 202 応答
 { "id": "…", "status": "publishing" }
 // PATCH /api/shared-contents/:id の入力（前後の空白はサーバーで落とす）
@@ -160,7 +160,7 @@
 // 公開実績の無い行は status が "failed" になり、lastError に固定文言が入る
 ```
 
-一覧・詳細は `{ id, sessionId, name, sourcePath, sourceKind, provider, status, publicUrl, createdAt, updatedAt, publishedAt, stoppedAt, lastError, thumbnail, extraExcludeNames }`。`extraExcludeNames` は次の更新で使う追加除外で、保存値が壊れていれば `null`（設定し直すまで更新は 409）。`sourceKind` は公開元の種類で、`session-root` はセッションの作業フォルダ自身、`directory` はその配下のディレクトリ。`thumbnail` は `{ updatedAt, width, height, bytes }` か `null` で、実体は含まない（配信は専用の GET）。`remoteId` / `providerAccount` は返さない。`status` の値は `SharedContentStatus`（`server/src/shared-content-repository.ts`）と schema を正とし、`lastError` は分類済みの固定文言だけを入れる。
+一覧・詳細は `{ id, sessionId, name, sourcePath, sourceKind, provider, status, publicUrl, createdAt, updatedAt, publishedAt, stoppedAt, lastError, thumbnail, extraExcludeNames, releasedPaths, autoExcluded }`。`extraExcludeNames` は次の更新で使う追加除外で、保存値が壊れていれば `null`（設定し直すまで更新は 409）。`releasedPaths` は危険ファイルの検出を解除したパスで、壊れた保存値の扱いは同じ。`autoExcluded` は直近に送信した内容で自動除外したファイル（`{ files, truncated, confirmed }`、記録が無ければ `null`）。`sourceKind` は公開元の種類で、`session-root` はセッションの作業フォルダ自身、`directory` はその配下のディレクトリ。`thumbnail` は `{ updatedAt, width, height, bytes }` か `null` で、実体は含まない（配信は専用の GET）。`remoteId` / `providerAccount` は返さない。`status` の値は `SharedContentStatus`（`server/src/shared-content-repository.ts`）と schema を正とし、`lastError` は分類済みの固定文言だけを入れる。
 
 サムネイルは公開状態と独立していて、`publishing` の行にも保存・差し替え・解除を送れる（公開処理のロックとは別の、サムネイル専用のロックで 409 になる）。保存の失敗は 413（2 MiB 超）/ 415（`image/png` 以外）/ 422（PNG の構造検証に失敗）/ 404（id 不明）/ 503（ストアが使えない）。理由は BFF の固定文言だけを返す。詳細は [static-sharing-api.md](static-sharing-api.md#api-契約) を正とする。
 
@@ -168,10 +168,11 @@
 
 - `directory` はセッションの作業ディレクトリ相対。絶対パス・`..`・ワークスペース root 自身は 400。字面が `.`（`./` を含む）のときだけセッションの作業フォルダ自身を指し、`projectCwd` を持つプロジェクト会話では 409。`a/..` や `./.` は正規化すると `.` になるが、字面が `.` でないため 400（`foo/.` は従来どおり `foo`）。
 
-プレビュー（`POST /api/shared-contents/preview`）は、公開と同じ対象解決と sandbox の計画（`GET /v1/files/download/plan`）を使い、公開したときに上がるものを先に見せる。応答は `{ sourcePath, entries, bytes, files, truncated, links, linksTruncated, oversizeFiles, oversizeTruncated, hasIndexHtml, skipped, excludeNames, commonExcludeNames, extraExcludeNames, limited, problems }`。
+プレビュー（`POST /api/shared-contents/preview`）は、公開と同じ対象解決と sandbox の計画（`GET /v1/files/download/plan`）を使い、公開したときに上がるものを先に見せる。応答は `{ sourcePath, entries, bytes, files, truncated, links, linksTruncated, oversizeFiles, oversizeTruncated, hasIndexHtml, skipped, excludeNames, commonExcludeNames, extraExcludeNames, dangerous, limited, problems }`。
 
 - 件数はディレクトリも数える。`files` / `links` / `oversizeFiles` は先頭だけを返し、それぞれ打ち切りの印を持つ。`links` は symlink / 特殊ファイルで、公開されない
 - `excludeNames` は実効の除外名（共通の除外と追加除外の和集合。対象ディレクトリ自身の名前は落とした後）で、`commonExcludeNames` / `extraExcludeNames` はその内訳。公開も同じ値（明示 `exclude=`）で取得する
+- `dangerous` は危険ファイルの検出結果（[static-sharing-api.md](static-sharing-api.md)）。`checked: false` は未確認で、公開時の判定は省かれない
 - 合計サイズ・件数の上限超過（413）は `limited: true` にし、`entries` / `bytes` / `hasIndexHtml` は `null`、一覧は空、`problems` は上限超過の 1 件だけにする（走査が終わっていないので `index.html` の不在は判定しない）
 - `limited: false` のときだけ `index.html` 不在と 1 ファイル 25 MiB 超を `problems` に入れる。問題なしと言い切らない（秘密値の検査は ZIP を読むまでできない）
 - パス不正は 400、セッションなしは 404、`directory` がファイルなら 409、プロジェクト会話で `.` を指定したら 409（作成と同じゲート）、サンドボックス未設定は 503。Cloudflare の資格情報は使わない（接続未登録でも見られる）

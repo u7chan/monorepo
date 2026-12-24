@@ -162,6 +162,12 @@ export interface SandboxEntryOptions {
   timeoutMs?: number;
 }
 
+/** 共有の危険ファイルの検出。`SANDBOX_DANGEROUS_FILES_CAPABILITY` を確かめてから渡す */
+export interface SandboxDetectionOptions {
+  /** 検出を解除するパス (対象ディレクトリからの相対)。空配列は「解除なしで検出する」 */
+  releasedPaths?: readonly string[];
+}
+
 export interface SandboxUploadInput {
   /** root 相対の保存先ディレクトリ (アップロードの場合は `uploads` など) */
   dir: string;
@@ -276,7 +282,7 @@ export interface SandboxToolClient extends SandboxRuntimeDiagnostics {
   downloadEntry(
     path: string,
     excludeNames: readonly string[],
-    options?: SandboxEntryOptions,
+    options?: SandboxEntryOptions & SandboxDetectionOptions,
   ): Promise<SandboxDownloadFile>;
   /** download と同じ走査の見積り（除外名 / 合計サイズ / エントリ数）。上限超過は 413 で拒否される */
   checkDownload(
@@ -293,7 +299,12 @@ export interface SandboxToolClient extends SandboxRuntimeDiagnostics {
    * download と同じ走査に、プレビュー用の一覧を足した計画。`maxFileBytes` は個別サイズの申告だけで、
    * 合計 / 件数の上限超過は check と同じく 413 で拒否される。
    */
-  planDownload(path: string, excludeNames: readonly string[], maxFileBytes?: number): Promise<SandboxDownloadPlan>;
+  planDownload(
+    path: string,
+    excludeNames: readonly string[],
+    maxFileBytes?: number,
+    options?: SandboxDetectionOptions,
+  ): Promise<SandboxDownloadPlan>;
   /**
    * 指定ポートの待受 inode と、`scan: true` のときだけ所有 PID を返す。serve の所有者照合が使う。
    * bash 実行は Landlock の ptrace 制限で他ドメインの `/proc/<pid>/fd` を読めないため、service 本体が走査する。
@@ -866,7 +877,7 @@ export function createSandboxToolClient(options: SandboxToolClientOptions): Sand
       let response: Response;
       try {
         response = await expectOk(
-          `/v1/files/download?path=${encodeURIComponent(path)}&${archiveExcludeQuery(excludeNames)}${noFollowParentsQuery(entryOptions)}`,
+          `/v1/files/download?path=${encodeURIComponent(path)}&${archiveExcludeQuery(excludeNames)}${noFollowParentsQuery(entryOptions)}${detectionQuery(entryOptions)}`,
           "ファイルをダウンロードできませんでした",
           rawError,
           { signal: deadline.signal },
@@ -906,11 +917,11 @@ export function createSandboxToolClient(options: SandboxToolClientOptions): Sand
         ? body.capabilities.filter((item): item is string => typeof item === "string")
         : [];
     },
-    async planDownload(path, excludeNames, maxFileBytes) {
+    async planDownload(path, excludeNames, maxFileBytes, options) {
       // パラメータなしをサンドボックスは「個別サイズを見ない」と解釈する。
       const maxFileBytesQuery = maxFileBytes === undefined ? "" : `&maxFileBytes=${maxFileBytes}`;
       return readJson(
-        `/v1/files/download/plan?path=${encodeURIComponent(path)}&${archiveExcludeQuery(excludeNames)}${maxFileBytesQuery}`,
+        `/v1/files/download/plan?path=${encodeURIComponent(path)}&${archiveExcludeQuery(excludeNames)}${maxFileBytesQuery}${detectionQuery(options)}`,
         "公開される内容を確認できませんでした",
         rawError,
       );
@@ -1026,6 +1037,14 @@ function archiveExcludeQuery(excludeNames: readonly string[]): string {
   if (excludeNames.length === 0) params.append("exclude", "");
   else for (const name of excludeNames) params.append("exclude", name);
   return params.toString();
+}
+
+/** 検出を頼まないときは何も送らない (capability の無いサンドボックスは未知の query を無視する) */
+function detectionQuery(options: SandboxDetectionOptions | undefined): string {
+  if (options?.releasedPaths === undefined) return "";
+  const params = new URLSearchParams({ detectDangerous: "true" });
+  for (const path of options.releasedPaths) params.append("release", path);
+  return `&${params.toString()}`;
 }
 
 /** 空文字も送る。省略 (全体) と取り違えて、不正な指定を全体エクスポートにしない */

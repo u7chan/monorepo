@@ -167,6 +167,7 @@ export type {
   SkillSource,
   SkillSourcePreview,
   SkillSourcesResponse,
+  SharedContentDangerousFile,
   SharedContentExclusionsResponse,
   SharedContentMutationResponse,
   PreviewSharedContentBody,

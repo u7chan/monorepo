@@ -25,6 +25,8 @@ const item: SharedContentResponse = {
   lastError: null,
   thumbnail: null,
   extraExcludeNames: [],
+  releasedPaths: [],
+  autoExcluded: null,
 };
 
 test("管理 API: 全件一覧は sessionId を付けず、更新と再試行は publish を使う", async (t) => {
@@ -88,14 +90,18 @@ test("管理 API: 一覧の取得失敗は status と文言を保つ", async (t)
 });
 
 // What: 一覧からの更新は保存値を維持し、ダイアログの更新は空でも一覧を送って置き換える
-test("更新: 追加除外は省略と空配列を区別して送る", async (t) => {
+test("更新: 追加除外と解除は省略と空配列を区別して送る", async (t) => {
   const bodies: unknown[] = [];
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
     bodies.push(await new Request(input, init).json());
     return Response.json({ id: item.id, status: "publishing" }, { status: 202 });
   });
   await publishSharedContent(item.id);
-  await publishSharedContent(item.id, []);
-  await publishSharedContent(item.id, ["notes.md"]);
-  assert.deepEqual(bodies, [{}, { extraExcludeNames: [] }, { extraExcludeNames: ["notes.md"] }]);
+  await publishSharedContent(item.id, { extraExcludeNames: [] });
+  await publishSharedContent(item.id, { extraExcludeNames: ["notes.md"], releasedPaths: ["demo.key"] });
+  assert.deepEqual(bodies, [
+    {},
+    { extraExcludeNames: [] },
+    { extraExcludeNames: ["notes.md"], releasedPaths: ["demo.key"] },
+  ]);
 });

@@ -4,6 +4,7 @@
  * BFF 側 client とサンドボックス側 service の両方が import するため、pi SDK の型には依存せず payload を unknown で受ける。
  */
 import { fileExtension } from "../path-strings";
+import type { DangerousFile } from "../shared-content-detection";
 
 /** 実行開始。executionId はサンドボックスが払い出し、cancel で使う。 */
 export interface SandboxStartEvent {
@@ -157,12 +158,19 @@ export const SANDBOX_NO_FOLLOW_PARENTS_CAPABILITY = "no-follow-parents-v1";
  */
 export const SANDBOX_COPY_DIR_CAPABILITY = "copy-dir-v1";
 
+/**
+ * 共有の危険ファイルを走査中に検出できる capability 名 (`detectDangerous` / `release` query)。版は検出ルールの版で、
+ * ルール (`server/src/shared-content-detection.ts`) を変えたら上げる。BFF は一致するときだけ検出を頼む。
+ */
+export const SANDBOX_DANGEROUS_FILES_CAPABILITY = "dangerous-files-v1";
+
 /** サンドボックスが返す capability の全体。`/healthz` と `/v1/runtime/info` が同じ一覧を返す */
 export const SANDBOX_CAPABILITIES: readonly string[] = [
   SANDBOX_GIT_CONFIG_CAPABILITY,
   SANDBOX_EGRESS_POLICY_CAPABILITY,
   SANDBOX_NO_FOLLOW_PARENTS_CAPABILITY,
   SANDBOX_COPY_DIR_CAPABILITY,
+  SANDBOX_DANGEROUS_FILES_CAPABILITY,
 ];
 
 /** bash 実行ごとに受け取る identity。両方揃っているものだけを受け付ける */
@@ -286,8 +294,8 @@ export const ARCHIVE_EXCLUDE_MAX_NAMES = 100;
 /** 1 要求で受ける除外名の上限。公開は共通の除外と追加除外の和集合を渡すため、設定 2 つ分を受ける */
 export const SANDBOX_EXCLUDE_QUERY_MAX_NAMES = ARCHIVE_EXCLUDE_MAX_NAMES * 2;
 
-/** 要求行を含むヘッダの上限。除外名は query で届き、件数・長さの上限まで使うと Node の既定 (16 KiB) を超える */
-export const SANDBOX_MAX_HEADER_BYTES = 512 * 1024;
+/** 要求行を含むヘッダの上限。除外名と解除するパスは query で届き、件数・長さの上限まで使うと Node の既定 (16 KiB) を超える */
+export const SANDBOX_MAX_HEADER_BYTES = 1536 * 1024;
 
 /** 除外名の件数超過の本文の先頭。BFF は上限の小さい旧サンドボックスの拒否もこの文言で見分ける */
 export const ARCHIVE_EXCLUDE_TOO_MANY_ERROR = "Too many archive exclude names";
@@ -564,6 +572,17 @@ export interface SandboxDownloadPlan {
   hasIndexHtml: boolean;
   /** 除外規則で落とした名前 (重複なし・規則の順) */
   skipped: string[];
+  /** 検出を頼まれたときだけ付ける。件数・サイズ・一覧は、検出したファイルを含めず解除済みを含める */
+  dangerous?: SandboxDangerousFiles;
+}
+
+/** 走査で見つけた危険ファイル */
+export interface SandboxDangerousFiles {
+  /** 自動除外するファイル (先頭だけ) */
+  files: DangerousFile[];
+  truncated: boolean;
+  /** 解除済みで、この走査に実在したファイル */
+  released: DangerousFile[];
 }
 
 /** GET /v1/files/download/check の応答。download と同じ走査 (除外 / symlink / 上限) の結果を返す */
@@ -631,7 +650,7 @@ export const SANDBOX_MAX_ARCHIVE_ENTRIES = 10_000;
  */
 export const SANDBOX_MAX_PLAN_FILES = 500;
 
-/** 計画が載せるパス一覧 (links / oversizeFiles) の上限 */
+/** 計画が載せるパス一覧 (links / oversizeFiles / 検出した危険ファイル) の上限 */
 export const SANDBOX_MAX_PLAN_PATHS = 100;
 
 /**

@@ -10,6 +10,10 @@ import type {
 } from "../types";
 import type { ConfirmRequest, PromptRequest } from "./confirmDialog";
 import type { WorkdirBusyKind } from "./sessionBusy";
+import {
+  sharedContentDangerousConfirmLines,
+  SHARED_CONTENT_RELEASED_BROKEN_UPDATE_NOTE,
+} from "./sharedContentDangerous";
 import { SHARED_CONTENT_EXTRA_BROKEN_UPDATE_NOTE } from "./sharedContentExtraExcludes";
 
 /** 状態を読み直す間隔。公開ジョブの所要は数十秒なので、待ちすぎず叩きすぎない値にする */
@@ -24,14 +28,17 @@ export function sharedContentCreateBody(input: {
   directory: string;
   name?: string;
   extraExcludeNames?: readonly string[];
+  releasedPaths?: readonly string[];
 }): CreateSharedContentBody {
   const name = (input.name ?? "").trim();
   const extra = input.extraExcludeNames ?? [];
+  const released = input.releasedPaths ?? [];
   return {
     sessionId: input.sessionId,
     directory: input.directory,
     ...(name === "" ? {} : { name }),
     ...(extra.length === 0 ? {} : { extraExcludeNames: [...extra] }),
+    ...(released.length === 0 ? {} : { releasedPaths: [...released] }),
   };
 }
 
@@ -404,30 +411,33 @@ export const SHARED_CONTENT_SESSION_DELETED_LABEL = "セッション（削除済
 export const SHARED_CONTENT_NO_CREDENTIALS_NOTE =
   "Cloudflare の資格情報が未登録です。設定 → 共有 → 接続 で登録してください";
 
+type StoredExclusions = Pick<SharedContentResponse, "extraExcludeNames" | "releasedPaths">;
+
+/** 保存値を読み取れず、設定し直すまで更新できない理由 */
+function brokenExclusionReason(item: StoredExclusions): string | undefined {
+  if (item.extraExcludeNames === null) return SHARED_CONTENT_EXTRA_BROKEN_UPDATE_NOTE;
+  return item.releasedPaths === null ? SHARED_CONTENT_RELEASED_BROKEN_UPDATE_NOTE : undefined;
+}
+
 function updateAction(
-  item: Pick<SharedContentResponse, "extraExcludeNames">,
+  item: StoredExclusions,
   sessionMissing: boolean,
   sessionBusyNow = false,
 ): SharedContentAction & { kind: "update" } {
   if (sessionMissing) {
     return { kind: "update", label: "更新", disabled: true, reason: SHARED_CONTENT_SESSION_MISSING_NOTE };
   }
-  if (item.extraExcludeNames === null) {
-    return { kind: "update", label: "更新", disabled: true, reason: SHARED_CONTENT_EXTRA_BROKEN_UPDATE_NOTE };
-  }
+  const broken = brokenExclusionReason(item);
+  if (broken !== undefined) return { kind: "update", label: "更新", disabled: true, reason: broken };
   return sessionBusyNow
     ? { kind: "update", label: "更新", disabled: true, reason: SHARED_CONTENT_UPDATE_RUNNING_NOTE }
     : { kind: "update", label: "更新" };
 }
 
 /** `failed` 行の唯一の復旧導線。更新と同じ publish を叩くので、実行中は同じ理由で押せなくする */
-function retryAction(
-  item: Pick<SharedContentResponse, "extraExcludeNames">,
-  sessionBusyNow: boolean,
-): SharedContentAction & { kind: "retry" } {
-  if (item.extraExcludeNames === null) {
-    return { kind: "retry", label: "公開を再試行", disabled: true, reason: SHARED_CONTENT_EXTRA_BROKEN_UPDATE_NOTE };
-  }
+function retryAction(item: StoredExclusions, sessionBusyNow: boolean): SharedContentAction & { kind: "retry" } {
+  const broken = brokenExclusionReason(item);
+  if (broken !== undefined) return { kind: "retry", label: "公開を再試行", disabled: true, reason: broken };
   return sessionBusyNow
     ? { kind: "retry", label: "公開を再試行", disabled: true, reason: SHARED_CONTENT_UPDATE_RUNNING_NOTE }
     : { kind: "retry", label: "公開を再試行" };
@@ -603,6 +613,7 @@ export function sharedContentSession(
         : [
             `この公開物の除外: ${extra.slice(0, 5).join(", ")}${extra.length > 5 ? ` ほか ${extra.length - 5} 件` : ""}`,
           ]),
+      ...sharedContentDangerousConfirmLines(item),
     ],
     confirmLabel: "更新する",
   };
