@@ -40,14 +40,15 @@
       margin-right: -8px;
     }
 
-    .add-list {
-      display: grid;
-      gap: 4px;
-      justify-items: start;
+    .shape {
+      grid-column: 1 / -1;
+
+      &:empty {
+        display: none;
+      }
     }
 
     @media (width < 48rem) {
-      .add-list,
       .repick {
         display: none;
       }

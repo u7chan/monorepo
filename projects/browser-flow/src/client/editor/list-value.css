@@ -32,21 +32,20 @@
       font-weight: 600;
     }
 
-    .samples {
-      display: grid;
-      gap: 4px;
-      min-width: 0;
+    .sample {
+      overflow: hidden;
       font-size: 14px;
-
-      > span {
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
 
-    .none {
+    .many {
+      grid-column: 1 / -1;
+    }
+
+    .hint {
       color: var(--color-muted);
+      font-size: 14px;
     }
 
     .missing {
@@ -67,7 +66,7 @@
     }
 
     @media (width < 48rem) {
-      .add-cell {
+      .hint {
         display: none;
       }
     }

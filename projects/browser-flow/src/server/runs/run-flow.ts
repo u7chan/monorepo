@@ -83,7 +83,9 @@ async function extractList(session: Session, name: string, field: ListField) {
       const cell = field.cells[at]!
       if (!taken) return null
       const label = [name, `${index + 1} 行目`, ...(cell.name ? [cell.name] : [])].join(' / ')
-      return readValue(session, label, taken, cell.type, index < maxLoggedRows)
+      const read = (item: Taken) =>
+        readValue(session, label, item, cell.type, index < maxLoggedRows)
+      return Array.isArray(taken) ? taken.map(read) : read(taken)
     }),
   )
   if (rows.length > maxLoggedRows)
@@ -130,18 +132,14 @@ function placesOf(page: Page, step: Step): ShotPlace[] {
   return 'target' in step ? [{ place: locate(page, step.target) }] : []
 }
 
-function maskValue<T extends Values[string] | null>(value: T, mask: Session['mask']): T
-function maskValue(value: Values[string] | null, mask: Session['mask']): unknown {
+function maskValue<T>(value: T, mask: Session['mask']): T
+function maskValue(value: unknown, mask: Session['mask']): unknown {
   if (typeof value === 'string') return mask(value)
-  if (Array.isArray(value))
-    return value.map((item) =>
-      item !== null && typeof item === 'object'
-        ? Object.fromEntries(
-            Object.entries(item).map(([key, cell]) => [key, maskValue(cell, mask)]),
-          )
-        : maskValue(item, mask),
-    )
-  return value
+  if (Array.isArray(value)) return value.map((item) => maskValue(item, mask))
+  if (typeof value !== 'object' || value === null) return value
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [key, maskValue(item, mask)]),
+  )
 }
 
 function createShooter(session: Session, onShot: RunFlowOptions['onShot']) {

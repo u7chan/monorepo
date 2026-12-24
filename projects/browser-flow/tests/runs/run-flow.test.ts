@@ -57,9 +57,19 @@ describe('一覧の取得', () => {
     expect(outcome.values.topics).toHaveLength(6)
     expect(outcome.values.topics).toContain('市営バスが新しい路線を試験運行')
     expect(outcome.values.articles).toEqual([
-      { title: '自転車の駐輪場、アプリで空きを確認', source: 'ダミー新聞', comments: 1204 },
-      { title: '地元の野菜を使った給食が人気', source: '架空タイムズ', comments: null },
-      { title: '川沿いの遊歩道に新しいベンチ', source: '見本ニュース', comments: 38 },
+      {
+        title: '自転車の駐輪場、アプリで空きを確認',
+        source: 'ダミー新聞',
+        comments: 1204,
+        tags: ['交通', 'アプリ'],
+      },
+      {
+        title: '地元の野菜を使った給食が人気',
+        source: '架空タイムズ',
+        comments: null,
+        tags: ['食', '学校', '地域'],
+      },
+      { title: '川沿いの遊歩道に新しいベンチ', source: '見本ニュース', comments: 38, tags: [] },
     ])
     expect(taken.at(-1)!.marks).toHaveLength(9)
   })
@@ -86,7 +96,7 @@ describe('一覧の取得', () => {
   - fill: { label: ID, secret: WORD }
   - extract:
       a: { list: { css: li }, value: { css: ":scope" } }
-      b: { list: { css: li }, fields: { c: { css: b } } }`,
+      b: { list: { css: li }, fields: { c: { css: b }, d: { css: b, many: true } } }`,
     )
     const details: string[] = []
     const outcome = await runFlow(flow, {
@@ -94,7 +104,7 @@ describe('一覧の取得', () => {
       stepTimeoutMs: 1000,
       onDetail: (text) => details.push(text),
     })
-    expect(outcome).toMatchObject({ values: { a: ['*** です'], b: [{ c: '***' }] } })
+    expect(outcome).toMatchObject({ values: { a: ['*** です'], b: [{ c: '***', d: ['***'] }] } })
     expect(details.join()).not.toContain('秘密の値')
   })
 })

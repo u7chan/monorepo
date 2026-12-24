@@ -3,11 +3,11 @@ import { join } from 'node:path'
 import { validator } from 'hono/validator'
 import { stringify } from 'yaml'
 import { normalizePageUrl } from '../../shared/page-url'
-import type { FlowChange, PageField, PageFlow } from '../../shared/types'
+import type { FlowChange, PageCell, PageField, PageFlow } from '../../shared/types'
 import { newId, replaceFile } from '../files'
 import { actionSource, readActions, toAction } from './actions'
 import { FlowDefinitionError, parseFlow, type ExtractField, type Flow } from './definition'
-import { readFields } from './fields'
+import { readFields, toCell } from './fields'
 
 const isComplete = ({ name, css, list }: PageField): boolean =>
   isText(name) &&
@@ -21,10 +21,12 @@ const trimNames = ({ name, css, list }: PageField): PageField => ({
   ...(list && {
     list: {
       limit: list.limit,
-      cells: list.cells.map((cell) => ({ name: cell.name.trim(), css: cell.css })),
+      cells: list.cells.map((cell) => toCell({ ...cell, name: cell.name.trim() })),
     },
   }),
 })
+
+const cellSource = ({ css, many }: PageCell) => ({ css, ...(many && { many }) })
 
 function fieldSource({ css, list }: PageField) {
   if (!list) return { css }
@@ -33,8 +35,8 @@ function fieldSource({ css, list }: PageField) {
     list: { css },
     ...(limit !== null && { limit }),
     ...(cells[0]!.name
-      ? { fields: sourceByName(cells, ({ css }) => ({ css })) }
-      : { value: { css: cells[0]!.css } }),
+      ? { fields: sourceByName(cells, cellSource) }
+      : { value: cellSource(cells[0]!) }),
   }
 }
 
@@ -122,7 +124,9 @@ function pageFlowSource(id: string, pageFlow: PageFlow): string {
 
 function toPageField(name: string, field: ExtractField): PageField | null {
   if ('cells' in field) {
-    const cells = field.cells.map((cell) => ({ name: cell.name ?? '', css: cell.css }))
+    const cells = field.cells.map(({ name, css, many }) =>
+      toCell({ name: name ?? '', css, ...(many && { many }) }),
+    )
     return { name, css: field.css, list: { limit: field.limit, cells } }
   }
   return field.target.by === 'css' ? { name, css: field.target.css } : null

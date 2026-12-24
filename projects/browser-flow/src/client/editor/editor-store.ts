@@ -8,6 +8,7 @@ import type {
   DraftStep,
   FlowSummary,
   PageAction,
+  PageCell,
   PageControl,
   PageField,
   PageFlow,
@@ -20,11 +21,15 @@ import { api } from '../api'
 import { isSignedOut } from '../auth/auth-store'
 import { openCredentials, originOf, registeredNames } from '../credentials/credentials-store'
 import { loadFlows, openProblem } from '../flows/flows-store'
-import { inferList, type ListPick } from './picked-list'
+import { cellAt, isInList, otherCell, type ListOption, type ListPick } from './picked-list'
 
 export type Step = DraftStep & { id: number }
 
-export type Pick = PageField & { text?: string | null; rows?: ListPick['rows'] }
+export type Pick = PageField & {
+  text?: string | null
+  rows?: ListPick['rows']
+  origin?: string
+}
 
 export type Selection = 'open' | 'take' | Step['id']
 
@@ -47,8 +52,6 @@ export const shots = signal<PageShot[]>([])
 export const selected = signal<Selection>('open')
 export const addingAt = signal<number | null>(null)
 export const repicking = signal<number | null>(null)
-export const pairing = signal<{ first: PageText | null } | null>(null)
-export const addingCell = signal<number | null>(null)
 export const checking = signal(false)
 export const previewing = signal(false)
 export const savingFlow = signal(false)
@@ -170,26 +173,12 @@ export function select(value: Selection) {
 
 function stopPicking() {
   repicking.value = null
-  pairing.value = null
-  addingCell.value = null
 }
 
 export function toggleRepicking(index: number) {
   const next = repicking.value === index ? null : index
   stopPicking()
   repicking.value = next
-}
-
-export function togglePairing() {
-  const next = pairing.value ? null : { first: null }
-  stopPicking()
-  pairing.value = next
-}
-
-export function toggleAddingCell(index: number) {
-  const next = addingCell.value === index ? null : index
-  stopPicking()
-  addingCell.value = next
 }
 
 export const isListPick = (pick: Pick): pick is Pick & ListPick => pick.list !== undefined
@@ -285,16 +274,42 @@ export function chooseControl({ css, name, password, x, y, width, height }: Page
   )
 }
 
-function pairText(source: PageText, first: PageText | null) {
-  if (!first || first.css === source.css) {
-    pairing.value = { first: first ? null : source }
-    return
-  }
-  const found = inferList(first, source, shots.value.at(-1)?.texts ?? [])
-  if (!found) return
-  const list = { limit: null, cells: [{ name: '', css: found.cell }] }
-  picks.value = [...picks.value, { name: '', css: found.css, list }]
+export const shownTexts = () => (isConfirmed() ? (shots.value.at(-1)?.texts ?? []) : [])
+
+export function sourceOf(pick: Pick): PageText | undefined {
+  const texts = shownTexts()
+  const css = pick.list ? pick.origin : pick.css
+  return (
+    texts.find((source) => source.css === css) ??
+    (isListPick(pick) ? texts.find((source) => cellAt(source, pick) >= 0) : undefined)
+  )
+}
+
+function toList(pick: Pick, { css, cell }: ListOption): Pick[] {
+  const list: PageList = { limit: pick.list?.limit ?? null, cells: [{ name: '', css: cell }] }
+  const joined = picks.value.filter((other) => {
+    const source = other !== pick && !other.list ? sourceOf(other) : undefined
+    const found = source?.rows.find((row) => row.css === css)
+    if (!found || list.cells.some((item) => item.css === found.cell)) return false
+    list.cells.push({ name: other.name, css: found.cell })
+    return true
+  })
+  if (joined.length) list.cells[0]!.name = pick.name
+  const name = joined.length ? '' : pick.name
+  const changed: Pick = { name, css, list, origin: sourceOf(pick)?.css }
+  return picks.value
+    .filter((other) => !joined.includes(other))
+    .map((other) => (other === pick ? changed : other))
+}
+
+export function reshapePick(index: number, option: ListOption | null) {
+  const pick = picks.value[index]!
+  const source = sourceOf(pick)
+  if (!source) return
   stopPicking()
+  picks.value = option
+    ? toList(pick, option)
+    : picks.value.with(index, { name: pick.name, css: source.css, text: source.text })
 }
 
 function changeList(index: number, change: (list: PageList) => PageList) {
@@ -329,33 +344,52 @@ export function renameCell(index: number, cellIndex: number, name: string) {
 }
 
 export function removeCell(index: number, cellIndex: number) {
-  changeList(index, (list) => ({ ...list, cells: list.cells.toSpliced(cellIndex, 1) }))
+  changeList(index, (list) => {
+    const cells = list.cells.toSpliced(cellIndex, 1)
+    return {
+      ...list,
+      cells: cells.length > 1 ? cells : cells.map((cell) => ({ ...cell, name: '' })),
+    }
+  })
 }
 
-function pickCell(index: number, source: PageText) {
-  const pick = picks.value[index]
-  const css = source.rows.find((row) => row.css === pick?.css)?.cell
-  if (!pick?.list || !css) return
-  const { cells } = pick.list
-  const at = cells.findIndex((cell) => cell.css === css)
-  if (at < 0) changeList(index, (list) => ({ ...list, cells: [...cells, { name: '', css }] }))
-  else if (cells.length > 1) removeCell(index, at)
+export function toggleMany(index: number, cellIndex: number) {
+  const pick = picks.value[index]!
+  const css = isListPick(pick) ? otherCell(pick, cellIndex, shownTexts()) : undefined
+  if (css === undefined) return
+  changeList(index, (list) => {
+    const { name, many } = list.cells[cellIndex]!
+    const cell: PageCell = many ? { name, css } : { name, css, many: true }
+    return { ...list, cells: list.cells.with(cellIndex, cell) }
+  })
+}
+
+function pickInList(index: number, pick: Pick & ListPick, source: PageText) {
+  const at = cellAt(source, pick)
+  const { cell } = source.rows.find(({ css }) => css === pick.css)!
+  if (at < 0)
+    changeList(index, (list) => ({ ...list, cells: [...list.cells, { name: '', css: cell }] }))
+  else if (pick.list.cells.length > 1) removeCell(index, at)
+  else removePick(index)
 }
 
 export function pickText(source: PageText) {
   const { css, text } = source
-  if (pairing.value) return pairText(source, pairing.value.first)
-  if (addingCell.value !== null) return pickCell(addingCell.value, source)
   const index = repicking.value
   if (index !== null) {
     picks.value = picks.value.map((pick, at) => (at === index ? { ...pick, css, text } : pick))
     repicking.value = null
     return
   }
-  const isPicked = (pick: Pick) => !pick.list && pick.css === css
-  picks.value = picks.value.some(isPicked)
-    ? picks.value.filter((pick) => !isPicked(pick))
-    : [...picks.value, { name: '', css, text }]
+  const alone = picks.value.findIndex((pick) => !pick.list && pick.css === css)
+  if (alone >= 0) {
+    removePick(alone)
+    return
+  }
+  const listIndex = picks.value.findLastIndex((pick) => isListPick(pick) && isInList(source, pick))
+  const list = picks.value[listIndex]
+  if (list && isListPick(list)) pickInList(listIndex, list, source)
+  else picks.value = [...picks.value, { name: '', css, text }]
 }
 
 export function removePick(index: number) {
@@ -502,7 +536,7 @@ export async function check({ onlyOpen = false } = {}) {
     const lists = sentPicks.filter(isListPick).map(({ css, list: { limit, cells } }) => ({
       css,
       limit,
-      cells: cells.map((cell) => cell.css),
+      cells: cells.map((cell) => ({ css: cell.css, many: !!cell.many })),
     }))
     const response = await api.pages.$post({
       json: { id: editorId.value, url, actions: sent.flatMap(toAction), saved, lists },

@@ -6,30 +6,22 @@ export type Taken = { content: string; source: string; inner: string }
 export type RowPlace = {
   css: string
   limit: number | null
-  cells: { name: string | null; css: string }[]
+  cells: { name: string | null; css: string; many: boolean }[]
 }
-
-type Found = { count: number; taken: Taken | null }
 
 function readRows(
   rows: Element[],
   { limit, cells }: { limit: number | null; cells: string[] },
-): Found[][] {
+): Taken[][][] {
   return rows.slice(0, limit ?? rows.length).map((row) =>
     cells.map((css) => {
       // querySelectorAll だけに任せない: :scope を渡しても、行そのものは返らない
       const found = css === ':scope' ? [row] : [...row.querySelectorAll(css)]
-      const [element] = found
-      return {
-        count: found.length,
-        taken: element
-          ? {
-              content: (element as HTMLElement).innerText ?? element.textContent ?? '',
-              source: element.outerHTML,
-              inner: element.textContent ?? '',
-            }
-          : null,
-      }
+      return found.map((element) => ({
+        content: (element as HTMLElement).innerText ?? element.textContent ?? '',
+        source: element.outerHTML,
+        inner: element.textContent ?? '',
+      }))
     }),
   )
 }
@@ -39,7 +31,7 @@ export async function takeRows(
   name: string,
   { css, limit, cells }: RowPlace,
   timeoutMs?: number,
-): Promise<(Taken | null)[][]> {
+): Promise<(Taken | null | Taken[])[][]> {
   const place = page.locator(css)
   try {
     await place.first().waitFor({ state: 'attached', timeout: timeoutMs })
@@ -51,10 +43,10 @@ export async function takeRows(
   if (!rows.length) throw new BrowserError(`「${name}」の行が見つかりません`)
   cells.forEach((cell, at) => {
     const label = cell.name === null ? `「${name}」の値` : `「${name}」の「${cell.name}」`
-    if (rows.some((row) => row[at]!.count > 1))
+    if (!cell.many && rows.some((row) => row[at]!.length > 1))
       throw new BrowserError(`${label}に合う要素が、1 つの行に複数あります`)
-    if (rows.every((row) => row[at]!.count === 0))
+    if (rows.every((row) => !row[at]!.length))
       throw new BrowserError(`${label}が、どの行にも見つかりません`)
   })
-  return rows.map((row) => row.map(({ taken }) => taken))
+  return rows.map((row) => row.map((found, at) => (cells[at]!.many ? found : (found[0] ?? null))))
 }

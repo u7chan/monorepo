@@ -3,14 +3,12 @@ import type { Box, PageControl, PageShot, PageText } from '../../shared/types'
 import { Spinner } from '../ui/spinner'
 import { CheckButton } from './check-button'
 import {
-  addingCell,
   address,
   checking,
   checkingText,
   chooseControl,
   isChosen,
   isListPick,
-  pairing,
   picks,
   pickText,
   repicking,
@@ -20,7 +18,7 @@ import {
   steps,
   type Step,
 } from './editor-store'
-import { canPair, isInList, isTakenBy } from './picked-list'
+import { cellAt } from './picked-list'
 import './step-photo.css'
 
 const selectedStep = () => steps.value.find(({ id }) => id === selected.value)
@@ -42,15 +40,10 @@ function guide(step: Step | undefined): string {
       ? '入力する直前の画面です。別の欄に変えるときは、それを選んでください'
       : '入力する欄を選んでください'
   if (selected.value === 'open') return '開いた直後の画面です'
-  if (pairing.value)
-    return pairing.value.first
-      ? '別の行で、同じ位置にある文字を選んでください'
-      : '一覧にしたい文字を、まず 1 つ選んでください'
-  if (addingCell.value !== null)
-    return '一覧の行の中から、加えたい文字を選んでください。もう一度選ぶと外れます'
   const target = repicking.value === null ? undefined : picks.value[repicking.value]
-  return target
-    ? `「${target.name}」の新しい場所を選んでください`
+  if (target) return `「${target.name}」の新しい場所を選んでください`
+  return picks.value.some(isListPick)
+    ? '一覧の行の中の文字を選ぶと、項目に加わります。もう一度選ぶと外れます'
     : '欲しい文字を選んでください。もう一度選ぶと外れます'
 }
 
@@ -65,26 +58,15 @@ const isPickedAlone = (source: PageText) =>
   picks.value.some((pick) => !pick.list && pick.css === source.css)
 
 const isListed = (source: PageText) =>
-  picks.value.some((pick) => isListPick(pick) && isTakenBy(source, pick))
-
-function isPressed(source: PageText): boolean {
-  if (pairing.value) return pairing.value.first?.css === source.css
-  const pick = addingCell.value === null ? undefined : picks.value[addingCell.value]
-  if (pick && isListPick(pick)) return isTakenBy(source, pick)
-  return isPickedAlone(source) || isListed(source)
-}
+  picks.value.some((pick) => isListPick(pick) && cellAt(source, pick) >= 0)
 
 function isSelectable(source: PageText): boolean {
-  if (pairing.value) {
-    const { first } = pairing.value
-    return first ? first.css === source.css || canPair(first, source) : source.rows.length > 0
-  }
-  if (addingCell.value !== null) return isInList(source, picks.value[addingCell.value]!.css)
-  if (repicking.value !== null) {
-    const target = picks.value[repicking.value]
-    return !picks.value.some((pick) => pick !== target && !pick.list && pick.css === source.css)
-  }
-  return isPickedAlone(source) || !isListed(source)
+  if (repicking.value === null) return true
+  const target = picks.value[repicking.value]
+  return (
+    !isListed(source) &&
+    !picks.value.some((pick) => pick !== target && !pick.list && pick.css === source.css)
+  )
 }
 
 function TextSpot({ source, place }: { source: PageText; place: Record<string, string> }) {
@@ -93,7 +75,7 @@ function TextSpot({ source, place }: { source: PageText; place: Record<string, s
       type="button"
       disabled={checking.value || !isSelectable(source)}
       aria-label={source.text}
-      aria-pressed={String(isPressed(source))}
+      aria-pressed={String(isPickedAlone(source) || isListed(source))}
       style={place}
       onClick={() => pickText(source)}
     />

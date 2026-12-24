@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { chmod, mkdir, readdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createApp } from '../src/server/app'
-import type { FlowList, PageAction, PageControl, PageView } from '../src/shared/types'
+import type { FlowList, PageAction, PageControl, PageFlow, PageView } from '../src/shared/types'
 import {
   demoFlowSource,
   demoSecrets,
@@ -551,7 +551,7 @@ describe('画面からの追加、編集、削除', () => {
   })
 
   it('一覧を保存すると、配列で取得でき、同じ内容のまま画面で編集できる', async () => {
-    const fields = [
+    const fields: PageFlow['fields'] = [
       {
         name: '価格',
         css: 'css:light=tbody > tr',
@@ -565,6 +565,7 @@ describe('画面からの追加、編集、削除', () => {
           cells: [
             { name: '名前', css: ':scope > td:nth-of-type(1)' },
             { name: '価格', css: 'td.price' },
+            { name: '全部', css: 'td', many: true },
           ],
         },
       },
@@ -575,9 +576,9 @@ describe('画面からの追加、編集、削除', () => {
     expect(flow.lastSuccess?.values).toEqual({
       価格: ['128円', '198円'],
       価格表: [
-        { 名前: 'トマト', 価格: '128円' },
-        { 名前: 'キャベツ', 価格: '198円' },
-        { 名前: 'にんじん', 価格: '88円' },
+        { 名前: 'トマト', 価格: '128円', 全部: ['トマト', '128円'] },
+        { 名前: 'キャベツ', 価格: '198円', 全部: ['キャベツ', '198円'] },
+        { 名前: 'にんじん', 価格: '88円', 全部: ['にんじん', '88円'] },
       ],
     })
     expect(flow.editable?.fields).toEqual(fields)

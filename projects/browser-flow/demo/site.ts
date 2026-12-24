@@ -22,9 +22,19 @@ const topics = [
   ['古い映画館で無声映画の上映会', false],
 ] as const
 const articles = [
-  { title: '自転車の駐輪場、アプリで空きを確認', source: 'ダミー新聞', comments: '1,204件' },
-  { title: '地元の野菜を使った給食が人気', source: '架空タイムズ', comments: null },
-  { title: '川沿いの遊歩道に新しいベンチ', source: '見本ニュース', comments: '38件' },
+  {
+    title: '自転車の駐輪場、アプリで空きを確認',
+    source: 'ダミー新聞',
+    comments: '1,204件',
+    tags: ['交通', 'アプリ'],
+  },
+  {
+    title: '地元の野菜を使った給食が人気',
+    source: '架空タイムズ',
+    comments: null,
+    tags: ['食', '学校', '地域'],
+  },
+  { title: '川沿いの遊歩道に新しいベンチ', source: '見本ニュース', comments: '38件', tags: [] },
 ]
 
 export function createDemoSite() {
@@ -101,13 +111,14 @@ export function createDemoSite() {
           <h2>新着</h2>
           <ul class="articles">
             ${articles.map(
-              ({ title, source, comments }) =>
+              ({ title, source, comments, tags }) =>
                 html`<li>
                   <p class="title">${title}</p>
                   <p>
                     <span class="source">${source}</span>
                     ${comments ? html`<span class="comments">${comments}</span>` : ''}
                   </p>
+                  <p>${tags.map((tag) => html`<a class="tag" href="#">${tag}</a> `)}</p>
                 </li>`,
             )}
           </ul>

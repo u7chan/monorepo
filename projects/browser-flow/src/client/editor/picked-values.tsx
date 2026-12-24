@@ -3,17 +3,17 @@ import { useInitialFocus } from '../ui/use-initial-focus'
 import {
   isConfirmed,
   isListPick,
-  pairing,
   picks,
   removePick,
   renamePick,
   repicking,
-  togglePairing,
   toggleRepicking,
   type Pick,
 } from './editor-store'
 import { ListValue } from './list-value'
 import './picked-values.css'
+import { ResultPreview } from './result-preview'
+import { ShapeChoices } from './shape-choices'
 
 function TakenText({ text }: { text: Pick['text'] }) {
   if (text === undefined) return null
@@ -25,7 +25,8 @@ function TakenText({ text }: { text: Pick['text'] }) {
   )
 }
 
-function PickedValue({ pick: { name, text }, index }: { pick: Pick; index: number }) {
+function PickedValue({ pick, index }: { pick: Pick; index: number }) {
+  const { name, text } = pick
   const input = useInitialFocus(!name)
   const choosing = repicking.value === index
   const taken = isConfirmed() ? text : undefined
@@ -54,6 +55,9 @@ function PickedValue({ pick: { name, text }, index }: { pick: Pick; index: numbe
           外す
         </Button>
       </span>
+      <span class="shape">
+        <ShapeChoices pick={pick} index={index} />
+      </span>
     </div>
   )
 }
@@ -69,14 +73,7 @@ export function PickedValues() {
         ),
       )}
       {!picks.value.length && <p>画面を出したあと、写真の文字を選ぶと、ここに加わります</p>}
-      {isConfirmed() && (
-        <div class="add-list">
-          <Button look="outline" onClick={togglePairing}>
-            {pairing.value ? '一覧の追加をやめる' : '一覧を追加'}
-          </Button>
-          <p>同じ形で並ぶ文字を、まとめて配列にします</p>
-        </div>
-      )}
+      <ResultPreview />
     </div>
   )
 }

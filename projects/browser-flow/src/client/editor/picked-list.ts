@@ -1,60 +1,68 @@
-import type { PageList, PageRow, PageText } from '../../shared/types'
+import type { PageList, PageRow, PageText, RowValue } from '../../shared/types'
 
 type ListPlace = { css: string; list: PageList }
 
-export type ListPick = ListPlace & { rows?: (string | null)[][] | null }
+export type ListPick = ListPlace & { rows?: RowValue[][] | null }
 
-export const isInList = (source: PageText, css: string) =>
-  source.rows.some((row) => row.css === css)
+export type ListOption = { css: string; cell: string; count: number }
 
-const isWithin = ({ index }: PageRow, limit: number | null) => limit === null || index < limit
+const maxOptions = 3
 
-export const isTakenBy = (source: PageText, { css, list }: ListPlace) =>
+const rowIn = (source: PageText, { css, list }: ListPlace): PageRow | undefined =>
+  source.rows.find((row) => row.css === css && (list.limit === null || row.index < list.limit))
+
+export const isInList = (source: PageText, place: ListPlace) => rowIn(source, place) !== undefined
+
+const isCell = (source: PageText, listCss: string, cellCss: string) =>
   source.rows.some(
-    (row) =>
-      row.css === css &&
-      isWithin(row, list.limit) &&
-      list.cells.some((cell) => cell.css === row.cell),
+    ({ css, cell, many }) => css === listCss && (cell === cellCss || many === cellCss),
   )
 
-const sharedRow = (first: PageText, second: PageText): [PageRow, PageRow] | undefined => {
-  const pairs = first.rows.flatMap((row): [PageRow, PageRow][] =>
-    second.rows
-      .filter((other) => other.css === row.css && other.index !== row.index)
-      .map((other) => [row, other]),
-  )
-  return pairs.find(([row, other]) => row.cell === other.cell) ?? pairs[0]
+export const cellAt = (source: PageText, place: ListPlace): number =>
+  isInList(source, place)
+    ? place.list.cells.findIndex((cell) => isCell(source, place.css, cell.css))
+    : -1
+
+export function listOptions(source: PageText, texts: PageText[]): ListOption[] {
+  const options: ListOption[] = []
+  for (const { css, cell } of source.rows) {
+    const found = texts.flatMap(({ rows }) =>
+      rows.filter((row) => row.css === css && row.cell === cell).map(({ index }) => index),
+    )
+    const count = new Set(found).size
+    if (count > 1 && !options.some((option) => option.css === css || option.count === count))
+      options.push({ css, cell, count })
+  }
+  return options.sort((a, b) => b.count - a.count).slice(0, maxOptions)
 }
 
-export const canPair = (first: PageText, second: PageText) => sharedRow(first, second) !== undefined
-
-export function inferList(
-  first: PageText,
-  second: PageText,
+export function otherCell(
+  { css, list }: ListPlace,
+  at: number,
   texts: PageText[],
-): { css: string; cell: string } | null {
-  const shared = sharedRow(first, second)
-  if (!shared) return null
-  const [{ css, cell }, other] = shared
-  const count = (cell: string) =>
-    texts.filter((text) => text.rows.some((row) => row.css === css && row.cell === cell)).length
-  return { css, cell: count(other.cell) > count(cell) ? other.cell : cell }
+): string | undefined {
+  const cell = list.cells[at]!
+  const rows = texts.flatMap((text) => text.rows).filter((row) => row.css === css && row.many)
+  return cell.many
+    ? rows.find((row) => row.many === cell.css && row.cell !== cell.css)?.cell
+    : rows.find((row) => row.cell === cell.css && row.many !== cell.css)?.many
 }
 
-export function listRows(
-  { css, list, rows }: ListPick,
-  texts: PageText[],
-): (string | null)[][] | null {
+export function listRows({ rows, ...place }: ListPick, texts: PageText[]): RowValue[][] | null {
   if (rows !== undefined) return rows
-  const found = new Map<number, (string | null)[]>()
-  for (const { text, rows } of texts)
-    for (const row of rows) {
-      if (row.css !== css || !isWithin(row, list.limit)) continue
-      const values = found.get(row.index) ?? list.cells.map(() => null)
-      list.cells.forEach((cell, at) => {
-        if (cell.css === row.cell) values[at] = text
-      })
-      found.set(row.index, values)
-    }
+  const { cells } = place.list
+  const found = new Map<number, RowValue[]>()
+  for (const source of texts) {
+    const row = rowIn(source, place)
+    if (!row) continue
+    const values = found.get(row.index) ?? cells.map(({ many }) => (many ? [] : null))
+    found.set(row.index, values)
+    cells.forEach((cell, at) => {
+      if (!isCell(source, place.css, cell.css)) return
+      const value = values[at]
+      if (Array.isArray(value)) value.push(source.text)
+      else values[at] = source.text
+    })
+  }
   return [...found].sort(([a], [b]) => a - b).map(([, values]) => values)
 }

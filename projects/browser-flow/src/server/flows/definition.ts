@@ -10,7 +10,7 @@ export type ValueField = { target: Target; type: ValueType }
 export type ListField = {
   css: string
   limit: number | null
-  cells: { name: string | null; css: string; type: ValueType }[]
+  cells: { name: string | null; css: string; type: ValueType; many: boolean }[]
 }
 
 export type ExtractField = ValueField | ListField
@@ -115,8 +115,10 @@ function parseList(source: Mapping, place: string): ListField {
     fail(place, '一覧の中で取得するものは value か fields のどちらか1つで指定してください')
   const parseCell = (name: string | null, raw: unknown) => {
     const cellPlace = `${place} の「${name ?? 'value'}」`
-    const cell = mapping(raw, cellPlace, ['css', 'type'])
-    return { name, css: text(cell, 'css', cellPlace), type: parseType(cell, cellPlace) }
+    const cell = mapping(raw, cellPlace, ['css', 'type', 'many'])
+    const { many = false } = cell
+    if (typeof many !== 'boolean') fail(cellPlace, '「many」は true か false にしてください')
+    return { name, css: text(cell, 'css', cellPlace), type: parseType(cell, cellPlace), many }
   }
   const cells =
     'value' in field

@@ -1,43 +1,77 @@
+import type { RowValue } from '../../shared/types'
 import { Button } from '../ui/button'
 import { useInitialFocus } from '../ui/use-initial-focus'
+import { Choices } from './choices'
 import {
-  addingCell,
   isConfirmed,
   limitList,
   removeCell,
   removePick,
   renameCell,
   renamePick,
-  shots,
-  toggleAddingCell,
+  shownTexts,
+  toggleMany,
   type Pick,
 } from './editor-store'
 import './list-value.css'
-import { listRows, type ListPick } from './picked-list'
+import { listRows, otherCell, type ListPick } from './picked-list'
+import { ShapeChoices } from './shape-choices'
 
-const maxSamples = 3
+type ListProps = { pick: Pick & ListPick; index: number }
 
 const valueOf = (event: Event) => (event.currentTarget as HTMLInputElement).value
 
-function Samples({ texts }: { texts: (string | null)[] }) {
-  const rest = texts.length - maxSamples
+const sampleOf = (values: RowValue[]) => values.map((value) => [value].flat()[0]).find(Boolean)
+
+function CellName({ index, at, name }: { index: number; at: number; name: string }) {
+  const input = useInitialFocus(!name)
   return (
-    <div class="samples">
-      {texts.slice(0, maxSamples).map((text, index) => (
-        <span key={index}>
-          {text === null ? <span class="none">なし</span> : <mark>{text}</mark>}
-        </span>
-      ))}
-      {rest > 0 && <span class="none">ほか {rest} 件</span>}
-    </div>
+    <input
+      ref={input}
+      class="field"
+      aria-label={`${at + 1} つめの項目の名前`}
+      placeholder="項目の名前"
+      value={name}
+      onInput={(event: Event) => renameCell(index, at, valueOf(event))}
+    />
   )
 }
 
-export function ListValue({ pick, index }: { pick: Pick & ListPick; index: number }) {
+function Cell({ pick, index, at, rows }: ListProps & { at: number; rows?: RowValue[][] | null }) {
+  const { cells } = pick.list
+  const cell = cells[at]!
+  const isAlone = cells.length === 1
+  const sample = rows && sampleOf(rows.map((row) => row[at] ?? null))
+  const toggle = () => toggleMany(index, at)
+  const canToggle = isConfirmed() && otherCell(pick, at, shownTexts()) !== undefined
+  return (
+    <li class="cell">
+      {(!isAlone || cell.name) && <CellName index={index} at={at} name={cell.name} />}
+      <span class="sample">{sample && <mark>{sample}</mark>}</span>
+      {!isAlone && (
+        <Button look="quiet" onClick={() => removeCell(index, at)}>
+          外す
+        </Button>
+      )}
+      {canToggle && (
+        <span class="many">
+          <Choices
+            label="行の中で取得する数"
+            choices={[
+              { label: '行に 1 つ', isChosen: !cell.many, choose: toggle },
+              { label: '行の中を全部', isChosen: !!cell.many, choose: toggle },
+            ]}
+          />
+        </span>
+      )}
+    </li>
+  )
+}
+
+export function ListValue({ pick, index }: ListProps) {
   const input = useInitialFocus(!pick.name)
   const { cells, limit } = pick.list
-  const rows = isConfirmed() ? listRows(pick, shots.value.at(-1)?.texts ?? []) : undefined
-  const isSingle = cells.length === 1
+  const rows = isConfirmed() ? listRows(pick, shownTexts()) : undefined
   return (
     <div class="list-value" role="group" aria-label={`一覧「${pick.name || '名前なし'}」`}>
       <div class="head">
@@ -58,25 +92,13 @@ export function ListValue({ pick, index }: { pick: Pick & ListPick; index: numbe
           外す
         </Button>
       </div>
+      {cells.length === 1 && <ShapeChoices pick={pick} index={index} />}
       <ul class="cells">
-        {cells.map((cell, at) => (
-          <li class="cell" key={at}>
-            <input
-              class="field"
-              aria-label={`${at + 1} つめの項目の名前`}
-              placeholder={isSingle ? '項目の名前（省略できます）' : '項目の名前'}
-              value={cell.name}
-              onInput={(event: Event) => renameCell(index, at, valueOf(event))}
-            />
-            {rows && <Samples texts={rows.map((row) => row[at] ?? null)} />}
-            {!isSingle && (
-              <Button look="quiet" onClick={() => removeCell(index, at)}>
-                外す
-              </Button>
-            )}
-          </li>
+        {cells.map((_, at) => (
+          <Cell key={at} pick={pick} index={index} at={at} rows={rows} />
         ))}
       </ul>
+      {rows && <p class="hint">写真で行の中の文字を選ぶと、項目が増えます</p>}
       <label class="limit">
         先頭から
         <input
@@ -89,13 +111,6 @@ export function ListValue({ pick, index }: { pick: Pick & ListPick; index: numbe
         />
         件まで
       </label>
-      {isConfirmed() && (
-        <span class="add-cell">
-          <Button look="outline" onClick={() => toggleAddingCell(index)}>
-            {addingCell.value === index ? '項目の追加を終える' : '項目を追加'}
-          </Button>
-        </span>
-      )}
     </div>
   )
 }

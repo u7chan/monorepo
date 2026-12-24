@@ -153,22 +153,24 @@ steps:
       fields:
         title: { css: .title }
         comments: { css: .comments, type: number }
+        tags: { css: .tag, many: true }
 ```
 
 ```json
 {
   "topics": ["…", "…"],
   "articles": [
-    { "title": "…", "comments": 1204 },
-    { "title": "…", "comments": null }
+    { "title": "…", "comments": 1204, "tags": ["…", "…"] },
+    { "title": "…", "comments": null, "tags": [] }
   ]
 }
 ```
 
 - `value` は値の配列、`fields` はオブジェクトの配列になる。どちらの `css` も行の中だけを探し、行そのものは `:scope` で表す
 - `limit` は先頭からの件数。省くと全部を取得し、足りないときはあるだけ返す
-- 行の中に項目がなければ `null` にする。行が 1 つもないとき、どの行にも項目がないとき、1 つの行に項目が複数あるときは失敗する
-- 画面では「一覧を追加」を押し、並んだ文字を 2 つ選ぶ。`type: number` は YAML だけで使える
+- `many: true` を付けた項目は、行の中で当てはまるものを全部、配列にする。ない行は `[]` になる
+- 行の中に項目がなければ `null` にする。行が 1 つもないとき、どの行にも項目がないとき、1 つの行に `many` のない項目が複数あるときは失敗する
+- 画面では、写真の文字を選んで「並び ○ 件」に切り替える。続けて行の中の文字を選ぶと、項目が増える。`type: number` は YAML だけで使える
 
 検索や絞り込みは、`value` で入力する文字を書く。
 

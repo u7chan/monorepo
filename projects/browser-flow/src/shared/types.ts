@@ -11,9 +11,11 @@ export type PageAction =
 
 export type Value = string | number
 
-export type Row = Record<string, Value | null>
+export type CellValue = Value | null | Value[]
 
-export type Values = Record<string, Value | (Value | null)[] | Row[]>
+export type Values = Record<string, Value | (CellValue | Record<string, CellValue>)[]>
+
+export type RowValue = string | null | string[]
 
 export type Box = { x: number; y: number; width: number; height: number }
 
@@ -54,7 +56,7 @@ export type FlowSummary = FlowRecord & {
 
 type Place = Box & { css: string }
 
-export type PageRow = { css: string; index: number; cell: string }
+export type PageRow = { css: string; index: number; cell: string; many?: string }
 
 export type PageText = Place & { text: string; rows: PageRow[] }
 
@@ -77,10 +79,12 @@ export type PageView = {
   actions: PageAction[]
   stopped: string | null
   saved: { css: string; text: string | null }[]
-  lists: ((string | null)[][] | null)[]
+  lists: (RowValue[][] | null)[]
 }
 
-export type PageList = { limit: number | null; cells: { name: string; css: string }[] }
+export type PageCell = { name: string; css: string; many?: true }
+
+export type PageList = { limit: number | null; cells: PageCell[] }
 
 export type PageField = { name: string; css: string; list?: PageList }
 

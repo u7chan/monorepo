@@ -13,15 +13,11 @@ function decode(html: string) {
     .replaceAll('&amp;', '&')
 }
 
-const flatten = (value: Values[string] | null): Value[] => {
+type Nested = Value | null | Nested[] | { [name: string]: Nested }
+
+const flatten = (value: Nested): Value[] => {
   if (value === null) return []
-  if (Array.isArray(value))
-    return value.flatMap((item) =>
-      item !== null && typeof item === 'object'
-        ? Object.values(item).flatMap(flatten)
-        : flatten(item),
-    )
-  return [value]
+  return typeof value === 'object' ? Object.values(value).flatMap(flatten) : [value]
 }
 
 export function splitTakenText(html: string, values: Values): HtmlPart[] {

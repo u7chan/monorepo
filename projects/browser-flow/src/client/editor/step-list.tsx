@@ -17,6 +17,7 @@ import {
   stepProgress,
   steps,
   takeProgress,
+  type Pick,
   type Progress,
   type Selection,
   type Step,
@@ -148,6 +149,11 @@ function ShotsSetting() {
   )
 }
 
+function summarize({ name, list }: Pick): string {
+  const names = list?.cells.flatMap((cell) => cell.name || []) ?? []
+  return `${name || '名前なし'}${names.length ? `（${names.join('、')}）` : ''}`
+}
+
 const titles: Record<Step['kind'], string> = { click: '押す', fill: '入力する' }
 
 export function StepList() {
@@ -184,9 +190,7 @@ export function StepList() {
           number={steps.value.length + 2}
           selection="take"
           title="値を取得"
-          summary={
-            picks.value.map(({ name }) => name || '名前なし').join('、') || 'まだ選んでいません'
-          }
+          summary={picks.value.map(summarize).join('、') || 'まだ選んでいません'}
           progress={takeProgress()}
         >
           <PickedValues />

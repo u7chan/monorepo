@@ -216,17 +216,53 @@ describe('一覧の行', () => {
     expect(rowOf(view, '38件', 'articles')).toMatchObject({ index: 2, cell: 'span.comments' })
   })
 
+  it('行の中で繰り返すものだけに、全部を指す場所を付ける', async () => {
+    const { origin } = started(serveDemoSite())
+    const view = await inspectLast(`${origin}/news`, 1500)
+    const many = ['交通', '学校', 'ダミー新聞', '38件', '川沿いの遊歩道に新しいベンチ'].map(
+      (text) => rowOf(view, text, 'articles')!.many,
+    )
+    expect(many).toEqual(['a.tag', 'a.tag', undefined, undefined, undefined])
+  })
+
+  it('名前がなくても、行の中の並びを全部指せる', async () => {
+    const row = (tags: string) => `<li><b>題</b><div>${tags}</div></li>`
+    const texts = await textsOf(
+      `<ul class="list">${row('<i>x</i><i>y</i>')}${row('<i>z</i>')}</ul>`,
+    )
+    const many = ['x', 'z', '題'].map((text) => rowOf({ texts }, text, 'list')!.many)
+    expect(many).toEqual(['i', 'i', undefined])
+  })
+
+  it('並びの外にも付くクラスでは、並びの中だけを指す', async () => {
+    const row = (tags: string) =>
+      `<li><div class="org"><a class="link">機関</a></div><p>${tags}</p></li>`
+    const tag = (text: string) => `<b><a class="link">${text}</a></b>`
+    const texts = await textsOf(`<ul class="list">${row(tag('x') + tag('y'))}${row(tag('z'))}</ul>`)
+    const many = ['x', 'z', '機関'].map((text) => rowOf({ texts }, text, 'list')!.many)
+    expect(many).toEqual(['b > a:nth-of-type(1)', 'b > a:nth-of-type(1)', undefined])
+    expect(rowOf({ texts }, 'z', 'list')!.cell).toBe(rowOf({ texts }, 'x', 'list')!.cell)
+  })
+
   it('保存した一覧を読み、手書きの場所でも写真の文字と結び付ける', async () => {
     const { origin } = started(serveDemoSite())
     const lists = [
-      { css: '.articles li', limit: 2, cells: ['.source', '.comments'] },
-      { css: '.missing', limit: null, cells: ['a'] },
+      {
+        css: '.articles li',
+        limit: 2,
+        cells: [
+          { css: '.source', many: false },
+          { css: '.comments', many: false },
+          { css: '.tag', many: true },
+        ],
+      },
+      { css: '.missing', limit: null, cells: [{ css: 'a', many: false }] },
     ]
     const view = await inspectLast(`${origin}/news`, 1500, [], [], new Map(), lists)
     expect(view.lists).toEqual([
       [
-        ['ダミー新聞', '1,204件'],
-        ['架空タイムズ', null],
+        ['ダミー新聞', '1,204件', ['交通', 'アプリ']],
+        ['架空タイムズ', null, ['食', '学校', '地域']],
       ],
       null,
     ])

@@ -5,8 +5,8 @@ import {
   isListPick,
   limitList,
   renameCell,
-  toggleAddingCell,
-  togglePairing,
+  reshapePick,
+  toggleMany,
   changeAddress,
   changeInput,
   check,
@@ -41,7 +41,7 @@ import {
   stopped,
   takeProgress,
 } from '../../src/client/editor/editor-store'
-import { inferList, isTakenBy, listRows } from '../../src/client/editor/picked-list'
+import { cellAt, listOptions, listRows } from '../../src/client/editor/picked-list'
 import { flowList } from '../../src/client/flows/flows-store'
 import type {
   Draft,
@@ -58,7 +58,7 @@ type PageRequest = {
   url: string
   actions: PageAction[]
   saved: string[]
-  lists: { css: string; limit: number | null; cells: string[] }[]
+  lists: { css: string; limit: number | null; cells: { css: string; many: boolean }[] }[]
 }
 
 const url = 'https://example.com/a'
@@ -604,66 +604,108 @@ describe('シークレットの入力', () => {
 describe('一覧', () => {
   const cellText = (index: number, cell: string, text = `${cell}${index}`): PageText => ({
     ...price,
-    css: `${cell}-${index}`,
+    css: `${text}-${index}`,
     text,
-    rows: [{ css: 'li', index, cell }],
+    rows: [{ css: 'li', index, cell, ...(cell.startsWith('t') && { many: 't' }) }],
   })
-  const texts = [0, 1, 2].flatMap((index) => [
-    cellText(index, 'a'),
-    ...(index === 1 ? [] : [cellText(index, 'i')]),
-  ])
+  const texts = [
+    cellText(0, 'a'),
+    cellText(0, 't1'),
+    cellText(0, 't2'),
+    cellText(1, 'a'),
+    cellText(2, 'a'),
+    cellText(2, 't1'),
+  ]
+  const option = { css: 'li', cell: 'a', count: 3 }
 
-  async function openList() {
+  async function openTexts() {
     openEditor()
     changeAddress(url)
     select('take')
     await check()
     shots.value = [{ ...shot('list'), texts }]
-    togglePairing()
-    pickText(texts[0]!)
-    pickText(texts[2]!)
   }
 
-  it('2 つの行から同じ位置の文字を集め、確かめるときと保存するときに送る', async () => {
-    await openList()
-    const pick = picks.value[0]!
-    expect(pick).toMatchObject({
-      css: 'li',
-      list: { limit: null, cells: [{ name: '', css: 'a' }] },
-    })
-    expect(isListPick(pick) && listRows(pick, texts)).toEqual([['a0'], ['a1'], ['a2']])
+  const rowsOf = (index: number) => {
+    const pick = picks.value[index]!
+    return isListPick(pick) ? listRows(pick, texts) : undefined
+  }
+
+  it('選んだ 1 つを並びの全部に広げ、元の 1 つにも戻せる', async () => {
+    await openTexts()
+    pickText(texts[3]!)
+    expect(listOptions(texts[3]!, texts)).toEqual([option])
+    reshapePick(0, option)
+    expect(rowsOf(0)).toEqual([['a0'], ['a1'], ['a2']])
     limitList(0, '2')
     await check()
-    expect(requests.at(-1)?.lists).toEqual([{ css: 'li', limit: 2, cells: ['a'] }])
+    expect(requests.at(-1)?.lists).toEqual([
+      { css: 'li', limit: 2, cells: [{ css: 'a', many: false }] },
+    ])
     expect(picks.value[0]!.rows).toEqual([['1円'], ['2円']])
+    shots.value = [{ ...shot('list'), texts }]
+    reshapePick(0, null)
+    expect(picks.value).toEqual([{ name: '', css: 'a1-1', text: 'a1' }])
   })
 
-  it('項目を加えるとすべてに名前が要り、ない行は null になる', async () => {
-    await openList()
+  it('先に選んだ同じ行の値を項目に取り込み、名前を引き継ぐ', async () => {
+    await openTexts()
+    pickText(texts[0]!)
+    pickText(texts[1]!)
+    renamePick(0, 'title')
+    renamePick(1, 'tag')
+    reshapePick(0, option)
+    expect(picks.value).toHaveLength(1)
+    expect(picks.value[0]).toMatchObject({
+      name: '',
+      list: {
+        cells: [
+          { name: 'title', css: 'a' },
+          { name: 'tag', css: 't1' },
+        ],
+      },
+    })
+  })
+
+  it('行の中の文字を選ぶと項目が増え、もう一度選ぶと外れる', async () => {
+    await openTexts()
+    pickText(texts[0]!)
+    reshapePick(0, option)
     renamePick(0, 'news')
     expect(saveProblem()).toBe('')
-    toggleAddingCell(0)
-    pickText(texts[1]!)
-    const pick = picks.value[0]!
-    expect(isListPick(pick) && listRows(pick, texts)).toEqual([
-      ['a0', 'i0'],
+    pickText(texts[5]!)
+    expect(rowsOf(0)).toEqual([
+      ['a0', 't10'],
       ['a1', null],
-      ['a2', 'i2'],
+      ['a2', 't12'],
     ])
     expect(saveProblem()).toBe('一覧の項目に名前を付けてください')
     renameCell(0, 0, 'x')
     renameCell(0, 1, 'x')
     expect(saveProblem()).toBe('項目の名前が重なっています')
-    renameCell(0, 1, 'y')
+    pickText(texts[1]!)
+    expect(rowsOf(0)).toEqual([['a0'], ['a1'], ['a2']])
     expect(saveProblem()).toBe('')
+  })
+
+  it('項目を行の中の全部に切り替えると配列になり、ない行は空になる', async () => {
+    await openTexts()
+    pickText(texts[0]!)
+    reshapePick(0, option)
+    pickText(texts[1]!)
+    toggleMany(0, 1)
+    expect(picks.value[0]!.list!.cells[1]).toEqual({ name: '', css: 't', many: true })
+    expect(rowsOf(0)).toEqual([
+      ['a0', ['t10', 't20']],
+      ['a1', []],
+      ['a2', ['t12']],
+    ])
+    toggleMany(0, 1)
+    expect(picks.value[0]!.list!.cells[1]).toEqual({ name: '', css: 't1' })
   })
 
   it('件数を絞ると、その外の行は取得しないものとして見せる', () => {
     const place = { css: 'li', list: { limit: 1, cells: [{ name: '', css: 'a' }] } }
-    expect([texts[0]!, texts[2]!].map((text) => isTakenBy(text, place))).toEqual([true, false])
-  })
-
-  it('同じ行の 2 つからは一覧を作らない', () => {
-    expect(inferList(texts[0]!, texts[1]!, texts)).toBeNull()
+    expect([texts[0]!, texts[3]!].map((text) => cellAt(text, place))).toEqual([0, -1])
   })
 })

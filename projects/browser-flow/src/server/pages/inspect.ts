@@ -5,6 +5,7 @@ import type {
   PageAction,
   PageControl,
   PageRow,
+  RowValue,
   PageShot,
   PageText,
   PageView,
@@ -22,7 +23,11 @@ import { operate, OperationError, pickedPlace, type Secrecy } from './operate'
 const maxHeight = 6000
 const savedTimeoutMs = 3000
 
-type SavedList = { css: string; limit: number | null; cells: string[] }
+type SavedList = {
+  css: string
+  limit: number | null
+  cells: { css: string; many: boolean }[]
+}
 
 type PageRequest = {
   id?: string | null
@@ -36,7 +41,7 @@ const isSavedList = (list: SavedList | null) =>
   typeof list?.css === 'string' &&
   (list.limit === null || isLimit(list.limit)) &&
   Array.isArray(list.cells) &&
-  list.cells.every((css) => typeof css === 'string')
+  list.cells.every((cell) => typeof cell?.css === 'string' && typeof cell.many === 'boolean')
 
 export const validatePage = validator('json', (body: PageRequest, c) => {
   const url = typeof body?.url === 'string' ? URL.parse(body.url) : null
@@ -129,38 +134,75 @@ function collectPlaces({
     return group
   }
 
-  function cellSelector({ rows, counts }: Group, row: Element, element: Element): string {
+  function countIn({ rows, counts }: Group, css: string): number[] {
+    const found = counts.get(css) ?? rows.map((row) => row.querySelectorAll(css).length)
+    counts.set(css, found)
+    return found
+  }
+
+  const coverage = (group: Group, css: string) => countIn(group, css).filter(Boolean).length
+
+  // 一部の行だけのクラスを使わない: 「新着」などの印が付いた行しか取れなくなる
+  const commonNames = (group: Group, node: Element, rest: string) =>
+    names(node)
+      .filter((name) => !name.startsWith('#') && name !== CSS.escape(node.localName))
+      .map((name) => name + rest)
+      .filter((css) => coverage(group, css) * 2 >= group.rows.length)
+      .sort((a, b) => coverage(group, b) - coverage(group, a))
+
+  function positionInRow(element: Element): string {
+    const place = position(element)
+    // 1 つだけでも番号を省かない: 兄弟の数が違う行どうしで書き方が変わり、同じ項目とみなせなくなる
+    return place.includes(':nth-of-type') ? place : `${place}:nth-of-type(1)`
+  }
+
+  function cellSelector(group: Group, row: Element, element: Element): string {
     if (element === row) return ':scope'
-    const count = (css: string) => {
-      const found = counts.get(css) ?? rows.map((item) => item.querySelectorAll(css).length)
-      counts.set(css, found)
-      return found
-    }
-    const coverage = (css: string) => count(css).filter(Boolean).length
+    const isSingle = (css: string) => countIn(group, css).every((count) => count <= 1)
     let rest = ''
     for (let node = element; node !== row; node = node.parentElement!) {
-      const tag = CSS.escape(node.localName) + rest
-      const usable = names(node)
+      const all = names(node)
         .filter((name) => !name.startsWith('#'))
         .map((name) => name + rest)
-        .filter((css) => count(css).every((found) => found <= 1))
-        .sort((a, b) => coverage(b) - coverage(a))
-      // 一部の行だけのクラスを先に使わない: 「新着」などの印が付いた行しか取れなくなる
-      const common = usable.find((css) => css !== tag && coverage(css) * 2 >= rows.length)
-      const found = common ?? (usable.includes(tag) ? tag : usable[0])
+      const tag = CSS.escape(node.localName) + rest
+      const found = [...commonNames(group, node, rest), tag, ...all].find(isSingle)
       if (found) return found
-      rest = ` > ${position(node)}${rest}`
+      rest = ` > ${positionInRow(node)}${rest}`
     }
     return `:scope${rest}`
+  }
+
+  function manySelector(group: Group, row: Element, element: Element): string | undefined {
+    const isRepeated = (css: string) => countIn(group, css).some((count) => count > 1)
+    let rest = ''
+    for (let node = element; node !== row; node = node.parentElement!) {
+      const common = commonNames(group, node, rest)
+      // 名前で 1 つに決まるなら、外側は調べない: 隣に並ぶだけの別の項目まで、同じ並びとみなしてしまう
+      if (common.some((css) => !isRepeated(css))) return undefined
+      const place = `${cellSelector(group, row, node.parentElement!)} > `
+      const tag = CSS.escape(node.localName) + rest
+      const found = [...common, tag].find((css) => isRepeated(place + css))
+      if (found) {
+        const counts = countIn(group, place + found)
+        // 名前だけの場所をいつも使わない: 全部のリンクに付くクラスだと、並びの外のリンクまで混ざる
+        const isSame = countIn(group, found).every((count, at) => count === counts[at])
+        return isSame ? found : place + found
+      }
+      rest = ` > ${positionInRow(node)}${rest}`
+    }
+    return undefined
   }
 
   const savedRows = new Map<Element, PageRow[]>()
   for (const { css, rows, cells } of lists)
     rows.forEach((row, index) => {
       if (!(row instanceof Element)) return
-      for (const cell of cells)
+      for (const { css: cell, many } of cells)
         for (const element of cell === ':scope' ? [row] : row.querySelectorAll(cell))
-          savedRows.set(element, [...(savedRows.get(element) ?? []), { css, index, cell }])
+          savedRows.set(element, [
+            ...(savedRows.get(element) ?? []),
+            { css, index, cell, ...(many && { many: cell }) },
+          ])
     })
 
   function rowsOf(element: Element): PageRow[] {
@@ -169,8 +211,9 @@ function collectPlaces({
       const group = groupOf(row)
       if (!group) continue
       const cell = cellSelector(group, row, element)
-      if (!found.some((item) => item.css === group.css && item.cell === cell))
-        found.push({ css: group.css, index: group.rows.indexOf(row), cell })
+      const many = manySelector(group, row, element)
+      if (many || !found.some((item) => item.css === group.css && item.cell === cell))
+        found.push({ css: group.css, index: group.rows.indexOf(row), cell, ...(many && { many }) })
     }
     return found
   }
@@ -373,11 +416,17 @@ async function readList(
   page: Page,
   { css, limit, cells }: SavedList,
   timeoutMs: number,
-): Promise<(string | null)[][] | null> {
-  const place: RowPlace = { css, limit, cells: cells.map((cell) => ({ name: null, css: cell })) }
+): Promise<RowValue[][] | null> {
+  const place: RowPlace = { css, limit, cells: cells.map((cell) => ({ name: null, ...cell })) }
   try {
     const rows = await takeRows(page, '一覧', place, timeoutMs)
-    return rows.map((row) => row.map((taken) => taken && taken.content.trim()))
+    return rows.map((row) =>
+      row.map((taken) =>
+        Array.isArray(taken)
+          ? taken.map((item) => item.content.trim())
+          : taken && taken.content.trim(),
+      ),
+    )
   } catch {
     return null
   }
@@ -456,7 +505,9 @@ async function takeShot(
       .map((item) => ({
         ...item,
         text: mask(item.text),
-        rows: item.rows.filter((row) => !hasSecret(row) && mask(row.cell) === row.cell),
+        rows: item.rows.filter((row) =>
+          [row.css, row.cell, row.many ?? ''].every((css) => mask(css) === css),
+        ),
       })),
     controls: controls
       .filter((item) => !hasSecret(item))
@@ -528,7 +579,11 @@ export async function inspectPage(
         text: text && mask(text),
       })),
       lists: listValues.map(
-        (rows) => rows && rows.map((row) => row.map((text) => text && mask(text))),
+        (rows) =>
+          rows &&
+          rows.map((row) =>
+            row.map((value) => (Array.isArray(value) ? value.map(mask) : value && mask(value))),
+          ),
       ),
     }
   } finally {
