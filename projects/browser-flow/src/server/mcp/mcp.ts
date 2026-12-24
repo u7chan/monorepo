@@ -38,7 +38,7 @@ const describeFlow = (flow: FlowSummary) => ({
   name: flow.name,
   description: flow.description,
   fields: flow.fields,
-  runnable: !flow.missingSecrets.length && !flow.missingCredentials.length,
+  runnable: !flow.missingCredentials.length,
   lastRun: flow.lastRun?.id
     ? {
         runId: flow.lastRun.id,

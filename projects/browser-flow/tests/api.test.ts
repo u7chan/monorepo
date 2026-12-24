@@ -3,9 +3,14 @@ import { chmod, mkdir, readdir, readFile, rm, stat, symlink, writeFile } from 'n
 import { join } from 'node:path'
 import { createApp } from '../src/server/app'
 import type { FlowList, PageAction, PageControl, PageFlow, PageView } from '../src/shared/types'
+import { demoCredentials, registerDemoAccounts } from '../demo/accounts'
+import { createCredentials } from '../src/server/credentials/credentials'
+import { createSecretKey } from '../src/server/credentials/secret-key'
 import {
-  demoFlowSource,
-  demoSecrets,
+  click,
+  demoFlow,
+  fillSecret,
+  flowWith,
   registerPin,
   serve,
   serveDemoSite,
@@ -19,16 +24,19 @@ let dataDir: string
 let app: ReturnType<typeof createApp>
 let cookie: string
 
-function openApp(secrets: Record<string, string> = demoSecrets, hostname = '127.0.0.1') {
+function openApp(hostname = '127.0.0.1') {
   return createApp({
     hostname,
     flowsDir,
     dataDir,
     keysDir: join(dataDir, 'keys'),
-    secrets,
     stepTimeoutMs: 1500,
   })
 }
+
+const pathOf = (id: string) => join(flowsDir, `${id}.json`)
+
+const writeFlow = (id: string, flow: PageFlow) => writeFile(pathOf(id), JSON.stringify(flow))
 
 function request(path: string, init: RequestInit = {}) {
   return app.request(base + path, { ...init, headers: { ...init.headers, Cookie: cookie } })
@@ -71,28 +79,36 @@ afterAll(() => site.stop())
 beforeEach(async () => {
   flowsDir = await temporaryDir()
   dataDir = await temporaryDir()
-  await writeFile(join(flowsDir, 'mypage.yaml'), await demoFlowSource('mypage', site.origin))
+  await writeFlow('demo-mypage', await demoFlow('demo-mypage', site.origin))
+  await registerDemoAccounts(dataDir, join(dataDir, 'keys'), site.origin)
   app = openApp()
   cookie = await registerPin(app)
 })
 
 describe('フローの一覧', () => {
-  it('壊れた定義と重複した id を、正しいフローと分けて返す', async () => {
-    await writeFile(join(flowsDir, 'broken.yaml'), 'id: broken')
-    await writeFile(join(flowsDir, 'same-id.yaml'), await demoFlowSource('mypage', site.origin))
+  it('壊れた定義、使えないファイル名、YAML を、正しいフローと分けて返す', async () => {
+    await writeFile(pathOf('broken'), '{')
+    await writeFile(pathOf('empty'), 'null')
+    await writeFlow('Bad_name', await demoFlow('demo-mypage', site.origin))
+    await writeFile(join(flowsDir, 'old.yaml'), 'id: old')
     const { flows, problems } = await list()
     expect(flows.map(({ id }) => id)).toEqual(['demo-mypage'])
-    expect(problems.map(({ file }) => file)).toEqual(['broken.yaml', 'same-id.yaml'])
+    expect(problems).toEqual([
+      { file: 'Bad_name.json', message: 'ファイル名は英小文字、数字、ハイフンにしてください' },
+      { file: 'broken.json', message: 'JSON を読めません' },
+      { file: 'empty.json', message: 'フローの内容が正しくありません' },
+      { file: 'old.yaml', message: 'YAML のフローは使えません。画面で作り直してください' },
+    ])
   })
 
   it('読めないものが混ざっていても、ほかのフローを返す', async () => {
-    await mkdir(join(flowsDir, 'folder.yaml'))
-    await symlink(join(flowsDir, 'missing'), join(flowsDir, 'link.yaml'))
+    await mkdir(join(flowsDir, 'folder.json'))
+    await symlink(join(flowsDir, 'missing'), join(flowsDir, 'link.json'))
     const { flows, problems } = await list()
     expect(flows).toHaveLength(1)
     expect(problems).toEqual([
-      { file: 'folder.yaml', message: 'ファイルを読めません' },
-      { file: 'link.yaml', message: 'ファイルを読めません' },
+      { file: 'folder.json', message: 'ファイルを読めません' },
+      { file: 'link.json', message: 'ファイルを読めません' },
     ])
   })
 
@@ -111,11 +127,10 @@ describe('並び順', () => {
       body: JSON.stringify(body),
     })
   const shownIds = async () => (await list()).flows.map(({ id }) => id)
-  const flowSource = async (id: string) =>
-    (await demoFlowSource('mypage', site.origin)).replace('demo-mypage', id)
 
   beforeEach(async () => {
-    for (const id of ['a', 'b']) await writeFile(join(flowsDir, `${id}.yaml`), await flowSource(id))
+    const flow = await demoFlow('demo-mypage', site.origin)
+    for (const id of ['a', 'b']) await writeFlow(id, flow)
   })
 
   it('変えた順番を、起動し直しても保つ', async () => {
@@ -132,7 +147,7 @@ describe('並び順', () => {
       const page = { url: `${site.origin}/prices`, name: '価格', actions: [] }
       const fields = [{ name: 'トマト', css: 'td' }]
       const saved = await send('POST', '/api/flows', { ...page, fields })
-      const source = (await flowSource('c')).replace(/ {2}- fill:.*\n/g, '')
+      const source = await readFile(pathOf('a'), 'utf8')
       const imported = await send('POST', '/api/imports', { source })
       for (const response of [saved, imported])
         added.push(((await response.json()) as { id: string }).id)
@@ -142,7 +157,7 @@ describe('並び順', () => {
 
   it('消えたフローや知らないフローがあっても、残りの順番を保つ', async () => {
     await send('PUT', '/api/flow-order', { ids: ['b', 'missing', 'a'] })
-    await rm(join(flowsDir, 'b.yaml'))
+    await rm(pathOf('b'))
     expect(await shownIds()).toEqual(['a', 'demo-mypage'])
   })
 
@@ -226,7 +241,7 @@ describe('下書き', () => {
     expect((await saveDraft(null, content, null, { ...flow, url: 1 })).status).toBe(400)
   })
 
-  it('フローとして保存しても ID を変えず、同じ ID の YAML があれば上書きしない', async () => {
+  it('フローとして保存しても ID を変えず、同じ ID のファイルがあれば上書きしない', async () => {
     const flow = {
       url: content.url,
       name: '価格',
@@ -241,7 +256,7 @@ describe('下書き', () => {
       })
     const { id } = await saved(await saveDraft(null))
     expect(id).toMatch(/^[0-9a-f]{8}$/)
-    const path = join(flowsDir, `${id}.yaml`)
+    const path = pathOf(id)
     await mkdir(flowsDir, { recursive: true })
     await writeFile(path, 'broken')
     const refused = await saveFlow(id)
@@ -301,9 +316,10 @@ describe('書き出しと取り込み', () => {
     return ((await response.json()) as { id: string }).id
   }
   const flowOf = async (id: string) => (await list()).flows.find((flow) => flow.id === id)!
-  const pageFlow = () => ({
+  const pageFlow = (): PageFlow => ({
     url: `${site.origin}/prices`,
     name: '店頭価格: 1/2',
+    description: '',
     actions: [
       { kind: 'fill', target: { by: 'role', role: 'textbox', name: '品名' }, credential: '品名' },
     ],
@@ -316,7 +332,7 @@ describe('書き出しと取り込み', () => {
     screenshots: false,
   })
 
-  it('書き出した YAML を取り込むと、今あるフローを残し、新しい ID で同じ内容を編集できる', async () => {
+  it('書き出したファイルを取り込むと、今あるフローを残し、新しい ID で同じ内容を編集できる', async () => {
     const saved = await request('/api/flows', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -325,7 +341,7 @@ describe('書き出しと取り込み', () => {
     const { id } = (await saved.json()) as { id: string }
     const exported = await request(`/api/flows/${id}/export`)
     expect(exported.headers.get('Content-Disposition')).toContain(
-      `filename*=UTF-8''${encodeURIComponent('店頭価格_ 1_2.yaml')}`,
+      `filename*=UTF-8''${encodeURIComponent('店頭価格_ 1_2.json')}`,
     )
     const source = await exported.text()
     const preview = await send('/api/imports/check', source)
@@ -339,71 +355,26 @@ describe('書き出しと取り込み', () => {
     expect((await list()).flows).toHaveLength(2)
     const imported = await importFlow(source)
     expect(imported).not.toBe(id)
-    expect((await flowOf(imported)).editable).toEqual((await flowOf(id)).editable)
+    expect((await flowOf(imported)).definition).toEqual(pageFlow())
     expect((await flowOf(imported)).missingCredentials).toEqual(['品名'])
   })
 
-  it.each(['95092455', '1e234567', 'abcdef01'])(
-    '元の ID が %s でも、取り込んだフローを画面から編集できる',
-    async (original) => {
-      const saved = await request('/api/flows', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(pageFlow()),
-      })
-      const { id } = (await saved.json()) as { id: string }
-      const source = await readFile(join(flowsDir, `${id}.yaml`), 'utf8')
-      const quoted = /^\d/.test(original) ? `"${original}"` : original
-      const renamed = source.replace(/^id: .*$/m, `id: ${quoted}`)
-      const imported = await Promise.all(Array.from({ length: 20 }, () => importFlow(renamed)))
-      const { flows } = await list()
-      const editable = flows.filter((flow) => flow.editable).map((flow) => flow.id)
-      expect(imported.filter((item) => !editable.includes(item))).toEqual([])
-    },
-  )
-
-  it('ID をほかの場所で使い回す YAML は、確かめた内容と変わるため断る', async () => {
-    const source = `id: &a foo
-name: *a
-baseUrl: ${site.origin}
-steps:
-  - goto: /prices
-  - fill: { label: 品名, value: *a }
-`
-    for (const path of ['/api/imports/check', '/api/imports']) {
-      const response = await send(path, source)
-      expect(response.status).toBe(400)
-      expect(JSON.stringify(await response.json())).toContain('アンカー')
-    }
-  })
-
-  it('手書きのコメントを残し、取り込んだフローを実行できる', async () => {
-    const source = `# 店頭の値段
-id: prices
-name: 価格
-baseUrl: ${site.origin}
-steps:
-  - goto: /prices # 毎朝変わる
-  - extract: { トマト: { css: 'tr:first-child > .price', type: number } }
-`
-    const id = await importFlow(source)
-    const saved = await readFile(join(flowsDir, `${id}.yaml`), 'utf8')
-    expect(saved).toContain('# 店頭の値段')
-    expect(saved).toContain('# 毎朝変わる')
-    expect((await runToEnd(id)).lastSuccess?.values).toEqual({ トマト: 128 })
-  })
-
   it.each([
-    ['環境変数を使うフロー', () => demoFlowSource('mypage', site.origin), '環境変数'],
-    ['YAML でないもの', async () => 'a: [', 'YAML'],
-    ['大きすぎるもの', async () => `# ${'a'.repeat(100_000)}`, '大きすぎます'],
+    ['JSON でないもの', () => 'id: prices', 'JSON を読めません'],
+    ['フローでないもの', () => '{"name":"価格"}', '正しくありません'],
+    [
+      'http でない URL のフロー',
+      () => JSON.stringify({ ...pageFlow(), url: 'file:///etc/passwd' }),
+      'http://',
+    ],
+    ['大きすぎるもの', () => JSON.stringify('a'.repeat(100_000)), '大きすぎます'],
   ])('%sは、確かめる段階でも追加でも断る', async (_, source, message) => {
     for (const path of ['/api/imports/check', '/api/imports']) {
-      const response = await send(path, await source())
+      const response = await send(path, source())
       expect(response.status).toBe(400)
       expect(JSON.stringify(await response.json())).toContain(message)
     }
-    expect(await readdir(flowsDir)).toEqual(['mypage.yaml'])
+    expect(await readdir(flowsDir)).toEqual(['demo-mypage.json'])
   })
 })
 
@@ -413,20 +384,17 @@ describe('実行', () => {
     app = openApp()
     expect((await list()).flows[0]?.lastSuccess?.values).toEqual({
       会員ランク: 'ゴールド',
-      ポイント: 12480,
+      ポイント: '12,480 pt',
     })
   })
 
   it('失敗しても前回取得した値を残し、画面の画像を返す', async () => {
     await runToEnd('demo-mypage')
-    const failing = await demoFlowSource('login-failure', site.origin)
-    await writeFile(
-      join(flowsDir, 'mypage.yaml'),
-      failing.replace('demo-login-failure', 'demo-mypage'),
-    )
+    const failing = await demoFlow('demo-mypage', site.origin)
+    await writeFlow('demo-mypage', { ...failing, fields: [{ name: 'ポイント', css: '.missing' }] })
     const flow = await runToEnd('demo-mypage')
     expect(flow.lastRun).toMatchObject({ status: 'failed', step: 4, hasScreenshot: true })
-    expect(flow.lastSuccess?.values).toMatchObject({ ポイント: 12480 })
+    expect(flow.lastSuccess?.values).toMatchObject({ ポイント: '12,480 pt' })
     const image = await request('/api/flows/demo-mypage/screenshot')
     expect(image.headers.get('Content-Type')).toBe('image/png')
   })
@@ -437,7 +405,8 @@ describe('実行', () => {
     for (const file of files.filter((entry) => entry.isFile())) {
       const path = join(file.parentPath, file.name)
       const text = await readFile(path, 'utf8')
-      for (const secret of Object.values(demoSecrets)) expect(text).not.toContain(secret)
+      for (const secret of Object.values(demoCredentials['demo-mypage']))
+        expect(text).not.toContain(secret)
       expect((await stat(path)).mode & 0o777).toBe(0o600)
     }
   })
@@ -445,16 +414,15 @@ describe('実行', () => {
   it('手順ごとの画面を最新の 1 回分だけ残し、フローを削除すると消す', async () => {
     const { lastRun } = await runToEnd('demo-mypage')
     expect(lastRun?.log?.every(({ shot }) => shot?.width === 1280)).toBe(true)
-    const image = await request('/api/flows/demo-mypage/shots/5')
+    const image = await request('/api/flows/demo-mypage/shots/4')
     expect(image.headers.get('Content-Type')).toBe('image/jpeg')
-    expect((await request('/api/flows/demo-mypage/shots/6')).status).toBe(404)
-    const path = join(flowsDir, 'mypage.yaml')
-    const source = await readFile(path, 'utf8')
-    await writeFile(path, source.replace('steps:', 'screenshots: false\nsteps:'))
+    expect((await request('/api/flows/demo-mypage/shots/5')).status).toBe(404)
+    const flow = await demoFlow('demo-mypage', site.origin)
+    await writeFlow('demo-mypage', { ...flow, screenshots: false })
     const { lastRun: latest } = await runToEnd('demo-mypage')
     expect(latest?.log?.some(({ shot }) => shot)).toBe(false)
-    expect((await request('/api/flows/demo-mypage/shots/5')).status).toBe(404)
-    await writeFile(path, source)
+    expect((await request('/api/flows/demo-mypage/shots/4')).status).toBe(404)
+    await writeFlow('demo-mypage', flow)
     await runToEnd('demo-mypage')
     await request('/api/flows/demo-mypage', { method: 'DELETE', headers: { Origin: base } })
     expect(await readdir(join(dataDir, 'shots'))).toEqual([])
@@ -466,15 +434,6 @@ describe('実行', () => {
     await finish()
   })
 
-  it('環境変数が足りなければ、変数名を示して断る', async () => {
-    app = openApp({ DEMO_ID: 'demo-user' })
-    const response = await requestRun('demo-mypage')
-    expect(response.status).toBe(409)
-    expect(await response.json()).toEqual({
-      error: '環境変数が設定されていません: DEMO_PASSWORD',
-    })
-  })
-
   it('知らないフローには 404 を返す', async () => {
     expect((await requestRun('unknown')).status).toBe(404)
   })
@@ -483,9 +442,9 @@ describe('実行', () => {
 describe('実行ログ', () => {
   it('開いたページと、値を取り出した要素の HTML を手順ごとに残す', async () => {
     const log = (await runToEnd('demo-mypage')).lastRun!.log!
-    expect(log).toHaveLength(6)
+    expect(log).toHaveLength(5)
     expect(log[0]?.details).toEqual([`200 ${site.origin}/login「ダミー会員サイト」`])
-    expect(log[5]?.details).toEqual([
+    expect(log[4]?.details).toEqual([
       '「会員ランク」を探す場所: .rank',
       '<span class="rank">ゴールド</span>',
       '「ポイント」を探す場所: .point-value',
@@ -495,10 +454,10 @@ describe('実行ログ', () => {
   })
 
   it('シークレットを含む要素は、HTML ごと伏せる', async () => {
-    const source = await demoFlowSource('mypage', site.origin)
-    await writeFile(join(flowsDir, 'mypage.yaml'), source.replace('.rank', '.member-id'))
+    const flow = await demoFlow('demo-mypage', site.origin)
+    await writeFlow('demo-mypage', { ...flow, fields: [{ name: 'ID', css: '.member-id' }] })
     const { lastRun } = await runToEnd('demo-mypage')
-    expect(lastRun?.log?.[5]?.details[1]).toBe('***')
+    expect(lastRun?.log?.[4]?.details[1]).toBe('***')
   })
 
   it.each([
@@ -508,27 +467,21 @@ describe('実行ログ', () => {
     const page = serve(
       () => new Response('<p>着いた</p>', { headers: { 'Content-Type': 'text/html' } }),
     )
-    const source = `id: url
-name: URL
-baseUrl: ${page.origin}
-steps:
-  - goto: /${path}
-  - waitForUrl: /${path}
-  - fill: { label: ID, secret: DEMO_ID }`
-    await writeFile(join(flowsDir, 'url.yaml'), source)
-    app = openApp({ DEMO_ID: secret })
+    await writeFlow('url', flowWith(`${page.origin}/${path}`, { 値: 'p' }, [fillSecret('ID')]))
+    await createCredentials(dataDir, createSecretKey(join(dataDir, 'keys'))).save('url', {
+      origin: page.origin,
+      name: 'ID',
+      value: secret,
+    })
     const { lastRun } = await runToEnd('url')
     await page.stop()
-    expect(lastRun?.steps.slice(0, 2)).toEqual(['/*** を開く', '/*** に移るのを待つ'])
-    expect(lastRun?.log?.slice(0, 2).map(({ details }) => details)).toEqual([
-      [`200 ${page.origin}/***「」`],
-      [`${page.origin}/***`],
-    ])
+    expect(lastRun?.steps[0]).toBe('/*** を開く')
+    expect(lastRun?.log?.[0]?.details).toEqual([`200 ${page.origin}/***「」`])
   })
 
   it('失敗したときも、どこを探していたかを残す', async () => {
-    const source = await demoFlowSource('mypage', site.origin)
-    await writeFile(join(flowsDir, 'mypage.yaml'), source.replace('.rank', '.missing'))
+    const flow = await demoFlow('demo-mypage', site.origin)
+    await writeFlow('demo-mypage', { ...flow, fields: [{ name: '会員ランク', css: '.missing' }] })
     const { lastRun } = await runToEnd('demo-mypage')
     expect(lastRun?.status).toBe('failed')
     expect(lastRun?.log?.at(-1)?.details).toEqual(['「会員ランク」を探す場所: .missing'])
@@ -581,7 +534,7 @@ describe('画面からの追加、編集、削除', () => {
         { 名前: 'にんじん', 価格: '88円', 全部: ['にんじん', '88円'] },
       ],
     })
-    expect(flow.editable?.fields).toEqual(fields)
+    expect(flow.definition.fields).toEqual(fields)
   })
 
   it('実行テストは、保存も記録もせずに全件の値を返す', async () => {
@@ -595,7 +548,7 @@ describe('画面からの追加、編集、削除', () => {
     const response = await send('POST', '/api/test-runs', { flow: prices({ fields }) })
     expect(response.status).toBe(200)
     expect(await response.json()).toMatchObject({ values: { 価格: ['128円', '198円', '88円'] } })
-    expect(await readdir(flowsDir)).toEqual(['mypage.yaml'])
+    expect(await readdir(flowsDir)).toEqual(['demo-mypage.json'])
   })
 
   it('実行テストの失敗は、止まった手順と理由を返す', async () => {
@@ -622,7 +575,7 @@ describe('画面からの追加、編集、削除', () => {
     const { id } = (await saved.json()) as { id: string }
     expect((await runToEnd(id)).lastSuccess?.values).toEqual({ トマト: '128円' })
     expect((await send('DELETE', `/api/flows/${id}`)).status).toBe(200)
-    expect(await readdir(flowsDir)).toEqual(['mypage.yaml'])
+    expect(await readdir(flowsDir)).toEqual(['demo-mypage.json'])
     expect((await readdir(dataDir)).filter((name) => name.startsWith(id))).toEqual([])
   })
 
@@ -640,7 +593,7 @@ describe('画面からの追加、編集、削除', () => {
     ['http でない URL', { url: 'file:///etc/passwd' }],
   ])('%sものは保存しない', async (_, extra) => {
     expect((await send('POST', '/api/flows', prices(extra))).status).toBe(400)
-    expect(await readdir(flowsDir)).toEqual(['mypage.yaml'])
+    expect(await readdir(flowsDir)).toEqual(['demo-mypage.json'])
   })
 
   it('写真で操作してから選んだ値を保存し、同じ操作で取得して、編集できる', async () => {
@@ -666,19 +619,17 @@ describe('画面からの追加、編集、削除', () => {
     const { css } = texts.find(({ text }) => text === '198円')!
     const flow = prices({ actions, fields: [{ name: '価格', css }] })
     const { id } = (await (await send('POST', '/api/flows', flow)).json()) as { id: string }
-    expect(await readFile(join(flowsDir, `${id}.yaml`), 'utf8')).toContain(`steps:
-  - goto: /prices
-  - fill:
-      role: textbox
-      name: 品名
-      value: キャベツ
-  - click:
-      role: button
-      name: 絞り込む
-  - extract:`)
+    expect(actions).toEqual([
+      {
+        kind: 'fill',
+        target: { by: 'role', role: 'textbox', name: '品名' },
+        text: 'キャベツ',
+      },
+      { kind: 'click', target: { by: 'role', role: 'button', name: '絞り込む' } },
+    ])
     expect(await runToEnd(id)).toMatchObject({
       lastSuccess: { values: { 価格: '198円' } },
-      editable: { actions, fields: flow.fields },
+      definition: { actions, fields: flow.fields },
     })
   })
 
@@ -695,7 +646,7 @@ describe('画面からの追加、編集、削除', () => {
     const body = { ...prices(), actions: [action] }
     expect((await send('POST', '/api/pages', body)).status).toBe(400)
     expect((await send('POST', '/api/flows', body)).status).toBe(400)
-    expect(await readdir(flowsDir)).toEqual(['mypage.yaml'])
+    expect(await readdir(flowsDir)).toEqual(['demo-mypage.json'])
   })
 
   it('http でない URL は開かない', async () => {
@@ -731,165 +682,106 @@ describe('画面からの追加、編集、削除', () => {
   })
 
   describe('編集', () => {
-    const file = 'prices.yaml'
-    const source = () => `id: prices
-name: 店頭価格
-baseUrl: ${site.origin}
-steps:
-  - goto: /prices
-  - extract:
-      トマト:
-        css: css:light=html > body > table > tbody > tr:nth-of-type(1) >
-          td:nth-of-type(2)
-      キャベツ:
-        css: tr:nth-of-type(2) > td.price
-`
-    const editable = async () => (await list()).flows.find(({ id }) => id === 'prices')?.editable
-    const update = async (after: unknown, before?: unknown) =>
-      send('PUT', '/api/flows/prices', { before: before ?? (await editable()), after })
-
-    it('名前だけを変えたときは、前回の結果を残す', async () => {
-      await writeFile(join(flowsDir, file), source())
-      const before = await runToEnd('prices')
-      expect((await update({ ...before.editable, name: '新しい名前' })).status).toBe(200)
-      const after = (await list()).flows.find(({ id }) => id === 'prices')
-      expect(after).toMatchObject({ name: '新しい名前', lastSuccess: before.lastSuccess })
-      expect(await readFile(join(flowsDir, file), 'utf8')).toBe(
-        source().replace('店頭価格', '新しい名前'),
-      )
-      expect((await readdir(flowsDir)).sort()).toEqual(['mypage.yaml', file])
+    const original = (): PageFlow => ({
+      url: `${site.origin}/prices`,
+      name: '店頭価格',
+      description: '',
+      actions: [],
+      fields: [
+        { name: 'トマト', css: 'css:light=tr:nth-of-type(1) > td:nth-of-type(2)' },
+        { name: 'キャベツ', css: 'tr:nth-of-type(2) > td.price' },
+      ],
+      screenshots: true,
     })
+    const stored = async () => JSON.parse(await readFile(pathOf('prices'), 'utf8'))
+    const shown = async () => (await list()).flows.find(({ id }) => id === 'prices')
+    const update = async (after: unknown, before?: unknown) =>
+      send('PUT', '/api/flows/prices', { before: before ?? (await shown())?.definition, after })
 
-    it('説明を書いて保存しても、前回の結果を残し、もう一度編集できる', async () => {
-      await writeFile(join(flowsDir, file), source())
+    beforeEach(() => writeFlow('prices', original()))
+
+    it('名前と説明だけを変えたときは、前回の結果を残す', async () => {
       const before = await runToEnd('prices')
-      const description = '店頭価格を取る。\n朝に更新: 9:00'
-      expect((await update({ ...before.editable, description })).status).toBe(200)
-      const after = (await list()).flows.find(({ id }) => id === 'prices')
-      expect(after).toMatchObject({ description, lastSuccess: before.lastSuccess })
-      expect((await update({ ...after?.editable, description: '' })).status).toBe(200)
-      expect(await readFile(join(flowsDir, file), 'utf8')).toBe(source())
+      const after = {
+        ...original(),
+        name: '新しい名前',
+        description: '店頭価格を取る。\n朝に更新: 9:00',
+      }
+      expect((await update(after)).status).toBe(200)
+      expect(await shown()).toMatchObject({ definition: after, lastSuccess: before.lastSuccess })
+      expect(await stored()).toEqual(after)
+      expect((await readdir(flowsDir)).toSorted()).toEqual(['demo-mypage.json', 'prices.json'])
     })
 
     it('画面を残さないように変えると、残っていた画面だけを消す', async () => {
-      await writeFile(join(flowsDir, file), source())
       const before = await runToEnd('prices')
       expect((await request('/api/flows/prices/shots/1')).status).toBe(200)
-      expect((await update({ ...before.editable, screenshots: false })).status).toBe(200)
+      expect((await update({ ...original(), screenshots: false })).status).toBe(200)
       expect((await request('/api/flows/prices/shots/1')).status).toBe(404)
-      const after = (await list()).flows.find(({ id }) => id === 'prices')
+      const after = await shown()
       expect(after?.lastSuccess).toEqual(before.lastSuccess)
       expect(after?.lastRun?.log?.some(({ shot }) => shot)).toBe(false)
-      expect(after?.editable?.screenshots).toBe(false)
-      expect((await update({ ...after?.editable, screenshots: true })).status).toBe(200)
-      expect(await readFile(join(flowsDir, file), 'utf8')).toBe(source())
+      expect(after?.definition.screenshots).toBe(false)
     })
 
     it('取得する値を変えると、前回の結果を消し、次の実行で新しい値を取る', async () => {
-      await writeFile(join(flowsDir, file), source())
-      const { editable: before } = await runToEnd('prices')
+      await runToEnd('prices')
       const fields = [{ name: 'にんじん', css: 'tr:nth-of-type(3) > td.price' }]
-      expect((await update({ ...before, fields })).status).toBe(200)
-      const after = (await list()).flows.find(({ id }) => id === 'prices')
-      expect(after).toMatchObject({ lastRun: null, lastSuccess: null, editable: { fields } })
+      expect((await update({ ...original(), fields })).status).toBe(200)
+      expect(await shown()).toMatchObject({
+        lastRun: null,
+        lastSuccess: null,
+        definition: { fields },
+      })
       expect((await runToEnd('prices')).lastSuccess?.values).toEqual({ にんじん: '88円' })
     })
 
     it('操作を変えると、前回の結果を消す', async () => {
-      const click = '  - click:\n      role: button\n      name: 絞り込む\n  - extract:'
-      await writeFile(join(flowsDir, file), source().replace('  - extract:', click))
-      const { editable: before } = await runToEnd('prices')
-      expect(before?.actions).toHaveLength(1)
-      expect((await update({ ...before, actions: [] })).status).toBe(200)
-      expect(await readFile(join(flowsDir, file), 'utf8')).toBe(source())
-      const after = (await list()).flows.find(({ id }) => id === 'prices')
-      expect(after).toMatchObject({ lastRun: null, lastSuccess: null })
+      await writeFlow('prices', { ...original(), actions: [click('絞り込む')] })
+      const { definition } = await runToEnd('prices')
+      expect(definition.actions).toHaveLength(1)
+      expect((await update(original())).status).toBe(200)
+      expect(await stored()).toEqual(original())
+      expect(await shown()).toMatchObject({ lastRun: null, lastSuccess: null })
     })
 
     it('URL の表記だけを変えたときは、前回の結果を残す', async () => {
-      await writeFile(join(flowsDir, file), source())
       const before = await runToEnd('prices')
       const url = `${site.origin.toUpperCase()}/x/../prices?`
-      expect((await update({ ...before.editable, url })).status).toBe(200)
-      const after = (await list()).flows.find(({ id }) => id === 'prices')
-      expect(after?.lastSuccess).toEqual(before.lastSuccess)
-      expect(await readFile(join(flowsDir, file), 'utf8')).toBe(source())
-    })
-
-    it('画面から保存できないパスのフローも、問題のある定義にしない', async () => {
-      const yaml = source().replace('goto: /prices', 'goto: /a/..//prices')
-      await writeFile(join(flowsDir, file), yaml)
-      expect((await list()).problems).toEqual([])
-      expect(await editable()).toBeNull()
+      expect((await update({ ...original(), url })).status).toBe(200)
+      expect((await shown())?.lastSuccess).toEqual(before.lastSuccess)
+      expect(await stored()).toEqual(original())
     })
 
     it('編集を始めたあとにファイルが変わっていたら、上書きせず、前回の結果も残す', async () => {
-      await writeFile(join(flowsDir, file), source())
-      const { editable: before, lastSuccess } = await runToEnd('prices')
-      const byHand = source().replace(
-        'tr:nth-of-type(2) > td.price',
-        'tr:nth-of-type(3) > td.price',
-      )
-      await writeFile(join(flowsDir, file), byHand)
-      expect((await update({ ...before, name: '新しい名前' }, before)).status).toBe(409)
-      expect(await readFile(join(flowsDir, file), 'utf8')).toBe(byHand)
-      const after = (await list()).flows.find(({ id }) => id === 'prices')
-      expect(after?.lastSuccess).toEqual(lastSuccess)
+      const { lastSuccess } = await runToEnd('prices')
+      const changed = { ...original(), fields: [{ name: 'にんじん', css: 'td' }] }
+      await writeFlow('prices', changed)
+      expect((await update({ ...original(), name: '新しい名前' }, original())).status).toBe(409)
+      expect(await stored()).toEqual(changed)
+      expect((await shown())?.lastSuccess).toEqual(lastSuccess)
     })
 
-    it('追加したフローは、数字だけの名前の値があっても編集できる', async () => {
+    it('数字だけの名前の値も、選んだ順番のまま残す', async () => {
       const fields = ['2025', '2024'].map((name) => ({ name, css: 'p' }))
-      const { id } = (await (await send('POST', '/api/flows', prices({ fields }))).json()) as {
-        id: string
-      }
-      const flow = (await list()).flows.find((item) => item.id === id)
-      expect(flow?.editable?.fields).toHaveLength(2)
-    })
-
-    it.each([
-      ['コメント', (yaml: string) => `# メモ\n${yaml}`],
-      ['説明の引用符', (yaml: string) => yaml.replace('baseUrl', 'description: "説明"\nbaseUrl')],
-      ['数値の指定', (yaml: string) => `${yaml}        type: number\n`],
-      ['css 以外の指定', (yaml: string) => yaml.replace(/css: tr.*/, 'text: 198円')],
-      ['css 以外だけの指定', (yaml: string) => yaml.replace(/css: .*/g, 'text: 198円')],
-      ['フロー名の空白', (yaml: string) => yaml.replace('店頭価格', '" 店頭価格"')],
-      ['値の名前の空白', (yaml: string) => yaml.replace('キャベツ', '"キャベツ "')],
-      ['取得のあとの手順', (yaml: string) => `${yaml}  - click:\n      text: 絞り込む\n`],
-      [
-        'シークレットの入力',
-        (yaml: string) =>
-          yaml.replace(
-            '  - extract:',
-            '  - fill:\n      label: ID\n      secret: DEMO_ID\n  - extract:',
-          ),
-      ],
-    ])('保存すると%sが失われるフローは、変更しない', async (_, edit) => {
-      await writeFile(join(flowsDir, file), source())
-      const body = await editable()
-      expect(body).toBeTruthy()
-      await writeFile(join(flowsDir, file), edit(source()))
-      expect((await list()).problems).toEqual([])
-      expect(await editable()).toBeNull()
-      expect((await update(body, body)).status).toBe(409)
-      expect(await readFile(join(flowsDir, file), 'utf8')).toBe(edit(source()))
+      expect((await update({ ...original(), fields })).status).toBe(200)
+      expect((await shown())?.definition.fields).toEqual(fields)
     })
 
     it('正しくない内容と、知らないフローを断る', async () => {
-      await writeFile(join(flowsDir, file), source())
       expect((await update(prices({ fields: [] }))).status).toBe(400)
+      expect((await update(prices({ url: 'file:///etc/passwd' }))).status).toBe(400)
       expect(
         (await send('PUT', '/api/flows/unknown', { before: prices(), after: prices() })).status,
       ).toBe(404)
-      expect(await readFile(join(flowsDir, file), 'utf8')).toBe(source())
+      expect(await stored()).toEqual(original())
     })
 
     it('実行中のフローは変更しない', async () => {
-      await writeFile(join(flowsDir, file), source())
-      const body = await editable()
       const finish = await startRun('prices')
-      expect((await update({ ...body, name: '別の名前' })).status).toBe(409)
+      expect((await update({ ...original(), name: '別の名前' })).status).toBe(409)
       await finish()
-      expect(await readFile(join(flowsDir, file), 'utf8')).toBe(source())
+      expect(await stored()).toEqual(original())
     })
   })
 
@@ -897,7 +789,7 @@ steps:
     const finish = await startRun('demo-mypage')
     expect((await send('DELETE', '/api/flows/demo-mypage')).status).toBe(409)
     await finish()
-    expect(await readdir(flowsDir)).toEqual(['mypage.yaml'])
+    expect(await readdir(flowsDir)).toEqual(['demo-mypage.json'])
   })
 })
 
@@ -907,11 +799,11 @@ describe('進捗の配信', () => {
     const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader()
     await requestRun('demo-mypage')
     let received = ''
-    while (!/"step":5.*data: null/s.test(received)) received += (await reader.read()).value
+    while (!/"step":4.*data: null/s.test(received)) received += (await reader.read()).value
     await reader.cancel()
     expect(received).toStartWith('data: null')
     const steps = [...received.matchAll(/"step":(\d+),"status":"running"/g)].map((m) => m[1])
-    expect(steps).toEqual(['0', '1', '2', '3', '4', '5'])
+    expect(steps).toEqual(['0', '1', '2', '3', '4'])
   })
 })
 
@@ -923,7 +815,7 @@ describe('外部サイトからの要求', () => {
 
   it('手元だけで待ち受けるときは、別のホスト名での要求を断る', async () => {
     expect((await app.request('http://evil.example/')).status).toBe(403)
-    app = openApp(demoSecrets, '0.0.0.0')
+    app = openApp('0.0.0.0')
     expect((await app.request('http://browser-flow.example/')).status).toBe(200)
   })
 })

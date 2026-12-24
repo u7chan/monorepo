@@ -4,10 +4,10 @@ import { Button } from '../ui/button'
 import { formatDateTime } from '../ui/date-time'
 import { PencilIcon } from '../ui/icons'
 import './draft-item.css'
-import { deleting, editableFlow } from './flows-store'
+import { deleting, savedFlow } from './flows-store'
 
 export function DraftItem({ draft }: { draft: Draft }) {
-  const flow = editableFlow(draft.id)
+  const flow = savedFlow(draft.id)
   const name = draft.name.trim() || draft.url
   return (
     <section class="draft-item">

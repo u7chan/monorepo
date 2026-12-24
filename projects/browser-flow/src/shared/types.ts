@@ -9,13 +9,9 @@ export type PageAction =
   | { kind: 'fill'; target: Target; text: string }
   | { kind: 'fill'; target: Target; credential: string }
 
-export type Value = string | number
-
-export type CellValue = Value | null | Value[]
-
-export type Values = Record<string, Value | (CellValue | Record<string, CellValue>)[]>
-
 export type RowValue = string | null | string[]
+
+export type Values = Record<string, string | (RowValue | Record<string, RowValue>)[]>
 
 export type Box = { x: number; y: number; width: number; height: number }
 
@@ -53,12 +49,11 @@ export type FlowSummary = FlowRecord & {
   name: string
   description: string
   fields: string[]
-  missingSecrets: string[]
   origin: string
   credentials: string[]
   missingCredentials: string[]
   agentAllowed: boolean
-  editable: PageFlow | null
+  definition: PageFlow
 }
 
 type Place = Box & { css: string }

@@ -1,9 +1,9 @@
 import type { Run, StepLog } from '../../shared/types'
 import type { Credentials } from '../credentials/credentials'
-import { describeStep, type Flow } from '../flows/definition'
+import { describeStep, stepsOf, type Flow } from '../flows/definition'
 import type { createRecords } from './records'
 import { runFlow, type RunFlowOptions } from './run-flow'
-import { flowMask } from './secrets'
+import { createMask } from './secrets'
 import type { TakenShot } from './shots'
 
 export class AlreadyRunningError extends Error {}
@@ -23,12 +23,12 @@ export function createRuns(
   }
 
   async function run(
-    flow: Flow,
+    { id: flowId, definition }: Flow,
     credentials: Credentials,
     id: string = crypto.randomUUID(),
   ): Promise<Run> {
     if (current) throw new AlreadyRunningError()
-    const mask = flowMask(flow, options.secrets, credentials)
+    const mask = createMask([...credentials.values()])
     const log: StepLog[] = []
     const shots = new Map<number, TakenShot>()
     let stepStartedAt = 0
@@ -38,8 +38,8 @@ export function createRuns(
     }
     let running: Run = {
       id,
-      flowId: flow.id,
-      steps: flow.steps.map((step) => describeStep(step, mask)),
+      flowId,
+      steps: stepsOf(definition).map((step) => describeStep(step, mask)),
       step: null,
       status: 'running',
       startedAt: new Date().toISOString(),
@@ -50,7 +50,7 @@ export function createRuns(
     }
     update(running)
     try {
-      const outcome = await runFlow(flow, {
+      const outcome = await runFlow(definition, {
         ...options,
         credentials,
         onStep(step) {
@@ -63,7 +63,7 @@ export function createRuns(
         onDetail(text) {
           log.at(-1)?.details.push(text)
         },
-        ...(flow.screenshots && { onShot: (step, shot) => void shots.set(step, shot) }),
+        ...(definition.screenshots && { onShot: (step, shot) => void shots.set(step, shot) }),
       })
       endStep()
       const finishedAt = new Date().toISOString()
@@ -79,9 +79,9 @@ export function createRuns(
         error: failed ? outcome.error : null,
         hasScreenshot: failed && outcome.screenshot !== null,
       }
-      const { lastSuccess } = await records.read(flow.id)
+      const { lastSuccess } = await records.read(flowId)
       await records.save(
-        flow.id,
+        flowId,
         {
           lastRun: finished,
           lastSuccess: failed ? lastSuccess : { values: outcome.values, finishedAt },

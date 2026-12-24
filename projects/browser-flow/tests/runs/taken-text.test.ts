@@ -14,8 +14,6 @@ describe('splitTakenText', () => {
     ['記号', '<p>A &amp; B</p>', 'A & B', ['A &amp; B']],
     ['改行や空白の違い', '<p>\n  1 行目\n</p>', '1 行目', ['\n  1 行目\n']],
     ['途中で切れた HTML', '<p>長い文…', '長い文章', ['長い文…']],
-    ['数値にした文字', '<b>12,480 pt</b>', 12480, ['12,480 pt']],
-    ['負の数にした文字', '<b>-1,200.50円</b>', -1200.5, ['-1,200.50円']],
   ])('%sを、取り出した文字とみなす', (_, html, value, expected) => {
     expect(taken(html, { 値: value })).toEqual(expected)
   })
@@ -24,7 +22,6 @@ describe('splitTakenText', () => {
     ['隠れた文字', '<p><s hidden>999円</s>106円</p>', '106円', ['106円']],
     ['スタイル', '<p><style>.a{}</style>106円</p>', '106円', ['106円']],
     ['コメント', '<p><!-- a > b -->106円</p>', '106円', ['106円']],
-    ['別の数', '<p><s hidden>999円</s>106円</p>', 106, ['106円']],
     ['タグの間の空白', '<p> <b>106円</b> </p>', '106円', ['106円']],
   ])('%sは、取り出した文字とみなさない', (_, html, value, expected) => {
     expect(taken(html, { 値: value })).toEqual(expected)
@@ -38,6 +35,6 @@ describe('splitTakenText', () => {
 
   it('一覧の中の値も、取得した文字として示す', () => {
     expect(taken('<b>トマト</b>', { a: ['トマト'] })).toEqual(['トマト'])
-    expect(taken('<b>128円</b>', { a: [{ b: null, c: 128 }] })).toEqual(['128円'])
+    expect(taken('<b>128円</b>', { a: [{ b: null, c: '128円' }] })).toEqual(['128円'])
   })
 })

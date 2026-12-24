@@ -124,14 +124,13 @@ function savedFlow(): FlowSummary {
     name: '価格',
     description: '',
     fields: ['価格'],
-    missingSecrets: [],
     origin: 'https://example.com',
     credentials: [],
     missingCredentials: [],
     agentAllowed: false,
     lastRun: null,
     lastSuccess: null,
-    editable: {
+    definition: {
       url,
       name: '価格',
       description: '',
@@ -398,11 +397,11 @@ describe('一時保存', () => {
       ...sent[0]!.content,
       id: 'saved',
       savedAt: 'v1',
-      base: flow.editable,
+      base: flow.definition,
     }
     openEditor(flow, draft)
     expect(draftWarning.value).toBe('')
-    openEditor({ ...flow, editable: { ...flow.editable!, name: '別の名前' } }, draft)
+    openEditor({ ...flow, definition: { ...flow.definition, name: '別の名前' } }, draft)
     expect(draftWarning.value).toContain('変更されました')
     openEditor(null, draft)
     expect(draftWarning.value).toContain('新しいフロー')
@@ -422,7 +421,7 @@ describe('一時保存', () => {
 
   it('一時保存を断られても、元のフローが変わっている知らせを残す', async () => {
     const flow = savedFlow()
-    const { url, name, fields } = flow.editable!
+    const { url, name, fields } = flow.definition
     openEditor(flow, {
       url,
       name,
@@ -506,7 +505,7 @@ describe('再読み込みしたときの復元', () => {
     const flow = savedFlow()
     openEditor(flow)
     select('open')
-    reopen({ ...flow, editable: { ...flow.editable!, name: '新しい名前' } })
+    reopen({ ...flow, definition: { ...flow.definition, name: '新しい名前' } })
     expect(flowName.value).toBe('新しい名前')
     expect(selected.value).toBe('open')
     expect(draftWarning.value).toBe('')
@@ -516,7 +515,7 @@ describe('再読み込みしたときの復元', () => {
     const flow = savedFlow()
     openEditor(flow)
     rewriteStep(0, 'キャベツ')
-    reopen({ ...flow, editable: { ...flow.editable!, name: '別の名前' } })
+    reopen({ ...flow, definition: { ...flow.definition, name: '別の名前' } })
     expect(steps.value[0]!.text).toBe('キャベツ')
     expect(draftWarning.value).toContain('変更されました')
   })

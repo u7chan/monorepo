@@ -9,7 +9,6 @@ const app = createApp({
   flowsDir: dir,
   dataDir: dir,
   keysDir: dir,
-  secrets: {},
 })
 
 async function get(path: string) {

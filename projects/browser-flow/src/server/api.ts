@@ -1,4 +1,3 @@
-import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { Hono } from 'hono'
 import { streamSSE } from 'hono/streaming'
@@ -13,21 +12,28 @@ import {
   validateDraftSource,
   validateDraftVersion,
 } from './drafts'
-import { FlowDefinitionError, idPattern, requiredCredentials } from './flows/definition'
+import {
+  checkFlow,
+  FlowDefinitionError,
+  idPattern,
+  originOf,
+  parseFlow,
+  requiredCredentials,
+} from './flows/definition'
 import {
   deleteFlow,
+  flowSource,
   FlowStorageError,
-  previewPageFlow,
   saveFlow,
   updateFlow,
   validateFlowChange,
   validatePageFlow,
 } from './flows/edit'
-import { attachmentHeader, importFlow, previewFlow, validateSource } from './flows/exchange'
+import { attachmentHeader, previewFlow, validateSource } from './flows/exchange'
 import { validateOrder } from './flows/order'
 import { validatePermission } from './mcp/permissions'
 import { TokenConflictError, validateIssue } from './mcp/token'
-import { inspectPage, usedCredentials, validatePage } from './pages/inspect'
+import { inspectPage, validatePage } from './pages/inspect'
 import { testFlow, validateTest } from './runs/test-run'
 import { RunRefusedError, type Service } from './service'
 
@@ -82,7 +88,7 @@ export function createApi(service: Service) {
       try {
         const { id, url, actions, saved, lists } = c.req.valid('json')
         const { origin } = new URL(url)
-        const values = await credentials.read(id ?? '', origin, usedCredentials(actions))
+        const values = await credentials.read(id ?? '', origin, requiredCredentials(actions))
         return c.json(await inspectPage(url, stepTimeoutMs, saved, actions, values, lists), 200)
       } catch (error) {
         if (error instanceof CredentialError) return c.json({ error: error.message }, 409)
@@ -92,9 +98,9 @@ export function createApi(service: Service) {
     .post('/test-runs', validateTest, async (c) => {
       const { id, flow: pageFlow } = c.req.valid('json')
       try {
-        const flow = previewPageFlow(pageFlow)
-        const names = requiredCredentials(flow)
-        const values = await credentials.read(id, flow.baseUrl, names)
+        const flow = checkFlow(pageFlow)
+        const names = requiredCredentials(flow.actions)
+        const values = await credentials.read(id, originOf(flow), names)
         const missing = names.filter((name) => !values.has(name))
         if (missing.length)
           return c.json({ error: `シークレットが登録されていません: ${missing.join(', ')}` }, 409)
@@ -117,7 +123,7 @@ export function createApi(service: Service) {
         if (inherited) {
           await records.remove(id)
           // 失敗を伝えない: フローは保存できていて、読めないシークレットは一覧で知らせる
-          await credentials.keepOrigin(id, new URL(flow.url).origin).catch(console.error)
+          await credentials.keepOrigin(id, originOf(flow)).catch(console.error)
         }
         return c.json({ id }, 201)
       } catch (error) {
@@ -129,12 +135,10 @@ export function createApi(service: Service) {
     .put('/flows/:id', validateFlowChange, async (c) => {
       const flow = await findFlow(c.req.param('id'))
       if (!flow) return c.json({ error: 'フローが見つかりません' }, 404)
-      if (!flow.editable)
-        return c.json({ error: 'このフローは画面から変更できません。YAML を直してください' }, 409)
       if (runs.current()?.flowId === flow.id)
         return c.json({ error: '実行中のフローは変更できません' }, 409)
       const { before, after } = c.req.valid('json')
-      if (!isDeepStrictEqual(before, flow.editable))
+      if (!isDeepStrictEqual(before, flow.definition))
         return c.json(
           {
             error:
@@ -143,7 +147,7 @@ export function createApi(service: Service) {
           409,
         )
       try {
-        await updateFlow(flowsDir, flow, after)
+        await updateFlow(flowsDir, flow.id, after)
       } catch (error) {
         if (error instanceof FlowDefinitionError) return c.json({ error: error.message }, 400)
         if (error instanceof FlowStorageError) return c.json({ error: error.message }, 500)
@@ -151,8 +155,8 @@ export function createApi(service: Service) {
       }
       if (!takesSameValues(before, after)) await records.remove(flow.id)
       else if (!after.screenshots) await records.removeShots(flow.id)
-      const { origin } = new URL(after.url)
-      if (origin !== flow.baseUrl) await credentials.keepOrigin(flow.id, origin)
+      const origin = originOf(after)
+      if (origin !== originOf(before)) await credentials.keepOrigin(flow.id, origin)
       return c.json({ id: flow.id }, 200)
     })
     .delete('/flows/:id', async (c) => {
@@ -161,7 +165,7 @@ export function createApi(service: Service) {
       if (runs.current()?.flowId === flow.id)
         return c.json({ error: '実行中のフローは削除できません' }, 409)
       try {
-        await deleteFlow(flowsDir, flow.file)
+        await deleteFlow(flowsDir, flow.id)
       } catch (error) {
         if (error instanceof FlowStorageError) return c.json({ error: error.message }, 500)
         throw error
@@ -175,10 +179,10 @@ export function createApi(service: Service) {
     .get('/flows/:id/export', async (c) => {
       const flow = await findFlow(c.req.param('id'))
       if (!flow) return c.json({ error: 'フローが見つかりません' }, 404)
-      return new Response(Bun.file(join(flowsDir, flow.file)), {
+      return new Response(flowSource(flow.definition), {
         headers: {
-          'Content-Type': 'application/yaml; charset=utf-8',
-          'Content-Disposition': attachmentHeader(flow.name),
+          'Content-Type': 'application/json',
+          'Content-Disposition': attachmentHeader(flow.definition.name),
           'Cache-Control': 'no-store',
         },
       })
@@ -193,7 +197,7 @@ export function createApi(service: Service) {
     })
     .post('/imports', validateSource, async (c) => {
       try {
-        const id = await importFlow(flowsDir, c.req.valid('json').source)
+        const id = await saveFlow(flowsDir, parseFlow(c.req.valid('json').source))
         await putLast(id)
         return c.json({ id }, 201)
       } catch (error) {

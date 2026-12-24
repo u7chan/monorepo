@@ -1,0 +1,49 @@
+{
+  "url": "http://127.0.0.1:3001/news",
+  "name": "ダミーサイトのニュース",
+  "description": "主なトピックと新着記事の一覧を取得する",
+  "actions": [],
+  "fields": [
+    {
+      "name": "topics",
+      "css": ".topics > li",
+      "list": {
+        "limit": 6,
+        "cells": [
+          {
+            "name": "",
+            "css": "a"
+          }
+        ],
+        "plain": true
+      }
+    },
+    {
+      "name": "articles",
+      "css": ".articles > li",
+      "list": {
+        "limit": null,
+        "cells": [
+          {
+            "name": "title",
+            "css": ".title"
+          },
+          {
+            "name": "source",
+            "css": ".source"
+          },
+          {
+            "name": "comments",
+            "css": ".comments"
+          },
+          {
+            "name": "tags",
+            "css": ".tag",
+            "many": true
+          }
+        ]
+      }
+    }
+  ],
+  "screenshots": true
+}

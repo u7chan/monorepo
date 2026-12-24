@@ -1,12 +1,11 @@
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { FlowProblem, PageFlow } from '../../shared/types'
-import { FlowDefinitionError, parseFlow, type Flow } from './definition'
-import { toPageFlow } from './edit'
+import type { FlowProblem } from '../../shared/types'
+import { FlowDefinitionError, idPattern, parseFlow, type Flow } from './definition'
 
-async function flowFiles(dir: string): Promise<string[]> {
+export async function filesIn(dir: string, pattern: RegExp): Promise<string[]> {
   try {
-    return (await readdir(dir)).filter((name) => /\.ya?ml$/.test(name)).sort()
+    return (await readdir(dir)).filter((name) => pattern.test(name)).sort()
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []
     throw error
@@ -21,24 +20,25 @@ async function readSource(path: string): Promise<string> {
   }
 }
 
-export type LoadedFlow = Flow & { file: string; editable: PageFlow | null }
+async function loadFlow(dir: string, file: string): Promise<Flow> {
+  if (!file.endsWith('.json'))
+    throw new FlowDefinitionError('YAML のフローは使えません。画面で作り直してください')
+  const id = file.slice(0, -5)
+  if (!idPattern.test(id))
+    throw new FlowDefinitionError('ファイル名は英小文字、数字、ハイフンにしてください')
+  return { id, definition: parseFlow(await readSource(join(dir, file))) }
+}
 
-export async function loadFlows(
-  dir: string,
-): Promise<{ flows: LoadedFlow[]; problems: FlowProblem[] }> {
-  const flows = new Map<string, LoadedFlow>()
+export async function loadFlows(dir: string): Promise<{ flows: Flow[]; problems: FlowProblem[] }> {
+  const flows: Flow[] = []
   const problems: FlowProblem[] = []
-  for (const file of await flowFiles(dir)) {
+  for (const file of await filesIn(dir, /\.(json|ya?ml)$/)) {
     try {
-      const source = await readSource(join(dir, file))
-      const flow = parseFlow(source)
-      if (flows.has(flow.id))
-        throw new FlowDefinitionError(`id「${flow.id}」は別のファイルで使われています`)
-      flows.set(flow.id, { ...flow, file, editable: toPageFlow(flow, source) })
+      flows.push(await loadFlow(dir, file))
     } catch (error) {
       if (!(error instanceof FlowDefinitionError)) throw error
       problems.push({ file, message: error.message })
     }
   }
-  return { flows: [...flows.values()], problems }
+  return { flows, problems }
 }

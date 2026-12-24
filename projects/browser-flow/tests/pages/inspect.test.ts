@@ -9,7 +9,7 @@ import { inspectPage } from '../../src/server/pages/inspect'
 import { runFlow } from '../../src/server/runs/run-flow'
 import {
   colorAt,
-  flowWithSteps,
+  flowWith,
   inspectLast,
   serve,
   serveDemoSite,
@@ -185,8 +185,8 @@ describe('写真で選んだ値の実行', () => {
       fields: [{ name: '値', css: source.css }],
       screenshots: true,
     })
-    const flow = parseFlow(await readFile(join(dir, `${id}.yaml`), 'utf8'))
-    expect(await runFlow(flow, { secrets: {}, stepTimeoutMs: 1500 })).toEqual({
+    const flow = parseFlow(await readFile(join(dir, `${id}.json`), 'utf8'))
+    expect(await runFlow(flow, { stepTimeoutMs: 1500 })).toEqual({
       status: 'succeeded',
       values: { 値: text },
     })
@@ -286,9 +286,9 @@ describe('inspectPage', () => {
     expect(view).toMatchObject({ title: 'ダミー会員サイト', width: 1280, cropped: false })
     expect(Buffer.from(view.image, 'base64').subarray(0, 2).toString('hex')).toBe('ffd8')
     expect(view.texts.map(({ text }) => text)).toContain('198円')
-    const fields = view.texts.map(({ css }, index) => `      v${index}: { css: '${css}' }`)
-    const flow = flowWithSteps(origin, `  - goto: /prices\n  - extract:\n${fields.join('\n')}`)
-    expect(await runFlow(flow, { secrets: {}, stepTimeoutMs: 1500 })).toEqual({
+    const fields = view.texts.map(({ css }, index) => ({ name: `v${index}`, css }))
+    const flow = flowWith(`${origin}/prices`, fields)
+    expect(await runFlow(flow, { stepTimeoutMs: 1500 })).toEqual({
       status: 'succeeded',
       values: Object.fromEntries(view.texts.map(({ text }, index) => [`v${index}`, text])),
     })

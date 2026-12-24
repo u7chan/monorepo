@@ -1,30 +1,42 @@
-import type { PageAction } from '../../shared/types'
-import { FlowDefinitionError, parseStep, type Step } from './definition'
+import type { PageAction, Target } from '../../shared/types'
 
-export function actionSource(action: PageAction) {
-  const { by: _, ...place } = Object(action.target) as PageAction['target']
-  if (action.kind !== 'fill') return { [action.kind]: place }
-  return 'credential' in action
-    ? { fill: { ...place, credential: action.credential } }
-    : { fill: { ...place, value: action.text } }
+export const credentialPattern = /^(?!\s)[^\p{C}]{1,40}(?<!\s)$/u
+
+export const isText = (value: unknown): value is string =>
+  typeof value === 'string' && !!value.trim()
+
+export function readTarget(value: unknown): Target | null {
+  const { by, label, role, name, text, css } = Object(value)
+  switch (by) {
+    case 'label':
+      return isText(label) ? { by, label } : null
+    case 'role':
+      if (!isText(role) || (name !== undefined && !isText(name))) return null
+      return { by, role, ...(name !== undefined && { name }) }
+    case 'text':
+      return isText(text) ? { by, text } : null
+    case 'css':
+      return isText(css) ? { by, css } : null
+    default:
+      return null
+  }
 }
 
-export function toAction(step: Step): PageAction | null {
-  if (step.kind === 'click') return step
-  if (step.kind !== 'fill' || step.input.from === 'secret') return null
-  const { target, input } = step
-  return input.from === 'value'
-    ? { kind: 'fill', target, text: input.text }
-    : { kind: 'fill', target, credential: input.name }
+function readAction(value: unknown): PageAction | null {
+  const { kind, target: place, text, credential } = Object(value)
+  const target = readTarget(place)
+  if (!target) return null
+  if (kind === 'click') return { kind, target }
+  if (kind !== 'fill') return null
+  if (credential !== undefined)
+    return isText(credential) && credentialPattern.test(credential)
+      ? { kind, target, credential }
+      : null
+  return isText(text) ? { kind, target, text } : null
 }
 
 export function readActions(value: unknown): PageAction[] | null {
   if (!Array.isArray(value)) return null
-  try {
-    const actions = value.map((action) => toAction(parseStep(actionSource(Object(action)), 0, '')))
-    return actions.every((action) => action !== null) ? actions : null
-  } catch (error) {
-    if (error instanceof FlowDefinitionError) return null
-    throw error
-  }
+  const actions = value.map(readAction)
+  return actions.every((action) => action !== null) ? actions : null
 }

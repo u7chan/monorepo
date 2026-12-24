@@ -15,6 +15,7 @@ import type {
 import { locate, openBrowser, openPage, visit, watchTraffic } from '../browser'
 import type { Credentials } from '../credentials/credentials'
 import { readActions } from '../flows/actions'
+import { requiredCredentials } from '../flows/definition'
 import { isLimit } from '../flows/fields'
 import { createMask } from '../runs/secrets'
 import { coverSecrets } from './cover'
@@ -545,9 +546,6 @@ async function takeShot(
   }
 }
 
-export const usedCredentials = (actions: PageAction[]): string[] =>
-  actions.flatMap((action) => ('credential' in action ? [action.credential] : []))
-
 export async function inspectPage(
   url: string,
   timeoutMs = 15_000,
@@ -556,7 +554,7 @@ export async function inspectPage(
   credentials: Credentials = new Map(),
   savedLists: SavedList[] = [],
 ): Promise<PageView> {
-  const used = usedCredentials(actions).flatMap((name) => credentials.get(name) ?? [])
+  const used = requiredCredentials(actions).flatMap((name) => credentials.get(name) ?? [])
   const mask = createMask(used)
   const secrecy: Secrecy = { origin: new URL(url).origin, credentials, mask, filled: [] }
   const browser = await openBrowser()

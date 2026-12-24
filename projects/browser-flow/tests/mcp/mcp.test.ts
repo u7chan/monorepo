@@ -3,15 +3,9 @@ import { readFile, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { createApp } from '../../src/server/app'
-import type { FlowList } from '../../src/shared/types'
-import {
-  demoFlowSource,
-  demoSecrets,
-  registerPin,
-  serve,
-  serveDemoSite,
-  temporaryDir,
-} from '../helpers'
+import type { FlowList, PageFlow } from '../../src/shared/types'
+import { demoCredentials, registerDemoAccounts } from '../../demo/accounts'
+import { demoFlow, flowWith, registerPin, serve, serveDemoSite, temporaryDir } from '../helpers'
 
 type RunReport = {
   runId: string
@@ -33,14 +27,13 @@ function track<T extends { stop: () => unknown }>(server: T): T {
   return server
 }
 
-async function openApp(mcpWaitMs?: number, secrets: Record<string, string> = demoSecrets) {
+async function openApp(mcpWaitMs?: number) {
   const hostname = '127.0.0.1'
   app = createApp({
     hostname,
     flowsDir,
     dataDir,
     keysDir: join(dataDir, 'keys'),
-    secrets,
     stepTimeoutMs: 1500,
     mcpWaitMs,
   })
@@ -89,6 +82,9 @@ const run = async (client: Client, flowId: string) =>
 const getRun = async (client: Client, runId: string) =>
   (await call(client, 'get_run', { runId })).data as RunReport
 
+const writeFlow = (id: string, flow: PageFlow) =>
+  writeFile(join(flowsDir, `${id}.json`), JSON.stringify(flow))
+
 async function writeSlowFlow() {
   const requested = Promise.withResolvers<void>()
   const opened = Promise.withResolvers<void>()
@@ -99,10 +95,7 @@ async function writeSlowFlow() {
       return new Response('<p>42</p>', { headers: { 'Content-Type': 'text/html' } })
     }),
   )
-  await writeFile(
-    join(flowsDir, 'slow.yaml'),
-    `id: slow\nname: 遅い\nbaseUrl: ${slow.origin}\nsteps:\n  - goto: /\n  - extract:\n      値: { css: p }\n`,
-  )
+  await writeFlow('slow', flowWith(slow.origin, { 値: 'p' }))
   return { open: opened.resolve, requested: requested.promise }
 }
 
@@ -111,8 +104,9 @@ beforeEach(async () => {
   flowsDir = await temporaryDir()
   dataDir = await temporaryDir()
   const site = track(serveDemoSite())
-  for (const name of ['mypage', 'login-failure'] as const)
-    await writeFile(join(flowsDir, `${name}.yaml`), await demoFlowSource(name, site.origin))
+  for (const id of ['demo-mypage', 'demo-login-failure'] as const)
+    await writeFlow(id, await demoFlow(id, site.origin))
+  await registerDemoAccounts(dataDir, join(dataDir, 'keys'), site.origin)
   await openApp()
   cookie = await registerPin(app)
 })
@@ -140,10 +134,11 @@ describe.each(['auto', 'legacy'] as const)('%s クライアント', (mode) => {
     const { text, data } = await call(client, 'run_flow', { flowId: 'demo-mypage' })
     expect(data).toMatchObject({
       status: 'succeeded',
-      values: { 会員ランク: 'ゴールド', ポイント: 12480 },
+      values: { 会員ランク: 'ゴールド', ポイント: '12,480 pt' },
     })
     expect(JSON.parse(text)).toEqual(data)
-    for (const secret of Object.values(demoSecrets)) expect(text).not.toContain(secret)
+    for (const secret of Object.values(demoCredentials['demo-mypage']))
+      expect(text).not.toContain(secret)
     const { runId } = data as RunReport
     expect((await call(client, 'list_flows')).data).toMatchObject({
       flows: [{ lastRun: { runId, status: 'succeeded' } }],
@@ -159,13 +154,13 @@ describe('実行の結果', () => {
     const { text, data } = await call(client, 'run_flow', { flowId: 'demo-login-failure' })
     expect(data).toMatchObject({
       status: 'failed',
-      step: { number: 5, total: 6, description: '/mypage に移るのを待つ' },
+      step: { number: 5, total: 5, description: '「ポイント」を取得する' },
       error: '時間内に終わりませんでした',
     })
     expect(Object.keys(data as object).toSorted()).toEqual(
       ['error', 'finishedAt', 'flowId', 'runId', 'startedAt', 'status', 'step'].toSorted(),
     )
-    expect(text).not.toContain(demoSecrets.DEMO_WRONG_PASSWORD)
+    expect(text).not.toContain(demoCredentials['demo-login-failure'].パスワード)
   })
 
   it('待ち時間を超えると実行中と返し、続きを get_run で受け取れる', async () => {
@@ -231,11 +226,11 @@ describe('実行できないとき', () => {
   })
 
   it('必要な値が揃っていないフローは、実行できないことを一覧で示し、実行を断る', async () => {
-    await openApp(undefined, { DEMO_ID: 'demo-user' })
-    await allow('demo-mypage')
+    await writeFlow('no-key', await demoFlow('demo-mypage', origin))
+    await allow('no-key')
     const client = await connect(await issue())
     expect((await call(client, 'list_flows')).data).toMatchObject({ flows: [{ runnable: false }] })
-    expect((await call(client, 'run_flow', { flowId: 'demo-mypage' })).isError).toBe(true)
+    expect((await call(client, 'run_flow', { flowId: 'no-key' })).isError).toBe(true)
   })
 })
 
@@ -265,7 +260,7 @@ describe('フローごとの許可', () => {
   })
 
   it('起動し直しても残り、フローを削除すると消え、同じ ID で戻しても許可されない', async () => {
-    const path = join(flowsDir, 'mypage.yaml')
+    const path = join(flowsDir, 'demo-mypage.json')
     const source = await readFile(path, 'utf8')
     await allow('demo-mypage')
     await openApp()

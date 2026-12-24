@@ -1,8 +1,3 @@
-import type { Credentials } from '../credentials/credentials'
-import { requiredCredentials, requiredSecrets, type Flow } from '../flows/definition'
-
-export type Secrets = Record<string, string | undefined>
-
 function escapeHtml(value: string): string[] {
   const text = value.replaceAll('&', '&amp;')
   const attribute = text.replaceAll('"', '&quot;')
@@ -27,14 +22,6 @@ function secretPatterns(value: string): { length: number; pattern: string }[] {
     length: shown.length,
     pattern: [...shown].map(charPattern).join(isNumber && shown === value ? separator : ''),
   }))
-}
-
-export function flowMask(flow: Flow, secrets: Secrets, credentials: Credentials) {
-  const values = [
-    ...requiredSecrets(flow).map((name) => secrets[name]),
-    ...requiredCredentials(flow).map((name) => credentials.get(name)),
-  ].filter((value) => value !== undefined)
-  return createMask(values)
 }
 
 export function createMask(values: string[]): (text: string) => string {

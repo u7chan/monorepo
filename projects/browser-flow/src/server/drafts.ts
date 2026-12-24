@@ -3,9 +3,8 @@ import { join } from 'node:path'
 import { validator } from 'hono/validator'
 import type { Draft, DraftContent, DraftStep, FlowProblem, PageFlow } from '../shared/types'
 import { createQueue, newId, replaceFile } from './files'
-import { readActions } from './flows/actions'
-import { idPattern } from './flows/definition'
-import { readPageFlow } from './flows/edit'
+import { readTarget } from './flows/actions'
+import { idPattern, readPageFlow } from './flows/definition'
 import { readFields } from './flows/fields'
 
 const isString = (value: unknown): value is string => typeof value === 'string'
@@ -15,8 +14,8 @@ function readStep(value: DraftStep | undefined): DraftStep | null {
   if ((kind !== 'click' && kind !== 'fill') || !isString(label) || !isString(text)) return null
   if (credential !== null && !isString(credential)) return null
   if (target === null) return { kind, target, label, text, credential }
-  const action = target && readActions([{ kind: 'click', target }])?.[0]
-  return action ? { kind, target: action.target, label, text, credential } : null
+  const place = readTarget(target)
+  return place && { kind, target: place, label, text, credential }
 }
 
 function readContent(body: DraftContent | undefined): DraftContent | null {
