@@ -132,10 +132,11 @@ adding screens.
 - `src/index.tsx` - Entry point (re-exports `createApp()`)
 - `src/app.ts` - `createApp()` factory (initializes dirs, wires middleware + routes)
 - `src/middleware/auth.ts` - Auth middleware
-- `src/routes/` - Route definitions (admin, api, auth, browse, file, public)
+- `src/routes/` - Route definitions (admin, api, assets, auth, browse, file, public)
 - `src/api/handlers.tsx` - Listing, upload and content update handlers
 - `src/api/entryHandlers.tsx` - Create, rename, delete and mkdir handlers
 - `src/api/moveHandlers.tsx` - Move and move-picker handlers
+- `src/assets/` - Favicon, PWA icons and web manifest, served by `src/routes/assets.ts` before the auth middleware. `favicon.svg` is the master artwork: re-export the PNG / ICO files when it changes (`apple-touch-icon` and `icon-maskable-512` use a full-bleed square background)
 - `src/components/` - JSX components
 - `src/components/admin/` - User management page
 - `src/components/auth/` - Login page and its password toggle
@@ -151,7 +152,7 @@ adding screens.
 - `src/utils/sessionSecret.ts` - Session-secret creation and cache
 - `src/utils/sessionToken.ts` - Session cookie signing and verification
 - `src/utils/markdown/` - Dependency-free Markdown block / inline parser
-- `tests/` - Tests (auth, auth-config, read, upload, create-file, delete, mkdir, update, rename, move, move-picker, public-route, file-preview, large-file-preview, markdown, history-restore, percent-names, file-as-directory)
+- `tests/` - Tests (assets, auth, auth-config, read, upload, create-file, delete, mkdir, update, rename, move, move-picker, public-route, file-preview, large-file-preview, markdown, history-restore, percent-names, file-as-directory)
 - `tests/helpers/` - `createTestApp.ts`, `auth.ts`, `userStore.ts` and `historySimulator.ts` helpers
 
 ### List Refresh (HTMX)

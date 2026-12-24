@@ -19,6 +19,7 @@ Bun + Hono + HTMX で構築されたWebベースのファイルサーバー/マ�
 - **スコープ分離**: `UPLOAD_DIR` を `public/`・`private/` に分割し、ユーザーごとに保存領域を隔離
 - HTMXによるページ遷移なしの動的UI更新
 - パス検証によるディレクトリトラバーサル防止
+- ファビコンと PWA マニフェスト（ホーム画面に追加してアプリとして起動できる。Service Worker は持たず、オフライン動作は非対応）
 - オプション認証（ログイン/ログアウト、セッションCookie）
 - 認証有効時のロールベース保存領域（`user` は `private/<username>/` 配下のみ、`admin` は全体）
 
@@ -63,12 +64,14 @@ src/
 ├── index.tsx              # エントリーポイント
 ├── app.ts                 # createApp() ファクトリ
 ├── types.ts               # 型定義
+├── assets/                # ファビコン・PWAアイコン・マニフェスト
 ├── api/
 │   └── handlers.tsx       # APIリクエストハンドラー
 ├── middleware/
 │   └── auth.ts            # 認証ミドルウェア
 ├── routes/
 │   ├── api.ts             # REST APIルート定義
+│   ├── assets.ts          # ファビコン・PWAアイコン・マニフェスト配信ルート
 │   ├── auth.tsx           # ログイン/ログアウトルート
 │   ├── browse.tsx         # ディレクトリブラウズルート
 │   ├── file.tsx           # ファイル表示/ダウンロードルート
@@ -225,6 +228,7 @@ tests/
 | GET | `/file/download` | ファイルをダウンロード（`Content-Disposition: attachment`、全ファイル種別対応） |
 | GET | `/file/archive` | 表示中ディレクトリ配下を Zip でダウンロード |
 | GET | `/login` | ログイン画面 |
+| GET | `/favicon.ico` `/favicon.svg` `/apple-touch-icon.png` `/icons/*` `/manifest.webmanifest` | ファビコン・PWAアイコン・マニフェスト（認証不要） |
 | POST | `/login` | ログイン処理 |
 | POST | `/logout` | ログアウト処理 |
 

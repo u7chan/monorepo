@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>File Server</title>
+  <rect width="512" height="512" rx="112" fill="#4f46e5"/>
+  <path fill="#c7d2fe" d="M106 168a32 32 0 0 1 32-32h76a32 32 0 0 1 25 12l22 28h113a32 32 0 0 1 32 32v80H106z"/>
+  <rect x="106" y="212" width="300" height="164" rx="32" fill="#fff"/>
+</svg>
