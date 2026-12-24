@@ -214,9 +214,9 @@ JSONL が破損している（SDK が追記する entry type / message role を 
 
 | 由来 | 条件 | 表示 |
 | --- | --- | --- |
-| `measured`（`source` 省略） | BFF が `message_start` から `message_end` までの到着時刻で計測した | `1.8s · 42.3 tok/s` |
-| `measured`（`source` 省略） | 再起動・アイドル sweep の後、アプリ DB の `assistant_metrics` を `assistantId` で引き当てた | `1.8s · 42.3 tok/s`（tok/s は算出できたときだけ） |
-| `recorded` | メモリ実測も DB 実測も無く、SDK の `durationMs` が 1 以上かつ usage の `output` が 1 以上 | `≈1.8s · ≈42 tok/s` |
+| `measured`（`source` 省略） | BFF が `message_start` から `message_end` までの到着時刻で計測した | `1.8s 42.3 tok/s` |
+| `measured`（`source` 省略） | 再起動・アイドル sweep の後、アプリ DB の `assistant_metrics` を `assistantId` で引き当てた | `1.8s 42.3 tok/s`（tok/s は算出できたときだけ） |
+| `recorded` | メモリ実測も DB 実測も無く、SDK の `durationMs` が 1 以上かつ usage の `output` が 1 以上 | `≈1.8s ≈42 tok/s` |
 | 未記録 | どれも無い（旧セッション・DB の行が無い・deferred の結果・`durationMs` が 0・usage 未報告） | 時間と tok/s を出さない |
 
 DB から復元した実測には、`recorded` に掛けている「tok/s が揃わなければ出さない」ゲートを掛けない。usage を報告しないプロバイダでも、再起動後に応答時間まで消えないようにするため。tok/s は `duration_ms` / `ttft_ms` / `output_tokens` から live と同じ規則で導出し、算出できなければキーを省略する（0 で埋めない）。つまり usage 未報告の会話でも、再起動後に時間は出て tok/s だけが出ない。集計（プロバイダ / モデルごとの生成速度の推移）はこの DB の実測だけを使い、SDK 記録値（`recorded`）は使わない。
