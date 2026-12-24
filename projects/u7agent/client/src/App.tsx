@@ -28,6 +28,7 @@ import { MarkdownImageProvider } from "./components/markdown/MarkdownImageRefs";
 import { useU7Agent, type SendMessageOptions } from "./hooks/useU7Agent";
 import { useElapsedMs } from "./hooks/useElapsedMs";
 import { useExitPhase } from "./hooks/useExitPhase";
+import { useLatestRef } from "./hooks/useLatestRef";
 import { useLayoutMode } from "./hooks/useLayoutMode";
 import { useMarkdownImageRawUrl } from "./hooks/useMarkdownImageRawUrl";
 import { useWorkFolderFiles } from "./hooks/useWorkFolderFiles";
@@ -67,6 +68,7 @@ import { sessionFilesRoot } from "./lib/sessionFiles";
 import { sessionEnvScope } from "./lib/sessionEnv";
 import { sessionsInSpace } from "./lib/spaceSessions";
 import { spaceSwitchConfirmRequest } from "./lib/spaceSettings";
+import { switchSpace } from "./lib/spaceSwitch";
 import { serveTunnelEntry } from "./lib/serveTunnel";
 import {
   servedAppBusy,
@@ -251,15 +253,15 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
   const handleComposerDraftChange = useCallback((hasDraft: boolean) => {
     composerDraftRef.current = hasDraft;
   }, []);
-  /** 利用者によるスペースの切替。作り直しで消える入力があれば先に確認する */
-  const switchSpace = async (spaceId: string): Promise<void> => {
-    const target = space.spaces.find((item) => item.id === spaceId);
-    if (!target || target.id === space.selected.id) return;
-    const unsent = composerDraftRef.current || app.attachments.length > 0 || voiceInputPhase !== "idle";
-    if (unsent && !(await confirm(spaceSwitchConfirmRequest(target)))) return;
-    openChatWithoutSession();
-    space.select(target.id);
-  };
+  const spaceRef = useLatestRef(space);
+  const handleSelectSpace = (spaceId: string) =>
+    void switchSpace(spaceId, {
+      current: () => ({ spaces: spaceRef.current.spaces, selectedId: spaceRef.current.selected.id }),
+      hasUnsentInput: () => composerDraftRef.current || app.attachments.length > 0 || voiceInputPhase !== "idle",
+      confirm: (target) => confirm(spaceSwitchConfirmRequest(target)),
+      navigateToChat: openChatWithoutSession,
+      select: (id) => spaceRef.current.select(id),
+    });
   /** 会話の全削除の直後。他タブへ知らせ、選択中のスペースが残っていれば一覧と開いた会話を取り直す */
   const syncAfterConversationReset = async (): Promise<void> => {
     try {
@@ -684,7 +686,7 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
   const navProps = {
     spaces: space.spaces,
     spaceId: space.selected.id,
-    onSelectSpace: (spaceId: string) => void switchSpace(spaceId),
+    onSelectSpace: handleSelectSpace,
     pinError: app.pinnedError,
     commitHash: app.health?.versions?.commitHash,
     activity: activityEntry,
@@ -964,7 +966,7 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
                 onFilesRevealHandled={handleFilesRevealHandled}
                 onOpenTab={openSettingsTab}
                 onOpenSession={openSettingsSession}
-                onSelectSpace={(spaceId) => void switchSpace(spaceId)}
+                onSelectSpace={handleSelectSpace}
                 onSpaceRemoved={openChatWithoutSession}
                 onConversationsReset={syncAfterConversationReset}
                 onConversationsSettled={settleConversationReset}
