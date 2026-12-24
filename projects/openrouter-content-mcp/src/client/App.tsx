@@ -10,6 +10,7 @@ import {
 import { fetchBalance, fetchCatalog, fetchSettings, saveSettings } from "./api"
 import { BalanceCard, type BalanceState } from "./BalanceCard"
 import { formatAmount, KIND_LABELS, unitSuffix } from "./format"
+import { createLatest } from "./latest"
 import {
   buildSections,
   type Models,
@@ -59,6 +60,7 @@ export function App() {
   const [settings, setSettings] = useState<Settings>()
   const [catalog, setCatalog] = useState<Catalog>()
   const [balance, setBalance] = useState<BalanceState>({})
+  const [applyLatest] = useState(createLatest)
   const [draft, setDraft] = useState<Partial<Models>>({})
   const [kind, setKind] = useState<Kind>("image")
   const [task, setTask] = useState<Task>()
@@ -79,7 +81,8 @@ export function App() {
   }
 
   const loadBalance = () =>
-    fetchBalance().then(
+    applyLatest(
+      fetchBalance(),
       (balance) => setBalance({ balance }),
       (error) => setBalance({ error: messageOf(error) }),
     )

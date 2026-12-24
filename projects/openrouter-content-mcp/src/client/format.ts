@@ -46,6 +46,6 @@ export function describeExpiry(
   return {
     date,
     note: days === 0 ? "残り 1 日未満" : `残り ${days} 日`,
-    soon: days <= EXPIRY_WARNING_DAYS,
+    soon: rest <= EXPIRY_WARNING_DAYS * DAY_MS,
   }
 }

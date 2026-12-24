@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test"
 import { describeExpiry, formatUsd } from "../src/client/format"
+import { createLatest } from "../src/client/latest"
 import { apiKey, errorReply, imageReply, setup } from "./helpers"
 
 let cleanups = new AsyncDisposableStack()
@@ -118,6 +119,37 @@ describe("残高の取得", () => {
   })
 })
 
+describe("残高の取り直し", () => {
+  test.each(["成功", "失敗"])(
+    "先に始めた取得が後から%sしても、新しい残高を上書きしない",
+    async (result) => {
+      const applyLatest = createLatest()
+      const applied: unknown[] = []
+      const apply = (value: unknown) => applied.push(value)
+      const old = Promise.withResolvers<string>()
+
+      const first = applyLatest(old.promise, apply, apply)
+      await applyLatest(Promise.resolve("新しい残高"), apply, apply)
+      if (result === "成功") old.resolve("古い残高")
+      else old.reject(new Error("古いエラー"))
+      await first
+
+      expect(applied).toEqual(["新しい残高"])
+    },
+  )
+
+  test("最新の取得の失敗は伝える", async () => {
+    const errors: unknown[] = []
+    const error = new Error("down")
+    await createLatest()(
+      Promise.reject(error),
+      () => {},
+      (reason) => errors.push(reason),
+    )
+    expect(errors).toEqual([error])
+  })
+})
+
 describe("残高の表示", () => {
   test("金額はドルの小数 2 桁にする", () => {
     expect([4.953, 1234.5, 0].map(formatUsd)).toEqual([
@@ -130,6 +162,7 @@ describe("残高の表示", () => {
   const now = Date.parse("2030-01-01T00:00:00Z")
   test.each([
     ["2030-01-31T00:00:00Z", "残り 30 日", false],
+    ["2030-01-15T00:00:00.001Z", "残り 14 日", false],
     ["2030-01-15T00:00:00Z", "残り 14 日", true],
     ["2030-01-01T12:00:00Z", "残り 1 日未満", true],
     ["2029-12-31T00:00:00Z", "期限切れ", true],
