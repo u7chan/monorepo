@@ -11,7 +11,7 @@ import { DEFAULT_GIT_IDENTITY } from "./git-identity";
 import { AGENT_PROMPT_LIMIT, AGENT_UPLOADED_ICONS_MAX, PROMPT_LABEL_MAX, PROMPT_TEXT_MAX } from "./schema";
 
 /** テーブル定義を変えたら上げる。新規作成と加算移行はこの版へ揃え、未知の版は作り直す */
-export const APP_DB_SCHEMA_VERSION = 55;
+export const APP_DB_SCHEMA_VERSION = 56;
 
 // 既存 DB のテーブル再構築を避けるため旧 mention 列は残し、現行アプリからは参照しない。
 /**
@@ -28,6 +28,29 @@ CREATE TABLE IF NOT EXISTS notification_settings (
   webhookKeyVersion INTEGER,
   baseUrl TEXT,
   mention TEXT NOT NULL,
+  lastResult TEXT
+);
+`;
+
+/** Web 通知の署名鍵 (1 行)。秘密鍵だけを暗号化する。作り直すと既存の購読は使えなくなる */
+const PUSH_KEYS_TABLE = `
+CREATE TABLE IF NOT EXISTS push_keys (
+  id         INTEGER PRIMARY KEY CHECK (id = 1),
+  publicKey  TEXT NOT NULL,
+  ciphertext BLOB NOT NULL,
+  nonce      BLOB NOT NULL,
+  keyVersion INTEGER NOT NULL
+);
+`;
+
+/** Web 通知を受け取る端末。id は endpoint のハッシュで、endpoint と鍵は暗号文だけを持つ */
+const PUSH_SUBSCRIPTIONS_TABLE = `
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  id         TEXT PRIMARY KEY,
+  ciphertext BLOB NOT NULL,
+  nonce      BLOB NOT NULL,
+  keyVersion INTEGER NOT NULL,
+  updatedAt  INTEGER NOT NULL,
   lastResult TEXT
 );
 `;
@@ -517,6 +540,8 @@ ${PROMPTS_TABLE}
 ${AGENT_PROMPTS_TABLE}
 ${AGENT_ICONS_TABLE}
 ${NOTIFICATION_SETTINGS_TABLE}
+${PUSH_KEYS_TABLE}
+${PUSH_SUBSCRIPTIONS_TABLE}
 ${ARCHIVE_SETTINGS_TABLE}
 ${PROVIDER_CREDENTIALS_TABLE}
 ${MODEL_SETTINGS_TABLE}
@@ -553,6 +578,8 @@ DROP TABLE IF EXISTS agents;
 DROP TABLE IF EXISTS skills;
 DROP TABLE IF EXISTS projects;
 DROP TABLE IF EXISTS notification_settings;
+DROP TABLE IF EXISTS push_keys;
+DROP TABLE IF EXISTS push_subscriptions;
 DROP TABLE IF EXISTS archive_settings;
 DROP TABLE IF EXISTS provider_credentials;
 DROP TABLE IF EXISTS model_settings;
@@ -880,6 +907,9 @@ export class AppDbSchema {
     this.#db.query((db) => db.exec("BEGIN"));
     try {
       this.#db.query((db) => db.exec(NOTIFICATION_SETTINGS_TABLE));
+      // v55 -> v56: Web 通知の署名鍵と端末。行が無い = どの端末でも無効
+      this.#db.query((db) => db.exec(PUSH_KEYS_TABLE));
+      this.#db.query((db) => db.exec(PUSH_SUBSCRIPTIONS_TABLE));
       this.#db.query((db) => db.exec(ARCHIVE_SETTINGS_TABLE));
       this.#db.query((db) => db.exec(PROVIDER_CREDENTIALS_TABLE));
       this.#db.query((db) => db.exec(MODEL_SETTINGS_TABLE));

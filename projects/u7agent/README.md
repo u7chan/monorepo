@@ -35,7 +35,7 @@ pnpm dev   # サンドボックス + BFF + Vite をまとめて起動 → http:/
 - **会話の引き継ぎ**: 会話の行の ⋯ から、同じ会話のままエージェントや会話スペースを代えて続けられます。履歴は破棄し、タイトル・ピン・通知は維持します（[docs/run-lifecycle.md](docs/run-lifecycle.md#引き継ぎと復旧) / [docs/api-session-state.md](docs/api-session-state.md#post-apisessionsidmove)）
 - **引き継ぎのメモ**: 要点を作業フォルダ直下の `HANDOFF.md` に書き出せます。引き継ぎ直後の入力欄にはチップが出て、必要なときだけ参照させられます（[docs/run-lifecycle.md](docs/run-lifecycle.md#引き継ぎと復旧)）
 - **スキル**: ファイルスキル（`.agents/skills`）と組み込みスキルの 2 種類があり、入力欄から `/skill:<name>` で展開します（[docs/persistence.md](docs/persistence.md#スキルの扱い) / [docs/api-catalog.md](docs/api-catalog.md#ファイルスキルagentsskills)）
-- **通知（Discord）**: 会話ごとのトグルが On のとき、応答の先頭 200 文字を 1 通送ります。応答が返らない質問待ちでも、設定 → 通知の「質問の通知」を On にしていれば、質問が発生したことと会話のリンクが届きます。会話の通知が Off の場合は本文なし、On の場合はタイトルと第 1 問も載ります（[docs/notifications.md](docs/notifications.md)）
+- **通知（Discord / Web 通知）**: 会話ごとのトグルが On のとき、応答の先頭 200 文字を送ります。送信先は設定 → 通知で選び、片方だけでも両方でも使えます。Web 通知は端末ごとに有効にし、HTTPS（または localhost）が必要です。iPhone / iPad ではホーム画面に追加してから有効にします。応答が返らない質問待ちでも、設定 → 通知の「質問の通知」を On にしていれば、質問が発生したことと会話のリンクが届きます。会話の通知が Off の場合は本文なし、On の場合はタイトルと第 1 問も載ります（[docs/notifications.md](docs/notifications.md)）
 
 ### ファイルと公開
 
@@ -82,7 +82,7 @@ pnpm dev   # サンドボックス + BFF + Vite をまとめて起動 → http:/
 
 - LLM の APIキーは BFF が持ち、サンドボックスへは共有トークンしか渡しません。
 - 設定 → モデルで登録したキーは、アプリデータの SQLite（`PI_SESSION_STORE/u7agent.db`）へ暗号化して保存します（AEAD）。
-- 保存時に暗号化するのは、作業環境 → 環境変数のシークレット、プロバイダー / 画像・音声・BGM / Web 検索の APIキー、Discord の Webhook URL、Cloudflare の API トークンです（AEAD）。いずれも同じ master key を使います。
+- 保存時に暗号化するのは、作業環境 → 環境変数のシークレット、プロバイダー / 画像・音声・BGM / Web 検索の APIキー、Discord の Webhook URL、Web 通知の署名鍵と端末の宛先、Cloudflare の API トークンです（AEAD）。いずれも同じ master key を使います。
 - master key は `U7AGENT_SECRET_MASTER_KEY` / `U7AGENT_SECRET_MASTER_KEY_FILE` でアプリ DB とは別経路で管理し、DB と一緒にバックアップしてください。未設定または不正の間は、保存済みのキーを使えません。DB・WAL・バックアップのアクセス権も管理してください（[docs/model-settings.md](docs/model-settings.md#残存リスク)）
 - provider メモと種別 = 変数の値は `u7agent.db` へ平文で残るため、「DB 全体が暗号化された」わけではありません。master key を持つ者と稼働中の BFF は復号できるため、鍵の管理と DB のアクセス権の両方が必要です（[docs/secrets.md](docs/secrets.md#アプリ-db-に保存する-apiキーと-webhook-url) / [保証範囲と残存リスク](docs/secrets.md#保証範囲と残存リスク)）
 - シークレットはエージェントの `bash` の env に入りません。ただし同一サンドボックス・同一 Unix user でサービスが動くため、`/proc/<pid>/environ` などを読める可能性は残ります。

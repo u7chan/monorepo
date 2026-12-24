@@ -83,6 +83,9 @@ import {
   UpdateContentSpeechBodySchema,
   UpdateCustomProviderBodySchema,
   UpdateModelAvailabilityBodySchema,
+  PushDeviceBodySchema,
+  PushSubscriptionBodySchema,
+  PushViewingBodySchema,
   UpdateNotificationsBodySchema,
   UpdateProviderKeyBodySchema,
   UpdateTitleSummaryBodySchema,
@@ -645,6 +648,31 @@ function registerDomainRoutes<E extends Env, S extends Schema>(app: Hono<E, S>, 
       (c) => notificationRoutes.update(c, c.req.valid("json")),
     )
     .post("/api/notifications/test", appData, notificationRoutes.test)
+    .post("/api/notifications/push/key", appData, notificationRoutes.ensurePushKey)
+    .put(
+      "/api/notifications/push/subscription",
+      appData,
+      jsonBodyValidator(PushSubscriptionBodySchema, requestBodyValidationHook),
+      (c) => notificationRoutes.subscribePush(c, c.req.valid("json")),
+    )
+    .delete(
+      "/api/notifications/push/subscription",
+      appData,
+      jsonBodyValidator(PushDeviceBodySchema, requestBodyValidationHook),
+      (c) => notificationRoutes.unsubscribePush(c, c.req.valid("json")),
+    )
+    .post(
+      "/api/notifications/push/test",
+      appData,
+      jsonBodyValidator(PushDeviceBodySchema, requestBodyValidationHook),
+      (c) => notificationRoutes.testPush(c, c.req.valid("json")),
+    )
+    .post(
+      "/api/notifications/push/viewing",
+      appData,
+      jsonBodyValidator(PushViewingBodySchema, requestBodyValidationHook),
+      (c) => notificationRoutes.setPushViewing(c, c.req.valid("json")),
+    )
     .get("/api/settings/archive", appData, archiveRoutes.get)
     .put(
       "/api/settings/archive",

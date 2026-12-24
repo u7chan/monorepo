@@ -30,6 +30,7 @@ const SETTINGS: NotificationsResponse = {
   webhookEvaluated: true,
   webhookErrorMessage: null,
   baseUrl: "http://127.0.0.1:5173",
+  push: { supported: true, errorMessage: null, publicKey: null, devices: [] },
 };
 
 /** 応答を保留したままの PATCH。解決するまで次の要求が送られないことを確かめる */

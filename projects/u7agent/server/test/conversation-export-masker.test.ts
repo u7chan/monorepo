@@ -26,6 +26,8 @@ function emptyReader(overrides: Partial<StoredSecretReader> = {}): StoredSecretR
     listWebSearchProviderKeys: () => [],
     readVoiceInputSettings: () => undefined,
     getNotificationSettings: () => undefined,
+    getPushKey: () => undefined,
+    listPushSubscriptions: () => [],
     readCloudflareSettings: () => undefined,
     listAllSecretValueRows: () => [],
     ...overrides,
@@ -87,6 +89,31 @@ test("pi が無くても、環境変数・稼働中のマスカー・暗号化�
   );
   assert.equal(masker.mask(text), Array(7).fill("[REDACTED]").join(" "));
   assert.equal(masker.mask("not-a-secret-value"), "not-a-secret-value");
+});
+
+test("Web 通知の署名鍵と端末の宛先も伏せる", () => {
+  const endpoint = "https://fcm.googleapis.com/fcm/send/device-0123456789";
+  const subscription = { endpoint, keys: { p256dh: "public-0123456789", auth: "auth-secret-0123456789" } };
+  const masker = buildExportSecretMasker({
+    env: {},
+    runtimeSecrets: [],
+    reader: emptyReader({
+      getPushKey: () => ({ publicKey: "public", ...appCipher.encrypt("push_keys", "vapid", "vapid-private-0123") }),
+      listPushSubscriptions: () => [
+        {
+          id: "device",
+          updatedAt: 1,
+          lastResult: null,
+          ...appCipher.encrypt("push_subscriptions", "subscription:device", JSON.stringify(subscription)),
+        },
+      ],
+    }),
+    ciphers: { app: appCipher, secret: secretCipher },
+  });
+  assert.equal(
+    masker.mask(`vapid-private-0123 ${endpoint} auth-secret-0123456789`),
+    "[REDACTED] [REDACTED] [REDACTED]",
+  );
 });
 
 test("8 文字未満の保存値は登録しない (通常の語を巻き込まないため)", () => {

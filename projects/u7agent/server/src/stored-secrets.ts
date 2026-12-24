@@ -9,11 +9,15 @@ import type {
   CustomProviderRow,
   NotificationSettingsRow,
   ProviderCredentialRow,
+  PushKeyRow,
+  PushSubscriptionRow,
   SecretRow,
   StoredAppSecret,
   VoiceInputSettingsRow,
 } from "./app-db";
 import { MIN_SECRET_LENGTH } from "./redact";
+import type { PushSubscriptionBody } from "./schema";
+import { PUSH_VAPID_OWNER, pushSubscriptionOwner } from "./web-push";
 import type { AppSecretCipher, AppSecretScope, SecretCipher } from "./secret-crypto";
 
 /** 各サービスが AAD に使う固定の所有者名。変更すると保存済みの値を復号できなくなる */
@@ -30,6 +34,8 @@ export interface StoredSecretReader {
   listWebSearchProviderKeys(): { provider: string; secret: StoredAppSecret }[];
   readVoiceInputSettings(): VoiceInputSettingsRow | undefined;
   getNotificationSettings(): NotificationSettingsRow | undefined;
+  getPushKey(): PushKeyRow | undefined;
+  listPushSubscriptions(): PushSubscriptionRow[];
   readCloudflareSettings(): CloudflareSettingsRow | undefined;
   listAllSecretValueRows(): SecretRow[];
 }
@@ -44,12 +50,18 @@ export interface StoredSecretCiphers {
 export interface StoredSecretValues {
   values: string[];
   /**
-   * `values` のうち、各サービスが起動時にはマスカーへ登録しない分 (環境変数のシークレットと Cloudflare のトークン)。
+   * `values` のうち、各サービスが起動時にはマスカーへ登録しない分 (環境変数のシークレット・Cloudflare のトークン・Web 通知の端末)。
    * 他の値は、各サービスが復号の直後に自分で登録するため、ここから登録し直すと順序と件数が変わる。
    */
   unretainedAtStartup: string[];
   /** 暗号文があるのに復号できなかった件数 (master key 不在・誤鍵・破損)。値や所有者は載せない */
   undecryptable: number;
+}
+
+/** 購読は JSON で保存するため、伏せる対象の値だけを取り出す */
+function pushSubscriptionSecrets(plaintext: string): string[] {
+  const { endpoint, keys } = JSON.parse(plaintext) as PushSubscriptionBody;
+  return [endpoint, keys.auth];
 }
 
 /**
@@ -96,6 +108,19 @@ export function decryptStoredSecrets(reader: StoredSecretReader, ciphers: Stored
   for (const row of reader.listWebSearchProviderKeys()) app("web_search_provider_keys", row.provider, row.secret);
   app("voice_input_settings", VOICE_INPUT_OWNER, reader.readVoiceInputSettings());
   app("notification_settings", NOTIFICATION_WEBHOOK_OWNER, reader.getNotificationSettings()?.webhook);
+  app("push_keys", PUSH_VAPID_OWNER, reader.getPushKey());
+  for (const row of reader.listPushSubscriptions()) {
+    try {
+      if (!ciphers.app) throw new Error("no cipher");
+      const secrets = pushSubscriptionSecrets(
+        ciphers.app.decrypt("push_subscriptions", pushSubscriptionOwner(row.id), row),
+      );
+      values.push(...secrets);
+      unretainedAtStartup.push(...secrets);
+    } catch {
+      undecryptable += 1;
+    }
+  }
   const cloudflare = reader.readCloudflareSettings();
   if (cloudflare) named(CLOUDFLARE_TOKEN_NAME, "secret", cloudflare);
   for (const row of reader.listAllSecretValueRows()) {
@@ -110,8 +135,8 @@ export function decryptStoredSecrets(reader: StoredSecretReader, ciphers: Stored
 }
 
 /**
- * 起動時に、まだマスカーへ登録されていない保存済みの秘密を登録する。環境変数のシークレットと Cloudflare のトークンは、
- * これまで「使った時」にしか登録されず、再起動直後の出力から漏れていた。他の値は各サービスが起動時に登録済みなので、
+ * 起動時に、まだマスカーへ登録されていない保存済みの秘密を登録する。環境変数のシークレット・Cloudflare のトークン・
+ * Web 通知の端末は、使うまで復号しないため、ここで登録しないと再起動直後の出力から漏れる。他の値は各サービスが起動時に登録済みなので、
  * ここで登録し直さない (順序と件数を変えない)。復号できない値は登録できないので、件数だけを返す。
  */
 export function retainStoredSecrets(

@@ -20,8 +20,19 @@ export const NotificationResultSchema = z.object({
   at: z.number(),
 });
 export type NotificationResult = z.infer<typeof NotificationResultSchema>;
+/** Web 通知の状態。endpoint と鍵は返さず、端末は endpoint のハッシュで識別する */
+export const PushStatusSchema = z.object({
+  /** サーバーが購読を保存して送れる (master key とランタイムがある) */
+  supported: z.boolean(),
+  /** 使えない / 有効にし直しが要る理由の固定文言 */
+  errorMessage: z.string().nullable(),
+  /** 購読に使う公開鍵。どの端末も有効にしたことが無い間は null */
+  publicKey: z.string().nullable(),
+  devices: z.array(z.object({ id: z.string(), lastResult: NotificationResultSchema.optional() })),
+});
+export type PushStatus = z.infer<typeof PushStatusSchema>;
 /**
- * GET / PUT `/api/notifications` の応答。保存済み URL もその断片も返さない (write-only)。
+ * GET / PUT `/api/notifications` の応答。`enabled` から `lastResult` までは Discord、`push` は Web 通知の状態。保存済み URL もその断片も返さない (write-only)。
  * `configured` は暗号文の有無、`webhookAvailable` は復号できて送信に使えるかで、`webhookEvaluated` は
  * 「復号を試したか」を表す (未評価を誤鍵・破損と断定しない)。
  */
@@ -38,6 +49,7 @@ export const NotificationsResponseSchema = z.object({
   webhookErrorMessage: z.string().nullable(),
   baseUrl: z.string().optional(),
   lastResult: NotificationResultSchema.optional(),
+  push: PushStatusSchema,
 });
 export type NotificationsResponse = z.infer<typeof NotificationsResponseSchema>;
 /**
@@ -459,6 +471,21 @@ export const UpdateNotificationsBodySchema = z.object({
   baseUrl: z.string().nullish(),
 });
 export type UpdateNotificationsBody = z.infer<typeof UpdateNotificationsBodySchema>;
+const PushDeviceIdSchema = z.string().regex(/^[0-9a-f]{64}$/);
+/** ブラウザの `PushSubscription.toJSON()` のうち送信に使う値。宛先と鍵の中身はサーバーが検証する */
+export const PushSubscriptionBodySchema = z.object({
+  endpoint: z.string().max(2048),
+  keys: z.object({ p256dh: z.string().max(200), auth: z.string().max(200) }),
+});
+export type PushSubscriptionBody = z.infer<typeof PushSubscriptionBodySchema>;
+export const PushDeviceBodySchema = z.object({ id: PushDeviceIdSchema });
+export type PushDeviceBody = z.infer<typeof PushDeviceBodySchema>;
+export const PushViewingBodySchema = z.object({
+  id: PushDeviceIdSchema,
+  sessionId: z.string().min(1).max(200),
+  viewing: z.boolean(),
+});
+export type PushViewingBody = z.infer<typeof PushViewingBodySchema>;
 /** アーカイブ除外名の更新。一覧は丸ごと差し替える（空配列は「除外なし」を表す） */
 export const UpdateArchiveSettingsBodySchema = z.object({ excludeNames: z.array(z.string()) });
 export type UpdateArchiveSettingsBody = z.infer<typeof UpdateArchiveSettingsBodySchema>;

@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Space } from "server";
-import { openOwnerSession } from "../src/lib/ownerLink";
+import { openOwnerSession, openPushSession } from "../src/lib/ownerLink";
 import { sessionIdOf, type Route } from "../src/lib/route";
 
 const normal: Space = { id: "default", name: "既定", createdAt: 0 };
@@ -31,4 +31,32 @@ test("現在のスペース・所属不明・一覧に無い所属は現在の�
   assert.deepEqual(run(normal.id), ["open:session-1"]);
   assert.deepEqual(run(undefined), ["open:session-1"]);
   assert.deepEqual(run("unknown"), ["open:session-1"]);
+});
+
+async function runPush(spaceId: string | undefined, { unsent, accept = true }: { unsent: boolean; accept?: boolean }) {
+  const calls: string[] = [];
+  await openPushSession("session-1", spaceId, {
+    current: () => ({ spaces: [normal, demo], selectedId: "default" }),
+    hasUnsentInput: () => unsent,
+    confirm: async (target) => {
+      calls.push(`confirm:${target.id}`);
+      return accept;
+    },
+    navigate: (route: Route) => calls.push(`navigate:${sessionIdOf(route)}`),
+    select: (id) => calls.push(`select:${id}`),
+    openInPlace: (sessionId) => calls.push(`open:${sessionId}`),
+  });
+  return calls;
+}
+
+test("Web 通知から別スペースの会話を開くとき、未送信の入力があれば確認し、取り消すと何も変えない", async () => {
+  const opened = ["navigate:session-1", `select:${demo.id}`];
+  assert.deepEqual(await runPush(demo.id, { unsent: false }), opened);
+  assert.deepEqual(await runPush(demo.id, { unsent: true }), [`confirm:${demo.id}`, ...opened]);
+  assert.deepEqual(await runPush(demo.id, { unsent: true, accept: false }), [`confirm:${demo.id}`]);
+});
+
+test("Web 通知の会話が現在のスペースか所属不明なら、確認せずにその場で開く", async () => {
+  assert.deepEqual(await runPush(normal.id, { unsent: true }), ["open:session-1"]);
+  assert.deepEqual(await runPush(undefined, { unsent: true }), ["open:session-1"]);
 });

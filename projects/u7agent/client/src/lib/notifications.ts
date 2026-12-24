@@ -79,9 +79,12 @@ export function testAvailable(draft: NotificationDraft, settings: NotificationsR
   return settings?.webhookAvailable === true;
 }
 
-/** ナビの ⚠ を出す条件。直近の送信が失敗しているときだけ */
-export function notificationHasFailure(settings: NotificationsResponse | null): boolean {
-  return settings?.lastResult?.ok === false;
+/** ナビの ⚠ を出す条件。直近の送信が失敗しているときだけで、Web 通知はこの端末の結果だけを見る */
+export function notificationHasFailure(
+  settings: NotificationsResponse | null,
+  pushResult?: NotificationResult,
+): boolean {
+  return settings?.lastResult?.ok === false || pushResult?.ok === false;
 }
 
 /** 配信できない理由ごとの注記。色では表さず、バーの下へ文字で出す (導線は画面側が添える) */
@@ -90,7 +93,7 @@ export const NOTIFY_UNCONFIGURED_NOTE = "Webhook が未設定です";
 /** 保存済みだが復号できない / まだ評価できていない。原因の文言はサーバーが返す */
 export const NOTIFY_UNAVAILABLE_NOTE = "保存済みの Webhook を利用できません";
 
-/** 配信できない理由。disabled はグローバル無効、unconfigured は Webhook 未登録、unavailable は復号できない */
+/** どの送信先にも配信できない理由。Web 通知の端末があれば配信でき、以下は Discord の理由。disabled はグローバル無効、unconfigured は Webhook 未登録、unavailable は復号できない */
 export type NotifyUnavailableReason = "disabled" | "unconfigured" | "unavailable";
 
 /**
@@ -98,7 +101,7 @@ export type NotifyUnavailableReason = "disabled" | "unconfigured" | "unavailable
  * (起動直後の一瞬だけボタンが効かないと、壊れているように見える)。
  */
 export function notifyUnavailableReason(settings: NotificationsResponse | null): NotifyUnavailableReason | undefined {
-  if (!settings) return undefined;
+  if (!settings || settings.push.devices.length > 0) return undefined;
   if (!settings.enabled) return "disabled";
   if (!settings.configured) return "unconfigured";
   return settings.webhookAvailable ? undefined : "unavailable";

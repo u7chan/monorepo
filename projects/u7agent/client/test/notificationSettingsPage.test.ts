@@ -8,6 +8,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import test from "node:test";
 import type { Notifications } from "../src/hooks/useNotifications";
+import type { PushDevice } from "../src/hooks/usePushDevice";
 import { draftFromSettings, type NotificationDraft } from "../src/lib/notifications";
 import { MEMORY_NOTE, RELOAD_ABOVE_NOTE, UNSAVED_RELOAD_NOTE } from "../src/lib/settingsNotes";
 import type { NotificationsResponse } from "../src/types";
@@ -26,7 +27,23 @@ const SETTINGS: NotificationsResponse = {
   webhookEvaluated: true,
   webhookErrorMessage: null,
   baseUrl: "http://localhost:5173",
+  push: { supported: true, errorMessage: null, publicKey: null, devices: [] },
 };
+
+function pushDevice(overrides: Partial<PushDevice> = {}): PushDevice {
+  return {
+    blocker: null,
+    enabled: false,
+    deviceId: null,
+    lastResult: undefined,
+    busy: false,
+    testing: false,
+    error: "",
+    setEnabled: async () => {},
+    test: async () => {},
+    ...overrides,
+  };
+}
 
 function notifications(overrides: Partial<Notifications> = {}): Notifications {
   const draft: NotificationDraft = draftFromSettings(SETTINGS);
@@ -39,6 +56,7 @@ function notifications(overrides: Partial<Notifications> = {}): Notifications {
     testing: false,
     reloading: false,
     note: { text: MEMORY_NOTE, error: false },
+    push: pushDevice(),
     reload: async () => {},
     save: async () => true,
     test: async () => null,
@@ -135,4 +153,26 @@ test("保存済みでも復号できない Webhook は、末尾の断片では�
   assert.equal(html.includes("Webhook URL が未設定です"), false);
   // テスト送信は押せない (保存後に送れる状態ではない)
   assert.match(actionTag(html, "テスト送信"), /disabled="/);
+});
+
+/** Web 通知のトグルの開始タグ */
+function pushToggle(html: string): string {
+  const tag = html.match(/<button[^>]*aria-label="この端末の Web 通知"[^>]*>/)?.[0];
+  assert.ok(tag, "Web 通知のトグルが無い");
+  return tag;
+}
+
+test("Web 通知は Discord の設定に関係なく切り替えられ、有効な端末だけテストできる", () => {
+  const off = render(notifications({ settings: { ...SETTINGS, enabled: false, configured: false } }));
+  assert.doesNotMatch(pushToggle(off), / disabled/);
+  assert.doesNotMatch(off, /この端末へテスト送信/);
+  const on = render(notifications({ push: pushDevice({ enabled: true, deviceId: "a" }) }));
+  assert.match(pushToggle(on), /aria-checked="true"/);
+  assert.match(on, /この端末へテスト送信/);
+});
+
+test("Web 通知を使えない端末では、押せない理由を出す", () => {
+  const html = render(notifications({ push: pushDevice({ blocker: "insecure" }) }));
+  assert.match(pushToggle(html), / disabled/);
+  assert.match(html, /HTTPS が必要です/);
 });

@@ -1,5 +1,6 @@
 /**
- * Discord の Incoming Webhook 通知。設定の読み書き・宛先検証・送信・直近結果・専用マスクをここへ閉じる。
+ * 会話の通知。文面を組み立てて Discord の Incoming Webhook と Web 通知 (web-push.ts) へ独立に送る。
+ * Discord の設定の読み書き・宛先検証・送信・直近結果・専用マスクもここへ閉じる。
  * 送信は fire-and-forget で、SessionStore.finish() を待たせない (失敗してもランは完了させる)。
  */
 import type { AppDb, NotificationSettingsRow, StoredAppSecret } from "./app-db";
@@ -19,6 +20,7 @@ import { spaceIdOf } from "./spaces";
 import type { AppSecretCipher } from "./secret-crypto";
 import type { NotificationResult, NotificationsResponse, UpdateNotificationsBody } from "./schema";
 import { META_GAP } from "./meta-text.js";
+import { WebPushChannel, type PushMessage } from "./web-push";
 
 /** Discord Webhook のタイムアウト。テスト送信も通常通知も同じ値を使う */
 export const NOTIFICATION_TIMEOUT_MS = 5_000;
@@ -198,7 +200,17 @@ function formatDuration(durationMs: number): string {
   return `${Math.floor(minutes / 60)}時間${minutes % 60}分`;
 }
 
+/** 送信先に依らない通知の中身 (マスクと切り詰めの後) */
+interface NotificationContent {
+  title: string;
+  lines: string[];
+  sessionId: string;
+  spaceId: string | undefined;
+}
+
 export class NotificationService {
+  /** Web 通知の送信先。Discord の有効 / 無効とは独立に、登録された端末へ送る */
+  readonly push: WebPushChannel;
   #db: AppDb;
   #masker: SecretMasker;
   #fetch: typeof fetch;
@@ -232,6 +244,14 @@ export class NotificationService {
     this.#runtimeAvailable = runtimeAvailable ?? true;
     this.#retainSecret = retainSecret ?? (() => {});
     this.#knownUrls = [];
+    this.push = new WebPushChannel({
+      db,
+      cipher: this.#cipher,
+      runtimeAvailable: this.#runtimeAvailable,
+      fetchImpl: this.#fetch,
+      timeoutMs: this.#timeoutMs,
+      retainSecret: this.#retainSecret,
+    });
     // 再起動直後も送信とマスクができるように、起動時に 1 回だけ復号する (DB が使えないときは health が理由を持つ)
     try {
       const stored = db.getNotificationSettings()?.webhook;
@@ -277,6 +297,7 @@ export class NotificationService {
       webhookErrorMessage: configured ? this.#webhookState.keyErrorMessage : null,
       ...(settings.baseUrl ? { baseUrl: settings.baseUrl } : {}),
       ...(settings.lastResult ? { lastResult: settings.lastResult } : {}),
+      push: this.push.status(),
     };
   }
 
@@ -337,81 +358,82 @@ export class NotificationService {
     return this.#send(this.#requireWebhook(), testPayload());
   }
 
-  /** ラン完了通知。fire-and-forget で、例外はここで握る (呼び出し側のランを止めない) */
+  /** ラン完了通知。fire-and-forget で、例外は送信先ごとに握る (呼び出し側のランを止めない) */
   notifySession(input: SessionNotificationInput): void {
-    void this.#notifySession(input);
+    this.#deliver(() => this.#sessionContent(input));
   }
 
-  /** 質問通知。fire-and-forget で、例外はここで握る (質問の登録・回答を止めない) */
+  /** 質問通知。fire-and-forget で、例外は送信先ごとに握る (質問の登録・回答を止めない) */
   notifyQuestion(input: QuestionNotificationInput): void {
-    void this.#notifyQuestion(input);
+    this.#deliver((settings) => (settings.askUser ? this.#questionContent(input) : undefined));
   }
 
   /** 送信中のままプロセスを閉じるときに呼ぶ。以後の結果は記録しない */
   close(): void {
     this.#closed = true;
+    this.push.close();
   }
 
-  async #notifySession(input: SessionNotificationInput): Promise<void> {
+  /** 有効な送信先へ同時に送る。片方の失敗や遅延をもう片方へ波及させない */
+  #deliver(compose: (settings: NotificationSettingsRow) => NotificationContent | undefined): void {
     try {
       const settings = this.#read();
-      if (!settings.enabled || !settings.webhook) return;
-      if (!this.#webhookUrl) {
-        this.#recordUnavailable();
-        return;
-      }
-      await this.#send(this.#webhookUrl, this.#sessionPayload(settings, input));
+      const content = compose(settings);
+      if (!content) return;
+      void this.#guard("Discord 通知", () => this.#deliverDiscord(settings, content));
+      void this.#guard("Web 通知", () => this.push.broadcast(content.sessionId, pushMessage(content)));
     } catch (error) {
-      // 送信の失敗は直近結果に残る。ここへ来るのは設定が読めない等の想定外だけ
       console.warn(`[u7agent] 通知を送信できません: ${this.#mask(messageFor(error))}`);
     }
   }
 
-  #sessionPayload(settings: NotificationSettingsRow, input: SessionNotificationInput): unknown {
+  /** 送信の失敗は直近結果に残る。ここで握るのは設定が読めない等の想定外だけ */
+  async #guard(label: string, send: () => Promise<void>): Promise<void> {
+    try {
+      await send();
+    } catch (error) {
+      console.warn(`[u7agent] ${label}を送信できません: ${this.#mask(messageFor(error))}`);
+    }
+  }
+
+  async #deliverDiscord(settings: NotificationSettingsRow, content: NotificationContent): Promise<void> {
+    if (!settings.enabled || !settings.webhook) return;
+    if (!this.#webhookUrl) {
+      this.#recordUnavailable();
+      return;
+    }
+    const link = deepLink(settings.baseUrl, content.sessionId, content.spaceId);
+    const description = [...content.lines, ...(link ? [link] : [])].join("\n");
+    await this.#send(this.#webhookUrl, { embeds: [{ title: content.title, description }] });
+  }
+
+  #sessionContent(input: SessionNotificationInput): NotificationContent {
     const title = this.#mask(input.title) || "無題のセッション";
     const summary = [this.#mask(input.agentName), formatDuration(input.durationMs), `ツール ${input.toolCalls}件`]
       .filter(Boolean)
       .join(META_GAP);
     // マスクしてから切り詰める (逆順だと上限の境界でキーの末尾が欠ける)
     const body = truncate(this.#mask(input.body), NOTIFICATION_BODY_MAX);
-    const link = deepLink(settings.baseUrl, input.sessionId, spaceOfNotification(input.spaceId));
     return {
-      embeds: [
-        {
-          title: `✅ 完了  ${title}`,
-          description: [summary, body, ...(link ? [link] : [])].filter(Boolean).join("\n"),
-        },
-      ],
+      title: `✅ 完了  ${title}`,
+      lines: [summary, body].filter(Boolean),
+      sessionId: input.sessionId,
+      spaceId: spaceOfNotification(input.spaceId),
     };
   }
 
-  async #notifyQuestion(input: QuestionNotificationInput): Promise<void> {
-    try {
-      const settings = this.#read();
-      if (!settings.enabled || !settings.askUser || !settings.webhook) return;
-      if (!this.#webhookUrl) {
-        this.#recordUnavailable();
-        return;
-      }
-      await this.#send(this.#webhookUrl, this.#questionPayload(settings, input));
-    } catch (error) {
-      console.warn(`[u7agent] 質問通知を送信できません: ${this.#mask(messageFor(error))}`);
-    }
-  }
-
-  #questionPayload(settings: NotificationSettingsRow, input: QuestionNotificationInput): unknown {
+  #questionContent(input: QuestionNotificationInput): NotificationContent {
     // 会話の通知が Off の会話ではタイトルも質問文も載せず、何が起きたかとリンクだけを送る
-    const body = input.question === undefined ? undefined : truncate(this.#mask(input.question), NOTIFICATION_BODY_MAX);
+    const body = input.question === undefined ? "" : truncate(this.#mask(input.question), NOTIFICATION_BODY_MAX);
     const summary = [this.#mask(input.agentName), `質問 ${input.questionCount}件`].filter(Boolean).join(META_GAP);
-    const link = deepLink(settings.baseUrl, input.sessionId, spaceOfNotification(input.spaceId));
     return {
-      embeds: [
-        {
-          title:
-            body === undefined ? "❓ 質問があります" : `❓ 回答待ち  ${this.#mask(input.title) || "無題のセッション"}`,
-          description: [summary, body, ...(link ? [link] : [])].filter(Boolean).join("\n"),
-        },
-      ],
+      title:
+        input.question === undefined
+          ? "❓ 質問があります"
+          : `❓ 回答待ち  ${this.#mask(input.title) || "無題のセッション"}`,
+      lines: [summary, body].filter(Boolean),
+      sessionId: input.sessionId,
+      spaceId: spaceOfNotification(input.spaceId),
     };
   }
 
@@ -539,6 +561,17 @@ export class NotificationService {
   #remember(webhookUrl: string): void {
     this.#knownUrls = [webhookUrl, ...this.#knownUrls.filter((url) => url !== webhookUrl)].slice(0, MAX_KNOWN_URLS);
   }
+}
+
+/** 暗号化後の上限が約 4 KB の Web 通知に収まるよう、長さの制限が無い見出しと要約も切り詰める */
+function pushMessage({ title, lines, sessionId, spaceId }: NotificationContent): PushMessage {
+  return {
+    title: truncate(title, NOTIFICATION_BODY_MAX),
+    body: lines.map((line) => truncate(line, NOTIFICATION_BODY_MAX)).join("\n"),
+    tag: sessionId,
+    sessionId,
+    ...(spaceId === undefined ? {} : { spaceId }),
+  };
 }
 
 /** テスト送信の本文。実通知と区別できるようにする */

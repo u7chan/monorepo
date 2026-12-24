@@ -7,6 +7,7 @@ import { LinkCard } from "./notifications/LinkCard";
 import { MessageCard } from "./notifications/MessageCard";
 import { QuestionCard } from "./notifications/QuestionCard";
 import { TestSendCard } from "./notifications/TestSendCard";
+import { WebPushCard } from "./notifications/WebPushCard";
 import { ReloadButton } from "./ReloadButton";
 import { SettingsPageLayout, type SettingsPageProps } from "./SettingsPageLayout";
 import { TabToolbar } from "./TabToolbar";
@@ -22,7 +23,7 @@ export function NotificationSettingsPage({
   onBack,
   onOpenNav,
 }: NotificationSettingsPageProps) {
-  const { settings, draft, setDraft, dirty, saving, testing, reloading, note, reload, save, test, discard } =
+  const { settings, draft, setDraft, dirty, saving, testing, reloading, note, push, reload, save, test, discard } =
     notifications;
   const needsSave = testNeedsSave(draft);
 
@@ -65,6 +66,7 @@ export function NotificationSettingsPage({
         <div className="mx-auto grid max-w-3xl gap-3">
           {settings ? (
             <>
+              <WebPushCard status={settings.push} device={push} />
               <DiscordCard
                 enabled={draft.enabled}
                 configured={settings.configured}
@@ -75,7 +77,6 @@ export function NotificationSettingsPage({
                 onChangeEnabled={(enabled) => setDraft({ enabled })}
                 onChangeWebhookUrl={(webhookUrl) => setDraft({ webhookUrl })}
               />
-              <QuestionCard askUser={draft.askUser} onChangeAskUser={(askUser) => setDraft({ askUser })} />
               <TestSendCard
                 available={testAvailable(draft, settings)}
                 needsSave={needsSave}
@@ -85,6 +86,7 @@ export function NotificationSettingsPage({
                 onTest={() => void test(needsSave)}
               />
               <LinkCard value={draft.baseUrl} onChange={(baseUrl) => setDraft({ baseUrl })} />
+              <QuestionCard askUser={draft.askUser} onChangeAskUser={(askUser) => setDraft({ askUser })} />
               <MessageCard previewLines={notificationPreviewLines(draft)} />
             </>
           ) : (

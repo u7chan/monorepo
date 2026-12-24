@@ -23,7 +23,7 @@ export function TestSendCard({ available, needsSave, saving, testing, lastResult
   const label = needsSave ? "保存してテスト" : "テスト送信";
   const meta = testing ? `${resultTimeLabel(Date.now())} / 送信中` : lastResult ? resultMetaLabel(lastResult) : "";
   return (
-    <NotificationCard title="テスト送信">
+    <NotificationCard title="Discord のテスト送信">
       <p className="text-2xs leading-relaxed text-ink-ghost">
         送信先のチャンネルにテストメッセージを 1 通送ります。通知の有効 / 無効に関係なく実行できます。
       </p>
