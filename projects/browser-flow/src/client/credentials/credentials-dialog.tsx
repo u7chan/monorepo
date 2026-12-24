@@ -19,7 +19,9 @@ import {
 
 const textOf = (event: Event) => (event.currentTarget as HTMLInputElement).value
 
-function Registered({ name, onOverwrite }: { name: string; onOverwrite: () => void }) {
+type RegisteredProps = { name: string; canOverwrite: boolean; onOverwrite: () => void }
+
+function Registered({ name, canOverwrite, onOverwrite }: RegisteredProps) {
   const busy = sendingCredential.value
   return (
     <li>
@@ -43,7 +45,7 @@ function Registered({ name, onOverwrite }: { name: string; onOverwrite: () => vo
         </>
       ) : (
         <>
-          <Button look="quiet" disabled={busy} onClick={onOverwrite}>
+          <Button look="quiet" disabled={busy || !canOverwrite} onClick={onOverwrite}>
             上書き
           </Button>
           <Button
@@ -129,6 +131,7 @@ export function CredentialsDialog() {
             <Registered
               key={name}
               name={name}
+              canOverwrite={!keyProblem}
               onOverwrite={() => {
                 startOverwriting(name)
                 dialog.current?.querySelector<HTMLInputElement>('#credential-value')?.focus()
