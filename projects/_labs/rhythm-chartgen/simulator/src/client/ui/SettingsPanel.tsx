@@ -1,0 +1,157 @@
+import type { Signal } from "hono/jsx/signal"
+import { settings } from "../settings"
+import { HI_SPEED, travelMs } from "../stage/hiSpeed"
+import { formatSigned } from "./format"
+
+export function SettingsPanel() {
+  return (
+    <section class="settings" aria-label="設定">
+      <Switch
+        label="手拍子"
+        note="ノーツの位置で鳴らす"
+        state={settings.clap}
+      />
+      <Slider
+        label="ハイスピード"
+        state={settings.hiSpeed}
+        min={HI_SPEED.min}
+        max={HI_SPEED.max}
+        step={HI_SPEED.step}
+        show={(v) => `${v.toFixed(1)}（${travelMs(v).toFixed(0)} ms）`}
+      />
+      <Slider
+        label="再生速度"
+        state={settings.rate}
+        min={0.5}
+        max={1.5}
+        step={0.05}
+        show={(v) => `${v.toFixed(2)} 倍`}
+      />
+      <Slider
+        label="判定調整"
+        state={settings.offset}
+        min={-200}
+        max={200}
+        step={1}
+        show={(v) => `${formatSigned(v)} ms`}
+      />
+      <Slider
+        label="音量"
+        state={settings.volume}
+        min={0}
+        max={1}
+        step={0.05}
+        show={(v) => `${Math.round(v * 100)}%`}
+      />
+      <div class="field">
+        <span>ノーツの色</span>
+        <div class="choices" role="group" aria-label="ノーツの色">
+          {(["lane", "rhythm"] as const).map((colors) => (
+            <button
+              key={colors}
+              type="button"
+              aria-pressed={`${settings.noteColors.value === colors}`}
+              onClick={() => (settings.noteColors.value = colors)}
+            >
+              {colors === "lane" ? "レーン" : "拍"}
+            </button>
+          ))}
+        </div>
+      </div>
+      <Switch
+        label="検出した発音"
+        note="譜面にしなかった候補も左に並べる"
+        state={settings.events}
+      />
+      <Switch label="背景の演出" state={settings.wall} />
+      <Switch label="性能を表示" state={settings.meter} />
+      <Keys />
+    </section>
+  )
+}
+
+function Switch({
+  label,
+  note,
+  state,
+}: {
+  label: string
+  note?: string
+  state: Signal<boolean>
+}) {
+  return (
+    <label class="field switch">
+      <span>
+        {label}
+        {note && <small>{note}</small>}
+      </span>
+      <input
+        type="checkbox"
+        role="switch"
+        checked={state.value}
+        onChange={(event: Event) =>
+          (state.value = (event.target as HTMLInputElement).checked)
+        }
+      />
+    </label>
+  )
+}
+
+type SliderProps = {
+  label: string
+  state: Signal<number>
+  min: number
+  max: number
+  step: number
+  show: (value: number) => string
+}
+
+function Slider({ label, state, min, max, step, show }: SliderProps) {
+  return (
+    <label class="field slider">
+      <span>
+        {label}
+        <output>{show(state.value)}</output>
+      </span>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={state.value}
+        aria-valuetext={show(state.value)}
+        onInput={(event: Event) =>
+          (state.value = Number((event.target as HTMLInputElement).value))
+        }
+      />
+    </label>
+  )
+}
+
+const KEYS = [
+  ["D F J K", "叩く（自動演奏を切ったとき）"],
+  ["A", "自動演奏"],
+  ["Space", "再生 / 停止"],
+  ["← →", "1 拍ずつ移動（Shift で 4 拍）"],
+  ["↑ ↓", "ハイスピード（Shift で細かく）"],
+  ["Home", "先頭へ"],
+  ["1 2 3", "難易度"],
+  ["[ ]", "区間の始め / 終わり（Esc で解除）"],
+  ["ホイール", "譜面の上で前後に送る"],
+] as const
+
+function Keys() {
+  return (
+    <details class="keys">
+      <summary>キー操作</summary>
+      <dl>
+        {KEYS.map(([key, action]) => (
+          <div key={key}>
+            <dt>{key}</dt>
+            <dd>{action}</dd>
+          </div>
+        ))}
+      </dl>
+    </details>
+  )
+}

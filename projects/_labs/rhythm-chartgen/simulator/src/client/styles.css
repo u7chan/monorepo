@@ -1,0 +1,779 @@
+:root {
+  --bg: #0b0b0c;
+  --panel: #121214;
+  --raised: #1b1b1f;
+  --line: #2d2d33;
+  --control: #6b6862;
+  --ink: #f4efe6;
+  --muted: #a8a299;
+  --orange: #ff6a2b;
+  --mint: #5ce1d6;
+  --amber: #ffc64d;
+  --red: #ff7a70;
+  color-scheme: dark;
+  font-family: system-ui, "Hiragino Sans", "Noto Sans JP", sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--bg);
+  accent-color: var(--orange);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+body {
+  overscroll-behavior: none;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  min-height: 36px;
+  padding: 6px 12px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+button[aria-pressed="true"] {
+  color: var(--bg);
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  button:not(:disabled, [aria-pressed="true"]):hover {
+    border-color: var(--control);
+  }
+}
+
+.app {
+  display: grid;
+  grid-template:
+    "library stage side" minmax(0, 1fr)
+    "dock dock dock" auto / 240px minmax(0, 1fr) 272px;
+  height: 100dvh;
+}
+
+.library,
+.side {
+  overflow-y: auto;
+  background: var(--panel);
+}
+
+.library {
+  grid-area: library;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 20px 14px;
+  border-right: 1px solid var(--line);
+}
+
+.library header {
+  padding: 0 6px;
+}
+
+h1 {
+  font-size: 17px;
+  font-weight: 400;
+  letter-spacing: 0.01em;
+}
+
+h1 b {
+  font-weight: 800;
+  color: var(--orange);
+}
+
+.library header p {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.songs {
+  display: grid;
+  gap: 4px;
+  padding: 0;
+  list-style: none;
+}
+
+.songs button {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 10px 12px;
+  text-align: left;
+  background: none;
+  border-color: transparent;
+  border-left: 3px solid transparent;
+  border-radius: 4px;
+}
+
+.songs button[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--raised);
+  border-color: transparent;
+  border-left-color: var(--orange);
+}
+
+.songs strong {
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.songs span {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.difficulties {
+  display: grid;
+  gap: 6px;
+  margin-top: auto;
+}
+
+.difficulties button {
+  --tone: var(--mint);
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 9px 12px;
+  border-left: 3px solid var(--tone);
+}
+
+.difficulties .normal {
+  --tone: var(--amber);
+}
+
+.difficulties .expert {
+  --tone: var(--orange);
+}
+
+.difficulties button[aria-pressed="true"] {
+  background: var(--tone);
+  border-color: var(--tone);
+}
+
+.difficulties strong {
+  letter-spacing: 0.06em;
+}
+
+.difficulties span {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.notice {
+  padding: 0 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.notice pre {
+  margin-top: 10px;
+  padding: 10px;
+  font-size: 11px;
+  white-space: pre-wrap;
+  color: var(--ink);
+  background: var(--bg);
+  border-radius: 6px;
+}
+
+.stage {
+  grid-area: stage;
+  position: relative;
+  overflow: hidden;
+  container-type: inline-size;
+}
+
+.stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.options {
+  position: absolute;
+  inset: 10px 12px auto;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.options > * {
+  pointer-events: auto;
+}
+
+/* レーンの横に置けない幅では、叩くつもりで押してしまう */
+@container (max-width: 710px) {
+  .options.tapping {
+    display: none;
+  }
+}
+
+.hi-speed {
+  display: flex;
+}
+
+.hi-speed button {
+  width: 40px;
+  min-height: 40px;
+  padding: 0;
+  font-size: 16px;
+}
+
+.hi-speed button:first-child {
+  border-radius: 6px 0 0 6px;
+}
+
+.hi-speed button:last-child {
+  border-radius: 0 6px 6px 0;
+}
+
+.hi-speed output {
+  display: grid;
+  align-content: center;
+  width: 66px;
+  font-size: 17px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  text-align: center;
+  background: var(--raised);
+  border-block: 1px solid var(--line);
+}
+
+.hi-speed small {
+  font-size: 10px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.auto {
+  min-height: 40px;
+  font-size: 13px;
+}
+
+.auto::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  background: var(--control);
+  border-radius: 2px;
+}
+
+.auto[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--raised);
+  border-color: var(--mint);
+}
+
+.auto[aria-pressed="true"]::before {
+  background: var(--mint);
+}
+
+.status {
+  position: absolute;
+  inset: 40% 0 auto;
+  width: fit-content;
+  max-width: 80%;
+  margin-inline: auto;
+  padding: 10px 18px;
+  text-align: center;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.meter {
+  position: absolute;
+  top: 60px;
+  left: 12px;
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 2px 14px;
+  padding: 8px 12px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--mint);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  pointer-events: none;
+}
+
+.meter dt {
+  color: var(--muted);
+}
+
+.meter dd {
+  text-align: right;
+}
+
+.side {
+  grid-area: side;
+  border-left: 1px solid var(--line);
+}
+
+.score {
+  padding: 18px 18px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.rate {
+  font-size: 18px;
+  color: var(--muted);
+}
+
+.rate b {
+  font-size: 40px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.score dl {
+  display: grid;
+  gap: 2px;
+  margin-top: 10px;
+}
+
+.score dl div,
+.keys dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.score dt {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.score dd {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.score .perfect dt {
+  color: var(--ink);
+}
+
+.score .great dt {
+  color: var(--amber);
+}
+
+.score .good dt {
+  color: var(--mint);
+}
+
+.score .miss dt {
+  color: var(--red);
+}
+
+.timing {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.timing button {
+  color: var(--ink);
+}
+
+.settings {
+  display: grid;
+  gap: 4px;
+  padding: 12px 18px 20px;
+}
+
+.field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+}
+
+.field small {
+  display: block;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.slider {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 2px;
+  padding: 6px 0;
+}
+
+.slider span {
+  display: flex;
+  justify-content: space-between;
+}
+
+.slider output {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.slider input {
+  width: 100%;
+  height: 20px;
+}
+
+.switch {
+  cursor: pointer;
+}
+
+.switch input {
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: 38px;
+  height: 22px;
+  background: var(--raised);
+  border: 1px solid var(--control);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.switch input::before {
+  content: "";
+  position: absolute;
+  inset: 3px auto 3px 3px;
+  width: 14px;
+  background: var(--control);
+  border-radius: 2px;
+  transition: transform 0.12s;
+}
+
+.switch input:checked {
+  border-color: var(--orange);
+}
+
+.switch input:checked::before {
+  background: var(--orange);
+  transform: translateX(16px);
+}
+
+.choices {
+  display: flex;
+}
+
+.choices button {
+  min-height: 30px;
+  padding: 2px 12px;
+  font-size: 13px;
+}
+
+.choices button:first-child {
+  border-radius: 6px 0 0 6px;
+}
+
+.choices button:last-child {
+  border-left: 0;
+  border-radius: 0 6px 6px 0;
+}
+
+.keys {
+  margin-top: 8px;
+  font-size: 12px;
+}
+
+.keys summary {
+  padding: 8px 0;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.keys dl {
+  display: grid;
+  gap: 6px;
+}
+
+.keys dt {
+  flex: none;
+  font-weight: 650;
+}
+
+.keys dd {
+  text-align: right;
+  color: var(--muted);
+}
+
+.dock {
+  grid-area: dock;
+  display: grid;
+  overflow-x: clip;
+  gap: 10px;
+  padding: 12px 16px calc(14px + env(safe-area-inset-bottom));
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.round {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+}
+
+.round svg {
+  width: 22px;
+  fill: currentColor;
+}
+
+.round.main {
+  color: var(--bg);
+  background: var(--orange);
+  border-color: var(--orange);
+}
+
+.clock {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.clock b {
+  min-width: 3.4em;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.clock span,
+.clock i {
+  font-style: normal;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.clock i {
+  margin-left: 6px;
+}
+
+.loop {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.loop span {
+  margin-right: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.timeline {
+  position: relative;
+  height: 96px;
+  background: var(--bg);
+  border-radius: 6px;
+  cursor: ew-resize;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.timeline canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.loop-range {
+  position: absolute;
+  inset-block: 0;
+  background: rgb(92 225 214 / 12%);
+  border-inline: 2px solid var(--mint);
+  pointer-events: none;
+}
+
+.head {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.head::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: -1px;
+  width: 2px;
+  background: var(--mint);
+}
+
+.head::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -6px;
+  width: 12px;
+  height: 10px;
+  background: var(--mint);
+  border-radius: 2px 2px 6px 6px;
+}
+
+.hint {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  padding: 2px 8px;
+  width: 13em;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  white-space: nowrap;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  pointer-events: none;
+}
+
+@media (max-width: 900px), (max-height: 500px) {
+  .app {
+    grid-template-areas: "library" "stage" "dock" "side";
+    grid-template-rows:
+      auto max(320px, 100dvh - 300px - env(safe-area-inset-bottom))
+      auto auto;
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+  }
+
+  .library {
+    gap: 8px;
+    padding: 8px 12px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .library header {
+    display: none;
+  }
+
+  .songs {
+    grid-auto-flow: column;
+    grid-auto-columns: max-content;
+    overflow-x: auto;
+  }
+
+  .songs button {
+    padding: 6px 12px;
+  }
+
+  .difficulties {
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    margin: 0;
+  }
+
+  .difficulties button {
+    flex-direction: column;
+    gap: 0;
+    padding: 5px 10px;
+  }
+
+  .side {
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+
+  .clock {
+    display: grid;
+    gap: 0;
+  }
+
+  .clock b {
+    font-size: 20px;
+    line-height: 1.2;
+  }
+
+  .clock span,
+  .loop span {
+    display: none;
+  }
+
+  .clock i {
+    margin: 0;
+    font-size: 12px;
+  }
+
+  .loop button {
+    min-height: 44px;
+    padding: 4px 8px;
+    font-size: 12px;
+  }
+
+  .timeline {
+    height: 80px;
+  }
+}
+
+/* スマートフォンの横向き。縦に積むと、譜面の高さがほとんど残らない */
+@media (max-height: 500px) and (min-width: 600px) {
+  .app {
+    grid-template:
+      "stage library" auto
+      "stage dock" auto
+      "stage side" auto / minmax(0, 1fr) minmax(0, 1fr);
+    padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  }
+
+  .stage {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    height: 100dvh;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}

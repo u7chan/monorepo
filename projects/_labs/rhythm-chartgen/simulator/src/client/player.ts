@@ -1,0 +1,428 @@
+import { batch, signal } from "hono/jsx/signal"
+import {
+  type Chart,
+  DIFFICULTIES,
+  type Difficulty,
+  type Master,
+  parseChart,
+  parseMaster,
+  type SongSummary,
+} from "../shared/contract"
+import { createTimeline, type Timeline } from "../shared/timeline"
+import { renderClaps } from "./audio/clap"
+import { LEAD_IN_MS, type Loop, Transport } from "./audio/transport"
+import {
+  createTrack,
+  type JudgeEvent,
+  Session,
+  type Tally,
+  type Track,
+} from "./game/session"
+import { settings } from "./settings"
+import { travelMs } from "./stage/hiSpeed"
+import type { Frame, Scene } from "./stage/scene"
+import { createWaveform, type Waveform } from "./timeline/waveform"
+
+const EFFECT_TAIL_MS = 3_200
+
+export type Song = {
+  summary: SongSummary
+  timeline: Timeline
+  master: Master
+  charts: Map<Difficulty, { chart: Chart; track: Track }>
+  music: AudioBuffer
+  waveform: Waveform
+}
+
+export type Performance = {
+  fps: number
+  slowest: number
+  draw: number
+  latency: number
+}
+
+class Player {
+  readonly song = signal<Song | undefined>(undefined)
+  readonly loading = signal<string | undefined>(undefined)
+  readonly error = signal<string | undefined>(undefined)
+  readonly difficulty = signal<Difficulty>("normal")
+  readonly playing = signal(false)
+  readonly tally = signal<Tally | undefined>(undefined)
+  readonly loop = signal<Loop | undefined>(undefined)
+  readonly performance = signal<Performance | undefined>(undefined)
+
+  readonly #context = new AudioContext({ latencyHint: "interactive" })
+  readonly #transport = new Transport(this.#context)
+  readonly #spectrum = new Uint8Array(
+    this.#transport.analyser.frequencyBinCount,
+  )
+  readonly #listeners = new Set<(position: number) => void>()
+  readonly #meter = { frames: 0, draw: 0, slowest: 0, since: 0, last: 0 }
+  #session?: Session
+  #scene?: Scene
+  #request = 0
+  #resumeAfterScrub = false
+  #lastPosition = -LEAD_IN_MS
+  #activeUntil = 0
+
+  constructor() {
+    settings.rate.subscribe((rate) => this.#transport.setRate(rate))
+    settings.volume.subscribe((volume) => this.#transport.setVolume(volume))
+    settings.clap.subscribe((enabled) => this.#transport.setClap(enabled))
+    settings.auto.subscribe(() => this.restart())
+    for (const setting of Object.values(settings))
+      setting.subscribe(() => this.redraw())
+    // 再生ボタンまで待つと、出力の立ち上がりの音切れが曲の頭に重なる
+    for (const type of ["pointerdown", "keydown"]) {
+      window.addEventListener(type, () => void this.#context.resume(), {
+        once: true,
+      })
+    }
+    requestAnimationFrame(this.#frame)
+  }
+
+  get position() {
+    return this.#transport.positionAt(performance.now())
+  }
+
+  get duration() {
+    return this.#transport.duration
+  }
+
+  attach(scene: Scene) {
+    this.#scene = scene
+    this.#showChart()
+    return () => {
+      this.#scene = undefined
+    }
+  }
+
+  onFrame(listener: (position: number) => void) {
+    this.#listeners.add(listener)
+    return () => this.#listeners.delete(listener)
+  }
+
+  async load(summary: SongSummary) {
+    const request = ++this.#request
+    this.pause()
+    batch(() => {
+      this.loading.value = summary.id
+      this.error.value = undefined
+    })
+    try {
+      const song = await fetchSong(summary, this.#context)
+      if (request !== this.#request) return
+      this.#transport.load(
+        song.music,
+        this.#claps(song, this.#pickDifficulty(song)),
+      )
+      batch(() => {
+        this.song.value = song
+        this.difficulty.value = this.#pickDifficulty(song)
+        this.loop.value = undefined
+      })
+      this.#showChart()
+      this.restart()
+    } catch (error) {
+      if (request !== this.#request) return
+      console.error(error)
+      this.error.value = error instanceof Error ? error.message : String(error)
+    } finally {
+      if (request === this.#request) this.loading.value = undefined
+    }
+  }
+
+  selectDifficulty(difficulty: Difficulty) {
+    const song = this.song.value
+    if (!song?.charts.has(difficulty) || difficulty === this.difficulty.value)
+      return
+    this.difficulty.value = difficulty
+    this.#transport.replaceClap(this.#claps(song, difficulty))
+    this.#showChart()
+    this.restart()
+  }
+
+  toggle() {
+    if (this.#transport.playing) this.pause()
+    else this.play()
+  }
+
+  play() {
+    if (!this.song.value) return
+    if (this.position >= this.duration) this.seek(-LEAD_IN_MS)
+    void this.#transport.play()
+    this.playing.value = true
+  }
+
+  pause() {
+    this.#transport.pause()
+    this.playing.value = false
+    this.redraw()
+  }
+
+  seek(position: number) {
+    this.#transport.seek(position)
+    this.restart()
+  }
+
+  /** 拍単位で前後する。拍の途中にいるときは、まず近い拍にそろえる。 */
+  step(beats: number) {
+    const timeline = this.song.value?.timeline
+    if (!timeline) return
+    const beat = timeline.toTick(this.position) / timeline.ticksPerBeat
+    const from = beats > 0 ? Math.floor(beat + 0.05) : Math.ceil(beat - 0.05)
+    this.seek(timeline.toMs((from + beats) * timeline.ticksPerBeat))
+  }
+
+  /** 画面の縦方向の長さ（px）だけ、譜面を送る。 */
+  scroll(pixels: number) {
+    if (!this.#scene) return
+    this.seek(
+      this.position +
+        this.#scene.toDuration(pixels, travelMs(settings.hiSpeed.value)),
+    )
+  }
+
+  startScrub() {
+    this.#resumeAfterScrub = this.#transport.playing
+    this.pause()
+  }
+
+  scrub(position: number) {
+    this.seek(position)
+    this.#transport.preview(position)
+  }
+
+  endScrub() {
+    if (this.#resumeAfterScrub) this.play()
+    this.#resumeAfterScrub = false
+  }
+
+  /** いまの位置に近い拍を、区間の端にする。 */
+  markLoop(edge: keyof Loop) {
+    const timeline = this.song.value?.timeline
+    if (!timeline) return
+    const beat = Math.round(
+      timeline.toTick(this.position) / timeline.ticksPerBeat,
+    )
+    const at = Math.min(
+      Math.max(timeline.toMs(beat * timeline.ticksPerBeat), 0),
+      this.duration,
+    )
+    const loop = {
+      start: 0,
+      end: this.duration,
+      ...this.loop.value,
+      [edge]: at,
+    }
+    if (loop.end - loop.start < 100) {
+      if (edge === "start") loop.end = this.duration
+      else loop.start = 0
+    }
+    if (loop.end - loop.start >= 100) this.#setLoop(loop)
+  }
+
+  clearLoop() {
+    this.#setLoop(undefined)
+  }
+
+  press(lane: number, time: number) {
+    this.#scene?.press(lane)
+    this.redraw()
+    if (this.#transport.playing) {
+      this.#session?.press(
+        lane,
+        this.#transport.positionAt(time) - settings.offset.value,
+      )
+    }
+  }
+
+  release(lane: number) {
+    this.#scene?.release(lane, performance.now())
+    this.redraw()
+  }
+
+  #setLoop(loop: Loop | undefined) {
+    this.#transport.setLoop(loop)
+    this.loop.value = loop
+    this.restart()
+  }
+
+  #pickDifficulty({ charts }: Song): Difficulty {
+    const wanted = this.difficulty.value
+    return charts.has(wanted) ? wanted : [...charts.keys()][0]!
+  }
+
+  #claps({ charts, music }: Song, difficulty: Difficulty) {
+    const { track } = charts.get(difficulty)!
+    const buffer = this.#context.createBuffer(1, music.length, music.sampleRate)
+    buffer.copyToChannel(
+      renderClaps(track.times, music.sampleRate, music.length),
+      0,
+    )
+    return buffer
+  }
+
+  #showChart() {
+    const song = this.song.value
+    const selected = song?.charts.get(this.difficulty.value)
+    if (!this.#scene || !song || !selected) return
+    this.#scene.setChart(selected.chart, selected.track)
+    this.#scene.setEvents(song.master.events)
+    this.redraw()
+  }
+
+  /** いまの位置から成績を数え直す。 */
+  restart() {
+    const selected = this.song.value?.charts.get(this.difficulty.value)
+    if (!selected) return
+    this.#session = new Session(
+      selected.track,
+      settings.auto.value,
+      this.#onJudge,
+    )
+    this.#lastPosition = this.position
+    this.#session.seek(this.#lastPosition - settings.offset.value)
+    this.#publishTally()
+    this.#scene?.clearEffects()
+    this.redraw()
+  }
+
+  #onJudge = (event: JudgeEvent) => {
+    this.#scene?.judge(event, settings.auto.value, performance.now())
+    this.#publishTally()
+  }
+
+  #publishTally() {
+    const { tally } = this.#session!
+    this.tally.value = { ...tally, counts: { ...tally.counts } }
+  }
+
+  /** 止まっている間は描画を休むので、画面を変えたら呼ぶ。 */
+  redraw() {
+    this.#activeUntil = performance.now() + EFFECT_TAIL_MS
+  }
+
+  #frame = (time: number) => {
+    requestAnimationFrame(this.#frame)
+    this.#transport.sync(time)
+    const playing = this.#transport.playing
+    this.playing.value = playing
+    if (!playing && time > this.#activeUntil) return
+
+    const started = performance.now()
+    const position = this.#transport.positionAt(time)
+    if (playing) this.#advance(position, time)
+    this.#draw(position, time, playing)
+    for (const listener of this.#listeners) listener(position)
+    this.#measure(time, performance.now() - started)
+  }
+
+  #advance(position: number, time: number) {
+    const session = this.#session
+    if (!session) return
+    const offset = settings.offset.value
+    const loop = this.loop.value
+    if (loop && position < this.#lastPosition - 50) {
+      // いまの位置から始めると、区間の頭にあるノーツが過ぎたことになって叩けない
+      session.seek(loop.start - offset - 1)
+    }
+    this.#lastPosition = position
+    session.advance(position - offset)
+    if (position < this.duration) return
+    this.pause()
+    if (!session.auto) this.#scene?.announce(resultOf(session.tally), time)
+  }
+
+  #draw(position: number, time: number, playing: boolean) {
+    const session = this.#session
+    if (!this.#scene || !session) return
+    if (playing && settings.wall.value) {
+      this.#transport.analyser.getByteFrequencyData(this.#spectrum)
+    }
+    const frame: Frame = {
+      position: position - settings.offset.value,
+      time,
+      states: session.states,
+      combo: session.tally.combo,
+      auto: session.auto,
+      playing,
+      travel: travelMs(settings.hiSpeed.value),
+      noteColors: settings.noteColors.value,
+      showEvents: settings.events.value,
+      wall: settings.wall.value,
+      spectrum: playing ? this.#spectrum : undefined,
+    }
+    this.#scene.draw(frame)
+  }
+
+  #measure(time: number, draw: number) {
+    if (!settings.meter.value) return
+    const meter = this.#meter
+    meter.frames++
+    meter.draw += draw
+    meter.slowest = Math.max(meter.slowest, time - meter.last)
+    meter.last = time
+    const elapsed = time - meter.since
+    if (elapsed < 1_000) return
+    if (elapsed < 2_000) {
+      this.performance.value = {
+        fps: (meter.frames * 1_000) / elapsed,
+        slowest: meter.slowest,
+        draw: meter.draw / meter.frames,
+        latency:
+          (this.#context.outputLatency || this.#context.baseLatency || 0) *
+          1_000,
+      }
+    }
+    Object.assign(meter, { frames: 0, draw: 0, slowest: 0, since: time })
+  }
+}
+
+function resultOf({ counts }: Tally) {
+  if (counts.miss > 0) return "FINISH"
+  return counts.great + counts.good > 0 ? "FULL COMBO" : "ALL PERFECT"
+}
+
+async function fetchSong(
+  summary: SongSummary,
+  context: AudioContext,
+): Promise<Song> {
+  const get = async (name: string) => {
+    const response = await fetch(
+      `/songs/${encodeURIComponent(summary.id)}/${name}`,
+    )
+    if (!response.ok)
+      throw new Error(`${name} を読み込めませんでした（${response.status}）`)
+    return response
+  }
+  const available = DIFFICULTIES.filter(
+    (difficulty) => summary.noteCounts[difficulty] !== undefined,
+  )
+  const [music, master, ...charts] = await Promise.all([
+    get(summary.audioFile)
+      .then((response) => response.arrayBuffer())
+      .then((data) => context.decodeAudioData(data)),
+    get("master.json").then(async (response) =>
+      parseMaster(await response.json()),
+    ),
+    ...available.map((difficulty) =>
+      get(`${difficulty}.json`).then(async (r) => parseChart(await r.json())),
+    ),
+  ])
+  return {
+    summary,
+    master,
+    music,
+    timeline: createTimeline(master.timing, master.audio.offsetMs),
+    charts: new Map(
+      charts.map((chart) => [
+        chart.difficulty,
+        { chart, track: createTrack(chart) },
+      ]),
+    ),
+    waveform: createWaveform(music.getChannelData(0), music.sampleRate),
+  }
+}
+
+export const player = new Player()

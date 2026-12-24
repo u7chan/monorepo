@@ -1,0 +1,44 @@
+[project]
+name = "rhythm-chartgen"
+version = "0.1.0"
+description = "音源から 4 レーン音ゲーの譜面を半自動生成する Python コアと CLI"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "librosa>=1.1.0",
+    "numpy>=2.5.5",
+    "pydantic>=2.14.4",
+    "scipy>=1.18.1",
+    "soundfile>=0.14.0",
+]
+
+[project.scripts]
+chartgen = "rhythm_chartgen.cli:main"
+
+[tool.uv]
+package = true
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1",
+    "pytest-xdist>=3.9.0",
+    "ruff>=0.16.2",
+    "threadpoolctl>=3.8.0",
+    "ty>=0.0.70",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/rhythm_chartgen"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+extend-select = ["I", "UP", "B", "SIM"]

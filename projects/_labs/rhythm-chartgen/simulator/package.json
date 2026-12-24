@@ -1,0 +1,19 @@
+{
+  "name": "rhythm-chartgen-simulator",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun --watch src/index.ts",
+    "start": "NODE_ENV=production bun src/index.ts",
+    "ci": "bun check && bun lint --max-warnings 0 && bun fmt --check && bun test"
+  },
+  "engines": {
+    "bun": ">=1.5.0"
+  },
+  "dependencies": {
+    "hono": "^5.0.5"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.5.0"
+  }
+}
