@@ -54,20 +54,6 @@ require_commit() {
 require_commit "$NEW_REF"
 require_commit "$OLD_REF"
 
-# 関数: diff_with_renames
-# 引数:
-#   $1 - 比較したい最初のリファレンス（新しい側）
-#   $2 - 比較したい2番目のリファレンス（古い側）
-# 機能:
-#   2つのリファレンス間の差分で、リネーム（移動）されたファイルの
-#   移動後のパスと、それ以外の変更ファイルを区別して出力します。
-diff_with_renames() {
-  # 第1引数に新しい側を固定する。逆順にすると name-status の2列目が移動前のパスになり、
-  # ビルド対象の作業ツリーに存在しないディレクトリをプロジェクトルートとして探索してしまう。
-  { git diff --diff-filter=R --name-status "$1" "$2"; } | awk '$1 ~ /^R/ {print $2}'
-  git diff --diff-filter=ACMTUXBD --name-only "$1" "$2"
-}
-
 is_project_root_dir() {
   local dir="$1"
   [[ "$dir" == projects/* && "$dir" != */*/* ]] && return 0
@@ -116,7 +102,9 @@ find_project_root() {
 diff_output="$(mktemp)"
 trap 'rm -f "$diff_output"' EXIT
 
-diff_with_renames "$NEW_REF" "$OLD_REF" > "$diff_output"
+# リネームとしてまとめない: 移動先しか出ず、別プロジェクトへ移したときに移動元を検出できない。
+# パスをエスケープさせない: 日本語のパスが引用符付きになり、対象ディレクトリと一致しなくなる。
+git -c core.quotePath=false diff --no-renames --name-only "$NEW_REF" "$OLD_REF" > "$diff_output"
 
 echo "> diff $(git rev-parse --short "$NEW_REF") ($NEW_REF) -> $(git rev-parse --short "$OLD_REF") ($OLD_REF)"
 cat "$diff_output"

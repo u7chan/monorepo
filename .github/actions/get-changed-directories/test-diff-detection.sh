@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # 変更検出のテスト
-# What: 一時 git リポジトリで push の before〜after 差分、リネーム、ref 解決失敗、
+# What: 一時 git リポジトリで push の before〜after 差分、リネーム、移動、日本語のパス、ref 解決失敗、
 #       プルリクエスト経路、引数省略時の既定の比較を検証する
 
 set -euo pipefail
@@ -99,6 +99,14 @@ mkdir -p docs
 echo note > docs/note.md
 c6="$(commit "update docs")"
 
+seq 100 > projects/a/shared.ts
+c7="$(commit "add shared file to a")"
+git mv projects/a/shared.ts projects/b/shared.ts
+c8="$(commit "move file from a to b")"
+
+echo memo > "projects/a/メモ.md"
+c9="$(commit "add file with japanese name")"
+
 # 検出結果を比較しやすい形（カンマ区切り）で返す
 detected() {
   paste -sd, - < "$WORK_DIR/changed_dirs.txt"
@@ -144,8 +152,10 @@ assert_failure "解決できない ref では失敗する"
 
 echo "[Test 7] プルリクエスト経路（GITHUB_BASE_REF）"
 git update-ref refs/remotes/origin/main "$c2"
+git checkout -q --detach "$c6"
 run_pr_detection
 assert_eq "ベースブランチとの差分で検出する" "projects/c,projects/d,projects/new" "$(detected)"
+git checkout -q main
 
 # 引数省略時の既定（HEAD と HEAD~1）を期待値が空にならない形で検証するため、
 # projects/ を変更するコミットを末尾に追加する
@@ -156,6 +166,14 @@ echo "[Test 8] 引数省略（HEAD と HEAD~1）"
 run_detection
 assert_eq "引数省略時は直前に変更したプロジェクトを検出する" "projects/b" "$(detected)"
 assert_contains "既定の比較対象は HEAD~1" "(HEAD~1)" "$WORK_DIR/script.log"
+
+echo "[Test 9] プロジェクトをまたぐファイル移動"
+run_detection "$c8" "$c7"
+assert_eq "移動元と移動先の両方を検出する" "projects/a,projects/b" "$(detected)"
+
+echo "[Test 10] 日本語のパス"
+run_detection "$c9" "$c8"
+assert_eq "日本語のファイル名だけの変更を検出する" "projects/a" "$(detected)"
 
 echo ""
 echo "=== Results ==="

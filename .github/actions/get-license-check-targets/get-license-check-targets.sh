@@ -28,12 +28,6 @@ else
   BASE_REF="HEAD~1"
 fi
 
-diff_with_renames() {
-  # 比較順は HEAD -> BASE のため、name-status の2列目が現在のパスになる。
-  { git diff --diff-filter=R --name-status "$1" "$2" || true; } | awk '$1 ~ /^R/ {print $2}'
-  { git diff --diff-filter=ACMTUXBD --name-only "$1" "$2" || true; }
-}
-
 is_manifest_file() {
   local path="$1"
   local basename
@@ -84,7 +78,8 @@ matches_mechanism_pattern() {
 }
 
 echo "> diff with $BASE_REF"
-changed_files="$(diff_with_renames HEAD "$BASE_REF")"
+# 失敗を握りつぶさない: 差分なしと区別できず、対象 0 件のまま成功してしまう
+changed_files="$(git -c core.quotePath=false diff --no-renames --name-only HEAD "$BASE_REF")"
 printf '%s\n' "$changed_files"
 echo ""
 
