@@ -216,6 +216,51 @@ describe("generateSpeechPrices", () => {
     ]);
   });
 
+  test("Free 表記は endpoint がすべて 0 なら $0 の文字建てにする", async () => {
+    const result = await run({
+      [LIST]: list("tts/a:free"),
+      [ENDPOINTS("tts/a:free")]: endpoints([{ prompt: "0" }]),
+      [UNITS("tts/a:free")]: text(units("- Provider: Free")),
+    });
+
+    expect(result.ok && result.rows).toEqual([
+      { modelId: "tts/a:free", kind: "speech", billable: "input_text", unit: "character", variant: "", costUsd: 0 },
+    ]);
+    expect(result.ok && result.summary.failed).toEqual([]);
+  });
+
+  test("Free 表記でも endpoint に 0 以外や読めない単価があれば失敗にし、前回の行を残す", async () => {
+    const previous: PriceRow[] = [
+      { modelId: "tts/a", kind: "speech", billable: "input_text", unit: "character", variant: "", costUsd: 0.00001 },
+    ];
+
+    for (const price of [{ prompt: "0.00002" }, { prompt: "0", completion: "0.0025" }, { prompt: "unknown" }]) {
+      const result = await run(
+        {
+          [LIST]: list("tts/a"),
+          [ENDPOINTS("tts/a")]: endpoints([{ prompt: "0" }, price]),
+          [UNITS("tts/a")]: text(units("- Provider A: Free\n- Provider B: Free")),
+        },
+        previous,
+      );
+
+      expect(result.ok && result.rows).toEqual(previous);
+      expect(result.ok && result.summary.failed).toEqual(["tts/a"]);
+    }
+  });
+
+  test("Free と有料の provider が並ぶときは有料の最大単価と単位を採る", async () => {
+    const result = await run({
+      [LIST]: list("tts/a"),
+      [ENDPOINTS("tts/a")]: endpoints([{ prompt: "0" }, { prompt: "0.00001" }]),
+      [UNITS("tts/a")]: text(units("- Provider A: Free\n- Provider B: $10/M UTF-8 bytes")),
+    });
+
+    expect(result.ok && result.rows).toEqual([
+      { modelId: "tts/a", kind: "speech", billable: "input_text", unit: "byte", variant: "", costUsd: 0.00001 },
+    ]);
+  });
+
   test("一覧の取得失敗・契約外は ok: false にする", async () => {
     expect(await run({})).toEqual({ ok: false, reason: "list_failed" });
     expect(await run({ [LIST]: json({ data: {} }) })).toEqual({ ok: false, reason: "list_shape" });

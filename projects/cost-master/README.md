@@ -189,6 +189,7 @@ bun run generate                # src/server/data/prices.json を書き換える
 
 - 上流の一覧 API と、モデルごとの endpoints API を叩く。どちらも無料で、キーは使わない
 - 音声（TTS）は別系統で、一覧（`/api/v1/models?output_modalities=speech`）→ モデルごとの `/endpoints`（金額）と `llms.txt`（`## Pricing` の単位語だけ）を読む。金額は endpoints の数値が正で、`minute` だけ llms の金額で検算する。1 モデル 2 リクエストを並列 6 で引く
+- 音声の `Free` 表記は、endpoints の数値がすべて 0 のときだけ `$0`（文字建て）の行にする
 - 音声の単位語が未知・混在ならそのモデルは失敗し、前回の行を残す。`llms.txt` が「公開 endpoint なし」と宣言していれば「価格なし」を確定し、前回の行を落とす
 - 同じ `(modelId, billable, unit, variant)` が複数 endpoint にあるときは**最大単価**を採る（上流の並び順に依存させない）
 - 取得に失敗したモデルは前回の行を残す。`endpoints` が空のモデルは「価格なし」を確定し、前回の行を残さない
