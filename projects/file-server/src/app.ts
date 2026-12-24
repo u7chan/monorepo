@@ -4,6 +4,7 @@ import { Hono } from "hono"
 import { authMiddleware, requireAuthMiddleware } from "./middleware/auth"
 import adminRoutes from "./routes/admin"
 import apiRoutes from "./routes/api"
+import assetRoutes from "./routes/assets"
 import authRoutes from "./routes/auth"
 import browseRoutes from "./routes/browse"
 import fileRoutes from "./routes/file"
@@ -50,6 +51,9 @@ export async function createApp(
   const app = new Hono<AppBindings>()
 
   app.route("/", healthzRoutes)
+  // Why not after auth: browsers fetch the manifest without cookies, so a login
+  // redirect would break it, and the login page needs the icons too.
+  app.route("/", assetRoutes)
 
   app.use("*", authMiddleware)
   app.use("*", requireAuthMiddleware)

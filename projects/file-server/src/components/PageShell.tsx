@@ -28,6 +28,11 @@ export const PageShell: FC<PageShellProps> = ({ children, user }) => {
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <title>File Server</title>
+        <link rel="icon" href="/favicon.ico" sizes="32x32" />
+        <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+        <link rel="manifest" href="/manifest.webmanifest" />
+        <meta name="theme-color" content="#f8fafc" />
         {/* Why no history cache: Back would show the list as it was before an
             upload, rename or delete. Refetching keeps it current. */}
         <meta name="htmx-config" content='{"historyCacheSize":0}' />
