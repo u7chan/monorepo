@@ -13,7 +13,7 @@ import { BellIcon, GitBranchIcon, PinIcon } from "../icons";
 import { RowMenu } from "../RowMenu";
 
 const DOT_TONE: Record<SidebarStatus["tone"], string> = {
-  live: cn("dot-accent dot-pulse"),
+  live: cn("dot-accent"),
   // 回答待ちは「サーバーが作業している」のではなく「利用者を待っている」ので、静止の warn で示す
   waiting: cn("dot-warn"),
   idle: cn("dot-idle"),
@@ -79,8 +79,10 @@ export function SessionRow({
     <div className="grid">
       <div
         className={cn(
-          "group flex min-h-10.5 items-center gap-1 rounded-lg border pr-1.5 transition-colors singleColumn:min-h-11",
+          "group relative flex min-h-10.5 items-center gap-1 rounded-lg border pr-1.5 transition-colors singleColumn:min-h-11",
           active ? "border-accent/35 bg-accent-wash" : "border-transparent bg-soft hover:bg-hover",
+          status.tone === "live" ? "session-live" : "",
+          status.tone === "live" && active ? "session-live-active" : "",
         )}
       >
         <button
@@ -119,32 +121,14 @@ export function SessionRow({
               {/* 状態ラベルは truncate の外に置く (長いエージェント名でも切れない)。
                   ラベルは button 内の可視テキストなので、読み上げ名にはそのまま入る */}
               {status.label ? (
-                <span className="relative inline-flex shrink-0">
-                  <span
-                    className={cn("rounded-full border px-1.5 leading-none whitespace-nowrap", LABEL_TONE[status.tone])}
-                    title={status.label}
-                  >
-                    {status.label}
-                  </span>
-                  {status.label === "実行中" ? (
-                    <svg className="session-status-orbit" aria-hidden="true" focusable="false">
-                      <rect
-                        className="session-status-orbit-tail"
-                        width="100%"
-                        height="100%"
-                        rx="999"
-                        pathLength="100"
-                      />
-                      <rect className="session-status-orbit-mid" width="100%" height="100%" rx="999" pathLength="100" />
-                      <rect
-                        className="session-status-orbit-head"
-                        width="100%"
-                        height="100%"
-                        rx="999"
-                        pathLength="100"
-                      />
-                    </svg>
-                  ) : null}
+                <span
+                  className={cn(
+                    "shrink-0 rounded-full border px-1.5 leading-none whitespace-nowrap",
+                    LABEL_TONE[status.tone],
+                  )}
+                  title={status.label}
+                >
+                  {status.label}
                 </span>
               ) : null}
             </small>

@@ -1073,15 +1073,11 @@
   --c-file-on-solid: #ffffff;
 }
 
-/* ラン状態ドットの pulse (旧 @keyframes pulse 相当) */
-@keyframes dot-pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.45;
-  }
+/* 会話カードの外周を回る光の角度。未登録のカスタムプロパティは補間されない */
+@property --session-live-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
 }
 
 /* ベース */
@@ -1458,52 +1454,46 @@
     background: var(--c-ink-ghost);
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--c-ink-ghost) 15%, transparent);
   }
-  .dot-pulse {
-    animation: dot-pulse 1.2s ease-in-out infinite;
-  }
 
-  /* 実行中バッジの外周を回る軌跡。状態はラベルとドットが示す装飾なので、reduced-motion / forced-colors では出さない */
-  .session-status-orbit {
+  /* 動いている会話のカードの外周を回る光。状態はラベルが示す装飾なので、動きを減らす設定では静止した枠にする */
+  .session-live {
+    --session-live-light: color-mix(in srgb, var(--c-focus) 60%, transparent);
+  }
+  .session-live-active {
+    --session-live-light: var(--c-focus);
+  }
+  .session-live::before {
+    content: "";
     position: absolute;
     inset: -1px;
-    width: calc(100% + 2px);
-    height: calc(100% + 2px);
-    overflow: visible;
+    padding: 2px;
+    border-radius: inherit;
+    background: conic-gradient(
+      from var(--session-live-angle),
+      transparent 0deg 250deg,
+      color-mix(in srgb, var(--session-live-light) 40%, transparent) 310deg,
+      var(--session-live-light) 350deg,
+      transparent 360deg
+    );
+    mask:
+      linear-gradient(#000 0 0) content-box exclude,
+      linear-gradient(#000 0 0);
     pointer-events: none;
+    animation: session-live-orbit 3.5s linear infinite;
   }
-  .session-status-orbit rect {
-    fill: none;
-    stroke: var(--c-focus);
-    stroke-linecap: round;
-    animation: session-status-orbit-run 1.6s linear infinite;
-  }
-  .session-status-orbit-tail {
-    opacity: 0.22;
-    stroke-width: 2;
-    stroke-dasharray: 34 66;
-  }
-  .session-status-orbit-mid {
-    opacity: 0.48;
-    stroke-width: 1.5;
-    stroke-dasharray: 20 80;
-  }
-  .session-status-orbit-head {
-    opacity: 1;
-    stroke-width: 1.25;
-    stroke-dasharray: 7 93;
-  }
-  @keyframes session-status-orbit-run {
+  @keyframes session-live-orbit {
     to {
-      stroke-dashoffset: -100;
+      --session-live-angle: 360deg;
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .session-status-orbit {
-      display: none;
+    .session-live::before {
+      background: var(--session-live-light);
+      animation: none;
     }
   }
   @media (forced-colors: active) {
-    .session-status-orbit {
+    .session-live::before {
       display: none;
     }
   }
