@@ -4,7 +4,13 @@ import { temporaryDir } from './helpers'
 
 const base = 'http://127.0.0.1:3000'
 const dir = await temporaryDir()
-const app = createApp({ hostname: '127.0.0.1', flowsDir: dir, dataDir: dir, secrets: {} })
+const app = createApp({
+  hostname: '127.0.0.1',
+  flowsDir: dir,
+  dataDir: dir,
+  keysDir: dir,
+  secrets: {},
+})
 
 async function get(path: string) {
   const response = await app.request(base + path)

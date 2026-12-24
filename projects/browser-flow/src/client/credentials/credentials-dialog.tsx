@@ -19,7 +19,9 @@ import {
 
 const textOf = (event: Event) => (event.currentTarget as HTMLInputElement).value
 
-function Registered({ name, onOverwrite }: { name: string; onOverwrite: () => void }) {
+type RegisteredProps = { name: string; canOverwrite: boolean; onOverwrite: () => void }
+
+function Registered({ name, canOverwrite, onOverwrite }: RegisteredProps) {
   const busy = sendingCredential.value
   return (
     <li>
@@ -43,7 +45,7 @@ function Registered({ name, onOverwrite }: { name: string; onOverwrite: () => vo
         </>
       ) : (
         <>
-          <Button look="quiet" disabled={busy} onClick={onOverwrite}>
+          <Button look="quiet" disabled={busy || !canOverwrite} onClick={onOverwrite}>
             上書き
           </Button>
           <Button
@@ -111,6 +113,7 @@ export function CredentialsDialog() {
     if (isOpen) dialog.current?.showModal()
     else dialog.current?.close()
   }, [isOpen])
+  const keyProblem = flowList.value?.secretKeyProblem
   const names = target ? registeredNames(target.owner, target.origin) : []
   return (
     <dialog
@@ -128,6 +131,7 @@ export function CredentialsDialog() {
             <Registered
               key={name}
               name={name}
+              canOverwrite={!keyProblem}
               onOverwrite={() => {
                 startOverwriting(name)
                 dialog.current?.querySelector<HTMLInputElement>('#credential-value')?.focus()
@@ -136,11 +140,7 @@ export function CredentialsDialog() {
           ))}
         </ul>
       )}
-      {flowList.value?.canSaveCredentials ? (
-        <CredentialForm names={names} />
-      ) : (
-        <p>登録するには、サーバーの環境変数 BROWSER_FLOW_SECRET_KEY を設定してください。</p>
-      )}
+      {keyProblem ? <Alert>{keyProblem}</Alert> : <CredentialForm names={names} />}
       <div class="close">
         <Button look="outline" onClick={() => dialog.current?.close()}>
           閉じる

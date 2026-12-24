@@ -5,11 +5,8 @@ import { streamSSE } from 'hono/streaming'
 import type { FlowList, PageFlow, Run } from '../shared/types'
 import { createAuth } from './auth/auth'
 import { explain } from './browser'
-import {
-  CredentialError,
-  validateCredential,
-  validateCredentialKey,
-} from './credentials/credentials'
+import { validateCredential, validateCredentialKey } from './credentials/credentials'
+import { CredentialError } from './credentials/secret-key'
 import {
   DraftConflictError,
   validateDraft,
@@ -58,14 +55,19 @@ export function createApi(service: Service) {
     .route('/auth', auth.routes)
     .use(auth.requireSession)
     .get('/flows', async (c) => {
-      const { flows, problems, credentials: registered } = await service.summarizeFlows()
+      const {
+        flows,
+        problems,
+        credentials: registered,
+        secretKeyProblem,
+      } = await service.summarizeFlows()
       const saved = await drafts.list()
       const list: FlowList = {
         flows,
         drafts: saved.drafts,
         problems: [...problems, ...saved.problems],
         credentials: registered,
-        canSaveCredentials: credentials.isReady,
+        secretKeyProblem,
         mcpTokenIssuedAt: await mcpToken.issuedAt(),
       }
       return c.json(list, 200)

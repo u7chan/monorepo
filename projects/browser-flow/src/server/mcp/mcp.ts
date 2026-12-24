@@ -2,7 +2,7 @@ import { createMcpHandler, McpServer, type CallToolResult } from '@modelcontextp
 import { Hono } from 'hono'
 import * as z from 'zod/v4'
 import type { FlowSummary, Run, Values } from '../../shared/types'
-import { CredentialError } from '../credentials/credentials'
+import { CredentialError } from '../credentials/secret-key'
 import { RunRefusedError, type Service } from '../service'
 
 const defaultWaitMs = 30_000

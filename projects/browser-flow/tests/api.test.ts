@@ -20,7 +20,14 @@ let app: ReturnType<typeof createApp>
 let cookie: string
 
 function openApp(secrets: Record<string, string> = demoSecrets, hostname = '127.0.0.1') {
-  return createApp({ hostname, flowsDir, dataDir, secrets, stepTimeoutMs: 1500 })
+  return createApp({
+    hostname,
+    flowsDir,
+    dataDir,
+    keysDir: join(dataDir, 'keys'),
+    secrets,
+    stepTimeoutMs: 1500,
+  })
 }
 
 function request(path: string, init: RequestInit = {}) {
