@@ -1,11 +1,12 @@
 import type { PageCell, PageList, PageRow, PageText, RowValue } from '../../shared/types'
 
-type ListPlace = { css: string; list: PageList }
+export type PickedCell = PageCell & { single?: string }
 
-export type ListPick = ListPlace & {
-  rows?: RowValue[][] | null
-  singles?: Record<string, string>
-}
+export type PickedList = Omit<PageList, 'cells'> & { cells: PickedCell[] }
+
+type ListPlace = { css: string; list: PickedList }
+
+export type ListPick = ListPlace & { rows?: RowValue[][] | null }
 
 const rowIn = (source: PageText, { css, list }: ListPlace): PageRow | undefined =>
   source.rows.find((row) => row.css === css && (list.limit === null || row.index < list.limit))
@@ -31,7 +32,7 @@ export function cellOf({ rows }: PageText, listCss: string): Pick<PageCell, 'css
 }
 
 export function otherCell(
-  { css, list, singles }: ListPick,
+  { css, list }: ListPlace,
   at: number,
   texts: PageText[],
 ): string | undefined {
@@ -39,7 +40,7 @@ export function otherCell(
   const rows = texts.flatMap((text) => text.rows).filter((row) => row.css === css && row.many)
   const found = rows.filter((row) => row.many === cell.css && row.cell !== cell.css)
   return cell.many
-    ? (found.find((row) => row.cell === singles?.[cell.css]) ?? found[0])?.cell
+    ? (found.find((row) => row.cell === cell.single) ?? found[0])?.cell
     : rows.find((row) => row.cell === cell.css && row.many !== cell.css)?.many
 }
 

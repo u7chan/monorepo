@@ -13,7 +13,6 @@ import type {
   PageField,
   PageFlow,
   PageGroup,
-  PageList,
   PageShot,
   PageText,
   PageView,
@@ -23,14 +22,22 @@ import { isSignedOut } from '../auth/auth-store'
 import { openCredentials, originOf, registeredNames } from '../credentials/credentials-store'
 import { loadFlows, openProblem } from '../flows/flows-store'
 import { centerOf, groupsAt, onlyCell, type Point } from './list-range'
-import { cellAt, cellOf, isInList, otherCell, type ListPick } from './picked-list'
+import {
+  cellAt,
+  cellOf,
+  isInList,
+  otherCell,
+  type ListPick,
+  type PickedCell,
+  type PickedList,
+} from './picked-list'
 
 export type Step = DraftStep & { id: number }
 
-export type Pick = PageField & {
+export type Pick = Omit<PageField, 'list'> & {
+  list?: PickedList
   text?: string | null
   rows?: ListPick['rows']
-  singles?: ListPick['singles']
   at?: Point
 }
 
@@ -291,17 +298,20 @@ export const shownTexts = () => (isConfirmed() ? (shots.value.at(-1)?.texts ?? [
 
 const shownGroups = () => (isConfirmed() ? (shots.value.at(-1)?.groups ?? []) : [])
 
-function movedCell({ name, many }: PageCell, source: PageText, css: string): PageCell[] {
+function movedCell({ name, many }: PickedCell, source: PageText, css: string): PickedCell[] {
   const all = many && source.rows.find((row) => row.css === css && row.many)?.many
   if (all) return [{ name, css: all, many }]
   const cell = cellOf(source, css)
   return cell ? [{ name, ...cell }] : []
 }
 
-const uniqueCells = (cells: PageCell[]) =>
-  cells.filter((cell, at) => cells.findIndex(({ css }) => css === cell.css) === at)
+const addCells = (cells: PickedCell[], added: PickedCell[]) =>
+  added.reduce(
+    (all, cell) => (all.some(({ css }) => css === cell.css) ? all : [...all, cell]),
+    cells,
+  )
 
-function cellsWithin(css: string, before: Pick | undefined, joined: Pick[]): PageCell[] {
+function cellsWithin(css: string, before: Pick | undefined, joined: Pick[]): PickedCell[] {
   const texts = shownTexts()
   const kept = before && isListPick(before) ? before : undefined
   const moved = (kept?.list.cells ?? []).flatMap((cell, at) => {
@@ -314,7 +324,9 @@ function cellsWithin(css: string, before: Pick | undefined, joined: Pick[]): Pag
     const source = texts.find((text) => text.css === place)
     return source ? movedCell({ name, css: '' }, source, css) : []
   })
-  const cells = uniqueCells([...moved, ...added])
+  // 同じ範囲では作り直さない: 全部を取得する項目どうしは場所が同じで、1 つにまとまってしまう
+  const cells =
+    kept?.css === css ? addCells(kept.list.cells, added) : addCells([], [...moved, ...added])
   const only = cells.length ? undefined : onlyCell(css, texts)
   return only ? [{ name: '', css: only }] : cells
 }
@@ -375,7 +387,7 @@ export function framedRows(): Box[] {
   return rows.filter(({ index }) => limit === null || index < limit)
 }
 
-function changeList(index: number, change: (list: PageList) => PageList) {
+function changeList(index: number, change: (list: PickedList) => PickedList) {
   picks.value = picks.value.map((pick, at) =>
     at === index && pick.list ? { ...pick, list: change(pick.list), rows: undefined } : pick,
   )
@@ -423,12 +435,9 @@ export function toggleMany(index: number, cellIndex: number) {
   const pick = picks.value[index]!
   const css = isListPick(pick) ? otherCell(pick, cellIndex, shownTexts()) : undefined
   if (css === undefined) return
-  const { css: single, many: wasMany } = pick.list!.cells[cellIndex]!
-  if (!wasMany)
-    picks.value = picks.value.with(index, { ...pick, singles: { ...pick.singles, [css]: single } })
   changeList(index, (list) => {
-    const { name, many } = list.cells[cellIndex]!
-    const cell: PageCell = many ? { name, css } : { name, css, many: true }
+    const { name, many, css: single } = list.cells[cellIndex]!
+    const cell: PickedCell = many ? { name, css } : { name, css, many: true, single }
     return { ...list, cells: list.cells.with(cellIndex, cell) }
   })
 }
@@ -501,10 +510,12 @@ function toAction({ kind, target, text, credential }: Step): PageAction[] {
   return [credential === null ? { kind, target, text } : { kind, target, credential }]
 }
 
+const toCell = ({ single: _, ...cell }: PickedCell): PageCell => cell
+
 const toField = ({ name, css, list }: Pick): PageField => ({
   name,
   css,
-  ...(list && { list }),
+  ...(list && { list: { ...list, cells: list.cells.map(toCell) } }),
 })
 
 const trimField = ({ name, css, list }: Pick): PageField => ({
@@ -513,7 +524,10 @@ const trimField = ({ name, css, list }: Pick): PageField => ({
   ...(list && {
     list: {
       ...list,
-      cells: list.cells.map((cell) => ({ ...cell, name: list.plain ? '' : cell.name.trim() })),
+      cells: list.cells.map((cell) => ({
+        ...toCell(cell),
+        name: list.plain ? '' : cell.name.trim(),
+      })),
     },
   }),
 })

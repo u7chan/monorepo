@@ -31,6 +31,8 @@ import {
   picks,
   preview,
   pickText,
+  removeCell,
+  editedFlow,
   removePick,
   removeStep,
   renamePick,
@@ -756,7 +758,7 @@ describe('一覧', () => {
     await openList()
     pickText(texts[1]!)
     toggleMany(0, 1)
-    expect(picks.value[0]!.list!.cells[1]).toEqual({ name: '', css: 't', many: true })
+    expect(picks.value[0]!.list!.cells[1]).toEqual({ name: '', css: 't', many: true, single: 't1' })
     expect(rowsOf(0)).toEqual([
       ['a0', ['t10', 't20']],
       ['a1', []],
@@ -775,6 +777,62 @@ describe('一覧', () => {
     expect(picks.value[0]!.list!.cells[1]).toEqual({ name: '', css: 't2' })
   })
 
+  describe('同じ並びの 2 つを、どちらも全部にしたとき', () => {
+    const cells = () => picks.value[0]!.list!.cells.map(({ name, css }) => [name, css])
+
+    async function openTags() {
+      await openList()
+      renamePick(0, 'news')
+      renameCell(0, 0, 'title')
+      pickText(texts[1]!)
+      renameCell(0, 1, 'first')
+      pickText(texts[2]!)
+      renameCell(0, 2, 'second')
+      toggleMany(0, 1)
+      toggleMany(0, 2)
+    }
+
+    it('それぞれが、もとに選んでいた場所に戻る', async () => {
+      await openTags()
+      toggleMany(0, 1)
+      toggleMany(0, 2)
+      expect(cells()).toEqual([
+        ['title', 'a'],
+        ['first', 't1'],
+        ['second', 't2'],
+      ])
+    })
+
+    it('片方を外しても、残りはもとの場所に戻る', async () => {
+      await openTags()
+      removeCell(0, 1)
+      toggleMany(0, 1)
+      expect(cells()).toEqual([
+        ['title', 'a'],
+        ['second', 't2'],
+      ])
+    })
+
+    it('同じ枠を選び直しても、項目ともとの場所が残る', async () => {
+      await openTags()
+      take({ kind: 'range', pick: 0 })
+      chooseRange('li', inTag)
+      toggleMany(0, 1)
+      toggleMany(0, 2)
+      expect(cells()).toEqual([
+        ['title', 'a'],
+        ['first', 't1'],
+        ['second', 't2'],
+      ])
+    })
+
+    it('もとの場所は、保存する内容に含めない', async () => {
+      await openTags()
+      const [field] = editedFlow().fields
+      expect(field!.list!.cells[2]).toEqual({ name: 'second', css: 't', many: true })
+    })
+  })
+
   describe('全部を取得する項目を確かめ直したあと', () => {
     const savedTag = (text: PageText, others = text.rows): PageText => ({
       ...text,
@@ -788,7 +846,12 @@ describe('一覧', () => {
       pickText(tags[1]!)
       expect(picks.value[0]!.list!.cells[1]).toEqual({ name: '', css: 't2' })
       toggleMany(0, 1)
-      expect(picks.value[0]!.list!.cells[1]).toEqual({ name: '', css: 't', many: true })
+      expect(picks.value[0]!.list!.cells[1]).toEqual({
+        name: '',
+        css: 't',
+        many: true,
+        single: 't2',
+      })
       pickText(tags[0]!)
       expect(picks.value[0]!.list!.cells).toHaveLength(1)
     })
