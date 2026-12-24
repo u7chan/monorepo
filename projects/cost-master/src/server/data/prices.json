@@ -1,6 +1,6 @@
 {
-  "version": 5,
-  "fetchedAt": 1798153332796,
+  "version": 6,
+  "fetchedAt": 1798153633536,
   "models": [
     {
       "modelId": "assemblyai/assemblyai-tts-1",
@@ -443,12 +443,28 @@
       "costUsd": 0.000015
     },
     {
+      "modelId": "fish-audio/s2.1-pro-free:free",
+      "kind": "speech",
+      "unit": "character",
+      "billable": "input_text",
+      "variant": "",
+      "costUsd": 0
+    },
+    {
       "modelId": "fish-audio/s3-pro",
       "kind": "speech",
       "billable": "input_text",
       "unit": "byte",
       "variant": "",
       "costUsd": 0.000015
+    },
+    {
+      "modelId": "fish-audio/s3-pro:free",
+      "kind": "speech",
+      "unit": "character",
+      "billable": "input_text",
+      "variant": "",
+      "costUsd": 0
     },
     {
       "modelId": "google/gemini-2.5-flash-image",
@@ -621,8 +637,8 @@
     {
       "modelId": "heygen/heygen-voice-1-turbo:free",
       "kind": "speech",
-      "billable": "input_text",
       "unit": "character",
+      "billable": "input_text",
       "variant": "",
       "costUsd": 0
     },

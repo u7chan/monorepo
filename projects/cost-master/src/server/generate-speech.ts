@@ -59,10 +59,15 @@ const UNIT_SPECS: Record<string, UnitSpec> = {
   minute: { unit: "minute", side: "output", billable: "output_audio", field: "completion", factor: 60 },
 };
 
+/** `Free` は単位を宣言しない。$0 はどの単位でも同じなので、音声で最も多い文字に固定する */
+const FREE_UNIT = { unit: "character", billable: "input_text" } as const;
+
 type UnitLine = { spec: UnitSpec; amount: number };
 
 export type PricingParse =
   | { kind: "ok"; lines: UnitLine[] }
+  /** 全 provider が `Free`。金額は endpoint の数値で確かめる */
+  | { kind: "free" }
   /** 「公開 endpoint なし」の宣言。前回行を残さない */
   | { kind: "none" }
   /** 取得はできたが契約外。前回行を残す */
@@ -88,6 +93,7 @@ export function parsePricingUnits(text: string): PricingParse {
   }
 
   const parsed: UnitLine[] = [];
+  let free = false;
 
   for (const line of block) {
     const body = line.trim();
@@ -101,6 +107,11 @@ export function parsePricingUnits(text: string): PricingParse {
     }
 
     for (const part of body.slice(colon + 1).split(",")) {
+      if (part.trim() === "Free") {
+        free = true;
+        continue;
+      }
+
       const amount = amountOf(part.trim());
 
       if (amount === undefined) {
@@ -115,6 +126,10 @@ export function parsePricingUnits(text: string): PricingParse {
 
       parsed.push({ spec, amount: amount.value });
     }
+  }
+
+  if (parsed.length === 0 && free) {
+    return { kind: "free" };
   }
 
   if (parsed.length === 0) {
@@ -244,6 +259,15 @@ function rowsOfModel(
   return rows;
 }
 
+/** 数値が 0 でない・読めない endpoint があれば失敗にする（有料を無料と誤表示しない） */
+function freeRowsOf(modelId: string, pricing: readonly EndpointPricing[]): PriceRow[] | null {
+  if (pricing.some((row) => row.prompt !== 0 || row.completion !== 0)) {
+    return null;
+  }
+
+  return [{ modelId, kind: "speech", ...FREE_UNIT, variant: "", costUsd: 0 }];
+}
+
 function closeEnough(left: number, right: number): boolean {
   return Math.abs(left - right) <= Math.max(1e-12, Math.abs(right) * 1e-6);
 }
@@ -301,7 +325,7 @@ async function outcomeOf(
     return failed;
   }
 
-  const rows = rowsOfModel(modelId, pricing, parsed.lines);
+  const rows = parsed.kind === "free" ? freeRowsOf(modelId, pricing) : rowsOfModel(modelId, pricing, parsed.lines);
 
   return rows === null ? failed : { kind: "rows", rows };
 }
