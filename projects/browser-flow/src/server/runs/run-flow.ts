@@ -124,10 +124,20 @@ function pageAddress({ page, mask }: Session): string {
 
 function placesOf(page: Page, step: Step): ShotPlace[] {
   if (step.kind === 'extract')
-    return [...step.fields.values()].map((field) =>
+    return [...step.fields].map(([name, field]) =>
       'cells' in field
-        ? { place: page.locator(field.css), rows: field.limit ?? Infinity }
-        : { place: locate(page, field.target) },
+        ? {
+            place: page.locator(field.css),
+            key: [name],
+            rows: {
+              limit: field.limit ?? Infinity,
+              cells: field.cells.map((cell) => ({
+                key: cell.name === null ? [name] : [name, cell.name],
+                css: cell.css,
+              })),
+            },
+          }
+        : { place: locate(page, field.target), key: [name] },
     )
   return 'target' in step ? [{ place: locate(page, step.target) }] : []
 }

@@ -20,5 +20,26 @@
       box-shadow: 0 0 0 2px var(--color-marker);
       mix-blend-mode: multiply;
     }
+
+    :scope[data-naming='true'] .mark {
+      background: transparent;
+      box-shadow:
+        0 0 0 1px var(--color-marker),
+        0 0 0 2px var(--color-ground);
+      mix-blend-mode: normal;
+    }
+
+    :scope[data-naming='true'] .mark[data-named='true'] {
+      background: color-mix(in srgb, var(--color-marker) 45%, transparent);
+      mix-blend-mode: multiply;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      .mark {
+        transition:
+          background-color 0.2s ease-out,
+          box-shadow 0.2s ease-out;
+      }
+    }
   }
 }
