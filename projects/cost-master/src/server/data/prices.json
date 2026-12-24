@@ -1,6 +1,6 @@
 {
-  "version": 4,
-  "fetchedAt": 1797933842652,
+  "version": 5,
+  "fetchedAt": 1798153332796,
   "models": [
     {
       "modelId": "assemblyai/assemblyai-tts-1",
@@ -1203,6 +1203,22 @@
       "costUsd": 0.01
     },
     {
+      "modelId": "resembleai/chatterbox-multilingual",
+      "kind": "speech",
+      "billable": "input_text",
+      "unit": "character",
+      "variant": "",
+      "costUsd": 0.000001
+    },
+    {
+      "modelId": "resembleai/chatterbox-turbo",
+      "kind": "speech",
+      "billable": "input_text",
+      "unit": "character",
+      "variant": "",
+      "costUsd": 0.000001
+    },
+    {
       "modelId": "sesame/csm-1b",
       "kind": "speech",
       "billable": "input_text",
@@ -1308,6 +1324,30 @@
     },
     {
       "modelId": "sourceful/riverflow-v2.6-pro",
+      "kind": "image",
+      "billable": "output_image",
+      "unit": "image",
+      "variant": "4k",
+      "costUsd": 0.17
+    },
+    {
+      "modelId": "sourceful/riverflow-v2.7-pro",
+      "kind": "image",
+      "billable": "output_image",
+      "unit": "image",
+      "variant": "",
+      "costUsd": 0.13
+    },
+    {
+      "modelId": "sourceful/riverflow-v2.7-pro",
+      "kind": "image",
+      "billable": "output_image",
+      "unit": "image",
+      "variant": "2k",
+      "costUsd": 0.15
+    },
+    {
+      "modelId": "sourceful/riverflow-v2.7-pro",
       "kind": "image",
       "billable": "output_image",
       "unit": "image",
