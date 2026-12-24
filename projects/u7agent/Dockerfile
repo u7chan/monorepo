@@ -57,7 +57,7 @@ COPY scripts/install-browser.mjs ./scripts/install-browser.mjs
 RUN node scripts/install-browser.mjs /ms-playwright
 
 # CI: no credentials or live model calls; API tests use a stub runtime.
-FROM browser AS test
+FROM browser AS test-base
 # Landlock ラッパー (scripts/landlock-exec.py) は python3 で動く。テストの skip に頼らず、
 # ビルド時の probe (下の RUN) でラッパーの同梱とカーネルの対応可否を検査する。
 RUN apt-get update && apt-get install -y --no-install-recommends python3 \
@@ -113,9 +113,20 @@ RUN node scripts/install-browser-cli.mjs /app /usr/local/bin \
     && test -x /usr/local/bin/u7agent-browser \
     && test -f /app/server/node_modules/tsx/dist/loader.mjs \
     && command -v u7agent-browser >/dev/null
+
+# PR CI が server のテストだけを複数ジョブへ分けて実行するステージ (.github/workflows/pullrequest-check.yml)。
+FROM test-base AS server-test
+ARG SERVER_TEST_SHARD="1/1"
+ENV SERVER_TEST_SHARD=${SERVER_TEST_SHARD}
+RUN pnpm --filter server test:shard
+
+FROM test-base AS test
 ARG COMMIT_HASH=""
 ENV COMMIT_HASH=${COMMIT_HASH}
-RUN pnpm check
+# PR CI だけが `check:without-server-test` を渡す (server のテストは server-test ステージで走る)。
+# 既定を `check` にしておき、引数を渡さない CD とローカルでは全テストを省かない。
+ARG CHECK_SCRIPT="check"
+RUN pnpm "${CHECK_SCRIPT}"
 
 # ブラウザの probe。root では実行せず、node ユーザー + 既存の Landlock ラッパー経由
 # (`u7agent-landlock -c '...'`) + 通常実行相当の許可 root / HOME で実行し、DOM / PNG / ループバックの HTTP と WS /

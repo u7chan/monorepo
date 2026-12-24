@@ -9,6 +9,7 @@
     "start:sandbox": "tsx src/sandbox/index.ts",
     "browser": "node --import tsx src/browser/cli.ts",
     "test": "node --import tsx --test test/*.test.ts",
+    "test:shard": "node --import tsx --test --test-shard=$SERVER_TEST_SHARD test/*.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

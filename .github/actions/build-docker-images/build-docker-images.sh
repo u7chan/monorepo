@@ -8,6 +8,10 @@ set -e
 STAGE="$1"
 # スペース区切りのタグ一覧。自動 CD は latest と sha-<commit> の2つを付与する。
 IMAGE_TAGS="${2:-latest}"
+# スペース区切りの KEY=VALUE。全プロジェクトのビルドへ渡す（宣言していない Dockerfile では使われない）。
+EXTRA_BUILD_ARGS="${3:-}"
+# 空なら従来どおりイメージを書き出す。検証だけなら type=cacheonly で書き出しを省く。
+OUTPUT="${4:-}"
 
 # ステージパラメータのチェック
 if [[ -z "$STAGE" ]]; then
@@ -22,6 +26,15 @@ fi
 
 echo "> Building Docker images for stage: $STAGE"
 echo "> Docker image tags: $IMAGE_TAGS"
+
+BUILD_OPTIONS=()
+read -ra EXTRA_BUILD_ARG_LIST <<< "$EXTRA_BUILD_ARGS"
+for build_arg in "${EXTRA_BUILD_ARG_LIST[@]}"; do
+  BUILD_OPTIONS+=(--build-arg "$build_arg")
+done
+if [[ -n "$OUTPUT" ]]; then
+  BUILD_OPTIONS+=(--output "$OUTPUT")
+fi
 
 # build_projects.txt ファイルが存在するかチェック
 if [[ ! -f "build_projects.txt" ]]; then
@@ -105,11 +118,11 @@ for project in "${PROJECT_ARRAY[@]}"; do
   if grep -q "$SEARCH_KEYWORD" "$DOCKER_FILE" 2>/dev/null; then
     echo "Found stage: $STAGE"
     echo "Building with target: $STAGE"
-    docker build --build-arg COMMIT_HASH="$COMMIT_HASH" "${TAG_ARGS[@]}" --target="$STAGE" "$project"
+    docker build --build-arg COMMIT_HASH="$COMMIT_HASH" "${BUILD_OPTIONS[@]}" "${TAG_ARGS[@]}" --target="$STAGE" "$project"
   else
     echo "Stage '$STAGE' not found in Dockerfile"
     echo "Building without target"
-    docker build --build-arg COMMIT_HASH="$COMMIT_HASH" "${TAG_ARGS[@]}" "$project"
+    docker build --build-arg COMMIT_HASH="$COMMIT_HASH" "${BUILD_OPTIONS[@]}" "${TAG_ARGS[@]}" "$project"
   fi
 
   for uri in "${GHCR_URIS[@]}"; do

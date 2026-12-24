@@ -9,12 +9,26 @@ inputs:
     description: "Space separated Docker image tags"
     required: false
     default: "latest"
+  build_args:
+    description: "Space separated KEY=VALUE pairs passed to every build as --build-arg"
+    required: false
+    default: ""
+  output:
+    description: "Docker build --output option (e.g. type=cacheonly to verify without exporting an image)"
+    required: false
+    default: ""
 
 runs:
   using: composite
   steps:
     - name: Build Docker Images
       shell: bash
+      # 入力を run に直接埋め込まない: 値の中の `$` やコマンド置換を Bash が展開してしまう
+      env:
+        STAGE: ${{ inputs.stage }}
+        IMAGE_TAGS: ${{ inputs.image_tags }}
+        BUILD_ARGS: ${{ inputs.build_args }}
+        OUTPUT: ${{ inputs.output }}
       run: |
         # 共通スクリプトを実行
-        ${{ github.action_path }}/build-docker-images.sh "${{ inputs.stage }}" "${{ inputs.image_tags }}"
+        "$GITHUB_ACTION_PATH/build-docker-images.sh" "$STAGE" "$IMAGE_TAGS" "$BUILD_ARGS" "$OUTPUT"
