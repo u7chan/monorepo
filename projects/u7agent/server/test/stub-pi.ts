@@ -8,6 +8,7 @@ import type { PiBff } from "../src/agent";
 import { MODEL_UNSET_MESSAGE, type ModelCatalogRefreshAttempt, type ModelSelection } from "../src/model-state";
 import type { AskUserHost } from "../src/ask-user-tool";
 import type { NetworkAccessHost } from "../src/request-network-access-tool";
+import type { PublishStaticContentHost } from "../src/publish-static-content-tool";
 import type { CustomProviderRuntimeConfig } from "../src/custom-providers";
 import type { ContentGenerationConfig, ImageGenerationInput, ImageGenerationResult } from "../src/images";
 import type { InvestigateHost } from "../src/investigate-tool";
@@ -1783,6 +1784,8 @@ export function createStubPi(options: StubPiOptions = {}) {
   const askUserHosts: AskUserHost[] = [];
   // egress ポリシーの実体 (bootstrap が注入する)。承認の記録は実物と同じく store 側にある
   const networkAccessHosts: NetworkAccessHost[] = [];
+  // publish_static_content ツールの実体 (bootstrap が注入する)
+  const publishHosts: PublishStaticContentHost[] = [];
   // investigate ツールの実体 (bootstrap が注入する)。子は record に載らないので、記録するだけ
   const investigateHosts: InvestigateHost[] = [];
   // 環境変数 (作業環境 → 環境変数) の解決源。bootstrap が注入する
@@ -1825,6 +1828,7 @@ export function createStubPi(options: StubPiOptions = {}) {
         serve: serveHosts.length > 0,
         askUser: askUserHosts.length > 0,
         requestNetworkAccess: networkAccessHosts.length > 0,
+        publishStaticContent: publishHosts.at(-1)?.configured === true,
         investigate: investigateHosts.length > 0,
       }),
     sessions,
@@ -1888,6 +1892,10 @@ export function createStubPi(options: StubPiOptions = {}) {
     networkAccessHosts,
     setNetworkAccess: (host: NetworkAccessHost) => {
       networkAccessHosts.push(host);
+    },
+    publishHosts,
+    setPublishStaticContent: (host: PublishStaticContentHost) => {
+      publishHosts.push(host);
     },
     investigateHosts,
     setInvestigate: (host: InvestigateHost) => {

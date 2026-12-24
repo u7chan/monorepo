@@ -140,7 +140,11 @@ export function applySessionEvent(entry: EventEntry, deps: SessionStreamDeps): v
         output: entry.data.output,
         ...(entry.data.endedAt !== undefined ? { endedAt: entry.data.endedAt } : {}),
         ...(entry.data.answers ? { answers: entry.data.answers } : {}),
+        ...(entry.data.publish ? { publish: entry.data.publish } : {}),
       });
+      return;
+    case "tool_question":
+      dispatch({ type: "toolQuestion", ...entry.data });
       return;
     case "tool_progress":
       dispatch({ type: "toolProgress", id: entry.data.id, text: entry.data.text });

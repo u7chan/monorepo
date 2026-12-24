@@ -62,6 +62,59 @@ export const SharedContentResponseSchema = z.object({
     .nullable(),
 });
 export type SharedContentResponse = z.infer<typeof SharedContentResponseSchema>;
+/**
+ * エージェントの公開ツールの承認カード。`agent` だけがエージェントの書いた文で、ほかは BFF が計算した事実。
+ * 待機の記録とツール結果の `details` が同じ形を持ち、ライブ・resync・履歴がここから描く
+ */
+export const PublishApprovalSchema = z.object({
+  /** 会話の作業フォルダからの相対パス。共有ダイアログを開く対象にも使う */
+  directory: z.string(),
+  /** ワークスペース root 相対の公開元 */
+  sourcePath: z.string(),
+  target: z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("create") }),
+    z.object({
+      kind: z.literal("update"),
+      id: z.string(),
+      name: z.string(),
+      publicUrl: z.string().nullable(),
+      status: SharedContentStatusSchema,
+    }),
+  ]),
+  files: z.number().int().nonnegative(),
+  bytes: z.number().int().nonnegative(),
+  commonExcludeNames: z.array(z.string()),
+  savedExcludeNames: z.array(z.string()),
+  addedExcludeNames: z.array(z.string()),
+  autoExcluded: z.object({ files: z.array(SharedContentDangerousFileSchema), truncated: z.boolean() }),
+  /** 以前にユーザーが検出を解除していて、今回公開される危険ファイル */
+  released: z.array(SharedContentDangerousFileSchema),
+  agent: z.object({
+    name: z.string().nullable(),
+    excludes: z.array(z.object({ name: z.string(), reason: z.string() })),
+  }),
+  /** 承認した後の結末。待機中と「やめる」では載らない */
+  result: z
+    .discriminatedUnion("status", [
+      z.object({ status: z.literal("published"), id: z.string(), url: z.string() }),
+      /** 公開されていないと確かめられた失敗 (受付の前か、照会で非公開と分かったもの) */
+      z.object({ status: z.literal("failed"), message: z.string() }),
+      /** 受付の後で結末を確かめられなかった。新しい版が公開されている可能性がある */
+      z.object({
+        status: z.literal("unconfirmed"),
+        id: z.string(),
+        url: z.string().nullable(),
+        message: z.string(),
+      }),
+      /** 待っている間に公開対象が変わった。共有物には触れていない */
+      z.object({ status: z.literal("changed"), message: z.string() }),
+      /** 受付の後に停止した。公開処理は続いている */
+      z.object({ status: z.literal("detached"), id: z.string() }),
+    ])
+    .optional(),
+});
+export type PublishApproval = z.infer<typeof PublishApprovalSchema>;
+export type PublishApprovalResult = NonNullable<PublishApproval["result"]>;
 export const SharedContentsResponseSchema = z.object({
   items: z.array(SharedContentResponseSchema),
 });

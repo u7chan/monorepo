@@ -45,6 +45,8 @@ import { allowsNaturalInvocation, type AgentCatalog } from "./agents";
 import { createInvestigateRunner, type InvestigateRunner } from "./investigate-runner";
 import type { InvestigateHost } from "./investigate-tool";
 import { validateAskUserAnswers, type AskUserHost } from "./ask-user-tool";
+import { PublishDenials } from "./publish-approval";
+import type { PublishApprovalSessions } from "./publish-static-content-tool";
 import { NetworkAccessApprovals, approvalOf, networkAccessMode, type NetworkAccessMode } from "./network-access";
 import {
   REQUEST_NETWORK_ACCESS_TOOL_NAME,
@@ -433,6 +435,8 @@ export class SessionStore {
    * 再起動では失われる (DB へ保存しない)。
    */
   networkAccess: NetworkAccessApprovals = new NetworkAccessApprovals();
+  /** 断られた公開元。承認は 1 回ごとに使い切るので、拒否だけを持つ */
+  private readonly publishDenials = new PublishDenials();
   /**
    * 会話ごとの user 注入回数 (拒否の抑止を解く世代)。record は引き継ぎ (move) と resolve で
    * 作り直されるため、record に持つとカウンタが 0 に戻って残った拒否と一致してしまう
@@ -2580,11 +2584,13 @@ export class SessionStore {
     questions: AskUserQuestion[],
     signal: AbortSignal | undefined,
     kind: PendingQuestionKind = "ask_user",
+    publishSource?: string,
   ): Promise<AskUserAnswer[]> {
     return new Promise<AskUserAnswer[]>((resolve, reject) => {
       const pending: PendingQuestion = {
         questions: [...questions],
         kind,
+        ...(publishSource === undefined ? {} : { publishSource }),
         createdAt: Date.now(),
         resolve,
         reject,
@@ -2642,11 +2648,75 @@ export class SessionStore {
         if (host !== undefined) this.networkAccess.recordDenial(record.id, host, this.inputGeneration(record.id));
       }
     }
+    if (pending.kind === "publish_content") this.settlePublishQuestion(record, toolCallId, pending, ordered);
     settleQuestion(pending, () => pending.resolve(ordered));
     // 承認の実効が変わったら、回答していないクライアントの表示も揃える。カードを出さない判断は
     // payload の networkAccess を読むため、古いままだと済んだ承認を聞き直す表示が残る
     if (approvalChanged) this.emitResync(record);
     return { status: "ok" };
+  }
+
+  publishBlockOf(sessionId: string, sourcePath: string): "denied" | "pending" | undefined {
+    if (this.publishDenials.isDenied(sessionId, sourcePath, this.inputGeneration(sessionId))) return "denied";
+    const pending = [...(this.records.get(sessionId)?.questions.values() ?? [])].some(
+      (question) => !question.settled && question.publishSource === sourcePath,
+    );
+    return pending ? "pending" : undefined;
+  }
+
+  isRunActive(sessionId: string): boolean {
+    const record = this.records.get(sessionId);
+    if (!record || this.closing || record.stopping || this.deleting.has(sessionId)) return false;
+    return record.run?.status === "running" && record.run.stopRequested !== true;
+  }
+
+  /**
+   * 公開の承認カードを出す。中身は非同期に計算するため `tool_start` には載らず、待機に入った時点で
+   * 実行中のツールへ書いてから差分を配る (resync は同じツールの記録から復元する)。
+   */
+  async askPublish(
+    ...[sessionId, toolCallId, { questions, publish, sourcePath }, signal]: Parameters<
+      PublishApprovalSessions["askPublish"]
+    >
+  ): Promise<AskUserAnswer[]> {
+    const record = this.records.get(sessionId);
+    if (!record) throw new Error(`Session not found: ${sessionId}`);
+    const answered = this.askQuestion(record, toolCallId, [...questions], signal, "publish_content", sourcePath);
+    if (record.questions.has(toolCallId)) {
+      this.patchToolQuestion(record, toolCallId, {
+        questions: [...questions],
+        publish,
+        waitStartedAt: Date.now(),
+      });
+      this.emit(record, "status", { state: "question", text: "回答を待っています…" });
+    }
+    return answered;
+  }
+
+  /** 公開の承認の受理。拒否は公開元と入力の世代で記録し、ツールの戻り値や文言から決めない */
+  private settlePublishQuestion(
+    record: SessionRecord,
+    toolCallId: string,
+    pending: PendingQuestion,
+    answers: AskUserAnswer[],
+  ): void {
+    const approved = approvalOf(answers[0]);
+    if (!approved && pending.publishSource !== undefined) {
+      this.publishDenials.record(record.id, pending.publishSource, this.inputGeneration(record.id));
+    }
+    // 公開が終わるまで `tool_end` は来ない。回答と待機の終わりを先に配り、入力欄と経過時間を戻す
+    this.patchToolQuestion(record, toolCallId, { answers, waitEndedAt: Date.now() });
+    if (approved) this.emit(record, "status", { state: "tool", text: "公開しています…" });
+  }
+
+  private patchToolQuestion(
+    record: SessionRecord,
+    toolCallId: string,
+    patch: Omit<SSEEventData["tool_question"], "id">,
+  ): void {
+    const tool = record.tools.get(toolCallId);
+    if (tool) Object.assign(tool, patch);
+    this.emit(record, "tool_question", { id: toolCallId, ...patch });
   }
 
   /**
@@ -3190,9 +3260,11 @@ export class SessionStore {
    * プロジェクト会話は同じ `projectCwd` を全セッションで共有するため、自分の会話が idle でも
    * 兄弟会話が成果物を書き換えていることがある。未所属の会話は会話ごとの scratch なので、
    * 自分の会話以外と一致しない。live でない会話に run は無い (SDK セッションは開かない)。
+   * `exceptSessionId` は、自分の実行中に公開を求めるツールが、呼び出し元だけを数えないために渡す。
    */
-  busyInWorkdir(workdir: string): boolean {
+  busyInWorkdir(workdir: string, exceptSessionId?: string): boolean {
     for (const record of this.records.values()) {
+      if (record.id === exceptSessionId) continue;
       if (record.workdir === workdir && this.isBusy(record)) return true;
     }
     return false;
@@ -3298,6 +3370,7 @@ export class SessionStore {
       // 承認は live な record の有無に依らず消す (sweep 済みの会話も消せる。同じ id の再利用へ持ち越さない)
       this.networkAccess.revoke(id);
       this.networkAccess.clearDenials(id);
+      this.publishDenials.clear(id);
       this.inputGenerations.delete(id);
       const record = this.records.get(id);
       if (record) {
@@ -4090,6 +4163,7 @@ export class SessionStore {
           // dispose / sweep は会話の削除ではないが、メモリから外した承認を残すと次のロードで効き続ける
           this.networkAccess.revoke(id);
           this.networkAccess.clearDenials(id);
+          this.publishDenials.clear(id);
           this.inputGenerations.delete(id);
         })();
         this.lifecycle.set(id, promise);

@@ -85,13 +85,24 @@ export function sharedContentPublishingWithSourcePath(
 export type SharePrimaryAction =
   | { kind: "create" }
   | { kind: "update"; item: SharedContentResponse }
-  | { kind: "publishing" };
+  | { kind: "publishing" }
+  /** 指定された更新先が一覧に無い。ほかの共有物や新規へ読み替えない */
+  | { kind: "missing" };
+
+export const SHARE_TARGET_MISSING_NOTE =
+  "更新する共有物が見つかりません。閉じてから、作業フォルダの「共有」で対象を選び直してください。";
 
 /** 公開元の同一性はプレビューの `sourcePath` の文字列だけで見る（`directory` の字面はサーバーの解決規則と二重になる） */
 export function sharePrimaryAction(
   sourcePath: string | null,
   items: readonly SharedContentResponse[],
+  shareId?: string,
 ): SharePrimaryAction {
+  if (shareId !== undefined) {
+    const pinned = items.find((item) => item.id === shareId);
+    if (pinned === undefined || (sourcePath !== null && pinned.sourcePath !== sourcePath)) return { kind: "missing" };
+    return pinned.status === "publishing" ? { kind: "publishing" } : { kind: "update", item: pinned };
+  }
   if (sharedContentPublishingWithSourcePath(sourcePath, items)) return { kind: "publishing" };
   const item = sharedContentWithSourcePath(sourcePath, items);
   return item === undefined ? { kind: "create" } : { kind: "update", item };
@@ -101,7 +112,9 @@ export function sharePrimaryAction(
 export function shareExtraTarget(
   sourcePath: string | null,
   items: readonly SharedContentResponse[],
+  shareId?: string,
 ): SharedContentResponse | undefined {
+  if (shareId !== undefined) return items.find((item) => item.id === shareId);
   const same = sourcePath === null ? [] : items.filter((item) => item.sourcePath === sourcePath);
   return same.find((item) => item.status === "publishing") ?? same[0];
 }

@@ -24,7 +24,7 @@ import { AgentIcon } from "./AgentIcon";
 import { CompactionDivider } from "./chat/CompactionDivider";
 import { ContextBoundary } from "./chat/ContextBoundary";
 import { ContextResetDivider } from "./chat/ContextResetDivider";
-import { MessageView } from "./chat/MessageView";
+import { MessageView, type PublishCardActions } from "./chat/MessageView";
 import { ScrollToBottomButton } from "./chat/ScrollToBottomButton";
 
 export type ChatAreaProps = {
@@ -83,6 +83,8 @@ export type ChatAreaProps = {
   networkAccess?: SessionNetworkAccess;
   /** 拒否済みの承認カードを、モデルを介さずに許可へ変える */
   onApproveNetworkAccess?: (host: string) => Promise<{ ok: true } | { ok: false; error: string }>;
+  /** 公開の承認カードから移る先 (除外の設定 / 共有ダイアログ) */
+  publishActions?: PublishCardActions;
   /** 非表示 (設定ページ) の間は scrollHeight を読めないので同期を止める */
   visible?: boolean;
   /** 進行中のターンの assistant バブル id (ChatState.currentAssistantId)。ツール履歴のコピーを
@@ -124,6 +126,7 @@ export function ChatArea({
   onAnswerQuestion,
   networkAccess,
   onApproveNetworkAccess,
+  publishActions,
   visible = true,
   currentAssistantId = null,
   startingRunId,
@@ -362,6 +365,7 @@ export function ChatArea({
         onAnswerQuestion={onAnswerQuestion}
         networkAccess={networkAccess}
         {...(onApproveNetworkAccess === undefined ? {} : { onApproveNetworkAccess })}
+        {...(publishActions === undefined ? {} : { publishActions })}
       />
     );
   }

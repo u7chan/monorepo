@@ -16,7 +16,8 @@ SSE（`text/event-stream`）でイベントを購読。カーソルは `Last-Eve
 | --- | --- |
 | `run_start` | `{ runId, initialSendId, prompt, startedAt }`（`startedAt` は payload の `run.startedAt` と同じ値。`initialSendId` は実行を開始した送信のID） |
 | `text` | `{ delta, assistantId }`（`assistantId` はこの delta が属する応答） |
-| `tool_start` / `tool_end` | `{ id, assistantId?, name, args, skill?, questions?, startedAt }` / `{ id, name, isError, output, answers?, endedAt? }`（`skill` は `run.toolCalls[].skill` と同じスキル読み込み。結果が無い時点なので `isError` は載らない。`questions` / `answers` は ask_user のときだけ載り、`run.toolCalls` と `messages[].tools` と同じ値。`startedAt` / `endedAt` は BFF 計測のツール実行の開始 / 終了で、`run.toolCalls` / `messages[].tools` と同じ値。開始を観測しなかったツールは `endedAt` を載せない） |
+| `tool_start` / `tool_end` | `{ id, assistantId?, name, args, skill?, questions?, startedAt }` / `{ id, name, isError, output, answers?, publish?, endedAt? }`（`skill` は `run.toolCalls[].skill` と同じスキル読み込み。結果が無い時点なので `isError` は載らない。`questions` / `answers` は ask_user のときだけ載り、`run.toolCalls` と `messages[].tools` と同じ値。`startedAt` / `endedAt` は BFF 計測のツール実行の開始 / 終了で、`run.toolCalls` / `messages[].tools` と同じ値。開始を観測しなかったツールは `endedAt` を載せない） |
+| `tool_question` | `{ id, questions?, publish?, answers?, waitStartedAt?, waitEndedAt? }`（実行の途中で回答待ちに入る / 抜けるツールの差分。公開の承認（[ask-user.md](ask-user.md#公開の承認publish_static_content)）だけが使う。載っている項目だけを `run.toolCalls` の同じ ID へ重ねる） |
 | `tool_progress` | `{ id, text }`（`investigate` の子の進捗。`id` は `tool_start` / `tool_end` と同じ toolCallId で、ライブの `ToolCall.progress` だけを更新する。payload には載らない live 専用） |
 | `status` | `{ state, text, thinking? }`（`thinking` / `writing`（本文の書き出し）/ `tool` / `question`（回答待ち）/ `compacting` / `retry` / `warning` / など。手動圧縮の終端では成功 / 失敗の文言を配る。自動再試行の文言は `run_retry` の構造化情報からクライアントが導出する。`thinking` は live 専用の thinking 末尾で、`state === "thinking"` のときだけ載る。値は差分ではなく、mask 済みのスナップショット（最大 1200 code point）。500ms で間引き、最初の delta と phase の変化は間引かない。`thinking` を省いた status は末尾のクリアを表す） |
 | `queued` | `{ position, queueDepth, sendId, prompt }`（`sendId` は待機した送信） |
@@ -34,7 +35,7 @@ SSE（`text/event-stream`）でイベントを購読。カーソルは `Last-Eve
 
 `status.thinking` は live 専用で、ペイロード / JSONL / DB には保存しない（復元した会話・`/activity` には出ない）。バッファからのリプレイでは `thinking` を落として phase の status だけを復元し、resync / 新しい購読では保留中の配信を取り消す。クライアントは再接続を検知した時点で末尾を消し、次の live の delta だけで戻す。
 
-テキスト系イベント（`text` / `status` の `thinking` / `tool_start` / `tool_end` / `tool_progress` / `run_start` / `queued` / `run_end` のエラーや `resync` の `messages`・`compactions[].summary`、`compaction` の `compaction.summary` など）は、既知のプロバイダーAPIキーの値が `[REDACTED]` に置換されて配信される。対象キーと保証範囲は [secrets.md](secrets.md) を参照。
+テキスト系イベント（`text` / `status` の `thinking` / `tool_start` / `tool_end` / `tool_question` / `tool_progress` / `run_start` / `queued` / `run_end` のエラーや `resync` の `messages`・`compactions[].summary`、`compaction` の `compaction.summary` など）は、既知のプロバイダーAPIキーの値が `[REDACTED]` に置換されて配信される。対象キーと保証範囲は [secrets.md](secrets.md) を参照。
 
 ### 失敗試行の取り消しとエラーの公開契約
 

@@ -80,6 +80,12 @@ export function summarizeEvent(entry: EventEntry): Record<string, unknown> {
         answers: entry.data.answers?.length ?? 0,
         skipped: entry.data.answers?.filter((answer) => answer.skipped === true).length ?? 0,
       };
+    case "tool_question":
+      return {
+        id: entry.data.id,
+        questions: entry.data.questions?.length ?? 0,
+        answers: entry.data.answers?.length ?? 0,
+      };
     case "tool_progress":
       return { id: entry.data.id, chars: entry.data.text.length };
     case "status":

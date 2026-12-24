@@ -5,6 +5,7 @@
  */
 import { z } from "zod";
 import { AskUserAnswerSchema, AskUserQuestionSchema, RunOutcomeSchema, RunStatusSchema } from "./common";
+import { PublishApprovalSchema } from "./sharing";
 
 export const SkillLoadSchema = z.object({
   /** toolCallId */
@@ -37,6 +38,14 @@ export const ToolCallSchema = z.object({
   /** ツール実行の開始 / 終了 (BFF 計測のサーバー時計, epoch ms)。両方揃ったカードだけが実行時間を出せる */
   startedAt: z.number().optional(),
   endedAt: z.number().optional(),
+  /** 公開の承認カードの中身。`questions` と一緒に、内容を計算し終えた時点で載る */
+  publish: PublishApprovalSchema.optional(),
+  /**
+   * 回答待ちの区間。実行の途中で待機に入るツールだけが持ち、所要時間からはこの区間だけを引く
+   * (無いときは実行区間の全体が回答待ち)
+   */
+  waitStartedAt: z.number().optional(),
+  waitEndedAt: z.number().optional(),
 });
 export type ToolCall = z.infer<typeof ToolCallSchema>;
 /** ツール実行 1 件の開始 / 終了 (BFF 計測)。run を跨いでセッションに控え、履歴の投影へ写す */

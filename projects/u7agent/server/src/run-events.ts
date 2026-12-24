@@ -10,6 +10,7 @@ import { INVESTIGATE_TOOL_NAME } from "./investigate-tool";
 import { createLiveThinking } from "./live-thinking";
 import type { PiSessionEventListener, PiSessionLike, PiSessionMessageLike } from "./pi-runtime";
 import { assistantModelLabel, contextUsageOf, lastAssistantMessage, parseUsage } from "./pi-runtime";
+import { publishCardOf } from "./publish-approval";
 import { createStreamingSecretMasker, type SecretMasker } from "./redact";
 import type { CompactionMeta } from "./session-record";
 import type { MessageMetrics, ResyncReason, SSEEventData, SSEEventType, ToolCall, ToolTiming } from "./schema";
@@ -401,17 +402,16 @@ export function createRunEventBridge(deps: RunEventBridgeDeps): RunEventBridge {
           toolStartedAt.delete(id);
           const tool = tools.get(id);
           // 回答は toolResult の details から導出する。停止・中止は空配列で届き、「回答なしで終了」になる
-          const answers = askUserAnswersOf(
-            event.toolName ?? "",
-            (event.result as { details?: unknown } | null | undefined)?.details,
-            masker,
-          );
+          const details = (event.result as { details?: unknown } | null | undefined)?.details;
+          const publishCard = publishCardOf(event.toolName ?? "", details, masker);
+          const answers = publishCard?.answers ?? askUserAnswersOf(event.toolName ?? "", details, masker);
           if (tool) {
             tool.done = true;
             tool.isError = Boolean(event.isError);
             tool.output = output;
             if (startedAt !== undefined) tool.endedAt = endedAt;
             if (answers) tool.answers = answers;
+            if (publishCard) tool.publish = publishCard.publish;
           }
           emit("tool_end", {
             id,
@@ -420,6 +420,7 @@ export function createRunEventBridge(deps: RunEventBridgeDeps): RunEventBridge {
             output,
             ...(startedAt === undefined ? {} : { endedAt }),
             ...(answers ? { answers } : {}),
+            ...(publishCard ? { publish: publishCard.publish } : {}),
           });
           break;
         }

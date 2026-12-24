@@ -59,7 +59,16 @@ const INITIAL: SharedContentsState = {
   submitting: false,
 };
 
-export function useSharedContents({ sessionId, directory }: { sessionId: string; directory: string }) {
+export function useSharedContents({
+  sessionId,
+  directory,
+  shareId,
+}: {
+  sessionId: string;
+  directory: string;
+  /** 更新先を 1 件に固定する。同じ公開元の別の共有物の除外や解除を読まない */
+  shareId?: string | undefined;
+}) {
   const [state, setState] = useState<SharedContentsState>(INITIAL);
   /**
    * 202 を受けたが終端をまだ確認できていない id。受付直後の一覧取得が失敗すると `items` は
@@ -129,7 +138,7 @@ export function useSharedContents({ sessionId, directory }: { sessionId: string;
   }, [loadList]);
 
   const sourcePath = resolved?.directory === directory ? resolved.sourcePath : null;
-  const extraTarget = shareExtraTarget(sourcePath, state.items);
+  const extraTarget = shareExtraTarget(sourcePath, state.items, shareId);
   const extraExcludeNames = shareExtraExcludeNames(draft, extraTarget);
   const releasedPaths = shareReleasedPaths(releasedDraft, extraTarget);
   const scopeKey =

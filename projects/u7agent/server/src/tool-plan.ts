@@ -8,6 +8,7 @@ import { ASK_USER_TOOL_NAME } from "./wait-total";
 import { BGM_TOOL_NAME } from "./bgm-tools";
 import { IMAGE_TOOL_NAME, sessionToolNames } from "./image-tools";
 import { INVESTIGATE_TOOL_NAME, withInvestigateTool } from "./investigate-tool";
+import { PUBLISH_STATIC_CONTENT_TOOL_NAME, withPublishStaticContentTool } from "./publish-static-content-tool";
 import { REQUEST_NETWORK_ACCESS_TOOL_NAME, withRequestNetworkAccessTool } from "./request-network-access-tool";
 import { SERVE_TOOL_NAME, withServeTool } from "./serve-tool";
 import { SPEECH_TOOL_NAME } from "./speech-tools";
@@ -46,6 +47,7 @@ const APP_TOOL_NAMES = [
   SERVE_TOOL_NAME,
   ASK_USER_TOOL_NAME,
   REQUEST_NETWORK_ACCESS_TOOL_NAME,
+  PUBLISH_STATIC_CONTENT_TOOL_NAME,
   INVESTIGATE_TOOL_NAME,
 ] as const;
 
@@ -85,22 +87,25 @@ export function sessionToolPlan(input: {
     sandbox,
     enabled,
     names: withInvestigateTool(
-      withRequestNetworkAccessTool(
-        withAskUserTool(
-          withWebSearchTool(
-            withServeTool(
-              sessionToolNames(sandbox, {
-                image: enabled.has(IMAGE_TOOL_NAME),
-                speech: enabled.has(SPEECH_TOOL_NAME),
-                bgm: enabled.has(BGM_TOOL_NAME),
-              }),
-              enabled.has(SERVE_TOOL_NAME),
+      withPublishStaticContentTool(
+        withRequestNetworkAccessTool(
+          withAskUserTool(
+            withWebSearchTool(
+              withServeTool(
+                sessionToolNames(sandbox, {
+                  image: enabled.has(IMAGE_TOOL_NAME),
+                  speech: enabled.has(SPEECH_TOOL_NAME),
+                  bgm: enabled.has(BGM_TOOL_NAME),
+                }),
+                enabled.has(SERVE_TOOL_NAME),
+              ),
+              enabled.has(WEB_SEARCH_TOOL_NAME),
             ),
-            enabled.has(WEB_SEARCH_TOOL_NAME),
+            enabled.has(ASK_USER_TOOL_NAME),
           ),
-          enabled.has(ASK_USER_TOOL_NAME),
+          enabled.has(REQUEST_NETWORK_ACCESS_TOOL_NAME),
         ),
-        enabled.has(REQUEST_NETWORK_ACCESS_TOOL_NAME),
+        enabled.has(PUBLISH_STATIC_CONTENT_TOOL_NAME),
       ),
       enabled.has(INVESTIGATE_TOOL_NAME),
     ),

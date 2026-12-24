@@ -19,6 +19,7 @@ import { AgentIcon } from "../AgentIcon";
 import { PencilIcon } from "../icons";
 import { MarkdownCaptionProvider } from "../markdown/MarkdownImageRefs";
 import { AskUserCard } from "./AskUserCard";
+import { PublishApprovalCard, type PublishApprovalCardProps } from "./PublishApprovalCard";
 import { AttachedFiles } from "./AttachedFiles";
 import { CopyButton } from "./CopyButton";
 import { GenerationBadgeList } from "./GenerationBadgeList";
@@ -28,6 +29,11 @@ import { StreamingMarkdown } from "./StreamingMarkdown";
 import { GenerationPreviewList } from "./GenerationPreviewList";
 import { ToolHistoryView } from "./ToolHistory";
 import { UserMessageBody } from "./UserMessageBody";
+
+export type PublishCardActions = Pick<
+  PublishApprovalCardProps,
+  "onOpenExclusions" | "onOpenShareDialog" | "shareBlocked"
+>;
 
 /** onAnswer 未接続のバブル (履歴の復元など) に渡すフォールバック。カード側の answerable も false になる */
 const rejectAnswer = async (): Promise<{ ok: false; error: string }> => ({ ok: false, error: "回答を送信できません" });
@@ -90,6 +96,7 @@ export function MessageView({
   onAnswerQuestion,
   networkAccess,
   onApproveNetworkAccess,
+  publishActions,
   animate = true,
   turnEnd,
 }: {
@@ -146,6 +153,8 @@ export function MessageView({
   networkAccess?: SessionNetworkAccess;
   /** 拒否済みの承認カードを、モデルを介さずに許可へ変える */
   onApproveNetworkAccess?: (host: string) => Promise<{ ok: true } | { ok: false; error: string }>;
+  /** 公開の承認カードから移る先 (除外の設定 / 共有ダイアログ) */
+  publishActions?: PublishCardActions;
   /** 登場アニメーション。仮想スクロールで再マウントする履歴 item では再生しない (既定 true) */
   animate?: boolean;
   /** このターンの結末 (そのターン最後の応答にだけ渡る。導出は chatItems) */
@@ -169,8 +178,8 @@ export function MessageView({
   const toolCards = nonSkillToolCards(bubble.tools);
   const questionCards = isUser ? [] : bubble.tools.filter((card) => card.questions?.length);
   // 承認カードは判断の材料としてツール履歴の直後に置き、本文の下へは回さない (docs/ask-user.md#ui)
-  const approvalCards = questionCards.filter(isApprovalCard);
-  const questionCardsAfterBody = questionCards.filter((card) => !isApprovalCard(card));
+  const approvalCards = questionCards.filter((card) => isApprovalCard(card) || card.publish !== undefined);
+  const questionCardsAfterBody = questionCards.filter((card) => !approvalCards.includes(card));
   const ringRef = useRef<HTMLDivElement>(null);
   // コピーに失敗したときに選択状態にする本文 (添付の注記とスキルブロックを除く)
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -212,17 +221,28 @@ export function MessageView({
   const renderQuestionCards = (cards: ToolCard[]) =>
     cards.length === 0 ? null : (
       <div className={cn("grid", singleColumn ? "mt-2 gap-2" : "mt-2.5 gap-2.5")}>
-        {cards.map((card) => (
-          <AskUserCard
-            key={card.id}
-            card={card}
-            answerable={answerable === true && onAnswerQuestion !== undefined}
-            onAnswer={onAnswerQuestion ?? rejectAnswer}
-            singleColumn={singleColumn}
-            networkAccess={networkAccess}
-            {...(onApproveNetworkAccess === undefined ? {} : { onApproveNetworkAccess })}
-          />
-        ))}
+        {cards.map((card) =>
+          card.publish !== undefined ? (
+            <PublishApprovalCard
+              key={card.id}
+              card={card}
+              answerable={answerable === true && onAnswerQuestion !== undefined}
+              onAnswer={onAnswerQuestion ?? rejectAnswer}
+              singleColumn={singleColumn}
+              {...publishActions}
+            />
+          ) : (
+            <AskUserCard
+              key={card.id}
+              card={card}
+              answerable={answerable === true && onAnswerQuestion !== undefined}
+              onAnswer={onAnswerQuestion ?? rejectAnswer}
+              singleColumn={singleColumn}
+              networkAccess={networkAccess}
+              {...(onApproveNetworkAccess === undefined ? {} : { onApproveNetworkAccess })}
+            />
+          ),
+        )}
       </div>
     );
 
@@ -321,7 +341,9 @@ export function MessageView({
             onCopyTool={onCopyTool}
           />
         ) : null}
-        {renderQuestionCards(approvalCards)}
+        {approvalCards.length === 0 ? null : (
+          <div className={hasVisibleBody ? "mb-2.5" : undefined}>{renderQuestionCards(approvalCards)}</div>
+        )}
         {/* 本文より上に置く (役割の分担は docs/image-generation.md#チャットのバッジ) */}
         {!isUser ? <GenerationBadgeList cards={toolCards} singleColumn={singleColumn} /> : null}
         {hasVisibleBody ? (

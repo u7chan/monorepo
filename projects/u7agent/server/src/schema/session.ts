@@ -23,9 +23,11 @@ import {
   RunRetryStateSchema,
   SessionNetworkAccessSchema,
   SkillLoadSchema,
+  ToolCallSchema,
   UsageSchema,
 } from "./messages";
 import { ServeCommandSchema } from "./runtime";
+import { PublishApprovalSchema } from "./sharing";
 
 /**
  * 会話の引き継ぎの状態。`consumed` は引き継ぎ後に最初に受理した送信で立ち、
@@ -391,8 +393,19 @@ export const EventDataSchemas = {
     isError: z.boolean(),
     output: z.string(),
     answers: z.array(AskUserAnswerSchema).optional(),
+    /** 公開の承認カードの確定した中身 (結末を含む) */
+    publish: PublishApprovalSchema.optional(),
     /** BFF がイベントの到着時刻で測った終了時刻。`run.toolCalls[].endedAt` と同じ値 */
     endedAt: z.number().optional(),
+  }),
+  // 実行の途中で回答待ちに入る / 抜けるツール (公開の承認) の差分。載っている項目だけを ToolCall へ重ねる
+  tool_question: ToolCallSchema.pick({
+    id: true,
+    questions: true,
+    answers: true,
+    publish: true,
+    waitStartedAt: true,
+    waitEndedAt: true,
   }),
   // investigate の子の進捗。`id` は tool_start / tool_end と同じ toolCallId で、ライブの
   // `ToolCall.progress` だけを更新する (payload の `run.toolCalls` には載せない)

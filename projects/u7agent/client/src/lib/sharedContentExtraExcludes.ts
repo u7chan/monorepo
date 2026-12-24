@@ -81,7 +81,7 @@ export function shareExtraBlockedReason(input: {
   resolving: boolean;
   primary: SharePrimaryAction["kind"];
 }): string | undefined {
-  if (input.primary === "publishing") return undefined;
+  if (input.primary === "publishing" || input.primary === "missing") return undefined;
   if (input.resolving) return SHARE_EXTRA_RESOLVING_NOTE;
   if (input.names === null) return SHARE_EXTRA_RESET_NOTE;
   return input.input.trim() === "" ? undefined : SHARE_EXTRA_PENDING_NOTE;

@@ -954,6 +954,15 @@ async function startPublishing(input: {
     // 永続化なしの構成 (storeDir が無い) では保存できないので、配信も 503 になる
     thumbnails: storeDir ? createSharedThumbnailStore(join(storeDir, SHARED_THUMBNAIL_DIR_NAME)) : null,
   });
+  // エージェントの公開ツール。取得・照合・公開は共有のサービス、承認の待機と拒否の記録は SessionStore が持つ
+  if (runtime.masker) {
+    runtime.setPublishStaticContent({
+      configured: workspace !== null,
+      contents: sharedContents,
+      sessions: store,
+      masker: runtime.masker,
+    });
+  }
   const cloudflareConnection = new CloudflareConnectionService({
     credentials: cloudflareSettings,
     createCloudflare,

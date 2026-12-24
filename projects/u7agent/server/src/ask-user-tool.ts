@@ -218,6 +218,14 @@ export function validateAskUserAnswers(
     seen.add(answer.index);
     const selected = (answer.selected ?? []).filter((value) => value.trim() !== "");
     const text = (answer.text ?? "").trim();
+    if (kind === "publish_content") {
+      // 公開の可否は真偽だけで受ける (「回答しない」も、文言からの推定も認めない)
+      if (answer.approval === undefined) return `answers[${answer.index}] needs approval`;
+      if (answer.skipped !== undefined || selected.length > 0 || text !== "") {
+        return "approval cannot be combined with selected, text or skipped";
+      }
+      continue;
+    }
     if (kind === "network_access") {
       // 承認の待機に `approval` も `skipped` も無い回答は、拒否とも未回答とも解釈できない
       if (answer.approval === undefined && answer.skipped !== true) {

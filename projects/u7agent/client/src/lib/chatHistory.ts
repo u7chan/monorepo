@@ -3,7 +3,7 @@
  * ChatArea が担う (docs/frontend.md#全履歴のタイムラインと仮想スクロール)。
  */
 import { splitAttachedFiles } from "./attachments";
-import { isPendingAskUserCard } from "./askUser";
+import { isOpenQuestionCard } from "./askUser";
 import { hasVisibleText } from "./chatText";
 import type { Bubble, CompactionMarker, ToolCard } from "./chatTypes";
 import { skillCommandForm } from "./skillBlock";
@@ -49,6 +49,7 @@ export function toolCardOf(call: ToolCall): ToolCard {
     ...(call.skill ? { skill: call.skill } : {}),
     ...(call.questions ? { questions: call.questions } : {}),
     ...(call.answers ? { answers: call.answers } : {}),
+    ...(call.publish ? { publish: call.publish } : {}),
   };
 }
 
@@ -401,8 +402,7 @@ function splitLive(
   const tail: Bubble[] = [];
   for (const bubble of live) {
     const index = positions.get(bubble.id) ?? -1;
-    if (bubble.unsent === true || bubble.accepted === true || bubble.tools.some(isPendingAskUserCard))
-      tail.push(bubble);
+    if (bubble.unsent === true || bubble.accepted === true || bubble.tools.some(isOpenQuestionCard)) tail.push(bubble);
     else if (firstHistory !== -1 && index > firstHistory) tail.push(bubble);
     else front.push(bubble);
   }
