@@ -113,8 +113,7 @@ export function SessionRow({
               className={cn("flex min-w-0 items-center gap-1 text-2xs", active ? "text-ink-soft" : "text-ink-muted")}
             >
               {/* 日時を truncate の外に置く (長いエージェント名で切れるのは名前だけにする) */}
-              {time ? <span className="shrink-0 tabular-nums">{time}</span> : null}
-              {time && item.agentName ? <span>·</span> : null}
+              {time ? <span className="min-w-8 shrink-0 tabular-nums">{time}</span> : null}
               {item.agentName ? <AgentIcon icon={agentIconOf(agents, item.agentId)} variant="inline" /> : null}
               <span className="min-w-0 flex-1 truncate">{item.agentName}</span>
               {/* 状態ラベルは truncate の外に置く (長いエージェント名でも切れない)。
