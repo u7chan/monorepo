@@ -663,7 +663,7 @@ export function AskUserCard({
       className={cn(
         "grid min-w-0 overflow-hidden",
         showForm
-          ? "gap-0 rounded-xl border border-line bg-panel"
+          ? "ask-user-waiting gap-0 rounded-xl border bg-panel"
           : approval
             ? ""
             : "gap-3 rounded-xl border border-line/70 bg-soft/20 px-3 py-2.5",

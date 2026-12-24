@@ -1498,6 +1498,45 @@
     }
   }
 
+  /* 回答待ちの会話のカード。回る光は作業中の意味なので使わず、枠全体をその場で明滅させる */
+  .session-waiting::before {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    border: 2px solid var(--c-warn);
+    border-radius: inherit;
+    pointer-events: none;
+    animation: session-waiting-glow 2.5s ease-in-out infinite;
+  }
+  @keyframes session-waiting-glow {
+    50% {
+      opacity: 0.35;
+    }
+  }
+
+  /* 回答待ちの質問カード。読んで入力する場所なので、光るのは出た直後の 1 回だけにする */
+  .ask-user-waiting {
+    border-color: color-mix(in srgb, var(--c-warn) 65%, transparent);
+    animation: ask-user-arrive 1.4s ease-out;
+  }
+  @keyframes ask-user-arrive {
+    from {
+      border-color: var(--c-warn);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--c-warn) 45%, transparent);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .session-waiting::before,
+    .ask-user-waiting {
+      animation: none;
+    }
+  }
+  @media (forced-colors: active) {
+    .session-waiting::before {
+      display: none;
+    }
+  }
+
   /* サービスの状態表示 (トップバー)。状態は色だけでなく形 (塗りドット / 薄いドット / ! / スピナー) でも区別する */
   .serve-badge {
     @apply inline-flex h-7.5 items-center gap-1.5 rounded-full border border-line px-2.5 text-1xs whitespace-nowrap text-ink-soft;

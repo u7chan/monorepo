@@ -83,6 +83,7 @@ export function SessionRow({
           active ? "border-accent/35 bg-accent-wash" : "border-transparent bg-soft hover:bg-hover",
           status.tone === "live" ? "session-live" : "",
           status.tone === "live" && active ? "session-live-active" : "",
+          status.tone === "waiting" ? "session-waiting" : "",
         )}
       >
         <button
