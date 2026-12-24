@@ -16,28 +16,38 @@
 
     .mark {
       position: absolute;
-      background: var(--color-marker);
-      box-shadow: 0 0 0 2px var(--color-marker);
-      mix-blend-mode: multiply;
-    }
-
-    :scope[data-naming='true'] .mark {
-      background: transparent;
       box-shadow:
         0 0 0 1px var(--color-marker),
         0 0 0 2px var(--color-ground);
-      mix-blend-mode: normal;
+
+      &::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: var(--color-marker);
+        mix-blend-mode: multiply;
+      }
+    }
+
+    :scope[data-naming='true'] .mark::before {
+      opacity: 0;
     }
 
     :scope[data-naming='true'] .mark[data-named='true'] {
-      background: color-mix(in srgb, var(--color-marker) 45%, transparent);
-      mix-blend-mode: multiply;
+      box-shadow:
+        0 0 0 2px var(--color-marker),
+        0 0 0 3px var(--color-ground);
+
+      &::before {
+        opacity: 0.45;
+      }
     }
 
     @media (prefers-reduced-motion: no-preference) {
-      .mark {
+      .mark,
+      .mark::before {
         transition:
-          background-color 0.2s ease-out,
+          opacity 0.2s ease-out,
           box-shadow 0.2s ease-out;
       }
     }
