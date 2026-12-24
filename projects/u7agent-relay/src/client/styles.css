@@ -98,12 +98,6 @@ a {
   padding: 18px;
 }
 
-.stack {
-  display: grid;
-  gap: 14px;
-  margin-top: 18px;
-}
-
 .field {
   display: grid;
   gap: 6px;
@@ -129,9 +123,89 @@ button:focus-visible {
   outline-offset: 1px;
 }
 
-.pin-input {
-  letter-spacing: 0.4em;
-  font-family: ui-monospace, monospace;
+.pin-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  width: min(100% - 40px, 320px);
+  margin: max(24px, 38dvh - 90px) auto 24px;
+  line-height: 1.6;
+}
+
+.pin-form h1 {
+  margin-bottom: 16px;
+  font-size: 18px;
+  line-height: inherit;
+}
+
+.pin-form label {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.pin-digits {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+  height: 54px;
+}
+
+.pin-digits input {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  font-size: 16px;
+  opacity: 0;
+}
+
+.pin-digits span {
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--muted);
+  border-radius: 6px;
+}
+
+.pin-digits [data-filled="true"]::after {
+  content: "";
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.pin-digits:focus-within [data-current="true"] {
+  border: 2px solid var(--text);
+}
+
+.pin-digits[data-wrong="true"] span {
+  border-color: var(--error);
+}
+
+.pin-form .error {
+  font-size: 14px;
+}
+
+.pin-form .error:empty {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pin-digits[data-wrong="true"] {
+    animation: pin-shake 320ms ease-in-out;
+  }
+}
+
+@keyframes pin-shake {
+  20%,
+  60% {
+    transform: translateX(-5px);
+  }
+
+  40%,
+  80% {
+    transform: translateX(5px);
+  }
 }
 
 .button {
@@ -172,15 +246,6 @@ button:focus-visible {
 .error {
   margin: 0;
   color: var(--error);
-  font-size: 0.85rem;
-}
-
-.notice {
-  margin: 0 0 12px;
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: var(--code-bg);
-  color: var(--muted);
   font-size: 0.85rem;
 }
 
