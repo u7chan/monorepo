@@ -29,7 +29,7 @@
     }
 
     @media (width < 22.5rem) {
-      span {
+      header > :scope span {
         position: absolute;
         width: 1px;
         height: 1px;

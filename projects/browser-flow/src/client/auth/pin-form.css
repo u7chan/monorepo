@@ -40,7 +40,7 @@
       opacity: 0;
     }
 
-    span {
+    .digits span {
       display: grid;
       place-items: center;
       border: 1px solid var(--color-control);
@@ -80,7 +80,7 @@
     }
 
     @media (prefers-reduced-motion: no-preference) {
-      span {
+      .digits span {
         transition: border-color 0.15s ease-out;
       }
 
