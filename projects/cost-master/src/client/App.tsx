@@ -377,6 +377,7 @@ function ModelRow({
 }) {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
   const noteButton = useRef<HTMLButtonElement>(null);
   const closeNote = () => {
     setEditing(false);
@@ -396,13 +397,19 @@ function ModelRow({
           type="button"
           ref={noteButton}
           aria-expanded={editing}
+          // disabled だと、保存後にフォーカスを戻せない
+          aria-disabled={saving}
           aria-label={`${group.modelId} のメモを${group.note === null ? "書く" : "直す"}`}
-          onClick={() => setEditing(!editing)}
+          onClick={() => {
+            if (!saving) {
+              setEditing(!editing);
+            }
+          }}
         >
           <Icon name="note" />
           メモ
         </button>
-        {group.note === null || editing ? null : <p class="caption">{group.note}</p>}
+        {group.note === null || editing ? null : <p class="caption model-note">{group.note}</p>}
       </div>
       <div class="model-facts">
         <span class="model-provider">{provider}</span>
@@ -434,7 +441,14 @@ function ModelRow({
         />
       </label>
       {editing ? (
-        <NoteEditor modelId={group.modelId} note={group.note ?? ""} onSave={onSaveNote} onClose={closeNote} />
+        <NoteEditor
+          modelId={group.modelId}
+          note={group.note ?? ""}
+          busy={saving}
+          onBusyChange={setSaving}
+          onSave={onSaveNote}
+          onClose={closeNote}
+        />
       ) : null}
       {open && count > 1 ? <PriceDetail lines={lines} lowest={lowest} /> : null}
     </li>
@@ -444,29 +458,32 @@ function ModelRow({
 function NoteEditor({
   modelId,
   note,
+  busy,
+  onBusyChange,
   onSave,
   onClose,
 }: {
   modelId: string;
   note: string;
+  busy: boolean;
+  onBusyChange: (busy: boolean) => void;
   onSave: SaveNote;
   onClose: () => void;
 }) {
   const [text, setText] = useState(note);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
 
   // useEffect だと描画後に当たり、開いた直後の打鍵を取りこぼす
   useLayoutEffect(() => input.current?.focus(), []);
 
   const save = async () => {
-    setBusy(true);
+    onBusyChange(true);
     setError(null);
 
     const message = await onSave(modelId, text.trim());
 
-    setBusy(false);
+    onBusyChange(false);
 
     if (message === null) {
       onClose();
@@ -486,15 +503,24 @@ function NoteEditor({
         }
       }}
       onKeyDown={(event) => {
-        // 変換の取り消しの Escape では閉じない
-        if (event.key === "Escape" && !event.isComposing && !busy) {
+        // 変換の確定・取り消しのキーでは動かさない（Safari は確定の Enter を isComposing: false・229 で送る）
+        if (event.isComposing || event.keyCode === 229) {
+          return;
+        }
+
+        if (event.key === "Escape" && !busy) {
           onClose();
+        }
+
+        if (event.key === "Enter" && !event.shiftKey && event.target === input.current) {
+          event.preventDefault();
+          event.currentTarget.requestSubmit();
         }
       }}
     >
-      <input
+      <textarea
         class="note-input"
-        type="text"
+        rows={text.split("\n").length}
         ref={input}
         aria-label={`${modelId} のメモ`}
         placeholder="出さない理由など。空にすると消えます"

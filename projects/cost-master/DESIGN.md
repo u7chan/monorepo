@@ -120,8 +120,8 @@ cost-master の画面（`/`）の見た目の正。値は [src/client/styles.css
 - **種類のセグメント**: 各項目にアイコンと件数（Micro、`tabular-nums`）を置く。色は文字と同じ。件数は行ではなくモデルの数。
 - **Search**: `min-height: 44px`、角丸 `9px`、地 Surface、枠 Control line、左にアイコン。残りの幅いっぱいに伸ばす。
 - **Filter**（`aria-pressed`）: 「出さない」と件数。Default のボタンと同じ形で、押すと Primary の配色になる。
-- **Note editor**: 行の [メモ] で、その行の下に 1 行の入力欄（Search と同じ枠）と [保存]（Primary）[やめる]（Default）を開く。
-  Enter で保存、Escape で閉じ、閉じたらフォーカスを [メモ] へ戻す。失敗は入力欄の下の Notice に出し、入力は残す。
+- **Note editor**: 行の [メモ] で、その行の下に入力欄（`textarea`。Search と同じ枠で、行数に合わせて伸ばす）と [保存]（Primary）[やめる]（Default）を開く。
+  Enter で保存、Shift+Enter で改行、Escape で閉じ、保存中は [メモ] も押せなくする。閉じたらフォーカスを [メモ] へ戻す。失敗は入力欄の下の Notice に出し、入力は残す。
 - **Master row**: `padding: 16px`（720px 以上は左右 `20px`）。`prices.json` と Markdown の書き出しを 1 行ずつ置く。`prices.json` は名前と用途の右に
   [ダウンロード] [ファイルを選ぶ] を置く。選んだ後は、その下の Subtle の帯にファイル名と [反映する] を出し、結果はさらに下の Notice で伝える。
 - **Notice**: soft の地、角丸 `9px`、`padding: 10px 14px`、左にアイコン（成功はチェック、失敗は感嘆符）。
