@@ -45,7 +45,7 @@ async function assertIndexResponse(response: Response, message: string): Promise
   // 音声は同 origin の raw ルートだけを鳴らす (試行の成果物に blob: を使わない)
   assert.match(response.headers.get("content-security-policy") || "", /media-src 'self';/, message);
   assert.equal((response.headers.get("content-security-policy") || "").includes("blob:"), false, message);
-  // 別オリジンを OFF にしたときの同一オリジン フレームと、別オリジン (プレビュー リスナー) のフレームの両方を許可する
+  // プレビュー先が未取得の間の同一オリジン フレームと、別オリジン (プレビュー リスナー) のフレームの両方を許可する
   assert.match(response.headers.get("content-security-policy") || "", /frame-src 'self' http:\/\/\*:4318/, message);
   assert.equal(await response.text(), INDEX_HTML, message);
 }

@@ -6,20 +6,16 @@ import {
   closeFileTabsUnder,
   createFileTabsState,
   dropClosedPreviewModes,
-  dropClosedPreviewOrigins,
   dropClosedPreviews,
   FILE_TAB_LIMIT,
   fileTabLabels,
   openFileTab,
   previewModeFor,
-  previewOriginFor,
   readPreview,
   renameFileTabs,
   renamePreviewModes,
-  renamePreviewOrigins,
   restoreFileTabsState,
   withPreviewMode,
-  withPreviewOrigin,
 } from "../src/lib/fileTabs";
 
 test("開いたタブは末尾に積み、そのタブを表示する", () => {
@@ -191,27 +187,6 @@ test("閉じたタブの表示モードだけを捨てる", () => {
   assert.equal(dropClosedPreviewModes(modes, ["a.html", "dir/b.html"]), modes);
 });
 
-// 配信元 (ストレージ有効モード)。表示モードと同じ規則で、タブごとに保持してタブを閉じるまで残す
-// (既定は storage = ストレージ有効の別オリジン)
-test("配信元の既定は別オリジン (ストレージ有効) で、選び直したタブは選択を優先する", () => {
-  assert.equal(previewOriginFor({}, "a.html"), "storage");
-  const origins = withPreviewOrigin(withPreviewOrigin({}, "a.html", "app"), "b.html", "storage");
-  assert.equal(previewOriginFor(origins, "a.html"), "app");
-  assert.equal(previewOriginFor(origins, "b.html"), "storage");
-  assert.equal(previewOriginFor(origins, "c.html"), "storage", "未選択のタブは既定 (別オリジン) のまま");
-});
-
-test("配信元の選択も Object.prototype の名前のパスで壊れない", () => {
-  for (const name of ["constructor", "toString", "__proto__", "hasOwnProperty"]) {
-    // 未選択として既定 (別オリジン) を返す
-    assert.equal(previewOriginFor({}, name), "storage");
-    const origins = withPreviewOrigin({}, name, "app");
-    assert.equal(Object.hasOwn(origins, name), true, name);
-    assert.equal(Object.getPrototypeOf(origins), Object.prototype, name);
-    assert.equal(previewOriginFor(origins, name), "app");
-  }
-});
-
 // 保存値からの復元。復元後は通常のタブ操作 (開閉・上限) にそのまま乗る
 test("保存値の表示中が無いときは末尾 (最後に開いたタブ) を選ぶ", () => {
   assert.deepEqual(restoreFileTabsState([], null), { paths: [], active: null });
@@ -291,28 +266,4 @@ test("リネームは表示モードの経路も張り替える", () => {
   // 対象が無いときは同じ object を返す
   assert.equal(renamePreviewModes(modes, "other", "renamed"), modes);
   assert.equal(renamePreviewModes(modes, "dir/a.html", "dir/a.html"), modes, "未変更");
-});
-
-// 配信元 (ストレージ有効モード) の破棄とリネーム。表示モードと同じ規則で、タブを閉じるまで残す
-test("閉じたタブの配信元だけを捨てる", () => {
-  const origins = { "a.html": "storage", "dir/b.html": "storage" } as const;
-  assert.deepEqual(dropClosedPreviewOrigins(origins, ["a.html"]), { "a.html": "storage" });
-  // 中身が変わらないときは同じ object を返す (setState の再 render を起こさない)
-  assert.equal(dropClosedPreviewOrigins(origins, ["a.html", "dir/b.html"]), origins);
-  assert.deepEqual(dropClosedPreviewOrigins(origins, []), {}, "タブが無ければ既定に戻る");
-});
-
-test("リネームは配信元の経路も張り替える", () => {
-  const origins = withPreviewOrigin(withPreviewOrigin({}, "dir/a.html", "storage"), "dir/b.html", "storage");
-  assert.deepEqual(renamePreviewOrigins(origins, "dir", "renamed"), {
-    "renamed/a.html": "storage",
-    "renamed/b.html": "storage",
-  });
-  assert.deepEqual(renamePreviewOrigins(origins, "dir/a.html", "dir/c.html"), {
-    "dir/c.html": "storage",
-    "dir/b.html": "storage",
-  });
-  // 対象が無いときは同じ object を返す
-  assert.equal(renamePreviewOrigins(origins, "other", "renamed"), origins);
-  assert.equal(renamePreviewOrigins(origins, "dir/a.html", "dir/a.html"), origins, "未変更");
 });

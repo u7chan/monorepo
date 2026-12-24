@@ -27,8 +27,8 @@ const CONTENT_TYPES: Record<string, string> = {
 // 音声は同 origin の raw ルート (試行の成果物 / ファイルプレビュー) だけを鳴らすため、media-src は 'self' に閉じる
 const staticCsp = (filePreviewPort: number, filePreviewOrigin?: string) =>
   "default-src 'self'; img-src 'self' data:; media-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; " +
-  // 別オリジンを OFF にしたときの同一オリジン フレームと、既定の別オリジン (プレビュー リスナー) のフレームを許可する。
-  // 'self' を落とすと frame-src が default-src にフォールバックしなくなり、OFF のときのプレビューが拒否される
+  // プレビュー先が未取得の間の同一オリジン フレームと、別オリジン (プレビュー リスナー) のフレームを許可する。
+  // 'self' を落とすと frame-src が default-src にフォールバックしなくなり、その間のプレビューが拒否される
   // (公開オリジンが設定されている場合も 'self' は同じ理由で残す)
   `frame-src 'self' ${filePreviewOrigin ?? `http://*:${filePreviewPort}`}`;
 

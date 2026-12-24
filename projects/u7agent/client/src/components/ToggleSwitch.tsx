@@ -2,7 +2,7 @@ import { cn } from "../lib/cn";
 
 /**
  * 有効 / 無効のトグルスイッチ。文字だけでは押せると分からないので、トラックとつまみの形で示す。
- * `size="sm"` はプレビューのパス行のように高さを詰めた行で使う (ソース / プレビューの切替と同じ高さ)。
+ * `size="sm"` は高さを詰めた行で使う (`SegmentedControl` と同じ高さ)。
  */
 export function ToggleSwitch({
   checked,
@@ -19,7 +19,7 @@ export function ToggleSwitch({
   /** 読み上げ名。省略すると表示ラベルがそのまま読み上げ名になる */
   ariaLabel?: string;
   disabled?: boolean;
-  /** `sm` はパス行のように高さを詰めた行で使う (行の他の切替と高さを揃える) */
+  /** `sm` は高さを詰めた行で使う (行の他の切替と高さを揃える) */
   size?: "md" | "sm";
   /** ラベルだけでは効果が読み取れないときのポインタ向け補足 */
   title?: string;

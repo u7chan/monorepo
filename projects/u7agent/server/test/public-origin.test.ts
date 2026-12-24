@@ -114,7 +114,7 @@ test("アプリ CSP は filePreviewOrigin があればその origin を frame-sr
     assert.match(before, /frame-src 'self' http:\/\/\*:4318/);
     const after = (await configured.app.request("/")).headers.get("content-security-policy") ?? "";
     assert.match(after, /frame-src 'self' https:\/\/preview\.example\.com/);
-    // 設定済みでも同一オリジンのフレーム (別オリジンを OFF にしたプレビュー) は許可する
+    // 設定済みでも同一オリジンのフレーム (プレビュー先が未取得の間のプレビュー) は許可する
     assert.equal(after.includes("http://*:4318"), false);
   } finally {
     await unset.close();

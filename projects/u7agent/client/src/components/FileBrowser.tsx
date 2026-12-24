@@ -77,19 +77,14 @@ import {
   closeFileTab,
   closeFileTabsUnder,
   dropClosedPreviewModes,
-  dropClosedPreviewOrigins,
   openFileTab,
   renameFileTabs,
   renamePreviewModes,
-  renamePreviewOrigins,
   restoreFileTabsState,
   withPreviewMode,
-  withPreviewOrigin,
   type FileTabsState,
   type PreviewMode,
   type PreviewModes,
-  type PreviewOrigin,
-  type PreviewOrigins,
 } from "../lib/fileTabs";
 import type { FileEntry, FileFindMatch } from "../types";
 import { ChevronIcon, FileIcon, FolderIcon } from "./icons";
@@ -206,8 +201,6 @@ export function FileBrowser({
   const previewVersion = useImageVersion(reloadToken);
   // 表示モードは再読み込みの remount を跨ぐ必要がある (選択はタブを閉じるまで保持する) ため親が持つ (docs/file-preview.md)
   const [previewModes, setPreviewModes] = useState<PreviewModes>(() => restored?.modes ?? {});
-  // ストレージ有効モードの選択は保存しない (F5 とタブを閉じるで既定の ON に戻すため、snapshot に載せず mount ごとに空から始める)
-  const [previewOrigins, setPreviewOrigins] = useState<PreviewOrigins>({});
   const [findQuery, setFindQuery] = useState("");
   const [findState, setFindState] = useState<FileFindState>(IDLE_FILE_FIND_STATE);
   // 検索結果の表示中はツリーの行が DOM から外れる。reveal の Effect が戻りを拾えるよう依存に含める
@@ -458,7 +451,6 @@ export function FileBrowser({
         setTree((prev) => renameFileTreeEntry(prev, path, nextPath));
         setTabs((prev) => renameFileTabs(prev, path, nextPath));
         setPreviewModes((prev) => renamePreviewModes(prev, path, nextPath));
-        setPreviewOrigins((prev) => renamePreviewOrigins(prev, path, nextPath));
       } catch (error) {
         setTree((prev) => applyFileTreeError(prev, fileTreeParentPath(path), messageFor(error)));
       } finally {
@@ -493,7 +485,6 @@ export function FileBrowser({
   // (復元前の空の paths で消さないため、復元は lazy initializer 側で済ませてある)
   useEffect(() => {
     setPreviewModes((prev) => dropClosedPreviewModes(prev, tabs.paths));
-    setPreviewOrigins((prev) => dropClosedPreviewOrigins(prev, tabs.paths));
   }, [tabs.paths]);
 
   // 変更のたびに保存する。他 root を消さない read-modify-write と、内容が同じときの書き込み省略は store 側
@@ -657,7 +648,6 @@ export function FileBrowser({
             activePath={tabs.active}
             rootPath={rootPath}
             modes={previewModes}
-            origins={previewOrigins}
             filePreviewPort={filePreviewPort}
             filePreviewOrigin={filePreviewOrigin}
             activeSize={activeSize}
@@ -665,9 +655,6 @@ export function FileBrowser({
             downloadScope={downloadScope}
             onModeChange={(path: string, mode: PreviewMode) =>
               setPreviewModes((prev) => withPreviewMode(prev, path, mode))
-            }
-            onOriginChange={(path: string, origin: PreviewOrigin) =>
-              setPreviewOrigins((prev) => withPreviewOrigin(prev, path, origin))
             }
             onSelect={openTab}
             onClose={closeTab}
