@@ -5,6 +5,7 @@ import { loadConfig } from "./config"
 import { createBalanceLoader } from "./openrouter/balance"
 import { createGenerate } from "./openrouter/client"
 import { createSettingsStore } from "./settings"
+import { staticRoutes } from "./staticRoutes"
 
 const { host, port, allowedHosts, apiKey, dataDir, defaults } = loadConfig(
   process.env,
@@ -15,7 +16,7 @@ const server = Bun.serve({
   port,
   // 既定の 10 秒では、15 秒間隔の keep-alive が届く前に切断される
   idleTimeout: 60,
-  routes: { "/": page },
+  routes: { "/": page, ...staticRoutes },
   fetch: createApp({
     generate: createGenerate({ apiKey }),
     settings: createSettingsStore(dataDir, defaults),
