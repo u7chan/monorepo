@@ -1,7 +1,18 @@
 @layer ui {
   .alert {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 8px;
+    align-items: start;
+    padding: 10px 12px;
+    border-radius: var(--radius);
+    background: color-mix(in srgb, var(--color-danger-solid) 22%, var(--color-ground));
     color: var(--color-danger);
     font-size: 14px;
     font-weight: 600;
+
+    svg {
+      margin-top: 3px;
+    }
   }
 }

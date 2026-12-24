@@ -9,6 +9,7 @@
       min-height: var(--control-height);
       color: var(--color-muted);
       font-size: 14px;
+      font-variant-numeric: tabular-nums;
       cursor: pointer;
     }
 

@@ -56,7 +56,7 @@ function FlowResult({ flow }: { flow: FlowSummary }) {
               }
             >
               <KeyIcon />
-              <span class="secret-label">シークレット</span>
+              シークレット
             </Button>
           )}
           <Button
@@ -106,6 +106,7 @@ function AgentPermission({ flow }: { flow: FlowSummary }) {
     <label class="agent">
       <input
         type="checkbox"
+        role="switch"
         checked={flow.agentAllowed}
         disabled={changingPermission.value}
         onChange={(event: Event) => {
@@ -130,9 +131,9 @@ export function FlowItem({ flow, canMove }: { flow: FlowSummary; canMove: boolea
         <div>
           <h2>{flow.name}</h2>
           {flow.description && <p class="description">{flow.description}</p>}
-          <AgentPermission flow={flow} />
         </div>
       </div>
+      <AgentPermission flow={flow} />
       <div class="run">
         <Button
           look="outline"

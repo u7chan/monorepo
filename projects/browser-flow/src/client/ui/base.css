@@ -2,18 +2,27 @@
 
 @layer base {
   :root {
-    color-scheme: light dark;
-    --color-surface: light-dark(#ffffff, #171717);
-    --color-text: light-dark(#1c1c1c, #ececec);
-    --color-muted: light-dark(#5f5f5f, #a6a6a6);
-    --color-divider: light-dark(#dcdcdc, #363636);
-    --color-code: light-dark(#f4f4f4, #222222);
-    --color-control: light-dark(#8a8a8a, #757575);
-    --color-marker: #ffe34d;
-    --color-marker-text: #1c1c1c;
-    --color-danger: light-dark(#b3261e, #ff8a80);
-    --color-danger-solid: #b3261e;
-    --radius: 6px;
+    color-scheme: dark;
+    --color-ground: #1c252e;
+    --color-surface: #303d4f;
+    --color-raised: #38485c;
+    --color-raised-hover: #435670;
+    --color-thumb: #5a7090;
+    --color-accent: #e7a03c;
+    --color-accent-hover: #f0b259;
+    --color-accent-text: #f3bd6b;
+    --color-on-accent: #1c252e;
+    --color-text: #f1f5f9;
+    --color-muted: #b6c2cf;
+    --color-divider: #46576d;
+    --color-control: #8c9db1;
+    --color-marker: #f7c872;
+    --color-marker-text: #1c252e;
+    --color-danger: #ffaaa0;
+    --color-danger-solid: #c2382e;
+    --radius: 10px;
+    --radius-card: 16px;
+    --shadow-float: 0 20px 48px rgb(8 12 16 / 0.5);
     --control-height: 40px;
     --expand: none;
     interpolate-size: allow-keywords;
@@ -47,7 +56,7 @@
 
   body {
     margin: 0;
-    background: var(--color-surface);
+    background: var(--color-ground);
     color: var(--color-text);
     font-family: system-ui, sans-serif;
     line-height: 1.6;
@@ -74,12 +83,14 @@
   }
 
   mark {
+    padding-inline: 2px;
+    border-radius: 3px;
     background: var(--color-marker);
     color: var(--color-marker-text);
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-text);
+    outline: 2px solid var(--color-accent-text);
     outline-offset: 2px;
   }
 }

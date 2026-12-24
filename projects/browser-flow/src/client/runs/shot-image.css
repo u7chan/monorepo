@@ -5,7 +5,7 @@
       display: block;
       overflow: hidden;
       aspect-ratio: 16 / 9;
-      background: var(--color-code);
+      background: var(--color-ground);
     }
 
     img {

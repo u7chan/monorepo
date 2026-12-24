@@ -1,24 +1,25 @@
 @layer features {
   @scope (.copy-block) {
     :scope {
+      overflow: clip;
       border-radius: var(--radius);
-      background: var(--color-code);
+      background: var(--color-ground);
     }
 
     header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding-inline: 12px 4px;
+      padding-inline: 14px 4px;
       color: var(--color-muted);
       font-size: 13px;
     }
 
     pre {
       margin: 0;
-      padding: 0 12px 12px;
+      padding: 0 14px 14px;
       font-family: ui-monospace, monospace;
-      font-size: 14px;
+      font-size: 13px;
       line-height: 1.7;
       white-space: pre-wrap;
     }

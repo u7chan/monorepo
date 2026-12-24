@@ -1,5 +1,6 @@
 import { Alert } from '../ui/alert'
 import { Button } from '../ui/button'
+import { BackIcon } from '../ui/icons'
 import { CheckButton } from './check-button'
 import {
   address,
@@ -33,6 +34,7 @@ export function FlowEditor() {
     <main class="flow-editor">
       <header>
         <Button look="quiet" onClick={closeEditor}>
+          <BackIcon />
           一覧に戻る
         </Button>
         <h1>{editingFlow.value ? 'フローを編集' : 'フローを追加'}</h1>

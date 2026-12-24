@@ -1,6 +1,7 @@
 import './ui/base.css'
 import './ui/page.css'
 import './ui/button.css'
+import './ui/dialog.css'
 import './ui/field.css'
 import { render } from 'hono/jsx/dom'
 import { App } from './app'

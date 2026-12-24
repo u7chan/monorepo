@@ -10,8 +10,12 @@
     background: none;
     cursor: zoom-in;
 
+    @media (prefers-reduced-motion: no-preference) {
+      transition: border-color 0.15s ease-out;
+    }
+
     &:hover {
-      border-color: var(--color-text);
+      border-color: var(--color-accent);
     }
   }
 }

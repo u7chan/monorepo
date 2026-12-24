@@ -3,17 +3,21 @@
     :scope {
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto;
-      gap: 12px 16px;
+      gap: 4px 16px;
       padding: 16px 16px 8px;
       border: 1px solid var(--color-divider);
-      border-radius: var(--radius);
+      border-radius: var(--radius-card);
       background: var(--color-surface);
+    }
+
+    :scope:has([data-state='running']) {
+      border-color: var(--color-accent);
     }
 
     :scope[data-dragging] {
       z-index: 1;
       border-color: var(--color-control);
-      box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
+      box-shadow: var(--shadow-float);
     }
 
     .heading {
@@ -27,7 +31,7 @@
       place-items: center;
       width: 32px;
       height: var(--control-height);
-      margin-block: calc((24px - var(--control-height)) / 2);
+      margin-block: calc((26px - var(--control-height)) / 2);
       margin-left: -8px;
       padding: 0;
       border: 0;
@@ -49,7 +53,7 @@
     }
 
     h2 {
-      font-size: 16px;
+      font-size: 17px;
       line-height: 1.5;
     }
 
@@ -65,8 +69,10 @@
 
     .agent {
       display: inline-flex;
-      gap: 8px;
+      grid-row: 2;
+      gap: 10px;
       align-items: center;
+      justify-self: start;
       min-height: var(--control-height);
       color: var(--color-muted);
       font-size: 14px;
@@ -76,12 +82,39 @@
       &:has(:checked) {
         color: var(--color-text);
       }
+    }
 
-      input {
-        width: 18px;
-        height: 18px;
-        margin: 0;
-        accent-color: var(--color-text);
+    [role='switch'] {
+      box-sizing: border-box;
+      display: flex;
+      flex: none;
+      align-items: center;
+      width: 36px;
+      height: 20px;
+      margin: 0;
+      padding: 0 3px;
+      border: 1px solid var(--color-control);
+      border-radius: 10px;
+      appearance: none;
+      background: var(--color-ground);
+      cursor: inherit;
+
+      &::before {
+        content: '';
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        background: var(--color-muted);
+      }
+
+      &:checked {
+        border-color: var(--color-accent);
+        background: var(--color-accent);
+
+        &::before {
+          background: var(--color-on-accent);
+          translate: 16px 0;
+        }
       }
     }
 
@@ -89,25 +122,37 @@
       display: grid;
       grid-column: 1 / -1;
       grid-template-columns: minmax(0, 1fr);
-      gap: 8px;
+      gap: 12px;
+      margin-top: 4px;
     }
 
     .taken {
       display: grid;
       grid-template-columns: minmax(0, 1fr);
-      gap: 8px 16px;
+      gap: 12px 16px;
       align-items: start;
+
+      pre {
+        overflow-y: auto;
+        max-height: 16rem;
+        animation: more-below linear both;
+        animation-timeline: scroll(self);
+      }
     }
 
     .footer {
       display: grid;
       grid-template-columns: minmax(0, 1fr);
+      padding-top: 8px;
+      border-top: 1px solid var(--color-divider);
     }
 
     .manage {
       display: flex;
       place-self: start end;
-      margin-right: -8px;
+      flex-wrap: wrap;
+      justify-content: end;
+      margin-right: -11px;
     }
 
     @media (prefers-reduced-motion: no-preference) {
@@ -120,67 +165,50 @@
       [data-sorting] > :scope:not([data-dragging]) {
         transition: translate 0.2s ease-out;
       }
-    }
 
-    @media (width < 48rem) {
-      .button:has(> .secret-label) {
-        min-width: var(--control-height);
-      }
-
-      .secret-label {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        overflow: hidden;
-        clip-path: inset(50%);
+      [role='switch'],
+      [role='switch']::before {
+        transition:
+          background-color 0.2s ease-out,
+          border-color 0.2s ease-out,
+          translate 0.2s ease-out;
       }
     }
 
     @media (width >= 48rem) {
-      .footer > * {
-        grid-area: 1 / 1;
-      }
-
-      .button:has(> .secret-label) svg {
-        display: none;
-      }
-
-      .taken:has(> :nth-child(2)) {
-        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-      }
-
       :scope {
-        position: relative;
-        grid-template-columns: minmax(0, 16rem) minmax(0, 1fr) 6rem;
-        column-gap: 32px;
-        padding: 20px 20px 12px;
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        column-gap: 24px;
+        padding: 20px 24px 12px;
+      }
+
+      .agent {
+        grid-area: 1 / 2;
+        align-self: start;
       }
 
       .result {
-        grid-area: 1 / 2;
+        margin-top: 12px;
       }
 
-      .run {
-        display: grid;
-        grid-area: 1 / 3;
-        align-content: start;
-        min-height: calc(var(--control-height) * 3 + 4px);
+      .taken:has(> :nth-child(2)) {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 26rem);
       }
 
-      :scope:has(.secret-label) .run {
-        min-height: calc(var(--control-height) * 4 + 4px);
+      .footer > * {
+        grid-area: 1 / 1;
       }
+    }
+  }
 
-      .manage {
-        position: absolute;
-        flex-wrap: wrap;
-        grid-area: 1 / 3;
-        top: calc(var(--control-height) + 4px);
-        right: 0;
-        justify-content: center;
-        width: 6rem;
-        margin: 0;
-      }
+  @keyframes more-below {
+    from,
+    99% {
+      mask-image: linear-gradient(#000 calc(100% - 3rem), transparent);
+    }
+
+    to {
+      mask-image: none;
     }
   }
 }

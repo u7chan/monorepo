@@ -27,7 +27,8 @@
       overflow: auto;
       min-height: 0;
       border: 1px solid var(--color-divider);
-      background: var(--color-code);
+      border-radius: var(--radius);
+      background: var(--color-ground);
     }
 
     .photo {
@@ -61,14 +62,14 @@
       cursor: pointer;
 
       &.control:enabled:not([aria-pressed='true']) {
-        outline: 2px dashed #1c1c1c;
+        outline: 2px dashed var(--color-ground);
         outline-offset: 0;
         box-shadow: 0 0 0 2px #ffffff;
       }
 
       &:hover:enabled,
       &:focus-visible {
-        outline: 2px solid #1c1c1c;
+        outline: 2px solid var(--color-ground);
         outline-offset: 0;
         box-shadow: 0 0 0 3px #ffffff;
       }
@@ -76,7 +77,7 @@
 
     .chosen,
     .photo button[aria-pressed='true'] {
-      outline: 2px solid #1c1c1c;
+      outline: 2px solid var(--color-ground);
       outline-offset: 0;
       box-shadow: 0 0 0 3px var(--color-marker);
 
@@ -91,7 +92,7 @@
       &:focus-visible {
         box-shadow:
           0 0 0 4px var(--color-marker),
-          0 0 0 7px #1c1c1c,
+          0 0 0 7px var(--color-ground),
           0 0 0 9px #ffffff;
       }
     }
@@ -103,7 +104,9 @@
       place-content: center;
       justify-items: center;
       padding: 24px;
-      background: var(--color-code);
+      border: 1px dashed var(--color-control);
+      border-radius: var(--radius-card);
+      color: var(--color-muted);
       text-align: center;
 
       p {

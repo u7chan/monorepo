@@ -2,6 +2,7 @@
   @scope (.list-value) {
     :scope {
       display: grid;
+      grid-template-columns: minmax(0, 1fr);
       gap: 8px;
     }
 
@@ -27,13 +28,22 @@
       list-style: none;
     }
 
+    .head > .button,
+    .cell > .button {
+      margin-right: -11px;
+    }
+
     .count {
       font-size: 14px;
       font-weight: 600;
     }
 
-    .sample {
+    .sample mark {
+      display: block;
+      box-sizing: border-box;
       overflow: hidden;
+      width: fit-content;
+      max-width: 100%;
       font-size: 14px;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -75,8 +85,8 @@
 
       &[aria-pressed='true'] {
         border-style: solid;
-        border-color: var(--color-text);
-        background: var(--color-code);
+        border-color: var(--color-accent);
+        background: var(--color-raised);
       }
 
       @media (prefers-reduced-motion: no-preference) {

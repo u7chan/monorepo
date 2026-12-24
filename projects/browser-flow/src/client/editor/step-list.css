@@ -5,7 +5,6 @@
       margin: 0;
       padding: 16px;
       border: 0;
-      background: var(--color-code);
     }
 
     ol {
@@ -14,12 +13,21 @@
 
     .item {
       border: 1px solid var(--color-divider);
-      border-radius: 8px;
+      border-radius: 14px;
       background: var(--color-surface);
 
+      &:hover {
+        border-color: var(--color-control);
+      }
+
       &[data-selected='true'] {
-        border-color: var(--color-text);
-        box-shadow: 0 0 0 1px var(--color-text);
+        border-color: var(--color-accent);
+        box-shadow: 0 0 0 1px var(--color-accent);
+
+        .number {
+          background: var(--color-accent);
+          color: var(--color-on-accent);
+        }
       }
     }
 
@@ -42,7 +50,7 @@
       min-height: 60px;
       padding: 8px 12px;
       border: 0;
-      border-radius: 8px;
+      border-radius: 14px;
       background: none;
       text-align: left;
     }
@@ -53,8 +61,8 @@
       width: 28px;
       height: 28px;
       border-radius: 50%;
-      background: var(--color-text);
-      color: var(--color-surface);
+      background: var(--color-thumb);
+      color: var(--color-text);
       font-size: 14px;
       font-weight: 600;
     }
@@ -76,6 +84,7 @@
     }
 
     .progress {
+      color: var(--color-accent-text);
       font-size: 13px;
       font-weight: 600;
 
@@ -147,7 +156,7 @@
         width: 18px;
         height: 18px;
         margin: 0;
-        accent-color: var(--color-text);
+        accent-color: var(--color-accent);
       }
 
       p {
@@ -161,14 +170,16 @@
       display: none;
     }
 
+    @media (width >= 72rem) {
+      .settings {
+        padding-left: 50px;
+      }
+    }
+
     @media (width >= 48rem) {
       :scope {
         overflow-y: auto;
         border-right: 1px solid var(--color-divider);
-      }
-
-      .settings {
-        padding-left: 50px;
       }
 
       .connector {
@@ -184,12 +195,12 @@
         padding: 0 12px;
         border: 1px dashed var(--color-control);
         border-radius: 14px;
-        background: var(--color-code);
+        background: var(--color-ground);
         font-size: 13px;
 
         &:hover:enabled {
           border-style: solid;
-          border-color: var(--color-text);
+          border-color: var(--color-accent);
           background: var(--color-surface);
         }
       }
@@ -201,20 +212,21 @@
         margin-block: 8px;
         animation: var(--expand);
         padding: 8px;
-        border: 1px solid var(--color-text);
-        border-radius: 8px;
+        border: 1px solid var(--color-accent);
+        border-radius: 14px;
         background: var(--color-surface);
 
         button:not(.button) {
           min-height: var(--control-height);
           padding: 0 16px;
-          border: 1px solid var(--color-control);
+          border: 1px solid var(--color-thumb);
           border-radius: var(--radius);
-          background: none;
+          background: var(--color-raised);
           font-weight: 600;
 
           &:hover {
-            border-color: var(--color-text);
+            border-color: var(--color-control);
+            background: var(--color-raised-hover);
           }
         }
       }

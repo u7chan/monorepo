@@ -6,6 +6,7 @@
       gap: 4px 8px;
       align-items: center;
       padding: 8px 16px 12px;
+      background: var(--color-surface);
 
       .button {
         margin-left: -8px;
@@ -22,7 +23,7 @@
     }
 
     .alert {
-      padding: 0 16px 12px;
+      margin: 12px 16px 0;
     }
 
     footer {
@@ -76,6 +77,7 @@
 
       .alert {
         grid-area: 3 / 1 / auto / -1;
+        margin-block: 12px;
       }
 
       .columns {
