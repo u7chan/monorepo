@@ -5,13 +5,16 @@
       grid-template-columns: minmax(0, 1fr);
       gap: 12px;
       box-sizing: border-box;
-      width: min(100% - 40px, 320px);
-      margin: max(24px, 38dvh - 90px) auto 24px;
+      width: min(100% - 32px, 392px);
+      margin: max(24px, 38dvh - 116px) auto 24px;
+      padding: 32px;
+      border: 1px solid var(--color-divider);
+      border-radius: var(--radius-card);
+      background: var(--color-surface);
     }
 
-    h1 {
+    .brand {
       margin-bottom: 16px;
-      font-size: 18px;
     }
 
     label {
@@ -37,11 +40,12 @@
       opacity: 0;
     }
 
-    span {
+    .digits span {
       display: grid;
       place-items: center;
       border: 1px solid var(--color-control);
       border-radius: var(--radius);
+      background: var(--color-ground);
     }
 
     [data-filled='true']::after {
@@ -49,11 +53,11 @@
       width: 12px;
       height: 12px;
       border-radius: 50%;
-      background: currentColor;
+      background: var(--color-accent);
     }
 
     .digits:focus-within [data-current='true'] {
-      border: 2px solid var(--color-text);
+      border: 2px solid var(--color-accent);
     }
 
     .digits[data-wrong='true'] span {
@@ -69,7 +73,17 @@
       }
     }
 
+    @media (width < 24rem) {
+      :scope {
+        padding: 24px 20px;
+      }
+    }
+
     @media (prefers-reduced-motion: no-preference) {
+      .digits span {
+        transition: border-color 0.15s ease-out;
+      }
+
       .digits[data-wrong='true'] {
         animation: pin-form-shake 320ms ease-in-out;
       }

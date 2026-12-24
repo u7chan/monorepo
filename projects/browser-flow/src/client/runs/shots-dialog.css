@@ -2,19 +2,10 @@
   @scope (.shots-dialog) {
     :scope {
       --turn: 0s;
-      box-sizing: border-box;
       width: min(100% - 32px, 1314px, (100dvh - 250px) * 16 / 9);
       min-width: min(100% - 32px, 420px);
       max-width: none;
       padding: 16px;
-      border: 1px solid var(--color-divider);
-      border-radius: var(--radius);
-      background: var(--color-surface);
-      color: var(--color-text);
-    }
-
-    :scope::backdrop {
-      background: rgb(0 0 0 / 0.7);
     }
 
     .stepper {
@@ -41,7 +32,7 @@
       }
 
       &:not(:first-child)::after {
-        background: var(--color-text);
+        background: var(--color-accent);
         transform: scaleX(0);
         transform-origin: left;
         transition: transform var(--turn) ease-out;
@@ -87,8 +78,8 @@
     }
 
     [data-passed='true'] button span {
-      border-color: var(--color-text);
-      color: var(--color-text);
+      border-color: var(--color-accent);
+      color: var(--color-accent-text);
     }
 
     [data-failed='true'] button span {
@@ -97,8 +88,8 @@
     }
 
     li button[aria-current] span {
-      background: var(--color-text);
-      color: var(--color-surface);
+      background: var(--color-accent);
+      color: var(--color-on-accent);
     }
 
     [data-failed='true'] [aria-current] span {
@@ -120,6 +111,7 @@
 
     .screens {
       overflow: hidden;
+      border-radius: var(--radius);
     }
 
     .track {

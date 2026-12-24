@@ -42,6 +42,22 @@ export function ImportIcon() {
   )
 }
 
+export function AlertIcon() {
+  return (
+    <LineIcon>
+      <path d="M8 2.2 14.4 13.3H1.6ZM8 6.4v3.2M8 11.4v.1" />
+    </LineIcon>
+  )
+}
+
+export function BackIcon() {
+  return (
+    <LineIcon>
+      <path d="M10 3 5 8l5 5" />
+    </LineIcon>
+  )
+}
+
 export function EyeIcon() {
   return (
     <LineIcon>

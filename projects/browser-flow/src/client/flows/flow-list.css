@@ -4,11 +4,15 @@
       display: grid;
       position: relative;
       grid-template-columns: minmax(0, 1fr);
-      gap: 12px;
+      gap: 16px;
     }
 
     .empty {
+      padding: 56px 24px;
+      border: 1px dashed var(--color-control);
+      border-radius: var(--radius-card);
       color: var(--color-muted);
+      text-align: center;
     }
   }
 
@@ -26,13 +30,9 @@
   }
 
   @media (width < 48rem) {
-    .add-flow {
-      margin-left: -8px;
-
-      .button {
-        min-width: 0;
-        padding-inline: 10px;
-      }
+    .add-flow .button {
+      min-width: 0;
+      padding-inline: 10px;
     }
 
     .add-flow > .create {

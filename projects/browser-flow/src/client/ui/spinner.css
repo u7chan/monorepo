@@ -5,8 +5,8 @@
     flex: none;
     width: 1em;
     height: 1em;
-    border: 0.125em solid var(--color-divider);
-    border-top-color: var(--color-text);
+    border: 0.125em solid var(--color-thumb);
+    border-top-color: var(--color-accent);
     border-radius: 50%;
 
     @media (prefers-reduced-motion: no-preference) {

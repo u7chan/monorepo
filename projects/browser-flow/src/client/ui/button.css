@@ -9,51 +9,74 @@
     min-width: 80px;
     min-height: var(--control-height);
     padding: 0 16px;
-    border: 1px solid var(--color-text);
+    border: 1px solid transparent;
     border-radius: var(--radius);
-    background: var(--color-text);
-    color: var(--color-surface);
+    background: var(--color-accent);
+    color: var(--color-on-accent);
     font: inherit;
+    font-size: 15px;
     font-weight: 600;
     text-decoration: none;
     white-space: nowrap;
     cursor: pointer;
 
+    &:hover:not(:disabled) {
+      background: var(--color-accent-hover);
+    }
+
+    &:active:not(:disabled) {
+      filter: brightness(0.9);
+    }
+
     &[data-look='outline'] {
-      border-color: var(--color-control);
-      background: none;
+      border-color: var(--color-thumb);
+      background: var(--color-raised);
       color: var(--color-text);
 
+      svg {
+        color: var(--color-accent-text);
+      }
+
       &:hover:enabled {
-        border-color: var(--color-text);
+        border-color: var(--color-control);
+        background: var(--color-raised-hover);
       }
     }
 
     &[data-look='quiet'] {
       min-width: 0;
-      padding-inline: 8px;
-      border-color: transparent;
+      padding-inline: 10px;
       background: none;
       color: var(--color-muted);
       font-size: 14px;
       font-weight: 400;
 
       &:hover:enabled {
+        background: rgb(255 255 255 / 0.08);
         color: var(--color-text);
-        text-decoration: underline;
-        text-underline-offset: 4px;
       }
     }
 
     &[data-look='danger'] {
-      border-color: var(--color-danger-solid);
       background: var(--color-danger-solid);
       color: #ffffff;
+
+      &:hover:enabled {
+        background: var(--color-danger-solid-hover);
+      }
     }
 
     &:disabled {
       opacity: 0.45;
       cursor: default;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      transition:
+        background-color 0.15s ease-out,
+        border-color 0.15s ease-out,
+        color 0.15s ease-out,
+        opacity 0.15s ease-out;
     }
   }
 }

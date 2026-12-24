@@ -4,13 +4,13 @@
       position: absolute;
       padding: 0;
       border: 0;
-      outline: 1px dashed #1c1c1c;
+      outline: 1px dashed var(--color-ground);
       background: none;
       box-shadow: 0 0 0 1px #ffffff;
       cursor: pointer;
 
       &[data-pointed='true'] {
-        outline: 2px solid #1c1c1c;
+        outline: 2px solid var(--color-ground);
         background: color-mix(in srgb, var(--color-marker) 35%, transparent);
         box-shadow: 0 0 0 4px var(--color-marker);
       }
@@ -32,12 +32,12 @@
     }
 
     path {
-      fill: rgb(0 0 0 / 60%);
+      fill: rgb(12 17 22 / 65%);
     }
 
     span {
       position: absolute;
-      outline: 2px solid #1c1c1c;
+      outline: 2px solid var(--color-ground);
       box-shadow: 0 0 0 4px var(--color-marker);
       pointer-events: none;
     }

@@ -1,4 +1,5 @@
 import { useState } from 'hono/jsx/dom'
+import { Brand } from '../ui/brand'
 import {
   authError,
   clearPinError,
@@ -31,7 +32,7 @@ export function PinForm() {
         setLength(0)
       }}
     >
-      <h1>browser-flow</h1>
+      <Brand />
       <label for="pin">{pinLabel()}</label>
       <div class="digits" data-wrong={String(wrongPin.value)}>
         <input
