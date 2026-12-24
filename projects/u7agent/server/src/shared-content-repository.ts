@@ -5,7 +5,7 @@
  */
 import type { DatabaseSync } from "node:sqlite";
 import { jsonArrayColumn, optionalNumber, optionalText, text, type Row } from "./db-values";
-import { parseStoredAutoExcluded, parseStoredReleasedPaths, type AutoExcludedFiles } from "./shared-content-detection";
+import { parseStoredAutoExcluded, parseStoredReleasedPaths, type AutoExcludedRecord } from "./shared-content-detection";
 import { parseStoredExtraExcludeNames } from "./shared-content-rules";
 
 /**
@@ -77,8 +77,8 @@ export interface SharedContentRow {
   extraExcludeNames?: readonly string[] | null;
   /** 危険ファイルの検出を解除したパス (公開元からの相対)。null は保存値の破損、省略は解除なし */
   releasedPaths?: readonly string[] | null;
-  /** 直近の公開処理で自動除外したファイル。null は、この検出を通した公開処理がまだ無いことを表す */
-  autoExcluded?: AutoExcludedFiles | null;
+  /** 直近に送信した内容で自動除外したファイル。null は、この検出を通して送信したことがまだ無いことを表す */
+  autoExcluded?: AutoExcludedRecord | null;
 }
 
 /** 未知の状態は公開中 / 公開済みへ寄せず、行の破損として失敗させる */
@@ -213,9 +213,10 @@ export class SharedContentRepository {
       lastError: string | null;
       extraExcludeNames?: readonly string[];
       releasedPaths?: readonly string[];
+      autoExcluded?: AutoExcludedRecord;
     },
   ): void {
-    const { extraExcludeNames: extra, releasedPaths: released } = patch;
+    const { extraExcludeNames: extra, releasedPaths: released, autoExcluded } = patch;
     this.db.query((db) =>
       db
         .prepare(
@@ -223,6 +224,7 @@ export class SharedContentRepository {
               SET status = ?, updatedAt = ?, publishedAt = ?, stoppedAt = ?, lastError = ?
                   ${extra === undefined ? "" : ", extraExcludeNames = ?"}
                   ${released === undefined ? "" : ", releasedPaths = ?"}
+                  ${autoExcluded === undefined ? "" : ", autoExcluded = ?"}
             WHERE id = ?`,
         )
         .run(
@@ -233,12 +235,13 @@ export class SharedContentRepository {
           patch.lastError,
           ...(extra === undefined ? [] : [listColumn(extra)]),
           ...(released === undefined ? [] : [listColumn(released)]),
+          ...(autoExcluded === undefined ? [] : [JSON.stringify(autoExcluded)]),
           id,
         ),
     );
   }
   /** 自動除外の記録だけを差し替える。`updatedAt` は公開ライフサイクルの時刻なので触らない */
-  updateSharedContentAutoExcluded(id: string, record: AutoExcludedFiles): void {
+  updateSharedContentAutoExcluded(id: string, record: AutoExcludedRecord): void {
     this.db.query((db) =>
       db.prepare("UPDATE shared_contents SET autoExcluded = ? WHERE id = ?").run(JSON.stringify(record), id),
     );

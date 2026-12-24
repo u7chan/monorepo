@@ -42,6 +42,7 @@ import {
   SHARED_CONTENT_MAX_PATH_LENGTH,
   validateReleasedPaths,
   type AutoExcludedFiles,
+  type AutoExcludedRecord,
 } from "./shared-content-detection";
 import type { SharedContentExclusions } from "./shared-content-exclusions";
 import type { SharedContentRow, SharedContentSourceKind, SharedContentStatus } from "./shared-content-repository";
@@ -184,9 +185,10 @@ export interface SharedContentStore {
       /** 渡したときだけ、状態と同じ 1 つの書き込みで置き換える */
       extraExcludeNames?: readonly string[];
       releasedPaths?: readonly string[];
+      autoExcluded?: AutoExcludedRecord;
     },
   ): void;
-  updateSharedContentAutoExcluded(id: string, record: AutoExcludedFiles): void;
+  updateSharedContentAutoExcluded(id: string, record: AutoExcludedRecord): void;
   getSharedContent(id: string): SharedContentRow | undefined;
   /** `sessionId` を渡すと、その会話で作った共有物だけを返す (GUI の「この会話の共有物」) */
   listSharedContents(sessionId?: string): SharedContentRow[];
@@ -859,9 +861,10 @@ export class SharedContentsService {
     let tempDir: string | undefined;
     try {
       tempDir = await mkdtemp(join(this.#tempRoot, "u7agent-shared-"));
-      const { assets, config } = await this.#readAssets(row, tempDir, scope);
+      const { assets, config, autoExcluded } = await this.#readAssets(row, tempDir, scope);
       const credential = this.#credentialFor(row);
       if (!credential) throw new SharedContentSourceError(SHARED_CONTENT_ACCOUNT_MISMATCH);
+      this.#recordAutoExcluded(row.id, autoExcluded);
       await this.#createCloudflare(credential).publishAssets(row.remoteId ?? "", assets, config);
       try {
         this.#store.updateSharedContentState(row.id, {
@@ -870,6 +873,7 @@ export class SharedContentsService {
           publishedAt: this.#now(),
           stoppedAt: null,
           lastError: null,
+          autoExcluded: { ...autoExcluded, confirmed: true },
         });
       } catch (error) {
         // 公開は成功している。状態を保存できなくても「進行中」のまま放置せず、照会して結果不明を残す
@@ -893,11 +897,29 @@ export class SharedContentsService {
     }
   }
 
+  /**
+   * 送信の直前に残す。送る前の検証で止まった更新は公開中の版に触れないので、前回の記録を書き換えない。
+   * 送信の失敗でも前回の記録へは戻さない (デプロイの後の段階で失敗すると、新しい版が公開されている)。
+   */
+  #recordAutoExcluded(id: string, autoExcluded: AutoExcludedFiles): void {
+    try {
+      this.#store.updateSharedContentAutoExcluded(id, { ...autoExcluded, confirmed: false });
+    } catch (error) {
+      // 除外したことを伝えられないまま公開しない
+      console.warn(`[u7agent] shared content exclusion record failed: ${this.#maskError(messageFor(error))}`);
+      throw new SharedContentSourceError(SHARED_CONTENT_STORE_ERROR);
+    }
+  }
+
   async #readAssets(
     row: SharedContentRow,
     tempDir: string,
     { excludeNames, releasedPaths }: PublishScope,
-  ): Promise<{ assets: CloudflareAsset[]; config: { headers?: string; redirects?: string } }> {
+  ): Promise<{
+    assets: CloudflareAsset[];
+    config: { headers?: string; redirects?: string };
+    autoExcluded: AutoExcludedFiles;
+  }> {
     const workspace = this.#workspace;
     if (!workspace) throw new SharedContentSourceError(SHARED_CONTENT_SANDBOX_UNAVAILABLE);
     const zipPath = join(tempDir, "source.zip");
@@ -945,13 +967,6 @@ export class SharedContentsService {
       throw zipErrorFor(error);
     }
     const { entries, autoExcluded } = excludeDangerousEntries(archive.entries, releasedPaths);
-    try {
-      this.#store.updateSharedContentAutoExcluded(row.id, autoExcluded);
-    } catch (error) {
-      // 除外したことを伝えられないまま公開しない
-      console.warn(`[u7agent] shared content exclusion record failed: ${this.#maskError(messageFor(error))}`);
-      throw new SharedContentSourceError(SHARED_CONTENT_STORE_ERROR);
-    }
     if (entries.length > SHARED_CONTENT_MAX_ENTRIES) throw new SharedContentSourceError(SHARED_CONTENT_TOO_MANY_FILES);
     const files = validateSharedAssetEntries(entries);
     const assetsDir = join(tempDir, "assets");
@@ -994,7 +1009,7 @@ export class SharedContentsService {
         hash: cloudflareAssetHash(content, contentType),
       });
     }
-    return { assets, config };
+    return { assets, config, autoExcluded };
   }
 
   /**

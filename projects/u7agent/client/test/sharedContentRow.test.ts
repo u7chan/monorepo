@@ -372,7 +372,7 @@ test("危険なファイル: 解除済みと直近の自動除外を行で確認
   const html = render(
     item({
       releasedPaths: ["docs/demo.key"],
-      autoExcluded: { files: [{ path: ".env", reason: "env" }], truncated: false },
+      autoExcluded: { files: [{ path: ".env", reason: "env" }], truncated: false, confirmed: true },
     }),
   );
   assert.match(html, /除外を解除 1 件/);

@@ -13,8 +13,8 @@ export const SHARE_DANGEROUS_NONE_NOTE = "該当するファイルはありま�
 export const SHARE_DANGEROUS_UNCHECKED_NOTE =
   "検出は未確認です。公開時に見つかったファイルは自動で除き、完了後に表示します。";
 export const SHARE_DANGEROUS_TRUNCATED_NOTE = "ほかにもあります。表示していないファイルも除きます。";
-export const SHARE_DANGEROUS_FIRST_UPDATE_NOTE =
-  "前回の公開は、自動の除外より前のものです。ここに出たファイルが公開中の版に入っている場合は、更新すると公開物から消えます。";
+export const SHARE_DANGEROUS_LIVE_NOTE =
+  "公開中の版は、自動の除外より前のものか、更新が完了していないものです。該当するファイルが入っている場合は、更新すると公開物から消えます。";
 export const SHARE_RELEASED_SAVED_NOTE = "解除したファイルは、次の更新でも解除したままです。";
 export const SHARE_EXCLUDED_LABEL = "公開しません";
 export const SHARE_RELEASED_LABEL = "解除済み";
@@ -93,7 +93,7 @@ export function shareDangerousRows(
   });
 }
 
-type AutoExcludedItem = Pick<SharedContentResponse, "autoExcluded" | "status" | "lastError">;
+type AutoExcludedItem = Pick<SharedContentResponse, "autoExcluded" | "status">;
 
 /** 直近の公開処理で除いたファイルの見出し。無ければ null。公開処理中は前回の記録なので出さない */
 export function sharedContentAutoExcludedSummary(item: AutoExcludedItem): string | null {
@@ -102,9 +102,16 @@ export function sharedContentAutoExcludedSummary(item: AutoExcludedItem): string
   return `直近の公開処理で自動除外 ${record.files.length} 件${record.truncated ? "以上" : ""}`;
 }
 
-/** 失敗した更新の記録は配信中の版と一致しないので、消えたと読ませない */
+/** 成功で終わっていない更新の記録は公開中の版と一致しないことがあるので、消えたと読ませない */
 export function sharedContentAutoExcludedStale(item: AutoExcludedItem): boolean {
-  return item.status === "published" && item.lastError !== null;
+  return item.status === "published" && item.autoExcluded?.confirmed === false;
+}
+
+/** 公開中の版に、いまは自動で除くファイルが入っていることがあり得るか（検出より前の公開か、結果が未確定） */
+export function sharedContentMayHoldDangerous(
+  item: Pick<SharedContentResponse, "autoExcluded" | "publishedAt">,
+): boolean {
+  return item.publishedAt !== null && item.autoExcluded?.confirmed !== true;
 }
 
 export function sharedContentReleasedSummary(paths: readonly string[]): string {
@@ -120,7 +127,7 @@ export function sharedContentDangerousConfirmLines(
   const released = item.releasedPaths ?? [];
   const rest = released.length - CONFIRM_PATHS;
   return [
-    item.autoExcluded === null && item.publishedAt !== null
+    sharedContentMayHoldDangerous(item)
       ? "鍵や環境設定と判断したファイルは自動で除きます。前回の公開に含まれていた場合は、公開物から消えます。"
       : "鍵や環境設定と判断したファイルは自動で除き、完了後に一覧へ表示します。",
     ...(released.length === 0

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import {
   dangerousReasonLabel,
-  SHARE_DANGEROUS_FIRST_UPDATE_NOTE,
+  SHARE_DANGEROUS_LIVE_NOTE,
   SHARE_DANGEROUS_NONE_NOTE,
   SHARE_DANGEROUS_NOTE,
   SHARE_DANGEROUS_TRUNCATED_NOTE,
@@ -27,8 +27,8 @@ export type ShareDangerousFilesProps = {
   loading: boolean;
   /** null は保存値の破損。空の一覧と見分けられるよう、設定し直すまで一覧を出さない */
   releasedPaths: readonly string[] | null;
-  /** 検出を通していない前回の公開を更新する */
-  firstUpdate: boolean;
+  /** 公開中の版に該当するファイルが入っていることがあり得る */
+  liveMayHold: boolean;
   disabled: boolean;
   onChange: (paths: readonly string[]) => void;
 };
@@ -39,7 +39,7 @@ export function ShareDangerousFiles({
   settled,
   loading,
   releasedPaths,
-  firstUpdate,
+  liveMayHold,
   disabled,
   onChange,
 }: ShareDangerousFilesProps) {
@@ -57,6 +57,7 @@ export function ShareDangerousFiles({
   }
   const rows = shareDangerousRows(detection, releasedPaths, settled);
   const excludedCount = rows.filter((row) => !row.released).length;
+  const unchecked = !loading && (!settled || detection?.checked !== true);
   const full = releasedPaths.length >= SHARE_RELEASED_MAX_PATHS;
   const toggle = (row: ShareDangerousRow) =>
     onChange(row.released ? releasedPaths.filter((path) => path !== row.path) : [...releasedPaths, row.path]);
@@ -111,11 +112,9 @@ export function ShareDangerousFiles({
       {settled && detection?.checked === true && rows.length === 0 ? (
         <p className="break-words text-ink-soft">{SHARE_DANGEROUS_NONE_NOTE}</p>
       ) : null}
-      {!loading && (!settled || detection?.checked !== true) ? (
-        <p className="break-words text-warn">{SHARE_DANGEROUS_UNCHECKED_NOTE}</p>
-      ) : null}
-      {firstUpdate && (excludedCount > 0 || detection?.checked === false) ? (
-        <p className="text-1xs break-words text-warn">{SHARE_DANGEROUS_FIRST_UPDATE_NOTE}</p>
+      {unchecked ? <p className="break-words text-warn">{SHARE_DANGEROUS_UNCHECKED_NOTE}</p> : null}
+      {liveMayHold && (excludedCount > 0 || unchecked) ? (
+        <p className="text-1xs break-words text-warn">{SHARE_DANGEROUS_LIVE_NOTE}</p>
       ) : null}
     </Section>
   );

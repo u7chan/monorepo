@@ -53,8 +53,13 @@ export const SharedContentResponseSchema = z.object({
   extraExcludeNames: z.array(z.string()).nullable(),
   /** 次の更新でも検出を解除するパス。null は保存値の破損で、設定し直すまで更新できない */
   releasedPaths: z.array(z.string()).nullable(),
-  /** 直近の公開処理で自動除外したファイル (公開の成否とは別)。null は検出を通した公開処理がまだ無い */
-  autoExcluded: z.object({ files: z.array(SharedContentDangerousFileSchema), truncated: z.boolean() }).nullable(),
+  /**
+   * 直近に送信した内容で自動除外したファイル。null は検出を通して送信したことがまだ無い。
+   * `confirmed: false` は送信が成功で終わっておらず、公開中の版と一致するか分からない
+   */
+  autoExcluded: z
+    .object({ files: z.array(SharedContentDangerousFileSchema), truncated: z.boolean(), confirmed: z.boolean() })
+    .nullable(),
 });
 export type SharedContentResponse = z.infer<typeof SharedContentResponseSchema>;
 export const SharedContentsResponseSchema = z.object({

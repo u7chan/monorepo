@@ -29,7 +29,7 @@ import {
   shareExtraBlockedReason,
   shareExtraResolving,
 } from "../lib/sharedContentExtraExcludes";
-import { SHARE_RELEASED_RESET_NOTE } from "../lib/sharedContentDangerous";
+import { sharedContentMayHoldDangerous, SHARE_RELEASED_RESET_NOTE } from "../lib/sharedContentDangerous";
 import { sharePreviewSummary } from "../lib/sharedContentPreview";
 import type { SharedContentResponse } from "../types";
 import {
@@ -283,11 +283,7 @@ export function ShareContentDialogView({
                     settled={share.preview.status === "ready"}
                     loading={share.preview.status === "loading"}
                     releasedPaths={releasedPaths}
-                    firstUpdate={
-                      primary.kind === "update" &&
-                      primary.item.autoExcluded === null &&
-                      primary.item.publishedAt !== null
-                    }
+                    liveMayHold={primary.kind === "update" && sharedContentMayHoldDangerous(primary.item)}
                     disabled={extraResolving}
                     onChange={share.setReleasedPaths}
                   />

@@ -7,6 +7,7 @@ import {
   sharedContentAutoExcludedStale,
   sharedContentAutoExcludedSummary,
   sharedContentDangerousConfirmLines,
+  sharedContentMayHoldDangerous,
   type ShareDetection,
 } from "../src/lib/sharedContentDangerous";
 
@@ -69,19 +70,36 @@ test("表示: 公開元に無い解除済みのパスも残し、未確認を「
 test("記録: 無い・空・公開処理中は出さず、失敗した更新では配信中の版と違い得ると分かる", () => {
   const base = {
     status: "published" as const,
-    lastError: null,
-    autoExcluded: { files: [env], truncated: false },
+    autoExcluded: { files: [env], truncated: false, confirmed: true },
   };
   assert.match(sharedContentAutoExcludedSummary(base) ?? "", /自動除外 1 件$/);
   assert.match(
-    sharedContentAutoExcludedSummary({ ...base, autoExcluded: { files: [env], truncated: true } }) ?? "",
+    sharedContentAutoExcludedSummary({ ...base, autoExcluded: { files: [env], truncated: true, confirmed: true } }) ??
+      "",
     /1 件以上$/,
   );
   assert.equal(sharedContentAutoExcludedSummary({ ...base, autoExcluded: null }), null);
-  assert.equal(sharedContentAutoExcludedSummary({ ...base, autoExcluded: { files: [], truncated: false } }), null);
+  assert.equal(
+    sharedContentAutoExcludedSummary({ ...base, autoExcluded: { files: [], truncated: false, confirmed: true } }),
+    null,
+  );
   assert.equal(sharedContentAutoExcludedSummary({ ...base, status: "publishing" }), null);
   assert.equal(sharedContentAutoExcludedStale(base), false);
-  assert.equal(sharedContentAutoExcludedStale({ ...base, lastError: "公開に失敗しました" }), true);
+  const unconfirmed = { ...base, autoExcluded: { ...base.autoExcluded, confirmed: false } };
+  assert.equal(sharedContentAutoExcludedStale(unconfirmed), true);
+  assert.equal(sharedContentAutoExcludedStale({ ...unconfirmed, status: "failed" }), false);
+});
+
+test("公開中の版: 検出より前の公開と、結果が未確定の更新だけを「残っていることがある」とする", () => {
+  const record = { files: [], truncated: false };
+  const may = (
+    autoExcluded: { files: []; truncated: boolean; confirmed: boolean } | null,
+    publishedAt: number | null,
+  ) => sharedContentMayHoldDangerous({ autoExcluded, publishedAt });
+  assert.equal(may(null, 1), true);
+  assert.equal(may({ ...record, files: [], confirmed: false }, 1), true);
+  assert.equal(may({ ...record, files: [], confirmed: true }, 1), false);
+  assert.equal(may(null, null), false, "公開したことが無ければ残りようがない");
 });
 
 test("更新の確認: 検出より前の公開には消え得ることを、解除があればパスを出す", () => {
@@ -89,7 +107,7 @@ test("更新の確認: 検出より前の公開には消え得ることを、解
   assert.match(before.join(), /公開物から消えます/);
   const after = sharedContentDangerousConfirmLines({
     releasedPaths: Array.from({ length: 7 }, (_, index) => `${index}.key`),
-    autoExcluded: { files: [], truncated: false },
+    autoExcluded: { files: [], truncated: false, confirmed: true },
     publishedAt: 1,
   });
   assert.doesNotMatch(after.join(), /公開物から消えます/);

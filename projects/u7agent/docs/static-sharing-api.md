@@ -32,7 +32,7 @@
 
 `extraExcludeNames` は共有物ごとの追加除外（[公開の除外](static-sharing-design.md#公開の除外)）で、整形と検証は共通の除外の PUT と同じ（400 は `state: "not_stored"`）。更新（`POST /api/shared-contents/:id/publish`）の入力は `{ extraExcludeNames?, releasedPaths? }` で、**本文なし・省略は保存値を維持し、配列は置き換える**（`[]` は追加なし）。`null` は 400。応答の一覧・詳細は保存値を `extraExcludeNames` で返し、壊れた保存値は `null` にする。その行の更新は配列を渡すまで 409。
 
-`releasedPaths` は [危険ファイルの検出](static-sharing-design.md#危険ファイルの検出) を解除するパス（公開元からの相対）。省略・配列・`null`・壊れた保存値の扱いは `extraExcludeNames` と同じ。不正なパスと件数の上限超は 400。パスは字面で照合するので空白を整えず、重複だけを畳む。応答の `autoExcluded` は直近の公開処理で自動除外したファイル `{ files: [{ path, reason }], truncated }` で、検出を通した公開処理がまだ無ければ `null`。
+`releasedPaths` は [危険ファイルの検出](static-sharing-design.md#危険ファイルの検出) を解除するパス（公開元からの相対）。省略・配列・`null`・壊れた保存値の扱いは `extraExcludeNames` と同じ。不正なパスと件数の上限超は 400。パスは字面で照合するので空白を整えず、重複だけを畳む。応答の `autoExcluded` は直近に送信した内容で自動除外したファイル `{ files: [{ path, reason }], truncated, confirmed }` で、検出を通して送信したことがまだ無ければ `null`。`confirmed: false` は送信が成功で終わっておらず、公開中の版と一致するか分からないことを表す。
 
 一覧は `sessionId` クエリで絞り込める（共有ダイアログの「この会話の共有物」）。省略時は全件で、管理一覧はこちらを使う。空文字は指定なしとして扱う。
 

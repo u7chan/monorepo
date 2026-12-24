@@ -20,6 +20,12 @@ export interface AutoExcludedFiles {
   truncated: boolean;
 }
 
+/** 共有物の行に残す記録。送信の直前に `confirmed: false` で書き、公開の成功と一緒に `true` にする */
+export interface AutoExcludedRecord extends AutoExcludedFiles {
+  /** false の間は、この記録と公開中の版が一致するか分からない (送信の失敗・結果不明・中断) */
+  confirmed: boolean;
+}
+
 export const AUTO_EXCLUDED_MAX_FILES = SANDBOX_MAX_PLAN_PATHS;
 export const SHARED_CONTENT_RELEASED_MAX_PATHS = ARCHIVE_EXCLUDE_MAX_NAMES;
 export const SHARED_CONTENT_RELEASED_COUNT_ERROR = `除外を解除できるファイルは ${SHARED_CONTENT_RELEASED_MAX_PATHS} 件までです`;
@@ -78,12 +84,13 @@ export function parseStoredReleasedPaths(value: unknown): string[] | null {
 }
 
 /** 自動除外の記録を読む。表示だけに使う値なので、読めなければ記録なし (null) として扱う */
-export function parseStoredAutoExcluded(value: unknown): AutoExcludedFiles | null {
+export function parseStoredAutoExcluded(value: unknown): AutoExcludedRecord | null {
   const parsed = parseJson(value);
   if (typeof parsed !== "object" || parsed === null) return null;
-  const { files, truncated } = parsed as { files?: unknown; truncated?: unknown };
+  const { files, truncated, confirmed } = parsed as { files?: unknown; truncated?: unknown; confirmed?: unknown };
+  if (typeof confirmed !== "boolean") return null;
   if (!Array.isArray(files) || typeof truncated !== "boolean" || !files.every(isDangerousFile)) return null;
-  return { files: files.map(({ path, reason }) => ({ path, reason })), truncated };
+  return { files: files.map(({ path, reason }) => ({ path, reason })), truncated, confirmed };
 }
 
 function parseJson(value: unknown): unknown {

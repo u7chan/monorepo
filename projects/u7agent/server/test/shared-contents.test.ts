@@ -2714,6 +2714,7 @@ test("危険ファイル: サイズ・秘密値の検証より先に落として
         { path: "big.pem", reason: "private-key" },
       ],
       truncated: false,
+      confirmed: true,
     });
   } finally {
     zip.cleanup();
@@ -2795,4 +2796,59 @@ test("危険ファイルの記録を保存できなければ、何も送らず�
   } finally {
     zip.cleanup();
   }
+});
+
+// 公開中の版は変わらないので、記録も「検出より前の公開」のまま残す (画面の注意が消えない)。
+test("危険ファイルの記録: 送信の前に止まった更新では、前回の記録を変えない", async () => {
+  const secret = "sk-super-secret-value";
+  const cases: [string, Record<string, string>, Partial<SetupOptions>][] = [
+    ["index.html なし", { "main.html": "x", ".env": "x" }, {}],
+    ["秘密値", { "index.html": secret, ".env": "x" }, { secretValues: [secret] }],
+  ];
+  for (const [label, files, options] of cases) {
+    const zip = zipFactory(files);
+    const { service, store } = setup({ zip, ...options });
+    try {
+      const previous = { files: [], truncated: false, confirmed: true };
+      for (const [id, autoExcluded] of [
+        ["before", null],
+        ["after", previous],
+      ] as const) {
+        store.rows.set(id, rowOf(id, { status: "published", publishedAt: 1, autoExcluded }));
+        await service.publish(id);
+        await service.waitForIdle(id);
+        const row = service.get(id);
+        assert.deepEqual([row.status, row.lastError === null], ["published", false], label);
+        assert.deepEqual(row.autoExcluded, autoExcluded, label);
+      }
+    } finally {
+      zip.cleanup();
+    }
+  }
+});
+
+test("危険ファイルの記録: 送信が成功で終わるまで未確定とし、次の成功で確定する", async () => {
+  const zip = zipFactory({ "index.html": "<h1>hi</h1>", ".env": "x" });
+  const files = [{ path: ".env", reason: "env" }];
+  for (const kind of ["invalid", "timeout"] as const) {
+    let fail = true;
+    const { service, store } = setup({
+      zip,
+      cloudflare: {
+        publishAssets: async () => {
+          assert.equal(store.rows.get("a")?.autoExcluded?.confirmed, false, "送信の前に記録がある");
+          if (fail) throw new CloudflareApiError(kind);
+        },
+      },
+    });
+    store.rows.set("a", rowOf("a", { status: "published", publishedAt: 1, autoExcluded: null }));
+    await service.publish("a");
+    await service.waitForIdle("a");
+    assert.deepEqual(service.get("a").autoExcluded, { files, truncated: false, confirmed: false }, kind);
+    fail = false;
+    await service.publish("a");
+    await service.waitForIdle("a");
+    assert.deepEqual(service.get("a").autoExcluded, { files, truncated: false, confirmed: true }, kind);
+  }
+  zip.cleanup();
 });

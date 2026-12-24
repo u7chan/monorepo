@@ -3070,7 +3070,7 @@ test("migrates a v53 db additively and round-trips the dangerous file columns", 
     lastError: null,
   };
   const state = { status: "published" as const, updatedAt: 9, publishedAt: 1, stoppedAt: null, lastError: null };
-  const record = { files: [{ path: ".env", reason: "env" as const }], truncated: true };
+  const record = { files: [{ path: ".env", reason: "env" as const }], truncated: true, confirmed: false };
   try {
     const seed = AppDb.open({ storeDir: dir });
     seed.sharedContents.insertSharedContent(row);
@@ -3092,6 +3092,8 @@ test("migrates a v53 db additively and round-trips the dangerous file columns", 
     db.sharedContents.updateSharedContentState("a", { ...state, releasedPaths: ["x/ a.key"] });
     db.sharedContents.updateSharedContentState("a", state);
     assert.deepEqual(read(), [["x/ a.key"], record, 9], "渡さない更新は保存値を維持する");
+    db.sharedContents.updateSharedContentState("a", { ...state, autoExcluded: { ...record, confirmed: true } });
+    assert.deepEqual(read(), [["x/ a.key"], { ...record, confirmed: true }, 9]);
     db.sharedContents.insertSharedContent({ ...row, id: "b", remoteId: "u7s-b", releasedPaths: ["b.pem"] });
     assert.deepEqual(db.sharedContents.getSharedContent("b")?.releasedPaths, ["b.pem"]);
     db.close();

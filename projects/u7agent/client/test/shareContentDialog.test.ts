@@ -7,7 +7,7 @@ import test from "node:test";
 import type { SharedContentsController } from "../src/hooks/useSharedContents";
 import { SHARE_EXTRA_BROKEN_NOTE, SHARE_EXTRA_RESOLVING_NOTE } from "../src/lib/sharedContentExtraExcludes";
 import {
-  SHARE_DANGEROUS_FIRST_UPDATE_NOTE,
+  SHARE_DANGEROUS_LIVE_NOTE,
   SHARE_DANGEROUS_NONE_NOTE,
   SHARE_DANGEROUS_UNCHECKED_NOTE,
   SHARE_RELEASED_BROKEN_NOTE,
@@ -793,7 +793,10 @@ const detected = (dangerous: Partial<SharedContentPreviewResponse["dangerous"]>)
 });
 
 test("危険なファイル: 除くファイルと解除済みを分け、1 件ずつ切り替えられる", () => {
-  const share = updatable({ releasedPaths: ["demo.key"], autoExcluded: { files: [], truncated: false } });
+  const share = updatable({
+    releasedPaths: ["demo.key"],
+    autoExcluded: { files: [], truncated: false, confirmed: true },
+  });
   const preview = detected({
     files: [{ path: "docs/.env", reason: "env" }],
     released: [{ path: "demo.key", reason: "private-key" }],
@@ -801,7 +804,7 @@ test("危険なファイル: 除くファイルと解除済みを分け、1 件�
   const html = render({ ...share, preview, detection: preview.preview.dangerous });
   assert.match(html, /aria-label="docs\/\.env の除外を解除して公開に含める"/);
   assert.match(html, /aria-label="demo\.key の解除をやめて公開から除く"/);
-  assert.equal(html.includes(SHARE_DANGEROUS_FIRST_UPDATE_NOTE), false);
+  assert.equal(html.includes(SHARE_DANGEROUS_LIVE_NOTE), false);
   assert.equal(isDisabled(actionTag(html, "更新する")), false);
 });
 
@@ -819,7 +822,7 @@ test("危険なファイル: 見つからないことと、確認できていな
 test("危険なファイル: 検出より前の公開を更新するときは、公開物から消え得ることを出す", () => {
   const preview = detected({ files: [{ path: ".env", reason: "env" }] });
   const html = render({ ...updatable(), preview, detection: preview.preview.dangerous });
-  assert.ok(html.includes(SHARE_DANGEROUS_FIRST_UPDATE_NOTE));
+  assert.ok(html.includes(SHARE_DANGEROUS_LIVE_NOTE));
 });
 
 test("危険なファイル: 解除の保存値が壊れているときは、設定し直すまで公開できない", () => {
@@ -835,9 +838,21 @@ test("危険なファイル: 確認画面に出ていなかった自動除外も
   const done = item({
     status: "published",
     publishedAt: PUBLISHED_AT,
-    autoExcluded: { files: [{ path: "late/server.pem", reason: "private-key" }], truncated: false },
+    autoExcluded: { files: [{ path: "late/server.pem", reason: "private-key" }], truncated: false, confirmed: true },
   });
   const html = render(controller({ items: [done], activeId: done.id }));
   assert.match(html, /自動除外 1 件/);
   assert.ok(html.includes("late/server.pem"));
+});
+
+// What: 取り直しに失敗すると直前の検出 (該当なし) が残る。それを根拠に、公開中の版の注意まで消さない
+test("危険なファイル: 検出が未確認の間は、公開中の版に残り得ることを出し続ける", () => {
+  const share = updatable();
+  const html = render({
+    ...share,
+    preview: { status: "failed", message: "取得できません" },
+    detection: { checked: true, files: [], truncated: false, released: [] },
+  });
+  assert.ok(html.includes(SHARE_DANGEROUS_UNCHECKED_NOTE));
+  assert.ok(html.includes(SHARE_DANGEROUS_LIVE_NOTE));
 });
