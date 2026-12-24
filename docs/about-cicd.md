@@ -121,7 +121,7 @@ gh api repos/<owner>/<repository>/actions/permissions/fork-pr-contributor-approv
 `main` への push で `.github/workflows/docker-build.yml` が起動します。ただし `projects` 配下の `docs` だけを変更した push では起動しません（`paths-ignore`）。`docs` は `final` ステージへ同梱しない方針のため、同梱が必要なファイルは `docs` 以外のディレクトリへ置きます。
 
 1. ジョブ開始時点の最新 `main` を checkout する（push の SHA には固定しない）
-2. push の `before`〜`after` の差分から変更プロジェクトを検出する。直前の CD が成功していなければ、最後に成功した CD のコミットから `after` までの差分を使う
+2. push の `before`〜`after` の差分から変更プロジェクトを検出する。直前の CD が成功していなければ、最後に成功した CD のコミットから `after` までの差分を使う。範囲の途中で取り消した変更も含める
 3. `final` ステージがあるプロジェクトだけを選ぶ
 4. checkout した最新 `main` から `final` ステージを `latest` と `sha-<short sha>` タグでビルドする
 5. `ghcr.io/<owner>/<repository>/<project>:latest` と `:sha-<short sha>` へ送信する
