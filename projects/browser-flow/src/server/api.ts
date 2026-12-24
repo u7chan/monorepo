@@ -242,7 +242,7 @@ export function createApi(service: Service) {
     })
     .post('/mcp-token', validateIssue, async (c) => {
       try {
-        return c.json({ token: await mcpToken.issue(c.req.valid('json').issuedAt) }, 201)
+        return c.json(await mcpToken.issue(c.req.valid('json').issuedAt), 201)
       } catch (error) {
         if (error instanceof TokenConflictError) return c.json({ error: error.message }, 409)
         throw error

@@ -45,7 +45,7 @@ export function createMcpToken(dataDir: string) {
       }
       await mkdir(dataDir, { recursive: true, mode: 0o700 })
       await replaceFile(path, JSON.stringify(saved))
-      return token
+      return { token, issuedAt: saved.issuedAt }
     })
 
   const revoke = () => inOrder(() => rm(path, { force: true }))
