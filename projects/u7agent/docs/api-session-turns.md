@@ -113,7 +113,7 @@ References are relative to /workspace/.agents/skills/reviewer.
 
 `publish_static_content`（[ask-user.md](ask-user.md#公開の承認publish_static_content)）のカードは、固定の `questions` と `answers`（`approval` だけ）に加えて `ToolCall.publish` を持つ。形の正は `server/src/schema/sharing.ts` の `PublishApprovalSchema`。
 
-- `publish` は公開元・対象（新規 / 更新）・件数とサイズ・層ごとの除外・危険ファイル・エージェントの説明で、承認の後の結末が決まると `result` が付く。待機の前と、カードを出さずに断った呼び出しには載らない
+- `publish` は公開元・対象（新規 / 更新）・件数とサイズ・層ごとの除外・危険ファイル・エージェントの説明で、承認の後の結末が決まると `result` が付く。`result.status` は `published` / `failed`（公開されていないと確かめられた失敗）/ `unconfirmed`（公開されている可能性がある）/ `changed` / `detached`。待機の前と、カードを出さずに断った呼び出しには載らない
 - `waitStartedAt` / `waitEndedAt` は回答待ちの区間で、`run.toolCalls` にだけ載る
 
 ### investigate（調査の委譲）

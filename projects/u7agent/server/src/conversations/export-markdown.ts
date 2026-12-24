@@ -266,7 +266,12 @@ function renderPublish({ publish, answers }: PublishCard): string {
     `- **回答:** ${answers?.[0]?.approval === undefined ? "（回答なしで終了）" : answers[0].approval ? "公開する" : "やめる"}`,
   ];
   if (result?.status === "published") lines.push(`- **URL:** ${result.url}`);
-  else if (result?.status === "detached") lines.push("- **結果:** 完了を待たずに停止");
+  else if (result?.status === "detached") {
+    lines.push("- **結果:** 完了を待たずに停止（公開されている可能性があります。設定 → 共有 で確認）");
+  } else if (result?.status === "unconfirmed") {
+    lines.push(`- **結果:** 未確認（公開されている可能性があります。設定 → 共有 で確認）: ${result.message}`);
+    if (result.url !== null) lines.push(`- **URL:** ${result.url}`);
+  } else if (result?.status === "failed") lines.push(`- **結果:** 公開できませんでした（${result.message}）`);
   else if (result !== undefined) lines.push(`- **結果:** 公開していません（${result.message}）`);
   return details("🌐 公開の承認", lines.join("\n"));
 }

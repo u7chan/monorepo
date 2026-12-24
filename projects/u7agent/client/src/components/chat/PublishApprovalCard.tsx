@@ -10,11 +10,13 @@ import {
   PUBLISH_PUBLIC_NOTE,
   PUBLISH_RELEASE_NOTE,
   publishRecordOf,
+  publishRecordUrl,
   publishSizeLabel,
   publishTargetNote,
   type PublishTone,
 } from "../../lib/publishApproval";
 import { dangerousReasonLabel } from "../../lib/sharedContentDangerous";
+import { visibleName } from "../../lib/visibleName";
 import type { AskUserAnswer, PublishApproval } from "../../types";
 import { DisclosureChevronIcon, ExternalLinkIcon, ShareIcon, WarningIcon } from "../icons";
 
@@ -28,8 +30,8 @@ export type PublishApprovalCardProps = {
   onAnswer: (toolCallId: string, answers: AskUserAnswer[]) => Promise<AnswerResult>;
   /** 設定 → 共有 の「公開の除外」へ移る。カードは待機のまま残る */
   onOpenExclusions?: () => void;
-  /** 同じ公開元の共有ダイアログを開く。未指定は導線を出さない */
-  onOpenShareDialog?: (directory: string) => void;
+  /** 同じ公開元の共有ダイアログを開く。更新のカードは対象の id も渡す。未指定は導線を出さない */
+  onOpenShareDialog?: (directory: string, shareId?: string) => void;
   /** 実行中などで共有ダイアログを開けない理由 */
   shareBlocked?: boolean;
 };
@@ -153,11 +155,11 @@ function PublishRecordView({
 }: {
   card: ToolCard;
   publish: PublishApproval;
-  onOpenShareDialog?: (directory: string) => void;
+  onOpenShareDialog?: (directory: string, shareId?: string) => void;
   shareBlocked: boolean;
 }) {
   const record = publishRecordOf(card);
-  const url = publish.result?.status === "published" ? publish.result.url : undefined;
+  const url = publishRecordUrl(publish);
   return (
     <section
       aria-label="公開の承認の記録"
@@ -168,7 +170,7 @@ function PublishRecordView({
           <ShareIcon />
         </span>
         <span className={cn("shrink-0 font-medium", TONE[record.tone])}>{record.label}</span>
-        <code className="min-w-0 text-2xs break-all text-ink-faint">{publish.sourcePath}</code>
+        <code className="min-w-0 text-2xs break-all text-ink-faint">{visibleName(publish.sourcePath)}</code>
       </div>
       {record.detail === undefined ? null : (
         <p className="text-1xs break-words whitespace-pre-line text-ink-soft">{record.detail}</p>
@@ -194,7 +196,9 @@ function PublishRecordView({
           <button
             type="button"
             disabled={shareBlocked}
-            onClick={() => onOpenShareDialog(publish.directory)}
+            onClick={() =>
+              onOpenShareDialog(publish.directory, publish.target.kind === "update" ? publish.target.id : undefined)
+            }
             className="btn-quiet w-fit px-2.5 singleColumn:min-h-11"
           >
             共有ダイアログを開く
@@ -211,11 +215,11 @@ function PublishFacts({ publish }: { publish: PublishApproval }) {
   return (
     <dl className="grid min-w-0 gap-1.5 text-1xs">
       <Fact label="公開元">
-        <code className="break-all">{publish.sourcePath}</code>
+        <code className="break-all">{visibleName(publish.sourcePath)}</code>
       </Fact>
       {target.kind === "update" ? (
         <Fact label="更新する共有物">
-          {target.name}
+          {visibleName(target.name)}
           {target.publicUrl === null ? null : (
             <span className="block break-all text-ink-muted">{target.publicUrl}</span>
           )}
@@ -292,7 +296,7 @@ function AgentNotes({ agent }: { agent: PublishApproval["agent"] }) {
             <ul className="grid gap-0.5">
               {agent.excludes.map(({ name, reason }, index) => (
                 <li key={`${index}:${name}`} className="break-words">
-                  <code className="break-all">{name}</code>
+                  <NameTag name={name} />
                   {reason === "" ? null : `: ${reason}`}
                 </li>
               ))}
@@ -319,14 +323,39 @@ const AUTO_EXCLUDED_SHOWN = 5;
 /** 既定だけで十数件になるため、長い一覧は畳む */
 const NAMES_SHOWN = 6;
 
+/** 名前はカンマや空白を含められるため、つなげて並べない (1 件の名前と複数の名前が同じ見た目になる) */
 function NameList({ names }: { names: readonly string[] }) {
   if (names.length === 0) return <span className="text-ink-muted">なし</span>;
-  const text = names.join(", ");
-  if (names.length <= NAMES_SHOWN) return <span className="break-all">{text}</span>;
   return (
-    <Disclosure summary={`${names.slice(0, NAMES_SHOWN).join(", ")} ほか ${names.length - NAMES_SHOWN} 件`}>
-      <span className="break-all">{text}</span>
-    </Disclosure>
+    <div className="grid min-w-0 gap-1">
+      <NameTags names={names.slice(0, NAMES_SHOWN)} />
+      {names.length <= NAMES_SHOWN ? null : (
+        <Disclosure summary={`ほか ${names.length - NAMES_SHOWN} 件`}>
+          <NameTags names={names.slice(NAMES_SHOWN)} />
+        </Disclosure>
+      )}
+    </div>
+  );
+}
+
+function NameTags({ names }: { names: readonly string[] }) {
+  return (
+    <ul className="flex min-w-0 flex-wrap gap-1">
+      {names.map((name) => (
+        <li key={name} className="flex min-w-0">
+          <NameTag name={name} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** 1 つの名前の範囲を枠で示す。右から左の文字が隣の表示を巻き込まないよう bdi で閉じる */
+function NameTag({ name }: { name: string }) {
+  return (
+    <code className="min-w-0 rounded-sm border border-line bg-soft px-1 break-all text-ink-soft">
+      <bdi>{visibleName(name)}</bdi>
+    </code>
   );
 }
 
@@ -335,7 +364,7 @@ function DangerousList({ files }: { files: PublishApproval["released"] }) {
     <ul className="grid min-w-0 gap-0.5">
       {files.map((file) => (
         <li key={file.path} className="min-w-0 text-ink-muted">
-          <code className="break-all text-ink-soft">{file.path}</code>（{dangerousReasonLabel(file.reason)}）
+          <NameTag name={file.path} />（{dangerousReasonLabel(file.reason)}）
         </li>
       ))}
     </ul>

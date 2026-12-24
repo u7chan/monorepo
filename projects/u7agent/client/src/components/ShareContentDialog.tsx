@@ -12,6 +12,7 @@ import {
   SHARE_NAME_MAX_LENGTH,
   SHARE_PREVIEW_FAILED_UPDATE_HINT,
   SHARE_PUBLISHING_NOTE,
+  SHARE_TARGET_MISSING_NOTE,
   SHARE_UPDATE_CONFIRM_NOTES,
   isSharedContentUndeployed,
   sharePrimaryAction,
@@ -25,6 +26,7 @@ import {
   SHARE_EXTRA_BROKEN_NOTE,
   SHARE_EXTRA_MAX_NAMES,
   SHARE_EXTRA_NOTE,
+  SHARE_EXTRA_RESOLVING_NOTE,
   SHARE_EXTRA_SAVED_NOTE,
   shareExtraBlockedReason,
   shareExtraResolving,
@@ -56,6 +58,8 @@ export type ShareContentTarget = {
   directory: string;
   /** 表示名の入力欄の初期値。空なら未入力で始め、送信時に API がディレクトリ名へ落とす */
   defaultName: string;
+  /** 更新先を決めて開くときの共有物。省略は同じ公開元の最新の 1 件 */
+  shareId?: string;
 };
 
 export type ShareContentDialogProps = {
@@ -81,7 +85,7 @@ export function ShareContentDialog({ sessionId, target, ...props }: ShareContent
     <ShareContentDialogView
       {...props}
       target={target}
-      share={useSharedContents({ sessionId, directory: target.directory })}
+      share={useSharedContents({ sessionId, directory: target.directory, shareId: target.shareId })}
     />
   );
 }
@@ -136,15 +140,20 @@ export function ShareContentDialogView({
 
   // 同じ公開元の共有物があれば、主操作を「更新する」にして新しい URL を増やさない。
   // 公開中だけは、閉じて開き直して `started` が失われても再送させない (Worker と URL を二重に作らない)
-  const primary = sharePrimaryAction(share.sourcePath, share.items);
+  const primary = sharePrimaryAction(share.sourcePath, share.items, target.shareId);
+  const pinnedLoading = target.shareId !== undefined && share.loading;
+  /** 公開・更新の操作を出せない。理由は本文に出す */
+  const unavailable = primary.kind === "publishing" || primary.kind === "missing";
   const { extraExcludeNames: extraNames, releasedPaths } = share;
   const scope = extraNames === null || releasedPaths === null ? null : { extraExcludeNames: extraNames, releasedPaths };
-  const extraResolving = shareExtraResolving({
-    listLoading: share.loading,
-    previewLoading: share.preview.status === "loading",
-    sourcePath: share.sourcePath,
-    items: share.items,
-  });
+  const extraResolving =
+    pinnedLoading ||
+    shareExtraResolving({
+      listLoading: share.loading,
+      previewLoading: share.preview.status === "loading",
+      sourcePath: share.sourcePath,
+      items: share.items,
+    });
   const blockedReason =
     runBlockedReason ??
     shareExtraBlockedReason({
@@ -153,11 +162,11 @@ export function ShareContentDialogView({
       resolving: extraResolving,
       primary: primary.kind,
     }) ??
-    (releasedPaths === null && primary.kind !== "publishing" ? SHARE_RELEASED_RESET_NOTE : undefined);
+    (releasedPaths === null && !unavailable ? SHARE_RELEASED_RESET_NOTE : undefined);
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (busy || started || primary.kind === "publishing" || blockedReason !== undefined || scope === null) return;
+    if (busy || started || unavailable || blockedReason !== undefined || scope === null) return;
     // フッターは両タブに出すので、一覧側から確定しても結果は「公開」タブに出す
     setTab("publish");
     if (primary.kind === "update") void share.update(primary.item.id, scope);
@@ -166,7 +175,7 @@ export function ShareContentDialogView({
 
   // 副次の新規作成は、押したときだけ実行する (同じ公開元の更新がある間の既定は更新)
   const createNew = () => {
-    if (busy || started || primary.kind === "publishing" || blockedReason !== undefined || scope === null) return;
+    if (busy || started || unavailable || blockedReason !== undefined || scope === null) return;
     setTab("publish");
     void share.share(target.directory, name, scope);
   };
@@ -251,6 +260,11 @@ export function ShareContentDialogView({
                 {primary.kind === "publishing" ? (
                   <p className="break-words text-warn">{SHARE_PUBLISHING_NOTE}</p>
                 ) : null}
+                {primary.kind === "missing" ? (
+                  <p role={pinnedLoading ? undefined : "alert"} className="break-words text-warn">
+                    {pinnedLoading ? SHARE_EXTRA_RESOLVING_NOTE : SHARE_TARGET_MISSING_NOTE}
+                  </p>
+                ) : null}
                 {primary.kind === "create" ? (
                   <label className="grid gap-1">
                     <span className="text-2xs font-semibold tracking-widest text-ink-faint uppercase">表示名</span>
@@ -267,7 +281,7 @@ export function ShareContentDialogView({
                     <span className="text-1xs text-ink-muted">表示名です。公開 URL は変わりません</span>
                   </label>
                 ) : null}
-                {primary.kind === "publishing" ? null : (
+                {unavailable ? null : (
                   <ShareExtraExcludes
                     names={extraNames}
                     input={extraInput}
@@ -277,7 +291,7 @@ export function ShareContentDialogView({
                   />
                 )}
                 {/* 追加除外が決まらないと検出できない。先にそちらを設定し直してもらう */}
-                {primary.kind === "publishing" || (extraNames === null && releasedPaths !== null) ? null : (
+                {unavailable || (extraNames === null && releasedPaths !== null) ? null : (
                   <ShareDangerousFiles
                     detection={share.detection}
                     settled={share.preview.status === "ready"}
@@ -289,9 +303,9 @@ export function ShareContentDialogView({
                   />
                 )}
                 {/* 除外を読み取れない間は、効かない一覧を「公開される内容」として見せない */}
-                {scope === null ? null : <SharePreview state={share.preview} />}
+                {scope === null || primary.kind === "missing" ? null : <SharePreview state={share.preview} />}
                 {/* プレビューが失敗すると公開元が分からない。存在を断定せず、更新する逃げ道だけを案内する */}
-                {share.preview.status === "failed" && share.sourcePath === null ? (
+                {share.preview.status === "failed" && share.sourcePath === null && target.shareId === undefined ? (
                   <p className="text-1xs break-words text-ink-muted">{SHARE_PREVIEW_FAILED_UPDATE_HINT}</p>
                 ) : null}
                 {/* 4 行は毎回読ませたい量ではないので畳み、summary だけで要点が読めるようにする */}
@@ -382,7 +396,7 @@ export function ShareContentDialogView({
                 </button>
               ) : null}
               {/* 公開中は主操作を出さず、理由だけを本文に出す */}
-              {primary.kind === "publishing" ? null : (
+              {unavailable ? null : (
                 <button
                   type="submit"
                   className="btn-primary singleColumn:min-h-11"

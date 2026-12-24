@@ -75,8 +75,11 @@ type PublishStaticContentParams = Static<typeof publishStaticContentSchema>;
 
 /** 承認の待機と拒否の記録を持つ側 (SessionStore) */
 export interface PublishApprovalSessions {
-  /** この公開元が、新しいユーザー入力を待つ拒否の状態か */
-  isPublishDenied(sessionId: string, sourcePath: string): boolean;
+  /**
+   * この公開元のカードを出せない理由。`denied` は断られて新しい入力を待つ状態、`pending` は同じ公開元の
+   * カードが回答待ち。確認と `askPublish` の間に await を挟まないこと (並行する呼び出しが両方通る)
+   */
+  publishBlockOf(sessionId: string, sourcePath: string): "denied" | "pending" | undefined;
   /** カードを出して回答まで待つ。停止・取り消しでは reject する */
   askPublish(
     sessionId: string,
@@ -105,6 +108,9 @@ export function withPublishStaticContentTool(base: readonly string[], enabled: b
 
 const DENIED_TEXT =
   "この公開元の公開はユーザーが断りました。ユーザーの新しい指示があるまで、公開を求め直さないでください。";
+const PENDING_TEXT =
+  "同じ公開元の承認カードが回答待ちです。もう 1 枚は出していません。先のカードの回答を待ってください。";
+const BLOCKED_TEXT = { denied: DENIED_TEXT, pending: PENDING_TEXT };
 const DECLINED_TEXT =
   "ユーザーが公開をやめました。公開していません。ユーザーの新しい指示があるまで、公開を求め直さないでください。除外を解除して公開したい場合は、作業フォルダの共有ダイアログから行えることを伝えてください。";
 const STOPPED_TEXT = "停止したため、公開していません。";
@@ -132,6 +138,9 @@ function resultText(result: PublishApprovalResult): string {
   if (result.status === "published") return `Static content published.\nURL: ${result.url}\nShare ID: ${result.id}`;
   if (result.status === "detached") {
     return `停止したため、公開の完了を待たずに終わりました。公開処理は続いています。結果は 設定 → 共有（/settings/sharing）で確認できます。\nShare ID: ${result.id}`;
+  }
+  if (result.status === "unconfirmed") {
+    return `公開の結果を確認できませんでした。新しい内容が公開されている可能性があります: ${result.message}\n設定 → 共有（/settings/sharing）で状態を確認し、必要なら停止するよう、ユーザーに伝えてください。${result.url === null ? "" : `\nURL: ${result.url}`}\nShare ID: ${result.id}`;
   }
   if (result.status === "changed") {
     return `${result.message}。内容を確かめてから、もう一度呼び出してください（ユーザーに改めて確認します）。`;
@@ -186,16 +195,18 @@ export function createPublishStaticContentToolDefinitions(options: {
       let plan: AgentPublishPlan;
       try {
         const target = contents.resolveAgentPublish(input);
-        // 取得の前にも見るのは、断られた公開元の走査を繰り返させないため (確定の判定はカードを出す直前)
-        if (sessions.isPublishDenied(sessionId, target.sourcePath)) return toolResult(DENIED_TEXT, {}, true);
+        // 取得の前にも見るのは、出せないカードのための走査を繰り返させないため (確定の判定はカードを出す直前)
+        const blocked = sessions.publishBlockOf(sessionId, target.sourcePath);
+        if (blocked) return toolResult(BLOCKED_TEXT[blocked], {}, true);
         plan = await contents.prepareAgentPublish(input, target, signal);
       } catch (error) {
         if (signal?.aborted) return toolResult(STOPPED_TEXT, {}, true);
         return toolResult(`公開できませんでした: ${sharedContentFailureText(error)}`, {}, true);
       }
       const { sourcePath } = plan.target;
-      if (sessions.isPublishDenied(sessionId, sourcePath)) return toolResult(DENIED_TEXT, {}, true);
       const publish = maskPublishApproval({ ...plan.facts, agent: agentNotes(params, plan, masker) }, masker);
+      const blocked = sessions.publishBlockOf(sessionId, sourcePath);
+      if (blocked) return toolResult(BLOCKED_TEXT[blocked], {}, true);
       let answers: AskUserAnswer[];
       try {
         answers = await sessions.askPublish(

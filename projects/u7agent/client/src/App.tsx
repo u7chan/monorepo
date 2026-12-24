@@ -651,8 +651,11 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
   const publishActions = useMemo(
     () => ({
       onOpenExclusions: () => openSettingsTab("sharing", "exclusions"),
-      onOpenShareDialog: (directory: string) =>
-        setPublishShare({ sessionId: app.sessionId, target: { directory, defaultName: shareDialogTitle } }),
+      onOpenShareDialog: (directory: string, shareId?: string) =>
+        setPublishShare({
+          sessionId: app.sessionId,
+          target: { directory, defaultName: shareDialogTitle, ...(shareId === undefined ? {} : { shareId }) },
+        }),
       shareBlocked: shareBlockedReason !== undefined,
     }),
     [app.sessionId, openSettingsTab, shareBlockedReason, shareDialogTitle],

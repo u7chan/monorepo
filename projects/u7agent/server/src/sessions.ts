@@ -2656,8 +2656,12 @@ export class SessionStore {
     return { status: "ok" };
   }
 
-  isPublishDenied(sessionId: string, sourcePath: string): boolean {
-    return this.publishDenials.isDenied(sessionId, sourcePath, this.inputGeneration(sessionId));
+  publishBlockOf(sessionId: string, sourcePath: string): "denied" | "pending" | undefined {
+    if (this.publishDenials.isDenied(sessionId, sourcePath, this.inputGeneration(sessionId))) return "denied";
+    const pending = [...(this.records.get(sessionId)?.questions.values() ?? [])].some(
+      (question) => !question.settled && question.publishSource === sourcePath,
+    );
+    return pending ? "pending" : undefined;
   }
 
   isRunActive(sessionId: string): boolean {

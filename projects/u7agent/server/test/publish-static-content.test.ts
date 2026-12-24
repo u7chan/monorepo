@@ -41,6 +41,8 @@ class ToolSession {
   isStreaming = false;
   /** 次の実行で順に呼ぶ引数 */
   calls: ToolParams[] = [];
+  /** SDK の既定と同じく、1 つの応答のツールを並行に呼ぶ */
+  parallel = false;
   /** ツールを呼ばずに実行中のままにする (別の会話が動いている状態) */
   hang = false;
   #listeners = new Set<PiSessionEventListener>();
@@ -83,6 +85,7 @@ class ToolSession {
     try {
       this.#push({ role: "user", content: text, timestamp: Date.now() });
       if (this.hang) await new Promise<void>((resolve) => (this.#release = resolve));
+      if (this.parallel) await Promise.all(this.calls.splice(0).map((args) => this.#call(args)));
       for (const args of this.calls.splice(0)) await this.#call(args);
       const stopReason = this.#controller.signal.aborted ? "aborted" : "stop";
       this.#push({
@@ -683,6 +686,48 @@ withHarness("公開に失敗したら、共有物の状態と理由をカード�
   assert.equal(row.status, "failed");
   const history = (await h.payload()).messages.flatMap((message) => message.tools ?? []);
   assert.deepEqual(history[0]?.publish?.result, { status: "failed", message: row.lastError });
+});
+
+for (const [name, saveFails] of [
+  ["公開中と照会できた", (status: string, lastError: string | null) => status === "published" && lastError === null],
+  ["状態を一度も保存できない", () => true],
+] as const) {
+  withHarness(`公開の後に状態を保存できず、${name}ときは、未公開と言い切らずに確認先を返す`, async (h) => {
+    await h.send({ directory: "dist" });
+    const card = await h.card();
+    const store = h.bff.appDb.sharedContents;
+    const update = store.updateSharedContentState.bind(store);
+    store.updateSharedContentState = (id, patch) => {
+      if (saveFails(patch.status, patch.lastError)) throw new Error("disk full");
+      return update(id, patch);
+    };
+    await h.answer(true, card);
+    const result = await h.settled();
+    const [row] = h.rows();
+    assert.equal(h.cloudflare.manifests.length, 1, "Cloudflare への公開は済んでいる");
+    assert.equal(result.isError, true);
+    assert.match(result.text, /公開されている可能性/);
+    assert.match(result.text, /\/settings\/sharing/);
+    assert.ok(result.text.includes(row.publicUrl ?? "-"));
+    const history = (await h.payload()).messages.flatMap((message) => message.tools ?? []);
+    const recorded = history[0]?.publish?.result;
+    assert.ok(recorded?.status === "unconfirmed");
+    assert.equal(recorded.url, row.publicUrl);
+  });
+}
+
+withHarness("同じ公開元を並行に呼んでも、カードは 1 枚だけで、断った後に残らない", async (h) => {
+  h.agent.parallel = true;
+  await h.send({ directory: "dist" }, { directory: "./dist/", name: "別名" });
+  const card = await h.card();
+  await waitFor(() => h.agent.results.length === 1, 3000, "second call");
+  assert.match(h.agent.results[0].text, /回答待ち/);
+  assert.equal(h.agent.results[0].isError, true);
+  await h.answer(false, card);
+  await h.settled();
+  const questions = [...h.bff.store.records.get(h.sessionId)!.questions.values()];
+  assert.equal(questions.filter((question) => !question.settled).length, 0);
+  assert.deepEqual(h.rows(), []);
 });
 
 withHarness("エージェントの説明は、整形とマスクを通してから出す", async (h) => {

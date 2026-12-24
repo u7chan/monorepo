@@ -22,6 +22,7 @@ import {
   SHARE_PREVIEW_FAILED_UPDATE_HINT,
   SHARE_PUBLISHING_NOTE,
   SHARE_RUNNING_NOTE,
+  SHARE_TARGET_MISSING_NOTE,
   SHARE_UPDATE_CONFIRM_NOTES,
   SHARE_UPDATE_NOTE_INCOMPLETE,
   SHARE_UPDATE_NOTE_LIVE,
@@ -109,7 +110,7 @@ function readyPreview(sourcePath: string): SharedContentPreviewResponse {
 
 function render(
   share: SharedContentsController,
-  target: { directory: string; defaultName: string } = { directory: "dist", defaultName: "" },
+  target: { directory: string; defaultName: string; shareId?: string } = { directory: "dist", defaultName: "" },
   runBlockedReason?: string,
 ): string {
   return renderToStaticMarkup(
@@ -855,4 +856,17 @@ test("危険なファイル: 検出が未確認の間は、公開中の版に残
   });
   assert.ok(html.includes(SHARE_DANGEROUS_UNCHECKED_NOTE));
   assert.ok(html.includes(SHARE_DANGEROUS_LIVE_NOTE));
+});
+
+test("指定された更新先が消えていたら、選び直しを求めて公開の操作を出さない", () => {
+  const items = [item({ id: "latest", status: "published", publishedAt: PUBLISHED_AT })];
+  const preview = { status: "ready", preview: readyPreview("projects/app/dist") } as const;
+  const target = { directory: "dist", defaultName: "", shareId: "gone" };
+  const html = render(controller({ items, preview }), target);
+  assert.ok(html.includes(SHARE_TARGET_MISSING_NOTE));
+  for (const label of ["更新する", "共有する", "新しく共有"])
+    assert.equal(html.includes(`${label}</button>`), false, label);
+
+  const loading = render(controller({ loading: true, preview }), target);
+  assert.equal(loading.includes(SHARE_TARGET_MISSING_NOTE), false, "一覧を読むまでは無いと言い切らない");
 });

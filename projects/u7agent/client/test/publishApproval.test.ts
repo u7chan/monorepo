@@ -19,6 +19,7 @@ import {
   publishRecordOf,
   publishTargetNote,
 } from "../src/lib/publishApproval";
+import { visibleName } from "../src/lib/visibleName";
 import type { AskUserQuestion, PublishApproval, SessionPayload, ToolCall } from "../src/types";
 
 globalThis.location ??= { origin: "http://localhost" } as Location;
@@ -115,6 +116,10 @@ test("回答の後は、結末ごとに公開されたかどうかを言い切�
   assert.equal(record({ answers: yes, phase: "running" }), "公開しています…");
   assert.equal(withResult({ status: "published", id: "abc", url: URL_PUBLISHED }), "公開しました");
   assert.equal(withResult({ status: "failed", message: "x" }), "公開できませんでした");
+  assert.equal(
+    withResult({ status: "unconfirmed", id: "abc", url: URL_PUBLISHED, message: "x" }),
+    "公開の結果を確認できませんでした",
+  );
   assert.equal(withResult({ status: "changed", message: "x" }), "公開していません");
   assert.equal(withResult({ status: "detached", id: "abc" }), "完了を待たずに停止しました");
   assert.equal(withResult(undefined), "停止しました（公開していません）");
@@ -127,6 +132,36 @@ test("回答の後は、結末ごとに公開されたかどうかを言い切�
     publish: approval({ result: { status: "published", id: "abc", url: URL_PUBLISHED } }),
   });
   assert.ok(render(published).includes(`href="${URL_PUBLISHED}"`));
+
+  const unconfirmed = render(
+    cardOf({
+      phase: "done",
+      answers: yes,
+      publish: approval({ result: { status: "unconfirmed", id: "abc", url: URL_PUBLISHED, message: "x" } }),
+    }),
+  );
+  assert.match(unconfirmed, /公開されている可能性/);
+  assert.match(unconfirmed, /設定 → 共有/);
+  assert.ok(unconfirmed.includes(`href="${URL_PUBLISHED}"`), "見えているかを確かめられる");
+});
+
+test("除外名は 1 件ずつ区切り、つなげた名前や見えない文字を別の名前と見分けられる", () => {
+  const html = (addedExcludeNames: string[]) => render(cardOf({ publish: approval({ addedExcludeNames }) }));
+  const joined = html(["notes.txt, private.csv"]);
+  const split = html(["notes.txt", "private.csv"]);
+  assert.ok(joined.includes("<bdi>notes.txt, private.csv</bdi>"));
+  assert.ok(split.includes("<bdi>notes.txt</bdi>") && split.includes("<bdi>private.csv</bdi>"));
+
+  // 畳んだ見出しにも、名前をつなげて並べない
+  const many = Array.from({ length: 30 }, (_, index) => `name-${index}, x`);
+  for (const name of many) assert.ok(html(many).includes(`<bdi>${name}</bdi>`), name);
+
+  assert.equal(visibleName("a b.txt"), "a b.txt");
+  assert.equal(visibleName("日本語.txt"), "日本語.txt");
+  assert.equal(visibleName(" a  b "), "␣a␣␣b␣");
+  assert.equal(visibleName("a\u202etxt.exe"), "a⟨U+202E⟩txt.exe");
+  assert.equal(visibleName("a\u00a0b\u200b\n"), "a⟨U+00A0⟩b⟨U+200B⟩⟨U+000A⟩");
+  assert.equal(visibleName("a\u3164"), "a⟨U+3164⟩");
 });
 
 test("共有ダイアログの導線は「やめる」の後だけに出し、実行が終わるまで押せない", () => {

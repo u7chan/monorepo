@@ -849,11 +849,19 @@ export class SharedContentsService {
   async agentPublishResult(id: string, signal?: AbortSignal): Promise<PublishApprovalResult> {
     await this.waitForIdle(id, signal);
     if (this.#active.has(id)) return { status: "detached", id };
-    const row = this.#requireRow(id);
-    if (row.status === "published" && row.lastError === null) {
+    let row: SharedContentRow | undefined;
+    try {
+      row = this.#store.getSharedContent(id);
+    } catch {
+      // 受け付けた後なので、読めないことを失敗と言い切らない
+    }
+    if (row?.status === "published" && row.lastError === null) {
       return { status: "published", id, url: row.publicUrl ?? "" };
     }
-    return { status: "failed", message: agentPublishFailure(row) };
+    const message = row?.lastError ?? SHARED_CONTENT_RECONCILE_FAILED;
+    // 公開中・公開処理中のまま残った失敗は、どの版が見えているか分からない
+    if (row?.status === "failed" || row?.status === "stopped") return { status: "failed", message };
+    return { status: "unconfirmed", id, url: row?.publicUrl ?? null, message };
   }
 
   /**
@@ -1642,13 +1650,6 @@ function releasedFilesIn(manifest: ArtifactManifest): DangerousFile[] {
     const reason = detectDangerousFile(path);
     return reason === undefined ? [] : [{ path, reason }];
   });
-}
-
-function agentPublishFailure(row: SharedContentRow): string {
-  const reason = row.lastError ?? "公開の結果を確認できませんでした";
-  if (row.status === "publishing") return `${reason}。設定 → 共有（/settings/sharing）で停止すると、状態を確定できます`;
-  if (row.status === "published") return `公開の完了を確認できませんでした。公開中の版は最新とは限りません: ${reason}`;
-  return reason;
 }
 
 /** 公開ツールの失敗をモデルとカードへ返す文。利用者向けの固定文言だけを通し、想定外の例外は中身を出さない */

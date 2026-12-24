@@ -21,6 +21,7 @@ import {
   shareItemsPublishing,
   settleAcceptedDetail,
   sharePollDetailId,
+  shareExtraTarget,
   sharePrimaryAction,
   shareStatusView,
   shareUpdateNote,
@@ -168,6 +169,21 @@ test("主操作: 同じ公開元があれば更新、なければ新規、公開
   // 同じ公開元が公開中なら、公開済みの別行があっても再送しない
   const publishing = item({ id: "old" });
   assert.deepEqual(sharePrimaryAction(sourcePath, [published, publishing]), { kind: "publishing" });
+});
+
+// What: 更新先を指定して開いたら、同じ公開元の別の共有物や新規へ読み替えない
+test("主操作: 更新先の指定があれば、その共有物だけを対象にする", () => {
+  const sourcePath = "projects/app/dist";
+  const latest = item({ id: "latest", status: "published", publishedAt: PUBLISHED_AT });
+  const old = item({ id: "old", status: "stopped", publishedAt: PUBLISHED_AT, extraExcludeNames: ["notes.md"] });
+  const items = [latest, old];
+  assert.deepEqual(sharePrimaryAction(sourcePath, items, "old"), { kind: "update", item: old });
+  assert.deepEqual(sharePrimaryAction(null, items, "old"), { kind: "update", item: old });
+  assert.equal(shareExtraTarget(sourcePath, items, "old"), old, "除外と解除も指定した共有物から読む");
+  assert.deepEqual(sharePrimaryAction(sourcePath, [latest], "old"), { kind: "missing" });
+  assert.equal(shareExtraTarget(sourcePath, [latest], "old"), undefined);
+  assert.deepEqual(sharePrimaryAction("projects/app/site", items, "old"), { kind: "missing" });
+  assert.deepEqual(sharePrimaryAction(sourcePath, [latest, item({ id: "old" })], "old"), { kind: "publishing" });
 });
 
 // What: 更新の文言を状態ごとに出し分け、未デプロイと失敗は同じ復帰の文にする

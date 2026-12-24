@@ -80,7 +80,13 @@ export function maskPublishApproval(value: PublishApproval, masker: SecretMasker
               ? { ...result, url: mask(result.url) }
               : result.status === "detached"
                 ? result
-                : { ...result, message: mask(result.message) },
+                : result.status === "unconfirmed"
+                  ? {
+                      ...result,
+                      url: result.url === null ? null : mask(result.url),
+                      message: mask(result.message),
+                    }
+                  : { ...result, message: mask(result.message) },
         }),
   };
 }

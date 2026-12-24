@@ -30,6 +30,12 @@ export function publishRecordOf(card: Pick<ToolCard, "answers" | "publish" | "ph
       return { label: "公開しました", tone: "ok" };
     case "failed":
       return { label: "公開できませんでした", tone: "danger", detail: result.message };
+    case "unconfirmed":
+      return {
+        label: "公開の結果を確認できませんでした",
+        tone: "warn",
+        detail: `新しい内容が公開されている可能性があります。設定 → 共有 で状態を確認し、必要なら停止してください。\n${result.message}`,
+      };
     case "changed":
       return { label: "公開していません", tone: "warn", detail: result.message };
     case "detached":
@@ -43,6 +49,12 @@ export function publishRecordOf(card: Pick<ToolCard, "answers" | "publish" | "ph
         ? { label: "公開しています…", tone: "neutral" }
         : { label: "停止しました（公開していません）", tone: "neutral" };
   }
+}
+
+/** 記録に添える URL。結果が未確認でも、見えているかを確かめられるように出す */
+export function publishRecordUrl({ result }: PublishApproval): string | undefined {
+  if (result?.status === "published") return result.url;
+  return result?.status === "unconfirmed" ? (result.url ?? undefined) : undefined;
 }
 
 /** 「やめる」の後だけ、除外を見直すための共有ダイアログを開ける */

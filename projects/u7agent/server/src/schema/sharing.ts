@@ -97,7 +97,15 @@ export const PublishApprovalSchema = z.object({
   result: z
     .discriminatedUnion("status", [
       z.object({ status: z.literal("published"), id: z.string(), url: z.string() }),
+      /** 公開されていないと確かめられた失敗 (受付の前か、照会で非公開と分かったもの) */
       z.object({ status: z.literal("failed"), message: z.string() }),
+      /** 受付の後で結末を確かめられなかった。新しい版が公開されている可能性がある */
+      z.object({
+        status: z.literal("unconfirmed"),
+        id: z.string(),
+        url: z.string().nullable(),
+        message: z.string(),
+      }),
       /** 待っている間に公開対象が変わった。共有物には触れていない */
       z.object({ status: z.literal("changed"), message: z.string() }),
       /** 受付の後に停止した。公開処理は続いている */
