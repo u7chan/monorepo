@@ -104,19 +104,27 @@ export function openEditor(
   editorOpen.value = true
 }
 
+// 控えをそのまま使わない: 説明の欄がない版で控えた内容が、再読み込みのあとも残っている
+const withDescription = ({ url, name, description = '', ...rest }: PageFlow): PageFlow => ({
+  url,
+  name,
+  description,
+  ...rest,
+})
+
 function restoreEdit({ at, unsaved }: KeptEdit) {
   if (unsaved) {
     const { content, version, base } = unsaved
     address.value = content.url
     flowName.value = content.name
-    flowDescription.value = content.description
+    flowDescription.value = content.description ?? ''
     keepsShots.value = content.screenshots
     steps.value = content.steps.map(newStep)
     picks.value = content.fields
     if (version !== draftVersion.value) savedDraft.value = null
     draftVersion.value = version
-    draftBase = base
-    draftWarning.value = warnChangedFlow(base, editingFlow.value?.editable ?? null)
+    draftBase = base && withDescription(base)
+    draftWarning.value = warnChangedFlow(draftBase, editingFlow.value?.editable ?? null)
   }
   const selection = typeof at === 'number' ? steps.value[at]?.id : at
   if (selection !== undefined) select(selection)

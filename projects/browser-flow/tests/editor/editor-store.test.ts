@@ -497,6 +497,20 @@ describe('再読み込みしたときの復元', () => {
     expect(draftWarning.value).toContain('変更されました')
   })
 
+  it('説明の欄がない版で控えた変更も戻し、元のフローが変わったとは知らせない', () => {
+    const flow = savedFlow()
+    openEditor(flow)
+    rewriteStep(0, 'キャベツ')
+    const kept = JSON.parse(
+      JSON.stringify(currentEdit(), (key, value) => (key === 'description' ? undefined : value)),
+    )
+    closeEditor()
+    openEditor(flow, null, kept)
+    expect([steps.value[0]!.text, flowDescription.value]).toEqual(['キャベツ', ''])
+    expect(saveProblem()).toBe('最初から確かめると、保存できます')
+    expect(draftWarning.value).toBe('')
+  })
+
   it('下書きを変えていれば、同じ版の下書きだけを一時保存済みと比べる', () => {
     const draft: Draft = {
       url,

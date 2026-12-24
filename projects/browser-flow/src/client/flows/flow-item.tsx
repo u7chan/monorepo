@@ -1,7 +1,7 @@
 import type { FlowSummary } from '../../shared/types'
 import { openCredentials } from '../credentials/credentials-store'
 import { openEditor } from '../editor/editor-store'
-import { allowAgent } from '../mcp/mcp-store'
+import { allowAgent, changingPermission } from '../mcp/mcp-store'
 import { RunLog } from '../runs/run-log'
 import { RunFailure } from '../runs/run-failure'
 import { RunSteps } from '../runs/run-steps'
@@ -107,9 +107,14 @@ function AgentPermission({ flow }: { flow: FlowSummary }) {
       <input
         type="checkbox"
         checked={flow.agentAllowed}
-        onChange={(event: Event) =>
-          void allowAgent(flow.id, (event.currentTarget as HTMLInputElement).checked)
-        }
+        disabled={changingPermission.value}
+        onChange={(event: Event) => {
+          const input = event.currentTarget as HTMLInputElement
+          const allowed = input.checked
+          // 押した結果のままにしない: 保存に失敗すると値が前回と同じで、描き直しても戻らない
+          input.checked = flow.agentAllowed
+          void allowAgent(flow.id, allowed)
+        }}
       />
       Agent に許可
     </label>

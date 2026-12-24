@@ -51,8 +51,12 @@ const list = async () => (await (await send('GET', '/api/flows')).json()) as Flo
 const allow = async (id: string, allowed = true) =>
   expect((await send('PUT', `/api/flows/${id}/agent`, { allowed })).status).toBe(200)
 
-const issue = async () =>
-  ((await (await send('POST', '/api/mcp-token')).json()) as { token: string }).token
+const requestToken = (issuedAt: unknown) => send('POST', '/api/mcp-token', { issuedAt })
+
+const issue = async () => {
+  const response = await requestToken((await list()).mcpTokenIssuedAt)
+  return ((await response.json()) as { token: string }).token
+}
 
 async function connect(token: string, mode: 'auto' | 'legacy' = 'auto') {
   const client = new Client({ name: 'test', version: '0.0.0' }, { versionNegotiation: { mode } })
@@ -297,6 +301,17 @@ describe('トークン', () => {
     expect((await list()).mcpTokenIssuedAt).toBeString()
     expect((await send('DELETE', '/api/mcp-token')).status).toBe(200)
     expect(await statusOf(second)).toBe(401)
+    expect((await list()).mcpTokenIssuedAt).toBeNull()
+  })
+
+  it('古い画面から発行しても、使っているトークンを失効させない', async () => {
+    const token = await issue()
+    const { mcpTokenIssuedAt } = await list()
+    expect((await requestToken(null)).status).toBe(409)
+    expect((await requestToken(undefined)).status).toBe(400)
+    expect(await statusOf(token)).not.toBe(401)
+    await send('DELETE', '/api/mcp-token')
+    expect((await requestToken(mcpTokenIssuedAt)).status).toBe(409)
     expect((await list()).mcpTokenIssuedAt).toBeNull()
   })
 

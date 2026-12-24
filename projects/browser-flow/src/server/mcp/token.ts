@@ -1,9 +1,18 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { mkdir, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
+import { validator } from 'hono/validator'
 import { createQueue, replaceFile } from '../files'
 
 type SavedToken = { hash: string; issuedAt: string }
+
+export class TokenConflictError extends Error {}
+
+export const validateIssue = validator('json', (body: { issuedAt: string | null }, c) =>
+  body?.issuedAt === null || typeof body?.issuedAt === 'string'
+    ? { issuedAt: body.issuedAt }
+    : c.json({ error: '発行の指定が正しくありません' }, 400),
+)
 
 const digest = (token: string) => createHash('sha256').update(token).digest()
 
@@ -23,8 +32,12 @@ export function createMcpToken(dataDir: string) {
     }
   }
 
-  const issue = () =>
+  const issue = (replacedAt: string | null) =>
     inOrder(async () => {
+      if ((await issuedAt()) !== replacedAt)
+        throw new TokenConflictError(
+          '別の画面で、トークンが発行されたか、失効しました。今の状態を確かめて、もう一度操作してください',
+        )
       const token = randomBytes(32).toString('base64url')
       const saved: SavedToken = {
         hash: digest(token).toString('hex'),

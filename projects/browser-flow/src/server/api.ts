@@ -28,6 +28,7 @@ import {
 import { attachmentHeader, importFlow, previewFlow, validateSource } from './flows/exchange'
 import { validateOrder } from './flows/order'
 import { validatePermission } from './mcp/permissions'
+import { TokenConflictError, validateIssue } from './mcp/token'
 import { inspectPage, usedCredentials, validatePage } from './pages/inspect'
 import { RunRefusedError, type Service } from './service'
 
@@ -239,7 +240,14 @@ export function createApi(service: Service) {
       await permissions.set(flow.id, c.req.valid('json').allowed)
       return c.json({ ok: true }, 200)
     })
-    .post('/mcp-token', async (c) => c.json({ token: await mcpToken.issue() }, 201))
+    .post('/mcp-token', validateIssue, async (c) => {
+      try {
+        return c.json({ token: await mcpToken.issue(c.req.valid('json').issuedAt) }, 201)
+      } catch (error) {
+        if (error instanceof TokenConflictError) return c.json({ error: error.message }, 409)
+        throw error
+      }
+    })
     .delete('/mcp-token', async (c) => {
       await mcpToken.revoke()
       return c.json({ ok: true }, 200)
