@@ -3,7 +3,7 @@
 モノレポの `projects/cost-master`。リポジトリ共通の規約は [ルートの AGENTS.md](../../AGENTS.md) を参照する。
 
 コンテンツ生成モデルの価格と「一覧に出す / 出さない」の判断を返すサービス。自宅 LAN または VPN の内側で
-動かし、u7agent の [カタログ更新] と openrouter-content-mcp の設定画面から読む。読み取りの API と、判断を 1 行だけ変える更新、
+動かし、u7agent の [カタログ更新] と openrouter-content-mcp の設定画面から読む。読み取りの API と、判断とメモを 1 行だけ変える更新、
 マスタを置き換えるアップロードを持ち、DB と認証は持たない。
 
 ## Tech Stack
@@ -29,7 +29,7 @@
 | ファイル | 由来 | 触り方 |
 | --- | --- | --- |
 | `src/server/data/prices.json` | endpoints API から機械生成 | 手で編集しない（`bun run generate`） |
-| `src/server/data/enabled.json` | 人の判断とメモ | 画面のスイッチ（一括・復旧はダウンロードして編集） |
+| `src/server/data/enabled.json` | 人の判断とメモ | 画面のスイッチと [メモ]（復旧は API。README の「enabled.json の復旧」） |
 
 由来を混ぜないのは、生成が人の判断を上書きしないようにするため。判断が無いモデルは `enabled: true`。
 
@@ -41,7 +41,7 @@
 | `failure` | 意味 | 直し方 |
 | --- | --- | --- |
 | `prices-missing` / `enabled-missing` | 置き場（`MASTER_DIR`）にファイルが無い | 置き場を確かめ、ファイルを置く |
-| `prices-unreadable` / `enabled-unreadable` | JSON が壊れている / トップレベルがこの版の形と違う | ダウンロードして直すか、生成し直してアップロードする |
+| `prices-unreadable` / `enabled-unreadable` | JSON が壊れている / トップレベルがこの版の形と違う | `prices.json` は生成し直してアップロード、`enabled.json` は API で復旧する |
 | `prices-no-usable-rows` | `prices.json` の行が 1 つも読めない（旧語彙のままなど） | 新しい `prices.json` をアップロードする |
 
 ### 語彙（スキーマ）が変わるリリース
@@ -77,7 +77,7 @@ Docker は `docker build --target test -t cost-master-test ./projects/cost-maste
 
 ユーザーから見た振る舞いが同じなら、実装方法を変えてもテストが通る形にする。
 
-- マスタの検証・マージ・応答の組み立ては純関数として、落とす行と既定値を固定する。1 行の更新（`planJudgment`）は、行の追加・反転・`note` の保持・no-op を固定する。
+- マスタの検証・マージ・応答の組み立ては純関数として、落とす行と既定値を固定する。1 行の更新（`planJudgment`）は、行の追加・反転・`note` の変更と保持・no-op を固定する。
 - 置き場（seed のコピー・mtime での読み直し・`.bak`・不正入力の拒否）と、書き込み API（same-origin / 上限 / 反映 / no-op で書かないこと）を一時ディレクトリと `app.request()` で固定する。
 - 取り込みは `fetch` を差し替え、上流の形の変化（出力以外・未知 unit・空 pricing・空 endpoints・失敗）を固定する。ネットワークは叩かない。
 - API は `app.request()` で status・body・ヘッダーを固定する。

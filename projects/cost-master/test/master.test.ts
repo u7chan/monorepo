@@ -217,7 +217,7 @@ describe("buildPayload", () => {
 
 describe("planJudgment", () => {
   test("行が無ければ末尾に足す", () => {
-    const plan = planJudgment({ models: [{ modelId: "b", enabled: false }] }, "a", false);
+    const plan = planJudgment({ models: [{ modelId: "b", enabled: false }] }, "a", { enabled: false });
 
     expect(plan).not.toBeNull();
     expect(plan?.changed).toBe(true);
@@ -238,7 +238,7 @@ describe("planJudgment", () => {
         ],
       },
       "a",
-      true,
+      { enabled: true },
     );
 
     expect(plan?.changed).toBe(true);
@@ -251,18 +251,45 @@ describe("planJudgment", () => {
   });
 
   test("有効値が要求値と同じなら changed: false（行が無いモデルへの true も同じ）", () => {
-    expect(planJudgment({ models: [{ modelId: "a", enabled: true }] }, "a", true)).toEqual({ changed: false });
-    expect(planJudgment({ models: [] }, "a", true)).toEqual({ changed: false });
+    expect(planJudgment({ models: [{ modelId: "a", enabled: true }] }, "a", { enabled: true })).toEqual({
+      changed: false,
+    });
+    expect(planJudgment({ models: [] }, "a", { enabled: true })).toEqual({ changed: false });
+  });
+
+  test("note だけの変更は enabled を変えず、行が無ければ「出す」の行を足す", () => {
+    const existing = planJudgment({ models: [{ modelId: "a", enabled: false, why: "計測" }] }, "a", { note: "高価" });
+    const added = planJudgment({ models: [] }, "a", { note: "様子見" });
+
+    expect(existing?.changed && JSON.parse(existing.text)).toEqual({
+      models: [{ modelId: "a", enabled: false, why: "計測", note: "高価" }],
+    });
+    expect(added?.changed && JSON.parse(added.text)).toEqual({
+      models: [{ modelId: "a", enabled: true, note: "様子見" }],
+    });
+  });
+
+  test("空の note はメモを消し、行と判断は残す", () => {
+    const plan = planJudgment({ models: [{ modelId: "a", enabled: false, note: "高価" }] }, "a", { note: "" });
+
+    expect(plan?.changed && JSON.parse(plan.text)).toEqual({ models: [{ modelId: "a", enabled: false }] });
+  });
+
+  test("同じ note・無いメモの削除は changed: false", () => {
+    const value = { models: [{ modelId: "a", enabled: false, note: "高価" }] };
+
+    expect(planJudgment(value, "a", { note: "高価" })).toEqual({ changed: false });
+    expect(planJudgment(value, "b", { note: "" })).toEqual({ changed: false });
   });
 
   test("ルートがオブジェクトでない・models が配列でない入力は null", () => {
     for (const value of [null, [], "x", { models: {} }, { models: "x" }]) {
-      expect(planJudgment(value, "a", false)).toBeNull();
+      expect(planJudgment(value, "a", { enabled: false })).toBeNull();
     }
   });
 
   test("トップレベルの未知のキーも残す", () => {
-    const plan = planJudgment({ models: [], generatedBy: "x" }, "a", false);
+    const plan = planJudgment({ models: [], generatedBy: "x" }, "a", { enabled: false });
 
     expect(plan?.changed && JSON.parse(plan.text)).toEqual({
       models: [{ modelId: "a", enabled: false }],

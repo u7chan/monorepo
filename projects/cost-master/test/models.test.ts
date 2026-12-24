@@ -4,11 +4,12 @@ import {
   countByKind,
   filterGroups,
   groupByModel,
+  judgmentsMarkdown,
   priceKey,
   sideOf,
   splitModelId,
   summarizePrices,
-  withModelEnabled,
+  withJudgment,
   type ModelSection,
 } from "../src/client/models";
 import type { CostModelPrice } from "../src/shared/contract";
@@ -264,7 +265,7 @@ describe("countByKind", () => {
   });
 });
 
-describe("withModelEnabled", () => {
+describe("withJudgment", () => {
   const payload = {
     version: 3,
     fetchedAt: 1_794_600_000_000,
@@ -276,7 +277,7 @@ describe("withModelEnabled", () => {
   };
 
   test("同じモデルの行すべてに反映し、他のモデルと世代は変えない", () => {
-    const next = withModelEnabled(payload, "a", false);
+    const next = withJudgment(payload, "a", { enabled: false });
 
     expect(next.models.filter((model) => model.modelId === "a").every((model) => !model.enabled)).toBe(true);
     expect(next.models.find((model) => model.modelId === "b")?.enabled).toBe(true);
@@ -285,9 +286,78 @@ describe("withModelEnabled", () => {
   });
 
   test("元の payload を書き換えない", () => {
-    withModelEnabled(payload, "a", false);
+    withJudgment(payload, "a", { enabled: false });
 
     expect(payload.models.every((model) => model.enabled)).toBe(true);
+  });
+});
+
+describe("withJudgment（メモ）", () => {
+  test("送った項目だけを変え、空のメモは null にする", () => {
+    const payload = { version: 1, fetchedAt: 1, models: [price({ enabled: false, note: "高価" })] };
+
+    expect(withJudgment(payload, "vendor/a", { note: "様子見" }).models[0]).toMatchObject({
+      enabled: false,
+      note: "様子見",
+    });
+    expect(withJudgment(payload, "vendor/a", { note: "" }).models[0]?.note).toBeNull();
+    expect(withJudgment(payload, "vendor/a", { enabled: true }).models[0]).toMatchObject({
+      enabled: true,
+      note: "高価",
+    });
+  });
+});
+
+describe("judgmentsMarkdown", () => {
+  const fetchedAt = Date.UTC(2026, 11, 24, 15, 0);
+
+  test("出さないモデルと、メモのある「出す」モデルを分けて 1 モデル 1 行で書く", () => {
+    const markdown = judgmentsMarkdown({
+      version: 6,
+      fetchedAt,
+      models: [
+        price({ modelId: "vendor/b", enabled: false, note: "高価", costUsd: 0.06 }),
+        price({ modelId: "vendor/b", enabled: false, note: "高価", variant: "4k", costUsd: 0.2 }),
+        price({ modelId: "vendor/a", enabled: false }),
+        price({ modelId: "vendor/c", kind: "speech", billable: "input_text", unit: "character", note: "様子見" }),
+        price({ modelId: "vendor/d" }),
+      ],
+    });
+
+    expect(markdown).toBe(`# コストマスタの判断
+
+価格の取得: 2026-12-25 00:00（v6）
+
+## 出さないモデル（2 件）
+
+| モデル | 種類 | 最安単価 | メモ |
+| --- | --- | --- | --- |
+| vendor/a | 画像 | $0.06/枚 |  |
+| vendor/b | 画像 | $0.06/枚 | 高価 |
+
+## メモのある「出す」モデル（1 件）
+
+| モデル | 種類 | 最安単価 | メモ |
+| --- | --- | --- | --- |
+| vendor/c | 音声 | $60000/1M 文字 | 様子見 |
+`);
+  });
+
+  test("判断もメモも無ければ「なし」とだけ書く", () => {
+    const markdown = judgmentsMarkdown({ version: 6, fetchedAt, models: [price()] });
+
+    expect(markdown).toContain("## 出さないモデル（0 件）\n\nなし");
+    expect(markdown).not.toContain("メモのある");
+  });
+
+  test("メモの改行と記号で表を崩さない", () => {
+    const markdown = judgmentsMarkdown({
+      version: 6,
+      fetchedAt,
+      models: [price({ enabled: false, note: "a|b\n<img> \\" })],
+    });
+
+    expect(markdown).toContain("| a\\|b \\<img\\> \\\\ |");
   });
 });
 

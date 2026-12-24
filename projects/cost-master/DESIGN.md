@@ -95,7 +95,7 @@ cost-master の画面（`/`）の見た目の正。値は [src/client/styles.css
 角丸 `9px`、`min-height: 44px`、`padding: 8px 16px`、アイコンと文字の間は `8px`。
 
 - **Default**: 地 Surface、枠 Line、文字 Ink。
-- **Primary**: 地 Primary、文字 On primary。ファイルを選んだ後の [反映する] だけに使う。
+- **Primary**: 地 Primary、文字 On primary。ファイルを選んだ後の [反映する] と、メモの [保存] だけに使う。
 - [ファイルを選ぶ] は `label` の中に透明な `input[type=file]` を重ねる。
 - Hover: 枠を Control line に、Primary は `opacity: 0.88`（150ms `ease`）。`@media (hover: hover) and (pointer: fine)` の中だけ。
 - Active: `opacity: 0.7`。
@@ -120,7 +120,9 @@ cost-master の画面（`/`）の見た目の正。値は [src/client/styles.css
 - **種類のセグメント**: 各項目にアイコンと件数（Micro、`tabular-nums`）を置く。色は文字と同じ。件数は行ではなくモデルの数。
 - **Search**: `min-height: 44px`、角丸 `9px`、地 Surface、枠 Control line、左にアイコン。残りの幅いっぱいに伸ばす。
 - **Filter**（`aria-pressed`）: 「出さない」と件数。Default のボタンと同じ形で、押すと Primary の配色になる。
-- **Master row**: `padding: 16px`（720px 以上は左右 `20px`）。ファイルごとに 1 行にし、名前と用途の右に
+- **Note editor**: 行の [メモ] で、その行の下に 1 行の入力欄（Search と同じ枠）と [保存]（Primary）[やめる]（Default）を開く。
+  Enter で保存、Escape で閉じ、閉じたらフォーカスを [メモ] へ戻す。失敗は入力欄の下の Notice に出し、入力は残す。
+- **Master row**: `padding: 16px`（720px 以上は左右 `20px`）。`prices.json` と Markdown の書き出しを 1 行ずつ置く。`prices.json` は名前と用途の右に
   [ダウンロード] [ファイルを選ぶ] を置く。選んだ後は、その下の Subtle の帯にファイル名と [反映する] を出し、結果はさらに下の Notice で伝える。
 - **Notice**: soft の地、角丸 `9px`、`padding: 10px 14px`、左にアイコン（成功はチェック、失敗は感嘆符）。
   失敗は `role="alert"`、それ以外は `role="status"`。アラートダイアログは使わない。
@@ -168,6 +170,7 @@ cost-master の画面（`/`）の見た目の正。値は [src/client/styles.css
   トークン単価で入力しか無いモデルは「入力のみ」と書き、出力で並ぶモデルの後ろに置く
 - 価格が 2 つ以上あるモデルは「12 種類 〜$0.21」のボタンで内訳を開く。内訳は品質（low / medium / high）ごとに
   1 行にし、解像度の小さい順に並べる
+- 名前の後ろに [メモ] を Caption / Muted の文字ボタンで置く。書いたメモは名前の下に Caption で出す
 - 一覧に出さないモデルは「出さない」のバッジを添え、名前と単価の色を Muted に落とす（`opacity` は使わない）
 - 幅が足りないときは、内訳のボタンを提供元の下へ折り返す
 
@@ -231,11 +234,11 @@ cost-master の画面（`/`）の見た目の正。値は [src/client/styles.css
 | --- | --- |
 | 880px 以上 | モデル名・提供元・内訳のボタン・単価・スイッチが 1 段に並ぶ |
 | 720px 以上 | Toolbar が 1 段になり、単位の見出しも固定する。余白を広げる |
-| 720px 未満 | Toolbar は 2 段。単価の単位は数字の下に置く。[ダウンロード] [ファイルを選ぶ] は幅いっぱいに並べる |
+| 720px 未満 | Toolbar は 2 段。単価の単位は数字の下に置く。[ダウンロード] [ファイルを選ぶ] は幅いっぱいに並べる。メモの入力欄は 1 段使い、ボタンはその下に置く |
 | 480px 未満 | ヘッダーのボタンはアイコンを省く |
 
 - 320px でも横にはみ出さないようにする
-- 操作できるものはマウスでも 44px 以上にする。内訳のボタンだけ 32px で、タッチ端末（`pointer: coarse`）では 44px にする
+- 操作できるものはマウスでも 44px 以上にする。内訳と [メモ] のボタンだけ 32px で、タッチ端末（`pointer: coarse`）では 44px にする
 
 ## 9. Agent Prompt Guide
 

@@ -83,11 +83,11 @@ bun run start # bun src/server.ts
 | `enabled-missing` | `MASTER_DIR` に `enabled.json` が無い | 同上 |
 | `prices-unreadable` | `prices.json` が JSON として壊れている / トップレベルがこの版の形と違う | ダウンロードして直すか、生成し直してアップロードする |
 | `prices-no-usable-rows` | `prices.json` の行が 1 つも読めない（旧語彙のままなど） | 新しい `prices.json` をアップロードする |
-| `enabled-unreadable` | `enabled.json` が壊れている / 形が違う | 同上 |
+| `enabled-unreadable` | `enabled.json` が壊れている / 形が違う | [enabled.json の復旧](#enabledjson-の復旧) |
 
 `/api/models` の 503 本文は `{"error":"master_unavailable"}` のまま（u7agent の扱いを変えない）。
 
-`GET /api/master/{prices,enabled}` — 現在のファイルをそのままダウンロード（編集の起点）。
+`GET /api/master/{prices,enabled}` — 現在のファイルをそのままダウンロード。画面にあるのは `prices` だけで、`enabled` は復旧用に API だけを残す。
 
 `PUT /api/master/{prices,enabled}` — raw JSON をそのまま置き換える。`Content-Type: application/json`、1 MiB まで。
 
@@ -96,16 +96,18 @@ bun run start # bun src/server.ts
 - `Origin` が別ホストの要求は 403。`Origin` の無い要求（curl など）は通す
 - 成功すると `{ applied: true, ok: true, service, masterFetchedAt, version }`
 
-`PUT /api/judgments` — 1 モデルの判断だけを変える（画面のスイッチ）。`Content-Type: application/json`、16 KiB まで。
+`PUT /api/judgments` — 1 モデルの判断とメモを変える（画面のスイッチと [メモ]）。`Content-Type: application/json`、16 KiB まで。
 
 ```json
-{ "modelId": "krea/krea-2-large", "enabled": false }
+{ "modelId": "krea/krea-2-large", "enabled": false, "note": "1 枚 $0.06" }
 ```
 
-- 成功すると `{ "applied": true }`。現在の有効値（行が無ければ `true`）と同じならファイルを書かずに 200 を返す
-- 既存行は `enabled` だけを書き換え、`note` と行の位置は保つ。行が無ければ末尾に足す。`true` に戻しても行は消さない
+- `enabled` と `note` は片方だけでもよい。送らなかった項目は変えない。`note` は前後の空白を除き、`""` ならメモを消す
+
+- 成功すると `{ "applied": true }`。現在の値（行が無ければ `true`・メモなし）と同じならファイルを書かずに 200 を返す
+- 既存行は送られた項目だけを書き換え、行の位置は保つ。行が無ければ末尾に足す。`true` に戻しても行は消さない
 - 現在のファイルに落とされる行（重複・食い違い・型違い）があるときは、要求値によらず
-  `400 { error: "invalid", reason: "rows" }`。ダウンロードして直し、アップロードし直す
+  `400 { error: "invalid", reason: "rows" }`。[enabled.json の復旧](#enabledjson-の復旧) の手順で直す
 - どちらかのファイルが壊れているときは `503 { "error": "master_unavailable" }`（`/api/models` と同じ扱い）
 - `Origin` が別ホストの要求は 403。`Origin` の無い要求（curl など）は通す
 
@@ -134,7 +136,7 @@ Service Worker は持たず、オフラインでは動かない（古い価格�
 | ファイル | 由来 | 触り方 |
 | --- | --- | --- |
 | `prices.json` | OpenRouter の endpoints API から機械生成 | `bun run generate` の出力をアップロード |
-| `enabled.json` | 人の判断とメモ | 画面のスイッチ（一括はダウンロードして編集し、アップロード） |
+| `enabled.json` | 人の判断とメモ | 画面のスイッチと [メモ] |
 
 `enabled.json` に行が無いモデルは `enabled: true`（一覧に出す）として扱う。スイッチで `true` に
 戻しても行は残るので、行が無いことと `enabled: true` はどちらも「一覧に出す」を意味する。`prices.json` に
@@ -155,8 +157,11 @@ Service Worker は持たず、オフラインでは動かない（古い価格�
 
 判断（1 モデルずつ）:
 
-1. 画面（`/`）の一覧でスイッチを切り替える
+1. 画面（`/`）の一覧でスイッチを切り替える。理由は行の [メモ] に書く（空にして保存すると消える）
 2. 反映は即時。u7agent の一覧は [カタログ更新] を押すまで変わらない
+
+[マスタを更新] の [Markdown で書き出す] で、出さないモデルとメモの一覧を保存できる。読むためのもので、
+取り込みには使えない。`prices.json` に無いモデルの判断は載らない。
 
 一覧は画像と音声を切り替えて表示し、安い順（既定）と名前順で並べ替えられる。モデル名・提供元での検索と、
 「出さない」モデルだけの絞り込みもできる。
@@ -168,17 +173,27 @@ Service Worker は持たず、オフラインでは動かない（古い価格�
 - 基本か解像度の行があるうちは、加算オプション（`style_references` など）を最安に選ばない
 - 音声のように入力と出力の単価があるモデルは、出力の単価で並べる
 
-判断（一括・復旧）と価格:
+価格:
 
-1. 右上の [マスタを更新] を開き、対象のファイルの [ダウンロード] を押す
-2. 手元で編集する（価格は次の「価格の取り込み」で作る）
+1. 右上の [マスタを更新] を開き、戻す用に `prices.json` を [ダウンロード] する
+2. 新しい `prices.json` を作る（次の「価格の取り込み」）
 3. 同じ行の [ファイルを選ぶ] で選び、[反映する] を押す
 4. 反映は即時（リクエストごとに mtime を見て読み直す）。直前の内容は `<kind>.json.bak` に 1 世代だけ残る
 
 失敗したときは反映されない（ファイルは変わらない）。理由は画面に固定文言で出る。
 
-スイッチの操作も `.bak` を更新する。1 世代しか残らないので、戻す用のファイルは先に
-ダウンロードしておく。
+#### enabled.json の復旧
+
+ファイルが壊れたときと、まとめて書き換えたいときは API を使う（画面からは触れない）。
+
+```bash
+curl -fsS http://localhost:3100/api/master/enabled -o enabled.json
+# enabled.json を直す
+curl -sS -X PUT -H 'Content-Type: application/json' --data-binary @enabled.json \
+  http://localhost:3100/api/master/enabled
+```
+
+直前の内容は `MASTER_DIR` の `enabled.json.bak` に 1 世代だけ残る。スイッチとメモの操作でも上書きされる。
 
 ### 価格の取り込み
 
@@ -239,6 +254,6 @@ bun run check      # lint → fmt:check → typecheck → test → docs:check
 ## セキュリティの前提
 
 - 利用者認証を持たない。到達できる範囲を LAN / VPN に限る
-- 書き込みは判断の更新（`PUT /api/judgments`）とマスタの置き換え（`PUT /api/master/:kind`）。DB を持たず、
+- 書き込みは判断とメモの更新（`PUT /api/judgments`）とマスタの置き換え（`PUT /api/master/:kind`）。DB を持たず、
   どちらも same-origin のみ通す。認証が無いぶん、到達できる範囲（LAN / VPN）が唯一の統制になる
 - 扱うのは公開情報の価格と「一覧に出すか」だけで、秘密も個人情報も持たない

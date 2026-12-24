@@ -1,4 +1,10 @@
-import { isMasterFailure, type CostMasterPayload, type MasterFailure, type MasterKind } from "../shared/contract";
+import {
+  isMasterFailure,
+  type CostMasterPayload,
+  type JudgmentChange,
+  type MasterFailure,
+  type MasterKind,
+} from "../shared/contract";
 
 export async function fetchModels(signal: AbortSignal): Promise<CostMasterPayload> {
   const response = await fetch("/api/models", { signal, headers: { Accept: "application/json" } });
@@ -39,7 +45,7 @@ export function masterUnavailableMessage(failure: MasterFailure | undefined, row
     case "prices-unreadable":
       return "prices.json を読めません。JSON として不正か、この版が知らない形です";
     case "enabled-unreadable":
-      return "enabled.json を読めません。JSON として不正か、この版が知らない形です";
+      return "enabled.json を読めません。README の「enabled.json の復旧」の手順で直してください";
     case "prices-no-usable-rows":
       return rowsDropped === undefined
         ? "prices.json の行を 1 つも読めません。新しい prices.json をアップロードしてください"
@@ -83,14 +89,14 @@ export function masterDownloadUrl(kind: MasterKind): string {
 export type JudgmentResult = { ok: true } | { ok: false; message: string };
 
 /** 1 モデルの判断を 1 行だけ変える。成功しても値は返らないので、呼び出し側が要求値を反映する */
-export async function updateJudgment(modelId: string, enabled: boolean): Promise<JudgmentResult> {
+export async function updateJudgment(modelId: string, change: JudgmentChange): Promise<JudgmentResult> {
   let response: Response;
 
   try {
     response = await fetch("/api/judgments", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ modelId, enabled }),
+      body: JSON.stringify({ modelId, ...change }),
     });
   } catch {
     return { ok: false, message: "更新できませんでした（接続を確認してください）" };
@@ -122,7 +128,7 @@ export function judgmentErrorMessage(status: number, reason: string): string {
   }
 
   if (reason === "rows") {
-    return "現在の enabled.json に不正な行があります。ダウンロードして直し、アップロードしてください";
+    return "現在の enabled.json に不正な行があります。README の「enabled.json の復旧」の手順で直してください";
   }
 
   return "送信内容が不正です。画面を再読み込みしてやり直してください";

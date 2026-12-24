@@ -1,12 +1,11 @@
-import { useCallback, useEffect, useState } from "preact/hooks";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import {
   COST_KINDS,
-  MASTER_KINDS,
   type CostKind,
   type CostMasterPayload,
   type CostModelPrice,
   type CostUnit,
-  type MasterKind,
+  type JudgmentChange,
 } from "../shared/contract";
 import { formatAmount, formatCost, formatFetchedAt, unitSuffix } from "../shared/format";
 import { fetchModels, masterDownloadUrl, updateJudgment, uploadMaster } from "./api";
@@ -16,10 +15,12 @@ import {
   countByKind,
   filterGroups,
   groupByModel,
+  judgmentsMarkdown,
+  KIND_LABEL,
   priceKey,
   sideOf,
   splitModelId,
-  withModelEnabled,
+  withJudgment,
   type ListFilter,
   type ModelEntry,
   type ModelSort,
@@ -74,27 +75,34 @@ export function App() {
   }, [nonce]);
 
   // 一覧を読み込み中へ戻すと選択位置も失うので、成功時は取得し直さず確定した値だけを差し替える
-  const toggle = useCallback(async (modelId: string, enabled: boolean) => {
-    setPending(modelId);
-    setToggleError(null);
+  const applyJudgment = useCallback(async (modelId: string, change: JudgmentChange): Promise<string | null> => {
+    const result = await updateJudgment(modelId, change);
 
-    try {
-      const result = await updateJudgment(modelId, enabled);
-
-      if (!result.ok) {
-        setToggleError(result.message);
-        return;
-      }
-
-      setState((current) =>
-        current.status === "ok"
-          ? { status: "ok", payload: withModelEnabled(current.payload, modelId, enabled) }
-          : current,
-      );
-    } finally {
-      setPending(null);
+    if (!result.ok) {
+      return result.message;
     }
+
+    setState((current) =>
+      current.status === "ok" ? { status: "ok", payload: withJudgment(current.payload, modelId, change) } : current,
+    );
+
+    return null;
   }, []);
+
+  const toggle = useCallback(
+    async (modelId: string, enabled: boolean) => {
+      setPending(modelId);
+      setToggleError(null);
+
+      try {
+        setToggleError(await applyJudgment(modelId, { enabled }));
+      } finally {
+        setPending(null);
+      }
+    },
+    [applyJudgment],
+  );
+  const saveNote = useCallback((modelId: string, note: string) => applyJudgment(modelId, { note }), [applyJudgment]);
 
   return (
     <main class="page">
@@ -121,7 +129,7 @@ export function App() {
 
       {/* 閉じるたびに外すと、反映中の状態が消えて同じファイルを二重に送れてしまう */}
       <div id="master-panel" hidden={!panelOpen}>
-        <MasterPanel onSettled={onSettled} />
+        <MasterPanel payload={state.status === "ok" ? state.payload : null} onSettled={onSettled} />
       </div>
 
       {state.status === "loading" ? <ModelListSkeleton /> : null}
@@ -133,6 +141,7 @@ export function App() {
           onViewChange={(change) => setView((current) => ({ ...current, ...change }))}
           pending={pending}
           onToggle={toggle}
+          onSaveNote={saveNote}
         />
       ) : null}
       {toggleError === null ? null : (
@@ -215,8 +224,6 @@ function Segmented<T extends string>({
   );
 }
 
-const KIND_LABEL: Record<CostKind, string> = { image: "画像", speech: "音声" };
-
 const SORT_OPTIONS = [
   { value: "cost", label: "安い順" },
   { value: "name", label: "名前順" },
@@ -258,12 +265,14 @@ function ModelList({
   onViewChange,
   pending,
   onToggle,
+  onSaveNote,
 }: {
   payload: CostMasterPayload;
   view: ListView;
   onViewChange: (change: Partial<ListView>) => void;
   pending: string | null;
   onToggle: (modelId: string, enabled: boolean) => void;
+  onSaveNote: SaveNote;
 }) {
   const groups = groupByModel(payload.models);
 
@@ -339,6 +348,7 @@ function ModelList({
                   showUnit={unit === null}
                   busy={pending === entry.group.modelId}
                   onToggle={onToggle}
+                  onSaveNote={onSaveNote}
                 />
               ))}
             </ul>
@@ -349,18 +359,29 @@ function ModelList({
   );
 }
 
+/** 失敗したときの文言を返す。成功は null */
+type SaveNote = (modelId: string, note: string) => Promise<string | null>;
+
 function ModelRow({
   entry: { group, summary },
   showUnit,
   busy,
   onToggle,
+  onSaveNote,
 }: {
   entry: ModelEntry;
   showUnit: boolean;
   busy: boolean;
   onToggle: (modelId: string, enabled: boolean) => void;
+  onSaveNote: SaveNote;
 }) {
   const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const noteButton = useRef<HTMLButtonElement>(null);
+  const closeNote = () => {
+    setEditing(false);
+    noteButton.current?.focus();
+  };
   const { provider, name } = splitModelId(group.modelId);
   const { unit, lowest, highestUsd, input, count, lines } = summary;
   const inputOnlyToken = unit === "token" && sideOf(lowest) === "input";
@@ -370,7 +391,18 @@ function ModelRow({
       <div class="model-name">
         <span class="model-title">{name}</span>
         {group.enabled ? null : <span class="badge warn">出さない</span>}
-        {group.note === null ? null : <p class="caption">{group.note}</p>}
+        <button
+          class="more note-button"
+          type="button"
+          ref={noteButton}
+          aria-expanded={editing}
+          aria-label={`${group.modelId} のメモを${group.note === null ? "書く" : "直す"}`}
+          onClick={() => setEditing(!editing)}
+        >
+          <Icon name="note" />
+          メモ
+        </button>
+        {group.note === null || editing ? null : <p class="caption">{group.note}</p>}
       </div>
       <div class="model-facts">
         <span class="model-provider">{provider}</span>
@@ -401,8 +433,84 @@ function ModelRow({
           onChange={(event) => onToggle(group.modelId, event.currentTarget.checked)}
         />
       </label>
+      {editing ? (
+        <NoteEditor modelId={group.modelId} note={group.note ?? ""} onSave={onSaveNote} onClose={closeNote} />
+      ) : null}
       {open && count > 1 ? <PriceDetail lines={lines} lowest={lowest} /> : null}
     </li>
+  );
+}
+
+function NoteEditor({
+  modelId,
+  note,
+  onSave,
+  onClose,
+}: {
+  modelId: string;
+  note: string;
+  onSave: SaveNote;
+  onClose: () => void;
+}) {
+  const [text, setText] = useState(note);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+
+  // useEffect だと描画後に当たり、開いた直後の打鍵を取りこぼす
+  useLayoutEffect(() => input.current?.focus(), []);
+
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+
+    const message = await onSave(modelId, text.trim());
+
+    setBusy(false);
+
+    if (message === null) {
+      onClose();
+    } else {
+      setError(message);
+    }
+  };
+
+  return (
+    <form
+      class="note-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+
+        if (!busy) {
+          void save();
+        }
+      }}
+      onKeyDown={(event) => {
+        // 変換の取り消しの Escape では閉じない
+        if (event.key === "Escape" && !event.isComposing && !busy) {
+          onClose();
+        }
+      }}
+    >
+      <input
+        class="note-input"
+        type="text"
+        ref={input}
+        aria-label={`${modelId} のメモ`}
+        placeholder="出さない理由など。空にすると消えます"
+        maxLength={500}
+        value={text}
+        readOnly={busy}
+        onInput={(event) => setText(event.currentTarget.value)}
+      />
+      <button class="button primary" type="submit" disabled={busy}>
+        {busy ? "保存中" : "保存"}
+      </button>
+      <button class="button" type="button" disabled={busy} onClick={onClose}>
+        やめる
+      </button>
+      {error === null ? null : <ErrorNotice text={error} />}
+    </form>
   );
 }
 
@@ -447,26 +555,59 @@ function PriceDetail({ lines, lowest }: { lines: readonly PriceLine[]; lowest: C
   );
 }
 
-const MASTER_DESCRIPTION: Record<MasterKind, string> = {
-  prices: "価格。手元で生成したファイルに置き換える",
-  enabled: "一覧に出す / 出さないの判断。まとめて変えるときに使う",
-};
-
-function MasterPanel({ onSettled }: { onSettled: (applied: boolean) => void }) {
+function MasterPanel({
+  payload,
+  onSettled,
+}: {
+  payload: CostMasterPayload | null;
+  onSettled: (applied: boolean) => void;
+}) {
   return (
     <section class="panel" aria-label="マスタの更新">
-      {MASTER_KINDS.map((kind) => (
-        <MasterFileRow key={kind} kind={kind} onSettled={onSettled} />
-      ))}
+      <PricesRow onSettled={onSettled} />
+      <div class="master-row">
+        <span class="master-icon">
+          <Icon name="hidden" />
+        </span>
+        <div class="master-text">
+          <span class="master-name">出さないモデルとメモ</span>
+          <span class="caption">読むための Markdown。変更は一覧のスイッチとメモで行う</span>
+        </div>
+        <div class="master-actions">
+          <button
+            class="button"
+            type="button"
+            disabled={payload === null}
+            onClick={() => {
+              if (payload !== null) {
+                downloadText("cost-master-judgments.md", judgmentsMarkdown(payload));
+              }
+            }}
+          >
+            <Icon name="download" />
+            Markdown で書き出す
+          </button>
+        </div>
+      </div>
       <p class="caption master-foot">
-        直前のファイルは <code>.bak</code> に 1 世代だけ残り、スイッチの操作でも上書きされます。
-        戻す用のファイルは先にダウンロードしてください。
+        直前の prices.json は <code>.bak</code> に 1 世代だけ残ります。戻す用のファイルは先にダウンロードしてください。
       </p>
     </section>
   );
 }
 
-function MasterFileRow({ kind, onSettled }: { kind: MasterKind; onSettled: (applied: boolean) => void }) {
+function downloadText(name: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: "text/markdown;charset=utf-8" }));
+  const link = document.createElement("a");
+
+  link.href = url;
+  link.download = name;
+  link.click();
+  // 直後に破棄すると、保存を始める前に URL が無効になるブラウザがある
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+function PricesRow({ onSettled }: { onSettled: (applied: boolean) => void }) {
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ text: string; error: boolean } | null>(null);
@@ -475,7 +616,7 @@ function MasterFileRow({ kind, onSettled }: { kind: MasterKind; onSettled: (appl
     setBusy(true);
 
     try {
-      const result = await uploadMaster(kind, await selected.text());
+      const result = await uploadMaster("prices", await selected.text());
 
       if (!result.ok) {
         setNote({ text: result.message, error: true });
@@ -497,11 +638,11 @@ function MasterFileRow({ kind, onSettled }: { kind: MasterKind; onSettled: (appl
         <Icon name="file" />
       </span>
       <div class="master-text">
-        <span class="master-name">{kind}.json</span>
-        <span class="caption">{MASTER_DESCRIPTION[kind]}</span>
+        <span class="master-name">prices.json</span>
+        <span class="caption">価格。手元で生成したファイルに置き換える</span>
       </div>
       <div class="master-actions">
-        <a class="button" href={masterDownloadUrl(kind)} aria-label={`現在の ${kind}.json をダウンロード`}>
+        <a class="button" href={masterDownloadUrl("prices")} aria-label="現在の prices.json をダウンロード">
           <Icon name="download" />
           ダウンロード
         </a>
@@ -512,7 +653,7 @@ function MasterFileRow({ kind, onSettled }: { kind: MasterKind; onSettled: (appl
             class="file"
             type="file"
             accept="application/json,.json"
-            aria-label={`アップロードする ${kind}.json を選ぶ`}
+            aria-label="アップロードする prices.json を選ぶ"
             disabled={busy}
             onChange={(event) => {
               const selected = event.currentTarget.files?.[0];
@@ -534,7 +675,7 @@ function MasterFileRow({ kind, onSettled }: { kind: MasterKind; onSettled: (appl
           <button
             class="button primary"
             type="button"
-            aria-label={`選択した ${file.name} を ${kind}.json に反映する`}
+            aria-label={`選択した ${file.name} を prices.json に反映する`}
             onClick={() => void submit(file)}
             disabled={busy}
           >
