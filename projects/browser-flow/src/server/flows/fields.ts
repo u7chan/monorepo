@@ -19,7 +19,7 @@ export function readFields(value: unknown): PageField[] | null {
     if (list === undefined) return { name, css }
     const { limit = null, cells } = list ?? {}
     if (limit !== null && !isLimit(limit)) return null
-    if (!Array.isArray(cells) || !cells.length) return null
+    if (!Array.isArray(cells)) return null
     if (!cells.every((cell) => isString(cell?.name) && isString(cell?.css))) return null
     return { name, css, list: { limit, cells: cells.map(toCell) } }
   })

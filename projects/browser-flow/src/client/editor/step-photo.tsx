@@ -16,9 +16,12 @@ import {
   shots,
   shownShot,
   steps,
+  taking,
+  framedRows,
   type Step,
 } from './editor-store'
-import { cellAt } from './picked-list'
+import { cellAt, isInList } from './picked-list'
+import { RangeFrames, RangeSpots } from './range-layer'
 import './step-photo.css'
 
 const selectedStep = () => steps.value.find(({ id }) => id === selected.value)
@@ -42,8 +45,10 @@ function guide(step: Step | undefined): string {
   if (selected.value === 'open') return '開いた直後の画面です'
   const target = repicking.value === null ? undefined : picks.value[repicking.value]
   if (target) return `「${target.name}」の新しい場所を選んでください`
-  return picks.value.some(isListPick)
-    ? '一覧の行の中の文字を選ぶと、項目に加わります。もう一度選ぶと外れます'
+  if (taking.value.kind === 'range')
+    return '1 件分の枠を選んでください。同じ並びの残りも、まとめて選ばれます'
+  return taking.value.kind === 'cells'
+    ? '1 件の中で、欲しい文字を選んでください。ほかの件でも同じ場所が選ばれます'
     : '欲しい文字を選んでください。もう一度選ぶと外れます'
 }
 
@@ -61,12 +66,14 @@ const isListed = (source: PageText) =>
   picks.value.some((pick) => isListPick(pick) && cellAt(source, pick) >= 0)
 
 function isSelectable(source: PageText): boolean {
+  if (taking.value.kind === 'cells') {
+    const pick = picks.value[taking.value.pick]
+    return !!pick && isListPick(pick) && isInList(source, pick)
+  }
+  if (isListed(source)) return false
   if (repicking.value === null) return true
   const target = picks.value[repicking.value]
-  return (
-    !isListed(source) &&
-    !picks.value.some((pick) => pick !== target && !pick.list && pick.css === source.css)
-  )
+  return !picks.value.some((pick) => pick !== target && !pick.list && pick.css === source.css)
 }
 
 function TextSpot({ source, place }: { source: PageText; place: Record<string, string> }) {
@@ -116,6 +123,8 @@ function Photo({ shot, step }: { shot: PageShot; step: Step | undefined }) {
     height: down(height),
   })
   const controls = step ? shot.controls.filter(({ kind }) => kind === step.kind) : []
+  const isTaking = selected.value === 'take'
+  const frames = framedRows()
   return (
     <div class="window" aria-busy={String(checking.value)}>
       <div class="photo" ref={photo} style={{ maxWidth: `${shot.width}px` }}>
@@ -126,7 +135,10 @@ function Photo({ shot, step }: { shot: PageShot; step: Step | undefined }) {
         {controls.map((control, index) => (
           <ControlSpot key={`c${index}`} control={control} shot={shot} place={place(control)} />
         ))}
-        {selected.value === 'take' &&
+        {isTaking && frames.length > 0 && <RangeFrames shot={shot} rows={frames} place={place} />}
+        {isTaking && taking.value.kind === 'range' && <RangeSpots shot={shot} place={place} />}
+        {isTaking &&
+          taking.value.kind !== 'range' &&
           shot.texts.map((source, index) => (
             <TextSpot key={`t${index}`} source={source} place={place(source)} />
           ))}

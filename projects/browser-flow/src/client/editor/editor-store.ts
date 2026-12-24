@@ -12,6 +12,7 @@ import type {
   PageControl,
   PageField,
   PageFlow,
+  PageGroup,
   PageList,
   PageShot,
   PageText,
@@ -21,15 +22,19 @@ import { api } from '../api'
 import { isSignedOut } from '../auth/auth-store'
 import { openCredentials, originOf, registeredNames } from '../credentials/credentials-store'
 import { loadFlows, openProblem } from '../flows/flows-store'
-import { cellAt, isInList, otherCell, type ListOption, type ListPick } from './picked-list'
+import { centerOf, groupsAt, onlyCell, type Point } from './list-range'
+import { cellAt, isInList, otherCell, type ListPick } from './picked-list'
 
 export type Step = DraftStep & { id: number }
 
 export type Pick = PageField & {
   text?: string | null
   rows?: ListPick['rows']
-  origin?: string
+  at?: Point
 }
+
+export type Taking =
+  { kind: 'value' } | { kind: 'range'; pick: number | null } | { kind: 'cells'; pick: number }
 
 export type Selection = 'open' | 'take' | Step['id']
 
@@ -52,6 +57,7 @@ export const shots = signal<PageShot[]>([])
 export const selected = signal<Selection>('open')
 export const addingAt = signal<number | null>(null)
 export const repicking = signal<number | null>(null)
+export const taking = signal<Taking>({ kind: 'value' })
 export const checking = signal(false)
 export const previewing = signal(false)
 export const savingFlow = signal(false)
@@ -169,6 +175,8 @@ export function select(value: Selection) {
   selected.value = value
   addingAt.value = null
   stopPicking()
+  const isOnlyLists = picks.value.length > 0 && picks.value.every(isListPick)
+  taking.value = isOnlyLists ? { kind: 'cells', pick: 0 } : { kind: 'value' }
 }
 
 function stopPicking() {
@@ -176,9 +184,13 @@ function stopPicking() {
 }
 
 export function toggleRepicking(index: number) {
-  const next = repicking.value === index ? null : index
+  repicking.value = repicking.value === index ? null : index
+  taking.value = { kind: 'value' }
+}
+
+export function take(next: Taking) {
   stopPicking()
-  repicking.value = next
+  taking.value = next
 }
 
 export const isListPick = (pick: Pick): pick is Pick & ListPick => pick.list !== undefined
@@ -276,40 +288,85 @@ export function chooseControl({ css, name, password, x, y, width, height }: Page
 
 export const shownTexts = () => (isConfirmed() ? (shots.value.at(-1)?.texts ?? []) : [])
 
-export function sourceOf(pick: Pick): PageText | undefined {
+const shownGroups = () => (isConfirmed() ? (shots.value.at(-1)?.groups ?? []) : [])
+
+function movedCell({ name, many }: PageCell, source: PageText, css: string): PageCell[] {
+  const row = source.rows.find((item) => item.css === css)
+  if (!row) return []
+  return [many && row.many ? { name, css: row.many, many } : { name, css: row.cell }]
+}
+
+const uniqueCells = (cells: PageCell[]) =>
+  cells.filter((cell, at) => cells.findIndex(({ css }) => css === cell.css) === at)
+
+function cellsWithin(css: string, before: Pick | undefined, joined: Pick[]): PageCell[] {
   const texts = shownTexts()
-  const css = pick.list ? pick.origin : pick.css
-  return (
-    texts.find((source) => source.css === css) ??
-    (isListPick(pick) ? texts.find((source) => cellAt(source, pick) >= 0) : undefined)
-  )
-}
-
-function toList(pick: Pick, { css, cell }: ListOption): Pick[] {
-  const list: PageList = { limit: pick.list?.limit ?? null, cells: [{ name: '', css: cell }] }
-  const joined = picks.value.filter((other) => {
-    const source = other !== pick && !other.list ? sourceOf(other) : undefined
-    const found = source?.rows.find((row) => row.css === css)
-    if (!found || list.cells.some((item) => item.css === found.cell)) return false
-    list.cells.push({ name: other.name, css: found.cell })
-    return true
+  const kept = before && isListPick(before) ? before : undefined
+  const moved = (kept?.list.cells ?? []).flatMap((cell, at) => {
+    const source = texts.find(
+      (text) => cellAt(text, kept!) === at && text.rows.some((row) => row.css === css),
+    )
+    return source ? movedCell(cell, source, css) : []
   })
-  if (joined.length) list.cells[0]!.name = pick.name
-  const name = joined.length ? '' : pick.name
-  const changed: Pick = { name, css, list, origin: sourceOf(pick)?.css }
-  return picks.value
-    .filter((other) => !joined.includes(other))
-    .map((other) => (other === pick ? changed : other))
+  const added = joined.flatMap(({ name, css: place }) => {
+    const source = texts.find((text) => text.css === place)
+    return source ? movedCell({ name, css: '' }, source, css) : []
+  })
+  const cells = uniqueCells([...moved, ...added])
+  const only = cells.length ? undefined : onlyCell(css, texts)
+  return only ? [{ name: '', css: only }] : cells
 }
 
-export function reshapePick(index: number, option: ListOption | null) {
+function setRange(index: number | null, css: string, at: Point) {
+  const before = index === null ? undefined : picks.value[index]
+  const texts = shownTexts()
+  const joined = picks.value.filter(
+    (pick) =>
+      !pick.list &&
+      texts.some((text) => text.css === pick.css && text.rows.some((row) => row.css === css)),
+  )
+  const pick: Pick = {
+    name: before?.name ?? '',
+    css,
+    list: { limit: before?.list?.limit ?? null, cells: cellsWithin(css, before, joined) },
+    at,
+  }
+  const changed = before
+    ? picks.value.map((other) => (other === before ? pick : other))
+    : [...picks.value, pick]
+  picks.value = changed.filter((other) => !joined.includes(other))
+  take({ kind: 'cells', pick: picks.value.indexOf(pick) })
+}
+
+export function chooseRange(css: string, at: Point) {
+  if (taking.value.kind === 'range') setRange(taking.value.pick, css, at)
+}
+
+export function nextRange(index: number, step: 1 | -1): PageGroup | undefined {
   const pick = picks.value[index]!
-  const source = sourceOf(pick)
-  if (!source) return
-  stopPicking()
-  picks.value = option
-    ? toList(pick, option)
-    : picks.value.with(index, { name: pick.name, css: source.css, text: source.text })
+  const groups = shownGroups()
+  const row = groups.find(({ css }) => css === pick.css)?.rows[0]
+  const point = pick.at ?? (row && centerOf(row))
+  if (!point) return undefined
+  const found = groupsAt(groups, point, pick.css)
+  const at = found.findIndex(({ css }) => css === pick.css)
+  return at < 0 ? undefined : found[at + step]
+}
+
+export function resizeRange(index: number, step: 1 | -1) {
+  const group = nextRange(index, step)
+  const { at } = picks.value[index]!
+  const row = shownGroups().find(({ css }) => css === picks.value[index]!.css)?.rows[0]
+  if (group && row) setRange(index, group.css, at ?? centerOf(row))
+}
+
+export function framedRows(): Box[] {
+  if (taking.value.kind !== 'cells') return []
+  const pick = picks.value[taking.value.pick]
+  if (!pick?.list) return []
+  const { limit } = pick.list
+  const rows = shownGroups().find(({ css }) => css === pick.css)?.rows ?? []
+  return rows.filter(({ index }) => limit === null || index < limit)
 }
 
 function changeList(index: number, change: (list: PageList) => PageList) {
@@ -365,16 +422,20 @@ export function toggleMany(index: number, cellIndex: number) {
 }
 
 function pickInList(index: number, pick: Pick & ListPick, source: PageText) {
+  if (!isInList(source, pick)) return
   const at = cellAt(source, pick)
   const { cell } = source.rows.find(({ css }) => css === pick.css)!
-  if (at < 0)
-    changeList(index, (list) => ({ ...list, cells: [...list.cells, { name: '', css: cell }] }))
-  else if (pick.list.cells.length > 1) removeCell(index, at)
-  else removePick(index)
+  if (at >= 0) removeCell(index, at)
+  else changeList(index, (list) => ({ ...list, cells: [...list.cells, { name: '', css: cell }] }))
 }
 
 export function pickText(source: PageText) {
   const { css, text } = source
+  if (taking.value.kind === 'cells') {
+    const list = picks.value[taking.value.pick]
+    if (list && isListPick(list)) pickInList(taking.value.pick, list, source)
+    return
+  }
   const index = repicking.value
   if (index !== null) {
     picks.value = picks.value.map((pick, at) => (at === index ? { ...pick, css, text } : pick))
@@ -382,19 +443,17 @@ export function pickText(source: PageText) {
     return
   }
   const alone = picks.value.findIndex((pick) => !pick.list && pick.css === css)
-  if (alone >= 0) {
-    removePick(alone)
-    return
-  }
-  const listIndex = picks.value.findLastIndex((pick) => isListPick(pick) && isInList(source, pick))
-  const list = picks.value[listIndex]
-  if (list && isListPick(list)) pickInList(listIndex, list, source)
+  if (alone >= 0) removePick(alone)
   else picks.value = [...picks.value, { name: '', css, text }]
 }
 
 export function removePick(index: number) {
   stopPicking()
   picks.value = picks.value.toSpliced(index, 1)
+  const current = taking.value
+  if (current.kind === 'value' || current.pick === null || current.pick < index) return
+  taking.value =
+    current.pick === index ? { kind: 'range', pick: null } : { ...current, pick: current.pick - 1 }
 }
 
 export function renamePick(index: number, name: string) {
@@ -480,6 +539,7 @@ function missingInPicks(): string {
   if (new Set(names).size < names.length) return '名前が重複'
   const lists = picks.value.flatMap(({ list }) => list ?? [])
   const cellNames = lists.map(({ cells }) => cells.map(({ name }) => name.trim()))
+  if (cellNames.some((names) => !names.length)) return '項目を選ぶ'
   if (cellNames.some((names) => names.length > 1 && names.includes(''))) return '項目に名前を付ける'
   return cellNames.some((names) => new Set(names).size < names.length) ? '項目の名前が重複' : ''
 }
@@ -598,6 +658,7 @@ export function saveProblem(): string {
   const missing = missingInPicks()
   if (missing === '値を選ぶ') return '取得する値を選んでください'
   if (missing === '名前を付ける') return '値に名前を付けてください'
+  if (missing === '項目を選ぶ') return '一覧の中で取得する項目を選んでください'
   if (missing === '項目に名前を付ける') return '一覧の項目に名前を付けてください'
   if (missing) return `${missing.startsWith('項目') ? '項目' : '値'}の名前が重なっています`
   return flowName.value.trim() ? '' : 'フローに名前を付けてください'

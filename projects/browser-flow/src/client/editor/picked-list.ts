@@ -4,10 +4,6 @@ type ListPlace = { css: string; list: PageList }
 
 export type ListPick = ListPlace & { rows?: RowValue[][] | null }
 
-export type ListOption = { css: string; cell: string; count: number }
-
-const maxOptions = 3
-
 const rowIn = (source: PageText, { css, list }: ListPlace): PageRow | undefined =>
   source.rows.find((row) => row.css === css && (list.limit === null || row.index < list.limit))
 
@@ -22,19 +18,6 @@ export const cellAt = (source: PageText, place: ListPlace): number =>
   isInList(source, place)
     ? place.list.cells.findIndex((cell) => isCell(source, place.css, cell.css))
     : -1
-
-export function listOptions(source: PageText, texts: PageText[]): ListOption[] {
-  const options: ListOption[] = []
-  for (const { css, cell } of source.rows) {
-    const found = texts.flatMap(({ rows }) =>
-      rows.filter((row) => row.css === css && row.cell === cell).map(({ index }) => index),
-    )
-    const count = new Set(found).size
-    if (count > 1 && !options.some((option) => option.css === css || option.count === count))
-      options.push({ css, cell, count })
-  }
-  return options.sort((a, b) => b.count - a.count).slice(0, maxOptions)
-}
 
 export function otherCell(
   { css, list }: ListPlace,

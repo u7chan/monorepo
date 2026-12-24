@@ -62,6 +62,8 @@ export type PageText = Place & { text: string; rows: PageRow[] }
 
 export type PageControl = Place & { kind: PageAction['kind']; name: string; password: boolean }
 
+export type PageGroup = { css: string; rows: (Box & { index: number })[] }
+
 export type PageShot = {
   width: number
   height: number
@@ -69,6 +71,7 @@ export type PageShot = {
   settled: boolean
   image: string
   texts: PageText[]
+  groups: PageGroup[]
   controls: PageControl[]
   chosen: Box | null
 }

@@ -40,15 +40,18 @@
       margin-right: -8px;
     }
 
-    .shape {
-      grid-column: 1 / -1;
+    .taking {
+      display: grid;
+      gap: 8px;
+    }
 
-      &:empty {
-        display: none;
-      }
+    .value,
+    .list-value {
+      animation: var(--expand);
     }
 
     @media (width < 48rem) {
+      .taking,
       .repick {
         display: none;
       }

@@ -4,6 +4,7 @@ import type {
   Box,
   PageAction,
   PageControl,
+  PageGroup,
   PageRow,
   RowValue,
   PageShot,
@@ -72,7 +73,12 @@ type Area = {
   prefix: string
 }
 
-type Collected = { texts: PageText[]; controls: PageControl[]; chosen: Box | null }
+type Collected = {
+  texts: PageText[]
+  groups: PageGroup[]
+  controls: PageControl[]
+  chosen: Box | null
+}
 
 function collectPlaces({
   width,
@@ -290,7 +296,29 @@ function collectPlaces({
     const css = savedCss.get(element) ?? prefix + selector(element)
     return [{ text, css, rows: rowsOf(element), ...place }]
   })
-  return { texts, controls, chosen: chosen instanceof Element ? area(chosen) : null }
+  const groupRows = new Map<string, Node[]>()
+  for (const known of groups.values())
+    for (const group of known.values()) if (group) groupRows.set(group.css, group.rows)
+  for (const { css, rows } of lists) groupRows.set(css, rows)
+  const shownRows = new Map<string, Set<number>>()
+  for (const { rows } of texts)
+    for (const { css, index } of rows)
+      shownRows.set(css, (shownRows.get(css) ?? new Set()).add(index))
+  const pageGroups = [...groupRows].flatMap(([css, rows]) => {
+    const places = rows.flatMap((row, index) => {
+      const place = row instanceof Element && shownRows.get(css)?.has(index) ? area(row) : null
+      return place ? [{ index, ...place }] : []
+    })
+    return places.length ? [{ css, rows: places }] : []
+  })
+  return {
+    texts,
+    groups: pageGroups.filter(
+      ({ css, rows }) => rows.length > 1 || lists.some((list) => list.css === css),
+    ),
+    controls,
+    chosen: chosen instanceof Element ? area(chosen) : null,
+  }
 }
 
 const openedMark = 'data-browser-flow-opened'
@@ -477,7 +505,7 @@ async function takeShot(
   const size = { width: full.width, height: cropped ? maxHeight : full.height }
   const sheet = cropped ? await page.evaluateHandle(addStyleSheet, steadyStyle) : null
   const area: Area = { ...size, places, lists, chosen: element, prefix: pickedPlace }
-  const { texts, controls, chosen } = await page.evaluate(collectPlaces, area)
+  const { texts, groups, controls, chosen } = await page.evaluate(collectPlaces, area)
   if (sheet) {
     // clip で範囲を絞るだけにしない: Chromium はページ全体の長さに応じて撮影に時間がかかる
     await sheet.evaluate(cutPage, { steady: steadyStyle, height: maxHeight })
@@ -509,6 +537,7 @@ async function takeShot(
           [row.css, row.cell, row.many ?? ''].every((css) => mask(css) === css),
         ),
       })),
+    groups: groups.filter((item) => !hasSecret(item)),
     controls: controls
       .filter((item) => !hasSecret(item))
       .map((item) => ({ ...item, name: mask(item.name) })),

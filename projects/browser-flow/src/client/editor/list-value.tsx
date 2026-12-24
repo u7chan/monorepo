@@ -1,21 +1,24 @@
 import type { RowValue } from '../../shared/types'
 import { Button } from '../ui/button'
 import { useInitialFocus } from '../ui/use-initial-focus'
-import { Choices } from './choices'
+import { Choices } from '../ui/choices'
 import {
   isConfirmed,
+  nextRange,
   limitList,
   removeCell,
   removePick,
   renameCell,
   renamePick,
+  resizeRange,
   shownTexts,
+  take,
+  taking,
   toggleMany,
   type Pick,
 } from './editor-store'
 import './list-value.css'
 import { listRows, otherCell, type ListPick } from './picked-list'
-import { ShapeChoices } from './shape-choices'
 
 type ListProps = { pick: Pick & ListPick; index: number }
 
@@ -56,15 +59,51 @@ function Cell({ pick, index, at, rows }: ListProps & { at: number; rows?: RowVal
       {canToggle && (
         <span class="many">
           <Choices
-            label="行の中で取得する数"
+            label="1 件の中で取得する数"
             choices={[
-              { label: '行に 1 つ', isChosen: !cell.many, choose: toggle },
-              { label: '行の中を全部', isChosen: !!cell.many, choose: toggle },
+              { label: '1 件に 1 つ', isChosen: !cell.many, choose: toggle },
+              { label: '全部（配列）', isChosen: !!cell.many, choose: toggle },
             ]}
           />
         </span>
       )}
     </li>
+  )
+}
+
+function RangeActions({ index }: { index: number }) {
+  const current = taking.value
+  const isChoosing = current.kind === 'range' && current.pick === index
+  const isActive = current.kind === 'cells' && current.pick === index
+  return (
+    <div class="range" role="group" aria-label="1 件の範囲">
+      {isActive ? (
+        <>
+          <span>1 件の範囲</span>
+          <Button
+            look="quiet"
+            disabled={!nextRange(index, 1)}
+            onClick={() => resizeRange(index, 1)}
+          >
+            広げる
+          </Button>
+          <Button
+            look="quiet"
+            disabled={!nextRange(index, -1)}
+            onClick={() => resizeRange(index, -1)}
+          >
+            狭める
+          </Button>
+          <Button look="quiet" onClick={() => take({ kind: 'range', pick: index })}>
+            選び直す
+          </Button>
+        </>
+      ) : (
+        <Button look="outline" onClick={() => take({ kind: 'cells', pick: index })}>
+          {isChoosing ? '範囲の選び直しをやめる' : '項目を選ぶ'}
+        </Button>
+      )}
+    </div>
   )
 }
 
@@ -92,13 +131,14 @@ export function ListValue({ pick, index }: ListProps) {
           外す
         </Button>
       </div>
-      {cells.length === 1 && <ShapeChoices pick={pick} index={index} />}
-      <ul class="cells">
-        {cells.map((_, at) => (
-          <Cell key={at} pick={pick} index={index} at={at} rows={rows} />
-        ))}
-      </ul>
-      {rows && <p class="hint">写真で行の中の文字を選ぶと、項目が増えます</p>}
+      {isConfirmed() && <RangeActions index={index} />}
+      {cells.length > 0 && (
+        <ul class="cells">
+          {cells.map((_, at) => (
+            <Cell key={at} pick={pick} index={index} at={at} rows={rows} />
+          ))}
+        </ul>
+      )}
       <label class="limit">
         先頭から
         <input

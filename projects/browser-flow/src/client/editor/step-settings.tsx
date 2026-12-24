@@ -2,6 +2,7 @@ import { Alert } from '../ui/alert'
 import { Button } from '../ui/button'
 import { EyeIcon, KeyIcon } from '../ui/icons'
 import { useInitialFocus } from '../ui/use-initial-focus'
+import { Choices } from '../ui/choices'
 import {
   address,
   changeInput,
@@ -113,22 +114,13 @@ function FillInput({ step, index }: { step: Step; index: number }) {
   const isCredential = step.credential !== null
   return (
     <>
-      <div class="inputs" role="group" aria-label="入力するもの">
-        <button
-          type="button"
-          aria-pressed={String(!isCredential)}
-          onClick={() => isCredential && changeInput(index, null)}
-        >
-          文字
-        </button>
-        <button
-          type="button"
-          aria-pressed={String(isCredential)}
-          onClick={() => !isCredential && changeInput(index, '')}
-        >
-          シークレット
-        </button>
-      </div>
+      <Choices
+        label="入力するもの"
+        choices={[
+          { label: '文字', isChosen: !isCredential, choose: () => changeInput(index, null) },
+          { label: 'シークレット', isChosen: isCredential, choose: () => changeInput(index, '') },
+        ]}
+      />
       {isCredential ? (
         <FillCredential step={step} index={index} />
       ) : (

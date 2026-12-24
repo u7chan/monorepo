@@ -10,6 +10,7 @@ function listSample(pick: Pick & ListPick) {
   const rows = listRows(pick, shownTexts())
   if (!rows) return null
   const { cells } = pick.list
+  if (!cells.length) return []
   const isPlain = cells.length === 1 && !cells[0]!.name.trim()
   const samples = rows
     .slice(0, maxRows)

@@ -244,6 +244,14 @@ describe('一覧の行', () => {
     expect(rowOf({ texts }, 'z', 'list')!.cell).toBe(rowOf({ texts }, 'x', 'list')!.cell)
   })
 
+  it('並びごとに、1 件分の枠を返す', async () => {
+    const { origin } = started(serveDemoSite())
+    const { groups } = await inspectLast(`${origin}/news`, 1500)
+    const rows = groups.find(({ css }) => css.endsWith('ul.articles > li'))!.rows
+    expect(rows.map(({ index }) => index)).toEqual([0, 1, 2])
+    expect(rows[1]!.y).toBeGreaterThanOrEqual(rows[0]!.y + rows[0]!.height)
+  })
+
   it('保存した一覧を読み、手書きの場所でも写真の文字と結び付ける', async () => {
     const { origin } = started(serveDemoSite())
     const lists = [

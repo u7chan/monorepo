@@ -39,13 +39,23 @@
       white-space: nowrap;
     }
 
+    .cell {
+      animation: var(--expand);
+    }
+
     .many {
       grid-column: 1 / -1;
     }
 
-    .hint {
-      color: var(--color-muted);
+    .range {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
       font-size: 14px;
+
+      > span {
+        margin-right: 4px;
+      }
     }
 
     .missing {
@@ -66,7 +76,7 @@
     }
 
     @media (width < 48rem) {
-      .hint {
+      .range {
         display: none;
       }
     }

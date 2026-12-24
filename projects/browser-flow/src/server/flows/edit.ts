@@ -13,7 +13,10 @@ const isComplete = ({ name, css, list }: PageField): boolean =>
   isText(name) &&
   isText(css) &&
   (!list ||
-    list.cells.every((cell) => isText(cell.css) && (list.cells.length === 1 || isText(cell.name))))
+    (list.cells.length > 0 &&
+      list.cells.every(
+        (cell) => isText(cell.css) && (list.cells.length === 1 || isText(cell.name)),
+      )))
 
 const trimNames = ({ name, css, list }: PageField): PageField => ({
   name: name.trim(),

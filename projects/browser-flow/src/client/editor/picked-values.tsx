@@ -7,13 +7,15 @@ import {
   removePick,
   renamePick,
   repicking,
+  take,
+  taking,
   toggleRepicking,
   type Pick,
 } from './editor-store'
+import { Choices } from '../ui/choices'
 import { ListValue } from './list-value'
 import './picked-values.css'
 import { ResultPreview } from './result-preview'
-import { ShapeChoices } from './shape-choices'
 
 function TakenText({ text }: { text: Pick['text'] }) {
   if (text === undefined) return null
@@ -55,16 +57,41 @@ function PickedValue({ pick, index }: { pick: Pick; index: number }) {
           外す
         </Button>
       </span>
-      <span class="shape">
-        <ShapeChoices pick={pick} index={index} />
-      </span>
     </div>
   )
+}
+
+function TakingChoices() {
+  const isValue = taking.value.kind === 'value'
+  return (
+    <div class="taking">
+      <Choices
+        label="取得するもの"
+        choices={[
+          { label: '1 つの値', isChosen: isValue, choose: () => take({ kind: 'value' }) },
+          {
+            label: '一覧',
+            isChosen: !isValue,
+            choose: () => take({ kind: 'range', pick: null }),
+          },
+        ]}
+      />
+      <p>{takingHint()}</p>
+    </div>
+  )
+}
+
+function takingHint(): string {
+  if (taking.value.kind === 'value') return '写真の文字を選ぶと、ここに加わります'
+  return taking.value.kind === 'range'
+    ? '① 写真で、1 件分の枠を選びます'
+    : '② 枠の中で、取得する文字を選びます'
 }
 
 export function PickedValues() {
   return (
     <div class="picked-values">
+      {isConfirmed() && <TakingChoices />}
       {picks.value.map((pick, index) =>
         isListPick(pick) ? (
           <ListValue key={index} pick={pick} index={index} />
@@ -72,7 +99,9 @@ export function PickedValues() {
           <PickedValue key={index} pick={pick} index={index} />
         ),
       )}
-      {!picks.value.length && <p>画面を出したあと、写真の文字を選ぶと、ここに加わります</p>}
+      {!isConfirmed() && !picks.value.length && (
+        <p>画面を出したあと、写真の文字を選ぶと、ここに加わります</p>
+      )}
       <ResultPreview />
     </div>
   )
