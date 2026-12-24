@@ -1,13 +1,18 @@
 import { join } from 'node:path'
 import { Hono } from 'hono'
 import { csrf } from 'hono/csrf'
-import { createApi, type ApiOptions } from './api'
+import { createApi } from './api'
 import { createIcons } from './icons'
+import { createMcp } from './mcp/mcp'
+import { createService, type ServiceOptions } from './service'
 
 const projectDir = join(import.meta.dir, '../..')
 const loopbackNames = ['localhost', '127.0.0.1', '::1', '[::1]']
 
-export function createApp({ hostname, ...options }: ApiOptions & { hostname: string }) {
+type AppOptions = ServiceOptions & { hostname: string; mcpWaitMs?: number }
+
+export function createApp({ hostname, mcpWaitMs, ...options }: AppOptions) {
+  const service = createService(options)
   const app = new Hono()
   if (loopbackNames.includes(hostname))
     app.use(async (c, next) => {
@@ -15,7 +20,8 @@ export function createApp({ hostname, ...options }: ApiOptions & { hostname: str
       await next()
     })
   app.use(csrf())
-  app.route('/api', createApi(options))
+  app.route('/api', createApi(service))
+  app.route('/mcp', createMcp(service, mcpWaitMs))
   app.route('/', createIcons())
   for (const path of ['/', '/edit/:id'])
     app.get(path, () => new Response(Bun.file(join(projectDir, 'src/client/index.html'))))

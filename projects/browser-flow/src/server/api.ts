@@ -2,30 +2,21 @@ import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { Hono } from 'hono'
 import { streamSSE } from 'hono/streaming'
-import { arrange } from '../shared/flow-order'
 import type { FlowList, PageFlow, Run } from '../shared/types'
 import { createAuth } from './auth/auth'
 import { explain } from './browser'
 import {
-  createCredentials,
   CredentialError,
   validateCredential,
   validateCredentialKey,
 } from './credentials/credentials'
 import {
-  createDrafts,
   DraftConflictError,
   validateDraft,
   validateDraftSource,
   validateDraftVersion,
 } from './drafts'
-import {
-  FlowDefinitionError,
-  idPattern,
-  requiredCredentials,
-  requiredSecrets,
-  type Flow,
-} from './flows/definition'
+import { FlowDefinitionError, idPattern } from './flows/definition'
 import {
   deleteFlow,
   FlowStorageError,
@@ -35,37 +26,22 @@ import {
   validatePageFlow,
 } from './flows/edit'
 import { attachmentHeader, importFlow, previewFlow, validateSource } from './flows/exchange'
-import { loadFlows } from './flows/load'
-import { createOrder, validateOrder } from './flows/order'
+import { validateOrder } from './flows/order'
+import { validatePermission } from './mcp/permissions'
+import { TokenConflictError, validateIssue } from './mcp/token'
 import { inspectPage, usedCredentials, validatePage } from './pages/inspect'
-import { createRecords } from './runs/records'
-import { createRuns } from './runs/runs'
-import type { Secrets } from './runs/secrets'
-
-export type ApiOptions = {
-  flowsDir: string
-  dataDir: string
-  secrets: Secrets
-  secretKey?: string
-  stepTimeoutMs?: number
-}
+import { RunRefusedError, type Service } from './service'
 
 const keepAliveMs = 5000
 
 const takesSameValues = (a: PageFlow, b: PageFlow) =>
   a.url === b.url && isDeepStrictEqual([a.actions, a.fields], [b.actions, b.fields])
 
-export function createApi({ flowsDir, dataDir, secrets, secretKey, stepTimeoutMs }: ApiOptions) {
+export function createApi(service: Service) {
+  const { flowsDir, dataDir, stepTimeoutMs } = service
+  const { records, drafts, order, credentials, permissions, mcpToken, runs } = service
+  const { listFlows, findFlow } = service
   const auth = createAuth(dataDir)
-  const records = createRecords(dataDir)
-  const drafts = createDrafts(dataDir)
-  const order = createOrder(dataDir)
-  const credentials = createCredentials(dataDir, secretKey)
-  const runs = createRuns(records, { secrets, stepTimeoutMs })
-  const listFlows = async () => {
-    const { flows, problems } = await loadFlows(flowsDir)
-    return { flows: arrange(flows, await order.read()), problems }
-  }
   // 失敗を伝えない: フローは追加できていて、もう一度追加すると二重になる
   const putLast = (added: string) =>
     order
@@ -74,9 +50,6 @@ export function createApi({ flowsDir, dataDir, secrets, secretKey, stepTimeoutMs
         return [...ids.filter((id) => id !== added), added]
       })
       .catch(console.error)
-  const findFlow = async (id: string) =>
-    (await loadFlows(flowsDir)).flows.find((flow) => flow.id === id)
-  const missingSecrets = (flow: Flow) => requiredSecrets(flow).filter((name) => !secrets[name])
 
   const hasOwner = async (id: string) =>
     !!(await findFlow(id)) || (await drafts.list()).drafts.some((draft) => draft.id === id)
@@ -85,35 +58,15 @@ export function createApi({ flowsDir, dataDir, secrets, secretKey, stepTimeoutMs
     .route('/auth', auth.routes)
     .use(auth.requireSession)
     .get('/flows', async (c) => {
-      const { flows, problems } = await listFlows()
+      const { flows, problems, credentials: registered } = await service.summarizeFlows()
       const saved = await drafts.list()
-      const registered = await credentials.list()
-      const missingCredentials = (flow: Flow) =>
-        requiredCredentials(flow).filter(
-          (name) =>
-            !registered.credentials.some(
-              (item) =>
-                item.owner === flow.id && item.origin === flow.baseUrl && item.name === name,
-            ),
-        )
       const list: FlowList = {
-        flows: await Promise.all(
-          flows.map(async (flow) => ({
-            id: flow.id,
-            name: flow.name,
-            description: flow.description,
-            missingSecrets: missingSecrets(flow),
-            origin: flow.baseUrl,
-            credentials: requiredCredentials(flow),
-            missingCredentials: missingCredentials(flow),
-            editable: flow.editable,
-            ...(await records.read(flow.id)),
-          })),
-        ),
+        flows,
         drafts: saved.drafts,
-        problems: [...problems, ...saved.problems, ...registered.problems],
-        credentials: registered.credentials,
+        problems: [...problems, ...saved.problems],
+        credentials: registered,
         canSaveCredentials: credentials.isReady,
+        mcpTokenIssuedAt: await mcpToken.issuedAt(),
       }
       return c.json(list, 200)
     })
@@ -195,6 +148,7 @@ export function createApi({ flowsDir, dataDir, secrets, secretKey, stepTimeoutMs
       await records.remove(flow.id)
       await drafts.remove(flow.id)
       await credentials.remove(flow.id)
+      await permissions.set(flow.id, false)
       return c.json({ ok: true }, 200)
     })
     .get('/flows/:id/export', async (c) => {
@@ -271,25 +225,32 @@ export function createApi({ flowsDir, dataDir, secrets, secretKey, stepTimeoutMs
     .post('/flows/:id/run', async (c) => {
       const flow = await findFlow(c.req.param('id'))
       if (!flow) return c.json({ error: 'フローが見つかりません' }, 404)
-      const missing = missingSecrets(flow)
-      if (missing.length)
-        return c.json({ error: `環境変数が設定されていません: ${missing.join(', ')}` }, 409)
       try {
-        const names = requiredCredentials(flow)
-        const values = await credentials.read(flow.id, flow.baseUrl, names)
-        const unregistered = names.filter((name) => !values.has(name))
-        if (unregistered.length)
-          return c.json(
-            { error: `シークレットが登録されていません: ${unregistered.join(', ')}` },
-            409,
-          )
-        if (runs.current()) return c.json({ error: '別のフローを実行中です' }, 409)
-        void runs.run(flow, values).catch(console.error)
+        await service.startRun(flow)
         return c.json({ ok: true }, 202)
       } catch (error) {
-        if (error instanceof CredentialError) return c.json({ error: error.message }, 409)
+        if (error instanceof RunRefusedError || error instanceof CredentialError)
+          return c.json({ error: error.message }, 409)
         throw error
       }
+    })
+    .put('/flows/:id/agent', validatePermission, async (c) => {
+      const flow = await findFlow(c.req.param('id'))
+      if (!flow) return c.json({ error: 'フローが見つかりません' }, 404)
+      await permissions.set(flow.id, c.req.valid('json').allowed)
+      return c.json({ ok: true }, 200)
+    })
+    .post('/mcp-token', validateIssue, async (c) => {
+      try {
+        return c.json({ token: await mcpToken.issue(c.req.valid('json').issuedAt) }, 201)
+      } catch (error) {
+        if (error instanceof TokenConflictError) return c.json({ error: error.message }, 409)
+        throw error
+      }
+    })
+    .delete('/mcp-token', async (c) => {
+      await mcpToken.revoke()
+      return c.json({ ok: true }, 200)
     })
     .get('/flows/:id/screenshot', async (c) => {
       const flow = await findFlow(c.req.param('id'))

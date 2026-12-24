@@ -18,6 +18,7 @@ export type StepShot = { width: number; height: number; marks: Box[] }
 export type StepLog = { ms: number | null; details: string[]; shot?: StepShot }
 
 export type Run = {
+  id?: string
   flowId: string
   steps: string[]
   step: number | null
@@ -38,10 +39,12 @@ export type FlowSummary = FlowRecord & {
   id: string
   name: string
   description: string
+  fields: string[]
   missingSecrets: string[]
   origin: string
   credentials: string[]
   missingCredentials: string[]
+  agentAllowed: boolean
   editable: PageFlow | null
 }
 
@@ -73,6 +76,7 @@ export type PageView = {
 export type PageFlow = {
   url: string
   name: string
+  description: string
   actions: PageAction[]
   fields: { name: string; css: string }[]
   screenshots: boolean
@@ -89,6 +93,7 @@ export type DraftStep = {
 export type DraftContent = {
   url: string
   name: string
+  description: string
   steps: DraftStep[]
   fields: PageFlow['fields']
   screenshots: boolean
@@ -116,4 +121,5 @@ export type FlowList = {
   problems: FlowProblem[]
   credentials: (CredentialKey & { owner: string })[]
   canSaveCredentials: boolean
+  mcpTokenIssuedAt: string | null
 }

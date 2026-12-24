@@ -2,6 +2,7 @@ import { effect } from 'hono/jsx/signal'
 import { closeCredentials } from '../credentials/credentials-store'
 import { deleting, editableFlow, exporting, flowList, openProblem } from '../flows/flows-store'
 import { closeImport } from '../flows/import-store'
+import { closeMcp } from '../mcp/mcp-store'
 import { closeShots } from '../runs/shots-store'
 import {
   closeEditor,
@@ -21,6 +22,7 @@ function openFromUrl() {
   deleting.value = null
   exporting.value = null
   closeImport()
+  closeMcp()
   closeShots()
   openProblem.value = ''
   const path = location.pathname

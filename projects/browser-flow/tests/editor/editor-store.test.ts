@@ -11,6 +11,7 @@ import {
   draftWarning,
   editorAlerts,
   editorError,
+  flowDescription,
   flowName,
   isConfirmed,
   isDraftSaved,
@@ -98,15 +99,18 @@ function savedFlow(): FlowSummary {
     id: 'saved',
     name: '価格',
     description: '',
+    fields: ['価格'],
     missingSecrets: [],
     origin: 'https://example.com',
     credentials: [],
     missingCredentials: [],
+    agentAllowed: false,
     lastRun: null,
     lastSuccess: null,
     editable: {
       url,
       name: '価格',
+      description: '',
       actions,
       fields: [{ name: '価格', css: 'p' }],
       screenshots: true,
@@ -380,12 +384,25 @@ describe('一時保存', () => {
     expect(draftWarning.value).toContain('新しいフロー')
   })
 
+  it('説明を下書きに残し、続きから開いて、再読み込みしても戻す', async () => {
+    openEditor()
+    changeAddress(url)
+    flowDescription.value = '価格を取る'
+    const kept = currentEdit()
+    await saveDraft()
+    openEditor(null, { ...sent[0]!.content, id: 'draft', savedAt: 'v1', base: null })
+    expect(flowDescription.value).toBe('価格を取る')
+    openEditor(null, null, kept)
+    expect(flowDescription.value).toBe('価格を取る')
+  })
+
   it('一時保存を断られても、元のフローが変わっている知らせを残す', async () => {
     const flow = savedFlow()
     const { url, name, fields } = flow.editable!
     openEditor(flow, {
       url,
       name,
+      description: '',
       fields,
       steps: [],
       screenshots: true,
@@ -405,6 +422,7 @@ describe('一時保存', () => {
     const draft: Draft = {
       url,
       name: '価格',
+      description: '',
       steps: [],
       fields: [],
       screenshots: true,
@@ -479,10 +497,25 @@ describe('再読み込みしたときの復元', () => {
     expect(draftWarning.value).toContain('変更されました')
   })
 
+  it('説明の欄がない版で控えた変更も戻し、元のフローが変わったとは知らせない', () => {
+    const flow = savedFlow()
+    openEditor(flow)
+    rewriteStep(0, 'キャベツ')
+    const kept = JSON.parse(
+      JSON.stringify(currentEdit(), (key, value) => (key === 'description' ? undefined : value)),
+    )
+    closeEditor()
+    openEditor(flow, null, kept)
+    expect([steps.value[0]!.text, flowDescription.value]).toEqual(['キャベツ', ''])
+    expect(saveProblem()).toBe('最初から確かめると、保存できます')
+    expect(draftWarning.value).toBe('')
+  })
+
   it('下書きを変えていれば、同じ版の下書きだけを一時保存済みと比べる', () => {
     const draft: Draft = {
       url,
       name: '価格',
+      description: '',
       steps: [],
       fields: [],
       screenshots: true,
@@ -512,6 +545,7 @@ describe('シークレットの入力', () => {
       problems: [],
       credentials: [{ owner: 'saved', origin, name: 'パスワード' }],
       canSaveCredentials: true,
+      mcpTokenIssuedAt: null,
     }
   }
 

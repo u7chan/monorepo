@@ -15,12 +15,13 @@ const isText = (value: unknown): value is string => typeof value === 'string' &&
 const missingInput = '名前と取得する値を入力してください'
 
 export function readPageFlow(body: PageFlow | undefined): PageFlow | null {
-  const { url, name, fields, screenshots = true } = body ?? {}
+  const { url, name, description = '', fields, screenshots = true } = body ?? {}
   const actions = readActions(body?.actions)
   if (
     actions &&
     isText(url) &&
     isText(name) &&
+    typeof description === 'string' &&
     typeof screenshots === 'boolean' &&
     Array.isArray(fields) &&
     fields.every((field) => isText(field?.name) && isText(field?.css))
@@ -28,6 +29,7 @@ export function readPageFlow(body: PageFlow | undefined): PageFlow | null {
     return {
       url: normalizePageUrl(url),
       name: name.trim(),
+      description: description.trim(),
       actions,
       fields: fields.map((field) => ({ name: field.name.trim(), css: field.css })),
       screenshots,
@@ -60,7 +62,8 @@ async function changeFiles(change: () => Promise<unknown>) {
   }
 }
 
-function pageFlowSource(id: string, { url, name, actions, fields, screenshots }: PageFlow): string {
+function pageFlowSource(id: string, pageFlow: PageFlow): string {
+  const { url, name, description, actions, fields, screenshots } = pageFlow
   const page = URL.parse(url)
   if (!page) throw new FlowDefinitionError('URL が正しくありません')
   // Map のまま書き出さない: 数字だけの名前は読み込むと順番が変わり、同じ内容に戻らない
@@ -70,6 +73,7 @@ function pageFlowSource(id: string, { url, name, actions, fields, screenshots }:
   const source = stringify({
     id,
     name,
+    ...(description && { description }),
     baseUrl: page.origin,
     ...(!screenshots && { screenshots }),
     steps: [
@@ -91,9 +95,9 @@ export function toPageFlow(flow: Flow, source: string): PageFlow | null {
   const fields = [...extract.fields].flatMap(([name, { target }]) =>
     target.by === 'css' ? [{ name, css: target.css }] : [],
   )
-  const { name, screenshots } = flow
+  const { name, description, screenshots } = flow
   const url = flow.baseUrl + goto.path
-  const pageFlow = readPageFlow({ url, name, actions, fields, screenshots })
+  const pageFlow = readPageFlow({ url, name, description, actions, fields, screenshots })
   if (!pageFlow) return null
   // 手順の形だけで決めない: 手書きのコメントや type: number が、保存すると消える
   try {

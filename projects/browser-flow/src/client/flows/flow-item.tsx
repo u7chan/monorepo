@@ -1,6 +1,7 @@
 import type { FlowSummary } from '../../shared/types'
 import { openCredentials } from '../credentials/credentials-store'
 import { openEditor } from '../editor/editor-store'
+import { allowAgent, changingPermission } from '../mcp/mcp-store'
 import { RunLog } from '../runs/run-log'
 import { RunFailure } from '../runs/run-failure'
 import { RunSteps } from '../runs/run-steps'
@@ -100,6 +101,26 @@ function MoveHandle({ flow }: { flow: FlowSummary }) {
   )
 }
 
+function AgentPermission({ flow }: { flow: FlowSummary }) {
+  return (
+    <label class="agent">
+      <input
+        type="checkbox"
+        checked={flow.agentAllowed}
+        disabled={changingPermission.value}
+        onChange={(event: Event) => {
+          const input = event.currentTarget as HTMLInputElement
+          const allowed = input.checked
+          // 押した結果のままにしない: 保存に失敗すると値が前回と同じで、描き直しても戻らない
+          input.checked = flow.agentAllowed
+          void allowAgent(flow.id, allowed)
+        }}
+      />
+      Agent に許可
+    </label>
+  )
+}
+
 export function FlowItem({ flow, canMove }: { flow: FlowSummary; canMove: boolean }) {
   const running = runningRun.value
   return (
@@ -109,6 +130,7 @@ export function FlowItem({ flow, canMove }: { flow: FlowSummary; canMove: boolea
         <div>
           <h2>{flow.name}</h2>
           {flow.description && <p class="description">{flow.description}</p>}
+          <AgentPermission flow={flow} />
         </div>
       </div>
       <div class="run">

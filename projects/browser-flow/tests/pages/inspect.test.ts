@@ -179,6 +179,7 @@ describe('写真で選んだ値の実行', () => {
     const id = await saveFlow(dir, {
       url: origin,
       name: '例',
+      description: '',
       actions: [],
       fields: [{ name: '値', css: source.css }],
       screenshots: true,
