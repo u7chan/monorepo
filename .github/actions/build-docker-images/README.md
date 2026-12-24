@@ -17,6 +17,8 @@
 |-----------|------|------|-------------|
 | `stage` | Dockerビルドの対象ステージ（`--target` オプション） | Yes | - |
 | `image_tags` | スペース区切りのイメージタグ | No | `latest` |
+| `build_args` | 全プロジェクトのビルドへ渡す `KEY=VALUE`（スペース区切り） | No | - |
+| `output` | `docker build` の `--output`。`type=cacheonly` ならイメージを書き出さず検証だけ行う | No | - |
 
 自動実行の CD は `latest` と `sha-<short sha>` を渡し、1 回のビルドで複数の `-t` を付与します。
 

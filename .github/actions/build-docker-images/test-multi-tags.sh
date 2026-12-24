@@ -1,7 +1,8 @@
 #!/bin/bash
 
 # build-docker-images のタグ付けテスト
-# What: スペース区切りの複数タグを1回の docker build に -t で渡し、
+# What: ビルド引数と出力先の指定を docker build へ渡し、省略時は付けないことと、
+#       スペース区切りの複数タグを1回の docker build に -t で渡し、
 #       COMMIT_HASH と --target を維持することを検証する
 
 set -euo pipefail
@@ -84,6 +85,18 @@ assert_contains "latest タグを付与する" "-t ghcr.io/owner/repo/example:la
 assert_contains "SHA タグを付与する" "-t ghcr.io/owner/repo/example:sha-abc1234" "$DOCKER_LOG"
 assert_contains "COMMIT_HASH を渡す" "--build-arg COMMIT_HASH=" "$DOCKER_LOG"
 assert_contains "final ステージを対象にする" "--target=final" "$DOCKER_LOG"
+assert_eq "出力先の指定がなければ --output を付けない" "0" "$(grep -c -- '--output' "$DOCKER_LOG" || true)"
+
+echo ""
+echo "=== ビルド引数と出力先のテスト ==="
+
+: > "$DOCKER_LOG"
+bash "$SCRIPT" "test" "ci-test" "FOO=1 BAR=two" "type=cacheonly" > "$WORK_DIR/script.log" 2>&1
+
+assert_contains "1 つ目のビルド引数を渡す" "--build-arg FOO=1" "$DOCKER_LOG"
+assert_contains "2 つ目のビルド引数を渡す" "--build-arg BAR=two" "$DOCKER_LOG"
+assert_contains "出力先を渡す" "--output type=cacheonly" "$DOCKER_LOG"
+assert_contains "test ステージを対象にする" "--target=test" "$DOCKER_LOG"
 
 echo ""
 echo "=== Results ==="

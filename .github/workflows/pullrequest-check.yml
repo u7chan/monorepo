@@ -19,6 +19,9 @@ jobs:
     # Docker commands require ubuntu-latest, ubuntu-slim is not available
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      # u7agent の Dockerfile だけが読む。省いた server のテストは u7agent-server-test ジョブで実行する
+      CI_BUILD_ARGS: CHECK_SCRIPT=check:without-server-test
 
     steps:
       - name: Checkout code
@@ -80,25 +83,90 @@ jobs:
       - name: Get Changed Projects
         uses: ./.github/actions/get-changed-projects
 
+      # PR ではイメージを使わず、ビルドが通ることだけを確かめる。書き出しは u7agent で 2 回合わせて
+      # 約 50 秒かかるため省く（レイヤーのキャッシュは残るので、final は test の結果を再利用する）。
+      # build_args は test と final で同じ値にする。違うと final のビルドで test を最初から実行し直す。
       - name: Build Docker Images (test stage)
         if: env.BUILD_PROJECT != ''
         uses: ./.github/actions/build-docker-images
         with:
           stage: test
           image_tags: ci-test
+          build_args: ${{ env.CI_BUILD_ARGS }}
+          output: type=cacheonly
 
       # final は配布するイメージなので、マージ後の CD まで壊れていることに気づけないと直す PR が
       # 別途必要になる。final からしか参照しないステージ（usage-portal の claude-cli など）もあるため、
-      # test に加えて final もビルドして PR の時点で検証する。タグを分けて、docker images の
-      # ログでどちらのビルド結果かを見分けられるようにする。
+      # test に加えて final もビルドして PR の時点で検証する。
       - name: Build Docker Images (final stage)
         if: env.BUILD_PROJECT != ''
         uses: ./.github/actions/build-docker-images
         with:
           stage: final
           image_tags: ci-final
+          build_args: ${{ env.CI_BUILD_ARGS }}
+          output: type=cacheonly
 
-      - name: Show Docker Images
-        if: env.BUILD_PROJECT != ''
+  # u7agent の server テストは CI 時間の半分近くを占め、CPU を使い切っていて同じランナーでは並列数を
+  # 上げても縮まないため、ランナーを分ける。test ステージ側は CI_BUILD_ARGS でこのテストを省く。
+  u7agent-server-test-changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      changed: ${{ steps.detect.outputs.changed }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 50
+
+      - name: Fetch base branch for comparison
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
-          docker images
+          set -euo pipefail
+
+          auth_header="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth_header" \
+            fetch origin ${{ github.base_ref }}:refs/remotes/origin/${{ github.base_ref }}
+
+      - name: Get Changed Directories
+        uses: ./.github/actions/get-changed-directories
+
+      - name: Get Changed Projects
+        uses: ./.github/actions/get-changed-projects
+
+      # 部分一致にしない: projects/u7agent-relay などの別プロジェクトにも一致する
+      - name: Detect u7agent
+        id: detect
+        run: |
+          if [[ ",$BUILD_PROJECT," == *",projects/u7agent,"* ]]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  u7agent-server-test:
+    needs: u7agent-server-test-changes
+    if: needs.u7agent-server-test-changes.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run server tests (shard ${{ matrix.shard }}/${{ strategy.job-total }})
+        env:
+          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+        run: |
+          docker build --target server-test --build-arg SERVER_TEST_SHARD="$SHARD" \
+            --output type=cacheonly projects/u7agent

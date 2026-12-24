@@ -15,7 +15,7 @@
 | 主な目的 | 変更内容の検証 | 配布用イメージの作成と送信 |
 | Docker の対象 | `test` と `final` ステージ。存在しない場合は既定ステージ | `final` ステージがあるプロジェクトのみ |
 | レジストリへの送信 | しない | GHCR へ送信する |
-| イメージタグ | `ci-test` と `ci-final`（ローカルのビルド結果のみ） | 自動実行は `latest` と `sha-<short sha>`、手動実行は生成タグ（`docs` のみの push では作られない） |
+| イメージタグ | なし（イメージを書き出さず、ビルドが通ることだけを確かめる） | 自動実行は `latest` と `sha-<short sha>`、手動実行は生成タグ（`docs` のみの push では作られない） |
 
 ```mermaid
 flowchart TB
@@ -97,7 +97,10 @@ gh api repos/<owner>/<repository>/actions/permissions/fork-pr-contributor-approv
 6. `Dockerfile` がある変更プロジェクトを `build_projects.txt` に保存する
 7. 各プロジェクトを `stage=test` でビルドする
 8. 各プロジェクトを `stage=final` でビルドする
-9. ビルド済み Docker イメージをログに表示する
+
+どちらのビルドも `--output type=cacheonly` で実行し、イメージは書き出しません。
+
+`projects/u7agent` が変わった PR では、server のテストを別ジョブ（`u7agent-server-test`）で 3 分割して並列に実行します。`test` ステージのビルドには `CHECK_SCRIPT=check:without-server-test` を渡し、同じテストを二重に実行しません。CD はこの引数を渡さないため、全テストを実行します。
 
 ライセンスチェックの実行前に、必要なランタイムを対象に応じてセットアップします。Bun と uv はライセンスチェック対象があればセットアップし、pnpm は対象に `pnpm-lock.yaml` があるプロジェクトが含まれる場合だけ `pnpm/action-setup@v6` でセットアップします。
 
@@ -108,6 +111,7 @@ gh api repos/<owner>/<repository>/actions/permissions/fork-pr-contributor-approv
 - ライセンスチェックで失敗した場合は、ログの `reason_code` と対象パッケージを確認する
 - Docker ビルドで失敗した場合は、検出されたプロジェクトと `Dockerfile` のステージ名を確認する
 - テストが実行されていない場合は、`Dockerfile` に `AS test` があるか確認する
+- u7agent の server のテストで失敗した場合は、`u7agent-server-test` の該当する分割のログを確認する
 - `final` ステージのビルドだけが失敗した場合は、`final` の `COPY --from=` が参照するステージ名と、そこで取得する外部ファイルを確認する
 
 ## CD：イメージを GHCR へ送信する
