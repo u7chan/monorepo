@@ -97,6 +97,14 @@ export function isPendingAskUserCard(card: ToolCard): boolean {
 }
 
 /**
+ * 履歴ページのマージで末尾に留めるカードか。公開の承認は回答の後も公開が終わるまで実行が続くため、
+ * 回答済みになっても、ツールが終わるまでは手前へ繰り上げない。
+ */
+export function isOpenQuestionCard(card: ToolCard): boolean {
+  return isPendingAskUserCard(card) || (card.publish !== undefined && card.phase === "running");
+}
+
+/**
  * 回答待ちの質問数 (カード数ではなく質問単位)。run が実行中のときだけ数える:
  * 終了後に残ったカードは回答できないため、送信をブロックし続けない。
  */

@@ -7,6 +7,7 @@ import type {
   HistoryContextState,
   HistoryPage,
   MessageMetrics,
+  PublishApproval,
   RunOutcome,
   SkillLoad,
   Usage,
@@ -30,6 +31,8 @@ export type ToolCard = {
   questions?: AskUserQuestion[];
   /** ask_user の回答。未回答は undefined、停止・中止の結果は空配列 (回答なしで終了) */
   answers?: AskUserAnswer[];
+  /** 公開の承認カードの中身。`questions` と一緒に、BFF が内容を計算し終えた時点で載る */
+  publish?: PublishApproval;
 };
 
 export type Bubble = {

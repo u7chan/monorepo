@@ -43,7 +43,7 @@ function clearQuestionActivity(state: ChatState): ChatState {
 type ToolChatAction = Extract<
   ChatAction,
   {
-    type: "toolStart" | "toolEnd" | "toolProgress" | "compaction";
+    type: "toolStart" | "toolEnd" | "toolQuestion" | "toolProgress" | "compaction";
   }
 >;
 
@@ -145,6 +145,7 @@ export function applyToolAction(state: ChatState, action: ToolChatAction): ChatS
                   output: action.output,
                   ...(action.endedAt !== undefined ? { endedAt: action.endedAt } : {}),
                   ...(action.answers ? { answers: action.answers } : {}),
+                  ...(action.publish ? { publish: action.publish } : {}),
                 },
               },
             };
@@ -163,11 +164,30 @@ export function applyToolAction(state: ChatState, action: ToolChatAction): ChatS
                       output: action.output,
                       ...(action.endedAt !== undefined ? { endedAt: action.endedAt } : {}),
                       ...(action.answers ? { answers: action.answers } : {}),
+                      ...(action.publish ? { publish: action.publish } : {}),
                     }
                   : card,
               ),
             }));
       return clearQuestionActivity(attachRunToolCards(withCard, false));
+    }
+
+    case "toolQuestion": {
+      const { type: _type, id, ...patch } = action;
+      const current = state.runTools[id];
+      if (current === undefined) return state;
+      const call = { ...current, ...patch };
+      const patched = { ...state, runTools: { ...state.runTools, [id]: call } };
+      const bubbleId = state.toolBubbleIds[id];
+      // 置き場所は変えない (質問を持つカードは host でも描かれ、続く本文も同じバブルに入る)
+      const shown =
+        bubbleId === undefined
+          ? patched
+          : updateBubble(patched, bubbleId, (bubble) => ({
+              ...bubble,
+              tools: bubble.tools.map((card) => (card.id === id ? toolCardOf(call) : card)),
+            }));
+      return clearQuestionActivity(attachRunToolCards(shown, false));
     }
 
     case "toolProgress": {

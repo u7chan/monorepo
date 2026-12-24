@@ -64,6 +64,21 @@ test("開いたままの待機は評価時刻で閉じ、評価時刻より後�
   assert.equal(askUserWaitTotalMs([ask("a", 1_000, 9_000)], 5_000), 4_000);
 });
 
+test("途中で待機に入るツールは、回答待ちの区間だけを数える", () => {
+  const publish = (waitStartedAt?: number, waitEndedAt?: number, endedAt?: number) => ({
+    name: "publish_static_content",
+    startedAt: 1_000,
+    endedAt,
+    waitStartedAt,
+    waitEndedAt,
+  });
+  // 内容の取得 (1_000..3_000) と公開 (6_000..9_000) は、アプリが動いている時間
+  assert.equal(askUserWaitTotalMs([publish(3_000, 6_000, 9_000)], 10_000), 3_000);
+  assert.equal(askUserWaitTotalMs([publish(3_000)], 5_000), 2_000);
+  assert.equal(askUserWaitTotalMs([publish(3_000, undefined, 4_000)], 10_000), 1_000, "回答の前に止まった");
+  assert.equal(askUserWaitTotalMs([publish(undefined, undefined, 9_000)], 10_000), 0, "カードを出さなかった");
+});
+
 test("startedAt が無いカードは区間を作らない (従来どおり待機を引かない)", () => {
   assert.equal(askUserWaitTotalMs([ask("a", undefined, 5_000)], 10_000), 0);
   assert.equal(askUserWaitTotalMs([], 10_000), 0);

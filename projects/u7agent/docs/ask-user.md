@@ -2,7 +2,7 @@
 
 モデルがユーザーへ確認したいことを、チャット本文の問いかけではなく構造化したカードで聞くための BFF ローカルツール。定義は `server/src/ask-user-tool.ts`、待機の所有は `SessionStore`（`server/src/sessions.ts` の `askQuestion` / `answerQuestion`）、イベント変換は `server/src/run-events.ts`、履歴の復元は `server/src/session-projection.ts`、カードは `client/src/components/chat/AskUserCard.tsx`。
 
-`projects/simple-agent-poc` の `ask_user` と違い、**pause / resume の状態を持たない**。ツールの `execute()` が回答まで await するだけで、ランは `running` のまま HTTP リクエストから切り離されて続く（[architecture.md](architecture.md) の基本原則 1）。専用の再開 API も新しい SSE イベント種別も無い。
+`projects/simple-agent-poc` の `ask_user` と違い、**pause / resume の状態を持たない**。ツールの `execute()` が回答まで await するだけで、ランは `running` のまま HTTP リクエストから切り離されて続く（[architecture.md](architecture.md) の基本原則 1）。専用の再開 API は無く、`ask_user` と外部通信の承認は新しい SSE イベント種別も持たない（公開の承認だけが[途中で待機に入る](#公開の承認publish_static_content)）。
 
 ## ツール契約（`ask_user`）
 
@@ -34,10 +34,20 @@
 - **回答待ちの間は手動 compaction が 409、自動 compaction も走らない**（自動は「ツール完了後の次ターン前 / 新プロンプト前 / overflow 回復」でだけ発火し、待機中はその地点に来ない。[compaction.md](compaction.md)）
 - タイムアウトは無い。放置するとランは `running` のまま残る（[運用影響](#運用影響と既知の制限)）
 
+## 公開の承認（publish_static_content）
+
+静的成果物の公開（[static-sharing-design.md](static-sharing-design.md#エージェントからの公開)）も同じ待機と回答 API を使う。ほかのカードと違い、中身は引数から導出できず、BFF が成果物を取得して計算する。
+
+- **待機の記録とツール結果の `details` を正とする。** 引数だけからカードを作らない（内容を計算し終える前や、カードを出さずに断った呼び出しでは、出すものが無い）。`tool_start` は普通のツールとして届き、待機に入った時点で SSE の `tool_question` が質問とカードの中身を足す。同じ値を実行中のツール（`run.toolCalls`）へ書くので、`resync` でも同じカードになる。終わった後は `details` から復元する
+- 種別は `publish_content` で、回答は `approval` の真偽だけを受ける。「回答しない」も選択・自由記入も 400 にする
+- **回答した時点で待機を終える。** 公開が終わるまで `tool_end` は届かないため、回答と待機の終わりを `tool_question` で先に配る。入力欄の送信と経過時間はここで戻り、カードは公開が終わるまで「公開しています…」を出す
+- カードは専用のバブルを作らず、ほかのツールと同じ置き場所のまま描く（質問を持つカードは、本文の無い応答でも実行中から見える）。待機に入る前から普通のツールとして並んでいるため、途中で移すと、続く本文より後ろへ離れる
+- カードの中身は `details` と待機の記録の両方で、DTO に載せる前に mask する
+
 ## 回答待ちと所要時間
 
-- 回答待ちの間、実行中インジケータの経過時間は増えない。経過時間は `now - run.startedAt - 回答待ちの実行区間の和(now)` で、値が動かない間は演出の拍も進まない。回答待ちとするのは `ask_user` と承認（`request_network_access`）
-- 区間は既存のツール計測（`ToolCall.startedAt` → `endedAt`、開いているものは評価時刻まで）だけを正とする。質問の登録 / settle には別の時刻を持たせない。和集合で数えるため、1 つの assistant メッセージで 2 枚の質問が並行に待っても二重に引かない。`startedAt` の無いカード（開始を観測しなかった）は区間を作らず、従来どおり待機を含めて数える
+- 回答待ちの間、実行中インジケータの経過時間は増えない。経過時間は `now - run.startedAt - 回答待ちの実行区間の和(now)` で、値が動かない間は演出の拍も進まない。回答待ちとするのは `ask_user` と承認（`request_network_access`）の実行区間と、公開の承認（`publish_static_content`）の回答待ちの区間
+- 区間は既存のツール計測（`ToolCall.startedAt` → `endedAt`、開いているものは評価時刻まで）だけを正とする。質問の登録 / settle には別の時刻を持たせない。**公開の承認だけは待機の区間（`waitStartedAt` → `waitEndedAt`）を別に持つ**（前後の成果物の取得と公開は BFF が動いている時間なので、引かない）。和集合で数えるため、1 つの assistant メッセージで 2 枚の質問が並行に待っても二重に引かない。`startedAt` の無いカード（開始を観測しなかった）は区間を作らず、従来どおり待機を含めて数える
 - 和集合の計算は `server/src/wait-total.ts` の 1 か所に置き、client は表示のため `server/wait-total` から import する（BFF の依存を client bundle へ入れないための入口）
 - BFF の確定値（`run_end.durationMs` / 履歴 item の `runDurationMs` と `turnEnd` / Discord 通知の所要時間）も同じ規則で、ランの作業時間になる。`finish()` は開いた区間を `endedAt` で閉じ、`tool_execution_end` が終端より後に届いても控えた値を書き換えない
 - 演出と色の判定も、控除後の経過時間をそのまま使う（拍の間隔と色の閾値の正は `client/src/lib/elapsed.ts`）。圧縮時間と自動再試行の待機は BFF が動いている時間なので、従来どおり含める（対象は `ask_user` と承認（`request_network_access`）。同じバッチで並行した他ツールの時間も、区間の和を引く結果として除かれる）
@@ -85,5 +95,6 @@
 ## 検証
 
 - `server/test/ask-user.test.ts` — パラメータ検証、質問 / 回答の導出、モデル向け text、`execute` の details と abort、回答が 1 回だけ / 2 回目 409 / 未知 404、stop・delete での取り消し、`tool_start` / `tool_end` と payload・履歴の一致、mask、回答待ち中の compaction 409、HTTP エンドポイントの 200 / 400 / 404 / 409
+- `server/test/publish-static-content.test.ts` / `client/test/publishApproval.test.ts` — 公開の承認（承認・拒否・停止・待機中の変化・カードの復元・待機の区間）
 - `client/test/askUser.test.ts` — 入力の純関数（質問ごとの回答済み判定・選択数・未回答の探索・閉じたときの回答・閉じるときの未回答数と確認・確認中のカードの失効・全質問が埋まるまで送信不可）、回答待ちの数え方と送信ブロックの文言（質問待ち + キュー送信の組み合わせを含む）、全問「回答しない」の note、閉じる操作の補足の描画、settle 後の状態行、reducer の状態遷移、本文を持たない ask_user の resync 復帰
 - GUI 受入は [testing.md](testing.md#gui-の最小受入)

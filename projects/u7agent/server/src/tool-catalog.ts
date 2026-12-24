@@ -26,6 +26,8 @@ export interface ToolAvailability {
   askUser: boolean;
   /** bash の外向き TCP 443 の承認を求められるか (BFF がホストを注入しているか) */
   requestNetworkAccess: boolean;
+  /** 静的成果物の公開を求められるか (サンドボックスの設定の有無。Cloudflare の資格情報は見ない) */
+  publishStaticContent: boolean;
   investigate: boolean;
 }
 
@@ -78,6 +80,12 @@ const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     description: "bash の外向き HTTPS をこの会話で許可するようユーザーへ求める",
     group: "app",
     gate: "requestNetworkAccess",
+  },
+  {
+    name: "publish_static_content",
+    description: "静的な成果物を、ユーザーの承認を得て Cloudflare へ公開・更新する",
+    group: "app",
+    gate: "publishStaticContent",
   },
   { name: "investigate", description: "調査を子エージェントへ委譲する", group: "app", gate: "investigate" },
 ];

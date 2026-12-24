@@ -11,6 +11,7 @@ import { useConfirm } from "./components/ConfirmProvider";
 import { NavSheet } from "./components/NavSheet";
 import { ProjectDialog } from "./components/ProjectDialog";
 import { ServeShareDialog } from "./components/ServeShareDialog";
+import { ShareContentDialog, type ShareContentTarget } from "./components/ShareContentDialog";
 import { SettingsScreen } from "./components/SettingsScreen";
 import type { SettingsPageProps } from "./components/SettingsPageLayout";
 import { Sidebar } from "./components/Sidebar";
@@ -642,6 +643,21 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
     openSettingsTab("sharing", DEFAULT_SHARING_SUBSECTION);
   }, [filesFace.closeSheet, openSettingsTab]);
 
+  // 公開の承認カードからの移動。除外の設定を開いてもカードは待機のまま残り、共有ダイアログは「やめる」の後に
+  // 同じ公開元で開く。対象は会話ごとに持ち、会話を移ったら捨てる
+  const [publishShare, setPublishShare] = useState<{ sessionId: string; target: ShareContentTarget } | null>(null);
+  const publishShareTarget = publishShare?.sessionId === app.sessionId ? publishShare?.target : undefined;
+  const shareDialogTitle = activeSession?.title ?? "";
+  const publishActions = useMemo(
+    () => ({
+      onOpenExclusions: () => openSettingsTab("sharing", "exclusions"),
+      onOpenShareDialog: (directory: string) =>
+        setPublishShare({ sessionId: app.sessionId, target: { directory, defaultName: shareDialogTitle } }),
+      shareBlocked: shareBlockedReason !== undefined,
+    }),
+    [app.sessionId, openSettingsTab, shareBlockedReason, shareDialogTitle],
+  );
+
   /**
    * 設定面のリンク（共有物の公開元 / ランタイムの起動元）から会話へ移る。所属が別スペースなら
    * 会話を URL に載せてから切り替える (切替は App ごと作り直すため順序を入れ替えない)。
@@ -893,6 +909,7 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
                   onAnswerQuestion={app.answerQuestion}
                   networkAccess={app.chat.networkAccess}
                   onApproveNetworkAccess={app.approveNetworkAccess}
+                  publishActions={publishActions}
                   currentAssistantId={app.chat.currentAssistantId}
                   startingRunId={app.chat.startingRunId}
                   onStartFlashEnd={handleStartFlashEnd}
@@ -1067,6 +1084,16 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
           tunnel={tunnel}
           candidate={servedAppShareCandidate(serve.status)}
           onClose={() => setShareOpen(false)}
+        />
+      ) : null}
+      {publishShareTarget !== undefined ? (
+        <ShareContentDialog
+          sessionId={app.sessionId}
+          target={publishShareTarget}
+          runBlockedReason={shareBlockedReason}
+          singleColumn={singleColumn}
+          onClose={() => setPublishShare(null)}
+          onOpenSharingSettings={openSharingSettingsFromDialog}
         />
       ) : null}
       {dialogs.projectOpen ? (

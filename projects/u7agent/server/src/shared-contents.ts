@@ -2,7 +2,7 @@
  * 静的成果物の共有。sandbox の ZIP を全量取得して検証し、Cloudflare の静的アセットとして公開する。
  * 資格情報は BFF だけが扱い、状態は `shared_contents` へ記録する。契約は docs/static-sharing-api.md を正とする。
  */
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { createWriteStream } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -31,6 +31,7 @@ import type {
 import {
   ARCHIVE_EXCLUDE_TOO_MANY_ERROR,
   SANDBOX_DANGEROUS_FILES_CAPABILITY,
+  SANDBOX_NO_FOLLOW_PARENTS_CAPABILITY,
   type SandboxDownloadPlan,
 } from "./sandbox/protocol";
 import { extractZipEntry, readZipArchive, type ZipReadEntry } from "./sandbox/zip-read";
@@ -43,6 +44,7 @@ import {
   validateReleasedPaths,
   type AutoExcludedFiles,
   type AutoExcludedRecord,
+  type DangerousFile,
 } from "./shared-content-detection";
 import type { SharedContentExclusions } from "./shared-content-exclusions";
 import type { SharedContentRow, SharedContentSourceKind, SharedContentStatus } from "./shared-content-repository";
@@ -53,6 +55,7 @@ import {
   type SharedThumbnailStore,
 } from "./shared-thumbnails";
 import {
+  effectiveSharedContentExcludeNames,
   layerSharedContentExcludeNames,
   normalizeSharedContentExcludeNames,
   validateSharedContentExcludeNames,
@@ -61,6 +64,8 @@ import {
 import type {
   CreateSharedContentBody,
   PreviewSharedContentBody,
+  PublishApproval,
+  PublishApprovalResult,
   PublishSharedContentBody,
   RenameSharedContentBody,
   SharedContentMutationResponse,
@@ -96,6 +101,20 @@ export const SHARED_CONTENT_BUSY = "公開処理中です。完了してから�
  * (停止・再公開・削除は成果物を読まないので、実行中も通す)。
  */
 export const SHARED_CONTENT_RUNNING = "会話の実行中は公開できません。実行が終わってから共有してください";
+/** エージェントの公開で、呼び出した会話だけを例外にしたときの理由 */
+export const SHARED_CONTENT_OTHER_RUNNING =
+  "同じ作業フォルダを使う別の会話が実行中のため公開できません。その会話が終わってからやり直してください";
+export const SHARED_CONTENT_OTHER_SESSION = "別の会話で作った共有物は、この会話から更新できません";
+export const SHARED_CONTENT_SHARE_NOT_FOUND = "指定された共有物が見つかりません";
+export const SHARED_CONTENT_SOURCE_MISMATCH =
+  "directory と shareId が別の公開元を指しています。どちらか一方を指定してください";
+export const SHARED_CONTENT_TARGET_REQUIRED = "directory か shareId のどちらかを指定してください";
+export const SHARED_CONTENT_SYMLINK_SOURCE =
+  "公開元のパスにシンボリックリンクが含まれているか、フォルダではありません。実際のフォルダのパスを指定してください";
+export const SHARED_CONTENT_SANDBOX_OUTDATED =
+  "サンドボックスが古いか機能を確認できないため、エージェントからは公開できません";
+export const SHARED_CONTENT_CHANGED_SETTINGS =
+  "承認を待っている間に、除外の設定か共有物の状態が変わりました。公開していません";
 export const SHARED_CONTENT_NOT_UPDATABLE = "この状態からは公開できません";
 export const SHARED_CONTENT_NOT_STOPPABLE = "この状態からは停止できません";
 export const SHARED_CONTENT_NOT_RESUMABLE = "停止中の共有物だけを再公開できます";
@@ -223,6 +242,62 @@ interface PublishScope {
   releasedPaths: readonly string[];
 }
 
+/** 公開するファイルのパス -> サイズと中身のハッシュ。`_headers` / `_redirects` も含む */
+type ArtifactManifest = ReadonlyMap<string, { size: number; sha256: string }>;
+
+/** 取得と検証を終えた成果物。BFF の一時領域にあり、サンドボックスからは書き換えられない */
+interface StagedArtifact {
+  assets: CloudflareAsset[];
+  config: { headers?: string; redirects?: string };
+  autoExcluded: AutoExcludedFiles;
+  manifest: ArtifactManifest;
+  dispose(): Promise<void>;
+}
+
+interface StageOptions {
+  /** 親の symlink を辿らない。別名のパスで、拒否した公開元のカードをもう一度出させないために使う */
+  noFollowParents?: boolean;
+  signal?: AbortSignal | undefined;
+}
+
+/** エージェントの公開ツールの入力。会話はモデルに申告させず、定義が束縛した id を渡す */
+export interface AgentPublishInput {
+  sessionId: string;
+  directory?: string;
+  shareId?: string;
+  /** 新規のときだけ使う表示名 (整形済み) */
+  name?: string;
+  /** 追加で除外する名前。保存済みの分との和集合にし、減らす表現は持たない */
+  excludeNames: readonly string[];
+}
+
+/** 引数と保存値から決まる公開の対象と範囲。承認の前後で同じかを比べる */
+export interface AgentPublishTarget {
+  sourcePath: string;
+  sessionCwd: string;
+  /** null は新規 */
+  row: SharedContentRow | null;
+  credential: CloudflareCredential;
+  layers: SharedContentExcludeLayers;
+  savedExcludeNames: readonly string[];
+  extraExcludeNames: readonly string[];
+  releasedPaths: readonly string[];
+}
+
+/** 承認カードに出した内容。待機に期限が無いため、成果物ではなく一覧だけを持つ */
+export interface AgentPublishPlan {
+  input: AgentPublishInput;
+  target: AgentPublishTarget;
+  manifest: ArtifactManifest;
+  facts: Omit<PublishApproval, "agent" | "result">;
+}
+
+/** 承認した内容と公開する内容が違った。共有物の行に触れる前に投げる */
+export class SharedContentChangedError extends Error {}
+
+/** 受付の前に停止した。共有物の行に触れていない */
+export class SharedContentCancelledError extends Error {}
+
 export interface SharedContentsOptions {
   store: SharedContentStore;
   /**
@@ -234,7 +309,7 @@ export interface SharedContentsOptions {
   sessions: {
     workdirOfId(id: string): string | undefined;
     projectCwdOfId(id: string): string | undefined;
-    busyInWorkdir(workdir: string): boolean;
+    busyInWorkdir(workdir: string, exceptSessionId?: string): boolean;
   };
   workspace: SandboxWorkspaceClient | null;
   /**
@@ -269,7 +344,7 @@ export class SharedContentsService {
   #sessions: {
     workdirOfId(id: string): string | undefined;
     projectCwdOfId(id: string): string | undefined;
-    busyInWorkdir(workdir: string): boolean;
+    busyInWorkdir(workdir: string, exceptSessionId?: string): boolean;
   };
   #workspace: SandboxWorkspaceClient | null;
   #planSandbox: SandboxDownloadPlanClient | null;
@@ -285,7 +360,8 @@ export class SharedContentsService {
   #tempRoot: string;
   /** 共有物 id 単位の排他。公開ジョブ自体はこのロックの外で走る */
   #lock = new SharedContentLock();
-  #active = new Set<string>();
+  /** 進行中のジョブ。Promise は、一覧から外れた後に解決する */
+  #active = new Map<string, Promise<void>>();
   /** サムネイル専用の排他。公開処理とは独立させる（公開の所要時間に引きずらない） */
   #thumbnailLock = new SharedContentLock();
   #thumbnails: SharedThumbnailStore | null;
@@ -530,45 +606,254 @@ export class SharedContentsService {
     const releasedPaths = parseReleasedPaths(input.releasedPaths ?? []);
     await this.#requireSource(sourcePath);
 
-    const client = this.#createCloudflare(credential);
+    const subdomain = await this.#requireSubdomain(credential);
+    const row = this.#insertRow({
+      sessionId: input.sessionId,
+      sessionCwd,
+      name,
+      sourcePath,
+      credential,
+      subdomain,
+      extraExcludeNames,
+      releasedPaths,
+    });
+    // 除外と解除は受付時に確定してジョブへ渡す（実行中に設定が変わっても、見た目と上がるものをずらさない）
+    const scope = { excludeNames: this.#excludeLayers(sourcePath, extraExcludeNames).names, releasedPaths };
+    this.#start(row, null, () => this.#stage(sourcePath, scope));
+    return { id: row.id, status: "publishing" };
+  }
+
+  /** 公開先の URL に使うサブドメイン。未設定のアカウントでは URL を確定できない */
+  async #requireSubdomain(credential: CloudflareCredential): Promise<string> {
     let subdomain: string;
     try {
-      subdomain = await client.getAccountSubdomain();
+      subdomain = await this.#createCloudflare(credential).getAccountSubdomain();
     } catch (error) {
       throw httpError(502, cloudflareFailureMessage(error));
     }
     if (!subdomain) throw httpError(409, SHARED_CONTENT_NO_SUBDOMAIN);
+    return subdomain;
+  }
 
+  /** 新規の行を `publishing` で作る。URL と remoteId はここで確定し、以後変えない */
+  #insertRow(input: {
+    sessionId: string;
+    sessionCwd: string;
+    name: string;
+    sourcePath: string;
+    credential: CloudflareCredential;
+    subdomain: string;
+    extraExcludeNames: readonly string[];
+    releasedPaths: readonly string[];
+  }): SharedContentRow {
     const id = this.#newId();
     const remoteId = `${SCRIPT_PREFIX}${id}`;
     const now = this.#now();
     const row: SharedContentRow = {
       id,
       sessionId: input.sessionId,
-      name,
-      sourcePath,
-      sourceKind: this.#sourceKindOf(sourcePath, sessionCwd),
+      name: input.name,
+      sourcePath: input.sourcePath,
+      sourceKind: this.#sourceKindOf(input.sourcePath, input.sessionCwd),
       provider: PROVIDER,
-      providerAccount: credential.accountId,
+      providerAccount: input.credential.accountId,
       remoteId,
-      publicUrl: `https://${remoteId}.${subdomain}.workers.dev/`,
+      publicUrl: `https://${remoteId}.${input.subdomain}.workers.dev/`,
       status: "publishing",
       createdAt: now,
       updatedAt: now,
       publishedAt: null,
       stoppedAt: null,
       lastError: null,
-      extraExcludeNames,
-      releasedPaths,
+      extraExcludeNames: input.extraExcludeNames,
+      releasedPaths: input.releasedPaths,
     };
     try {
       this.#store.insertSharedContent(row);
     } catch {
       throw httpError(503, SHARED_CONTENT_STORE_ERROR);
     }
-    // 除外と解除は受付時に確定してジョブへ渡す（実行中に設定が変わっても、見た目と上がるものをずらさない）
-    this.#start(row, null, { excludeNames: this.#excludeLayers(sourcePath, extraExcludeNames).names, releasedPaths });
-    return { id, status: "publishing" };
+    return row;
+  }
+
+  /**
+   * エージェントの公開の対象を決める。引数だけで断れる理由はここで全て投げ、取得や照会を始めない。
+   * 承認の後にもう一度呼び、同じ対象と範囲に決まることを確かめる。
+   */
+  resolveAgentPublish(input: AgentPublishInput): AgentPublishTarget {
+    const credential = this.#requireCredentials();
+    const sessionCwd = this.#sessions.workdirOfId(input.sessionId);
+    if (!sessionCwd) throw httpError(404, "会話が見つかりません");
+    if (input.directory === undefined && input.shareId === undefined) {
+      throw httpError(400, SHARED_CONTENT_TARGET_REQUIRED);
+    }
+    let directorySource: string | undefined;
+    if (input.directory !== undefined) {
+      this.#assertSessionRootAllowed(input.sessionId, input.directory);
+      directorySource = resolveSharedContentSource(this.#rootCwd, sessionCwd, input.directory);
+    }
+    const row = this.#agentPublishRow(input, directorySource);
+    const sourcePath = directorySource ?? row?.sourcePath;
+    if (sourcePath === undefined) throw httpError(400, SHARED_CONTENT_TARGET_REQUIRED);
+    if (row) {
+      if (row.status === "publishing") throw httpError(409, SHARED_CONTENT_BUSY);
+      this.#assertSourceUnderSession(row.sourcePath, sessionCwd);
+      this.#requireRowCredential(row);
+    }
+    if (this.#sessions.busyInWorkdir(sessionCwd, input.sessionId)) throw httpError(409, SHARED_CONTENT_OTHER_RUNNING);
+    const savedExcludeNames = row ? requireExtraExcludeNames(row) : [];
+    // 公開元自身の名前は効かないので保存もしない (カードに出ない除外を行へ残さない)
+    const added = effectiveSharedContentExcludeNames(
+      sourcePath,
+      normalizeSharedContentExcludeNames(input.excludeNames),
+    );
+    const extraExcludeNames = parseExtraExcludeNames([...savedExcludeNames, ...added]);
+    return {
+      sourcePath,
+      sessionCwd,
+      row,
+      credential,
+      layers: this.#excludeLayers(sourcePath, extraExcludeNames),
+      savedExcludeNames,
+      extraExcludeNames,
+      releasedPaths: row ? requireReleasedPaths(row) : [],
+    };
+  }
+
+  /** 更新する共有物。`shareId` が無ければ、この会話が同じ公開元で作ったものを探す (無ければ null = 新規) */
+  #agentPublishRow(input: AgentPublishInput, directorySource: string | undefined): SharedContentRow | null {
+    if (input.shareId !== undefined) {
+      let row: SharedContentRow | undefined;
+      try {
+        row = this.#store.getSharedContent(input.shareId);
+      } catch {
+        throw httpError(503, SHARED_CONTENT_READ_ERROR);
+      }
+      if (!row) throw httpError(404, SHARED_CONTENT_SHARE_NOT_FOUND);
+      if (row.sessionId !== input.sessionId) throw httpError(409, SHARED_CONTENT_OTHER_SESSION);
+      if (directorySource !== undefined && directorySource !== row.sourcePath) {
+        throw httpError(409, SHARED_CONTENT_SOURCE_MISMATCH);
+      }
+      return row;
+    }
+    let rows: SharedContentRow[];
+    try {
+      rows = this.#store.listSharedContents(input.sessionId);
+    } catch {
+      throw httpError(503, SHARED_CONTENT_READ_ERROR);
+    }
+    const candidates = rows.filter((row) => row.sessionId === input.sessionId && row.sourcePath === directorySource);
+    if (candidates.length > 1) {
+      const lines = candidates.map((row) => `- ${row.id}: ${row.name}（${row.status}）${row.publicUrl ?? ""}`);
+      throw httpError(
+        409,
+        `この公開元の共有物が複数あります。更新するものを shareId で指定してください\n${lines.join("\n")}`,
+      );
+    }
+    return candidates[0] ?? null;
+  }
+
+  /** 承認カードの前の取得。公開するファイルの一覧とカードに出す事実だけを残し、成果物は捨てる */
+  async prepareAgentPublish(
+    input: AgentPublishInput,
+    target: AgentPublishTarget,
+    signal?: AbortSignal,
+  ): Promise<AgentPublishPlan> {
+    await this.#requireSource(target.sourcePath);
+    if (!target.row) await this.#requireSubdomain(target.credential);
+    const staged = await this.#stage(target.sourcePath, agentScope(target), { noFollowParents: true, signal });
+    await staged.dispose();
+    const { row, sourcePath, savedExcludeNames, layers } = target;
+    const saved = new Set(savedExcludeNames);
+    return {
+      input,
+      target,
+      manifest: staged.manifest,
+      facts: {
+        directory: this.#sourceRelativeToSession(sourcePath, target.sessionCwd) || ".",
+        sourcePath,
+        target: row
+          ? { kind: "update", id: row.id, name: row.name, publicUrl: row.publicUrl, status: row.status }
+          : { kind: "create" },
+        files: staged.manifest.size,
+        bytes: [...staged.manifest.values()].reduce((total, file) => total + file.size, 0),
+        commonExcludeNames: layers.common,
+        savedExcludeNames: layers.extra.filter((name) => saved.has(name)),
+        addedExcludeNames: layers.extra.filter((name) => !saved.has(name)),
+        autoExcluded: staged.autoExcluded,
+        released: releasedFilesIn(staged.manifest),
+      },
+    };
+  }
+
+  /**
+   * 承認された内容の受付。取り直した成果物が承認した一覧と一致したときだけ、その成果物をジョブへ渡す。
+   * 照合の後は読み直さない。`isActive` は会話がまだ動いているかで、偽なら行に触れる前に中止する。
+   */
+  async commitAgentPublish(
+    plan: AgentPublishPlan,
+    { isActive, signal }: { isActive: () => boolean; signal?: AbortSignal | undefined },
+  ): Promise<{ id: string }> {
+    // 取得や照会の待ちの間にも、設定・共有物・別の会話の状態は変わる。行に触れる直前まで同じ確認を繰り返す
+    const confirm = (): AgentPublishTarget => {
+      if (signal?.aborted || !isActive()) throw new SharedContentCancelledError();
+      const current = this.resolveAgentPublish(plan.input);
+      if (!sameAgentTarget(plan.target, current)) throw new SharedContentChangedError(SHARED_CONTENT_CHANGED_SETTINGS);
+      return current;
+    };
+    const scope = agentScope(confirm());
+    let staged: StagedArtifact;
+    try {
+      staged = await this.#stage(plan.target.sourcePath, scope, { noFollowParents: true, signal });
+    } catch (error) {
+      if (signal?.aborted) throw new SharedContentCancelledError();
+      throw error;
+    }
+    try {
+      const changed = changedPaths(plan.manifest, staged.manifest);
+      if (changed.length > 0) throw new SharedContentChangedError(changedFilesMessage(changed));
+      const { row } = plan.target;
+      if (row) {
+        return await this.#mutate(row.id, async () => {
+          const current = confirm();
+          this.#persistState(row, "publishing", null, {
+            publishedAt: row.publishedAt,
+            stoppedAt: row.stoppedAt,
+            extraExcludeNames: current.extraExcludeNames,
+          });
+          this.#start(row, row.status, async () => staged);
+          return { id: row.id };
+        });
+      }
+      const subdomain = await this.#requireSubdomain(plan.target.credential);
+      const current = confirm();
+      const created = this.#insertRow({
+        sessionId: plan.input.sessionId,
+        sessionCwd: current.sessionCwd,
+        name: normalizeSharedContentName(plan.input.name, current.sourcePath),
+        sourcePath: current.sourcePath,
+        credential: current.credential,
+        subdomain,
+        extraExcludeNames: current.extraExcludeNames,
+        releasedPaths: [],
+      });
+      this.#start(created, null, async () => staged);
+      return { id: created.id };
+    } catch (error) {
+      await staged.dispose();
+      throw error;
+    }
+  }
+
+  /** 受け付けた公開の結末を待つ。中断しても公開処理は止めない */
+  async agentPublishResult(id: string, signal?: AbortSignal): Promise<PublishApprovalResult> {
+    await this.waitForIdle(id, signal);
+    if (this.#active.has(id)) return { status: "detached", id };
+    const row = this.#requireRow(id);
+    if (row.status === "published" && row.lastError === null) {
+      return { status: "published", id, url: row.publicUrl ?? "" };
+    }
+    return { status: "failed", message: agentPublishFailure(row) };
   }
 
   /**
@@ -603,10 +888,8 @@ export class SharedContentsService {
         stoppedAt: row.stoppedAt,
         ...replacement,
       });
-      this.#start(row, row.status, {
-        excludeNames: this.#excludeLayers(row.sourcePath, extraExcludeNames).names,
-        releasedPaths,
-      });
+      const scope = { excludeNames: this.#excludeLayers(row.sourcePath, extraExcludeNames).names, releasedPaths };
+      this.#start(row, row.status, () => this.#stage(row.sourcePath, scope));
       return { id, status: "publishing" as const };
     });
   }
@@ -789,39 +1072,42 @@ export class SharedContentsService {
    */
   activeSessionIds(): Set<string> {
     const ids = new Set<string>();
-    for (const id of this.#active) {
+    for (const id of this.#active.keys()) {
       const row = this.#store.getSharedContent(id);
       if (row) ids.add(row.sessionId);
     }
     return ids;
   }
 
-  /** テスト / agent tool 用。進行中のジョブが無ければすぐ解決する */
-  async waitForIdle(id: string): Promise<void> {
-    // ジョブの Promise は #start が持ち、完了時に #active から消える
-    while (this.#active.has(id)) await new Promise((resolve) => setTimeout(resolve, 10));
+  /** 進行中のジョブが無ければすぐ解決する。`signal` の中断は待つのをやめるだけで、ジョブは続く */
+  async waitForIdle(id: string, signal?: AbortSignal): Promise<void> {
+    for (let job = this.#active.get(id); job !== undefined; job = this.#active.get(id)) {
+      if (signal?.aborted) return;
+      await untilAborted(job, signal);
+    }
   }
 
-  #start(row: SharedContentRow, previousStatus: SharedContentStatus | null, scope: PublishScope): void {
-    this.#active.add(row.id);
-    void this.#run(row, previousStatus, scope)
-      .catch((error) => {
-        console.warn(`[u7agent] shared content job failed: ${this.#maskError(messageFor(error))}`);
-      })
-      .finally(() => {
-        this.#active.delete(row.id);
-      });
+  #start(
+    row: SharedContentRow,
+    previousStatus: SharedContentStatus | null,
+    artifact: () => Promise<StagedArtifact>,
+  ): void {
+    this.#track(row.id, "job", this.#run(row, previousStatus, artifact));
   }
 
   #startResume(row: SharedContentRow): void {
-    this.#active.add(row.id);
-    void this.#runResume(row)
+    this.#track(row.id, "resume", this.#runResume(row));
+  }
+
+  #track(id: string, label: string, job: Promise<void>): void {
+    const tracked = job
       .catch((error) => {
-        console.warn(`[u7agent] shared content resume failed: ${this.#maskError(messageFor(error))}`);
+        console.warn(`[u7agent] shared content ${label} failed: ${this.#maskError(messageFor(error))}`);
       })
       .finally(() => {
-        this.#active.delete(row.id);
+        this.#active.delete(id);
       });
+    this.#active.set(id, tracked);
   }
 
   /** 再公開は成果物を送らず、subdomain を有効に戻すだけ。版は変えないので publishedAt を進めない */
@@ -857,11 +1143,15 @@ export class SharedContentsService {
     }
   }
 
-  async #run(row: SharedContentRow, previousStatus: SharedContentStatus | null, scope: PublishScope): Promise<void> {
-    let tempDir: string | undefined;
+  async #run(
+    row: SharedContentRow,
+    previousStatus: SharedContentStatus | null,
+    artifact: () => Promise<StagedArtifact>,
+  ): Promise<void> {
+    let staged: StagedArtifact | undefined;
     try {
-      tempDir = await mkdtemp(join(this.#tempRoot, "u7agent-shared-"));
-      const { assets, config, autoExcluded } = await this.#readAssets(row, tempDir, scope);
+      staged = await artifact();
+      const { assets, config, autoExcluded } = staged;
       const credential = this.#credentialFor(row);
       if (!credential) throw new SharedContentSourceError(SHARED_CONTENT_ACCOUNT_MISMATCH);
       this.#recordAutoExcluded(row.id, autoExcluded);
@@ -893,7 +1183,7 @@ export class SharedContentsService {
         console.warn(`[u7agent] shared content failure state save failed: ${this.#maskError(messageFor(stateError))}`);
       }
     } finally {
-      if (tempDir) await rm(tempDir, { recursive: true, force: true }).catch(() => {});
+      await staged?.dispose();
     }
   }
 
@@ -911,23 +1201,44 @@ export class SharedContentsService {
     }
   }
 
+  /** 成果物の取得と検証。使い終わったら `dispose` で一時領域を消す (失敗したときはここで消す) */
+  async #stage(sourcePath: string, scope: PublishScope, options: StageOptions = {}): Promise<StagedArtifact> {
+    const tempDir = await mkdtemp(join(this.#tempRoot, "u7agent-shared-"));
+    const dispose = () => rm(tempDir, { recursive: true, force: true }).catch(() => {});
+    try {
+      return { ...(await this.#readAssets(sourcePath, tempDir, scope, options)), dispose };
+    } catch (error) {
+      await dispose();
+      throw error;
+    }
+  }
+
   async #readAssets(
-    row: SharedContentRow,
+    sourcePath: string,
     tempDir: string,
     { excludeNames, releasedPaths }: PublishScope,
-  ): Promise<{
-    assets: CloudflareAsset[];
-    config: { headers?: string; redirects?: string };
-    autoExcluded: AutoExcludedFiles;
-  }> {
+    { noFollowParents = false, signal }: StageOptions,
+  ): Promise<Omit<StagedArtifact, "dispose">> {
     const workspace = this.#workspace;
     if (!workspace) throw new SharedContentSourceError(SHARED_CONTENT_SANDBOX_UNAVAILABLE);
     const zipPath = join(tempDir, "source.zip");
     let download: Awaited<ReturnType<SandboxWorkspaceClient["downloadEntry"]>>;
     try {
-      const detection = await this.#detectionOptions(releasedPaths);
-      download = await workspace.downloadEntry(row.sourcePath, excludeNames, detection);
+      const capabilities = await this.#sandboxCapabilities();
+      // 旧版は指定を無視して辿るため、対応を確かめられなければ取得しない
+      if (noFollowParents && !capabilities.includes(SANDBOX_NO_FOLLOW_PARENTS_CAPABILITY)) {
+        throw new SharedContentSourceError(SHARED_CONTENT_SANDBOX_OUTDATED);
+      }
+      download = await workspace.downloadEntry(sourcePath, excludeNames, {
+        ...detectionOptionsFor(capabilities, releasedPaths),
+        ...(noFollowParents ? { noFollowParents: true } : {}),
+        ...(signal === undefined ? {} : { signal }),
+      });
     } catch (error) {
+      if (error instanceof SharedContentSourceError) throw error;
+      if (noFollowParents && errorStatus(error) === 400 && !isExcludeLimitError(error)) {
+        throw new SharedContentSourceError(SHARED_CONTENT_SYMLINK_SOURCE);
+      }
       throw sourceErrorFor(error);
     }
     if (!download.body) throw new SharedContentSourceError("公開する成果物を取得できませんでした");
@@ -973,6 +1284,7 @@ export class SharedContentsService {
     await mkdir(assetsDir, { recursive: true });
     const assets: CloudflareAsset[] = [];
     const config: { headers?: string; redirects?: string } = {};
+    const manifest = new Map<string, { size: number; sha256: string }>();
     const secrets = this.#secretValues();
     for (const entry of files) {
       const target = join(assetsDir, entry.name);
@@ -993,6 +1305,7 @@ export class SharedContentsService {
           "公開するファイルに秘密値が含まれています。ビルド成果物から値を除いてください",
         );
       }
+      manifest.set(entry.name, { size: content.length, sha256: createHash("sha256").update(content).digest("hex") });
       if (entry.name === "_headers" || entry.name === "_redirects") {
         // Cloudflare の特殊ファイルはアセットではなく metadata.assets.config へ渡す
         const text = content.toString("utf8");
@@ -1009,7 +1322,7 @@ export class SharedContentsService {
         hash: cloudflareAssetHash(content, contentType),
       });
     }
-    return { assets, config, autoExcluded };
+    return { assets, config, autoExcluded, manifest };
   }
 
   /**
@@ -1197,8 +1510,12 @@ export class SharedContentsService {
 
   /** 検出を頼めるときだけ解除パスを渡す。確認できなければ頼まず、公開時の判定に任せる */
   async #detectionOptions(releasedPaths: readonly string[]): Promise<SandboxDetectionOptions> {
-    const capabilities = (await this.#capabilities?.getCapabilities().catch(() => undefined)) ?? [];
-    return capabilities.includes(SANDBOX_DANGEROUS_FILES_CAPABILITY) ? { releasedPaths } : {};
+    return detectionOptionsFor(await this.#sandboxCapabilities(), releasedPaths);
+  }
+
+  /** 確認できないときは「対応しない」として空を返す */
+  async #sandboxCapabilities(): Promise<readonly string[]> {
+    return (await this.#capabilities?.getCapabilities().catch(() => undefined)) ?? [];
   }
 
   #credentialFor(row: SharedContentRow): CloudflareCredential | null {
@@ -1265,6 +1582,86 @@ export class SharedContentsService {
       throw httpError(409, SHARED_CONTENT_PROJECT_SESSION_ROOT);
     }
   }
+}
+
+function detectionOptionsFor(
+  capabilities: readonly string[],
+  releasedPaths: readonly string[],
+): SandboxDetectionOptions {
+  return capabilities.includes(SANDBOX_DANGEROUS_FILES_CAPABILITY) ? { releasedPaths } : {};
+}
+
+/** `signal` が中断したら `task` の結果を待たずに解決する (`task` は止めない) */
+async function untilAborted(task: Promise<void>, signal: AbortSignal | undefined): Promise<void> {
+  if (signal === undefined) return task;
+  let onAbort = (): void => {};
+  const aborted = new Promise<void>((resolve) => {
+    onAbort = resolve;
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+  try {
+    await Promise.race([task, aborted]);
+  } finally {
+    signal.removeEventListener("abort", onAbort);
+  }
+}
+
+function agentScope(target: AgentPublishTarget): PublishScope {
+  return { excludeNames: target.layers.names, releasedPaths: target.releasedPaths };
+}
+
+/** 承認の前後で、公開の対象・範囲・公開先が同じか。共有物は、カードに出した状態と URL まで見る */
+function sameAgentTarget(before: AgentPublishTarget, after: AgentPublishTarget): boolean {
+  const key = ({ sourcePath, row, credential, layers, extraExcludeNames, releasedPaths }: AgentPublishTarget) =>
+    JSON.stringify([
+      sourcePath,
+      row && [row.id, row.name, row.status, row.publicUrl, row.publishedAt, row.stoppedAt],
+      credential.accountId,
+      [layers.names, extraExcludeNames, releasedPaths].map((names) => [...names].sort()),
+    ]);
+  return key(before) === key(after);
+}
+
+function changedPaths(before: ArtifactManifest, after: ArtifactManifest): string[] {
+  return [...new Set([...before.keys(), ...after.keys()])]
+    .filter((path) => before.get(path)?.sha256 !== after.get(path)?.sha256)
+    .sort();
+}
+
+const CHANGED_FILES_SHOWN = 5;
+
+function changedFilesMessage(paths: readonly string[]): string {
+  const rest = paths.length - CHANGED_FILES_SHOWN;
+  const shown = paths.slice(0, CHANGED_FILES_SHOWN).join(", ");
+  return `承認を待っている間に、公開するファイルが変わりました（${shown}${rest > 0 ? ` ほか ${rest} 件` : ""}）。公開していません`;
+}
+
+/** 一覧にあるのは公開するファイルだけなので、検出に該当するものは全て、ユーザーが以前に解除したもの */
+function releasedFilesIn(manifest: ArtifactManifest): DangerousFile[] {
+  return [...manifest.keys()].flatMap((path) => {
+    const reason = detectDangerousFile(path);
+    return reason === undefined ? [] : [{ path, reason }];
+  });
+}
+
+function agentPublishFailure(row: SharedContentRow): string {
+  const reason = row.lastError ?? "公開の結果を確認できませんでした";
+  if (row.status === "publishing") return `${reason}。設定 → 共有（/settings/sharing）で停止すると、状態を確定できます`;
+  if (row.status === "published") return `公開の完了を確認できませんでした。公開中の版は最新とは限りません: ${reason}`;
+  return reason;
+}
+
+/** 公開ツールの失敗をモデルとカードへ返す文。利用者向けの固定文言だけを通し、想定外の例外は中身を出さない */
+export function sharedContentFailureText(error: unknown): string {
+  if (
+    error instanceof SharedContentSourceError ||
+    error instanceof CloudflareApiError ||
+    error instanceof SharedContentChangedError ||
+    statusCodeOf(error) !== undefined
+  ) {
+    return messageFor(error);
+  }
+  return "公開に失敗しました";
 }
 
 /**

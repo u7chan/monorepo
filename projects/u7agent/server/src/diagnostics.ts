@@ -105,6 +105,16 @@ export function summarizeEventData<T extends SSEEventType>(type: T, data: DataOf
         ...(value.endedAt !== undefined ? { endedAt: value.endedAt } : {}),
       };
     }
+    case "tool_question": {
+      const value = data as DataOf<"tool_question">;
+      return {
+        id: value.id,
+        questions: value.questions?.length ?? 0,
+        answers: value.answers?.length ?? 0,
+        ...(value.waitStartedAt !== undefined ? { waitStartedAt: value.waitStartedAt } : {}),
+        ...(value.waitEndedAt !== undefined ? { waitEndedAt: value.waitEndedAt } : {}),
+      };
+    }
     case "tool_progress":
       // 子エージェントの本文末尾が入るため、長さだけを残す
       return { id: (data as DataOf<"tool_progress">).id, chars: (data as DataOf<"tool_progress">).text.length };

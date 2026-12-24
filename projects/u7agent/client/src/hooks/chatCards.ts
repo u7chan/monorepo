@@ -243,7 +243,9 @@ function mergeToolCards(first: readonly ToolCard[], second: readonly ToolCard[])
       : {
           ...existing,
           ...(existing.endedAt === undefined && card.endedAt !== undefined ? { endedAt: card.endedAt } : {}),
+          ...(existing.questions === undefined && card.questions !== undefined ? { questions: card.questions } : {}),
           ...(existing.answers === undefined && card.answers !== undefined ? { answers: card.answers } : {}),
+          ...(existing.publish === undefined && card.publish !== undefined ? { publish: card.publish } : {}),
         };
   }
   return merged;
@@ -432,7 +434,7 @@ export function attachRunToolCards(state: ChatState, focus: boolean): ChatState 
       (bubble) => bubble.role === "assistant" && bubble.assistantId === call.assistantId,
     );
     if (owned) continue;
-    if (isPendingAskUser(call)) {
+    if (isPendingAskUser(call) && call.publish === undefined) {
       // 回答待ちの ask_user は本文も結果も無く履歴 item にならない。応答メタ (時刻 / usage) と
       // 応答IDを持つ空のカードを合成し、回答できる状態を再接続でも保つ
       state = appendOwnedAssistant(state, call.assistantId).state;

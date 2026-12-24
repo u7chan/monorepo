@@ -11,6 +11,7 @@ import {
   deriveNetworkAccessQuestions,
   notAskedNetworkAccess,
 } from "./request-network-access-tool";
+import { publishCardOf } from "./publish-approval";
 import { SKILL_FILE_NAME } from "./builtin-skills";
 import type { PiSessionLike } from "./pi-runtime";
 import { computeMessageMetrics } from "./message-metrics";
@@ -445,6 +446,7 @@ function toolCallsOf(
         ? undefined
         : askUserQuestionsOf(call.name, call.arguments, masker);
     const answers = askUserAnswersOf(call.name, result.details, masker);
+    const publishCard = publishCardOf(call.name, result.details, masker);
     const timing = toolTimings.get(call.id);
     calls.push({
       id: call.id,
@@ -457,6 +459,7 @@ function toolCallsOf(
       ...(timing ? { startedAt: timing.startedAt, endedAt: timing.endedAt } : {}),
       ...(questions ? { questions } : {}),
       ...(answers ? { answers } : {}),
+      ...publishCard,
     });
   }
   return calls;

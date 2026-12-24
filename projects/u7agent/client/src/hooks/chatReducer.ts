@@ -43,6 +43,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
 
     case "toolStart":
     case "toolEnd":
+    case "toolQuestion":
     case "toolProgress":
     case "compaction":
       return applyToolAction(state, action);

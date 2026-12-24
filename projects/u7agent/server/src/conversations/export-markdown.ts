@@ -6,6 +6,7 @@
  */
 import { splitAttachedFiles } from "../attachments";
 import { formatJstDateTime } from "../jst";
+import { publishCardOf, type PublishCard } from "../publish-approval";
 import type { SecretMasker } from "../redact";
 import {
   askUserAnswersOf,
@@ -256,6 +257,20 @@ function renderAskUser(
   return details(`❓ ${name === ASK_USER_TOOL_NAME ? "質問" : "ネットワーク承認"}`, lines.join("\n"));
 }
 
+/** 公開の承認。カードと同じ事実のうち、後から読んで分かる最小限だけを書き出す */
+function renderPublish({ publish, answers }: PublishCard): string {
+  const { result } = publish;
+  const lines = [
+    `- **公開元:** \`${publish.sourcePath}\``,
+    `- **内容:** ${publish.files} ファイル（${publish.target.kind === "create" ? "新規" : "更新"}）`,
+    `- **回答:** ${answers?.[0]?.approval === undefined ? "（回答なしで終了）" : answers[0].approval ? "公開する" : "やめる"}`,
+  ];
+  if (result?.status === "published") lines.push(`- **URL:** ${result.url}`);
+  else if (result?.status === "detached") lines.push("- **結果:** 完了を待たずに停止");
+  else if (result !== undefined) lines.push(`- **結果:** 公開していません（${result.message}）`);
+  return details("🌐 公開の承認", lines.join("\n"));
+}
+
 function renderToolCall(
   part: Record<string, unknown>,
   results: Map<string, Record<string, unknown>>,
@@ -269,6 +284,8 @@ function renderToolCall(
   if (name === ASK_USER_TOOL_NAME || name === REQUEST_NETWORK_ACCESS_TOOL_NAME) {
     return renderAskUser(name, part.arguments, result, masker);
   }
+  const publishCard = publishCardOf(name, result?.details, masker);
+  if (publishCard) return renderPublish(publishCard);
   const skill = classifySkillRead(part.arguments, { cwd, toolName: name });
   if (skill) {
     const failed = result?.isError === true ? "（失敗）" : "";

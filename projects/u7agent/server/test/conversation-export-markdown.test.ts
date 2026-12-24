@@ -230,3 +230,28 @@ test("文脈のリセットをまたいで旧履歴を残し、境界と注記�
   assert.ok(markdown.indexOf("ここで文脈をリセットしました") < markdown.indexOf("新しい質問"));
   assert.equal(markdown.match(/モデルには渡されていません/g)?.length, 2, "境界より前の発言だけに注記する");
 });
+
+test("公開の承認は、公開元・回答・結末だけを書き出し、秘密を伏せる", () => {
+  const publish = {
+    directory: "dist",
+    sourcePath: `projects/${SECRET}/dist`,
+    target: { kind: "create" },
+    files: 2,
+    bytes: 10,
+    commonExcludeNames: [],
+    savedExcludeNames: [],
+    addedExcludeNames: [],
+    autoExcluded: { files: [], truncated: false },
+    released: [],
+    agent: { name: null, excludes: [] },
+    result: { status: "published", id: "abc", url: "https://u7s-abc.demo.workers.dev/" },
+  };
+  const call = { type: "toolCall", id: "c1", name: "publish_static_content", arguments: { directory: "dist" } };
+  const result = toolResult("r1", "a1", "c1", "Static content published.");
+  Object.assign(result.message as object, { details: { publish, answers: [{ index: 0, approval: true }] } });
+  const { markdown } = render([user("u1", null, "公開して"), assistant("a1", "u1", [call]), result]);
+  assert.match(markdown, /公開の承認/);
+  assert.match(markdown, /\*\*回答:\*\* 公開する/);
+  assert.match(markdown, /https:\/\/u7s-abc\.demo\.workers\.dev\//);
+  assert.equal(markdown.includes(SECRET), false);
+});

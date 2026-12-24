@@ -16,6 +16,11 @@ import {
   createRequestNetworkAccessToolDefinitions,
   type NetworkAccessHost,
 } from "./request-network-access-tool";
+import {
+  PUBLISH_STATIC_CONTENT_TOOL_NAME,
+  createPublishStaticContentToolDefinitions,
+  type PublishStaticContentHost,
+} from "./publish-static-content-tool";
 import { createBgmGenerator, type BgmGenerationInput } from "./bgm";
 import { contentGenerationDisabled } from "./content-disabled";
 import { createBgmToolDefinitions, BGM_TOOL_NAME } from "./bgm-tools";
@@ -242,6 +247,10 @@ export interface PiBff {
   setAskUser(host: AskUserHost): void;
   setNetworkAccess(host: NetworkAccessHost): void;
   /**
+   * publish_static_content ツールの実体を注入する。公開の実処理は共有のサービス、承認の待機は SessionStore が持つ
+   */
+  setPublishStaticContent(host: PublishStaticContentHost): void;
+  /**
    * investigate ツールの実体を注入する。子の生成と並列の所有は SessionStore 側の runner が持ち、
    * ツールはここの investigate を await する
    */
@@ -271,6 +280,8 @@ interface PiBffHosts {
   investigate: InvestigateHost | null;
   /** egress ポリシー。未注入なら承認ツールを公開しない */
   networkAccess: NetworkAccessHost | null;
+  /** 静的成果物の公開。未注入なら公開ツールを出さない */
+  publishStaticContent: PublishStaticContentHost | null;
   /** 作業環境の変数の解決源。未注入なら env 無しで実行する */
   sessionEnv: SessionEnvSource | null;
   /** Git identity。未注入なら gitConfig を送らない */
@@ -323,6 +334,7 @@ export async function createPiBff({ cwd = process.cwd() }: { cwd?: string } = {}
     askUser: null,
     investigate: null,
     networkAccess: null,
+    publishStaticContent: null,
     sessionEnv: null,
     gitIdentity: null,
     speechFormatStore: null,
@@ -405,6 +417,7 @@ export async function createPiBff({ cwd = process.cwd() }: { cwd?: string } = {}
       serve: hosts.serve?.configured === true,
       askUser: hosts.askUser !== null,
       requestNetworkAccess: hosts.networkAccess !== null,
+      publishStaticContent: hosts.publishStaticContent?.configured === true,
       investigate: hosts.investigate !== null,
     };
   }
@@ -646,6 +659,13 @@ export async function createPiBff({ cwd = process.cwd() }: { cwd?: string } = {}
                   host,
                 }),
               ),
+              ...hostToolDefinitions(hosts.publishStaticContent, (host) =>
+                createPublishStaticContentToolDefinitions({
+                  enabled: appTool(PUBLISH_STATIC_CONTENT_TOOL_NAME),
+                  sessionId: ownerSessionId ?? sessionId,
+                  host,
+                }),
+              ),
               ...hostToolDefinitions(hosts.investigate, (host) =>
                 createInvestigateToolDefinitions({
                   enabled: appTool(INVESTIGATE_TOOL_NAME),
@@ -733,6 +753,9 @@ export async function createPiBff({ cwd = process.cwd() }: { cwd?: string } = {}
     },
     setNetworkAccess(host) {
       hosts.networkAccess = host;
+    },
+    setPublishStaticContent(host) {
+      hosts.publishStaticContent = host;
     },
     setInvestigate(host) {
       hosts.investigate = host;

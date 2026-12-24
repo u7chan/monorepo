@@ -109,6 +109,13 @@ References are relative to /workspace/.agents/skills/reviewer.
 - `answers` は `{ index, selected?, text?, skipped? }` の配列。`skipped` は質問ごとの「回答しない」で `selected` / `text` とは排他。停止・中止では空配列になり、カードを「回答なしで終了」として復元できる（未回答 = キーが無い、とは区別する）
 - `run.toolCalls` は待機中もこのフィールドを持ち、リロード / SSE 再接続の復帰に使う。クライアントは `answers` が無く `done: false` のカードを回答待ちとして扱う
 
+### 公開の承認（`publish`）
+
+`publish_static_content`（[ask-user.md](ask-user.md#公開の承認publish_static_content)）のカードは、固定の `questions` と `answers`（`approval` だけ）に加えて `ToolCall.publish` を持つ。形の正は `server/src/schema/sharing.ts` の `PublishApprovalSchema`。
+
+- `publish` は公開元・対象（新規 / 更新）・件数とサイズ・層ごとの除外・危険ファイル・エージェントの説明で、承認の後の結末が決まると `result` が付く。待機の前と、カードを出さずに断った呼び出しには載らない
+- `waitStartedAt` / `waitEndedAt` は回答待ちの区間で、`run.toolCalls` にだけ載る
+
 ### investigate（調査の委譲）
 
 `investigate`（[subagent.md](subagent.md)）は BFF ローカルのツールで、引数は `prompt` 1 本だけ。親のランでは通常のツール呼び出し（`tool_start` / `tool_end` と `messages[].tools`）として見え、完了すると要約カードになる。**結果のための専用 DTO フィールドは持たず**、`content`（子の報告）と `details`（内訳）だけで表す。
@@ -120,7 +127,7 @@ References are relative to /workspace/.agents/skills/reviewer.
 
 ## `POST /api/sessions/:id/questions/:toolCallId/answer`
 
-`ask_user` の回答。質問ごとに `selected`（選択した label）/ `text`（自由記入）/ `skipped: true`（回答しない）のどれかを載せ、**全質問に 1 つずつ**必要（質問数と合わない・範囲外・重複 index は 400）。`skipped` と `selected` / `text` の同時指定も 400。`text` は 2000 文字まで。
+`ask_user` の回答。承認（外部通信・公開）の待機は `approval` の真偽で受ける。質問ごとに `selected`（選択した label）/ `text`（自由記入）/ `skipped: true`（回答しない）のどれかを載せ、**全質問に 1 つずつ**必要（質問数と合わない・範囲外・重複 index は 400）。`skipped` と `selected` / `text` の同時指定も 400。`text` は 2000 文字まで。
 
 ```json
 // request

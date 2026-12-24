@@ -17,7 +17,7 @@
 - 会話は BFF 専用ストアの `session.jsonl` / `meta.json` に保存される。生のユーザー入力・モデル出力を含むが、ツール出力は LLM・履歴へ渡す前にマスクされるため保存後も `[REDACTED]` のままになる。ストアはサンドボックスへマウントしない（[persistence.md](persistence.md)）
 - ツール引数・出力の要約は、切り詰めの前にマスクする。先に切り詰めると要約上限の境界でキーの末尾が欠け、大部分がそのまま残るため
 - スキル読み込みの導出値（`ChatMessage.skillLoads[].name` / `path`、`ToolCall.skill.name` / `path`）もマスクしてから配る。ただし basename の判定は raw path で行う必要があるため、**解決 → 分類 → mask** の順を守る（先にマスクすると、`/` を含む秘密値で `SKILL.md` 判定が壊れ、行ごと消える）
-- `ask_user` の質問 / 回答（`ToolCall.questions` / `ToolCall.answers`）も mask してから配る。質問はツール引数、回答は toolResult の `details` 由来で、content に掛かる後述の layer 3 を通らないため（[ask-user.md](ask-user.md#mask-規則)）
+- `ask_user` の質問 / 回答（`ToolCall.questions` / `ToolCall.answers`）も mask してから配る。質問はツール引数、回答は toolResult の `details` 由来で、content に掛かる後述の layer 3 を通らないため（[ask-user.md](ask-user.md#mask-規則)）。公開の承認カード（`ToolCall.publish`）も同じ理由で、待機の記録と `details` の両方で mask する
 
 ## レイヤー
 

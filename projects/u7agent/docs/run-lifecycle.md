@@ -21,6 +21,7 @@ startRun():
      - message_end(user)          → 注入の観測。sendId / runId を対応付け、保存を待たず resync
      - tool_execution_start/end    → tool_start / tool_end
      - tool_execution_update       → tool_progress（investigate の進捗だけ。live 専用）
+     - 公開の承認の待機と回答      → tool_question
      - auto_retry_start/end        → run_retry / status（後述）
      - entry_appended(context_edit) → 失敗試行の取り消し resync（後述）
      - agent_settled               → 終了判定
@@ -124,7 +125,7 @@ message_end(assistant, error, usage.total = 0)  失敗試行
 
 `statusOf()` は compacting → running → queued → 終端 の順に見るため、実行中に送ったメッセージでは `queued` にならない（追加入力は `running` のまま配信される）。`compacting` は queue より優先して返る（圧縮中の送信はキュ��に積まれるが、表示は圧縮中）。手動圧縮のライフサイクル・排他・終端の順序は [compaction.md](compaction.md#手動圧縮) を正とする。終端（`completed` / `stopped` / `error`）は一覧 API には出るが、左バーは live のみを出す（表示規則は [ui-layout.md](ui-layout.md#nav-モード) を正とする）。
 
-`finish()` はラン終了時に、キュー待ちと回答待ち（`ask_user` と承認 `request_network_access` の実行区間）を含まない SDK 実行全体の所要時間（`startRun()` から `finish()` まで）と終端の 3 値（`completed` / `stopped` / `error`）を run id ごとに `SessionRecord` へ控える。回答待ちの区間の規則は [ask-user.md](ask-user.md#回答待ちと所要時間) を正とする。所要時間と結末は **開始送信の item にだけ**載せ、追加入力へ複製しない。ターンの結末（`turnEnd`）は、その実行の最後の本文あり応答 item にだけ載せる（本文なしの終端では応答を捏造せず、既存の状態表示を使う）。ライブは `run_end` の `durationMs` と `status` を開始送信のパブルへ写す（履歴経路の値を正とする）。控えはメモリのみ（`toolTimings` / `compactionMeta` と同じセッション寿命）で、再起動とアイドル sweep の後は載らず、表示側はセグメントごと出さない。
+`finish()` はラン終了時に、キュー待ちと回答待ち（`ask_user` と承認 `request_network_access` の実行区間、公開の承認の回答待ち）を含まない SDK 実行全体の所要時間（`startRun()` から `finish()` まで）と終端の 3 値（`completed` / `stopped` / `error`）を run id ごとに `SessionRecord` へ控える。回答待ちの区間の規則は [ask-user.md](ask-user.md#回答待ちと所要時間) を正とする。所要時間と結末は **開始送信の item にだけ**載せ、追加入力へ複製しない。ターンの結末（`turnEnd`）は、その実行の最後の本文あり応答 item にだけ載せる（本文なしの終端では応答を捏造せず、既存の状態表示を使う）。ライブは `run_end` の `durationMs` と `status` を開始送信のパブルへ写す（履歴経路の値を正とする）。控えはメモリのみ（`toolTimings` / `compactionMeta` と同じセッション寿命）で、再起動とアイドル sweep の後は載らず、表示側はセグメントごと出さない。
 
 ## イベントログと SSE
 

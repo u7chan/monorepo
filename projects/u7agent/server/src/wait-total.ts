@@ -4,8 +4,25 @@
  */
 export const ASK_USER_TOOL_NAME = "ask_user";
 export const REQUEST_NETWORK_ACCESS_TOOL_NAME = "request_network_access";
+export const PUBLISH_STATIC_CONTENT_TOOL_NAME = "publish_static_content";
 
-type ToolInterval = { name: string; startedAt?: number; endedAt?: number };
+type ToolInterval = {
+  name: string;
+  startedAt?: number;
+  endedAt?: number;
+  waitStartedAt?: number;
+  waitEndedAt?: number;
+};
+
+/** 回答待ちの区間。途中で待機に入るツールは自分の区間を持ち、質問だけのツールは実行の全体が待機になる */
+function waitOf(tool: ToolInterval): { startedAt: number; endedAt?: number } | undefined {
+  if (tool.waitStartedAt !== undefined) {
+    return { startedAt: tool.waitStartedAt, endedAt: tool.waitEndedAt ?? tool.endedAt };
+  }
+  // 承認待ちもユーザーの応答待ちなので、同じ「待ち時間」として数える
+  if (tool.name !== ASK_USER_TOOL_NAME && tool.name !== REQUEST_NETWORK_ACCESS_TOOL_NAME) return undefined;
+  return tool.startedAt === undefined ? undefined : { startedAt: tool.startedAt, endedAt: tool.endedAt };
+}
 
 /**
  * 登録 / settle の時刻を使わないのは、片方だけ閉じる経路で値が食い違うため。重なった区間を 1 回だけ
@@ -14,15 +31,10 @@ type ToolInterval = { name: string; startedAt?: number; endedAt?: number };
 export function askUserWaitTotalMs(tools: Iterable<ToolInterval>, at: number): number {
   const intervals: Array<{ startedAt: number; endedAt: number }> = [];
   for (const tool of tools) {
-    // 承認待ちもユーザーの応答待ちなので、同じ「待ち時間」として数える
-    if (
-      (tool.name !== ASK_USER_TOOL_NAME && tool.name !== REQUEST_NETWORK_ACCESS_TOOL_NAME) ||
-      tool.startedAt === undefined
-    ) {
-      continue;
-    }
-    const endedAt = Math.min(tool.endedAt ?? at, at);
-    if (endedAt > tool.startedAt) intervals.push({ startedAt: tool.startedAt, endedAt });
+    const wait = waitOf(tool);
+    if (wait === undefined) continue;
+    const endedAt = Math.min(wait.endedAt ?? at, at);
+    if (endedAt > wait.startedAt) intervals.push({ startedAt: wait.startedAt, endedAt });
   }
   if (intervals.length === 0) return 0;
   intervals.sort((a, b) => a.startedAt - b.startedAt);

@@ -61,6 +61,7 @@ export type {
   CustomProviderReasoning,
   CreateFileSkillBody,
   CreateSharedContentBody,
+  PublishApproval,
   DiscardUnsentResult,
   EventEntry,
   FileDownloadCheck,

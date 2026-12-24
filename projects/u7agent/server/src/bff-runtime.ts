@@ -36,6 +36,7 @@ export type BffRuntime = {
   setServe: PiBff["setServe"];
   setAskUser: PiBff["setAskUser"];
   setNetworkAccess: PiBff["setNetworkAccess"];
+  setPublishStaticContent: PiBff["setPublishStaticContent"];
   setInvestigate: PiBff["setInvestigate"];
   /** コンテンツ生成の試行へ渡す生成器。無いときは試行の開始が 503 になる */
   generateImage: PiBff["generateImage"] | undefined;
@@ -83,6 +84,7 @@ export function createBffRuntime(pi: PiBff | null): BffRuntime {
     setServe: (host) => pi?.setServe(host),
     setAskUser: (host) => pi?.setAskUser(host),
     setNetworkAccess: (host) => pi?.setNetworkAccess(host),
+    setPublishStaticContent: (host) => pi?.setPublishStaticContent(host),
     setInvestigate: (host) => pi?.setInvestigate(host),
     generateImage: pi?.generateImage,
     generateSpeech: pi?.generateSpeech,

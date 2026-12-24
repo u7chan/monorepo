@@ -1449,6 +1449,7 @@ test("GET /api/agents はアプリ側の可否つきでツールの一覧を返�
         ["serve", "app", true, undefined],
         ["ask_user", "app", true, undefined],
         ["request_network_access", "app", true, undefined],
+        ["publish_static_content", "app", false, "app_disabled"],
         ["investigate", "app", true, undefined],
       ],
     );

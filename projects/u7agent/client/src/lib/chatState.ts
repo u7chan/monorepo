@@ -9,6 +9,7 @@ import type {
   ContextUsage,
   HistoryPage,
   MessageMetrics,
+  PublishApproval,
   RunErrorCode,
   RunRetryState,
   RunStatus,
@@ -185,6 +186,9 @@ export type ChatState = {
   startingRunId?: string;
 };
 
+/** 待機の開始では質問とカードの中身、終了では回答と終わりの時刻だけが載る */
+type ToolQuestionPatch = Pick<ToolCall, "id" | "questions" | "answers" | "publish" | "waitStartedAt" | "waitEndedAt">;
+
 export type ChatAction =
   | { type: "newChat" }
   | { type: "resync"; payload: SessionPayload; receivedAt?: number }
@@ -241,7 +245,10 @@ export type ChatAction =
       /** BFF 計測の終了時刻。開始を観測しなかったツールは載らない */
       endedAt?: number;
       answers?: AskUserAnswer[];
+      publish?: PublishApproval;
     }
+  /** 実行の途中で回答待ちに入る / 抜けるツールの差分 (SSE `tool_question`) */
+  | ({ type: "toolQuestion" } & ToolQuestionPatch)
   /** investigate の子の進捗。ライブの ToolCall.progress だけを更新する */
   | { type: "toolProgress"; id: string; text: string }
   | { type: "usage"; usage?: Usage; metrics?: MessageMetrics; context?: ContextUsage; assistantId?: string }
