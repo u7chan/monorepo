@@ -10,6 +10,7 @@ import { parseName } from "./connections";
 import type { Store } from "./db";
 import { AdminError, UpstreamError } from "./errors";
 import type { FilesService } from "./files";
+import { createIconRoutes } from "./icons";
 import { readBearer } from "./keys";
 import { createMcpHandler } from "./mcp";
 import { createRateLimiter, type RateLimiter } from "./rate-limit";
@@ -110,6 +111,8 @@ export function createApp(deps: AppDeps) {
 
     return c.text("u7agent-relay-ok\n", 200);
   });
+
+  app.route("/icons", createIconRoutes());
 
   app.use("/v1/*", async (c, next) => {
     c.header("Cache-Control", "no-store");
