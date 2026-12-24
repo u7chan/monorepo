@@ -60,7 +60,7 @@ export function NavSheet({ mode, onClose, ...sidebarProps }: NavSheetProps) {
   }, [mode]);
 
   // 幅を広げて docked へ戻ると App はドロワーを直接 unmount する (dialog の close が来ない)。待たせた操作を
-  // ここで拾わないと、押した New Project が追加ダイアログを開かないまま消える
+  // ここで拾わないと、押した項目 (引き継ぎなど) がダイアログを開かないまま消える
   useEffect(() => () => afterCloseRef.current?.(), []);
 
   useEffect(() => {
@@ -126,7 +126,6 @@ export function NavSheet({ mode, onClose, ...sidebarProps }: NavSheetProps) {
           selectSession={closeThen(sidebarProps.selectSession)}
           handoffSession={closeAfter(sidebarProps.handoffSession)}
           forkSession={closeAfter(sidebarProps.forkSession)}
-          onNewProject={closeAfter(sidebarProps.onNewProject)}
           onOpenSettingsSection={closeThen(sidebarProps.onOpenSettingsSection)}
           // ダイアログはドロワーの外側 (App) に出すため、先に閉じてから開く
           {...(sidebarProps.onOpenTitleSummary

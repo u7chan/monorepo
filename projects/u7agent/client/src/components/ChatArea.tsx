@@ -13,7 +13,6 @@ import {
   unsentActionsOf,
 } from "../lib/chatItems";
 import { resolveScrollFollow, shouldLoadOlder } from "../lib/chatScroll";
-import type { ChatScope } from "../lib/chatScope";
 import { cn } from "../lib/cn";
 import { generationCaptionsOf, generationPreviewsOf } from "../lib/generationInfo";
 import { modelRefKey } from "../lib/modelSettings";
@@ -50,8 +49,6 @@ export type ChatAreaProps = {
   emptyAgentIcon?: string;
   /** 履歴ヘッダーに出すモデル名の解決に使う。候補に無いモデルは provider/id をそのまま出す */
   modelOptions?: ModelOption[];
-  /** 作業先。空状態の見出しを「〈作業先〉で作業します」にするかの根拠 */
-  scope: ChatScope;
   /** ワークスペース root の絶対パス (health.cwd)。添付のサムネイル URL を組むのに使う */
   rootCwd?: string;
   /** 選択中セッションの作業フォルダ (payload.cwd)。生成物のプレビューのパス解決に使う */
@@ -111,7 +108,6 @@ export function ChatArea({
   agents,
   emptyAgentIcon,
   modelOptions,
-  scope,
   rootCwd = "",
   cwd = "",
   rawUrl,
@@ -401,7 +397,7 @@ export function ChatArea({
                 <AgentIcon icon={emptyAgentIcon} variant="hero" />
               </div>
               <h2 className={cn("font-semibold text-ink-strong", singleColumn ? "text-lg" : "text-xl")}>
-                {scope.project ? `${scope.label} で作業します` : "プロジェクトの相棒です"}
+                プロジェクトの相棒です
               </h2>
               <p className="mt-2 text-1sm leading-relaxed text-ink-soft">
                 コードを読んだり、ファイルを編集したり、コマンドを実行できます。

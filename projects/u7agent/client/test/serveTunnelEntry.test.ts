@@ -134,7 +134,6 @@ const NOTICE: ServeTunnelNotice = {
 
 test("バーは共有の終了の通知と停止の失敗を 1 行ずつ出し、通知は閉じられる", () => {
   const props = {
-    scope: { label: "未所属", project: false, root: "" },
     runtimeStatus: { text: "", error: false },
     notify: { on: false, ring: 0, deliverable: true, onToggle: () => {} },
   };

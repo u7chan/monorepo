@@ -5,7 +5,6 @@ import {
   canSubmitEnvDraft,
   canSubmitEnvValue,
   ENV_KIND_LEGEND,
-  ENV_PROJECT_NOTE,
   ENV_SAVE_LABEL,
   ENV_SECRET_NOTES,
   ENV_SHORT_SECRET_NOTE,
@@ -57,7 +56,6 @@ test("種別のラベルと説明は値の見え方を先に示す", () => {
   assert.ok(ENV_VARIABLE_NOTES.includes("サービスの起動プロセスにも入ります"));
   assert.ok(!ENV_SECRET_NOTES.some((note) => note.includes("だけ")));
   assert.ok(!ENV_VARIABLE_NOTES.some((note) => note.includes("だけ")));
-  assert.equal(ENV_PROJECT_NOTE, "このプロジェクトの設定です");
   assert.equal(ENV_TRIM_NOTE, "前後に空白 / 改行があったため除去しました");
 });
 
@@ -117,15 +115,13 @@ test("要求元の識別子は cwd が同じでも会話ごとに別の値にな
   const a = sessionEnvScopeKey({ sessionId: "s1" });
   const b = sessionEnvScopeKey({ sessionId: "s2" });
   assert.notEqual(a, b);
-  assert.notEqual(a, sessionEnvScopeKey({ projectId: "p1" }));
   assert.equal(sessionEnvScopeKey({}), "");
   assert.equal(sessionEnvScopeKey({ sessionId: "s1" }), "session:s1");
-  assert.equal(sessionEnvScopeKey({ projectId: "p1" }), "project:p1");
 });
 
 test("識別子は要求元へ戻せる (取得の依存を値の比較だけで済ませる)", () => {
   // 一覧の取得は識別子から要求元を組み直すため、戻せないと別の id を送ってしまう
-  for (const scope of [{ sessionId: "s1" }, { projectId: "p1" }, {}]) {
+  for (const scope of [{ sessionId: "s1" }, {}]) {
     assert.deepEqual(sessionEnvScopeFromKey(sessionEnvScopeKey(scope)), scope);
   }
 });
@@ -179,17 +175,11 @@ test("タブは cwd が決まっている会話で 2 つ出て、片方しか無
     SESSION_ENV_TABS.map((tab) => tab.label),
     ["作業フォルダ", "環境変数"],
   );
-  const both = sessionEnvTabs({ root: "projects/alpha", scope: { projectId: "p1" } });
-  assert.deepEqual(
-    both.map((tab) => tab.id),
-    ["files", "env"],
-    "プロジェクト起点の新規会話では 2 つ出す (所有者が cwd のため保存できる)",
-  );
   assert.deepEqual(
     sessionEnvTabs({ root: ".u7agent/sessions/s1", scope: { sessionId: "s1" } }).map((tab) => tab.id),
     ["files", "env"],
   );
-  // 未所属の新規会話は root も要求元も無いので、どちらのタブも出さない (パネル自体を出さない)
+  // 新規会話は root も要求元も無いので、どちらのタブも出さない (パネル自体を出さない)
   assert.deepEqual(sessionEnvTabs({ root: "", scope: null }), []);
   assert.deepEqual(
     sessionEnvTabs({ root: "", scope: { sessionId: "s1" } }).map((tab) => tab.id),
@@ -201,11 +191,9 @@ test("タブは cwd が決まっている会話で 2 つ出て、片方しか無
   );
 });
 
-test("要求元は会話があれば sessionId、未作成なら作成先プロジェクトの projectId になる", () => {
-  assert.deepEqual(sessionEnvScope({ sessionId: "s1", projectId: "p1" }), { sessionId: "s1" });
-  assert.deepEqual(sessionEnvScope({ sessionId: "", projectId: "p1" }), { projectId: "p1" });
-  // 未所属の新規会話は cwd が決まらないため出さない (タブの対象外)
-  assert.equal(sessionEnvScope({ sessionId: "", projectId: "" }), null);
+test("要求元は会話で、会話がまだ無ければ出さない", () => {
+  assert.deepEqual(sessionEnvScope("s1"), { sessionId: "s1" });
+  assert.equal(sessionEnvScope(""), null);
 });
 
 test("削除の確認は対象の名前を独立した行へ出し、シークレットは値が戻せないことを先に伝える", () => {

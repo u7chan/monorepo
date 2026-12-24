@@ -4,7 +4,7 @@ import type { CreateSecretBody, ReorderSecretsBody, UpdateSecretBody } from "../
 import type { SecretScopeResolver, SecretService } from "../secrets";
 
 /**
- * 作業環境 → 環境変数 の API。要求元は会話 (sessionId) かプロジェクト起点の新規会話 (projectId) で、
+ * 作業環境 → 環境変数 の API。要求元は会話 (sessionId) で、
  * cwd への解決はサーバー側だけが行う (client は cwd を送らない)。シークレットの値は返さず、
  * 変数の値は値の表示 / 変更フォーム用の詳細だけが返す。設計は docs/secrets.md を正とする。
  *
@@ -23,8 +23,7 @@ export function createSecretRoutes({ secrets, scope }: { secrets: SecretService;
     list: async (c: Context) => {
       try {
         const sessionId = c.req.query("sessionId");
-        const projectId = c.req.query("projectId");
-        return c.json(secrets.list(scope.resolve({ sessionId, projectId })));
+        return c.json(secrets.list(scope.resolve({ sessionId })));
       } catch (error) {
         return failure(c, error);
       }
@@ -33,8 +32,7 @@ export function createSecretRoutes({ secrets, scope }: { secrets: SecretService;
     detail: async (c: Context) => {
       try {
         const sessionId = c.req.query("sessionId");
-        const projectId = c.req.query("projectId");
-        return c.json(secrets.detail(scope.resolve({ sessionId, projectId }), c.req.param("secretId") ?? ""));
+        return c.json(secrets.detail(scope.resolve({ sessionId }), c.req.param("secretId") ?? ""));
       } catch (error) {
         return failure(c, error);
       }
@@ -42,7 +40,7 @@ export function createSecretRoutes({ secrets, scope }: { secrets: SecretService;
 
     create: async (c: Context, body: CreateSecretBody) => {
       try {
-        const resolved = scope.resolve({ sessionId: body.sessionId, projectId: body.projectId });
+        const resolved = scope.resolve({ sessionId: body.sessionId });
         return c.json(secrets.create(resolved, { kind: body.kind, name: body.name, value: body.value }));
       } catch (error) {
         return failure(c, error);
@@ -51,7 +49,7 @@ export function createSecretRoutes({ secrets, scope }: { secrets: SecretService;
 
     update: async (c: Context, body: UpdateSecretBody) => {
       try {
-        const resolved = scope.resolve({ sessionId: body.sessionId, projectId: body.projectId });
+        const resolved = scope.resolve({ sessionId: body.sessionId });
         return c.json(secrets.updateValue(resolved, c.req.param("secretId") ?? "", body.value));
       } catch (error) {
         return failure(c, error);
@@ -60,7 +58,7 @@ export function createSecretRoutes({ secrets, scope }: { secrets: SecretService;
 
     reorder: async (c: Context, body: ReorderSecretsBody) => {
       try {
-        const resolved = scope.resolve({ sessionId: body.sessionId, projectId: body.projectId });
+        const resolved = scope.resolve({ sessionId: body.sessionId });
         return c.json(secrets.reorder(resolved, body.ids));
       } catch (error) {
         return failure(c, error);
@@ -70,8 +68,7 @@ export function createSecretRoutes({ secrets, scope }: { secrets: SecretService;
     remove: async (c: Context) => {
       try {
         const sessionId = c.req.query("sessionId");
-        const projectId = c.req.query("projectId");
-        return c.json(secrets.remove(scope.resolve({ sessionId, projectId }), c.req.param("secretId") ?? ""));
+        return c.json(secrets.remove(scope.resolve({ sessionId }), c.req.param("secretId") ?? ""));
       } catch (error) {
         return failure(c, error);
       }

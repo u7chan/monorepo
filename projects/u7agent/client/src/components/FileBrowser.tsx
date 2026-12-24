@@ -144,7 +144,7 @@ export type FileBrowserProps = {
   onShareDirectory?: (path: string) => void;
   /**
    * root 直下の `index.html` 行から作業フォルダ自身 (この面の root) を共有できるか。
-   * 非プロジェクト会話の作業フォルダ面だけ true (プロジェクト会話はサーバーが 409 で拒否する)
+   * 専用の作業フォルダを持つ会話の面だけ true (過去のプロジェクト会話はサーバーが 409 で拒否する)
    */
   canShareSessionRoot?: boolean;
   /**

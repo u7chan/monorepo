@@ -21,9 +21,6 @@ import { serveProps } from "./serve-fixture";
 const IDLE: RuntimeStatus = { text: "", error: false };
 /** 鳴っているベルの目印 (BellIcon の ringing でだけ描かれる線) */
 
-/** バーの作業先チップ / 作業先の前置。ラベルだけを見るテストなので値は固定でよい */
-const SCOPE = { label: "work/hello", project: true, root: "work/hello" };
-
 const SETTINGS: NotificationsResponse = {
   enabled: true,
   askUser: true,
@@ -307,7 +304,6 @@ function renderTopbar(notify: {
   return renderToStaticMarkup(
     createElement(Topbar, {
       serve: serveProps(),
-      scope: SCOPE,
       runtimeStatus: IDLE,
       notify: { deliverable: true, onToggle: () => {}, ring: 0, ...notify },
       sessionFiles: { open: false, onToggle: () => {} },
@@ -344,7 +340,6 @@ function renderSingleColumnBar(notify: { on: boolean; note?: string; deliverable
       mode: "portrait",
       title: "パンくずの折り返しを直す",
       agentName: "実装担当",
-      scope: SCOPE,
       runtimeStatus: IDLE,
       notify: { deliverable: true, onToggle: () => {}, ring: 0, ...notify },
       sessionFiles: { open: true, onToggle: () => {} },

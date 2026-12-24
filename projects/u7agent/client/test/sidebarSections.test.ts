@@ -28,8 +28,8 @@ class MemoryStorage implements DeviceSettingsStorage {
   }
 }
 
-test("カテゴリの保存値が無い場合は Projects と未所属を開き、既存の表示を保つ", () => {
-  assert.deepEqual(decodeExpandedSidebarSections(null), ["projects", "unassigned"]);
+test("カテゴリの保存値が無い場合は会話の一覧を開く", () => {
+  assert.deepEqual(decodeExpandedSidebarSections(null), ["unassigned"]);
 
   const html = renderToStaticMarkup(
     createElement(Sidebar, {
@@ -42,23 +42,18 @@ test("カテゴリの保存値が無い場合は Projects と未所属を開き�
       sessions: [],
       sessionId: "",
       agents: [],
-      projects: [],
       newChat: () => {},
       selectSession: () => {},
       renameSession: () => {},
       handoffSession: () => {},
       forkSession: () => {},
       deleteSession: () => {},
-      deleteProject: () => {},
       togglePinned: () => {},
-      onNewProject: () => {},
       onOpenSettingsSection: () => {},
     }),
   );
 
-  assert.match(html, /aria-expanded="true" aria-controls="sidebar-projects-content"/);
   assert.match(html, /aria-expanded="true" aria-controls="sidebar-unassigned-content"/);
-  assert.match(html, /id="sidebar-projects-content" class="tree-fold" data-open="true"/);
   assert.match(html, /id="sidebar-unassigned-content" class="tree-fold" data-open="true"/);
 });
 
@@ -66,7 +61,7 @@ test("カテゴリの開閉状態は検証して保存し、再 mount 後も復�
   const storage = new MemoryStorage();
   const store = createSidebarSectionsStore(storage);
 
-  assert.deepEqual(store.read(), ["projects", "unassigned"]);
+  assert.deepEqual(store.read(), ["unassigned"]);
   store.write(["unassigned", "unassigned"]);
   assert.equal(storage.lastKey, SIDEBAR_SECTIONS_KEY);
   assert.equal(storage.value, encodeExpandedSidebarSections(["unassigned"]));
@@ -78,10 +73,10 @@ test("カテゴリの開閉状態は検証して保存し、再 mount 後も復�
 });
 
 test("壊れた保存値や利用できない storage でもカテゴリを操作できる", () => {
-  assert.deepEqual(decodeExpandedSidebarSections("{"), ["projects", "unassigned"]);
+  assert.deepEqual(decodeExpandedSidebarSections("{"), ["unassigned"]);
   assert.deepEqual(
     decodeExpandedSidebarSections(JSON.stringify({ version: SIDEBAR_SECTIONS_VERSION + 1, expanded: [] })),
-    ["projects", "unassigned"],
+    ["unassigned"],
   );
   assert.deepEqual(
     decodeExpandedSidebarSections(
@@ -89,6 +84,11 @@ test("壊れた保存値や利用できない storage でもカテゴリを操�
     ),
     ["unassigned"],
   );
+
+  // Projects の見出しがあった頃の保存値でも、会話の一覧の開閉だけを引き継ぐ
+  const legacy = (expanded: string[]) => JSON.stringify({ version: SIDEBAR_SECTIONS_VERSION, expanded });
+  assert.deepEqual(decodeExpandedSidebarSections(legacy(["projects", "unassigned"])), ["unassigned"]);
+  assert.deepEqual(decodeExpandedSidebarSections(legacy(["projects"])), []);
 
   const throwing: DeviceSettingsStorage = {
     getItem: () => {
@@ -99,6 +99,6 @@ test("壊れた保存値や利用できない storage でもカテゴリを操�
     },
   };
   const store = createSidebarSectionsStore(throwing);
-  store.write(["projects"]);
-  assert.deepEqual(store.read(), ["projects"]);
+  store.write([]);
+  assert.deepEqual(store.read(), []);
 });

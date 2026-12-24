@@ -17,7 +17,6 @@ export const FILE_SKILL_RELOAD_LABEL = "再読み込み";
 export const FILE_SKILL_RELOAD_ARIA_LABEL = "共通スキルと組み込みスキルを再読み込み";
 export const FILE_SKILL_SCOPE_LABEL: Record<FileSkillInfo["scope"], string> = {
   user: "共通",
-  project: "プロジェクト",
   builtin: "組み込み",
 };
 export const FILE_SKILL_EMPTY_NOTE = "共通スキルはまだありません。";
@@ -119,7 +118,7 @@ export function fileSkillScopeCounts(skills: readonly FileSkillInfo[]): Record<F
 
 /**
  * 一覧の絞り込み。**表示だけ**を絞る (個別の選択や詳細の対象には使わない)。「共通」と「GitHub」は
- * 組み込み以外を同期元の有無で分けたもの (プロジェクトも「共通」) で、「すべて」は組み込みを先頭に置く。
+ * 組み込み以外を同期元の有無で分けたもので、「すべて」は組み込みを先頭に置く。
  */
 export function filterFileSkills(
   skills: readonly FileSkillInfo[],
@@ -280,7 +279,7 @@ export function groupFileSkills(skills: FileSkillInfo[]): { common: FileSkillInf
 }
 
 /**
- * 行に出す注意書き。共通 / プロジェクトの重複は「どちらが有効か」、組み込みは「上書きされている」を示す
+ * 行に出す注意書き。共通の重複は「どちらが有効か」、組み込みは「上書きされている」を示す
  * (組み込み側には shadowed ではなく overridden が立つ)。注意が無ければ null。
  */
 export function fileSkillWarning(skill: FileSkillInfo): string | null {

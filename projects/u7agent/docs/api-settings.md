@@ -453,7 +453,7 @@
 - **実行中は `?state=running` の行（と選択行の全文）だけを取りに行き**、一覧のページを再度取らない。実行中だった行がその応答から消えたら終端した（または削除された）とみなし、その行だけ `GET .../trials/:id` で確定させる（要約のままだと実行中のまま残る）。一覧の取得ではこの確定を行わない（ページ外の古い行を巻き込まない）
 - この確定は **404 のときだけ「行が消えた」とみなし**、通信断や 5xx の失敗は「まだ分からない」として行を一覧に残し、次のポーリングで取り直す。失敗を終端や削除として扱うと、実行中の行が一覧から消えてポーリングまで止まり、サーバー側で完了しても再読み込みするまで結果が出ない
 - 終端を DB へ書けなかったときは、メモリの終端を `recorded: false` として返し、次の取得で記録を再試行する
-- 成果物はアプリデータ領域の兄弟 `<storeDir>/trials` に `<trialId>.<ext>` で置き（`server/src/content-trial-artifacts.ts`）、行には相対名・バイト数・形式・寸法だけを持つ。`generated/` にもプロジェクトにも DB の BLOB にも置かず、サンドボックスを要求しない
+- 成果物はアプリデータ領域の兄弟 `<storeDir>/trials` に `<trialId>.<ext>` で置き（`server/src/content-trial-artifacts.ts`）、行には相対名・バイト数・形式・寸法だけを持つ。`generated/` にも DB の BLOB にも置かず、サンドボックスを要求しない
 - 保存できる形式は種別ごとに固定する。画像は png / jpeg / webp で、宣言 MIME と実バイトの両方を `saveableImageFormat` の許可リストに通し、実バイトの形式を正にする。音声は mp3 / wav で、宣言 MIME と実バイト（RIFF/WAVE・mp3 のフレーム同期 / ID3）を見る。pcm の応答は生成器と同じ関数で RIFF を付けて wav にする。BGM は生成器が形式を宣言せずバイトだけを返すため、宣言 MIME は固定の `audio/mpeg` とし、実バイトが MP3 として読めるものだけを保存する（wav は通さない）。svg / html / 不明な MIME / 宣言と実体のずれは**保存の前に**拒否する
 - 生成が成功して成果物を保存し、終端を `succeeded` として記録できたときだけ成功とする。保存に失敗したら分類 `storage`（課金済み）の `failed` にして成功として見せない。終端を記録できなかった成果物は消し、メモリの失敗（`failed` / `storage`）を `recorded: false` で返す
 - 同じ入力の保存済み成功があり、現在のキー世代で成果物ファイルが残っているときは provider を呼ばず 200 `{ trial, reused: true }` を返す（課金せず、新しい成功としても記録しない）。入力は画像が「種別 / 生成元 / モデル / プロンプト / 画像のパラメータ」、BGM が「種別 / モデル / プロンプト」、音声が「種別 / モデル / 本文 / ボイス / 演技指示 / 話速」で、音声の 3 つと画像のパラメータは NULL（未指定）同士も一致として扱う。`force: true` はこの再利用をせず、履歴の [もう一度生成] だけが送る
@@ -503,14 +503,14 @@
 
 | メソッド | パス | 用途 |
 | --- | --- | --- |
-| GET | `/api/secrets?sessionId=<id>` / `?projectId=<id>` | 一覧（名前・種別・更新時刻・世代・プロジェクト所属か） |
-| POST | `/api/secrets` | 登録（body: `{ sessionId? , projectId?, kind, name, value }`） |
+| GET | `/api/secrets?sessionId=<id>` | 一覧（名前・種別・更新時刻・世代） |
+| POST | `/api/secrets` | 登録（body: `{ sessionId, kind, name, value }`） |
 | GET | `/api/secrets/:secretId?sessionId=<id>` | 値の表示 / 変更フォーム用の 1 件（`value` は**変数のときだけ**入る） |
-| PUT | `/api/secrets/:secretId` | 値の上書き（body: `{ sessionId?, projectId?, value }`。名前と種別は変えられない） |
-| PATCH | `/api/secrets/order` | 表示順の保存（body: `{ sessionId?, projectId?, ids }`。応答は並べ替え後の一覧） |
+| PUT | `/api/secrets/:secretId` | 値の上書き（body: `{ sessionId, value }`。名前と種別は変えられない） |
+| PATCH | `/api/secrets/order` | 表示順の保存（body: `{ sessionId, ids }`。応答は並べ替え後の一覧） |
 | DELETE | `/api/secrets/:secretId?sessionId=<id>` | 削除 |
 
-要求元は会話（`sessionId`）か、まだ会話が無いプロジェクト起点の新規会話（`projectId`）の**どちらか一方**。cwd への解決はサーバーだけが行い、行の `cwd` と照合する（他会話の `secret_id` を指定しても 404）。`sessionId` と `projectId` の両方 / どちらも無い指定は 400、未知の会話 / プロジェクトは 404。
+要求元は会話（`sessionId`）。cwd への解決はサーバーだけが行い、行の `cwd` と照合する（他会話の `secret_id` を指定しても 404）。`sessionId` が無い指定は 400、未知の会話は 404。
 
 ```json
 {
@@ -518,15 +518,13 @@
     { "secretId": "…", "name": "DATABASE_URL", "kind": "secret", "updatedAt": 1770000000000 },
     { "secretId": "…", "name": "NODE_ENV", "kind": "variable", "updatedAt": 1770000000000 }
   ],
-  "generation": "0f1e2d3c4b5a6978",
-  "projectScoped": true
+  "generation": "0f1e2d3c4b5a6978"
 }
 ```
 
 - **シークレットの値はどの応答にも載らない。** 値の表示 / 変更フォーム用の `GET /api/secrets/:secretId` だけが `value` を持ち、それも変数のときだけ
 - `PATCH /api/secrets/order` は渡された順に `sortOrder` を 1..n へ振り直す。**未知の id・重複・別 cwd の id は捨て、渡されなかった行は元の相対順で末尾へ回す**（`[]` は現行順のまま）ので、並べ替えで行を消さない。応答は `GET /api/secrets` と同じ形で、値は載らない。400 = 本文が不正（`ids` の欠落・配列でない・文字列以外を含む・件数上限超過）、503 = DB 障害
 - `generation` は変更のたびに変わる短いハッシュ（名前 → `secret_id` / 更新世代）。`GET /api/serve/status` の `secretGeneration` と比べると「再起動で反映される変更がある」と分かる（UI は一覧上部の凡例まで）。並べ替えは名前・`secret_id`・更新時刻を変えないため、世代も変えない
-- `projectScoped` は cwd が登録プロジェクトのディレクトリか（UI の「このプロジェクトの設定です」の根拠）
 - 変更系は 200 で `{ item, trimmed, generation }` を返す（`trimmed` は前後の空白 / 改行を除去したか。削除は `{ removed, generation }`）
 
 エラー: 名前 / 値の規則違反は 400、同名の重複は 409、別の cwd / 存在しない `secretId` は 404、シークレットで master key が未設定 / 宣言が壊れている / 復号できないときは 503（`state: "not_stored"`）。アプリデータが使えないときも 503（変更系は `state: "not_stored"`）。

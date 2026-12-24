@@ -27,7 +27,6 @@ DTO の正は `server/src/schema.ts`（zod）。リクエストボディは `@ho
 | HTML プレビュー（iframe 用。アプリ オリジン + プレビュー オリジンの 2 リスナー） | `GET /api/files/html/<root 相対>` | [api-files.md](api-files.md) |
 | 画像配信（raw） | `GET /api/files/raw` | [api-files.md](api-files.md) |
 | ダウンロード（ファイル / ZIP） | `GET /api/files/download`、`GET /api/files/download/check` | [api-files.md](api-files.md) |
-| プロジェクト | `GET/POST /api/projects`、`DELETE /api/projects/:id` | このファイル |
 | セッション | `/api/sessions`、`/api/sessions/:id`、`/skills`、`/history`、`/history/clear`、`/files`、`/messages`、`/unsent/:sendId`、`/queue/:sendId`、`/questions/:toolCallId/answer`、`/network-access/approve`、`/events`、`/settings`、`/agent`、`/title`、`/title/summarize`、`/pin`、`/fork`、`/move`、`/stop`、`/compact`、`/context/reset`、`/diagnostics`、`/raw` | [api-sessions.md](api-sessions.md)、[api-session-state.md](api-session-state.md)、[api-session-turns.md](api-session-turns.md)、[api-session-runtime.md](api-session-runtime.md) |
 | 通知（Discord） | `GET/PUT /api/notifications`、`POST /api/notifications/test`、`PATCH /api/sessions/:id/notify` | [notifications.md](notifications.md) |
 | 会話データのエクスポート / 全削除（設定 → バックアップ → 会話 `/settings/backup/conversations`） | `GET /api/conversations/export/check`、`GET /api/conversations/export`、`GET /api/sessions/:id/export/check`、`GET /api/sessions/:id/export`、`GET /api/conversations/reset/check`、`POST /api/conversations/reset` | [conversations-data.md](conversations-data.md) |
@@ -55,10 +54,9 @@ DTO の正は `server/src/schema.ts`（zod）。リクエストボディは `@ho
 - `DELETE /api/spaces/:id` → 200 `{ ok: true }`。会話データ操作ロックを共有し、エクスポート・全削除の最中は 409 `busy`、`no-follow-parents-v1` が無いサンドボックスは 503。400 = 既定スペース（`default`）と不正な id、404 = 未知の追加スペース、409 = そのスペースの会話（または起動元不明）のサービスが公開中、503 = DB・会話ストア・サンドボックス未設定。稼働判定は状態のキャッシュを読まずに取り直し、probe の失敗は 502 / 503 のまま返す。サンドボックスの 4xx / 502 は文言ごと透過する（[削除](api-files.md#削除)と同じ）。
 - 削除の対象は `spaces` 行だけでなく、会話（live / 未ロード）・履歴・作業フォルダ・添付・`secrets` / `serve_commands` の cwd キー行（[persistence.md](persistence.md#スペース)）。会話はセッション削除と同じ経路で消し（実行中は abort する）、作業フォルダの根はサンドボックスの `DELETE /v1/dirs?recursive=true`（[sandbox-api.md](sandbox-api.md#delete-v1dirs)）へ委譲する（対象が無い 404 は成功）。`spaces` 行の削除が commit point で、途中で失敗しても行が残るのでそのまま再試行できる。コミット後に残った会話 / 作業フォルダを回収できないときは 500 で報告し、そのとき行は既に無いので再試行は 404 になる。
 - 削除の最中（claim 中）は、そのスペースを対象にする scoped API が**読み取りも含めて** 404 になる。同じスペースの二重削除は 409、既定スペースと不正な id は DB を読む前に 400 になる。
-- 会話作成は本文の `spaceId`、それ以外の会話 API・EventSource・プロジェクト API・作成前スキルプレビュー・作業環境の環境変数 / サービス API は query の `spaceId` を使う。欠落だけ `default` として扱う。不正 ID は 400、未知の追加スペースは 404。会話作成では query ではなく本文が正。引き継ぎ（`POST /api/sessions/:id/move`）は query が要求元で、本文の `spaceId` が移動先になる。
-- 引き継ぎはプロジェクト所属でも同スペースへの交代だけでき、未所属は別スペースへも移れる。履歴は破棄し、メモ（`memo: true`）では作業フォルダの `HANDOFF.md` へ要点を書き、別スペースなら作業フォルダ / 添付 / `secrets` / `serve_commands` を移動先へ移す（[api-session-state.md](api-session-state.md#post-apisessionsidmove)）。
+- 会話作成は本文の `spaceId`、それ以外の会話 API・EventSource・作成前スキルプレビュー・作業環境の環境変数 / サービス API は query の `spaceId` を使う。欠落だけ `default` として扱う。不正 ID は 400、未知の追加スペースは 404。会話作成では query ではなく本文が正。引き継ぎ（`POST /api/sessions/:id/move`）は query が要求元で、本文の `spaceId` が移動先になる。
+- 引き継ぎは別スペースへも移れる（過去のプロジェクト会話は同じスペースでの交代だけ）。履歴は破棄し、メモ（`memo: true`）では作業フォルダの `HANDOFF.md` へ要点を書き、別スペースなら作業フォルダ / 添付 / `secrets` / `serve_commands` を移動先へ移す（[api-session-state.md](api-session-state.md#post-apisessionsidmove)）。
 - 会話 ID と要求スペースの不一致は 404。descriptor / live record の所属で SDK 復元・作業生成・変更の前に拒否し、取得・履歴・設定・タイトル・通知・削除・停止・圧縮・送信・未送信・回答・添付・スキル・SSE に同じ規則を適用する。環境変数・サービスの `sessionId` にも適用する。
-- 追加スペースでは `GET /api/projects` は `{ projects: [] }`、プロジェクト変更と `projectId` の利用は 400。通常のプロジェクト契約は変更しない。
 - 共通カタログ・共通設定・汎用ファイル API、ランタイムのサービス診断 / 全体停止は分割しない。共有サービスの所有者は全会話から解決し、全体管理の応答は起動元の所属スペースも返す（会話のリンクの `?space=`）。`spaceId` は認証・権限ではなく、指定を変えれば別スペースを選べる。
 - 既定スペースの既知会話の削除・live 停止は DB 障害でも通し、壊れた JSONL の未ロード会話も SDK 復元なしで削除する。それ以外の既存 DB / 会話ストア障害の 503 契約は維持する。
 
@@ -169,7 +167,7 @@ TLS 終端をリバースプロキシへ置くと、要求 URL のオリジン�
 
 カタログ全件は通常約 90KB（pi SDK の同梱版で変動）となるため、health には載せない。この API は設定画面を開いたとき、設定の変更後、それに [カタログ更新](api-settings.md#利用可能なモデルとプロバイダーapiキー) を押したときにだけ要求する（定期取得はしない）。
 
-`sessionStore` は会話ストア、`appDb` はプロジェクト / エージェント定義を保存する SQLite の状態。`ok: false` のときは `error` に理由が入り、その保存先を読む API は 503 になる。`path` が `null` なのは永続化なしのとき（`sessionStore` は未設定、`appDb` はテストのメモリ DB）で、パス解決に失敗した `appDb` は `ok: false` と `path: null` の組み合わせになる。詳細は [persistence.md](persistence.md)。
+`sessionStore` は会話ストア、`appDb` はエージェント定義や設定を保存する SQLite の状態。`ok: false` のときは `error` に理由が入り、その保存先を読む API は 503 になる。`path` が `null` なのは永続化なしのとき（`sessionStore` は未設定、`appDb` はテストのメモリ DB）で、パス解決に失敗した `appDb` は `ok: false` と `path: null` の組み合わせになる。詳細は [persistence.md](persistence.md)。
 
 ## 利用中のモデルと外部連携
 
@@ -243,40 +241,3 @@ TLS 終端をリバースプロキシへ置くと、要求 URL のオリジン�
 - 非 2xx の本文は読まずに解放し、その完了は待たない（本文の `cancel()` が止まっても失敗分類は期限内に返す。待つと再読み込み中のままになる）
 - サンドボックスの URL / 共有トークン / 内部エラーの詳細は応答に含めない（詳細は BFF のログに限る）
 - `GET /api/health` の `ready`（モデル利用可能性）と `sandboxConfigured`（設定の有無）、`GET /api/runtime/models` の契約は変わらない。実行環境の「接続中」は認証付き診断 API の正常応答だけを示し、`sandboxConfigured` とは別の意味を持つ
-
-## プロジェクト
-
-| メソッド | パス | 説明 |
-| --- | --- | --- |
-| GET | `/api/projects` | プロジェクト一覧（作成順） |
-| POST | `/api/projects` | プロジェクト作成（新規ディレクトリの作成 or 既存ディレクトリの登録） |
-| DELETE | `/api/projects/:id` | 登録解除（配下セッションを破棄し、ディレクトリは残す） |
-
-プロジェクトはワークスペース内のディレクトリで、アプリデータの SQLite へ保存する（再起動後も残る。詳細は [persistence.md](persistence.md)）。`cwd` はワークスペース root（`health.cwd` = `PI_APP_CWD`）相対の正規化パスで、root 自身（`""` / `"."`）は登録できない（未所属セッションの作業場所）。セッションの作業ディレクトリは所属プロジェクトの `cwd` を root と結合して決まる。プロジェクト所属でも同じスペースへの引き継ぎ（エージェント交代）はでき、未所属セッションだけは `POST /api/sessions/:id/move` で別スペースへも移れる（作業ディレクトリも移動先のパスへ移る。履歴は破棄される）。実行時の分離は「`write` / `edit` と `bash` の書き込みを作業ディレクトリへ閉じ込める」までで、読み取り・プロセス・ポートは共有する（詳細は [projects.md](projects.md#実行時の隔離ではない)）。
-
-```json
-{
-  "projects": [
-    { "id": "…", "name": "u7agent", "cwd": "projects/u7agent", "createdAt": 1700000000000 }
-  ]
-}
-```
-
-### `POST /api/projects`
-
-```json
-// request
-{ "cwd": "projects/u7agent", "name": "u7agent", "create": false }
-// response (201)
-{ "project": { "id": "…", "name": "u7agent", "cwd": "projects/u7agent", "createdAt": 1700000000000 } }
-```
-
-- `cwd` は root 相対。`a//b/` や `./a` は正規化する。絶対パス・`..` を含むパス・空文字・root 自身・アプリの作業ディレクトリ `<appdir>`（現 `.u7agent`）自身と配下は 400。`cwd` 以外も含め body が契約外なら 400。
-- `name` 省略時は `cwd` の basename。
-- 同じ `cwd` の二重登録は 409（サンドボックスへは触らない）。
-- `create: true` はサンドボックスで `mkdir -p` 相当を行う（親の存在は要求しない）。省略時は既存ディレクトリであることを確認する。新しい stat API は持たず、サンドボックスの `GET /v1/files` がディレクトリ以外で失敗する性質を使う。サンドボックス由来の 4xx（`Path not found` など）はステータス・文言ごとそのまま返る。
-- 503: `PI_SANDBOX_URL` / `PI_SANDBOX_TOKEN` が未設定。
-
-### `DELETE /api/projects/:id`
-
-`{ "ok": true }` を返す。配下の live セッションは停止（実行中は abort）し、購読中の SSE へは所属が外れた `resync` が届く（`session_deleted` は送らない）。セッションの会話ストアと作業フォルダ、ワークスペースのディレクトリ（ファイル・Git リポジトリを含む）には触らない。未知の id は 404。

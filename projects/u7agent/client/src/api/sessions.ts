@@ -9,8 +9,6 @@ import type {
   HistoryPage,
   ModelRef,
   PostMessageResult,
-  Project,
-  ProjectsResponse,
   SecretDetailResponse,
   SecretKind,
   SecretMutationResponse,
@@ -34,18 +32,12 @@ import type {
   ThinkingLevel,
 } from "../types";
 
-export type CreateProjectInput = {
-  cwd: string;
-  name?: string;
-  create?: boolean;
-};
-
 export type SessionOverrides = {
   model?: ModelRef;
   thinkingLevel?: ThinkingLevel;
 };
 
-export type CreateSessionOverrides = SessionOverrides & { projectId?: string; notify?: boolean };
+export type CreateSessionOverrides = SessionOverrides & { notify?: boolean };
 
 export type SessionFileUpload = {
   sessionId: string;
@@ -57,13 +49,10 @@ export type SessionFileUpload = {
 };
 
 /** cwd はサーバーが解決するため client は送らない */
-export type SecretsScope = { sessionId?: string; projectId?: string };
+export type SecretsScope = { sessionId?: string };
 
-function scopeQuery(scope: SecretsScope): { sessionId?: string; projectId?: string } {
-  return {
-    ...(scope.sessionId ? { sessionId: scope.sessionId } : {}),
-    ...(scope.projectId ? { projectId: scope.projectId } : {}),
-  };
+function scopeQuery(scope: SecretsScope): { sessionId?: string } {
+  return scope.sessionId ? { sessionId: scope.sessionId } : {};
 }
 
 /** `/api/secrets/:secretId` の URL。hc の `$url` は param しか取らない面があるため、query は後から載せる */
@@ -176,18 +165,12 @@ export function createSpaceApi(spaceId: string) {
       const res = await ensureOk(fetch(scope(session.raw.$url({ param: { id } }))));
       return res.blob();
     },
-    getSessionSkillsPreview: (input: { projectId: string; agentId: string }) =>
+    getSessionSkillsPreview: (input: { agentId: string }) =>
       read<SessionSkillsPreview>(
         scoped.api.skills.session.$get({
-          query: {
-            ...(input.projectId ? { projectId: input.projectId } : {}),
-            ...(input.agentId ? { agentId: input.agentId } : {}),
-          },
+          query: input.agentId ? { agentId: input.agentId } : {},
         }),
       ),
-    listProjects: () => read<ProjectsResponse>(scoped.api.projects.$get()),
-    createProject: (json: CreateProjectInput) => read<{ project: Project }>(scoped.api.projects.$post({ json })),
-    deleteProject: (id: string) => read<unknown>(scoped.api.projects[":id"].$delete({ param: { id } })),
     getServeStatus: (sessionId: string, signal?: AbortSignal) =>
       read<ServeStatus>(scoped.api.serve.status.$get({ query: { sessionId } }, { init: { signal } })),
     startServe: (json: { sessionId: string; generation: string | null }, signal?: AbortSignal) =>

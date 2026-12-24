@@ -414,23 +414,23 @@ test("実行中: 共有・更新・再試行を理由付きで無効にし、読
   assert.equal(missing?.reason, SHARED_CONTENT_SESSION_MISSING_NOTE);
 });
 
-test("同じ作業フォルダの他会話: プロジェクト会話だけ兄弟を見て、未所属は自分だけを見る", () => {
-  const member = (sessionId: string, projectId: string | undefined, status: RunStatus) => ({
+test("同じ作業フォルダの他会話: 過去のプロジェクト会話だけ兄弟を見て、それ以外は自分だけを見る", () => {
+  const member = (sessionId: string, projectCwd: string | undefined, status: RunStatus) => ({
     sessionId,
-    projectId,
+    projectCwd,
     status,
   });
-  // プロジェクト会話は cwd を共有するので、自分が idle でも兄弟が実行中なら止める
+  // 過去のプロジェクト会話は cwd を共有するので、自分が idle でも兄弟が実行中なら止める
   assert.equal(
     workdirBusyKind({
       selfStatus: "idle",
       sessionId: "self",
-      projectId: "p1",
+      projectCwd: "p1",
       sessions: [member("self", "p1", "idle"), member("sib", "p1", "running")],
     }),
     "other",
   );
-  // 未所属は会話ごとの scratch なので、兄弟がいても cwd が違う
+  // それ以外は会話ごとの scratch なので、兄弟がいても cwd が違う
   assert.equal(
     workdirBusyKind({
       selfStatus: "idle",
@@ -439,12 +439,12 @@ test("同じ作業フォルダの他会話: プロジェクト会話だけ兄弟
     }),
     undefined,
   );
-  // 別プロジェクトの会話も cwd が違う
+  // projectCwd が違えば兄弟ではない
   assert.equal(
     workdirBusyKind({
       selfStatus: "idle",
       sessionId: "self",
-      projectId: "p1",
+      projectCwd: "p1",
       sessions: [member("sib", "p2", "running")],
     }),
     undefined,
@@ -454,7 +454,7 @@ test("同じ作業フォルダの他会話: プロジェクト会話だけ兄弟
     workdirBusyKind({
       selfStatus: "queued",
       sessionId: "self",
-      projectId: "p1",
+      projectCwd: "p1",
       sessions: [member("sib", "p1", "running")],
     }),
     "self",
@@ -465,7 +465,7 @@ test("同じ作業フォルダの他会話: プロジェクト会話だけ兄弟
       workdirBusyKind({
         selfStatus: "idle",
         sessionId: "self",
-        projectId: "p1",
+        projectCwd: "p1",
         sessions: [member("sib", "p1", status)],
       }),
       undefined,

@@ -74,15 +74,8 @@ function failure(c: Context, error: unknown) {
   );
 }
 
-/** 全削除の実行中に、会話・プロジェクト・スペース・環境変数・サービス・共有に触れる変更系を断る入口 */
-const RESET_BLOCKED_PREFIXES = [
-  "/api/sessions",
-  "/api/projects",
-  "/api/spaces",
-  "/api/secrets",
-  "/api/serve",
-  "/api/shared-contents",
-];
+/** 全削除の実行中に、会話・スペース・環境変数・サービス・共有に触れる変更系を断る入口 */
+const RESET_BLOCKED_PREFIXES = ["/api/sessions", "/api/spaces", "/api/secrets", "/api/serve", "/api/shared-contents"];
 
 export function resetBlockGuard(lock: ConversationDataLock): MiddlewareHandler {
   return async (c, next) => {

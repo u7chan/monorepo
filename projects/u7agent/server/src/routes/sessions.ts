@@ -10,7 +10,7 @@ import { HISTORY_PAGE_LIMIT_MAX, type HistoryPageResult } from "../history-proje
 import { isValidEntryName } from "../sandbox/protocol";
 import { SandboxRequestError, type SandboxWorkspaceClient } from "../sandbox/client";
 import { allowsNaturalInvocation } from "../agents";
-import { expandSkillCommands, hasProjectSkills, listSessionSkills, type SessionSkillsInput } from "../session-skills";
+import { expandSkillCommands, listSessionSkills, type SessionSkillsInput } from "../session-skills";
 import { titleSkillCommandRecognized } from "../session-title";
 import { resolveAgentSkills } from "../sessions";
 import type { SpaceStore } from "../spaces";
@@ -101,7 +101,6 @@ export function createSessionRoutes({
   /** セッションのスキル解決に渡す入力。ファイルスキルはサンドボックス未設定なら落とす */
   const skillsInputOf = (record: SessionRecord): SessionSkillsInput => ({
     rootCwd: store.rootCwd,
-    relativeCwd: record.workdir,
     client: workspace ?? undefined,
     // 作成時に固定したエージェントのスナップショットから渡す (定義編集を遡及させない)
     commonSkillNames: record.agent.commonSkillNames,
@@ -134,7 +133,6 @@ export function createSessionRoutes({
         agentId: body.agentId,
         model: body.model,
         thinkingLevel: body.thinkingLevel,
-        projectId: body.projectId,
         notify: body.notify,
       });
       return c.json(store.payload(record), 201);
@@ -236,7 +234,7 @@ export function createSessionRoutes({
     /**
      * 会話の引き継ぎ (引っ越しの拡張)。エージェントとスペースを選び直し、履歴は破棄され、
      * 作業フォルダ / 添付 / cwd キーの行は移動先へ移る。同一スペースへの引き継ぎも許し、
-     * プロジェクト所属は同一スペースだけを許す。移動先の検証はスペース側の規則 (未知は 404) に任せ、
+     * 過去のプロジェクト会話は同一スペースだけを許す。移動先の検証はスペース側の規則 (未知は 404) に任せ、
      * 要求元の照合は `sessionSpaceGuard` が済ませている。
      */
     move: async (c: Context, body: MoveSessionBody) => {
@@ -281,13 +279,13 @@ export function createSessionRoutes({
     /**
      * 会話の分岐。親の現在の末尾までのコンテキストを持つ別の会話を作り、子の payload を返す。
      * 親の履歴・未送信・タイトル・ピン・通知は変えず、作業フォルダ / 添付は複製する
-     * (プロジェクト所属はプロジェクトの作業フォルダを共有する)。
+     * (過去のプロジェクト会話は共有の作業フォルダを共有する)。
      * 要求元スペースの照合は `sessionSpaceGuard` が済ませているが、待機の後で親の所属を再確認する
      * (待つ前の照合は引っ越し中の会話で古くなり得る)。
      */
     fork: async (c: Context, body: ForkSessionBody) => {
       const spaceId = spaces.require(c.req.query("spaceId"));
-      // 復元 (未所属のスクラッチの mkdir) より先に親のフォルダを確かめる。後から確かめると、
+      // 復元 (会話のスクラッチの mkdir) より先に親のフォルダを確かめる。後から確かめると、
       // 未ロードの親では `load` が空のスクラッチを作ってしまい「フォルダが無い」を隠す
       await store.requireForkWorkdir(c.req.param("id") ?? "");
       const record = await resolveRecord(c);
@@ -320,7 +318,7 @@ export function createSessionRoutes({
     },
 
     /**
-     * セッションで使えるスキル (プロジェクト / 共通 / 組み込み)。
+     * セッションで使えるスキル (共通 / 組み込み)。
      * 本文は載せない (送信時に取り直す) ため、応答は一覧と優先順位の表示に使う。
      * 発見に失敗したら 502 にする (組み込みだけを見せて「使えるスキルはありません」にしない)。
      */
@@ -333,7 +331,6 @@ export function createSessionRoutes({
         return c.json({
           sessionId: record.id,
           cwd: record.workdir,
-          projectSkills: hasProjectSkills(record.workdir),
           skills,
         });
       } catch (error) {
@@ -350,15 +347,10 @@ export function createSessionRoutes({
     previewSkills: async (c: Context) => {
       // サンドボックス未設定ではセッション作成も 503 になるため、組み込みだけへ縮退させない
       if (!workspace) return sandboxNotConfigured(c);
-      const project = store.resolveProject(c.req.query("projectId") || undefined);
       const { agentInfo } = resolveAgentSkills(store.catalog, c.req.query("agentId") || undefined);
-      // 作成と同じ前提条件 (永続化あり × プロジェクト選択) を確認し、出した一覧がそのまま送れるようにする
-      if (project) await store.requireProjectDir(project.cwd);
-      const relativeCwd = project?.cwd ?? "";
       try {
         const skills = await listSessionSkills({
           rootCwd: store.rootCwd,
-          relativeCwd,
           client: workspace,
           // セッション作成と同じ選択を反映する (新規チャットのピッカーと作成後の一覧を一致させる)
           commonSkillNames: agentInfo.commonSkillNames,
@@ -367,7 +359,7 @@ export function createSessionRoutes({
           allowNaturalInvocationFile: allowsNaturalInvocation(agentInfo, "file"),
           strict: true,
         });
-        return c.json({ cwd: relativeCwd, projectSkills: hasProjectSkills(relativeCwd), skills });
+        return c.json({ skills });
       } catch (error) {
         // 想定外の内部エラーは 500 のままにする (サンドボックス由来だけ 502 へ寄せる)
         if (!(error instanceof SandboxRequestError)) throw error;

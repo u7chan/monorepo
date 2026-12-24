@@ -64,7 +64,7 @@ SDK はツール出力をいくつかの方法で切り詰める。キーが切�
 - `server/test/secrets-api.test.ts` — API の往復、シークレットの値がどの応答にも載らないこと、別 cwd の参照 / 変更 / 削除の拒否、並べ替えの保存と別 cwd の id の無視、master key 未設定の 503 `not_stored`
 - `server/test/serve.test.ts` — 起動時の環境変数がコマンド文字列へ入らず exec の env として渡ること、`secretGeneration` が記録に載り値は載らないこと、解決失敗で起動しないこと
 - `server/test/sandbox-service.test.ts` — 注入した env が bash の子プロセスへ入り、予約名 / 不正な名前は 400、master key は子プロセスへ漏れないこと
-- `client/test/sessionEnv.test.ts` — 名前のプレビュー、種別ごとの文言、短い値の注記、追加フォームの送信可否、要求元 (sessionId / projectId) の解決、編集 / 変更の語、並べ替えの下書きの合成
+- `client/test/sessionEnv.test.ts` — 名前のプレビュー、種別ごとの文言、短い値の注記、追加フォームの送信可否、要求元の解決、編集 / 変更の語、並べ替えの下書きの合成
 - `client/test/envValue.test.ts` — 値が 2 行に収まるかの判定、開閉の文言、`<wbr>` を入れる分割位置
 - `server/test/redact.test.ts` — `createMutableSecretMasker` の swap（追加・置換・失敗時の原子性）と、先に作った streaming masker が swap 後の値を保留幅に使うこと
 
@@ -88,10 +88,9 @@ SDK はツール出力をいくつかの方法で切り詰める。キーが切�
 
 ### 所有者とスコープ
 
-- 所有者は会話ではなく **cwd**（`rootCwd` 相対）。`serve_commands` と同じキー空間で、「そのフォルダで動くサービスにはそのフォルダの env が入る」。プロジェクト所属は登録ディレクトリ、未所属は所属スペースのスクラッチ（既定スペースは `.u7agent/sessions/<id>`）なので、同じ作業フォルダを使う会話は自動的に共有する（分岐した未所属の会話は専用のスクラッチを持つため共有しない。プロジェクト所属と旧形式の分岐は共有する）
-- 一覧・変更・削除は、要求元セッション（`sessionId`）または未作成のプロジェクト起点の会話（`projectId`）を cwd へ解決し、行の `cwd` と照合する（`server/src/secrets.ts` の `createSecretScope` と `SecretService#find`）。他会話の `secret_id` を指定しても 404 で拒否される
-- プロジェクト行の登録解除（`DELETE /api/projects/:id`）では秘密を消さない。`cwd` がキーなので、同じディレクトリを再登録すれば設定はそのまま戻る
-- cwd が決まっている会話ではタブを出す（プロジェクト起点の新規会話でも保存できる）。未所属の新規会話は `sessionId` の採番後から。設定ページでは出さない（[ui-layout.md](ui-layout.md#作業環境パネル)）
+- 所有者は会話ではなく **cwd**（`rootCwd` 相対）。`serve_commands` と同じキー空間で、「そのフォルダで動くサービスにはそのフォルダの env が入る」。会話は専用のスクラッチを持つので、ふつうは会話ごとに独立する（分岐も独立。作業フォルダを共有する過去のプロジェクト会話と旧形式の分岐だけが共有する）。過去のプロジェクト会話では、変更が他の会話に及ぶことをタブに出す
+- 一覧・変更・削除は、要求元セッション（`sessionId`）を cwd へ解決し、行の `cwd` と照合する（`server/src/secrets.ts` の `createSecretScope` と `SecretService#find`）。他会話の `secret_id` を指定しても 404 で拒否される
+- cwd が決まっている会話ではタブを出す。新規会話は `sessionId` の採番後から。設定ページでは出さない（[ui-layout.md](ui-layout.md#作業環境パネル)）
 
 ### 名前と値の規則
 

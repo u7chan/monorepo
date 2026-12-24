@@ -25,7 +25,6 @@ import { createSharedContentExclusionsRoutes } from "./routes/shared-content-exc
 import { createContentSettingsRoutes } from "./routes/content";
 import { createNotificationRoutes } from "./routes/notifications";
 import { createModelSettingsRoutes } from "./routes/models";
-import { createProjectRoutes } from "./routes/projects";
 import { createRuntimeRoutes } from "./routes/runtime";
 import { createSecretRoutes } from "./routes/secrets";
 import { createServeRoutes } from "./routes/serve";
@@ -55,7 +54,6 @@ import {
   CreateUploadedAgentIconBodySchema,
   CreateCustomProviderBodySchema,
   CustomProviderProbeBodySchema,
-  CreateProjectBodySchema,
   CreatePromptBodySchema,
   CreateSecretBodySchema,
   CreateSessionBodySchema,
@@ -165,7 +163,6 @@ export async function createBffApp(opts: CreateBffAppOptions = {}) {
     store,
     catalog,
     prompts,
-    projects,
     pi,
     initError,
     sessionStore,
@@ -199,7 +196,6 @@ export async function createBffApp(opts: CreateBffAppOptions = {}) {
     store,
     catalog,
     prompts,
-    projects,
     pi,
     initError,
     sessionStore,
@@ -300,7 +296,6 @@ function registerDomainRoutes<E extends Env, S extends Schema>(app: Hono<E, S>, 
     skillSourceRoutes,
     backupRoutes,
     conversationRoutes,
-    projectRoutes,
     sessionRoutes,
     notificationRoutes,
     archiveRoutes,
@@ -362,11 +357,6 @@ function registerDomainRoutes<E extends Env, S extends Schema>(app: Hono<E, S>, 
     .get("/api/files/download", fileRoutes.download)
     // `download` の下に置く静的パス。`download` 自身と衝突しない
     .get("/api/files/download/check", fileRoutes.downloadCheck)
-    .get("/api/projects", appData, projectRoutes.list)
-    .post("/api/projects", appData, zValidator("json", CreateProjectBodySchema, requestBodyValidationHook), (c) =>
-      projectRoutes.create(c, c.req.valid("json")),
-    )
-    .delete("/api/projects/:id", appData, projectRoutes.remove)
     .get("/api/agents", appData, catalogRoutes.snapshot)
     .post("/api/agents", appData, jsonBodyValidator(CreateAgentBodySchema, requestBodyValidationHook), (c) =>
       catalogRoutes.createAgent(c, c.req.valid("json")),
@@ -959,7 +949,6 @@ function createBffRoutes(context: Awaited<ReturnType<typeof createBffContext>>, 
     initError,
     catalog,
     prompts,
-    projects,
     store,
     workspace,
     appDb,
@@ -1052,7 +1041,6 @@ function createBffRoutes(context: Awaited<ReturnType<typeof createBffContext>>, 
   });
   const conversationRoutes = createConversationRoutes({ exporter: conversationData.exporter, resetter, spaces });
   const resetBlock = resetBlockGuard(conversationData.lock);
-  const projectRoutes = createProjectRoutes({ projects, store, workspace });
   const sessionRoutes = createSessionRoutes({ store, workspace, spaces, serve });
   const notificationRoutes = createNotificationRoutes({ notifications });
   const archiveRoutes = createArchiveRoutes({ archiveSettings });
@@ -1071,10 +1059,10 @@ function createBffRoutes(context: Awaited<ReturnType<typeof createBffContext>>, 
   const titleSummaryRoutes = createTitleSummaryRoutes({ titleSummarySettings, test: titleSummaryTest });
   // Git の設定は全会話の commit identity を変えられるため、PUT / DELETE だけ same-origin 要求に絞る
   const gitSettingsRoutes = createGitSettingsRoutes({ gitSettings });
-  // 環境変数の要求元 (sessionId / projectId) を cwd へ解決する唯一の点。client は cwd を送らない
+  // 環境変数の要求元 (sessionId) を cwd へ解決する唯一の点。client は cwd を送らない
   const secretRoutes = createSecretRoutes({
     secrets,
-    scope: createSecretScope({ sessions: store, projects }),
+    scope: createSecretScope({ sessions: store }),
   });
   // serve は実績 (app-db) と稼働判定 (プローブ / サンドボックス) の両方を読むため、
   // アプリデータが使えないときは 503 で止める (空の実績へ黙って落とさない)
@@ -1109,7 +1097,6 @@ function createBffRoutes(context: Awaited<ReturnType<typeof createBffContext>>, 
     skillSourceRoutes,
     backupRoutes,
     conversationRoutes,
-    projectRoutes,
     sessionRoutes,
     notificationRoutes,
     archiveRoutes,

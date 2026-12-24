@@ -30,8 +30,9 @@ export const ENV_KIND_LEGEND: readonly { kind: SecretItem["kind"]; text: string 
   { kind: "secret", text: "次回の起動から反映。サービス起動時の env にだけ入る" },
 ];
 
-/** プロジェクト所属の cwd を共有しているときだけ出す 1 行 */
-export const ENV_PROJECT_NOTE = "このプロジェクトの設定です";
+/** 他の会話と作業フォルダを共有しているときだけ出す、設定の適用範囲 */
+export const ENV_SHARED_NOTE =
+  "この設定は、同じ作業フォルダを使う他の会話と共有しています。追加・変更・削除は他の会話にも及びます。";
 
 /** シークレットの説明。値を見せない代わりに、何ができないかを先に書く */
 export const ENV_SECRET_NOTES: readonly string[] = [
@@ -153,15 +154,14 @@ export function sessionEnvTabs(input: {
 }
 
 /** 環境変数タブの要求元 (server の SecretsScope と同形) */
-export type SessionEnvScope = { sessionId?: string; projectId?: string };
+export type SessionEnvScope = { sessionId?: string };
 
 /**
  * 要求元の識別子 (パネルの key と取得の依存)。cwd を共有する会話の切替でも別の値にして、フォームの
- * ドラフトを破棄させる。どちらも無い (未所属の新規会話) は空文字でタブを出さない。
+ * ドラフトを破棄させる。会話がまだ無いときは空文字でタブを出さない。
  */
 export function sessionEnvScopeKey(scope: SessionEnvScope): string {
   if (scope.sessionId) return `session:${scope.sessionId}`;
-  if (scope.projectId) return `project:${scope.projectId}`;
   return "";
 }
 
@@ -171,18 +171,12 @@ export function sessionEnvScopeKey(scope: SessionEnvScope): string {
  */
 export function sessionEnvScopeFromKey(key: string): SessionEnvScope {
   if (key.startsWith("session:")) return { sessionId: key.slice("session:".length) };
-  if (key.startsWith("project:")) return { projectId: key.slice("project:".length) };
   return {};
 }
 
-/**
- * 環境変数タブの要求元。会話があれば sessionId、未作成なら作成先 projectId。所有者は cwd なので
- * 会話 ID は必須ではなく、プロジェクト起点の新規会話でも保存できる (どちらも無ければ null)。
- */
-export function sessionEnvScope(input: { sessionId: string; projectId: string }): SessionEnvScope | null {
-  if (input.sessionId) return { sessionId: input.sessionId };
-  if (input.projectId) return { projectId: input.projectId };
-  return null;
+/** 環境変数タブの要求元。作業フォルダはセッションの作成時に決まるため、会話が無いうちは null */
+export function sessionEnvScope(sessionId: string): SessionEnvScope | null {
+  return sessionId ? { sessionId } : null;
 }
 
 /** 変更フォームに初期値として入れる値。変数は保持済みの値をプリフィルし、シークレットは空欄にする */

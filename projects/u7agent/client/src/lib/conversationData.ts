@@ -58,7 +58,11 @@ export const CONVERSATION_EXPORT_OPTION_LABELS: {
 }[] = [
   { key: "attachments", label: "添付ファイル", hint: "会話に添付したファイル" },
   { key: "workspaces", label: "作業フォルダ", hint: "エージェントが作ったファイル" },
-  { key: "projects", label: "プロジェクトのフォルダ", hint: "登録したフォルダの実ファイル。大きくなりがちです" },
+  {
+    key: "projects",
+    label: "過去のプロジェクトのフォルダ",
+    hint: "プロジェクトとして登録していたフォルダの実ファイル。大きくなりがちです",
+  },
 ];
 
 /** UI の範囲の選択。スペースは選択中のものに解決する (別スペースを選ぶ入口は持たない) */

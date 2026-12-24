@@ -6,6 +6,7 @@ import { createBffApp } from "../src/app";
 import { SECRET_MASTER_KEY_ENV, SECRET_KEY_BYTES } from "../src/secret-crypto";
 import type { SandboxWorkspaceClient } from "../src/sandbox/client";
 import { jsonBody, jsonPatch, jsonPost, jsonPut } from "./http-helpers";
+import { createLegacyProjectSession } from "./legacy-project-session";
 import { asPiBff, createStubPi } from "./stub-pi";
 
 const KEY = Buffer.alloc(SECRET_KEY_BYTES, 9).toString("base64");
@@ -32,7 +33,7 @@ const workspace: SandboxWorkspaceClient = {
   findFiles: async () => ({ path: ".", matches: [], truncated: false }),
 };
 
-/** 2 つのプロジェクト (= 別の cwd) と、その配下の会話を 1 つずつ作る */
+/** cwd の違う会話を 2 つ作る。過去のプロジェクト会話なので、cwd は会話 id に依らない */
 async function setup(options: { masterKey?: boolean } = {}) {
   const previous = process.env[SECRET_MASTER_KEY_ENV];
   if (options.masterKey === false) delete process.env[SECRET_MASTER_KEY_ENV];
@@ -44,18 +45,13 @@ async function setup(options: { masterKey?: boolean } = {}) {
     pi: asPiBff(pi),
     workspace,
   });
-  const alpha = await jsonBody(
-    await bff.app.request("/api/projects", jsonPost({ cwd: "projects/alpha", name: "alpha" })),
-  );
-  const beta = await jsonBody(await bff.app.request("/api/projects", jsonPost({ cwd: "projects/beta", name: "beta" })));
-  const sessionA = await jsonBody(await bff.app.request("/api/sessions", jsonPost({ projectId: alpha.project.id })));
-  const sessionB = await jsonBody(await bff.app.request("/api/sessions", jsonPost({ projectId: beta.project.id })));
+  const sessionA = await createLegacyProjectSession(bff.store, "projects/alpha");
+  const sessionB = await createLegacyProjectSession(bff.store, "projects/beta");
   return {
     bff,
     pi,
-    alphaId: alpha.project.id as string,
-    a: sessionA.sessionId as string,
-    b: sessionB.sessionId as string,
+    a: sessionA.id,
+    b: sessionB.id,
     restore: () => {
       if (previous === undefined) delete process.env[SECRET_MASTER_KEY_ENV];
       else process.env[SECRET_MASTER_KEY_ENV] = previous;
@@ -218,36 +214,6 @@ test("シークレットの復号値はマスカーへ登録され、短い値�
   }
 });
 
-test("プロジェクトの登録解除では秘密を消さず、同じ cwd を再登録すると同じ設定が戻る", async () => {
-  const { bff, alphaId, a, restore } = await setup();
-  try {
-    await bff.app.request(
-      "/api/secrets",
-      jsonPost({ sessionId: a, kind: "secret", name: "API_KEY", value: "dummy-value-1234" }),
-    );
-    const removed = await bff.app.request(`/api/projects/${alphaId}`, { method: "DELETE" });
-    assert.equal(removed.status, 200);
-    // 会話の cwd は登録解除後も登録ディレクトリのままで、秘密はそのまま残る
-    const after = await jsonBody(await bff.app.request(`/api/secrets?sessionId=${a}`));
-    assert.deepEqual(
-      after.items.map((item: { name: string }) => item.name),
-      ["API_KEY"],
-    );
-    // 同じ cwd を再登録すると projectId でも同じ設定が引ける
-    const again = await jsonBody(
-      await bff.app.request("/api/projects", jsonPost({ cwd: "projects/alpha", name: "alpha2" })),
-    );
-    const byProject = await jsonBody(await bff.app.request(`/api/secrets?projectId=${again.project.id}`));
-    assert.deepEqual(
-      byProject.items.map((item: { name: string }) => item.name),
-      ["API_KEY"],
-    );
-  } finally {
-    await bff.close();
-    restore();
-  }
-});
-
 test("別の cwd の会話からは、secret_id を指定しても参照・変更・削除できない", async () => {
   const { bff, a, b, restore } = await setup();
   try {
@@ -284,19 +250,19 @@ test("別の cwd の会話からは、secret_id を指定しても参照・変�
   }
 });
 
-test("プロジェクト起点の新規会話は projectId で同じ作業フォルダの設定を読める", async () => {
-  const { bff, alphaId, a, restore } = await setup();
+test("同じ作業フォルダを使う会話は、同じ設定を読める", async () => {
+  const { bff, a, restore } = await setup();
   try {
     await bff.app.request(
       "/api/secrets",
       jsonPost({ sessionId: a, kind: "variable", name: "NODE_ENV", value: "test" }),
     );
-    const byProject = await jsonBody(await bff.app.request(`/api/secrets?projectId=${alphaId}`));
+    const sibling = await createLegacyProjectSession(bff.store, "projects/alpha");
+    const listed = await jsonBody(await bff.app.request(`/api/secrets?sessionId=${sibling.id}`));
     assert.deepEqual(
-      byProject.items.map((item: { name: string }) => item.name),
+      listed.items.map((item: { name: string }) => item.name),
       ["NODE_ENV"],
     );
-    assert.equal(byProject.projectScoped, true);
   } finally {
     await bff.close();
     restore();
@@ -324,8 +290,6 @@ test("名前・値・要求元の検証は 400 / 404 / 409 で返す", async () 
       "要求元の指定なし",
     );
     assert.equal((await bff.app.request("/api/secrets?sessionId=missing")).status, 404);
-    // 両方の指定は「どちらか一方だけ」の 400 (曖昧なまま解決しない)
-    assert.equal((await bff.app.request("/api/secrets?sessionId=unknown&projectId=x")).status, 400);
   } finally {
     await bff.close();
     restore();

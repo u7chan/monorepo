@@ -5,6 +5,7 @@ import { createBffApp } from "../src/app";
 import { createSandboxToolClientFromEnv } from "../src/sandbox/client";
 import type { AskUserAnswer } from "../src/schema";
 import { asPiBff, createStubPi, type StubAskUserRequest } from "./stub-pi";
+import { createLegacyProjectSession } from "./legacy-project-session";
 
 const root = process.env.U7AGENT_FIXTURE_ROOT;
 if (!root?.startsWith("/tmp/u7agent-spaces-e2e-") || root.includes("..")) {
@@ -549,13 +550,12 @@ askUserBridge = (request) => {
   if (!record) return Promise.resolve([]);
   return bff.store.askQuestion(record, request.toolCallId, request.questions, request.signal);
 };
-if (bff.projects.list().length === 0) {
-  await workspace.createDir("normal-project");
-  bff.projects.create({ cwd: "normal-project", name: "通常のプロジェクト" });
-}
 if (bff.store.list("default").length === 0) {
   const session = await bff.store.create({});
   await bff.store.setTitle(session.id, "通常の会話");
+  await workspace.createDir("normal-project");
+  const legacy = await createLegacyProjectSession(bff.store, "normal-project", "過去のプロジェクト");
+  await bff.store.setTitle(legacy.id, "過去のプロジェクトの会話");
 }
 const server = serve({ fetch: bff.app.fetch, hostname: "127.0.0.1", port: Number(process.env.PORT) || 17990 });
 console.log(`[spaces fixture] stub pi / store: ${store} / workspace: ${cwd}`);

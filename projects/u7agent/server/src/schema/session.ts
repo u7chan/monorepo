@@ -48,7 +48,7 @@ export const SessionPayloadSchema = z.object({
   spaceId: z.string().optional(),
   sessionId: z.string(),
   piSessionId: z.string(),
-  /** rootCwd 相対の作業ディレクトリ (未所属は所属スペースのスクラッチ。"" = root は永続化なしの既定スペースだけ) */
+  /** rootCwd 相対の作業ディレクトリ (通常は所属スペースのスクラッチ。"" = root は永続化なしの既定スペースだけ) */
   cwd: z.string(),
   /** SSE の世代。seq は再起動で 0 に戻るため、カーソルの整合判定に使う */
   eventGeneration: z.string(),
@@ -57,7 +57,6 @@ export const SessionPayloadSchema = z.object({
    * 変わったら同じ会話のまま旧カーソル・旧バブルを捨てて履歴を取り直す。旧データは空文字
    */
   historyGeneration: z.string(),
-  projectId: z.string().optional(),
   model: z.string().optional(),
   thinkingLevel: z.string().optional(),
   supportsThinking: z.boolean().optional(),
@@ -141,9 +140,11 @@ export const SessionSummarySchema = z.object({
   pinned: z.boolean(),
   /** 同じ会話のままエージェント / スペースを引き継げるか */
   canHandoff: z.boolean(),
-  /** プロジェクト所属か。真では引き継ぎ先のスペースを選ばない (同じ作業ディレクトリで移す先がない) */
+  /** 過去のプロジェクト会話か。真では引き継ぎ先のスペースを選ばない (同じ作業ディレクトリで移す先がない) */
   projectSession: z.boolean().optional(),
-  /** 会話と一緒にセッション専用の作業フォルダと添付を削除できるか。プロジェクト所属・旧形式で共有中は省略する */
+  /** 過去のプロジェクト会話が他の会話と共有する作業ディレクトリ (root 相対)。同じ値の会話を兄弟として扱う */
+  projectCwd: z.string().optional(),
+  /** 会話と一緒にセッション専用の作業フォルダと添付を削除できるか。過去のプロジェクト会話・旧形式で共有中は省略する */
   canDeleteFiles: z.boolean().optional(),
   /** 確定後の履歴削除 (片付け) が残っているか。残っている間は開けない / 新しい引き継ぎを受けない */
   handoffCleanup: z.boolean().optional(),
@@ -156,11 +157,10 @@ export const SessionSummarySchema = z.object({
   lastUsedAt: z.number(),
   /**
    * その会話の作業ディレクトリ (workdir) の serve 成功実績。実績が無ければ null。
-   * cwd を共有するプロジェクト会話は同じ値を返す (実行状況からの起動可否と起動の確認に使う)。
+   * cwd を共有する会話は同じ値を返す (実行状況からの起動可否と起動の確認に使う)。
    */
   serveCommand: ServeCommandSchema.nullable(),
   model: z.string().optional(),
-  projectId: z.string().optional(),
   /**
    * 実行状況 (全スペース横断) の経過時間と終了表示のための時刻。未ロードの会話は実行を持たないため
    * 載せない (idle として返し、`lastUsedAt` を開始時刻の代用にしない)。
@@ -295,8 +295,6 @@ export const CreateSessionBodySchema = z.object({
   // 未指定ならエージェント定義 → アプリ既定の順に解決する (null は 400)
   model: ModelRefSchema.optional(),
   thinkingLevel: ThinkingLevelSchema.optional(),
-  // 未指定は未所属 (cwd = root になるのは永続化なしの既定スペースだけ)。未知の id は 400
-  projectId: z.string().min(1).optional(),
   // 新規チャットで選んだ通知トグルを、作成されるセッションへ引き継ぐ (未指定は false)
   notify: z.boolean().optional(),
 });
@@ -529,7 +527,6 @@ export const SessionDiagnosticsSchema = z.object({
     spaceId: z.string(),
     agentId: z.string(),
     agentName: z.string().optional(),
-    projectId: z.string().optional(),
     projectName: z.string().optional(),
     /** 作業ディレクトリ (workspace root 相対) */
     workdir: z.string(),

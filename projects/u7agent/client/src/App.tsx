@@ -9,7 +9,6 @@ import { SingleColumnBar } from "./components/SingleColumnBar";
 import { Composer } from "./components/Composer";
 import { useConfirm } from "./components/ConfirmProvider";
 import { NavSheet } from "./components/NavSheet";
-import { ProjectDialog } from "./components/ProjectDialog";
 import { ServeShareDialog } from "./components/ServeShareDialog";
 import { ShareContentDialog, type ShareContentTarget } from "./components/ShareContentDialog";
 import { SettingsScreen } from "./components/SettingsScreen";
@@ -44,7 +43,6 @@ import { useVoiceInputAvailability } from "./hooks/useVoiceInputAvailability";
 import { useViewportWidth } from "./hooks/useViewportWidth";
 import { agentIconOf } from "./lib/agentIcon";
 import { activityProgressCount } from "./lib/activity";
-import { chatScope } from "./lib/chatScope";
 import { cn } from "./lib/cn";
 import { chatActionUnlessVoiceInput, type VoiceInputComposerPhase } from "./lib/voiceInput/composer";
 import { compactConfirmRequest } from "./lib/compaction";
@@ -187,25 +185,13 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
       app.chat.runStatus === "completed" ||
       app.chat.runStatus === "stopped" ||
       app.chat.runStatus === "error");
-  // 作業先 (バーのチップ / 空状態の見出し)。未作成チャットは作成先、セッションはその所属が作業先になる
-  const scope = chatScope({
-    cwd: app.cwd,
-    sessionId: app.sessionId,
-    selectedProjectId: app.selectedProjectId,
-    projects: app.projects,
-    sessions: spaceSessions,
-  });
-  // 作業フォルダの root。projectCwd はセッション未作成かつ作成先が解決済みのときだけ渡す (lib/sessionFiles.ts)
+  // 過去のプロジェクト会話だけが、他の会話と作業フォルダを共有する (バーに出して気づけるようにする)
+  const sharedFolder = spaceSessions.find((item) => item.sessionId === app.sessionId)?.projectCwd;
   const filesRoot = sessionFilesRoot({
     chatView: mainView === "chat",
     cwd: app.cwd,
-    projectCwd: app.sessionId === "" ? (app.selectedProject?.cwd ?? "") : "",
   });
-  // 作業環境の環境変数タブの要求元。会話があれば sessionId、未作成なら作成先プロジェクトの projectId を使う
-  const envScope = sessionEnvScope({
-    sessionId: app.sessionId,
-    projectId: app.sessionId === "" ? (app.selectedProjectId ?? "") : "",
-  });
+  const envScope = sessionEnvScope(app.sessionId);
   // 入力欄のチップ (定型プロンプト / 引き継ぎの案内) と、選択を捨てる契機。下書きなので Composer ではなくここが持つ
   const suggestionChip = useSuggestionChip({
     agentId: app.selectedAgent?.id,
@@ -471,18 +457,18 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
       }),
     [activeSession?.parentSessionId, app.sessionId, spaceSessions],
   );
-  // 作業フォルダ自身の共有は非プロジェクト会話だけ (projectSession が明示的な false のときだけ出す)
+  // 作業フォルダ自身の共有は、専用の作業フォルダを持つ会話だけ (projectSession が明示的な false のときだけ出す)
   const sessionRootShareEnabled = canShareSessionRoot({
     sessionId: app.sessionId,
     projectSession: activeSession?.projectSession,
   });
   // 共有は「公開元の会話」か「同じ作業フォルダを共有する会話」が実行中なら押せない
-  // (プロジェクト会話は cwd を共有するので兄弟会話も見る。判定の集合は lib/sessionBusy が正)
+  // (過去のプロジェクト会話は cwd を共有するので兄弟会話も見る。判定の集合は lib/sessionBusy が正)
   const shareBlockedReason = shareRunBlockedReason(
     workdirBusyKind({
       selfStatus: app.chat.runStatus,
       sessionId: app.sessionId,
-      projectId: activeSession?.projectId,
+      projectCwd: activeSession?.projectCwd,
       sessions: spaceSessions,
     }),
   );
@@ -506,7 +492,7 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
     const busy = servedAppBusyKind({
       selfStatus: app.chat.runStatus,
       sessionId: app.sessionId,
-      projectId: activeSession?.projectId,
+      projectCwd: activeSession?.projectCwd,
       sessions: spaceSessions,
     });
     const request = servedAppStartConfirm(servedAppView(app.serve.status), busy);
@@ -526,7 +512,7 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
       });
       if (focusRequested) setServeFocusRequest(true);
     })();
-  }, [app.chat.runStatus, app.sessionId, activeSession?.projectId, spaceSessions, app.serve, confirm]);
+  }, [app.chat.runStatus, app.sessionId, activeSession?.projectCwd, spaceSessions, app.serve, confirm]);
   const serveProps = {
     port: app.health?.previewPort,
     serviceOrigin: app.health?.serviceOrigin,
@@ -545,31 +531,29 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
     onCancel: serve.cancel,
   };
 
-  // 新規会話の入口をここへ寄せる (サイドバー / ドロワー / エージェント切替 / プロジェクトの追加)。
-  // 作成先はプロジェクトを指定する導線が渡したときだけで、既定 (プロジェクト配下なら開) の適用もここだけ
+  // 新規会話の入口をここへ寄せる (サイドバー / ドロワー / エージェント切替)
   const handleNewChat = useCallback(
-    (agentId?: string, projectId?: string) => {
-      const target = projectId ?? "";
-      filesFace.openForNewChat(target);
-      app.newChat(agentId, target);
+    (agentId?: string) => {
+      filesFace.closePanel();
+      app.newChat(agentId);
     },
-    [app, filesFace.openForNewChat],
+    [app, filesFace.closePanel],
   );
 
   // 文脈が空のセッションでは同じ会話のまま交代できる (サーバーが履歴とモデル / Effort を保つ)。
-  // 未作成チャットでは選択を次の作成へ渡し、作成先はそのチャットが持っている選択をそのまま使う
+  // 未作成チャットでは選択を次の作成へ渡す
   const handleAgentChange = useCallback(
     (agentId: string) => {
       if (app.sessionId) {
         void app.changeSessionAgent(agentId);
         return;
       }
-      handleNewChat(agentId, app.selectedProjectId);
+      handleNewChat(agentId);
     },
-    [app.changeSessionAgent, app.selectedProjectId, app.sessionId, handleNewChat],
+    [app.changeSessionAgent, app.sessionId, handleNewChat],
   );
 
-  // 専用ダイアログ (プロジェクト / AI要約 / 分岐 / 引き継ぎ) の対象と、退場してから画面を移す順序
+  // 専用ダイアログ (AI要約 / 分岐 / 引き継ぎ) の対象と、退場してから画面を移す順序
   const dialogs = useSessionDialogs({
     app,
     space,
@@ -577,7 +561,6 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
     view: route.view,
     sessions: spaceSessions,
     backToChat,
-    newChat: handleNewChat,
     onHandoffNote,
   });
 
@@ -720,11 +703,10 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
     sessions: spaceSessions,
     sessionId: app.sessionId,
     agents: app.agents,
-    projects: app.projects,
     // 実行状況からサイドバーの会話を選んだときは、選択だけで終わらせずチャットへ戻る (設定と違い
     // 会話の行が見えているため、選んでも画面が変わらないと操作が伝わらない)
-    newChat: (agentId?: string, projectId?: string) => {
-      handleNewChat(agentId, projectId);
+    newChat: (agentId?: string) => {
+      handleNewChat(agentId);
       if (route.view !== "chat") navigate({ view: "chat" });
     },
     selectSession: (sessionId: string) => {
@@ -745,10 +727,6 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
     togglePinned: (sessionId: string) => app.togglePinned(sessionId),
     onOpenTitleSummary: dialogs.openTitleSummary,
     onExportSession: dialogs.openExport,
-    deleteProject: (projectId: string) => {
-      void app.deleteProject(projectId);
-    },
-    onNewProject: dialogs.openProject,
     onOpenSettingsSection: openSettingsSection,
   };
 
@@ -841,7 +819,7 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
                   mode={singleColumnMode}
                   title={barTitle}
                   agentName={barAgentName}
-                  scope={scope}
+                  {...(sharedFolder ? { sharedFolder } : {})}
                   runtimeStatus={app.runtimeStatus}
                   notify={notifyToggle}
                   sessionFiles={filesRoot ? { open: filesFace.sheetOpen, onToggle: filesFace.toggle } : undefined}
@@ -851,7 +829,7 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
               ) : (
                 <Topbar
                   serve={serveProps}
-                  scope={scope}
+                  {...(sharedFolder ? { sharedFolder } : {})}
                   runtimeStatus={app.runtimeStatus}
                   notify={notifyToggle}
                   sessionFiles={filesRoot ? { open: filesFace.panelOpen, onToggle: filesFace.toggle } : undefined}
@@ -893,7 +871,6 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
                   prependSeq={app.chat.prependSeq}
                   onLoadOlder={app.loadOlderHistory}
                   singleColumn={singleColumn}
-                  scope={scope}
                   prompts={app.selectedAgent?.prompts}
                   agents={app.agents}
                   emptyAgentIcon={chatAgentIcon}
@@ -1011,7 +988,6 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
             >
               <ActivityPage
                 sessions={app.sessions}
-                projects={app.projects}
                 spaces={space.spaces}
                 fetch={app.sessionsFetch}
                 onReload={app.reloadSessions}
@@ -1099,9 +1075,6 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
           onOpenSharingSettings={openSharingSettingsFromDialog}
         />
       ) : null}
-      {dialogs.projectOpen ? (
-        <ProjectDialog singleColumn={singleColumn} onClose={dialogs.closeProject} onCreate={dialogs.createProject} />
-      ) : null}
       {dialogs.titleSummaryTarget ? (
         <SessionTitleDialog
           sessionId={dialogs.titleSummaryTarget.sessionId}
@@ -1136,7 +1109,7 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
       {dialogs.forkTarget ? (
         <SessionForkDialog
           singleColumn={singleColumn}
-          text={sessionForkDialogText(dialogs.forkTarget.title)}
+          text={sessionForkDialogText(dialogs.forkTarget.title, dialogs.forkTarget.projectSession)}
           agents={forkAgentChoices(app.agents, dialogs.forkTarget.agentId, dialogs.forkTarget.agentName)}
           blockedNote={dialogs.forkTarget.blockedNote}
           onClose={dialogs.closeFork}

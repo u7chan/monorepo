@@ -41,7 +41,6 @@ import { TitleSummaryQueue } from "./title-summary-queue";
 import { ModelSettingsService } from "./model-settings";
 import { OAuthLoginService } from "./oauth-login";
 import { NotificationService } from "./notifications";
-import { ProjectStore } from "./projects";
 import { DEFAULT_SPACE } from "./spaces";
 import { createSandboxToolClientFromEnv } from "./sandbox/client";
 import type {
@@ -226,7 +225,6 @@ export type BffContext = {
   catalog: AgentCatalog;
   /** 定型プロンプトのマスタ (設定 → 定型プロンプトと、エージェントからの参照の解決元) */
   prompts: PromptCatalog;
-  projects: ProjectStore;
   store: SessionStore;
   workspace: SandboxWorkspaceClient | null;
   /** 実行環境の診断。workspace とは別に注入でき、null なら not_configured を返す */
@@ -240,7 +238,7 @@ export type BffContext = {
   /** 定義だけのバックアップ (書き出し / 復元 / 全削除)。DB とスキルを 1 本の排他で扱う */
   backup: BackupService;
   sessionStore: SessionStoreStatus;
-  /** アプリデータ (プロジェクト / カタログ) の DB。status() を health へ出す */
+  /** アプリデータ (カタログなど) の DB。status() を health へ出す */
   appDb: AppDb;
   /** Discord 通知。ラン完了時の送信と設定 API の両方から使う */
   notifications: NotificationService;
@@ -353,7 +351,6 @@ export async function createBffContext(opts: CreateBffAppOptions = {}): Promise<
     initError: started.initError,
     catalog: conversation.catalog,
     prompts: conversation.prompts,
-    projects: conversation.projects,
     store: conversation.store,
     workspace: conversation.workspace,
     runtimeDiagnostics: conversation.runtimeDiagnostics,
@@ -720,7 +717,6 @@ async function applyIntegrationSettings(input: {
 type ConversationStage = {
   prompts: PromptCatalog;
   catalog: AgentCatalog;
-  projects: ProjectStore;
   notifications: NotificationService;
   archiveSettings: ArchiveSettings;
   sharedContentExclusions: SharedContentExclusions;
@@ -765,7 +761,6 @@ async function openConversation(input: {
     db: appDb,
     prompts,
   });
-  const projects = new ProjectStore(appDb);
   // 通知はセッションと同じ secret masker を使い、本文とエラーから秘密値を落とす
   const notifications = new NotificationService({
     db: appDb,
@@ -813,7 +808,6 @@ async function openConversation(input: {
     pi: runtime.pi,
     catalog,
     masker: runtime.masker,
-    projects,
     storeDir,
     storeError: sessionStoreError,
     workspace,
@@ -845,7 +839,6 @@ async function openConversation(input: {
   return {
     prompts,
     catalog,
-    projects,
     notifications,
     archiveSettings,
     sharedContentExclusions,

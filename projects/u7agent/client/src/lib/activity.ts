@@ -2,7 +2,7 @@
  * 全スペース横断の実行状況 (`/activity`) の導出。会話 1 件 = 1 行とし、進行中と直近 120 分の終了を
  * 出す。区分は排他で、件数・並び・経過時間はこの module を正とする (docs/frontend.md)。
  */
-import type { Project, ServeCommand, SessionSummary } from "../types";
+import type { ServeCommand, SessionSummary } from "../types";
 import { messageTimeLabel } from "./messageTime";
 import { DEFAULT_SPACE_ID } from "./spaceSelection";
 
@@ -19,8 +19,6 @@ export type ActivityRow = {
   spaceId: string;
   title: string;
   agentName: string;
-  /** 所属プロジェクト名。未所属・取得前・削除済みは「未所属」 */
-  projectLabel: string;
   kind: ActivityKind;
   status: SessionSummary["status"];
   /** 経過時間の起点。queued と時刻欠落では undefined (数字を出さない) */
@@ -66,12 +64,7 @@ export function activityProgressCount(sessions: readonly SessionSummary[]): numb
  * 一覧から実行状況の行を作る。区分は排他 (圧縮中 → 回答待ち → 実行中)。終了は `finishedAt` から
  * 120 分以内だけを残し、回答待ち → 処理中 → 終了の順で同値は sessionId で安定させる。
  */
-export function activityRows(
-  sessions: readonly SessionSummary[],
-  projects: readonly Project[],
-  now: number,
-): ActivityRow[] {
-  const projectNames = new Map(projects.map((project) => [project.id, project.name]));
+export function activityRows(sessions: readonly SessionSummary[], now: number): ActivityRow[] {
   const rows: ActivityRow[] = [];
   for (const summary of sessions) {
     const base = {
@@ -79,7 +72,6 @@ export function activityRows(
       spaceId: summary.spaceId ?? DEFAULT_SPACE_ID,
       title: summary.title,
       agentName: summary.agentName || "エージェント名不明",
-      projectLabel: (summary.projectId ? projectNames.get(summary.projectId) : undefined) ?? "未所属",
       status: summary.status,
       serveCommand: summary.serveCommand,
       sortAt: summary.lastUsedAt,

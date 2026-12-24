@@ -63,7 +63,7 @@ client・BFF・サンドボックスは同じイメージで配る（`Dockerfile
 | ルート登録のフェーズと `AppType` | `server/src/app.ts`、`server/src/routes/` | [api.md](api.md) |
 | pi ランタイム / モデル解決 | `server/src/agent.ts`、`server/src/model-state.ts` | [model-effort.md](model-effort.md) |
 | 組み込みツール（Web 検索 / 画像生成 / 音声生成） | `server/src/web-search-tool.ts`、`server/src/image-tools.ts`、`server/src/speech-tools.ts` | [web-search.md](web-search.md)、[image-generation.md](image-generation.md)、[speech-generation.md](speech-generation.md) |
-| プロジェクトと cwd | `server/src/projects.ts` | [projects.md](projects.md) |
+| セッションの作業ディレクトリ | `server/src/workspace-cwd.ts` | [working-directory.md](working-directory.md) |
 | ツール実行のサンドボックス | `server/src/sandbox/` | [sandbox.md](sandbox.md) |
 | 同梱のヘッドレスブラウザ | `server/src/browser/` | [browser.md](browser.md) |
 | サービスの状態と起動・停止 | `server/src/serve.ts`、`server/src/serve-tool.ts`、`server/src/routes/serve.ts` | [sandbox.md](sandbox.md)、[api-sharing.md](api-sharing.md#サービスserveの状態と起動停止) |
@@ -109,7 +109,7 @@ client が `server/*` から値 import できるのは、`.oxlintrc.json` の許
 
 - ランとセッション: [run-lifecycle.md](run-lifecycle.md)
 - 調査の委譲: [subagent.md](subagent.md)
-- プロジェクトと cwd: [projects.md](projects.md)
+- セッションの作業ディレクトリ: [working-directory.md](working-directory.md)
 - モデル / Effort: [model-effort.md](model-effort.md)
 - アプリ側の組み込みツール: [web-search.md](web-search.md) / [image-generation.md](image-generation.md) / [speech-generation.md](speech-generation.md)
 - サンドボックス: [sandbox.md](sandbox.md) / [sandbox-api.md](sandbox-api.md) / [browser.md](browser.md)

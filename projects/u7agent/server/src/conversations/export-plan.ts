@@ -15,7 +15,7 @@ export type ExportScope = { kind: "all" } | { kind: "space"; spaceId: string };
 export interface ExportOptions {
   /** 会話の添付 (`.u7agent/uploads/<owner>/`) を同梱する */
   includeAttachments: boolean;
-  /** 未所属の会話の作業フォルダ (スクラッチ) を同梱する */
+  /** 会話ごとの作業フォルダ (スクラッチ) を同梱する */
   includeWorkspaces: boolean;
   /** プロジェクトの実ディレクトリを同梱する (既定 OFF。ON のときはダウンロード除外設定を適用する) */
   includeProjects: boolean;

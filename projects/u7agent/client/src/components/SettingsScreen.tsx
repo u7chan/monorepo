@@ -51,7 +51,7 @@ export type SettingsScreenProps = {
   onOpenSession: (sessionId: string, spaceId?: string) => void;
   /** 会話スペースの画面から、会話を持たないチャットへ移る */
   onSelectSpace: () => void;
-  /** 会話の全削除が済んだ直後の取り直し (スペース・プロジェクト・会話の一覧と、開いていた会話) */
+  /** 会話の全削除が済んだ直後の取り直し (スペースと会話の一覧と、開いていた会話) */
   onConversationsReset: () => Promise<void>;
   /** 全削除の結果ダイアログを閉じた後。選択中のスペースが消えていたら既定スペースへ切り替える */
   onConversationsSettled: () => void;

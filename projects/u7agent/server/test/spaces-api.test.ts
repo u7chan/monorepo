@@ -373,7 +373,7 @@ test("v13 DB と所属欠落の会話は加算移行し、既存のカタログ�
   db.exec("DROP TABLE spaces; PRAGMA user_version = 13");
   db.close();
   await f.restart();
-  assert.equal(f.bff.appDb.getProject("p")?.cwd, "proj");
+  assert.equal(f.bff.appDb.listProjects()[0]?.cwd, "proj");
   const credential = f.bff.appDb.getProviderCredential("stub");
   assert.ok(credential, "暗号化済みのキーは移行で消さない");
   assert.equal(
@@ -447,24 +447,19 @@ test("所属不一致の全 API と SSE は SDK 復元・作業生成・会話�
   assert.equal((await f.bff.app.request(`/api/sessions/${normal.sessionId}?spaceId=${space.id}`)).status, 404);
 });
 
-test("未知・不正スペースと追加スペースのプロジェクト利用は副作用なしで拒否する", async (t) => {
+test("更新前の画面が送るプロジェクト指定は、会話を作らずに再読み込みを案内する", async (t) => {
   const f = await setup(t);
-  const space = await f.space("デモ");
-  f.bff.appDb.insertProject({ id: "p", name: "既存", cwd: "proj", createdAt: 1 });
+  const response = await f.bff.app.request("/api/sessions", json({ projectId: "old" }));
+  assert.equal(response.status, 400);
+  assert.match((await jsonBody(response)).error, /再読み込み/);
+  assert.deepEqual((await jsonBody(f.bff.app.request("/api/sessions"))).sessions, []);
+  assert.equal(f.dirs.length, 0);
+  assert.equal(f.pi.sessions.length, 0);
+});
+
+test("未知・不正スペースは副作用なしで拒否する", async (t) => {
+  const f = await setup(t);
   const dirs = f.dirs.length;
-  assert.deepEqual((await jsonBody(f.bff.app.request(`/api/projects?spaceId=${space.id}`))).projects, []);
-  for (const request of [
-    f.bff.app.request(`/api/projects?spaceId=${space.id}`, json({ cwd: "new-proj", create: true })),
-    f.bff.app.request(`/api/projects/p?spaceId=${space.id}`, { method: "DELETE" }),
-    f.bff.app.request("/api/sessions", json({ spaceId: space.id, projectId: "p" })),
-    f.bff.app.request(`/api/skills/session?spaceId=${space.id}&projectId=p`),
-    f.bff.app.request(`/api/secrets?spaceId=${space.id}&projectId=p`),
-    f.bff.app.request(
-      `/api/secrets?spaceId=${space.id}`,
-      json({ projectId: "p", kind: "variable", name: "X", value: "v" }),
-    ),
-  ])
-    assert.equal((await request).status, 400);
   for (const [id, status] of [
     ["../bad", 400],
     ["", 400],
@@ -473,7 +468,6 @@ test("未知・不正スペースと追加スペースのプロジェクト利�
     const query = `?spaceId=${encodeURIComponent(id)}`;
     for (const path of [
       "/api/sessions",
-      "/api/projects",
       "/api/skills/session",
       "/api/secrets",
       "/api/serve/status",
@@ -487,7 +481,6 @@ test("未知・不正スペースと追加スペースのプロジェクト利�
   assert.equal((await f.bff.app.request("/api/spaces", json({ name: "x".repeat(81) }))).status, 400);
   assert.equal(f.dirs.length, dirs);
   assert.equal(f.pi.sessions.length, 0);
-  assert.equal(f.bff.projects.get("p")?.cwd, "proj");
 });
 
 test("追加スペースの送信は同スペースの添付だけを許容し、環境変数は未ロードでも同じ cwd を使う", async (t) => {
@@ -526,7 +519,6 @@ test("追加スペースの送信は同スペースの添付だけを許容し�
   assert.equal(f.bff.store.get(session.sessionId), undefined);
   const skills = await f.bff.app.request(`/api/sessions/${session.sessionId}/skills?spaceId=${space.id}`);
   assert.equal(skills.status, 200);
-  assert.equal((await jsonBody(skills)).projectSkills, false);
   assert.ok(f.skillDirs.includes(".agents/skills"));
   assert.ok(!f.skillDirs.some((dir) => dir.includes("/spaces/")));
 });

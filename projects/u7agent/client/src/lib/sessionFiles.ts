@@ -8,35 +8,14 @@ export type SessionFilesAvailability = {
   chatView: boolean;
   /** 選択中セッションの作業フォルダ。未作成チャット (sessionId が空) では "" */
   cwd: string;
-  /**
-   * セッション未作成で作成先プロジェクトが解決済みのときだけ渡す selectedProject.cwd。
-   * セッションがあるときに渡すと、選択待ちの cwd "" に作成先の別プロジェクトのツリーが出る
-   */
-  projectCwd: string;
 };
 
 /**
  * 作業フォルダを出す root。"" は「出さない」を意味する。
  * ワークスペース root (".") へはフォールバックしない (設定 → ファイル との混同を避ける)。
  */
-export function sessionFilesRoot({ chatView, cwd, projectCwd }: SessionFilesAvailability): string {
-  if (!chatView) return "";
-  return cwd || projectCwd;
-}
-
-export type SessionFilesDefaultOpen = {
-  /** portrait / landscape。既定オープンの対象は desktop のパネルだけ (シートは手動トグル) */
-  singleColumn: boolean;
-  /** そのときの作成先。"" は未所属 */
-  projectId: string;
-};
-
-/**
- * desktop のパネルの既定値。プロジェクト配下の新規会話だけ開き、使うのは利用者操作の新規会話の
- * 入口 (App の handleNewChat) だけ (派生 state を契機に変えない)。
- */
-export function sessionFilesDefaultOpen({ singleColumn, projectId }: SessionFilesDefaultOpen): boolean {
-  return !singleColumn && projectId !== "";
+export function sessionFilesRoot({ chatView, cwd }: SessionFilesAvailability): string {
+  return chatView ? cwd : "";
 }
 
 /**
@@ -46,8 +25,8 @@ export function sessionFilesDefaultOpen({ singleColumn, projectId }: SessionFile
 export const SESSION_FILES_HIDDEN_NAMES: readonly string[] = [".git"];
 
 /**
- * ルート直下の `index.html` から作業フォルダ自身を共有できるか。プロジェクト会話はプロジェクト全体の
- * 公開になるため、`projectSession` が明示的な false のときだけ許可する (未ロードは出さない側)。
+ * ルート直下の `index.html` から作業フォルダ自身を共有できるか。過去のプロジェクト会話は他の会話の
+ * ファイルまで公開範囲に入るため、`projectSession` が明示的な false のときだけ許可する (未ロードは出さない側)。
  */
 export function canShareSessionRoot(input: { sessionId?: string; projectSession?: boolean }): boolean {
   return (input.sessionId ?? "") !== "" && input.projectSession === false;

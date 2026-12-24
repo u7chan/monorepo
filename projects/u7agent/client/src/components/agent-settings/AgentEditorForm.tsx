@@ -55,7 +55,7 @@ export type AgentForm = {
    * スキルボタンからのみ起動する。ファイルスキル側とは独立 (ビルトインはどちらも常に false、このフォームは出ない)。
    */
   allowNaturalInvocationBuiltin: boolean;
-  /** ファイルスキル (共通 `.agents/skills` とプロジェクト `<cwd>/.agents/skills`) 側の同じスイッチ */
+  /** 共通スキル (`.agents/skills`) 側の同じスイッチ */
   allowNaturalInvocationFile: boolean;
   /**
    * ツールの許可リスト。意味は `commonSkillNames` と同じ (undefined = 未指定で全部 ON、null = 解除、

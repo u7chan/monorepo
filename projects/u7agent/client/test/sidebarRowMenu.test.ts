@@ -3,39 +3,15 @@ import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import test from "node:test";
-import { ProjectRow } from "../src/components/sidebar/ProjectRow";
 import { SessionRow } from "../src/components/sidebar/SessionRow";
 import { rowMenuDescriptionKind } from "../src/lib/rowMenu";
 import {
-  projectRowActions,
   SESSION_DELETE_FILES_OPTION,
   sessionDeleteConfirmRequest,
   sessionRenameRequest,
   sessionRowActions,
 } from "../src/lib/sidebarRowMenu";
-import type { Project, SessionSummary } from "../src/types";
-
-const project: Project = { id: "p-1", name: "hello", cwd: "work/hello", createdAt: 0 };
-
-function renderProjectRow(): string {
-  return renderToStaticMarkup(
-    createElement(ProjectRow, {
-      project,
-      sessions: [],
-      agents: [],
-      sessionId: "",
-      open: false,
-      onToggle: () => {},
-      onNewChat: () => {},
-      onDelete: () => {},
-      onSelectSession: () => {},
-      onRenameSession: () => {},
-      onDeleteSession: () => {},
-      onTogglePinnedSession: () => {},
-      onHandoffSession: () => {},
-    }),
-  );
-}
+import type { SessionSummary } from "../src/types";
 
 function renderSessionRow(
   overrides: Partial<SessionSummary> = {},
@@ -82,11 +58,7 @@ function menuTrigger(html: string): string {
   return match[0];
 }
 
-test("出し分け: プロジェクト行とセッション行で必要な操作を返す", () => {
-  assert.deepEqual(projectRowActions(), [
-    { kind: "new-chat", label: "このプロジェクトに新しい会話" },
-    { kind: "delete", label: "プロジェクトを削除", danger: true },
-  ]);
+test("出し分け: セッション行で必要な操作を返す", () => {
   // 診断 (ダンプ / 生ログ) は行に出さない。入口は 設定 → ランタイム の診断タブだけ
   assert.deepEqual(sessionRowActions(), [
     { kind: "pin", label: "ピン留め" },
@@ -204,24 +176,6 @@ test("セッションの削除確認は作業フォルダと添付を消せる�
   assert.deepEqual(kept.body, [
     "履歴を削除します。作業フォルダのファイルと添付は残ります。実行中の処理は停止されます。",
   ]);
-});
-
-test("プロジェクト行の操作は読み上げ名と 2 項目の並びを持つ", () => {
-  const html = renderProjectRow();
-  const trigger = menuTrigger(html);
-  assert.ok(trigger.includes('aria-haspopup="menu"'), "⋯ が aria-haspopup を持たない");
-  assert.ok(trigger.includes('aria-expanded="false"'), "⋯ が aria-expanded を持たない");
-  assert.ok(trigger.includes('aria-label="hello の操作"'), "⋯ の読み上げ名に行の名前が入っていない");
-
-  const items = html.split("<button").filter((part) => part.includes('role="menuitem"'));
-  assert.equal(items.length, 2, "項目数が違う");
-  const newChat = html.indexOf("このプロジェクトに新しい会話");
-  const remove = html.indexOf("プロジェクトを削除");
-  assert.ok(newChat >= 0 && newChat < remove, "並びが 新しい会話 → 削除 でない");
-
-  // chevron は消した (折りたたみは行のクリック 1 つ。行の button が aria-expanded を持つ)
-  assert.ok(!html.includes('aria-label="展開する"'), "折りたたみの chevron が残っている");
-  assert.ok(html.includes('aria-expanded="false"'), "行の button が aria-expanded を持たない");
 });
 
 test("セッション行はピン状態を示し、⋯ に切替・改名・削除を出して通知のベルも残す", () => {

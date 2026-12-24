@@ -1472,7 +1472,7 @@ export interface StubCreateInput {
   builtinSkillNames?: string[];
   /** 組み込みスキルを自然文で発火させるか。呼び出し側の検証用に記録するだけ */
   allowNaturalInvocationBuiltin?: boolean;
-  /** ファイルスキル (共通 / プロジェクト) 側の同じスイッチ */
+  /** 共通スキル側の同じスイッチ */
   allowNaturalInvocationFile?: boolean;
   /** ツールの許可リスト。呼び出し側の検証用に記録するだけ */
   toolNames?: string[];

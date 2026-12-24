@@ -3,7 +3,7 @@
  * `readFileSync` で本文を読むため、Docker (BFF に作業領域が無い) ではファイル / 組み込みの
  * どちらも展開できない。そこで**アプリ側**で本文を取り直してから `prompt()` へ渡す。
  *
- * 一覧と展開は同じ解決 (project > user > builtin) を共有する。名前だけで選ぶため、
+ * 一覧と展開は同じ解決 (user > builtin) を共有する。名前だけで選ぶため、
  * 同名の下位スコープは展開対象にならず、一覧では shadowed / shadowedBy として見せる。
  * 本文の取得元はスコープごとに違う (ファイル = サンドボックスの preview、組み込み = registry)。
  * スキルの現行定義はファイルと組み込みだけであり、本文は送信時点のものを読む。
@@ -14,7 +14,6 @@ import { builtinSkillByName, builtinSkillEntries } from "./builtin-skills";
 import {
   composeFileSkills,
   discoverSessionFileSkills,
-  projectSkillsDir,
   type ComposedFileSkills,
   type SkillScanClient,
 } from "./file-skills";
@@ -46,8 +45,6 @@ export type SessionSkillsSandbox = SkillScanClient & Pick<SandboxToolClient, "pr
 
 export interface SessionSkillsInput {
   rootCwd: string;
-  /** セッションの作業ディレクトリ (root 相対)。プロジェクトスキルの起点 */
-  relativeCwd: string;
   /** サンドボックス未設定のときは undefined。ファイルスキルを落として組み込みだけで解決する */
   client?: SessionSkillsSandbox | undefined;
   /**
@@ -66,7 +63,7 @@ export interface SessionSkillsInput {
    */
   allowNaturalInvocationBuiltin?: boolean | undefined;
   /**
-   * false ならファイルスキル (共通 / プロジェクト) を `/skill:` とスキルボタンからのみ起動する。
+   * false なら共通スキルを `/skill:` とスキルボタンからのみ起動する。
    * 組み込み側とは独立で、どちらのフラグでも `/skill:` の展開は残る
    */
   allowNaturalInvocationFile?: boolean | undefined;
@@ -121,14 +118,13 @@ export function formatSkillCommandBlock(input: {
 }
 
 /**
- * 一覧と展開が共有する解決。ファイルスキル (project > user > builtin) を一意化する。
+ * 一覧と展開が共有する解決。ファイルスキル (user > builtin) を一意化する。
  * 同名の下位スコープは行としては残し、shadowed / shadowedBy を立てる。
  */
 export async function resolveSessionSkills(input: SessionSkillsInput): Promise<ResolvedSessionSkill[]> {
   const composed: ComposedFileSkills = input.client
     ? await discoverSessionFileSkills(input.client, {
         rootCwd: input.rootCwd,
-        relativeCwd: input.relativeCwd,
         ...(input.commonSkillNames === undefined ? {} : { commonSkillNames: input.commonSkillNames }),
         ...(input.builtinSkillNames === undefined ? {} : { builtinSkillNames: input.builtinSkillNames }),
         ...(input.allowNaturalInvocationBuiltin === undefined
@@ -290,9 +286,4 @@ function skillBodyError(info: SessionSkillInfo, error: unknown): Error {
     return httpError(502, `スキル "${info.name}" の本文を取得できません: ${error.message}`);
   }
   return httpError(502, `スキル "${info.name}" の本文を取得できません: ${messageFor(error)}`);
-}
-
-/** プロジェクトスキルを探索するセッションか (未所属のスクラッチと root 直下は false) */
-export function hasProjectSkills(relativeCwd: string): boolean {
-  return projectSkillsDir(relativeCwd) !== undefined;
 }

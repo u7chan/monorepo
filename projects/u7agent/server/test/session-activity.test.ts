@@ -10,6 +10,7 @@ import type { SandboxWorkspaceClient } from "../src/sandbox/client";
 import type { AskUserAnswer, AskUserQuestion } from "../src/schema";
 import { FINISHED_RETENTION_MS } from "../src/sessions";
 import { asPiBff, createStubPi, waitFor } from "./stub-pi";
+import { createLegacyProjectSession } from "./legacy-project-session";
 
 const QUESTIONS: AskUserQuestion[] = [{ question: "進めますか", options: [{ label: "はい" }] }];
 const ANSWERS: AskUserAnswer[] = [{ index: 0, selected: ["はい"] }];
@@ -191,32 +192,19 @@ test("summary は serve の成功実績を workdir 単位で載せ、無い会�
   });
 });
 
-test("serveCommand は cwd を共有するプロジェクト会話で同じ値になり、別ディレクトリへは漏れない", async (t) => {
+test("serveCommand は cwd を共有する過去のプロジェクト会話で同じ値になり、別ディレクトリへは漏れない", async (t) => {
   const f = await setup(t);
-  const post = (path: string, body: unknown) =>
-    f.bff.app.request(path, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-  const project = (await (await post("/api/projects", { cwd: "proj-a", name: "demo" })).json()) as {
-    project: { id: string; cwd: string };
-  };
-  const create = async (body: unknown) => (await (await post("/api/sessions", body)).json()) as { sessionId: string };
-  const first = await create({ projectId: project.project.id });
-  const second = await create({ projectId: project.project.id });
-  const other = await create({});
-  f.bff.appDb.saveServeCommand({ cwd: project.project.cwd, command: "pnpm dev", updatedAt: 1 });
+  const cwd = "proj-a";
+  const first = await createLegacyProjectSession(f.bff.store, cwd);
+  const second = await createLegacyProjectSession(f.bff.store, cwd);
+  const other = await f.bff.store.create();
+  f.bff.appDb.saveServeCommand({ cwd, command: "pnpm dev", updatedAt: 1 });
 
   const list = (await (await f.bff.app.request("/api/sessions?scope=all")).json()) as {
     sessions: Array<{ sessionId: string; serveCommand: { cwd: string; command: string } | null }>;
   };
   const serveCommandOf = (id: string) => list.sessions.find((item) => item.sessionId === id)?.serveCommand;
-  assert.deepEqual(serveCommandOf(first.sessionId), { cwd: project.project.cwd, command: "pnpm dev" });
-  assert.deepEqual(
-    serveCommandOf(second.sessionId),
-    { cwd: project.project.cwd, command: "pnpm dev" },
-    "同じ cwd のプロジェクト会話は実績を共有する",
-  );
-  assert.equal(serveCommandOf(other.sessionId), null, "実績の無い workdir へは漏れない");
+  assert.deepEqual(serveCommandOf(first.id), { cwd, command: "pnpm dev" });
+  assert.deepEqual(serveCommandOf(second.id), { cwd, command: "pnpm dev" }, "同じ cwd の会話は実績を共有する");
+  assert.equal(serveCommandOf(other.id), null, "実績の無い workdir へは漏れない");
 });

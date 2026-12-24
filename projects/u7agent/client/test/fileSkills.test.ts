@@ -77,12 +77,12 @@ test("組み込みは上書きされているときだけ警告を出す", () =>
 test("グループ分けは組み込みを共通スキルから分ける", () => {
   const common = fileSkill();
   const builtin = builtinSkill();
-  const groups = groupFileSkills([common, builtin, fileSkill({ scope: "project" })]);
+  const groups = groupFileSkills([common, builtin, fileSkill({ name: "beta" })]);
   assert.deepEqual(
     groups.common.map((skill) => [skill.scope, skill.name]),
     [
       ["user", "alpha"],
-      ["project", "alpha"],
+      ["user", "beta"],
     ],
   );
   assert.deepEqual(
@@ -91,8 +91,8 @@ test("グループ分けは組み込みを共通スキルから分ける", () =>
   );
 });
 
-test("スコープの表示名は 3 種類そろっている", () => {
-  assert.deepEqual(FILE_SKILL_SCOPE_LABEL, { user: "共通", project: "プロジェクト", builtin: "組み込み" });
+test("スコープの表示名はそろっている", () => {
+  assert.deepEqual(FILE_SKILL_SCOPE_LABEL, { user: "共通", builtin: "組み込み" });
 });
 
 test("再読み込みの読み上げ名は視覚ラベルを含み、更新される 2 つのグループを挙げる", () => {
@@ -104,10 +104,6 @@ test("再読み込みの読み上げ名は視覚ラベルを含み、更新さ�
 
 test("ファイルタブの root は root 相対の SKILL.md の親だけを返す", () => {
   assert.equal(fileSkillDir(fileSkill()), ".agents/skills/alpha");
-  assert.equal(
-    fileSkillDir(fileSkill({ scope: "project", relativePath: "projects/app/.agents/skills/alpha/SKILL.md" })),
-    "projects/app/.agents/skills/alpha",
-  );
   // 親が無い / 本文ファイルでない / 途中に空セグメントがあるものは root にしない
   for (const relativePath of ["SKILL.md", ".agents/skills/alpha/README.md", ".agents//skills/alpha/SKILL.md"]) {
     assert.equal(fileSkillDir(fileSkill({ relativePath })), null, relativePath);
@@ -117,9 +113,9 @@ test("ファイルタブの root は root 相対の SKILL.md の親だけを返�
 test("単体でエクスポートできるのは共通の置き場の直下のスキルだけ", () => {
   assert.equal(isExportableFileSkill(fileSkill()), true);
   const rejected: Partial<FileSkillInfo>[] = [
-    // 組み込みは実ファイルが無く、プロジェクトのスキルは共通の置き場の外
+    // 組み込みは実ファイルが無い
     builtinSkill(),
-    { scope: "project", relativePath: "projects/app/.agents/skills/alpha/SKILL.md" },
+    { relativePath: "projects/app/.agents/skills/alpha/SKILL.md" },
     // 入れ子は一括エクスポートにも入らず、インポートも受けない
     { relativePath: ".agents/skills/group/sub/SKILL.md" },
     { relativePath: ".agents/skills/.hidden/SKILL.md" },
@@ -173,7 +169,7 @@ test("スコープタブの件数は組み込み・共通・GitHub に分け、�
   const { fileSkillScopeCounts } = await import("../src/lib/fileSkills");
   const counts = fileSkillScopeCounts([
     fileSkill({ scope: "user" }),
-    fileSkill({ scope: "project", name: "beta" }),
+    fileSkill({ name: "beta" }),
     fileSkill({ scope: "builtin", name: "gamma" }),
     fileSkill({ name: "delta", source: { repoId: 1, owner: "example", repo: "skills" } }),
   ]);

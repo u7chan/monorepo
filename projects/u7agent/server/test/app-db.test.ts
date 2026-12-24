@@ -13,11 +13,12 @@ import {
   type ContentSettingsRow,
   type ContentTrialRow,
   type CustomProviderRow,
+  type ProjectRow,
   type SecretRow,
 } from "../src/app-db";
 import { APP_DB_SCHEMA_VERSION } from "../src/app-db-schema";
 import type { ImageParameterDeclarations } from "../src/images";
-import type { AgentDef, Project } from "../src/schema";
+import type { AgentDef } from "../src/schema";
 import { storedSecret, encryptedSecret, testAppCipher } from "./app-secret-fixture";
 import { VoiceInputSettingsService } from "../src/voice-input";
 import { APP_SECRET_DECRYPT_FAILED_MESSAGE } from "../src/app-secrets";
@@ -58,7 +59,7 @@ const agent = (id: string): AgentDef => ({
   systemPrompt: "",
 });
 
-const project = (id: string, cwd: string): Project => ({ id, name: id, cwd, createdAt: 1 });
+const project = (id: string, cwd: string): ProjectRow => ({ id, name: id, cwd, createdAt: 1 });
 
 test("an in-memory db has no path, no seed agents and the default git identity", () => {
   const db = AppDb.open({ storeDir: null });

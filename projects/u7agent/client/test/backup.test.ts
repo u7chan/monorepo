@@ -147,7 +147,7 @@ test("削除される名前は上限で打ち切り、復元後の件数と警�
     backupBlockerText({ code: "prompt_in_use", message: "raw", names: ["Greeting"] }),
     "適用後も残るエージェントが参照している定型プロンプトは削除できません: Greeting",
   );
-  assert.ok(BACKUP_KEPT_NOTE.includes("プロジェクト"));
+  assert.ok(BACKUP_KEPT_NOTE.includes("会話"));
   assert.equal(isBackupFileName("backup.zip"), true);
   assert.equal(isBackupFileName("backup.ZIP"), true);
   assert.equal(isBackupFileName("backup.tar"), false);

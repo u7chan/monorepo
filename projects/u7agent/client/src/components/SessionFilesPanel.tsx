@@ -33,10 +33,7 @@ export type SessionFilesPanelProps = {
   root: string;
   /** ワークスペース root の絶対パス (health.cwd)。行の絶対パスのコピーに使う (未取得の "" では出さない) */
   rootCwd?: string;
-  /**
-   * 環境変数タブの要求元。会話 (sessionId) か、まだ会話が無いプロジェクト起点の新規会話 (projectId)。
-   * 所有者は cwd なので、どちらの入口でも同じ作業フォルダの設定になる
-   */
+  /** 環境変数タブの要求元の会話。所有者は cwd なので、作業フォルダを共有する会話では同じ設定になる */
   envScope: SecretsScope;
   /** アーカイブの除外名の実効値（app 状態）。行のダウンロードの出し分けに使う */
   excludeNames: readonly string[];
@@ -53,7 +50,7 @@ export type SessionFilesPanelProps = {
   switchSeq?: () => number;
   /**
    * 表示中の会話と同じ作業フォルダで会話が実行中なら、共有 (新規 / 更新) を押せない理由。
-   * 誰が実行中かの判定は `App` が会話一覧込みで行う (プロジェクト会話は cwd を共有するため)
+   * 誰が実行中かの判定は `App` が会話一覧込みで行う (過去のプロジェクト会話は cwd を共有するため)
    */
   shareBlockedReason?: string;
   /** 共有ダイアログの結果から 設定 → 共有 へ移る。ダイアログは自分で閉じ、compact のシートは App が閉じる */
@@ -71,11 +68,11 @@ export type SessionFilesPanelProps = {
   onBackToWork: () => void;
   /** 選択中セッションのタイトル。共有ダイアログの表示名の既定 (未取得は "" で未入力) */
   sessionTitle?: string;
-  /** root 直下の index.html 行から作業フォルダ自身を共有できるか。非プロジェクト会話だけ true */
+  /** root 直下の index.html 行から作業フォルダ自身を共有できるか。過去のプロジェクト会話では false */
   canShareSessionRoot?: boolean;
   /**
-   * 選択中セッションがプロジェクト所属か (`SessionSummary.projectSession`)。undefined は未取得で、
-   * パスの末尾をプロジェクト相当の 1 段に倒す。`projectId` は登録解除で消えるため使わない
+   * 選択中セッションが過去のプロジェクト会話か (`SessionSummary.projectSession`)。undefined は未取得で、
+   * パスの末尾を共有ディレクトリ相当の 1 段に倒す
    */
   projectSession?: boolean;
 };
@@ -125,7 +122,7 @@ function SessionFilesContent({
   // root が属する repo のブランチ。一覧と同じ合図 (再読み込み / run 終了 / アップロードの完了) で取り直す
   const branch = useGitBranch(root, reloadToken);
   // 出せるタブ (可用性の規則は lib/sessionEnv.ts が正)
-  const tabs = sessionEnvTabs({ root, scope: envScope.sessionId || envScope.projectId ? envScope : null });
+  const tabs = sessionEnvTabs({ root, scope: envScope.sessionId ? envScope : null });
   const active = tabs.some((entry) => entry.id === tab) ? tab : (tabs[0]?.id ?? "files");
 
   return (
@@ -229,7 +226,12 @@ function SessionFilesContent({
       ) : (
         // cwd を共有する会話の切替でも要求元が変われば別の key になり、フォームのドラフトを破棄する
         // (決定事項 4。パネル自体は key={filesRoot} なので、cwd が同じ切替では再 mount されない)
-        <EnvVarsTab key={sessionEnvScopeKey(envScope)} scope={envScope} reloadToken={reloadToken} />
+        <EnvVarsTab
+          key={sessionEnvScopeKey(envScope)}
+          scope={envScope}
+          shared={projectSession === true}
+          reloadToken={reloadToken}
+        />
       )}
       {/* ダイアログは面の外側の兄弟に置く (ファイル一覧のグリッド行に混ぜない)。開閉は state で、閉じたら対象も捨てる */}
       {shareTarget !== null && envScope.sessionId !== undefined ? (

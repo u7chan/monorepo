@@ -13,6 +13,7 @@ import { MAX_ATTACHMENT_BYTES, composePrompt, stripAttachedFiles } from "../src/
 import { SandboxRequestError, createSandboxToolClient, type SandboxWorkspaceClient } from "../src/sandbox/client";
 import { createSandboxService } from "../src/sandbox/service";
 import { jsonBody, jsonPost } from "./http-helpers";
+import { createLegacyProjectSession } from "./legacy-project-session";
 import { asPiBff, createStubPi, waitFor } from "./stub-pi";
 
 const TOKEN = "test-sandbox-token-0123456789abcdef";
@@ -516,17 +517,15 @@ test("POST /api/sessions/:id/messages allows attachments without text and reject
   }
 });
 
-test("プロジェクト所属セッションの添付も appdir に置き、ファイル画面の root は登録ディレクトリになる", async () => {
+test("過去のプロジェクト会話の添付も appdir に置き、ファイル画面の root は共有ディレクトリになる", async () => {
   const storeDir = await mkdtemp(join(tmpdir(), "pi-session-store-project-"));
   const { workspace, uploads } = stubWorkspace();
   const pi = createStubPi({ chunkDelayMs: 1 });
   const bff = await createBffApp({ cwd: "/tmp/project", sessionStoreDir: storeDir, pi: asPiBff(pi), workspace });
   try {
-    const project = (await jsonBody(await bff.app.request("/api/projects", jsonPost({ cwd: "repos/app" })))).project;
-    const created = await bff.app.request("/api/sessions", jsonPost({ projectId: project.id }));
-    assert.equal(created.status, 201);
-    const payload = (await created.json()) as { sessionId: string; cwd: string };
-    assert.equal(payload.cwd, "repos/app", "ファイル画面の root は登録ディレクトリ");
+    const { id } = await createLegacyProjectSession(bff.store, "repos/app");
+    const payload = await jsonBody(bff.app.request(`/api/sessions/${id}`));
+    assert.equal(payload.cwd, "repos/app", "ファイル画面の root は共有ディレクトリ");
 
     const uploaded = await bff.app.request(`/api/sessions/${payload.sessionId}/files?name=photo.png`, {
       method: "POST",
@@ -534,7 +533,7 @@ test("プロジェクト所属セッションの添付も appdir に置き、フ
     });
     assert.equal(uploaded.status, 201);
     const uploadsDir = sessionUploadsRel(payload.sessionId);
-    assert.equal(uploads[0]?.dir, uploadsDir, "プロジェクト所属でも保存先は appdir 配下");
+    assert.equal(uploads[0]?.dir, uploadsDir, "保存先は appdir 配下");
     assert.equal(((await uploaded.json()) as { path: string }).path, `${uploadsDir}/photo.png`);
     assert.ok(!uploadsDir.startsWith("repos/"), "リポジトリ内には置かない");
 
@@ -550,26 +549,6 @@ test("プロジェクト所属セッションの添付も appdir に置き、フ
       /<attached_files>\n- \/tmp\/project\/\.u7agent\/uploads\/[0-9a-f]{10}\/photo\.png\n<\/attached_files>/,
       "モデルへは絶対パスで知らせる",
     );
-  } finally {
-    await bff.close();
-  }
-});
-
-test("存在しない登録ディレクトリではセッションを作らず 400 にする", async () => {
-  const storeDir = await mkdtemp(join(tmpdir(), "pi-session-store-missing-"));
-  const { workspace, uploads } = stubWorkspace();
-  const pi = createStubPi();
-  const bff = await createBffApp({ cwd: "/tmp/project", sessionStoreDir: storeDir, pi: asPiBff(pi), workspace });
-  try {
-    const project = (await jsonBody(await bff.app.request("/api/projects", jsonPost({ cwd: "repos/app" })))).project;
-    workspace.listFiles = async () => {
-      throw new SandboxRequestError("Path not found: repos/app", 404);
-    };
-    const response = await bff.app.request("/api/sessions", jsonPost({ projectId: project.id }));
-    assert.equal(response.status, 400);
-    assert.match(((await response.json()) as { error: string }).error, /repos\/app/);
-    assert.equal(pi.createInputs.length, 0, "SDK セッションは開かない");
-    assert.deepEqual(uploads, [], "ディレクトリも作らない");
   } finally {
     await bff.close();
   }

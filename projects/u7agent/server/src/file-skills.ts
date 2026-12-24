@@ -7,7 +7,7 @@
 import { createSyntheticSourceInfo, type Skill } from "@earendil-works/pi-coding-agent";
 import { isAbsolute, dirname, relative, resolve, sep } from "node:path";
 import { realpathSync } from "node:fs";
-import { COMMON_SKILLS_DIR, isAppDirPath } from "./app-paths";
+import { COMMON_SKILLS_DIR } from "./app-paths";
 import { builtinSkillEntries } from "./builtin-skills";
 import { messageFor } from "./http";
 import { commonSkillKey, type SkillSourceOrigin } from "./skill-source";
@@ -15,17 +15,8 @@ import { SandboxRequestError, type SandboxToolClient } from "./sandbox/client";
 import type { SandboxSkillEntry } from "./sandbox/protocol";
 import { SandboxSkillSourcesSchema, type FileSkillInfo, type FileSkillsResponse } from "./schema";
 
-/**
- * プロジェクトスキルの置き場 (root 相対)。未所属チャットのスクラッチ (`<appdir>` 配下。既定スペースは
- * `<appdir>/sessions/<id>`) と root 直下では探索しないため undefined。一覧 API もこの判定を使う (探索範囲を二重実装しない)。
- */
-export function projectSkillsDir(relativeCwd: string): string | undefined {
-  if (!relativeCwd || isAppDirPath(relativeCwd)) return undefined;
-  return `${relativeCwd}/${COMMON_SKILLS_DIR}`;
-}
-
-/** ファイルスキルの発見元。優先順位は project > user > builtin */
-export type FileSkillScope = "user" | "project" | "builtin";
+/** ファイルスキルの発見元。優先順位は user > builtin */
+export type FileSkillScope = "user" | "builtin";
 
 /** 発見した 1 件。組み込みだけはワークスペースに実体が無いので body / version を添える */
 export interface FileSkillCandidate extends SandboxSkillEntry {
@@ -60,8 +51,6 @@ export interface ComposedFileSkills {
 
 export interface SessionFileSkillInput {
   rootCwd: string;
-  /** セッション cwd (root 相対)。プロジェクトスキルの起点で、未所属のスクラッチでは探索しない */
-  relativeCwd: string;
   /**
    * 共通 (user) スコープの許可リスト。undefined = 絞らない (全可視)、`[]` = 共通をすべて落とす。
    * エージェント定義の `commonSkillNames` をそのまま渡す。
@@ -78,7 +67,7 @@ export interface SessionFileSkillInput {
    */
   allowNaturalInvocationBuiltin?: boolean | undefined;
   /**
-   * false ならファイルスキル (プロジェクト / 共通) を `/skill:` とスキルボタンからのみ起動する。
+   * false なら共通スキルを `/skill:` とスキルボタンからのみ起動する。
    * 未指定 = true (自然文でも発火する)。組み込み側とは独立
    */
   allowNaturalInvocationFile?: boolean | undefined;
@@ -92,12 +81,12 @@ export interface SessionFileSkillInput {
 export interface ComposeFileSkillsOptions {
   /**
    * 共通 (user) スコープの許可リスト。undefined = 絞らない (全可視)、`[]` = 共通をすべて落とす。
-   * 一意化の前に当てるので、外した名前のプロジェクト側が浮上して有効になる。
+   * 一意化の前に当てるので、外した名前の組み込みが浮上して有効になる。
    */
   commonSkillNames?: readonly string[] | undefined;
   /**
    * 組み込み (builtin) スコープの許可リスト。undefined = 絞らない (全部 ON)、`[]` = すべて落とす。
-   * 一意化の前に当てるので、外した名前のプロジェクト / 共通側が浮上して有効になる。
+   * 一意化の前に当てるので、外した名前の共通側が浮上して有効になる。
    */
   builtinSkillNames?: readonly string[] | undefined;
   /**
@@ -106,7 +95,7 @@ export interface ComposeFileSkillsOptions {
    */
   allowNaturalInvocationBuiltin?: boolean | undefined;
   /**
-   * false ならファイルスキル (プロジェクト / 共通) を `/skill:` とスキルボタンからのみ起動する。
+   * false なら共通スキルを `/skill:` とスキルボタンからのみ起動する。
    * 同じく一意化の後に、scope ごとにだけ当てる。
    */
   allowNaturalInvocationFile?: boolean | undefined;
@@ -156,10 +145,10 @@ export function composeFileSkills(
           ? options.builtinSkillNames
           : undefined;
     for (const entry of source.entries) {
-      // 許可リストは一意化の前に落とす (外した名前のプロジェクト / 共通 / カタログ側を浮上させる)
+      // 許可リストは一意化の前に落とす (外した名前の下位スコープを浮上させる)
       const key = source.scope === "user" ? commonSkillKey(entry) : entry.name;
       if (allowlist !== undefined && !allowlist.includes(key)) continue;
-      // 同じ実体を別スコープから見つけた場合 (プロジェクト側が共通側の symlink など) は同じ表示になるため警告にしない
+      // 同じ実体を symlink などで重ねて見つけた場合は同じ表示になるため警告にしない
       if (byPath.has(entry.path)) continue;
       const duplicateName = byName.get(entry.name);
       if (duplicateName) {
@@ -186,28 +175,20 @@ export function composeFileSkills(
 }
 
 /**
- * セッション作成 / 復元時の発見。プロジェクト (`<cwd>/.agents/skills`) を共通 (`<root>/.agents/skills`) より
- * 先に並べ、優先順位 project > user > builtin で合成する。走査できない dir は落として続行し、
- * セッション作成は止めない (サンドボックス未設定の 503 は呼び出し側の既存判定が担う)。
- * 組み込みはサンドボックスに依らないので、発見に失敗しても常に注入する。影になったスキルはログに残す。
+ * セッション作成 / 復元時の発見。共通 (`<root>/.agents/skills`) と GitHub 同期を組み込みより優先して合成する。
+ * 走査できない dir は落として続行し、セッション作成は止めない (サンドボックス未設定の 503 は呼び出し側の
+ * 既存判定が担う)。組み込みはサンドボックスに依らないので、発見に失敗しても常に注入する。
  */
 export async function discoverSessionFileSkills(
   client: SkillScanClient,
   input: SessionFileSkillInput,
 ): Promise<ComposedFileSkills> {
-  const targets: Array<{ scope: FileSkillScope; dir: string }> = [];
-  const projectDir = projectSkillsDir(input.relativeCwd);
-  if (projectDir) targets.push({ scope: "project", dir: projectDir });
-  targets.push({ scope: "user", dir: COMMON_SKILLS_DIR });
-
-  const sources: FileSkillSource[] = await Promise.all(
-    targets.map(async (target): Promise<FileSkillSource> => {
-      const entries: FileSkillCandidate[] = await listSkillsOrEmpty(client, target.dir, input.strict ?? false);
-      return target.scope === "user"
-        ? { scope: target.scope, entries: [...entries, ...(await listSyncedSkills(client, input.strict ?? false))] }
-        : { scope: target.scope, entries };
-    }),
-  );
+  const strict = input.strict ?? false;
+  const [common, synced] = await Promise.all([
+    listSkillsOrEmpty(client, COMMON_SKILLS_DIR, strict),
+    listSyncedSkills(client, strict),
+  ]);
+  const sources: FileSkillSource[] = [{ scope: "user", entries: [...common, ...synced] }];
   // 組み込みはワークスペースに実体が無いため、最後 (最低優先) に足す
   sources.push({ scope: "builtin", entries: builtinSkillEntries(input.rootCwd) });
   const composed = composeFileSkills(sources, input.rootCwd, {

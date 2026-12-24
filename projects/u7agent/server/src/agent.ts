@@ -55,7 +55,7 @@ import {
 import { createSpeechToolDefinitions, SPEECH_TOOL_NAME } from "./speech-tools";
 import { createInvestigateToolDefinitions, INVESTIGATE_TOOL_NAME, type InvestigateHost } from "./investigate-tool";
 import { formatModelRef, modelLabel } from "./model-ref";
-import { resolveWorkspaceCwd } from "./projects";
+import { resolveWorkspaceCwd } from "./workspace-cwd";
 import { appendSystemPrompt, composePromptSnapshot, investigationSystemPrompt } from "./session-prompt";
 import { compactionSettingsFromEnv, createSessionResourceLoader, createSessionSettings } from "./session-settings";
 import { createServeToolDefinitions, SERVE_TOOL_NAME, type ServeToolHost } from "./serve-tool";
@@ -123,7 +123,7 @@ export interface CreateSessionInput {
    * 作成 / 復元ではエージェントのスナップショットから渡す。ファイルスキル側とは独立
    */
   allowNaturalInvocationBuiltin?: boolean;
-  /** ファイルスキル (共通 / プロジェクト) 側の同じスイッチ */
+  /** 共通スキル側の同じスイッチ */
   allowNaturalInvocationFile?: boolean;
   /**
    * ツールの許可リスト。undefined = 全部 ON、`[]` = すべて OFF。実効はアプリ側の可否との積で、
@@ -503,7 +503,6 @@ export async function createPiBff({ cwd = process.cwd() }: { cwd?: string } = {}
       ? { skills: [] }
       : await discoverSessionFileSkills(sandboxClient, {
           rootCwd,
-          relativeCwd,
           ...(commonSkillNames === undefined ? {} : { commonSkillNames }),
           ...(builtinSkillNames === undefined ? {} : { builtinSkillNames }),
           allowNaturalInvocationBuiltin: naturalInvocationBuiltin,

@@ -1311,7 +1311,7 @@
     @apply inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-danger/50 px-4 text-xs font-semibold text-danger-text transition-colors hover:bg-danger/10 disabled:cursor-not-allowed disabled:opacity-45;
   }
 
-  /* タブ行 (role="tablist") の 1 項目。選択中は下線で示す (設定 → モデルと ProjectDialog が共有する) */
+  /* タブ行 (role="tablist") の 1 項目。選択中は下線で示す (設定 → モデルなどが共有する) */
   .tab-item {
     @apply min-h-10 rounded-t-lg border-b-2 border-transparent px-3.5 text-xs font-semibold text-ink-soft transition-colors hover:text-ink;
   }
@@ -2174,7 +2174,7 @@
     }
   }
 
-  /* 折りたたみの高さの遷移 (ファイルツリーのディレクトリと、サイドバーのプロジェクト行)。details と違って
+  /* 折りたたみの高さの遷移 (ファイルツリーのディレクトリと、サイドバーの見出し)。details と違って
    * 開閉の状態は React が持ち、このクラスは高さの遷移だけを担う。grid の行を 0fr → 1fr へ動かし、子を
    * min-height / overflow で潰すので、`interpolate-size` を使う details::details-content と違って値の幅
    * (auto 等) に依らず、閉じた枝を DOM に残したまま畳める。閉じた枝を行から外す (inert) のは
@@ -2263,22 +2263,9 @@
     }
   }
 
-  /* サイドバーのプロジェクト行の配下リスト。行は高さの遷移のため DOM に残るので、開いた瞬間は高さだけが
+  /* サイドバーの見出しの配下リスト。行は高さの遷移のため DOM に残るので、開いた瞬間は高さだけが
    * 動いて内容が硬く見える。少し遅らせて薄く出し (遅延は開く側だけ)、上へ逃がした分を入れ物のクリップで
    * 隠す。値を含む理由は docs/ui-layout.md が正。 */
-  .project-fold-rows {
-    opacity: 0;
-    transform: translateY(-4px);
-    transition:
-      opacity 130ms ease-out,
-      transform 130ms ease-out;
-  }
-  .tree-fold[data-open="true"] > div > .project-fold-rows {
-    opacity: 1;
-    transform: translateY(0);
-    transition-delay: 50ms;
-  }
-
   .sidebar-category-content {
     opacity: 0;
     transform: translateY(-4px);
@@ -2292,7 +2279,6 @@
     transition-delay: 50ms;
   }
   @media (prefers-reduced-motion: reduce) {
-    .project-fold-rows,
     .sidebar-category-content {
       transition: none;
     }

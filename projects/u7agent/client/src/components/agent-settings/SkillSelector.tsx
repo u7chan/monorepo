@@ -54,12 +54,9 @@ export const COMMON_SKILL_SECTION_NOTE =
   "共通スキルは外してもファイルは消えません。このエージェントの会話で使わなくなるだけです。";
 /** 明示リストは対象の名前だけを使う。一覧が後から増えても勝手に有効にしないことを注記で知らせる */
 export const COMMON_SKILL_EXPLICIT_NOTE = "選んだ共通スキルだけを使います。あとから増えた分は自動では選ばれません。";
-/**
- * ファイル側の起動モードがどこまでを対象にするかの注記。プロジェクトスキルは一覧に出ないため、
- * 「ユーザー作成」だけでは対象が伝わらない (docs/api-catalog.md#自然文での発火)。
- */
+/** ファイル側の起動モードがどこまでを対象にするかの注記 (docs/api-catalog.md#自然文での発火) */
 export const FILE_INVOCATION_SCOPE_NOTE =
-  "ユーザー作成側は、共通（ワークスペース直下の .agents/skills）と、会話の作業ディレクトリ配下のプロジェクトスキルが対象です。プロジェクトスキルはこの一覧には出ません。GitHub 同期のスキルは常に明示起動だけです。";
+  "ユーザー作成側は、共通スキル（ワークスペース直下の .agents/skills）が対象です。GitHub 同期のスキルは常に明示起動だけです。";
 
 /** 保存名のうち一覧に無いもの (削除・改名・同期の解除)。落とさず残すので、自動では直らないことを知らせる */
 function commonSkillMissingNote(names: string[]): string {
@@ -117,7 +114,7 @@ export function SkillSelector({
   /** true = 自然文でも発火する (既定)。false なら組み込みスキルは /skill: とスキルボタンだけ */
   allowNaturalInvocationBuiltin: boolean;
   onToggleNaturalInvocationBuiltin: (allowed: boolean) => void;
-  /** ファイルスキル (共通 / プロジェクト) 側の同じスイッチ。組み込み側とは独立 */
+  /** 共通スキル側の同じスイッチ。組み込み側とは独立 */
   allowNaturalInvocationFile: boolean;
   onToggleNaturalInvocationFile: (allowed: boolean) => void;
 }) {

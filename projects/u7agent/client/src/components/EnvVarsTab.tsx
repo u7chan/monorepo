@@ -12,7 +12,7 @@ import {
   canSubmitEnvValue,
   ENV_IGNORED_BY_GIT_NOTE,
   ENV_KIND_LEGEND,
-  ENV_PROJECT_NOTE,
+  ENV_SHARED_NOTE,
   ENV_SAVE_LABEL,
   ENV_TRIM_NOTE,
   envKindLabel,
@@ -38,11 +38,10 @@ import { useConfirm } from "./ConfirmProvider";
 import { RowMenu } from "./RowMenu";
 
 export type EnvVarsTabProps = {
-  /**
-   * 要求元。会話 (sessionId) か、まだ会話が無いプロジェクト起点の新規会話 (projectId) のどちらか一方。
-   * cwd はサーバーが解決するため client からは送らない。
-   */
+  /** 要求元の会話。cwd はサーバーが解決するため client からは送らない */
   scope: SecretsScope;
+  /** 他の会話と作業フォルダを共有しているか (過去のプロジェクト会話) */
+  shared: boolean;
   /** 取り直しの合図 (作業フォルダタブの「再読み込み」と同じ token) */
   reloadToken: number;
 };
@@ -77,7 +76,7 @@ function keepListed(record: Record<string, string>, listed: ReadonlySet<string>)
  * 作業環境 → 環境変数タブ。単一リスト + 種別バッジで、追加フォームで種別を選ぶ (既定はシークレット)。
  * 値は詳細 API から引いて state に持つ (シークレットは API にも返す経路が無い。docs/secrets.md)。
  */
-export function EnvVarsTab({ scope, reloadToken }: EnvVarsTabProps) {
+export function EnvVarsTab({ scope, shared, reloadToken }: EnvVarsTabProps) {
   const { createSecret, deleteSecret, getSecretDetail, getSecrets, reorderSecrets, updateSecret } = useSpaceApi();
   const confirm = useConfirm();
   const [list, setList] = useState<SecretsListResponse | null>(null);
@@ -349,7 +348,7 @@ export function EnvVarsTab({ scope, reloadToken }: EnvVarsTabProps) {
       />
 
       <div className="grid gap-2 px-4 py-3">
-        {list?.projectScoped ? <p className="text-2xs text-ink-faint">{ENV_PROJECT_NOTE}</p> : null}
+        {shared ? <p className="text-2xs leading-relaxed text-warn">{ENV_SHARED_NOTE}</p> : null}
         <dl className="grid gap-1 text-2xs leading-4">
           {ENV_KIND_LEGEND.map((entry) => (
             <div key={entry.kind} className="flex items-baseline gap-3">

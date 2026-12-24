@@ -88,7 +88,7 @@ function publicAgent(agent: AgentRecord, resolvePrompts: (ids: readonly string[]
   return result;
 }
 
-/** 自然文発火の対象スコープ。`builtin` = 組み込みスキル、`file` = 共通 / プロジェクトのファイルスキル */
+/** 自然文発火の対象スコープ。`builtin` = 組み込みスキル、`file` = 共通スキル */
 export type NaturalInvocationScope = "builtin" | "file";
 
 /**

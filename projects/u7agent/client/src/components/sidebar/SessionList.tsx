@@ -1,9 +1,9 @@
-import { splitByPinned } from "../../lib/sessionsByProject";
+import { splitByPinned } from "../../lib/sessionList";
 import type { AgentDef, SessionSummary } from "../../types";
 import { SessionRow } from "./SessionRow";
 
 /**
- * 1 つの一覧 (Chats / プロジェクト配下) のセッション行。並び順はピン留めが先なので、
+ * サイドバーのセッション行の一覧。並び順はピン留めが先なので、
  * ピン留めのかたまりを小見出しと区切り線で他と分ける (行のピンのアイコンだけでは境目が読めない)。
  */
 export function SessionList({
@@ -27,7 +27,7 @@ export function SessionList({
   onRename: (sessionId: string) => void;
   onDelete: (sessionId: string) => void;
   onTogglePin: (sessionId: string) => void;
-  /** 会話の引き継ぎ。未指定の一覧 (プロジェクト配下) は項目を出さない */
+  /** 会話の引き継ぎ。未指定の一覧は項目を出さない */
   onHandoff?: (sessionId: string) => void;
   /** 会話の分岐。未指定の一覧は項目を出さない */
   onFork?: (sessionId: string) => void;

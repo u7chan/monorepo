@@ -41,7 +41,7 @@ export type FileRowActionsInput = {
    */
   canShare?: boolean;
   /**
-   * ツリー root 直下の `index.html` から作業フォルダ自身を共有できるか。プロジェクト会話と
+   * ツリー root 直下の `index.html` から作業フォルダ自身を共有できるか。過去のプロジェクト会話と
    * 会話が未確定の面は false (呼び出し側の `canShareSessionRoot`)
    */
   canShareSessionRoot?: boolean;

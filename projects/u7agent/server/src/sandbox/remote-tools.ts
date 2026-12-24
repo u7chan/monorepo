@@ -106,8 +106,8 @@ export function createRemoteToolDefinitions(options: RemoteToolDefinitionOptions
           prepareArguments: local.prepareArguments,
           execute: async (toolCallId, params, signal, onUpdate, _ctx) => {
             // 組み込みスキルはワークスペースに実体が無い仮想パスなので、read だけは BFF が本文を返す。
-            // サンドボックスへ送らない (ls / grep / find / bash からは見えない)。共通 / プロジェクトの
-            // スキルは実ファイルなので、ここでは横取りせず通常の read としてサンドボックスへ委ねる
+            // サンドボックスへ送らない (ls / grep / find / bash からは見えない)。共通スキルは
+            // 実ファイルなので、ここでは横取りせず通常の read としてサンドボックスへ委ねる
             if (name === "read") {
               const requested = (params as { path?: unknown } | undefined)?.path;
               const page = params as { offset?: number; limit?: number };

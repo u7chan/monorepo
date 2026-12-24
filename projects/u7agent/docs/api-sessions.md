@@ -8,7 +8,7 @@
 
 作成の本文以外は、全会話 API（SSE・添付も含む）へ `?spaceId=<id>` を渡す。省略は既定の `default`。所属不一致は SDK 復元や変更の前に 404 とする（[api.md](api.md#スペース)）。一覧は要求スペースだけを返し、未指定一覧に追加スペースを混ぜない。`SessionSummary` / `SessionPayload` は正規化した `spaceId` を返す。
 
-`POST /api/sessions` の optional `spaceId` は本文で指定する。所属を後から変えるのは `POST /api/sessions/:id/move` だけで、履歴を破棄して作業フォルダ / 添付を移動先へ物理移動する（同 API の節を参照）。追加スペースと `projectId` の併用は 400。追加スペースの cwd は `.u7agent/spaces/<spaceId>/sessions/<sessionId>`、添付は同階層の `uploads/<sessionId>` とし、その会話の添付だけを送信時に許容する。既定の cwd・添付・既存参照は変えない。未確定会話の `GET /api/skills/session` も query の所属を確認し、追加スペースでは `projectId` を拒否する。
+`POST /api/sessions` の optional `spaceId` は本文で指定する。所属を後から変えるのは `POST /api/sessions/:id/move` だけで、履歴を破棄して作業フォルダ / 添付を移動先へ物理移動する（同 API の節を参照）。追加スペースの cwd は `.u7agent/spaces/<spaceId>/sessions/<sessionId>`、添付は同階層の `uploads/<sessionId>` とし、その会話の添付だけを送信時に許容する。既定の cwd・添付・既存参照は変えない。未確定会話の `GET /api/skills/session` も query の所属を確認する。
 
 ## `GET /api/sessions`
 
@@ -37,7 +37,6 @@
       "lastUsedAt": 1700000001000,
       "serveCommand": { "cwd": "projects/foo", "command": "python3 -m http.server 8080" },
       "model": "<provider>/<id>",
-      "projectId": "…",
       "runStartedAt": 1700000000500,
       "finishedAt": 1700000009000,
       "lastRunDurationMs": 8400,
@@ -58,9 +57,9 @@
 
 `runStartedAt` / `finishedAt` は live な実行の開始・終了、`compactionStartedAt` は圧縮の開始、`awaitingSince` は未 settle の質問のうち最も古い開始時刻、`lastRunDurationMs` は直近のランの所要時間（`runOutcomes` にあるときだけ）で、どれも該当が無ければキーを省略する。未ロードの会話は `idle` でこれらの時刻を載せない（`lastUsedAt` を開始時刻の代用にしない）。終了済みの live レコードは終了から 120 分の間だけ sweep の対象外になる。
 
-`pinned` はサイドバーで固定するかを示す（常に boolean）。`awaitingAnswer` は `ask_user` の未 settle の回答待ちがあるか（省略 = false）。この間もランは `running` のままで、左バーの行が「回答待ち」になる（[ask-user.md](ask-user.md#ui)）。待機を持たない未ロードの会話は省略し、ロード済みの会話は待機が無くても `false` を返す。`canHandoff` は同じ会話のままエージェント / スペースを引き継げるか（常に true）。`canDeleteFiles` は会話と一緒に作業フォルダと添付を削除できるか（true のときだけ載る任意フィールド。プロジェクト所属、旧形式で他の会話と共有中、作業フォルダを持たない会話、サンドボックス未設定では省略する）。`parentSessionId` は分岐元の会話 id（分岐していない会話と、分岐元の記録を持たない保存済みの会話はキーを省略する。分岐先はこの値から引く）。`projectSession` はプロジェクト所属か（真では引き継ぎ先のスペースを選ばない）。`handoffCleanup` は引き継ぎの確定後に残った履歴削除（片付け）が残っているか（省略 = false。真の間は開く要求が 409 になり、新しい引き継ぎも受け付けない）。`historyCleanup` は会話履歴のクリアの確定後に残った旧履歴の削除が未完了か（省略 = false。真の間は開く要求が 409 になり、クリアも 409。次に開いたときに削除から再試行する）。`hasRawLog` は生ログ（`session.jsonl`）がディスクにあるか（常に boolean）。設定 → ランタイム の診断タブは、まだ診断応答を取れていないときの出し分けにこの値を使い、応答が取れていれば `raw.available` を正とする。false のときだけダウンロードを押せなくし、理由を 1 行で出す（[diagnostics.md](diagnostics.md#取れないもの)）。`projectId` は所属プロジェクト（未所属はキーを省略する）。所属は保存された `projectCwd` をプロジェクト一覧と突き合わせて読み取り時に解決するため、プロジェクトを解除すると配下セッションは未所属として返る（セッションと履歴・ピン状態は残る）。復元したセッションも同じ規則で解決する。
+`pinned` はサイドバーで固定するかを示す（常に boolean）。`awaitingAnswer` は `ask_user` の未 settle の回答待ちがあるか（省略 = false）。この間もランは `running` のままで、左バーの行が「回答待ち」になる（[ask-user.md](ask-user.md#ui)）。待機を持たない未ロードの会話は省略し、ロード済みの会話は待機が無くても `false` を返す。`canHandoff` は同じ会話のままエージェント / スペースを引き継げるか（常に true）。`canDeleteFiles` は会話と一緒に作業フォルダと添付を削除できるか（true のときだけ載る任意フィールド。過去のプロジェクト会話、旧形式で他の会話と共有中、作業フォルダを持たない会話、サンドボックス未設定では省略する）。`parentSessionId` は分岐元の会話 id（分岐していない会話と、分岐元の記録を持たない保存済みの会話はキーを省略する。分岐先はこの値から引く）。`projectSession` は過去のプロジェクト会話か（真では引き継ぎ先のスペースを選ばない）。`projectCwd` はその会話が他の会話と共有する作業ディレクトリ（それ以外はキーを省略する。[working-directory.md](working-directory.md#過去のプロジェクト会話)）。`handoffCleanup` は引き継ぎの確定後に残った履歴削除（片付け）が残っているか（省略 = false。真の間は開く要求が 409 になり、新しい引き継ぎも受け付けない）。`historyCleanup` は会話履歴のクリアの確定後に残った旧履歴の削除が未完了か（省略 = false。真の間は開く要求が 409 になり、クリアも 409。次に開いたときに削除から再試行する）。`hasRawLog` は生ログ（`session.jsonl`）がディスクにあるか（常に boolean）。設定 → ランタイム の診断タブは、まだ診断応答を取れていないときの出し分けにこの値を使い、応答が取れていれば `raw.available` を正とする。false のときだけダウンロードを押せなくし、理由を 1 行で出す（[diagnostics.md](diagnostics.md#取れないもの)）。
 
-`serveCommand` はその会話の作業ディレクトリ（workdir）の serve 成功実績で、`{ cwd, command }` か **無ければ `null`**（キーは常に載る）。cwd を共有するプロジェクト会話は同じ値を返し、別ディレクトリの実績は返さない。実行状況（`/activity`）はこれを終了行に起動の操作を出す条件と、起動の確認に出す作業ディレクトリ・コマンドに使う（[frontend.md](frontend.md#全スペースの一覧)）。
+`serveCommand` はその会話の作業ディレクトリ（workdir）の serve 成功実績で、`{ cwd, command }` か **無ければ `null`**（キーは常に載る）。cwd を共有する過去のプロジェクト会話は同じ値を返し、別ディレクトリの実績は返さない。実行状況（`/activity`）はこれを終了行に起動の操作を出す条件と、起動の確認に出す作業ディレクトリ・コマンドに使う（[frontend.md](frontend.md#全スペースの一覧)）。
 
 `messageCount` は表示メッセージ数（`user` と、テキストを持つ `assistant`。ツール呼び出しだけのターンは数えない）で、履歴の生件数ではない。未ロードのセッションは保存された `meta.json` の値、ロード済みは現在の履歴から数えた値を返す（ずれの扱いは [session-files.md](session-files.md)）。
 
@@ -69,13 +68,13 @@
 セッション作成。body は任意。
 
 ```json
-{ "agentId": "agent-general", "model": { "provider": "<provider>", "id": "<id>" }, "thinkingLevel": "high", "projectId": "…" }
+{ "agentId": "agent-general", "model": { "provider": "<provider>", "id": "<id>" }, "thinkingLevel": "high" }
 ```
 
 - `agentId` は optional。省略するとビルトインの汎用アシスタント（`agent-general`）を使うので、ユーザー定義が 0 件でも作成できる（[api-catalog.md](api-catalog.md#ビルトインの汎用エージェント)）。未知の id は 400。
 - `model` / `thinkingLevel` はそれぞれ optional（`null` は 400）。省略した項目は「エージェント定義 → アプリ既定」の順に解決する。アプリ既定が未設定（`health.defaultModelUnset`）の間はモデルを指定しない作成が 503 になる（候補の先頭では代用しない）。
-- `projectId` は optional。省略したセッションは未所属になる。未知の `projectId` は 400（未所属へは落とさない）。
-- セッションの作業ディレクトリは、所属プロジェクトがあれば登録ディレクトリ（`project.cwd`）、未所属なら所属スペースのスクラッチ（既定スペースは `.u7agent/sessions/<id>`。置き場は [session-files.md](session-files.md#スペースごとの配置)）。以降のツール実行とファイル一覧の起点になり、`write` / `edit` の書き込み範囲でもある（共通スキル置き場 `<root>/.agents/skills` は別枠。 [projects.md](projects.md#write--edit-の書き込み範囲)）。プロジェクトのディレクトリは作らず存在確認だけを行い、無ければ 400。未所属のスクラッチは作成時にサンドボックスの `POST /v1/dirs` で作る。会話の永続化が有効なときは `meta.json` / `session.jsonl` も同じ id で会話ストアへ作る（[session-files.md](session-files.md)）。所属を後から変える API は無い。詳細は [projects.md](projects.md#セッション-cwd)。
+- セッションの作業ディレクトリは、所属スペースのスクラッチ（既定スペースは `.u7agent/sessions/<id>`。置き場は [session-files.md](session-files.md#スペースごとの配置)）。以降のツール実行とファイル一覧の起点になり、`write` / `edit` の書き込み範囲でもある（共通スキル置き場 `<root>/.agents/skills` は別枠。 [working-directory.md](working-directory.md#write--edit-の書き込み範囲)）。スクラッチは作成時にサンドボックスの `POST /v1/dirs` で作る。会話の永続化が有効なときは `meta.json` / `session.jsonl` も同じ id で会話ストアへ作る（[session-files.md](session-files.md)）。詳細は [working-directory.md](working-directory.md#セッション-cwd)。
+- 廃止した `projectId` を含む要求は、会話を作らずに 400 で拒否する（読み捨てると、更新前から開いている画面が指定したのとは別のフォルダに会話ができるため）。
 - 明示されたモデルは利用可能一覧の provider/id と厳密照合し、利用不能なら 400、利用可能モデル自体がゼロなら 503。いずれも pi SDK のセッション作成前に拒否する。
 - 作成時に指定した値はそのチャット内だけに適用され、定義や他のチャットへは波及しない。201 でセッションペイロードを返す。
 
@@ -103,7 +102,6 @@
   "supportsThinking": true,
   "availableThinkingLevels": ["off", "low", "high", "max"],
   "cwd": ".u7agent/sessions/3f2b9a1c7d",
-  "projectId": "…",
   "agent": { "id": "…", "name": "…", "skills": ["…"] },
   "run": {
     "id": "…",
@@ -186,7 +184,7 @@
 
 `run.errorCode` は最終失敗の分類コードで、`run.status === "error"` のときだけ載る（`error` と組になる）。停止要求と listener 例外 / `prompt()` reject が同時に起きたランは `stopped` のままで、コードを載せない。クライアントは `rate_limit` / `unknown` のときだけ再実行カードを出し、それ以外は状態行の文言だけを出す（[frontend.md](frontend.md#チャット状態とレンダリング)）。
 
-`cwd` はワークスペース root 相対の作業ディレクトリ（プロジェクト所属は `projectCwd`、未所属は所属スペースのスクラッチ。置き場は [session-files.md](session-files.md#スペースごとの配置)）。ツール実行と `GET /api/files` の結果はこのディレクトリを起点に組み立てる。`write` / `edit` はこのディレクトリと `<root>/.agents/skills` の内側にだけ書ける（[projects.md](projects.md#write--edit-の書き込み範囲)）。`health.cwd` は root の絶対パス（表示用）で意味が違う。`projectId` は所属プロジェクト（未所属はキーを省略）。復元時は `meta.projectCwd` から `cwd` を解決し、登録が解除・消失していてもそのディレクトリを使う。
+`cwd` はワークスペース root 相対の作業ディレクトリ（過去のプロジェクト会話は `projectCwd`、それ以外は所属スペースのスクラッチ。置き場は [session-files.md](session-files.md#スペースごとの配置)）。ツール実行と `GET /api/files` の結果はこのディレクトリを起点に組み立てる。`write` / `edit` はこのディレクトリと `<root>/.agents/skills` の内側にだけ書ける（[working-directory.md](working-directory.md#write--edit-の書き込み範囲)）。`health.cwd` は root の絶対パス（表示用）で意味が違う。
 
 `eventGeneration` は SSE の世代（[イベント購読](api-session-runtime.md#get-apisessionsidevents) を参照）。`lastSeq` と組でカーソルの整合判定に使う。
 

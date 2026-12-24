@@ -78,7 +78,7 @@ export function createFileRefRequests() {
   };
 }
 
-/** 選択中セッションの要求だけを子へ渡す (同一プロジェクトの別セッションは cwd が同じでも別扱い) */
+/** 選択中セッションの要求だけを子へ渡す (作業フォルダを共有する別セッションは cwd が同じでも別扱い) */
 export function fileRefRequestForSession(pending: FileRefRequest | null, sessionId: string): FileRefRequest | null {
   return pending !== null && pending.sessionId === sessionId ? pending : null;
 }
@@ -97,7 +97,7 @@ export function filesModeForTarget(target: FileRefTarget): FilesMode {
 }
 
 /**
- * 面のモードを既定へ戻す契機。root だけでは同一プロジェクトのセッション切替や新規チャットを拾えない
+ * 面のモードを既定へ戻す契機。root だけでは作業フォルダを共有する会話の切替や新規チャットを拾えない
  * ため選択中セッションの識別子も見て、チャット以外への移動と singleColumn ⇄ desktop でも戻す。
  */
 export type FilesModeScope = { singleColumn: boolean; view: string; sessionId: string };

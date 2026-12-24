@@ -722,8 +722,7 @@ test("reports the injected builtin skills as a separate copy", () => {
 
 test("appendSystemPrompt は作業ディレクトリとファイル / スキルの置き場を rootCwd で説明する", () => {
   const prompt = appendSystemPrompt("/workspace");
-  assert.match(prompt, /registered project directory/);
-  assert.match(prompt, /scratch directory/);
+  assert.match(prompt, /per-session scratch directory/);
   assert.match(prompt, /relative to the working directory/);
   // bash の書き込みは許可 root の外で EACCES になる。リダイレクトではなく write / edit を使わせる
   assert.match(prompt, /writes elsewhere fail with `EACCES`/);
@@ -738,7 +737,6 @@ test("appendSystemPrompt は作業ディレクトリとファイル / スキル�
   assert.match(prompt, /`\/workspace\/\.agents\/skills`/);
   // セッション cwd の絶対パスは SDK が Current working directory: で付ける
   assert.doesNotMatch(prompt, /\/workspace\/\.u7agent/);
-  // 未所属で発見されないスキルの置き場だけを案内しない
   assert.doesNotMatch(prompt, /The working directory is the user's local project/);
   // 独立した読み取りは同じターンへまとめる (ツール往復とターン数を増やさない)
   assert.match(prompt, /When several independent read-only tool calls are needed, issue them together in one turn/);
@@ -765,7 +763,7 @@ test("appendSystemPrompt は外した組み込みスキルの案内を出さな�
   assert.doesNotMatch(none, /bundled `serve` skill/);
   assert.doesNotMatch(none, /bundled `skill-creator` skill/);
   assert.match(none, /drive it with the `serve` tool/);
-  assert.match(none, /put it in the `\.agents\/skills` directory/);
+  assert.match(none, /put it in `\/workspace\/\.agents\/skills`/);
 
   const skillCreatorOnly = appendSystemPrompt("/workspace", { builtinSkillNames: ["skill-creator"] });
   assert.doesNotMatch(skillCreatorOnly, /bundled `serve` skill/);

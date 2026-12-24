@@ -115,11 +115,10 @@ export interface SessionRecord {
   id: string;
   session: PiSessionLike;
   agentId: string;
-  projectId?: string;
-  /** 所属プロジェクトの cwd (root 相対)。projectId は保存せず読み取り時に解決する */
+  /** 過去のプロジェクト会話が共有する作業ディレクトリ (root 相対)。新規会話は持たない */
   projectCwd?: string;
   projectName?: string;
-  /** セッションの作業ディレクトリ (root 相対)。所属があれば登録ディレクトリ、未所属は所属スペースのスクラッチ
+  /** セッションの作業ディレクトリ (root 相対)。projectCwd があればそれ、無ければ所属スペースのスクラッチ
    * (root "" は永続化なしの既定スペースだけ)。SDK へも同じ値を cwd として渡す */
   workdir: string;
   /** 会話ストアの絶対パス。空文字は永続化なし */
@@ -269,7 +268,6 @@ export interface CreateSessionOptions {
   agentId?: string;
   model?: ModelRef;
   thinkingLevel?: ThinkingLevel;
-  projectId?: string;
   /** 新規チャットで選んだ通知トグル (未指定は false) */
   notify?: boolean;
 }

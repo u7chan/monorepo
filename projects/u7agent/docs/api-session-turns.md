@@ -76,8 +76,8 @@ References are relative to /workspace/.agents/skills/reviewer.
 
 - 先頭から空白（改行も可）で区切って `/skill:<name>` を並べられる。名前は空白まで。2 つ目以降も `/skill:` で始まる間だけスキルとして扱い、最初の非スキル以降を本文（引数）にする
 - 形式は SDK の `_expandSkillCommand` と同じブロックを空行で区切って並べる（先頭ブロックは `parseSkillBlock` で読み直せる）。`location` は `read` に渡す値と同じ絶対パス（組み込みは `<root>/.u7agent/builtin-skills/...` の仮想パス）。引数は最後のブロックの後に空行を挟んでそのまま渡す
-- 本文の取得元はスコープ別: ファイル（共通 / プロジェクト）→ サンドボックスの `GET /v1/files/preview`、組み込み → BFF の registry。どちらも**送信時点**の内容を読む
-- 名前は優先順位 `プロジェクト > 共通 > 組み込み` で一意に解決する（[一覧 API](#get-apisessionsidskills) と同じ解決を共有）。共通 / 組み込みスキルはセッションのエージェントスナップショットの `commonSkillNames` / `builtinSkillNames`（[api-catalog.md](api-catalog.md#エージェント定義のスキル許可リスト)）で絞られ、外した名前は未知の名前と同じに素通しする（エラーにしない）。`allowNaturalInvocationBuiltin` / `allowNaturalInvocationFile` は索引から外すだけで、展開は止めない（[api-catalog.md](api-catalog.md#自然文での発火)）。未知の名前はそこで展開を打ち切り、その指定以降を本文に残す（先頭が未知なら全体を素通し）。`/skill:` で始まらない本文も素通しする（SDK と同じ挙動）
+- 本文の取得元はスコープ別: ファイル（共通）→ サンドボックスの `GET /v1/files/preview`、組み込み → BFF の registry。どちらも**送信時点**の内容を読む
+- 名前は優先順位 `共通 > 組み込み` で一意に解決する（[一覧 API](#get-apisessionsidskills) と同じ解決を共有）。共通 / 組み込みスキルはセッションのエージェントスナップショットの `commonSkillNames` / `builtinSkillNames`（[api-catalog.md](api-catalog.md#エージェント定義のスキル許可リスト)）で絞られ、外した名前は未知の名前と同じに素通しする（エラーにしない）。`allowNaturalInvocationBuiltin` / `allowNaturalInvocationFile` は索引から外すだけで、展開は止めない（[api-catalog.md](api-catalog.md#自然文での発火)）。未知の名前はそこで展開を打ち切り、その指定以降を本文に残す（先頭が未知なら全体を素通し）。`/skill:` で始まらない本文も素通しする（SDK と同じ挙動）
 - **本文は送信時点の内容**。ファイルが削除されていれば 404、2 MiB 超 / UTF-8 でない / バイナリは 400、サンドボックスへ到達できなければ 502 を返し、**メッセージは送らない**（切り詰めて黙って送るとモデルが読む本文が変わるため）
 - 同じスキルを複数回並べても本文の取得は 1 回にまとめる。1 つのメッセージで指定できるスキル数と展開後の合計文字数には上限があり、超えると送信を拒否する（件数超過は 400、文字数超過は 413）
 - 実行中（キュー / steering）に送った場合も同じ経路で展開する（`postMessage` が展開してから `SessionStore` へ渡す）
@@ -96,7 +96,7 @@ References are relative to /workspace/.agents/skills/reviewer.
 </attached_files>
 ```
 
-- 添付の保存先はセッションの作業ディレクトリの外（プロジェクト所属ではリポジトリの外）にあるため、注記は**絶対パス**で示す。モデルはそのパスで `read` する
+- 添付の保存先はセッションの作業ディレクトリの外にあるため、注記は**絶対パス**で示す。モデルはそのパスで `read` する
 - 履歴（`messages[].text`）と SSE の `run_start.prompt` には注記込みの本文が入る。組み立ては `server/src/attachments.ts` だけが行う
 - タイトルは注記を除いた本文から作る（添付だけの送信では空のまま）
 - クライアントは注記を分解し、user バブルにチップと本文を分けて表示する（コピーは注記を除き、スキルはコマンド形へ戻した本文が対象）。ローカルエコーは素の本文で先に出し、送信応答の `sendId` が付いた後（`echoSendId`）に `run_start` の注記込み本文へ差し替える。`run_start` が応答より先でも本文は控えておくため、別送信 (別タブ) の本文では差し替えない（`client/src/hooks/chatRunReducer.ts`。送信IDが無い旧経路だけ送信順の待ち行列と本文の正規形で突き合わせる）
@@ -164,53 +164,50 @@ References are relative to /workspace/.agents/skills/reviewer.
 ```json
 {
   "sessionId": "…",
-  "cwd": "proj",
-  "projectSkills": true,
+  "cwd": ".u7agent/sessions/3f2b9a1c7d",
   "skills": [
     {
       "name": "writer",
       "description": "文章を書くときに使う",
-      "scope": "project",
-      "location": "/workspace/proj/.agents/skills/writer/SKILL.md",
-      "relativePath": "proj/.agents/skills/writer/SKILL.md",
+      "scope": "user",
+      "location": "/workspace/.agents/skills/writer/SKILL.md",
+      "relativePath": ".agents/skills/writer/SKILL.md",
       "disableModelInvocation": false,
       "shadowed": false,
       "shadowedBy": null,
-      "shadows": ["/workspace/.agents/skills/writer/SKILL.md"]
+      "shadows": []
     }
   ]
 }
 ```
 
-- `scope` は `project` / `user`（共通）/ `builtin`。並びは優先順位 `project > user > builtin`。`user` はセッションのエージェントスナップショットの `commonSkillNames`、`builtin` は `builtinSkillNames` で絞られ、どちらも未指定なら全件、`[]` なら 0 件になる（[api-catalog.md](api-catalog.md#エージェント定義のスキル許可リスト)）
-- `disableModelInvocation` は実効値で、スキルファイルの `disable-model-invocation` か、エージェントスナップショットのスコープ別フラグ（組み込み行は `allowNaturalInvocationBuiltin`、共通 / プロジェクト行は `allowNaturalInvocationFile`）のどちらかで true になる（[api-catalog.md](api-catalog.md#自然文での発火)）
-- `cwd` はセッションの作業ディレクトリ（root 相対）。`projectSkills` はプロジェクトスキルを探索するセッションか（未所属のスクラッチと root 直下は `false`）
+- `scope` は `user`（共通）/ `builtin`。並びは優先順位 `user > builtin`。`user` はセッションのエージェントスナップショットの `commonSkillNames`、`builtin` は `builtinSkillNames` で絞られ、どちらも未指定なら全件、`[]` なら 0 件になる（[api-catalog.md](api-catalog.md#エージェント定義のスキル許可リスト)）
+- `disableModelInvocation` は実効値で、スキルファイルの `disable-model-invocation` か、エージェントスナップショットのスコープ別フラグ（組み込み行は `allowNaturalInvocationBuiltin`、共通の行は `allowNaturalInvocationFile`）のどちらかで true になる（[api-catalog.md](api-catalog.md#自然文での発火)）
+- `cwd` はセッションの作業ディレクトリ（root 相対）
 - `location` は `read` に渡す値（組み込みは実体の無い仮想パス `.u7agent/builtin-skills/<name>/SKILL.md`）。`relativePath` は root の外のみ `null`
-- 同名は優先順位で一意化する。負けた行（上書きされた組み込み）は `shadowed: true` と `shadowedBy`（優先される側の `location`）で示し、採用された行は `shadows`（隠している側の `location`）を持つ。`shadows` に入るのは**ファイルスキル同士の重複**。許可リストは一意化の**前**に当てるため、外した共通 / 組み込みスキルと同名の下位側（プロジェクト / 共通）は浮上して有効になる（影の組み合わせ自体が消える）。**ファイルの改名・削除・マージはしない**
+- 同名は優先順位で一意化する。負けた行（上書きされた組み込み）は `shadowed: true` と `shadowedBy`（優先される側の `location`）で示し、採用された行は `shadows`（隠している側の `location`）を持つ。`shadows` に入るのは**ファイルスキル同士の重複**。許可リストは一意化の**前**に当てるため、外した共通スキルと同名の組み込みは浮上して有効になる（影の組み合わせ自体が消える）。**ファイルの改名・削除・マージはしない**
 - 404（セッションなし）/ 503（サンドボックス未設定）/ ファイルスキルの発見失敗は 502（接続失敗・認証失敗・サンドボックス側 5xx・本文が契約外はサンドボックスクライアントが 502 に寄せる。不正な dir の 400 だけそのまま）。**組み込みだけを返して黙って縮退しない**（使えるスキルを見せる場所なので、取れないことはエラーで見せる）。セッション作成と `/skill:` の展開は従来どおり縮退する（作成を止めない）
 
 ## `GET /api/skills/session`
 
-セッション未確定（新規チャット）のスキル一覧。入力欄のスキルピッカーを、セッションを作る前に開けるようにする。解決は `GET /api/sessions/:id/skills` と同じ `resolveSessionSkills` を共有し、`sessionId` を外した同じ形を返す。
+セッション未確定（新規チャット）のスキル一覧。入力欄のスキルピッカーを、セッションを作る前に開けるようにする。解決は `GET /api/sessions/:id/skills` と同じ `resolveSessionSkills` を共有し、`sessionId` と `cwd` を外した同じ形を返す。
 
 ```
-GET /api/skills/session?projectId=<id>&agentId=<id>
+GET /api/skills/session?agentId=<id>
 ```
 
 ```json
 {
-  "cwd": "proj",
-  "projectSkills": true,
   "skills": [ … ]
 }
 ```
 
-- `projectId` 省略は未所属、`agentId` 省略はビルトインエージェント。未知の id はセッション作成と同じ 400。`cwd` は指定したプロジェクトの cwd で、未所属は `""`（セッション確定後のスクラッチ `.u7agent/sessions/<id>` とは別の値になる）。`projectSkills` はプロジェクトスキルを探索するか（未所属は `false`）
-- 解決に渡すのは `relativeCwd = project.cwd ?? ""`、`commonSkillNames = agentInfo.commonSkillNames`、`builtinSkillNames = agentInfo.builtinSkillNames`。エージェントの解決はセッション作成と同じヘルパー（`resolveAgentSkills`）を使い、client へ二重実装しない。これで新規チャットのピッカーと、同じ選択で作ったセッションの一覧（`GET /api/sessions/:id/skills`）が同じ見え方になる
-- プロジェクトを指定したときは、作成と同じ条件（永続化あり）で登録ディレクトリの存在を確かめ、無ければ 400（`server/src/sessions.ts` の `requireProjectDir` を共有）。サンドボックス未設定は 503 で、組み込みだけへは縮退させない（その一覧から選んだ `/skill:` も `createSession` の 503 で送れないため）
+- `agentId` 省略はビルトインエージェント。未知の id はセッション作成と同じ 400
+- 解決に渡すのは `commonSkillNames = agentInfo.commonSkillNames`、`builtinSkillNames = agentInfo.builtinSkillNames`。エージェントの解決はセッション作成と同じヘルパー（`resolveAgentSkills`）を使い、client へ二重実装しない。これで新規チャットのピッカーと、同じ選択で作ったセッションの一覧（`GET /api/sessions/:id/skills`）が同じ見え方になる
+- サンドボックス未設定は 503 で、組み込みだけへは縮退させない（その一覧から選んだ `/skill:` も `createSession` の 503 で送れないため）
 - 探索の失敗の扱いは `GET /api/sessions/:id/skills` と同じ（置き場が無い 404 は空、サンドボックス由来はその status、`SandboxRequestError` 以外は 500）
 - 内容は作成前の選択で解決した**現在の**ファイルになる。ファイルスキルは一覧のたびに探索し直す
-- セッションが確定したら `GET /api/sessions/:id/skills` へ切り替える。復元済みセッションは `meta.projectCwd` と保存済みスナップショットで解決するため、プロジェクトの登録が解除・消失していてもプレビューへは戻らない
+- セッションが確定したら `GET /api/sessions/:id/skills` へ切り替える。復元済みセッションは保存済みスナップショットで解決する
 
 ## `POST /api/sessions/:id/files`
 

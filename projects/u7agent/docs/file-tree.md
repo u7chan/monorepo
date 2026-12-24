@@ -16,7 +16,7 @@
 - `FileBrowser` は root が変わると復元・取得・保存をやり直す必要があるので、呼び出し側が `key` を張り替える。パネルはセッションの切替で `SessionFilesPanel` ごと入れ替える（`FileBrowser` の `root` は mount の間一定）。スキルのファイルタブは選択したスキルごとに `FileSkillPanel` ごと入れ替え、初回にタブを開いたときだけ `FileBrowser` を mount する（以降は `display` で隠して保持する）。チャットのスキル面も `FileBrowser` の `key` を skill root にして、root の切替で remount する
 - **プレビューのタブが無い面ではツリーが全幅を使い、空の列を作らない。** 行の名前は省略して横スクロールを出さず、右端のサイズ・時刻・⋯ を切らない
 - 取り直しの入口は外装の「再読み込み」と run_end で共通の `reloadToken` に集める（`SessionFilesPanel` は ヘッダの「再読み込み」の回数 + `ChatState.runEndSeq` の合計を渡す）。**チャットのスキル面はヘッダに「再読み込み」を持たず、`runEndSeq` だけを渡す**（設定 → スキルのファイルタブは自動の取り直しを持たない）。mount 時の token では撃たない（root の切替は `key` が扱うため）。run_end は描画された `runStatus` の差ではなく、reducer が `run_end` で進める `runEndSeq` を起点にする（`run_start` と `run_end` が同じバッチで届くと React は 1 回の描画にまとめるため、画面側では `running` を観測できず取りこぼす。SSE が切れて `resync` で復帰したときも、`running` を抜けていれば reducer が進める）。実行中の `tool_end` ごとの更新はしない
-- `GET /api/files` の path は root を前置する（`fileTreeFetchPath`）ので、パネルは `payload.cwd`（プロジェクト所属なら登録ディレクトリ、未所属なら所属スペースのスクラッチ）を root として扱う。サンドボックス / API は変えない（同じファイルを設定 → ファイル からも開ける）
+- `GET /api/files` の path は root を前置する（`fileTreeFetchPath`）ので、パネルは `payload.cwd`（過去のプロジェクト会話なら共有ディレクトリ、それ以外は所属スペースのスクラッチ）を root として扱う。サンドボックス / API は変えない（同じファイルを設定 → ファイル からも開ける）
 - **作業フォルダ面（右パネル / sheet）だけが `.git` を行ごと隠す**（[隠す行](#隠す行)）。設定 → ファイル とスキル面（設定 → スキルのファイルタブ / チャットのスキル面）は隠さない
 - 会話の作業フォルダから 設定 → ファイル（`/settings/files`）へ移る導線は、root を変えずに `revealRequest` でそのフォルダの位置だけを示す。設定画面を離れたら要求は破棄する
 
@@ -24,8 +24,8 @@
 
 帯のパスは末尾優先で見せ、パスの ⋯ からセッション ID と絶対パスをコピーでき、ワークスペース root でない作業フォルダなら 設定 → ファイル（`/settings/files`）のツリーでそのフォルダの位置を示せる（`client/src/components/WorkFolderPathMenu.tsx`）。
 
-- **パスは「省略される前置き」と「幅を確保する末尾」に分ける**（`client/src/lib/sessionFilesPath.ts` の `splitWorkFolderPath`）。末尾の段数は会話の種別だけで決める（プロジェクト所属は登録ディレクトリ名の 1 段、未所属は `sessions/<sessionId>` の 2 段。未取得は 1 段に倒す）。セッション ID の正規表現でパスを解析しない。末尾は `shrink-0`、前置きだけを `truncate` するので、狭い幅でも ID は最後まで残る
-- **パスと ⋯ は折り返さない 1 つの組にし、省略前のパス全体 + ⋯ + 間隔を実測して帯の文脈の最小幅にする**（`TabToolbar` の `contextMinWidth`）。固定の内側幅を前提にせず、組が入り切らない幅では組ごと全幅の段へ落ちて [再読み込み] が次の段へ回るので、**短いパスは省略されない**（`min-w-0` のままだと文脈が 0 まで縮み、細い段に残ったパスだけが切れて ⋯ が落ちる）。段の幅すら超える長いプロジェクト名では末尾だけ `truncate` に落ちる
+- **パスは「省略される前置き」と「幅を確保する末尾」に分ける**（`client/src/lib/sessionFilesPath.ts` の `splitWorkFolderPath`）。末尾の段数は会話の種別だけで決める（過去のプロジェクト会話は共有ディレクトリ名の 1 段、それ以外は `sessions/<sessionId>` の 2 段。未取得は 1 段に倒す）。セッション ID の正規表現でパスを解析しない。末尾は `shrink-0`、前置きだけを `truncate` するので、狭い幅でも ID は最後まで残る
+- **パスと ⋯ は折り返さない 1 つの組にし、省略前のパス全体 + ⋯ + 間隔を実測して帯の文脈の最小幅にする**（`TabToolbar` の `contextMinWidth`）。固定の内側幅を前提にせず、組が入り切らない幅では組ごと全幅の段へ落ちて [再読み込み] が次の段へ回るので、**短いパスは省略されない**（`min-w-0` のままだと文脈が 0 まで縮み、細い段に残ったパスだけが切れて ⋯ が落ちる）。段の幅すら超える長いフォルダ名では末尾だけ `truncate` に落ちる
 - **⋯ の項目はコピー（セッション ID・絶対パス）と「設定のファイルで表示」**で、行の ⋯（`FileRowActionKind`）には出さない。セッション ID は `envScope.sessionId`、絶対パスは行と同じ `fileTreeAbsolutePath(rootCwd, root, ".")`（root が `.` のときは `rootCwd` 自身）で作り、取れない値は別の値で代替しない。作業フォルダがワークスペース root（`normalizeFileTreeRoot(root)` が `.`）のときは開く先も root なので表示項目を出さない
 - **コピー項目が片方だけ取れないときは項目を disabled にして理由を 2 行目へ出す**（会話がまだ無い / ワークスペースの絶対パスが未取得）。コピーが両方取れなくても、表示項目があれば ⋯ を出す。**有効な項目が 1 つも無いときは ⋯ を出さず、理由をパスの下へ常設する**（全項目 disabled を `RowMenu` へ渡さない。[行の操作メニュー](file-actions.md#行の操作メニュー) の「有効な最初の項目へ focus」の前提を崩さないため）
 - **「設定のファイルで表示」はシートを閉じて 設定 → ファイル のファイルツリーへ移り、そのフォルダの位置を示す**（対象はフォルダで、タブは開かず root も変えない。挙動は[ツリーの reveal](#ツリーの-reveal)）。スキル面のパス表示には出さない
@@ -48,7 +48,7 @@
 
 ファイル行・ディレクトリ行のアイコンは、設定 → 外観（`/settings/appearance`）の「アイコン」タブ（`/settings/appearance/icons`）で選ぶ。保存はテーマと同じブラウザー単位で、`client/src/lib/fileIconStyle.ts` の保存先に閉じる。未保存と未知の値は現行の見た目へ倒す（既存の見た目を勝手に変えない）。切り替えの選択肢と既定値はコードが正。
 
-- **切り替えはツリーの root が持つ `data-file-icons` と CSS（`client/src/styles/index.css`）が担う**。`FileIcon` は `--file-kind`（種類色の参照）とクラスだけを持ち、`FolderIcon` / `FileIcon` は `data-file-icons` の外では `currentColor` のまま描く。両者は左バーのプロジェクト行・トップバー・設定ナビ・プロジェクトダイアログにも出るため、コンポーネント側で色を決めるとツリーの外まで色付く。設定の効く範囲は `FileBrowser` を使う面に閉じ、面ごとの設定は持たない
+- **切り替えはツリーの root が持つ `data-file-icons` と CSS（`client/src/styles/index.css`）が担う**。`FileIcon` は `--file-kind`（種類色の参照）とクラスだけを持ち、`FolderIcon` / `FileIcon` は `data-file-icons` の外では `currentColor` のまま描く。両者はトップバー・設定ナビにも出るため、コンポーネント側で色を決めるとツリーの外まで色付く。設定の効く範囲は `FileBrowser` を使う面に閉じ、面ごとの設定は持たない
 - **種類色はプリセットごとではなく、明暗（`color-scheme`）ごとの組に持つ**（`client/src/styles/index.css` の `--c-file-*` を `:root[data-appearance="light"]` で切り替える）。各プリセットへ色を足すと、テーマを追加するたびに色の検証が増えるため。`data-appearance` は `client/src/theme/ThemeProvider.tsx` が解決済みテーマから描画前に書く（ライトテーマでダーク用の色が 1 フレーム見えない）
 - **形（分類は `client/src/lib/fileKind.ts`）と行の寸法は変えない**。設定は色の載せ方だけを変える
 - **行の選択中でも種類色は変えない**。状態ごとに色を落とすと、見た目 × 状態の組み合わせが増えるため。選択面（`accent-wash`）の上で沈む色は、テーマごとの手動確認で見る
@@ -149,14 +149,14 @@ assistant 本文のインラインコードと Markdown リンクが指すファ
 | --- | --- |
 | `/workspace/...`（`rootCwd` 前置きの絶対パス） | `rootCwd` を剥がす。剥がせなければ不採用。剥がした結果が cwd 配下（`cwd + "/"` 境界）なら cwd 前置きも剥がして cwd 相対にする（`kind = "work"`）。cwd 配下でないときは次の行の判定へ進む |
 | `/workspace/.agents/skills/<name>/<file>`（`rootCwd` 前置きの**共通スキル配下**） | `kind = "skill"`、`root = .agents/skills/<name>`、`path = <file>`。`<file>` は `SKILL.md` でも補助ファイル（`assets/a.png` など）でも同じ扱い |
-| `.agents/skills/<name>/<file>`（ワークスペース root 相対の字面） | スキル面へは振り分けない。cwd 相対の `kind = "work"` として現行どおりリンク化する（プロジェクトスキルと衝突するため） |
+| `.agents/skills/<name>/<file>`（ワークスペース root 相対の字面） | スキル面へは振り分けない。cwd 相対の `kind = "work"` として現行どおりリンク化する（作業フォルダ内の同じ字面のファイルと衝突するため） |
 | その他の絶対パス（`/etc/...`、`/workspace/generated/...`、`/workspace/projects/x/.agents/skills/...` など） | 不採用。`rootCwd` 未取得（health 未取得）のときも絶対パスは不採用 |
 | `./x`（明示的な相対） | cwd 相対として扱う（`kind = "work"`）。**cwd 前置きの剥がしはしない**（`projects/u7agent/a.html` は `<cwd>/projects/u7agent/a.html` を意味するため） |
 | `x`（区切りの無い裸名） | `resolveFileRefTarget` は不採用（`6.`）。直下の一覧に載っていれば、一覧の実名で `kind = "work"` になる（[作業フォルダ直下の一覧](#作業フォルダ直下の一覧)）。`matchFileRef` / `resolveFileRef` は採るため、Markdown 画像の src 解決は変わらない（[markdown.md](markdown.md#画像の-src-解決)） |
 | `..` セグメントを含む | 不採用（matcher で除外） |
 
 - スキル面へ回すのは**絶対パスだけ**。`.agents/skills` 直下（`<name>` が無い）と `<name>` だけ（ファイルが無い）の階層は不採用になる。`<name>` は最初のセグメント 1 つで、`alpha-2` を `alpha` へ混ぜない
-- **絶対パスが cwd 配下でもある場合は作業フォルダ面を優先する**（プロジェクトの cwd が `.agents/skills` 配下にある場合など）。既存の採否は変えない
+- **絶対パスが cwd 配下でもある場合は作業フォルダ面を優先する**（作業フォルダが `.agents/skills` 配下にある場合など）。既存の採否は変えない
 - 裸の `.u7agent/uploads/<id>/a.png` はこの規則どおり `<cwd>/.u7agent/uploads/<id>/a.png` を指す（予約 prefix の例外は持たない）。絶対パスの `/workspace/.u7agent/uploads/<id>/a.png` は cwd 外で、共通スキルでもないので不採用
 - プレビューで `Path not found` のときは元のエラーを残し、**失敗したファイルが共通スキル配下（`.agents/skills/<name>/…`）のときだけ** 設定 → スキル からも開けることを案内する。作業フォルダ側の `<cwd>/AGENTS.md` など、面に関係のないパスには出さない（`client/src/lib/filePreviewError.ts` がプレビューの fetchPath で判定する。補助文の文言は `共通スキル配下のファイルは 設定 → スキル から開けます。` で変えない）
 - セッションの cwd が未確定（未作成チャット）の間は**どちらの種別も解決しない**。設定 → ファイル はワークスペース root 固定なので対象外
@@ -170,7 +170,7 @@ assistant 本文のインラインコードと Markdown リンクが指すファ
 - 操作要素にするのは assistant 本文のインラインコードだけ。`type="button"` で、Tab 移動 / Enter / Space / 可視 focus / 読み上げ名を持つ。**Markdown リンクの children の code は対象外**（`[`./index.html`](https://example.com)` は従来どおり `<a>` の中の code で、操作要素を入れない）。user 本文と、`MARKDOWN_MAX_LENGTH` 超のプレーン表示フォールバックも対象外
 - クリックしたときの面は**解決先の種別**で決める。`kind = "work"` は作業フォルダ面、`kind = "skill"` はスキル面を開く。逆向きの参照（スキル面の表示中に作業フォルダの参照など）も面のモードを切り替えてから開き、消費されない要求を残さない。操作要素の `title` も種別に合わせる（作業フォルダは `作業フォルダで開く`、スキルは `スキルで開く`）
 - 要求は `{ seq, sessionId, kind, root?, path }` として `useSessions` の store が 1 件だけ持つ。`kind` は `"work" | "skill"` で、`root` はスキル面だけが持つ（ワークスペース root 相対）。`seq` は App の存続期間で単調増加し再利用しない。消費前に複数クリックが届いたら最後の要求だけが残る（最新優先。中間クリックのタブ作成は保証しない）
-- 要求の寿命は選択中セッションの滞在期間に限る。`selectSession` / `newChat` の開始時と、`applySelectedSession` で ID が変わるときに破棄する（A→B→A と戻っても復活しない。`cwd` はセッション識別子にならず、同一プロジェクトの別セッションでも選択が変われば破棄する）。**確認中の結果も同じ契機で失効させる**ため、破棄は `clear` の世代として数え、要求の有無に関わらず進める
+- 要求の寿命は選択中セッションの滞在期間に限る。`selectSession` / `newChat` の開始時と、`applySelectedSession` で ID が変わるときに破棄する（A→B→A と戻っても復活しない。`cwd` はセッション識別子にならず、作業フォルダを共有する別セッションでも選択が変われば破棄する）。**確認中の結果も同じ契機で失効させる**ため、破棄は `clear` の世代として数え、要求の有無に関わらず進める
 - パネル / sheet は条件付き mount なので、`FileBrowser` が mount 後の Effect で未消費の要求を適用し、`onHandled(seq)` で App へ返す（`reloadToken` の「mount 時の値は無視する」方式は初回クリックを取り落とすため使わない）。App の ack は現在の pending の `seq` と照合し、古い ack で新しい要求を消さない
 - **面は自分宛ての種別の要求だけを適用する**（`fileRefRequestForKind`）。作業フォルダ面はスキル要求を、スキル面は作業フォルダ要求を消費しない。モードを切り替えてから対応する面が受け取るため、相手側の面が動くのは 1 レンダーの間だけになる
 - 適用の印は `FileBrowser` の ref が持ち、適用の直前に記録する。Effect の再実行（StrictMode）では二重に適用しない。`openFileTab` は同一パスでも新しい state を返すため、「タブが増えない」ことは 1 回適用の根拠にならない

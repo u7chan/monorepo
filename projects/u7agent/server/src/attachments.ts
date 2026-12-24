@@ -1,11 +1,11 @@
 /**
- * チャットの添付ファイル。本文へ画像を混ぜず (マルチモーダル注入はしない)、プロジェクトの
- * リポジトリ内にファイルを作らないよう、保存先は所属スペースの添付置き場 (app-paths.ts の
- * `sessionUploadsRel`) へ固定する。モデルへはプロジェクトの cwd からでも開けるよう、注記で絶対パスを知らせる。
+ * チャットの添付ファイル。本文へ画像を混ぜず (マルチモーダル注入はしない)、作業フォルダに
+ * ファイルを混ぜないよう、保存先は所属スペースの添付置き場 (app-paths.ts の
+ * `sessionUploadsRel`) へ固定する。モデルへは会話の cwd からでも開けるよう、注記で絶対パスを知らせる。
  * 組み立てと検証はここだけに置く。
  */
 import { httpError } from "./http";
-import { normalizeWorkspacePath } from "./projects";
+import { normalizeWorkspacePath } from "./workspace-cwd";
 
 /** 1 メッセージに添付できる件数。サンドボックスの保存名と違い、ここはリクエストの契約。 */
 export const MAX_ATTACHMENTS = 10;

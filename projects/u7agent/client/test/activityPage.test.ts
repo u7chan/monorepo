@@ -13,7 +13,7 @@ import type { ActivityRowServe } from "../src/lib/activityServe";
 import type { ActivityServiceView } from "../src/lib/activityServe";
 import { createRuntimeServeController, INITIAL_RUNTIME_SERVE_STATE } from "../src/lib/runtimeServe";
 import type { SessionsFetchSnapshot } from "../src/lib/sessionsFetch";
-import type { Project, SessionSummary } from "../src/types";
+import type { SessionSummary } from "../src/types";
 
 // api/http.ts は location.origin を読むため、node では最小の shim を置いてから読み込む
 globalThis.location ??= { origin: "http://localhost" } as Location;
@@ -27,7 +27,6 @@ const SPACES: Space[] = [
   { id: "default", name: "既定", createdAt: 0 },
   { id: "space-1111111111111111", name: "デモ", createdAt: 1 },
 ];
-const PROJECTS: Project[] = [{ id: "project-1", cwd: "proj-a", name: "demo-api", createdAt: 0 }];
 
 const LOADED: SessionsFetchSnapshot = { loaded: true, pending: false, failed: false, lastSuccessAt: NOW - 8_000 };
 
@@ -61,7 +60,6 @@ function render(
     createElement(ConfirmProvider, {
       children: createElement(ActivityPage, {
         sessions,
-        projects: PROJECTS,
         spaces: SPACES,
         fetch: options.fetch ?? LOADED,
         onReload: async () => true,
@@ -97,7 +95,6 @@ const RUNNING = summary({
   title: "ヘッダーのレイアウトを調整する",
   status: "running",
   runStartedAt: NOW - 758_500,
-  projectId: "project-1",
 });
 const WAITING = summary({
   sessionId: "wait-1",
@@ -123,13 +120,11 @@ test("全スペースの進行中と直近の終了を 1 画面に出し、区�
   assert.ok(text.includes("実行中 1"));
   assert.ok(text.includes("回答待ち 1"));
   assert.ok(text.includes("直近の終了 1"));
-  // 行の情報: タイトル・スペースバッジ・エージェント名・所属プロジェクト・状態ラベル
+  // 行の情報: タイトル・スペースバッジ・エージェント名・状態ラベル
   assert.ok(text.includes("ヘッダーのレイアウトを調整する"));
   assert.ok(text.includes("API の認証方式を整理する"));
   assert.ok(text.includes("デモ"), "別スペースの行にもスペース名を出す");
   assert.ok(text.includes("開発アシスタント"));
-  assert.ok(text.includes("demo-api"));
-  assert.ok(text.includes("未所属"));
   assert.ok(text.includes("圧縮中 0"));
 });
 
@@ -318,7 +313,6 @@ function finishedRow(overrides: Partial<SessionSummary> = {}): ActivityRow {
         ...overrides,
       }),
     ],
-    [],
     NOW,
   );
   assert.ok(row);

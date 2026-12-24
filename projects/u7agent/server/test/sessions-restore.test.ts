@@ -9,7 +9,6 @@ import { allowsNaturalInvocation, createAgentCatalog } from "../src/agents";
 import { AppDb, type AssistantMetricsStore } from "../src/app-db";
 import { sessionUploadsRel } from "../src/app-paths";
 import { BUILTIN_SKILLS } from "../src/builtin-skills";
-import { ProjectStore } from "../src/projects";
 import type { SandboxWorkspaceClient } from "../src/sandbox/client";
 import type { SessionRecord } from "../src/session-record";
 import { listSessionSkills, type SessionSkillsInput } from "../src/session-skills";
@@ -23,6 +22,7 @@ import {
 } from "../src/session-store";
 import type { EventEntry, SessionPayload } from "../src/schema";
 import { createStubPi, STUB_MODEL, STUB_PLAIN_MODEL, STUB_USAGE, waitFor, type StubSession } from "./stub-pi";
+import { createLegacyProjectSession } from "./legacy-project-session";
 
 function stubWorkspace(): { workspace: SandboxWorkspaceClient; dirs: string[]; listings: string[] } {
   const dirs: string[] = [];
@@ -69,14 +69,12 @@ function createStore(
     pi?: ReturnType<typeof createStubPi> | null;
     workspace: SandboxWorkspaceClient;
     catalog?: ReturnType<typeof createAgentCatalog>;
-    projects?: ProjectStore;
     assistantMetrics?: AssistantMetricsStore | null;
   },
 ): SessionStore {
   return new SessionStore({
     pi: (options.pi ?? null) as never,
     catalog: options.catalog ?? createAgentCatalog(),
-    projects: options.projects ?? null,
     storeDir,
     workspace: options.workspace,
     rootCwd: "/tmp/project",
@@ -92,7 +90,6 @@ async function readMeta(id: string, storeDir: string): Promise<Record<string, un
 function skillsInputOf(record: SessionRecord, workspace: SandboxWorkspaceClient): SessionSkillsInput {
   return {
     rootCwd: "/tmp/project",
-    relativeCwd: record.workdir,
     client: workspace,
     commonSkillNames: record.agent.commonSkillNames,
     builtinSkillNames: record.agent.builtinSkillNames,
@@ -1401,41 +1398,6 @@ test("sweep 中の同時 resolve は同じ record を共有する", async () => 
   }
 });
 
-test("プロジェクト解除は待機メッセージを破棄して実行しない", async () => {
-  const storeDir = await mkdtemp(join(tmpdir(), "sessions-release-"));
-  const { workspace } = stubWorkspace();
-  const catalog = createAgentCatalog();
-  try {
-    const projects = new ProjectStore();
-    const store = createStore(storeDir, {
-      pi: createStubPi({ chunkDelayMs: 40 }),
-      workspace,
-      catalog,
-      projects,
-    });
-    await store.init();
-    const project = projects.create({ cwd: "proj-a" });
-    const record = await store.create({ projectId: project.id });
-    const stub = record.session as StubSession;
-    store.postMessage(record, "実行中");
-    await waitFor(() => record.run?.status === "running", 2000, "running");
-    store.postMessage(record, "待機中");
-    assert.equal(record.queue.length, 1);
-
-    projects.remove(project.id);
-    await store.releaseProject(project.cwd);
-    assert.equal(record.queue.length, 0, "待機メッセージを破棄する");
-    await waitFor(() => record.run?.status !== "running", 3000, "run settled");
-    await new Promise((resolveTick) => setTimeout(resolveTick, 300));
-
-    const userTexts = stub.messages.filter((message) => message.role === "user").map((message) => message.content);
-    assert.deepEqual(userTexts, ["実行中"], "解除後に待機メッセージを実行しない");
-    await store.close();
-  } finally {
-    await rm(storeDir, { recursive: true, force: true });
-  }
-});
-
 test("保存に成功すると persistError が消える", async () => {
   const storeDir = await mkdtemp(join(tmpdir(), "sessions-persist-"));
   const { workspace } = stubWorkspace();
@@ -1478,46 +1440,6 @@ test("設定変更中のセッションは sweep の対象外にする", async (
     await store.sweep();
     assert.equal(store.get(record.id), undefined);
     await store.close();
-  } finally {
-    await rm(storeDir, { recursive: true, force: true });
-  }
-});
-
-test("プロジェクトを解除してもセッションと store は残り、未所属として解決される", async () => {
-  const storeDir = await mkdtemp(join(tmpdir(), "sessions-project-"));
-  const { workspace } = stubWorkspace();
-  const catalog = createAgentCatalog();
-  try {
-    const projects = new ProjectStore();
-    const store = createStore(storeDir, { pi: createStubPi(), workspace, catalog, projects });
-    await store.init();
-    const project = projects.create({ cwd: "proj-a" });
-    const record = await store.create({ projectId: project.id });
-    await store.flush(record);
-    assert.equal(store.payload(record).projectId, project.id);
-
-    projects.remove(project.id);
-    await store.releaseProject(project.cwd);
-    assert.equal(store.get(record.id), record, "セッションは live のまま残る");
-    assert.equal(store.payload(record).projectId, undefined, "未所属として解決される");
-    assert.equal((await readMeta(record.id, storeDir)).projectCwd, "proj-a", "所属の保存値は残す");
-    // 同じ cwd を再登録すると、再起動をまたぐ場合と同じく所属が戻る
-    const again = projects.create({ cwd: "proj-a" });
-    assert.equal(store.payload(record).projectId, again.id);
-
-    // 再起動後（新しい store）も保存値から所属を復元し、未登録なら未所属として解決する
-    await store.flush(record);
-    await store.close();
-    const projects2 = new ProjectStore();
-    const store2 = createStore(storeDir, { pi: createStubPi(), workspace, catalog, projects: projects2 });
-    await store2.init();
-    const restored = await store2.resolve(record.id);
-    assert.ok(restored);
-    assert.equal(store2.payload(restored).projectId, undefined, "未登録なら未所属");
-    assert.equal(restored.workdir, "proj-a", "登録が無くても projectCwd をそのまま cwd に使う");
-    projects2.create({ cwd: "proj-a" });
-    assert.ok(store2.payload(restored).projectId, "再登録で所属が戻る");
-    await store2.close();
   } finally {
     await rm(storeDir, { recursive: true, force: true });
   }
@@ -1608,71 +1530,45 @@ test("persist は file の失敗を error に残し、次の保存で再試行�
   }
 });
 
-test("プロジェクト所属セッションは登録ディレクトリを cwd にし、作成も復元も mkdir しない", async () => {
+test("過去のプロジェクト会話は保存済みの projectCwd で復元し、mkdir しない", async () => {
   const storeDir = await mkdtemp(join(tmpdir(), "sessions-project-cwd-"));
-  const { workspace, dirs, listings } = stubWorkspace();
+  const { workspace, dirs } = stubWorkspace();
   const catalog = createAgentCatalog();
   try {
-    const projects = new ProjectStore();
-    const project = projects.create({ cwd: "repos/app" });
-    const pi1 = createStubPi();
-    const store1 = createStore(storeDir, { pi: pi1, workspace, catalog, projects });
+    const store1 = createStore(storeDir, { pi: createStubPi(), workspace, catalog });
     await store1.init();
-    const record = await store1.create({ projectId: project.id });
-    assert.equal(record.workdir, "repos/app", "cwd は登録ディレクトリそのもの");
-    assert.equal(pi1.createInputs.at(-1)?.cwd, "repos/app", "SDK セッションへも同じ cwd を渡す");
-    assert.deepEqual(listings, ["repos/app"], "存在確認だけを行う");
-    assert.deepEqual(dirs, [], "プロジェクトのディレクトリは作らない");
-    await store1.flush(record);
-
-    // JSONL の header にも実際の cwd (絶対パス) が残る
-    const file = await readFile(sessionJsonlPath(record.id, storeDir), "utf8");
-    const parsed = parseSessionFile(file, record.id);
-    assert.equal(parsed.kind, "ok");
-    if (parsed.kind !== "ok") throw new Error("unreachable");
-    assert.equal(parsed.header.cwd, "/tmp/project/repos/app");
+    const first = await createLegacyProjectSession(store1, "repos/app");
+    const second = await createLegacyProjectSession(store1, "repos/app");
     await store1.close();
+    dirs.length = 0;
 
-    // 復元は meta.projectCwd から解決し、未登録でも同じディレクトリを使う (mkdir しない)
     const pi2 = createStubPi();
     const store2 = createStore(storeDir, { pi: pi2, workspace, catalog });
     await store2.init();
-    const restored = await store2.resolve(record.id);
-    assert.ok(restored);
-    assert.equal(store2.payload(restored).cwd, "repos/app");
-    assert.equal(pi2.createInputs.at(-1)?.cwd, "repos/app");
-    assert.equal(restored.projectCwd, "repos/app");
-    assert.equal(restored.projectId, undefined, "未登録なので所属は未解決");
-    assert.deepEqual(dirs, [], "復元でもプロジェクトのディレクトリは作らない");
+    // 未ロードの一覧でも、同じ作業フォルダの会話を引き当てられる
+    assert.deepEqual(
+      store2.list().map((item) => [item.projectSession, item.projectCwd]),
+      [
+        [true, "repos/app"],
+        [true, "repos/app"],
+      ],
+    );
+    for (const { id } of [first, second]) {
+      const restored = await store2.resolve(id);
+      assert.ok(restored);
+      assert.equal(store2.payload(restored).cwd, "repos/app");
+      assert.equal(pi2.createInputs.at(-1)?.cwd, "repos/app", "SDK セッションへも同じ cwd を渡す");
+      await store2.flush(restored);
+      assert.equal((await readMeta(id, storeDir)).projectCwd, "repos/app", "保存し直しても残る");
+    }
+    assert.deepEqual(dirs, [], "共有ディレクトリは作らない");
     await store2.close();
   } finally {
     await rm(storeDir, { recursive: true, force: true });
   }
 });
 
-test("同一プロジェクトの別セッションは同じ作業ディレクトリを共有する", async () => {
-  const storeDir = await mkdtemp(join(tmpdir(), "sessions-project-share-"));
-  const { workspace, dirs } = stubWorkspace();
-  const catalog = createAgentCatalog();
-  try {
-    const projects = new ProjectStore();
-    const project = projects.create({ cwd: "repos/app" });
-    const pi = createStubPi();
-    const store = createStore(storeDir, { pi, workspace, catalog, projects });
-    await store.init();
-    const first = await store.create({ projectId: project.id });
-    const second = await store.create({ projectId: project.id });
-    assert.notEqual(first.id, second.id);
-    assert.equal(store.payload(first).cwd, store.payload(second).cwd);
-    assert.equal(store.payload(first).cwd, "repos/app");
-    assert.deepEqual(dirs, [], "どちらのセッションもディレクトリを作らない");
-    await store.close();
-  } finally {
-    await rm(storeDir, { recursive: true, force: true });
-  }
-});
-
-test("未所属セッションは従来どおりスクラッチを作る", async () => {
+test("新規の会話は会話ごとのスクラッチを作る", async () => {
   const storeDir = await mkdtemp(join(tmpdir(), "sessions-scratch-"));
   const { workspace, dirs } = stubWorkspace();
   try {

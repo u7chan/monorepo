@@ -13,9 +13,9 @@ export type WorkFolderCopyActionKind = "copy-session-id" | "copy-absolute-path";
 
 export type WorkFolderAction = RowMenuAction<WorkFolderActionKind>;
 
-/** 未所属会話の末尾。追加スペースの `<appdir>/spaces/<spaceId>/sessions/<id>` も最後の 2 段で同じ形になる */
+/** 会話ごとのスクラッチの末尾。追加スペースの `<appdir>/spaces/<spaceId>/sessions/<id>` も最後の 2 段で同じ形になる */
 const SCRATCH_TAIL_SEGMENTS = 2;
-/** プロジェクト所属の末尾。登録ディレクトリを共有する会話が複数あるため、ディレクトリ名 1 段だけ残す */
+/** 過去のプロジェクト会話の末尾。ディレクトリを共有する会話が複数あるため、ディレクトリ名 1 段だけ残す */
 const PROJECT_TAIL_SEGMENTS = 1;
 
 export type WorkFolderPathParts = {
@@ -27,7 +27,7 @@ export type WorkFolderPathParts = {
 
 /**
  * パスを「省略される前置き」と「幅を確保する末尾」に分ける (表示側で前置きだけを縮めるため)。
- * 末尾の段数を決めるのはセッション種別だけで、未取得 (undefined) はプロジェクト相当の 1 段に倒す。
+ * 末尾の段数を決めるのはセッション種別だけで、未取得 (undefined) は共有ディレクトリ相当の 1 段に倒す。
  */
 export function splitWorkFolderPath(path: string, projectSession?: boolean): WorkFolderPathParts {
   const segments = path
@@ -69,7 +69,7 @@ export const WORK_FOLDER_ABSOLUTE_MISSING = "ワークスペースの絶対パ�
 export type WorkFolderMenuInput = {
   /** 作業フォルダ (ワークスペース root 相対)。ワークスペース root 自身なら設定のファイルで表示する意味がない */
   root: string;
-  /** 選択中セッションの ID (`envScope.sessionId`)。空 = 会話がまだ無い (プロジェクト起点の新規会話) */
+  /** 選択中セッションの ID (`envScope.sessionId`)。空 = 会話がまだ無い */
   sessionId?: string;
   /** 作業フォルダの絶対パス (`workFolderAbsolutePath`)。undefined = ワークスペースの絶対パスが未取得 */
   absolutePath?: string;

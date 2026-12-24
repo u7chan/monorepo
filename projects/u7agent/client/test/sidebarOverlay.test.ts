@@ -9,8 +9,8 @@ import type { RuntimeStatus } from "../src/hooks/runtimeStatus";
 import { serveProps } from "./serve-fixture";
 
 const IDLE: RuntimeStatus = { text: "", error: false };
-/** 作業先チップ。☰ の位置だけを見るテストなので値は固定でよい */
-const SCOPE = { label: "未所属", project: false, root: "" };
+/** 共有フォルダのチップ。☰ の位置だけを見るテストなので値は固定でよい */
+const SHARED_FOLDER = "work/hello";
 /** 読み上げ名。singleColumn の SingleColumnBar と設定ページのヘッダも同じ名前を使う */
 const NAV_MARK = 'aria-label="ナビゲーションを開く"';
 
@@ -18,7 +18,7 @@ function renderTopbar(nav?: { onOpen: () => void }): string {
   return renderToStaticMarkup(
     createElement(Topbar, {
       serve: serveProps(),
-      scope: SCOPE,
+      sharedFolder: SHARED_FOLDER,
       runtimeStatus: IDLE,
       notify: { on: false, ring: 0, deliverable: true, onToggle: () => {} },
       nav,
@@ -41,7 +41,7 @@ function renderSettingsHeader(options: { onOpenNav?: () => void; singleColumn?: 
 
 test("desktop のバーは overlay のときだけ ☰ を作業先チップの左に出す", () => {
   const overlay = renderTopbar({ onOpen: () => {} });
-  assert.ok(overlay.indexOf(NAV_MARK) < overlay.indexOf(SCOPE.label), "☰ が作業先チップより右にある");
+  assert.ok(overlay.indexOf(NAV_MARK) < overlay.indexOf(SHARED_FOLDER), "☰ がチップより右にある");
   assert.match(overlay, /<button[^>]*aria-label="ナビゲーションを開く"/);
   // docked では左バーが常駐するので出さない
   assert.ok(!renderTopbar().includes(NAV_MARK));

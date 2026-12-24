@@ -1,7 +1,6 @@
 import { useCallback, useRef, useState, type RefObject } from "react";
 import { DEFAULT_FILES_MODE, filesModeForTarget, filesModeScopeChanged, type FilesMode } from "../lib/fileRefRequest";
 import type { FileRefTarget } from "../lib/fileRef";
-import { sessionFilesDefaultOpen } from "../lib/sessionFiles";
 import { nextSheetView, type SheetView } from "../lib/sheetView";
 import { useExitPhase } from "./useExitPhase";
 import type { ExitPhase } from "../lib/exitPhase";
@@ -42,8 +41,6 @@ export type SessionFilesFace = {
   closeSheet: () => void;
   /** 面のモードだけを既定 (作業フォルダ) へ戻す */
   backToWork: () => void;
-  /** 利用者操作の新規会話の入口。プロジェクト配下のときだけ desktop のパネルを開く */
-  openForNewChat: (projectId: string) => void;
   /** 要求の種別へ面のモードを合わせてから開く (逆向きの参照も面が入れ替わって消費する) */
   openTarget: (target: FileRefTarget) => void;
 };
@@ -73,7 +70,7 @@ export function useSessionFilesFace({
   // 面のモード (作業フォルダ / スキル)。要求の種別で切り替え、閉じる導線 / セッション切替 / チャット以外への
   // 移動 / singleColumn ⇄ desktop の切替で既定 (作業フォルダ) へ戻す
   const [mode, setMode] = useState<FilesMode>(DEFAULT_FILES_MODE);
-  // モードを既定へ戻す契機の監視キー。root (cwd) だけでは同一プロジェクトのセッション切替 / 新規チャットを
+  // モードを既定へ戻す契機の監視キー。root (cwd) だけでは作業フォルダを共有する会話の切替 / 新規チャットを
   // 拾えないため、選択中セッションの識別子も見る (シートの閉じと同じ描画中の同期で反映する)
   const [modeScope, setModeScope] = useState(() => ({ singleColumn, view, sessionId }));
   if (filesModeScopeChanged(modeScope, { singleColumn, view, sessionId })) {
@@ -114,12 +111,6 @@ export function useSessionFilesFace({
     setSheetRequested(false);
     setMode(DEFAULT_FILES_MODE);
   }, []);
-  const openForNewChat = useCallback(
-    (projectId: string) => {
-      setPanelRequested(sessionFilesDefaultOpen({ singleColumn, projectId }));
-    },
-    [singleColumn],
-  );
   const openTarget = useCallback(
     (target: FileRefTarget) => {
       setMode(filesModeForTarget(target));
@@ -143,7 +134,6 @@ export function useSessionFilesFace({
     closePanel,
     closeSheet,
     backToWork,
-    openForNewChat,
     openTarget,
   };
 }

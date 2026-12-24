@@ -78,7 +78,7 @@ test("popover は常時 mount し、トリガーと dialog の関係を属性で
     { status: "loading" },
     { status: "unavailable" },
     { status: "error", message: "503" },
-    { status: "ready", skills: [], projectSkills: false },
+    { status: "ready", skills: [] },
     {
       status: "ready",
       skills: [
@@ -94,7 +94,6 @@ test("popover は常時 mount し、トリガーと dialog の関係を属性で
           shadows: [],
         },
       ],
-      projectSkills: true,
     },
   ];
   for (const state of states) {
@@ -134,7 +133,7 @@ test("popover は常時 mount し、トリガーと dialog の関係を属性で
   // 失敗と 0 件はどちらも 1 行 + 再取得 (行は出さない)
   for (const state of [
     { status: "error", message: "503" } as SessionSkillsState,
-    { status: "ready", skills: [], projectSkills: false } as SessionSkillsState,
+    { status: "ready", skills: [] } as SessionSkillsState,
   ]) {
     const markup = renderToStaticMarkup(
       createElement(SkillPicker, {
@@ -167,7 +166,6 @@ test("popover は常時 mount し、トリガーと dialog の関係を属性で
             shadows: [],
           },
         ],
-        projectSkills: true,
       },
       rootCwd: "/workspace",
       singleColumn: false,
@@ -210,7 +208,6 @@ test("GitHub 同期は既定で畳み、リポジトリ数と件数だけを出�
             shadows: [],
           },
         ],
-        projectSkills: true,
       },
       rootCwd: "/workspace",
       singleColumn: false,
@@ -239,8 +236,8 @@ test("使われない行は出さず、優先される行の注意書きだけ�
           {
             name: "pdf",
             description: "PDF を読む",
-            scope: "project",
-            location: "/workspace/proj/.agents/skills/pdf/SKILL.md",
+            scope: "user",
+            location: "/workspace/.agents/skills/pdf/SKILL.md",
             relativePath: ".agents/skills/pdf/SKILL.md",
             disableModelInvocation: false,
             shadowed: false,
@@ -255,11 +252,10 @@ test("使われない行は出さず、優先される行の注意書きだけ�
             relativePath: null,
             disableModelInvocation: false,
             shadowed: true,
-            shadowedBy: "/workspace/proj/.agents/skills/pdf/SKILL.md",
+            shadowedBy: "/workspace/.agents/skills/pdf/SKILL.md",
             shadows: [],
           },
         ],
-        projectSkills: true,
       },
       rootCwd: "/workspace",
       singleColumn: false,

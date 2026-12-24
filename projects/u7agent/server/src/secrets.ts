@@ -1,6 +1,6 @@
 /**
- * 作業フォルダ (cwd) 単位の環境変数ストア。所有者は会話ではなく cwd で、プロジェクト所属なら
- * 登録ディレクトリ、未所属なら所属スペースのスクラッチ (既定スペースは `.u7agent/sessions/<id>`) を共有する。種別は平文の「変数」と
+ * 作業フォルダ (cwd) 単位の環境変数ストア。所有者は会話ではなく cwd で、
+ * 同じ作業フォルダを使う会話は同じ行を共有する。種別は平文の「変数」と
  * 暗号化して保存する「シークレット」で、シークレットは値を返す経路を持たない。
  * 設計 (名前 / 値の規則、注入経路、保証範囲) は docs/secrets.md を正とする。
  */
@@ -36,8 +36,6 @@ export interface SecretsList {
   items: SecretListItem[];
   /** この cwd の現在の世代 (起動時の値と比較して「再起動で反映」を出せるようにする) */
   generation: string;
-  /** cwd が登録プロジェクトのディレクトリか (UI の「このプロジェクトの設定です」の根拠) */
-  projectScoped: boolean;
 }
 
 export interface SecretMutation {
@@ -75,46 +73,30 @@ export interface SecretStore {
   reorderSecrets(cwd: string, ids: readonly string[]): void;
 }
 
-/** 要求元の特定。会話 (sessionId) か、まだ会話が無いプロジェクト起点の新規会話 (projectId) のどちらか */
+/** 要求元の会話 */
 export interface SecretScopeInput {
   sessionId?: string | undefined;
-  projectId?: string | undefined;
 }
 
 export interface SecretScope {
   /** rootCwd 相対の作業フォルダ */
   cwd: string;
-  projectScoped: boolean;
 }
 
 export interface SecretScopeDeps {
   /** 会話 id → 作業ディレクトリ。未知の会話は undefined (ServeSessionLookup と同じ形) */
   sessions: { workdirOfId(id: string): string | undefined };
-  /** プロジェクト id → 登録ディレクトリ */
-  projects: { get(id: string): { cwd: string } | undefined; findByCwd(cwd: string): unknown };
 }
 
-/**
- * 要求元を cwd へ解決する唯一の点。会話 id は作業ディレクトリを引き、会話がまだ無いプロジェクト起点の
- * 新規会話はプロジェクト id を引く。両方 / どちらも無い指定は受け付けない (曖昧なまま操作させない)。
- */
-export function createSecretScope({ sessions, projects }: SecretScopeDeps) {
+/** 要求元の会話を cwd へ解決する唯一の点 (client は cwd を送らない)。 */
+export function createSecretScope({ sessions }: SecretScopeDeps) {
   return {
     resolve(input: SecretScopeInput): SecretScope {
       const sessionId = input.sessionId?.trim() ?? "";
-      const projectId = input.projectId?.trim() ?? "";
-      if (sessionId && projectId) throw httpError(400, "sessionId と projectId はどちらか一方だけ指定できます");
-      if (sessionId) {
-        const cwd = sessions.workdirOfId(sessionId);
-        if (cwd === undefined) throw httpError(404, "Session not found");
-        return { cwd, projectScoped: Boolean(projects.findByCwd(cwd)) };
-      }
-      if (projectId) {
-        const project = projects.get(projectId);
-        if (!project) throw httpError(404, "Project not found");
-        return { cwd: project.cwd, projectScoped: true };
-      }
-      throw httpError(400, "sessionId か projectId が必要です");
+      if (!sessionId) throw httpError(400, "sessionId が必要です");
+      const cwd = sessions.workdirOfId(sessionId);
+      if (cwd === undefined) throw httpError(404, "Session not found");
+      return { cwd };
     },
   };
 }
@@ -233,7 +215,7 @@ export class SecretService {
 
   list(scope: SecretScope): SecretsList {
     const rows = this.#rows(scope.cwd);
-    return { items: rows.map(itemOf), generation: secretGeneration(rows), projectScoped: scope.projectScoped };
+    return { items: rows.map(itemOf), generation: secretGeneration(rows) };
   }
 
   reorder(scope: SecretScope, ids: readonly string[]): SecretsList {

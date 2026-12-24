@@ -130,7 +130,7 @@ export const HealthSchema = z.object({
       dirty: z.number().optional(),
     })
     .optional(),
-  /** アプリデータ (プロジェクト / カタログ) の SQLite。null は永続化なし (未設定・テスト) */
+  /** アプリデータ (カタログなど) の SQLite。null は永続化なし (未設定・テスト) */
   appDb: z
     .object({
       path: z.string().nullable(),

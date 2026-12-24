@@ -9,6 +9,7 @@ import test from "node:test";
 import { createBffApp } from "../src/app";
 import type { SandboxWorkspaceClient } from "../src/sandbox/client";
 import { asPiBff, createStubPi, waitFor } from "./stub-pi";
+import { createLegacyProjectSession } from "./legacy-project-session";
 
 const CWD = "/workspace";
 
@@ -37,14 +38,13 @@ async function openBff() {
   };
 }
 
-test("同じ作業フォルダの兄弟会話が実行中なら busy、別フォルダと未所属は巻き込まない", async () => {
+test("同じ作業フォルダの兄弟会話が実行中なら busy、別フォルダは巻き込まない", async () => {
   const { bff, close } = await openBff();
   try {
-    const project = bff.projects.create({ cwd: "projects/app" });
-    const first = await bff.store.create({ projectId: project.id });
-    const second = await bff.store.create({ projectId: project.id });
+    const first = await createLegacyProjectSession(bff.store, "projects/app");
+    const second = await createLegacyProjectSession(bff.store, "projects/app");
     const unowned = await bff.store.create({});
-    // プロジェクト会話は同じ cwd、未所属は会話ごとの scratch
+    // 過去のプロジェクト会話は同じ cwd、それ以外は会話ごとの scratch
     assert.equal(first.workdir, "projects/app");
     assert.equal(second.workdir, first.workdir);
     assert.notEqual(unowned.workdir, first.workdir);
@@ -57,31 +57,8 @@ test("同じ作業フォルダの兄弟会話が実行中なら busy、別フォ
 
     // 自分が実行中でも、同じ cwd の兄弟 (idle) から見ても busy
     assert.equal(bff.store.busyInWorkdir(second.workdir), true);
-    // 別の作業フォルダ (未所属の scratch) は巻き込まない
+    // 別の作業フォルダ (会話ごとの scratch) は巻き込まない
     assert.equal(bff.store.busyInWorkdir(unowned.workdir), false);
-
-    await bff.store.stop(first).catch(() => undefined);
-    await waitFor(() => !bff.store.busyInWorkdir(first.workdir), 5000, "run settled");
-  } finally {
-    await close();
-  }
-});
-
-test("同じプロジェクトでも、所属が外れた会話の cwd は判定に使える (projectId に依存しない)", async () => {
-  // store の判定は record.workdir だけを見るため、プロジェクト登録を解除して projectId が消えても
-  // cwd が同じなら兄弟として扱える (client 側の先回りは projectId 依存なので、そこは BFF が受け止める)
-  const { bff, close } = await openBff();
-  try {
-    const project = bff.projects.create({ cwd: "projects/app" });
-    const first = await bff.store.create({ projectId: project.id });
-    const second = await bff.store.create({ projectId: project.id });
-    bff.projects.remove(project.id);
-    await bff.store.releaseProject(project.cwd);
-
-    bff.store.postMessage(first, "こんにちは");
-    await waitFor(() => bff.store.busyInWorkdir(first.workdir), 2000, "run started after release");
-    assert.equal(first.projectId, undefined, "所属が外れている");
-    assert.equal(bff.store.busyInWorkdir(second.workdir), true, "cwd が同じなら兄弟として見る");
 
     await bff.store.stop(first).catch(() => undefined);
     await waitFor(() => !bff.store.busyInWorkdir(first.workdir), 5000, "run settled");

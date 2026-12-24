@@ -3,13 +3,11 @@ import type { SidebarResize } from "../hooks/useSidebarWidth";
 import type { U7Agent } from "../hooks/useU7Agent";
 import { cn } from "../lib/cn";
 import { type SettingsSection, type SidebarMode } from "../lib/settingsNav";
-import { groupSessionsByProject } from "../lib/sessionsByProject";
-import { sidebarProjectsStore } from "../lib/sidebarProjects";
+import { sortSessions } from "../lib/sessionList";
 import { sidebarSectionsStore, type SidebarSectionId } from "../lib/sidebarSections";
 import { CloseIcon, DisclosureChevronIcon, GearIcon, LogoStarIcon, PlusIcon } from "./icons";
 import { ActivityEntry, type ActivityEntryProps } from "./ActivityEntry";
 import { MenuItem } from "./MenuItem";
-import { ProjectRow } from "./sidebar/ProjectRow";
 import { SessionList } from "./sidebar/SessionList";
 import { SidebarResizeHandle } from "./sidebar/SidebarResizeHandle";
 import { SettingsNav } from "./sidebar/SettingsNav";
@@ -21,7 +19,6 @@ export type SidebarProps = Omit<
     | "sessions"
     | "sessionId"
     | "agents"
-    | "projects"
     | "newChat"
     | "selectSession"
     | "renameSession"
@@ -29,7 +26,6 @@ export type SidebarProps = Omit<
     | "forkSession"
     | "clearHistory"
     | "deleteSession"
-    | "deleteProject"
     | "togglePinned"
   >,
   | "newChat"
@@ -39,7 +35,6 @@ export type SidebarProps = Omit<
   | "forkSession"
   | "clearHistory"
   | "deleteSession"
-  | "deleteProject"
   | "togglePinned"
 > & {
   /** 会話一覧の見出しに出す現在の会話スペース名 */
@@ -47,14 +42,14 @@ export type SidebarProps = Omit<
   pinError?: string;
   /** BFF が返すデプロイ済みビルドの識別子 (health の `versions.commitHash`)。ローカル開発では未設定 */
   commitHash?: string;
-  /** 追加スペース (会話専用) か。Projects を出さず、チップをアクセントで出す */
+  /** 追加スペースか。スペースのチップをアクセントで出す */
   conversationOnly: boolean;
   mode: SidebarMode;
   onSelectMode: (mode: SidebarMode) => void;
   activeSettingsSection: SettingsSection;
   /** 直近の通知の送信が失敗しているか (設定ナビの ⚠)。設定ページを開いていなくても要る */
   notificationsFailed: boolean;
-  newChat: (agentId?: string, projectId?: string) => void;
+  newChat: (agentId?: string) => void;
   selectSession: (sessionId: string) => void;
   renameSession: (sessionId: string) => void;
   handoffSession: (sessionId: string) => void;
@@ -62,7 +57,6 @@ export type SidebarProps = Omit<
   /** 会話履歴のクリア。未指定の呼び出し側は行メニューに項目を出さない */
   clearHistory?: (sessionId: string) => void;
   deleteSession: (sessionId: string) => void;
-  deleteProject: (projectId: string) => void;
   togglePinned: (sessionId: string) => void;
   /** AI要約の状態 / 再要約を開く。未指定の呼び出し側は行メニューに項目を出さない */
   onOpenTitleSummary?: (sessionId: string) => void;
@@ -70,7 +64,6 @@ export type SidebarProps = Omit<
   onExportSession?: (sessionId: string) => void;
   /** 実行状況 (全スペース横断) の入口。nav モードで「新しい会話」の直下に置く */
   activity?: ActivityEntryProps;
-  onNewProject: () => void;
   onOpenSettingsSection: (section: SettingsSection) => void;
   /** sheet variant のときだけ使う (モバイルのドロワーを閉じる) */
   onClose?: () => void;
@@ -85,7 +78,6 @@ export function Sidebar({
   activeSettingsSection,
   notificationsFailed,
   activity,
-  onNewProject,
   onOpenSettingsSection,
   onOpenTitleSummary,
   onExportSession,
@@ -103,7 +95,6 @@ export function Sidebar({
     sessions,
     sessionId,
     agents,
-    projects,
     newChat,
     selectSession,
     renameSession,
@@ -111,31 +102,19 @@ export function Sidebar({
     forkSession,
     clearHistory,
     deleteSession,
-    deleteProject,
     togglePinned,
   } = props;
-  // 既定は畳み (保存値が無ければ空 = 全行 closed)。書き込みは Effect ではなくクリック時に済ませる
-  const [expanded, setExpanded] = useState<string[]>(() => sidebarProjectsStore.read());
   const [expandedSections, setExpandedSections] = useState<SidebarSectionId[]>(() => sidebarSectionsStore.read());
-  const { groups, unassigned } = groupSessionsByProject(sessions, projects);
+  const sorted = sortSessions(sessions);
 
-  /** 展開の集合を差し替えて保存する (末尾 = 今回開いた cwd) */
-  const setProjectOpen = (cwd: string, open: boolean) => {
-    const next = expanded.filter((item) => item !== cwd);
-    if (open) next.push(cwd);
-    setExpanded(next);
-    sidebarProjectsStore.write(next);
-  };
+  const chatsOpen = expandedSections.includes("unassigned");
 
-  const setSectionOpen = (section: SidebarSectionId, open: boolean) => {
-    const next = expandedSections.filter((item) => item !== section);
-    if (open) next.push(section);
+  // 書き込みは Effect ではなくクリック時に済ませる
+  const toggleChats = () => {
+    const next: SidebarSectionId[] = chatsOpen ? [] : ["unassigned"];
     setExpandedSections(next);
     sidebarSectionsStore.write(next);
   };
-
-  const projectsOpen = expandedSections.includes("projects");
-  const unassignedOpen = expandedSections.includes("unassigned");
 
   return (
     <aside
@@ -194,109 +173,36 @@ export function Sidebar({
             <span>新しい会話</span>
           </button>
 
-          {/* 一覧のスクロール領域の外に置く (Projects / Chats をどれだけ畳んでも入口は動かない) */}
+          {/* 一覧のスクロール領域の外に置く (Chats を畳んでも入口は動かない) */}
           {activity ? <ActivityEntry {...activity} /> : null}
 
           {/* pr-2 は overlay scrollbar のサム避け。ガターが確保されない環境 (iOS / Android / macOS) では
               scrollbar-gutter が幅を取らず、2px だとサムが行の右端に重なる。::-webkit-scrollbar と同じ 8px */}
           <div className="scrollbar-stable grid min-h-0 flex-1 scroll-pt-8.5 scrollbar-thin content-start gap-4 overflow-y-auto pr-2">
-            {!conversationOnly ? (
-              <section className="grid">
-                <div className="flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    aria-expanded={projectsOpen}
-                    aria-controls="sidebar-projects-content"
-                    onClick={() => setSectionOpen("projects", !projectsOpen)}
-                    className="sidebar-category-toggle flex min-h-7 min-w-0 flex-1 items-center gap-2 rounded-md px-2.5 text-left outline-none focus-visible:ring-1 focus-visible:ring-focus focus-visible:ring-inset"
-                  >
-                    <DisclosureChevronIcon />
-                    <span className="truncate text-2xs font-semibold tracking-widest text-ink-faint uppercase">
-                      Projects
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSectionOpen("projects", true);
-                      onNewProject();
-                    }}
-                    className="inline-flex min-h-7 items-center gap-1 rounded-lg border border-dashed border-line px-2 text-1xs text-ink-soft transition-colors hover:border-accent/50 hover:text-accent-text"
-                  >
-                    <PlusIcon />
-                    New Project
-                  </button>
-                </div>
-                <div id="sidebar-projects-content" className="tree-fold" data-open={projectsOpen} inert={!projectsOpen}>
-                  <div>
-                    <div className="sidebar-category-content mt-2 grid gap-2">
-                      {groups.length === 0 ? (
-                        <div className="rounded-lg px-1 py-1 text-1xs text-ink-faint">プロジェクトはまだありません</div>
-                      ) : (
-                        <div className="grid gap-1.5">
-                          {groups.map((group) => (
-                            <ProjectRow
-                              key={group.project.id}
-                              project={group.project}
-                              sessions={group.sessions}
-                              agents={agents}
-                              sessionId={sessionId}
-                              open={expanded.includes(group.project.cwd)}
-                              onToggle={() => setProjectOpen(group.project.cwd, !expanded.includes(group.project.cwd))}
-                              onNewChat={() => {
-                                setProjectOpen(group.project.cwd, true);
-                                newChat(undefined, group.project.id);
-                              }}
-                              onDelete={() => deleteProject(group.project.id)}
-                              onSelectSession={selectSession}
-                              onRenameSession={renameSession}
-                              onDeleteSession={deleteSession}
-                              onTogglePinnedSession={togglePinned}
-                              onHandoffSession={handoffSession}
-                              onForkSession={forkSession}
-                              {...(onExportSession ? { onExportSession } : {})}
-                              {...(clearHistory ? { onClearHistorySession: clearHistory } : {})}
-                              {...(onOpenTitleSummary ? { onOpenTitleSummary } : {})}
-                            />
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </section>
-            ) : null}
-
             <section className="grid min-w-0">
               <div className="sticky top-0 z-10 flex min-w-0 items-center gap-2 bg-panel">
                 <button
                   type="button"
-                  aria-expanded={unassignedOpen}
+                  aria-expanded={chatsOpen}
                   aria-controls="sidebar-unassigned-content"
-                  onClick={() => setSectionOpen("unassigned", !unassignedOpen)}
+                  onClick={toggleChats}
                   className="sidebar-category-toggle flex min-h-8.5 min-w-0 shrink-0 grow basis-auto items-center gap-2 rounded-md px-2.5 text-left outline-none focus-visible:ring-1 focus-visible:ring-focus focus-visible:ring-inset"
                 >
                   <DisclosureChevronIcon />
                   <span className="shrink-0 text-2xs font-semibold tracking-widest text-ink-faint uppercase">
                     Chats
                   </span>
-                  <span className="min-w-0 flex-1 truncate text-2xs text-ink-ghost">未所属</span>
                 </button>
                 <SpaceChip name={spaceName} accent={conversationOnly} onOpen={() => onOpenSettingsSection("spaces")} />
               </div>
-              <div
-                id="sidebar-unassigned-content"
-                className="tree-fold"
-                data-open={unassignedOpen}
-                inert={!unassignedOpen}
-              >
+              <div id="sidebar-unassigned-content" className="tree-fold" data-open={chatsOpen} inert={!chatsOpen}>
                 <div>
                   <div className="sidebar-category-content mt-2 grid gap-2">
-                    {unassigned.length === 0 ? (
-                      <div className="rounded-lg px-1 py-1 text-1xs text-ink-faint">未所属のセッションはありません</div>
+                    {sorted.length === 0 ? (
+                      <div className="rounded-lg px-1 py-1 text-1xs text-ink-faint">会話はまだありません</div>
                     ) : (
                       <SessionList
-                        sessions={unassigned}
+                        sessions={sorted}
                         agents={agents}
                         sessionId={sessionId}
                         onSelect={selectSession}

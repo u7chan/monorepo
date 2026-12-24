@@ -24,6 +24,7 @@ import type { SharedContentRow } from "../src/shared-content-repository";
 import { contentTypeFor } from "../src/shared-contents";
 import type { PiSessionEvent, PiSessionEventListener, PiSessionLike } from "../src/sessions";
 import { jsonBody, jsonPost, jsonPut } from "./http-helpers";
+import { createLegacyProjectSession } from "./legacy-project-session";
 import { asPiBff, createStubPi, waitFor } from "./stub-pi";
 
 const KEY = `1:${Buffer.alloc(SECRET_KEY_BYTES, 11).toString("base64")}`;
@@ -210,9 +211,6 @@ async function setup(options: { credentials?: boolean; capabilities?: string[] }
     },
     cloudflareFetch,
   });
-  const { project } = await jsonBody(
-    await bff.app.request("/api/projects", jsonPost({ cwd: "projects/app", name: "app" })),
-  );
   if (options.credentials !== false) {
     await bff.app.request(
       "/api/settings/cloudflare",
@@ -220,8 +218,7 @@ async function setup(options: { credentials?: boolean; capabilities?: string[] }
     );
   }
   const createConversation = async () => {
-    const created = await jsonBody(await bff.app.request("/api/sessions", jsonPost({ projectId: project.id })));
-    const id = created.sessionId as string;
+    const { id } = await createLegacyProjectSession(bff.store, "projects/app");
     const agent = agents.get(id);
     assert.ok(agent);
     return { id, agent };

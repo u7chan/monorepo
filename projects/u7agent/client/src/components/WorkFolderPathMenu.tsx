@@ -18,7 +18,7 @@ export type WorkFolderPathMenuProps = {
   absolutePath?: string;
   /** 選択中セッションの ID (`envScope.sessionId`)。空 = 会話がまだ無い */
   sessionId?: string;
-  /** プロジェクト所属なら末尾 1 段、未所属なら 2 段。undefined はプロジェクト相当 */
+  /** 過去のプロジェクト会話なら末尾 1 段、それ以外は 2 段。undefined は 1 段 */
   projectSession?: boolean;
   /** ⋯ の「設定のファイルで表示」から、このフォルダを設定 → ファイルのツリーで示す */
   onOpenFilesSettings: (root: string) => void;
@@ -93,8 +93,8 @@ export function WorkFolderPathMenu({
       {/* パスと ⋯ は折り返さない 1 つの組にする。組の中で折り返すと、帯の幅が足りないときも
           パスが細い段に残って ⋯ だけが落ち、短いパスが省略される */}
       <div ref={groupRef} className="flex min-w-0 items-center gap-x-1.5">
-        {/* 前置きだけを縮め、末尾 (未所属会話ではセッション ID) は幅を確保する。末尾自身が段の幅を超える
-            長いプロジェクト名では max-w-full で末尾も truncate に落ちる */}
+        {/* 前置きだけを縮め、末尾 (ふつうはセッション ID) は幅を確保する。末尾自身が段の幅を超える
+            長いフォルダ名では max-w-full で末尾も truncate に落ちる */}
         <code title={root} className="flex min-w-0 items-center text-2xs leading-normal text-ink-muted">
           {prefix === "" ? null : (
             <span ref={prefixRef} className="min-w-0 truncate">

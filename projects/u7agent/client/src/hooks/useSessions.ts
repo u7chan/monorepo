@@ -53,9 +53,7 @@ export type UseSessionsParams = {
   agentId: string;
   agents: AgentDef[];
   setAgentId: (id: string) => void;
-  selectProject: (id: string) => void;
   /** state の反映を待たず読む (ensureSession が送信時に参照) */
-  selectedProjectIdRef: RefObject<string>;
   /** chat 状態の history。追加取得のカーソルは reducer が適用したページの値だけを使う */
   historyStateRef: RefObject<ChatHistoryState>;
   refreshHealth: (isCurrent?: () => boolean) => Promise<Health | null>;
@@ -76,8 +74,6 @@ export function useSessions({
   agentId,
   agents,
   setAgentId,
-  selectProject,
-  selectedProjectIdRef,
   historyStateRef,
   refreshHealth,
   setRuntimeStatus,
@@ -412,12 +408,9 @@ export function useSessions({
   );
 
   const newChat = useCallback(
-    (nextAgentId?: string, nextProjectId?: string): void => {
+    (nextAgentId?: string): void => {
       // 未作成チャットで選んだ agent は、最初の送信で作るセッションの初期値になる
       if (nextAgentId) setAgentId(nextAgentId);
-      // 作成先は引数で明示されたときだけプロジェクトにする。未指定は常に未所属へ戻し、
-      // 前の会話や最後に開いたプロジェクトを引き継がない
-      selectProject(nextProjectId ?? "");
       selectionSeqRef.current += 1;
       sessionOpsRef.current += 1;
       fileRefRequests.clear();
@@ -432,11 +425,11 @@ export function useSessions({
       sessionIdRef.current = "";
       lastSeqRef.current = 0;
       setSessionId("");
-      // 未作成チャットの作業場所は選択中プロジェクト。前のセッションの cwd を持ち越さない
+      // 前のセッションの cwd を持ち越さない (作業フォルダはセッションの作成時に決まる)
       setCwd("");
       dispatch({ type: "newChat" });
     },
-    [dispatch, fileRefRequests, history, notifyCarry, preselectionCarry, selectProject, setAgentId, sessionCreation],
+    [dispatch, fileRefRequests, history, notifyCarry, preselectionCarry, setAgentId, sessionCreation],
   );
 
   // selectSession ↔ newChat の相互参照用
@@ -463,15 +456,13 @@ export function useSessions({
     // 同時アップロード / 送信でセッションを二重に作らない (作成中の Promise を共有する)
     return sessionCreation.start(async () => {
       const selection = selectionSeqRef.current;
-      // 作成前の選択をリクエストへ乗せ、初期値の解決はサーバーに任せる。未所属 ("") はキーを送らず root に任せる
-      const projectId = selectedProjectIdRef.current;
+      // 作成前の選択をリクエストへ乗せ、初期値の解決はサーバーに任せる
       // 新規チャットの通知トグルは作成要求の時点で読み切る (応答待ちの切替はこの作成に反映しない)
       const notify = notifyCarry.beginCreate();
       const carry = preselectionCarry.beginCreate();
       const session = await createSession(agentId || undefined, {
         ...carry.selection,
         notify: notify.value,
-        ...(projectId ? { projectId } : {}),
       });
       // 先行選択は作成の成否に関わらず消費する。ただし世代が変わっていたら (別のチャットへ切り替えた /
       // この新規チャットで押し直した) いまの選択を消さない
@@ -491,7 +482,6 @@ export function useSessions({
     preselectionCarry,
     refreshHealth,
     refreshSessionsNow,
-    selectedProjectIdRef,
     sessionCreation,
   ]);
 

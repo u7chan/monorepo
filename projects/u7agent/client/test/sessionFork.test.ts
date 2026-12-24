@@ -100,10 +100,15 @@ test("分岐の確認文言は残るものと複製するもの、引き継が�
   assert.ok(body.includes("元の会話はそのまま残ります"), "元の会話が残ることを示す");
   assert.ok(body.includes("作業フォルダ") && body.includes("複製"), "複製を示す");
   assert.ok(body.includes("影響しません"), "分岐先の変更が元へ波及しないことを示す");
-  assert.ok(body.includes("プロジェクト所属") && body.includes("共有"), "プロジェクトの例外を示す");
   assert.ok(body.includes("未送信") && body.includes("引き継ぎません"), "引き継がないものを示す");
   assert.ok(text.agentNote.includes("役割・指示・ツール"), "別エージェントの注意を持つ");
   assert.equal(text.confirmLabel, "分岐する");
+});
+
+test("過去のプロジェクト会話の分岐では、作業フォルダを元の会話と共有することを示す", () => {
+  const body = sessionForkDialogText("決済画面の検証", true).body.join("\n");
+  assert.ok(body.includes("元の会話と共有します"));
+  assert.ok(!body.includes("影響しません"));
 });
 
 test("分岐元 / 分岐先は同じスペースの一覧から引き、親が消えていれば削除済みとして示す", () => {
