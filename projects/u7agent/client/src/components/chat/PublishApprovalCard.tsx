@@ -88,7 +88,10 @@ export function PublishApprovalCard({
   return (
     <section
       aria-label="公開の承認"
-      className="grid min-w-0 gap-0 overflow-hidden rounded-xl border border-line bg-panel"
+      className={cn(
+        "grid min-w-0 gap-0 overflow-hidden rounded-xl border bg-panel",
+        sent ? "border-line" : "ask-user-waiting",
+      )}
     >
       <div
         className={cn("flex items-start gap-2.5 border-b border-line/60", singleColumn ? "px-2.5 py-2" : "px-3 py-2.5")}
