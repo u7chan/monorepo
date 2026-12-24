@@ -10,6 +10,7 @@ import {
 import { fetchBalance, fetchCatalog, fetchSettings, saveSettings } from "./api"
 import { BalanceCard, type BalanceState } from "./BalanceCard"
 import { formatAmount, KIND_LABELS, unitSuffix } from "./format"
+import { Icon } from "./Icon"
 import { createLatest } from "./latest"
 import {
   buildSections,
@@ -21,11 +22,11 @@ import {
   speechFor,
   summarizePrices,
 } from "./models"
+import { Notice, type NoticeProps } from "./Notice"
 import { Playground } from "./Playground"
 import { VoiceInput } from "./VoiceInput"
 
 type Task = "loading" | "saving"
-type Notice = { tone: "ok" | "error"; text: string }
 
 const SORT_LABELS: Record<Sort, string> = { cost: "安い順", name: "名前順" }
 
@@ -64,11 +65,14 @@ export function App() {
   const [draft, setDraft] = useState<Partial<Models>>({})
   const [kind, setKind] = useState<Kind>("image")
   const [task, setTask] = useState<Task>()
-  const [notice, setNotice] = useState<Notice>()
+  const [notice, setNotice] = useState<NoticeProps>()
 
   const busy = task !== undefined
 
-  const run = async (task: Task, action: () => Promise<Notice | undefined>) => {
+  const run = async (
+    task: Task,
+    action: () => Promise<NoticeProps | undefined>,
+  ) => {
     setTask(task)
     setNotice(undefined)
     try {
@@ -119,17 +123,20 @@ export function App() {
 
   const header = (
     <header class="head">
-      <div>
-        <h1>OpenRouter Content MCP</h1>
-        <p class="caption">MCP のツールが使う既定のモデルを選びます。</p>
-      </div>
+      <span class="brand-mark">
+        <Icon name="brand" />
+      </span>
+      <h1>OpenRouter Content MCP</h1>
       <button
-        class="button secondary"
+        class={`button refresh${task === "loading" ? " loading" : ""}`}
         type="button"
         disabled={busy}
         onClick={load}
       >
-        {busy && !catalog ? "読み込み中…" : "残高と一覧を更新"}
+        <Icon name="refresh" />
+        <span class="refresh-label">
+          {busy && !catalog ? "読み込み中…" : "残高と一覧を更新"}
+        </span>
       </button>
     </header>
   )
@@ -138,7 +145,7 @@ export function App() {
     return (
       <main class="page">
         {header}
-        {notice && <NoticeLine {...notice} />}
+        {notice && <Notice {...notice} />}
       </main>
     )
   }
@@ -169,95 +176,115 @@ export function App() {
 
       <BalanceCard {...balance} />
 
-      <fieldset class="group">
+      <fieldset class="kinds">
         <legend class="visually-hidden">設定する種類</legend>
         {KINDS.map((item) => {
           const id = modelIdOf(models, item)
           const model = catalog?.models[item].find((model) => model.id === id)
           return (
-            <label key={item} class="row kind">
+            <label key={item} class="kind">
+              <span class="kind-icon">
+                <Icon name={item} />
+              </span>
+              <span class="kind-main">
+                <span class="kind-label">
+                  {KIND_LABELS[item]}
+                  {item in draft && <span class="badge warn">未保存</span>}
+                </span>
+                <span class="title">{model?.name ?? id}</span>
+                <span class="kind-facts">
+                  <PriceText price={summarizePrices(model?.prices ?? [])} />
+                  {item === "speech" && models.speech.voice && (
+                    <span class="caption">話者 {models.speech.voice}</span>
+                  )}
+                </span>
+              </span>
               <input
                 type="radio"
                 name="kind"
                 checked={item === kind}
                 onChange={() => setKind(item)}
               />
-              <span class="kind-label">{KIND_LABELS[item]}</span>
-              <span class="row-main">
-                <span class="title">{model?.name ?? id}</span>
-                {item === "speech" && models.speech.voice && (
-                  <span class="caption">話者 {models.speech.voice}</span>
-                )}
-                {item in draft && <span class="changed">未保存</span>}
-              </span>
-              <PriceText price={summarizePrices(model?.prices ?? [])} />
             </label>
           )
         })}
       </fieldset>
 
-      <Playground
-        kind={kind}
-        settings={settings}
-        voices={
-          catalog?.models.speech.find(({ id }) => id === settings.speech.model)
-            ?.voices ?? []
-        }
-        unsaved={kind in draft}
-        onSettled={loadBalance}
-      />
-
-      <CostMasterForm
-        key={settings.costMasterUrl}
-        url={settings.costMasterUrl}
-        fetchedAt={catalog?.costFetchedAt}
-        error={catalog?.errors.cost}
-        busy={busy}
-        onSave={saveCostMasterUrl}
-      />
-
-      {kind === "speech" && (
-        <VoiceField
-          voices={
-            list.find(({ id }) => id === models.speech.model)?.voices ?? []
-          }
-          voice={models.speech.voice}
-          disabled={task === "saving"}
-          onChange={(voice) =>
-            change({ speech: { model: models.speech.model, voice } })
-          }
-        />
-      )}
-
-      {listError && (
-        <NoticeLine
-          tone="error"
-          text={`${KIND_LABELS[kind]}のモデル一覧を取得できませんでした: ${listError}`}
-        />
-      )}
-      {!catalog && busy && <p class="notice">モデル一覧を取得しています…</p>}
-      {list.length > 0 && (
-        <ModelList
-          key={kind}
+      <div class="studio">
+        <Playground
           kind={kind}
-          models={list}
-          selected={modelIdOf(models, kind)}
-          disabled={task === "saving"}
-          onSelect={select}
+          settings={settings}
+          voices={
+            catalog?.models.speech.find(
+              ({ id }) => id === settings.speech.model,
+            )?.voices ?? []
+          }
+          unsaved={kind in draft}
+          onSettled={loadBalance}
         />
-      )}
+
+        <section class="panel models" aria-labelledby="models-title">
+          <div class="panel-head">
+            <h2 id="models-title">{KIND_LABELS[kind]}のモデル</h2>
+            <p class="caption">MCP のツールが使う既定のモデルを選びます。</p>
+          </div>
+
+          {kind === "speech" && (
+            <VoiceField
+              voices={
+                list.find(({ id }) => id === models.speech.model)?.voices ?? []
+              }
+              voice={models.speech.voice}
+              disabled={task === "saving"}
+              onChange={(voice) =>
+                change({ speech: { model: models.speech.model, voice } })
+              }
+            />
+          )}
+
+          <CostMasterForm
+            key={settings.costMasterUrl}
+            url={settings.costMasterUrl}
+            fetchedAt={catalog?.costFetchedAt}
+            error={catalog?.errors.cost}
+            busy={busy}
+            onSave={saveCostMasterUrl}
+          />
+
+          {listError && (
+            <Notice
+              tone="error"
+              text={`${KIND_LABELS[kind]}のモデル一覧を取得できませんでした: ${listError}`}
+            />
+          )}
+          {!catalog && busy && <ModelListSkeleton />}
+          {catalog && !listError && list.length === 0 && (
+            <p class="empty">選べるモデルがありません。</p>
+          )}
+          {list.length > 0 && (
+            <ModelList
+              key={kind}
+              kind={kind}
+              models={list}
+              selected={modelIdOf(models, kind)}
+              disabled={task === "saving"}
+              onSelect={select}
+            />
+          )}
+        </section>
+      </div>
 
       {(dirty || notice) && (
         <div class="save-bar">
           {notice ? (
-            <NoticeLine {...notice} />
+            <Notice {...notice} />
           ) : (
             <span class="save-text">未保存の変更があります</span>
           )}
           {dirty && (
             <>
               <button
-                class="button secondary"
+                class="button"
                 type="button"
                 disabled={busy}
                 onClick={() => {
@@ -283,14 +310,6 @@ export function App() {
   )
 }
 
-function NoticeLine({ tone, text }: Notice) {
-  return (
-    <p class={`notice ${tone}`} role={tone === "error" ? "alert" : "status"}>
-      {text}
-    </p>
-  )
-}
-
 type CostMasterFormProps = {
   url: string
   fetchedAt?: number
@@ -309,48 +328,65 @@ function CostMasterForm({
   const [value, setValue] = useState(url)
 
   return (
-    <form
-      class="group field"
-      onSubmit={(event) => {
-        event.preventDefault()
-        onSave(value.trim())
-      }}
-    >
-      <label class="field-label" for="cost-master-url">
-        cost-master の URL
-      </label>
-      <div class="field-line">
-        <input
-          id="cost-master-url"
-          class="input"
-          type="url"
-          value={value}
-          placeholder="https://cost-master.example.com/api/models"
-          autocomplete="off"
-          spellcheck={false}
-          onInput={(event) => setValue(event.currentTarget.value)}
-        />
-        <button
-          class="button secondary"
-          type="submit"
-          disabled={busy || value.trim() === url}
-        >
-          保存して取得
-        </button>
-      </div>
-      {error ? (
-        <p class="field-note error" role="alert">
-          価格を取得できませんでした: {error}
+    <details class="source" open={error !== undefined}>
+      <summary>
+        <span class="field-label">価格の取得元</span>
+        {error ? (
+          <span class="badge error">取得できません</span>
+        ) : (
+          <span class="caption">{describeSource(url, fetchedAt)}</span>
+        )}
+        <Icon name="chevron" />
+      </summary>
+      <form
+        class="source-body"
+        onSubmit={(event) => {
+          event.preventDefault()
+          onSave(value.trim())
+        }}
+      >
+        <label class="field-label" for="cost-master-url">
+          cost-master の URL
+        </label>
+        <div class="field-line">
+          <input
+            id="cost-master-url"
+            class="input"
+            type="url"
+            value={value}
+            placeholder="https://cost-master.example.com/api/models"
+            autocomplete="off"
+            spellcheck={false}
+            onInput={(event) => setValue(event.currentTarget.value)}
+          />
+          <button
+            class="button"
+            type="submit"
+            disabled={busy || value.trim() === url}
+          >
+            保存して取得
+          </button>
+        </div>
+        {error && (
+          <Notice tone="error" text={`価格を取得できませんでした: ${error}`} />
+        )}
+        <p class="caption">
+          指定すると、画像と読み上げの価格を表示して安い順に並べます。BGM
+          の価格は OpenRouter の一覧から取ります。
         </p>
-      ) : (
-        <p class="field-note">
-          {fetchedAt === undefined
-            ? "指定すると、画像と読み上げの価格を表示して安い順に並べます。BGM の価格は OpenRouter の一覧から取ります。"
-            : `価格の更新日時: ${new Date(fetchedAt).toLocaleString("ja-JP", { dateStyle: "medium", timeStyle: "short" })}`}
-        </p>
-      )}
-    </form>
+      </form>
+    </details>
   )
+}
+
+function describeSource(url: string, fetchedAt?: number) {
+  if (url === "") return "未設定"
+  if (fetchedAt === undefined) return ""
+  const at = new Date(fetchedAt).toLocaleString("ja-JP", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  })
+  return `${at} 更新`
 }
 
 type VoiceFieldProps = {
@@ -362,7 +398,7 @@ type VoiceFieldProps = {
 
 function VoiceField({ voices, voice, disabled, onChange }: VoiceFieldProps) {
   return (
-    <div class="group field">
+    <div class="voice">
       <label class="field-label" for="voice">
         既定の話者
       </label>
@@ -374,7 +410,7 @@ function VoiceField({ voices, voice, disabled, onChange }: VoiceFieldProps) {
         disabled={disabled}
         onChange={onChange}
       />
-      <p class="field-note">
+      <p class="caption">
         ツールで話者を省略したときに使います。話者の指定が必須のモデルでは、「指定しない」にすると生成に失敗します。
       </p>
     </div>
@@ -420,26 +456,29 @@ function ModelList({
             </label>
           ))}
         </fieldset>
-        <input
-          class="input search"
-          type="search"
-          aria-label="モデル名・提供元で絞り込む"
-          placeholder="モデル名・提供元"
-          value={query}
-          onInput={(event) => setQuery(event.currentTarget.value)}
-        />
+        <div class="search">
+          <Icon name="search" />
+          <input
+            class="input"
+            type="search"
+            aria-label="モデル名・提供元で絞り込む"
+            placeholder="モデル・提供元"
+            value={query}
+            onInput={(event) => setQuery(event.currentTarget.value)}
+          />
+        </div>
       </div>
 
       {sections.length === 0 && (
-        <p class="notice">条件に合うモデルがありません。</p>
+        <p class="empty">条件に合うモデルがありません。</p>
       )}
       {sections.map(({ group, entries }) => (
         <section key={group}>
           <div class="section-head">
-            <h2>{HEADINGS[group].title}</h2>
+            <h3>{HEADINGS[group].title}</h3>
             <span class="caption">{HEADINGS[group].caption}</span>
           </div>
-          <div class="group">
+          <div>
             {entries.map(({ model, price }) => (
               <label key={model.id} class="row">
                 <input
@@ -453,7 +492,7 @@ function ModelList({
                   <span class="title">{model.name}</span>
                   <span class="model-id">{model.id}</span>
                   {model.hidden && (
-                    <span class="changed">cost-master では「出さない」</span>
+                    <span class="badge warn">cost-master では「出さない」</span>
                   )}
                 </span>
                 <PriceText price={price} />
@@ -463,11 +502,27 @@ function ModelList({
         </section>
       ))}
       {hiddenCount > 0 && (
-        <p class="caption hidden-count">
+        <p class="empty">
           cost-master で「出さない」にした {hiddenCount} 件を除いています。
         </p>
       )}
     </>
+  )
+}
+
+function ModelListSkeleton() {
+  return (
+    <div role="status">
+      <span class="visually-hidden">モデル一覧を取得しています…</span>
+      <div class="toolbar">
+        <span class="skeleton" />
+      </div>
+      {Array.from({ length: 6 }, (_, index) => (
+        <div key={index} class="row">
+          <span class="skeleton" />
+        </div>
+      ))}
+    </div>
   )
 }
 

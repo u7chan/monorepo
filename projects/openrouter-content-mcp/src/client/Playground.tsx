@@ -13,6 +13,8 @@ import {
   type GenerationResult,
   generate,
 } from "./generate"
+import { Icon } from "./Icon"
+import { Notice } from "./Notice"
 import {
   addPrompt,
   clearPrompts,
@@ -135,15 +137,16 @@ export function Playground({
   }
 
   return (
-    <section class="group play" aria-labelledby="play-title">
-      <div class="play-head">
+    <section class="panel play" aria-labelledby="play-title">
+      <div class="panel-head">
         <h2 id="play-title">{KIND_LABELS[kind]}を試す</h2>
         <span class="model-id">{model}</span>
       </div>
       {unsaved && (
-        <p class="notice error">
-          未保存の変更は使いません。上の保存済みのモデルで生成します。
-        </p>
+        <Notice
+          tone="warn"
+          text="未保存の変更は使いません。上の保存済みのモデルで生成します。"
+        />
       )}
 
       <label class="field-label" for="play-pick">
@@ -172,13 +175,14 @@ export function Playground({
           )}
         </select>
         <button
-          class="button secondary"
+          class="button"
           type="button"
           onClick={() => {
             setHistory(loadHistory(history))
             setManaging(true)
           }}
         >
+          <Icon name="history" />
           履歴を管理
         </button>
       </div>
@@ -287,23 +291,33 @@ export function Playground({
         </div>
         {/* 1 つのボタンに入れ替えると、連打や完了直後の [中断] が次の生成になり、意図せず課金される */}
         <button
-          class="button secondary"
+          class="button"
           type="button"
           disabled={!run}
           onClick={() => run?.controller.abort()}
         >
+          <Icon name="stop" />
           中断
         </button>
         <button
-          class="button primary"
+          class="button run"
           type="button"
           disabled={run !== undefined || prompt === ""}
           onClick={start}
         >
+          <Icon name="play" />
           生成
         </button>
       </div>
 
+      {run && (
+        <div class="play-result" aria-hidden="true">
+          <span
+            class={`skeleton ${run.kind === "image" ? "image" : "audio"}`}
+            style={{ "--ratio": aspectRatio?.replace(":", " / ") ?? 1 }}
+          />
+        </div>
+      )}
       {outcome && <OutcomeView outcome={outcome} />}
       {managing && (
         <HistoryDialog
@@ -349,9 +363,10 @@ function OutcomeView({ outcome }: { outcome: Outcome }) {
   if ("aborted" in outcome) {
     return (
       <div class="play-result">
-        <p class="notice" role="status">
-          中断しました。料金が発生している場合があります。
-        </p>
+        <Notice
+          tone="warn"
+          text="中断しました。料金が発生している場合があります。"
+        />
       </div>
     )
   }
@@ -366,9 +381,7 @@ function OutcomeView({ outcome }: { outcome: Outcome }) {
           {text}
         </p>
       ) : (
-        <p class="notice error" role="alert">
-          {text}
-        </p>
+        <Notice tone="error" text={text} />
       )}
     </div>
   )
@@ -410,25 +423,22 @@ function HistoryDialog({
         <h2 id="history-title">プロンプトの履歴</h2>
         <button
           ref={closeButton}
-          class="button secondary"
+          class="button"
           type="button"
           onClick={() => dialog.current?.close()}
         >
+          <Icon name="close" />
           閉じる
         </button>
       </div>
       {KINDS.map((kind) => (
         <section key={kind}>
           <div class="section-head">
-            <h2>{KIND_LABELS[kind]}</h2>
+            <h3>{KIND_LABELS[kind]}</h3>
             {history[kind].length > 0 &&
               (confirming === kind ? (
-                <span>
-                  <button
-                    class="button secondary"
-                    type="button"
-                    onClick={settle}
-                  >
+                <span class="confirm">
+                  <button class="button" type="button" onClick={settle}>
                     やめる
                   </button>
                   <button
@@ -453,12 +463,12 @@ function HistoryDialog({
                 </button>
               ))}
           </div>
-          <div class="group">
+          <div class="history">
             {history[kind].map((prompt) => (
               <div key={prompt} class="history-row">
                 <span>{prompt}</span>
                 <button
-                  class="button danger"
+                  class="icon-button"
                   type="button"
                   aria-label={`「${shorten(prompt)}」を消す`}
                   onClick={() => {
@@ -466,12 +476,12 @@ function HistoryDialog({
                     settle()
                   }}
                 >
-                  消す
+                  <Icon name="trash" />
                 </button>
               </div>
             ))}
             {history[kind].length === 0 && (
-              <p class="history-empty caption">履歴はありません。</p>
+              <p class="empty">履歴はありません。</p>
             )}
           </div>
         </section>
