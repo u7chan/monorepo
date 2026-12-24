@@ -74,7 +74,7 @@ describe('一覧の取得', () => {
     const { marks, hiddenKeys } = taken.at(-1)!
     const countOf = (...key: string[]) =>
       marks.filter((mark) => mark.key?.join() === key.join()).length
-    expect(countOf('topics')).toBe(12)
+    expect(countOf('topics')).toBe(6)
     expect(countOf('articles')).toBe(3)
     expect(countOf('articles', 'title')).toBe(3)
     expect(countOf('articles', 'comments')).toBe(2)
@@ -482,6 +482,26 @@ describe('手順ごとの画面', () => {
       ['一覧', '中'],
     ])
     expect(shots.get(2)!.hiddenKeys).toEqual([['下'], ['一覧', '外']])
+  })
+
+  it.each([
+    ['値が写れば、行ではなく値にキーを付ける', '', 'b', [undefined, ['一覧']], []],
+    [
+      '行だけが写れば、値のキーは写っていないことにする',
+      'position: absolute; top: 5000px',
+      'b',
+      [undefined],
+      [['一覧']],
+    ],
+    ['行そのものが値なら、行にキーを付ける', '', ':scope', [['一覧']], []],
+  ])('項目名のない一覧: %s', async (_, style, css, keys, hiddenKeys) => {
+    const { origin } = started(servePage(`<ul><li>行 <b style="${style}">値</b></li></ul>`))
+    const { shots } = await takeShots(
+      origin,
+      `  - goto: /\n  - extract: { 一覧: { list: { css: li }, value: { css: "${css}" } } }`,
+    )
+    expect(shots.get(1)!.marks.map(({ key }) => key)).toEqual(keys)
+    expect(shots.get(1)!.hiddenKeys).toEqual(hiddenKeys)
   })
 
   it('ページに出たシークレットを塗りつぶす', async () => {

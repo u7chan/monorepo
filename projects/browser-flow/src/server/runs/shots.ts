@@ -51,7 +51,17 @@ function findElements(places: ShotPlace[]): Promise<FoundPlace[]> {
   return Promise.all(
     places.map(async ({ place, key, rows }) => {
       const elements = await place.elementHandles()
-      if (rows) return { elements: elements.slice(0, rows.limit), key, cells: rows.cells }
+      if (rows) {
+        // 行には値のキーを付けない: 値が写っていなくても、写ったことになる
+        const isValueInside = rows.cells.some(
+          (cell) => cell.key.length === 1 && cell.css !== ':scope',
+        )
+        return {
+          elements: elements.slice(0, rows.limit),
+          key: isValueInside ? undefined : key,
+          cells: rows.cells,
+        }
+      }
       return { elements: elements.length === 1 ? elements : [], key, cells: [] }
     }),
   )

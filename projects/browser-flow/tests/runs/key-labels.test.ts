@@ -41,6 +41,24 @@ describe('placeLabels', () => {
     expect(isApart(label!, item) && isApart(label!, next)).toBe(true)
   })
 
+  it('印が 60 個並んでいても、重ならずに置く', () => {
+    const wide = { width: 1280, height: 720 }
+    const marks = Array.from({ length: 60 }, (_, index) => ({
+      x: index * 20,
+      y: 10,
+      width: 18,
+      height: 16,
+    }))
+    const placed = placeLabels(
+      marks.map((mark) => ({ mark, size })),
+      marks,
+      wide,
+    )
+    const isFree = (label: Box, index: number) =>
+      placed.slice(index + 1).every((other) => isApart(label, other))
+    expect(placed.every(isFree)).toBe(true)
+  })
+
   it.each([
     ['左上の端', { x: 0, y: 0 }],
     ['右下の端', { x: 330, y: 184 }],
