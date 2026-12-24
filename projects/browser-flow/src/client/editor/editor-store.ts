@@ -23,13 +23,14 @@ import { isSignedOut } from '../auth/auth-store'
 import { openCredentials, originOf, registeredNames } from '../credentials/credentials-store'
 import { loadFlows, openProblem } from '../flows/flows-store'
 import { centerOf, groupsAt, onlyCell, type Point } from './list-range'
-import { cellAt, isInList, otherCell, type ListPick } from './picked-list'
+import { cellAt, cellOf, isInList, otherCell, type ListPick } from './picked-list'
 
 export type Step = DraftStep & { id: number }
 
 export type Pick = PageField & {
   text?: string | null
   rows?: ListPick['rows']
+  singles?: ListPick['singles']
   at?: Point
 }
 
@@ -291,9 +292,10 @@ export const shownTexts = () => (isConfirmed() ? (shots.value.at(-1)?.texts ?? [
 const shownGroups = () => (isConfirmed() ? (shots.value.at(-1)?.groups ?? []) : [])
 
 function movedCell({ name, many }: PageCell, source: PageText, css: string): PageCell[] {
-  const row = source.rows.find((item) => item.css === css)
-  if (!row) return []
-  return [many && row.many ? { name, css: row.many, many } : { name, css: row.cell }]
+  const all = many && source.rows.find((row) => row.css === css && row.many)?.many
+  if (all) return [{ name, css: all, many }]
+  const cell = cellOf(source, css)
+  return cell ? [{ name, ...cell }] : []
 }
 
 const uniqueCells = (cells: PageCell[]) =>
@@ -421,6 +423,9 @@ export function toggleMany(index: number, cellIndex: number) {
   const pick = picks.value[index]!
   const css = isListPick(pick) ? otherCell(pick, cellIndex, shownTexts()) : undefined
   if (css === undefined) return
+  const { css: single, many: wasMany } = pick.list!.cells[cellIndex]!
+  if (!wasMany)
+    picks.value = picks.value.with(index, { ...pick, singles: { ...pick.singles, [css]: single } })
   changeList(index, (list) => {
     const { name, many } = list.cells[cellIndex]!
     const cell: PageCell = many ? { name, css } : { name, css, many: true }
@@ -431,12 +436,12 @@ export function toggleMany(index: number, cellIndex: number) {
 function pickInList(index: number, pick: Pick & ListPick, source: PageText) {
   if (!isInList(source, pick)) return
   const at = cellAt(source, pick)
-  const { cell } = source.rows.find(({ css }) => css === pick.css)!
+  const cell = cellOf(source, pick.css)!
   if (at >= 0) removeCell(index, at)
   else
     changeList(index, ({ limit, cells, plain }) => ({
       limit,
-      cells: [...cells, { name: '', css: cell }],
+      cells: [...cells, { name: '', ...cell }],
       ...(plain && !cells.length && { plain }),
     }))
 }

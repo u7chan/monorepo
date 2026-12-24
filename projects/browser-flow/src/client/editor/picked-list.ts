@@ -1,8 +1,11 @@
-import type { PageList, PageRow, PageText, RowValue } from '../../shared/types'
+import type { PageCell, PageList, PageRow, PageText, RowValue } from '../../shared/types'
 
 type ListPlace = { css: string; list: PageList }
 
-export type ListPick = ListPlace & { rows?: RowValue[][] | null }
+export type ListPick = ListPlace & {
+  rows?: RowValue[][] | null
+  singles?: Record<string, string>
+}
 
 const rowIn = (source: PageText, { css, list }: ListPlace): PageRow | undefined =>
   source.rows.find((row) => row.css === css && (list.limit === null || row.index < list.limit))
@@ -19,15 +22,24 @@ export const cellAt = (source: PageText, place: ListPlace): number =>
     ? place.list.cells.findIndex((cell) => isCell(source, place.css, cell.css))
     : -1
 
+export function cellOf({ rows }: PageText, listCss: string): Pick<PageCell, 'css' | 'many'> | null {
+  const found = rows.filter(({ css }) => css === listCss)
+  // 先頭の候補をそのまま使わない: 保存済みの複数用の場所だと、1 つの値としては実行できない
+  const row = found.find(({ cell, many }) => cell !== many) ?? found[0]
+  if (!row) return null
+  return { css: row.cell, ...(row.cell === row.many && { many: true }) }
+}
+
 export function otherCell(
-  { css, list }: ListPlace,
+  { css, list, singles }: ListPick,
   at: number,
   texts: PageText[],
 ): string | undefined {
   const cell = list.cells[at]!
   const rows = texts.flatMap((text) => text.rows).filter((row) => row.css === css && row.many)
+  const found = rows.filter((row) => row.many === cell.css && row.cell !== cell.css)
   return cell.many
-    ? rows.find((row) => row.many === cell.css && row.cell !== cell.css)?.cell
+    ? (found.find((row) => row.cell === singles?.[cell.css]) ?? found[0])?.cell
     : rows.find((row) => row.cell === cell.css && row.many !== cell.css)?.many
 }
 

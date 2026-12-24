@@ -22,7 +22,11 @@ function sharedCells(cells: Cells): [string, number][] {
 }
 
 export function onlyCell(css: string, texts: PageText[]): string | undefined {
-  const cells = sharedCells(cellsByGroup(texts).get(css) ?? new Map())
+  const singles = texts.map((text) => ({
+    ...text,
+    rows: text.rows.filter(({ cell, many }) => cell !== many),
+  }))
+  const cells = sharedCells(cellsByGroup(singles).get(css) ?? new Map())
   return cells.length === 1 ? cells[0]![0] : undefined
 }
 

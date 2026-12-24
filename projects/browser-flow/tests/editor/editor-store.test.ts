@@ -767,6 +767,51 @@ describe('一覧', () => {
     expect(picks.value[0]!.list!.cells[1]).toEqual({ name: '', css: 't1' })
   })
 
+  it('全部から 1 つに戻すと、もとに選んでいた場所に戻る', async () => {
+    await openList()
+    pickText(texts[2]!)
+    toggleMany(0, 1)
+    toggleMany(0, 1)
+    expect(picks.value[0]!.list!.cells[1]).toEqual({ name: '', css: 't2' })
+  })
+
+  describe('全部を取得する項目を確かめ直したあと', () => {
+    const savedTag = (text: PageText, others = text.rows): PageText => ({
+      ...text,
+      rows: [{ css: 'li', index: 0, cell: 't', many: 't' }, ...others],
+    })
+
+    it('外して選び直すと、選んだ 1 つを取得し、全部にも切り替えられる', async () => {
+      await openList()
+      const tags = [savedTag(texts[1]!), savedTag(texts[2]!)]
+      shots.value = [{ ...shot('list'), texts: [texts[0]!, ...tags], groups }]
+      pickText(tags[1]!)
+      expect(picks.value[0]!.list!.cells[1]).toEqual({ name: '', css: 't2' })
+      toggleMany(0, 1)
+      expect(picks.value[0]!.list!.cells[1]).toEqual({ name: '', css: 't', many: true })
+      pickText(tags[0]!)
+      expect(picks.value[0]!.list!.cells).toHaveLength(1)
+    })
+
+    it('1 つだけの場所がなければ、全部を取得する', async () => {
+      await openList()
+      const tag = savedTag(texts[1]!, [])
+      shots.value = [{ ...shot('list'), texts: [texts[0]!, tag], groups }]
+      pickText(tag)
+      expect(picks.value[0]!.list!.cells[1]).toEqual({ name: '', css: 't', many: true })
+    })
+
+    it('先に選んだ 1 つの値を取り込むときも、1 つだけの場所を使う', async () => {
+      await openTexts()
+      const tag = savedTag(texts[2]!)
+      shots.value = [{ ...shot('list'), texts: [texts[0]!, tag], groups }]
+      pickText(tag)
+      take({ kind: 'range', pick: null })
+      chooseRange('li', inTag)
+      expect(picks.value[0]!.list!.cells).toEqual([{ name: '', css: 't2' }])
+    })
+  })
+
   it('一覧を外すと、選んでいる一覧の位置もずらす', async () => {
     await openList()
     take({ kind: 'range', pick: null })
