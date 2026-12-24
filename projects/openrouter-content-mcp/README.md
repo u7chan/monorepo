@@ -47,6 +47,8 @@ claude mcp add --transport http openrouter-content http://127.0.0.1:3000/mcp
 
 保存先は `DATA_DIR` の `settings.json` です。保存した項目は環境変数より優先し、保存していない項目は環境変数の値を使います。環境変数の値に戻すには、このファイルを消して再起動します。
 
+ホーム画面に追加すると、専用のアイコンから単独の画面で開けます。Chrome 系でアプリとしてインストールするには、`localhost` 以外では HTTPS が必要です。Service Worker はないため、オフラインでは動きません。
+
 ## ツール
 
 | 名前              | 引数                                               | 返すもの                                                                     |
@@ -100,3 +102,9 @@ bun run ci # 上の 4 つをまとめて検証（format は確認のみ）
 ```
 
 テストは OpenRouter への通信を差し替えるため、API キーも料金も不要です。
+
+アイコンの元の図は `src/client/assets/icon.svg` です。変えたら PNG と ICO も書き出し直します。
+
+- `icon-192` と `icon-512` は角丸つき。`apple-touch-icon`（180px）は OS が角を切るため、全面を塗る
+- `icon-maskable-512` は全面を塗り、図を 0.85 倍にして中央の安全領域（直径 80%）に収める
+- favicon は角丸つきで、図を 1.2 倍にする。線の太さは 32px と 48px で 2.2、16px で 2.6 にする
