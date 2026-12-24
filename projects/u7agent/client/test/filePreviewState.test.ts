@@ -140,10 +140,9 @@ test("形の合わない snapshot は 1 件ずつ捨てる", () => {
   });
 });
 
-test("配信元 (ストレージ有効モード) は保存対象に入らない", () => {
-  // snapshot に混ざった値は decode で落ちる (未知のフィールドは返さない)
-  const parsed = parseFilePreviewSnapshot({ ...snapshot(), origins: { "a.html": "storage" } });
-  assert.deepEqual(parsed, snapshot(), "保存値から配信元が復元されている");
+test("未知のフィールドは復元しない", () => {
+  const parsed = parseFilePreviewSnapshot({ ...snapshot(), unknown: { "a.html": "x" } });
+  assert.deepEqual(parsed, snapshot(), "未知のフィールドが復元されている");
 });
 
 test("store は他 cwd を消さずに merge し、1 件だけ消せる", () => {

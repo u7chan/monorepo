@@ -30,12 +30,9 @@ import {
   fileTabLabels,
   isMiddleClick,
   previewModeFor,
-  previewOriginFor,
   readPreview,
   type PreviewMode,
   type PreviewModes,
-  type PreviewOrigin,
-  type PreviewOrigins,
   type PreviewResults,
 } from "../lib/fileTabs";
 import { fileTreeBreadcrumbs, fileTreeFetchPath, fileTreeParentPath } from "../lib/fileTree";
@@ -44,7 +41,6 @@ import { svgPreviewUrl } from "../lib/svgPreview";
 import { LoadingMark } from "./LoadingMark";
 import { SegmentedControl } from "./SegmentedControl";
 import { MarkdownFilePreview } from "./markdown/MarkdownFilePreview";
-import { ToggleSwitch } from "./ToggleSwitch";
 import { CopyButton } from "./chat/CopyButton";
 import { CloseIcon, CollapseIcon, DownloadIcon, ExpandIcon, ExternalLinkIcon } from "./icons";
 
@@ -52,9 +48,6 @@ const PREVIEW_MODES: { value: PreviewMode; label: string }[] = [
   { value: "source", label: "ソース" },
   { value: "preview", label: "プレビュー" },
 ];
-
-const PREVIEW_ORIGIN_ON_NOTE = "別オリジンで開き直し、localStorage などを使えるようにします";
-const PREVIEW_ORIGIN_OFF_NOTE = "アプリと同じオリジンで開き直し、localStorage などを使えなくします";
 
 export type FilePreviewProps = {
   /** 一覧と本文の再読み込みの版。画像の raw URL にも使う */
@@ -67,9 +60,7 @@ export type FilePreviewProps = {
   rootPath: string;
   /** タブごとの表示モード。親が持つ (再読み込みの remount で選択を失わないため) */
   modes: PreviewModes;
-  /** タブごとのプレビューの配信元。親が持つ (表示モードと同じく remount で失わないため) */
-  origins: PreviewOrigins;
-  /** プレビュー オリジンのブラウザから見たポート (health の filePreviewPort)。origin も無いときは切替を無効にする */
+  /** プレビュー オリジンのブラウザから見たポート (health の filePreviewPort)。origin も無い間は隔離で開く */
   filePreviewPort?: number;
   /** プレビュー オリジン (health の filePreviewOrigin)。設定済みならポートより優先する */
   filePreviewOrigin?: string;
@@ -85,7 +76,6 @@ export type FilePreviewProps = {
   /** パンくずのクリック。ツリーと同じ画面 root 相対パスを渡す (ツリーでその位置を示す) */
   onReveal: (path: string) => void;
   onModeChange: (path: string, mode: PreviewMode) => void;
-  onOriginChange: (path: string, origin: PreviewOrigin) => void;
   onSelect: (path: string) => void;
   onClose: (path: string) => void;
 };
@@ -100,7 +90,6 @@ export function FilePreview({
   activePath,
   rootPath,
   modes,
-  origins,
   filePreviewPort,
   filePreviewOrigin,
   activeSize,
@@ -108,7 +97,6 @@ export function FilePreview({
   downloadScope,
   onReveal,
   onModeChange,
-  onOriginChange,
   onSelect,
   onClose,
 }: FilePreviewProps) {
@@ -166,17 +154,10 @@ export function FilePreview({
   const showMarkdown = mode === "preview" && isMarkdownPath(activePath);
   const showSvg = mode === "preview" && isSvgPath(activePath);
   const skipFetch = showHtml || showImage || showAudio;
-  // ストレージ有効モードはブラウザから見たプレビュー先 (オリジンかポート) が分かってからだけ選べる
-  // (client にポートを焼き込まない)。公開オリジンがあればポートは要らない
-  const storageTarget = { origin: filePreviewOrigin, port: filePreviewPort };
-  const storageAvailable = filePreviewOrigin !== undefined || filePreviewPort !== undefined;
-  const storageEnabled = storageAvailable && previewOriginFor(origins, activePath) === "storage";
-  const htmlPreviewSrc = storageEnabled
-    ? (fileStoragePreviewUrl(fetchPath, storageTarget) ?? fileHtmlPreviewUrl(fetchPath))
-    : fileHtmlPreviewUrl(fetchPath);
-  // 新しいタブはパス行の切替と関係なく常に別オリジンで開く (storage を使えるのが別タブを出す目的)。
-  // プレビュー先が分からない間だけ同一オリジンへ倒す
-  const newTabSrc = fileStoragePreviewUrl(fetchPath, storageTarget) ?? fileHtmlPreviewUrl(fetchPath);
+  // プレビュー先 (オリジンかポート) が未取得の間だけ同一オリジンの隔離へ倒す (client にポートを焼き込まない)
+  const storagePreviewSrc = fileStoragePreviewUrl(fetchPath, { origin: filePreviewOrigin, port: filePreviewPort });
+  const storageEnabled = storagePreviewSrc !== undefined;
+  const htmlPreviewSrc = storagePreviewSrc ?? fileHtmlPreviewUrl(fetchPath);
   // ハイライトをタブごとに保持しない理由は docs/file-preview.md。
   // Markdown / SVG のプレビューは本文をそのまま描くため、ソース用の変換 (ハイライト) は走らせない
   const code = useMemo(
@@ -286,67 +267,57 @@ export function FilePreview({
             ariaLabel="表示の切替"
           />
         ) : null}
-        {showHtml ? (
-          // 押すと iframe の src が変わってプレビューが開き直る。既定は ON (別オリジン) で、
-          // ポート未取得の間は押せない (client にポートを焼き込まない)
-          <ToggleSwitch
-            size="sm"
-            checked={storageEnabled}
-            disabled={!storageAvailable}
-            label="別オリジン"
-            title={storageEnabled ? PREVIEW_ORIGIN_OFF_NOTE : PREVIEW_ORIGIN_ON_NOTE}
-            onChange={(next) => onOriginChange(activePath, next ? "storage" : "app")}
-          />
-        ) : null}
         {code !== null && code.lineCount > 0 ? (
           <span className="shrink-0 text-3xs text-ink-ghost">
             {code.highlight?.lang ?? "text"} · {code.lineCount} 行
           </span>
         ) : null}
         {imageMeta === null ? null : <span className="shrink-0 text-3xs text-ink-ghost tabular-nums">{imageMeta}</span>}
-        {code === null ? null : (
-          <FileCopyButton key={activePath} text={previewCopyText(code)} targetRef={codeBodyRef} />
-        )}
-        {/* プレビュー中だけ出す (ソース表示から開くと、見えている本文と違う描画結果が出る) */}
-        {showHtml ? (
-          <a
-            href={newTabSrc}
-            target="_blank"
-            rel="noreferrer noopener"
-            aria-label="新しいタブで開く"
-            title="新しいタブで開く"
-            className="grid size-6 shrink-0 place-items-center rounded-md text-ink-faint transition-colors hover:text-accent-text"
-          >
-            <ExternalLinkIcon />
-          </a>
-        ) : null}
-        {canDownload ? (
+        <div className="flex shrink-0 items-center gap-1">
+          {code === null ? null : (
+            <FileCopyButton key={activePath} text={previewCopyText(code)} targetRef={codeBodyRef} />
+          )}
+          {/* プレビュー中だけ出す (ソース表示から開くと、見えている本文と違う描画結果が出る) */}
+          {showHtml ? (
+            <a
+              href={htmlPreviewSrc}
+              target="_blank"
+              rel="noreferrer noopener"
+              aria-label="新しいタブで開く"
+              title="新しいタブで開く"
+              className="grid size-6 shrink-0 place-items-center rounded-md text-ink-faint transition-colors hover:text-accent-text"
+            >
+              <ExternalLinkIcon />
+            </a>
+          ) : null}
+          {canDownload ? (
+            <button
+              type="button"
+              aria-label="ダウンロード"
+              title="ダウンロード"
+              aria-busy={downloadBusy}
+              onClick={startDownload}
+              className="grid size-6 shrink-0 place-items-center rounded-md text-ink-faint transition-colors hover:text-accent-text aria-busy:opacity-55"
+            >
+              <DownloadIcon />
+            </button>
+          ) : null}
           <button
             type="button"
-            aria-label="ダウンロード"
-            title="ダウンロード"
-            aria-busy={downloadBusy}
-            onClick={startDownload}
-            className="grid size-6 shrink-0 place-items-center rounded-md text-ink-faint transition-colors hover:text-accent-text aria-busy:opacity-55"
+            ref={fullscreenButtonRef}
+            aria-label={fullscreenVisible ? FILE_PREVIEW_FULLSCREEN_CLOSE_LABEL : FILE_PREVIEW_FULLSCREEN_OPEN_LABEL}
+            title={fullscreenVisible ? FILE_PREVIEW_FULLSCREEN_CLOSE_LABEL : FILE_PREVIEW_FULLSCREEN_OPEN_LABEL}
+            onClick={() => {
+              // 退場アニメの間の押下は受けない (開き直すとアニメの途中で面が戻る)
+              if (fullscreenPhase === "closing") return;
+              if (fullscreen) closeFullscreen();
+              else setFullscreen(true);
+            }}
+            className="grid size-6 shrink-0 place-items-center rounded-md text-ink-faint transition-colors hover:text-accent-text"
           >
-            <DownloadIcon />
+            {fullscreenVisible ? <CollapseIcon /> : <ExpandIcon />}
           </button>
-        ) : null}
-        <button
-          type="button"
-          ref={fullscreenButtonRef}
-          aria-label={fullscreenVisible ? FILE_PREVIEW_FULLSCREEN_CLOSE_LABEL : FILE_PREVIEW_FULLSCREEN_OPEN_LABEL}
-          title={fullscreenVisible ? FILE_PREVIEW_FULLSCREEN_CLOSE_LABEL : FILE_PREVIEW_FULLSCREEN_OPEN_LABEL}
-          onClick={() => {
-            // 退場アニメの間の押下は受けない (開き直すとアニメの途中で面が戻る)
-            if (fullscreenPhase === "closing") return;
-            if (fullscreen) closeFullscreen();
-            else setFullscreen(true);
-          }}
-          className="grid size-6 shrink-0 place-items-center rounded-md text-ink-faint transition-colors hover:text-accent-text"
-        >
-          {fullscreenVisible ? <CollapseIcon /> : <ExpandIcon />}
-        </button>
+        </div>
       </div>
       {downloadFailure === "" ? null : (
         <p role="alert" className="px-4 pb-1 text-xs break-words text-danger-text">
@@ -525,31 +496,32 @@ export function FileBreadcrumb({
   const crumbs = fileTreeBreadcrumbs(activePath);
 
   return (
-    // 全体パス (tooltip) を保つため、横幅が足りなければ横スクロールへ逃がす
-    <nav
-      aria-label="ファイルの場所"
-      title={fileTreeFetchPath(rootPath, activePath)}
-      className="min-w-0 flex-1 scrollbar-thin overflow-x-auto"
-    >
-      <ol className="flex items-center font-mono text-1xs text-ink-muted">
-        {crumbs.map((crumb, index) => (
-          <li key={crumb.path} className="flex shrink-0 items-center">
-            {index > 0 ? (
-              <span aria-hidden className="px-0.5 text-ink-ghost">
-                /
-              </span>
-            ) : null}
-            <button
-              type="button"
-              aria-current={crumb.path === activePath ? "page" : undefined}
-              title={`${crumb.path} をツリーで表示`}
-              onClick={() => onReveal(crumb.path)}
-              className="rounded px-0.5 transition-colors outline-none hover:bg-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-focus"
-            >
-              {crumb.label}
-            </button>
-          </li>
-        ))}
+    // 横スクロールにしない: 細いパス行ではスクロールバーがファイル名より目立つ。全体パスは tooltip に残す
+    <nav aria-label="ファイルの場所" title={fileTreeFetchPath(rootPath, activePath)} className="min-w-0 flex-1">
+      {/* 祖先を flex-shrink で縮めない: 潰れた文字と区切りの切れ端が残る。1 行ぶんの高さで折り返して最後の行だけを
+          見せ、祖先にキーボードの焦点がある間だけ折り返しを解く (隠れた祖先の焦点が見えなくなる) */}
+      <ol className="flex h-5 flex-wrap content-end overflow-hidden font-mono text-1xs text-ink-muted has-[:focus-visible:not([aria-current])]:flex-nowrap">
+        {crumbs.map((crumb) => {
+          const current = crumb.path === activePath;
+          return (
+            <li key={crumb.path} className="flex h-5 max-w-full shrink-0 items-center">
+              <button
+                type="button"
+                aria-current={current ? "page" : undefined}
+                title={`${crumb.path} をツリーで表示`}
+                onClick={() => onReveal(crumb.path)}
+                className="min-w-0 truncate rounded px-0.5 transition-colors outline-none hover:bg-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset"
+              >
+                {crumb.label}
+              </button>
+              {current ? null : (
+                <span aria-hidden className="shrink-0 px-0.5 text-ink-ghost">
+                  /
+                </span>
+              )}
+            </li>
+          );
+        })}
       </ol>
     </nav>
   );

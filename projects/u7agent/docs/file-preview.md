@@ -10,7 +10,7 @@
 2. **外部ライブラリを足さない**: 色付けはチャット本文と同じ `lib/markdown/highlight.ts` のトークナイザを使う（対応言語は [markdown.md](markdown.md)）。ファイル用の別実装を持たない。
 3. **DOM 文字列を作らない**: `innerHTML` / `dangerouslySetInnerHTML` / インライン `style` を使わない（本番の CSP は `style-src 'self'`）。行番号もクラスと CSS だけで出す。`client/test/filePreviewSafety.test.ts` の限定的な安全性検査で補助する（[検査範囲](testing.md#残す限定的な検査)）。
 4. **行番号と本文を 1 対 1 にする**: 番号の列は本文と同じ行送りで重ね、行数は本文から数える。ブラウザーの末尾改行の扱いに依存させない。
-5. **HTML の描画は応答ヘッダと iframe 属性で隔離する**: iframe の src は `GET /api/files/html/<root 相対>` で、既定はストレージ有効モードの別オリジン（別リスナー）、パス行のスイッチでアプリと同一オリジンの隔離へ戻せる（後述）。同じルートが文書と相対アセット（画像 / テキスト）を配るが、拡張子ごとに CSP / Content-Type を分ける。クライアント内で HTML 文字列を iframe へ流す方法（`srcdoc` / Blob URL / `data:` URL）は、親の CSP を継承してインライン style / script が動かないため使わない。
+5. **HTML の描画は応答ヘッダと iframe 属性で隔離する**: iframe の src は `GET /api/files/html/<root 相対>` で、ストレージ有効モードの別オリジン（別リスナー）を使い、プレビュー先が未取得の間だけアプリと同一オリジンの隔離へ倒す（後述）。同じルートが文書と相対アセット（画像 / テキスト）を配るが、拡張子ごとに CSP / Content-Type を分ける。クライアント内で HTML 文字列を iframe へ流す方法（`srcdoc` / Blob URL / `data:` URL）は、親の CSP を継承してインライン style / script が動かないため使わない。
 6. **SVG は画像としてだけ描く**: 取得した本文を data URL の `<img>` に渡す。`<img>` に載せた SVG は secure animated mode（宣言的アニメーションは動くが、スクリプトと外部参照は動かない）になるため、raw の allowlist も iframe も広げない（[SVG プレビュー](#svg-プレビュー)）。
 
 ## パイプライン
@@ -133,7 +133,7 @@ FilePreview                 取得した本文をタブごとに保持（表示�
 
 描画は iframe の src に `GET /api/files/html/<root 相対>` を指定し、応答ヘッダと iframe 属性の両方で隔離する。同じルートが要求パスの拡張子で分岐し、文書と同じディレクトリを基準にした相対参照（`./cat.png` / `../app.css`）を解決できるようにする（`<base>` の注入はしない）。
 
-同じルートは BFF の **2 つのリスナー**に載る。アプリと同じリスナー（待受は env `PORT`、既定 4317）は現行どおり隔離し、プレビュー専用リスナー（待受は env `PI_FILE_PREVIEW_LISTEN_PORT`、ブラウザから見たポートは env `PI_FILE_PREVIEW_PORT` で、既定はいずれも 4318。公開する配備は `<公開ポート>:<待受ポート>` の対応で公開し、公開ポート側を `PI_FILE_PREVIEW_PORT` へ渡す）は storage を有効にする。プレビュー オリジンに載せるのはこのルート 1 本だけで、書き込み系（削除 / rename / アップロード / セッション API）は載せない（有効モードの文書からアプリの面を叩けないようにする）。どちらのオリジンで開くかはクライアントのタブごとのスイッチで選び（**既定はプレビュー オリジン**）、リクエストにフラグは付けない。HTTPS 配信（TLS 終端をリバースプロキシに置く）では、公開ポートの代わりにブラウザから見た origin を env `PI_FILE_PREVIEW_ORIGIN` へ渡し、未設定のときだけ `PI_FILE_PREVIEW_PORT` のポート方式になる。
+同じルートは BFF の **2 つのリスナー**に載る。アプリと同じリスナー（待受は env `PORT`、既定 4317）は現行どおり隔離し、プレビュー専用リスナー（待受は env `PI_FILE_PREVIEW_LISTEN_PORT`、ブラウザから見たポートは env `PI_FILE_PREVIEW_PORT` で、既定はいずれも 4318。公開する配備は `<公開ポート>:<待受ポート>` の対応で公開し、公開ポート側を `PI_FILE_PREVIEW_PORT` へ渡す）は storage を有効にする。プレビュー オリジンに載せるのはこのルート 1 本だけで、書き込み系（削除 / rename / アップロード / セッション API）は載せない（有効モードの文書からアプリの面を叩けないようにする）。クライアントはプレビュー先を取得できていればプレビュー オリジンで開き、未取得の間だけアプリ オリジンで隔離表示する。リクエストにフラグは付けない。HTTPS 配信（TLS 終端をリバースプロキシに置く）では、公開ポートの代わりにブラウザから見た origin を env `PI_FILE_PREVIEW_ORIGIN` へ渡し、未設定のときだけ `PI_FILE_PREVIEW_PORT` のポート方式になる。
 
 | 要求 | 応答 |
 | --- | --- |
@@ -150,7 +150,7 @@ FilePreview                 取得した本文をタブごとに保持（表示�
 - path はクライアントがセグメント単位で percent encoding する（`client/src/lib/fileUrl.ts`）。Hono 側（`:path{.+}`）は 1 回だけ decode する。文書 / アセット / エラー文書の分岐と応答ヘッダ（`Cache-Control: no-store` / `X-Content-Type-Options: nosniff`）は 2 つのオリジンで同じで、CORS ヘッダは付けない
 - プレビュー オリジンは認証を持たない（アプリと同じ）。待受は env `PI_FILE_PREVIEW_LISTEN_PORT`（既定 4318）で、ポート使用中は BFF の起動が止まる（`scripts/dev.mjs` も同じ値の空きを先に確認する）。**待受とブラウザから見た値は独立で、ずれると iframe は繋がらない**ため、`pnpm dev` は `PI_FILE_PREVIEW_PORT` を正として両方を揃える（待受 env しか無いときはその値へ寄せる）
 
-クライアント内で HTML 文字列を iframe へ流す方法（`srcdoc` / Blob URL / `data:` URL）は使わない。アプリの本番 CSP（`default-src 'self'; img-src 'self' data:; media-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; frame-src 'self' <プレビュー オリジン>`）は `srcdoc` / `blob:` の iframe に継承され、インラインの style / script がブロックされるため描画できない（`frame-src` を明示した後は `blob:` / `data:` がこの一覧に含まれないため、フレーム自体も拒否される。`media-src` は同 origin の raw ルートだけを許し、フレームの許可は広げない）。Chromium に本番相当の CSP を当てて確認済み。`frame-src` に `'self'` を残すのは、落とすとスイッチで別オリジンを OFF にした（隔離へ戻した）ときの同一オリジン フレームが拒否されるため。
+クライアント内で HTML 文字列を iframe へ流す方法（`srcdoc` / Blob URL / `data:` URL）は使わない。アプリの本番 CSP（`default-src 'self'; img-src 'self' data:; media-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; frame-src 'self' <プレビュー オリジン>`）は `srcdoc` / `blob:` の iframe に継承され、インラインの style / script がブロックされるため描画できない（`frame-src` を明示した後は `blob:` / `data:` がこの一覧に含まれないため、フレーム自体も拒否される。`media-src` は同 origin の raw ルートだけを許し、フレームの許可は広げない）。Chromium に本番相当の CSP を当てて確認済み。`frame-src` に `'self'` を残すのは、落とすとプレビュー先が未取得の間に隔離で開く同一オリジン フレームが拒否されるため。
 
 ### 隔離（CSP と sandbox）
 
@@ -158,7 +158,7 @@ CSP は `server/src/routes/files.ts` の `HTML_PREVIEW_POLICY` 1 箇所から導
 
 | オリジン | リスナー | CSP と iframe 属性の sandbox フラグ | 用途 |
 | --- | --- | --- | --- |
-| アプリ | 4317（env `PORT`） | `allow-scripts` | 隔離モード（スイッチで別オリジンを OFF にしたときだけ） |
+| アプリ | 4317（env `PORT`） | `allow-scripts` | 隔離モード（プレビュー先が未取得の間だけ） |
 | プレビュー | `PI_FILE_PREVIEW_LISTEN_PORT`（既定 4318。公開ポートは `PI_FILE_PREVIEW_PORT`） | `allow-scripts allow-same-origin allow-pointer-lock` | 既定のストレージ有効モード（`localStorage` など + ゲームの pointer lock） |
 
 | 段階 | 追加で読み込めるもの |
@@ -178,19 +178,19 @@ Content-Security-Policy: sandbox allow-scripts; default-src 'none'; style-src 'u
 - `connect-src` はどの段階にも無い。`fetch` / XHR は `default-src 'none'` にフォールバックして止まる
 - アプリ オリジンの `sandbox allow-scripts` によりオペークオリジンになり、親 DOM へ触れない（`localStorage` / cookie は SecurityError）
 - 有効モードの文書のオリジンはプレビュー オリジンになり、`localStorage` / `sessionStorage` / IndexedDB はそのオリジン（scheme + host + port）の保存領域へ入る。**アプリの storage とは分離される**が、同じオリジンを使う他のプレビューとは共有される（サーバーには保存しない）。**オリジン（scheme + host + port）を変えると保存領域も別になる**ので、`PI_FILE_PREVIEW_PORT=4319 pnpm dev` でプレビューだけ 4319 にした dev は既定の 4318 とは別の `localStorage` を見る（`pnpm dev` の並行起動にはサンドボックス / BFF / Vite のポートも別に要る。[frontend.md](frontend.md#開発フローと配信)）。cookie はオリジンではなくホスト単位で決まるため分離されない（後述の[できないこと](#できないこと残リスク)）
-- iframe 属性は CSP と同じフラグを書く。スクリプトの有効 / 無効は切り替えない（クライアントの切替は ソース / プレビュー の 2 択 + 別オリジンの ON / OFF）
+- iframe 属性は CSP と同じフラグを書く。スクリプトの有効 / 無効は切り替えない（クライアントの切替は ソース / プレビュー の 2 択だけ）
 - 本文は 2 MiB のテキストとして取得する（`FilePreviewSchema` を通す）。サンドボックス側の API は増やさず、新規依存も足さない
 - 200 の応答は文書 / アセットとも `Cache-Control: no-store` と `X-Content-Type-Options: nosniff` を付ける（文書は CSP も）
 - 文書のエラーは iframe の中で読めるよう HTML 文書で返し（サンドボックス由来の文言はエスケープ）、この 2 つのヘッダも付ける。アセットのエラーはサブリソースに `text/html` を返さないよう JSON で返し、この 2 つのヘッダは付けない
 
 ### クライアントの振る舞い
 
-- 既定はプレビュー。他の拡張子は従来どおりソース表示で、ソース / プレビュー の切替は HTML と Markdown と SVG のタブに出し、別オリジンのスイッチは HTML のタブにだけ出す
+- 既定はプレビュー。他の拡張子は従来どおりソース表示で、ソース / プレビュー の切替は HTML と Markdown と SVG のタブに出す
 - iframe の src は `client/src/api/files.ts` の `fileHtmlPreviewUrl(path)` が組み立てるパス形式の URL で、path はセグメント単位で encode する（`client/src/lib/fileUrl.ts`）。ストレージ有効側の URL は `fileStoragePreviewUrl(path, { origin, port })` で組み立てる（health の origin を優先し、無ければ `http://<location.hostname>:<port>` の別オリジン。`location.host` は使わない = dev はアプリが Vite の 3000 に居るため）。ポリシー（CSP の段階）はクライアントへ配らない
-- パス行の別オリジンのスイッチ（`ToggleSwitch` の `size="sm"`。パス行の ソース / プレビュー と同じ高さに揃える）がタブごとの配信元を切り替える（`role="switch"` + `aria-checked`）。**既定は ON（別オリジン）**で、OFF にすると現行どおりの同一オリジン URL + `allow-scripts` へ戻る。切替は iframe の src が変わる = プレビューが再読み込みされる。`title` には押した結果を状態別に書き、OFF のときは「別オリジンで開き直し、localStorage などを使えるようにします」、ON のときは「アプリと同じオリジンで開き直し、localStorage などを使えなくします」にする
-- プレビュー先は health の `filePreviewOrigin`（env `PI_FILE_PREVIEW_ORIGIN`）を優先し、無ければ `filePreviewPort`（ブラウザから見たポート）で組む。どちらも未取得の間はスイッチを無効にし、client にポートを焼き込まない。TLS 終端の後ろでは scheme が変わるため、公開する配備は origin を渡す（origin があればポートは要らない）。CSP の `frame-src` も同じ値を使う（origin が無ければ `http://*:<プレビュー ポート>`）。既定が ON でもプレビュー先が無ければ隔離のまま開く（`aria-checked` も実体に合わせる）。`App` が health から受けて、ファイルを開ける面（設定 → ファイル / チャットの作業フォルダ面（右パネル / sheet）/ チャットのスキル面 / 設定 → スキルのファイルタブ）の `FileBrowser` へ prop で渡す（面ごとに health を取り直さない）
-- 配信元の選択はタブごとに保持し、タブを閉じると既定（ストレージ有効）へ戻る（`previewOriginFor` / `withPreviewOrigin` / `dropClosedPreviewOrigins` / `renamePreviewOrigins`）。表示モードと違い**保存はしない**ので、F5 と タブを閉じて開き直すと既定（ON）から始まる
-- **配信元の切替は iframe の `key` を変えて要素ごと作り直す**。Chromium はナビゲーション開始時の sandbox フラグで文書を作るため、同じ更新で `src` と `sandbox` を書き換えると古いフラグ（`allow-scripts`）のまま読み込まれ、後から属性を直しても再ナビゲーションされない（CSP の `sandbox allow-scripts allow-same-origin allow-pointer-lock` は要素側の制限を打ち消せない = 和集合）。sandbox 属性が変わらないタブ間の切替は作り直さない（`src` だけが変わり、フラグはそのまま正しい）
+- **配信元を切り替える UI は持たない。** HTML は常に別オリジンで開く。隔離へ戻すスイッチは、既定のままで足りるうえ狭いパス行でファイル名の幅を奪うため置かない
+- パス行は左にパンくず、右に操作を置く。パンくずは横スクロールさせず、幅が足りなければ祖先を階層ごと隠し、ファイル名だけでも収まらないときは `…` で切り詰める（全体パスは `title`。隠れた祖先もキーボードの焦点で見える）。右端のアイコンボタンは 1 つの組にまとめて間隔を詰める
+- プレビュー先は health の `filePreviewOrigin`（env `PI_FILE_PREVIEW_ORIGIN`）を優先し、無ければ `filePreviewPort`（ブラウザから見たポート）で組む。どちらも未取得の間は隔離で開き、client にポートを焼き込まない。TLS 終端の後ろでは scheme が変わるため、公開する配備は origin を渡す（origin があればポートは要らない）。CSP の `frame-src` も同じ値を使う（origin が無ければ `http://*:<プレビュー ポート>`）。`App` が health から受けて、ファイルを開ける面（設定 → ファイル / チャットの作業フォルダ面（右パネル / sheet）/ チャットのスキル面 / 設定 → スキルのファイルタブ）の `FileBrowser` へ prop で渡す（面ごとに health を取り直さない）
+- **プレビュー先が後から届いて配信元が変わるときは、iframe の `key` を変えて要素ごと作り直す**。Chromium はナビゲーション開始時の sandbox フラグで文書を作るため、同じ更新で `src` と `sandbox` を書き換えると古いフラグ（`allow-scripts`）のまま読み込まれ、後から属性を直しても再ナビゲーションされない（CSP の `sandbox allow-scripts allow-same-origin allow-pointer-lock` は要素側の制限を打ち消せない = 和集合）。sandbox 属性が変わらないタブ間の切替は作り直さない（`src` だけが変わり、フラグはそのまま正しい）
 - 表示モードの選択もタブごとに保持し、タブを閉じると捨てる（`previewModeFor` / `withPreviewMode` / `dropClosedPreviewModes`）。state は `FileBrowser` が持つ。選択は「タブを閉じるまで」が条件で、「再読み込み」は `FilePreview` を remount して本文だけを捨てる（本文はタブごとに保持するが、選択は再取得では戻さない）
 - プレビュー中はソース本文を取得しない（`lang · N 行` も本文のコピーもソース表示のときだけ出す）。Markdown は描画に本文を使うため、プレビューでも取得する（同じ本文をソース表示と共有し、切替で取り直さない）
 - 「再読み込み」は `FilePreview` の remount（`FileBrowser` の `key` 差し替え）で iframe も取り直す（プレビュー用の追加実装は無い）
@@ -200,21 +200,21 @@ Content-Security-Policy: sandbox allow-scripts; default-src 'none'; style-src 'u
 HTML プレビューのパス行のアイコンボタンで、描画中の文書をブラウザの新しいタブで開く（`client/src/components/FilePreview.tsx` の `ExternalLinkIcon`。アイコンだけなので `aria-label` / `title` に `新しいタブで開く` を持つ）。
 
 - `<a href target="_blank" rel="noreferrer noopener">` にする。`window.open` は使わない（ポップアップブロッカー / 中クリック / URL のコピーをブラウザの標準に任せる）
-- 開く先は**常に別オリジンの `fileStoragePreviewUrl(fetchPath, { origin, port })`**（iframe と同じ `GET /api/files/html/<root 相対>`）。別タブを出す目的が `localStorage` を使えることなので、パス行の別オリジンのスイッチとは連動させない（OFF にしていても別タブはストレージ有効側で開く）。path を組み立て直さないのは、セグメント単位の encode と「相対参照を文書と同じディレクトリで解決する」前提を iframe と共有するため
+- 開く先は **iframe と同じ URL**（別オリジンの `fileStoragePreviewUrl(fetchPath, { origin, port })`）。path を組み立て直さないのは、セグメント単位の encode と「相対参照を文書と同じディレクトリで解決する」前提を iframe と共有するため
 - プレビュー先（origin も port も）未取得の間だけ同一オリジンの `fileHtmlPreviewUrl(fetchPath)` へ倒す（client にポートを焼き込まない）
 - 出すのはプレビュー中だけ（`showHtml`）。ソース表示から開くと、見えている本文と違うもの（描画された文書）が出る
 - 別タブの文書にもプレビュー オリジンの CSP（`sandbox allow-scripts allow-same-origin allow-pointer-lock`）がトップレベル文書として効く。オリジンが文書自身のものなので `localStorage` / `IndexedDB` / pointer lock が使え、iframe のストレージ有効モードと同じ保存領域を共有する（ゲームのセーブを別タブで続けられる）。`allow-modals` / `allow-downloads` / `allow-popups` は足していないため `alert` / `confirm` とダウンロードは動かない（`form-action 'none'` と `connect-src` 無しも iframe と同じ）。`rel="noreferrer noopener"` と合わせて、アプリ側の面へは触れない
-- プレビュー オリジンへ到達できない環境では、新しいタブは接続できない（iframe は別オリジンを OFF にすれば隔離で表示できる。[できないこと](#できないこと残リスク)）
+- プレビュー オリジンへ到達できない環境では、iframe と同じく新しいタブも接続できない（[できないこと](#できないこと残リスク)）
 
 ### できないこと（残リスク）
 
 - 相対参照で読めるのは同じルートの allowlist に入ったアセット（画像 / 音声 / `.js` / `.mjs` / `.css` / `.json` / `.txt`）だけ。`.svg`、動画、フォント、他の拡張子は 400 になる
 - テキスト（`.js` / `.css` など）は 2 MiB、画像 / 音声は 100 MiB が上限で、超えるとプレビューから読めない
-- `<script type="module">` と動的 `import()` は隔離モード（別オリジン OFF）では読み込めない。オペークオリジンからの module 取得は CORS になり、BFF は CORS ヘッダを付けないため（classic script だけが動く）。既定のストレージ有効モードでは別オリジンの同じルートが `'self'` になるため読める（Lv0 `inline` は `script-src` に `'self'` が無いので、有効モードでも読めない）
-- `localStorage` / `sessionStorage` / IndexedDB を読む HTML は既定（ストレージ有効モード）では使える。保存先はプレビュー オリジン = scheme + host + port の保存領域で、アプリの `u7agent-*` とは分離される（同じオリジンの他のプレビューとは共有される）。別オリジンを OFF にした**隔離モードでは動かない**（オペークオリジン）。`localStorage` の読み取りでは `SecurityError: Failed to read the 'localStorage' property from 'Window': The document is sandboxed and lacks the 'allow-same-origin' flag.` が投げられる
-- **ストレージ有効モードのままプレビュー オリジンへ到達できないと iframe は白くなる**（接続できないのでエラー文書も届かない）。アプリは到達性を確認せず、UI にも通知を出さない。dev で LAN / 別端末から使うときは `HOST=0.0.0.0` とブラウザから見たポートの到達（既定 4318。WSL2 なら portproxy の追加）が要る。別オリジンを OFF にすると隔離モードで表示できる（[frontend.md](frontend.md#開発フローと配信) / [README](../README.md#セキュリティ)）
+- `<script type="module">` と動的 `import()` は隔離モードでは読み込めない。オペークオリジンからの module 取得は CORS になり、BFF は CORS ヘッダを付けないため（classic script だけが動く）。既定のストレージ有効モードでは別オリジンの同じルートが `'self'` になるため読める（Lv0 `inline` は `script-src` に `'self'` が無いので、有効モードでも読めない）
+- `localStorage` / `sessionStorage` / IndexedDB を読む HTML は既定（ストレージ有効モード）では使える。保存先はプレビュー オリジン = scheme + host + port の保存領域で、アプリの `u7agent-*` とは分離される（同じオリジンの他のプレビューとは共有される）。**隔離モードでは動かない**（オペークオリジン）。`localStorage` の読み取りでは `SecurityError: Failed to read the 'localStorage' property from 'Window': The document is sandboxed and lacks the 'allow-same-origin' flag.` が投げられる
+- **ストレージ有効モードのままプレビュー オリジンへ到達できないと iframe は白くなる**（接続できないのでエラー文書も届かない）。アプリは到達性を確認せず、UI にも通知を出さない。dev で LAN / 別端末から使うときは `HOST=0.0.0.0` とブラウザから見たポートの到達（既定 4318。WSL2 なら portproxy の追加）が要る。UI から隔離モードへ切り替える手段は持たないので、配備側で到達できるようにする（[frontend.md](frontend.md#開発フローと配信) / [README](../README.md#セキュリティ)）
 - **cookie はポートでは分離されない**（RFC 6265 §8.5。cookie はオリジンではなくホスト単位で、`Path` が一致する非 HttpOnly cookie は有効モードの文書からも読み書きできる）。アプリと hostname を共用するため、有効モードのプレビューをアプリの cookie から隔離しない（アプリは現状 cookie を使わない。将来 cookie を足すときは同じホストで共有される前提で扱う）
-- 別オリジンを OFF にした隔離モードでは、storage を使うインライン script の途中で例外が出るとその script の残りは実行されない（「JS が動かない」ように見える）。既定は ON なので、OFF にしたときだけ起きる
+- 隔離モードでは、storage を使うインライン script の途中で例外が出るとその script の残りは実行されない（「JS が動かない」ように見える）。プレビュー先が未取得の間だけ起きる
 - `fetch` / `eval` / `new Worker` は使えない（CSP 違反。`connect-src` は足さない）
 - プレビュー自身は外部 URL へ自己遷移できる（持ち出せるのは自分自身の内容だけ）
 - 別オリジンの面が 1 つ増える（CORS ヘッダを付けず、`no-store` と CSP + sandbox で無害化する）。**無認証でワークスペースの allowlist ファイルを読める面が 1 つ増える**が、載るのは GET の HTML プレビュー ルート 1 本だけ（書き込み系は載せない）
@@ -223,7 +223,7 @@ HTML プレビューのパス行のアイコンボタンで、描画中の文書
 
 ## Markdown プレビュー
 
-`.md` / `.markdown` のタブ（`isMarkdownPath`）は、行番号付きのソース表示と描画したプレビューを切り替えられる。**既定はプレビュー**で、切替はパス行の ソース / プレビュー（HTML と共通の `SegmentedControl`。別オリジンのスイッチは出さない）。
+`.md` / `.markdown` のタブ（`isMarkdownPath`）は、行番号付きのソース表示と描画したプレビューを切り替えられる。**既定はプレビュー**で、切替はパス行の ソース / プレビュー（HTML と共通の `SegmentedControl`）。
 
 - 描画はチャット本文と同じ `components/markdown/MarkdownView.tsx` に取得した本文を渡すだけにする。`MARKDOWN_MAX_LENGTH`（200 KB）超でプレーンテキストへ落ちるのもチャットと同じで、ファイル用の別実装を持たない。対応記法・解析の上限・テーマは [markdown.md](markdown.md) を正とする
 - 本文は HTML と違い親が `GET /api/files/preview` で取得する（iframe が自分で取りに行く HTML / 画像とここが違う）。ソース表示へ切り替えても同じ本文を使い、取得し直さない
@@ -239,7 +239,7 @@ HTML プレビューのパス行のアイコンボタンで、描画中の文書
 
 ## SVG プレビュー
 
-`.svg` のタブ（`isSvgPath`）は、行番号付きのソース表示と画像のプレビューを切り替えられる。**既定はプレビュー**で、切替はパス行の ソース / プレビュー（HTML / Markdown と共通の `SegmentedControl`。別オリジンのスイッチは出さない）。
+`.svg` のタブ（`isSvgPath`）は、行番号付きのソース表示と画像のプレビューを切り替えられる。**既定はプレビュー**で、切替はパス行の ソース / プレビュー（HTML / Markdown と共通の `SegmentedControl`）。
 
 - 本文は HTML / Markdown と同じ `GET /api/files/preview` で取得し、`client/src/lib/svgPreview.ts` の `svgDataUrl` で `data:image/svg+xml;base64,…` にして `<img>` の src へ渡す。サーバーに SVG 用のルートを足さず、raw の allowlist も変えない
 - base64 にするのは、percent encoding が非 ASCII で最大 9 倍に膨らむため（本文は 2 MiB まで取得できる）。本文はタブごとに保持し、ソース表示へ切り替えても取り直さない
@@ -267,7 +267,7 @@ HTML プレビューのパス行のアイコンボタンで、描画中の文書
 - **透過は本文の枠の市松で示す**（`styles/index.css` の `.image-canvas`）。色は `--c-soft` と `--c-ink` の `color-mix` で作り、6 テーマぶんの定義を足さずに追随する（1 タイル 16px = 8px 角）。市松は本文の枠いっぱいに敷き、画像の外側（`p-2` の余白）にも出る（VS Code などと同じ扱い。画像の箱の下だけに敷く案は、小さい透過画像で周囲が平らなままになるため採らない）。透明度の有無による出し分けはしない（判定に canvas の縮小が必要で、誤判定とモバイルのデコード負荷に見合わない）
 - **パス行の右端に 寸法 · サイズ を出す**（例: `1536 × 1536 · 24.4 KB`）。寸法は `<img>` の `onLoad` の `naturalWidth` / `naturalHeight`（内在ピクセル。表示倍率は持たない）、サイズは `FileBrowser` がツリーの取得済みの行（`FileEntry.size`）から引いて `activeSize` で渡す。表記の組み立ては `client/src/lib/imageMeta.ts` の純関数で、**分かる項目だけを並べ、どちらも分からなければ行ごと出さない**
 - サイズの取得に一覧を取り直さない（1 タブごとに余分な往復を作らない）。このため親ディレクトリが未取得の面（F5 で親を閉じていた場合、一覧の上限 500 件で載っていない場合）ではサイズが出ず、寸法だけになる。ツリーのサイズは「再読み込み」で画像本体と一緒に新しくなる（`invalidateFileTree` が取得済みの子を捨て、プレビューは `key` と raw URL の版を変えて取り直す）ため、表示中の画像とメタの鮮度は揃う
-- 寸法は表示中のタブのものだけを出す（読み込み結果をパスと一緒に持ち、タブを切り替えたら前のタブの値を使わない）。メタは `shrink-0` で、幅が足りないぶんはパンくずの横スクロールが吸収する（singleColumn も同じ 1 行）
+- 寸法は表示中のタブのものだけを出す（読み込み結果をパスと一緒に持ち、タブを切り替えたら前のタブの値を使わない）。メタは `shrink-0` で、幅が足りないぶんはパンくずの省略が吸収する（singleColumn も同じ 1 行）
 - 表示モードの切替は画像には出さない（ソース表示はバイナリなので意味が無い）。本文を取得しないので、コピーボタンも出さない
 - 失敗したとき（404 / 400 / 画像以外の配信拒否）はブラウザーの読み込み失敗表示になる（`alt` は `<パス> のプレビュー`）。テキスト / HTML のようなアプリ側のエラー文言は出さない（タブは勝手に閉じない。`<img>` に `onError` を持たせるのは別 Issue）
 
@@ -288,9 +288,9 @@ HTML プレビューのパス行のアイコンボタンで、描画中の文書
 | --- | --- |
 | `client/test/fileCode.test.ts` | 拡張子の言語判定 / 正規化・行数・コピー本文 / 上限での fallback / HTML・Markdown・SVG の判定 / 例外を投げない |
 | `client/test/filePreviewSafety.test.ts` | ソース本文の HTML 挿入・HTML パース・インライン style の禁止（限定的なソース走査） |
-| `client/test/fileTabs.test.ts` | 表示モードの既定（HTML と Markdown と SVG と画像と音声だけプレビュー）/ 表示モードと配信元の選択の保持と破棄（配信元の既定は別オリジン = ストレージ有効）/ タブの開閉と上限 / ディレクトリ配下のタブの一括削除（接頭辞境界と繰り上がり）/ リネームの経路の張り替え（並び・表示中の保持、配下、重複の排除、表示モードと配信元）/ 保存値からの復元（表示中の繰り上がりと上限） |
+| `client/test/fileTabs.test.ts` | 表示モードの既定（HTML と Markdown と SVG と画像と音声だけプレビュー）/ 表示モードの選択の保持と破棄/ タブの開閉と上限 / ディレクトリ配下のタブの一括削除（接頭辞境界と繰り上がり）/ リネームの経路の張り替え（並び・表示中の保持、配下、重複の排除、表示モード）/ 保存値からの復元（表示中の繰り上がりと上限） |
 | `client/test/toggleSwitch.test.ts` | 名前付きの role=switch / aria-checked / disabled / 実 handler の状態反転 |
-| `client/test/filePreviewStorageMode.test.ts` | HTML の sandbox・配信元・切替の公開状態とポート未取得時の隔離 / srcdoc・blob・data 文書の禁止 / 別タブの noopener と操作名 / 画像の raw URL・メタ・HTML 用操作の非表示 / 音声の `<audio controls>`・raw URL・本文を取得しないこと / SVG の既定・取得待ち・raw URL を出さないこと（SSR） |
+| `client/test/filePreviewStorageMode.test.ts` | HTML の sandbox・配信元とポート未取得時の隔離 / srcdoc・blob・data 文書の禁止 / 別タブの noopener と操作名 / 画像の raw URL・メタ・HTML 用操作の非表示 / 音声の `<audio controls>`・raw URL・本文を取得しないこと / SVG の既定・取得待ち・raw URL を出さないこと（SSR） |
 | `client/test/svgPreview.test.ts` | SVG の data URL（MIME / 日本語とチャンク境界の往復 / `#` を生で残さない / 空文字）と、空白だけの本文を空のファイル扱いにすること |
 | `client/test/filePreviewMarkdown.test.ts` | Markdown のタブの既定（プレビュー）とソース / プレビューの公開状態 / 他拡張子に切替を出さないこと / HTML 用の操作を出さないこと / 描画した本文と dir 基準の画像 URL / 解決できない src の扱い（SSR） |
 | `client/test/markdownAsset.test.ts` | 相対 src の解決（dir 基準 / `.` と空セグメントの畳み方 / `..` の往復と root 外の拒否 / 先頭 `/` / `?`・`#` の除去 / 前後の空白）と、外部 URL・fragment だけの不採用 |
@@ -314,7 +314,7 @@ HTML プレビューのパス行のアイコンボタンで、描画中の文書
 | `client/test/fileRefOpen.test.ts` | 確認 API の status 分類（404 = 不存在 / 400 = 拒否 / 502・503・通信失敗 = 確認不能）/ 失敗理由の文言 / 確認先のパス写像（作業フォルダ面とスキル面）/ 確認の例外とセッション未確定で開かないこと / 切替世代をまたいだ結果の失効（A→B→A） |
 | `client/test/markdownFileRef.test.ts` | 参照になる code だけ操作にする / 裸名・provider 外・cwd 外・リンク内の除外 / 引用・リスト・表での描画 / 共通スキルの絶対パスがスキル面の操作要素になり、操作名が種別で変わること（SSR） / 一覧にある裸名だけがリンクになりアイコンが兄弟に並ぶこと・一覧に無い名前と同名ディレクトリは code のまま・`./` 付きと cwd 配下の絶対パスも同じ・サブフォルダ配下と symlink・除外名ではアイコンが出ないこと・NFC の実名が開き先になること（SSR。一覧は受信済みの状態を注入） |
 | `client/test/sessionSkillFiles.test.ts` | チャットのスキル面の外装（見出し / root / 戻る導線 / 閉じる導線）と、モードによる作業フォルダ面との出し分け（SSR）。行の操作は `fileRowMenu.test.ts` とブラウザ受入で確認する |
-| `client/test/filePreviewState.test.ts` | 保存 schema の encode / decode / 検証と上限 / 壊れた入力の捨て方 / 他 cwd を消さない merge / read・write の例外とメモリ snapshot / 配信元（ストレージ有効モード）を保存しないこと |
+| `client/test/filePreviewState.test.ts` | 保存 schema の encode / decode / 検証と上限 / 壊れた入力の捨て方 / 他 cwd を消さない merge / read・write の例外とメモリ snapshot / 未知のフィールドを復元しないこと |
 | `client/test/sessionFiles.test.ts` | 右パネルの出し分け（desktop × チャット画面 × 作業フォルダあり） |
 | `client/test/copyResult.test.ts` | コピー結果の controller: 所有者 (会話) の切替と unmount の invalidate をまたいで、deferred な成功 / 失敗を適用しないこと（A→B・A→B→A）/ 成功 2 秒・失敗 8 秒の表示と、切替でのタイマー破棄 |
 | `client/test/sessionFilesPath.test.ts` | 帯のパスの分割（未所属の 2 段 / プロジェクトの 1 段 / 末尾の `/` / root `.` / 1 段だけ）/ 絶対パスの組み立て（root `.` は `rootCwd` そのまま・未取得は undefined）/ ⋯ の項目と disabled の理由（片方だけ・両方）/ 全 disabled で ⋯ を出さず理由を常設すること（SSR） |

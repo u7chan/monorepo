@@ -20,11 +20,9 @@ function renderPreview(overrides: Partial<FilePreviewProps> = {}): string {
       activePath: "chart.html",
       rootPath: ".",
       modes: {},
-      origins: {},
       filePreviewPort: 4318,
       onReveal: noop,
       onModeChange: noop,
-      onOriginChange: noop,
       onSelect: noop,
       onClose: noop,
       ...overrides,
@@ -32,54 +30,23 @@ function renderPreview(overrides: Partial<FilePreviewProps> = {}): string {
   );
 }
 
-/** パス行の別オリジンのスイッチの開始タグ (ラベルまで)。属性の並びに依存しない */
-function originSwitchTag(html: string): string {
-  const label = html.indexOf(">別オリジン<");
-  assert.ok(label > 0, "別オリジンのスイッチが描画されていない");
-  return html.slice(html.lastIndexOf("<button", label), label);
-}
-
-test("既定は別オリジンで、スイッチは ON", () => {
+test("HTML は別オリジンで開き、配信元の切替は出さない", () => {
   const html = renderPreview();
   // CSP と両方に同じフラグを書く (片方だけ緩めてもオペークのまま)
   assert.match(html, /sandbox="allow-scripts allow-same-origin allow-pointer-lock"/, "既定の sandbox 属性が違う");
   assert.match(html, /src="http:\/\/localhost:4318\/api\/files\/html\/chart\.html"/, "既定の src が別オリジンでない");
-  const toggle = originSwitchTag(html);
-  assert.ok(toggle.includes('role="switch"'), "スイッチになっていない");
-  assert.ok(toggle.includes('aria-checked="true"'), "既定なのに OFF の表示になっている");
-  assert.ok(!toggle.includes('disabled=""'), "ポートがあるのに切替が無効になっている");
-  // ラベルは配信元 (別オリジン) を名指し、押した結果 (localStorage などが使えなくなる) は title で補う
-  assert.ok(
-    toggle.includes('title="アプリと同じオリジンで開き直し、localStorage などを使えなくします"'),
-    "ON のスイッチの title が押した結果になっていない",
-  );
+  assert.ok(!html.includes('role="switch"'), "配信元のスイッチが残っている");
 });
 
-test("隔離へ戻す選択はアプリ オリジンの src と allow-scripts を使う", () => {
-  const html = renderPreview({ origins: { "chart.html": "app" } });
-  assert.match(html, /sandbox="allow-scripts"/, "隔離モードの sandbox 属性が違う");
-  assert.match(html, /src="http:\/\/localhost:3000\/api\/files\/html\/chart\.html"/, "隔離モードの src が違う");
-  const toggle = originSwitchTag(html);
-  assert.ok(toggle.includes('aria-checked="false"'), "隔離なのに ON の表示になっている");
-  assert.ok(!toggle.includes('disabled=""'), "隔離モードなのに切替が無効になっている");
-  assert.ok(
-    toggle.includes('title="別オリジンで開き直し、localStorage などを使えるようにします"'),
-    "OFF のスイッチの title が押した結果になっていない",
-  );
-});
-
-test("新しいタブはパス行の切替と関係なく常に別オリジンで開く", () => {
-  // ストレージ有効モードで開くのが別タブを出す目的なので、iframe を隔離へ戻していても別オリジンを使う
+test("新しいタブは iframe と同じ別オリジンで開く", () => {
   const href = /href="http:\/\/localhost:4318\/api\/files\/html\/chart\.html"/;
-  assert.match(renderPreview(), href, "新しいタブが別オリジンで開かない");
-  assert.match(renderPreview({ origins: { "chart.html": "app" } }), href, "隔離へ戻すと新しいタブも隔離になっている");
   const html = renderPreview();
+  assert.match(html, href, "新しいタブが別オリジンで開かない");
   assert.match(html, /<a[^>]*target="_blank"[^>]*rel="noreferrer noopener"[^>]*aria-label="新しいタブで開く"/);
 });
 
-test("ポート未取得の間はスイッチを無効にし、ポートを焼き込まない", () => {
+test("ポート未取得の間は隔離で開き、ポートを焼き込まない", () => {
   const html = renderPreview({ filePreviewPort: undefined });
-  // 別オリジンを選べないので隔離で開く (aria-checked も実体に合わせる)
   assert.match(html, /sandbox="allow-scripts"/, "ポート無しで有効モードの属性を使っている");
   assert.match(
     html,
@@ -92,9 +59,6 @@ test("ポート未取得の間はスイッチを無効にし、ポートを焼�
     /href="http:\/\/localhost:3000\/api\/files\/html\/chart\.html"/,
     "ポート無しで別オリジンへ出そうとしている",
   );
-  const toggle = originSwitchTag(html);
-  assert.ok(toggle.includes('aria-checked="false"'), "実体と違って ON の表示になっている");
-  assert.ok(toggle.includes('disabled=""'), "ポート未取得でも切替が押せる");
   assert.ok(!html.includes("4318"), "client にポートを焼き込んでいる");
 });
 
@@ -142,12 +106,7 @@ test("音声は raw URL の <audio controls> で再生し、本文の取得も�
 });
 
 test("HTML は HTTP 文書として取得し、srcdoc や blob / data URL で埋め込まない", () => {
-  const cases: Partial<FilePreviewProps>[] = [
-    {},
-    { origins: { "chart.html": "app" } },
-    { origins: { "chart.html": "storage" } },
-    { filePreviewPort: undefined },
-  ];
+  const cases: Partial<FilePreviewProps>[] = [{}, { filePreviewPort: undefined }];
   for (const props of cases) {
     const frame = renderPreview(props).match(/<iframe\b[^>]*>/)?.[0];
     assert.ok(frame, "HTML プレビューの iframe が無い");
