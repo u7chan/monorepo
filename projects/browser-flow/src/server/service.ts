@@ -1,6 +1,7 @@
 import { arrange } from '../shared/flow-order'
 import type { FlowSummary } from '../shared/types'
 import { createCredentials } from './credentials/credentials'
+import { createSecretKey } from './credentials/secret-key'
 import { createDrafts } from './drafts'
 import { requiredCredentials, requiredSecrets, type Flow } from './flows/definition'
 import { loadFlows } from './flows/load'
@@ -14,6 +15,7 @@ import type { Secrets } from './runs/secrets'
 export type ServiceOptions = {
   flowsDir: string
   dataDir: string
+  keysDir: string
   secrets: Secrets
   secretKey?: string
   stepTimeoutMs?: number
@@ -24,11 +26,11 @@ export class RunRefusedError extends Error {}
 export type Service = ReturnType<typeof createService>
 
 export function createService(options: ServiceOptions) {
-  const { flowsDir, dataDir, secrets, secretKey, stepTimeoutMs } = options
+  const { flowsDir, dataDir, keysDir, secrets, secretKey, stepTimeoutMs } = options
   const records = createRecords(dataDir)
   const drafts = createDrafts(dataDir)
   const order = createOrder(dataDir)
-  const credentials = createCredentials(dataDir, secretKey)
+  const credentials = createCredentials(dataDir, createSecretKey(keysDir, secretKey))
   const permissions = createPermissions(dataDir)
   const mcpToken = createMcpToken(dataDir)
   const runs = createRuns(records, { secrets, stepTimeoutMs })
@@ -46,6 +48,7 @@ export function createService(options: ServiceOptions) {
   async function summarizeFlows() {
     const { flows, problems } = await listFlows()
     const registered = await credentials.list()
+    const secretKeyProblem = await credentials.keyProblem()
     const allowed = await permissions.read()
     const missingCredentials = (flow: Flow) =>
       requiredCredentials(flow).filter(
@@ -73,8 +76,13 @@ export function createService(options: ServiceOptions) {
     )
     return {
       flows: summaries,
-      problems: [...problems, ...registered.problems],
+      problems: [
+        ...problems,
+        ...registered.problems,
+        ...(secretKeyProblem ? [{ file: 'secret-key', message: secretKeyProblem }] : []),
+      ],
       credentials: registered.credentials,
+      secretKeyProblem,
     }
   }
 

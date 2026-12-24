@@ -111,6 +111,7 @@ export function CredentialsDialog() {
     if (isOpen) dialog.current?.showModal()
     else dialog.current?.close()
   }, [isOpen])
+  const keyProblem = flowList.value?.secretKeyProblem
   const names = target ? registeredNames(target.owner, target.origin) : []
   return (
     <dialog
@@ -136,11 +137,7 @@ export function CredentialsDialog() {
           ))}
         </ul>
       )}
-      {flowList.value?.canSaveCredentials ? (
-        <CredentialForm names={names} />
-      ) : (
-        <p>登録するには、サーバーの環境変数 BROWSER_FLOW_SECRET_KEY を設定してください。</p>
-      )}
+      {keyProblem ? <Alert>{keyProblem}</Alert> : <CredentialForm names={names} />}
       <div class="close">
         <Button look="outline" onClick={() => dialog.current?.close()}>
           閉じる

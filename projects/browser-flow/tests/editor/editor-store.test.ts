@@ -544,7 +544,7 @@ describe('シークレットの入力', () => {
       drafts: [],
       problems: [],
       credentials: [{ owner: 'saved', origin, name: 'パスワード' }],
-      canSaveCredentials: true,
+      secretKeyProblem: null,
       mcpTokenIssuedAt: null,
     }
   }

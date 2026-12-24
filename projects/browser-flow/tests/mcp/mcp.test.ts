@@ -35,7 +35,15 @@ function track<T extends { stop: () => unknown }>(server: T): T {
 
 async function openApp(mcpWaitMs?: number, secrets: Record<string, string> = demoSecrets) {
   const hostname = '127.0.0.1'
-  app = createApp({ hostname, flowsDir, dataDir, secrets, stepTimeoutMs: 1500, mcpWaitMs })
+  app = createApp({
+    hostname,
+    flowsDir,
+    dataDir,
+    keysDir: join(dataDir, 'keys'),
+    secrets,
+    stepTimeoutMs: 1500,
+    mcpWaitMs,
+  })
   origin = track(serve((request) => app.fetch(request))).origin
 }
 

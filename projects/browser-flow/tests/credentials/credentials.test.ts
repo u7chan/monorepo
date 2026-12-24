@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
-import { readdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { demoAccount } from '../../demo/site'
 import { createApp } from '../../src/server/app'
@@ -7,20 +7,21 @@ import type { FlowList, PageAction, PageView } from '../../src/shared/types'
 import { demoSecrets, registerPin, serveDemoSite, temporaryDir } from '../helpers'
 
 const base = 'http://127.0.0.1:3000'
-const secretKey = 'a1'.repeat(32)
 let site: ReturnType<typeof serveDemoSite>
 let flowsDir: string
 let dataDir: string
+let keysDir: string
 let app: ReturnType<typeof createApp>
 let cookie: string
 
-const openApp = (key: string | undefined = secretKey) =>
+const openApp = (secretKey?: string) =>
   createApp({
     hostname: '127.0.0.1',
     flowsDir,
     dataDir,
+    keysDir,
     secrets: demoSecrets,
-    secretKey: key,
+    secretKey,
     stepTimeoutMs: 1500,
   })
 
@@ -85,6 +86,8 @@ async function runToEnd(id: string) {
   }
 }
 
+const keyPath = () => join(keysDir, 'secret-key')
+
 const storedFiles = () => readdir(join(dataDir, 'credentials'))
 
 beforeAll(() => {
@@ -96,6 +99,7 @@ afterAll(() => site.stop())
 beforeEach(async () => {
   flowsDir = await temporaryDir()
   dataDir = await temporaryDir()
+  keysDir = join(await temporaryDir(), 'keys')
   app = openApp()
   cookie = await registerPin(app)
 })
@@ -237,11 +241,82 @@ describe('シークレットを使える範囲', () => {
 })
 
 describe('暗号鍵', () => {
-  it('設定されていなければ、登録を断る', async () => {
+  it('最初の登録で本人だけが読める鍵を作り、起動し直しても使い続ける', async () => {
     const id = await saveFlow()
-    app = openApp('')
-    expect((await list()).canSaveCredentials).toBe(false)
+    expect((await list()).secretKeyProblem).toBeNull()
+    expect(await Bun.file(keyPath()).exists()).toBe(false)
+    await registerAccount(id)
+    const key = await readFile(keyPath(), 'utf8')
+    expect(key).toMatch(/^[a-f0-9]{64}\n$/)
+    expect((await stat(keyPath())).mode & 0o777).toBe(0o600)
+    expect((await stat(keysDir)).mode & 0o777).toBe(0o700)
+    app = openApp()
+    expect((await runToEnd(id)).lastRun?.status).toBe('succeeded')
+    await register(id, '追加', 'x')
+    expect(await readFile(keyPath(), 'utf8')).toBe(key)
+  })
+
+  it('最初の登録が重なっても、鍵を 1 つだけ作る', async () => {
+    const id = await saveFlow()
+    await Promise.all([
+      register(id, '会員 ID', demoAccount.id),
+      register(id, 'パスワード', demoAccount.password),
+    ])
+    expect((await runToEnd(id)).lastRun?.status).toBe('succeeded')
+  })
+
+  it('なくなっても作り直さず、戻せば使え、すべて削除すれば登録し直せる', async () => {
+    const id = await saveFlow()
+    await registerAccount(id)
+    const key = await readFile(keyPath(), 'utf8')
+    await rm(keyPath())
+    const { secretKeyProblem, problems } = await list()
+    expect(secretKeyProblem).toContain('暗号鍵が見つかりません')
+    expect(problems.map(({ file }) => file)).toEqual(['secret-key'])
     expect((await register(id, 'KEY', 'x')).status).toBe(409)
+    const refused = await send('POST', `/api/flows/${id}/run`)
+    expect(refused.status).toBe(409)
+    expect(await refused.json()).toEqual({ error: secretKeyProblem })
+    expect(await Bun.file(keyPath()).exists()).toBe(false)
+
+    await writeFile(keyPath(), key)
+    expect((await list()).secretKeyProblem).toBeNull()
+    expect((await runToEnd(id)).lastRun?.status).toBe('succeeded')
+
+    await rm(keyPath())
+    await removeKey(id, '会員 ID')
+    await removeKey(id, 'パスワード')
+    await registerAccount(id)
+    expect(await readFile(keyPath(), 'utf8')).not.toBe(key)
+    expect((await list()).secretKeyProblem).toBeNull()
+  })
+
+  it('壊れていても上書きしない', async () => {
+    const id = await saveFlow()
+    await registerAccount(id)
+    await writeFile(keyPath(), 'broken')
+    expect((await list()).secretKeyProblem).toContain('読めません')
+    expect((await register(id, 'KEY', 'x')).status).toBe(409)
+    expect(await readFile(keyPath(), 'utf8')).toBe('broken')
+  })
+
+  it('保存できなければ、登録を断る', async () => {
+    const id = await saveFlow()
+    await writeFile(keysDir, '')
+    app = openApp()
+    expect((await register(id, 'KEY', 'x')).status).toBe(409)
+    expect(await list()).toMatchObject({ credentials: [] })
+  })
+
+  it('環境変数があれば、そちらを使い、ファイルを作らない', async () => {
+    const id = await saveFlow()
+    app = openApp('a1'.repeat(32))
+    await registerAccount(id)
+    expect((await runToEnd(id)).lastRun?.status).toBe('succeeded')
+    expect(await Bun.file(keyPath()).exists()).toBe(false)
+    await register(id, '追加', 'x')
+    app = openApp()
+    expect((await list()).secretKeyProblem).toContain('暗号鍵が見つかりません')
   })
 
   it('変わったら復号できないことを伝え、上書きすれば使える', async () => {
@@ -250,7 +325,7 @@ describe('暗号鍵', () => {
     app = openApp('b2'.repeat(32))
     const response = await send('POST', `/api/flows/${id}/run`)
     expect(response.status).toBe(409)
-    expect(JSON.stringify(await response.json())).toContain('BROWSER_FLOW_SECRET_KEY を元に戻す')
+    expect(JSON.stringify(await response.json())).toContain('暗号鍵を元に戻す')
     await registerAccount(id)
     expect((await runToEnd(id)).lastRun?.status).toBe('succeeded')
   })

@@ -120,6 +120,6 @@ export type FlowList = {
   drafts: Draft[]
   problems: FlowProblem[]
   credentials: (CredentialKey & { owner: string })[]
-  canSaveCredentials: boolean
+  secretKeyProblem: string | null
   mcpTokenIssuedAt: string | null
 }

@@ -4,9 +4,8 @@ import { validator } from 'hono/validator'
 import type { CredentialKey, FlowProblem } from '../../shared/types'
 import { createQueue, replaceFile } from '../files'
 import { credentialPattern, idPattern } from '../flows/definition'
-import { createCipher } from './cipher'
-
-export class CredentialError extends Error {}
+import type { Cipher } from './cipher'
+import { CredentialError, type SecretKey } from './secret-key'
 
 export type Credentials = ReadonlyMap<string, string>
 
@@ -45,15 +44,36 @@ function parseEntries(source: string): Entry[] | null {
   }
 }
 
-export function createCredentials(dataDir: string, secretKey?: string) {
+export function createCredentials(dataDir: string, secretKey: SecretKey) {
   const dir = join(dataDir, 'credentials')
   const pathOf = (owner: string) => join(dir, `${owner}.json`)
-  const cipher = secretKey ? createCipher(secretKey) : null
   const inOrder = createQueue()
 
-  function requireCipher() {
-    if (cipher) return cipher
-    throw new CredentialError('サーバーに BROWSER_FLOW_SECRET_KEY が設定されていません')
+  async function listOwners(): Promise<string[]> {
+    const files = await readdir(dir).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return []
+      throw error
+    })
+    return files.filter((file) => file.endsWith('.json')).map((file) => file.slice(0, -5))
+  }
+
+  async function openCipher(): Promise<Cipher | null> {
+    const cipher = await secretKey.read()
+    if (!cipher && (await listOwners()).length)
+      throw new CredentialError(
+        '暗号鍵が見つかりません。元の鍵に戻してください。戻せないときは、登録済みのシークレットをすべて削除して、登録し直してください',
+      )
+    return cipher
+  }
+
+  async function keyProblem(): Promise<string | null> {
+    try {
+      await openCipher()
+      return null
+    } catch (error) {
+      if (error instanceof CredentialError) return error.message
+      throw error
+    }
   }
 
   // 値だけを暗号化して済ませない: 別のサイトやフローの行に移しても、復号できてしまう
@@ -79,13 +99,12 @@ export function createCredentials(dataDir: string, secretKey?: string) {
     await replaceFile(pathOf(owner), JSON.stringify(entries, null, 2))
   }
 
-  function decrypt(owner: string, entry: Entry): string {
-    const { decrypt } = requireCipher()
+  function decrypt(cipher: Cipher, owner: string, entry: Entry): string {
     try {
-      return decrypt(entry.value, placeOf(owner, entry))
+      return cipher.decrypt(entry.value, placeOf(owner, entry))
     } catch {
       throw new CredentialError(
-        `シークレット「${entry.name}」を復号できません。BROWSER_FLOW_SECRET_KEY を元に戻すか、値を上書きしてください`,
+        `シークレット「${entry.name}」を復号できません。暗号鍵を元に戻すか、値を上書きしてください`,
       )
     }
   }
@@ -94,11 +113,7 @@ export function createCredentials(dataDir: string, secretKey?: string) {
     credentials: (CredentialKey & { owner: string })[]
     problems: FlowProblem[]
   }> {
-    const files = await readdir(dir).catch((error: NodeJS.ErrnoException) => {
-      if (error.code === 'ENOENT') return []
-      throw error
-    })
-    const owners = files.filter((file) => file.endsWith('.json')).map((file) => file.slice(0, -5))
+    const owners = await listOwners()
     const problems: FlowProblem[] = []
     const credentials = await Promise.all(
       owners.sort().map(async (owner) => {
@@ -121,7 +136,9 @@ export function createCredentials(dataDir: string, secretKey?: string) {
     const entries = (await load(owner)).filter(
       (entry) => entry.origin === origin && names.includes(entry.name),
     )
-    return new Map(entries.map((entry) => [entry.name, decrypt(owner, entry)]))
+    const cipher = await openCipher()
+    if (!cipher) return new Map()
+    return new Map(entries.map((entry) => [entry.name, decrypt(cipher, owner, entry)]))
   }
 
   const isSameKey = (a: CredentialKey, b: CredentialKey) =>
@@ -129,8 +146,9 @@ export function createCredentials(dataDir: string, secretKey?: string) {
 
   const save = (owner: string, { origin, name, value }: Entry) =>
     inOrder(async () => {
+      const cipher = (await openCipher()) ?? (await secretKey.create())
       const key = { origin, name }
-      const entry = { ...key, value: requireCipher().encrypt(value, placeOf(owner, key)) }
+      const entry = { ...key, value: cipher.encrypt(value, placeOf(owner, key)) }
       const entries = await load(owner)
       const index = entries.findIndex((item) => isSameKey(item, key))
       await store(owner, index < 0 ? [...entries, entry] : entries.with(index, entry))
@@ -153,5 +171,5 @@ export function createCredentials(dataDir: string, secretKey?: string) {
 
   const remove = (owner: string) => inOrder(() => rm(pathOf(owner), { force: true }))
 
-  return { isReady: cipher !== null, list, read, save, removeKey, keepOrigin, remove }
+  return { keyProblem, list, read, save, removeKey, keepOrigin, remove }
 }

@@ -11,7 +11,13 @@ let dataDir: string
 let app: ReturnType<typeof createApp>
 
 function openApp() {
-  return createApp({ hostname: '127.0.0.1', flowsDir: dataDir, dataDir, secrets: {} })
+  return createApp({
+    hostname: '127.0.0.1',
+    flowsDir: dataDir,
+    dataDir,
+    keysDir: dataDir,
+    secrets: {},
+  })
 }
 
 async function statusWith(cookie: string, path = '/api/flows') {

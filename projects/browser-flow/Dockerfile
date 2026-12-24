@@ -52,12 +52,14 @@ ENV COMMIT_HASH=${COMMIT_HASH} \
     HOST=0.0.0.0 \
     PORT=3000 \
     BROWSER_FLOW_FLOWS_DIR=/app/flows \
-    BROWSER_FLOW_DATA_DIR=/app/data
+    BROWSER_FLOW_DATA_DIR=/app/data \
+    BROWSER_FLOW_KEYS_DIR=/app/keys
 
 COPY tsconfig.json ./
 COPY src ./src
 COPY --from=test /app/static ./static
 
+# keys は作らない: マウントを忘れても鍵を保存できてしまい、コンテナを作り直すと失う
 RUN install -d -o bun -g bun flows data
 
 USER bun
