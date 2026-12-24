@@ -108,6 +108,11 @@ data
 
 ```bash
 docker build --target test --progress plain projects/<name>
+```
+
+`final` がある場合は、続けて配布イメージも確認する。
+
+```bash
 docker build --target final --build-arg COMMIT_HASH="$(git rev-parse --short HEAD)" -t <name>:local projects/<name>
 docker run --rm --entrypoint id <name>:local -u   # 0 なら root のまま
 docker run --rm -p 3000:3000 <name>:local
