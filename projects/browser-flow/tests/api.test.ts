@@ -584,6 +584,36 @@ describe('画面からの追加、編集、削除', () => {
     expect(flow.editable?.fields).toEqual(fields)
   })
 
+  it('実行テストは、保存も記録もせずに全件の値を返す', async () => {
+    const fields: PageFlow['fields'] = [
+      {
+        name: '価格',
+        css: 'tbody > tr',
+        list: { limit: null, cells: [{ name: '', css: 'td.price' }], plain: true },
+      },
+    ]
+    const response = await send('POST', '/api/test-runs', { flow: prices({ fields }) })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({ values: { 価格: ['128円', '198円', '88円'] } })
+    expect(await readdir(flowsDir)).toEqual(['mypage.yaml'])
+  })
+
+  it('実行テストの失敗は、止まった手順と理由を返す', async () => {
+    const fields = [{ name: '価格', css: '.missing' }]
+    const response = await send('POST', '/api/test-runs', { flow: prices({ fields }) })
+    expect(response.status).toBe(502)
+    expect(await response.json()).toEqual({
+      error: '手順 2 で失敗しました: 時間内に終わりませんでした',
+    })
+  })
+
+  it('実行テストは、登録していないシークレットがあれば始めない', async () => {
+    const target = { by: 'css', css: '#word' }
+    const actions = [{ kind: 'fill', target, credential: 'パスワード' }] as PageAction[]
+    const response = await send('POST', '/api/test-runs', { flow: prices({ actions }) })
+    expect(response.status).toBe(409)
+  })
+
   it('選んだ値をフローとして保存し、実行して、削除できる', async () => {
     const view = await (await send('POST', '/api/pages', { url: prices().url })).json()
     expect(view).toMatchObject({ title: 'ダミー会員サイト' })

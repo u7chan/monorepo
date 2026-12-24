@@ -54,7 +54,7 @@ export class FlowStorageError extends Error {}
 
 const isText = (value: unknown): value is string => typeof value === 'string' && !!value.trim()
 
-const missingInput = '名前と取得する値を入力してください'
+export const missingInput = '名前と取得する値を入力してください'
 
 export function readPageFlow(body: PageFlow | undefined): PageFlow | null {
   const { url, name, description = '', screenshots = true } = body ?? {}
@@ -138,6 +138,9 @@ function toPageField(name: string, field: ExtractField): PageField | null {
   }
   return field.target.by === 'css' ? { name, css: field.target.css } : null
 }
+
+export const previewPageFlow = (pageFlow: PageFlow): Flow =>
+  parseFlow(pageFlowSource('test', pageFlow))
 
 export function toPageFlow(flow: Flow, source: string): PageFlow | null {
   const [goto, ...rest] = flow.steps

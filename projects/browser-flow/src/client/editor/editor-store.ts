@@ -513,7 +513,7 @@ const trimField = ({ name, css, list }: Pick): PageField => ({
   }),
 })
 
-function editedFlow(): PageFlow {
+export function editedFlow(): PageFlow {
   return {
     url: normalizePageUrl(address.value.trim()),
     name: flowName.value.trim(),

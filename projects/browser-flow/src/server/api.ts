@@ -13,10 +13,11 @@ import {
   validateDraftSource,
   validateDraftVersion,
 } from './drafts'
-import { FlowDefinitionError, idPattern } from './flows/definition'
+import { FlowDefinitionError, idPattern, requiredCredentials } from './flows/definition'
 import {
   deleteFlow,
   FlowStorageError,
+  previewPageFlow,
   saveFlow,
   updateFlow,
   validateFlowChange,
@@ -27,6 +28,7 @@ import { validateOrder } from './flows/order'
 import { validatePermission } from './mcp/permissions'
 import { TokenConflictError, validateIssue } from './mcp/token'
 import { inspectPage, usedCredentials, validatePage } from './pages/inspect'
+import { testFlow, validateTest } from './runs/test-run'
 import { RunRefusedError, type Service } from './service'
 
 const keepAliveMs = 5000
@@ -85,6 +87,23 @@ export function createApi(service: Service) {
       } catch (error) {
         if (error instanceof CredentialError) return c.json({ error: error.message }, 409)
         return c.json({ error: `ページを開けませんでした: ${explain(error)}` }, 502)
+      }
+    })
+    .post('/test-runs', validateTest, async (c) => {
+      const { id, flow: pageFlow } = c.req.valid('json')
+      try {
+        const flow = previewPageFlow(pageFlow)
+        const names = requiredCredentials(flow)
+        const values = await credentials.read(id, flow.baseUrl, names)
+        const missing = names.filter((name) => !values.has(name))
+        if (missing.length)
+          return c.json({ error: `シークレットが登録されていません: ${missing.join(', ')}` }, 409)
+        const result = await testFlow(flow, values, stepTimeoutMs)
+        return 'error' in result ? c.json(result, 502) : c.json(result, 200)
+      } catch (error) {
+        if (error instanceof FlowDefinitionError) return c.json({ error: error.message }, 400)
+        if (error instanceof CredentialError) return c.json({ error: error.message }, 409)
+        throw error
       }
     })
     .post('/flows', validateDraftSource, validatePageFlow, async (c) => {

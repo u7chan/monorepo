@@ -19,6 +19,7 @@ import {
 import './flow-editor.css'
 import { StepList } from './step-list'
 import { StepPhoto } from './step-photo'
+import { canTest, startTest } from './test-run-store'
 
 function status(): string {
   if (checking.value) return checkingText()
@@ -59,6 +60,9 @@ export function FlowEditor() {
       <footer>
         <span role="status">{status()}</span>
         <CheckButton look="outline" />
+        <Button look="outline" disabled={!canTest()} onClick={() => void startTest()}>
+          実行テスト
+        </Button>
         <Button
           look="outline"
           disabled={busy || !address.value.trim() || isDraftSaved()}

@@ -1,0 +1,72 @@
+import { signal } from 'hono/jsx/signal'
+import type { Values } from '../../shared/types'
+import { api } from '../api'
+import { isSignedOut } from '../auth/auth-store'
+import { checking, editedFlow, editorId, saveProblem, savingFlow } from './editor-store'
+
+export type TestRun =
+  | { state: 'running' }
+  | { state: 'succeeded'; values: Values; ms: number }
+  | { state: 'failed'; error: string }
+
+export const testRun = signal<TestRun | null>(null)
+
+let latest = 0
+
+export const canTest = () => !saveProblem() && !checking.value && !savingFlow.value
+
+export function closeTest() {
+  latest++
+  testRun.value = null
+}
+
+export async function startTest() {
+  if (!canTest() || testRun.value?.state === 'running') return
+  const current = ++latest
+  const finish = (result: TestRun | null) => {
+    if (current === latest) testRun.value = result
+  }
+  testRun.value = { state: 'running' }
+  try {
+    const response = await api['test-runs'].$post({
+      json: { id: editorId.value ?? '', flow: editedFlow() },
+    })
+    if (isSignedOut(response)) {
+      finish(null)
+      return
+    }
+    const result = await response.json()
+    finish(
+      'error' in result
+        ? { state: 'failed', error: result.error }
+        : { state: 'succeeded', ...result },
+    )
+  } catch {
+    finish({ state: 'failed', error: '実行できませんでした' })
+  }
+}
+
+export type ListSummary = {
+  name: string
+  count: number
+  missing: { name: string; count: number }[]
+}
+
+const isMissing = (value: unknown) =>
+  value === null || value === '' || (Array.isArray(value) && !value.length)
+
+export function summarizeLists(values: Values): ListSummary[] {
+  return Object.entries(values).flatMap(([name, rows]) => {
+    if (!Array.isArray(rows)) return []
+    const missing = new Map<string, number>()
+    for (const row of rows) {
+      const cells =
+        row !== null && typeof row === 'object' && !Array.isArray(row) ? row : { '': row }
+      for (const [key, value] of Object.entries(cells))
+        if (isMissing(value)) missing.set(key, (missing.get(key) ?? 0) + 1)
+    }
+    return [
+      { name, count: rows.length, missing: [...missing].map(([name, count]) => ({ name, count })) },
+    ]
+  })
+}
