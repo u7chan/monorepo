@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useSharedContents, type SharePreviewState, type SharedContentsController } from "../hooks/useSharedContents";
 import { useMessageCopy } from "../hooks/useMessageCopy";
 import { cn } from "../lib/cn";
+import { isImeComposingEnter } from "../lib/composerKeys";
 import {
   SHARE_CLOSE_HINT,
   SHARE_CONFIRM_NOTES,
@@ -19,9 +20,28 @@ import {
   sharedContentQrTarget,
   type ShareStatusView,
 } from "../lib/sharedContents";
+import {
+  addShareExtraExcludeName,
+  SHARE_EXTRA_BROKEN_NOTE,
+  SHARE_EXTRA_MAX_NAMES,
+  SHARE_EXTRA_NOTE,
+  SHARE_EXTRA_SAVED_NOTE,
+  shareExtraBlockedReason,
+  shareExtraResolving,
+} from "../lib/sharedContentExtraExcludes";
 import { sharePreviewSummary } from "../lib/sharedContentPreview";
 import type { SharedContentResponse } from "../types";
-import { CloseIcon, ExternalLinkIcon, GearIcon, QrCodeIcon, RunSpinnerIcon, ShareIcon, WarningIcon } from "./icons";
+import {
+  CloseIcon,
+  ExternalLinkIcon,
+  GearIcon,
+  PlusIcon,
+  QrCodeIcon,
+  RunSpinnerIcon,
+  ShareIcon,
+  TrashIcon,
+  WarningIcon,
+} from "./icons";
 import { CollapsibleNotice } from "./CollapsibleNotice";
 import { LoadingMark } from "./LoadingMark";
 import { ModalDialog, type ModalDialogHandle } from "./ModalDialog";
@@ -93,6 +113,7 @@ export function ShareContentDialogView({
   const [name, setName] = useState(target.defaultName);
   const [tab, setTab] = useState<ShareTab>("publish");
   const [qrId, setQrId] = useState<string | null>(null);
+  const [extraInput, setExtraInput] = useState("");
   const active = share.activeId === null ? undefined : share.items.find((item) => item.id === share.activeId);
   // 受付した 1 件は上の結果に出す (同じ URL とボタンを一覧にも並べない)。閉じて開き直すと一覧だけになる
   const listed = share.activeId === null ? share.items : share.items.filter((item) => item.id !== share.activeId);
@@ -112,23 +133,37 @@ export function ShareContentDialogView({
 
   // 同じ公開元の共有物があれば、主操作を「更新する」にして新しい URL を増やさない。
   // 公開中だけは、閉じて開き直して `started` が失われても再送させない (Worker と URL を二重に作らない)
-  const sourcePath = share.preview.status === "ready" ? share.preview.preview.sourcePath : null;
-  const primary = sharePrimaryAction(sourcePath, share.items);
+  const primary = sharePrimaryAction(share.sourcePath, share.items);
+  const extraNames = share.extraExcludeNames;
+  const extraResolving = shareExtraResolving({
+    listLoading: share.loading,
+    previewLoading: share.preview.status === "loading",
+    sourcePath: share.sourcePath,
+    items: share.items,
+  });
+  const blockedReason =
+    runBlockedReason ??
+    shareExtraBlockedReason({
+      names: extraNames,
+      input: extraInput,
+      resolving: extraResolving,
+      primary: primary.kind,
+    });
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (busy || started || primary.kind === "publishing" || runBlockedReason !== undefined) return;
+    if (busy || started || primary.kind === "publishing" || blockedReason !== undefined || extraNames === null) return;
     // フッターは両タブに出すので、一覧側から確定しても結果は「公開」タブに出す
     setTab("publish");
-    if (primary.kind === "update") void share.update(primary.item.id);
-    else void share.share(target.directory, name);
+    if (primary.kind === "update") void share.update(primary.item.id, extraNames);
+    else void share.share(target.directory, name, extraNames);
   };
 
   // 副次の新規作成は、押したときだけ実行する (同じ公開元の更新がある間の既定は更新)
   const createNew = () => {
-    if (busy || started || primary.kind === "publishing" || runBlockedReason !== undefined) return;
+    if (busy || started || primary.kind === "publishing" || blockedReason !== undefined || extraNames === null) return;
     setTab("publish");
-    void share.share(target.directory, name);
+    void share.share(target.directory, name, extraNames);
   };
 
   // 設定面へ移る前にモーダルを閉じる (設定面の上にダイアログを残さない)
@@ -227,9 +262,19 @@ export function ShareContentDialogView({
                     <span className="text-1xs text-ink-muted">表示名です。公開 URL は変わりません</span>
                   </label>
                 ) : null}
-                <SharePreview state={share.preview} />
+                {primary.kind === "publishing" ? null : (
+                  <ShareExtraExcludes
+                    names={extraNames}
+                    input={extraInput}
+                    disabled={extraResolving}
+                    onInputChange={setExtraInput}
+                    onChange={share.setExtraExcludeNames}
+                  />
+                )}
+                {/* 除外を読み取れない間は、効かない一覧を「公開される内容」として見せない */}
+                {extraNames === null ? null : <SharePreview state={share.preview} />}
                 {/* プレビューが失敗すると公開元が分からない。存在を断定せず、更新する逃げ道だけを案内する */}
-                {share.preview.status === "failed" ? (
+                {share.preview.status === "failed" && share.sourcePath === null ? (
                   <p className="text-1xs break-words text-ink-muted">{SHARE_PREVIEW_FAILED_UPDATE_HINT}</p>
                 ) : null}
                 {/* 4 行は毎回読ませたい量ではないので畳み、summary だけで要点が読めるようにする */}
@@ -297,8 +342,8 @@ export function ShareContentDialogView({
               <p className="text-right text-1xs break-words text-ink-muted">{SHARE_CREATE_SECONDARY_NOTE}</p>
             ) : null}
             {/* 実行中は公開しない (受付時の ZIP が書き換え途中の成果物になり得る)。理由は BFF の 409 と同じ条件 */}
-            {runBlockedReason === undefined ? null : (
-              <p className="text-right text-1xs break-words text-warn">{runBlockedReason}</p>
+            {blockedReason === undefined ? null : (
+              <p className="text-right text-1xs break-words text-warn">{blockedReason}</p>
             )}
             <div className="flex items-center justify-end gap-2">
               <button
@@ -313,7 +358,7 @@ export function ShareContentDialogView({
                 <button
                   type="button"
                   className="btn-quiet singleColumn:min-h-11"
-                  disabled={busy || runBlockedReason !== undefined}
+                  disabled={busy || blockedReason !== undefined}
                   onClick={createNew}
                 >
                   新しく共有
@@ -324,7 +369,7 @@ export function ShareContentDialogView({
                 <button
                   type="submit"
                   className="btn-primary singleColumn:min-h-11"
-                  disabled={busy || runBlockedReason !== undefined}
+                  disabled={busy || blockedReason !== undefined}
                 >
                   <ShareIcon />
                   {primary.kind === "update" ? "更新する" : "共有する"}
@@ -353,6 +398,109 @@ function ShareUpdateTarget({ item }: { item: SharedContentResponse }) {
         <code className="block min-w-0 text-2xs break-all text-ink-soft select-all">{item.publicUrl}</code>
       )}
       <p className="text-1xs break-words text-ink-muted">{SHARE_NAME_LOCKED_NOTE}</p>
+    </section>
+  );
+}
+
+/** この公開物だけの除外名。共通の除外は 設定 → 共有 が持ち、ここからは足すことだけができる */
+function ShareExtraExcludes({
+  names,
+  input,
+  disabled,
+  onInputChange,
+  onChange,
+}: {
+  /** null は保存値の破損。空の一覧と見分けられるよう、設定し直すまで入力欄を出さない */
+  names: readonly string[] | null;
+  input: string;
+  disabled: boolean;
+  onInputChange: (value: string) => void;
+  onChange: (names: readonly string[]) => void;
+}) {
+  const [error, setError] = useState<string>();
+  const add = () => {
+    if (names === null || disabled) return;
+    const next = addShareExtraExcludeName(names, input);
+    setError(next.error);
+    if (next.error !== undefined) return;
+    onInputChange("");
+    if (next.names !== names) onChange(next.names);
+  };
+  return (
+    <section aria-label="この公開物の除外" className="grid gap-1.5 rounded-lg border border-line bg-soft px-3 py-2.5">
+      <div className="flex items-baseline justify-between gap-2">
+        <h3 className="text-2xs font-semibold tracking-widest text-ink-faint uppercase">この公開物の除外</h3>
+        {names === null ? null : (
+          <span className="shrink-0 text-1xs text-ink-muted tabular-nums">
+            {names.length} / {SHARE_EXTRA_MAX_NAMES}
+          </span>
+        )}
+      </div>
+      <p className="text-1xs break-words text-ink-muted">{SHARE_EXTRA_NOTE}</p>
+      {names === null ? (
+        <>
+          <p role="alert" className="break-words text-warn">
+            {SHARE_EXTRA_BROKEN_NOTE}
+          </p>
+          <button type="button" className="btn-quiet w-fit singleColumn:min-h-11" onClick={() => onChange([])}>
+            除外を設定し直す
+          </button>
+        </>
+      ) : (
+        <>
+          <div className="flex min-w-0 items-center gap-2">
+            <input
+              type="text"
+              value={input}
+              disabled={disabled}
+              placeholder="例: notes.md"
+              aria-label="この公開物で除外する名前"
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(event) => {
+                setError(undefined);
+                onInputChange(event.currentTarget.value);
+              }}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter") return;
+                // 外側の form は公開を確定するので、Enter を送信へ渡さない
+                event.preventDefault();
+                const { isComposing, keyCode } = event.nativeEvent;
+                if (!isImeComposingEnter({ isComposing, keyCode })) add();
+              }}
+              className="field min-w-0 flex-1 text-xs"
+            />
+            <button type="button" className="btn-quiet singleColumn:min-h-11" disabled={disabled} onClick={add}>
+              <PlusIcon />
+              追加
+            </button>
+          </div>
+          {error === undefined ? null : (
+            <p role="alert" className="text-1xs break-words text-danger-text">
+              {error}
+            </p>
+          )}
+          {names.length === 0 ? null : (
+            <ul className="grid min-w-0 gap-0.5">
+              {names.map((name) => (
+                <li key={name} className="flex min-w-0 items-center gap-2">
+                  <code className="min-w-0 flex-1 text-1xs break-all text-ink-soft">{name}</code>
+                  <button
+                    type="button"
+                    className="grid size-6 shrink-0 place-items-center rounded-md text-ink-soft transition-colors hover:bg-raised hover:text-danger singleColumn:size-11"
+                    aria-label={`${name} をこの公開物の除外から外す`}
+                    title="除外から外す"
+                    onClick={() => onChange(names.filter((entry) => entry !== name))}
+                  >
+                    <TrashIcon />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="text-1xs break-words text-ink-muted">{SHARE_EXTRA_SAVED_NOTE}</p>
+        </>
+      )}
     </section>
   );
 }

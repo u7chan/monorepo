@@ -153,7 +153,7 @@ X-Content-Type-Options: nosniff
 - **除外名はリクエストごとに `exclude` query の繰り返しで受ける**（サンドボックスは設定を持たない。設定の保存先は BFF のアプリデータ SQLite。[persistence.md](persistence.md#アプリデータsqlite)）
   - **param なし = BFF 未指定**として既定の一覧（`DEFAULT_ARCHIVE_EXCLUDE_NAMES`）を使う（直叩きでも安全側）
   - **値があればその一覧が正**で、空値だけの指定（`?exclude=`）は「除外なし」を表す（未設定と明示空を区別するマーカー）
-  - 値は空値を落とし、重複は先勝ちで畳む。1 セグメント名として不正（空・`.`・`..`・区切り・制御文字・200 文字超）または 100 件超は走査の前に 400（`Invalid archive exclude name: <name>` / `Too many archive exclude names (max 100)`）
+  - 値は空値を落とし、重複は先勝ちで畳む。1 セグメント名として不正（空・`.`・`..`・区切り・制御文字・200 文字超）または件数の上限超は走査の前に 400（`Invalid archive exclude name: <name>` / `Too many archive exclude names (max <上限>)`）。上限は `server/src/sandbox/protocol.ts` を正とし、公開が渡す和集合（共通の除外 + 追加の除外）を受けられる値にする
 - **symlink はエントリにも入れない**。socket / fifo / device などの特殊ファイルも入れない
 - **空ディレクトリは末尾 `/` のエントリ**として入れる（入れないと展開後に消える）。ZIP の中身は**フォルダ直下をルートに置く**（フォルダ自身は前置しない）
 - **エントリの更新時刻**: ファイルは元ファイルの mtime を書く（ZIP の DOS 時刻はローカル時刻・2 秒粒度で、1980 年より前と 2107 年より先は年だけを丸める）。ディレクトリのエントリは walk が stat を持たないため ZIP を生成した時刻になる

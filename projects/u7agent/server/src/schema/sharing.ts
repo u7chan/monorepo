@@ -42,6 +42,8 @@ export const SharedContentResponseSchema = z.object({
   lastError: z.string().nullable(),
   /** 未設定は null。公開状態とは独立で、公開の操作を妨げない */
   thumbnail: SharedContentThumbnailSchema.nullable(),
+  /** 次の更新で使う追加除外（配信中の版とは限らない）。null は保存値の破損で、設定し直すまで更新できない */
+  extraExcludeNames: z.array(z.string()).nullable(),
 });
 export type SharedContentResponse = z.infer<typeof SharedContentResponseSchema>;
 export const SharedContentsResponseSchema = z.object({
@@ -53,8 +55,26 @@ export const CreateSharedContentBodySchema = z.object({
   sessionId: z.string().min(1).max(64),
   directory: z.string().min(1).max(1024),
   name: z.string().max(100).optional(),
+  /** この共有物だけで落とす名前。共通の除外に足すだけで、値の検証は service が持つ */
+  extraExcludeNames: z.array(z.string()).optional(),
 });
 export type CreateSharedContentBody = z.infer<typeof CreateSharedContentBodySchema>;
+/** POST /api/shared-contents/:id/publish。省略は保存値の維持、配列は置き換え（空配列は追加なし） */
+export const PublishSharedContentBodySchema = z.object({
+  extraExcludeNames: z.array(z.string()).optional(),
+});
+export type PublishSharedContentBody = z.infer<typeof PublishSharedContentBodySchema>;
+/**
+ * POST /api/shared-contents/preview。追加除外は query の長さを超え得るため本文で受ける。
+ * `id` を渡して追加除外を省略すると、その共有物の保存値を使う
+ */
+export const PreviewSharedContentBodySchema = z.object({
+  sessionId: z.string().min(1).max(64),
+  directory: z.string().min(1).max(1024),
+  id: z.string().min(1).max(64).optional(),
+  extraExcludeNames: z.array(z.string()).optional(),
+});
+export type PreviewSharedContentBody = z.infer<typeof PreviewSharedContentBodySchema>;
 /** PATCH /api/shared-contents/:id。表示名だけを変える (URL・状態・成果物は変えない) */
 export const RenameSharedContentBodySchema = z.object({
   name: z.string().min(1).max(100),
@@ -73,7 +93,7 @@ export const SharedContentStopResponseSchema = z.object({
 });
 export type SharedContentStopResponse = z.infer<typeof SharedContentStopResponseSchema>;
 /**
- * GET /api/shared-contents/preview。公開前の見え方を返す補助で、確定は公開ジョブの検証。
+ * POST /api/shared-contents/preview の応答。公開前の見え方を返す補助で、確定は公開ジョブの検証。
  * `limited` (413) のときは走査が終わっていないため、件数・サイズ・index.html の有無は `null` にする。
  */
 export const SharedContentPreviewResponseSchema = z.object({
@@ -89,8 +109,11 @@ export const SharedContentPreviewResponseSchema = z.object({
   oversizeTruncated: z.boolean(),
   hasIndexHtml: z.boolean().nullable(),
   skipped: z.array(z.string()),
-  /** 実効の除外名。プレビューと公開が同じ値を使い、対象ディレクトリ自身の名前は落とす */
+  /** 実効の除外名（共通と追加の和集合）。プレビューと公開が同じ値を使い、対象ディレクトリ自身の名前は落とす */
   excludeNames: z.array(z.string()),
+  /** `excludeNames` の内訳。両方の層に入る名前は両方に出す */
+  commonExcludeNames: z.array(z.string()),
+  extraExcludeNames: z.array(z.string()),
   /** 合計サイズ・件数の上限超過。このとき一覧と index.html の有無は判定しない */
   limited: z.boolean(),
   /** 公開すると失敗する条件。問題なしと言い切らない (秘密値の検査は ZIP を読むまでできない) */

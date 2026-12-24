@@ -132,7 +132,7 @@
 | メソッド | パス | 説明 |
 | --- | --- | --- |
 | GET | `/api/shared-contents` | 一覧（`?sessionId=` でその会話の共有物だけに絞れる） |
-| GET | `/api/shared-contents/preview` | 公開前のプレビュー（`?sessionId=&directory=`）。補助で、確定は公開ジョブ |
+| POST | `/api/shared-contents/preview` | 公開前のプレビュー（何も保存しない）。補助で、確定は公開ジョブ |
 | POST | `/api/shared-contents` | 作成して公開を開始（202） |
 | GET | `/api/shared-contents/:id` | 詳細と状態 |
 | POST | `/api/shared-contents/:id/publish` | 更新（同じ URL へ再公開、202）。`failed` からの再試行と、停止中からの更新も同じ |
@@ -146,7 +146,11 @@
 
 ```json
 // POST /api/shared-contents の入力
-{ "sessionId": "…", "directory": "dist", "name": "デモ" }
+{ "sessionId": "…", "directory": "dist", "name": "デモ", "extraExcludeNames": ["notes.md"] }
+// POST /api/shared-contents/:id/publish の入力（本文なし・省略は保存値を維持、[] は追加なし）
+{ "extraExcludeNames": ["notes.md"] }
+// POST /api/shared-contents/preview の入力（id を渡すと、省略した追加除外にその共有物の保存値を使う）
+{ "sessionId": "…", "directory": "dist", "id": "…", "extraExcludeNames": ["notes.md"] }
 // 202 応答
 { "id": "…", "status": "publishing" }
 // PATCH /api/shared-contents/:id の入力（前後の空白はサーバーで落とす）
@@ -156,7 +160,7 @@
 // 公開実績の無い行は status が "failed" になり、lastError に固定文言が入る
 ```
 
-一覧・詳細は `{ id, sessionId, name, sourcePath, sourceKind, provider, status, publicUrl, createdAt, updatedAt, publishedAt, stoppedAt, lastError, thumbnail }`。`sourceKind` は公開元の種類で、`session-root` はセッションの作業フォルダ自身、`directory` はその配下のディレクトリ。`thumbnail` は `{ updatedAt, width, height, bytes }` か `null` で、実体は含まない（配信は専用の GET）。`remoteId` / `providerAccount` は返さない。`status` の値は `SharedContentStatus`（`server/src/shared-content-repository.ts`）と schema を正とし、`lastError` は分類済みの固定文言だけを入れる。
+一覧・詳細は `{ id, sessionId, name, sourcePath, sourceKind, provider, status, publicUrl, createdAt, updatedAt, publishedAt, stoppedAt, lastError, thumbnail, extraExcludeNames }`。`extraExcludeNames` は次の更新で使う追加除外で、保存値が壊れていれば `null`（設定し直すまで更新は 409）。`sourceKind` は公開元の種類で、`session-root` はセッションの作業フォルダ自身、`directory` はその配下のディレクトリ。`thumbnail` は `{ updatedAt, width, height, bytes }` か `null` で、実体は含まない（配信は専用の GET）。`remoteId` / `providerAccount` は返さない。`status` の値は `SharedContentStatus`（`server/src/shared-content-repository.ts`）と schema を正とし、`lastError` は分類済みの固定文言だけを入れる。
 
 サムネイルは公開状態と独立していて、`publishing` の行にも保存・差し替え・解除を送れる（公開処理のロックとは別の、サムネイル専用のロックで 409 になる）。保存の失敗は 413（2 MiB 超）/ 415（`image/png` 以外）/ 422（PNG の構造検証に失敗）/ 404（id 不明）/ 503（ストアが使えない）。理由は BFF の固定文言だけを返す。詳細は [static-sharing-api.md](static-sharing-api.md#api-契約) を正とする。
 
@@ -164,14 +168,13 @@
 
 - `directory` はセッションの作業ディレクトリ相対。絶対パス・`..`・ワークスペース root 自身は 400。字面が `.`（`./` を含む）のときだけセッションの作業フォルダ自身を指し、`projectCwd` を持つプロジェクト会話では 409。`a/..` や `./.` は正規化すると `.` になるが、字面が `.` でないため 400（`foo/.` は従来どおり `foo`）。
 
-プレビュー（`GET /api/shared-contents/preview`）は、公開と同じ対象解決と sandbox の計画（`GET /v1/files/download/plan`）を使い、公開したときに上がるものを先に見せる。応答は `{ sourcePath, entries, bytes, files, truncated, links, linksTruncated, oversizeFiles, oversizeTruncated, hasIndexHtml, skipped, excludeNames, limited, problems }`。
+プレビュー（`POST /api/shared-contents/preview`）は、公開と同じ対象解決と sandbox の計画（`GET /v1/files/download/plan`）を使い、公開したときに上がるものを先に見せる。応答は `{ sourcePath, entries, bytes, files, truncated, links, linksTruncated, oversizeFiles, oversizeTruncated, hasIndexHtml, skipped, excludeNames, commonExcludeNames, extraExcludeNames, limited, problems }`。
 
 - 件数はディレクトリも数える。`files` / `links` / `oversizeFiles` は先頭だけを返し、それぞれ打ち切りの印を持つ。`links` は symlink / 特殊ファイルで、公開されない
-- `excludeNames` は実効の除外名（公開の除外の設定。対象ディレクトリ自身の名前は落とした後）。公開も同じ値（明示 `exclude=`）で取得する
+- `excludeNames` は実効の除外名（共通の除外と追加除外の和集合。対象ディレクトリ自身の名前は落とした後）で、`commonExcludeNames` / `extraExcludeNames` はその内訳。公開も同じ値（明示 `exclude=`）で取得する
 - 合計サイズ・件数の上限超過（413）は `limited: true` にし、`entries` / `bytes` / `hasIndexHtml` は `null`、一覧は空、`problems` は上限超過の 1 件だけにする（走査が終わっていないので `index.html` の不在は判定しない）
 - `limited: false` のときだけ `index.html` 不在と 1 ファイル 25 MiB 超を `problems` に入れる。問題なしと言い切らない（秘密値の検査は ZIP を読むまでできない）
 - パス不正は 400、セッションなしは 404、`directory` がファイルなら 409、プロジェクト会話で `.` を指定したら 409（作成と同じゲート）、サンドボックス未設定は 503。Cloudflare の資格情報は使わない（接続未登録でも見られる）
-- `GET /api/shared-contents/:id` と衝突しないよう、専用のルートを先に登録する
 - 一覧は `sessionId` クエリで絞れる（共有ダイアログの「この会話の共有物」）。省略時は全件、空文字は指定なしとして扱う。
 - ソースは sandbox の `GET /v1/files/download?path=<dir>&exclude=…`（受付時に解決した公開の除外名。空でも明示）で全量 ZIP を取得し、`index.html` の存在、10,000 entries / 100 MiB / 1 ファイル 25 MiB、パス・symlink、既知の秘密値を検証する。違反は部分公開せず `failed`（更新なら前回の状態 + `lastError`）。
 - 作成と更新は、公開元の会話か、同じ作業フォルダを共有する会話（同じプロジェクト）が実行中（実行 / キュー待ち / 圧縮中）なら 409。取得する ZIP は live なディレクトリなので、書き換えの途中では「`index.html` は新版で資産は旧版」のような半端なスナップショットが外部公開 URL に載り得る（[static-sharing.md](static-sharing.md#gui共有ダイアログ)）。プレビュー・停止・再公開・削除・表示名の変更は成果物を読まないので実行中も通す。受付後に run が始まるケースは止めない（窓を狭めるだけで、保証ではない）。
@@ -183,7 +186,7 @@
 - 削除は provider が 404 を返したときも成功扱い（外部で既に消えている）。同じ id への 2 回目は行が無いので 404。
 - 同じ id の変更系が進行中なら 409（表示名の変更は provider を呼ばず状態も変えないので対象外）。停止 / 再公開 / 削除の状態保存に失敗したときは provider の操作を成功として返さず 503（操作は冪等なので再試行で収束する）。
 - 変更系の失敗は `{ error }`。`state: "not_stored"` は「この要求で行を保存しなかった」ときだけ付き、`published` になったかは GET で確認する。停止の `502` は終端状態 / `publishing` / 開始状態のいずれかを保存してから返すため `state` を付けない（状態保存に失敗した `503` は未保存なので付く）。
-- 一覧・詳細・プレビュー（GET）の失敗応答は `{ error }` だけで、`state` を付けない（読み取りは何も保存しない）。
+- 一覧・詳細・プレビューの失敗応答は `{ error }` だけで、`state` を付けない（読み取りは何も保存しない）。
 - Cloudflare の応答本文と API トークンは応答・ログ・`lastError` に載せない。
 
 ### Cloudflare の接続

@@ -9,7 +9,7 @@
 | メソッド | パス | 用途 |
 | --- | --- | --- |
 | `GET` | `/api/shared-contents` | 一覧（`?sessionId=` で会話の共有物だけに絞れる） |
-| `GET` | `/api/shared-contents/preview` | 公開前のプレビュー（`?sessionId=&directory=`）。補助で、確定は公開ジョブ |
+| `POST` | `/api/shared-contents/preview` | 公開前のプレビュー（何も保存しない）。補助で、確定は公開ジョブ |
 | `POST` | `/api/shared-contents` | 作成して公開を開始（202） |
 | `GET` | `/api/shared-contents/:id` | 詳細と状態 |
 | `POST` | `/api/shared-contents/:id/publish` | 更新（同じ URL へ再公開、202）。`failed` からの再試行と、停止中からの更新も同じ経路 |
@@ -28,7 +28,9 @@
 | `PUT` | `/api/settings/shared-content-exclusions` | 一覧を丸ごと差し替える（空配列は「除外なし」） |
 | `DELETE` | `/api/settings/shared-content-exclusions` | 保存行を消して未設定（既定）へ戻す |
 
-作成の入力は `{ sessionId, directory, name? }`。`directory` はセッションの作業ディレクトリ相対で、BFF が root 相対の `sourcePath` へ解決して保存する。絶対パス・`..`・ワークスペース root 自身を指す指定は 400。字面が `.` のときだけセッションの作業フォルダ自身を指し、プロジェクト会話では 409（[セッションと作業ディレクトリ](static-sharing-design.md#セッションと作業ディレクトリ)）。`name` を省略したときはディレクトリ名（root ではセッション ID）を使う。
+作成の入力は `{ sessionId, directory, name?, extraExcludeNames? }`。`directory` はセッションの作業ディレクトリ相対で、BFF が root 相対の `sourcePath` へ解決して保存する。絶対パス・`..`・ワークスペース root 自身を指す指定は 400。字面が `.` のときだけセッションの作業フォルダ自身を指し、プロジェクト会話では 409（[セッションと作業ディレクトリ](static-sharing-design.md#セッションと作業ディレクトリ)）。`name` を省略したときはディレクトリ名（root ではセッション ID）を使う。
+
+`extraExcludeNames` は共有物ごとの追加除外（[公開の除外](static-sharing-design.md#公開の除外)）で、整形と検証は共通の除外の PUT と同じ（400 は `state: "not_stored"`）。更新（`POST /api/shared-contents/:id/publish`）の入力は `{ extraExcludeNames? }` で、**本文なし・省略は保存値を維持し、配列は置き換える**（`[]` は追加なし）。`null` は 400。応答の一覧・詳細は保存値を `extraExcludeNames` で返し、壊れた保存値は `null` にする。その行の更新は配列を渡すまで 409。
 
 一覧は `sessionId` クエリで絞り込める（共有ダイアログの「この会話の共有物」）。省略時は全件で、管理一覧はこちらを使う。空文字は指定なしとして扱う。
 
@@ -36,13 +38,14 @@
 
 公開の受付時に `sourcePath` の存在を sandbox へ確認する。ソースは `GET /v1/files/download?path=<dir>&exclude=…` で ZIP 全量を取得し、`exclude` には受付時に解決した公開の除外名（[公開の除外](static-sharing-design.md#公開の除外)）を渡す（空でも明示する）。ZIP は一時ディレクトリへ展開し、成功・失敗にかかわらず削除する。
 
-プレビューは `GET /api/shared-contents/preview?sessionId=&directory=`。公開と同じ対象解決と `GET /v1/files/download/plan` を使うが、**公開の入力には使わない**（差し替えの競合と秘密値の検査は公開ジョブだけが確定できる）。応答は `{ sourcePath, entries, bytes, files, truncated, links, linksTruncated, oversizeFiles, oversizeTruncated, hasIndexHtml, skipped, excludeNames, limited, problems }`。
+プレビューは `POST /api/shared-contents/preview` で、入力は `{ sessionId, directory, id?, extraExcludeNames? }`（追加除外が query の長さを超え得るため本文で受ける）。`id` は既存の共有物の指定で、`extraExcludeNames` を省略するとその保存値を使う。公開元が `directory` と一致しない `id` と、保存値が壊れた `id` は 409。`id` も `extraExcludeNames` も無ければ追加なし。公開と同じ対象解決と `GET /v1/files/download/plan` を使うが、**公開の入力には使わない**（差し替えの競合と秘密値の検査は公開ジョブだけが確定できる）。応答は `{ sourcePath, entries, bytes, files, truncated, links, linksTruncated, oversizeFiles, oversizeTruncated, hasIndexHtml, skipped, excludeNames, commonExcludeNames, extraExcludeNames, limited, problems }`。
 
+- `excludeNames` は実効値（和集合）で、`commonExcludeNames` / `extraExcludeNames` はその内訳。両方にある名前は両方に出す
+- 除外名の合計を受けられない旧サンドボックスでは 409（公開ジョブでは同じ文言が `lastError` に入る）
 - `entries` はディレクトリも数える。`files` / `links` / `oversizeFiles` は先頭だけを返し、それぞれ打ち切りの印を持つ
 - 上限超過（413）は `limited: true` にし、`entries` / `bytes` / `hasIndexHtml` は `null`、一覧は空、`problems` は上限超過の 1 件だけにする（走査が終わっていないので `index.html` の不在は判定しない）
 - `limited: false` のときだけ `index.html` 不在と 1 ファイル 25 MiB 超を `problems` に入れる。問題なしと言い切らない
 - パス不正 400 / セッションなし 404 / `directory` がファイル 409 / サンドボックス未設定 503。Cloudflare の資格情報は使わない
-- `GET /api/shared-contents/:id` と衝突しないよう、専用のルートを先に登録する
 
 ### サムネイル
 
@@ -58,7 +61,7 @@
 - `DELETE` は未設定でも 204（結果不明の再試行で 404 にしない）。共有物の削除では実体も片付け、失敗しても孤児として起動時の再照合が回収する
 - サムネイルは公開処理のロックに乗らない。公開中（`publishing`）でも保存・差し替え・解除を受け付ける
 
-**除外が入る前（Phase 1）は `excludeNames` が空配列で、公開も `exclude=[]` のままだった。** 現在は最後の Phase で追加した「公開の除外」（[公開の除外](static-sharing-design.md#公開の除外)）が実効値になり、同じダイアログの `excludeNames` と `skipped` に反映される。共有物（`shared_contents`）は除外を記録しないため、設定を変えて既存の公開物が変わるのは次の更新から。
+共通の除外は共有物（`shared_contents`）に記録しないため、設定を変えて既存の公開物が変わるのは次の更新から。
 
 公開の除外名の API は 3 ルートとも同じ形を返す（204 にしないのは、画面が保存 / 既定に戻すの直後に新しい一覧をそのまま映すため）。`appData` ゲートを持ち、DB が使えないときは 503（[persistence.md](persistence.md#アプリデータsqlite)）。
 
@@ -92,7 +95,7 @@
 
 公開は BFF のバックグラウンドジョブで、受付は応答だけを返す。`publishing` 中の状態遷移を伴う別の変更は `409`（表示名の変更だけは受け付ける）。受付の失敗（セッションなし 404、ソースなし / 資格情報なし / アカウント不一致 / 状態不一致 409、DB・sandbox 503、Cloudflare の受付失敗 502）は 202 を返さない。
 
-一覧・詳細の DTO は `{ id, sessionId, name, sourcePath, provider, status, publicUrl, createdAt, updatedAt, publishedAt, stoppedAt, lastError }`。`lastError` は利用者に見せられる分類済みの文言だけを入れ、provider のレスポンス本文やトークンを含めない。`remoteId` / `providerAccount` は通常の UI に出さない。
+一覧・詳細の DTO は `{ id, sessionId, name, sourcePath, provider, status, publicUrl, createdAt, updatedAt, publishedAt, stoppedAt, lastError, thumbnail, extraExcludeNames }`。`lastError` は利用者に見せられる分類済みの文言だけを入れ、provider のレスポンス本文やトークンを含めない。`remoteId` / `providerAccount` は通常の UI に出さない。
 
 状態遷移:
 

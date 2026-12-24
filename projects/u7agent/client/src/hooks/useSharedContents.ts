@@ -7,10 +7,12 @@ import {
   publishSharedContent,
 } from "../api/shared";
 import { messageFor } from "../lib/errors";
+import { shareExtraExcludeNames, type ShareExtraDraft } from "../lib/sharedContentExtraExcludes";
 import {
   settleAcceptedDetail,
   settleAcceptedSharedContent,
   SHARE_POLL_MS,
+  shareExtraTarget,
   sharePollDetailId,
   sharedContentCreateBody,
   sharedContentsPolling,
@@ -62,6 +64,9 @@ export function useSharedContents({ sessionId, directory }: { sessionId: string;
   const [acceptedPublishing, setAcceptedPublishing] = useState<string[]>([]);
   // プレビューはダイアログを開いた時点の見え方。公開の成否とは別に持つ (画面は状態を持ち越さない)
   const [preview, setPreview] = useState<SharePreviewState>({ status: "loading" });
+  // 追加除外を変えるたびにプレビューを取り直すので、その間も更新先を見失わないよう公開元だけを残す
+  const [resolved, setResolved] = useState<{ directory: string; sourcePath: string } | null>(null);
+  const [draft, setDraft] = useState<ShareExtraDraft | null>(null);
   /** 発行した取得の通し番号。遅れて届いた古い応答を適用しない */
   const requestSeq = useRef(0);
   const appliedSeq = useRef(0);
@@ -81,6 +86,8 @@ export function useSharedContents({ sessionId, directory }: { sessionId: string;
     setActiveSession(sessionId);
     setState(INITIAL);
     setAcceptedPublishing([]);
+    setResolved(null);
+    setDraft(null);
     requestSeq.current = 0;
     appliedSeq.current = 0;
     detailInFlight.current = false;
@@ -112,14 +119,23 @@ export function useSharedContents({ sessionId, directory }: { sessionId: string;
     void loadList();
   }, [loadList]);
 
-  // ダイアログを開いた時点の見え方を取る。取り直しは開き直しで行う (公開中に古い一覧を混ぜない)
+  const sourcePath = resolved?.directory === directory ? resolved.sourcePath : null;
+  const extraTarget = shareExtraTarget(sourcePath, state.items);
+  const extraExcludeNames = shareExtraExcludeNames(draft, extraTarget);
+  const extraKey = extraExcludeNames === null ? null : JSON.stringify(extraExcludeNames);
+  const previewPaused = state.submitting || state.activeId !== null;
+
+  // 開いた時点と、追加除外を変えた時点の見え方を取る (受付した後は取り直さず、公開中に古い一覧を混ぜない)
   useEffect(() => {
+    if (previewPaused || extraKey === null) return;
     const session = sessionId;
     let cancelled = false;
     setPreview({ status: "loading" });
-    getSharedContentPreview({ sessionId: session, directory })
+    getSharedContentPreview({ sessionId: session, directory, extraExcludeNames: JSON.parse(extraKey) as string[] })
       .then((value) => {
-        if (!cancelled && sessionRef.current === session) setPreview({ status: "ready", preview: value });
+        if (cancelled || sessionRef.current !== session) return;
+        setResolved({ directory, sourcePath: value.sourcePath });
+        setPreview({ status: "ready", preview: value });
       })
       .catch((error: unknown) => {
         if (!cancelled && sessionRef.current === session) setPreview({ status: "failed", message: messageFor(error) });
@@ -127,7 +143,13 @@ export function useSharedContents({ sessionId, directory }: { sessionId: string;
     return () => {
       cancelled = true;
     };
-  }, [sessionId, directory]);
+  }, [sessionId, directory, extraKey, previewPaused]);
+
+  const extraTargetId = extraTarget?.id ?? null;
+  const setExtraExcludeNames = useCallback(
+    (names: readonly string[]): void => setDraft({ targetId: extraTargetId, names }),
+    [extraTargetId],
+  );
 
   /**
    * 受付（202）を状態へ反映する。操作より前に発行した一覧取得は操作前の状態を返すので、
@@ -141,11 +163,13 @@ export function useSharedContents({ sessionId, directory }: { sessionId: string;
 
   /** 受付して公開を開始する。202 の後に一覧を取り直し、以降は状態をポーリングする */
   const share = useCallback(
-    async (directory: string, name = ""): Promise<void> => {
+    async (directory: string, name = "", extra: readonly string[] = []): Promise<void> => {
       const session = sessionId;
       setState((prev) => ({ ...prev, submitting: true, error: undefined }));
       try {
-        const accepted = await createSharedContent(sharedContentCreateBody({ sessionId: session, directory, name }));
+        const accepted = await createSharedContent(
+          sharedContentCreateBody({ sessionId: session, directory, name, extraExcludeNames: extra }),
+        );
         if (sessionRef.current !== session) return;
         accept(accepted.id);
         await loadList();
@@ -157,13 +181,13 @@ export function useSharedContents({ sessionId, directory }: { sessionId: string;
     [sessionId, accept, loadList],
   );
 
-  /** 同じ URL への更新。受付の形は新規作成と同じで、結果の出し方も共通にする */
+  /** 同じ URL への更新。画面に出ている追加除外を必ず送り、プレビューと公開で違う一覧を使わない */
   const update = useCallback(
-    async (id: string): Promise<void> => {
+    async (id: string, extra: readonly string[]): Promise<void> => {
       const session = sessionId;
       setState((prev) => ({ ...prev, submitting: true, error: undefined }));
       try {
-        const accepted = await publishSharedContent(id);
+        const accepted = await publishSharedContent(id, extra);
         if (sessionRef.current !== session) return;
         accept(accepted.id);
         await loadList();
@@ -222,7 +246,7 @@ export function useSharedContents({ sessionId, directory }: { sessionId: string;
     };
   }, [pollDetailId, pollList, sessionId, loadList]);
 
-  return { ...state, preview, share, update, reload: loadList };
+  return { ...state, preview, sourcePath, extraExcludeNames, setExtraExcludeNames, share, update, reload: loadList };
 }
 
 export type SharedContentsController = ReturnType<typeof useSharedContents>;

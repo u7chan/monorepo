@@ -6,6 +6,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import test from "node:test";
 import { SHARED_CONTENT_SESSION_MISSING_NOTE, SHARED_CONTENT_UNDEPLOYED_NOTE } from "../src/lib/sharedContents";
+import { SHARED_CONTENT_EXTRA_BROKEN_ROW_NOTE } from "../src/lib/sharedContentExtraExcludes";
 import type { SharedContentResponse } from "../src/types";
 
 globalThis.location ??= { origin: "http://localhost" } as Location;
@@ -31,6 +32,7 @@ const item = (overrides: Partial<SharedContentResponse> = {}): SharedContentResp
   stoppedAt: null,
   lastError: null,
   thumbnail: null,
+  extraExcludeNames: [],
   ...overrides,
 });
 
@@ -339,4 +341,26 @@ test("コピー失敗: URL を選択してコピーする逃げ道を示す", ()
     }),
   );
   assert.match(html, /コピーできませんでした。URL を選択してコピーしてください。/);
+});
+
+test("この公開物の除外: 有無と名前を行に出し、次の更新で使う値だと示す", () => {
+  const html = render(item({ status: "published", extraExcludeNames: ["notes.md", "drafts"] }));
+  assert.match(html, /この公開物の除外 2 件（次の更新で使います）/);
+  assert.match(html, />notes\.md</);
+  assert.match(html, />drafts</);
+  assert.equal(render(item({ status: "published" })).includes("この公開物の除外"), false);
+});
+
+test("この公開物の除外: 保存値が壊れた行は更新と再試行だけを理由付きで止める", () => {
+  for (const [status, label] of [
+    ["published", "更新"],
+    ["failed", "公開を再試行"],
+  ] as const) {
+    const html = render(item({ status, extraExcludeNames: null }));
+    assert.ok(html.includes(SHARED_CONTENT_EXTRA_BROKEN_ROW_NOTE));
+    const button = buttonMarkup(html).find((markup) => markup.replace(/<[^>]*>/g, "").includes(label));
+    assert.match(button ?? "", / disabled=""/, label);
+    const remove = buttonMarkup(html).find((markup) => markup.replace(/<[^>]*>/g, "").trim() === "削除");
+    assert.ok(remove && !/ disabled=""/.test(remove), "削除は使える");
+  }
 });

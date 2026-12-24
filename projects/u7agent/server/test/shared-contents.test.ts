@@ -20,6 +20,8 @@ import { SandboxRequestError } from "../src/sandbox/client";
 import type { SandboxDownloadPlan } from "../src/sandbox/protocol";
 import { createZipStream, type ZipEntry } from "../src/sandbox/zip";
 import {
+  SHARED_CONTENT_EXCLUDES_OVER_SANDBOX_LIMIT,
+  SHARED_CONTENT_EXTRA_EXCLUDES_BROKEN,
   SHARED_CONTENT_MAX_FILE_BYTES,
   SHARED_CONTENT_PROJECT_SESSION_ROOT,
   SHARED_CONTENT_RECONCILE_FAILED,
@@ -67,6 +69,7 @@ class FakeStore implements SharedContentStore {
       publishedAt: number | null;
       stoppedAt: number | null;
       lastError: string | null;
+      extraExcludeNames?: readonly string[];
     },
   ): void {
     if (this.failPublishedUpdate && patch.status === "published") throw new Error("db write boom");
@@ -2575,5 +2578,102 @@ test("古い GET の不在補正は、解除して保存し直した新しい版
     );
   } finally {
     await thumbnails.cleanup();
+  }
+});
+
+// 追加なしとして扱うと、除外したはずのファイルが公開される。読めない値では更新とプレビューだけを止める。
+test("追加除外の保存値が壊れた行: 更新とプレビューだけを拒否し、配列を渡した更新で復旧する", async () => {
+  const zip = zipFactory({ "index.html": "<h1>hi</h1>" });
+  const { service, store, downloadCalls, planCalls } = setup({ zip });
+  const broken = (id: string, status: SharedContentStatus) =>
+    store.rows.set(id, rowOf(id, { status, publishedAt: 1, remoteId: `u7s-${id}`, extraExcludeNames: null }));
+  try {
+    for (const id of ["a", "b"]) broken(id, "published");
+    const rejected = { statusCode: 409, message: SHARED_CONTENT_EXTRA_EXCLUDES_BROKEN };
+    await assert.rejects(service.publish("a"), rejected);
+    await assert.rejects(service.preview({ sessionId: "session-1", directory: "dist", id: "a" }), rejected);
+    assert.equal(store.rows.get("a")?.status, "published");
+    assert.deepEqual([downloadCalls, planCalls], [[], []]);
+
+    assert.deepEqual(
+      service.list().map((item) => item.extraExcludeNames),
+      [null, null],
+    );
+    assert.equal((await service.stop("b")).status, "stopped");
+    await service.resume("b");
+    await service.waitForIdle("b");
+    assert.equal(store.rows.get("b")?.extraExcludeNames, null, "除外に触らない操作は保存値を書き換えない");
+    await service.remove("b");
+
+    await service.publish("a", { extraExcludeNames: ["notes.md"] });
+    await service.waitForIdle("a");
+    assert.deepEqual(service.get("a").extraExcludeNames, ["notes.md"]);
+    assert.deepEqual(downloadCalls.at(-1)?.exclude, ["notes.md"]);
+  } finally {
+    zip.cleanup();
+  }
+});
+
+test("追加除外は受付の書き込みと一緒に保存し、受け付けなかった更新では変えない", async () => {
+  const zip = zipFactory({ "index.html": "<h1>hi</h1>" });
+  const { service, store } = setup({ zip });
+  try {
+    const id = await publishNow(service, payload({ extraExcludeNames: ["old.md"] }));
+    store.failAcceptanceUpdate = true;
+    await assert.rejects(service.publish(id, { extraExcludeNames: ["new.md"] }), { statusCode: 503 });
+    assert.deepEqual(service.get(id).extraExcludeNames, ["old.md"]);
+    store.failAcceptanceUpdate = false;
+
+    // 受け付けた後の公開が失敗しても、次に公開する内容として残る
+    zip.cleanup();
+    await service.publish(id, { extraExcludeNames: ["new.md"] });
+    await service.waitForIdle(id);
+    const failed = service.get(id);
+    assert.equal(failed.status, "published");
+    assert.notEqual(failed.lastError, null);
+    assert.deepEqual(failed.extraExcludeNames, ["new.md"]);
+  } finally {
+    zip.cleanup();
+  }
+});
+
+test("プレビューの共有物の指定は、公開元が一致するときだけ受け付ける", async () => {
+  const zip = zipFactory({ "index.html": "<h1>hi</h1>" });
+  const { service } = setup({ zip });
+  try {
+    const id = await publishNow(service, payload({ extraExcludeNames: ["notes.md"] }));
+    await assert.rejects(service.preview({ sessionId: "session-1", directory: "site", id }), { statusCode: 409 });
+    await assert.rejects(service.preview({ sessionId: "session-1", directory: "dist", id: "none" }), {
+      statusCode: 404,
+    });
+  } finally {
+    zip.cleanup();
+  }
+});
+
+// 上限の小さい旧サンドボックスは件数超過を 400、要求行の長さの超過を 431 で返す。
+test("サンドボックスが除外名を受けきれないときは、プレビューと公開の両方で理由を示す", async () => {
+  for (const error of [
+    new SandboxRequestError("Too many archive exclude names (max 100)", 400),
+    new SandboxRequestError("公開される内容を確認できませんでした (HTTP 431)", 431),
+  ]) {
+    const workspace = {
+      listFiles: async (path: string) => ({ path, entries: [], truncated: false }),
+      downloadEntry: async () => {
+        throw error;
+      },
+    } as unknown as SandboxWorkspaceClient;
+    const { service, zip } = setup({ workspace, plan: error as unknown as SandboxDownloadPlan });
+    try {
+      await assert.rejects(service.preview({ sessionId: "session-1", directory: "dist" }), {
+        statusCode: 409,
+        message: SHARED_CONTENT_EXCLUDES_OVER_SANDBOX_LIMIT,
+      });
+      const { id } = await service.create(payload());
+      await service.waitForIdle(id);
+      assert.equal(service.get(id).lastError, SHARED_CONTENT_EXCLUDES_OVER_SANDBOX_LIMIT);
+    } finally {
+      zip.cleanup();
+    }
   }
 });

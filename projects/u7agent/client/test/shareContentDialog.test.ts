@@ -5,6 +5,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import test from "node:test";
 import type { SharedContentsController } from "../src/hooks/useSharedContents";
+import { SHARE_EXTRA_BROKEN_NOTE, SHARE_EXTRA_RESOLVING_NOTE } from "../src/lib/sharedContentExtraExcludes";
 import {
   SHARE_CLOSE_HINT,
   SHARE_CONFIRM_NOTES,
@@ -21,6 +22,7 @@ import {
   SHARE_UPDATE_NOTE_STOPPED,
   SHARED_CONTENT_UNDEPLOYED_NOTE,
   sharedContentCreateBody,
+  shareExtraTarget,
   sharedContentWithSourcePath,
 } from "../src/lib/sharedContents";
 import type { SharedContentPreviewResponse, SharedContentResponse } from "../src/types";
@@ -47,11 +49,17 @@ const item = (overrides: Partial<SharedContentResponse> = {}): SharedContentResp
   stoppedAt: null,
   lastError: null,
   thumbnail: null,
+  extraExcludeNames: [],
   ...overrides,
 });
 
 function controller(overrides: Partial<SharedContentsController> = {}): SharedContentsController {
+  const sourcePath = overrides.preview?.status === "ready" ? overrides.preview.preview.sourcePath : null;
+  const extraTarget = shareExtraTarget(sourcePath, overrides.items ?? []);
   return {
+    sourcePath,
+    extraExcludeNames: extraTarget === undefined ? [] : extraTarget.extraExcludeNames,
+    setExtraExcludeNames: () => {},
     items: [],
     loading: false,
     failed: false,
@@ -80,6 +88,8 @@ function readyPreview(sourcePath: string): SharedContentPreviewResponse {
     hasIndexHtml: true,
     skipped: [],
     excludeNames: [],
+    commonExcludeNames: [],
+    extraExcludeNames: [],
     limited: false,
     problems: [],
   };
@@ -291,7 +301,7 @@ test("更新（公開済み）: 主操作が「更新する」になり、更新
   assert.ok(html.includes(SHARE_CREATE_SECONDARY_NOTE));
   // 表示名は更新で変えられない
   assert.ok(html.includes(SHARE_NAME_LOCKED_NOTE));
-  assert.equal(html.includes("<input"), false, "更新では表示名の入力欄を出さない");
+  assert.equal(html.includes("未入力ならディレクトリ名"), false, "更新では表示名の入力欄を出さない");
   // 確認の注意は経路で入れ替える (確定 URL を出さないのは新規作成の条件)
   for (const note of SHARE_UPDATE_CONFIRM_NOTES) assert.ok(html.includes(note), note);
   assert.equal(html.includes(SHARE_CONFIRM_NOTES[2]), false);
@@ -617,6 +627,8 @@ test("プレビュー: 件数（ディレクトリを含む）・合計サイズ
           hasIndexHtml: true,
           skipped: [],
           excludeNames: [],
+          commonExcludeNames: [],
+          extraExcludeNames: [],
           limited: false,
           problems: [],
         },
@@ -648,6 +660,8 @@ test("プレビュー: 問題と、公開されないもの・打ち切りを出
           hasIndexHtml: false,
           skipped: [],
           excludeNames: [],
+          commonExcludeNames: [],
+          extraExcludeNames: [],
           limited: false,
           problems: ["公開するディレクトリに index.html がありません"],
         },
@@ -677,6 +691,8 @@ test("プレビュー: 上限超過 (limited) は件数と index.html の有無�
           hasIndexHtml: null,
           skipped: [],
           excludeNames: [],
+          commonExcludeNames: [],
+          extraExcludeNames: [],
           limited: true,
           problems: ["公開するファイルが多すぎます（最大 10,000 件）"],
         },
@@ -708,12 +724,46 @@ test("プレビュー: 除外の件数（設定 → 共有 → 公開の除外�
           hasIndexHtml: true,
           skipped: ["AGENTS.md", ".env"],
           excludeNames: ["AGENTS.md", ".env", "README.md"],
+          commonExcludeNames: ["AGENTS.md", ".env", "README.md"],
+          extraExcludeNames: [],
           limited: false,
           problems: [],
         },
       },
     }),
   );
-  assert.match(html, /除外 3 件（設定 → 共有 → 公開の除外）/);
-  assert.match(html, /除外した名前: AGENTS\.md, \.env/);
+  assert.match(html, /共通の除外 3 件（設定 → 共有 → 公開の除外）/);
+  assert.match(html, /除外した名前（共通）: AGENTS\.md, \.env/);
+});
+
+const updatable = (overrides: Partial<SharedContentResponse> = {}) =>
+  controller({
+    items: [item({ status: "published", publishedAt: PUBLISHED_AT, ...overrides })],
+    preview: { status: "ready", preview: readyPreview("projects/app/dist") },
+  });
+
+test("この公開物の除外: 更新先の保存値を並べ、押せる状態のままにする", () => {
+  const html = render(updatable({ extraExcludeNames: ["notes.md"] }));
+  assert.match(html, /aria-label="notes\.md をこの公開物の除外から外す"/);
+  assert.equal(isDisabled(actionTag(html, "更新する")), false);
+});
+
+// What: 読めない保存値を「追加なし」に見せない。設定し直すまで、更新も新規作成も押せない
+test("この公開物の除外: 保存値が壊れているときは、設定し直すまで公開もプレビューも出さない", () => {
+  const html = render(updatable({ extraExcludeNames: null }));
+  assert.ok(html.includes(SHARE_EXTRA_BROKEN_NOTE));
+  assert.ok(actionTag(html, "除外を設定し直す"));
+  assert.equal(html.includes("公開される内容"), false);
+  assert.equal(isDisabled(actionTag(html, "更新する")), true);
+  assert.equal(isDisabled(actionTag(html, "新しく共有")), true);
+});
+
+test("この公開物の除外: 更新先が決まる前は、既存の共有物がある会話だけ公開を止める", () => {
+  const items = [item({ status: "published", publishedAt: PUBLISHED_AT })];
+  const pending = render(controller({ items }));
+  assert.equal(isDisabled(actionTag(pending, "共有する")), true);
+  assert.ok(pending.includes(SHARE_EXTRA_RESOLVING_NOTE));
+  // プレビューの失敗は公開を塞がない
+  const failed = render(controller({ items, preview: { status: "failed", message: "取得できません" } }));
+  assert.equal(isDisabled(actionTag(failed, "共有する")), false);
 });

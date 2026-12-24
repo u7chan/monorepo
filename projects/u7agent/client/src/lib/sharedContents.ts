@@ -10,6 +10,7 @@ import type {
 } from "../types";
 import type { ConfirmRequest, PromptRequest } from "./confirmDialog";
 import type { WorkdirBusyKind } from "./sessionBusy";
+import { SHARED_CONTENT_EXTRA_BROKEN_UPDATE_NOTE } from "./sharedContentExtraExcludes";
 
 /** 状態を読み直す間隔。公開ジョブの所要は数十秒なので、待ちすぎず叩きすぎない値にする */
 export const SHARE_POLL_MS = 2000;
@@ -22,9 +23,16 @@ export function sharedContentCreateBody(input: {
   sessionId: string;
   directory: string;
   name?: string;
+  extraExcludeNames?: readonly string[];
 }): CreateSharedContentBody {
   const name = (input.name ?? "").trim();
-  return { sessionId: input.sessionId, directory: input.directory, ...(name === "" ? {} : { name }) };
+  const extra = input.extraExcludeNames ?? [];
+  return {
+    sessionId: input.sessionId,
+    directory: input.directory,
+    ...(name === "" ? {} : { name }),
+    ...(extra.length === 0 ? {} : { extraExcludeNames: [...extra] }),
+  };
 }
 
 /** 同じ公開元が公開中のときの理由。再送を止め、完了後に URL がどこへ出るかだけを示す */
@@ -80,6 +88,15 @@ export function sharePrimaryAction(
   if (sharedContentPublishingWithSourcePath(sourcePath, items)) return { kind: "publishing" };
   const item = sharedContentWithSourcePath(sourcePath, items);
   return item === undefined ? { kind: "create" } : { kind: "update", item };
+}
+
+/** 保存済みの追加除外を引く共有物。公開中は主操作が無いので、公開中の 1 件の値でプレビューを出す */
+export function shareExtraTarget(
+  sourcePath: string | null,
+  items: readonly SharedContentResponse[],
+): SharedContentResponse | undefined {
+  const same = sourcePath === null ? [] : items.filter((item) => item.sourcePath === sourcePath);
+  return same.find((item) => item.status === "publishing") ?? same[0];
 }
 
 /**
@@ -387,9 +404,16 @@ export const SHARED_CONTENT_SESSION_DELETED_LABEL = "セッション（削除済
 export const SHARED_CONTENT_NO_CREDENTIALS_NOTE =
   "Cloudflare の資格情報が未登録です。設定 → 共有 → 接続 で登録してください";
 
-function updateAction(sessionMissing: boolean, sessionBusyNow = false): SharedContentAction & { kind: "update" } {
+function updateAction(
+  item: Pick<SharedContentResponse, "extraExcludeNames">,
+  sessionMissing: boolean,
+  sessionBusyNow = false,
+): SharedContentAction & { kind: "update" } {
   if (sessionMissing) {
     return { kind: "update", label: "更新", disabled: true, reason: SHARED_CONTENT_SESSION_MISSING_NOTE };
+  }
+  if (item.extraExcludeNames === null) {
+    return { kind: "update", label: "更新", disabled: true, reason: SHARED_CONTENT_EXTRA_BROKEN_UPDATE_NOTE };
   }
   return sessionBusyNow
     ? { kind: "update", label: "更新", disabled: true, reason: SHARED_CONTENT_UPDATE_RUNNING_NOTE }
@@ -397,7 +421,13 @@ function updateAction(sessionMissing: boolean, sessionBusyNow = false): SharedCo
 }
 
 /** `failed` 行の唯一の復旧導線。更新と同じ publish を叩くので、実行中は同じ理由で押せなくする */
-function retryAction(sessionBusyNow: boolean): SharedContentAction & { kind: "retry" } {
+function retryAction(
+  item: Pick<SharedContentResponse, "extraExcludeNames">,
+  sessionBusyNow: boolean,
+): SharedContentAction & { kind: "retry" } {
+  if (item.extraExcludeNames === null) {
+    return { kind: "retry", label: "公開を再試行", disabled: true, reason: SHARED_CONTENT_EXTRA_BROKEN_UPDATE_NOTE };
+  }
   return sessionBusyNow
     ? { kind: "retry", label: "公開を再試行", disabled: true, reason: SHARED_CONTENT_UPDATE_RUNNING_NOTE }
     : { kind: "retry", label: "公開を再試行" };
@@ -437,7 +467,7 @@ export function sharedContentMenuActions(
       // 行の操作は開くだけなので、更新と QR は幅を問わずここへ置く
       return [
         rename,
-        updateAction(sessionMissing, busy),
+        updateAction(item, sessionMissing, busy),
         ...(sharedContentUrlLive(item) ? [qrAction()] : []),
         { kind: "stop", label: "停止" },
         remove,
@@ -497,14 +527,14 @@ export function sharedContentRowAction(
   item: SharedContentResponse,
   { sessionMissing, sessionBusy: busy = false }: { sessionMissing: boolean; sessionBusy?: boolean },
 ): SharedContentAction | null {
-  if (isSharedContentUndeployed(item)) return updateAction(sessionMissing, busy);
+  if (isSharedContentUndeployed(item)) return updateAction(item, sessionMissing, busy);
   switch (item.status) {
     case "published":
       return { kind: "open", label: "開く" };
     case "stopped":
       return { kind: "resume", label: "再公開" };
     case "failed":
-      return retryAction(busy);
+      return retryAction(item, busy);
     case "publishing":
       return item.lastError === null ? null : { kind: "stop", label: "停止" };
   }
@@ -558,6 +588,7 @@ export function sharedContentSession(
 /** 更新の確認。再公開する前に、対象の共有物と読み直す source_path を必ず見せる */ export function sharedContentUpdateConfirm(
   item: SharedContentResponse,
 ): ConfirmRequest {
+  const extra = item.extraExcludeNames ?? [];
   return {
     kind: "confirm",
     title: "共有物を更新",
@@ -567,6 +598,11 @@ export function sharedContentSession(
       "現在の公開元を読み直して、同じ URL へ再公開します。",
       "共有は公開時点のスナップショットです。ディレクトリを編集しただけでは反映されません。",
       "公開中の版は、更新が成功するまで残ります。",
+      ...(extra.length === 0
+        ? []
+        : [
+            `この公開物の除外: ${extra.slice(0, 5).join(", ")}${extra.length > 5 ? ` ほか ${extra.length - 5} 件` : ""}`,
+          ]),
     ],
     confirmLabel: "更新する",
   };

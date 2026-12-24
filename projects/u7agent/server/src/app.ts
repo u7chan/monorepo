@@ -46,6 +46,8 @@ import {
   AnswerQuestionBodySchema,
   ApproveNetworkAccessBodySchema,
   CreateSharedContentBodySchema,
+  PreviewSharedContentBodySchema,
+  PublishSharedContentBodySchema,
   RenameSharedContentBodySchema,
   CreateContentTrialBodySchema,
   CreateSpaceBodySchema,
@@ -791,8 +793,13 @@ function registerDomainRoutes<E extends Env, S extends Schema>(app: Hono<E, S>, 
     .delete("/api/settings/cloudflare", appDataMutation, cloudflareSettingsRoutes.remove)
     // 接続確認は何も保存しないため appDataMutation を使わない (state: "not_stored" を返さない)
     .post("/api/settings/cloudflare/check", appData, cloudflareSettingsRoutes.check)
-    // preview は :id より前に置く (後に置くと id="preview" として 404 になる)
-    .get("/api/shared-contents/preview", appData, sharedContentRoutes.preview)
+    // プレビューは何も保存しないため appDataMutation を使わない (state: "not_stored" を返さない)
+    .post(
+      "/api/shared-contents/preview",
+      appData,
+      jsonBodyValidator(PreviewSharedContentBodySchema, requestBodyValidationHook),
+      (c) => sharedContentRoutes.preview(c, c.req.valid("json")),
+    )
     .get("/api/shared-contents", appData, sharedContentRoutes.list)
     .post(
       "/api/shared-contents",
@@ -822,7 +829,20 @@ function registerDomainRoutes<E extends Env, S extends Schema>(app: Hono<E, S>, 
       ),
       (c) => sharedContentRoutes.rename(c, c.req.valid("json")),
     )
-    .post("/api/shared-contents/:id/publish", appDataMutation, sharedContentRoutes.publish)
+    // 本文なしは {} として読まれ、保存済みの追加除外を維持する
+    .post(
+      "/api/shared-contents/:id/publish",
+      appDataMutation,
+      jsonBodyValidator(
+        PublishSharedContentBodySchema,
+        (result, c) =>
+          result.success ? undefined : c.json({ error: "Invalid request body", state: "not_stored" as const }, 400),
+        {
+          invalidJson: (c) => c.json({ error: "Request body must be valid JSON", state: "not_stored" as const }, 400),
+        },
+      ),
+      (c) => sharedContentRoutes.publish(c, c.req.valid("json")),
+    )
     .post("/api/shared-contents/:id/stop", appDataMutation, sharedContentRoutes.stop)
     .post("/api/shared-contents/:id/resume", appDataMutation, sharedContentRoutes.resume)
     .delete("/api/shared-contents/:id", appDataMutation, sharedContentRoutes.remove)

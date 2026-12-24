@@ -942,13 +942,13 @@ async function jsonError(response: Response, label: string): Promise<SandboxRequ
   );
 }
 
-/** アップロードや ZIP の見積りでは、応答が JSON でも転送上限の 413 を透過する。 */
+/** アップロードや ZIP の見積りでは、応答が JSON でも転送上限の 413 と、除外名が長すぎるときの 431 を透過する。 */
 async function rawError(response: Response, label: string): Promise<SandboxRequestError> {
   const detail = errorDetailOf(await response.text().catch(() => ""));
   if (response.status === 401 || response.status === 403) {
     return new SandboxRequestError("サンドボックスの認証に失敗しました (PI_SANDBOX_TOKEN を確認してください)", 502);
   }
-  if (response.status === 400 || response.status === 404 || response.status === 413) {
+  if ([400, 404, 413, 431].includes(response.status)) {
     return new SandboxRequestError(detail || `${label} (HTTP ${response.status})`, response.status);
   }
   return new SandboxRequestError(

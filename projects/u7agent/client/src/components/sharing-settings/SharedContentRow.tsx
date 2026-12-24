@@ -2,6 +2,7 @@ import { Fragment, type ReactNode } from "react";
 import { cn } from "../../lib/cn";
 import { fileTimeLabel, messageFullTimeLabel } from "../../lib/messageTime";
 import { sessionEntryHref } from "../../lib/route";
+import { SHARED_CONTENT_EXTRA_BROKEN_ROW_NOTE, sharedContentExtraSummary } from "../../lib/sharedContentExtraExcludes";
 import {
   type SharedContentAction,
   type SharedContentBusyKind,
@@ -20,6 +21,7 @@ import type { SessionSummary, SharedContentResponse } from "../../types";
 import {
   CheckIcon,
   CopyIcon,
+  DisclosureChevronIcon,
   ExternalLinkIcon,
   PencilIcon,
   PowerIcon,
@@ -122,6 +124,36 @@ function MetaItem({ label, children }: { label: string; children: ReactNode }) {
       <b className="font-medium text-ink-faint">{label}</b>
       {children}
     </span>
+  );
+}
+
+/** 追加除外の有無と内容。件数だけを行に出し、名前は開いて読む（タッチでも全件を読めるようにする） */
+function ExtraExcludes({ names }: { names: readonly string[] | null }) {
+  if (names === null) {
+    return (
+      <p className="flex items-start gap-1.5 text-2xs break-words text-warn-text">
+        <span className="mt-0.5 shrink-0">
+          <WarningIcon />
+        </span>
+        <span className="min-w-0">{SHARED_CONTENT_EXTRA_BROKEN_ROW_NOTE}</span>
+      </p>
+    );
+  }
+  if (names.length === 0) return null;
+  return (
+    <details className="min-w-0 text-2xs text-ink-muted">
+      <summary className="disclosure-summary flex w-fit cursor-pointer items-center gap-1 rounded-md transition-colors outline-none hover:text-ink focus-visible:ring-1 focus-visible:ring-focus singleColumn:min-h-11">
+        <DisclosureChevronIcon />
+        {sharedContentExtraSummary(names)}
+      </summary>
+      <ul className="flex min-w-0 flex-wrap gap-1 pt-1">
+        {names.map((name) => (
+          <li key={name} className="min-w-0">
+            <code className="block rounded border border-line px-1.5 py-0.5 break-all text-ink-soft">{name}</code>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 
@@ -331,6 +363,8 @@ export function SharedContentRow({
             </Fragment>
           ))}
         </div>
+
+        <ExtraExcludes names={item.extraExcludeNames} />
 
         {view.note === null ? null : (
           <p
