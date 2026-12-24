@@ -75,5 +75,5 @@ export function publishTargetNote(target: PublishApproval["target"]): { text: st
 }
 
 export function publishSizeLabel({ files, bytes }: Pick<PublishApproval, "files" | "bytes">): string {
-  return `${files.toLocaleString("en-US")} ファイル・${formatByteSize(bytes)}`;
+  return `${files.toLocaleString("en-US")} ファイル、${formatByteSize(bytes)}`;
 }

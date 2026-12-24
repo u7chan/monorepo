@@ -227,7 +227,7 @@ test("モデルを選ぶタブは既定モデル・選択数・候補・保存�
   assert.ok(html.includes("選択 1 / 利用可能 1"), "選択数と利用可能数を出す");
   assert.ok(html.includes("チェックしたモデルだけが候補になります"));
   assert.ok(
-    html.includes("Anthropic") && html.includes("利用可能 1/2 ・ 選択 1"),
+    html.includes("Anthropic") && html.includes("利用可能 1/2\u2003選択 1"),
     "provider 行に名前と a/b と選択数を出す",
   );
   assert.ok(html.includes('fill-rule="evenodd"'), "モデル候補の provider 行にもロゴを出す");
@@ -321,7 +321,7 @@ test("既定モデルが扱えない保存中の Effort は選べない表示に
 test("既存の null（制限なし）は利用可能な全モデルを選択済みとして表示する", () => {
   const html = render(modelSettings({ settings: { ...SETTINGS, allowedModels: null } }));
   assert.ok(html.includes("選択 1 / 利用可能 1"));
-  assert.ok(html.includes("利用可能 1/2 ・ 選択 1"), "展開した選択が provider 行の選択数に出る");
+  assert.ok(html.includes("利用可能 1/2\u2003選択 1"), "展開した選択が provider 行の選択数に出る");
 });
 
 test("認証が設定されていない provider の選択は表示せず、下書きからも落とす", () => {

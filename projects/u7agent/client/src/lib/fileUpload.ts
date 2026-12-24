@@ -11,7 +11,7 @@ export const UPLOAD_MAX_LABEL = "100 MiB";
 /** 同時に送る本数。回線・サンドボックスの書き込み・一覧の再取得を飽和させない値 */
 export const UPLOAD_CONCURRENCY = 3;
 
-export const UPLOAD_LIMIT_NOTE = `最大 ${UPLOAD_MAX_FILES} 件・1 ファイル ${UPLOAD_MAX_LABEL} まで`;
+export const UPLOAD_LIMIT_NOTE = `最大 ${UPLOAD_MAX_FILES} 件、1 ファイル ${UPLOAD_MAX_LABEL} まで`;
 
 export type UploadCandidate = {
   /** 保存名の検証に使う。ブラウザーの File もこの 2 つだけで判定できる */

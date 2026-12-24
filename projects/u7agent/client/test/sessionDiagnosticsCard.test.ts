@@ -85,7 +85,7 @@ test("候補は開いている会話→現在のスペース→他のスペー�
     target: "open",
   });
   const listbox = listboxOf(html);
-  const headings = ["このタブで開いている会話", "既定（現在のスペース）・1 件", "開発補助・1 件"];
+  const headings = ["このタブで開いている会話", "既定（現在のスペース）\u20031 件", "開発補助\u20031 件"];
   const positions = headings.map((heading) => listbox.indexOf(heading));
   assert.equal(
     positions.every((position) => position >= 0),
@@ -112,7 +112,7 @@ test("全スペースの一覧は各スペースの直近 6 件に畳み、件�
     1 + 6,
     "開いている会話 1 件 + 現在のスペースの直近 6 件だけを出す",
   );
-  assert.ok(html.includes("既定（現在のスペース）・8 件"), "落とした分を件数で示す");
+  assert.ok(html.includes("既定（現在のスペース）\u20038 件"), "落とした分を件数で示す");
   assert.ok(html.includes("通常は各スペースの直近 6 件"), "畳んだ理由を注記に出す");
   assert.ok(html.indexOf("通常は各スペースの直近 6 件") > html.indexOf('role="listbox"'), "注記は listbox の外に出す");
 });
@@ -177,7 +177,7 @@ test("同名・同件数のスペースでも直近 6 件の枠を共有しな�
   const html = render({ sessions, target: "open", openSessionId: "open", spaces: sameSpaces });
   assert.equal((html.match(/role="option"/g) ?? []).length, 1 + 6 + 6, "両方のスペースから 6 件ずつ出す");
   assert.equal(
-    (html.match(/role="group" aria-label="同名・7 件"/g) ?? []).length,
+    (html.match(/role="group" aria-label="同名\u20037 件"/g) ?? []).length,
     2,
     "同じ見出しでも 2 グループに分かれる",
   );

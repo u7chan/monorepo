@@ -38,6 +38,7 @@ import { MetaChip } from "../model-settings/MetaChip";
 import { TrialHistoryFilters, TrialHistoryPanel, TrialHistoryRow } from "./TrialHistory";
 import { TrialArtifactMeta, TrialResultViewport } from "./TrialResultViewport";
 import { TrialNoteLines } from "./TrialRun";
+import { META_GAP } from "../../lib/metaText";
 
 export type TrialHistoryTabProps = {
   settings: ContentSettingsResponse;
@@ -227,7 +228,7 @@ export function TrialHistoryTab({
                 <span>
                   {`演技指示: ${
                     selectedDetail === null ? "読み込み中…" : speechTrialSnapshotLabels(selectedDetail).instructions
-                  } · 話速: ${
+                  }${META_GAP}話速: ${
                     selectedDetail === null
                       ? selected.speed === null
                         ? "モデル既定"
@@ -313,7 +314,7 @@ export function TrialHistoryTab({
           <span className="flex-1" />
           <span title={trialStorageNote(artifactUsage)}>
             <MetaChip>
-              保存済み {artifactUsage.count} 件 · {trialByteSizeLabel(artifactUsage.bytes)}
+              保存済み {artifactUsage.count} 件（{trialByteSizeLabel(artifactUsage.bytes)}）
             </MetaChip>
           </span>
         </div>
@@ -373,7 +374,7 @@ function TrialHistoryArtifact({
       <TrialArtifactMeta trialId={trial.id} label={trialArtifactSummary(trial)}>
         {trial.kind === "bgm" ? (
           <p className="text-2xs text-ink-faint">
-            モデル仕様の目安: {expectedDurationSeconds} 秒 · 実測:{" "}
+            モデル仕様の目安: {expectedDurationSeconds} 秒{META_GAP}実測:{" "}
             {measured === null ? "—" : `${measured.toFixed(1)} 秒`}
           </p>
         ) : null}

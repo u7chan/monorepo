@@ -18,6 +18,7 @@ import { truncate } from "./session-projection";
 import { spaceIdOf } from "./spaces";
 import type { AppSecretCipher } from "./secret-crypto";
 import type { NotificationResult, NotificationsResponse, UpdateNotificationsBody } from "./schema";
+import { META_GAP } from "./meta-text.js";
 
 /** Discord Webhook のタイムアウト。テスト送信も通常通知も同じ値を使う */
 export const NOTIFICATION_TIMEOUT_MS = 5_000;
@@ -370,7 +371,7 @@ export class NotificationService {
     const title = this.#mask(input.title) || "無題のセッション";
     const summary = [this.#mask(input.agentName), formatDuration(input.durationMs), `ツール ${input.toolCalls}件`]
       .filter(Boolean)
-      .join(" ・ ");
+      .join(META_GAP);
     // マスクしてから切り詰める (逆順だと上限の境界でキーの末尾が欠ける)
     const body = truncate(this.#mask(input.body), NOTIFICATION_BODY_MAX);
     const link = deepLink(settings.baseUrl, input.sessionId, spaceOfNotification(input.spaceId));
@@ -401,7 +402,7 @@ export class NotificationService {
   #questionPayload(settings: NotificationSettingsRow, input: QuestionNotificationInput): unknown {
     // 会話の通知が Off の会話ではタイトルも質問文も載せず、何が起きたかとリンクだけを送る
     const body = input.question === undefined ? undefined : truncate(this.#mask(input.question), NOTIFICATION_BODY_MAX);
-    const summary = [this.#mask(input.agentName), `質問 ${input.questionCount}件`].filter(Boolean).join(" ・ ");
+    const summary = [this.#mask(input.agentName), `質問 ${input.questionCount}件`].filter(Boolean).join(META_GAP);
     const link = deepLink(settings.baseUrl, input.sessionId, spaceOfNotification(input.spaceId));
     return {
       embeds: [

@@ -353,7 +353,7 @@ test("アプリ全体の有効 / 無効とキーの状態は、タブを変え�
   for (const subsection of ["image", "speech", "bgm", "history"] as const) {
     const html = render(contentSettings(), { contentSubsection: subsection });
     assert.equal(
-      html.split('aria-label="コンテンツ生成を有効にする（画像・音声・BGM 共通）"').length - 1,
+      html.split('aria-label="コンテンツ生成を有効にする（画像、音声、BGM 共通）"').length - 1,
       1,
       `${subsection} タブでもトグルは 1 つ`,
     );
@@ -381,7 +381,7 @@ test("行が無い（未設定）間は有効 / 無効を出さず、帯に [登
   const html = render(
     contentSettings({ settings: { ...CONTENT_SETTINGS, configured: false, keyStored: false, keyAvailable: false } }),
   );
-  assert.equal(html.includes('aria-label="コンテンツ生成を有効にする（画像・音声・BGM 共通）"'), false);
+  assert.equal(html.includes('aria-label="コンテンツ生成を有効にする（画像、音声、BGM 共通）"'), false);
   // 行が無いと PUT が 400 になるため、押せないスイッチを残さない
   assert.equal(html.includes('role="switch"'), false, "行が無い間はトグル自体を出さない");
   assert.ok(html.includes(">未設定<"), "キーの状態は帯が持つ");

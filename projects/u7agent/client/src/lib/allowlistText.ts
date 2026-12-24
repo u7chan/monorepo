@@ -23,5 +23,5 @@ export const ALLOWLIST_DEFAULT_LABEL = "既定のまま";
 export const ALLOWLIST_DISABLE_GROUP_LABEL = "すべて外す";
 export const ALLOWLIST_SEARCH_EMPTY_NOTE = "条件に合う行がありません。";
 /** 一覧の検索欄。絞り込みは表示だけで、切替と一括操作の母集合は変えない */
-export const AGENT_LIST_SEARCH_PLACEHOLDER = "名前・説明で絞り込む";
+export const AGENT_LIST_SEARCH_PLACEHOLDER = "名前や説明で絞り込む";
 export const AGENT_LIST_SEARCH_ARIA_LABEL = "エージェントを絞り込む";

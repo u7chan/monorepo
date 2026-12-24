@@ -7,6 +7,7 @@ import { codeLineCount } from "./codeLines";
 import { matchFileRef } from "./fileRef";
 import { filterBySearch } from "./settingsSearch";
 import type { FileSkillInfo, SandboxSkillImportPlanEntry } from "../types";
+import { META_GAP } from "./metaText";
 
 export const FILE_SKILL_GROUP_LABEL = "共通スキル";
 /** スキル詳細 / スキル一覧の見出しで使う短い語。組み込みを先頭に固定するので、こちらは後に置く */
@@ -85,7 +86,7 @@ export const SKILL_BODY_READER_CLOSE_LABEL = "全画面を閉じる";
  */
 export function skillBodyMetaLabel(text: string): string {
   const lines = codeLineCount(text);
-  return lines > 0 ? `SKILL.md · ${lines} 行` : "SKILL.md";
+  return lines > 0 ? `SKILL.md${META_GAP}${lines} 行` : "SKILL.md";
 }
 
 /**

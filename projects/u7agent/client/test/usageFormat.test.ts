@@ -66,11 +66,11 @@ test("formatCost は額が小さいほど桁を増やす", () => {
 });
 
 test("常時表示は応答時間 / tok/s / 入出力トークンを並べる", () => {
-  assert.equal(messageMetaLine(USAGE, METRICS, false), "1.8s · 42.3 tok/s · ↑8.2k ↓512");
+  assert.equal(messageMetaLine(USAGE, METRICS, false), "1.8s\u200342.3 tok/s\u2003↑8.2k ↓512");
 });
 
 test("singleColumn は応答時間と tok/s だけに絞る", () => {
-  assert.equal(messageMetaLine(USAGE, METRICS, true), "1.8s · 42.3 tok/s");
+  assert.equal(messageMetaLine(USAGE, METRICS, true), "1.8s\u200342.3 tok/s");
 });
 
 test("singleColumn は metrics が無ければトークンを出さず、メタ行ごと出さない", () => {
@@ -94,32 +94,35 @@ test("報告が無い項目は 0 と偽らずに出さない", () => {
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
   };
   // usage 非対応プロバイダでも応答時間は BFF 計測値として出る
-  assert.equal(messageMetaLine(zeroUsage, METRICS, false), "1.8s · 42.3 tok/s");
-  assert.equal(messageMetaLine(undefined, METRICS, false), "1.8s · 42.3 tok/s");
+  assert.equal(messageMetaLine(zeroUsage, METRICS, false), "1.8s\u200342.3 tok/s");
+  assert.equal(messageMetaLine(undefined, METRICS, false), "1.8s\u200342.3 tok/s");
   // 逆に usage だけあって metrics が無い (計測前) ときはトークンだけ出す
   assert.equal(messageMetaLine(USAGE, undefined, false), "↑8.2k ↓512");
   assert.equal(messageMetaLine(undefined, undefined, false), "");
 });
 
 test("tok/s が無ければ応答時間だけを出す", () => {
-  assert.equal(messageMetaLine(USAGE, { durationMs: 1800 }, false), "1.8s · ↑8.2k ↓512");
+  assert.equal(messageMetaLine(USAGE, { durationMs: 1800 }, false), "1.8s\u2003↑8.2k ↓512");
   assert.equal(messageMetaLine(USAGE, { durationMs: 1800 }, true), "1.8s");
 });
 
 test("復元した記録値は応答時間と tok/s にだけ ≈ を付ける", () => {
   const recorded: MessageMetrics = { durationMs: 2400, tokensPerSecond: 23.3, source: "recorded" };
   // ↑↓ はプロバイダの実測なので概算の印を巻き込まない
-  assert.equal(messageMetaLine(USAGE, recorded, false), "≈2.4s · ≈23.3 tok/s · ↑8.2k ↓512");
-  assert.equal(messageMetaLine(USAGE, recorded, true), "≈2.4s · ≈23.3 tok/s");
+  assert.equal(messageMetaLine(USAGE, recorded, false), "≈2.4s\u2003≈23.3 tok/s\u2003↑8.2k ↓512");
+  assert.equal(messageMetaLine(USAGE, recorded, true), "≈2.4s\u2003≈23.3 tok/s");
 });
 
 test("記録値でも tok/s が欠けていれば時間だけを ≈ 付きで出す", () => {
-  assert.equal(messageMetaLine(USAGE, { durationMs: 2400, source: "recorded" }, false), "≈2.4s · ↑8.2k ↓512");
+  assert.equal(messageMetaLine(USAGE, { durationMs: 2400, source: "recorded" }, false), "≈2.4s\u2003↑8.2k ↓512");
 });
 
 test("source 省略は実測として ≈ を付けない", () => {
-  assert.equal(messageMetaLine(USAGE, { ...METRICS, source: "measured" }, false), "1.8s · 42.3 tok/s · ↑8.2k ↓512");
-  assert.equal(messageMetaLine(USAGE, METRICS, false), "1.8s · 42.3 tok/s · ↑8.2k ↓512");
+  assert.equal(
+    messageMetaLine(USAGE, { ...METRICS, source: "measured" }, false),
+    "1.8s\u200342.3 tok/s\u2003↑8.2k ↓512",
+  );
+  assert.equal(messageMetaLine(USAGE, METRICS, false), "1.8s\u200342.3 tok/s\u2003↑8.2k ↓512");
 });
 
 test("ホバー詳細は TTFT / cache / thinking / cost を並べる", () => {

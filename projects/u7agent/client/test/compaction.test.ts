@@ -48,9 +48,9 @@ test("reason のラベルは manual / threshold / overflow を区別する", () 
 });
 
 test("要約一覧の見出しは時系列の通し番号で何回目かを示す", () => {
-  assert.equal(compactionSummaryHeading(compaction({ reason: "threshold" }), 0), "1回目 · 自動 · 68k tokens");
+  assert.equal(compactionSummaryHeading(compaction({ reason: "threshold" }), 0), "1回目\u2003自動\u200368k tokens");
   // reason が無い (サーバー再起動で控えを失った) ときは番号とトークンだけ
-  assert.equal(compactionSummaryHeading(compaction(), 1), "2回目 · 68k tokens");
+  assert.equal(compactionSummaryHeading(compaction(), 1), "2回目\u200368k tokens");
 });
 
 test("回数の注記は複数回圧縮されたときだけ出す", () => {

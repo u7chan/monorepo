@@ -158,7 +158,7 @@ export function SessionTitleDialog({
           <span className={cn("dot", DOT_TONE[status.tone])} aria-hidden />
           <span className={cn("font-semibold", TEXT_TONE[status.tone])}>{status.text}</span>
           {attempt ? <span className="text-ink-faint">{fileTimeLabel(attempt.at)}</span> : null}
-          {attempt?.trigger === "manual" ? <span className="text-ink-faint">・会話メニューから</span> : null}
+          {attempt?.trigger === "manual" ? <span className="text-ink-faint">会話メニューから</span> : null}
         </div>
 
         {attempt ? (
@@ -177,7 +177,7 @@ export function SessionTitleDialog({
                 {attempt.inputTokens === undefined && attempt.outputTokens === undefined
                   ? "—"
                   : `入力 ${attempt.inputTokens ?? 0} / 出力 ${attempt.outputTokens ?? 0}`}
-                {attempt.costTotal === undefined ? "" : ` ・ ${formatCost(attempt.costTotal)}`}
+                {attempt.costTotal === undefined ? "" : `（${formatCost(attempt.costTotal)}）`}
               </dd>
             </div>
             <div className="min-w-0">

@@ -69,7 +69,7 @@ export type DiagramLine = { x1: number; y1: number; x2: number; y2: number };
 
 export type DiagramModel = {
   kind: DiagramKind;
-  /** ヘッダに出す表記 (例: `mermaid · flowchart TD`) */
+  /** ヘッダに出す表記 (例: `mermaid flowchart TD`) */
   title: string;
   /** 実寸。内容 + 余白で決まるので、CSS 側は max-width で縮小するだけにする */
   width: number;
@@ -805,7 +805,7 @@ function layoutFlowchart(order: FlowNode[], edges: FlowEdge[], direction: string
   const lanes = planLanes(edges, byId, frame, horizontal);
   const withEdges = {
     kind: "flowchart" as const,
-    title: `mermaid · flowchart ${direction}`,
+    title: `mermaid flowchart ${direction}`,
     boxes: placed.map((entry) => entry.box),
     edges: edges.map((edge, index) => routeEdge(edge, byId, bands, lanes[index], horizontal)),
     notes: [],
@@ -901,7 +901,7 @@ function layoutSequence(participants: SeqParticipant[], elements: SeqElement[]):
     x2: lifelineX(index),
     y2: lifelineBottom,
   }));
-  const withEdges = { kind: "sequence" as const, title: "mermaid · sequenceDiagram", boxes, edges, notes, lifelines };
+  const withEdges = { kind: "sequence" as const, title: "mermaid sequenceDiagram", boxes, edges, notes, lifelines };
   const labeled = placeEdgeLabels(withEdges);
   return labeled === null ? null : normalize(labeled);
 }

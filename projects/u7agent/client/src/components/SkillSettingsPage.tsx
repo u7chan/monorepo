@@ -349,7 +349,7 @@ export function SkillSettingsPage({
         <SettingsSearchField
           value={query}
           onChange={setQuery}
-          placeholder="名前・説明で絞り込む"
+          placeholder="名前や説明で絞り込む"
           ariaLabel="スキルを絞り込む"
         />
       }

@@ -39,7 +39,7 @@ test("サイズは 3 桁になるまで単位を上げ、1 KiB 未満はバイ�
 
 test("件数 (ディレクトリを含む) と合計サイズ、上位の一覧を出す", () => {
   const summary = sharePreviewSummary(preview({ entries: 1200 }));
-  assert.equal(summary.totals, "1,200 件（ディレクトリを含む）・合計 2 KB");
+  assert.equal(summary.totals, "1,200 件（ディレクトリを含む）、合計 2 KB");
   assert.deepEqual(summary.rows, [
     { name: "index.html", size: "1 KB" },
     { name: "assets/app.js", size: "1 KB" },

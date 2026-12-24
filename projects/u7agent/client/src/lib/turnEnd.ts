@@ -1,5 +1,5 @@
 /**
- * ターンの結末 (応答のメタ行に足す `Done · 1m 20s`) の型と文言。値はラン全体で、履歴は最後の本文あり
+ * ターンの結末 (応答のメタ行に足す `Done 1m 20s`) の型と文言。値はラン全体で、履歴は最後の本文あり
  * 応答 item の `turnEnd`、ライブは `run_end` を写した user バブルが持つ。無いときはセグメントごと出さない。
  */
 import type { RunOutcome, RunStatus } from "../types";
@@ -30,9 +30,9 @@ export function formatTurnDuration(ms: number): string {
   return ms < 1000 ? "<1s" : formatElapsed(ms);
 }
 
-/** メタ行の 1 セグメント。行の文法 (量を ` · ` で区切る) に合わせ、結末と時間を 1 つの量にする */
+/** メタ行の 1 セグメント。行の文法 (量を余白で区切る) に合わせ、結末と時間を 1 つの量にする */
 export function turnEndText(turnEnd: TurnEnd): string {
-  return `${turnOutcomeLabel(turnEnd.outcome)} · ${formatTurnDuration(turnEnd.durationMs)}`;
+  return `${turnOutcomeLabel(turnEnd.outcome)} ${formatTurnDuration(turnEnd.durationMs)}`;
 }
 
 /** ライブの `run_end.status` (7 値) から終端の結末だけを取り出す。終端以外では値を付けない */

@@ -42,7 +42,7 @@ const complete: ConversationResetResult = { complete: true, deleted, failed: [] 
 const partial: ConversationResetResult = {
   complete: false,
   deleted,
-  failed: [{ target: "作業フォルダ・添付", reason: "削除できませんでした" }],
+  failed: [{ target: "作業フォルダと添付", reason: "削除できませんでした" }],
 };
 
 function setup(overrides: Partial<ConversationDataDeps> = {}) {

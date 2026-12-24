@@ -6,6 +6,7 @@ import type { RunStatus, ServeStatus } from "../types";
 import type { ConfirmRequest } from "./confirmDialog";
 import { publicOrigin } from "./publicOrigin";
 import type { ServeShareCandidate } from "./serveTunnel";
+import { META_GAP } from "./metaText";
 
 /**
  * サービスを開く URL。公開オリジン (TLS 終端の後ろでは scheme が変わる) があればそれを優先し、
@@ -164,7 +165,7 @@ export function servedAppMenuSub(view: ServeView): string {
   }
   if (view.kind === "unknown") return "記録と一致しないプロセスが使用中";
   if (!view.command) return "";
-  return [view.cwd || ".", view.command].join(" · ");
+  return [view.cwd || ".", view.command].join(META_GAP);
 }
 
 /**

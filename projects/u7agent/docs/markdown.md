@@ -223,7 +223,7 @@ assistant 本文のストリーミング中は、表示に渡す本文の更新�
 - 行き先が最上段・出発点が最下段のときは図の外側に専用の帯を取る（必要な分だけ `normalize` がキャンバスを広げる）。自己ループはランクの下のすき間へ落として描く（隣のノードを横切らないように）
 - 戻る向きのエッジはランクの計算には後退エッジとして使わない（そのまま使うとランクが際限なく伸びるため）
 - sequenceDiagram は参加者ボックスを等間隔に並べ、破線のライフラインを下へ伸ばし、メッセージを入力順に行間隔で置く。Note は対象の参加者幅（`Note over A,B` は 2 人の幅）に広げたアクセント色の破線枠にする
-- SVG は実寸の `width` / `height` と `viewBox` を持ち、内容 + 余白で決まる。種別ラベル（`mermaid · flowchart TD` / `mermaid · sequenceDiagram`）と、生 Markdown をコピーするボタンを `figcaption` に出す
+- SVG は実寸の `width` / `height` と `viewBox` を持ち、内容 + 余白で決まる。種別ラベル（`mermaid flowchart TD` / `mermaid sequenceDiagram`）と、生 Markdown をコピーするボタンを `figcaption` に出す
 - SVG には `role="img"` と種別ラベルの `aria-label` を付ける。横に長い図は折り返さず、`.md-diagram-body` を横スクロールにする
 
 ## 生 HTML の許可リスト

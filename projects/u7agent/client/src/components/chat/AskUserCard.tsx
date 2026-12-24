@@ -316,7 +316,7 @@ function AskUserForm({
               </span>
               <span className="inline-flex items-center gap-1 font-mono text-2xs text-ink-muted">
                 <LockIcon />
-                HTTPS · 443
+                HTTPS 443
               </span>
             </div>
           ) : null}
@@ -496,14 +496,8 @@ function ApprovalRecord({
         <span className={cn("shrink-0 font-medium", tone)}>{approvalRecordLabel(answer)}</span>
         {question?.host !== undefined ? (
           <>
-            <span className="text-ink-ghost">·</span>
             <span className="min-w-0 truncate font-mono text-2xs text-ink-faint">{question.host}</span>
-            {singleColumn ? null : (
-              <>
-                <span className="text-ink-ghost">·</span>
-                <span className="shrink-0 font-mono text-2xs text-ink-ghost">HTTPS 443</span>
-              </>
-            )}
+            {singleColumn ? null : <span className="shrink-0 font-mono text-2xs text-ink-ghost">HTTPS 443</span>}
           </>
         ) : null}
         {waiting ? (

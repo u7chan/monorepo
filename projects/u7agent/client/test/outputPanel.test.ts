@@ -12,7 +12,7 @@ function render(props: { fill?: boolean; children?: ReactNode } = {}): string {
   return renderToStaticMarkup(
     createElement(OutputPanel, {
       label: "本文",
-      meta: "SKILL.md · 3 行",
+      meta: "SKILL.md\u20033 行",
       text: "body",
       copyLabel: "本文をコピー",
       actions: createElement("span", null, "切替"),

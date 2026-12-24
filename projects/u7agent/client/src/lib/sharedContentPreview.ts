@@ -60,7 +60,7 @@ export function sharePreviewSummary(preview: SharedContentPreviewResponse): Shar
   const totals =
     preview.limited || preview.entries === null || preview.bytes === null
       ? null
-      : `${preview.entries.toLocaleString("en-US")} 件（ディレクトリを含む）・合計 ${formatByteSize(preview.bytes)}`;
+      : `${preview.entries.toLocaleString("en-US")} 件（ディレクトリを含む）、合計 ${formatByteSize(preview.bytes)}`;
   // 取得側の打ち切り (sandbox の上限) と、表示側の絞り込み (行数) は理由が違うので分けて出す
   if (preview.truncated) {
     notes.push(`一覧は先頭 ${preview.files.length} 件までしか取得できていません。`);

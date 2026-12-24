@@ -150,7 +150,7 @@ test("描画: 本文は枠のヘッダにソース / プレビューの切替と
   assert.ok(html.includes(">プレビュー<"));
   assert.match(html, /aria-label="本文をコピー"/);
   // 行数はソースの行数 (frontmatter を落としても数え方は変えない)
-  assert.ok(html.includes("SKILL.md · 5 行"), "行数が出ていない");
+  assert.ok(html.includes("SKILL.md\u20035 行"), "行数が出ていない");
   // 既定はプレビュー: 見出しが Markdown として描かれ、原文の記号は出ない
   assert.ok(html.includes(">手順<"), "見出しが描かれていない");
   assert.ok(!html.includes("# 手順"), "プレビューなのに原文が出ている");

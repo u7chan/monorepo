@@ -23,6 +23,7 @@ import { MinusIcon, PlusIcon, RunSpinnerIcon } from "../icons";
 import { TrialArtifactMeta, TrialResultViewport } from "./TrialResultViewport";
 import { TrialEmptyNote, TrialNoteLines, TrialRunControls, TrialRunSection } from "./TrialRun";
 import { TrialDefaultAction, UNCONFIGURED_BLOCKED_NOTE } from "./TrialDefaultAction";
+import { META_GAP } from "../../lib/metaText";
 
 export type SpeechTrialSectionProps = {
   settings: ContentSettingsResponse;
@@ -218,7 +219,7 @@ export function SpeechTrialSection({
           promptDetail={
             <span className="inline-flex items-center gap-1.5">
               {snapshot === null ? <RunSpinnerIcon /> : null}
-              <span>{`演技指示: ${snapshot?.instructions ?? "読み込み中…"} · 話速: ${snapshot?.speed ?? speedLabel}`}</span>
+              <span>{`演技指示: ${snapshot?.instructions ?? "読み込み中…"}${META_GAP}話速: ${snapshot?.speed ?? speedLabel}`}</span>
             </span>
           }
           defaultAction={

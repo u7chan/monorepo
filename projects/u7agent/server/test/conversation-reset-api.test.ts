@@ -257,7 +257,7 @@ test("スペースの置き場を一覧できないときは complete:false に�
   assert.equal(body.complete, false);
   assert.deepEqual(
     body.failed.map((item: { target: string }) => item.target),
-    ["作業フォルダ・添付"],
+    ["作業フォルダと添付"],
   );
 });
 

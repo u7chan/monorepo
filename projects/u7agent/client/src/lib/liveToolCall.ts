@@ -113,7 +113,7 @@ export function liveToolStatusView(status: LiveToolStatus): LiveToolStatusView |
   const progress = latest.progress;
   const activity = progress?.activity.trim() ?? "";
   const current = activity ? (latest.name ? `${latest.name} — ${activity}` : activity) : latest.summary;
-  const prefix = status.running.length > 1 ? `${status.running.length}件実行中 · ` : "実行中 · ";
+  const prefix = status.running.length > 1 ? `${status.running.length}件実行中: ` : "実行中: ";
   const title = [latest.fullSummary, progress?.activity, progress?.body, "実行中のツール"]
     .filter((part): part is string => typeof part === "string" && part.trim() !== "")
     .join("\n");

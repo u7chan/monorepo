@@ -295,7 +295,7 @@ test("表示: 録音前は開始と閉じるだけで、課金・外部送信・
   assert.match(html, /話した音声は OpenAI（gpt-live-transcribe）へ送られ/);
   assert.match(html, /1 回の録音ごとに利用料がかかります/);
   assert.match(html, /音声も文字起こしも保存せず、履歴にも残しません/);
-  assert.match(html, /確定テキスト（読取専用・保存しません）/);
+  assert.match(html, /確定テキスト（読取専用、保存しません）/);
   assert.match(html, /録音を始められます。/);
   assert.doesNotMatch(html, /上限を過ぎた音声の送信を止められません/);
 });

@@ -184,7 +184,7 @@ export function ContentSettingsView({
                           size="sm"
                           checked={settings.enabled}
                           label={settings.enabled ? "有効" : "無効"}
-                          ariaLabel="コンテンツ生成を有効にする（画像・音声・BGM 共通）"
+                          ariaLabel="コンテンツ生成を有効にする（画像、音声、BGM 共通）"
                           disabled={saving !== null}
                           onChange={(next) => void setEnabled(next)}
                         />

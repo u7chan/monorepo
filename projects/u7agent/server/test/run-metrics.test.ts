@@ -298,7 +298,7 @@ test("run_end / runOutcomes / 履歴 / 通知は同じ所要時間になり、�
     const embed = JSON.parse(calls[0].body) as { embeds: Array<{ description: string }> };
     assert.match(
       embed.embeds[0].description.split("\n")[0] ?? "",
-      /・ 10秒 ・ ツール 1件$/,
+      /\u200310秒\u2003ツール 1件$/,
       "通知の所要時間も回答待ちを引く (190 秒は含めない)",
     );
   } finally {

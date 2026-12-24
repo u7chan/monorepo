@@ -52,7 +52,7 @@ test("スペースの行を消す選択肢は、消せるスペースがある�
 test("削除前の件数は 0 の行を出さない", () => {
   assert.deepEqual(resetCheckRows(resetCheck({ variables: 2 })), [
     { label: "会話", value: "3 件" },
-    { label: "環境変数・シークレット", value: "2 件" },
+    { label: "環境変数とシークレット", value: "2 件" },
   ]);
   assert.deepEqual(resetCheckRows(resetCheck({ sessions: 0 })), []);
 });
@@ -70,7 +70,7 @@ test("結果の要約は、全部消えたか一部が残ったかを先頭で�
   const deleted = { sessions: 2, variables: 3, spaces: 0 };
   assert.equal(
     resetResultSummary({ complete: true, deleted, failed: [] }),
-    "削除しました: 会話 2 件 / 環境変数・シークレット 3 件",
+    "削除しました: 会話 2 件 / 環境変数とシークレット 3 件",
   );
   assert.ok(
     resetResultSummary({ complete: false, deleted: { ...deleted, spaces: 1 }, failed: [] }).startsWith(

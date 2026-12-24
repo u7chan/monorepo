@@ -407,7 +407,7 @@ test("a session notification masks first and truncates after", async () => {
     assert.equal(payload.embeds[0].title, "✅ 完了  パンくずの折り返しを直す");
     assert.equal("allowed_mentions" in payload, false);
     const [summary, body, link] = String(payload.embeds[0].description).split("\n");
-    assert.equal(summary, "実装担当 ・ 4分12秒 ・ ツール 12件");
+    assert.equal(summary, "実装担当\u20034分12秒\u2003ツール 12件");
     // マスクしてから切り詰める (切り詰めてからでは秘密値の先頭が残る)
     assert.equal(body.includes("SECRET-TOK"), false);
     assert.match(body, /\[REDACTED\]/);
@@ -458,7 +458,7 @@ test("質問通知は本文なしなら見出しと件数だけ、本文あり�
     assert.equal(meta.embeds[0].title, "❓ 質問があります");
     assert.equal("allowed_mentions" in meta, false);
     assert.deepEqual(String(meta.embeds[0].description).split("\n"), [
-      "実装担当 ・ 質問 2件",
+      "実装担当\u2003質問 2件",
       "http://127.0.0.1:5173/s/a1b2c3d4e5?space=space-1111111111111111",
     ]);
     // 会話の通知が On の会話 (タイトルと第 1 問の本文)
@@ -467,7 +467,7 @@ test("質問通知は本文なしなら見出しと件数だけ、本文あり�
     const withBody = payloadOf(calls[1]);
     assert.equal(withBody.embeds[0].title, "❓ 回答待ち  パンくずの折り返しを直す");
     assert.deepEqual(String(withBody.embeds[0].description).split("\n"), [
-      "実装担当 ・ 質問 2件",
+      "実装担当\u2003質問 2件",
       "どちらの方式で進めますか",
       "http://127.0.0.1:5173/s/a1b2c3d4e5?space=space-1111111111111111",
     ]);

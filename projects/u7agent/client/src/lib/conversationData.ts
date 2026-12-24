@@ -116,7 +116,7 @@ export type ConversationResetRow = { label: string; value: string };
 export function resetCheckRows(check: ConversationResetCheck): ConversationResetRow[] {
   const rows: ConversationResetRow[] = [
     { label: "会話", value: `${check.sessions} 件` },
-    { label: "環境変数・シークレット", value: `${check.variables} 件` },
+    { label: "環境変数とシークレット", value: `${check.variables} 件` },
     { label: "追加スペース", value: `${check.spaces} 件` },
   ];
   return rows.filter((row) => !row.value.startsWith("0 "));
@@ -124,7 +124,7 @@ export function resetCheckRows(check: ConversationResetCheck): ConversationReset
 
 export function resetCautions(check: ConversationResetCheck): string[] {
   const cautions: string[] = [];
-  if (check.running > 0) cautions.push(`実行中・圧縮中の会話 ${check.running} 件は中断して削除します。`);
+  if (check.running > 0) cautions.push(`実行中または圧縮中の会話 ${check.running} 件は中断して削除します。`);
   if (check.sharedContents > 0)
     cautions.push(`${check.sharedContents} 件の共有コンテンツ: ${CONVERSATION_SHARED_CONTENT_NOTE}`);
   if (check.debugServers > 0)
@@ -135,7 +135,7 @@ export function resetCautions(check: ConversationResetCheck): string[] {
 
 export function resetResultSummary(result: ConversationResetResult): string {
   const { sessions, variables, spaces } = result.deleted;
-  const parts = [`会話 ${sessions} 件`, `環境変数・シークレット ${variables} 件`];
+  const parts = [`会話 ${sessions} 件`, `環境変数とシークレット ${variables} 件`];
   if (spaces > 0) parts.push(`スペース ${spaces} 件`);
   return `${result.complete ? "削除しました" : "一部だけ削除しました"}: ${parts.join(" / ")}`;
 }

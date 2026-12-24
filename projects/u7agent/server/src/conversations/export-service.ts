@@ -403,7 +403,7 @@ export function createConversationExport(deps: ConversationExportDeps) {
           .filter((folder): folder is PlanFolder => folder !== undefined)
           .map((folder) => `[${folder.kind}](${relativeHref("INDEX.md", folder.zipDir)}/)`);
         lines.push(
-          `- [${title.replace(/[[\]]/g, "")}](${relativeHref("INDEX.md", session.conversationPath)})${folders.length ? ` — ${folders.join(" · ")}` : ""}`,
+          `- [${title.replace(/[[\]]/g, "")}](${relativeHref("INDEX.md", session.conversationPath)})${folders.length ? ` — ${folders.join("、")}` : ""}`,
         );
       }
       if (inSpace.length > 0) lines.push("");

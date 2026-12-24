@@ -122,7 +122,7 @@ function actionToneClass(action: SharedContentAction): string {
     : "hover:border-accent/50 hover:text-accent-text";
 }
 
-/** meta の 1 項目。項目名は淡色、値は本文色にする（・で区切って 1 行に並べる） */
+/** meta の 1 項目。項目名は淡色、値は本文色にする（余白で区切って 1 行に並べる） */
 function MetaItem({ label, children }: { label: string; children: ReactNode }) {
   return (
     <span className="flex min-w-0 items-baseline gap-1.5">
@@ -364,16 +364,9 @@ export function SharedContentRow({
           </div>
         ) : null}
 
-        <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-1 text-2xs text-ink-muted">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 text-2xs text-ink-muted">
           {meta.map((node, index) => (
-            <Fragment key={index}>
-              {index === 0 ? null : (
-                <span aria-hidden="true" className="text-ink-ghost">
-                  ・
-                </span>
-              )}
-              {node}
-            </Fragment>
+            <Fragment key={index}>{node}</Fragment>
           ))}
         </div>
 

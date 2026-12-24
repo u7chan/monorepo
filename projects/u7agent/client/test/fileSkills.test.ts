@@ -239,8 +239,8 @@ test("本文のプレビューは先頭の frontmatter を落とし、形が崩�
 
 test("本文のヘッダの行数はソースの行数で、空の本文には行数を出さない", () => {
   assert.equal(skillBodyMetaLabel(""), "SKILL.md");
-  assert.equal(skillBodyMetaLabel("a\n"), "SKILL.md · 1 行");
-  assert.equal(skillBodyMetaLabel("a\nb\n"), "SKILL.md · 2 行");
+  assert.equal(skillBodyMetaLabel("a\n"), "SKILL.md\u20031 行");
+  assert.equal(skillBodyMetaLabel("a\nb\n"), "SKILL.md\u20032 行");
 });
 
 test("本文のコードスパンはスキルディレクトリ配下のパスだけを参照として採る", () => {

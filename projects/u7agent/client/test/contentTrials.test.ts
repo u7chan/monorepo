@@ -103,7 +103,7 @@ test("状態の表示名は実行中 / 成功 / 失敗 / 中止 / 中断（再�
 
 test("失敗の分類は固定の短い名前へ写し、未知の値は原因不明にする", () => {
   assert.equal(trialFailureLabel("invalid_key"), "APIキーが無効");
-  assert.equal(trialFailureLabel("rate_limited"), "混雑・レート制限");
+  assert.equal(trialFailureLabel("rate_limited"), "混雑またはレート制限");
   assert.equal(trialFailureLabel("nope"), "原因不明");
   assert.equal(trialFailureLabel(null), null);
 });
@@ -263,11 +263,11 @@ test("面の状態の 1 行は、どの状態でも空文字を返さず 3 タ�
 test("保存容量の 1 行は 3 タブの合計で、件数が履歴の件数ではないことを文言で示す", () => {
   assert.equal(
     trialStorageNote({ count: 0, bytes: 0 }),
-    "保存容量: 保存済みの成果物 0 件 · 0 B（履歴の件数ではありません。画像・音声・BGM で共通）",
+    "保存容量: 保存済みの成果物 0 件、0 B（履歴の件数ではありません。画像・音声・BGM で共通）",
   );
   assert.equal(
     trialStorageNote({ count: 2, bytes: 2_048 }),
-    "保存容量: 保存済みの成果物 2 件 · 2.0 KiB（履歴の件数ではありません。画像・音声・BGM で共通）",
+    "保存容量: 保存済みの成果物 2 件、2.0 KiB（履歴の件数ではありません。画像・音声・BGM で共通）",
   );
 });
 
@@ -465,7 +465,7 @@ test("保存容量と成果物の要約は、保存済みの行だけを 1 行�
   const stored = trial();
   assert.equal(hasStoredArtifact(stored), true);
   assert.equal(trialDimensionLabel(stored), "1024 × 1024");
-  assert.equal(trialArtifactSummary(stored), "PNG · 1024 × 1024 · 2.0 KiB");
+  assert.equal(trialArtifactSummary(stored), "PNG\u20031024 × 1024\u20032.0 KiB");
   assert.equal(trialArtifactUrl(stored.id), "/api/settings/content/trials/trial-1/raw");
   assert.equal(trialArtifactUrl(stored.id, { download: true }), "/api/settings/content/trials/trial-1/raw?download=1");
 
@@ -617,7 +617,7 @@ test("音声の種別は音声タブに対応し、履歴の行にボイスと�
   assert.equal(trialKindSubsection("image"), "image");
   const row = trialHistoryRow(speechTrial(), 1);
   assert.equal(row.voice, "Aoede");
-  assert.equal(row.artifactLabel, "MP3 · 4.0 KiB");
+  assert.equal(row.artifactLabel, "MP3\u20034.0 KiB");
   assert.equal(row.artifactUrl, trialArtifactUrl("trial-speech-1"));
   // 画像の行はボイスを持たない
   assert.equal(trialHistoryRow(trial(), 1).voice, null);

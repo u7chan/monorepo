@@ -135,7 +135,7 @@ test("設定はタブ固有の値だけを要約 1 行にまとめ、畳んだ�
   assert.match(html, /aria-expanded="false"/, "既定は畳む");
   assert.ok(html.includes(">設定<"), "設定の見出しを出す");
   assert.ok(html.includes("openrouter/openai/gpt-image-2"), "現在値を 1 行にまとめる");
-  assert.equal(html.includes("有効 ·"), false, "有効 / 無効は带が出すので要約に混ぜない");
+  assert.equal(html.includes("有効\u2003"), false, "有効 / 無効は带が出すので要約に混ぜない");
   assert.equal(html.includes("キー設定済み"), false, "キーの状態も带が出す");
   assert.ok(html.includes(">変更<"), "展開する操作を出す");
   // 開閉は高さの遷移 (Fold) が持ち、中身は閉じている間も残す (inert で外すだけ)
@@ -186,7 +186,7 @@ test("全文を取得できるまでプロンプトは抜粋と明示し、コ�
 
 test("履歴が 0 件でも容量を出し、条件に合う行が無いことを伝える", () => {
   const html = render({ subsection: "history", trials: [], trialArtifactUsage: { count: 2, bytes: 4_096 } });
-  assert.ok(html.includes("保存済み 2 件 · 4.0 KiB"), "容量は履歴が無くても出す");
+  assert.ok(html.includes("保存済み 2 件（4.0 KiB）"), "容量は履歴が無くても出す");
   assert.ok(html.includes("条件に合う履歴はありません。"), "空の案内を出す");
 });
 
@@ -578,7 +578,7 @@ test("直近の結果はプレビュー・実寸・形式・サイズ・導線�
   });
   // プレビューは trial id の同 origin ルート（blob URL ではない）
   assert.ok(html.includes('src="/api/settings/content/trials/trial-1/raw"'), "プレビューの URL");
-  assert.ok(html.includes("PNG · 1024 × 1024 · 2.0 KiB"), "形式・実寸・サイズ");
+  assert.ok(html.includes("PNG\u20031024 × 1024\u20032.0 KiB"), "形式・実寸・サイズ");
   assert.ok(html.includes("試行の結果 を拡大表示"), "拡大の導線");
   assert.ok(
     html.includes('href="/api/settings/content/trials/trial-1/raw?download=1"'),
@@ -715,9 +715,9 @@ test("音声の直近の結果はプレイヤー・snapshot・ボイスを出す
   // 再生は trial id の同 origin ルート（blob URL ではない）
   assert.match(html, /<audio[^>]*src="\/api\/settings\/content\/trials\/trial-speech-1\/raw"/);
   assert.ok(html.includes("おはようございます"), "送った本文を出す");
-  assert.ok(html.includes("演技指示: 読み込み中… · 話速: 1.1 倍"), "全文を取れるまでは送信時の話速を出す");
+  assert.ok(html.includes("演技指示: 読み込み中…\u2003話速: 1.1 倍"), "全文を取れるまでは送信時の話速を出す");
   assert.ok(html.includes("ボイス: Aoede"), "送ったボイスを出す");
-  assert.ok(html.includes("MP3 · 4.0 KiB"), "形式とサイズを出す");
+  assert.ok(html.includes("MP3\u20034.0 KiB"), "形式とサイズを出す");
   assert.ok(
     html.includes('href="/api/settings/content/trials/trial-speech-1/raw?download=1"'),
     "ダウンロードは同じルート",
@@ -978,7 +978,7 @@ test("BGM の面は固定モデルと試行の入力・再生を出し、モデ�
   assert.ok(html.includes("google/lyria-3-clip-preview"), "固定モデルを出す");
   assert.ok(html.includes("モデル仕様の目安: 30 秒"), "目安尺を出す");
   assert.ok(html.includes("実測: —"), "実測尺はブラウザーが読むまで出さない");
-  assert.ok(html.includes("MP3 · 6.0 KiB"));
+  assert.ok(html.includes("MP3\u20036.0 KiB"));
   assert.ok(html.includes('href="/api/settings/content/trials/trial-bgm-1/raw?download=1"'));
   assert.ok(html.includes("履歴を見る"), "履歴は専用タブへ案内する");
   assert.equal(html.includes("入力欄に戻す"), false, "生成タブに入力欄へ戻す導線は置かない");
@@ -1042,7 +1042,7 @@ test("保存見出し・試行の見出し・保存容量・課金の注記は 3
     assert.match(html, /<h3[^>]*>保存される設定<\/h3>/, `${subsection}: 保存する側は h3 の「保存される設定」`);
     assert.match(html, /<h3[^>]*>設定に反映しない試行<\/h3>/, `${subsection}: 試行は h3 の「設定に反映しない試行」`);
     assert.ok(
-      html.includes(`保存容量: 保存済みの成果物 1 件 · ${size}（履歴の件数ではありません。画像・音声・BGM で共通）`),
+      html.includes(`保存容量: 保存済みの成果物 1 件、${size}（履歴の件数ではありません。画像・音声・BGM で共通）`),
       `${subsection}: 容量は 3 タブの合計で、件数が履歴の件数ではないと書く`,
     );
     assert.ok(
@@ -1057,7 +1057,7 @@ test("履歴が 0 件でも 3 タブに保存容量を出し、履歴の見出�
   for (const subsection of ["image", "speech", "bgm"] as const) {
     const html = render({ subsection, trials: [] });
     assert.ok(
-      html.includes("保存容量: 保存済みの成果物 0 件 · 0 B（履歴の件数ではありません。画像・音声・BGM で共通）"),
+      html.includes("保存容量: 保存済みの成果物 0 件、0 B（履歴の件数ではありません。画像・音声・BGM で共通）"),
       `${subsection}: 0 件でも容量を出す`,
     );
     assert.equal(html.includes("保存容量が目安"), false, `${subsection}: 警告が無ければ容量の警告を出さない`);
@@ -1232,7 +1232,7 @@ test("モデル欄に価格とメモを出し、一覧に出していない件�
   });
   assert.ok(html.includes("価格 --"), "保存中のモデルの価格が無いことを出す");
   assert.ok(html.includes("1 件は一覧に出していません"));
-  assert.ok(html.includes("Acme B（一覧に出していません・保存済み）"), "現在値は選択肢に残す");
+  assert.ok(html.includes("Acme B（一覧に出していません、保存済み）"), "現在値は選択肢に残す");
   assert.ok(html.includes("保存中のモデルはコストマスタで一覧に出さない設定です"));
   assert.ok(html.includes("高価"), "マスタのメモを出す");
 });

@@ -506,7 +506,7 @@ test("外部連携は Web 検索の provider と host、Cloudflare のアカウ�
     {
       label: "Web 検索",
       value: "tavily",
-      note: "api.tavily.com · 有効",
+      note: "api.tavily.com、有効",
       copy: { text: "tavily", label: "Web 検索の provider ID をコピー" },
     },
     {
@@ -522,7 +522,7 @@ test("外部連携は Web 検索の provider と host、Cloudflare のアカウ�
     ...IN_USE,
     webSearch: { enabled: false, provider: "exa", host: "exa.ai" },
   });
-  assert.equal(stopped[0]?.note, "exa.ai · 停止中");
+  assert.equal(stopped[0]?.note, "exa.ai、停止中");
 
   const unsetCloudflare = runtimeIntegrationRows({
     ...IN_USE,
@@ -580,22 +580,22 @@ test("一括コピー本文は画面と同じ見出し・値・注記を markdow
       "- ランタイム: 利用可能",
       "- サンドボックス: 設定済み",
       "- 作業ディレクトリ (cwd): /workspace",
-      "- セッションストア: 利用可能 · /session-store",
-      "- アプリ DB: 利用可能 · /session-store/u7agent.db",
+      "- セッションストア: 利用可能（/session-store）",
+      "- アプリ DB: 利用可能（/session-store/u7agent.db）",
       "- pi-coding-agent: 0.87.1",
       "- pi-ai: 0.87.1",
       "- COMMIT_HASH: 673d6e4",
       "",
       "## 利用中のモデル",
       "- 既定モデル: openai/gpt-6-luna（アプリの既定モデルです。会話中に使われている実効モデルではありません。）",
-      "- 会話タイトル: openai/gpt-6-luna（有効 · Effort: high）",
+      "- 会話タイトル: openai/gpt-6-luna（有効、Effort: high）",
       "- コンテンツ生成: 有効",
       "- 画像生成モデル: openai/gpt-image-2",
       "- 音声モデル: google/gemini-3.8-flash-tts（ボイス: Kore）",
       "- BGM モデル: google/lyria-3-clip-preview",
       "",
       "## 外部連携",
-      "- Web 検索: tavily（api.tavily.com · 有効）",
+      "- Web 検索: tavily（api.tavily.com、有効）",
       `- Cloudflare: ${ACCOUNT_ID}（設定済み）`,
       "- 一時共有: 利用できます",
       "",
@@ -759,7 +759,7 @@ test("値の改行は空白へ畳み、コピー本文の行構造を壊さな�
   });
 
   assert.ok(text.includes("- 作業ディレクトリ (cwd): /work space"));
-  assert.ok(text.includes("- Web 検索: tavily（api .example · 有効）"));
+  assert.ok(text.includes("- Web 検索: tavily（api .example、有効）"));
   assert.ok(text.includes("- bash: 5.2.37 (extra)"));
 });
 

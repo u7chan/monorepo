@@ -4,6 +4,7 @@
  */
 import type { NotificationResult, NotificationsResponse, UpdateNotificationsBody } from "../types";
 import { sessionEntryHref } from "./route";
+import { META_GAP } from "./metaText";
 
 export type NotificationDraft = {
   enabled: boolean;
@@ -256,7 +257,7 @@ const PREVIEW_SPACE_ID = "space-a1b2c3d4e5f6a7b8";
 /** 質問通知の見本 (会話の通知が On の会話 = タイトルと第 1 問を載せる形) */
 const PREVIEW_QUESTION_LINES = [
   "❓ 回答待ち  パンくずの折り返しを直す",
-  "実装担当 ・ 質問 2件",
+  `実装担当${META_GAP}質問 2件`,
   "どちらの方式で進めますか。",
 ];
 
@@ -275,7 +276,7 @@ export function notificationPreviewLines(draft: NotificationDraft): string[] {
   const link = previewLink(draft.baseUrl);
   return [
     "✅ 完了  パンくずの折り返しを直す",
-    "実装担当 ・ 4分12秒 ・ ツール 12件",
+    `実装担当${META_GAP}4分12秒${META_GAP}ツール 12件`,
     "テストが 3 件失敗しています。修正して再実行してください。",
     // 質問通知は全体トグルの askUser で送るかどうかが決まるため、Off の下書きでは見本も出さない
     ...(draft.askUser ? PREVIEW_QUESTION_LINES : []),

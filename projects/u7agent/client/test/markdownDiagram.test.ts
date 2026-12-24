@@ -53,7 +53,7 @@ test("flowchart: 4 種類の形状と裸のノードを解決する", () => {
     ["角丸", "丸め", "ひし形", "円", "e"],
   );
   assert.equal(diagram.kind, "flowchart");
-  assert.equal(diagram.title, "mermaid · flowchart TD");
+  assert.equal(diagram.title, "mermaid flowchart TD");
 });
 
 test("flowchart: 実線と破線のエッジを区別する", () => {
@@ -107,11 +107,11 @@ test("flowchart: TD は下へ、LR は右へランクを積む", () => {
   assert.equal(down.boxes[1].x, down.boxes[0].x);
   assert.ok(right.boxes[1].x > right.boxes[0].x);
   assert.equal(right.boxes[1].y, right.boxes[0].y);
-  assert.equal(right.title, "mermaid · flowchart LR");
+  assert.equal(right.title, "mermaid flowchart LR");
   // TB は TD と同じ向き (表記は書かれたまま)
   const tb = model("flowchart TB\n a --> b");
   assert.deepEqual(tb.boxes, down.boxes);
-  assert.equal(tb.title, "mermaid · flowchart TB");
+  assert.equal(tb.title, "mermaid flowchart TB");
 });
 
 test("flowchart: %% の行コメントと空行は解析結果を変えない", () => {
@@ -355,7 +355,7 @@ test("flowchart: 裸の参照は形状つきの宣言を上書きしない", () 
 test("sequenceDiagram: participant の宣言と自動参加", () => {
   const diagram = sequence(["participant C as client", "participant B", "C->>B: POST", "B->>D: 未宣言"]);
   assert.equal(diagram.kind, "sequence");
-  assert.equal(diagram.title, "mermaid · sequenceDiagram");
+  assert.equal(diagram.title, "mermaid sequenceDiagram");
   assert.deepEqual(
     diagram.boxes.map((box) => box.label),
     ["client", "B", "D"],
@@ -713,9 +713,9 @@ function renderBlocks(text: string): string {
 
 test("描画: SVG にインライン style を出さず、role と aria-label を持つ", () => {
   const html = render(["flowchart TD", "  a[本文] --> b{分岐}", "  b -->|yes| c((円))", "  b -.-> d(丸め)"].join("\n"));
-  assert.ok(html.includes("mermaid · flowchart TD"));
+  assert.ok(html.includes("mermaid flowchart TD"));
   assert.ok(html.includes('role="img"'));
-  assert.ok(html.includes('aria-label="mermaid · flowchart TD"'));
+  assert.ok(html.includes('aria-label="mermaid flowchart TD"'));
   assert.ok(html.includes("<rect"));
   assert.ok(html.includes("<circle"));
   assert.ok(!html.includes("style="), "インライン style が出ている");
@@ -750,7 +750,7 @@ test("描画: sequenceDiagram のライフラインとノートを出す", () =>
   assert.ok(html.includes("client"));
   assert.ok(html.includes("BFF"));
   assert.ok(html.includes("メモ"));
-  assert.ok(html.includes("mermaid · sequenceDiagram"));
+  assert.ok(html.includes("mermaid sequenceDiagram"));
   assert.ok(!html.includes("style="));
 });
 

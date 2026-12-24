@@ -18,9 +18,9 @@ export const SHARE_DANGEROUS_LIVE_NOTE =
 export const SHARE_RELEASED_SAVED_NOTE = "解除したファイルは、次の更新でも解除したままです。";
 export const SHARE_EXCLUDED_LABEL = "公開しません";
 export const SHARE_RELEASED_LABEL = "解除済み";
-export const SHARE_RELEASED_PRESENT_LABEL = "解除済み・公開されます";
+export const SHARE_RELEASED_PRESENT_LABEL = "解除済みのため公開されます";
 /** 解除は検出だけに効く。ファイルが無い場合と、名前の除外に当たる場合を区別できないので両方を書く */
-export const SHARE_RELEASED_ABSENT_LABEL = "解除済み・今回は公開されません（ファイルが無いか、ほかの除外に該当）";
+export const SHARE_RELEASED_ABSENT_LABEL = "解除済みですが、今回は公開されません（ファイルが無いか、ほかの除外に該当）";
 export const SHARE_RELEASED_BROKEN_NOTE =
   "除外を解除した記録を読み取れません。どのファイルを公開するか決め直すまで公開できません。";
 export const SHARE_RELEASED_RESET_NOTE = "「危険なファイル」を設定し直すと公開できます。";
@@ -34,7 +34,7 @@ export const SHARED_CONTENT_AUTO_EXCLUDED_STALE_NOTE =
 
 const REASON_LABELS: Record<SharedContentDangerousFile["reason"], string> = {
   env: "環境設定",
-  "private-key": "秘密鍵・証明書",
+  "private-key": "秘密鍵や証明書",
   credentials: "認証情報",
 };
 

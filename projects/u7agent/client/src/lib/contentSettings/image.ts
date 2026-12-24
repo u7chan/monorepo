@@ -345,7 +345,7 @@ export function visibleImageModelOptions(
     options.unshift(
       imageModelOption({
         value: saved.value,
-        label: `${name}（一覧に出していません・保存済み）`,
+        label: `${name}（一覧に出していません、保存済み）`,
         prices: entry?.prices ?? [],
         model: saved.model,
       }),

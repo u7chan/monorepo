@@ -26,6 +26,7 @@ import {
 } from "./imageParameters";
 import { messageTimeLabel, yearMonthLabel, type MessageTimeOptions } from "./messageTime";
 import { formatDurationMs } from "./usageFormat";
+import { META_GAP } from "./metaText";
 
 /** 状態の表示名。`interrupted` は再起動で実行中を持ち越せなかったことを表す */
 export const TRIAL_STATE_LABELS: Record<ContentTrialStateValue, string> = {
@@ -40,7 +41,7 @@ export const TRIAL_STATE_LABELS: Record<ContentTrialStateValue, string> = {
 export const TRIAL_FAILURE_LABELS: Record<string, string> = {
   invalid_key: "APIキーが無効",
   insufficient_credit: "残高不足",
-  rate_limited: "混雑・レート制限",
+  rate_limited: "混雑またはレート制限",
   timeout: "タイムアウト",
   aborted: "中断",
   storage: "結果を保存できない",
@@ -437,7 +438,7 @@ export const TRIAL_CHARGE_NOTE = "失敗・中断・タイムアウトでも課�
  * 成果物の件数 (履歴の件数ではない) なので読み違えないよう文言に明記する。
  */
 export function trialStorageNote(usage: ContentTrialArtifactUsageValue): string {
-  return `保存容量: 保存済みの成果物 ${usage.count} 件 · ${trialByteSizeLabel(usage.bytes)}（履歴の件数ではありません。画像・音声・BGM で共通）`;
+  return `保存容量: 保存済みの成果物 ${usage.count} 件、${trialByteSizeLabel(usage.bytes)}（履歴の件数ではありません。画像・音声・BGM で共通）`;
 }
 
 /**
@@ -475,7 +476,7 @@ export function trialArtifactSummary(trial: ContentTrialSummary): string | null 
   const dimensions = trialDimensionLabel(trial);
   if (dimensions) parts.push(dimensions);
   parts.push(trialByteSizeLabel(artifact.bytes));
-  return parts.join(" · ");
+  return parts.join(META_GAP);
 }
 
 /** 履歴の絞り込み。モデルは試行時の値（現在の保存値ではない）で絞る */

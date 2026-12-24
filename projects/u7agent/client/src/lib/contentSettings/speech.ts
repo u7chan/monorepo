@@ -97,7 +97,7 @@ export function visibleSpeechModelOptions(
   if (saved !== undefined && hidden.has(savedValue)) {
     const entry = settings.speech.models.find((candidate) => candidate.id === savedValue);
     const name = entry?.name || saved.model?.id || savedValue;
-    options.unshift({ ...saved, label: `${name}（一覧に出していません・保存済み）` });
+    options.unshift({ ...saved, label: `${name}（一覧に出していません、保存済み）` });
   }
   return options;
 }

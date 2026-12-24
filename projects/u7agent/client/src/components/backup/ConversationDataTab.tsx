@@ -209,7 +209,7 @@ export function ConversationDataTab({
             <p className="text-ink-faint">{exportCheckLimitNote(exportView.check)}</p>
             {exportView.check.unavailable > 0 ? (
               <p className="text-warn-text">
-                実行中・圧縮中の会話 {exportView.check.unavailable} 件は直近の確定状態で書き出します。
+                実行中または圧縮中の会話 {exportView.check.unavailable} 件は直近の確定状態で書き出します。
               </p>
             ) : null}
             {exportView.check.warnings.map((text) => (

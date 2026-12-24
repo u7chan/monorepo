@@ -189,7 +189,7 @@ test("取得後の環境タブは利用中のモデルと外部連携の行を�
   assert.ok(html.includes("openai/gpt-6-luna"), "既定モデルのIDを出す");
   assert.ok(html.includes("Effort: high"), "会話タイトルは実効 Effort を出す");
   assert.ok(html.includes("ボイス: Kore"), "音声のボイスを注記に出す");
-  assert.ok(html.includes("api.tavily.com · 有効"), "Web 検索の host と状態を出す");
+  assert.ok(html.includes("api.tavily.com、有効"), "Web 検索の host と状態を出す");
   assert.ok(html.includes("0123456789abcdef0123456789abcdef"), "Cloudflare のアカウントIDを出す");
 
   for (const label of [
