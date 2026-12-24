@@ -24,7 +24,7 @@ import type { SharedContentRow } from "../src/shared-content-repository";
 import { contentTypeFor } from "../src/shared-contents";
 import type { PiSessionEvent, PiSessionEventListener, PiSessionLike } from "../src/sessions";
 import { jsonBody, jsonPost, jsonPut } from "./http-helpers";
-import { createLegacyProjectSession } from "./legacy-project-session";
+import { createSessionAt } from "./session-at";
 import { asPiBff, createStubPi, waitFor } from "./stub-pi";
 
 const KEY = `1:${Buffer.alloc(SECRET_KEY_BYTES, 11).toString("base64")}`;
@@ -218,7 +218,7 @@ async function setup(options: { credentials?: boolean; capabilities?: string[] }
     );
   }
   const createConversation = async () => {
-    const { id } = await createLegacyProjectSession(bff.store, "projects/app");
+    const { id } = await createSessionAt(bff.store, "projects/app");
     const agent = agents.get(id);
     assert.ok(agent);
     return { id, agent };
@@ -564,7 +564,6 @@ withHarness("対象の指定が曖昧・矛盾・別の会話のものなら、�
     { directory: "dist", shareId: "docs" },
     { directory: "busy" },
     { directory: "moved" },
-    { directory: "." },
     { directory: "../other" },
     { directory: "dist" },
     { directory: "docs", exclude: [{ name: "index.html", reason: "" }] },
@@ -577,7 +576,6 @@ withHarness("対象の指定が曖昧・矛盾・別の会話のものなら、�
     /別の公開元を指しています/,
     /公開処理中/,
     /アカウントが現在の接続と一致しません/,
-    /作業フォルダ全体を共有できません/,
     /パスが不正/,
     /first[\s\S]*second|second[\s\S]*first/,
     /index\.html は公開に必要/,

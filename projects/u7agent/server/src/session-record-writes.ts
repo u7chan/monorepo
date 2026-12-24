@@ -71,16 +71,10 @@ export class SessionRecordWrites {
       agentId: record.agentId,
       agent: record.agent,
       promptSnapshot: record.promptSnapshot,
-      ...(record.projectCwd ? { projectCwd: record.projectCwd } : {}),
-      ...(record.projectName ? { projectName: record.projectName } : {}),
       ...(modelLabel(session.model) ? { model: modelLabel(session.model) } : {}),
       ...(session.thinkingLevel ? { thinkingLevel: session.thinkingLevel } : {}),
       ...overrides,
     };
-    if (!meta.projectCwd) {
-      delete meta.projectCwd;
-      delete meta.projectName;
-    }
     // record.meta の古い値を残さない (Off へ戻した会話が再起動で On に戻らないように)
     if (record.notify) meta.notify = true;
     else delete meta.notify;

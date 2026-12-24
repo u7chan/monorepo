@@ -6,7 +6,7 @@ import { createBffApp } from "../src/app";
 import { SECRET_MASTER_KEY_ENV, SECRET_KEY_BYTES } from "../src/secret-crypto";
 import type { SandboxWorkspaceClient } from "../src/sandbox/client";
 import { jsonBody, jsonPatch, jsonPost, jsonPut } from "./http-helpers";
-import { createLegacyProjectSession } from "./legacy-project-session";
+import { createSessionAt } from "./session-at";
 import { asPiBff, createStubPi } from "./stub-pi";
 
 const KEY = Buffer.alloc(SECRET_KEY_BYTES, 9).toString("base64");
@@ -33,7 +33,7 @@ const workspace: SandboxWorkspaceClient = {
   findFiles: async () => ({ path: ".", matches: [], truncated: false }),
 };
 
-/** cwd の違う会話を 2 つ作る。過去のプロジェクト会話なので、cwd は会話 id に依らない */
+/** cwd の違う会話を 2 つ作る */
 async function setup(options: { masterKey?: boolean } = {}) {
   const previous = process.env[SECRET_MASTER_KEY_ENV];
   if (options.masterKey === false) delete process.env[SECRET_MASTER_KEY_ENV];
@@ -45,8 +45,8 @@ async function setup(options: { masterKey?: boolean } = {}) {
     pi: asPiBff(pi),
     workspace,
   });
-  const sessionA = await createLegacyProjectSession(bff.store, "projects/alpha");
-  const sessionB = await createLegacyProjectSession(bff.store, "projects/beta");
+  const sessionA = await createSessionAt(bff.store, "projects/alpha");
+  const sessionB = await createSessionAt(bff.store, "projects/beta");
   return {
     bff,
     pi,
@@ -257,7 +257,7 @@ test("同じ作業フォルダを使う会話は、同じ設定を読める", as
       "/api/secrets",
       jsonPost({ sessionId: a, kind: "variable", name: "NODE_ENV", value: "test" }),
     );
-    const sibling = await createLegacyProjectSession(bff.store, "projects/alpha");
+    const sibling = await createSessionAt(bff.store, "projects/alpha");
     const listed = await jsonBody(await bff.app.request(`/api/secrets?sessionId=${sibling.id}`));
     assert.deepEqual(
       listed.items.map((item: { name: string }) => item.name),

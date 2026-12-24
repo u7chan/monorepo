@@ -2,7 +2,7 @@
  * サービスの状態表示 (トップバー) の純関数。表示の条件はこの module と client/test/servedApp.test.ts が正で、
  * 採用しなかった案と理由は docs/sandbox.md#serveサービスの公開と起動停止 が持つ (描画と API 呼び出しは component / hook)。
  */
-import type { RunStatus, ServeStatus, SessionSummary } from "../types";
+import type { RunStatus, ServeStatus } from "../types";
 import type { ConfirmRequest } from "./confirmDialog";
 import { publicOrigin } from "./publicOrigin";
 import type { ServeShareCandidate } from "./serveTunnel";
@@ -35,30 +35,9 @@ export function openServedApp(url: string): void {
 /** 表の 5 行に対応する見え方。none は何も出さない */
 export type ServeViewKind = "none" | "running" | "stopped" | "other" | "unknown";
 
-export type ServeBusyKind = "self" | "other";
-
-export function servedAppBusyKind({
-  selfStatus,
-  sessionId,
-  projectCwd,
-  sessions,
-}: {
-  selfStatus: RunStatus;
-  sessionId: string;
-  projectCwd?: string;
-  sessions: readonly Pick<SessionSummary, "sessionId" | "projectCwd" | "status">[];
-}): ServeBusyKind | undefined {
-  const isBusy = (status: RunStatus) => status === "running" || status === "queued";
-  if (isBusy(selfStatus)) return "self";
-  if (
-    projectCwd &&
-    sessions.some(
-      (session) => session.sessionId !== sessionId && session.projectCwd === projectCwd && isBusy(session.status),
-    )
-  ) {
-    return "other";
-  }
-  return undefined;
+/** 起動の確認に「実行中」の注意を足すか。圧縮中はファイルを書き換えないので数えない */
+export function servedAppBusy(status: RunStatus): boolean {
+  return status === "running" || status === "queued";
 }
 
 export interface ServeView {
@@ -192,14 +171,10 @@ export function servedAppMenuSub(view: ServeView): string {
  * 置き換えの確認。所有者名は clamp した独立した行へ 1 回だけ出し、起動コマンドも等幅の別行にする
  * (文章へ埋めると 60 文字のタイトルで読めなくなる)。ボタンは何をするかを書く。
  */
-export function servedAppStartConfirm(view: ServeView, busy: ServeBusyKind | undefined): ConfirmRequest | undefined {
+export function servedAppStartConfirm(view: ServeView, busy: boolean): ConfirmRequest | undefined {
   const replace = view.kind === "other" || view.kind === "unknown";
   const notes: string[] = [];
-  if (busy === "self") {
-    notes.push("エージェントが実行中です。編集途中のファイルを読み込んだ状態で起動します。");
-  } else if (busy === "other") {
-    notes.push("同じ作業フォルダの他会話でエージェントが実行中です。編集途中のファイルを読み込んだ状態で起動します。");
-  }
+  if (busy) notes.push("エージェントが実行中です。編集途中のファイルを読み込んだ状態で起動します。");
   if (!replace && notes.length === 0) return undefined;
   return {
     kind: "confirm",

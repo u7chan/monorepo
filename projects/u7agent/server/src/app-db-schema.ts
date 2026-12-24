@@ -11,12 +11,12 @@ import { DEFAULT_GIT_IDENTITY } from "./git-identity";
 import { AGENT_PROMPT_LIMIT, AGENT_UPLOADED_ICONS_MAX, PROMPT_LABEL_MAX, PROMPT_TEXT_MAX } from "./schema";
 
 /** テーブル定義を変えたら上げる。新規作成と加算移行はこの版へ揃え、未知の版は作り直す */
-export const APP_DB_SCHEMA_VERSION = 54;
+export const APP_DB_SCHEMA_VERSION = 55;
 
 // 既存 DB のテーブル再構築を避けるため旧 mention 列は残し、現行アプリからは参照しない。
 /**
  * `IF NOT EXISTS` で定義を 1 つに保ち、新規作成と加算移行の両方から使う
- * (加算移行では既存の projects / agents / skills を消さない)。
+ * (加算移行では既存の agents / skills を消さない)。
  */
 const NOTIFICATION_SETTINGS_TABLE = `
 CREATE TABLE IF NOT EXISTS notification_settings (
@@ -498,12 +498,6 @@ CREATE TABLE IF NOT EXISTS image_settings (
 `;
 
 const CREATE_TABLES = `
-CREATE TABLE projects (
-  id TEXT PRIMARY KEY,
-  name TEXT NOT NULL,
-  cwd TEXT NOT NULL,
-  createdAt INTEGER NOT NULL
-);
 CREATE TABLE agents (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
@@ -1005,6 +999,8 @@ export class AppDbSchema {
       // v22 -> v23: DB カタログの撤去。加算更新を通した後にだけ限定して消す
       this.#dropTableIfExists("skills");
       this.#dropColumnIfExists("agents", "skillIds");
+      // v54 -> v55: プロジェクトの登録の撤去。登録していたディレクトリには触れない
+      this.#dropTableIfExists("projects");
       // v33 -> v34: 既存の定型プロンプトを変換してから旧列を外す。他の列追加が済んだ後に置く
       // (途中で失敗したら列も中身も版も残るので、開き直して再試行できる)
       this.#migrateAgentSuggestions();

@@ -57,9 +57,9 @@
 
 `runStartedAt` / `finishedAt` は live な実行の開始・終了、`compactionStartedAt` は圧縮の開始、`awaitingSince` は未 settle の質問のうち最も古い開始時刻、`lastRunDurationMs` は直近のランの所要時間（`runOutcomes` にあるときだけ）で、どれも該当が無ければキーを省略する。未ロードの会話は `idle` でこれらの時刻を載せない（`lastUsedAt` を開始時刻の代用にしない）。終了済みの live レコードは終了から 120 分の間だけ sweep の対象外になる。
 
-`pinned` はサイドバーで固定するかを示す（常に boolean）。`awaitingAnswer` は `ask_user` の未 settle の回答待ちがあるか（省略 = false）。この間もランは `running` のままで、左バーの行が「回答待ち」になる（[ask-user.md](ask-user.md#ui)）。待機を持たない未ロードの会話は省略し、ロード済みの会話は待機が無くても `false` を返す。`canHandoff` は同じ会話のままエージェント / スペースを引き継げるか（常に true）。`canDeleteFiles` は会話と一緒に作業フォルダと添付を削除できるか（true のときだけ載る任意フィールド。過去のプロジェクト会話、旧形式で他の会話と共有中、作業フォルダを持たない会話、サンドボックス未設定では省略する）。`parentSessionId` は分岐元の会話 id（分岐していない会話と、分岐元の記録を持たない保存済みの会話はキーを省略する。分岐先はこの値から引く）。`projectSession` は過去のプロジェクト会話か（真では引き継ぎ先のスペースを選ばない）。`projectCwd` はその会話が他の会話と共有する作業ディレクトリ（それ以外はキーを省略する。[working-directory.md](working-directory.md#過去のプロジェクト会話)）。`handoffCleanup` は引き継ぎの確定後に残った履歴削除（片付け）が残っているか（省略 = false。真の間は開く要求が 409 になり、新しい引き継ぎも受け付けない）。`historyCleanup` は会話履歴のクリアの確定後に残った旧履歴の削除が未完了か（省略 = false。真の間は開く要求が 409 になり、クリアも 409。次に開いたときに削除から再試行する）。`hasRawLog` は生ログ（`session.jsonl`）がディスクにあるか（常に boolean）。設定 → ランタイム の診断タブは、まだ診断応答を取れていないときの出し分けにこの値を使い、応答が取れていれば `raw.available` を正とする。false のときだけダウンロードを押せなくし、理由を 1 行で出す（[diagnostics.md](diagnostics.md#取れないもの)）。
+`pinned` はサイドバーで固定するかを示す（常に boolean）。`awaitingAnswer` は `ask_user` の未 settle の回答待ちがあるか（省略 = false）。この間もランは `running` のままで、左バーの行が「回答待ち」になる（[ask-user.md](ask-user.md#ui)）。待機を持たない未ロードの会話は省略し、ロード済みの会話は待機が無くても `false` を返す。`canHandoff` は同じ会話のままエージェント / スペースを引き継げるか（常に true）。`canDeleteFiles` は会話と一緒に作業フォルダと添付を削除できるか（true のときだけ載る任意フィールド。旧形式で他の会話と共有中、作業フォルダを持たない会話、サンドボックス未設定では省略する）。`parentSessionId` は分岐元の会話 id（分岐していない会話と、分岐元の記録を持たない保存済みの会話はキーを省略する。分岐先はこの値から引く）。`handoffCleanup` は引き継ぎの確定後に残った履歴削除（片付け）が残っているか（省略 = false。真の間は開く要求が 409 になり、新しい引き継ぎも受け付けない）。`historyCleanup` は会話履歴のクリアの確定後に残った旧履歴の削除が未完了か（省略 = false。真の間は開く要求が 409 になり、クリアも 409。次に開いたときに削除から再試行する）。`hasRawLog` は生ログ（`session.jsonl`）がディスクにあるか（常に boolean）。設定 → ランタイム の診断タブは、まだ診断応答を取れていないときの出し分けにこの値を使い、応答が取れていれば `raw.available` を正とする。false のときだけダウンロードを押せなくし、理由を 1 行で出す（[diagnostics.md](diagnostics.md#取れないもの)）。
 
-`serveCommand` はその会話の作業ディレクトリ（workdir）の serve 成功実績で、`{ cwd, command }` か **無ければ `null`**（キーは常に載る）。cwd を共有する過去のプロジェクト会話は同じ値を返し、別ディレクトリの実績は返さない。実行状況（`/activity`）はこれを終了行に起動の操作を出す条件と、起動の確認に出す作業ディレクトリ・コマンドに使う（[frontend.md](frontend.md#全スペースの一覧)）。
+`serveCommand` はその会話の作業ディレクトリ（workdir）の serve 成功実績で、`{ cwd, command }` か **無ければ `null`**（キーは常に載る）。cwd を共有する旧形式の分岐は同じ値を返し、別ディレクトリの実績は返さない。実行状況（`/activity`）はこれを終了行に起動の操作を出す条件と、起動の確認に出す作業ディレクトリ・コマンドに使う（[frontend.md](frontend.md#全スペースの一覧)）。
 
 `messageCount` は表示メッセージ数（`user` と、テキストを持つ `assistant`。ツール呼び出しだけのターンは数えない）で、履歴の生件数ではない。未ロードのセッションは保存された `meta.json` の値、ロード済みは現在の履歴から数えた値を返す（ずれの扱いは [session-files.md](session-files.md)）。
 
@@ -184,7 +184,7 @@
 
 `run.errorCode` は最終失敗の分類コードで、`run.status === "error"` のときだけ載る（`error` と組になる）。停止要求と listener 例外 / `prompt()` reject が同時に起きたランは `stopped` のままで、コードを載せない。クライアントは `rate_limit` / `unknown` のときだけ再実行カードを出し、それ以外は状態行の文言だけを出す（[frontend.md](frontend.md#チャット状態とレンダリング)）。
 
-`cwd` はワークスペース root 相対の作業ディレクトリ（過去のプロジェクト会話は `projectCwd`、それ以外は所属スペースのスクラッチ。置き場は [session-files.md](session-files.md#スペースごとの配置)）。ツール実行と `GET /api/files` の結果はこのディレクトリを起点に組み立てる。`write` / `edit` はこのディレクトリと `<root>/.agents/skills` の内側にだけ書ける（[working-directory.md](working-directory.md#write--edit-の書き込み範囲)）。`health.cwd` は root の絶対パス（表示用）で意味が違う。
+`cwd` はワークスペース root 相対の作業ディレクトリ（所属スペースのスクラッチ。置き場は [session-files.md](session-files.md#スペースごとの配置)）。ツール実行と `GET /api/files` の結果はこのディレクトリを起点に組み立てる。`write` / `edit` はこのディレクトリと `<root>/.agents/skills` の内側にだけ書ける（[working-directory.md](working-directory.md#write--edit-の書き込み範囲)）。`health.cwd` は root の絶対パス（表示用）で意味が違う。
 
 `eventGeneration` は SSE の世代（[イベント購読](api-session-runtime.md#get-apisessionsidevents) を参照）。`lastSeq` と組でカーソルの整合判定に使う。
 

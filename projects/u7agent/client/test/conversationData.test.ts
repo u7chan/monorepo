@@ -5,8 +5,6 @@ import {
   CONVERSATION_PLAINTEXT_NOTE,
   CONVERSATION_SHARED_CONTENT_NOTE,
   canDeleteSpaces,
-  canIncludeProjects,
-  effectiveExportOptions,
   exportCheckHeadline,
   exportFailureNote,
   exportScopeOf,
@@ -22,7 +20,6 @@ import type { ConversationExportCheck, ConversationResetCheck } from "../src/typ
 const resetCheck = (overrides: Partial<ConversationResetCheck> = {}): ConversationResetCheck => ({
   sessions: 3,
   running: 0,
-  projects: 1,
   variables: 0,
   spaces: 0,
   sharedContents: 0,
@@ -52,22 +49,12 @@ test("スペースの行を消す選択肢は、消せるスペースがある�
   assert.equal(canDeleteSpaces("space", "space-a", 0), true);
 });
 
-test("プロジェクトの同梱は、追加スペース 1 つだけの書き出しでは選べず、送る値からも外す", () => {
-  const on = { attachments: true, workspaces: true, projects: true };
-  assert.equal(canIncludeProjects("all", "space-a"), true);
-  assert.equal(canIncludeProjects("space", "default"), true);
-  assert.equal(canIncludeProjects("space", "space-a"), false);
-  assert.deepEqual(effectiveExportOptions(on, "space", "space-a"), { ...on, projects: false });
-  assert.deepEqual(effectiveExportOptions(on, "all", "space-a"), on);
-  assert.deepEqual(effectiveExportOptions(on, "space", "default"), on);
-});
-
 test("削除前の件数は 0 の行を出さない", () => {
-  assert.deepEqual(resetCheckRows(resetCheck()), [
+  assert.deepEqual(resetCheckRows(resetCheck({ variables: 2 })), [
     { label: "会話", value: "3 件" },
-    { label: "プロジェクトの登録", value: "1 件" },
+    { label: "環境変数・シークレット", value: "2 件" },
   ]);
-  assert.deepEqual(resetCheckRows(resetCheck({ sessions: 0, projects: 0 })), []);
+  assert.deepEqual(resetCheckRows(resetCheck({ sessions: 0 })), []);
 });
 
 test("削除前の注意は該当するものだけを、共有コンテンツの扱いとともに出す", () => {
@@ -80,10 +67,10 @@ test("削除前の注意は該当するものだけを、共有コンテンツ�
 });
 
 test("結果の要約は、全部消えたか一部が残ったかを先頭で分ける", () => {
-  const deleted = { sessions: 2, projects: 1, variables: 3, spaces: 0 };
+  const deleted = { sessions: 2, variables: 3, spaces: 0 };
   assert.equal(
     resetResultSummary({ complete: true, deleted, failed: [] }),
-    "削除しました: 会話 2 件 / プロジェクトの登録 1 件 / 環境変数・シークレット 3 件",
+    "削除しました: 会話 2 件 / 環境変数・シークレット 3 件",
   );
   assert.ok(
     resetResultSummary({ complete: false, deleted: { ...deleted, spaces: 1 }, failed: [] }).startsWith(

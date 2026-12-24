@@ -64,7 +64,7 @@ export function sessionWorkdirRel(id: string, spaceId = "default"): string {
 }
 
 /** 添付の保存先 (root 相対)。既定 (default) は `UPLOADS_DIR_REL` 配下、追加スペースは
- * `<appdir>/spaces/<spaceId>/uploads` 配下になる (過去のプロジェクト会話でも、その共有ディレクトリ内には作らない)。 */
+ * `<appdir>/spaces/<spaceId>/uploads` 配下になる。 */
 export function sessionUploadsRel(id: string, spaceId = "default"): string {
   assertSessionId(id);
   const dir = spaceDirRel(spaceId);

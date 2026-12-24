@@ -14,8 +14,6 @@ export type SingleColumnBarProps = {
   mode: Exclude<LayoutMode, "desktop">;
   title: string;
   agentName?: string;
-  /** 他の会話と共有している作業フォルダ (過去のプロジェクト会話だけ)。エージェント名の行に前置する */
-  sharedFolder?: string;
   /** サービスの状態と操作。状態アイコン 1 個をナビの次・通知の左に置く */
   serve: ServedAppProps;
   runtimeStatus: RuntimeStatus;
@@ -41,7 +39,6 @@ export function SingleColumnBar({
   mode,
   title,
   agentName,
-  sharedFolder,
   serve,
   runtimeStatus,
   notify,
@@ -51,7 +48,7 @@ export function SingleColumnBar({
 }: SingleColumnBarProps) {
   const landscape = mode === "landscape";
   // 2 行目 (landscape はタイトルの左) にエージェント名を出す
-  const scopeLine = [sharedFolder, agentName || "エージェント未選択"].filter(Boolean).join(" · ");
+  const scopeLine = agentName || "エージェント未選択";
   // 配信できない On は、押しても切り替わらない理由を読み上げ名と title でも示す (色だけに頼らない)
   const notifyLabel = notify.on && !notify.deliverable ? "通知（停止中）" : "通知";
   const serveError = servedAppErrorText(serve.error);

@@ -1,6 +1,6 @@
 /**
  * 試行の成果物の置き場。セッションストア / アプリ DB の兄弟 (`<storeDir>/trials`) に
- * `<trialId>.<ext>` だけを置き、`generated/` にもプロジェクトにも DB の BLOB にも置かない。
+ * `<trialId>.<ext>` だけを置き、`generated/` にも DB の BLOB にも置かない。
  * ファイル名は trial id から作り、外から来たパスは fs へ渡さない（契約は docs/api-settings.md）。
  */
 import { existsSync } from "node:fs";

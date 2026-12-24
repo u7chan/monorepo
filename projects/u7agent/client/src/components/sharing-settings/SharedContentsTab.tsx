@@ -19,7 +19,7 @@ import { renameInputValue } from "../../lib/confirmDialog";
 import { keepSharedContentHeadingVisible } from "../../lib/sharedContentsScroll";
 import { thumbnailDropPick } from "../../lib/sharedThumbnail";
 import type { SessionSummary, SharedContentResponse, SharedContentStatusValue } from "../../types";
-import { workdirBusyKind } from "../../lib/sessionBusy";
+import { sessionBusy } from "../../lib/sessionBusy";
 import { DisclosureChevronIcon, KeyIcon, ShareIcon, WarningIcon } from "../icons";
 import { LoadingMark } from "../LoadingMark";
 import { QrCodeDialog } from "../QrCodeDialog";
@@ -72,20 +72,12 @@ export function SharedContentsTab({
   const groups = sharedContentGroups(visible);
   // フィルタ中は 1 つの状態しか残らないので、見出しは絞り込みの言い換えにしかならない
   const grouped = filter === "all" && groups.length > 1;
-  // 共有物の会話と同じ作業フォルダで実行中の会話があれば、更新と再試行を押せなくする
-  // (兄弟がいるのは、作業フォルダを共有する過去のプロジェクト会話だけ)
+  // 共有物の会話が実行中なら、更新と再試行を押せなくする
   const sessionBusyIds = useMemo(() => {
     const ids = new Set<string>();
     for (const item of visible) {
       const session = sharedContentSession(item, sessions, sessionsLoaded);
-      if (session === undefined) continue;
-      const kind = workdirBusyKind({
-        selfStatus: session.status,
-        sessionId: item.sessionId,
-        projectCwd: session.projectCwd,
-        sessions,
-      });
-      if (kind !== undefined) ids.add(item.id);
+      if (session !== undefined && sessionBusy(session.status)) ids.add(item.id);
     }
     return ids;
   }, [visible, sessions, sessionsLoaded]);

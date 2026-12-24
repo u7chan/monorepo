@@ -93,7 +93,7 @@ test("出し分け: 共有は共有できる面のディレクトリ行だけに
 });
 
 // 作業フォルダ自身 (root 直下の index.html) の共有。ディレクトリ行の「共有」とは別の項目で、
-// プロジェクト会話では出さない (呼び出し側の canShareSessionRoot が判断する)。
+// 会話の作業フォルダ面だけに出す (呼び出し側の canShareSessionRoot が判断する)。
 test("出し分け: root の index.html 行だけ「このフォルダを共有」を出し、対象は親 (.) になる", () => {
   const rootIndex = { ...base, name: "index.html", type: "file" as const, depth: 0, canShare: true };
   assert.deepEqual(fileRowActions({ ...rootIndex, canShareSessionRoot: true }), [
@@ -102,7 +102,7 @@ test("出し分け: root の index.html 行だけ「このフォルダを共有�
     { kind: "download", label: "ダウンロード" },
     deleteDir,
   ]);
-  // canShareSessionRoot を渡さない / false の面では出さない (設定 → ファイル・プロジェクト会話・旧サーバー)
+  // canShareSessionRoot を渡さない / false の面では出さない (設定 → ファイル)
   for (const canShareSessionRoot of [undefined, false]) {
     const actions = fileRowActions({ ...rootIndex, canShareSessionRoot });
     assert.equal(
@@ -156,9 +156,8 @@ test("出し分け: 共有の押せない理由は項目を残して 2 行目へ
   assert.deepEqual(fileRowActions({ ...base, canShare: true }), [copyPath, shareDir, downloadDir, deleteDir]);
 });
 
-test("出し分け: ディレクトリ行の「共有」はセッション種別に関係なく出し続ける", () => {
-  // canShareSessionRoot (作業フォルダ自身の入口) はプロジェクト会話で false になるが、
-  // ディレクトリ行の「共有」は canShare だけで決まる (既存の共有をプロジェクト会話でも使えるままにする)
+test("出し分け: ディレクトリ行の「共有」は作業フォルダ自身の入口に関係なく出す", () => {
+  // ディレクトリ行の「共有」は canShare だけで決まり、作業フォルダ自身の入口 (canShareSessionRoot) に依らない
   for (const canShareSessionRoot of [true, false]) {
     assert.deepEqual(fileRowActions({ ...base, canShare: true, canShareSessionRoot }), [
       copyPath,

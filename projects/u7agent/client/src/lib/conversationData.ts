@@ -30,13 +30,13 @@ export const CONVERSATION_EXPORT_SUMMARY =
 
 /** 値のマスクは登録済みの値の一致だけで行う。マスクされない範囲を先に明示する (docs/conversations-data.md) */
 export const CONVERSATION_PLAINTEXT_NOTE =
-  "ZIP は暗号化されない平文です。会話本文は登録済みのシークレット値をマスクしますが、作業フォルダ・プロジェクトの実ファイル (.env など)・添付ファイルはそのまま含まれます。OAuth トークン、削除済みの古いキー、8 文字未満の値はマスクされません。";
+  "ZIP は暗号化されない平文です。会話本文は登録済みのシークレット値をマスクしますが、作業フォルダの実ファイル (.env など)・添付ファイルはそのまま含まれます。OAuth トークン、削除済みの古いキー、8 文字未満の値はマスクされません。";
 
 export const CONVERSATION_RESET_SUMMARY =
-  "会話・作業フォルダ・添付・会話に紐づくプロジェクト登録と環境変数を削除します。元に戻せません。";
+  "会話・作業フォルダ・添付・会話に紐づく環境変数を削除します。元に戻せません。";
 
 export const CONVERSATION_RESET_KEPT_NOTE =
-  "エージェント・定型プロンプト・スキル・設定・API キー・コンテンツ生成の試行は残ります。プロジェクトは登録だけを解除し、実フォルダは消しません。";
+  "エージェント・定型プロンプト・スキル・設定・API キー・コンテンツ生成の試行は残ります。作業フォルダと添付以外のファイルも消しません。";
 
 export const CONVERSATION_SHARED_CONTENT_NOTE =
   "公開中の共有コンテンツは削除も停止もしません。URL は残り、元の会話が無いため更新はできなくなります。";
@@ -44,11 +44,10 @@ export const CONVERSATION_SHARED_CONTENT_NOTE =
 export const CONVERSATION_DEBUG_SERVER_NOTE =
   "稼働中のデバッグ用サービスは止めません。不要なものは削除の前後に手動で停止してください。";
 
-/** サーバーの既定 (添付・作業フォルダは含め、プロジェクトの実フォルダは含めない) と同じ値を画面の初期値にする */
+/** サーバーの既定 (添付・作業フォルダを含める) と同じ値を画面の初期値にする */
 export const DEFAULT_CONVERSATION_EXPORT_OPTIONS: ConversationExportOptions = {
   attachments: true,
   workspaces: true,
-  projects: false,
 };
 
 export const CONVERSATION_EXPORT_OPTION_LABELS: {
@@ -58,11 +57,6 @@ export const CONVERSATION_EXPORT_OPTION_LABELS: {
 }[] = [
   { key: "attachments", label: "添付ファイル", hint: "会話に添付したファイル" },
   { key: "workspaces", label: "作業フォルダ", hint: "エージェントが作ったファイル" },
-  {
-    key: "projects",
-    label: "過去のプロジェクトのフォルダ",
-    hint: "プロジェクトとして登録していたフォルダの実ファイル。大きくなりがちです",
-  },
 ];
 
 /** UI の範囲の選択。スペースは選択中のものに解決する (別スペースを選ぶ入口は持たない) */
@@ -70,23 +64,6 @@ export type ConversationDataScopeChoice = "all" | "space";
 
 export function exportScopeOf(choice: ConversationDataScopeChoice, spaceId: string): ConversationExportScope {
   return choice === "all" ? { kind: "all" } : { kind: "space", spaceId };
-}
-
-export const CONVERSATION_EXPORT_PROJECTS_UNAVAILABLE_HINT =
-  "追加スペースでは選べません (プロジェクトは既定スペースにだけ属します)";
-
-/** サーバーは、追加スペース 1 つだけの書き出しにプロジェクトを含める要求を 400 で断る */
-export function canIncludeProjects(choice: ConversationDataScopeChoice, spaceId: string): boolean {
-  return choice === "all" || spaceId === "default";
-}
-
-/** 選べない項目が前の選択のまま残っていても、送る値と画面の表示からは外す */
-export function effectiveExportOptions(
-  options: ConversationExportOptions,
-  choice: ConversationDataScopeChoice,
-  spaceId: string,
-): ConversationExportOptions {
-  return canIncludeProjects(choice, spaceId) ? options : { ...options, projects: false };
 }
 
 export function resetBodyOf(
@@ -118,7 +95,6 @@ export function largestFolders(folders: readonly ConversationExportFolder[]): Co
 const FOLDER_KIND_LABELS: Record<ConversationExportFolder["kind"], string> = {
   workspace: "作業フォルダ",
   uploads: "添付",
-  project: "プロジェクト",
 };
 
 export function folderLine(folder: ConversationExportFolder): string {
@@ -140,7 +116,6 @@ export type ConversationResetRow = { label: string; value: string };
 export function resetCheckRows(check: ConversationResetCheck): ConversationResetRow[] {
   const rows: ConversationResetRow[] = [
     { label: "会話", value: `${check.sessions} 件` },
-    { label: "プロジェクトの登録", value: `${check.projects} 件` },
     { label: "環境変数・シークレット", value: `${check.variables} 件` },
     { label: "追加スペース", value: `${check.spaces} 件` },
   ];
@@ -159,8 +134,8 @@ export function resetCautions(check: ConversationResetCheck): string[] {
 }
 
 export function resetResultSummary(result: ConversationResetResult): string {
-  const { sessions, projects, variables, spaces } = result.deleted;
-  const parts = [`会話 ${sessions} 件`, `プロジェクトの登録 ${projects} 件`, `環境変数・シークレット ${variables} 件`];
+  const { sessions, variables, spaces } = result.deleted;
+  const parts = [`会話 ${sessions} 件`, `環境変数・シークレット ${variables} 件`];
   if (spaces > 0) parts.push(`スペース ${spaces} 件`);
   return `${result.complete ? "削除しました" : "一部だけ削除しました"}: ${parts.join(" / ")}`;
 }

@@ -7,7 +7,6 @@ import { composeRunError } from "../src/error-classify";
 import { computeMessageMetrics, SessionStore } from "../src/sessions";
 import type { ContextUsage, EventEntry, Usage } from "../src/schema";
 import { createStubPi, STUB_CONTEXT_USAGE, STUB_USAGE, waitFor } from "./stub-pi";
-import { createLegacyProjectSession } from "./legacy-project-session";
 
 test("runs a message in the background and records the conversation history", async () => {
   const catalog = createAgentCatalog();
@@ -132,22 +131,6 @@ test("destroy aborts, disposes and notifies subscribers", async () => {
   assert.equal(closed, true);
   assert.equal(seen.at(-1)?.type, "session_deleted");
   unsubscribe();
-
-  await store.close();
-});
-
-test("過去のプロジェクト会話だけが projectCwd を返し、payload.cwd は root 相対になる", async () => {
-  const store = new SessionStore({ pi: createStubPi(), catalog: createAgentCatalog() });
-
-  const plain = await store.create();
-  assert.equal(store.payload(plain).cwd, "");
-  assert.equal(store.summary(plain).projectSession, false);
-  assert.equal("projectCwd" in store.summary(plain), false);
-
-  const legacy = await createLegacyProjectSession(store, "nested/proj");
-  assert.equal(store.payload(legacy).cwd, "nested/proj");
-  assert.equal(store.summary(legacy).projectSession, true);
-  assert.equal(store.summary(legacy).projectCwd, "nested/proj");
 
   await store.close();
 });

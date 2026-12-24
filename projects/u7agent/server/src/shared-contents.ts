@@ -129,8 +129,6 @@ export const SHARED_CONTENT_STORE_ERROR = "共有コンテンツを保存でき�
 export const SHARED_CONTENT_READ_ERROR = "共有コンテンツを読み取れません";
 /** 改名で空欄を送ったとき。作成と違い、ディレクトリ名へ黙って落とさない */
 export const SHARED_CONTENT_NAME_REQUIRED = "表示名を入力してください";
-/** 作業フォルダ全体の公開は過去のプロジェクト会話では受け付けない (他の会話のファイルまで公開範囲に入るため) */
-export const SHARED_CONTENT_PROJECT_SESSION_ROOT = "過去のプロジェクトの会話では作業フォルダ全体を共有できません";
 /** 追加なしとして扱うと、除外したファイルが公開される。設定し直すまで更新とプレビューを止める */
 export const SHARED_CONTENT_EXTRA_EXCLUDES_BROKEN =
   "この公開物の除外を読み取れません。会話の共有ダイアログで設定し直してください";
@@ -301,13 +299,11 @@ export class SharedContentCancelledError extends Error {}
 export interface SharedContentsOptions {
   store: SharedContentStore;
   /**
-   * `projectCwdOfId` は過去のプロジェクト会話だけが値を返す (それ以外は undefined)。
    * `busyInWorkdir` はその作業フォルダを使う会話に実行中 (実行 / キュー待ち / 圧縮) のものがあるか。
-   * 過去のプロジェクト会話は同じ cwd を共有するので、公開元の会話だけでなく兄弟会話も見る
+   * 旧形式の分岐は同じ cwd を共有するので、公開元の会話だけでなく兄弟会話も見る
    */
   sessions: {
     workdirOfId(id: string): string | undefined;
-    projectCwdOfId(id: string): string | undefined;
     busyInWorkdir(workdir: string, exceptSessionId?: string): boolean;
   };
   workspace: SandboxWorkspaceClient | null;
@@ -342,7 +338,6 @@ export class SharedContentsService {
   #store: SharedContentStore;
   #sessions: {
     workdirOfId(id: string): string | undefined;
-    projectCwdOfId(id: string): string | undefined;
     busyInWorkdir(workdir: string, exceptSessionId?: string): boolean;
   };
   #workspace: SandboxWorkspaceClient | null;
@@ -548,7 +543,6 @@ export class SharedContentsService {
   async preview(input: PreviewSharedContentBody): Promise<SharedContentPreviewResponse> {
     const sessionCwd = this.#sessions.workdirOfId(input.sessionId);
     if (!sessionCwd) throw httpError(404, "Session not found");
-    this.#assertSessionRootAllowed(input.sessionId, input.directory);
     const sourcePath = resolveSharedContentSource(this.#rootCwd, sessionCwd, input.directory);
     const sandbox = this.#planSandbox;
     if (!sandbox) throw httpError(503, SHARED_CONTENT_SANDBOX_UNAVAILABLE);
@@ -598,7 +592,6 @@ export class SharedContentsService {
     const sessionCwd = this.#sessions.workdirOfId(input.sessionId);
     if (!sessionCwd) throw httpError(404, "Session not found");
     this.#assertWorkdirIdle(sessionCwd);
-    this.#assertSessionRootAllowed(input.sessionId, input.directory);
     const sourcePath = resolveSharedContentSource(this.#rootCwd, sessionCwd, input.directory);
     const name = normalizeSharedContentName(input.name, sourcePath);
     const extraExcludeNames = parseExtraExcludeNames(input.extraExcludeNames ?? []);
@@ -688,7 +681,6 @@ export class SharedContentsService {
     }
     let directorySource: string | undefined;
     if (input.directory !== undefined) {
-      this.#assertSessionRootAllowed(input.sessionId, input.directory);
       directorySource = resolveSharedContentSource(this.#rootCwd, sessionCwd, input.directory);
     }
     const row = this.#agentPublishRow(input, directorySource);
@@ -1559,7 +1551,7 @@ export class SharedContentsService {
   /**
    * 実行中の会話の公開を断る。作業フォルダを書き換えている最中の ZIP は半端なスナップショットになり得て、
    * 公開は取り消しの効かない外部公開なので、受付で止める (`stop` / `resume` / `remove` / `rename` は通す)。
-   * 見るのは公開元の会話だけでなく、同じ cwd を使う会話全体 (過去のプロジェクト会話は cwd を共有する)。
+   * 見るのは公開元の会話だけでなく、同じ cwd を使う会話全体 (旧形式の分岐は cwd を共有する)。
    */
   #assertWorkdirIdle(workdir: string): void {
     if (this.#sessions.busyInWorkdir(workdir)) throw httpError(409, SHARED_CONTENT_RUNNING);
@@ -1581,13 +1573,6 @@ export class SharedContentsService {
 
   #sourceKindOf(sourcePath: string, sessionCwd: string): SharedContentSourceKind {
     return this.#sourceRelativeToSession(sourcePath, sessionCwd) === "" ? "session-root" : "directory";
-  }
-
-  #assertSessionRootAllowed(sessionId: string, directory: string): void {
-    if (!isSessionRootDirectory(directory)) return;
-    if (this.#sessions.projectCwdOfId(sessionId) !== undefined) {
-      throw httpError(409, SHARED_CONTENT_PROJECT_SESSION_ROOT);
-    }
   }
 }
 

@@ -33,7 +33,6 @@ import {
   type ExportOptions,
   type ExportPlan,
   type PlanFolder,
-  type PlanSession,
 } from "./export-plan";
 
 /** 一括エクスポート全体の上限。生成するファイルも合算し、送出中にも数える */
@@ -137,7 +136,7 @@ export function createConversationExport(deps: ConversationExportDeps) {
   }
 
   /**
-   * タイトルは最初の発話から自動で付くため、登録済みの値を含み得る。プロジェクト名・スペース名も同じ経路で
+   * タイトルは最初の発話から自動で付くため、登録済みの値を含み得る。スペース名も同じ経路で
    * フォルダ名・保存名・INDEX・警告へ流れる。出力ごとに伏せると取りこぼすので、出どころで 1 度だけ伏せる。
    */
   function selectRows(request: ExportRequest, masker: SecretMasker): ConversationDataRow[] {
@@ -146,7 +145,6 @@ export function createConversationExport(deps: ConversationExportDeps) {
       meta: {
         ...row.meta,
         title: masker.mask(row.meta.title),
-        ...(row.meta.projectName === undefined ? {} : { projectName: masker.mask(row.meta.projectName) }),
       },
     }));
     if (request.kind === "session") {
@@ -155,17 +153,6 @@ export function createConversationExport(deps: ConversationExportDeps) {
       return [row];
     }
     return rows;
-  }
-
-  function validate(request: ExportRequest): void {
-    if (
-      request.kind !== "all" &&
-      request.options.includeProjects &&
-      request.kind === "space" &&
-      request.spaceId !== "default"
-    ) {
-      throw httpError(400, "追加スペースではプロジェクトを同梱できません");
-    }
   }
 
   function buildPlan(request: ExportRequest, rows: ConversationDataRow[], masker: SecretMasker): ExportPlan {
@@ -188,7 +175,7 @@ export function createConversationExport(deps: ConversationExportDeps) {
     };
   }
 
-  /** 作業フォルダ / プロジェクトには除外設定を適用し (対象のベース名だけは外す)、添付には適用しない */
+  /** 作業フォルダには除外設定を適用し (対象のベース名だけは外す)、添付には適用しない */
   function excludeNamesFor(folder: PlanFolder): string[] {
     if (folder.kind === "uploads") return [];
     const base = posix.basename(folder.sourcePath);
@@ -197,7 +184,6 @@ export function createConversationExport(deps: ConversationExportDeps) {
 
   function labelOf(plan: ExportPlan, folder: PlanFolder): string {
     const owner = plan.sessions.find((session) => folder.owners.includes(session.id));
-    if (folder.kind === "project") return owner?.row.meta.projectName ?? posix.basename(folder.sourcePath);
     const title = owner?.row.meta.title || "(無題)";
     return folder.owners.length > 1 ? `${title} ほか ${folder.owners.length - 1} 件` : title;
   }
@@ -218,7 +204,6 @@ export function createConversationExport(deps: ConversationExportDeps) {
    */
   async function check(request: ExportRequest, signal?: AbortSignal): Promise<ConversationExportCheck> {
     if (deps.lock.resetting) throw busyError("会話データを削除しています");
-    validate(request);
     assertReady();
     const masker = deps.buildMasker();
     const rows = selectRows(request, masker);
@@ -412,24 +397,16 @@ export function createConversationExport(deps: ConversationExportDeps) {
     for (const space of plan.spaces) {
       lines.push(`## ${space.id === "default" ? "既定スペース" : space.name}`, "");
       const inSpace = plan.sessions.filter((session) => session.spaceId === space.id);
-      const groups = new Map<string, PlanSession[]>();
       for (const session of inSpace) {
-        const key = session.row.meta.projectName ?? "";
-        groups.set(key, [...(groups.get(key) ?? []), session]);
+        const title = session.row.meta.title || "(無題)";
+        const folders = [session.workspace, session.uploads]
+          .filter((folder): folder is PlanFolder => folder !== undefined)
+          .map((folder) => `[${folder.kind}](${relativeHref("INDEX.md", folder.zipDir)}/)`);
+        lines.push(
+          `- [${title.replace(/[[\]]/g, "")}](${relativeHref("INDEX.md", session.conversationPath)})${folders.length ? ` — ${folders.join(" · ")}` : ""}`,
+        );
       }
-      for (const [project, sessions] of groups) {
-        if (project !== "") lines.push(`### プロジェクト: ${project}`, "");
-        for (const session of sessions) {
-          const title = session.row.meta.title || "(無題)";
-          const folders = [session.workspace, session.uploads, session.project]
-            .filter((folder): folder is PlanFolder => folder !== undefined)
-            .map((folder) => `[${folder.kind}](${relativeHref("INDEX.md", folder.zipDir)}/)`);
-          lines.push(
-            `- [${title.replace(/[[\]]/g, "")}](${relativeHref("INDEX.md", session.conversationPath)})${folders.length ? ` — ${folders.join(" · ")}` : ""}`,
-          );
-        }
-        lines.push("");
-      }
+      if (inSpace.length > 0) lines.push("");
     }
     void request;
     return `${lines.join("\n")}\n`;
@@ -490,11 +467,10 @@ export function createConversationExport(deps: ConversationExportDeps) {
       }
       const uploadsAbs = workspaceAbs(deps.store.rootCwd, session.row.uploads);
       const uploadsFiles = session.uploads ? files.get(session.uploads) : undefined;
-      const folderLinks = [session.workspace, session.project, session.uploads]
+      const folderLinks = [session.workspace, session.uploads]
         .filter((folder): folder is PlanFolder => folder !== undefined && files.has(folder))
         .map((folder) => ({
-          label:
-            folder.kind === "uploads" ? "添付ファイル" : folder.kind === "project" ? "プロジェクト" : "作業フォルダ",
+          label: folder.kind === "uploads" ? "添付ファイル" : "作業フォルダ",
           href: `${relativeHref(session.conversationPath, folder.zipDir)}/`,
         }));
       const rendered = renderConversationExport({
@@ -562,7 +538,6 @@ export function createConversationExport(deps: ConversationExportDeps) {
     request: ExportRequest,
     signal: AbortSignal,
   ): Promise<{ body: ReadableStream<Uint8Array>; fileName: string }> {
-    validate(request);
     assertReady();
     const release = deps.lock.tryAcquire("export");
     if (!release) throw busyError("別の会話データ操作を実行中です");

@@ -48,15 +48,13 @@ export type SessionForkDialogText = {
   note: string;
 };
 
-export function sessionForkDialogText(title: string, projectSession = false): SessionForkDialogText {
+export function sessionForkDialogText(title: string): SessionForkDialogText {
   return {
     title: "会話を分岐",
     ...(title ? { subject: { label: "分岐する会話", value: title } } : {}),
     body: [
       "ここまでの履歴を持つ新しい会話を作ります。元の会話はそのまま残ります。",
-      projectSession
-        ? "過去のプロジェクトの会話なので、作業フォルダは元の会話と共有します。分岐先での変更は元の会話にも及びます。"
-        : "作業フォルダと添付も複製され、分岐先の変更は元の会話に影響しません。削除も別々にできます。",
+      "作業フォルダと添付も複製され、分岐先の変更は元の会話に影響しません。削除も別々にできます。",
       "未送信のメッセージ・通知・ピンは引き継ぎません。",
     ],
     agentLabel: "分岐先のエージェント",

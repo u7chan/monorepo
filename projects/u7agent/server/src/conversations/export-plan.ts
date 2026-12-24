@@ -1,11 +1,9 @@
 /**
  * エクスポートの計画 (純関数)。どの会話をどのフォルダ構造で出し、どの実フォルダを何回だけ格納するかを決める。
  * 「単独所有」は今回のエクスポート対象内でその実パスを参照する会話が 1 件のみのこと。複数の会話が参照する実体
- * (fork の共有スクラッチ・同一プロジェクト) は 1 回だけ格納し、リンクは `posix.relative` で結ぶ (docs/conversations-data.md)。
+ * (fork の共有スクラッチ) は 1 回だけ格納し、リンクは `posix.relative` で結ぶ (docs/conversations-data.md)。
  */
-import { createHash } from "node:crypto";
 import { posix } from "node:path";
-import { isAppDirPath } from "../app-paths";
 import type { Space } from "../schema";
 import type { ConversationDataRow } from "../sessions";
 import { composeSegment, sanitizePathSegment, stampOf } from "./export-paths";
@@ -17,17 +15,14 @@ export interface ExportOptions {
   includeAttachments: boolean;
   /** 会話ごとの作業フォルダ (スクラッチ) を同梱する */
   includeWorkspaces: boolean;
-  /** プロジェクトの実ディレクトリを同梱する (既定 OFF。ON のときはダウンロード除外設定を適用する) */
-  includeProjects: boolean;
 }
 
 export const DEFAULT_EXPORT_OPTIONS: ExportOptions = {
   includeAttachments: true,
   includeWorkspaces: true,
-  includeProjects: false,
 };
 
-export type ExportFolderKind = "workspace" | "uploads" | "project";
+export type ExportFolderKind = "workspace" | "uploads";
 
 export interface PlanFolder {
   /** 実フォルダ (root 相対)。同じ値を参照する会話は 1 つの `PlanFolder` を共有する */
@@ -50,7 +45,6 @@ export interface PlanSession {
   metaPath: string;
   workspace?: PlanFolder;
   uploads?: PlanFolder;
-  project?: PlanFolder;
 }
 
 export interface PlanSpace {
@@ -75,17 +69,11 @@ function ownerSegment(sourcePath: string): string {
   return posix.basename(sourcePath);
 }
 
-function projectDirName(cwd: string, name: string | undefined): string {
-  const hash = createHash("sha256").update(cwd).digest("hex").slice(0, 8);
-  return `${sanitizePathSegment(name ?? posix.basename(cwd), 120)}__${hash}`;
-}
-
 /** 単独所有の格納先は会話フォルダの中。2 会話以上が参照するなら共有領域へ 1 回だけ置く */
 function folderZipDir(
   kind: ExportFolderKind,
-  input: { sourcePath: string; sole: boolean; sessionDir: string; name?: string },
+  input: { sourcePath: string; sole: boolean; sessionDir: string },
 ): string {
-  if (kind === "project") return `projects/${projectDirName(input.sourcePath, input.name)}`;
   if (input.sole) {
     const leaf = kind === "workspace" ? "workspace" : "attachments";
     return input.sessionDir === "" ? leaf : `${input.sessionDir}/${leaf}`;
@@ -109,22 +97,16 @@ export function planExport(input: {
     .sort((a, b) => b.meta.lastUsedAt - a.meta.lastUsedAt || (a.id < b.id ? -1 : 1));
 
   // 実パス → 参照する会話 ID。種別ごとに別の集計にする (同じパスでも作業フォルダと添付は別物)
-  const refs = new Map<string, { kind: ExportFolderKind; owners: string[]; name?: string }>();
+  const refs = new Map<string, { kind: ExportFolderKind; owners: string[] }>();
   const refKey = (kind: ExportFolderKind, path: string) => `${kind}\u0000${path}`;
-  const touch = (kind: ExportFolderKind, path: string, id: string, name?: string): void => {
+  const touch = (kind: ExportFolderKind, path: string, id: string): void => {
     const key = refKey(kind, path);
-    const current = refs.get(key) ?? { kind, owners: [], ...(name === undefined ? {} : { name }) };
+    const current = refs.get(key) ?? { kind, owners: [] };
     current.owners.push(id);
     refs.set(key, current);
   };
   for (const row of selected) {
-    const project = row.meta.projectCwd;
-    if (project) {
-      // プロジェクトの実ディレクトリは .u7agent の外。万一 .u7agent 配下を指す値は同梱しない (削除側と同じ防御)
-      if (options.includeProjects && !isAppDirPath(project)) touch("project", project, row.id, row.meta.projectName);
-    } else if (options.includeWorkspaces && row.workdir !== "") {
-      touch("workspace", row.workdir, row.id);
-    }
+    if (options.includeWorkspaces && row.workdir !== "") touch("workspace", row.workdir, row.id);
     if (options.includeAttachments) touch("uploads", row.uploads, row.id);
   }
 
@@ -155,7 +137,7 @@ export function planExport(input: {
       const key = refKey(kind, sourcePath);
       const existing = folders.get(key);
       if (existing) return existing;
-      const sole = kind !== "project" && ref.owners.length === 1;
+      const sole = ref.owners.length === 1;
       const folder: PlanFolder = {
         sourcePath,
         kind,
@@ -165,17 +147,12 @@ export function planExport(input: {
           sourcePath,
           sole,
           sessionDir: dir,
-          ...(ref.name === undefined ? {} : { name: ref.name }),
         }),
       };
       folders.set(key, folder);
       return folder;
     };
-    const projectCwd = row.meta.projectCwd;
-    if (projectCwd) {
-      const project = attach("project", projectCwd);
-      if (project) session.project = project;
-    } else if (row.workdir !== "") {
+    if (row.workdir !== "") {
       const workspace = attach("workspace", row.workdir);
       if (workspace) session.workspace = workspace;
     }

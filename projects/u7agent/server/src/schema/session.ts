@@ -140,11 +140,7 @@ export const SessionSummarySchema = z.object({
   pinned: z.boolean(),
   /** 同じ会話のままエージェント / スペースを引き継げるか */
   canHandoff: z.boolean(),
-  /** 過去のプロジェクト会話か。真では引き継ぎ先のスペースを選ばない (同じ作業ディレクトリで移す先がない) */
-  projectSession: z.boolean().optional(),
-  /** 過去のプロジェクト会話が他の会話と共有する作業ディレクトリ (root 相対)。同じ値の会話を兄弟として扱う */
-  projectCwd: z.string().optional(),
-  /** 会話と一緒にセッション専用の作業フォルダと添付を削除できるか。過去のプロジェクト会話・旧形式で共有中は省略する */
+  /** 会話と一緒にセッション専用の作業フォルダと添付を削除できるか。旧形式で共有中は省略する */
   canDeleteFiles: z.boolean().optional(),
   /** 確定後の履歴削除 (片付け) が残っているか。残っている間は開けない / 新しい引き継ぎを受けない */
   handoffCleanup: z.boolean().optional(),
@@ -527,7 +523,6 @@ export const SessionDiagnosticsSchema = z.object({
     spaceId: z.string(),
     agentId: z.string(),
     agentName: z.string().optional(),
-    projectName: z.string().optional(),
     /** 作業ディレクトリ (workspace root 相対) */
     workdir: z.string(),
     createdAt: z.number(),

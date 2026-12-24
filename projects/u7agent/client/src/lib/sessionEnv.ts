@@ -30,10 +30,6 @@ export const ENV_KIND_LEGEND: readonly { kind: SecretItem["kind"]; text: string 
   { kind: "secret", text: "次回の起動から反映。サービス起動時の env にだけ入る" },
 ];
 
-/** 他の会話と作業フォルダを共有しているときだけ出す、設定の適用範囲 */
-export const ENV_SHARED_NOTE =
-  "この設定は、同じ作業フォルダを使う他の会話と共有しています。追加・変更・削除は他の会話にも及びます。";
-
 /** シークレットの説明。値を見せない代わりに、何ができないかを先に書く */
 export const ENV_SECRET_NOTES: readonly string[] = [
   "シークレットはこの会話上では参照できません",

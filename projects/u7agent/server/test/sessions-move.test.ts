@@ -20,7 +20,6 @@ import { SECRET_MASTER_KEY_ENV } from "../src/secret-crypto";
 import { sessionJsonlPath, sessionMetaPath, sessionSendsPath } from "../src/session-store";
 import { SessionStore } from "../src/sessions";
 import { jsonBody, jsonPatch, jsonPost } from "./http-helpers";
-import { createLegacyProjectSession } from "./legacy-project-session";
 import { asPiBff, createStubPi, waitFor } from "./stub-pi";
 import { createServeSandboxStub } from "./serve-stub";
 
@@ -365,7 +364,7 @@ test("answers 404 for unknown sessions, other spaces and unknown destination spa
   });
 });
 
-test("allows the same space, restricts project sessions to it, and keeps the scratch invariant", async () => {
+test("allows the same space and keeps the scratch invariant", async () => {
   await withPaths(async (paths) => {
     const { bff } = await openBff(paths);
     try {
@@ -377,17 +376,6 @@ test("allows the same space, restricts project sessions to it, and keeps the scr
       const sameSpace = await moveTo(bff, id, "default");
       assert.equal(sameSpace.status, 200);
       assert.equal(existsSync(join(paths.root, sessionWorkdirRel(id, "default"))), true);
-
-      // 過去のプロジェクト会話は、同じスペースへの引き継ぎだけを通し、別スペースは 400
-      await mkdir(join(paths.root, "proj"), { recursive: true });
-      const { id: projectSession } = await createLegacyProjectSession(bff.store, "proj");
-      const projectSummary = (await jsonBody(bff.app.request("/api/sessions"))).sessions.find(
-        (item: { sessionId: string }) => item.sessionId === projectSession,
-      );
-      assert.equal(projectSummary.canHandoff, true);
-      assert.equal(projectSummary.projectSession, true);
-      assert.equal((await moveTo(bff, projectSession, "default")).status, 200);
-      assert.equal((await moveTo(bff, projectSession, space)).status, 400);
 
       // workdir がスクラッチでない record は動かさない (不変条件)
       (await bff.store.resolve(id))!.workdir = ".u7agent/sessions/other";

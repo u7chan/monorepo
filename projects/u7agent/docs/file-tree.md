@@ -16,7 +16,7 @@
 - `FileBrowser` は root が変わると復元・取得・保存をやり直す必要があるので、呼び出し側が `key` を張り替える。パネルはセッションの切替で `SessionFilesPanel` ごと入れ替える（`FileBrowser` の `root` は mount の間一定）。スキルのファイルタブは選択したスキルごとに `FileSkillPanel` ごと入れ替え、初回にタブを開いたときだけ `FileBrowser` を mount する（以降は `display` で隠して保持する）。チャットのスキル面も `FileBrowser` の `key` を skill root にして、root の切替で remount する
 - **プレビューのタブが無い面ではツリーが全幅を使い、空の列を作らない。** 行の名前は省略して横スクロールを出さず、右端のサイズ・時刻・⋯ を切らない
 - 取り直しの入口は外装の「再読み込み」と run_end で共通の `reloadToken` に集める（`SessionFilesPanel` は ヘッダの「再読み込み」の回数 + `ChatState.runEndSeq` の合計を渡す）。**チャットのスキル面はヘッダに「再読み込み」を持たず、`runEndSeq` だけを渡す**（設定 → スキルのファイルタブは自動の取り直しを持たない）。mount 時の token では撃たない（root の切替は `key` が扱うため）。run_end は描画された `runStatus` の差ではなく、reducer が `run_end` で進める `runEndSeq` を起点にする（`run_start` と `run_end` が同じバッチで届くと React は 1 回の描画にまとめるため、画面側では `running` を観測できず取りこぼす。SSE が切れて `resync` で復帰したときも、`running` を抜けていれば reducer が進める）。実行中の `tool_end` ごとの更新はしない
-- `GET /api/files` の path は root を前置する（`fileTreeFetchPath`）ので、パネルは `payload.cwd`（過去のプロジェクト会話なら共有ディレクトリ、それ以外は所属スペースのスクラッチ）を root として扱う。サンドボックス / API は変えない（同じファイルを設定 → ファイル からも開ける）
+- `GET /api/files` の path は root を前置する（`fileTreeFetchPath`）ので、パネルは `payload.cwd`（所属スペースのスクラッチ）を root として扱う。サンドボックス / API は変えない（同じファイルを設定 → ファイル からも開ける）
 - **作業フォルダ面（右パネル / sheet）だけが `.git` を行ごと隠す**（[隠す行](#隠す行)）。設定 → ファイル とスキル面（設定 → スキルのファイルタブ / チャットのスキル面）は隠さない
 - 会話の作業フォルダから 設定 → ファイル（`/settings/files`）へ移る導線は、root を変えずに `revealRequest` でそのフォルダの位置だけを示す。設定画面を離れたら要求は破棄する
 
@@ -24,7 +24,7 @@
 
 帯のパスは末尾優先で見せ、パスの ⋯ からセッション ID と絶対パスをコピーでき、ワークスペース root でない作業フォルダなら 設定 → ファイル（`/settings/files`）のツリーでそのフォルダの位置を示せる（`client/src/components/WorkFolderPathMenu.tsx`）。
 
-- **パスは「省略される前置き」と「幅を確保する末尾」に分ける**（`client/src/lib/sessionFilesPath.ts` の `splitWorkFolderPath`）。末尾の段数は会話の種別だけで決める（過去のプロジェクト会話は共有ディレクトリ名の 1 段、それ以外は `sessions/<sessionId>` の 2 段。未取得は 1 段に倒す）。セッション ID の正規表現でパスを解析しない。末尾は `shrink-0`、前置きだけを `truncate` するので、狭い幅でも ID は最後まで残る
+- **パスは「省略される前置き」と「幅を確保する末尾」に分ける**（`client/src/lib/sessionFilesPath.ts` の `splitWorkFolderPath`）。末尾は `sessions/<sessionId>` の 2 段。セッション ID の正規表現でパスを解析しない。末尾は `shrink-0`、前置きだけを `truncate` するので、狭い幅でも ID は最後まで残る
 - **パスと ⋯ は折り返さない 1 つの組にし、省略前のパス全体 + ⋯ + 間隔を実測して帯の文脈の最小幅にする**（`TabToolbar` の `contextMinWidth`）。固定の内側幅を前提にせず、組が入り切らない幅では組ごと全幅の段へ落ちて [再読み込み] が次の段へ回るので、**短いパスは省略されない**（`min-w-0` のままだと文脈が 0 まで縮み、細い段に残ったパスだけが切れて ⋯ が落ちる）。段の幅すら超える長いフォルダ名では末尾だけ `truncate` に落ちる
 - **⋯ の項目はコピー（セッション ID・絶対パス）と「設定のファイルで表示」**で、行の ⋯（`FileRowActionKind`）には出さない。セッション ID は `envScope.sessionId`、絶対パスは行と同じ `fileTreeAbsolutePath(rootCwd, root, ".")`（root が `.` のときは `rootCwd` 自身）で作り、取れない値は別の値で代替しない。作業フォルダがワークスペース root（`normalizeFileTreeRoot(root)` が `.`）のときは開く先も root なので表示項目を出さない
 - **コピー項目が片方だけ取れないときは項目を disabled にして理由を 2 行目へ出す**（会話がまだ無い / ワークスペースの絶対パスが未取得）。コピーが両方取れなくても、表示項目があれば ⋯ を出す。**有効な項目が 1 つも無いときは ⋯ を出さず、理由をパスの下へ常設する**（全項目 disabled を `RowMenu` へ渡さない。[行の操作メニュー](file-actions.md#行の操作メニュー) の「有効な最初の項目へ focus」の前提を崩さないため）

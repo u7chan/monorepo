@@ -78,7 +78,7 @@ async function fixture(input: {
   const published: string[][] = [];
   const service = new SharedContentsService({
     store: db.sharedContents,
-    sessions: { workdirOfId: () => "app", projectCwdOfId: () => undefined, busyInWorkdir: () => false },
+    sessions: { workdirOfId: () => "app", busyInWorkdir: () => false },
     workspace: client,
     planSandbox: client,
     capabilities: input.legacy ? { getCapabilities: async () => [] } : client,

@@ -13,7 +13,6 @@ import { MAX_ATTACHMENT_BYTES, composePrompt, stripAttachedFiles } from "../src/
 import { SandboxRequestError, createSandboxToolClient, type SandboxWorkspaceClient } from "../src/sandbox/client";
 import { createSandboxService } from "../src/sandbox/service";
 import { jsonBody, jsonPost } from "./http-helpers";
-import { createLegacyProjectSession } from "./legacy-project-session";
 import { asPiBff, createStubPi, waitFor } from "./stub-pi";
 
 const TOKEN = "test-sandbox-token-0123456789abcdef";
@@ -512,43 +511,6 @@ test("POST /api/sessions/:id/messages allows attachments without text and reject
     }
     // 本文も添付も無い送信は従来どおり 400
     assert.equal((await bff.app.request(`/api/sessions/${sessionId}/messages`, jsonPost({ text: " " }))).status, 400);
-  } finally {
-    await bff.close();
-  }
-});
-
-test("過去のプロジェクト会話の添付も appdir に置き、ファイル画面の root は共有ディレクトリになる", async () => {
-  const storeDir = await mkdtemp(join(tmpdir(), "pi-session-store-project-"));
-  const { workspace, uploads } = stubWorkspace();
-  const pi = createStubPi({ chunkDelayMs: 1 });
-  const bff = await createBffApp({ cwd: "/tmp/project", sessionStoreDir: storeDir, pi: asPiBff(pi), workspace });
-  try {
-    const { id } = await createLegacyProjectSession(bff.store, "repos/app");
-    const payload = await jsonBody(bff.app.request(`/api/sessions/${id}`));
-    assert.equal(payload.cwd, "repos/app", "ファイル画面の root は共有ディレクトリ");
-
-    const uploaded = await bff.app.request(`/api/sessions/${payload.sessionId}/files?name=photo.png`, {
-      method: "POST",
-      body: "bytes",
-    });
-    assert.equal(uploaded.status, 201);
-    const uploadsDir = sessionUploadsRel(payload.sessionId);
-    assert.equal(uploads[0]?.dir, uploadsDir, "保存先は appdir 配下");
-    assert.equal(((await uploaded.json()) as { path: string }).path, `${uploadsDir}/photo.png`);
-    assert.ok(!uploadsDir.startsWith("repos/"), "リポジトリ内には置かない");
-
-    const posted = await bff.app.request(
-      `/api/sessions/${payload.sessionId}/messages`,
-      jsonPost({ text: "これを見て", attachments: [`${uploadsDir}/photo.png`] }),
-    );
-    assert.equal(posted.status, 202);
-    await waitFor(() => pi.sessions[0]?.messages.some((message) => message.role === "user"));
-    const latest = await jsonBody(bff.app.request(`/api/sessions/${payload.sessionId}`));
-    assert.match(
-      latest.messages[0].text,
-      /<attached_files>\n- \/tmp\/project\/\.u7agent\/uploads\/[0-9a-f]{10}\/photo\.png\n<\/attached_files>/,
-      "モデルへは絶対パスで知らせる",
-    );
   } finally {
     await bff.close();
   }

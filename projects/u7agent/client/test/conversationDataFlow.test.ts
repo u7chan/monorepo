@@ -27,7 +27,6 @@ const exportCheck = (conversations: number): ConversationExportCheck => ({
 const resetCheck: ConversationResetCheck = {
   sessions: 2,
   running: 0,
-  projects: 0,
   variables: 0,
   spaces: 0,
   sharedContents: 0,
@@ -38,7 +37,7 @@ const resetCheck: ConversationResetCheck = {
 
 const body: ConversationResetBody = { scope: "all", deleteSpaces: false };
 
-const deleted = { sessions: 2, projects: 0, variables: 0, spaces: 0 };
+const deleted = { sessions: 2, variables: 0, spaces: 0 };
 const complete: ConversationResetResult = { complete: true, deleted, failed: [] };
 const partial: ConversationResetResult = {
   complete: false,
@@ -75,7 +74,7 @@ function setup(overrides: Partial<ConversationDataDeps> = {}) {
   return { data: createConversationData(() => deps), calls };
 }
 
-const options = { attachments: true, workspaces: true, projects: false };
+const options = { attachments: true, workspaces: true };
 
 test("エクスポートは見積りが通ったときだけ保存を始め、保存名は見積りの値を使う", async () => {
   const { data, calls } = setup();

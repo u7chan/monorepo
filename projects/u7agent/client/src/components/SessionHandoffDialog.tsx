@@ -23,8 +23,6 @@ export type SessionHandoffDialogProps = {
   /** 移動先の候補。現在のスペースを含む */
   spaces: Space[];
   currentSpaceId: string;
-  /** 過去のプロジェクト会話は移動先スペースを選ばない (作業ディレクトリが同じで移す先がない) */
-  projectSession: boolean;
   /** メモのトグルを無効にする理由。空ならトグルできる (メッセージ 0 件では材料が無い) */
   memoDisabledReason: string;
   /** 実行できない理由。空なら実行できる (サーバーも同じ条件で 409 / 400 にする) */
@@ -44,7 +42,6 @@ export function SessionHandoffDialog({
   agents,
   spaces,
   currentSpaceId,
-  projectSession,
   memoDisabledReason,
   blockedNote,
   singleColumn = false,
@@ -59,7 +56,7 @@ export function SessionHandoffDialog({
   const [memo, setMemo] = useState(memoDisabledReason === "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const canHandoff = !busy && blockedNote === "" && agentId !== "" && (projectSession || target !== "");
+  const canHandoff = !busy && blockedNote === "" && agentId !== "" && target !== "";
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -71,7 +68,7 @@ export function SessionHandoffDialog({
     void (async () => {
       try {
         await onHandoff({
-          spaceId: projectSession ? currentSpaceId : target,
+          spaceId: target,
           ...(handoffAgentId(choice) === undefined ? {} : { agentId: handoffAgentId(choice) }),
           memo: memoDisabledReason === "" && memo,
         });
@@ -122,26 +119,24 @@ export function SessionHandoffDialog({
         }}
       />
 
-      {projectSession ? null : (
-        <div className="grid gap-1.5">
-          <span className="text-2xs font-semibold tracking-widest text-ink-faint uppercase">{text.spaceLabel}</span>
-          <div className="grid gap-1">
-            {spaces.map((space) => (
-              <MenuItem
-                key={space.id}
-                label={space.id === currentSpaceId ? `${space.name}（現在）` : space.name}
-                variant="choice"
-                selected={space.id === target}
-                current="true"
-                onClick={() => {
-                  setTarget(space.id);
-                  setError("");
-                }}
-              />
-            ))}
-          </div>
+      <div className="grid gap-1.5">
+        <span className="text-2xs font-semibold tracking-widest text-ink-faint uppercase">{text.spaceLabel}</span>
+        <div className="grid gap-1">
+          {spaces.map((space) => (
+            <MenuItem
+              key={space.id}
+              label={space.id === currentSpaceId ? `${space.name}（現在）` : space.name}
+              variant="choice"
+              selected={space.id === target}
+              current="true"
+              onClick={() => {
+                setTarget(space.id);
+                setError("");
+              }}
+            />
+          ))}
         </div>
-      )}
+      </div>
 
       <div className="grid gap-1 rounded-lg border border-line px-3 py-2.5">
         <ToggleSwitch
@@ -153,9 +148,6 @@ export function SessionHandoffDialog({
         <p className="break-words text-ink-soft">
           {memoDisabledReason === "" ? text.memoDescription : memoDisabledReason}
         </p>
-        {memoDisabledReason === "" && text.memoProjectNote ? (
-          <p className="break-words text-ink-soft">{text.memoProjectNote}</p>
-        ) : null}
       </div>
     </WorkDialog>
   );

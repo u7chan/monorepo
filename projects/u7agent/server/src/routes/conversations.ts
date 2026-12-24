@@ -27,10 +27,16 @@ function flag(c: Context, name: string, fallback: boolean): boolean {
 }
 
 function exportOptions(c: Context): ExportOptions {
+  // 読み捨てると、更新前の画面で選んだフォルダが欠けた ZIP を、揃ったバックアップと取り違える
+  if (flag(c, "projects", false)) {
+    throw httpError(
+      400,
+      "過去のプロジェクトのフォルダは書き出せなくなりました。画面を再読み込みし、必要なファイルは 設定 → ファイル からダウンロードしてください",
+    );
+  }
   return {
     includeAttachments: flag(c, "attachments", DEFAULT_EXPORT_OPTIONS.includeAttachments),
     includeWorkspaces: flag(c, "workspaces", DEFAULT_EXPORT_OPTIONS.includeWorkspaces),
-    includeProjects: flag(c, "projects", DEFAULT_EXPORT_OPTIONS.includeProjects),
   };
 }
 

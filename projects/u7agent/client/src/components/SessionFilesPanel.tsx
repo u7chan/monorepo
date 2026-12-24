@@ -49,8 +49,7 @@ export type SessionFilesPanelProps = {
    */
   switchSeq?: () => number;
   /**
-   * 表示中の会話と同じ作業フォルダで会話が実行中なら、共有 (新規 / 更新) を押せない理由。
-   * 誰が実行中かの判定は `App` が会話一覧込みで行う (過去のプロジェクト会話は cwd を共有するため)
+   * 表示中の会話が実行中なら、共有 (新規 / 更新) を押せない理由。
    */
   shareBlockedReason?: string;
   /** 共有ダイアログの結果から 設定 → 共有 へ移る。ダイアログは自分で閉じ、compact のシートは App が閉じる */
@@ -68,13 +67,6 @@ export type SessionFilesPanelProps = {
   onBackToWork: () => void;
   /** 選択中セッションのタイトル。共有ダイアログの表示名の既定 (未取得は "" で未入力) */
   sessionTitle?: string;
-  /** root 直下の index.html 行から作業フォルダ自身を共有できるか。過去のプロジェクト会話では false */
-  canShareSessionRoot?: boolean;
-  /**
-   * 選択中セッションが過去のプロジェクト会話か (`SessionSummary.projectSession`)。undefined は未取得で、
-   * パスの末尾を共有ディレクトリ相当の 1 段に倒す
-   */
-  projectSession?: boolean;
 };
 
 function SessionFilesContent({
@@ -90,8 +82,6 @@ function SessionFilesContent({
   openRequest,
   onHandled,
   sessionTitle,
-  canShareSessionRoot,
-  projectSession,
   shareBlockedReason,
   onOpenSharingSettings,
   onOpenFilesSettings,
@@ -179,7 +169,6 @@ function SessionFilesContent({
                   root={root}
                   absolutePath={workFolderAbsolutePath(rootCwd, root)}
                   sessionId={envScope.sessionId}
-                  projectSession={projectSession}
                   onOpenFilesSettings={onOpenFilesSettings}
                   onRequiredWidth={setPathMinWidth}
                 />
@@ -216,8 +205,7 @@ function SessionFilesContent({
                     ? undefined
                     : (path) => setShareTarget({ directory: path, defaultName: sessionTitle ?? "" })
                 }
-                // ディレクトリ行の「共有」はセッション種別で絞らない (root の入口だけを別の prop で出す)
-                canShareSessionRoot={canShareSessionRoot === true}
+                canShareSessionRoot={envScope.sessionId !== undefined}
                 shareBlockedReason={shareBlockedReason}
               />
             </FileBrowserScrollArea>
@@ -226,12 +214,7 @@ function SessionFilesContent({
       ) : (
         // cwd を共有する会話の切替でも要求元が変われば別の key になり、フォームのドラフトを破棄する
         // (決定事項 4。パネル自体は key={filesRoot} なので、cwd が同じ切替では再 mount されない)
-        <EnvVarsTab
-          key={sessionEnvScopeKey(envScope)}
-          scope={envScope}
-          shared={projectSession === true}
-          reloadToken={reloadToken}
-        />
+        <EnvVarsTab key={sessionEnvScopeKey(envScope)} scope={envScope} reloadToken={reloadToken} />
       )}
       {/* ダイアログは面の外側の兄弟に置く (ファイル一覧のグリッド行に混ぜない)。開閉は state で、閉じたら対象も捨てる */}
       {shareTarget !== null && envScope.sessionId !== undefined ? (

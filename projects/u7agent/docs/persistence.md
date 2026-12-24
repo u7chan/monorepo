@@ -7,14 +7,13 @@
 BFF とツール実行サンドボックスを別コンテナで動かす構成を対象とする。
 サンドボックスの `/workspace` はホストの専用作業領域へ永続マウントし、
 GUI の会話履歴は **BFF 専用の会話ストア**（`PI_SESSION_STORE`）へ JSONL で保存する。
-会話と作業ディレクトリは同じセッション id で対応し、別の場所に置く。スクラッチと添付は所属スペースの置き場（[session-files.md](session-files.md#スペースごとの配置)）を使い、過去のプロジェクト会話だけは共有ディレクトリを使う（[working-directory.md](working-directory.md#セッション-cwd)）。
+会話と作業ディレクトリは同じセッション id で対応し、別の場所に置く。スクラッチと添付は所属スペースの置き場（[session-files.md](session-files.md#スペースごとの配置)）を使う（[working-directory.md](working-directory.md#セッション-cwd)）。
 
 | データ | 再作成・再デプロイ後 |
 |---|---|
 | `/workspace` 内のファイル・Gitリポジトリ・worktree | 残る |
 | 共通スキル（`<workspace>/.agents/skills`） | 残る |
 | セッションの作業ディレクトリ（スクラッチ。既定スペースは `<workspace>/.u7agent/sessions/<id>`） | 残る |
-| 過去のプロジェクト会話の作業ディレクトリ | 残る（そのディレクトリが永続マウント配下なら） |
 | 添付ファイル（既定スペースは `<workspace>/.u7agent/uploads/<id>`） | 残る |
 | 会話履歴・セッション一覧・タイトル（`PI_SESSION_STORE/<id>/{meta.json,session.jsonl,sends.json}`） | 残る（ストアを永続ボリュームに置いた場合） |
 | 応答メタの実測（アプリデータの SQLite、`assistant_metrics`） | 残る（ストアを永続ボリュームに置いた場合）。消えても JSONL の記録値から概算を再導出する（[api-sessions.md](api-sessions.md#get-apisessionsid)） |
@@ -42,7 +41,6 @@ GUI の会話履歴は **BFF 専用の会話ストア**（`PI_SESSION_STORE`）�
 | Cloudflare の資格情報（アプリデータの SQLite、`cloudflare_settings`） | 残る（ストアを永続ボリュームに置いた場合）。master key を失うと復号できず、トークンの再登録が要る |
 | `/workspace` 以外に保存したデータ・後からインストールしたツール | 原則残らない |
 | 実行中のプロセス | 中断される |
-| 過去のプロジェクトの登録 | 残る（アプリデータの SQLite。いまは読まず、会話の全削除で消える） |
 
 この表は永続マウントを設定したデプロイ環境での挙動を示す。
 イメージ単体で起動するだけでは `/workspace` と会話ストアの永続化は保証されない。
@@ -58,7 +56,7 @@ BFF の agent dir（`PI_CODING_AGENT_DIR`。未設定なら `$HOME/.pi/agent`）
 - 追加スペースはアプリ DB の `spaces(id, name, createdAt, sortOrder)` に保存する。内部 ID は `space-` + 16 桁の hex、表示名とは独立して固定する。既定スペースは固定の選択肢でテーブルへ保存しない。v13 → v14 はテーブル追加だけの加算移行で、既存データを移動・削除しない。並びは `sortOrder` に保存し、一覧は `sortOrder` → `rowid` の順で返す。v21 → v22 は列追加だけの加算移行で、既存行の `sortOrder` は `NULL` のまま（同じ `NULL` 同士は `rowid` = 作成順で並ぶ）。並べ替えは 1 トランザクションで `sortOrder` を 1..n に振り直し、追加は `MAX + 1` で末尾に付く（エージェントと同じ。[api.md](api.md#スペース)）。
 - 会話ログは従来の `<PI_SESSION_STORE>/<sessionId>/` のまま。追加スペースの所属は meta に保存し、live・未ロード・sweep 後・再起動後で保持する。JSONL の SDK 形式は変えない。
 - 既定の作業先・添付は既存パスのまま。追加スペースの作業フォルダと添付は所属スペース配下（[session-files.md](session-files.md#スペースごとの配置)）。
-- セッションは `POST /api/sessions/:id/move` で別のスペースへ引き継げる（過去のプロジェクト会話は同じスペースへのエージェント交代だけ）。meta の `spaceId` とエージェントのスナップショットを書き換え、別スペースなら作業フォルダ / 添付を移動先のパスへ物理移動する（会話ログのフォルダは `<PI_SESSION_STORE>/<sessionId>/` のままで、履歴の `session.jsonl` / `sends.json` は破棄する。`secrets` / `serve_commands` は cwd をキーにするため移動先へ付け替える。[api-session-state.md](api-session-state.md#post-apisessionsidmove)）。
+- セッションは `POST /api/sessions/:id/move` で別のスペースへ引き継げる。meta の `spaceId` とエージェントのスナップショットを書き換え、別スペースなら作業フォルダ / 添付を移動先のパスへ物理移動する（会話ログのフォルダは `<PI_SESSION_STORE>/<sessionId>/` のままで、履歴の `session.jsonl` / `sends.json` は破棄する。`secrets` / `serve_commands` は cwd をキーにするため移動先へ付け替える。[api-session-state.md](api-session-state.md#post-apisessionsidmove)）。
 - 追加スペースは `DELETE /api/spaces/:id` で削除できる。会話（live / 未ロード）・履歴・作業フォルダ / 添付（`<workspace>/.u7agent/spaces/<spaceId>`）・`secrets` / `serve_commands` の cwd キー行・`spaces` 行を消し、`spaces` 行の削除を最後に置いて途中で失敗しても行が残るようにする（そのまま再試行できる）。既定スペースは対象外（400）。削除中はそのスペースを対象にする scoped API が読み取りも含めて 404 になる（[api.md](api.md#スペース)）。
 - 切り替えは会話や実行中ランを消さない。改名は `spaces.name`（表示名）だけを変え、会話の所属・作業フォルダ・添付・`?space=` の値は変えない。リセットは設けず、削除だけができる。空のデモを始めるときは新しいスペースを作成する。
 
@@ -90,7 +88,7 @@ BFF の agent dir（`PI_CODING_AGENT_DIR`。未設定なら `$HOME/.pi/agent`）
 - [target 設定](https://github.com/u7chan/self-hosted-runner/blob/main/deploy/targets.json)
 - [運用手順](https://github.com/u7chan/self-hosted-runner/blob/main/docs/u7agent.md)
 
-分岐した会話は親の作業フォルダと添付を複製して独立し（過去のプロジェクト会話は作業フォルダを共有する。旧形式では共有のまま残るものがある。[session-files.md](session-files.md#分岐した会話の作業フォルダと添付)）、会話の削除は既定でストアのフォルダだけを消して作業フォルダを残す（確認で選んだときだけセッション専用の作業フォルダと添付も消す。過去のプロジェクト会話・旧形式で共有中のフォルダは消せない）。そのため片方を消してももう片方は開ける（分岐元は「削除済み」として表示する）。スペースの削除は根ごと消すので両方消える。旧形式で共有中の会話の別スペースへの引き継ぎは 409 で断る（フォルダを運ぶと共有相手のパスが消えるため）。
+分岐した会話は親の作業フォルダと添付を複製して独立し（旧形式では共有のまま残るものがある。[session-files.md](session-files.md#分岐した会話の作業フォルダと添付)）、会話の削除は既定でストアのフォルダだけを消して作業フォルダを残す（確認で選んだときだけセッション専用の作業フォルダと添付も消す。旧形式で共有中のフォルダは消せない）。そのため片方を消してももう片方は開ける（分岐元は「削除済み」として表示する）。スペースの削除は根ごと消すので両方消える。旧形式で共有中の会話の別スペースへの引き継ぎは 409 で断る（フォルダを運ぶと共有相手のパスが消えるため）。
 
 ## アプリデータ（SQLite）
 
@@ -108,7 +106,7 @@ BFF の agent dir（`PI_CODING_AGENT_DIR`。未設定なら `$HOME/.pi/agent`）
 - `prompts` は定型プロンプトのマスタ、`agent_prompts` がエージェントからの順序付き参照（`agentId` / `promptId` / `position`）を持つ。`agent_prompts.agentId` は `ON DELETE CASCADE`（エージェント削除では参照だけが消え、マスタは残る）、`promptId` は `ON DELETE RESTRICT`（使用中の削除を DB でも止める）。`(agentId, promptId)` の一意制約と `position` の整数 1〜6 の CHECK（型まで検査し、REAL の 1.5 も拒否する）で、同じ ID の重複選択と上限超過を DB でも守る（API 側の 400 / 409 と二重に守るが、業務上の拒否は 503 に化けさせない）。接続で外部キーを有効にする。参照の保存・解除・並べ替えはエージェント本体と同じトランザクションで行う（途中失敗で部分適用を残さない）。
 - NULL と「空」は別の値として保つ。エージェントのスキル / ツール許可リストは NULL（未指定 = 共通は全可視 / 組み込みは全部 ON / ツールは全部 ON）と `"[]"`（すべて OFF）を混同せず、`allowNaturalInvocationBuiltin` / `allowNaturalInvocationFile` の NULL（自然文でも発火する）と 0（発火しない）、`content_settings.imageParams` の NULL（既定なし）と `"{}"`（全モデルの既定を消した状態）、`provider_credentials.updatedAt` の NULL（保存日不明。v6 以前から残る行）も同じ（[api-catalog.md](api-catalog.md#エージェント定義のスキル許可リスト)、[image-generation.md](image-generation.md#画像パラメータの既定)、[model-settings.md](model-settings.md#キーの棚卸し最終保存と最終使用)）。
 - 設定の行は**行が無い = 未設定**を既定の表し方にし、既定へ戻すときは行ごと消す（既定値を保存し直すと、以後コード側の既定を足しても追随しなくなる）。除外名（`archive_settings` / `shared_content_settings`）は行があればその一覧が正で、`[]` は「除外なし」。行が無いときの値は各設定を読む module が持つ。
-- 並びは一覧クエリが列で決める。`agents` と `spaces` は `sortOrder` → `rowid`（作成順）、`prompts` は組み込みが先で自作分が `sortOrder` → `rowid`、`secrets` は `sortOrder` → 名前順（`server/src/app-db.ts`）。追加は `MAX(sortOrder) + 1` を振って末尾に付け、削除しても振り直さない。並べ替えは `PATCH /api/agents/order` / `PATCH /api/spaces/order` / `PATCH /api/prompts/order` / `PATCH /api/secrets/order` が渡された順に 1..n を振り直し、未知・重複の id は捨てる（`server/src/app.ts`）。`projects` / `provider_credentials` / `provider_memos` / `custom_providers` は `rowid` の作成順で返し、並べ替えの API を持たない（`server/src/app-db.ts`。[api-catalog.md](api-catalog.md#エージェントの表示順)）。
+- 並びは一覧クエリが列で決める。`agents` と `spaces` は `sortOrder` → `rowid`（作成順）、`prompts` は組み込みが先で自作分が `sortOrder` → `rowid`、`secrets` は `sortOrder` → 名前順（`server/src/app-db.ts`）。追加は `MAX(sortOrder) + 1` を振って末尾に付け、削除しても振り直さない。並べ替えは `PATCH /api/agents/order` / `PATCH /api/spaces/order` / `PATCH /api/prompts/order` / `PATCH /api/secrets/order` が渡された順に 1..n を振り直し、未知・重複の id は捨てる（`server/src/app.ts`）。`provider_credentials` / `provider_memos` / `custom_providers` は `rowid` の作成順で返し、並べ替えの API を持たない（`server/src/app-db.ts`。[api-catalog.md](api-catalog.md#エージェントの表示順)）。
 - `secrets` / `cloudflare_settings` / `voice_input_settings`（暗号文を持つ）と、`shared_contents` / `shared_content_settings`（行が消えると Cloudflare 側の公開物を追えなくなる・利用者の除外設定が既定へ戻る）は `DROP_TABLES` に入れない。未知の版を開いたときの `recreate(false)` でも消さない（`server/src/app-db-schema.ts`）。`provider_credentials` / `web_search_provider_keys` / `custom_providers` は暗号文を持っていても `DROP_TABLES` に含み、他のアプリデータと一緒に作り直しで消える（プロバイダーのキーとカスタムプロバイダーの定義は再入力が要る）。`secrets` は列追加だけの加算移行を恒久ルールとし、古いビルドへ戻したとき（`recreate`）は放置され、戻すと `CREATE TABLE IF NOT EXISTS` がそのまま合流する（秘密が消える移行を許さない。暗号化の書式は [secrets.md](secrets.md#作業フォルダの環境変数)）。
 - `content_trials` の行は履歴そのもので、時間ベースの自動削除をせず `DROP_TABLES` にも入れない。`content_key_epoch` を別テーブルにするのは、キー削除で `content_settings` の行が消えても世代を残すため（世代が戻ると旧キーの実績が現在のキーの証拠に見えてしまう）。
 - `content_settings` 1 行の積が `generate_image` / `generate_speech` / `generate_bgm` の公開ゲートになる（行の有無・`enabled`・キーが使えるかの積）。キー削除は行ごと消えるため、画像パラメータの既定も一緒に失われる。`image_settings` に生成元だけを分けるのは、その行が消えても生成元の選択を残すためで、OpenRouter のモデルは `content_settings.imageModel` を正のまま写さない（同じ値の正を 2 箇所に持たない）。
@@ -116,7 +114,7 @@ BFF の agent dir（`PI_CODING_AGENT_DIR`。未設定なら `$HOME/.pi/agent`）
 - `shared_contents.extraExcludeNames` は共有物ごとの追加除外（JSON 配列、`NULL` = 追加なし）。読めない値は例外にせず、その行の値だけを「壊れている」として返す（1 行の破損で一覧・停止・削除を止めない）。**この列を知らない古いビルドへ戻すと、更新時に追加除外が効かない。** 値は行に残るが、戻している間は追加除外のある共有物を更新しない。
 - `shared_contents.releasedPaths` は危険ファイルの検出を解除したパス（JSON 配列、`NULL` = 解除なし）で、読めない値の扱いは追加除外と同じ。`shared_contents.autoExcluded` は直近に送信した内容で自動除外したファイルの記録で、表示だけに使うため、読めない値は記録なしとして扱う。**検出を知らない古いビルドへ戻すと、危険ファイルは自動で除外されない。** 戻している間は公開と更新をしない。
 - `shared_contents` はサムネイルのメタだけを持ち、**行が「存在の正」、実体の PNG が「ファイル」**である。更新時刻は版として使い、解除しても消さない（戻すと同じ版・同じ配信 URL が再利用される）。実体の無い行は未設定として読み、起動時の再照合で行のメタを落とし、行の無いファイルは消す（表示や公開の操作は止めない）。
-- `serve_commands` と `secrets` の `cwd` は root 相対の同じキー空間で、会話にも過去のプロジェクトの登録にも従属させない。
+- `serve_commands` と `secrets` の `cwd` は root 相対の同じキー空間で、会話には従属させない。
 - `title_summary_settings` は Off に戻してもモデル・Effort・定義を消さない（本会話のモデルや compaction の要約とは別の行）。`git_settings` の初期 identity は、新規 DB と未設定の既存 DB にだけ入れ、`DELETE` した行を後の版の移行で復活させない。
 - DB の例外文言は `AppDb.open({ sanitizeError })` を通してからログ・health・503 へ出す（bootstrap が可変マスカーを注入し、登録済みの API キーが例外へ現れても生のまま記録しない）。未指定は identity で、これはテストの明示 opt-out。
 - `PRAGMA user_version` をコード側の定数（`APP_DB_SCHEMA_VERSION`）と照合する。古い版（小さい値）は加算的に移行し、足りないテーブルは `CREATE TABLE IF NOT EXISTS` で、足りない列は `PRAGMA table_info` で存在確認してから `ALTER TABLE ... ADD COLUMN` で足して `user_version` を更新する（既存のエージェント / キーを消さない）。加算の更新は `CREATE TABLE IF NOT EXISTS` 群と同じトランザクション内で、途中失敗で列だけ残らない。v14 → v15 の改名だけは例外で、`ALTER TABLE ... RENAME` / `RENAME COLUMN` を `CREATE TABLE IF NOT EXISTS` **より先**に通す（先に CREATE すると空テーブルができて RENAME が失敗する）。`image_settings` と `content_settings` の両方があるときは `content_settings` を正として RENAME せず、v14 の `image_settings` の行は読まない（v42 以降の `image_settings` は生成元を持つ別のテーブルで、行が無ければ既定の OpenRouter）。新しい版（大きい値）のときだけアプリ所有のテーブルを DROP → CREATE する。会話は `session.jsonl` なので作り直しでも消えない。
@@ -149,7 +147,7 @@ BFF の agent dir（`PI_CODING_AGENT_DIR`。未設定なら `$HOME/.pi/agent`）
 ## 会話履歴の扱い
 
 会話は BFF 専用ストアの `PI_SESSION_STORE/<id>/{meta.json,session.jsonl,sends.json}` に保存する。
-`meta.json` は表示用メタデータ（タイトル / エージェントのスナップショット / 過去のプロジェクト会話の cwd / 使用モデル / 会話ごとの通知トグル `notify`）を持ち、
+`meta.json` は表示用メタデータ（タイトル / エージェントのスナップショット / 使用モデル / 会話ごとの通知トグル `notify`）を持ち、
 `session.jsonl` は pi SDK 形式（header + entries、compaction entry を含む）で、読み書きは BFF の `session-store` が行う。
 `sends.json` はまだ entry になっていない送信（未送信）を持つ BFF 専用の補助ファイルで、保存済み entry の run id は JSONL の entry に写した注記（`u7agentRunId`）が正（[session-files.md](session-files.md#sendsjson-と送信id--実行id-の注記)）。
 
@@ -157,14 +155,14 @@ BFF の agent dir（`PI_CODING_AGENT_DIR`。未設定なら `$HOME/.pi/agent`）
 - アイドル 1 時間の sweep はメモリから外すだけで、ストアと作業ディレクトリ・添付は残る。SSE 購読中のセッションは対象外。
 - `meta.json` はタイトルやスナップショットのほか、`pinned` / `notify` と、引き継ぎ・履歴クリアの任意フィールドを持つ。**引き継ぎの記録（操作 ID・時刻・メモの有無・消費済み）と `handoffCleanup`（確定後の履歴削除が未完了）は加算のみの任意フィールド**で、欠落は「引き継ぎなし / 片付け不要」として読み、新しく保存する meta にだけ載せる（旧 meta を書き換えない）。引き継ぎは**確定後にだけ**記録を書き、履歴削除に失敗したときは `handoffCleanup` を残す（次に開くときに削除から再試行する。[run-lifecycle.md](run-lifecycle.md#引き継ぎと復旧)）。
 - **会話履歴のクリア**も同じ加算のみの形で、`historyGeneration`（履歴のクリア / 送信の送り直しで変わる履歴の世代。欠落 = 未クリア）と `historyCleanup`（確定後の旧履歴の削除が未完了）を meta にだけ書く。確定点はこの 2 つとチップの解除・タイトル / 試行・復元したモデル / Effort を同時に保存した時点で、書換え前の失敗は旧履歴を残す。確定後の削除に失敗したときは `historyCleanup` を残して開く要求を 409 にし、次に開いたときに削除から再試行する（[api-session-state.md](api-session-state.md#post-apisessionsidhistoryclear)、[session-files.md](session-files.md#ライフサイクルと排他)）。
-- `DELETE /api/sessions/:id` は既定でストアの履歴だけを消し、作業ディレクトリ（ユーザーのファイル）と添付は残す。`deleteFiles=true` のときだけ、セッション専用の作業ディレクトリと添付もサンドボックスから消す（過去のプロジェクト会話・旧形式で他の会話と共有中・公開サービス稼働中は 409、サンドボックス未設定 / 古い場合は 503 で、セッションとファイルは残す）。
+- `DELETE /api/sessions/:id` は既定でストアの履歴だけを消し、作業ディレクトリ（ユーザーのファイル）と添付は残す。`deleteFiles=true` のときだけ、セッション専用の作業ディレクトリと添付もサンドボックスから消す（旧形式で他の会話と共有中・公開サービス稼働中は 409、サンドボックス未設定 / 古い場合は 503 で、セッションとファイルは残す）。
 - タイトルは GUI の ⋯「名前を変更」（`PATCH /api/sessions/:id/title`）で更新でき、live / 未ロードのどちらでも `meta.json` を書き換える（未ロードでは SDK セッションを開かない。[api-session-state.md](api-session-state.md#patch-apisessionsidtitle)）。由来（`titleOrigin`）と AI 要約の試行（`titleAttempt`）も加算のみの任意フィールドで、欠落は「既存タイトル = 手動 / 未判定」として読む（既存の会話を自動で書き換えない。[session-title.md](session-title.md)）。`titleRequest` は会話メニューからの再要約に使う依頼本文の先頭（マスク済み・600 文字上限）で、初回送信時に保存する。既存 meta に無い場合は最初の user メッセージから作る。`titleAttempt` には失敗理由（マスク済み・300 文字上限）と `skipReason` / `durationMs` / `trigger` も加算で載り、古い値は欠落として読む。
 - エージェント定義のプロファイル（`agent` の system prompt）は作成時に `promptSnapshot` として meta に保存し、復元後の実行内容を定義の変更に依存させない（定義の変更を遡及させない）。**文脈が空の間のエージェント交代では、交代した時点の定義で `agentId` / `agent` / `promptSnapshot` を作り直して保存する**（[api-session-state.md](api-session-state.md#patch-apisessionsidagent)）。スキル本文は `promptSnapshot` に固定せず、ファイルスキル（`.agents/skills`）を復元のたびに再発見して、`read` と `/skill:` の展開がその時点のファイルを読む（[スキルの扱い](#スキルの扱い)）。カタログ撤去前の meta が持つ `agent.skillIds` / `agent.skills` / `promptSnapshot.skills` は読取境界で落とし、会話を開き直して再保存しても復活させない（[session-files.md](session-files.md#metajson)）。
 - モデルは JSONL 最後の `model_change` → meta の `model` → アプリ既定 の順に、設定 → モデル の「利用可能なモデル」で絞った候補と照合する（[model-effort.md](model-effort.md)）。候補外ならアプリ既定へフォールバックし、その実効値を `model_change` へ追記して保存する（アプリ既定が未設定ならフォールバック先が無く、復元は 503 になる）。
 - スキル読み込み（`read` で basename が `SKILL.md`）の表示は専用の保存フィールド / カラムを持たず、**pi entry の raw content（`toolCall` part と `toolResult`）を正として毎回再導出**する（`classifySkillRead()`。導出の契約は [api-sessions.md](api-sessions.md#スキル読み込みskillloads--skill)）。この再導出が成立するのは raw content を保存し続ける場合だけで、projected な `ChatMessage` の列（role / text / usage / metrics）だけを保存する設計にすると再導出できず、別途カラムが要る。現行の `session.jsonl`（SDK 形式）は raw content を保つため、BFF 再起動後に復元したセッションでも同じ位置に出る
 - BFF 計測の時間（`messages[].metrics` の応答時間と `ToolCall.startedAt` / `endedAt` のツール実行時間）は JSONL へ保存しない。応答時間・TTFT・usage はアプリ DB の `assistant_metrics` へ写すため、再起動・アイドル sweep の後も**実測のまま**（`source` 省略 = `≈` 無し）で読み戻せる（[アプリデータ（SQLite）](#アプリデータsqlite)）。ただし SDK は assistant / toolResult の entry に `durationMs`（と toolResult の `toolCallId`）を残すため、応答時間と tok/s は再起動・アイドル sweep の後でも記録値から概算で再導出でき、`source: "recorded"` として `≈` 付きで表示する（[api-sessions.md](api-sessions.md#get-apisessionsid)）。ツール実行時間も同じ材料から再導出できるが、投影へはまだ配線していない（復元後は出ない）。ラン全体の所要時間と結末（user item の `runDurationMs` / `runOutcome` と、ターン最後の本文あり応答 item の `turnEnd`）と圧縮の所要時間（`CompactionInfo.durationMs`）は entry に残らず、復元後は載らない（[run-lifecycle.md](run-lifecycle.md#状態) / [compaction.md](compaction.md#表示仕様)）
 - ストアのレイアウト・検証・書込み手順は [session-files.md](session-files.md) を正とする。
-- 過去のプロジェクト会話は `projectCwd` を meta に持ち、復元時はそのディレクトリをそのまま cwd に使う（スクラッチへは切り替えない。[working-directory.md](working-directory.md#過去のプロジェクト会話)）。`projects` テーブルには過去の登録の行だけが残り、足す経路は無い。
+- 廃止したプロジェクトの会話（meta に `projectCwd` を持つ）は一覧に出さず、開きもしない（[working-directory.md](working-directory.md#廃止したプロジェクトの会話)）。登録の `projects` テーブルは v55 で削除した。
 
 ブラウザのリロード・再接続は、BFF が保持している会話を再取得する動作であり、
 DBへの永続化を意味しない。アイドルセッションの破棄条件などは
@@ -201,9 +199,9 @@ GUI の全履歴（[compaction.md](compaction.md#全履歴の表示閲覧と段�
 
 ## 会話データの範囲
 
-設定 → バックアップ → 会話（`/settings/backup/conversations`）が書き出すのは、会話（履歴は Markdown へ投影）・作業フォルダ・添付・（選んだときだけ）過去のプロジェクトの実フォルダである。SDK のセッション JSONL・アプリデータの行・設定・API キーは入れない。持ち出しは**一方向**で、復元の経路を持たない。
+設定 → バックアップ → 会話（`/settings/backup/conversations`）が書き出すのは、会話（履歴は Markdown へ投影）・作業フォルダ・添付である。SDK のセッション JSONL・アプリデータの行・設定・API キーは入れない。持ち出しは**一方向**で、復元の経路を持たない。
 
-全削除が消すのは、会話（会話ストア）・`.u7agent/` 配下の作業フォルダと添付・会話の cwd に紐づく過去のプロジェクトの登録と環境変数・シークレット・（選んだときだけ）追加スペースの行である。過去のプロジェクトの実ディレクトリ・共有コンテンツ・コンテンツ生成の試行・定義・設定・API キーは残る。アプリデータの削除は 1 トランザクションで、フォルダの削除より後に行う。形式と順序は [conversations-data.md](conversations-data.md) を参照する。
+全削除が消すのは、会話（会話ストア）・`.u7agent/` 配下の作業フォルダと添付・環境変数・シークレット・（選んだときだけ）追加スペースの行である。`.u7agent/` の外の実ディレクトリ・共有コンテンツ・コンテンツ生成の試行・定義・設定・API キーは残る。アプリデータの削除は 1 トランザクションで、フォルダの削除より後に行う。形式と順序は [conversations-data.md](conversations-data.md) を参照する。
 
 ## スキルの扱い
 

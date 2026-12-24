@@ -117,7 +117,7 @@ export * from "./schema";
 export type { CreateBffAppOptions };
 
 /**
- * アプリデータ (SQLite) を読む API の入口。開けていないときは 503 にして、空のカタログや未所属へ
+ * アプリデータ (SQLite) を読む API の入口。開けていないときは 503 にして、空のカタログへ
  * 黙って落とさない (会話ストアの storeError と同じ規約)。変更系のルートでは、何も変わっていないことを
  * 応答契約 (`{ error, state: "not_stored" }`) でも示す。
  */

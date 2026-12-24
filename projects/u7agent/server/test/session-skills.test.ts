@@ -23,7 +23,7 @@ import {
   type SessionSkillsInput,
 } from "../src/session-skills";
 import { jsonBody, jsonPost } from "./http-helpers";
-import { createLegacyProjectSession } from "./legacy-project-session";
+import { createSessionAt } from "./session-at";
 import { asPiBff, createStubPi } from "./stub-pi";
 
 function skillEntry(path: string, name: string, overrides: Partial<SandboxSkillEntry> = {}): SandboxSkillEntry {
@@ -775,14 +775,14 @@ test("GET /api/skills/session は探索の 404 を空、サンドボックス由
   }
 });
 
-test("過去のプロジェクト会話では、作業フォルダ内の .agents/skills を探索しない", async () => {
+test("会話の作業フォルダ内の .agents/skills は探索しない", async () => {
   const root = mkdtempSync(join(tmpdir(), "u7agent-skills-legacy-"));
   const { workspace } = stubWorkspace({
     skills: { "proj/.agents/skills": [skillEntry(join(root, "proj/.agents/skills/writer/SKILL.md"), "writer")] },
   });
   const bff = await createBffApp({ cwd: root, sessionStoreDir: null, pi: asPiBff(createStubPi()), workspace });
   try {
-    const { id } = await createLegacyProjectSession(bff.store, "proj");
+    const { id } = await createSessionAt(bff.store, "proj");
     const listed = await jsonBody(await bff.app.request(`/api/sessions/${id}/skills`));
     assert.equal(listed.cwd, "proj");
     assert.deepEqual(

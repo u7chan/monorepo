@@ -115,10 +115,7 @@ export interface SessionRecord {
   id: string;
   session: PiSessionLike;
   agentId: string;
-  /** 過去のプロジェクト会話が共有する作業ディレクトリ (root 相対)。新規会話は持たない */
-  projectCwd?: string;
-  projectName?: string;
-  /** セッションの作業ディレクトリ (root 相対)。projectCwd があればそれ、無ければ所属スペースのスクラッチ
+  /** セッションの作業ディレクトリ (root 相対)。所属スペースのスクラッチ
    * (root "" は永続化なしの既定スペースだけ)。SDK へも同じ値を cwd として渡す */
   workdir: string;
   /** 会話ストアの絶対パス。空文字は永続化なし */

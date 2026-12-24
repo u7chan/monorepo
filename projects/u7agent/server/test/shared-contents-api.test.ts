@@ -14,9 +14,9 @@ import type { SandboxDownloadPlan } from "../src/sandbox/protocol";
 import { createZipStream, type ZipEntry } from "../src/sandbox/zip";
 import { DEFAULT_SHARED_CONTENT_EXCLUDE_NAMES } from "../src/shared-content-rules";
 import type { SharedContentRow } from "../src/shared-content-repository";
-import { SHARED_CONTENT_PROJECT_SESSION_ROOT, SHARED_CONTENT_RECONCILE_FAILED } from "../src/shared-contents";
+import { SHARED_CONTENT_RECONCILE_FAILED } from "../src/shared-contents";
 import { jsonBody, jsonPatch, jsonPost, jsonPut } from "./http-helpers";
-import { createLegacyProjectSession } from "./legacy-project-session";
+import { createSessionAt } from "./session-at";
 import { asPiBff, createStubPi } from "./stub-pi";
 
 const KEY = `1:${Buffer.alloc(SECRET_KEY_BYTES, 11).toString("base64")}`;
@@ -171,7 +171,7 @@ async function setup(options: SetupOptions = {}) {
     previewSandbox: planSandbox,
     cloudflareFetch: (options.cloudflareFetch ?? cloudflareFetch)(calls),
   });
-  const session = await createLegacyProjectSession(bff.store, "projects/app");
+  const session = await createSessionAt(bff.store, "projects/app");
   await bff.app.request("/api/settings/cloudflare", jsonPut({ accountId: ACCOUNT, apiToken: TOKEN }));
   return {
     bff,
@@ -293,7 +293,7 @@ test("資格情報が未登録なら 409 で受け付けず、行を作らない
 test("一覧は sessionId で絞れる (この会話の共有物) が、指定しなければ全件を返す", async () => {
   const { bff, sessionId, restore } = await setup();
   try {
-    const otherSession = await createLegacyProjectSession(bff.store, "projects/other");
+    const otherSession = await createSessionAt(bff.store, "projects/other");
     const first = await jsonBody(
       await bff.app.request("/api/shared-contents", jsonPost({ sessionId, directory: "dist" })),
     );
@@ -711,10 +711,6 @@ test("preview の異常系はセッションなし 404 / パス不正 400 / フ�
     const file = await bff.app.request("/api/shared-contents/preview", jsonPost({ sessionId, directory: "dist" }));
     assert.equal(file.status, 409);
     assert.equal((await jsonBody(file)).error, "公開するディレクトリではありません");
-    // 作業フォルダ自身の共有は non-project 会話だけ (この session はプロジェクト配下)
-    const root = await bff.app.request("/api/shared-contents/preview", jsonPost({ sessionId, directory: "." }));
-    assert.equal(root.status, 409);
-    assert.equal((await jsonBody(root)).error, SHARED_CONTENT_PROJECT_SESSION_ROOT);
   } finally {
     await restore();
   }
@@ -731,15 +727,10 @@ test("preview の異常系はセッションなし 404 / パス不正 400 / フ�
   }
 });
 
-// 作業フォルダ自身の公開は非プロジェクト会話だけ。公開元はセッションの作業フォルダで、sourceKind で区別する。
-test("`.` はプロジェクト会話で 409、非プロジェクト会話で作業フォルダ自身を公開し sourceKind を返す", async () => {
+// 公開元はセッションの作業フォルダで、sourceKind で区別する。
+test("`.` は作業フォルダ自身を公開し sourceKind を返す", async () => {
   const { bff, sessionId, restore } = await setup();
   try {
-    const rejected = await bff.app.request("/api/shared-contents", jsonPost({ sessionId, directory: "." }));
-    assert.equal(rejected.status, 409);
-    assert.equal((await jsonBody(rejected)).error, SHARED_CONTENT_PROJECT_SESSION_ROOT);
-    assert.deepEqual((await jsonBody(await bff.app.request("/api/shared-contents"))).items, []);
-
     const scratch = await jsonBody(await bff.app.request("/api/sessions", jsonPost({})));
     const scratchId = scratch.sessionId as string;
     const root = `${SESSION_DIR_REL}/${scratchId}`;

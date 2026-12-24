@@ -239,7 +239,7 @@ export function projectSessionSummary({
   hasRawLog: boolean;
   /** その作業ディレクトリの serve 成功実績。無ければ null (実行状況からの起動可否と確認) */
   serveCommand: ServeCommand | null;
-  /** 会話と一緒に作業フォルダと添付を削除できるか (過去のプロジェクト会話・旧形式で共有中は false) */
+  /** 会話と一緒に作業フォルダと添付を削除できるか (旧形式で共有中は false) */
   canDeleteFiles?: boolean;
 }): SessionSummary {
   return {
@@ -255,8 +255,6 @@ export function projectSessionSummary({
     notify: record.notify,
     pinned: record.pinned,
     canHandoff: true,
-    projectSession: record.projectCwd !== undefined,
-    ...(record.projectCwd === undefined ? {} : { projectCwd: record.projectCwd }),
     ...(canDeleteFiles ? { canDeleteFiles: true } : {}),
     ...(record.meta.handoffCleanup ? { handoffCleanup: true } : {}),
     ...(record.meta.historyCleanup ? { historyCleanup: true } : {}),

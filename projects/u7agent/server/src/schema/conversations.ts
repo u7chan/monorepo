@@ -2,9 +2,9 @@
 import { z } from "zod";
 
 export const ConversationExportFolderSchema = z.object({
-  /** 表示用の名前 (会話のタイトルまたはプロジェクト名)。ID や絶対パスは載せない */
+  /** 表示用の名前 (会話のタイトル)。ID や絶対パスは載せない */
   label: z.string(),
-  kind: z.enum(["workspace", "uploads", "project"]),
+  kind: z.enum(["workspace", "uploads"]),
   bytes: z.number().int().nonnegative(),
   entries: z.number().int().nonnegative(),
   /** このフォルダを参照する会話の件数 (共有フォルダは 2 以上) */
@@ -34,8 +34,6 @@ export const ConversationResetCheckSchema = z.object({
   sessions: z.number().int().nonnegative(),
   /** 実行中・圧縮中の会話。削除時に中断する */
   running: z.number().int().nonnegative(),
-  /** 登録を解除するプロジェクト数 (実ディレクトリは消さない) */
-  projects: z.number().int().nonnegative(),
   /** 削除する環境変数 (変数とシークレット) の件数 */
   variables: z.number().int().nonnegative(),
   /** 対象の追加スペース数 (`deleteSpaces` で行ごと消すか、枠を空で残す) */
@@ -64,7 +62,6 @@ export const ConversationResetResultSchema = z.object({
   complete: z.boolean(),
   deleted: z.object({
     sessions: z.number().int().nonnegative(),
-    projects: z.number().int().nonnegative(),
     variables: z.number().int().nonnegative(),
     spaces: z.number().int().nonnegative(),
   }),

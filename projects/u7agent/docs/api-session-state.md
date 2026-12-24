@@ -184,7 +184,7 @@ GET /api/sessions/:id/history?limit=50&before=<itemId>
 
 - `agentId` は省略で現在のエージェントを維持する（現在のエージェントがカタログから消えていても引き継げる）。指定するときは**現在と同じ id でも**新規作成と同じ解決経路（スキルとツールの許可リストを含む）でスナップショットを作り直し、`agentId` / `agent` / `promptSnapshot` を揃えて差し替える（定義の更新を反映する）。未知・削除済みの id は 400。
 - `memo` は省略で false（既存の「引っ越す」の意味を変えない。UI はトグルの値を常に送る）。真では、保存された会話（JSONL の entry と meta）から組み立てた節を作業フォルダ直下の `HANDOFF.md` へ先頭追記する。本文は全文を mask してから長さで切る。ライブの `messages` は使わない（再起動の前後で同じメモになる）。
-- 動かせるのは `projectCwd` を持たないセッションと、`projectCwd` を持っていても**同じスペースへの引き継ぎ**だけ（別スペースは 400。作業ディレクトリが同じで移す先がない）。現在の作業フォルダが `sessionWorkdirRel(id, 現在のスペース)` と一致しない構成も 400。
+- 別スペースへ動かせるのは、専用の作業フォルダを持つ会話だけ。現在の作業フォルダが `sessionWorkdirRel(id, 現在のスペース)` と一致しない構成も 400。
 - 維持: `sessionId` / `title` / `model` / `thinkingLevel` / `pinned` / `notify` / `createdAt`。差し替え: `agent` / `promptSnapshot`（`agentId` 指定時）。破棄: 履歴と未送信。`messageCount` は 0 になり、`lastUsedAt` は更新する。移動先の所属は `default` も含めて `meta.json` に明示的に書く。引き継ぎの記録（操作 ID・時刻・メモの有無・消費済み）と片付けの印も meta の任意フィールドに書く（[persistence.md](persistence.md)）。
 - 実行中 / キュー中 / 圧縮中 / 設定変更中は 409（UI も同じ条件で項目を無効にする）。メモ ON で材料が無い（メッセージ 0 件、JSONL が壊れている）は 400（メモ OFF なら移せる）。片付けが残っている会話の新しい引き継ぎも 409。同じスペースへの引き継ぎは成立する。未知の id / 要求元と所属の不一致 / 未知の移動先スペースは 404。
 - 作業フォルダ / 添付は移動先の親（追加スペースなら `spaces/<spaceId>/sessions` / `spaces/<spaceId>/uploads`、既定へ戻すなら `.u7agent/sessions` / `.u7agent/uploads`）を作ってから移す。移動元が無いときは「運ぶものが無い」として続行し、移動先に既存があるときはマージせず 409（退避先の削除を案内する）。再実行は冪等。
@@ -211,7 +211,7 @@ GET /api/sessions/:id/history?limit=50&before=<itemId>
 - 子の store は temp ディレクトリへ書いて rename で確定する（[session-files.md](session-files.md#metajson)）。`sends.json` は作らず、未送信・通知・ピン・引き継ぎの記録は引き継がない。
 - `agentId` は省略で親のスナップショット（`agentId` / `agent` / `promptSnapshot`）を維持する（カタログから消えていても分岐できる）。指定するときは引き継ぎと同じ解決経路でスナップショットを作り直し、未知・削除済みの id は 400。
 - 子のモデル / Effort の初期値は親の実効値（[session-files.md](session-files.md#モデル--effort-の復元)）。以後の変更は `PATCH /api/sessions/:id/settings` で別々に行い、互いに波及しない。
-- 作業フォルダと添付は親から複製し、子は独立して変更・削除できる（[session-files.md](session-files.md#分岐した会話の作業フォルダと添付)）。過去のプロジェクト会話の子は作業フォルダを共有する（添付は複製する）。親の作業フォルダが無いときは空を作らず 409 で、未ロードの親でも復元（スクラッチの mkdir）より前に検査する。
+- 作業フォルダと添付は親から複製し、子は独立して変更・削除できる（[session-files.md](session-files.md#分岐した会話の作業フォルダと添付)）。親の作業フォルダが無いときは空を作らず 409 で、未ロードの親でも復元（スクラッチの mkdir）より前に検査する。
 - 複製はサンドボックスのディレクトリコピーで行い、`copy-dir-v1` と `no-follow-parents-v1` の両方が無い・機能を確認できない場合は 503。途中で失敗したら子の store / record / 派生データと複製した作業フォルダ・添付を残さず回収する（添付が無い会話は添付を複製しない）。
 - 実行中 / キュー中 / 圧縮中 / 設定変更中 / 停止処理中 / 片付け中は 409。JSONL の破損も 409。保存に失敗したら 500。
 - `parentSessionId` は `SessionSummary` / `SessionPayload` に載る（分岐した会話だけ。親のタイトルはクライアントが同じスペースの一覧から引く）。

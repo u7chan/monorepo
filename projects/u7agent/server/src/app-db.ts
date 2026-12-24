@@ -1,5 +1,5 @@
 /**
- * アプリデータ (プロジェクト / エージェント / 設定) の SQLite ストア。
+ * アプリデータ (エージェント / 設定) の SQLite ストア。
  * 置き場所・スキーマの作り直し・失敗時の扱いは docs/persistence.md を正とする。
  * スキル定義はこの DB ではなくファイル (`.agents/skills`) を正とする。
  */
@@ -436,24 +436,6 @@ export interface OpenAppDbOptions {
    * 登録済みのAPIキーが例外文言へ現れても生のまま記録しない。未指定は identity (テストの明示 opt-out)。
    */
   sanitizeError?: (text: string) => string;
-}
-
-/** 過去に登録されたプロジェクトの行。追加する入口はもう無く、会話データの全削除だけが行を消す */
-export interface ProjectRow {
-  id: string;
-  name: string;
-  /** rootCwd 相対 */
-  cwd: string;
-  createdAt: number;
-}
-
-function projectOf(row: Row): ProjectRow {
-  return {
-    id: text(row.id),
-    name: text(row.name),
-    cwd: text(row.cwd),
-    createdAt: Number(row.createdAt),
-  };
 }
 
 function providerCredentialOf(row: Row): ProviderCredentialRow {
@@ -915,11 +897,10 @@ const APP_SECRET_QUERY_FAILED = "app secret query failed";
 
 /**
  * 会話データの全削除が消す、cwd をキーにする行 (secrets / serve_commands) の選択条件。
- * 登録中のプロジェクトの一覧には依存しない (解除済みのプロジェクトの行も残さないため)。
  */
 export type ConversationCwdSelector =
   | { kind: "all" }
-  /** 既定スペース。`.u7agent/spaces/` の外のすべて (プロジェクトの cwd を含む) */
+  /** 既定スペース。`.u7agent/spaces/` の外のすべて (廃止したプロジェクトの cwd も含む) */
   | { kind: "outsideSpaces" }
   | { kind: "withinSpace"; spaceId: string };
 
@@ -2042,44 +2023,27 @@ export class AppDb {
   }
 
   /**
-   * 会話データの全削除の DB 側を 1 トランザクションで行う。プロジェクトは登録を外すだけで、実ディレクトリには触れない。
+   * 会話データの全削除の DB 側を 1 トランザクションで行う。
    * `spaces` の行は `spaceIds` に渡された分だけで、サンドボックス側の削除が成功したときだけ呼び出し側が渡す。
    */
   deleteConversationData(input: {
     selector: ConversationCwdSelector;
-    deleteProjects: boolean;
     deleteAllMetrics: boolean;
     spaceIds: readonly string[];
-  }): { projects: number; variables: number; spaces: number } {
+  }): { variables: number; spaces: number } {
     const { sql, args } = cwdPredicate(input.selector);
     return this.transaction(() => {
       this.#query((db) => db.prepare(`DELETE FROM serve_commands WHERE ${sql}`).run(...args));
       const variables = this.#query((db) =>
         Number(db.prepare(`DELETE FROM secrets WHERE ${sql}`).run(...args).changes),
       );
-      const projects = input.deleteProjects
-        ? this.#query((db) => Number(db.prepare("DELETE FROM projects").run().changes))
-        : 0;
       if (input.deleteAllMetrics) this.#query((db) => db.prepare("DELETE FROM assistant_metrics").run());
       let spaces = 0;
       for (const id of input.spaceIds) {
         spaces += this.#query((db) => Number(db.prepare("DELETE FROM spaces WHERE id = ?").run(id).changes));
       }
-      return { projects, variables, spaces };
+      return { variables, spaces };
     });
-  }
-
-  listProjects(): ProjectRow[] {
-    return this.#query((db) => (db.prepare("SELECT * FROM projects ORDER BY rowid").all() as Row[]).map(projectOf));
-  }
-
-  /** 移行と全削除のテストが、過去の登録を再現するためにだけ使う */
-  insertProject(project: ProjectRow): void {
-    this.#query((db) =>
-      db
-        .prepare("INSERT INTO projects (id, name, cwd, createdAt) VALUES (?, ?, ?, ?)")
-        .run(project.id, project.name, project.cwd, project.createdAt),
-    );
   }
 
   /** 表示順 (sortOrder 昇順)。移行前の行は NULL なので、同じ NULL 同士は rowid = 作成順で並ぶ */

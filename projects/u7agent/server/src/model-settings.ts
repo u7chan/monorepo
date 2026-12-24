@@ -533,7 +533,7 @@ export class ModelSettingsService {
         return this.#notStored(APP_SECRET_NOT_STORED_MESSAGE);
       }
       try {
-        // 保存日時は DB を持つ (最終使用は保存しない)。projects.createdAt と同じく呼び出し側で作る
+        // 保存日時は DB を持つ (最終使用は保存しない)。値は呼び出し側で作る
         this.#db.saveProviderCredential(provider, secret, Date.now());
       } catch {
         console.warn(`[u7agent] provider key save failed: ${provider}`);
