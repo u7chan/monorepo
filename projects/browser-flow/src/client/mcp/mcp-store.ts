@@ -61,6 +61,13 @@ export const revokeToken = () =>
     newToken.value = ''
   })
 
+function showPermission(id: string, agentAllowed: boolean) {
+  const list = flowList.value
+  if (!list) return
+  const flows = list.flows.map((flow) => (flow.id === id ? { ...flow, agentAllowed } : flow))
+  flowList.value = { ...list, flows }
+}
+
 export async function allowAgent(id: string, allowed: boolean) {
   if (changingPermission.value) return
   changingPermission.value = true
@@ -68,6 +75,8 @@ export async function allowAgent(id: string, allowed: boolean) {
     const response = await api.flows[':id'].agent.$put({ param: { id }, json: { allowed } })
     if (isSignedOut(response)) return
     if (!response.ok) throw new Error(String(response.status))
+    // 一覧の読み直しだけに任せない: 読み直しに失敗すると、許可したフローがオフのまま見える
+    showPermission(id, allowed)
     await loadFlows()
   } catch {
     await loadFlows()
