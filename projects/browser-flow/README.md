@@ -248,7 +248,7 @@ bun run check  # 整形、lint、型、テスト
 | `src/client/ui/`                        | 共通の部品                            |
 | `demo/`                                 | ダミーサイトとフローの例              |
 
-アイコンの元の図は `src/client/assets/icon.svg`。変えたら PNG と ICO も書き出し直す。
+アイコンの元の図は `src/client/assets/icon.svg`。変えたら PNG と ICO も書き出し直す。`index.html` と `manifest.webmanifest` の `?v=` の数字も上げる。URL が同じだと、ブラウザーに残った古いアイコンが 1 日ほど出続ける。
 
 - `icon-192`、`icon-512` は角丸つき。`apple-touch-icon`（180px）は OS が角を切るので、全面を塗る
 - `icon-maskable-512` は全面を塗り、線を 0.85 倍にして、中央の安全領域（直径 80%）に収める
