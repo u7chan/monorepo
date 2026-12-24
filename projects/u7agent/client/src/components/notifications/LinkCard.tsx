@@ -8,7 +8,7 @@ export type LinkCardProps = {
 /** 通知に載せるリンクのベース URL。空ならリンク行ごと出さない (サーバーの契約と同じ) */
 export function LinkCard({ value, onChange }: LinkCardProps) {
   return (
-    <NotificationCard title="リンク">
+    <NotificationCard title="Discord のリンク">
       <div className="grid gap-1">
         <span className="text-2xs text-ink-soft">通知から会話を開く URL のベース</span>
         <div className="flex flex-wrap items-center gap-2">

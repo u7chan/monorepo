@@ -138,6 +138,8 @@ SDK はツール出力をいくつかの方法で切り詰める。キーが切�
 | `web_search_provider_keys`（設定 → Web 検索） | 同上 | provider id |
 | `voice_input_settings`（設定 → 音声入力。OpenAI Platform のキー） | 同上（1 行） | `apiKey` |
 | `notification_settings`（Discord Webhook URL） | `webhookCiphertext` / `webhookNonce` / `webhookKeyVersion` | `webhookUrl` |
+| `push_keys`（Web 通知の署名の秘密鍵。公開鍵は平文） | `ciphertext` / `nonce` / `keyVersion`（1 行） | `vapid` |
+| `push_subscriptions`（Web 通知の端末の endpoint と鍵） | 同上 | `subscription:<id>` |
 
 - AAD は `u7agent-app-secret:<scope>:<owner>` で、環境変数シークレットの `u7agent-secret:<kind>:<name>` とはラベルを分ける。用途（テーブル）と所有者を AAD に含めるため、別の用途・別の行へ差し替えた暗号文は復号できない
 - nonce は保存のたびに作り直し、認証タグは暗号文の末尾に付ける。保存形式は `secrets` / `cloudflare_settings` と同じ
@@ -156,7 +158,7 @@ SDK はツール出力をいくつかの方法で切り詰める。キーが切�
 
 ### 平文で残るもの
 
-DB 全体が暗号化されるわけではない。暗号化されるのは環境変数のシークレットと上記の APIキー / Webhook URL だけで、以下は従来どおり平文である。
+DB 全体が暗号化されるわけではない。暗号化されるのは環境変数のシークレットと上記の表の値だけで、以下は従来どおり平文である。
 
 - `provider_memos.memo`（秘密情報として扱わない人間用メモ。マスカーへも登録しない）
 - `secrets.plaintext`（種別 = 変数）と、変数の値が現れる詳細 API（`GET /api/secrets/:secretId`）と画面

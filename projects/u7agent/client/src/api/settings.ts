@@ -37,6 +37,8 @@ import type {
   UpdateContentSpeechBody,
   UpdateCustomProviderBody,
   UpdateModelAvailabilityBody,
+  PushSubscriptionBody,
+  PushViewingBody,
   UpdateNotificationsBody,
   UpdateTitleSummaryBody,
   VoiceInputMutationResponse,
@@ -62,6 +64,30 @@ export const updateNotifications = async (input: UpdateNotificationsBody): Promi
 export const testNotification = async (): Promise<NotificationResult> => {
   const res = await ensureOk(client.api.notifications.test.$post());
   return res.json();
+};
+
+export const ensurePushKey = async (): Promise<{ publicKey: string }> => {
+  const res = await ensureOk(client.api.notifications.push.key.$post());
+  return res.json();
+};
+
+export const subscribePush = async (input: PushSubscriptionBody): Promise<{ id: string }> => {
+  const res = await ensureOk(client.api.notifications.push.subscription.$put({ json: input }));
+  return res.json();
+};
+
+export const unsubscribePush = async (id: string): Promise<void> => {
+  await ensureOk(client.api.notifications.push.subscription.$delete({ json: { id } }));
+};
+
+export const testPush = async (id: string): Promise<NotificationResult> => {
+  const res = await ensureOk(client.api.notifications.push.test.$post({ json: { id } }));
+  return res.json();
+};
+
+/** 画面を閉じる途中でも届くよう keepalive で送る */
+export const reportPushViewing = async (input: PushViewingBody): Promise<void> => {
+  await ensureOk(client.api.notifications.push.viewing.$post({ json: input }, { init: { keepalive: true } }));
 };
 
 /** 保存 (PUT) も既定に戻す (DELETE) も GET と同じ形を返すので、画面は応答をそのまま次の状態にできる */

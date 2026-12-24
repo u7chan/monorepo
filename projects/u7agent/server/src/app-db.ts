@@ -201,6 +201,18 @@ export interface NotificationSettingsRow {
   lastResult: NotificationResult | null;
 }
 
+/** Web 通知の署名鍵。公開鍵は購読時にブラウザへ渡す */
+export interface PushKeyRow extends StoredAppSecret {
+  publicKey: string;
+}
+
+/** Web 通知を受け取る端末。endpoint と鍵は暗号文の中だけにある */
+export interface PushSubscriptionRow extends StoredAppSecret {
+  id: string;
+  updatedAt: number;
+  lastResult: NotificationResult | null;
+}
+
 /**
  * Web 検索の設定の保存行。**行が無い = 既定（無効 / Exa）**で、行があるときは enabled と provider が正。
  * 保存値は 0 / 1 のどちらかで、API では boolean に読み替える。provider は未知の値もそのまま返し、
@@ -1141,6 +1153,71 @@ export class AppDb {
           settings.lastResult ? JSON.stringify(settings.lastResult) : null,
         ),
     );
+  }
+
+  getPushKey(): PushKeyRow | undefined {
+    const row = this.#secretQuery((db) => db.prepare("SELECT * FROM push_keys WHERE id = 1").get() as Row | undefined);
+    const secret = row && storedAppSecretOf(row, "push_keys");
+    return row && secret ? { ...secret, publicKey: text(row.publicKey) } : undefined;
+  }
+
+  /** 署名鍵を置き換える。古い鍵で作った購読へは送れないため、同じトランザクションで消す */
+  replacePushKey(key: PushKeyRow): void {
+    this.transaction(() => {
+      this.#secretQuery((db) => db.prepare("DELETE FROM push_subscriptions").run());
+      this.#secretQuery((db) =>
+        db
+          .prepare(
+            "INSERT OR REPLACE INTO push_keys (id, publicKey, ciphertext, nonce, keyVersion) VALUES (1, ?, ?, ?, ?)",
+          )
+          .run(key.publicKey, key.ciphertext, key.nonce, key.keyVersion),
+      );
+    });
+  }
+
+  listPushSubscriptions(): PushSubscriptionRow[] {
+    const rows = this.#secretQuery(
+      (db) => db.prepare("SELECT * FROM push_subscriptions ORDER BY updatedAt DESC, id").all() as Row[],
+    );
+    return rows.flatMap((row) => {
+      const secret = storedAppSecretOf(row, "push_subscriptions");
+      if (!secret) return [];
+      const lastResult = jsonObject<NotificationResult>(row.lastResult) ?? null;
+      return [{ ...secret, id: text(row.id), updatedAt: Number(row.updatedAt), lastResult }];
+    });
+  }
+
+  /** 端末を登録 / 更新し、`max` を超えた分は更新が古い端末から消す。直近結果は保つ */
+  savePushSubscription(row: Omit<PushSubscriptionRow, "lastResult">, max: number): void {
+    this.transaction(() => {
+      this.#secretQuery((db) =>
+        db
+          .prepare(
+            `INSERT INTO push_subscriptions (id, ciphertext, nonce, keyVersion, updatedAt) VALUES (?, ?, ?, ?, ?)
+             ON CONFLICT(id) DO UPDATE SET ciphertext = excluded.ciphertext, nonce = excluded.nonce,
+               keyVersion = excluded.keyVersion, updatedAt = excluded.updatedAt`,
+          )
+          .run(row.id, row.ciphertext, row.nonce, row.keyVersion, row.updatedAt),
+      );
+      this.#secretQuery((db) =>
+        db
+          .prepare(
+            `DELETE FROM push_subscriptions WHERE id <> ? AND id NOT IN
+               (SELECT id FROM push_subscriptions WHERE id <> ? ORDER BY updatedAt DESC, id LIMIT ?)`,
+          )
+          .run(row.id, row.id, max - 1),
+      );
+    });
+  }
+
+  savePushResult(id: string, result: NotificationResult): void {
+    this.#secretQuery((db) =>
+      db.prepare("UPDATE push_subscriptions SET lastResult = ? WHERE id = ?").run(JSON.stringify(result), id),
+    );
+  }
+
+  deletePushSubscription(id: string): void {
+    this.#secretQuery((db) => db.prepare("DELETE FROM push_subscriptions WHERE id = ?").run(id));
   }
 
   readArchiveExcludeNames(): string[] | undefined {

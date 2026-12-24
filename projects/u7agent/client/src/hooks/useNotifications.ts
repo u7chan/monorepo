@@ -4,6 +4,7 @@ import { messageFor } from "../lib/errors";
 import { draftBody, draftFromSettings, draftIsDirty, syncDraft, type NotificationDraft } from "../lib/notifications";
 import { MEMORY_NOTE } from "../lib/settingsNotes";
 import type { NotificationResult, NotificationsResponse } from "../types";
+import { usePushDevice } from "./usePushDevice";
 import { alwaysCurrent, createLoadingTracker, createRequestGate } from "./requestGate";
 
 /** 一覧 (4 秒) と同じ間隔。バックグラウンドのラン完了で直近結果が変わっても、⚠ をリロードなしで反映する */
@@ -62,6 +63,8 @@ export function useNotifications() {
     },
     [applySettings, beginLoad],
   );
+
+  const push = usePushDevice(settings, refresh);
 
   /** 再読み込み。下書きは保存値から作り直す (URL の入力途中でも捨てる) */
   const reload = useCallback(async (): Promise<void> => {
@@ -152,6 +155,7 @@ export function useNotifications() {
     testing,
     reloading,
     note,
+    push,
     reload,
     save,
     test,

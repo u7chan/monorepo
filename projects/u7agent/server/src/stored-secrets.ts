@@ -9,11 +9,15 @@ import type {
   CustomProviderRow,
   NotificationSettingsRow,
   ProviderCredentialRow,
+  PushKeyRow,
+  PushSubscriptionRow,
   SecretRow,
   StoredAppSecret,
   VoiceInputSettingsRow,
 } from "./app-db";
 import { MIN_SECRET_LENGTH } from "./redact";
+import type { PushSubscriptionBody } from "./schema";
+import { PUSH_VAPID_OWNER, pushSubscriptionOwner } from "./web-push";
 import type { AppSecretCipher, AppSecretScope, SecretCipher } from "./secret-crypto";
 
 /** 各サービスが AAD に使う固定の所有者名。変更すると保存済みの値を復号できなくなる */
@@ -30,6 +34,8 @@ export interface StoredSecretReader {
   listWebSearchProviderKeys(): { provider: string; secret: StoredAppSecret }[];
   readVoiceInputSettings(): VoiceInputSettingsRow | undefined;
   getNotificationSettings(): NotificationSettingsRow | undefined;
+  getPushKey(): PushKeyRow | undefined;
+  listPushSubscriptions(): PushSubscriptionRow[];
   readCloudflareSettings(): CloudflareSettingsRow | undefined;
   listAllSecretValueRows(): SecretRow[];
 }
@@ -52,6 +58,12 @@ export interface StoredSecretValues {
   undecryptable: number;
 }
 
+/** 購読は JSON で保存するため、伏せる対象の値だけを取り出す */
+function pushSubscriptionSecrets(plaintext: string): string[] {
+  const { endpoint, keys } = JSON.parse(plaintext) as PushSubscriptionBody;
+  return [endpoint, keys.auth];
+}
+
 /**
  * 保存済みの暗号文を全件復号する。1 件の失敗で止めず、復号できなかった件数だけを返す
  * (呼び出し側が「一部でも復号できないなら出力しない」か「できる分だけ登録する」かを決める)。
@@ -62,11 +74,16 @@ export function decryptStoredSecrets(reader: StoredSecretReader, ciphers: Stored
   const unretainedAtStartup: string[] = [];
   let undecryptable = 0;
 
-  const app = (scope: AppSecretScope, owner: string, secret: StoredAppSecret | null | undefined): void => {
+  const app = (
+    scope: AppSecretScope,
+    owner: string,
+    secret: StoredAppSecret | null | undefined,
+    secretsIn: (plaintext: string) => string[] = (plaintext) => [plaintext],
+  ): void => {
     if (!secret) return;
     try {
       if (!ciphers.app) throw new Error("no cipher");
-      values.push(ciphers.app.decrypt(scope, owner, secret));
+      values.push(...secretsIn(ciphers.app.decrypt(scope, owner, secret)));
     } catch {
       undecryptable += 1;
     }
@@ -96,6 +113,10 @@ export function decryptStoredSecrets(reader: StoredSecretReader, ciphers: Stored
   for (const row of reader.listWebSearchProviderKeys()) app("web_search_provider_keys", row.provider, row.secret);
   app("voice_input_settings", VOICE_INPUT_OWNER, reader.readVoiceInputSettings());
   app("notification_settings", NOTIFICATION_WEBHOOK_OWNER, reader.getNotificationSettings()?.webhook);
+  app("push_keys", PUSH_VAPID_OWNER, reader.getPushKey());
+  for (const row of reader.listPushSubscriptions()) {
+    app("push_subscriptions", pushSubscriptionOwner(row.id), row, pushSubscriptionSecrets);
+  }
   const cloudflare = reader.readCloudflareSettings();
   if (cloudflare) named(CLOUDFLARE_TOKEN_NAME, "secret", cloudflare);
   for (const row of reader.listAllSecretValueRows()) {

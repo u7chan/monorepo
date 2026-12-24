@@ -212,6 +212,7 @@ test("a test send posts an embed and stores the shared last result", async () =>
       webhookAvailable: false,
       webhookEvaluated: true,
       webhookErrorMessage: null,
+      push: { supported: true, errorMessage: null, publicKey: null, devices: [] },
     });
     // 設定の保存では送信しない
     assert.equal(calls.length, 0);
@@ -578,6 +579,7 @@ test("the notifications API keeps the webhook URL write-only", async () => {
           webhookAvailable: false,
           webhookEvaluated: true,
           webhookErrorMessage: null,
+          push: { supported: true, errorMessage: null, publicKey: null, devices: [] },
         });
 
         const rejected = await bff.app.request(
@@ -623,6 +625,7 @@ test("the notifications API keeps the webhook URL write-only", async () => {
           webhookEvaluated: true,
           webhookErrorMessage: null,
           baseUrl: "http://127.0.0.1:5173",
+          push: { supported: true, errorMessage: null, publicKey: null, devices: [] },
         });
         assert.equal((await bff.app.request("/api/notifications/test", { method: "POST" })).status, 400);
       } finally {

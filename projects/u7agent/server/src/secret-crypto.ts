@@ -139,7 +139,9 @@ export type AppSecretScope =
   | "content_settings"
   | "web_search_provider_keys"
   | "voice_input_settings"
-  | "notification_settings";
+  | "notification_settings"
+  | "push_keys"
+  | "push_subscriptions";
 
 /** AAD はラベル + 用途 + 所有者。所有者は provider id や固定の列名で、行を別の用途へ差し替えると復号できない */
 function appAdditionalData(scope: AppSecretScope, owner: string): Buffer {

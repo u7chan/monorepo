@@ -53,6 +53,7 @@ import { fileRefRequestForSession } from "./lib/fileRefRequest";
 import type { FileRefTarget } from "./lib/fileRef";
 import { classifyFileRefFailure, createFileRefOpener, fileRefCheckPath, type FileRefCheck } from "./lib/fileRefOpen";
 import { resolveActivitySidebarPlacement, resolveSidebarPlacement } from "./lib/layout";
+import { useOpenSessionFromPush, usePushViewingReport } from "./hooks/usePushDevice";
 import { listenConversationReset, notifyConversationReset } from "./lib/conversationResetSignal";
 import { openOwnerSession } from "./lib/ownerLink";
 import { queuedSendsOf } from "./lib/queueWait";
@@ -639,7 +640,7 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
   );
 
   /**
-   * 設定面のリンク（共有物の公開元 / ランタイムの起動元）から会話へ移る。所属が別スペースなら
+   * 設定面のリンク（共有物の公開元 / ランタイムの起動元）と Web 通知から会話へ移る。所属が別スペースなら
    * 会話を URL に載せてから切り替える (切替は App ごと作り直すため順序を入れ替えない)。
    */
   const openSettingsSession = useCallback(
@@ -660,6 +661,9 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
     },
     [app, backToChat, navigate, space],
   );
+
+  useOpenSessionFromPush(({ sessionId, spaceId }) => openSettingsSession(sessionId, spaceId));
+  usePushViewingReport(app.notifications.push.deviceId, route.view === "chat" ? app.sessionId : "");
 
   // 会話の通知トグル。note は On で配信できない間は常に、Off では押した後だけ出す (Off へは常に戻せる)。
   // deliverable (色とラベルの根拠) と notifyCannotEnable (押下を止める根拠) を混ぜない
@@ -694,7 +698,7 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
     onSelectMode: selectMode,
     activeSettingsSection: settingsSection,
     // 設定ナビの ⚠。通知設定は facade が持つため、ページを開いていなくても反映される
-    notificationsFailed: notificationHasFailure(app.notifications.settings),
+    notificationsFailed: notificationHasFailure(app.notifications.settings, app.notifications.push.lastResult),
     sessions: spaceSessions,
     sessionId: app.sessionId,
     agents: app.agents,

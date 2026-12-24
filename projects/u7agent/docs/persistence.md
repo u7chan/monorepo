@@ -31,6 +31,7 @@ GUI の会話履歴は **BFF 専用の会話ストア**（`PI_SESSION_STORE`）�
 | Git のグローバル identity（アプリデータの SQLite、`git_settings`） | 残る（ストアを永続ボリュームに置いた場合。サンドボックスへは次の bash から・[sandbox.md](sandbox.md#git-identity)） |
 | Web 検索の provider ごとのAPIキー（アプリデータの SQLite、`web_search_provider_keys`） | 残る（ストアを永続ボリュームに置いた場合。暗号化・[web-search.md](web-search.md#設定既定-provider-と-apiキー)） |
 | Discord の Webhook URL（アプリデータの SQLite、`notification_settings`） | 残る（ストアを永続ボリュームに置いた場合。暗号化・[notifications.md](notifications.md)） |
+| Web 通知の署名鍵と端末（アプリデータの SQLite、`push_keys` / `push_subscriptions`） | 残る（ストアを永続ボリュームに置いた場合。暗号化・[notifications.md](notifications.md#web-通知)）。消えた場合は端末ごとに有効にし直す |
 | OAuth サインインの資格情報（`<agentDir>/auth.json`） | 残る（agent dir を永続マウントした場合）。マウントしていなければ消え、サインインし直しが要る（[model-settings.md](model-settings.md#oauth-サインイン)） |
 | モデル定義の上書き（`<agentDir>/models.json`。カスタム provider / モデルの定義） | 残る（agent dir を永続マウントした場合）。マウントしていなければ消える |
 | モデルカタログのキャッシュ（`<agentDir>/models-store.json`。SDK が書く） | 残る（agent dir を永続マウントした場合）。マウントしていなければ同梱カタログへ戻る（[モデルカタログのキャッシュ](#モデルカタログのキャッシュsdk)） |
