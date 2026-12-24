@@ -358,7 +358,7 @@ describe('inspectPage', () => {
 
   it('あとから表示される文字も拾う', async () => {
     const texts = await textsOf(
-      `<script>fetch('/').then(() => { document.body.innerHTML = '<p>届いた</p>' })</script>`,
+      `<body><script>fetch('/').then(() => { document.body.innerHTML = '<p>届いた</p>' })</script>`,
     )
     expect(texts.map(({ text }) => text)).toEqual(['届いた'])
   })

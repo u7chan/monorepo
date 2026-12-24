@@ -45,6 +45,7 @@ jobs:
       - name: Test CD action scripts
         run: |
           ./.github/actions/get-changed-directories/test-diff-detection.sh
+          ./.github/actions/get-changed-directories/test-push-base.sh
           ./.github/actions/set-image-tag/test-image-tags.sh
           ./.github/actions/build-docker-images/test-multi-tags.sh
           ./.github/actions/push-docker-images/test-multi-tags.sh

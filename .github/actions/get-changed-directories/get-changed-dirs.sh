@@ -119,7 +119,14 @@ trap 'rm -f "$diff_output"' EXIT
 diff_with_renames "$NEW_REF" "$OLD_REF" > "$diff_output"
 
 echo "> diff $(git rev-parse --short "$NEW_REF") ($NEW_REF) -> $(git rev-parse --short "$OLD_REF") ($OLD_REF)"
-cat "$diff_output"
+
+# 両端の差分だけで決めない: 途中の push で配布した変更を取り消すと差分に現れず、配布済みのイメージが戻らない
+if [[ -n "${2:-}" ]]; then
+  git -c core.quotePath=false log --first-parent --diff-merges=first-parent --no-renames --name-only --format= \
+    "$OLD_REF..$NEW_REF" >> "$diff_output"
+fi
+
+sort -u "$diff_output"
 echo ""
 
 # 変更ファイルからプロジェクトルートを探索

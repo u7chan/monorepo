@@ -2,7 +2,8 @@
 
 # push-docker-images の複数タグテスト
 # What: スペース区切りの複数タグをすべて push し、deploy handoff と
-#       project_names_csv を出力することをモックモードで検証する
+#       project_names_csv を出力することをモックモードで検証する。
+#       イメージがないプロジェクトを飛ばし、project_names_csv に含めないことも検証する
 
 set -euo pipefail
 
@@ -66,6 +67,34 @@ assert_eq "deploy handoff の件数" "2" "$(grep -c 'Deploy handoff' "$WORK_DIR/
 assert_contains "latest の handoff を出す" "image_tag=latest" "$WORK_DIR/script.log"
 assert_contains "SHA タグの handoff を出す" "image_tag=sha-abc1234" "$WORK_DIR/script.log"
 assert_eq "project_names_csv を出力する" "example" "$(sed -n 's/^project_names_csv=//p' "$WORK_DIR/github_output")"
+
+echo ""
+echo "=== イメージがないプロジェクトのテスト ==="
+
+mkdir -p "$WORK_DIR/bin"
+cat > "$WORK_DIR/bin/docker" << 'EOF'
+#!/bin/bash
+echo "docker $*" >> "$DOCKER_LOG"
+[[ "$1 $2" != "image inspect" || "$3" != */broken:* ]]
+EOF
+chmod +x "$WORK_DIR/bin/docker"
+
+export DOCKER_LOG="$WORK_DIR/docker.log"
+run_push() {
+  : > "$DOCKER_LOG"
+  : > "$GITHUB_OUTPUT"
+  echo "$1" > build_projects.txt
+  PATH="$WORK_DIR/bin:$PATH" MOCK_DOCKER_COMMANDS="false" \
+    bash "$SCRIPT" "registry.example" "user" "pass" "latest sha-abc1234" > "$WORK_DIR/script.log" 2>&1
+}
+
+run_push "projects/first,projects/broken,projects/last"
+assert_eq "イメージがあるプロジェクトだけを push する" "first:latest first:sha-abc1234 last:latest last:sha-abc1234" \
+  "$(sed -n 's#^docker push registry.example/owner/repo/##p' "$DOCKER_LOG" | paste -sd' ' -)"
+assert_eq "push したプロジェクトだけを出力する" "first,last" "$(sed -n 's/^project_names_csv=//p' "$GITHUB_OUTPUT")"
+
+run_push "projects/broken"
+assert_eq "push したものがなければ空を出力する" "project_names_csv=" "$(cat "$GITHUB_OUTPUT")"
 
 echo ""
 echo "=== Results ==="

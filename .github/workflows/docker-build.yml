@@ -19,6 +19,8 @@ on:
 
 permissions:
   contents: read
+  # 直前の CD の結果を調べる
+  actions: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
@@ -51,12 +53,31 @@ jobs:
           echo "build_source_sha=$(git rev-parse HEAD)"
           git log -1 --format='build_source_commit=%H %s'
 
+      # 失敗した push の変更は、後続の push の差分には現れない。直前の CD が成功していなければ、
+      # 最後に成功した CD から比較して、取り残したプロジェクトも拾う。
+      - name: Resolve comparison base
+        if: github.event_name == 'push'
+        id: resolve_base
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+
+          runs="repos/$GITHUB_REPOSITORY/actions/workflows/docker-build.yml/runs?branch=main&event=push&per_page=100"
+          # 失敗が続くと、最後の成功は直近の一覧に入らない
+          recent="$(gh api "$runs")"
+          succeeded="$(gh api "$runs&status=success")"
+          base="$(printf '%s\n' "$recent" "$succeeded" \
+            | ./.github/actions/get-changed-directories/resolve-push-base.sh "$PUSH_BEFORE" "$GITHUB_RUN_ID")"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+
       - name: Get Changed Directories
         if: github.event_name == 'push'
         uses: ./.github/actions/get-changed-directories
         with:
-          # ビルドするソースは最新 main だが、変更検出はこの push 自身の差分で行う
-          old-ref: ${{ github.event.before }}
+          # ビルドするソースは最新 main だが、変更検出は push の差分で行う
+          old-ref: ${{ steps.resolve_base.outputs.base }}
           new-ref: ${{ github.event.after }}
 
       - name: Get Changed Projects
@@ -79,6 +100,7 @@ jobs:
           ref_input: ${{ github.event.inputs.ref }}
 
       - name: Build Docker Images
+        id: build_images
         if: env.BUILD_PROJECT != ''
         uses: ./.github/actions/build-docker-images
         with:
@@ -90,8 +112,9 @@ jobs:
         run: |
           docker images
 
+      # 一部のビルドが失敗しても、ビルドできたプロジェクトは送信まで進める（ジョブは失敗のまま終わる）
       - name: Push Docker Images
-        if: env.BUILD_PROJECT != ''
+        if: ${{ !cancelled() && (steps.build_images.outcome == 'success' || steps.build_images.outcome == 'failure') }}
         id: push_images
         uses: ./.github/actions/push-docker-images
         with:
@@ -100,7 +123,7 @@ jobs:
           image_tags: ${{ steps.set-image-tag.outputs.image_tags }}
 
       - name: Show pushed images
-        if: steps.push_images.outputs.project_names_csv != ''
+        if: ${{ !cancelled() && steps.push_images.outputs.project_names_csv != '' }}
         env:
           PROJECT_NAMES_CSV: ${{ steps.push_images.outputs.project_names_csv }}
           IMAGE_TAGS: ${{ steps.set-image-tag.outputs.image_tags }}
@@ -117,7 +140,7 @@ jobs:
           done
 
       - name: Show manual deploy inputs
-        if: github.event_name == 'workflow_dispatch' && steps.push_images.outputs.project_names_csv != ''
+        if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && steps.push_images.outputs.project_names_csv != '' }}
         env:
           PROJECT_NAMES_CSV: ${{ steps.push_images.outputs.project_names_csv }}
           IMAGE_TAG: ${{ steps.set-image-tag.outputs.image_tag }}
@@ -131,7 +154,7 @@ jobs:
           done
 
       - name: Clean Up Docker Images
-        if: steps.push_images.outputs.project_names_csv != ''
+        if: ${{ !cancelled() && steps.push_images.outputs.project_names_csv != '' }}
         uses: ./.github/actions/cleanup-docker-images
         with:
           token: ${{ secrets.PRIVATE_REPO_TOKEN }}

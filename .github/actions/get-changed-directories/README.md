@@ -16,7 +16,11 @@
 | `old-ref` | 比較する古い側の ref | No | 空（PR は `refs/remotes/origin/$GITHUB_BASE_REF`、それ以外は `HEAD~1`） |
 | `new-ref` | 比較する新しい側の ref | No | 空（`HEAD`） |
 
-push イベントでは `github.event.before` と `github.event.after` を渡します。CD は最新 `main` を checkout してビルドするため、checkout した `HEAD` ではなく push 自身の差分を検出する必要があります。
+push イベントの CD では、`old-ref` に `resolve-push-base.sh` が決めた commit、`new-ref` に `github.event.after` を渡します。CD は最新 `main` を checkout してビルドするため、checkout した `HEAD` ではなく push の差分を検出する必要があります。
+
+`resolve-push-base.sh` は、直前の CD が成功していれば `github.event.before` を、失敗やキャンセルなら最後に成功した CD の commit を返します。失敗した push で更新できなかったプロジェクトを、次の push で拾うためです。
+
+`old-ref` を指定した場合は、両端の差分に加えて、範囲内の各コミット（マージコミットは最初の親との差分）の変更も含めます。失敗した CD が一部のプロジェクトだけを配布したあと、その変更を取り消しても、取り消した版を配布し直すためです。
 
 ## 出力
 
@@ -72,6 +76,12 @@ cd .github/actions/get-changed-directories
 
 このテストは一時 git リポジトリを作成し、複数コミットの push、リネーム、ref 解決失敗、プルリクエスト経路、引数省略時の比較を検証します。
 
+```bash
+./test-push-base.sh
+```
+
+このテストは CD の実行一覧の例を渡し、push の CD の比較元を検証します。
+
 ### リポジトリの差分を使うテスト
 
 ```bash
@@ -111,8 +121,10 @@ export GITHUB_BASE_REF="main"
 .github/actions/get-changed-directories/
 ├── action.yml                # アクション定義
 ├── get-changed-dirs.sh       # メインスクリプト
+├── resolve-push-base.sh      # push の CD の比較元を決めるスクリプト
 ├── test-local.sh             # 現在のリポジトリで実行するテスト
 ├── test-diff-detection.sh    # 変更検出のテスト
+├── test-push-base.sh         # push の CD の比較元のテスト
 └── README.md                 # このファイル
 ```
 

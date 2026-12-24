@@ -152,7 +152,7 @@ fi
 
 echo "Push project count: ${#PROJECT_ARRAY[@]}"
 
-# PROJECT_ARRAYからproject_nameのみを抽出し、カンマ区切りの文字列を作成
+# Imageのpush処理
 PROJECT_NAMES_CSV=""
 for project in "${PROJECT_ARRAY[@]}"; do
   # 空行をスキップ
@@ -160,26 +160,7 @@ for project in "${PROJECT_ARRAY[@]}"; do
 
   # プロジェクト名を取得（パスの最後の部分）
   project_name=$(basename "$project")
-  if [[ -z "$PROJECT_NAMES_CSV" ]]; then
-    PROJECT_NAMES_CSV="$project_name"
-  else
-    PROJECT_NAMES_CSV+=",$project_name"
-  fi
-done
-
-# GitHub ActionsのStep共通変数に格納（GITHUB_OUTPUTが設定されている場合のみ）
-if [[ -n "$GITHUB_OUTPUT" ]]; then
-  echo "project_names_csv=$PROJECT_NAMES_CSV" >> "$GITHUB_OUTPUT"
-  echo "[INFO] Set project_names_csv to GITHUB_OUTPUT: $PROJECT_NAMES_CSV"
-fi
-
-# Imageのpush処理
-for project in "${PROJECT_ARRAY[@]}"; do
-  # 空行をスキップ
-  [[ -z "$project" ]] && continue
-
-  # プロジェクト名を取得（パスの最後の部分）
-  project_name=$(basename "$project")
+  image_found=true
 
   for image_tag in $IMAGE_TAGS; do
     # GitHub Container Registry URI を構築
@@ -216,9 +197,20 @@ for project in "${PROJECT_ARRAY[@]}"; do
       fi
     else
       echo "Warning: Image $GHCR_URI not found locally. Skipping push."
+      image_found=false
     fi
   done
+
+  if [[ "$image_found" == "true" ]]; then
+    PROJECT_NAMES_CSV+="${PROJECT_NAMES_CSV:+,}$project_name"
+  fi
 done
+
+# GitHub ActionsのStep共通変数に格納（GITHUB_OUTPUTが設定されている場合のみ）
+if [[ -n "$GITHUB_OUTPUT" ]]; then
+  echo "project_names_csv=$PROJECT_NAMES_CSV" >> "$GITHUB_OUTPUT"
+  echo "[INFO] Set project_names_csv to GITHUB_OUTPUT: $PROJECT_NAMES_CSV"
+fi
 
 echo ""
 echo "Docker image push completed."

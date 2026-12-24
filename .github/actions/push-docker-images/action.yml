@@ -19,7 +19,7 @@ inputs:
 
 outputs:
   project_names_csv:
-    description: "Comma separated project names"
+    description: "Comma separated names of the pushed projects"
     value: ${{ steps.push.outputs.project_names_csv }}
 runs:
   using: composite
