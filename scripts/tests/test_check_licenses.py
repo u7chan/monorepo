@@ -181,6 +181,19 @@ class PythonMetadataTest(unittest.TestCase):
         lines = [self.classifier("MIT License"), self.classifier("GNU General Public License v3 (GPLv3)")]
         self.assertEqual(self.scan(*lines), [("example", "MIT, GPL-*")])
 
+    def test_unknown_classifier_next_to_allowed_license_warns(self) -> None:
+        mit = self.classifier("MIT License")
+        for unknown in ("Classifier: License :: Other/Proprietary License", "Classifier: License :: Public Domain"):
+            for lines in ((mit, unknown), (unknown, mit)):
+                with self.subTest(lines=lines):
+                    [(name, license_text)] = self.scan(*lines)
+                    package = check_licenses.PackageInfo("pypi", name, "1.0.0", license_text)
+                    self.assertEqual(check_licenses.classify_license(POLICY, package), ("WARN", "EXPRESSION_UNSUPPORTED"))
+
+    def test_classifier_category_is_not_a_license(self) -> None:
+        lines = ("Classifier: License :: OSI Approved", self.classifier("MIT License"))
+        self.assertEqual(self.scan(*lines), [("example", "MIT")])
+
     def test_license_expression_takes_precedence(self) -> None:
         self.assertEqual(self.scan("License-Expression: MIT", self.classifier("BSD License")), [("example", "MIT")])
 

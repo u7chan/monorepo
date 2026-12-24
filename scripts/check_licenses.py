@@ -610,8 +610,12 @@ def license_from_classifiers(classifiers: Iterable[str]) -> str | None:
         "GNU Affero General Public License": "AGPL-*",
         "Eclipse Public License": "EPL-*",
     }
-    found = [spdx for classifier in classifiers for marker, spdx in mapping.items() if marker in classifier]
-    return ", ".join(dict.fromkeys(found)) or None
+    categories = ("License :: OSI Approved", "License :: DFSG approved")
+    names = [name for name in classifiers if name.startswith("License ::") and name not in categories]
+    known = {name: spdx for name in names for marker, spdx in mapping.items() if marker in name}
+    if not known:
+        return None
+    return ", ".join(dict.fromkeys(known.get(name, name.rsplit(" :: ", 1)[-1]) for name in names))
 
 
 def compact_output(output: str, limit: int = 1200) -> str:
