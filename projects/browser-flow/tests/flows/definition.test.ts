@@ -31,6 +31,12 @@ describe('parseFlow', () => {
     ['1ステップに複数の命令', '  - goto: /\n    click: { text: a }', '命令を1つだけ'],
     ['要素の指定がない', '  - click: { name: 送信 }', '1番目のステップ（click）: 要素は'],
     ['要素の指定が2つある', '  - click: { text: a, css: .a }', 'どれか1つ'],
+    ['一覧で取得するものがない', '  - extract: { a: { list: { css: li } } }', 'value か fields'],
+    [
+      '一覧の件数が 0',
+      '  - extract: { a: { list: { css: li }, limit: 0, value: { css: a } } }',
+      '1 以上の整数',
+    ],
     ['知らないキー', '  - click: { txet: a }', '「txet」は使えません'],
     ['値を直接書いたシークレット', '  - fill: { label: ID, secret: my-id }', '環境変数名'],
     ['入力する値がない', '  - fill: { label: 検索 }', 'secret, credential, value のどれか1つ'],

@@ -2,6 +2,11 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { effect } from 'hono/jsx/signal'
 import {
   addStep,
+  isListPick,
+  limitList,
+  renameCell,
+  toggleAddingCell,
+  togglePairing,
   changeAddress,
   changeInput,
   check,
@@ -36,6 +41,7 @@ import {
   stopped,
   takeProgress,
 } from '../../src/client/editor/editor-store'
+import { inferList, isTakenBy, listRows } from '../../src/client/editor/picked-list'
 import { flowList } from '../../src/client/flows/flows-store'
 import type {
   Draft,
@@ -43,10 +49,17 @@ import type {
   FlowSummary,
   PageAction,
   PageShot,
+  PageText,
   PageView,
 } from '../../src/shared/types'
 
-type PageRequest = { id: string | null; url: string; actions: PageAction[]; saved: string[] }
+type PageRequest = {
+  id: string | null
+  url: string
+  actions: PageAction[]
+  saved: string[]
+  lists: { css: string; limit: number | null; cells: string[] }[]
+}
 
 const url = 'https://example.com/a'
 const realFetch = globalThis.fetch
@@ -59,7 +72,7 @@ const button = {
   ...place,
 } as const
 const input = { ...button, kind: 'fill', name: '品名', css: 'css:light=input', y: 20 } as const
-const price = { css: 'p', text: '1円', ...place }
+const price = { css: 'p', text: '1円', rows: [], ...place }
 let requests: PageRequest[]
 let stopAt: number | null
 
@@ -76,7 +89,7 @@ function shot(name: string): PageShot {
   }
 }
 
-function answer({ url, actions, saved }: PageRequest): Response {
+function answer({ url, actions, saved, lists }: PageRequest): Response {
   if (url.includes('broken')) return Response.json({ error: '開けません' }, { status: 502 })
   const done = actions.slice(0, stopAt ?? actions.length)
   const isStopped = done.length < actions.length
@@ -86,6 +99,7 @@ function answer({ url, actions, saved }: PageRequest): Response {
     actions: done,
     stopped: isStopped ? '止まりました' : null,
     saved: isStopped ? [] : saved.map((css) => ({ css, text: '1円' })),
+    lists: isStopped ? [] : lists.map(() => [['1円'], ['2円']]),
   }
   return Response.json(view)
 }
@@ -291,7 +305,7 @@ describe('プレビュー', () => {
     changeAddress('https://example.com/b')
     await preview()
     expect(requests).toEqual([
-      { id: 'saved', url: 'https://example.com/b', actions: [], saved: [] },
+      { id: 'saved', url: 'https://example.com/b', actions: [], saved: [], lists: [] },
     ])
     expect(shownShot()?.image).toBe('0')
     expect(selected.value).toBe('open')
@@ -584,5 +598,72 @@ describe('シークレットの入力', () => {
     changeAddress('https://other.example/a')
     expect(stepProgress(2).text).toBe('シークレットを登録')
     expect(saveProblem()).toContain('手順 4')
+  })
+})
+
+describe('一覧', () => {
+  const cellText = (index: number, cell: string, text = `${cell}${index}`): PageText => ({
+    ...price,
+    css: `${cell}-${index}`,
+    text,
+    rows: [{ css: 'li', index, cell }],
+  })
+  const texts = [0, 1, 2].flatMap((index) => [
+    cellText(index, 'a'),
+    ...(index === 1 ? [] : [cellText(index, 'i')]),
+  ])
+
+  async function openList() {
+    openEditor()
+    changeAddress(url)
+    select('take')
+    await check()
+    shots.value = [{ ...shot('list'), texts }]
+    togglePairing()
+    pickText(texts[0]!)
+    pickText(texts[2]!)
+  }
+
+  it('2 つの行から同じ位置の文字を集め、確かめるときと保存するときに送る', async () => {
+    await openList()
+    const pick = picks.value[0]!
+    expect(pick).toMatchObject({
+      css: 'li',
+      list: { limit: null, cells: [{ name: '', css: 'a' }] },
+    })
+    expect(isListPick(pick) && listRows(pick, texts)).toEqual([['a0'], ['a1'], ['a2']])
+    limitList(0, '2')
+    await check()
+    expect(requests.at(-1)?.lists).toEqual([{ css: 'li', limit: 2, cells: ['a'] }])
+    expect(picks.value[0]!.rows).toEqual([['1円'], ['2円']])
+  })
+
+  it('項目を加えるとすべてに名前が要り、ない行は null になる', async () => {
+    await openList()
+    renamePick(0, 'news')
+    expect(saveProblem()).toBe('')
+    toggleAddingCell(0)
+    pickText(texts[1]!)
+    const pick = picks.value[0]!
+    expect(isListPick(pick) && listRows(pick, texts)).toEqual([
+      ['a0', 'i0'],
+      ['a1', null],
+      ['a2', 'i2'],
+    ])
+    expect(saveProblem()).toBe('一覧の項目に名前を付けてください')
+    renameCell(0, 0, 'x')
+    renameCell(0, 1, 'x')
+    expect(saveProblem()).toBe('項目の名前が重なっています')
+    renameCell(0, 1, 'y')
+    expect(saveProblem()).toBe('')
+  })
+
+  it('件数を絞ると、その外の行は取得しないものとして見せる', () => {
+    const place = { css: 'li', list: { limit: 1, cells: [{ name: '', css: 'a' }] } }
+    expect([texts[0]!, texts[2]!].map((text) => isTakenBy(text, place))).toEqual([true, false])
+  })
+
+  it('同じ行の 2 つからは一覧を作らない', () => {
+    expect(inferList(texts[0]!, texts[1]!, texts)).toBeNull()
   })
 })

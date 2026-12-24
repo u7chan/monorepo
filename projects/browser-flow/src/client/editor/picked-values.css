@@ -40,7 +40,14 @@
       margin-right: -8px;
     }
 
+    .add-list {
+      display: grid;
+      gap: 4px;
+      justify-items: start;
+    }
+
     @media (width < 48rem) {
+      .add-list,
       .repick {
         display: none;
       }

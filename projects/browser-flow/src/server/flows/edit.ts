@@ -3,10 +3,48 @@ import { join } from 'node:path'
 import { validator } from 'hono/validator'
 import { stringify } from 'yaml'
 import { normalizePageUrl } from '../../shared/page-url'
-import type { FlowChange, PageFlow } from '../../shared/types'
+import type { FlowChange, PageField, PageFlow } from '../../shared/types'
 import { newId, replaceFile } from '../files'
 import { actionSource, readActions, toAction } from './actions'
-import { FlowDefinitionError, parseFlow, type Flow } from './definition'
+import { FlowDefinitionError, parseFlow, type ExtractField, type Flow } from './definition'
+import { readFields } from './fields'
+
+const isComplete = ({ name, css, list }: PageField): boolean =>
+  isText(name) &&
+  isText(css) &&
+  (!list ||
+    list.cells.every((cell) => isText(cell.css) && (list.cells.length === 1 || isText(cell.name))))
+
+const trimNames = ({ name, css, list }: PageField): PageField => ({
+  name: name.trim(),
+  css,
+  ...(list && {
+    list: {
+      limit: list.limit,
+      cells: list.cells.map((cell) => ({ name: cell.name.trim(), css: cell.css })),
+    },
+  }),
+})
+
+function fieldSource({ css, list }: PageField) {
+  if (!list) return { css }
+  const { limit, cells } = list
+  return {
+    list: { css },
+    ...(limit !== null && { limit }),
+    ...(cells[0]!.name
+      ? { fields: sourceByName(cells, ({ css }) => ({ css })) }
+      : { value: { css: cells[0]!.css } }),
+  }
+}
+
+function sourceByName<T extends { name: string }>(items: T[], toSource: (item: T) => object) {
+  // Map のまま書き出さない: 数字だけの名前は読み込むと順番が変わり、同じ内容に戻らない
+  const source = Object.fromEntries(items.map((item) => [item.name, toSource(item)]))
+  if (Object.keys(source).length < items.length)
+    throw new FlowDefinitionError('値の名前が重なっています')
+  return source
+}
 
 export class FlowStorageError extends Error {}
 
@@ -15,7 +53,8 @@ const isText = (value: unknown): value is string => typeof value === 'string' &&
 const missingInput = '名前と取得する値を入力してください'
 
 export function readPageFlow(body: PageFlow | undefined): PageFlow | null {
-  const { url, name, description = '', fields, screenshots = true } = body ?? {}
+  const { url, name, description = '', screenshots = true } = body ?? {}
+  const fields = readFields(body?.fields)
   const actions = readActions(body?.actions)
   if (
     actions &&
@@ -23,15 +62,14 @@ export function readPageFlow(body: PageFlow | undefined): PageFlow | null {
     isText(name) &&
     typeof description === 'string' &&
     typeof screenshots === 'boolean' &&
-    Array.isArray(fields) &&
-    fields.every((field) => isText(field?.name) && isText(field?.css))
+    fields?.every(isComplete)
   )
     return {
       url: normalizePageUrl(url),
       name: name.trim(),
       description: description.trim(),
       actions,
-      fields: fields.map((field) => ({ name: field.name.trim(), css: field.css })),
+      fields: fields.map(trimNames),
       screenshots,
     }
   return null
@@ -66,10 +104,6 @@ function pageFlowSource(id: string, pageFlow: PageFlow): string {
   const { url, name, description, actions, fields, screenshots } = pageFlow
   const page = URL.parse(url)
   if (!page) throw new FlowDefinitionError('URL が正しくありません')
-  // Map のまま書き出さない: 数字だけの名前は読み込むと順番が変わり、同じ内容に戻らない
-  const targets = Object.fromEntries(fields.map((field) => [field.name, { css: field.css }]))
-  if (Object.keys(targets).length < fields.length)
-    throw new FlowDefinitionError('値の名前が重なっています')
   const source = stringify({
     id,
     name,
@@ -79,11 +113,19 @@ function pageFlowSource(id: string, pageFlow: PageFlow): string {
     steps: [
       { goto: page.pathname + page.search + page.hash },
       ...actions.map(actionSource),
-      { extract: targets },
+      { extract: sourceByName(fields, fieldSource) },
     ],
   })
   parseFlow(source)
   return source
+}
+
+function toPageField(name: string, field: ExtractField): PageField | null {
+  if ('cells' in field) {
+    const cells = field.cells.map((cell) => ({ name: cell.name ?? '', css: cell.css }))
+    return { name, css: field.css, list: { limit: field.limit, cells } }
+  }
+  return field.target.by === 'css' ? { name, css: field.target.css } : null
 }
 
 export function toPageFlow(flow: Flow, source: string): PageFlow | null {
@@ -92,9 +134,7 @@ export function toPageFlow(flow: Flow, source: string): PageFlow | null {
   if (goto?.kind !== 'goto' || extract?.kind !== 'extract') return null
   const actions = rest.flatMap((step) => toAction(step) ?? [])
   if (actions.length < rest.length) return null
-  const fields = [...extract.fields].flatMap(([name, { target }]) =>
-    target.by === 'css' ? [{ name, css: target.css }] : [],
-  )
+  const fields = [...extract.fields].flatMap(([name, field]) => toPageField(name, field) ?? [])
   const { name, description, screenshots } = flow
   const url = flow.baseUrl + goto.path
   const pageFlow = readPageFlow({ url, name, description, actions, fields, screenshots })

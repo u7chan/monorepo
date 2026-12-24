@@ -35,7 +35,7 @@ export async function inspectLast(...page: Parameters<typeof inspectPage>) {
   return { ...view, ...shots.at(-1)! }
 }
 
-export async function demoFlowSource(name: 'mypage' | 'login-failure', origin: string) {
+export async function demoFlowSource(name: 'mypage' | 'login-failure' | 'news', origin: string) {
   const source = await readFile(join(import.meta.dir, `../demo/flows/${name}.yaml`), 'utf8')
   return source.replace('http://127.0.0.1:3001', origin)
 }

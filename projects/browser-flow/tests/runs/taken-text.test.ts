@@ -1,7 +1,8 @@
+import type { Values } from '../../src/shared/types'
 import { describe, expect, it } from 'bun:test'
 import { splitTakenText } from '../../src/client/runs/taken-text'
 
-const taken = (html: string, values: Record<string, string | number>) =>
+const taken = (html: string, values: Values) =>
   splitTakenText(html, values)
     .filter(({ isTaken }) => isTaken)
     .map(({ text }) => text)
@@ -33,5 +34,10 @@ describe('splitTakenText', () => {
     const html = '<p class="a"><!-- x --> 106円<b>税込</b>…'
     const parts = splitTakenText(html, { 値: '106円' })
     expect(parts.map(({ text }) => text).join('')).toBe(html)
+  })
+
+  it('一覧の中の値も、取得した文字として示す', () => {
+    expect(taken('<b>トマト</b>', { a: ['トマト'] })).toEqual(['トマト'])
+    expect(taken('<b>128円</b>', { a: [{ b: null, c: 128 }] })).toEqual(['128円'])
   })
 })

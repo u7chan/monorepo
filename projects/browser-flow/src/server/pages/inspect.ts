@@ -4,6 +4,7 @@ import type {
   Box,
   PageAction,
   PageControl,
+  PageRow,
   PageShot,
   PageText,
   PageView,
@@ -12,14 +13,30 @@ import type {
 import { locate, openBrowser, openPage, visit, watchTraffic } from '../browser'
 import type { Credentials } from '../credentials/credentials'
 import { readActions } from '../flows/actions'
+import { isLimit } from '../flows/fields'
 import { createMask } from '../runs/secrets'
 import { coverSecrets } from './cover'
+import { takeRows, type RowPlace } from './rows'
 import { operate, OperationError, pickedPlace, type Secrecy } from './operate'
 
 const maxHeight = 6000
 const savedTimeoutMs = 3000
 
-type PageRequest = { id?: string | null; url: string; actions?: PageAction[]; saved?: string[] }
+type SavedList = { css: string; limit: number | null; cells: string[] }
+
+type PageRequest = {
+  id?: string | null
+  url: string
+  actions?: PageAction[]
+  saved?: string[]
+  lists?: SavedList[]
+}
+
+const isSavedList = (list: SavedList | null) =>
+  typeof list?.css === 'string' &&
+  (list.limit === null || isLimit(list.limit)) &&
+  Array.isArray(list.cells) &&
+  list.cells.every((css) => typeof css === 'string')
 
 export const validatePage = validator('json', (body: PageRequest, c) => {
   const url = typeof body?.url === 'string' ? URL.parse(body.url) : null
@@ -30,16 +47,22 @@ export const validatePage = validator('json', (body: PageRequest, c) => {
   const saved = body.saved ?? []
   if (!Array.isArray(saved) || !saved.every((css) => typeof css === 'string'))
     return c.json({ error: '値の場所の形が正しくありません' }, 400)
+  const lists = body.lists ?? []
+  if (!Array.isArray(lists) || !lists.every(isSavedList))
+    return c.json({ error: '一覧の場所の形が正しくありません' }, 400)
   const id = typeof body.id === 'string' ? body.id : null
-  return { id, url: url.href, actions, saved }
+  return { id, url: url.href, actions, saved, lists }
 })
 
 type SavedPlace = { css: string; element: ElementHandle<Node> | null }
+
+type SavedRows = SavedList & { rows: ElementHandle<Node>[] }
 
 type Area = {
   width: number
   height: number
   places: SavedPlace[]
+  lists: SavedRows[]
   chosen: ElementHandle<Node> | null
   prefix: string
 }
@@ -50,10 +73,12 @@ function collectPlaces({
   width,
   height,
   places,
+  lists,
   chosen,
   prefix,
-}: Omit<Area, 'places' | 'chosen'> & {
+}: Omit<Area, 'places' | 'lists' | 'chosen'> & {
   places: { css: string; element: Node | null }[]
+  lists: (SavedList & { rows: Node[] })[]
   chosen: Node | null
 }): Collected {
   const savedCss = new Map(places.map(({ css, element }) => [element, css]))
@@ -86,6 +111,68 @@ function collectPlaces({
       rest = ` > ${position(node)}${rest}`
     }
     return rest.slice(3)
+  }
+
+  type Group = { css: string; rows: Element[]; counts: Map<string, number[]> }
+  const groups = new Map<Element, Map<string, Group | null>>()
+
+  function groupOf(row: Element): Group | null {
+    const parent = row.parentElement!
+    const known = groups.get(parent) ?? new Map<string, Group | null>()
+    groups.set(parent, known)
+    const found = known.get(row.localName)
+    if (found !== undefined) return found
+    const rows = [...parent.children].filter(({ localName }) => localName === row.localName)
+    const css = () => `${prefix}${selector(parent)} > ${CSS.escape(row.localName)}`
+    const group = rows.length > 1 ? { css: css(), rows, counts: new Map() } : null
+    known.set(row.localName, group)
+    return group
+  }
+
+  function cellSelector({ rows, counts }: Group, row: Element, element: Element): string {
+    if (element === row) return ':scope'
+    const count = (css: string) => {
+      const found = counts.get(css) ?? rows.map((item) => item.querySelectorAll(css).length)
+      counts.set(css, found)
+      return found
+    }
+    const coverage = (css: string) => count(css).filter(Boolean).length
+    let rest = ''
+    for (let node = element; node !== row; node = node.parentElement!) {
+      const tag = CSS.escape(node.localName) + rest
+      const usable = names(node)
+        .filter((name) => !name.startsWith('#'))
+        .map((name) => name + rest)
+        .filter((css) => count(css).every((found) => found <= 1))
+        .sort((a, b) => coverage(b) - coverage(a))
+      // 一部の行だけのクラスを先に使わない: 「新着」などの印が付いた行しか取れなくなる
+      const common = usable.find((css) => css !== tag && coverage(css) * 2 >= rows.length)
+      const found = common ?? (usable.includes(tag) ? tag : usable[0])
+      if (found) return found
+      rest = ` > ${position(node)}${rest}`
+    }
+    return `:scope${rest}`
+  }
+
+  const savedRows = new Map<Element, PageRow[]>()
+  for (const { css, rows, cells } of lists)
+    rows.forEach((row, index) => {
+      if (!(row instanceof Element)) return
+      for (const cell of cells)
+        for (const element of cell === ':scope' ? [row] : row.querySelectorAll(cell))
+          savedRows.set(element, [...(savedRows.get(element) ?? []), { css, index, cell }])
+    })
+
+  function rowsOf(element: Element): PageRow[] {
+    const found = [...(savedRows.get(element) ?? [])]
+    for (let row = element; row !== document.body; row = row.parentElement!) {
+      const group = groupOf(row)
+      if (!group) continue
+      const cell = cellSelector(group, row, element)
+      if (!found.some((item) => item.css === group.css && item.cell === cell))
+        found.push({ css: group.css, index: group.rows.indexOf(row), cell })
+    }
+    return found
   }
 
   function area(shape: Element | Range) {
@@ -158,7 +245,7 @@ function collectPlaces({
     if (!text || !place) return []
     // css= にしない: 実行時に shadow root の中まで探し、ここで数えていない要素にも当たる
     const css = savedCss.get(element) ?? prefix + selector(element)
-    return [{ text, css, ...place }]
+    return [{ text, css, rows: rowsOf(element), ...place }]
   })
   return { texts, controls, chosen: chosen instanceof Element ? area(chosen) : null }
 }
@@ -274,6 +361,28 @@ function findSaved(page: Page, saved: string[], timeoutMs: number): Promise<Save
   )
 }
 
+async function findRows(page: Page, list: SavedList): Promise<SavedRows> {
+  const rows = await page
+    .locator(list.css)
+    .elementHandles()
+    .catch(() => [])
+  return { ...list, rows }
+}
+
+async function readList(
+  page: Page,
+  { css, limit, cells }: SavedList,
+  timeoutMs: number,
+): Promise<(string | null)[][] | null> {
+  const place: RowPlace = { css, limit, cells: cells.map((cell) => ({ name: null, css: cell })) }
+  try {
+    const rows = await takeRows(page, '一覧', place, timeoutMs)
+    return rows.map((row) => row.map((taken) => taken && taken.content.trim()))
+  } catch {
+    return null
+  }
+}
+
 function readSaved(places: { css: string; element: Node | null }[]): PageView['saved'] {
   return places.map(({ css, element }) => ({
     css,
@@ -300,7 +409,11 @@ async function findTarget(page: Page, target: Target): Promise<ElementHandle<Nod
 async function takeShot(
   page: Page,
   { mask, filled }: Secrecy,
-  { places = [], target }: { places?: SavedPlace[]; target?: Target },
+  {
+    places = [],
+    lists = [],
+    target,
+  }: { places?: SavedPlace[]; lists?: SavedRows[]; target?: Target },
 ): Promise<Omit<PageShot, 'settled'>> {
   const element = target ? await findTarget(page, target) : null
   // 画面を縦に広げて済ませない: 100vh の要素まで伸び、実行時にはない文字が読み込まれることもある
@@ -314,7 +427,7 @@ async function takeShot(
   const cropped = full.height > maxHeight
   const size = { width: full.width, height: cropped ? maxHeight : full.height }
   const sheet = cropped ? await page.evaluateHandle(addStyleSheet, steadyStyle) : null
-  const area: Area = { ...size, places, chosen: element, prefix: pickedPlace }
+  const area: Area = { ...size, places, lists, chosen: element, prefix: pickedPlace }
   const { texts, controls, chosen } = await page.evaluate(collectPlaces, area)
   if (sheet) {
     // clip で範囲を絞るだけにしない: Chromium はページ全体の長さに応じて撮影に時間がかかる
@@ -340,7 +453,11 @@ async function takeShot(
     image: image.toString('base64'),
     texts: texts
       .filter((item) => !hasSecret(item))
-      .map((item) => ({ ...item, text: mask(item.text) })),
+      .map((item) => ({
+        ...item,
+        text: mask(item.text),
+        rows: item.rows.filter((row) => !hasSecret(row) && mask(row.cell) === row.cell),
+      })),
     controls: controls
       .filter((item) => !hasSecret(item))
       .map((item) => ({ ...item, name: mask(item.name) })),
@@ -357,6 +474,7 @@ export async function inspectPage(
   saved: string[] = [],
   actions: PageAction[] = [],
   credentials: Credentials = new Map(),
+  savedLists: SavedList[] = [],
 ): Promise<PageView> {
   const used = usedCredentials(actions).flatMap((name) => credentials.get(name) ?? [])
   const mask = createMask(used)
@@ -392,11 +510,14 @@ export async function inspectPage(
         // 失敗として投げない: 止まった手順を直すには、その直前までの写真が要る
         const title = mask(await page.title())
         const stopped = mask(error.message)
-        return { title, shots, actions: operated, stopped, saved: [] }
+        return { title, shots, actions: operated, stopped, saved: [], lists: [] }
       }
     }
-    const places = await findSaved(page, saved, Math.min(timeoutMs, savedTimeoutMs))
-    shots.push({ ...(await takeShot(page, secrecy, { places })), settled })
+    const waitMs = Math.min(timeoutMs, savedTimeoutMs)
+    const places = await findSaved(page, saved, waitMs)
+    const listValues = await Promise.all(savedLists.map((list) => readList(page, list, waitMs)))
+    const lists = await Promise.all(savedLists.map((list) => findRows(page, list)))
+    shots.push({ ...(await takeShot(page, secrecy, { places, lists })), settled })
     return {
       title: mask(await page.title()),
       shots,
@@ -406,6 +527,9 @@ export async function inspectPage(
         css,
         text: text && mask(text),
       })),
+      lists: listValues.map(
+        (rows) => rows && rows.map((row) => row.map((text) => text && mask(text))),
+      ),
     }
   } finally {
     await browser.close().catch(console.error)

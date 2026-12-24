@@ -1,4 +1,4 @@
-import type { Values } from '../../shared/types'
+import type { Value, Values } from '../../shared/types'
 
 export type HtmlPart = { text: string; isTaken: boolean }
 
@@ -13,12 +13,24 @@ function decode(html: string) {
     .replaceAll('&amp;', '&')
 }
 
+const flatten = (value: Values[string] | null): Value[] => {
+  if (value === null) return []
+  if (Array.isArray(value))
+    return value.flatMap((item) =>
+      item !== null && typeof item === 'object'
+        ? Object.values(item).flatMap(flatten)
+        : flatten(item),
+    )
+  return [value]
+}
+
 export function splitTakenText(html: string, values: Values): HtmlPart[] {
+  const taken = Object.values(values).flatMap(flatten)
   const isTaken = (part: string) => {
     const text = decode(part.replace(/…$/, ''))
     return (
       compact(text) !== '' &&
-      Object.values(values).some((value) =>
+      taken.some((value) =>
         typeof value === 'number'
           ? digits(text) !== '' && Number(digits(text)) === Math.abs(value)
           : compact(value).includes(compact(text)),

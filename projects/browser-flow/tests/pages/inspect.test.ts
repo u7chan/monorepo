@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { openBrowser, openPage } from '../../src/server/browser'
 import { parseFlow } from '../../src/server/flows/definition'
+import type { PageText } from '../../src/shared/types'
 import { saveFlow } from '../../src/server/flows/edit'
 import { inspectPage } from '../../src/server/pages/inspect'
 import { runFlow } from '../../src/server/runs/run-flow'
@@ -189,6 +190,48 @@ describe('写真で選んだ値の実行', () => {
       status: 'succeeded',
       values: { 値: text },
     })
+  })
+})
+
+describe('一覧の行', () => {
+  const rowOf = (view: { texts: PageText[] }, text: string, list: string) =>
+    view.texts
+      .find((item) => item.text === text)!
+      .rows.find(({ css }) => css.endsWith(`.${list} > li`))
+
+  it('一部の行だけの印に左右されず、同じ位置の文字を同じ場所で表す', async () => {
+    const { origin } = started(serveDemoSite())
+    const view = await inspectLast(`${origin}/news`, 1500)
+    const css = 'css:light=ul.topics > li'
+    expect(rowOf(view, '駅前の図書館が改装を終えて再開', 'topics')).toEqual({
+      css,
+      index: 0,
+      cell: 'a',
+    })
+    expect(rowOf(view, '市営バスが新しい路線を試験運行', 'topics')).toEqual({
+      css,
+      index: 2,
+      cell: 'a',
+    })
+    expect(rowOf(view, '38件', 'articles')).toMatchObject({ index: 2, cell: 'span.comments' })
+  })
+
+  it('保存した一覧を読み、手書きの場所でも写真の文字と結び付ける', async () => {
+    const { origin } = started(serveDemoSite())
+    const lists = [
+      { css: '.articles li', limit: 2, cells: ['.source', '.comments'] },
+      { css: '.missing', limit: null, cells: ['a'] },
+    ]
+    const view = await inspectLast(`${origin}/news`, 1500, [], [], new Map(), lists)
+    expect(view.lists).toEqual([
+      [
+        ['ダミー新聞', '1,204件'],
+        ['架空タイムズ', null],
+      ],
+      null,
+    ])
+    const { rows } = view.texts.find(({ text }) => text === '架空タイムズ')!
+    expect(rows).toContainEqual({ css: '.articles li', index: 1, cell: '.source' })
   })
 })
 

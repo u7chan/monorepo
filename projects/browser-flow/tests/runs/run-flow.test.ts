@@ -38,6 +38,67 @@ afterEach(async () => {
   await Promise.all(servers.splice(0).map((server) => server.stop()))
 })
 
+describe('一覧の取得', () => {
+  const listFlow = (origin: string, field: string) =>
+    flowWithSteps(origin, `  - goto: /\n  - extract:\n      一覧: ${field}`)
+  const run = async (body: string, field: string, secrets = {}) => {
+    const { origin } = started(servePage(body))
+    return runFlow(listFlow(origin, field), { secrets, stepTimeoutMs: 1000 })
+  }
+
+  it('文字の配列と、ない項目を null にしたオブジェクトの配列を返す', async () => {
+    const { origin } = started(serveDemoSite())
+    const taken: TakenShot[] = []
+    const outcome = await runFlow(parseFlow(await demoFlowSource('news', origin)), {
+      ...options,
+      onShot: (_, shot) => taken.push(shot),
+    })
+    if (outcome.status !== 'succeeded') throw new Error(outcome.error)
+    expect(outcome.values.topics).toHaveLength(6)
+    expect(outcome.values.topics).toContain('市営バスが新しい路線を試験運行')
+    expect(outcome.values.articles).toEqual([
+      { title: '自転車の駐輪場、アプリで空きを確認', source: 'ダミー新聞', comments: 1204 },
+      { title: '地元の野菜を使った給食が人気', source: '架空タイムズ', comments: null },
+      { title: '川沿いの遊歩道に新しいベンチ', source: '見本ニュース', comments: 38 },
+    ])
+    expect(taken.at(-1)!.marks).toHaveLength(9)
+  })
+
+  it('limit より少なければ、あるだけ返す', async () => {
+    const field = '{ list: { css: li }, limit: 5, value: { css: ":scope" } }'
+    expect(await run('<li>a</li><li>b</li>', field)).toMatchObject({ values: { 一覧: ['a', 'b'] } })
+  })
+
+  it.each([
+    ['行がない', '<p>a</p>', '「一覧」の行が見つかりません'],
+    ['どの行にも項目がない', '<li>a</li><li>b</li>', 'どの行にも見つかりません'],
+    ['1 つの行に複数ある', '<li><b>a</b><b>b</b></li>', '1 つの行に複数あります'],
+  ])('%sと失敗する', async (_, body, error) => {
+    const outcome = await run(body, '{ list: { css: li }, value: { css: b } }')
+    expect(outcome).toMatchObject({ status: 'failed', error: expect.stringContaining(error) })
+  })
+
+  it('配列とオブジェクトの中のシークレットも伏せる', async () => {
+    const { origin } = started(servePage('<input aria-label="ID"><li><b>秘密の値</b> です</li>'))
+    const flow = flowWithSteps(
+      origin,
+      `  - goto: /
+  - fill: { label: ID, secret: WORD }
+  - extract:
+      a: { list: { css: li }, value: { css: ":scope" } }
+      b: { list: { css: li }, fields: { c: { css: b } } }`,
+    )
+    const details: string[] = []
+    const outcome = await runFlow(flow, {
+      secrets: { WORD: '秘密の値' },
+      stepTimeoutMs: 1000,
+      onDetail: (text) => details.push(text),
+    })
+    expect(outcome).toMatchObject({ values: { a: ['*** です'], b: [{ c: '***' }] } })
+    expect(details.join()).not.toContain('秘密の値')
+  })
+})
+
 describe('runFlow', () => {
   it('ログインして MyPage の値を取得する', async () => {
     const { origin } = started(serveDemoSite())

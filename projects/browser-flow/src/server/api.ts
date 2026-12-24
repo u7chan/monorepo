@@ -78,10 +78,10 @@ export function createApi(service: Service) {
     })
     .post('/pages', validatePage, async (c) => {
       try {
-        const { id, url, actions, saved } = c.req.valid('json')
+        const { id, url, actions, saved, lists } = c.req.valid('json')
         const { origin } = new URL(url)
         const values = await credentials.read(id ?? '', origin, usedCredentials(actions))
-        return c.json(await inspectPage(url, stepTimeoutMs, saved, actions, values), 200)
+        return c.json(await inspectPage(url, stepTimeoutMs, saved, actions, values, lists), 200)
       } catch (error) {
         if (error instanceof CredentialError) return c.json({ error: error.message }, 409)
         return c.json({ error: `ページを開けませんでした: ${explain(error)}` }, 502)

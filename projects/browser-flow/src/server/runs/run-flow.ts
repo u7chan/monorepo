@@ -1,6 +1,6 @@
 import type { Browser, ElementHandle, Page } from 'playwright'
 import { describeTarget } from '../../shared/describe'
-import type { Target, Values } from '../../shared/types'
+import type { Value, Values } from '../../shared/types'
 import {
   BrowserError,
   explain,
@@ -13,10 +13,17 @@ import {
   type Traffic,
 } from '../browser'
 import type { Credentials } from '../credentials/credentials'
-import { readablePath, type ExtractField, type Flow, type Step } from '../flows/definition'
+import {
+  readablePath,
+  type Flow,
+  type ListField,
+  type Step,
+  type ValueField,
+} from '../flows/definition'
 import { coverSecrets } from '../pages/cover'
+import { takeRows, type Taken } from '../pages/rows'
 import { flowMask, type Secrets } from './secrets'
-import { takeStepShot, type TakenShot } from './shots'
+import { takeStepShot, type ShotPlace, type TakenShot } from './shots'
 
 export type FlowOutcome =
   | { status: 'succeeded'; values: Values }
@@ -32,6 +39,7 @@ export type RunFlowOptions = {
 }
 
 const maxDetailLength = 300
+const maxLoggedRows = 3
 
 type Session = {
   page: Page
@@ -53,25 +61,53 @@ export function readNumber(text: string): number | null {
   return hasUnclearSign ? null : Number(match[0].replace(/[¥$,]/g, ''))
 }
 
-async function extract(
-  { page, mask, detail }: Session,
-  name: string,
-  { target, type }: ExtractField,
-) {
+async function extractValue(session: Session, name: string, { target, type }: ValueField) {
+  const { page, detail } = session
   detail(`「${name}」を探す場所: ${describeTarget(target)}`)
   // 文字と HTML を別々に読まない: 間にページが書き換わると、ログが値の根拠にならない
-  const { content, source, inner } = await locate(page, target).evaluate((element) => ({
+  const taken = await locate(page, target).evaluate((element) => ({
     content: (element as HTMLElement).innerText ?? element.textContent ?? '',
     source: element.outerHTML,
     inner: element.textContent ?? '',
   }))
+  return readValue(session, name, taken, type)
+}
+
+async function extractList(session: Session, name: string, field: ListField) {
+  const { page, detail } = session
+  detail(`「${name}」の行を探す場所: ${field.css}`)
+  const rows = await takeRows(page, name, field)
+  detail(`${rows.length} 行を取得します`)
+  const values = rows.map((row, index) =>
+    row.map((taken, at) => {
+      const cell = field.cells[at]!
+      if (!taken) return null
+      const label = [name, `${index + 1} 行目`, ...(cell.name ? [cell.name] : [])].join(' / ')
+      return readValue(session, label, taken, cell.type, index < maxLoggedRows)
+    }),
+  )
+  if (rows.length > maxLoggedRows)
+    detail(`${maxLoggedRows + 1} 行目からは、HTML をログに残しません`)
+  if (field.cells[0]!.name === null) return values.map(([value]) => value ?? null)
+  return values.map((row) =>
+    Object.fromEntries(field.cells.map((cell, at) => [cell.name!, row[at] ?? null])),
+  )
+}
+
+function readValue(
+  { mask, detail }: Session,
+  name: string,
+  { content, source, inner }: Taken,
+  type: ValueField['type'],
+  isLogged = true,
+): Value {
   const hasSecret = (value: string) => mask(value) !== value
   const text = content.trim()
   const value = readNumber(text)
   // 数値にしたあとだけで調べない: 先頭の 0 が消え、シークレットと一致しなくなる
   const isSecret = [content, inner, String(value)].some(hasSecret)
   // HTML の中の一致だけを伏せて済ませない: タグで分かれた値は一致せず、そのまま残る
-  detail(isSecret ? '***' : source)
+  if (isLogged) detail(isSecret ? '***' : source)
   if (type === 'text') return text
   if (value === null) throw new BrowserError(`「${name}」を数値として読めません: ${text}`)
   if (isSecret)
@@ -84,17 +120,36 @@ function pageAddress({ page, mask }: Session): string {
   return origin + readablePath(mask(pathname))
 }
 
-function targetsOf(step: Step): Target[] {
-  if (step.kind === 'extract') return [...step.fields.values()].map(({ target }) => target)
-  return 'target' in step ? [step.target] : []
+function placesOf(page: Page, step: Step): ShotPlace[] {
+  if (step.kind === 'extract')
+    return [...step.fields.values()].map((field) =>
+      'cells' in field
+        ? { place: page.locator(field.css), rows: field.limit ?? Infinity }
+        : { place: locate(page, field.target) },
+    )
+  return 'target' in step ? [{ place: locate(page, step.target) }] : []
+}
+
+function maskValue<T extends Values[string] | null>(value: T, mask: Session['mask']): T
+function maskValue(value: Values[string] | null, mask: Session['mask']): unknown {
+  if (typeof value === 'string') return mask(value)
+  if (Array.isArray(value))
+    return value.map((item) =>
+      item !== null && typeof item === 'object'
+        ? Object.fromEntries(
+            Object.entries(item).map(([key, cell]) => [key, maskValue(cell, mask)]),
+          )
+        : maskValue(item, mask),
+    )
+  return value
 }
 
 function createShooter(session: Session, onShot: RunFlowOptions['onShot']) {
   let isStopped = !onShot
-  return async (index: number, targets: Target[] = []) => {
+  return async (index: number, places: ShotPlace[] = []) => {
     if (isStopped) return
     try {
-      onShot?.(index, await takeStepShot(session.page, session, targets))
+      onShot?.(index, await takeStepShot(session.page, session, places))
     } catch (error) {
       // 次の手順でも試し続けない: 撮れないページでは、手順のたびに時間切れを待つことになる
       isStopped = true
@@ -109,16 +164,16 @@ async function runSteps(session: Session, { onStep, onShot }: RunFlowOptions) {
   let arrived: number | null = null
   for (const [index, step] of session.flow.steps.entries()) {
     onStep?.(index)
-    const targets = targetsOf(step)
-    if (targets.length && !(await session.traffic.settle()))
+    const places = placesOf(session.page, step)
+    if (places.length && !(await session.traffic.settle()))
       session.detail('通信が終わる前に進みました（古い内容かもしれません）')
     // 着いた直後に撮らない: 通信が続いていて、まだ中身のない画面になることが多い
     if (arrived !== null) await shoot(arrived)
-    arrived = targets.length ? null : index
-    if (targets.length && step.kind !== 'extract') await shoot(index, targets)
+    arrived = places.length ? null : index
+    if (places.length && step.kind !== 'extract') await shoot(index, places)
     await runStep(step, session)
     // 値は読む前に撮らない: 遅れて出る要素がまだなく、値と違う画面が残ることがある
-    if (step.kind === 'extract') await shoot(index, targets)
+    if (step.kind === 'extract') await shoot(index, places)
   }
   if (arrived !== null) await shoot(arrived)
 }
@@ -152,7 +207,11 @@ async function runStep(step: Step, session: Session) {
       return
     }
     case 'extract':
-      for (const [name, field] of step.fields) values[name] = await extract(session, name, field)
+      for (const [name, field] of step.fields)
+        values[name] =
+          'cells' in field
+            ? await extractList(session, name, field)
+            : await extractValue(session, name, field)
   }
 }
 
@@ -188,7 +247,7 @@ export async function runFlow(flow: Flow, options: RunFlowOptions): Promise<Flow
     await runSteps(session, options)
     const values = Object.entries(session.values).map(([name, value]) => [
       name,
-      typeof value === 'string' ? mask(value) : value,
+      maskValue(value, mask),
     ])
     return { status: 'succeeded', values: Object.fromEntries(values) }
   } catch (error) {

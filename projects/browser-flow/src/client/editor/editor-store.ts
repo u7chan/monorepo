@@ -9,7 +9,9 @@ import type {
   FlowSummary,
   PageAction,
   PageControl,
+  PageField,
   PageFlow,
+  PageList,
   PageShot,
   PageText,
   PageView,
@@ -18,10 +20,11 @@ import { api } from '../api'
 import { isSignedOut } from '../auth/auth-store'
 import { openCredentials, originOf, registeredNames } from '../credentials/credentials-store'
 import { loadFlows, openProblem } from '../flows/flows-store'
+import { inferList, type ListPick } from './picked-list'
 
 export type Step = DraftStep & { id: number }
 
-export type Pick = { name: string; css: string; text?: string | null }
+export type Pick = PageField & { text?: string | null; rows?: ListPick['rows'] }
 
 export type Selection = 'open' | 'take' | Step['id']
 
@@ -44,6 +47,8 @@ export const shots = signal<PageShot[]>([])
 export const selected = signal<Selection>('open')
 export const addingAt = signal<number | null>(null)
 export const repicking = signal<number | null>(null)
+export const pairing = signal<{ first: PageText | null } | null>(null)
+export const addingCell = signal<number | null>(null)
 export const checking = signal(false)
 export const previewing = signal(false)
 export const savingFlow = signal(false)
@@ -160,8 +165,34 @@ export function closeEditor() {
 export function select(value: Selection) {
   selected.value = value
   addingAt.value = null
-  repicking.value = null
+  stopPicking()
 }
+
+function stopPicking() {
+  repicking.value = null
+  pairing.value = null
+  addingCell.value = null
+}
+
+export function toggleRepicking(index: number) {
+  const next = repicking.value === index ? null : index
+  stopPicking()
+  repicking.value = next
+}
+
+export function togglePairing() {
+  const next = pairing.value ? null : { first: null }
+  stopPicking()
+  pairing.value = next
+}
+
+export function toggleAddingCell(index: number) {
+  const next = addingCell.value === index ? null : index
+  stopPicking()
+  addingCell.value = next
+}
+
+export const isListPick = (pick: Pick): pick is Pick & ListPick => pick.list !== undefined
 
 export const editorAlerts = () =>
   [editorError.value, draftWarning.value].filter((message) => message !== '')
@@ -254,20 +285,81 @@ export function chooseControl({ css, name, password, x, y, width, height }: Page
   )
 }
 
-export function pickText({ css, text }: PageText) {
+function pairText(source: PageText, first: PageText | null) {
+  if (!first || first.css === source.css) {
+    pairing.value = { first: first ? null : source }
+    return
+  }
+  const found = inferList(first, source, shots.value.at(-1)?.texts ?? [])
+  if (!found) return
+  const list = { limit: null, cells: [{ name: '', css: found.cell }] }
+  picks.value = [...picks.value, { name: '', css: found.css, list }]
+  stopPicking()
+}
+
+function changeList(index: number, change: (list: PageList) => PageList) {
+  picks.value = picks.value.map((pick, at) =>
+    at === index && pick.list ? { ...pick, list: change(pick.list), rows: undefined } : pick,
+  )
+}
+
+export function limitList(index: number, value: string) {
+  const limit = Number(value)
+  changeList(index, (list) => ({
+    ...list,
+    limit: Number.isSafeInteger(limit) && limit > 0 ? limit : null,
+  }))
+}
+
+export function renameCell(index: number, cellIndex: number, name: string) {
+  // changeList を使わない: 名前だけの変更で、確かめた値を捨ててしまう
+  picks.value = picks.value.map((pick, at) =>
+    at === index && pick.list
+      ? {
+          ...pick,
+          list: {
+            ...pick.list,
+            cells: pick.list.cells.map((cell, position) =>
+              position === cellIndex ? { ...cell, name } : cell,
+            ),
+          },
+        }
+      : pick,
+  )
+}
+
+export function removeCell(index: number, cellIndex: number) {
+  changeList(index, (list) => ({ ...list, cells: list.cells.toSpliced(cellIndex, 1) }))
+}
+
+function pickCell(index: number, source: PageText) {
+  const pick = picks.value[index]
+  const css = source.rows.find((row) => row.css === pick?.css)?.cell
+  if (!pick?.list || !css) return
+  const { cells } = pick.list
+  const at = cells.findIndex((cell) => cell.css === css)
+  if (at < 0) changeList(index, (list) => ({ ...list, cells: [...cells, { name: '', css }] }))
+  else if (cells.length > 1) removeCell(index, at)
+}
+
+export function pickText(source: PageText) {
+  const { css, text } = source
+  if (pairing.value) return pairText(source, pairing.value.first)
+  if (addingCell.value !== null) return pickCell(addingCell.value, source)
   const index = repicking.value
   if (index !== null) {
     picks.value = picks.value.map((pick, at) => (at === index ? { ...pick, css, text } : pick))
     repicking.value = null
     return
   }
-  picks.value = picks.value.some((pick) => pick.css === css)
-    ? picks.value.filter((pick) => pick.css !== css)
+  const isPicked = (pick: Pick) => !pick.list && pick.css === css
+  picks.value = picks.value.some(isPicked)
+    ? picks.value.filter((pick) => !isPicked(pick))
     : [...picks.value, { name: '', css, text }]
 }
 
 export function removePick(index: number) {
-  repicking.value = null
+  stopPicking()
   picks.value = picks.value.toSpliced(index, 1)
 }
 
@@ -299,13 +391,27 @@ function toAction({ kind, target, text, credential }: Step): PageAction[] {
   return [credential === null ? { kind, target, text } : { kind, target, credential }]
 }
 
+const toField = ({ name, css, list }: Pick): PageField => ({
+  name,
+  css,
+  ...(list && { list }),
+})
+
+const trimField = ({ name, css, list }: Pick): PageField => ({
+  name: name.trim(),
+  css,
+  ...(list && {
+    list: { ...list, cells: list.cells.map((cell) => ({ ...cell, name: cell.name.trim() })) },
+  }),
+})
+
 function editedFlow(): PageFlow {
   return {
     url: normalizePageUrl(address.value.trim()),
     name: flowName.value.trim(),
     description: flowDescription.value.trim(),
     actions: steps.value.flatMap(toAction),
-    fields: picks.value.map(({ name, css }) => ({ name: name.trim(), css })),
+    fields: picks.value.map(trimField),
     screenshots: keepsShots.value,
   }
 }
@@ -315,7 +421,7 @@ const draftContent = (): DraftContent => ({
   name: flowName.value,
   description: flowDescription.value,
   steps: steps.value.map(({ id: _, ...step }) => step),
-  fields: picks.value.map(({ name, css }) => ({ name, css })),
+  fields: picks.value.map(toField),
   screenshots: keepsShots.value,
 })
 
@@ -337,7 +443,11 @@ function missingInPicks(): string {
   const names = picks.value.map(({ name }) => name.trim())
   if (!names.length) return '値を選ぶ'
   if (names.includes('')) return '名前を付ける'
-  return new Set(names).size < names.length ? '名前が重複' : ''
+  if (new Set(names).size < names.length) return '名前が重複'
+  const lists = picks.value.flatMap(({ list }) => list ?? [])
+  const cellNames = lists.map(({ cells }) => cells.map(({ name }) => name.trim()))
+  if (cellNames.some((names) => names.length > 1 && names.includes(''))) return '項目に名前を付ける'
+  return cellNames.some((names) => new Set(names).size < names.length) ? '項目の名前が重複' : ''
 }
 
 function progress(missing: string, isDone: boolean): Progress {
@@ -356,7 +466,11 @@ export function stepProgress(index: number): Progress {
 
 export function takeProgress(): Progress {
   const missing = missingInPicks()
-  if (!missing && isConfirmed() && picks.value.some(({ text }) => text === null))
+  if (
+    !missing &&
+    isConfirmed() &&
+    picks.value.some(({ text, rows }) => text === null || rows === null)
+  )
     return { text: '取れない値あり', tone: 'bad' }
   return progress(missing, isConfirmed())
 }
@@ -377,15 +491,21 @@ export async function check({ onlyOpen = false } = {}) {
   const sent = onlyOpen ? [] : ready
   const isWhole = sent.length === steps.value.length
   addingAt.value = null
-  repicking.value = null
+  stopPicking()
   editorError.value = ''
   stopped.value = ''
   previewing.value = onlyOpen
   checking.value = true
   try {
-    const saved = isWhole ? picks.value.map(({ css }) => css) : []
+    const sentPicks = isWhole ? picks.value : []
+    const saved = sentPicks.filter((pick) => !pick.list).map(({ css }) => css)
+    const lists = sentPicks.filter(isListPick).map(({ css, list: { limit, cells } }) => ({
+      css,
+      limit,
+      cells: cells.map((cell) => cell.css),
+    }))
     const response = await api.pages.$post({
-      json: { id: editorId.value, url, actions: sent.flatMap(toAction), saved },
+      json: { id: editorId.value, url, actions: sent.flatMap(toAction), saved, lists },
     })
     if (isSignedOut(response)) return
     const result = await response.json()
@@ -424,7 +544,12 @@ function showResult(result: PageView, isWhole: boolean) {
     select(steps.value[result.shots.length - 1]!.id)
   } else if (isWhole) {
     const texts = new Map(result.saved.map(({ css, text }) => [css, text]))
-    picks.value = picks.value.map((pick) => ({ ...pick, text: texts.get(pick.css) ?? null }))
+    const lists = result.lists.values()
+    picks.value = picks.value.map((pick) =>
+      pick.list
+        ? { ...pick, rows: lists.next().value ?? null }
+        : { ...pick, text: texts.get(pick.css) ?? null },
+    )
   }
 }
 
@@ -439,7 +564,8 @@ export function saveProblem(): string {
   const missing = missingInPicks()
   if (missing === '値を選ぶ') return '取得する値を選んでください'
   if (missing === '名前を付ける') return '値に名前を付けてください'
-  if (missing) return '値の名前が重なっています'
+  if (missing === '項目に名前を付ける') return '一覧の項目に名前を付けてください'
+  if (missing) return `${missing.startsWith('項目') ? '項目' : '値'}の名前が重なっています`
   return flowName.value.trim() ? '' : 'フローに名前を付けてください'
 }
 

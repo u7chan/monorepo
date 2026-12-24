@@ -550,6 +550,39 @@ describe('画面からの追加、編集、削除', () => {
     ...extra,
   })
 
+  it('一覧を保存すると、配列で取得でき、同じ内容のまま画面で編集できる', async () => {
+    const fields = [
+      {
+        name: '価格',
+        css: 'css:light=tbody > tr',
+        list: { limit: 2, cells: [{ name: '', css: 'td.price' }] },
+      },
+      {
+        name: '価格表',
+        css: 'css:light=tbody > tr',
+        list: {
+          limit: null,
+          cells: [
+            { name: '名前', css: ':scope > td:nth-of-type(1)' },
+            { name: '価格', css: 'td.price' },
+          ],
+        },
+      },
+    ]
+    const saved = await send('POST', '/api/flows', prices({ fields }))
+    const { id } = (await saved.json()) as { id: string }
+    const flow = await runToEnd(id)
+    expect(flow.lastSuccess?.values).toEqual({
+      価格: ['128円', '198円'],
+      価格表: [
+        { 名前: 'トマト', 価格: '128円' },
+        { 名前: 'キャベツ', 価格: '198円' },
+        { 名前: 'にんじん', 価格: '88円' },
+      ],
+    })
+    expect(flow.editable?.fields).toEqual(fields)
+  })
+
   it('選んだ値をフローとして保存し、実行して、削除できる', async () => {
     const view = await (await send('POST', '/api/pages', { url: prices().url })).json()
     expect(view).toMatchObject({ title: 'ダミー会員サイト' })
@@ -564,6 +597,7 @@ describe('画面からの追加、編集、削除', () => {
 
   it.each([
     ['値がない', { fields: [] }],
+    ['一覧の項目がない', { fields: [{ name: 'a', css: 'li', list: { limit: null, cells: [] } }] }],
     ['値の名前が重なっている', { fields: [1, 2].map(() => ({ name: 'a', css: 'p' })) }],
     ['フローの名前がない', { name: ' ' }],
     ['http でない URL', { url: 'file:///etc/passwd' }],

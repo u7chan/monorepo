@@ -1,8 +1,19 @@
 import { parse, YAMLParseError } from 'yaml'
 import { describeAction, describeTarget } from '../../shared/describe'
 import type { Target } from '../../shared/types'
+import { isLimit } from './fields'
 
-export type ExtractField = { target: Target; type: 'text' | 'number' }
+type ValueType = 'text' | 'number'
+
+export type ValueField = { target: Target; type: ValueType }
+
+export type ListField = {
+  css: string
+  limit: number | null
+  cells: { name: string | null; css: string; type: ValueType }[]
+}
+
+export type ExtractField = ValueField | ListField
 
 export type FillInput =
   { from: 'secret' | 'credential'; name: string } | { from: 'value'; text: string }
@@ -91,17 +102,43 @@ function parseTarget(source: Mapping, place: string): Target {
   }
 }
 
+function parseType({ type = 'text' }: Mapping, place: string): ValueType {
+  if (type !== 'text' && type !== 'number') fail(place, '「type」は text か number にしてください')
+  return type
+}
+
+function parseList(source: Mapping, place: string): ListField {
+  const field = mapping(source, place, ['list', 'limit', 'value', 'fields'])
+  const { limit = null } = field
+  if (limit !== null && !isLimit(limit)) fail(place, '「limit」は 1 以上の整数にしてください')
+  if ('value' in field === 'fields' in field)
+    fail(place, '一覧の中で取得するものは value か fields のどちらか1つで指定してください')
+  const parseCell = (name: string | null, raw: unknown) => {
+    const cellPlace = `${place} の「${name ?? 'value'}」`
+    const cell = mapping(raw, cellPlace, ['css', 'type'])
+    return { name, css: text(cell, 'css', cellPlace), type: parseType(cell, cellPlace) }
+  }
+  const cells =
+    'value' in field
+      ? [parseCell(null, field.value)]
+      : Object.entries(mapping(field.fields, `${place} の「fields」`)).map(([name, raw]) =>
+          parseCell(name, raw),
+        )
+  if (!cells.length) fail(place, '「fields」に取得する項目を1つ以上書いてください')
+  const listPlace = `${place} の「list」`
+  return { css: text(mapping(field.list, listPlace, ['css']), 'css', listPlace), limit, cells }
+}
+
 function parseFields(value: unknown, place: string): Map<string, ExtractField> {
   const entries = Object.entries(mapping(value, place))
   if (!entries.length) fail(place, '取得する項目を1つ以上書いてください')
   return new Map(
-    entries.map(([name, raw]) => {
+    entries.map(([name, raw]): [string, ExtractField] => {
       const fieldPlace = `${place} の「${name}」`
-      const field = mapping(raw, fieldPlace, [...targetKeys, 'type'])
-      const type = field.type ?? 'text'
-      if (type !== 'text' && type !== 'number')
-        fail(fieldPlace, '「type」は text か number にしてください')
-      return [name, { target: parseTarget(field, fieldPlace), type }]
+      const source = mapping(raw, fieldPlace)
+      if ('list' in source) return [name, parseList(source, fieldPlace)]
+      const field = mapping(source, fieldPlace, [...targetKeys, 'type'])
+      return [name, { target: parseTarget(field, fieldPlace), type: parseType(field, fieldPlace) }]
     }),
   )
 }
@@ -219,6 +256,6 @@ export function describeStep(step: Step, mask = (text: string) => text): string 
     case 'waitForUrl':
       return `${path(step.path)} に移るのを待つ`
     case 'extract':
-      return `${[...step.fields.keys()].map((name) => `「${name}」`).join('')}を取得する`
+      return `${[...step.fields].map(([name, field]) => `「${name}」${'cells' in field ? '（一覧）' : ''}`).join('')}を取得する`
   }
 }
