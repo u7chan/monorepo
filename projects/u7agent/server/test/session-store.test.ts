@@ -578,6 +578,7 @@ test("meta の分岐の由来と共有の持ち主を読み分ける", async () 
     assert.equal(await read({ workdirOwner: 1234567890 }), undefined);
     assert.equal(await read({ workdirOwner: ["abcdef1234"] }), undefined);
     assert.equal(await read({ uploadsOwner: { id: owner } }), undefined);
+    assert.equal(await read({ projectCwd: "repos/app" }), undefined, "廃止したプロジェクトの会話は読まない");
   } finally {
     await rm(store, { recursive: true, force: true });
   }

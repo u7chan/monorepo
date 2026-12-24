@@ -19,37 +19,28 @@ const { WorkFolderPathMenu } = await import("../src/components/WorkFolderPathMen
 
 const SESSION_ID = "0123456789";
 
-test("分割: 未所属は最後の 2 段 (sessions/<id>) を末尾に残し、前置きだけを省略させる", () => {
-  assert.deepEqual(splitWorkFolderPath(`.u7agent/sessions/${SESSION_ID}`, false), {
+test("分割: 最後の 2 段 (sessions/<id>) を末尾に残し、前置きだけを省略させる", () => {
+  assert.deepEqual(splitWorkFolderPath(`.u7agent/sessions/${SESSION_ID}`), {
     prefix: ".u7agent",
     tail: `/sessions/${SESSION_ID}`,
   });
   // 追加スペースも固定形式 (spaces/space-<16 hex>) で、末尾の 2 段は同じ形になる
-  assert.deepEqual(splitWorkFolderPath(`.u7agent/spaces/space-0123456789abcdef/sessions/${SESSION_ID}`, false), {
+  assert.deepEqual(splitWorkFolderPath(`.u7agent/spaces/space-0123456789abcdef/sessions/${SESSION_ID}`), {
     prefix: ".u7agent/spaces/space-0123456789abcdef",
     tail: `/sessions/${SESSION_ID}`,
   });
 });
 
-test("分割: プロジェクト所属は最後の 1 段 (登録ディレクトリ名) を末尾に残す", () => {
-  assert.deepEqual(splitWorkFolderPath("projects/foo", true), { prefix: "projects", tail: "/foo" });
-  // 未取得 (undefined) はプロジェクト相当の 1 段に倒す
-  assert.deepEqual(splitWorkFolderPath("projects/foo", undefined), { prefix: "projects", tail: "/foo" });
-  assert.deepEqual(splitWorkFolderPath("projects/foo", false), { prefix: "", tail: "projects/foo" });
-});
-
 test("分割: 末尾の /・root の .・1 段だけのパスでも前置きと末尾を壊さない", () => {
-  assert.deepEqual(splitWorkFolderPath(`.u7agent/sessions/${SESSION_ID}/`, false), {
+  assert.deepEqual(splitWorkFolderPath(`.u7agent/sessions/${SESSION_ID}/`), {
     prefix: ".u7agent",
     tail: `/sessions/${SESSION_ID}`,
   });
   // root が "." の面 (ワークスペース root) は前置きを持たない
-  assert.deepEqual(splitWorkFolderPath(".", true), { prefix: "", tail: "." });
-  assert.deepEqual(splitWorkFolderPath(".", false), { prefix: "", tail: "." });
-  assert.deepEqual(splitWorkFolderPath("foo", true), { prefix: "", tail: "foo" });
-  assert.deepEqual(splitWorkFolderPath("foo", false), { prefix: "", tail: "foo" });
+  assert.deepEqual(splitWorkFolderPath("."), { prefix: "", tail: "." });
+  assert.deepEqual(splitWorkFolderPath("foo"), { prefix: "", tail: "foo" });
   // 空の root (cwd 未確定) でも落ちない
-  assert.deepEqual(splitWorkFolderPath("", false), { prefix: "", tail: "" });
+  assert.deepEqual(splitWorkFolderPath(""), { prefix: "", tail: "" });
 });
 
 test("絶対パス: root が . のときは rootCwd をそのまま使い、/workspace/. を出さない", () => {
@@ -165,7 +156,6 @@ test("描画: パスを前置きと末尾に分け、末尾 (セッション ID)
     root: `.u7agent/sessions/${SESSION_ID}`,
     absolutePath: `/workspace/.u7agent/sessions/${SESSION_ID}`,
     sessionId: SESSION_ID,
-    projectSession: false,
   });
   assert.ok(html.includes(`sessions/${SESSION_ID}`), "末尾のセッション ID が出ていない");
   assert.ok(html.includes(".u7agent"), "前置きが出ていない");
@@ -181,19 +171,19 @@ test("描画: パスを前置きと末尾に分け、末尾 (セッション ID)
 });
 
 test("描画: 片方だけ取れないときは項目を残して disabled にし、理由を 2 行目に出す", () => {
-  const noSession = renderMenu({ root: "projects/foo", absolutePath: "/workspace/projects/foo", projectSession: true });
+  const noSession = renderMenu({ root: "projects/foo", absolutePath: "/workspace/projects/foo" });
   assert.ok(noSession.includes("セッション ID をコピー"), "セッション ID の項目が消えている");
   assert.ok(noSession.includes("絶対パスをコピー"), "絶対パスの項目が消えている");
   assert.ok(noSession.includes("disabled"), "取れない項目が disabled になっていない");
   assert.ok(noSession.includes(WORK_FOLDER_SESSION_MISSING), "disabled の理由が出ていない");
 
-  const noAbsolute = renderMenu({ root: `foo/${SESSION_ID}`, sessionId: SESSION_ID, projectSession: false });
+  const noAbsolute = renderMenu({ root: `foo/${SESSION_ID}`, sessionId: SESSION_ID });
   assert.ok(noAbsolute.includes("disabled"), "取れない項目が disabled になっていない");
   assert.ok(noAbsolute.includes(WORK_FOLDER_ABSOLUTE_MISSING), "disabled の理由が出ていない");
 });
 
 test("描画: ワークスペース root で両方取れないときは ⋯ を出さず、理由をパスの下に常設する", () => {
-  const html = renderMenu({ root: ".", projectSession: true });
+  const html = renderMenu({ root: "." });
   assert.ok(!html.includes("aria-haspopup"), "全項目 disabled なのに ⋯ を出している");
   assert.ok(!html.includes('role="menu"'), "開けないメニューを描いている");
   assert.ok(html.includes(WORK_FOLDER_SESSION_MISSING), "会話が無い理由が出ていない");
@@ -203,7 +193,7 @@ test("描画: ワークスペース root で両方取れないときは ⋯ を�
 });
 
 test("描画: 作業フォルダならコピー値が取れなくても ⋯ を出し、設定のファイルで表示できる", () => {
-  const html = renderMenu({ root: "projects/foo", projectSession: true });
+  const html = renderMenu({ root: "projects/foo" });
   assert.ok(html.includes("aria-haspopup"), "有効な項目が残るのに ⋯ を出していない");
   assert.ok(html.includes("設定のファイルで表示"), "設定のファイルで表示が無い");
   assert.ok(html.includes("disabled"), "取れないコピー項目が disabled になっていない");

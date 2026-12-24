@@ -22,7 +22,6 @@ import { SandboxRequestError } from "../src/sandbox/client";
 import { HANDOFF_FILE_NAME } from "../src/handoff-memo";
 import { parseSessionFile, sessionJsonlPath, sessionMetaPath } from "../src/session-store";
 import { jsonBody, jsonPatch, jsonPost } from "./http-helpers";
-import { createLegacyProjectSession } from "./legacy-project-session";
 import { createServeSandboxStub } from "./serve-stub";
 import { STUB_PLAIN_MODEL, asPiBff, createStubPi, waitFor, type StubPiOptions } from "./stub-pi";
 
@@ -944,25 +943,10 @@ test("DELETE は既定で作業フォルダと添付を残し、deleteFiles=true
   });
 });
 
-test("deleteFiles=true は過去のプロジェクト会話を 409 にし、分岐した会話は独立して削除できる", async () => {
+test("deleteFiles=true で、分岐した会話は独立して削除できる", async () => {
   await withPaths(async (paths) => {
     const { bff } = await openBff(paths);
     try {
-      const projectDir = join(paths.root, "work", "app");
-      await mkdir(projectDir, { recursive: true });
-      await writeFile(join(projectDir, "keep.txt"), "残す");
-      const projectSession = (await createLegacyProjectSession(bff.store, "work/app")).id;
-      const projectSummary = (await jsonBody(bff.app.request("/api/sessions"))).sessions.find(
-        (item: { sessionId: string }) => item.sessionId === projectSession,
-      );
-      assert.equal(projectSummary.canDeleteFiles, undefined, "過去のプロジェクト会話では選択肢を出さない");
-      assert.equal(
-        (await bff.app.request(`/api/sessions/${projectSession}?deleteFiles=true`, { method: "DELETE" })).status,
-        409,
-      );
-      assert.equal(existsSync(join(projectDir, "keep.txt")), true);
-      assert.equal((await bff.app.request(`/api/sessions/${projectSession}`)).status, 200);
-
       const parent = (await createSession(bff)).sessionId as string;
       await sendText(bff, parent, "分岐して削除する会話");
       const parentWorkdir = join(paths.root, sessionWorkdirRel(parent));
@@ -1256,27 +1240,6 @@ test("子の load に失敗したら子を回収し、親はそのまま開け�
   });
 });
 
-test("過去のプロジェクト会話の分岐は、同じ作業フォルダを共有する", async () => {
-  await withPaths(async (paths) => {
-    const { bff } = await openBff(paths);
-    try {
-      const projectDir = join(paths.root, "work", "app");
-      await mkdir(projectDir, { recursive: true });
-      const { id } = await createLegacyProjectSession(bff.store, "work/app");
-      await sendText(bff, id, "プロジェクトの会話");
-      const child = await jsonBody(fork(bff, id));
-      assert.equal(child.cwd, "work/app");
-      const listed = await jsonBody(bff.app.request("/api/sessions"));
-      assert.deepEqual(
-        listed.sessions.map((item: { projectCwd?: string }) => item.projectCwd),
-        ["work/app", "work/app"],
-      );
-    } finally {
-      await bff.close();
-    }
-  });
-});
-
 test("予約中 (pending) のタイトル試行は最新の保存状態から複製し、子だけ interrupted にする", async () => {
   await withPaths(async (paths) => {
     const { bff } = await openBff(paths);
@@ -1360,36 +1323,6 @@ test("未ロードの親の作業フォルダが無ければ、復元の mkdir �
         [id],
         "半端な子を残さない",
       );
-    } finally {
-      await reopened.bff.close();
-    }
-  });
-});
-
-test("過去のプロジェクト会話の子も、共有フォルダが無ければ復元を 409 にする", async () => {
-  await withPaths(async (paths) => {
-    let childId = "";
-    let projectDir = "";
-    const first = await openBff(paths);
-    try {
-      projectDir = join(paths.root, "work", "app");
-      await mkdir(projectDir, { recursive: true });
-      const { id } = await createLegacyProjectSession(first.bff.store, "work/app");
-      await sendText(first.bff, id, "プロジェクトの会話");
-      const child = await jsonBody(fork(first.bff, id));
-      childId = child.sessionId as string;
-      assert.equal(child.cwd, "work/app");
-    } finally {
-      await first.bff.close();
-    }
-    // BFF 停止中に共有ディレクトリが消える
-    await rm(projectDir, { recursive: true, force: true });
-
-    const reopened = await openBff(paths);
-    try {
-      const response = await reopened.bff.app.request(`/api/sessions/${childId}`);
-      assert.equal(response.status, 409, "owner 付きの子は projectCwd でも存在検査をする");
-      assert.equal(existsSync(projectDir), false, "共有フォルダを作らない");
     } finally {
       await reopened.bff.close();
     }

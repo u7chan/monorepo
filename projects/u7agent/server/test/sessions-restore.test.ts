@@ -22,7 +22,6 @@ import {
 } from "../src/session-store";
 import type { EventEntry, SessionPayload } from "../src/schema";
 import { createStubPi, STUB_MODEL, STUB_PLAIN_MODEL, STUB_USAGE, waitFor, type StubSession } from "./stub-pi";
-import { createLegacyProjectSession } from "./legacy-project-session";
 
 function stubWorkspace(): { workspace: SandboxWorkspaceClient; dirs: string[]; listings: string[] } {
   const dirs: string[] = [];
@@ -1530,39 +1529,30 @@ test("persist は file の失敗を error に残し、次の保存で再試行�
   }
 });
 
-test("過去のプロジェクト会話は保存済みの projectCwd で復元し、mkdir しない", async () => {
-  const storeDir = await mkdtemp(join(tmpdir(), "sessions-project-cwd-"));
+test("廃止したプロジェクトの会話は一覧に出さず開きもしないが、記録は消さない", async () => {
+  const storeDir = await mkdtemp(join(tmpdir(), "sessions-retired-project-"));
   const { workspace, dirs } = stubWorkspace();
   const catalog = createAgentCatalog();
   try {
     const store1 = createStore(storeDir, { pi: createStubPi(), workspace, catalog });
     await store1.init();
-    const first = await createLegacyProjectSession(store1, "repos/app");
-    const second = await createLegacyProjectSession(store1, "repos/app");
+    const { id } = await store1.create();
+    const { id: keep } = await store1.create();
     await store1.close();
+    const retired = JSON.stringify({ ...(await readMeta(id, storeDir)), projectCwd: "repos/app", projectName: "app" });
+    await writeFile(sessionMetaPath(id, storeDir), retired);
     dirs.length = 0;
 
-    const pi2 = createStubPi();
-    const store2 = createStore(storeDir, { pi: pi2, workspace, catalog });
+    const store2 = createStore(storeDir, { pi: createStubPi(), workspace, catalog });
     await store2.init();
-    // 未ロードの一覧でも、同じ作業フォルダの会話を引き当てられる
     assert.deepEqual(
-      store2.list().map((item) => [item.projectSession, item.projectCwd]),
-      [
-        [true, "repos/app"],
-        [true, "repos/app"],
-      ],
+      store2.list().map((item) => item.sessionId),
+      [keep],
     );
-    for (const { id } of [first, second]) {
-      const restored = await store2.resolve(id);
-      assert.ok(restored);
-      assert.equal(store2.payload(restored).cwd, "repos/app");
-      assert.equal(pi2.createInputs.at(-1)?.cwd, "repos/app", "SDK セッションへも同じ cwd を渡す");
-      await store2.flush(restored);
-      assert.equal((await readMeta(id, storeDir)).projectCwd, "repos/app", "保存し直しても残る");
-    }
-    assert.deepEqual(dirs, [], "共有ディレクトリは作らない");
+    assert.equal(await store2.resolve(id), undefined);
+    assert.deepEqual(dirs, [], "空のスクラッチを作って開かない");
     await store2.close();
+    assert.equal(await readFile(sessionMetaPath(id, storeDir), "utf8"), retired);
   } finally {
     await rm(storeDir, { recursive: true, force: true });
   }

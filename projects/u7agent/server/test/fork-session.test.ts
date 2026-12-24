@@ -1,6 +1,6 @@
 // 会話の分岐のファイルと保存の手順 (server/src/fork-session.ts) を検証する。
 //   - 子の meta は親のタイトル / 由来 / 依頼本文 / 試行と、プロジェクト所属の作業フォルダの持ち主を写し、
-//     未所属の子は自分の作業フォルダ / 添付を持ち、ピン・通知・引き継ぎの記録は引き継がない
+//     子は自分の作業フォルダ / 添付を持ち、ピン・通知・引き継ぎの記録は引き継がない
 //   - 確定前は親フォルダの確認 → 破損の検証 → 親の保存 → 読み直し → 境界の切り出しの順に進み、
 //     破損は親を保存する前に 409 で止める
 //   - 子の保存に失敗したら複製した実測を消し、確定後の失敗は record / descriptor / 子ディレクトリ /
@@ -130,7 +130,7 @@ const baseInput = {
   parent: { id: PARENT_ID, title: "親", titleOrigin: "manual" as const },
 };
 
-test("子の meta は親のタイトル・所属とプロジェクトの持ち主を写し、ピン・通知・引き継ぎは引き継がない", () => {
+test("子の meta は親のタイトルと所属を写し、ピン・通知・引き継ぎは引き継がない", () => {
   const child = forkedSessionMeta(
     meta({
       id: PARENT_ID,
@@ -139,13 +139,11 @@ test("子の meta は親のタイトル・所属とプロジェクトの持ち�
       messageCount: 7,
       model: "p/old",
       thinkingLevel: "low",
-      projectCwd: "projects/p",
-      projectName: "P",
       pinned: true,
       notify: true,
       handoff: { operationId: "abc12345", at: 10, memo: true, consumed: false },
     }),
-    { ...baseInput, model: "p/new", thinkingLevel: "high", workdirOwner: PARENT_ID },
+    { ...baseInput, model: "p/new", thinkingLevel: "high" },
   );
   assert.equal(child.id, CHILD_ID);
   assert.equal(child.spaceId, "default");
@@ -156,15 +154,10 @@ test("子の meta は親のタイトル・所属とプロジェクトの持ち�
   assert.equal(child.messageCount, 7);
   assert.equal(child.model, "p/new", "SDK の実効値が保存値より優先される");
   assert.equal(child.thinkingLevel, "high");
-  assert.equal(child.projectCwd, "projects/p");
-  assert.equal(child.projectName, "P");
   assert.equal(child.parentSessionId, PARENT_ID);
   assert.equal(child.forkedAt, 1_000);
-  assert.equal(child.workdirOwner, PARENT_ID);
+  assert.equal("workdirOwner" in child, false, "子は自分の作業フォルダを持つ");
   assert.equal("uploadsOwner" in child, false, "添付は子自身の置き場を持つ");
-  const independent = forkedSessionMeta(meta({ id: PARENT_ID }), baseInput);
-  assert.equal("workdirOwner" in independent, false, "未所属の子は自分の作業フォルダを持つ");
-  assert.equal("uploadsOwner" in independent, false);
   for (const key of ["pinned", "notify", "handoff"] as const) {
     assert.equal(key in child, false, `${key} は引き継がない`);
   }

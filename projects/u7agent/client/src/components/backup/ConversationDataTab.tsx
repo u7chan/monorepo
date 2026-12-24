@@ -10,7 +10,6 @@ import { useSpace } from "../../SpaceContext";
 import {
   CONVERSATION_EXPORT_HEADING,
   CONVERSATION_EXPORT_OPTION_LABELS,
-  CONVERSATION_EXPORT_PROJECTS_UNAVAILABLE_HINT,
   CONVERSATION_EXPORT_SUMMARY,
   CONVERSATION_PLAINTEXT_NOTE,
   CONVERSATION_RESET_HEADING,
@@ -18,8 +17,6 @@ import {
   CONVERSATION_RESET_SUMMARY,
   DEFAULT_CONVERSATION_EXPORT_OPTIONS,
   canDeleteSpaces,
-  canIncludeProjects,
-  effectiveExportOptions,
   exportCheckHeadline,
   exportCheckLimitNote,
   exportFailureNote,
@@ -137,16 +134,13 @@ export function ConversationDataTab({
 
   const exportScopeValue = exportScopeOf(exportScope, space.selected.id);
   const scopeKey = exportScopeValue.kind === "all" ? "all" : exportScopeValue.spaceId;
-  const projectsAvailable = canIncludeProjects(exportScope, space.selected.id);
-  const sentOptions = effectiveExportOptions(options, exportScope, space.selected.id);
-  const { attachments, workspaces, projects } = sentOptions;
+  const { attachments, workspaces } = options;
   useEffect(() => {
     let stale = false;
     setExportView(null);
     void getConversationExportCheck(scopeKey === "all" ? { kind: "all" } : { kind: "space", spaceId: scopeKey }, {
       attachments,
       workspaces,
-      projects,
     }).then(
       (check) => {
         if (!stale) setExportView({ check });
@@ -158,7 +152,7 @@ export function ConversationDataTab({
     return () => {
       stale = true;
     };
-  }, [scopeKey, attachments, workspaces, projects]);
+  }, [scopeKey, attachments, workspaces]);
 
   const toggleOption = (key: keyof ConversationExportOptions) =>
     setOptions((previous) => ({ ...previous, [key]: !previous[key] }));
@@ -188,30 +182,20 @@ export function ConversationDataTab({
         />
         <fieldset className="grid gap-1" disabled={state.exporting}>
           <legend className="text-2xs text-ink-muted">含めるもの</legend>
-          {CONVERSATION_EXPORT_OPTION_LABELS.map((item) => {
-            const unavailable = item.key === "projects" && !projectsAvailable;
-            return (
-              <label
-                key={item.key}
-                className={`flex items-start gap-2 text-2xs singleColumn:min-h-11 ${unavailable ? "text-ink-faint" : "text-ink-strong"}`}
-              >
-                <input
-                  type="checkbox"
-                  className="mt-0.5 accent-focus"
-                  checked={sentOptions[item.key]}
-                  disabled={unavailable}
-                  onChange={() => toggleOption(item.key)}
-                />
-                <span className="min-w-0 break-words">
-                  {item.label}
-                  <span className="text-ink-faint">
-                    {" "}
-                    — {unavailable ? CONVERSATION_EXPORT_PROJECTS_UNAVAILABLE_HINT : item.hint}
-                  </span>
-                </span>
-              </label>
-            );
-          })}
+          {CONVERSATION_EXPORT_OPTION_LABELS.map((item) => (
+            <label key={item.key} className="flex items-start gap-2 text-2xs text-ink-strong singleColumn:min-h-11">
+              <input
+                type="checkbox"
+                className="mt-0.5 accent-focus"
+                checked={options[item.key]}
+                onChange={() => toggleOption(item.key)}
+              />
+              <span className="min-w-0 break-words">
+                {item.label}
+                <span className="text-ink-faint"> — {item.hint}</span>
+              </span>
+            </label>
+          ))}
         </fieldset>
         {exportView === null ? (
           <p className="text-2xs text-ink-faint">見積りを確認しています…</p>
@@ -239,7 +223,7 @@ export function ConversationDataTab({
           type="button"
           className="btn-primary w-fit singleColumn:min-h-11"
           disabled={state.exporting}
-          onClick={() => void data.exportConversations(exportScopeValue, sentOptions)}
+          onClick={() => void data.exportConversations(exportScopeValue, options)}
         >
           {state.exporting ? "確認しています…" : "エクスポート"}
         </button>

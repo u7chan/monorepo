@@ -22,7 +22,6 @@ export type SessionHandoffTarget = {
   title: string;
   agentId: string;
   agentName: string;
-  projectSession: boolean;
   memoDisabledReason: string;
   blockedNote: string;
 };
@@ -33,7 +32,6 @@ export type SessionForkTarget = {
   title: string;
   agentId: string;
   agentName: string;
-  projectSession: boolean;
   blockedNote: string;
 };
 
@@ -121,7 +119,6 @@ export function useSessionDialogs({
         title: item?.title ?? "",
         agentId: item?.agentId ?? "",
         agentName: item?.agentName ?? "",
-        projectSession: item?.projectSession === true,
         blockedNote: item ? forkBlockedReason(item) : "会話が見つかりません",
       });
     },
@@ -171,7 +168,6 @@ export function useSessionDialogs({
         title: item?.title ?? "",
         agentId: item?.agentId ?? "",
         agentName: item?.agentName ?? "",
-        projectSession: item?.projectSession === true,
         memoDisabledReason: handoffMemoDisabledReason(item?.messageCount ?? 0),
         blockedNote: item ? handoffBlockedReason(item) : "会話が見つかりません",
       });

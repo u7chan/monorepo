@@ -28,7 +28,7 @@
 | `PUT` | `/api/settings/shared-content-exclusions` | 一覧を丸ごと差し替える（空配列は「除外なし」） |
 | `DELETE` | `/api/settings/shared-content-exclusions` | 保存行を消して未設定（既定）へ戻す |
 
-作成の入力は `{ sessionId, directory, name?, extraExcludeNames?, releasedPaths? }`。`directory` はセッションの作業ディレクトリ相対で、BFF が root 相対の `sourcePath` へ解決して保存する。絶対パス・`..`・ワークスペース root 自身を指す指定は 400。字面が `.` のときだけセッションの作業フォルダ自身を指し、過去のプロジェクト会話では 409（[セッションと作業ディレクトリ](static-sharing-design.md#セッションと作業ディレクトリ)）。`name` を省略したときはディレクトリ名（root ではセッション ID）を使う。
+作成の入力は `{ sessionId, directory, name?, extraExcludeNames?, releasedPaths? }`。`directory` はセッションの作業ディレクトリ相対で、BFF が root 相対の `sourcePath` へ解決して保存する。絶対パス・`..`・ワークスペース root 自身を指す指定は 400。字面が `.` のときだけセッションの作業フォルダ自身を指す（[セッションと作業ディレクトリ](static-sharing-design.md#セッションと作業ディレクトリ)）。`name` を省略したときはディレクトリ名（root ではセッション ID）を使う。
 
 `extraExcludeNames` は共有物ごとの追加除外（[公開の除外](static-sharing-design.md#公開の除外)）で、整形と検証は共通の除外の PUT と同じ（400 は `state: "not_stored"`）。更新（`POST /api/shared-contents/:id/publish`）の入力は `{ extraExcludeNames?, releasedPaths? }` で、**本文なし・省略は保存値を維持し、配列は置き換える**（`[]` は追加なし）。`null` は 400。応答の一覧・詳細は保存値を `extraExcludeNames` で返し、壊れた保存値は `null` にする。その行の更新は配列を渡すまで 409。
 

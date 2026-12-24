@@ -9,11 +9,11 @@ import test from "node:test";
 import { createBffApp } from "../src/app";
 import type { SandboxWorkspaceClient } from "../src/sandbox/client";
 import { asPiBff, createStubPi, waitFor } from "./stub-pi";
-import { createLegacyProjectSession } from "./legacy-project-session";
+import { createSessionAt } from "./session-at";
 
 const CWD = "/workspace";
 
-/** プロジェクトの存在確認と会話の作業フォルダ作成だけを引き受ける (実ファイルは触らない) */
+/** 会話の作業フォルダ作成だけを引き受ける (実ファイルは触らない) */
 function stubWorkspace(): SandboxWorkspaceClient {
   return {
     createDir: async (path: string) => ({ path }),
@@ -41,10 +41,10 @@ async function openBff() {
 test("同じ作業フォルダの兄弟会話が実行中なら busy、別フォルダは巻き込まない", async () => {
   const { bff, close } = await openBff();
   try {
-    const first = await createLegacyProjectSession(bff.store, "projects/app");
-    const second = await createLegacyProjectSession(bff.store, "projects/app");
+    const first = await createSessionAt(bff.store, "projects/app");
+    const second = await createSessionAt(bff.store, "projects/app");
     const unowned = await bff.store.create({});
-    // 過去のプロジェクト会話は同じ cwd、それ以外は会話ごとの scratch
+    // 旧形式の分岐は同じ cwd、それ以外は会話ごとの scratch
     assert.equal(first.workdir, "projects/app");
     assert.equal(second.workdir, first.workdir);
     assert.notEqual(unowned.workdir, first.workdir);

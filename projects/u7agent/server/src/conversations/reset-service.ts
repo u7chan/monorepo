@@ -1,7 +1,7 @@
 /**
  * 会話データの全削除。会話 (履歴) → 作業フォルダ・添付 (サンドボックス) → アプリデータ (SQLite) の順に進め、
  * 途中で失敗しても再実行で残りだけを回収できるようにする。消す範囲と消さない範囲は docs/conversations-data.md を正とする
- * (プロジェクトの実ディレクトリ・共有コンテンツ・設定・API キーには触れない)。
+ * (`.u7agent` の外の実ディレクトリ・共有コンテンツ・設定・API キーには触れない)。
  */
 import { SESSION_DIR_REL, SPACES_DIR_REL, UPLOADS_DIR_REL, spaceDirRel } from "../app-paths";
 import type { ConversationCwdSelector } from "../app-db";
@@ -40,14 +40,12 @@ export interface ConversationResetDeps {
   spaces: { beginReset(): () => void; require(value: unknown): string };
   db: {
     listSpaces(): Space[];
-    listProjects(): { cwd: string }[];
     countConversationCwdRows(selector: ConversationCwdSelector): { variables: number };
     deleteConversationData(input: {
       selector: ConversationCwdSelector;
-      deleteProjects: boolean;
       deleteAllMetrics: boolean;
       spaceIds: readonly string[];
-    }): { projects: number; variables: number; spaces: number };
+    }): { variables: number; spaces: number };
     sharedContents: { listSharedContents(): { sessionId: string }[] };
   };
   /** 進行中の公開ジョブが属する会話。結果不明で止まった行は含まない */
@@ -100,11 +98,6 @@ export function createConversationReset(deps: ConversationResetDeps) {
 
   function inScope(plan: ResetPlan, row: ConversationDataRow): boolean {
     return plan.scope === "all" || (row.meta.spaceId ?? "default") === plan.spaceId;
-  }
-
-  /** プロジェクトは既定スペースにだけ属する。範囲に既定が入るときだけ登録を外す */
-  function deletesProjects(plan: ResetPlan): boolean {
-    return includesDefault(plan);
   }
 
   /** 公開中 / 起動中の会話が範囲に入るか。行を持たない会話は範囲を判定できないので、入るものとして扱う */
@@ -256,7 +249,6 @@ export function createConversationReset(deps: ConversationResetDeps) {
     const scoped = rows.filter((row) => inScope(plan, row));
     const ids = new Set(scoped.map((row) => row.id));
     const { variables } = deps.db.countConversationCwdRows(cwdSelector(plan));
-    const projects = deletesProjects(plan) ? deps.db.listProjects().length : 0;
     const sharedContents = deps.db.sharedContents.listSharedContents().filter((item) => ids.has(item.sessionId)).length;
     let debugServers = 0;
     try {
@@ -275,13 +267,12 @@ export function createConversationReset(deps: ConversationResetDeps) {
     return {
       sessions,
       running: scoped.filter(isRunning).length,
-      projects,
       variables,
       spaces,
       sharedContents,
       debugServers,
       orphans,
-      deletable: sessions > 0 || projects > 0 || variables > 0 || orphans || (plan.deleteSpaces && spaces > 0),
+      deletable: sessions > 0 || variables > 0 || orphans || (plan.deleteSpaces && spaces > 0),
     };
   }
 
@@ -343,7 +334,7 @@ export function createConversationReset(deps: ConversationResetDeps) {
       await assertNoPublicService(plan, rows);
 
       const failed: ConversationResetResult["failed"] = [];
-      const deleted = { sessions: 0, projects: 0, variables: 0, spaces: 0 };
+      const deleted = { sessions: 0, variables: 0, spaces: 0 };
       deleted.sessions += await deleteSessions(plan, failed);
       // 再走査。最初の走査の後に完了した作成・引っ越しを取りこぼさない
       await deps.store.settleOperations();
@@ -367,12 +358,10 @@ export function createConversationReset(deps: ConversationResetDeps) {
       try {
         const removed = deps.db.deleteConversationData({
           selector: cwdSelector(plan),
-          deleteProjects: deletesProjects(plan),
           deleteAllMetrics: plan.scope === "all",
           // スペースの行は、サンドボックスの削除が済んだときだけ消す (行を消すと再試行の足がかりを失う)
           spaceIds: plan.deleteSpaces && directoriesRemoved ? extraSpaceIds(plan) : [],
         });
-        deleted.projects = removed.projects;
         deleted.variables = removed.variables;
         deleted.spaces = removed.spaces;
       } catch (error) {

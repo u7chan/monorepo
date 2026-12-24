@@ -23,7 +23,6 @@ import {
   SHARED_CONTENT_EXCLUDES_OVER_SANDBOX_LIMIT,
   SHARED_CONTENT_EXTRA_EXCLUDES_BROKEN,
   SHARED_CONTENT_MAX_FILE_BYTES,
-  SHARED_CONTENT_PROJECT_SESSION_ROOT,
   SHARED_CONTENT_RECONCILE_FAILED,
   SHARED_CONTENT_RELEASED_PATHS_BROKEN,
   SHARED_CONTENT_RESUME_UNPUBLISHED,
@@ -239,8 +238,6 @@ interface SetupOptions {
   sessionCwd?: string | null;
   /** 実行中の会話がある作業フォルダ。このパスを公開しようとすると 409 になる (兄弟会話を含む) */
   busyWorkdir?: string;
-  /** セッションがプロジェクト配下なら、その cwd (省略 = 非プロジェクト会話) */
-  projectCwd?: string;
   secretValues?: readonly string[];
   workspace?: SandboxWorkspaceClient;
   planSandbox?: SandboxDownloadPlanClient | null;
@@ -266,7 +263,6 @@ function setup(options: SetupOptions = {}) {
     store,
     sessions: {
       workdirOfId: () => (options.sessionCwd === null ? undefined : (options.sessionCwd ?? SESSION_CWD)),
-      projectCwdOfId: () => options.projectCwd,
       busyInWorkdir: (workdir) => {
         busyCalls.push(workdir);
         return workdir === options.busyWorkdir;
@@ -600,7 +596,7 @@ test("資格情報が無い / セッションが無い / アカウント不一�
     // 接続を別アカウントへ変えた service では、保存済みの providerAccount と一致しないため 409
     const other = new SharedContentsService({
       store: mismatch.store,
-      sessions: { workdirOfId: () => SESSION_CWD, projectCwdOfId: () => undefined, busyInWorkdir: () => false },
+      sessions: { workdirOfId: () => SESSION_CWD, busyInWorkdir: () => false },
       workspace: workspaceFor(mismatchZip),
       credentials: { credential: () => ({ accountId: "other", apiToken: TOKEN }) },
       createCloudflare: () => cloudflareStub().api,
@@ -770,36 +766,6 @@ test("root 共有の更新は作業フォルダ自身を対象にできる", asy
       ["projects/app", "projects/app"],
     );
     assert.equal(store.getSharedContent("id1")?.sourceKind, "session-root");
-  } finally {
-    zip.cleanup();
-  }
-});
-
-test("プロジェクト会話の `.` / `./` は 409 で拒否し、ディレクトリは受け付ける", async () => {
-  const zip = zipFactory({ "index.html": "<h1>root</h1>" });
-  const { service, store } = setup({ zip, projectCwd: SESSION_CWD });
-  try {
-    for (const directory of [".", "./"]) {
-      await assert.rejects(
-        () => service.create(payload({ directory })),
-        (error: any) => {
-          assert.equal(error.statusCode, 409, directory);
-          assert.equal(error.message, SHARED_CONTENT_PROJECT_SESSION_ROOT, directory);
-          return true;
-        },
-      );
-      await assert.rejects(
-        () => service.preview({ sessionId: "session-1", directory }),
-        (error: any) => error.statusCode === 409,
-        directory,
-      );
-    }
-    assert.equal(store.inserts, 0);
-    // ディレクトリの共有はセッション種別で制限しない (プロジェクト会話でも従来どおり)
-    const accepted = await service.create(payload());
-    await service.waitForIdle(accepted.id);
-    assert.equal(store.getSharedContent(accepted.id)?.status, "published");
-    assert.equal(store.getSharedContent(accepted.id)?.sourceKind, "directory");
   } finally {
     zip.cleanup();
   }
@@ -1146,7 +1112,7 @@ test("sandbox の SandboxRequestError.status を 409 / 413 に写す", async () 
     } as unknown as SandboxWorkspaceClient;
     const service = new SharedContentsService({
       store: published.store,
-      sessions: { workdirOfId: () => SESSION_CWD, projectCwdOfId: () => undefined, busyInWorkdir: () => false },
+      sessions: { workdirOfId: () => SESSION_CWD, busyInWorkdir: () => false },
       workspace: publishWorkspace,
       credentials: { credential: () => ({ accountId: ACCOUNT, apiToken: TOKEN }) },
       createCloudflare: () => cloudflareStub().api,
@@ -1207,7 +1173,7 @@ test("subdomain 有効化の 200 本文が壊れても、照会して published 
   };
   const service = new SharedContentsService({
     store: new FakeStore(),
-    sessions: { workdirOfId: () => SESSION_CWD, projectCwdOfId: () => undefined, busyInWorkdir: () => false },
+    sessions: { workdirOfId: () => SESSION_CWD, busyInWorkdir: () => false },
     workspace: workspaceFor(zip),
     credentials: { credential: () => ({ accountId: ACCOUNT, apiToken: TOKEN }) },
     createCloudflare: (credential) =>
@@ -1248,7 +1214,7 @@ test("有効化の 200 本文が壊れ、照会も壊れていたら publishing 
   const store = new FakeStore();
   const service = new SharedContentsService({
     store,
-    sessions: { workdirOfId: () => SESSION_CWD, projectCwdOfId: () => undefined, busyInWorkdir: () => false },
+    sessions: { workdirOfId: () => SESSION_CWD, busyInWorkdir: () => false },
     workspace: workspaceFor(zip),
     credentials: { credential: () => ({ accountId: ACCOUNT, apiToken: TOKEN }) },
     createCloudflare: (credential) =>
@@ -2246,7 +2212,7 @@ test("管理操作は記録した providerAccount と現在の接続が違えば
     store.insertSharedContent(rowOf("id1"));
     const other = new SharedContentsService({
       store,
-      sessions: { workdirOfId: () => SESSION_CWD, projectCwdOfId: () => undefined, busyInWorkdir: () => false },
+      sessions: { workdirOfId: () => SESSION_CWD, busyInWorkdir: () => false },
       workspace: workspaceFor(zip),
       credentials: { credential: () => ({ accountId: "other", apiToken: TOKEN }) },
       createCloudflare: () => cloudflare.api,

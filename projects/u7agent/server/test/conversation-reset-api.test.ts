@@ -13,7 +13,7 @@ import { SandboxRequestError } from "../src/sandbox/client";
 import type { SandboxWorkspaceClient } from "../src/sandbox/client";
 import type { SessionPayload, Space } from "../src/schema";
 import { jsonBody } from "./http-helpers";
-import { toLegacyProjectSession } from "./legacy-project-session";
+import { createSessionAt } from "./session-at";
 import { asPiBff, createStubPi, waitFor } from "./stub-pi";
 import { createServeSandboxStub, publicListener, setPublicListener } from "./serve-stub";
 
@@ -120,8 +120,6 @@ async function setup(t: test.TestContext, options: { capabilities?: string[]; ch
       assert.equal(res.status, 201);
       return jsonBody(res);
     },
-    /** 過去に登録されたプロジェクトの行 */
-    project: (cwd: string) => bff.appDb.insertProject({ id: cwd, name: cwd, cwd, createdAt: 1 }),
     variable: async (sessionId: string, name: string, spaceId = "default") => {
       const res = await request(
         `/api/secrets?spaceId=${spaceId}`,
@@ -141,19 +139,16 @@ test("check は範囲ごとの件数を返し、会話が 0 件でも残存物�
   const a = await f.space("デモ A");
   const s1 = await f.session();
   await f.session(a.id);
-  f.project("proj-a");
   await f.variable(s1.sessionId, "TOKEN_NAME");
 
   const all = await jsonBody(f.request("/api/conversations/reset/check?scope=all"));
   assert.equal(all.sessions, 2);
-  assert.equal(all.projects, 1);
   assert.equal(all.spaces, 1);
   assert.ok(all.variables >= 1);
   assert.equal(all.deletable, true);
 
   const onlyA = await jsonBody(f.request(`/api/conversations/reset/check?scope=space&spaceId=${a.id}`));
   assert.equal(onlyA.sessions, 1);
-  assert.equal(onlyA.projects, 0, "プロジェクトは既定スペースだけに属する");
 
   // 紐づく会話の無い作業フォルダだけが残っている状態
   await f.request("/api/conversations/reset", reset({ scope: "all" }));
@@ -164,12 +159,11 @@ test("check は範囲ごとの件数を返し、会話が 0 件でも残存物�
   assert.equal(leftover.deletable, true);
 });
 
-test("すべて削除は会話・プロジェクト登録・変数を消し、スペースは枠だけ残して .u7agent の配下だけをサンドボックスへ消させる", async (t) => {
+test("すべて削除は会話・変数を消し、スペースは枠だけ残して .u7agent の配下だけをサンドボックスへ消させる", async (t) => {
   const f = await setup(t);
   const a = await f.space("デモ A");
   const s1 = await f.session();
   await f.session(a.id);
-  f.project("proj-a");
   await f.variable(s1.sessionId, "TOKEN_NAME");
 
   const res = await f.request("/api/conversations/reset", reset({ scope: "all" }));
@@ -178,13 +172,11 @@ test("すべて削除は会話・プロジェクト登録・変数を消し、�
   assert.equal(body.complete, true);
   assert.deepEqual(body.failed, []);
   assert.equal(body.deleted.sessions, 2);
-  assert.equal(body.deleted.projects, 1);
   assert.ok(body.deleted.variables >= 1);
   assert.equal(body.deleted.spaces, 0, "既定の動作ではスペースの枠を残す");
 
   assert.deepEqual(await f.listed("default"), []);
   assert.deepEqual(await f.listed(a.id), []);
-  assert.deepEqual(f.bff.appDb.listProjects(), []);
   assert.deepEqual(
     (await jsonBody(f.request("/api/spaces"))).spaces.map((space: Space) => space.id),
     ["default", a.id],
@@ -269,20 +261,19 @@ test("スペースの置き場を一覧できないときは complete:false に�
   );
 });
 
-test("過去のプロジェクト会話の環境変数も、全削除と既定スペースの削除で消し、追加スペースの分は範囲で分ける", async (t) => {
+test("`.u7agent` の外の cwd に残る環境変数も、全削除と既定スペースの削除で消し、追加スペースの分は範囲で分ける", async (t) => {
   const f = await setup(t);
   const a = await f.space("デモ A");
-  const stale = await f.session();
-  await toLegacyProjectSession(f.bff.store, stale.sessionId, "stale-proj");
-  await f.variable(stale.sessionId, "STALE");
+  const stale = await createSessionAt(f.bff.store, "stale-proj");
+  await f.variable(stale.id, "STALE");
   const inA = await f.session(a.id);
   await f.variable(inA.sessionId, "IN_A", a.id);
   const count = (selector: Parameters<typeof f.bff.appDb.countConversationCwdRows>[0]) =>
     f.bff.appDb.countConversationCwdRows(selector).variables;
-  assert.equal(count({ kind: "outsideSpaces" }), 1, "プロジェクトの登録が無くても数える");
+  assert.equal(count({ kind: "outsideSpaces" }), 1);
 
   const check = await jsonBody(f.request("/api/conversations/reset/check?scope=space&spaceId=default"));
-  assert.equal(check.variables, 1, "見積りも、登録の有無に依らず数える");
+  assert.equal(check.variables, 1);
   assert.equal(
     (await jsonBody(await f.request("/api/conversations/reset", reset({ scope: "space", spaceId: "default" })))).deleted
       .variables,
@@ -336,18 +327,15 @@ test("スペース単位の削除は他スペースの会話と、既定側の�
   const keepDefault = await f.session();
   await f.session(a.id);
   const keepB = await f.session(b.id);
-  f.project("proj-a");
 
   const res = await f.request("/api/conversations/reset", reset({ scope: "space", spaceId: a.id }));
   const body = await jsonBody(res);
   assert.equal(body.complete, true);
   assert.equal(body.deleted.sessions, 1);
-  assert.equal(body.deleted.projects, 0);
 
   assert.deepEqual(await f.listed(a.id), []);
   assert.deepEqual(await f.listed("default"), [keepDefault.sessionId]);
   assert.deepEqual(await f.listed(b.id), [keepB.sessionId]);
-  assert.equal(f.bff.appDb.listProjects().length, 1);
   assert.deepEqual(
     f.deleted.map((call) => call.path).sort(),
     [`${spaceDirRel(a.id)}/sessions`, `${spaceDirRel(a.id)}/uploads`].sort(),
@@ -359,12 +347,10 @@ test("既定スペースの削除はプロジェクトの登録も外すが、�
   const a = await f.space("デモ A");
   await f.session();
   const keep = await f.session(a.id);
-  f.project("proj-a");
 
   const res = await f.request("/api/conversations/reset", reset({ scope: "space", spaceId: "default" }));
   const body = await jsonBody(res);
   assert.equal(body.deleted.sessions, 1);
-  assert.equal(body.deleted.projects, 1);
   assert.deepEqual(await f.listed(a.id), [keep.sessionId]);
   assert.deepEqual(f.deleted.map((call) => call.path).sort(), [SESSION_DIR_REL, UPLOADS_DIR_REL].sort());
 });

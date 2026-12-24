@@ -360,9 +360,8 @@ test("改名の DB 障害は 503 にし、名前を変えない", async (t) => {
   assert.equal((await jsonBody(guard)).state, "not_stored");
 });
 
-test("v13 DB と所属欠落の会話は加算移行し、既存のカタログ・キー・プロジェクトを保持する", async (t) => {
+test("v13 DB と所属欠落の会話は加算移行し、既存のカタログ・キーを保持する", async (t) => {
   const f = await setup(t);
-  f.bff.appDb.insertProject({ id: "p", name: "既存", cwd: "proj", createdAt: 1 });
   f.bff.appDb.saveProviderCredential("stub", encryptedSecret("provider_credentials", "stub", "existing-test-key"), 1);
   const session = await f.session();
   await f.bff.close();
@@ -373,7 +372,6 @@ test("v13 DB と所属欠落の会話は加算移行し、既存のカタログ�
   db.exec("DROP TABLE spaces; PRAGMA user_version = 13");
   db.close();
   await f.restart();
-  assert.equal(f.bff.appDb.listProjects()[0]?.cwd, "proj");
   const credential = f.bff.appDb.getProviderCredential("stub");
   assert.ok(credential, "暗号化済みのキーは移行で消さない");
   assert.equal(

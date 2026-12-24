@@ -18,8 +18,6 @@ export type WorkFolderPathMenuProps = {
   absolutePath?: string;
   /** 選択中セッションの ID (`envScope.sessionId`)。空 = 会話がまだ無い */
   sessionId?: string;
-  /** 過去のプロジェクト会話なら末尾 1 段、それ以外は 2 段。undefined は 1 段 */
-  projectSession?: boolean;
   /** ⋯ の「設定のファイルで表示」から、このフォルダを設定 → ファイルのツリーで示す */
   onOpenFilesSettings: (root: string) => void;
   /** 末尾と ⋯ に必要な幅。`TabToolbar` の context 最小幅として呼び出し側が使う */
@@ -34,13 +32,12 @@ export function WorkFolderPathMenu({
   root,
   absolutePath,
   sessionId,
-  projectSession,
   onOpenFilesSettings,
   onRequiredWidth,
 }: WorkFolderPathMenuProps) {
   const { copiedId, copyMessage, copyFailure } = useMessageCopy(sessionId ?? "");
   const menu = workFolderMenu({ root, sessionId, absolutePath });
-  const { prefix, tail } = splitWorkFolderPath(root, projectSession);
+  const { prefix, tail } = splitWorkFolderPath(root);
   const groupRef = useRef<HTMLDivElement | null>(null);
   const prefixRef = useRef<HTMLSpanElement | null>(null);
   const tailRef = useRef<HTMLSpanElement | null>(null);
@@ -65,7 +62,7 @@ export function WorkFolderPathMenu({
       if (element !== null) observer.observe(element);
     }
     return () => observer.disconnect();
-  }, [onRequiredWidth, root, projectSession, menu.menu]);
+  }, [onRequiredWidth, root, menu.menu]);
 
   const copy = (kind: WorkFolderCopyActionKind) => {
     // 取れない値の項目は disabled で、理由が 2 行目に出ている。押されても別の値で代替しない

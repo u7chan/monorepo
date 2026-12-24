@@ -10,7 +10,7 @@ import type { SandboxWorkspaceClient } from "../src/sandbox/client";
 import type { AskUserAnswer, AskUserQuestion } from "../src/schema";
 import { FINISHED_RETENTION_MS } from "../src/sessions";
 import { asPiBff, createStubPi, waitFor } from "./stub-pi";
-import { createLegacyProjectSession } from "./legacy-project-session";
+import { createSessionAt } from "./session-at";
 
 const QUESTIONS: AskUserQuestion[] = [{ question: "進めますか", options: [{ label: "はい" }] }];
 const ANSWERS: AskUserAnswer[] = [{ index: 0, selected: ["はい"] }];
@@ -192,11 +192,11 @@ test("summary は serve の成功実績を workdir 単位で載せ、無い会�
   });
 });
 
-test("serveCommand は cwd を共有する過去のプロジェクト会話で同じ値になり、別ディレクトリへは漏れない", async (t) => {
+test("serveCommand は cwd を共有する会話で同じ値になり、別ディレクトリへは漏れない", async (t) => {
   const f = await setup(t);
   const cwd = "proj-a";
-  const first = await createLegacyProjectSession(f.bff.store, cwd);
-  const second = await createLegacyProjectSession(f.bff.store, cwd);
+  const first = await createSessionAt(f.bff.store, cwd);
+  const second = await createSessionAt(f.bff.store, cwd);
   const other = await f.bff.store.create();
   f.bff.appDb.saveServeCommand({ cwd, command: "pnpm dev", updatedAt: 1 });
 

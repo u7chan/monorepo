@@ -244,16 +244,13 @@ test("タイトルに含まれる秘密値は、フォルダ名・INDEX・保存
   const single = { kind: "session", id: S1, spaceId: "default", options: DEFAULT_EXPORT_OPTIONS } as const;
   const { fileName } = await exporter.exportZip(single, signal());
   assert.doesNotMatch(fileName, new RegExp(SECRET));
-  const checked = await exporter.check({ ...single, options: { ...DEFAULT_EXPORT_OPTIONS, includeProjects: false } });
+  const checked = await exporter.check(single);
   assert.doesNotMatch(JSON.stringify(checked), new RegExp(SECRET));
 });
 
-test("プロジェクト名・スペース名に含まれる秘密値も、フォルダ名・INDEX・見積りのラベルへ出さない", async () => {
+test("スペース名に含まれる秘密値も、フォルダ名・INDEX・見積りのラベルへ出さない", async () => {
   const f = fixture();
-  put(f.root, "proj/readme.txt", "project file");
   const first = f.rows[0] as ConversationDataRow;
-  first.meta.projectCwd = "proj";
-  first.meta.projectName = `案件 ${SECRET}`;
   first.meta.spaceId = "space-aaaaaaaaaaaaaaaa";
   const exporter = f.build({
     listSpaces: () => [
@@ -261,17 +258,13 @@ test("プロジェクト名・スペース名に含まれる秘密値も、フ�
       { id: "space-aaaaaaaaaaaaaaaa", name: `部署 ${SECRET}`, createdAt: 1 },
     ],
   });
-  const options = { ...DEFAULT_EXPORT_OPTIONS, includeProjects: true };
+  const options = DEFAULT_EXPORT_OPTIONS;
 
   const { body } = await exporter.exportZip({ kind: "all", options }, signal());
   const zip = await unzip(body, f.tmp);
   assert.ok(
     zip.names.every((name) => !name.includes(SECRET)),
     "エントリ名に秘密値を含めない",
-  );
-  assert.ok(
-    zip.names.some((name) => name.startsWith("projects/") && name.endsWith("/readme.txt")),
-    "プロジェクトのフォルダは同梱する",
   );
   assert.doesNotMatch(await zip.text("INDEX.md"), new RegExp(SECRET));
   const checked = await exporter.check({ kind: "all", options });
@@ -508,21 +501,6 @@ test("会話ストアを使えないときは 503 にする", async () => {
     },
   });
   await assert.rejects(exporter.check(ALL, signal()), (error: { statusCode?: number }) => error.statusCode === 503);
-});
-
-test("追加スペースではプロジェクトの同梱を 400 にする", async () => {
-  const f = fixture();
-  await assert.rejects(
-    f.build().check(
-      {
-        kind: "space",
-        spaceId: "space-0123456789abcdef",
-        options: { ...DEFAULT_EXPORT_OPTIONS, includeProjects: true },
-      },
-      signal(),
-    ),
-    (error: { statusCode?: number }) => error.statusCode === 400,
-  );
 });
 
 test("壊れた会話ログは本文の代わりに注記と警告を残し、manifest にも載せる", async () => {

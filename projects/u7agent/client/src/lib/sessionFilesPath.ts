@@ -1,6 +1,6 @@
 /**
  * 作業フォルダ面の帯に出すパスと、その ⋯ メニューの出し分け。パスの字面からセッション ID を
- * 読み取らず、末尾の段数だけを会話の種別で決める (ID の正は `envScope.sessionId`)。
+ * 読み取らない (ID の正は `envScope.sessionId`)。
  */
 import { fileTreeAbsolutePath, isAbsolutePath, normalizeFileTreeRoot, FILE_TREE_ROOT } from "./fileTree";
 import type { RowMenuAction } from "./rowMenu";
@@ -15,9 +15,6 @@ export type WorkFolderAction = RowMenuAction<WorkFolderActionKind>;
 
 /** 会話ごとのスクラッチの末尾。追加スペースの `<appdir>/spaces/<spaceId>/sessions/<id>` も最後の 2 段で同じ形になる */
 const SCRATCH_TAIL_SEGMENTS = 2;
-/** 過去のプロジェクト会話の末尾。ディレクトリを共有する会話が複数あるため、ディレクトリ名 1 段だけ残す */
-const PROJECT_TAIL_SEGMENTS = 1;
-
 export type WorkFolderPathParts = {
   /** 省略される前置き。区切りの `/` は含まない (空ならパス全体が末尾) */
   prefix: string;
@@ -27,18 +24,16 @@ export type WorkFolderPathParts = {
 
 /**
  * パスを「省略される前置き」と「幅を確保する末尾」に分ける (表示側で前置きだけを縮めるため)。
- * 末尾の段数を決めるのはセッション種別だけで、未取得 (undefined) は共有ディレクトリ相当の 1 段に倒す。
  */
-export function splitWorkFolderPath(path: string, projectSession?: boolean): WorkFolderPathParts {
+export function splitWorkFolderPath(path: string): WorkFolderPathParts {
   const segments = path
     .replace(/\\/g, "/")
     .replace(/\/+$/, "")
     .split("/")
     .filter((segment) => segment !== "");
   if (segments.length === 0) return { prefix: "", tail: "" };
-  const count = projectSession === false ? SCRATCH_TAIL_SEGMENTS : PROJECT_TAIL_SEGMENTS;
-  const prefix = segments.slice(0, -count).join("/");
-  const tail = segments.slice(-count).join("/");
+  const prefix = segments.slice(0, -SCRATCH_TAIL_SEGMENTS).join("/");
+  const tail = segments.slice(-SCRATCH_TAIL_SEGMENTS).join("/");
   return { prefix, tail: prefix === "" ? tail : `/${tail}` };
 }
 

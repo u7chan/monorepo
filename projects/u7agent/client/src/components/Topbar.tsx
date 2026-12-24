@@ -10,8 +10,6 @@ import { ServedAppGroup, type ServedAppProps } from "./ServedAppStatus";
 import { FolderIcon, MenuIcon } from "./icons";
 
 export type TopbarProps = {
-  /** 他の会話と共有している作業フォルダ (過去のプロジェクト会話だけ) */
-  sharedFolder?: string;
   /** サービスの状態と操作。条件で出るグループを右寄せクラスタの左端に置く */
   serve: ServedAppProps;
   runtimeStatus: RuntimeStatus;
@@ -35,7 +33,7 @@ export type TopbarProps = {
   activity?: ActivityEntryProps;
 };
 
-export function Topbar({ sharedFolder, serve, runtimeStatus, notify, sessionFiles, nav, activity }: TopbarProps) {
+export function Topbar({ serve, runtimeStatus, notify, sessionFiles, nav, activity }: TopbarProps) {
   // accent は「実際に送られる」の意味に保つ (設定が無効 / Webhook 未登録の On は青くしない)
   const delivering = notify.on && notify.deliverable;
   // 配信できない On は、押しても切り替わらない理由をラベルでも示す (色だけに頼らない)
@@ -44,7 +42,7 @@ export function Topbar({ sharedFolder, serve, runtimeStatus, notify, sessionFile
   return (
     <header className="grid gap-3 px-6 pt-5 pb-3 wide:px-8 wide:pt-6">
       {/* チャット列は右パネルの幅で狭くなるので、1 行に収まらない帯では右寄せクラスタを次の行へ落とす。
-          作業先チップを縮めて空のピルにしたり、クラスタを列の外へはみ出させたりしない */}
+          クラスタを列の外へはみ出させない */}
       <div className="flex min-w-0 flex-wrap items-start gap-x-4 gap-y-2">
         <div className="flex min-w-0 grow items-center gap-2.5">
           {/* 左バーが overlay の帯では、ここが nav の唯一の導線になる (設定ページのヘッダにも同じ ☰ を出す) */}
@@ -55,17 +53,6 @@ export function Topbar({ sharedFolder, serve, runtimeStatus, notify, sessionFile
           ) : null}
           {/* サイドバーを開かずに実行状況へ行けるようにする (docked では左バーに同じ入口がある) */}
           {activity ? <ActivityEntryButton {...activity} label /> : null}
-          {sharedFolder ? (
-            <div
-              className="inline-flex min-w-0 items-center gap-1.5 rounded-full border border-line px-2.5 py-1.5 text-1xs text-ink-soft"
-              title={`他の会話と共有している作業フォルダ: ${sharedFolder}`}
-            >
-              <span className="shrink-0 text-ink-faint">
-                <FolderIcon />
-              </span>
-              <span className="min-w-0 truncate">{sharedFolder}</span>
-            </div>
-          ) : null}
         </div>
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           {/* 状態で出るグループは右寄せクラスタの左端に置く (出ても通知・作業環境の位置が動かない) */}

@@ -143,7 +143,7 @@ test("ツール出力・ask_user の質問と回答・未送信・meta の文字
     },
   ];
   const result = render(entries, {
-    meta: meta({ title: `題名 ${SECRET}`, titleRequest: `依頼 ${SECRET}`, projectName: SECRET }),
+    meta: meta({ title: `題名 ${SECRET}`, titleRequest: `依頼 ${SECRET}` }),
     unsent: [{ sendId: "s", text: `未送信 ${SECRET}`, at: 1 }],
   });
   assert.doesNotMatch(result.markdown, new RegExp(SECRET));

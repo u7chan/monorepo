@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { SingleColumnBar } from "../src/components/SingleColumnBar";
 import { ServedAppGroup, ServedAppIndicator, type ServedAppProps } from "../src/components/ServedAppStatus";
 import {
-  servedAppBusyKind,
+  servedAppBusy,
   servedAppFocusRequest,
   servedAppMenuSeparators,
   servedAppReplaceHint,
@@ -219,7 +219,7 @@ test("メニューの区切りは通常の操作と危険な操作の境界に 1
 
 test("置き換えの確認は所有者名を 1 回だけ独立した行に出し、起動コマンドを等幅の行にする", () => {
   const other = servedAppView(serveStatus({ reachable: true, owner: { kind: "other", title: "決済画面の検証" } }));
-  const request = servedAppStartConfirm(other, undefined);
+  const request = servedAppStartConfirm(other, false);
   assert.ok(request, "置き換えは確認を出す");
   assert.equal(request.kind, "confirm");
   assert.equal(request.title, "サービスを起動");
@@ -232,127 +232,46 @@ test("置き換えの確認は所有者名を 1 回だけ独立した行に出�
   assert.ok(request.danger, "他会話のサービスを止める操作は danger にする");
 
   const unknown = servedAppView(serveStatus({ reachable: true, owner: { kind: "unknown" } }));
-  const unknownRequest = servedAppStartConfirm(unknown, undefined);
+  const unknownRequest = servedAppStartConfirm(unknown, false);
   assert.deepEqual(unknownRequest?.body, ["起動元不明のプロセスを停止して、この会話のサービスを起動します。"]);
   assert.equal(unknownRequest?.subject, undefined, "停止対象の会話は無い");
   assert.deepEqual(unknownRequest?.code, { label: "起動コマンド", value: "pnpm dev" });
 });
 
-test("閲覧中の会話が running / queued なら、所属にかかわらず self を返す", () => {
-  for (const selfStatus of ["running", "queued"] as const) {
-    for (const projectCwd of ["project-a", "", undefined]) {
-      assert.equal(servedAppBusyKind({ selfStatus, sessionId: "self", projectCwd, sessions: [] }), "self");
-    }
-  }
-});
-
-test("圧縮中・待機中・終端の閲覧中会話だけでは実行中と判定しない", () => {
-  for (const selfStatus of ["compacting", "idle", "completed", "stopped", "error"] as const) {
-    assert.equal(servedAppBusyKind({ selfStatus, sessionId: "self", sessions: [] }), undefined);
-  }
-});
-
-test("同じ作業フォルダの他会話が running / queued のときだけ other を返す", () => {
-  for (const status of ["running", "queued", "compacting", "idle", "completed", "stopped", "error"] as const) {
-    for (const selfStatus of ["idle", "compacting"] as const) {
-      assert.equal(
-        servedAppBusyKind({
-          selfStatus,
-          sessionId: "self",
-          projectCwd: "project-a",
-          sessions: [{ sessionId: "other", projectCwd: "project-a", status }],
-        }),
-        status === "running" || status === "queued" ? "other" : undefined,
-      );
-    }
-  }
-});
-
-test("他会話の所属が違う場合と、非空の所属を照合できない場合は実行中と判定しない", () => {
-  const projects = ["project-a", "project-b", "", undefined];
-  for (const projectCwd of projects) {
-    for (const otherProjectCwd of projects) {
-      assert.equal(
-        servedAppBusyKind({
-          selfStatus: "idle",
-          sessionId: "self",
-          projectCwd,
-          sessions: [{ sessionId: "other", projectCwd: otherProjectCwd, status: "running" }],
-        }),
-        projectCwd && projectCwd === otherProjectCwd ? "other" : undefined,
-      );
-    }
-  }
-});
-
-test("他会話の照合から自分自身を除き、一覧の古い実行状態で確認を増やさない", () => {
-  for (const status of ["running", "queued"] as const) {
-    assert.equal(
-      servedAppBusyKind({
-        selfStatus: "completed",
-        sessionId: "self",
-        projectCwd: "project-a",
-        sessions: [{ sessionId: "self", projectCwd: "project-a", status }],
-      }),
-      undefined,
-    );
-  }
-});
-
-test("閲覧中の会話と同じ作業フォルダの他会話が実行中なら self を優先する", () => {
-  for (const selfStatus of ["running", "queued"] as const) {
-    assert.equal(
-      servedAppBusyKind({
-        selfStatus,
-        sessionId: "self",
-        projectCwd: "project-a",
-        sessions: [{ sessionId: "other", projectCwd: "project-a", status: "running" }],
-      }),
-      "self",
-    );
+test("起動の確認で実行中と数えるのは running / queued だけ", () => {
+  for (const status of ["running", "queued"] as const) assert.equal(servedAppBusy(status), true, status);
+  for (const status of ["compacting", "idle", "completed", "stopped", "error"] as const) {
+    assert.equal(servedAppBusy(status), false, status);
   }
 });
 
 test("起動の確認は置き換えだけなら出し、どちらもなければ省略する", () => {
   const stopped = servedAppView(serveStatus());
-  assert.equal(servedAppStartConfirm(stopped, undefined), undefined);
+  assert.equal(servedAppStartConfirm(stopped, false), undefined);
   for (const owner of [{ kind: "other", title: "決済画面の検証" }, { kind: "unknown" }] as const) {
     const view = servedAppView(serveStatus({ reachable: true, owner }));
-    const request = servedAppStartConfirm(view, undefined);
+    const request = servedAppStartConfirm(view, false);
     assert.equal(request?.confirmLabel, "停止して起動");
     assert.equal(request?.notes, undefined, "実行中でなければ補足は出さない");
   }
 });
 
-test("実行中だけの起動確認は、閲覧中と同じ作業フォルダの他会話で補足を分ける", () => {
-  const stopped = servedAppView(serveStatus());
-  const self = servedAppStartConfirm(stopped, "self");
-  assert.equal(self?.confirmLabel, "起動する");
-  assert.deepEqual(self?.notes, ["エージェントが実行中です。編集途中のファイルを読み込んだ状態で起動します。"]);
-
-  const other = servedAppStartConfirm(stopped, "other");
-  assert.equal(other?.confirmLabel, "起動する");
-  assert.deepEqual(other?.notes, [
-    "同じ作業フォルダの他会話でエージェントが実行中です。編集途中のファイルを読み込んだ状態で起動します。",
-  ]);
-  assert.equal(other?.subject, undefined, "置き換えが無ければ停止対象は出さない");
+test("実行中だけの起動確認は、停止対象を出さずに補足だけを添える", () => {
+  const request = servedAppStartConfirm(servedAppView(serveStatus()), true);
+  assert.equal(request?.confirmLabel, "起動する");
+  assert.deepEqual(request?.notes, ["エージェントが実行中です。編集途中のファイルを読み込んだ状態で起動します。"]);
+  assert.equal(request?.subject, undefined, "置き換えが無ければ停止対象は出さない");
 });
 
 test("置き換えと実行中の確認は 1 つのダイアログへ本文と補足にまとめる", () => {
   for (const owner of [{ kind: "other", title: "決済画面の検証" }, { kind: "unknown" }] as const) {
-    const view = servedAppView(serveStatus({ reachable: true, owner }));
-    for (const [busy, note] of [
-      ["self", "エージェントが実行中です。編集途中のファイルを読み込んだ状態で起動します。"],
-      ["other", "同じ作業フォルダの他会話でエージェントが実行中です。編集途中のファイルを読み込んだ状態で起動します。"],
-    ] as const) {
-      const request = servedAppStartConfirm(view, busy);
-      assert.equal(request?.confirmLabel, "停止して起動");
-      assert.deepEqual(request?.notes, [note]);
-      assert.deepEqual(
-        request?.subject,
-        owner.kind === "other" ? { label: "停止する会話", value: owner.title } : undefined,
-      );
-    }
+    const request = servedAppStartConfirm(servedAppView(serveStatus({ reachable: true, owner })), true);
+    assert.equal(request?.confirmLabel, "停止して起動");
+    assert.deepEqual(request?.notes, ["エージェントが実行中です。編集途中のファイルを読み込んだ状態で起動します。"]);
+    assert.deepEqual(
+      request?.subject,
+      owner.kind === "other" ? { label: "停止する会話", value: owner.title } : undefined,
+    );
   }
 });
 

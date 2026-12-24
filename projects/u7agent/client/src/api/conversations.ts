@@ -13,11 +13,10 @@ import type {
 /** 一括エクスポートの範囲 */
 export type ConversationExportScope = { kind: "all" } | { kind: "space"; spaceId: string };
 
-/** 含めるカテゴリ。サーバーの既定 (添付・作業フォルダ ON、過去のプロジェクト OFF) と同じ値を画面の初期値にする */
+/** 含めるカテゴリ。サーバーの既定 (添付・作業フォルダ ON) と同じ値を画面の初期値にする */
 export interface ConversationExportOptions {
   attachments: boolean;
   workspaces: boolean;
-  projects: boolean;
 }
 
 const url = (path: string, params: URLSearchParams): string => `${location.origin}${path}?${params.toString()}`;
@@ -26,7 +25,6 @@ function exportParams(options: ConversationExportOptions, base: Record<string, s
   const params = new URLSearchParams(base);
   params.set("attachments", String(options.attachments));
   params.set("workspaces", String(options.workspaces));
-  params.set("projects", String(options.projects));
   return params;
 }
 

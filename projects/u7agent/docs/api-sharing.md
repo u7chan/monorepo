@@ -166,7 +166,7 @@
 
 表示名の変更は空欄・制御文字・100 文字超を 400 にし、本文の検証失敗と同じく `state: "not_stored"` を付ける。存在しない id は 404、保存失敗は 503。provider を呼ばないので `publishing` の行にも送れるが、画面の導線は状態が確定してから出す（[static-sharing.md](static-sharing.md#gui管理一覧)）。
 
-- `directory` はセッションの作業ディレクトリ相対。絶対パス・`..`・ワークスペース root 自身は 400。字面が `.`（`./` を含む）のときだけセッションの作業フォルダ自身を指し、`projectCwd` を持つ過去のプロジェクト会話では 409。`a/..` や `./.` は正規化すると `.` になるが、字面が `.` でないため 400（`foo/.` は従来どおり `foo`）。
+- `directory` はセッションの作業ディレクトリ相対。絶対パス・`..`・ワークスペース root 自身は 400。字面が `.`（`./` を含む）のときだけセッションの作業フォルダ自身を指す。`a/..` や `./.` は正規化すると `.` になるが、字面が `.` でないため 400（`foo/.` は従来どおり `foo`）。
 
 プレビュー（`POST /api/shared-contents/preview`）は、公開と同じ対象解決と sandbox の計画（`GET /v1/files/download/plan`）を使い、公開したときに上がるものを先に見せる。応答は `{ sourcePath, entries, bytes, files, truncated, links, linksTruncated, oversizeFiles, oversizeTruncated, hasIndexHtml, skipped, excludeNames, commonExcludeNames, extraExcludeNames, dangerous, limited, problems }`。
 
@@ -175,7 +175,7 @@
 - `dangerous` は危険ファイルの検出結果（[static-sharing-api.md](static-sharing-api.md)）。`checked: false` は未確認で、公開時の判定は省かれない
 - 合計サイズ・件数の上限超過（413）は `limited: true` にし、`entries` / `bytes` / `hasIndexHtml` は `null`、一覧は空、`problems` は上限超過の 1 件だけにする（走査が終わっていないので `index.html` の不在は判定しない）
 - `limited: false` のときだけ `index.html` 不在と 1 ファイル 25 MiB 超を `problems` に入れる。問題なしと言い切らない（秘密値の検査は ZIP を読むまでできない）
-- パス不正は 400、セッションなしは 404、`directory` がファイルなら 409、過去のプロジェクト会話で `.` を指定したら 409（作成と同じゲート）、サンドボックス未設定は 503。Cloudflare の資格情報は使わない（接続未登録でも見られる）
+- パス不正は 400、セッションなしは 404、`directory` がファイルなら 409、サンドボックス未設定は 503。Cloudflare の資格情報は使わない（接続未登録でも見られる）
 - 一覧は `sessionId` クエリで絞れる（共有ダイアログの「この会話の共有物」）。省略時は全件、空文字は指定なしとして扱う。
 - ソースは sandbox の `GET /v1/files/download?path=<dir>&exclude=…`（受付時に解決した公開の除外名。空でも明示）で全量 ZIP を取得し、`index.html` の存在、10,000 entries / 100 MiB / 1 ファイル 25 MiB、パス・symlink、既知の秘密値を検証する。違反は部分公開せず `failed`（更新なら前回の状態 + `lastError`）。
 - 作成と更新は、公開元の会話か、同じ作業フォルダを共有する会話が実行中（実行 / キュー待ち / 圧縮中）なら 409。取得する ZIP は live なディレクトリなので、書き換えの途中では「`index.html` は新版で資産は旧版」のような半端なスナップショットが外部公開 URL に載り得る（[static-sharing.md](static-sharing.md#gui共有ダイアログ)）。プレビュー・停止・再公開・削除・表示名の変更は成果物を読まないので実行中も通す。受付後に run が始まるケースは止めない（窓を狭めるだけで、保証ではない）。

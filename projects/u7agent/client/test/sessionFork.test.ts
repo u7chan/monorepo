@@ -105,12 +105,6 @@ test("分岐の確認文言は残るものと複製するもの、引き継が�
   assert.equal(text.confirmLabel, "分岐する");
 });
 
-test("過去のプロジェクト会話の分岐では、作業フォルダを元の会話と共有することを示す", () => {
-  const body = sessionForkDialogText("決済画面の検証", true).body.join("\n");
-  assert.ok(body.includes("元の会話と共有します"));
-  assert.ok(!body.includes("影響しません"));
-});
-
 test("分岐元 / 分岐先は同じスペースの一覧から引き、親が消えていれば削除済みとして示す", () => {
   const sessions = [
     summary({ sessionId: "parent", title: "分岐元の会話" }),

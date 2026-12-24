@@ -124,7 +124,7 @@ test("クエリの不正は 400 で、失敗の応答は添付にしない", asy
       "scope=other",
       "scope=all&spaceId=default",
       "scope=space",
-      "scope=all&projects=yes",
+      "scope=all&workspaces=yes",
       "scope=all&attachments=true&attachments=false",
     ]) {
       const response = await app.request(`/api/conversations/export?${query}`);

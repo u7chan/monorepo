@@ -30,7 +30,6 @@ function exportOptions(c: Context): ExportOptions {
   return {
     includeAttachments: flag(c, "attachments", DEFAULT_EXPORT_OPTIONS.includeAttachments),
     includeWorkspaces: flag(c, "workspaces", DEFAULT_EXPORT_OPTIONS.includeWorkspaces),
-    includeProjects: flag(c, "projects", DEFAULT_EXPORT_OPTIONS.includeProjects),
   };
 }
 

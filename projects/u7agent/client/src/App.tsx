@@ -63,18 +63,17 @@ import {
   notifyDeliverable,
   notifyUnavailableNote,
 } from "./lib/notifications";
-import { canShareSessionRoot, sessionFilesRoot } from "./lib/sessionFiles";
+import { sessionFilesRoot } from "./lib/sessionFiles";
 import { sessionEnvScope } from "./lib/sessionEnv";
 import { sessionsInSpace } from "./lib/spaceSessions";
 import { serveTunnelEntry } from "./lib/serveTunnel";
 import {
-  servedAppBusyKind,
+  servedAppBusy,
   servedAppFocusRequest,
   servedAppShareCandidate,
   servedAppStartConfirm,
   servedAppView,
 } from "./lib/servedApp";
-import { workdirBusyKind } from "./lib/sessionBusy";
 import { shareRunBlockedReason } from "./lib/sharedContents";
 import { handoffAgentChoices, sessionHandoffDialogText, type HandoffNote } from "./lib/sessionHandoff";
 import { forkAgentChoices, forkRelations, sessionForkDialogText } from "./lib/sessionFork";
@@ -185,8 +184,6 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
       app.chat.runStatus === "completed" ||
       app.chat.runStatus === "stopped" ||
       app.chat.runStatus === "error");
-  // 過去のプロジェクト会話だけが、他の会話と作業フォルダを共有する (バーに出して気づけるようにする)
-  const sharedFolder = spaceSessions.find((item) => item.sessionId === app.sessionId)?.projectCwd;
   const filesRoot = sessionFilesRoot({
     chatView: mainView === "chat",
     cwd: app.cwd,
@@ -457,21 +454,8 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
       }),
     [activeSession?.parentSessionId, app.sessionId, spaceSessions],
   );
-  // 作業フォルダ自身の共有は、専用の作業フォルダを持つ会話だけ (projectSession が明示的な false のときだけ出す)
-  const sessionRootShareEnabled = canShareSessionRoot({
-    sessionId: app.sessionId,
-    projectSession: activeSession?.projectSession,
-  });
-  // 共有は「公開元の会話」か「同じ作業フォルダを共有する会話」が実行中なら押せない
-  // (過去のプロジェクト会話は cwd を共有するので兄弟会話も見る。判定の集合は lib/sessionBusy が正)
-  const shareBlockedReason = shareRunBlockedReason(
-    workdirBusyKind({
-      selfStatus: app.chat.runStatus,
-      sessionId: app.sessionId,
-      projectCwd: activeSession?.projectCwd,
-      sessions: spaceSessions,
-    }),
-  );
+  // 公開元の会話が実行中なら共有を押せない。旧形式の分岐など作業フォルダを共有する会話は BFF が断る
+  const shareBlockedReason = shareRunBlockedReason(app.chat.runStatus);
 
   // サービスの状態と操作。バーの表示条件は lib/servedApp が決める (会話ごとの値なので facade が持つ)
   const serve = app.serve;
@@ -489,13 +473,7 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
   const singleColumnRef = useRef(singleColumn);
   singleColumnRef.current = singleColumn;
   const handleServeStart = useCallback(() => {
-    const busy = servedAppBusyKind({
-      selfStatus: app.chat.runStatus,
-      sessionId: app.sessionId,
-      projectCwd: activeSession?.projectCwd,
-      sessions: spaceSessions,
-    });
-    const request = servedAppStartConfirm(servedAppView(app.serve.status), busy);
+    const request = servedAppStartConfirm(servedAppView(app.serve.status), servedAppBusy(app.chat.runStatus));
     const target = app.sessionId;
     void (async () => {
       // 置き換えの確認を取ってから起動する (取り消したら何もしない)。表示した時点の状態で確認する
@@ -512,7 +490,7 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
       });
       if (focusRequested) setServeFocusRequest(true);
     })();
-  }, [app.chat.runStatus, app.sessionId, activeSession?.projectCwd, spaceSessions, app.serve, confirm]);
+  }, [app.chat.runStatus, app.sessionId, app.serve, confirm]);
   const serveProps = {
     port: app.health?.previewPort,
     serviceOrigin: app.health?.serviceOrigin,
@@ -819,7 +797,6 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
                   mode={singleColumnMode}
                   title={barTitle}
                   agentName={barAgentName}
-                  {...(sharedFolder ? { sharedFolder } : {})}
                   runtimeStatus={app.runtimeStatus}
                   notify={notifyToggle}
                   sessionFiles={filesRoot ? { open: filesFace.sheetOpen, onToggle: filesFace.toggle } : undefined}
@@ -829,7 +806,6 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
               ) : (
                 <Topbar
                   serve={serveProps}
-                  {...(sharedFolder ? { sharedFolder } : {})}
                   runtimeStatus={app.runtimeStatus}
                   notify={notifyToggle}
                   sessionFiles={filesRoot ? { open: filesFace.panelOpen, onToggle: filesFace.toggle } : undefined}
@@ -1022,8 +998,6 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
             mode={filesFace.mode}
             onBackToWork={filesFace.backToWork}
             sessionTitle={activeSession?.title}
-            canShareSessionRoot={sessionRootShareEnabled}
-            projectSession={activeSession?.projectSession}
             resize={panelWidth}
           />
         ) : null}
@@ -1050,8 +1024,6 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
           mode={filesFace.sheetView.mode}
           onBackToWork={filesFace.backToWork}
           sessionTitle={activeSession?.title}
-          canShareSessionRoot={sessionRootShareEnabled}
-          projectSession={activeSession?.projectSession}
           returnFocus={filesFace.originRef.current}
         />
       ) : null}
@@ -1109,7 +1081,7 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
       {dialogs.forkTarget ? (
         <SessionForkDialog
           singleColumn={singleColumn}
-          text={sessionForkDialogText(dialogs.forkTarget.title, dialogs.forkTarget.projectSession)}
+          text={sessionForkDialogText(dialogs.forkTarget.title)}
           agents={forkAgentChoices(app.agents, dialogs.forkTarget.agentId, dialogs.forkTarget.agentName)}
           blockedNote={dialogs.forkTarget.blockedNote}
           onClose={dialogs.closeFork}
@@ -1119,11 +1091,10 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
       {dialogs.handoffTarget ? (
         <SessionHandoffDialog
           singleColumn={singleColumn}
-          text={sessionHandoffDialogText(dialogs.handoffTarget.title, dialogs.handoffTarget.projectSession)}
+          text={sessionHandoffDialogText(dialogs.handoffTarget.title)}
           agents={handoffAgentChoices(app.agents, dialogs.handoffTarget.agentId, dialogs.handoffTarget.agentName)}
           spaces={space.spaces}
           currentSpaceId={space.selected.id}
-          projectSession={dialogs.handoffTarget.projectSession}
           memoDisabledReason={dialogs.handoffTarget.memoDisabledReason}
           blockedNote={dialogs.handoffTarget.blockedNote}
           onClose={dialogs.closeHandoff}

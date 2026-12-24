@@ -68,8 +68,6 @@ export interface SessionMeta {
   agentId: string;
   agent: AgentPayloadInfo;
   promptSnapshot: PromptSnapshot;
-  projectCwd?: string;
-  projectName?: string;
   model?: string;
   thinkingLevel?: string;
   /** 完了を Discord へ送るか (既定 false)。v1 の meta には無いので optional のままにする */
@@ -116,8 +114,7 @@ export interface SessionMeta {
   forkedAt?: number;
   /**
    * 旧形式の分岐で作業フォルダを共有する会話 id (root 相対のスクラッチを持つ会話)。省略 = 自分。
-   * 現在の分岐は専用のスクラッチを持ち、過去のプロジェクト会話は projectCwd を使う。10 hex 以外は
-   * 壊れた meta として扱う (自分の id へフォールバックしない)。
+   * 現在の分岐は専用のスクラッチを持つ。10 hex 以外は壊れた meta として扱う (自分の id へフォールバックしない)。
    */
   workdirOwner?: string;
   /** 旧形式の分岐で添付の保存先を共有する会話 id。意味は `workdirOwner` と同じ */
@@ -251,8 +248,9 @@ function parseAgentPayload(value: unknown): AgentPayloadInfo | undefined {
 function parseMeta(value: unknown, id: string): SessionMeta | undefined {
   if (!value || typeof value !== "object") return undefined;
   const meta = value as Partial<SessionMeta>;
+  // 廃止したプロジェクトの会話は開かない (空のスクラッチで開くと、ファイルが消えたように見える)
+  if ("projectCwd" in value) return undefined;
   if (meta.spaceId !== undefined && !isSpaceId(meta.spaceId)) return undefined;
-  if (meta.spaceId !== undefined && meta.spaceId !== "default" && meta.projectCwd !== undefined) return undefined;
   if (meta.version !== 1 || meta.id !== id || typeof meta.title !== "string") return undefined;
   if (typeof meta.createdAt !== "number" || typeof meta.lastUsedAt !== "number") return undefined;
   if (typeof meta.messageCount !== "number" || typeof meta.agentId !== "string") return undefined;
@@ -279,8 +277,6 @@ function parseMeta(value: unknown, id: string): SessionMeta | undefined {
     agentId: meta.agentId,
     agent,
     promptSnapshot: { agent: prompt.agent },
-    ...(typeof meta.projectCwd === "string" ? { projectCwd: meta.projectCwd } : {}),
-    ...(typeof meta.projectName === "string" ? { projectName: meta.projectName } : {}),
     ...(typeof meta.model === "string" ? { model: meta.model } : {}),
     ...(typeof meta.thinkingLevel === "string" ? { thinkingLevel: meta.thinkingLevel } : {}),
     // boolean 以外は無視する (手で書き換えられた meta で通知が勝手に有効にならないように)
