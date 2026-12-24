@@ -74,7 +74,7 @@ function setup(overrides: Partial<ConversationDataDeps> = {}) {
   return { data: createConversationData(() => deps), calls };
 }
 
-const options = { attachments: true, workspaces: true, projects: false };
+const options = { attachments: true, workspaces: true };
 
 test("エクスポートは見積りが通ったときだけ保存を始め、保存名は見積りの値を使う", async () => {
   const { data, calls } = setup();

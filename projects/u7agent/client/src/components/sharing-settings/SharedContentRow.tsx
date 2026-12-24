@@ -46,7 +46,7 @@ export type SharedContentRowProps = {
   narrow: boolean;
   /** セッションが削除済み。更新だけを無効にする */
   sessionMissing: boolean;
-  /** 公開元の会話と同じ作業フォルダの会話が実行中。更新・再試行を理由付きで無効にする */
+  /** 公開元の会話が実行中。更新・再試行を理由付きで無効にする */
   sessionBusy: boolean;
   /** 公開元の会話。会話一覧が信頼できて見つかったときだけ渡す（無い = リンクを出さない） */
   session: SessionSummary | undefined;

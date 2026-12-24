@@ -136,6 +136,20 @@ test("クエリの不正は 400 で、失敗の応答は添付にしない", asy
   });
 });
 
+test("更新前の画面が選んだプロジェクトのフォルダは、欠けた ZIP を返さずに 400 で案内する", async () => {
+  await withApp(async ({ app }) => {
+    for (const path of ["/api/conversations/export/check", "/api/conversations/export"]) {
+      const refused = await app.request(`${path}?scope=all&projects=true`);
+      assert.equal(refused.status, 400, path);
+      assert.match(((await refused.json()) as { error: string }).error, /再読み込み/);
+      // 更新前の画面は、選んでいなくても projects=false を必ず送る
+      const accepted = await app.request(`${path}?scope=all&projects=false`);
+      assert.equal(accepted.status, 200, path);
+      await accepted.arrayBuffer();
+    }
+  });
+});
+
 test("未知のスペースは 404、不正な ID は 400 にする", async () => {
   await withApp(async ({ app }) => {
     const unknown = await app.request("/api/conversations/export/check?scope=space&spaceId=space-0123456789abcdef");
