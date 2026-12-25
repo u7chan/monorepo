@@ -3,9 +3,9 @@ ARG COMMIT_HASH=""
 # -----------------------------------------------
 # core stage
 # -----------------------------------------------
-FROM python:3.14-slim AS core
+FROM python:3.14.11-slim@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0 AS core
 
-COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /bin/
+COPY --from=ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f /uv /bin/
 
 WORKDIR /app
 
@@ -41,3 +41,41 @@ COPY simulator ./
 # 手書きの JSON で確かめると、chartgen の出力だけが変わったときに食い違いを見逃す
 COPY --from=core /app/songs /app/songs
 RUN SONGS_DIR=/app/songs bun run ci
+
+# -----------------------------------------------
+# production dependencies stage
+# -----------------------------------------------
+FROM oven/bun:1.5.0-slim@sha256:87bb0c95059d336a4f0eeb75385e4035a6027e7323ac0d91587c2fa83e44123d AS production-dependencies
+
+WORKDIR /app/simulator
+
+COPY simulator/package.json simulator/bun.lock ./
+RUN bun install --frozen-lockfile --production --ignore-scripts
+
+# -----------------------------------------------
+# final stage
+# -----------------------------------------------
+# chartgen は入れない。librosa などでイメージが大きくなるうえ、配信には要らない
+FROM oven/bun:1.5.0-slim@sha256:87bb0c95059d336a4f0eeb75385e4035a6027e7323ac0d91587c2fa83e44123d AS final
+
+ARG COMMIT_HASH
+ENV COMMIT_HASH=${COMMIT_HASH} \
+    NODE_ENV=production \
+    HOST=0.0.0.0 \
+    PORT=3000 \
+    SONGS_DIR=/app/songs
+
+WORKDIR /app/simulator
+
+COPY --from=production-dependencies /app/simulator/node_modules ./node_modules
+COPY simulator/package.json simulator/tsconfig.json ./
+COPY simulator/src ./src
+
+USER bun
+
+EXPOSE 3000
+
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+    CMD bun -e "fetch('http://127.0.0.1:3000/api/songs').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+
+CMD ["bun", "src/index.ts"]

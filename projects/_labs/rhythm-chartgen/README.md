@@ -9,7 +9,7 @@
 
 どの難易度も `master.json` だけから作ります。解析の間違いを直したいときは、音源を解析し直さずに `master.json` を編集して作り直せます。
 
-デプロイはしません。`Dockerfile` は CI でテストを流すためのものです。
+デプロイするのはシミュレーターだけです。譜面は手元の CLI で作り、できた曲のフォルダをサーバーに置きます（[デプロイ](#デプロイ)）。
 
 ## 使い方
 
@@ -173,6 +173,19 @@ EXPERT のノーツと元の発音のずれは、中央値で 0.7〜1.7 ms、95%
 
 描画は WebGL2 の 1 回の描画命令にまとめ、位置は音声の時計から求めます。GPU のない Chromium（1440×900）で 60 fps を保ち、1 フレームあたりの JavaScript の処理は 0.3 ms でした。動作を確かめたのは Chromium だけで、Safari・Firefox・スマートフォンの実機では試していません。
 
+## デプロイ
+
+`Dockerfile` の `final` ステージが、シミュレーターを配信するイメージです。曲も `chartgen` も入っていないので、手元で `chartgen build` を実行し、できたフォルダを `/app/songs` にマウントします。
+
+```sh
+docker build --target final -t rhythm-chartgen .
+docker run --rm -p 3000:3000 -v "$PWD/songs:/app/songs:ro" rhythm-chartgen
+```
+
+- 曲を足したり作り直したりしたら、ページを再読み込みすれば反映されます。再起動は要りません。
+- コンテナは uid 1000 で動きます。曲のフォルダは、このユーザーが読めるようにしてください。
+- 認証はありません。開ける人は誰でも音源を取得できるので、インターネットには公開しないでください。
+
 ## 開発
 
 ```sh
@@ -184,7 +197,7 @@ bun run ci
 SONGS_DIR=../songs bun test  # chartgen が書き出した JSON も読ませる
 ```
 
-`docker build .` で、CI と同じテストをまとめて実行できます。
+`docker build --target test .` で、CI と同じテストをまとめて実行できます。
 
 ### 次の段階への入口
 
