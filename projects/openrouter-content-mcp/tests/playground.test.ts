@@ -143,6 +143,42 @@ describe("画面からの生成", () => {
     expect(requests).toHaveLength(0)
   })
 
+  test("HTTP 200 でも想定外の応答ならエラー結果を返す", async () => {
+    const server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: () => new Response("<html>login</html>", { status: 200 }),
+    })
+    cleanups.defer(() => server.stop(true))
+    const result = await generate(
+      "image",
+      { model: "example/trial-image", text: "赤い傘" },
+      { signal, url: server.url },
+    )
+    expect(result).toEqual({
+      ok: false,
+      text: "サーバーの応答を読み取れませんでした",
+    })
+  })
+
+  test("HTTP 200 の JSON でも形が不正ならエラー結果を返す", async () => {
+    const server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: () => Response.json({}),
+    })
+    cleanups.defer(() => server.stop(true))
+    const result = await generate(
+      "image",
+      { model: "example/trial-image", text: "赤い傘" },
+      { signal, url: server.url },
+    )
+    expect(result).toEqual({
+      ok: false,
+      text: "サーバーの応答を読み取れませんでした",
+    })
+  })
+
   test("許可していない Host と Origin は 403 で断る", async () => {
     const { url, requests } = await setup(cleanups, imageReply)
     const endpoint = playgroundUrl(url)

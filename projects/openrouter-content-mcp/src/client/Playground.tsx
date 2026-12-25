@@ -170,7 +170,7 @@ export function Playground({
       {unsaved && (
         <Notice
           tone="warn"
-          text="右の一覧の未保存の変更は反映されません。ここで選んだモデルで生成します。"
+          text="モデル一覧の未保存の変更は反映されません。ここで選んだモデルで生成します。"
         />
       )}
 

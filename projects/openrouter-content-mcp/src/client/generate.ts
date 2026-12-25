@@ -46,7 +46,20 @@ export async function generate(
           : `サーバーが HTTP ${response.status} を返しました`,
     }
   }
+  if (!isGenerationResult(body)) {
+    return { ok: false, text: "サーバーの応答を読み取れませんでした" }
+  }
   return body
+}
+
+function isGenerationResult(value: unknown): value is GenerationResult {
+  if (typeof value !== "object" || value === null) return false
+  const { ok, text, media } = value as Record<string, unknown>
+  if (typeof ok !== "boolean" || typeof text !== "string") return false
+  if (media === undefined) return true
+  if (typeof media !== "object" || media === null) return false
+  const { type, src } = media as Record<string, unknown>
+  return (type === "image" || type === "audio") && typeof src === "string"
 }
 
 function requestBody(
