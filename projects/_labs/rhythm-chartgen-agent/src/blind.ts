@@ -51,49 +51,59 @@ async function prepare(path: string, root: string, group: number) {
     throw new InputError("原本または候補一覧が記録と一致しません")
   }
 
+  const available = new Map(
+    candidates.filter((c) => c.folder !== null).map((c) => [c.method, c]),
+  )
+  const pairs = shuffled(
+    methods.slice(1).flatMap((method, i) => {
+      const first = available.get(methods[i]!)
+      const second = available.get(method)
+      return first && second ? [shuffled([first, second])] : []
+    }),
+  )
+  // 同じ番号を複数行で使うと、比較関係から中央の方式を特定できる。
   const labels = new Map<string, string>()
-  for (const { method, folder, plan } of shuffled(
-    candidates.filter((c) => c.folder !== null),
-  )) {
-    const name = title + " " + method
-    if (folder !== join("songs", name))
-      throw new InputError("候補の保存先が不正です")
-    const label = group + "-" + (labels.size + 1)
-    labels.set(method, label)
-    const dest = join(root, "songs", label)
-    await mkdir(dest)
-    for (const file of original.files)
-      await copyFile(join(songs, name, file), join(dest, file))
-    const copy = await loadSong(dest)
-    const evaluation =
-      method === "A"
-        ? null
-        : evaluatePlan(original.chart, phrase, parsePlan(plan))
-    if (
-      evaluation?.report.ok === false ||
-      !isDeepStrictEqual(copy.chart, evaluation?.chart ?? original.chart) ||
-      !isDeepStrictEqual(
-        { ...copy.sha256, "expert.json": original.sha256["expert.json"] },
-        original.sha256,
-      )
-    ) {
-      throw new InputError("候補が記録と一致しません: " + name)
+  const rows: string[] = []
+  for (const pair of pairs) {
+    const numbers: string[] = []
+    for (const { method, folder, plan } of pair) {
+      const name = title + " " + method
+      if (folder !== join("songs", name))
+        throw new InputError("候補の保存先が不正です")
+      const label = group + "-" + (labels.size + 1)
+      labels.set(label, method)
+      numbers.push(label)
+      const dest = join(root, "songs", label)
+      await mkdir(dest)
+      for (const file of original.files)
+        await copyFile(join(songs, name, file), join(dest, file))
+      const copy = await loadSong(dest)
+      const evaluation =
+        method === "A"
+          ? null
+          : evaluatePlan(original.chart, phrase, parsePlan(plan))
+      if (
+        evaluation?.report.ok === false ||
+        !isDeepStrictEqual(copy.chart, evaluation?.chart ?? original.chart) ||
+        !isDeepStrictEqual(
+          { ...copy.sha256, "expert.json": original.sha256["expert.json"] },
+          original.sha256,
+        )
+      ) {
+        throw new InputError("候補が記録と一致しません: " + name)
+      }
     }
+    rows.push(numbers.join(" / "))
   }
   return {
-    sheet: makeSheet(group, phrase, labels),
+    sheet: makeSheet(group, phrase, rows),
     key: { path, labels: Object.fromEntries(labels) },
   }
 }
 
-function makeSheet(group: number, phrase: Phrase, labels: Map<string, string>) {
+function makeSheet(group: number, phrase: Phrase, pairs: string[]) {
   const { bars } = phrase
-  const pairs = methods.slice(1).flatMap((method, i) => {
-    const first = labels.get(methods[i]!)
-    const second = labels.get(method)
-    return first && second ? [shuffled([first, second]).join(" / ")] : []
-  })
-  const rows = shuffled(pairs)
+  const rows = pairs
     .map((pair) => "| " + pair + " | | | | | | | | |")
     .join("\n")
   return [
