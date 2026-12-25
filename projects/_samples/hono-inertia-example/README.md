@@ -1,3 +1,3 @@
-# hono-react-intertia
+# hono-inertia-example
 
 [AGENTS.md](./AGENTS.md)

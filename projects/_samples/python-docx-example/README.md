@@ -1,6 +1,4 @@
-# python_docling
-
-see: https://github.com/DS4SD/docling
+# python-docx-example
 
 ## usage
 
@@ -13,7 +11,7 @@ see: https://github.com/DS4SD/docling
 1. Copy path
 
     ```sh
-    test-data/c4611_sample_explain.pdf
+    /test-data/sample.docx
     ```
 
 1. Show [Run and Debug] view

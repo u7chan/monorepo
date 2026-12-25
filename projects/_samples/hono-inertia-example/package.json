@@ -1,5 +1,5 @@
 {
-  "name": "hono-react-inertia",
+  "name": "hono-inertia-example",
   "scripts": {
     "build": "bun build src/client.tsx --outdir public --target browser --format esm",
     "dev": "bun run build && bun run --hot src/index.ts",

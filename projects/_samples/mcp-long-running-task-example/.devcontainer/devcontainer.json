@@ -1,5 +1,5 @@
 {
-  "name": "long-running-mcp-server",
+  "name": "mcp-long-running-task-example",
   "build": {
     "dockerfile": "../Dockerfile",
     "context": ".",

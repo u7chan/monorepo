@@ -2,7 +2,7 @@
   "lockfileVersion": 1,
   "workspaces": {
     "": {
-      "name": "hiit-timer",
+      "name": "hono-htmx-example",
       "dependencies": {
         "hono": "^4.11.3",
       },

@@ -2,7 +2,7 @@
   "lockfileVersion": 1,
   "workspaces": {
     "": {
-      "name": "long-running-mcp-server",
+      "name": "mcp-long-running-task-example",
       "dependencies": {
         "@hono/mcp": "^0.1.2",
         "@modelcontextprotocol/sdk": "^1.17.5",

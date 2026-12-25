@@ -10,7 +10,7 @@ app.get('/', (c) => {
       <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <title>hiit-timer</title>
+        <title>hono-htmx-example</title>
         <script src="/static/htmx.2.0.8.js"></script>
         <script src="/static/tailwindcss.4.1.18.js"></script>
         <script src="/static/client.js" type="module"></script>

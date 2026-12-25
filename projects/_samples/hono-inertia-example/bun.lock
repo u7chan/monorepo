@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "hono-react-inertia",
+      "name": "hono-inertia-example",
       "dependencies": {
         "@hono/inertia": "latest",
         "@inertiajs/core": "latest",

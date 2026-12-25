@@ -10,7 +10,7 @@ app.get('/', (c) => {
 })
 
 const mcpServer = new McpServer({
-  name: 'long-running-mcp-server',
+  name: 'mcp-long-running-task-example',
   version: '1.0.0',
 })
 

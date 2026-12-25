@@ -1,5 +1,5 @@
 {
-  "name": "hiit-timer",
+  "name": "hono-htmx-example",
   "scripts": {
     "dev": "bun build src/client.tsx --outdir static --target browser --minify --watch & bun --hot src/index.tsx"
   },
