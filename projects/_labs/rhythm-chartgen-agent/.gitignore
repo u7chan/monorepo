@@ -1,0 +1,10 @@
+node_modules/
+
+# 音源、実曲の譜面、実験の記録はコミットしない
+out/
+songs/
+records/
+*.wav
+*.flac
+*.ogg
+*.mp3
