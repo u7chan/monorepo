@@ -8,3 +8,7 @@ records/
 *.flac
 *.ogg
 *.mp3
+
+.env
+.env.*
+!.env.example
