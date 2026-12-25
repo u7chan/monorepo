@@ -15,3 +15,6 @@ __pycache__/
 
 # Ignore Playwright screenshots taken during manual UI checks
 screenshots/
+
+# Keep ignoring API keys left behind by the removed docs/llm samples
+/docs/llm/.env
