@@ -8,6 +8,7 @@ import {
 import { player } from "../player"
 import { CloseIcon } from "./icons"
 import {
+  BusyBanner,
   busy,
   closeDialog,
   createDemoSong,
@@ -271,11 +272,7 @@ export function SongDialog() {
             {errorMessage}
           </p>
         )}
-        {busy.value && (
-          <p class="busy-banner" role="status">
-            {busy.value}
-          </p>
-        )}
+        <BusyBanner />
 
         <footer class="modal-footer">
           {state.mode === "import" && (

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test"
-import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises"
+import { chmod, copyFile, mkdir, mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { extname, join } from "node:path"
 import { createApp } from "../src/server/app"
@@ -7,7 +7,12 @@ import {
   ChartgenCommandError,
   type ChartgenRunner,
 } from "../src/server/chartgen"
-import { createLibrary, sanitizeSongId } from "../src/server/library"
+import {
+  createLibrary,
+  LibraryError,
+  sanitizeSongId,
+  toWriteError,
+} from "../src/server/library"
 import type { BuildOptions, SongSummary } from "../src/shared/contract"
 import { chartOf } from "./helpers"
 
@@ -385,4 +390,52 @@ describe("曲のインポート・デモ作成・再生成・削除", () => {
     )
     expect(await (await writeApp.request("/api/songs")).json()).toEqual([])
   })
+
+  test("EROFS や権限エラーを案内付きの LibraryError へ変換する", () => {
+    const erofs = Object.assign(new Error("read-only"), { code: "EROFS" })
+    const mappedErofs = toWriteError(erofs)
+    expect(mappedErofs).toBeInstanceOf(LibraryError)
+    expect(mappedErofs?.status).toBe(500)
+    expect(mappedErofs?.message).toContain("読み取り専用")
+
+    const eacces = Object.assign(new Error("denied"), { code: "EACCES" })
+    const mappedEacces = toWriteError(eacces)
+    expect(mappedEacces).toBeInstanceOf(LibraryError)
+    expect(mappedEacces?.message).toContain("書き込み権限")
+
+    expect(toWriteError(new Error("other"))).toBeUndefined()
+  })
+
+  // root 実行のテスト環境では chmod 0555 でも書き込みが通るためスキップする
+  test.skipIf(process.getuid?.() === 0)(
+    "書き込み不可の保存先では chartgen 実行前にエラーを返す",
+    async () => {
+      const dir = join(root, "readonly-test")
+      await mkdir(dir, { recursive: true })
+      await chmod(dir, 0o555)
+      try {
+        const calls: { kind: "build" | "demo"; options?: BuildOptions }[] = []
+        const writeApp = createApp(createLibrary(dir, fakeRunner(calls)))
+
+        const form = new FormData()
+        form.set("audio", new File(["wav"], "track.wav", { type: "audio/wav" }))
+        const imported = await writeApp.request("/api/songs", {
+          method: "POST",
+          body: form,
+        })
+        expect(imported.status).toBe(500)
+        expect(((await imported.json()) as { error: string }).error).toContain(
+          "書き込み権限",
+        )
+
+        const demo = await writeApp.request("/api/songs/demo", {
+          method: "POST",
+        })
+        expect(demo.status).toBe(500)
+        expect(calls).toEqual([])
+      } finally {
+        await chmod(dir, 0o755)
+      }
+    },
+  )
 })
