@@ -8,7 +8,12 @@ import { parseChart } from "./tools/contract"
 import { evaluatePlan } from "./tools/evaluate"
 import { formatJson, readJson } from "./tools/json"
 import { type BarRange, extractPhrase } from "./tools/phrase"
-import { type Candidate, exportComparison, loadSong } from "./tools/song"
+import {
+  type Candidate,
+  checkOutput,
+  exportComparison,
+  loadSong,
+} from "./tools/song"
 import { validate } from "./validator/validate"
 
 const USAGE = `使い方: bun src/cli.ts <コマンド> <曲フォルダ> [オプション]
@@ -18,6 +23,7 @@ const USAGE = `使い方: bun src/cli.ts <コマンド> <曲フォルダ> [オ�
   check    --plan plan.json [--json]                   計画を展開して検査する
   check    --bars 9-16 --chart candidate.json [--exception F:4-6:100:3] [--json]
                                                        譜面 JSON を元譜面と比べて検査する
+  compare  --bars 9-16 -o 出力先 [--name 名前]         A〜E を比較する（外部 API 使用）
   export   --bars 9-16 -o 出力先 [--plan plan.json] [--name 名前]
                                                        A・B（と手動の M）を別フォルダに書き出す
 
@@ -41,6 +47,7 @@ const ALLOWED: Record<string, readonly OptionName[]> = {
   phrase: ["bars", "json"],
   suggest: ["bars"],
   check: ["bars", "plan", "chart", "exception", "json"],
+  compare: ["bars", "output", "name"],
   export: ["bars", "plan", "output", "name"],
 }
 
@@ -149,18 +156,55 @@ async function run(argv: string[], print: (text: string) => void) {
           ...evaluatePlan(original, phrase, plan),
         })
       }
+      const runs = []
+      if (command === "compare") {
+        await checkOutput(
+          song,
+          phrase,
+          ["A", "B", "C", "D", "E"].map((method) => ({ method })),
+          values.output,
+          values.name,
+        )
+        const { runModel } = await import("./model/run")
+        const driver = process.env.OPENCODE_API_KEY?.trim()
+          ? (await import("./model/pi")).piDriver
+          : null
+        const controller = new AbortController()
+        const interrupt = () => controller.abort()
+        process.on("SIGINT", interrupt)
+        try {
+          for (const method of ["C", "D", "E"] as const) {
+            const { record, candidate } = await runModel(
+              method,
+              original,
+              phrase,
+              driver,
+              controller.signal,
+            )
+            runs.push(record)
+            if (candidate) candidates.push(candidate)
+            print(method + " " + record.status + " (" + record.calls + " 回)")
+            if (controller.signal.aborted) break
+          }
+        } finally {
+          process.off("SIGINT", interrupt)
+        }
+      }
       const { songs, record } = await exportComparison(
         song,
         phrase,
         candidates,
-        { output: values.output, name: values.name },
+        { output: values.output, name: values.name, runs },
       )
       for (const [index, { method, folder: written }] of songs.entries()) {
         print(describeReport(method, candidates[index]!.report))
         print(written ? `  → ${written}` : "  → 書き出していません")
       }
       print(`記録: ${record}`)
-      return candidates.every(({ report }) => report.ok) ? 0 : 1
+      return runs.every((r) => r.status === "accepted") &&
+        candidates.every(({ report }) => report.ok)
+        ? 0
+        : 1
     }
   }
 }

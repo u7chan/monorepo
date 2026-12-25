@@ -89,12 +89,13 @@ export async function loadSong(path: string): Promise<Song> {
   }
 }
 
-export async function exportComparison(
+export async function checkOutput(
   song: Song,
   phrase: Phrase,
-  candidates: readonly Candidate[],
-  { output, name = basename(song.folder) }: { output: string; name?: string },
-): Promise<Exported> {
+  candidates: readonly { method: string; report?: Pick<Report, "ok"> }[],
+  output: string,
+  name = basename(song.folder),
+) {
   checkName(name)
   const root = await realTarget(output)
   const source = await realpath(song.folder)
@@ -105,7 +106,7 @@ export async function exportComparison(
   const title = `${name} ${phrase.bars.join("-")}`
   const results = candidates.map(({ method, report }) => ({
     method,
-    folder: report.ok ? join("songs", `${title} ${method}`) : null,
+    folder: report?.ok !== false ? join("songs", `${title} ${method}`) : null,
   }))
   const record = join("records", `${title}.json`)
   const targets = [
@@ -120,6 +121,26 @@ export async function exportComparison(
     }
   }
 
+  return { root, record, results }
+}
+
+export async function exportComparison(
+  song: Song,
+  phrase: Phrase,
+  candidates: readonly Candidate[],
+  {
+    output,
+    name = basename(song.folder),
+    runs,
+  }: { output: string; name?: string; runs?: readonly unknown[] },
+): Promise<Exported> {
+  const { root, record, results } = await checkOutput(
+    song,
+    phrase,
+    candidates,
+    output,
+    name,
+  )
   await mkdir(join(root, "songs"), { recursive: true })
   await mkdir(join(root, "records"), { recursive: true })
   const work = await mkdtemp(join(root, ".work-"))
@@ -158,6 +179,7 @@ export async function exportComparison(
         source: { sha256: song.sha256 },
         bars: phrase.bars,
         jackGapMs: phrase.jackGapMs,
+        ...(runs?.length && { runs }),
         candidates: candidates.map(
           ({ method, plan, conditions, report }, index) => ({
             method,
