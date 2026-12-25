@@ -61,12 +61,21 @@ export function SettingsPanel() {
         </div>
       </fieldset>
       <Switch
+        label="ノーツエフェクト"
+        note="判定ライン付近の演出"
+        state={settings.noteEffects}
+      />
+      <Switch label="背景の演出" state={settings.wall} />
+      <Switch
         label="検出した発音"
         note="譜面にしなかった候補も左に並べる"
         state={settings.events}
       />
-      <Switch label="背景の演出" state={settings.wall} />
-      <Switch label="性能を表示" state={settings.meter} />
+      <Switch
+        label="性能を表示"
+        note="FPS・描画時間・音の遅れ"
+        state={settings.meter}
+      />
       <Keys />
     </section>
   )

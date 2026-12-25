@@ -40,7 +40,8 @@ export const settings = {
   wall: stored("wall", !calm),
   events: stored("events", false),
   noteColors: stored<NoteColors>("noteColors", "lane"),
-  meter: stored("meter", false),
+  noteEffects: stored("noteEffects", true),
+  meter: stored("meter", true),
 }
 
 export function changeHiSpeed(amount: number) {
