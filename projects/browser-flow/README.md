@@ -134,8 +134,6 @@ claude mcp add --transport http browser-flow http://127.0.0.1:3000/mcp \
 
 フローは、画面で作った内容のまま `BROWSER_FLOW_FLOWS_DIR` に `<ID>.json` として保存する。画面で作って直すもので、手で書くことは想定していない。
 
-以前の YAML のフローは、起動したときに同じ ID の JSON へ変換する。シークレットや前回の結果はそのまま使え、元のファイルは `.yaml.bak` として残る。`secret`、`waitForUrl`、`type: number` などを手で書いたフローは変換せず、一覧で知らせる。画面で作り直してから、元のファイルを消す。
-
 ### 環境変数
 
 | 名前                      | 既定値                         |

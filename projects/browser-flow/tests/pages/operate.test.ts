@@ -62,9 +62,9 @@ describe('写真での操作', () => {
     ['役割と名前', '<button>検索</button>', 'button', { by: 'role', role: 'button', name: '検索' }],
     [
       '記号を含む名前',
-      `<button aria-label='"次": 2'>→</button>`,
+      '<button aria-label="It\'s &quot;次&quot;: 2 \\">→</button>',
       'button',
-      { by: 'role', role: 'button', name: '"次": 2' },
+      { by: 'role', role: 'button', name: 'It\'s "次": 2 \\' },
     ],
     [
       'ラベルが指す欄',
