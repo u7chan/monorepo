@@ -450,7 +450,12 @@ button {
 /* レーンの横に置けない幅では、叩くつもりで押してしまう */
 @container (width <= 710px) {
   .options.tapping {
-    display: none;
+    justify-content: center;
+
+    .hi-speed,
+    .auto {
+      display: none;
+    }
   }
 }
 
