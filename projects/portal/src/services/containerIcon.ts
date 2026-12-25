@@ -18,13 +18,30 @@ export type IconLookupResult = { kind: "hit"; icon: FetchedIcon } | { kind: "non
 export type IconFetcher = (url: string, init?: RequestInit) => Promise<Response>;
 
 const REQUEST_TIMEOUT_MS = 3000;
+const TOTAL_DISCOVERY_TIMEOUT_MS = 6000;
 const MAX_REDIRECTS = 3;
+const MAX_MANIFEST_CANDIDATES = 3;
+const MAX_ICON_CANDIDATES = 6;
 const MAX_HTML_BYTES = 512 * 1024;
 const MAX_MANIFEST_BYTES = 128 * 1024;
 const MAX_ICON_BYTES = 1024 * 1024;
 const ICON_CACHE_TTL_MS = 60 * 60 * 1000;
 const ICON_MISS_TTL_MS = 5 * 60 * 1000;
 const MAX_CACHE_ENTRIES = 200;
+
+export interface DiscoverContainerIconOptions {
+  now?: () => number;
+  totalTimeoutMs?: number;
+}
+
+interface DiscoveryBudget {
+  remainingMs: () => number;
+}
+
+type SameOriginFetchResult =
+  | { kind: "ok"; response: Response; finalUrl: string }
+  | { kind: "rejected" }
+  | { kind: "network-error" };
 
 const ALLOWED_IMAGE_TYPES = new Set([
   "image/png",
@@ -96,20 +113,26 @@ async function fetchSameOrigin(
   targetOrigin: string,
   fetcher: IconFetcher,
   accept: string,
-): Promise<{ response: Response; finalUrl: string } | null> {
+  budget: DiscoveryBudget,
+): Promise<SameOriginFetchResult> {
   let currentUrl = url;
 
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    const remaining = budget.remainingMs();
+    if (remaining <= 0) {
+      return { kind: "network-error" };
+    }
+
     let response: Response;
     try {
       response = await fetcher(currentUrl, {
         method: "GET",
         redirect: "manual",
         headers: { Accept: accept },
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        signal: AbortSignal.timeout(Math.min(REQUEST_TIMEOUT_MS, remaining)),
       });
     } catch {
-      return null;
+      return { kind: "network-error" };
     }
 
     if (isRedirectStatus(response.status)) {
@@ -117,17 +140,22 @@ async function fetchSameOrigin(
       void response.body?.cancel();
       const nextUrl = resolveSameOriginHttpsUrl(location ?? undefined, currentUrl, targetOrigin);
       if (!nextUrl) {
-        return null;
+        return { kind: "rejected" };
       }
       currentUrl = nextUrl;
       continue;
     }
 
-    return { response, finalUrl: currentUrl };
+    return { kind: "ok", response, finalUrl: currentUrl };
   }
 
-  return null;
+  return { kind: "rejected" };
 }
+
+type TextFetchResult =
+  | { kind: "ok"; text: string; finalUrl: string }
+  | { kind: "miss" }
+  | { kind: "network-error" };
 
 async function fetchText(
   url: string,
@@ -136,60 +164,73 @@ async function fetchText(
   accept: string,
   maxBytes: number,
   allowedTypes: readonly string[],
-): Promise<{ text: string; finalUrl: string } | null> {
-  const fetched = await fetchSameOrigin(url, targetOrigin, fetcher, accept);
-  if (!fetched) {
-    return null;
+  budget: DiscoveryBudget,
+): Promise<TextFetchResult> {
+  const fetched = await fetchSameOrigin(url, targetOrigin, fetcher, accept, budget);
+  if (fetched.kind === "network-error") {
+    return { kind: "network-error" };
+  }
+  if (fetched.kind === "rejected") {
+    return { kind: "miss" };
   }
 
   const { response, finalUrl } = fetched;
   if (!response.ok) {
     void response.body?.cancel();
-    return null;
+    return { kind: "miss" };
   }
 
   const contentType = normalizeContentType(response.headers.get("content-type"));
   if (!contentType || !allowedTypes.some((type) => contentType === type)) {
     void response.body?.cancel();
-    return null;
+    return { kind: "miss" };
   }
 
   const bytes = await readBodyWithLimit(response, maxBytes);
   if (!bytes || bytes.byteLength === 0) {
-    return null;
+    return { kind: "miss" };
   }
 
-  return { text: new TextDecoder().decode(bytes), finalUrl };
+  return { kind: "ok", text: new TextDecoder().decode(bytes), finalUrl };
 }
+
+type IconFetchResult =
+  | { kind: "ok"; icon: FetchedIcon }
+  | { kind: "miss" }
+  | { kind: "network-error" };
 
 async function fetchIcon(
   url: string,
   targetOrigin: string,
   fetcher: IconFetcher,
-): Promise<FetchedIcon | null> {
-  const fetched = await fetchSameOrigin(url, targetOrigin, fetcher, "image/*,*/*;q=0.8");
-  if (!fetched) {
-    return null;
+  budget: DiscoveryBudget,
+): Promise<IconFetchResult> {
+  const fetched = await fetchSameOrigin(url, targetOrigin, fetcher, "image/*,*/*;q=0.8", budget);
+  if (fetched.kind === "network-error") {
+    return { kind: "network-error" };
+  }
+  if (fetched.kind === "rejected") {
+    return { kind: "miss" };
   }
 
   const { response } = fetched;
   if (!response.ok) {
     void response.body?.cancel();
-    return null;
+    return { kind: "miss" };
   }
 
   const contentType = normalizeContentType(response.headers.get("content-type"));
   if (!contentType || !ALLOWED_IMAGE_TYPES.has(contentType)) {
     void response.body?.cancel();
-    return null;
+    return { kind: "miss" };
   }
 
   const body = await readBodyWithLimit(response, MAX_ICON_BYTES);
   if (!body || body.byteLength === 0) {
-    return null;
+    return { kind: "miss" };
   }
 
-  return { body, contentType };
+  return { kind: "ok", icon: { body, contentType } };
 }
 
 async function tryIconCandidates(
@@ -197,14 +238,18 @@ async function tryIconCandidates(
   targetOrigin: string,
   fetcher: IconFetcher,
   attempted: Set<string>,
+  budget: DiscoveryBudget,
 ): Promise<FetchedIcon | null> {
   for (const url of urls) {
     if (attempted.has(url)) continue;
     attempted.add(url);
 
-    const icon = await fetchIcon(url, targetOrigin, fetcher);
-    if (icon) {
-      return icon;
+    const result = await fetchIcon(url, targetOrigin, fetcher, budget);
+    if (result.kind === "ok") {
+      return result.icon;
+    }
+    if (result.kind === "network-error") {
+      return null;
     }
   }
   return null;
@@ -216,6 +261,7 @@ async function tryIconCandidates(
 export async function discoverContainerIcon(
   targetUrl: string,
   fetcher: IconFetcher = fetch,
+  options: DiscoverContainerIconOptions = {},
 ): Promise<FetchedIcon | null> {
   let targetOrigin: string;
   try {
@@ -228,6 +274,12 @@ export async function discoverContainerIcon(
     return null;
   }
 
+  const now = options.now ?? Date.now;
+  const deadline = now() + (options.totalTimeoutMs ?? TOTAL_DISCOVERY_TIMEOUT_MS);
+  const budget: DiscoveryBudget = {
+    remainingMs: () => deadline - now(),
+  };
+
   const htmlResult = await fetchText(
     targetUrl,
     targetOrigin,
@@ -235,16 +287,21 @@ export async function discoverContainerIcon(
     "text/html,application/xhtml+xml",
     MAX_HTML_BYTES,
     ["text/html", "application/xhtml+xml"],
+    budget,
   );
+  if (htmlResult.kind === "network-error") {
+    return null;
+  }
 
-  const parsedLinks = htmlResult
-    ? parseIconLinks(htmlResult.text, htmlResult.finalUrl, targetOrigin)
-    : { manifestUrls: [], appleTouchIcons: [], favicons: [] };
+  const parsedLinks =
+    htmlResult.kind === "ok"
+      ? parseIconLinks(htmlResult.text, htmlResult.finalUrl, targetOrigin)
+      : { manifestUrls: [], appleTouchIcons: [], favicons: [] };
 
   const manifestCandidates = dedupeUrls([
     ...parsedLinks.manifestUrls,
     `${targetOrigin}/manifest.webmanifest`,
-  ]);
+  ]).slice(0, MAX_MANIFEST_CANDIDATES);
   const manifestIcons: string[] = [];
 
   for (const manifestUrl of manifestCandidates) {
@@ -255,8 +312,12 @@ export async function discoverContainerIcon(
       "application/manifest+json,application/json;q=0.9",
       MAX_MANIFEST_BYTES,
       ["application/manifest+json", "application/json"],
+      budget,
     );
-    if (!manifestResult) {
+    if (manifestResult.kind === "network-error") {
+      return null;
+    }
+    if (manifestResult.kind === "miss") {
       continue;
     }
 
@@ -280,9 +341,9 @@ export async function discoverContainerIcon(
     `${targetOrigin}/apple-touch-icon.png`,
     ...parsedLinks.favicons.map((item) => item.url),
     `${targetOrigin}/favicon.ico`,
-  ]);
+  ]).slice(0, MAX_ICON_CANDIDATES);
 
-  return tryIconCandidates(orderedCandidates, targetOrigin, fetcher, new Set());
+  return tryIconCandidates(orderedCandidates, targetOrigin, fetcher, new Set(), budget);
 }
 
 interface CacheEntry {

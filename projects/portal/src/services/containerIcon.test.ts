@@ -165,6 +165,58 @@ describe("discoverContainerIcon", () => {
     expect(await discoverContainerIcon("http://app.example", fetcher)).toBeNull();
     expect(calls).toEqual([]);
   });
+
+  test("ネットワークエラー時は同じオリジンへの後続探索を打ち切る", async () => {
+    const calls: string[] = [];
+    const fetcher: IconFetcher = async (url) => {
+      calls.push(url);
+      throw new Error("connection timed out");
+    };
+
+    expect(await discoverContainerIcon("https://unreachable.example", fetcher)).toBeNull();
+    expect(calls).toEqual(["https://unreachable.example"]);
+  });
+
+  test("探索全体のタイムアウト予算を超えたら後続リクエストを送らない", async () => {
+    let now = 0;
+    const { fetcher, calls } = mockFetcher({
+      "https://slow.example": () => {
+        now = 6000;
+        return new Response("not found", { status: 404 });
+      },
+      "https://slow.example/manifest.webmanifest": () => new Response("not found", { status: 404 }),
+    });
+
+    expect(
+      await discoverContainerIcon("https://slow.example", fetcher, {
+        now: () => now,
+        totalTimeoutMs: 6000,
+      }),
+    ).toBeNull();
+    expect(calls).toEqual(["https://slow.example"]);
+  });
+
+  test("manifest 候補とアイコン候補の試行回数に上限を設ける", async () => {
+    const manifests = Array.from(
+      { length: 5 },
+      (_, i) => `<link rel="manifest" href="/m${i}.webmanifest">`,
+    ).join("");
+    const icons = Array.from(
+      { length: 8 },
+      (_, i) => `<link rel="icon" href="/icon-${i}.png" sizes="192x192">`,
+    ).join("");
+    const { fetcher, calls } = mockFetcher({
+      "https://many.example": new Response(`${manifests}${icons}`, {
+        headers: { "Content-Type": "text/html" },
+      }),
+    });
+
+    expect(await discoverContainerIcon("https://many.example", fetcher)).toBeNull();
+    const manifestCalls = calls.filter((url) => url.endsWith(".webmanifest"));
+    const iconCalls = calls.filter((url) => url.endsWith(".png") || url.endsWith(".ico"));
+    expect(manifestCalls.length).toBe(3);
+    expect(iconCalls.length).toBe(6);
+  });
 });
 
 describe("createContainerIconCache", () => {
