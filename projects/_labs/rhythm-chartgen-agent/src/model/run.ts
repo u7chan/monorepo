@@ -23,6 +23,15 @@ export function parseEffort(value: string = defaultEffort): Effort {
   return effort
 }
 
+export class ModelFailure extends Error {
+  constructor(
+    readonly code:
+      "output-limit" | "model-unavailable" | "auth" | "provider" | "inference",
+  ) {
+    super(code)
+  }
+}
+
 export type Driver = (
   trial: Trial,
   prompt: string,
@@ -71,6 +80,7 @@ export async function runModel(
   const signal = AbortSignal.any([deadline, cancel])
   let limitReached = false
   let status = "failed"
+  let failureCode = "unexpected"
   let calls = 0,
     inputTokens = 0,
     outputTokens = 0,
@@ -117,8 +127,12 @@ export async function runModel(
       }
       status = trial.accepted ? "accepted" : "invalid"
     }
-  } catch {
+  } catch (error) {
     if (trial.accepted) status = "accepted"
+    else if (error instanceof ModelFailure) {
+      if (error.code === "output-limit") status = error.code
+      else failureCode = error.code
+    }
   }
   if (limitReached) status = "limit"
   if (signal.aborted) status = cancel.aborted ? "interrupted" : "timeout"
@@ -130,6 +144,7 @@ export async function runModel(
     bars: phrase.bars,
     skillHash,
     status,
+    ...(status === "failed" && { failureCode }),
     maxCalls,
     timeoutMs,
     calls,
@@ -152,9 +167,15 @@ export async function runModel(
 function proposeDirect(trial: Trial, answer: string) {
   let result
   try {
-    result = JSON.parse(answer)
+    const text = answer.trim()
+    const fence = /^```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n```$/i.exec(text)
+    result = JSON.parse(fence?.[1] ?? text)
   } catch {
-    result = null
+    trial.attempts.push({
+      intent: null,
+      violations: [{ code: "invalid-json" }],
+    })
+    return
   }
   const lanes = result?.lanes
   const ordered =

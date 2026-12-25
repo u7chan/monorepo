@@ -13,7 +13,7 @@ import {
   type ToolDefinition,
 } from "@earendil-works/pi-coding-agent"
 import { Type } from "typebox"
-import { type Driver, maxTokens, modelId, provider } from "./run"
+import { type Driver, ModelFailure, maxTokens, modelId, provider } from "./run"
 import type { Trial } from "./trial"
 
 function tools(trial: Trial): ToolDefinition[] {
@@ -75,7 +75,7 @@ export const piDriver: Driver = async (
     refreshOnCreate: false,
   })
   const model = modelRuntime.getModel(provider, modelId)
-  if (!model) throw new Error("model unavailable")
+  if (!model) throw new ModelFailure("model-unavailable")
   const settingsManager = SettingsManager.inMemory({
     retry: { enabled: false },
     compaction: { enabled: false },
@@ -103,12 +103,14 @@ export const piDriver: Driver = async (
     tools: customTools.map((t) => t.name),
     customTools,
   })
+  let httpStatus = 0
   const abort = () => void session.abort()
   try {
     signal.throwIfAborted()
     signal.addEventListener("abort", abort, { once: true })
     session.agent.streamFunction = (_, context, options) => {
       begin()
+      httpStatus = 0
       return modelRuntime.streamSimple(
         model,
         requestContext(context.messages, customTools),
@@ -118,6 +120,9 @@ export const piDriver: Driver = async (
           reasoning: effort === "none" ? undefined : effort,
           maxRetries: 0,
           maxTokens,
+          onResponse({ status }) {
+            httpStatus = status
+          },
           onPayload(payload) {
             if (JSON.stringify(payload).includes(process.cwd()))
               throw new Error("unexpected path")
@@ -137,8 +142,13 @@ export const piDriver: Driver = async (
     await session.prompt(prompt)
     const last = session.messages.at(-1)
     if (trial.accepted) return ""
-    if (last?.role !== "assistant" || last.stopReason !== "stop")
-      throw new Error("inference failed")
+    if (last?.role === "assistant" && last.stopReason === "length")
+      throw new ModelFailure("output-limit")
+    if (last?.role !== "assistant" || last.stopReason !== "stop") {
+      if (httpStatus === 401 || httpStatus === 403)
+        throw new ModelFailure("auth")
+      throw new ModelFailure(httpStatus >= 400 ? "provider" : "inference")
+    }
     return last.content
       .filter((c) => c.type === "text")
       .map((c) => c.text)

@@ -64,7 +64,7 @@ bun src/cli.ts compare ../rhythm-chartgen/songs/Demo --bars 5-8 -o out/compariso
 - 楽曲から送るのは区間内の番号、相対 tick、間隔、拍子、打鍵数、元のレーン番号、強度、重要度、帯域、前後の同鍵間隔などの数値だけ。音源、曲名、パス、元イベント ID は送らない。
 - D・E は既存の作譜スキル本体と配置・片手負荷の資料を読み込む。E のツールは `phrase`（区間取得）、`trial`（パターンまたは直接指定の試作と検査）、`submit`（最新の合格案の提出）。各方式で同じ検査を通し、縦連の例外は認めない。
 - `records` の `runs` に方式別の設定（`effort` と `thinking` を含む）、スキルの SHA-256、所要時間、呼び出し回数、入出力トークン数、修正回数を記録する。入力はキャッシュ分を含む SDK の報告値。未報告の合計とサブスクの実費は `null`。推計は行わない。`attempts` の先頭と末尾で意図・違反を比較できる。
-- `accepted` の候補を保存する。`invalid`（不成立）、`limit`（回数上限）、`timeout`、`unconfigured`（キー未設定）、`interrupted`（Ctrl+C）、`failed`（実行失敗）は記録だけ残す。1方式でも成立しなければ終了コードは1。再実行時は出力先か `--name` を変える。
+- `accepted` の候補を保存する。`invalid`（不成立）、`limit`（回数上限）、`output-limit`（出力トークン上限）、`timeout`、`unconfigured`（キー未設定）、`interrupted`（Ctrl+C）、`failed`（実行失敗）は記録だけ残す。1方式でも成立しなければ終了コードは1。再実行時は出力先か `--name` を変える。
 
 保存済みの候補は再推論せずに開ける。試遊で方式を伏せる場合は、別の試遊用フォルダにコピーして名前を変え、対応表は手元に残す。
 
@@ -72,3 +72,6 @@ bun src/cli.ts compare ../rhythm-chartgen/songs/Demo --bars 5-8 -o out/compariso
 cd ../rhythm-chartgen/simulator
 SONGS_DIR=../../rhythm-chartgen-agent/out/comparison/songs bun run start
 ```
+
+- `failed` のときはエラー本文を保存せず、`failureCode` に `model-unavailable`（モデル未検出）、`auth`（401・403）、`provider`（その他の HTTP エラー）、`inference`（推論失敗）、`unexpected`（その他）を記録する。
+- C・D は JSON 全体を囲む言語指定なし、または json 指定のコードフェンスも受け付ける。解析できない場合は `invalid-json` として記録する。

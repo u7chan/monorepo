@@ -199,3 +199,108 @@ test("Effort の既定値は high、None と off は推論無効、未対応の�
   expect(parseEffort("off")).toBe("none")
   expect(() => parseEffort("medium")).toThrow("--effort")
 })
+
+test("C・D は全体を囲むフェンスだけを許し、解析失敗と意図の欠落を区別する", async () => {
+  const json = JSON.stringify({
+    intent: "交互",
+    lanes: { 0: "F", 1: "K", 2: "D" },
+  })
+  const fence = "```"
+  for (const method of ["C", "D"] as const) {
+    for (const label of ["", "json", "JSON"]) {
+      const answer = fence + label + "\r\n" + json + "\r\n" + fence
+      const { record } = await runModel(
+        method,
+        chart,
+        phrase,
+        async () => answer,
+        signal,
+      )
+      expect(record.status).toBe("accepted")
+    }
+    for (const answer of [
+      "壊れたJSON",
+      "説明\n" + fence + "json\n" + json + "\n" + fence,
+      fence + "\n" + json + "\n" + fence + "\n追記",
+    ]) {
+      const { record } = await runModel(
+        method,
+        chart,
+        phrase,
+        async () => answer,
+        signal,
+      )
+      expect(record.attempts[0]?.violations).toEqual([{ code: "invalid-json" }])
+    }
+    const missing = await runModel(
+      method,
+      chart,
+      phrase,
+      async () => "{}",
+      signal,
+    )
+    expect(missing.record.attempts[0]?.violations[0]).toMatchObject({
+      code: "invalid-plan",
+    })
+  }
+})
+
+test("Pi の出力上限、認証失敗、プロバイダー障害を区別し、エラー本文を残さない", async () => {
+  const key = process.env.OPENCODE_API_KEY
+  const client: {
+    fetch: (url: string, options?: RequestInit) => Promise<Response>
+  } = globalThis
+  let status = 200
+  const mock = spyOn(client, "fetch").mockImplementation(async () => {
+    if (status !== 200) return new Response("private", { status })
+    const chunk = {
+      id: "test",
+      object: "chat.completion.chunk",
+      model: "deepseek-v4.1-flash",
+      choices: [
+        {
+          index: 0,
+          delta: { role: "assistant", content: "{" },
+          finish_reason: "length",
+        },
+      ],
+      usage: {
+        prompt_tokens: 100,
+        completion_tokens: 8192,
+        total_tokens: 8292,
+      },
+    }
+    return new Response(
+      "data: " + JSON.stringify(chunk) + "\n\ndata: [DONE]\n\n",
+      { headers: { "Content-Type": "text/event-stream" } },
+    )
+  })
+  try {
+    process.env.OPENCODE_API_KEY = "test"
+    for (const method of ["C", "D", "E"] as const) {
+      const result = await runModel(method, chart, phrase, piDriver, signal)
+      expect(result.record).toMatchObject({
+        status: "output-limit",
+        calls: 1,
+        attempts: [],
+      })
+      expect(result.candidate).toBeUndefined()
+    }
+    for (const [http, code] of [
+      [401, "auth"],
+      [503, "provider"],
+    ] as const) {
+      status = http
+      const result = await runModel("C", chart, phrase, piDriver, signal)
+      expect(result.record).toMatchObject({
+        status: "failed",
+        failureCode: code,
+      })
+      expect(JSON.stringify(result)).not.toContain("private")
+    }
+  } finally {
+    mock.mockRestore()
+    if (key === undefined) delete process.env.OPENCODE_API_KEY
+    else process.env.OPENCODE_API_KEY = key
+  }
+})
