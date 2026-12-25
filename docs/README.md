@@ -1,6 +1,6 @@
 # ドキュメント
 
-このディレクトリには、モノレポ全体に関わる開発・運用ガイドと、LLM API の動作確認用サンプルをまとめています。目的に合う文書を次の表から選んでください。
+このディレクトリには、モノレポ全体に関わる開発・運用ガイドをまとめています。目的に合う文書を次の表から選んでください。
 
 ## 目的から探す
 
@@ -11,7 +11,6 @@
 | OSS ライセンスチェックをローカルで実行する、CI の失敗を調べる | [OSS ライセンスチェック](./license-check.md) |
 | `projects/` 配下の配置先を判断する | [`projects/` の分類ルール](./projects-classification.md) |
 | 自宅サーバーのパッケージを更新する | [自宅サーバーの保守手順](./server-maintenance-guide.md) |
-| LLM API のリクエストを手元で試す | [LLM API の HTTP サンプル](./llm/README.md) |
 
 ## 文書を更新するときの参照先
 
@@ -23,4 +22,3 @@
 | Dependabot | `.github/dependabot.yml` |
 | OSS ライセンスチェック | `scripts/check_licenses.py`、`scripts/license-policy.json`、`.github/actions/get-license-check-targets/` |
 | プロジェクト分類 | `projects/` のディレクトリ構成 |
-| LLM API サンプル | `docs/llm/*.http` |
