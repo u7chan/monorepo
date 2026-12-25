@@ -196,6 +196,8 @@ class Player {
       Math.max(this.position, 0),
       settings.waitBeats.value,
     )
+    if (wait > 0)
+      this.#session?.closeBefore(this.position - settings.offset.value)
     void this.#transport.play(wait)
     // 待ちで戻った分を、区間の繰り返しで戻ったと取り違えないようにする
     this.#lastPosition = this.position

@@ -9,6 +9,8 @@ type Started = {
   rate: number
   loop?: [number, number]
   stopped: boolean
+  stopAt?: number
+  fade: [value: number, at: number][]
 }
 
 const LATENCY = 0.05
@@ -19,10 +21,12 @@ let transport: Transport
 const music = { duration: 10 } as AudioBuffer
 const clap = { duration: 10 } as AudioBuffer
 
-const param = () => ({
+const param = (fade: Started["fade"] = []) => ({
   value: 1,
-  setValueAtTime() {},
-  linearRampToValueAtTime() {},
+  fade,
+  setValueAtTime: (value: number, at: number) => void fade.push([value, at]),
+  linearRampToValueAtTime: (value: number, at: number) =>
+    void fade.push([value, at]),
   setTargetAtTime() {},
   cancelScheduledValues() {},
 })
@@ -36,8 +40,10 @@ class FakeSource {
   loopStart = 0
   loopEnd = 0
   #record?: Started
+  #fade: Started["fade"] = []
 
-  connect(next: unknown) {
+  connect(next: { gain: { fade: Started["fade"] } }) {
+    this.#fade = next.gain.fade
     return next
   }
 
@@ -49,12 +55,14 @@ class FakeSource {
       rate: this.playbackRate.value,
       loop: this.loop ? [this.loopStart, this.loopEnd] : undefined,
       stopped: false,
+      fade: this.#fade,
     }
     started.push(this.#record)
   }
 
-  stop() {
+  stop(at = now) {
     this.#record!.stopped = true
+    this.#record!.stopAt = at
   }
 }
 
@@ -216,6 +224,26 @@ describe("再生前の待ち", () => {
     wait(1.07)
     transport.pause(now * 1000)
     expect(heard()).toBe(3000)
+  })
+
+  test("音が出る瞬間からフェードインする", async () => {
+    transport.seek(3000)
+    await transport.play(2000)
+    const { when, fade } = live(music)[0]!
+    expect(when).toBeCloseTo(102.02)
+    expect(fade).toEqual([
+      [0, when],
+      [1, when + 0.005],
+    ])
+  })
+
+  test("待ちの間に止めると、予約した音は鳴らない", async () => {
+    transport.seek(3000)
+    await transport.play(2000)
+    wait(1)
+    transport.pause(now * 1000)
+    expect(started).toHaveLength(2)
+    for (const voice of started) expect(voice.stopAt).toBeLessThan(voice.when)
   })
 
   test("待ちの間に速度を変えても、音は同じ位置から始まる", async () => {

@@ -28,6 +28,38 @@ function start({ auto = false } = {}) {
   return { session, events }
 }
 
+describe("待ちを挟んだ再開", () => {
+  test("再開位置より前のノーツは叩けず、成績はそのまま続く", () => {
+    const { session } = start()
+    session.press(0, 0)
+    session.advance(590)
+    session.closeBefore(590)
+    expect(session.states[1]).toBe(SKIPPED)
+    session.press(1, 500)
+    session.advance(700)
+    expect(session.tally).toMatchObject({
+      counts: { perfect: 1, great: 0, good: 0, miss: 0 },
+      combo: 1,
+    })
+  })
+
+  test("再開位置ちょうどのノーツは、早めに叩ける", () => {
+    const { session } = start()
+    session.closeBefore(500)
+    expect(session.states[1]).toBe(PENDING)
+    session.press(1, 470)
+    expect(session.tally.counts.perfect).toBe(1)
+  })
+
+  test("自動演奏では、再開位置より前のノーツを叩いたことにする", () => {
+    const { session } = start({ auto: true })
+    session.closeBefore(500)
+    expect(session.tally.counts.perfect).toBe(1)
+    session.advance(500)
+    expect(session.tally.counts.perfect).toBe(2)
+  })
+})
+
 describe("手動プレイ", () => {
   test("押した時刻のずれで判定が変わり、早い・遅いを数える", () => {
     const { session, events } = start()

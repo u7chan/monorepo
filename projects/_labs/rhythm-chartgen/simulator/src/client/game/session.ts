@@ -15,7 +15,7 @@ const WEIGHTS: Record<Judgement, number> = {
 export const PENDING = 0
 export const HIT = 1
 export const MISSED = 2
-/** 途中から再生したときに、始まる前に過ぎていたノーツ。成績に含めない。 */
+/** 途中から再生・再開したときに、始まる前に過ぎていたノーツ。成績に含めない。 */
 export const SKIPPED = 3
 
 export type Track = { times: Float64Array; lanes: Uint8Array; ticks: number[] }
@@ -96,6 +96,17 @@ export class Session {
     if (this.auto) {
       this.tally.counts.perfect = this.#cursor
       this.tally.combo = this.tally.maxCombo = this.#cursor
+    }
+  }
+
+  /** 成績を保ったまま、position より前のノーツをもう叩けないようにする。 */
+  closeBefore(position: number) {
+    const { times, lanes } = this.track
+    while (this.#cursor < times.length && times[this.#cursor]! < position) {
+      const index = this.#cursor++
+      if (this.states[index] !== PENDING) continue
+      this.states[index] = this.auto ? HIT : SKIPPED
+      if (this.auto) this.#record(lanes[index]!, "perfect", 0)
     }
   }
 

@@ -18,7 +18,11 @@ type Segment = {
   rate: number
   loop?: Loop
 }
-type Voice = { source: AudioBufferSourceNode; gain: GainNode; readyAt: number }
+type Voice = {
+  source: AudioBufferSourceNode
+  gain: GainNode
+  startsAt: number
+}
 type Part = "music" | "clap"
 
 /** 位置はすべて曲の先頭からの ms。先頭より前（助走）は負になる。 */
@@ -192,27 +196,32 @@ export class Transport {
     const when = Math.max(context, this.#soon)
     const position = this.#positionOf(when)
     const from = Math.max(this.#entryOf(when) ?? position, 0)
-    const silence = (from - position) / 1000 / rate
+    const startsAt = when + (from - position) / 1000 / rate
     const { source, gain } = this.#createVoice(part)
-    gain.gain.setValueAtTime(0, when)
-    gain.gain.linearRampToValueAtTime(1, when + FADE)
+    gain.gain.setValueAtTime(0, startsAt)
+    gain.gain.linearRampToValueAtTime(1, startsAt + FADE)
     if (loop) {
       source.loop = true
       source.loopStart = loop.start / 1000
       source.loopEnd = loop.end / 1000
     }
-    source.start(when + silence, from / 1000)
-    this.#voices[part] = { source, gain, readyAt: when + FADE }
+    source.start(startsAt, from / 1000)
+    this.#voices[part] = { source, gain, startsAt }
   }
 
   #stop(part: Part) {
     const voice = this.#voices[part]
     if (!voice) return
-    const at = Math.max(this.#soon, voice.readyAt)
+    this.#voices[part] = undefined
+    const soon = this.#soon
+    if (soon < voice.startsAt) {
+      voice.source.stop()
+      return
+    }
+    const at = Math.max(soon, voice.startsAt + FADE)
     voice.gain.gain.setValueAtTime(1, at)
     voice.gain.gain.linearRampToValueAtTime(0, at + FADE)
     voice.source.stop(at + FADE)
-    this.#voices[part] = undefined
   }
 
   #createVoice(part: Part) {
