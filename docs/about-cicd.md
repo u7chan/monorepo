@@ -194,9 +194,9 @@ GHCR への送信後、`cleanup-docker-images` アクションが `repository_di
 
 ## Claude Code CLI の更新確認
 
-`projects/usage-portal` のイメージに入れる Claude Code CLI は `FROM` 行を持たない固定方法のため、Dependabot では更新できません。代わりに `.github/workflows/claude-cli-version-check.yml` が毎週月曜 06:00（JST）に stable チャネルの版を確認し、`Dockerfile` の固定版より新しければ更新 PR を作ります。手動でも実行できます。
+`projects/usage-portal` のイメージに入れる Claude Code CLI は `FROM` 行を持たない固定方法のため、Dependabot では更新できません。代わりに `.github/workflows/claude-cli-version-check.yml` が毎週月曜 06:00（JST）に stable チャネルのバージョンを確認し、`Dockerfile` で固定しているバージョンより新しければ更新 PR を作ります。手動でも実行できます。
 
-- 同じ版の PR が一度でも作られていれば、閉じた PR であっても作り直さない。
+- 同じバージョンの PR が一度でも作られていれば、閉じた PR であっても作り直さない。
 - `GITHUB_TOKEN` で作られる PR のため、CI は自動では始まらない。PR 本文のチェックリストを確認してからコミットを push すると CI が動く。
 
 ## アクション依存の固定
