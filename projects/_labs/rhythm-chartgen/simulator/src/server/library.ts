@@ -6,9 +6,10 @@ import {
   readdir,
   rename,
   rm,
+  rmdir,
 } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { extname, join } from "node:path"
+import { basename, dirname, extname, join, resolve } from "node:path"
 import {
   AUDIO_EXTENSIONS,
   type BuildOptions,
@@ -107,7 +108,7 @@ export function createLibrary(root: string, runner?: ChartgenRunner) {
         await getRunner().build(sourcePath, outputDir, options)
         await mkdir(root, { recursive: true })
         const id = await uniqueSongId(root, baseId)
-        await moveDir(outputDir, join(root, id))
+        await moveDir(outputDir, resolveSongDir(root, id))
         const summary = await summarize(id)
         if (!summary) {
           throw new LibraryError("生成された譜面を読み込めませんでした", 500)
@@ -125,7 +126,7 @@ export function createLibrary(root: string, runner?: ChartgenRunner) {
         await getRunner().build(wavPath, outputDir)
         await mkdir(root, { recursive: true })
         const id = await uniqueSongId(root, baseId)
-        await moveDir(outputDir, join(root, id))
+        await moveDir(outputDir, resolveSongDir(root, id))
         const summary = await summarize(id)
         if (!summary) {
           throw new LibraryError("デモ曲の譜面を読み込めませんでした", 500)
@@ -138,16 +139,19 @@ export function createLibrary(root: string, runner?: ChartgenRunner) {
       if (!(await folders(root)).includes(id)) {
         throw new LibraryError("曲が見つかりません", 404)
       }
-      const songDir = join(root, id)
-      const files = await readdir(songDir)
-      const audioFile = files.find((file) => AUDIO_FILE.test(file))
-      if (!audioFile) {
-        throw new LibraryError("音源ファイルが見つかりません", 404)
+      const existing = await summarize(id)
+      if (!existing) {
+        throw new LibraryError("曲が見つかりません", 404)
       }
+      const songDir = resolveSongDir(root, id)
 
       return await withTempDir(async (work) => {
         const outputDir = join(work, "out")
-        await getRunner().build(join(songDir, audioFile), outputDir, options)
+        await getRunner().build(
+          join(songDir, existing.audioFile),
+          outputDir,
+          options,
+        )
         const generated = await readdir(outputDir)
         for (const name of JSON_FILES) {
           if (generated.includes(name)) {
@@ -164,7 +168,18 @@ export function createLibrary(root: string, runner?: ChartgenRunner) {
 
     async remove(id: string): Promise<boolean> {
       if (!(await folders(root)).includes(id)) return false
-      await rm(join(root, id), { recursive: true, force: true })
+      if (!(await summarize(id))) return false
+      const songDir = resolveSongDir(root, id)
+      const entries = await readdir(songDir)
+      // 曲以外のファイルが混在していても巻き込まないよう、管理対象だけを消す
+      for (const entry of entries) {
+        if (AUDIO_FILE.test(entry) || JSON_FILES.includes(entry)) {
+          await rm(join(songDir, entry), { force: true })
+        }
+      }
+      if ((await readdir(songDir)).length === 0) {
+        await rmdir(songDir)
+      }
       return true
     },
   }
@@ -201,12 +216,25 @@ export function sanitizeSongId(raw: string): string {
     .normalize("NFC")
     .replace(/[\\/\0\r\n\t]+/g, " ")
     .replace(/\s+/g, " ")
-    .trim()
-    .replace(/^\.+/, "")
+    .replace(/^[\s.]+/, "")
     .trim()
     .slice(0, MAX_ID_LENGTH)
+    .replace(/^[\s.]+/, "")
     .trim()
-  return cleaned || "Untitled"
+  if (!cleaned || cleaned === "." || cleaned === "..") return "Untitled"
+  return cleaned
+}
+
+function resolveSongDir(root: string, id: string): string {
+  if (!id || id.startsWith(".") || id === "." || id === "..") {
+    throw new LibraryError("不正な曲名です", 400)
+  }
+  const base = resolve(root)
+  const target = resolve(base, id)
+  if (dirname(target) !== base || basename(target) !== id) {
+    throw new LibraryError("不正な曲名です", 400)
+  }
+  return target
 }
 
 function stripExtension(filename: string): string {

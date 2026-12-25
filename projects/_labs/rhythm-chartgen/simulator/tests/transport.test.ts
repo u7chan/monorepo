@@ -169,6 +169,20 @@ describe("再生位置", () => {
     await transport.play()
     expect(live(music)[0]!.offset).toBeCloseTo(4)
   })
+
+  test("clear で音源・位置・ループを初期状態に戻す", async () => {
+    transport.setLoop({ start: 1000, end: 3000 })
+    transport.seek(2000)
+    await transport.play()
+    wait(0.57)
+    transport.clear()
+    expect(transport.playing).toBe(false)
+    expect(transport.duration).toBe(0)
+    expect(heard()).toBe(-LEAD_IN_MS)
+    expect(live(music)).toEqual([])
+    await transport.play()
+    expect(transport.playing).toBe(false)
+  })
 })
 
 describe("速度と区間", () => {

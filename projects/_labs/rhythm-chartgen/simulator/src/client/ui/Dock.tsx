@@ -145,7 +145,11 @@ function mountCanvas(canvas: HTMLCanvasElement) {
   const draw = () => {
     const song = player.song.value
     const track = song?.charts.get(player.difficulty.value)?.track
-    if (!song || !track || canvas.clientWidth === 0) return
+    if (canvas.clientWidth === 0) return
+    if (!song || !track) {
+      canvas.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height)
+      return
+    }
     const bars: Bar[] = []
     const { timeline, music, waveform } = song
     const duration = music.duration * 1_000

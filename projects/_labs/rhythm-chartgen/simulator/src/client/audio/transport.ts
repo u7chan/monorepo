@@ -68,6 +68,13 @@ export class Transport {
     this.#resting = -LEAD_IN_MS
   }
 
+  clear() {
+    this.pause()
+    this.#buffers = undefined
+    this.#loop = undefined
+    this.#resting = -LEAD_IN_MS
+  }
+
   replaceClap(clap: AudioBuffer) {
     if (!this.#buffers) return
     this.#buffers.clap = clap

@@ -144,9 +144,11 @@ class Player {
 
   unload() {
     this.#request++
-    this.pause()
+    this.#transport.clear()
+    this.playing.value = false
     this.#session = undefined
-    this.#scene?.clearEffects()
+    this.#lastPosition = -LEAD_IN_MS
+    this.#scene?.clear()
     batch(() => {
       this.song.value = undefined
       this.loading.value = undefined
@@ -154,6 +156,7 @@ class Player {
       this.loop.value = undefined
       this.tally.value = undefined
     })
+    for (const listener of this.#listeners) listener(-LEAD_IN_MS)
     this.redraw()
   }
 

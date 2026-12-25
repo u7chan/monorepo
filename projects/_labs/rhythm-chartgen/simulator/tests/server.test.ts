@@ -178,6 +178,9 @@ describe("曲のインポート・デモ作成・再生成・削除", () => {
   test("sanitizeSongId は危険な文字や先頭ドットを取り除く", () => {
     expect(sanitizeSongId("  ../foo/bar\\baz  ")).toBe("foo bar baz")
     expect(sanitizeSongId("...hidden")).toBe("hidden")
+    expect(sanitizeSongId(". ..")).toBe("Untitled")
+    expect(sanitizeSongId(". .hidden")).toBe("hidden")
+    expect(sanitizeSongId("..")).toBe("Untitled")
     expect(sanitizeSongId("   ")).toBe("Untitled")
   })
 
@@ -308,5 +311,78 @@ describe("曲のインポート・デモ作成・再生成・削除", () => {
       method: "DELETE",
     })
     expect(missing.status).toBe(404)
+  })
+
+  test("ドット混じりの曲名でも保存先がルート直下に収まる", async () => {
+    const dir = join(root, "dot-name-test", "songs")
+    const writeApp = createApp(createLibrary(dir, fakeRunner([])))
+
+    for (const [name, expectedId] of [
+      [". ..", "Untitled"],
+      [". .hidden", "hidden"],
+    ] as const) {
+      const form = new FormData()
+      form.set("audio", new File(["wav"], "track.wav", { type: "audio/wav" }))
+      form.set("name", name)
+      const res = await writeApp.request("/api/songs", {
+        method: "POST",
+        body: form,
+      })
+      expect(res.status).toBe(201)
+      expect(((await res.json()) as SongSummary).id).toBe(expectedId)
+    }
+
+    const songs = (await (
+      await writeApp.request("/api/songs")
+    ).json()) as SongSummary[]
+    expect(songs.map((song) => song.id)).toEqual(["hidden", "Untitled"])
+  })
+
+  test("DELETE は一覧対象外のフォルダを消さず、混在ファイルも巻き込まない", async () => {
+    const dir = join(root, "safe-delete-test")
+    await mkdir(join(dir, "backup"), { recursive: true })
+    await Bun.write(join(dir, "backup", "important.txt"), "keep")
+    await mkdir(join(dir, "audio-only"), { recursive: true })
+    await Bun.write(join(dir, "audio-only", "audio.wav"), "keep")
+    await mkdir(join(dir, "mixed-song"), { recursive: true })
+    await Bun.write(join(dir, "mixed-song", "audio.mp3"), "sound")
+    await Bun.write(
+      join(dir, "mixed-song", "easy.json"),
+      JSON.stringify(chartOf([[0, 0]])),
+    )
+    await Bun.write(join(dir, "mixed-song", "memo.txt"), "keep-me")
+
+    const writeApp = createApp(createLibrary(dir, fakeRunner([])))
+
+    expect(
+      (await writeApp.request("/api/songs/backup", { method: "DELETE" }))
+        .status,
+    ).toBe(404)
+    expect(await Bun.file(join(dir, "backup", "important.txt")).exists()).toBe(
+      true,
+    )
+
+    expect(
+      (await writeApp.request("/api/songs/audio-only", { method: "DELETE" }))
+        .status,
+    ).toBe(404)
+    expect(await Bun.file(join(dir, "audio-only", "audio.wav")).exists()).toBe(
+      true,
+    )
+
+    expect(
+      (await writeApp.request("/api/songs/mixed-song", { method: "DELETE" }))
+        .status,
+    ).toBe(204)
+    expect(await Bun.file(join(dir, "mixed-song", "audio.mp3")).exists()).toBe(
+      false,
+    )
+    expect(await Bun.file(join(dir, "mixed-song", "easy.json")).exists()).toBe(
+      false,
+    )
+    expect(await Bun.file(join(dir, "mixed-song", "memo.txt")).exists()).toBe(
+      true,
+    )
+    expect(await (await writeApp.request("/api/songs")).json()).toEqual([])
   })
 })

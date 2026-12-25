@@ -58,6 +58,7 @@ export function openRebuildDialog(song: SongSummary) {
 }
 
 export function closeDialog() {
+  noticeError.value = undefined
   dialog.value = undefined
 }
 
