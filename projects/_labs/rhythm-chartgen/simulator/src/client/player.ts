@@ -8,7 +8,7 @@ import {
   parseMaster,
   type SongSummary,
 } from "../shared/contract"
-import { createTimeline, type Timeline } from "../shared/timeline"
+import { createTimeline, type Timeline, waitBefore } from "../shared/timeline"
 import { renderClaps } from "./audio/clap"
 import { LEAD_IN_MS, type Loop, Transport } from "./audio/transport"
 import {
@@ -68,7 +68,17 @@ class Player {
   constructor() {
     settings.rate.subscribe((rate) => this.#transport.setRate(rate))
     settings.volume.subscribe((volume) => this.#transport.setVolume(volume))
-    settings.clap.subscribe((enabled) => this.#transport.setClap(enabled))
+    const setClapVolume = () =>
+      this.#transport.setClapVolume(
+        settings.clap.value ? settings.clapVolume.value : 0,
+      )
+    settings.clap.subscribe(setClapVolume)
+    settings.clapVolume.subscribe(setClapVolume)
+    settings.clapSound.subscribe(() => {
+      const song = this.song.value
+      if (song)
+        this.#transport.replaceClap(this.#claps(song, this.difficulty.value))
+    })
     settings.auto.subscribe(() => this.restart())
     settings.meter.subscribe((enabled) => {
       if (enabled) return
@@ -89,6 +99,10 @@ class Player {
 
   get position() {
     return this.#transport.positionAt(performance.now())
+  }
+
+  get #anchor() {
+    return this.#transport.anchorAt(performance.now())
   }
 
   get duration() {
@@ -172,10 +186,29 @@ class Player {
   }
 
   play() {
-    if (!this.song.value) return
+    const timeline = this.song.value?.timeline
+    if (!timeline) return
     if (this.position >= this.duration) this.seek(-LEAD_IN_MS)
-    void this.#transport.play()
+    const loop = this.loop.value
+    if (loop && this.position >= loop.end) this.seek(loop.start)
+    const wait = waitBefore(
+      timeline,
+      Math.max(this.position, 0),
+      settings.waitBeats.value,
+    )
+    if (wait > 0)
+      this.#session?.closeBefore(this.position - settings.offset.value)
+    void this.#transport.play(wait)
+    // 待ちで戻った分を、区間の繰り返しで戻ったと取り違えないようにする
+    this.#lastPosition = this.position
     this.playing.value = true
+  }
+
+  rewind() {
+    const { playing } = this.#transport
+    if (playing) this.pause()
+    this.seek(-LEAD_IN_MS)
+    if (playing) this.play()
   }
 
   pause() {
@@ -193,7 +226,7 @@ class Player {
   step(beats: number) {
     const timeline = this.song.value?.timeline
     if (!timeline) return
-    const beat = timeline.toTick(this.position) / timeline.ticksPerBeat
+    const beat = timeline.toTick(this.#anchor) / timeline.ticksPerBeat
     const from = beats > 0 ? Math.floor(beat + 0.05) : Math.ceil(beat - 0.05)
     this.seek(timeline.toMs((from + beats) * timeline.ticksPerBeat))
   }
@@ -202,7 +235,7 @@ class Player {
   scroll(pixels: number) {
     if (!this.#scene) return
     this.seek(
-      this.position +
+      this.#anchor +
         this.#scene.toDuration(pixels, travelMs(settings.hiSpeed.value)),
     )
   }
@@ -227,7 +260,7 @@ class Player {
     const timeline = this.song.value?.timeline
     if (!timeline) return
     const beat = Math.round(
-      timeline.toTick(this.position) / timeline.ticksPerBeat,
+      timeline.toTick(this.#anchor) / timeline.ticksPerBeat,
     )
     const at = Math.min(
       Math.max(timeline.toMs(beat * timeline.ticksPerBeat), 0),
@@ -281,7 +314,12 @@ class Player {
     const { track } = charts.get(difficulty)!
     const buffer = this.#context.createBuffer(1, music.length, music.sampleRate)
     buffer.copyToChannel(
-      renderClaps(track.times, music.sampleRate, music.length),
+      renderClaps(
+        track.times,
+        music.sampleRate,
+        music.length,
+        settings.clapSound.value,
+      ),
       0,
     )
     return buffer
@@ -306,7 +344,7 @@ class Player {
       this.#onJudge,
     )
     this.#lastPosition = this.position
-    this.#session.seek(this.#lastPosition - settings.offset.value)
+    this.#session.seek(this.#anchor - settings.offset.value)
     this.#publishTally()
     this.#scene?.clearEffects()
     this.redraw()

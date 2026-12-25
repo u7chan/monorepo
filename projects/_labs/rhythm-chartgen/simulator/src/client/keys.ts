@@ -1,5 +1,4 @@
 import { DIFFICULTIES } from "../shared/contract"
-import { LEAD_IN_MS } from "./audio/transport"
 import { player } from "./player"
 import { changeHiSpeed, settings } from "./settings"
 
@@ -71,7 +70,7 @@ function shortcut({ code, shiftKey }: KeyboardEvent): (() => void) | undefined {
     case "KeyA":
       return () => (settings.auto.value = !settings.auto.value)
     case "Home":
-      return () => player.seek(-LEAD_IN_MS)
+      return () => player.rewind()
     case "BracketLeft":
       return () => player.markLoop("start")
     case "BracketRight":

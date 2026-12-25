@@ -7,9 +7,22 @@ const GRAIN = 0.09
 
 export type Loop = { start: number; end: number }
 
-/** AudioContext の時刻 context からは、曲の position から rate 倍で進む */
-type Segment = { context: number; position: number; rate: number; loop?: Loop }
-type Voice = { source: AudioBufferSourceNode; gain: GainNode; readyAt: number }
+/**
+ * AudioContext の時刻 context からは、曲の position から rate 倍で進む。
+ * position が entry より前なら、entry までは音を出さずに譜面だけを流す。
+ */
+type Segment = {
+  context: number
+  position: number
+  entry: number
+  rate: number
+  loop?: Loop
+}
+type Voice = {
+  source: AudioBufferSourceNode
+  gain: GainNode
+  startsAt: number
+}
 type Part = "music" | "clap"
 
 /** 位置はすべて曲の先頭からの ms。先頭より前（助走）は負になる。 */
@@ -61,6 +74,13 @@ export class Transport {
     return this.#positionOf(this.#clock.contextTimeAt(time))
   }
 
+  /** 待ちの間は音が始まる位置、それ以外はいまの位置。 */
+  anchorAt(time: number) {
+    if (!this.playing) return this.#resting
+    const contextTime = this.#clock.contextTimeAt(time)
+    return this.#entryOf(contextTime) ?? this.#positionOf(contextTime)
+  }
+
   load(music: AudioBuffer, clap: AudioBuffer) {
     this.pause()
     this.#buffers = { music, clap }
@@ -81,9 +101,12 @@ export class Transport {
     if (this.playing) this.#launch("clap")
   }
 
-  async play() {
+  /** @param wait 音を出す前に、譜面だけを流す長さ（曲の ms） */
+  async play(wait = 0) {
     if (this.playing || !this.#buffers) return
-    this.#begin(this.#soon, this.#resting)
+    const entry = this.#resting
+    const position = Math.min(entry, Math.max(entry, 0) - wait)
+    this.#begin(this.#soon, position, entry)
     // 待ってから鳴らし始めると、iOS は利用者の操作による再生とみなさない
     await this.context.resume()
   }
@@ -91,10 +114,11 @@ export class Transport {
   pause(time = performance.now()) {
     if (!this.playing) return
     // 書き出し済みの位置で止めると、耳に届いていない分だけ表示が先へ飛ぶ
-    this.#resting = this.positionAt(time)
+    this.#resting = this.anchorAt(time)
     this.#segments = []
-    this.#stop("music")
-    this.#stop("clap")
+    const { currentTime } = this.context
+    this.#stop("music", currentTime)
+    this.#stop("clap", currentTime)
   }
 
   seek(position: number) {
@@ -131,8 +155,8 @@ export class Transport {
     this.#master.gain.value = volume
   }
 
-  setClap(enabled: boolean) {
-    this.#clapLevel.gain.value = enabled ? 0.8 : 0
+  setClapVolume(volume: number) {
+    this.#clapLevel.gain.value = volume
   }
 
   // currentTime ちょうどに予約すると、音声スレッドは既にその先を書き出していて、フェードの途中から始まる
@@ -146,16 +170,22 @@ export class Transport {
   #continue() {
     if (!this.playing) return
     const at = this.#soon
-    this.#begin(at, this.#positionOf(at))
+    this.#begin(at, this.#positionOf(at), this.#entryOf(at))
   }
 
-  #begin(at: number, position: number) {
+  #begin(at: number, position: number, entry = position) {
     const loop = this.#loop
-    const start = loop && position >= loop.end ? loop.start : position
+    const shift = loop && entry >= loop.end ? loop.start - entry : 0
     // 1 つ前までの対応を捨てると、まだ耳に届いていない変更が先に画面へ出る
     this.#segments = [
       ...this.#segments.slice(-8),
-      { context: at, position: start, rate: this.#rate, loop },
+      {
+        context: at,
+        position: position + shift,
+        entry: entry + shift,
+        rate: this.#rate,
+        loop,
+      },
     ]
     this.#launch("music")
     this.#launch("clap")
@@ -166,27 +196,33 @@ export class Transport {
     const { context, rate, loop } = this.#segments.at(-1)!
     const when = Math.max(context, this.#soon)
     const position = this.#positionOf(when)
-    const silence = Math.max(-position, 0) / 1000 / rate
+    const from = Math.max(this.#entryOf(when) ?? position, 0)
+    const startsAt = when + (from - position) / 1000 / rate
     const { source, gain } = this.#createVoice(part)
-    gain.gain.setValueAtTime(0, when)
-    gain.gain.linearRampToValueAtTime(1, when + FADE)
+    gain.gain.setValueAtTime(0, startsAt)
+    gain.gain.linearRampToValueAtTime(1, startsAt + FADE)
     if (loop) {
       source.loop = true
       source.loopStart = loop.start / 1000
       source.loopEnd = loop.end / 1000
     }
-    source.start(when + silence, Math.max(position, 0) / 1000)
-    this.#voices[part] = { source, gain, readyAt: when + FADE }
+    source.start(startsAt, from / 1000)
+    this.#voices[part] = { source, gain, startsAt }
   }
 
-  #stop(part: Part) {
+  /** @param cancelBefore 音の出始めがこの時刻より後なら、鳴らさずに取り消す */
+  #stop(part: Part, cancelBefore = this.#soon) {
     const voice = this.#voices[part]
     if (!voice) return
-    const at = Math.max(this.#soon, voice.readyAt)
+    this.#voices[part] = undefined
+    if (cancelBefore < voice.startsAt) {
+      voice.source.stop()
+      return
+    }
+    const at = Math.max(this.#soon, voice.startsAt + FADE)
     voice.gain.gain.setValueAtTime(1, at)
     voice.gain.gain.linearRampToValueAtTime(0, at + FADE)
     voice.source.stop(at + FADE)
-    this.#voices[part] = undefined
   }
 
   #createVoice(part: Part) {
@@ -202,12 +238,21 @@ export class Transport {
     return { source, gain }
   }
 
-  #positionOf(contextTime: number) {
-    const { context, position, rate, loop } =
-      this.#segments.findLast((segment) => segment.context <= contextTime) ??
+  #reach(contextTime: number) {
+    const segment =
+      this.#segments.findLast(({ context }) => context <= contextTime) ??
       this.#segments[0]!
-    const elapsed = Math.max(contextTime - context, 0) * 1000
-    const reached = position + elapsed * rate
+    const elapsed = Math.max(contextTime - segment.context, 0) * 1000
+    return { ...segment, reached: segment.position + elapsed * segment.rate }
+  }
+
+  #entryOf(contextTime: number) {
+    const { reached, entry } = this.#reach(contextTime)
+    return reached < entry ? entry : undefined
+  }
+
+  #positionOf(contextTime: number) {
+    const { reached, loop } = this.#reach(contextTime)
     if (!loop || reached < loop.end) return Math.min(reached, this.duration)
     return loop.start + ((reached - loop.start) % (loop.end - loop.start))
   }

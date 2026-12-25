@@ -1,4 +1,5 @@
 import { type Signal, signal } from "hono/jsx/signal"
+import type { ClapSound } from "./audio/clap"
 import { adjustHiSpeed, HI_SPEED } from "./stage/hiSpeed"
 import type { NoteColors } from "./stage/scene"
 
@@ -37,6 +38,10 @@ export const settings = {
   volume: stored("volume", 0.8),
   auto: stored("auto", true),
   clap: stored("clap", false),
+  clapSound: stored<ClapSound>("clapSound", "clap"),
+  clapVolume: stored("clapVolume", 0.8),
+  /** 再生を始めてから音が出るまでの拍数 */
+  waitBeats: stored("waitBeats", 4),
   wall: stored("wall", !calm),
   events: stored("events", false),
   noteColors: stored<NoteColors>("noteColors", "lane"),

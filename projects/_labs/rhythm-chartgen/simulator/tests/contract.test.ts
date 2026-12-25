@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { parseChart, parseMaster } from "../src/shared/contract"
-import { createTimeline } from "../src/shared/timeline"
+import { createTimeline, waitBefore } from "../src/shared/timeline"
 import { chartOf } from "./helpers"
 
 describe("parseChart", () => {
@@ -41,4 +41,21 @@ describe("createTimeline", () => {
   test("最初の小節より前は負の tick になる", () => {
     expect(timeline.toTick(0)).toBeCloseTo(-96)
   })
+})
+
+test("待ちの長さは、途中でテンポが変わっても拍数で決まる", () => {
+  const timeline = createTimeline(
+    {
+      ppq: 480,
+      tempoMap: [
+        { tick: 0, bpm: 120 },
+        { tick: 960, bpm: 60 },
+      ],
+      timeSignature: [4, 4],
+    },
+    0,
+  )
+  expect(waitBefore(timeline, 0, 4)).toBeCloseTo(2000)
+  expect(waitBefore(timeline, 2000, 2)).toBeCloseTo(1500)
+  expect(waitBefore(timeline, 3000.013, 0)).toBe(0)
 })
