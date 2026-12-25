@@ -1,20 +1,23 @@
 import { useEffect, useRef, useState } from "preact/hooks"
 import {
   BGM_PROMPT_MAX_LENGTH,
+  type CatalogModel,
   IMAGE_QUALITIES,
   KINDS,
   type Kind,
   type Settings,
   SPEECH_TEXT_MAX_LENGTH,
 } from "../shared/contract"
-import { KIND_LABELS } from "./format"
+import { formatAmount, KIND_LABELS, unitSuffix } from "./format"
 import {
   type GenerationInput,
   type GenerationResult,
   generate,
 } from "./generate"
 import { Icon } from "./Icon"
+import { buildSections, type PriceSummary, summarizePrices } from "./models"
 import { Notice } from "./Notice"
+import { PriceText, SECTION_HEADINGS } from "./PriceText"
 import {
   addPrompt,
   clearPrompts,
@@ -48,7 +51,7 @@ type Outcome = GenerationResult | { aborted: true }
 type PlaygroundProps = {
   kind: Kind
   settings: Settings
-  voices: string[]
+  models: CatalogModel[]
   unsaved: boolean
   onSettled: () => void
 }
@@ -56,11 +59,14 @@ type PlaygroundProps = {
 export function Playground({
   kind,
   settings,
-  voices,
+  models,
   unsaved,
   onSettled,
 }: PlaygroundProps) {
   const [texts, setTexts] = useState(SAMPLES)
+  const [testModels, setTestModels] = useState<Partial<Record<Kind, string>>>(
+    {},
+  )
   const [aspectRatio, setAspectRatio] = useState<string>()
   const [quality, setQuality] = useState<GenerationInput["quality"]>()
   const [chosenVoice, setVoice] = useState<string>()
@@ -74,8 +80,15 @@ export function Playground({
   const prompt = text.trim()
   const maxLength = MAX_LENGTHS[kind]
   const noun = kind === "speech" ? "文章" : "プロンプト"
-  const model = kind === "speech" ? settings.speech.model : settings[kind]
-  // 既定のモデルを変えると、前のモデルで選んだ話者は使えないことがある
+  const defaultModel =
+    kind === "speech" ? settings.speech.model : settings[kind]
+  const model = testModels[kind] ?? defaultModel
+  const isDefault = model === defaultModel
+  const activeModel = models.find(({ id }) => id === model)
+  const voices = activeModel?.voices ?? []
+  const selectedPrice = summarizePrices(activeModel?.prices ?? [])
+  const modelSections = buildModelSections(models, defaultModel, model)
+  // モデルを変えると、前のモデルで選んだ話者は使えないことがある
   const voice =
     chosenVoice && voices.length > 0 && !voices.includes(chosenVoice)
       ? undefined
@@ -114,11 +127,21 @@ export function Playground({
     setOutcome(undefined)
     setRun({ kind, controller })
     try {
-      const input = { text: prompt, aspectRatio, quality, voice }
+      const requestVoice =
+        kind === "speech"
+          ? (voice ?? (isDefault ? settings.speech.voice : undefined))
+          : undefined
+      const input = {
+        model,
+        text: prompt,
+        aspectRatio,
+        quality,
+        voice: requestVoice,
+      }
       setOutcome(
         await generate(kind, input, {
           signal: controller.signal,
-          url: new URL("/mcp", location.href),
+          url: new URL("/api/playground/generate", location.href),
         }),
       )
     } catch (error) {
@@ -127,7 +150,7 @@ export function Playground({
           ? { aborted: true }
           : {
               ok: false,
-              text: `MCP サーバーを呼び出せませんでした: ${error instanceof Error ? error.message : String(error)}`,
+              text: `サーバーを呼び出せませんでした: ${error instanceof Error ? error.message : String(error)}`,
             },
       )
     } finally {
@@ -140,14 +163,54 @@ export function Playground({
     <section class="panel play" aria-labelledby="play-title">
       <div class="panel-head">
         <h2 id="play-title">{KIND_LABELS[kind]}を試す</h2>
-        <span class="model-id">{model}</span>
+        <span class={`badge${isDefault ? "" : " warn"}`}>
+          {isDefault ? "既定" : "既定とは別"}
+        </span>
       </div>
       {unsaved && (
         <Notice
           tone="warn"
-          text="未保存の変更は使いません。上の保存済みのモデルで生成します。"
+          text="右の一覧の未保存の変更は反映されません。ここで選んだモデルで生成します。"
         />
       )}
+
+      <div class="play-model">
+        <label class="field-label" for="play-model">
+          試すモデル
+        </label>
+        <select
+          id="play-model"
+          class="input"
+          value={model}
+          disabled={run !== undefined}
+          onChange={(event) => {
+            const next = event.currentTarget.value
+            setTestModels((current) => ({
+              ...current,
+              [kind]: next === defaultModel ? undefined : next,
+            }))
+            if (kind === "speech") setVoice(undefined)
+          }}
+        >
+          {modelSections.map(({ group, entries }) => (
+            <optgroup key={group} label={SECTION_HEADINGS[group].title}>
+              {entries.map(({ model: entry, price }) => (
+                <option key={entry.id} value={entry.id}>
+                  {formatOptionLabel(
+                    entry.name,
+                    price,
+                    entry.id === defaultModel,
+                  )}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+        <div class="play-model-meta">
+          <span class="model-id">{model}</span>
+          <PriceText price={selectedPrice} />
+        </div>
+      </div>
 
       <label class="field-label" for="play-pick">
         使う{noun}
@@ -269,7 +332,7 @@ export function Playground({
               voices={voices}
               voice={voice}
               emptyLabel={
-                settings.speech.voice
+                isDefault && settings.speech.voice
                   ? `既定（${settings.speech.voice}）`
                   : "指定しない"
               }
@@ -333,6 +396,47 @@ export function Playground({
       )}
     </section>
   )
+}
+
+function buildModelSections(
+  models: CatalogModel[],
+  defaultModel: string,
+  selectedModel: string,
+) {
+  const visible = models.filter(
+    ({ hidden, id }) => !hidden || id === defaultModel || id === selectedModel,
+  )
+  const known = new Set(visible.map(({ id }) => id))
+  const missing = [defaultModel, selectedModel]
+    .filter((id, index, all) => !known.has(id) && all.indexOf(id) === index)
+    .map((id): CatalogModel => ({
+      id,
+      name: id,
+      voices: [],
+      prices: [],
+      hidden: false,
+    }))
+  // buildSections が hidden の既定モデルを落とさないよう、抽出後に hidden を外す
+  const candidates = [...missing, ...visible].map((item) => ({
+    ...item,
+    hidden: false,
+  }))
+  return buildSections(candidates, {
+    sort: "cost",
+    query: "",
+    selected: selectedModel,
+  })
+}
+
+function formatOptionLabel(
+  name: string,
+  price: PriceSummary | undefined,
+  isDefault: boolean,
+) {
+  const cost = price
+    ? `${formatAmount(price.minUsd, price.unit)}${price.maxUsd > price.minUsd ? `〜${formatAmount(price.maxUsd, price.unit)}` : ""}${unitSuffix(price.unit)}${price.side === "input" && price.unit === "token" ? "（入力のみ）" : ""}`
+    : "価格不明"
+  return `${cost} ・ ${name}${isDefault ? "（既定）" : ""}`
 }
 
 function shorten(text: string) {

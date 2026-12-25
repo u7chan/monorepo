@@ -1,13 +1,10 @@
-import {
-  Client,
-  StreamableHTTPClientTransport,
-} from "@modelcontextprotocol/client"
 import type { IMAGE_QUALITIES, Kind } from "../shared/contract"
 
-// 既定の 60 秒や、サーバーと同じ 180 秒では、打ち切りの理由が届く前に画面側が切断する
+// サーバーの 180 秒より長く待ち、打ち切りの理由が届く前に画面側が切断しないようにする
 const TIMEOUT_MS = 200_000
 
 export type GenerationInput = {
+  model: string
   text: string
   aspectRatio?: string
   quality?: (typeof IMAGE_QUALITIES)[number]
@@ -27,49 +24,41 @@ export async function generate(
   input: GenerationInput,
   { signal, url }: Options,
 ): Promise<GenerationResult> {
-  const client = new Client(
-    { name: "openrouter-content-mcp-playground", version: "0.1.0" },
-    // 既定の legacy では、このサーバーが応じない GET も送り、生成のたびに 405 が出る
-    { versionNegotiation: { mode: "auto" } },
-  )
-  try {
-    await client.connect(new StreamableHTTPClientTransport(url), { signal })
-    const { content, isError } = await client.callTool(toolCall(kind, input), {
-      signal,
-      timeout: TIMEOUT_MS,
-    })
-    const media = content.find(
-      (item) => item.type === "image" || item.type === "audio",
-    )
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(requestBody(kind, input)),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]),
+  })
+  if (response.status === 403) {
     return {
-      ok: !isError,
-      text: content
-        .filter((item) => item.type === "text")
-        .map(({ text }) => text)
-        .join("\n"),
-      media: media && {
-        type: media.type,
-        src: `data:${media.mimeType};base64,${media.data}`,
-      },
+      ok: false,
+      text: `${url.hostname} からは操作できません。サーバーの ALLOWED_HOSTS に追加してください`,
     }
-  } finally {
-    await client.close()
   }
+  const body = await response.json().catch(() => undefined)
+  if (!response.ok) {
+    return {
+      ok: false,
+      text:
+        typeof body?.error === "string"
+          ? body.error
+          : `サーバーが HTTP ${response.status} を返しました`,
+    }
+  }
+  return body
 }
 
-function toolCall(
+function requestBody(
   kind: Kind,
-  { text, aspectRatio, quality, voice }: GenerationInput,
+  { model, text, aspectRatio, quality, voice }: GenerationInput,
 ) {
   switch (kind) {
     case "image":
-      return {
-        name: "generate_image",
-        arguments: { prompt: text, aspectRatio, quality },
-      }
+      return { kind, model, prompt: text, aspectRatio, quality }
     case "speech":
-      return { name: "generate_speech", arguments: { text, voice } }
+      return { kind, model, text, voice }
     case "bgm":
-      return { name: "generate_bgm", arguments: { prompt: text } }
+      return { kind, model, prompt: text }
   }
 }

@@ -43,15 +43,15 @@ export async function runGeneration(
   }, progressIntervalMs)
 
   try {
-    const { data, mimeType } = await generate(mcpReq.signal, request)
-    const size = Math.ceil(data.length / 1024)
+    const media = await generate(mcpReq.signal, request)
     return {
       content: [
+        { type: "text", text: formatGenerationText(label, model, media) },
         {
-          type: "text",
-          text: `${label}を生成しました（${model} / ${mimeType} / ${size} KB）`,
+          type,
+          data: media.data.toString("base64"),
+          mimeType: media.mimeType,
         },
-        { type, data: data.toString("base64"), mimeType },
       ],
     }
   } catch (error) {
@@ -70,7 +70,16 @@ export async function runGeneration(
   }
 }
 
-function reasonOf(error: unknown) {
+export function formatGenerationText(
+  label: string,
+  model: string,
+  media: Media,
+) {
+  const size = Math.ceil(media.data.length / 1024)
+  return `${label}を生成しました（${model} / ${media.mimeType} / ${size} KB）`
+}
+
+export function reasonOf(error: unknown) {
   if (error instanceof OpenRouterError) return error.message
   if (error instanceof Error && error.name === "TimeoutError") {
     return "時間内に完了しませんでした（料金が発生している場合があります）"
