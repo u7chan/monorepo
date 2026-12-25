@@ -127,6 +127,32 @@ describe("ContainerCard", () => {
 
     expect(markup).not.toContain("image available");
   });
+
+  test("HTTPS の入口があればアイコン API の img を描画する", () => {
+    const markup = renderCard({ url: "https://portal.example" });
+
+    expect(markup).toContain('data-icon-kind="remote"');
+    expect(markup).toContain('src="/api/containers/abc123/icon"');
+  });
+
+  test("HTTP やリンク無し・hidden はデフォルトアイコンを描画し img を出さない", () => {
+    for (const overrides of [
+      { url: "http://portal.example:8004" },
+      { ports: [PORT] },
+      { hidden: true, url: "https://portal.example" },
+    ]) {
+      const markup = renderCard(overrides);
+      expect(markup).toContain('data-icon-kind="default"');
+      expect(markup).not.toContain("<img");
+    }
+  });
+
+  test("停止中の HTTPS コンテナはアイコン枠を薄くして描画する", () => {
+    const markup = renderCard({ state: "exited", url: "https://portal.example" });
+
+    expect(markup).toContain("opacity-55");
+    expect(markup).toContain('src="/api/containers/abc123/icon"');
+  });
 });
 
 describe("起動したデプロイの表示", () => {

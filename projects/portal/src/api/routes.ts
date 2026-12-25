@@ -1,3 +1,4 @@
+import { getContainerIcon } from "./containerIcons";
 import { listContainers, postContainerAction } from "./containers";
 import { getConfig } from "./config";
 import { getDeployOptions, postDeployment } from "./deployments";
@@ -6,6 +7,7 @@ import { getImageUpdates } from "./imageUpdates";
 
 type ApiPath =
   | "/api/containers"
+  | "/api/containers/:id/icon"
   | "/api/containers/:id/:action"
   | "/api/containers/:id/deploy-options"
   | "/api/deployments"
@@ -17,6 +19,9 @@ type ApiPath =
 export const apiRoutes = {
   "/api/containers": {
     GET: listContainers,
+  },
+  "/api/containers/:id/icon": {
+    GET: (req) => getContainerIcon(req, req.params),
   },
   "/api/containers/:id/:action": {
     POST: (req) => postContainerAction(req, req.params),

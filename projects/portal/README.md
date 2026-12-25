@@ -5,6 +5,7 @@ Bun + React + TypeScriptで構築された、Dockerコンテナを可視化・�
 ## 機能
 
 - **ポートリンク**: 起動中のコンテナが公開しているポートを、カードごとの主役として表示。クリックで既定は `http://<PORTAL_HOST>:PORT` を新しいタブで開く。Docker ラベルの `portal.url` / `portal.url.<公開ポート>` があるコンテナは、その URL をホスト名で表示する。どのリンクにも接続方式（`HTTPS` / `HTTP`）を書く
+- **コンテナアイコン**: `portal.url` / `portal.url.<公開ポート>` の代表 URL が `https://` のコンテナだけ、サーバー経由（`/api/containers/:id/icon`）で PWA manifest → `apple-touch-icon` → `<link rel="icon">` → `/favicon.ico` の順に取得して表示する。非 HTTPS・未取得・取得失敗は portal 既定アイコン（`CubeIcon`）を表示する（取得結果はメモリにキャッシュし、停止中も直近の成功分を保持する）
 - **コンテナ一覧表示**: ホスト上の全Dockerコンテナをカード / リストで表示（portal 自身のコンテナは除く）。リストは 1 つの面にまとめた行で、広い画面では名前・リンク・操作が 1 行に揃う。リンクを出さないコンテナ（`portal.hidden` / ポート未公開）は一覧の末尾にまとめ、`No links` の見出しで区切る
 - **ステータス表示**: 実行中/停止中などの状態を、色と Docker の状態文言の両方で表示
 - **イメージ名のコピー**: カード/リストのコピーボタンでイメージURIをクリップボードへコピー
@@ -225,6 +226,7 @@ Service Worker やオフライン対応は追加していないため、起動�
 | エンドポイント                       | メソッド | 説明                                                |
 | ------------------------------------ | -------- | --------------------------------------------------- |
 | `/api/containers`                    | GET      | コンテナ一覧取得（`?filter=all\|running\|stopped`） |
+| `/api/containers/:id/icon`           | GET      | HTTPS 入口のアイコン取得（無い場合は 204）          |
 | `/api/hello`                         | GET/PUT  | ヘルスチェック用                                    |
 | `/api/hello/:name`                   | GET      | パスパラメータ例                                    |
 | `/api/containers/:id/deploy-options` | GET      | デプロイ可能なイメージタグ一覧を返す                |

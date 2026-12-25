@@ -24,3 +24,22 @@ describe("/api/hello/:name", () => {
     });
   }
 });
+
+describe("/api/containers/:id/icon", () => {
+  test("GET は :action ルートと衝突せず getContainerIcon へ届く", async () => {
+    const previousMock = process.env.USE_MOCK_DATA;
+    process.env.USE_MOCK_DATA = "true";
+    try {
+      const response = await fetch(new URL("/api/containers/does-not-exist/icon", server.url));
+
+      expect(response.status).toBe(404);
+      expect(await response.json()).toEqual({ error: "Container not found" });
+    } finally {
+      if (previousMock === undefined) {
+        delete process.env.USE_MOCK_DATA;
+      } else {
+        process.env.USE_MOCK_DATA = previousMock;
+      }
+    }
+  });
+});

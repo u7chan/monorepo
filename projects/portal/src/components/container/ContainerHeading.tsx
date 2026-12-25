@@ -1,5 +1,6 @@
 import { getStatusTone, type StatusTone } from "../../lib/containerState";
 import type { Container } from "../../types/container";
+import { ContainerIcon } from "./ContainerIcon";
 
 const TONE_DOT: Record<StatusTone, string> = {
   live: "bg-live",
@@ -48,14 +49,17 @@ function StatusLabel({ container }: { container: Container }) {
  */
 export function ContainerHeading({ container }: { container: Container }) {
   return (
-    <div className="min-w-0 flex-1 basis-[9rem]">
-      <h3
-        className="text-headline font-semibold [overflow-wrap:anywhere] text-label"
-        title={container.name}
-      >
-        {container.name}
-      </h3>
-      <StatusLabel container={container} />
+    <div className="flex min-w-0 flex-1 basis-[12rem] items-start gap-3">
+      <ContainerIcon container={container} />
+      <div className="min-w-0 flex-1">
+        <h3
+          className="text-headline font-semibold [overflow-wrap:anywhere] text-label"
+          title={container.name}
+        >
+          {container.name}
+        </h3>
+        <StatusLabel container={container} />
+      </div>
     </div>
   );
 }
