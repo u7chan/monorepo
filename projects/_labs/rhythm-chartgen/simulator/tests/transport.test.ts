@@ -237,13 +237,25 @@ describe("再生前の待ち", () => {
     ])
   })
 
-  test("待ちの間に止めると、予約した音は鳴らない", async () => {
+  test.each([1, 0.01])(
+    "音が出る %p 秒前に止めると、予約した音は鳴らない",
+    async (before) => {
+      transport.seek(3000)
+      await transport.play(2000)
+      wait(2.02 - before)
+      transport.pause(now * 1000)
+      expect(started).toHaveLength(2)
+      for (const voice of started) expect(voice.stopAt).toBeLessThan(voice.when)
+    },
+  )
+
+  test("音が出る直前に速度を変えても、次の音に替わるまで途切れない", async () => {
     transport.seek(3000)
     await transport.play(2000)
-    wait(1)
-    transport.pause(now * 1000)
-    expect(started).toHaveLength(2)
-    for (const voice of started) expect(voice.stopAt).toBeLessThan(voice.when)
+    wait(2.01)
+    transport.setRate(0.5)
+    const [previous] = started
+    expect(previous!.stopAt).toBeGreaterThan(live(music)[0]!.when)
   })
 
   test("待ちの間に速度を変えても、音は同じ位置から始まる", async () => {

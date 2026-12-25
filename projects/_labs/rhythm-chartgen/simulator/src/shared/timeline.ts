@@ -10,6 +10,8 @@ export function waitBefore(
   position: number,
   beats: number,
 ) {
+  // 時刻と tick の往復の丸めで、0 拍でも 0 にならないことがある
+  if (beats === 0) return 0
   return position - toMs(toTick(position) - beats * ticksPerBeat)
 }
 

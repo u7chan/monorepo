@@ -57,5 +57,5 @@ test("待ちの長さは、途中でテンポが変わっても拍数で決ま�
   )
   expect(waitBefore(timeline, 0, 4)).toBeCloseTo(2000)
   expect(waitBefore(timeline, 2000, 2)).toBeCloseTo(1500)
-  expect(waitBefore(timeline, 2000, 0)).toBeCloseTo(0)
+  expect(waitBefore(timeline, 3000.013, 0)).toBe(0)
 })

@@ -116,8 +116,9 @@ export class Transport {
     // 書き出し済みの位置で止めると、耳に届いていない分だけ表示が先へ飛ぶ
     this.#resting = this.anchorAt(time)
     this.#segments = []
-    this.#stop("music")
-    this.#stop("clap")
+    const { currentTime } = this.context
+    this.#stop("music", currentTime)
+    this.#stop("clap", currentTime)
   }
 
   seek(position: number) {
@@ -209,16 +210,16 @@ export class Transport {
     this.#voices[part] = { source, gain, startsAt }
   }
 
-  #stop(part: Part) {
+  /** @param cancelBefore 音の出始めがこの時刻より後なら、鳴らさずに取り消す */
+  #stop(part: Part, cancelBefore = this.#soon) {
     const voice = this.#voices[part]
     if (!voice) return
     this.#voices[part] = undefined
-    const soon = this.#soon
-    if (soon < voice.startsAt) {
+    if (cancelBefore < voice.startsAt) {
       voice.source.stop()
       return
     }
-    const at = Math.max(soon, voice.startsAt + FADE)
+    const at = Math.max(this.#soon, voice.startsAt + FADE)
     voice.gain.gain.setValueAtTime(1, at)
     voice.gain.gain.linearRampToValueAtTime(0, at + FADE)
     voice.source.stop(at + FADE)
