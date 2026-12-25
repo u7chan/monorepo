@@ -30,6 +30,7 @@ function stored<T>(name: string, initial: T): Signal<T> {
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches
 
 export const settings = {
+  overviewDirection: stored<"up" | "down">("overviewDirection", "up"),
   hiSpeed: stored("hiSpeed", HI_SPEED.initial),
   /** 再生速度の倍率。音程も一緒に変わる */
   rate: stored("rate", 1),

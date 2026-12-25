@@ -65,3 +65,28 @@ test("先頭と曲末を越える余白を足さず、テンポが変わって�
   expect(view.fraction(tempo.toTick(4000))).toBe(0.5)
   expect(view.slots.every((s) => !s.changed)).toBe(true)
 })
+
+test("最終小節とループ終端の直前まで描き、前後の打鍵を集計から外す", () => {
+  const track = createTrack(
+    chartOf([
+      [3 * bar, 0],
+      [4 * bar, 0],
+      [7 * bar, 1],
+      [8 * bar - 120, 2],
+      [8 * bar, 3],
+      [9 * bar - 120, 1],
+      [9 * bar, 2],
+    ]),
+  )
+  const view = overview(timeline, [5, 8], track, track, true, 24000)
+  expect(view.beats.filter((b) => b.number).map((b) => b.number)).toEqual([
+    4, 5, 6, 7, 8, 9,
+  ])
+  expect(view.slots.map((s) => s.tick)).toEqual(track.ticks.slice(0, -1))
+  expect(view.slots.filter((s) => !s.outside).map((s) => s.tick)).toEqual([
+    4 * bar,
+    7 * bar,
+    8 * bar - 120,
+  ])
+  expect(view.slots.at(-1)!.at).toBeCloseTo(95 / 96)
+})

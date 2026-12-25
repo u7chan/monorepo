@@ -79,7 +79,7 @@ function Trial() {
       )}
       <aside class="side" aria-label="左の成績と設定">
         <Score />
-        <SettingsPanel />
+        <SettingsPanel trial />
       </aside>
       <Dock />
     </main>

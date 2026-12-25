@@ -3,9 +3,20 @@ import { settings } from "../settings"
 import { HI_SPEED, travelMs } from "../stage/hiSpeed"
 import { formatSigned } from "./format"
 
-export function SettingsPanel() {
+export function SettingsPanel({ trial = false }: { trial?: boolean }) {
   return (
     <section class="settings" aria-label="設定">
+      {trial && (
+        <Choice
+          label="俯瞰譜面の向き"
+          name="overview-direction"
+          state={settings.overviewDirection}
+          options={[
+            ["up", "下から上"],
+            ["down", "上から下"],
+          ]}
+        />
+      )}
       <Switch
         label="クラップ音"
         note="ノーツの位置で鳴らす"

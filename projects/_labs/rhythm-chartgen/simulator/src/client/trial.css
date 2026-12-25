@@ -150,12 +150,12 @@
   background: var(--bg);
   display: grid;
   min-height: 0;
-  grid-template-rows: 48px 42px minmax(0, 1fr) 32px 32px;
+  grid-template-rows: 48px 42px minmax(0, 1fr) 32px 40px;
   font-variant-numeric: tabular-nums;
   --gap: 42px;
   --inset: 36px;
   .outside {
-    opacity: 0.38;
+    opacity: 0.58;
   }
   button {
     font-size: 12px;
@@ -202,10 +202,16 @@
 }
 .overview-grid {
   position: relative;
-  margin-block: 3px 6px;
+  margin-block: 6px 6px;
   cursor: crosshair;
   container-type: size;
-  border-top: 1px solid var(--control);
+  box-shadow:
+    inset 0 1px var(--control),
+    inset 0 -1px var(--control);
+  &[data-direction="down"] .beat b {
+    top: 0;
+    bottom: auto;
+  }
   background: var(--panel);
   &::before,
   &::after {
@@ -257,7 +263,7 @@
 .overview-row {
   --note: clamp(1.5px, calc(17cqh / var(--beats)), 6px);
   height: var(--note);
-  transform: translateY(50%);
+  transform: translateY(-50%);
   z-index: 1;
   em {
     position: absolute;
@@ -307,6 +313,10 @@
   }
 }
 .overview-legend {
+  button {
+    padding: 2px 8px;
+    color: var(--ink);
+  }
   font-size: 12px;
   color: var(--muted);
   border-top: 1px solid var(--line);
@@ -352,6 +362,6 @@
     position: sticky;
     top: 0;
     height: 100dvh;
-    grid-template-rows: 38px 38px minmax(0, 1fr) 22px 22px;
+    grid-template-rows: 38px 38px minmax(0, 1fr) 22px 34px;
   }
 }

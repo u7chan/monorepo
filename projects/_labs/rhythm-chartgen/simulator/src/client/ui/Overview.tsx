@@ -4,7 +4,7 @@ import { player } from "../player"
 import { settings } from "../settings"
 import type { Pair } from "../../shared/pair"
 
-const context = signal(false)
+const context = signal(true)
 const keys = "DFJK"
 
 function Caption({ id, counts }: { id: string; counts: number[] }) {
@@ -32,6 +32,8 @@ export function Overview({
   const right = other?.charts.get(difficulty)?.track
   if (!song || !other || !left || !right) return null
   const { timeline } = song
+  const downward = settings.overviewDirection.value === "down"
+  const orient = (ratio: number) => (downward ? ratio : 1 - ratio)
   const { slots, beats, counts, from, to, fraction } = overview(
     timeline,
     bars,
@@ -46,14 +48,14 @@ export function Overview({
     const update = (ms: number) => {
       const at = fraction(timeline.toTick(ms - settings.offset.value))
       line.hidden = at < 0 || at > 1
-      line.style.bottom = at * 100 + "%"
+      line.style.top = orient(at) * 100 + "%"
     }
     update(player.position)
     return player.onFrame(update)
   }
   const seek = (e: MouseEvent) => {
     const box = (e.currentTarget as HTMLElement).getBoundingClientRect()
-    const tick = from + ((box.bottom - e.clientY) / box.height) * (to - from)
+    const tick = from + orient((e.clientY - box.top) / box.height) * (to - from)
     const nearest = slots.reduce(
       (best, slot) =>
         Math.abs(slot.tick - tick) < Math.abs(best - tick) ? slot.tick : best,
@@ -91,6 +93,7 @@ export function Overview({
       </div>
       <div
         class="overview-grid"
+        data-direction={downward ? "down" : "up"}
         style={`--beats:${beats.length}`}
         onClick={seek}
         title="クリックした位置に移動"
@@ -102,7 +105,7 @@ export function Overview({
               (beat.number ? " downbeat" : "") +
               (beat.outside ? " outside" : "")
             }
-            style={{ bottom: beat.at * 100 + "%" }}
+            style={{ top: orient(beat.at) * 100 + "%" }}
           >
             {beat.number && <b>{beat.number}</b>}
           </div>
@@ -110,7 +113,7 @@ export function Overview({
         {slots.map((slot) => (
           <div
             class={"overview-row" + (slot.outside ? " outside" : "")}
-            style={{ bottom: slot.at * 100 + "%" }}
+            style={{ top: orient(slot.at) * 100 + "%" }}
           >
             {[slot.left, slot.right].map((lanes) => (
               <div class="overview-lanes">
@@ -139,7 +142,15 @@ export function Overview({
         ))}
       </div>
       <div class="overview-legend">
-        <span>↑ 下から上</span>
+        <button
+          type="button"
+          title="俯瞰譜面の向きを切り替える"
+          onClick={() =>
+            (settings.overviewDirection.value = downward ? "up" : "down")
+          }
+        >
+          {downward ? "↓ 上から下" : "↑ 下から上"}
+        </button>
         <b>
           ◆ 配置差 {changed} / {active.length}
         </b>
