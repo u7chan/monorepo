@@ -21,3 +21,27 @@ export function RewindIcon() {
     </svg>
   )
 }
+
+export function PlusIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z" />
+    </svg>
+  )
+}
+
+export function SlidersIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M4 7h8v2H4zm12 0h4v2h-4zm-4-2h3v6h-3zM4 15h4v2H4zm8 0h8v2h-8zm-4-2h3v6H8z" />
+    </svg>
+  )
+}
+
+export function TrashIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M6 7h12l-1 13H7zm3-3h6l1 2H8z" />
+    </svg>
+  )
+}

@@ -8,6 +8,7 @@ const LANE_KEYS = ["KeyD", "KeyF", "KeyJ", "KeyK"]
 export function listenKeys() {
   window.addEventListener("keydown", (event) => {
     if (event.ctrlKey || event.metaKey || event.altKey) return
+    if (isEditing(event.target)) return
     const lane = LANE_KEYS.indexOf(event.code)
     if (lane >= 0) {
       if (!event.repeat) player.press(lane, event.timeStamp)
@@ -20,6 +21,7 @@ export function listenKeys() {
     action()
   })
   window.addEventListener("keyup", (event) => {
+    if (isEditing(event.target)) return
     const lane = LANE_KEYS.indexOf(event.code)
     if (lane >= 0) player.release(lane)
   })
@@ -27,6 +29,19 @@ export function listenKeys() {
   window.addEventListener("blur", () =>
     LANE_KEYS.forEach((_, lane) => player.release(lane)),
   )
+}
+
+function isEditing(target: EventTarget | null) {
+  if (document.querySelector("dialog[open]")) return true
+  if (!(target instanceof HTMLElement)) return false
+  if (target.isContentEditable || target.matches("textarea")) return true
+  if (target.matches("input")) {
+    const type = (target as HTMLInputElement).type
+    return !["checkbox", "radio", "range", "button", "submit", "file"].includes(
+      type,
+    )
+  }
+  return false
 }
 
 /** フォーカス中の部品が自分の操作に使うキーは横取りしない。 */

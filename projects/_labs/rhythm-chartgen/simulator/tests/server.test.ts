@@ -1,10 +1,14 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test"
-import { mkdir, mkdtemp, rm } from "node:fs/promises"
+import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { extname, join } from "node:path"
 import { createApp } from "../src/server/app"
-import { createLibrary } from "../src/server/library"
-import type { SongSummary } from "../src/shared/contract"
+import {
+  ChartgenCommandError,
+  type ChartgenRunner,
+} from "../src/server/chartgen"
+import { createLibrary, sanitizeSongId } from "../src/server/library"
+import type { BuildOptions, SongSummary } from "../src/shared/contract"
 import { chartOf } from "./helpers"
 
 let root: string
@@ -14,6 +18,88 @@ async function put(path: string, content: string | object) {
   await mkdir(join(root, path, ".."), { recursive: true })
   const text = typeof content === "string" ? content : JSON.stringify(content)
   await Bun.write(join(root, path), text)
+}
+
+function fakeRunner(
+  calls: { kind: "build" | "demo"; options?: BuildOptions }[],
+  opts: { failWith?: Error } = {},
+): ChartgenRunner {
+  return {
+    async build(audioPath, outputDir, options) {
+      calls.push({ kind: "build", options })
+      if (opts.failWith) throw opts.failWith
+      await mkdir(outputDir, { recursive: true })
+      const ext = extname(audioPath).toLowerCase()
+      await copyFile(audioPath, join(outputDir, `audio${ext}`))
+      const bpm = options?.bpm ?? 140
+      const offsetMs = options?.offsetMs ?? 120
+      const master = {
+        version: 1,
+        audio: { durationMs: 10_000, offsetMs },
+        timing: {
+          ppq: 480,
+          tempoMap: [{ tick: 0, bpm }],
+          timeSignature: [4, 4],
+        },
+        events: [{ id: "e0001", timeMs: offsetMs, tick: 0, importance: 1 }],
+        analysis: {
+          settings: {
+            bpm: options?.bpm ?? null,
+            offsetMs: options?.offsetMs ?? null,
+          },
+        },
+      }
+      await Bun.write(join(outputDir, "master.json"), JSON.stringify(master))
+      await Bun.write(
+        join(outputDir, "easy.json"),
+        JSON.stringify(
+          chartOf([[0, 0]], {
+            difficulty: "easy",
+            tempoMap: [{ tick: 0, bpm }],
+            offsetMs,
+          }),
+        ),
+      )
+      await Bun.write(
+        join(outputDir, "normal.json"),
+        JSON.stringify(
+          chartOf(
+            [
+              [0, 0],
+              [240, 1],
+            ],
+            {
+              difficulty: "normal",
+              tempoMap: [{ tick: 0, bpm }],
+              offsetMs,
+            },
+          ),
+        ),
+      )
+      await Bun.write(
+        join(outputDir, "expert.json"),
+        JSON.stringify(
+          chartOf(
+            [
+              [0, 0],
+              [240, 1],
+              [480, 2],
+            ],
+            {
+              difficulty: "expert",
+              tempoMap: [{ tick: 0, bpm }],
+              offsetMs,
+            },
+          ),
+        ),
+      )
+    },
+    async demo(outputPath) {
+      calls.push({ kind: "demo" })
+      if (opts.failWith) throw opts.failWith
+      await Bun.write(outputPath, "RIFF-demo")
+    },
+  }
 }
 
 beforeAll(async () => {
@@ -85,5 +171,142 @@ describe("GET /songs/:id/:name", () => {
     ] as const) {
       expect((await get(id, name)).status, `${id}/${name}`).toBe(404)
     }
+  })
+})
+
+describe("曲のインポート・デモ作成・再生成・削除", () => {
+  test("sanitizeSongId は危険な文字や先頭ドットを取り除く", () => {
+    expect(sanitizeSongId("  ../foo/bar\\baz  ")).toBe("foo bar baz")
+    expect(sanitizeSongId("...hidden")).toBe("hidden")
+    expect(sanitizeSongId("   ")).toBe("Untitled")
+  })
+
+  test("POST /api/songs で音源をインポートし、同名なら連番を振る", async () => {
+    const dir = join(root, "import-test")
+    const calls: { kind: "build" | "demo"; options?: BuildOptions }[] = []
+    const writeApp = createApp(createLibrary(dir, fakeRunner(calls)))
+
+    const form = new FormData()
+    form.set(
+      "audio",
+      new File(["dummy-mp3"], "Neon Drive.mp3", { type: "audio/mpeg" }),
+    )
+    form.set("bpm", "128")
+    form.set("offsetMs", "-45.5")
+    form.set("timeSignature", "3/4")
+    form.set("seed", "7")
+
+    const first = await writeApp.request("/api/songs", {
+      method: "POST",
+      body: form,
+    })
+    expect(first.status).toBe(201)
+    const firstSong = (await first.json()) as SongSummary
+    expect(firstSong.id).toBe("Neon Drive")
+    expect(firstSong.bpm).toBe(128)
+    expect(firstSong.noteCounts).toEqual({ easy: 1, normal: 2, expert: 3 })
+    expect(calls[0]).toEqual({
+      kind: "build",
+      options: { bpm: 128, offsetMs: -45.5, timeSignature: "3/4", seed: 7 },
+    })
+
+    const secondForm = new FormData()
+    secondForm.set(
+      "audio",
+      new File(["dummy-mp3-2"], "Neon Drive.mp3", { type: "audio/mpeg" }),
+    )
+    const second = await writeApp.request("/api/songs", {
+      method: "POST",
+      body: secondForm,
+    })
+    expect(second.status).toBe(201)
+    expect(((await second.json()) as SongSummary).id).toBe("Neon Drive (2)")
+  })
+
+  test("非対応形式・空ファイル・不正オプションは 400 を返す", async () => {
+    const dir = join(root, "invalid-test")
+    const writeApp = createApp(createLibrary(dir, fakeRunner([])))
+
+    const badExt = new FormData()
+    badExt.set("audio", new File(["hello"], "song.m4a", { type: "audio/mp4" }))
+    expect(
+      (await writeApp.request("/api/songs", { method: "POST", body: badExt }))
+        .status,
+    ).toBe(400)
+
+    const empty = new FormData()
+    empty.set("audio", new File([], "empty.wav", { type: "audio/wav" }))
+    expect(
+      (await writeApp.request("/api/songs", { method: "POST", body: empty }))
+        .status,
+    ).toBe(400)
+
+    const badBpm = new FormData()
+    badBpm.set("audio", new File(["x"], "ok.wav", { type: "audio/wav" }))
+    badBpm.set("bpm", "999")
+    expect(
+      (await writeApp.request("/api/songs", { method: "POST", body: badBpm }))
+        .status,
+    ).toBe(400)
+  })
+
+  test("chartgen のエラーはメッセージを返してゴミフォルダを残さない", async () => {
+    const dir = join(root, "fail-test")
+    const writeApp = createApp(
+      createLibrary(
+        dir,
+        fakeRunner([], {
+          failWith: new ChartgenCommandError("音源が無音です", 400),
+        }),
+      ),
+    )
+
+    const form = new FormData()
+    form.set("audio", new File(["silent"], "Silent.wav", { type: "audio/wav" }))
+    const res = await writeApp.request("/api/songs", {
+      method: "POST",
+      body: form,
+    })
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error: "音源が無音です" })
+    expect(await (await writeApp.request("/api/songs")).json()).toEqual([])
+  })
+
+  test("POST /api/songs/demo -> rebuild -> DELETE の一連が動作する", async () => {
+    const dir = join(root, "lifecycle-test")
+    const calls: { kind: "build" | "demo"; options?: BuildOptions }[] = []
+    const writeApp = createApp(createLibrary(dir, fakeRunner(calls)))
+
+    const created = await writeApp.request("/api/songs/demo", {
+      method: "POST",
+    })
+    expect(created.status).toBe(201)
+    const demo = (await created.json()) as SongSummary
+    expect(demo.id).toBe("Demo")
+    expect(demo.audioFile).toBe("audio.wav")
+
+    const rebuilt = await writeApp.request(
+      `/api/songs/${encodeURIComponent(demo.id)}/rebuild`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ bpm: 174, offsetMs: 50, seed: 3 }),
+      },
+    )
+    expect(rebuilt.status).toBe(200)
+    const updated = (await rebuilt.json()) as SongSummary
+    expect(updated.bpm).toBe(174)
+
+    const deleted = await writeApp.request(
+      `/api/songs/${encodeURIComponent(demo.id)}`,
+      { method: "DELETE" },
+    )
+    expect(deleted.status).toBe(204)
+    expect(await (await writeApp.request("/api/songs")).json()).toEqual([])
+
+    const missing = await writeApp.request("/api/songs/Demo", {
+      method: "DELETE",
+    })
+    expect(missing.status).toBe(404)
   })
 })

@@ -1,7 +1,7 @@
 import { resolve } from "node:path"
 import page from "./client/index.html"
 import { createApp } from "./server/app"
-import { createLibrary } from "./server/library"
+import { createLibrary, MAX_AUDIO_BYTES } from "./server/library"
 
 const songsDir = resolve(
   process.env.SONGS_DIR ?? resolve(import.meta.dir, "../../songs"),
@@ -10,6 +10,9 @@ const songsDir = resolve(
 const server = Bun.serve({
   hostname: process.env.HOST ?? "127.0.0.1",
   port: process.env.PORT ?? 3000,
+  // 音声アップロードと数秒〜数十秒かかる librosa 解析で接続が切れないようにする
+  maxRequestBodySize: MAX_AUDIO_BYTES + 10 * 1024 * 1024,
+  idleTimeout: 180,
   routes: { "/": page },
   fetch: createApp(createLibrary(songsDir)).fetch,
 })
