@@ -4,6 +4,15 @@ type Segment = { tick: number; ms: number; ticksPerMinute: number }
 
 export type Timeline = ReturnType<typeof createTimeline>
 
+/** position の手前 beats 拍分の長さ（ms） */
+export function waitBefore(
+  { toMs, toTick, ticksPerBeat }: Timeline,
+  position: number,
+  beats: number,
+) {
+  return position - toMs(toTick(position) - beats * ticksPerBeat)
+}
+
 export function createTimeline(timing: Timing, offsetMs: number) {
   // 1 tick の長さを先に求めて掛けると、丸めの誤差で拍ちょうどの時刻がずれる
   const toMs = (segment: Segment, tick: number) =>

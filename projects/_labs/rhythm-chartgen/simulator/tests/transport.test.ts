@@ -185,6 +185,59 @@ describe("再生位置", () => {
   })
 })
 
+describe("再生前の待ち", () => {
+  test("譜面だけを手前から流し、止めた位置から音を出す", async () => {
+    transport.seek(3000)
+    await transport.play(2000)
+    expect(heard()).toBe(1000)
+    expect(live(music)[0]!.when).toBeCloseTo(102.02)
+    expect(live(music)[0]!.offset).toBe(3)
+    expect(live(clap)[0]!.offset).toBe(3)
+    wait(1.07)
+    expect(heard()).toBeCloseTo(2000)
+    expect(transport.anchorAt(now * 1000)).toBe(3000)
+    wait(1.5)
+    expect(heard()).toBeCloseTo(3500)
+    expect(transport.anchorAt(now * 1000)).toBeCloseTo(3500)
+  })
+
+  test("曲の頭では、助走と待ちの長い方だけを使う", async () => {
+    await transport.play(1000)
+    expect(heard()).toBe(-LEAD_IN_MS)
+    transport.pause(now * 1000)
+    await transport.play(4000)
+    expect(heard()).toBe(-4000)
+    expect(live(music)[0]!.when).toBeCloseTo(104.02)
+  })
+
+  test("待ちの間に止めても、再生を始めた位置に残る", async () => {
+    transport.seek(3000)
+    await transport.play(2000)
+    wait(1.07)
+    transport.pause(now * 1000)
+    expect(heard()).toBe(3000)
+  })
+
+  test("待ちの間に速度を変えても、音は同じ位置から始まる", async () => {
+    transport.seek(3000)
+    await transport.play(2000)
+    wait(1)
+    transport.setRate(0.5)
+    expect(live(music)[0]!.offset).toBe(3)
+    expect(live(music)[0]!.when).toBeCloseTo(103.02)
+  })
+
+  test("区間を繰り返すときは待たない", async () => {
+    transport.setLoop({ start: 1000, end: 3000 })
+    transport.seek(2000)
+    await transport.play(2000)
+    expect(live(music)).toMatchObject([{ offset: 2, loop: [1, 3] }])
+    wait(2.07 + 1.5)
+    expect(heard()).toBeCloseTo(1500)
+    expect(transport.anchorAt(now * 1000)).toBeCloseTo(1500)
+  })
+})
+
 describe("速度と区間", () => {
   test("速度を変えても、音も表示も途切れずに続く", async () => {
     transport.seek(0)
@@ -220,8 +273,8 @@ describe("速度と区間", () => {
   })
 })
 
-describe("手拍子", () => {
-  test("難易度を変えると、曲を止めずに手拍子だけを同じ位置から差し替える", async () => {
+describe("クラップ音", () => {
+  test("難易度を変えると、曲を止めずにクラップ音だけを同じ位置から差し替える", async () => {
     transport.seek(0)
     await transport.play()
     wait(2.02)
@@ -234,10 +287,14 @@ describe("手拍子", () => {
     expect(live(other)[0]!.offset).toBeCloseTo(2.02)
   })
 
-  test("ノーツの時刻ちょうどから鳴り、同時押しでも重ならない", () => {
-    const single = renderClaps([100], 1000, 400)
-    expect(renderClaps([100, 100], 1000, 400)).toEqual(single)
-    expect(single.findIndex((sample) => sample !== 0)).toBe(100)
-    expect(single.slice(160).every((sample) => sample === 0)).toBe(true)
-  })
+  test.each(["clap", "click", "wood", "hat"] as const)(
+    "%s はノーツの時刻ちょうどから鳴り、同時押しでも重ならない",
+    (sound) => {
+      const single = renderClaps([100], 48_000, 24_000, sound)
+      expect(renderClaps([100, 100], 48_000, 24_000, sound)).toEqual(single)
+      expect(single.findIndex((sample) => sample !== 0)).toBe(4_800)
+      expect(Math.max(...single.map(Math.abs))).toBeWithin(0.2, 1)
+      expect(single.slice(10_600).every((sample) => sample === 0)).toBe(true)
+    },
+  )
 })

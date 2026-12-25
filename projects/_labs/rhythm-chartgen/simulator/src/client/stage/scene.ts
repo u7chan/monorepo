@@ -6,6 +6,7 @@ import {
   type Judgement,
   lowerBound,
   MISSED,
+  SKIPPED,
   type Track,
   WINDOWS,
 } from "../game/session"
@@ -334,7 +335,9 @@ export class Scene {
       const y = this.#y(times[index]!, position, travel)
       if (y < -thickness) break
       const state = states[index]
-      if (state === HIT || y > height + thickness) continue
+      if (state === HIT || state === SKIPPED || y > height + thickness) continue
+      // 再開前の待ちでは、見逃し済みのノーツがもう一度上から流れてくる
+      if (state === MISSED && times[index]! > position) continue
       const x = left + lanes[index]! * lane + 3
       const passed = state === MISSED || times[index]! < position - WINDOWS.good
       const color = passed ? RED : colors[index]!

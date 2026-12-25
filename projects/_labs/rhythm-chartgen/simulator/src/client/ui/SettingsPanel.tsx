@@ -7,9 +7,39 @@ export function SettingsPanel() {
   return (
     <section class="settings" aria-label="設定">
       <Switch
-        label="手拍子"
+        label="クラップ音"
         note="ノーツの位置で鳴らす"
         state={settings.clap}
+      />
+      <Choice
+        label="音の種類"
+        name="clap-sound"
+        state={settings.clapSound}
+        options={[
+          ["clap", "拍手"],
+          ["click", "クリック"],
+          ["wood", "ウッド"],
+          ["hat", "ハット"],
+        ]}
+      />
+      <Slider
+        label="クラップ音量"
+        state={settings.clapVolume}
+        min={0}
+        max={1.5}
+        step={0.05}
+        show={(v) => `${Math.round(v * 100)}%`}
+      />
+      <Choice
+        label="再生前の待ち"
+        name="wait-beats"
+        state={settings.waitBeats}
+        options={[
+          [0, "なし"],
+          [2, "2拍"],
+          [4, "4拍"],
+          [8, "8拍"],
+        ]}
       />
       <Slider
         label="ハイスピード"
@@ -36,30 +66,22 @@ export function SettingsPanel() {
         show={(v) => `${formatSigned(v)} ms`}
       />
       <Slider
-        label="音量"
+        label="全体の音量"
         state={settings.volume}
         min={0}
         max={1}
         step={0.05}
         show={(v) => `${Math.round(v * 100)}%`}
       />
-      <fieldset class="field choice-field">
-        <legend>ノーツの色</legend>
-        <div class="choices">
-          {(["lane", "rhythm"] as const).map((colors) => (
-            <label key={colors} onClick={blurAfterMouseClick}>
-              <input
-                type="radio"
-                name="note-colors"
-                value={colors}
-                checked={settings.noteColors.value === colors}
-                onChange={() => (settings.noteColors.value = colors)}
-              />
-              <span>{colors === "lane" ? "レーン" : "拍"}</span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
+      <Choice
+        label="ノーツの色"
+        name="note-colors"
+        state={settings.noteColors}
+        options={[
+          ["lane", "レーン"],
+          ["rhythm", "拍"],
+        ]}
+      />
       <Switch
         label="ノーツエフェクト"
         note="判定ライン付近の演出"
@@ -78,6 +100,38 @@ export function SettingsPanel() {
       />
       <Keys />
     </section>
+  )
+}
+
+function Choice<T extends string | number>({
+  label,
+  name,
+  state,
+  options,
+}: {
+  label: string
+  name: string
+  state: Signal<T>
+  options: [value: T, label: string][]
+}) {
+  return (
+    <fieldset class="field choice-field">
+      <legend>{label}</legend>
+      <div class="choices">
+        {options.map(([value, text]) => (
+          <label key={value} onClick={blurAfterMouseClick}>
+            <input
+              type="radio"
+              name={name}
+              value={value}
+              checked={state.value === value}
+              onChange={() => (state.value = value)}
+            />
+            <span>{text}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
   )
 }
 

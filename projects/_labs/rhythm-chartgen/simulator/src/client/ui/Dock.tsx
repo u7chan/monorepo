@@ -1,5 +1,4 @@
 import { computed, signal } from "hono/jsx/signal"
-import { LEAD_IN_MS } from "../audio/transport"
 import { player } from "../player"
 import { type Bar, drawTimeline } from "../timeline/draw"
 import { formatTime } from "./format"
@@ -45,7 +44,7 @@ function Controls() {
         class="round"
         aria-label="先頭へ"
         disabled={!ready}
-        onClick={() => player.seek(-LEAD_IN_MS)}
+        onClick={() => player.rewind()}
       >
         <RewindIcon />
       </button>
