@@ -33,11 +33,11 @@
   "dependencies": {
     "@earendil-works/pi-ai": "^1.10.0",
     "@earendil-works/pi-coding-agent": "^1.10.0",
-    "typebox": "1.4.10"
+    "typebox": "1.4.11"
   },
   "devDependencies": {
     "@shadcn/lint": "^0.2.5",
-    "oxfmt": "0.83.0",
-    "oxlint": "^1.98.0"
+    "oxfmt": "0.84.0",
+    "oxlint": "^1.99.0"
   }
 }
