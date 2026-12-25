@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "bars": [5, 8],
+  "segments": [
+    {
+      "slots": [0, 3],
+      "pattern": "trill",
+      "start": "F",
+      "partner": "J",
+      "reason": "半小節ごとに戻る同じリズムを、同じ 2 鍵で覚えさせる"
+    },
+    { "slots": [4, 7], "pattern": "trill", "start": "F", "partner": "J" },
+    {
+      "slots": [8, 11],
+      "pattern": "trill",
+      "start": "D",
+      "partner": "K",
+      "reason": "同じリズムのまま外側の 2 鍵へ移す"
+    },
+    { "slots": [12, 15], "pattern": "trill", "start": "D", "partner": "K" },
+    {
+      "slots": [16, 19],
+      "pattern": "alternate",
+      "start": "F",
+      "direction": "right"
+    },
+    {
+      "slots": [20, 23],
+      "pattern": "lanes",
+      "lanes": "FJ D K F",
+      "reason": "同時押しから両手の外側へ開く"
+    },
+    {
+      "slots": [25, 27],
+      "pattern": "jack",
+      "start": "K",
+      "reason": "細かい 3 打を、直前の同時押しで使わない指で押し込む"
+    },
+    {
+      "slots": [28, 28],
+      "pattern": "lanes",
+      "lanes": "DJ",
+      "reason": "縦連の K を続けず、別の指へ抜ける"
+    },
+    {
+      "slots": [30, 33],
+      "pattern": "stairs",
+      "start": "D",
+      "direction": "right",
+      "reason": "区間の終わりへ向けて 1 方向に進む"
+    }
+  ],
+  "jackExceptions": [
+    { "key": "K", "slots": [25, 27], "minGapMs": 100, "maxNotes": 3 }
+  ]
+}
