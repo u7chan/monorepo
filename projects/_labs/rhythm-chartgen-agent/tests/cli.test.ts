@@ -310,12 +310,24 @@ describe("phrase / suggest / check", () => {
 })
 
 test("compare でキー未設定時も A・B と未設定の記録を保存し、再実行で上書きしない", async () => {
-  const args = ["compare", folder, "--bars", "1-4", "-o", output]
+  const args = [
+    "compare",
+    folder,
+    "--bars",
+    "1-4",
+    "-o",
+    output,
+    "--effort",
+    "None",
+  ]
   const result = await Bun.$`OPENCODE_API_KEY="" bun src/cli.ts ${args}`
     .quiet()
     .nothrow()
   expect(result.exitCode).toBe(1)
   const record = await Bun.file(join(output, "records", "Song 1-4.json")).json()
+  expect(record.runs.map((r: { effort: string }) => r.effort)).toEqual(
+    Array(3).fill("none"),
+  )
   expect(record.runs.map((r: { status: string }) => r.status)).toEqual(
     Array(3).fill("unconfigured"),
   )

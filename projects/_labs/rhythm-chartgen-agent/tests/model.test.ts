@@ -1,6 +1,6 @@
 import { expect, test, spyOn } from "bun:test"
 import { requestContext, piDriver } from "../src/model/pi"
-import { runModel, type Driver } from "../src/model/run"
+import { efforts, parseEffort, runModel, type Driver } from "../src/model/run"
 import { features } from "../src/model/trial"
 import { phraseOf, every } from "./helpers"
 
@@ -154,17 +154,34 @@ test("Pi の送信直前に既定プロンプトがなく、E のみ専用ツー
   })
   try {
     process.env.OPENCODE_API_KEY = "test"
-    for (const method of ["C", "D", "E"] as const) {
-      await runModel(method, chart, phrase, piDriver, signal)
+    for (const effort of efforts) {
+      for (const method of ["C", "D", "E"] as const) {
+        const { record } = await runModel(
+          method,
+          chart,
+          phrase,
+          piDriver,
+          signal,
+          effort,
+        )
+        expect(record.effort).toBe(effort)
+      }
     }
   } finally {
     mock.mockRestore()
     if (key === undefined) delete process.env.OPENCODE_API_KEY
     else process.env.OPENCODE_API_KEY = key
   }
-  expect(bodies).toHaveLength(3)
+  expect(bodies).toHaveLength(3 * efforts.length)
   for (const [index, body] of bodies.entries()) {
     const payload = JSON.parse(body)
+    const effort = efforts[Math.floor(index / 3)]
+    expect(payload.thinking.type).toBe(
+      effort === "none" ? "disabled" : "enabled",
+    )
+    expect(payload.reasoning_effort).toBe(
+      effort === "none" ? undefined : effort,
+    )
     expect(payload.messages[0].content).toBe("4鍵の配置を設計する。")
     expect(body).not.toContain(process.cwd())
     expect(body).not.toContain("e0001")
@@ -172,6 +189,13 @@ test("Pi の送信直前に既定プロンプトがなく、E のみ専用ツー
       payload.tools?.map(
         (t: { function: { name: string } }) => t.function.name,
       ) ?? [],
-    ).toEqual(index === 2 ? ["phrase", "trial", "submit"] : [])
+    ).toEqual(index % 3 === 2 ? ["phrase", "trial", "submit"] : [])
   }
+})
+
+test("Effort の既定値は high、None と off は推論無効、未対応の指定は拒否する", () => {
+  expect(parseEffort()).toBe("high")
+  expect(parseEffort("None")).toBe("none")
+  expect(parseEffort("off")).toBe("none")
+  expect(() => parseEffort("medium")).toThrow("--effort")
 })

@@ -1,4 +1,4 @@
-import { isRecord } from "../shape"
+import { InputError, isRecord } from "../shape"
 import type { Chart } from "../tools/contract"
 import type { Phrase } from "../tools/phrase"
 import { Trial, type Method } from "./trial"
@@ -8,12 +8,28 @@ export const modelId = "deepseek-v4.1-flash"
 export const maxTokens = 8192
 export const timeoutMs = 120_000
 
+export const efforts = ["none", "low", "high", "max"] as const
+export type Effort = (typeof efforts)[number]
+export const defaultEffort: Effort = "high"
+
+export function parseEffort(value: string = defaultEffort): Effort {
+  const normalized = value.toLowerCase()
+  if (normalized === "off") return "none"
+  const effort = efforts.find((level) => level === normalized)
+  if (!effort)
+    throw new InputError(
+      "--effort は " + efforts.join(" / ") + " から選んでください",
+    )
+  return effort
+}
+
 export type Driver = (
   trial: Trial,
   prompt: string,
   signal: AbortSignal,
   begin: () => void,
   usage: (input: number, output: number) => void,
+  effort: Effort,
 ) => Promise<string>
 
 async function knowledge() {
@@ -46,6 +62,7 @@ export async function runModel(
   phrase: Phrase,
   driver: Driver | null,
   cancel: AbortSignal,
+  effort: Effort = defaultEffort,
 ) {
   const started = performance.now()
   const trial = new Trial(method, original, phrase)
@@ -92,6 +109,7 @@ export async function runModel(
         signal,
         begin,
         usage,
+        effort,
       )
       if (method !== "E") {
         proposeDirect(trial, answer)
@@ -119,7 +137,8 @@ export async function runModel(
     inputTokens: complete ? inputTokens : null,
     outputTokens: complete ? outputTokens : null,
     costUsd: null,
-    thinking: "disabled",
+    effort,
+    thinking: effort === "none" ? "disabled" : "enabled",
     maxTokens,
     attempts: trial.attempts,
     corrections: Math.max(0, trial.attempts.length - 1),

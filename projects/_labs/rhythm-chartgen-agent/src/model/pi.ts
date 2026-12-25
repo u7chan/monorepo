@@ -60,7 +60,14 @@ function tools(trial: Trial): ToolDefinition[] {
   ]
 }
 
-export const piDriver: Driver = async (trial, prompt, signal, begin, usage) => {
+export const piDriver: Driver = async (
+  trial,
+  prompt,
+  signal,
+  begin,
+  usage,
+  effort,
+) => {
   const modelRuntime = await ModelRuntime.create({
     credentials: new InMemoryCredentialStore(),
     modelsStore: new InMemoryModelsStore(),
@@ -92,7 +99,7 @@ export const piDriver: Driver = async (trial, prompt, signal, begin, usage) => {
     cwd: "/",
     agentDir: "/",
     sessionManager: SessionManager.inMemory("/"),
-    thinkingLevel: "off",
+    thinkingLevel: effort === "none" ? "off" : effort,
     tools: customTools.map((t) => t.name),
     customTools,
   })
@@ -108,11 +115,14 @@ export const piDriver: Driver = async (trial, prompt, signal, begin, usage) => {
         {
           sessionId: options?.sessionId,
           signal,
+          reasoning: effort === "none" ? undefined : effort,
           maxRetries: 0,
           maxTokens,
           onPayload(payload) {
             if (JSON.stringify(payload).includes(process.cwd()))
               throw new Error("unexpected path")
+            if (effort !== "none") return payload
+            // このモデルは SDK の off 指定だけでは thinking が省略され、サービスの既定値が使われる。
             return { ...(payload as object), thinking: { type: "disabled" } }
           },
         },

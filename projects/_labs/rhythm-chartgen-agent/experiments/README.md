@@ -56,13 +56,14 @@ bun src/cli.ts export $SONG --bars 9-16 -o out --plan out/plans/9-16.json
 OpenCode Go のキーをこのプロジェクトの `.env` に `.env.example` と同じ名前で設定する。上のデモ曲を生成した後、`rhythm-chartgen-agent` で実行する。
 
 ```sh
-bun src/cli.ts compare ../rhythm-chartgen/songs/Demo --bars 5-8 -o out/comparison
+bun src/cli.ts compare ../rhythm-chartgen/songs/Demo --bars 5-8 -o out/comparison --effort none
 ```
 
-- C〜E は `opencode-go/deepseek-v4.1-flash` を使う。各方式の上限は120秒、1回の出力は最大8,192トークン。C・D は1回、E は最大10回。自動リトライを無効にし、推論時に thinking の無効化を指定する。
+- C〜E は `opencode-go/deepseek-v4.1-flash` を使う。各方式の上限は120秒、1回の出力は最大8,192トークン。C・D は1回、E は最大10回。自動リトライを無効にし、推論の強度は C〜E で統一する。
+- `--effort` は `none`（推論無効、上の初回実験の条件）、`low`、`high`（既定）、`max` から選ぶ。大文字小文字を区別せず、`off` も `none` として扱う。強度を比較する場合は同じ区間で出力先を分ける。
 - 楽曲から送るのは区間内の番号、相対 tick、間隔、拍子、打鍵数、元のレーン番号、強度、重要度、帯域、前後の同鍵間隔などの数値だけ。音源、曲名、パス、元イベント ID は送らない。
 - D・E は既存の作譜スキル本体と配置・片手負荷の資料を読み込む。E のツールは `phrase`（区間取得）、`trial`（パターンまたは直接指定の試作と検査）、`submit`（最新の合格案の提出）。各方式で同じ検査を通し、縦連の例外は認めない。
-- `records` の `runs` に方式別の設定、スキルの SHA-256、所要時間、呼び出し回数、入出力トークン数、修正回数を記録する。入力はキャッシュ分を含む SDK の報告値。未報告の合計とサブスクの実費は `null`。推計は行わない。`attempts` の先頭と末尾で意図・違反を比較できる。
+- `records` の `runs` に方式別の設定（`effort` と `thinking` を含む）、スキルの SHA-256、所要時間、呼び出し回数、入出力トークン数、修正回数を記録する。入力はキャッシュ分を含む SDK の報告値。未報告の合計とサブスクの実費は `null`。推計は行わない。`attempts` の先頭と末尾で意図・違反を比較できる。
 - `accepted` の候補を保存する。`invalid`（不成立）、`limit`（回数上限）、`timeout`、`unconfigured`（キー未設定）、`interrupted`（Ctrl+C）、`failed`（実行失敗）は記録だけ残す。1方式でも成立しなければ終了コードは1。再実行時は出力先か `--name` を変える。
 
 保存済みの候補は再推論せずに開ける。試遊で方式を伏せる場合は、別の試遊用フォルダにコピーして名前を変え、対応表は手元に残す。

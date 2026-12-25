@@ -39,7 +39,7 @@ SONGS_DIR=../../rhythm-chartgen-agent/out/songs bun run start
 | `check 曲フォルダ --plan plan.json` | 計画を展開して検査する |
 | `check 曲フォルダ --bars 9-16 --chart 譜面.json` | 手で直した譜面などを、元の譜面と比べて検査する |
 | `export 曲フォルダ --bars 9-16 -o 出力先` | A と B を書き出す。`--plan` で M を加え、`--name` で曲名を変える |
-| `compare 曲フォルダ --bars 9-16 -o 出力先` | A〜E を比較する。外部送信の内容と上限は[比較手順](experiments/README.md#モデルを使う比較)を参照 |
+| `compare 曲フォルダ --bars 9-16 -o 出力先 [--effort none|low|high|max]` | A〜E を比較する。既定は high。外部送信の内容と上限は[比較手順](experiments/README.md#モデルを使う比較)を参照 |
 
 - `phrase` と `check` は、`--json` を付けると JSON を返します。
 - `check --chart` では、縦連の例外を `--exception F:4-6:100:3`（キー:番号の範囲:最短間隔 ms:最大打数）で渡せます。

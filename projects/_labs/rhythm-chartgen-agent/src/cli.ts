@@ -23,7 +23,7 @@ const USAGE = `使い方: bun src/cli.ts <コマンド> <曲フォルダ> [オ�
   check    --plan plan.json [--json]                   計画を展開して検査する
   check    --bars 9-16 --chart candidate.json [--exception F:4-6:100:3] [--json]
                                                        譜面 JSON を元譜面と比べて検査する
-  compare  --bars 9-16 -o 出力先 [--name 名前]         A〜E を比較する（外部 API 使用）
+  compare  --bars 9-16 -o 出力先 [--name 名前] [--effort none|low|high|max]  A〜E を比較する（外部 API 使用）
   export   --bars 9-16 -o 出力先 [--plan plan.json] [--name 名前]
                                                        A・B（と手動の M）を別フォルダに書き出す
 
@@ -31,6 +31,7 @@ const USAGE = `使い方: bun src/cli.ts <コマンド> <曲フォルダ> [オ�
 終了コード: 0 成功 / 1 候補に違反がある / 2 入力や指定の誤り`
 
 const OPTIONS = {
+  effort: { type: "string" },
   bars: { type: "string" },
   plan: { type: "string" },
   chart: { type: "string" },
@@ -47,7 +48,7 @@ const ALLOWED: Record<string, readonly OptionName[]> = {
   phrase: ["bars", "json"],
   suggest: ["bars"],
   check: ["bars", "plan", "chart", "exception", "json"],
-  compare: ["bars", "output", "name"],
+  compare: ["bars", "output", "name", "effort"],
   export: ["bars", "plan", "output", "name"],
 }
 
@@ -165,7 +166,9 @@ async function run(argv: string[], print: (text: string) => void) {
           values.output,
           values.name,
         )
-        const { runModel } = await import("./model/run")
+        const { runModel, parseEffort } = await import("./model/run")
+        const effort = parseEffort(values.effort)
+        print("Effort: " + effort)
         const driver = process.env.OPENCODE_API_KEY?.trim()
           ? (await import("./model/pi")).piDriver
           : null
@@ -180,6 +183,7 @@ async function run(argv: string[], print: (text: string) => void) {
               phrase,
               driver,
               controller.signal,
+              effort,
             )
             runs.push(record)
             if (candidate) candidates.push(candidate)
