@@ -321,13 +321,11 @@ dialog.sheet[data-phase="closing"]::backdrop {
   animation: sheet-fade-out 220ms ease-in both;
 }
 
+/* overflow-y: auto を付けると子の shadow-sheet が矩形に切れて黒い枠に見える。スクロールは各シート内で行う */
 .sheet-panel {
   --sheet-offset: translateY(calc(100% + 16px));
   width: 100%;
   max-width: 26rem;
-  max-height: calc(100dvh - 24px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
   animation: sheet-in 420ms var(--ease-ios) both;
 }
 
