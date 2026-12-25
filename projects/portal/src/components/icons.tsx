@@ -162,3 +162,13 @@ export function TrayIcon({ className }: IconProps) {
     </Icon>
   );
 }
+
+export function CubeIcon({ className }: IconProps) {
+  return (
+    <Icon className={className}>
+      <path d="m12 3.5 7.5 4.25v8.5L12 20.5l-7.5-4.25v-8.5L12 3.5Z" />
+      <path d="m4.5 7.75 7.5 4.25 7.5-4.25" />
+      <path d="M12 12v8.5" />
+    </Icon>
+  );
+}
