@@ -98,7 +98,7 @@ data
 | 永続ボリューム、外部への HTTPS（slim に `ca-certificates` を追加） | `projects/u7agent-relay/` |
 | Playwright / Chromium の同梱 | `projects/browser-flow/` |
 | Node.js で実行、Vite でビルド | `projects/portfolio/` |
-| 静的ファイルを nginx で配信 | `projects/raw-webgl2-shader/` |
+| 静的ファイルを nginx で配信 | `projects/_labs/raw-webgl2-shader/` |
 | Python（uv） | `projects/_samples/fastapi-api-base/` |
 | `test` のみ（CI 専用） | `projects/_samples/cicd-ci-sample/` |
 
