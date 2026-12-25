@@ -38,8 +38,8 @@ export function ConfirmSheet({
       describedBy={descriptionId}
       role="alertdialog"
     >
-      <div className="flex flex-col gap-2">
-        <div className="overflow-hidden rounded-card bg-sheet shadow-sheet">
+      <div className="flex max-h-[calc(100dvh-8px-max(8px,env(safe-area-inset-bottom)))] flex-col gap-2 md:max-h-[calc(100dvh-48px)]">
+        <div className="min-h-0 overflow-y-auto overscroll-contain rounded-card bg-sheet shadow-sheet">
           <div className="px-5 pt-5 pb-4 text-center">
             <h2
               id={titleId}
@@ -65,7 +65,7 @@ export function ConfirmSheet({
           type="button"
           data-autofocus
           onClick={onClose}
-          className="min-h-14 w-full rounded-card bg-sheet text-title-3 font-semibold text-label shadow-sheet transition-colors duration-150 can-hover:hover:bg-fill active:bg-fill-strong"
+          className="min-h-14 w-full shrink-0 rounded-card bg-sheet text-title-3 font-semibold text-label shadow-sheet transition-colors duration-150 can-hover:hover:bg-fill active:bg-fill-strong"
         >
           Cancel
         </button>

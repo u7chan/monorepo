@@ -59,8 +59,8 @@ export function SettingsSheet({
 
   return (
     <Sheet open={open} onClose={onClose} labelledBy={titleId}>
-      <div className="overflow-hidden rounded-card bg-sheet shadow-sheet">
-        <div className="flex items-center justify-between gap-3 px-5 pt-4">
+      <div className="flex max-h-[calc(100dvh-8px-max(8px,env(safe-area-inset-bottom)))] flex-col overflow-hidden rounded-card bg-sheet shadow-sheet md:max-h-[calc(100dvh-48px)]">
+        <div className="flex shrink-0 items-center justify-between gap-3 px-5 pt-4">
           <h2 id={titleId} className="text-title-3 font-semibold text-label">
             Settings
           </h2>
@@ -75,7 +75,7 @@ export function SettingsSheet({
           </button>
         </div>
 
-        <div className="space-y-6 px-5 pt-4 pb-6">
+        <div className="min-h-0 space-y-6 overflow-y-auto overscroll-contain px-5 pt-4 pb-6">
           <section>
             <SectionTitle>Appearance</SectionTitle>
             <SegmentedControl
