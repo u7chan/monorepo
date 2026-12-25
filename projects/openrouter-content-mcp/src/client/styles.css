@@ -512,6 +512,33 @@ summary {
   padding: 20px;
 }
 
+.play .panel-head {
+  align-items: center;
+}
+
+.play-model {
+  display: grid;
+  gap: 6px;
+}
+
+.play-model .field-label {
+  margin-bottom: 0;
+}
+
+.play-model-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.play-model-meta .price {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 8px;
+}
+
 .field-label {
   display: block;
   margin-bottom: 6px;

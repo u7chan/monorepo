@@ -1,4 +1,3 @@
-import type { ComponentChildren } from "preact"
 import { useEffect, useState } from "preact/hooks"
 import {
   type Catalog,
@@ -9,47 +8,25 @@ import {
 } from "../shared/contract"
 import { fetchBalance, fetchCatalog, fetchSettings, saveSettings } from "./api"
 import { BalanceCard, type BalanceState } from "./BalanceCard"
-import { formatAmount, KIND_LABELS, unitSuffix } from "./format"
+import { KIND_LABELS } from "./format"
 import { Icon } from "./Icon"
 import { createLatest } from "./latest"
 import {
   buildSections,
   type Models,
   nextDraft,
-  type PriceSummary,
-  type Section,
   type Sort,
   speechFor,
   summarizePrices,
 } from "./models"
 import { Notice, type NoticeProps } from "./Notice"
 import { Playground } from "./Playground"
+import { PriceText, SECTION_HEADINGS } from "./PriceText"
 import { VoiceInput } from "./VoiceInput"
 
 type Task = "loading" | "saving"
 
 const SORT_LABELS: Record<Sort, string> = { cost: "安い順", name: "名前順" }
-
-const HEADINGS: Record<Section["group"], { title: string; caption: string }> = {
-  image: { title: "1 枚あたり", caption: "最安の設定で安い順" },
-  megapixel: {
-    title: "1 メガピクセルあたり",
-    caption: "1024×1024 でおよそ 1 枚ぶん",
-  },
-  character: { title: "100 万文字あたり", caption: "入力した文字数で課金" },
-  byte: {
-    title: "100 万バイトあたり",
-    caption: "日本語は 1 文字およそ 3 バイト",
-  },
-  token: {
-    title: "100 万トークンあたり",
-    caption: "1 回の額は長さやサイズで変わる",
-  },
-  minute: { title: "1 分あたり", caption: "生成した音声の長さで課金" },
-  request: { title: "1 回あたり", caption: "" },
-  unknown: { title: "価格不明", caption: "" },
-  name: { title: "名前順", caption: "単価は最安の設定" },
-}
 
 const modelIdOf = (models: Models, kind: Kind) =>
   kind === "speech" ? models.speech.model : models[kind]
@@ -214,11 +191,7 @@ export function App() {
         <Playground
           kind={kind}
           settings={settings}
-          voices={
-            catalog?.models.speech.find(
-              ({ id }) => id === settings.speech.model,
-            )?.voices ?? []
-          }
+          models={list}
           unsaved={kind in draft}
           onSettled={loadBalance}
         />
@@ -475,8 +448,8 @@ function ModelList({
       {sections.map(({ group, entries }) => (
         <section key={group}>
           <div class="section-head">
-            <h3>{HEADINGS[group].title}</h3>
-            <span class="caption">{HEADINGS[group].caption}</span>
+            <h3>{SECTION_HEADINGS[group].title}</h3>
+            <span class="caption">{SECTION_HEADINGS[group].caption}</span>
           </div>
           <div>
             {entries.map(({ model, price }) => (
@@ -523,29 +496,5 @@ function ModelListSkeleton() {
         </div>
       ))}
     </div>
-  )
-}
-
-function PriceText({ price }: { price?: PriceSummary }): ComponentChildren {
-  if (!price) return <span class="price caption">--</span>
-
-  const { unit, side, minUsd, maxUsd, input } = price
-  return (
-    <span class="price">
-      <span>
-        <strong>{formatAmount(minUsd, unit)}</strong>
-        {maxUsd > minUsd && `〜${formatAmount(maxUsd, unit)}`}
-        <span class="caption">{unitSuffix(unit)}</span>
-      </span>
-      {side === "input" && unit === "token" && (
-        <span class="caption">入力のみ</span>
-      )}
-      {input && (
-        <span class="caption">
-          入力 {formatAmount(input.costUsd, input.unit)}
-          {input.unit !== unit && unitSuffix(input.unit)}
-        </span>
-      )}
-    </span>
   )
 }

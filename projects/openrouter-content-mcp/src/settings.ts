@@ -9,7 +9,7 @@ import { join } from "node:path"
 import * as z from "zod/v4"
 import type { Settings } from "./shared/contract"
 
-const name = z.string().trim().min(1).max(200)
+export const modelNameSchema = z.string().trim().min(1).max(200)
 
 const costMasterUrl = z
   .url({
@@ -22,9 +22,11 @@ const costMasterUrl = z
   }, "コストマスタの URL に認証情報は含められません")
 
 export const settingsPatchSchema = z.object({
-  image: name.optional(),
-  speech: z.object({ model: name, voice: name.optional() }).optional(),
-  bgm: name.optional(),
+  image: modelNameSchema.optional(),
+  speech: z
+    .object({ model: modelNameSchema, voice: modelNameSchema.optional() })
+    .optional(),
+  bgm: modelNameSchema.optional(),
   costMasterUrl: z.literal("").or(costMasterUrl).optional(),
 })
 
