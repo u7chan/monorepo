@@ -1,18 +1,18 @@
 # Dependabot 運用ガイド
 
-このリポジトリでは、Dependabot のバージョン更新を使い、一部プロジェクトの依存パッケージ更新 PR を自動作成します。
+このリポジトリでは、Dependabot のバージョン更新を使い、一部プロジェクトの依存パッケージと GitHub Actions の更新 PR を自動作成します。
 対象プロジェクトと更新条件の正本は [`.github/dependabot.yml`](../.github/dependabot.yml) です。対象一覧を確認するときは、ドキュメントではなく設定ファイルを参照してください。
 
 ## 現在の運用方針
 
-各プロジェクトの設定は、次の方針にそろえています。
+`updates` の各エントリは、次の方針にそろえています。
 
 | 項目 | 方針 |
 | --- | --- |
-| 対応するパッケージ管理 | Bun、pnpm、uv、Docker（ベースイメージ） |
+| 更新対象 | Bun、pnpm、uv、Docker（ベースイメージ）、GitHub Actions |
 | 更新頻度 | 週次 |
-| 同時に開く PR | プロジェクトごとに `1` 件 |
-| minor / patch 更新 | プロジェクト単位で一つの PR にまとめる |
+| 同時に開く PR | エントリごとに `1` 件（パッケージと Docker の両方を登録したプロジェクトでは最大 `2` 件） |
+| minor / patch 更新 | エントリ単位で一つの PR にまとめる |
 | major 更新 | 依存パッケージごとに個別 PR を作る |
 | 自動 rebase | 無効 |
 
@@ -23,7 +23,7 @@
 Dependabot PR が作成されたら、次の順に確認します。
 
 1. CI が成功しているか確認する
-2. グループ化された PR では、変更が一つのプロジェクトに収まっているか確認する
+2. グループ化された PR では、変更が一つのプロジェクトに収まっているか確認する（GitHub Actions の更新では、`.github/workflows/` のワークフローと `actions.lock` だけが変わっているか確認する）
 3. major 更新では、依存パッケージごとの個別 PR になっているか確認する
 4. 必要な場合は、対象プロジェクトだけをローカルで検証する
 5. 問題がなければ、通常の PR と同じ手順でマージする
@@ -72,7 +72,7 @@ Dependabot PR が作成されたら、次の順に確認します。
 
 #### pnpm
 
-Dependabot には pnpm 専用の `package-ecosystem` の値がないため、pnpm を使うプロジェクトでも `package-ecosystem: "npm"` を指定します。バージョン更新に対応している pnpm は v7〜v10 です。
+Dependabot には pnpm 専用の `package-ecosystem` の値がないため、pnpm を使うプロジェクトでも `package-ecosystem: "npm"` を指定します。対応している pnpm のバージョンは、[GitHub の対応エコシステム一覧](https://docs.github.com/en/code-security/reference/supply-chain-security/supported-ecosystems-and-repositories)で確認してください。
 
 ```yaml
 - package-ecosystem: "npm"
@@ -137,7 +137,7 @@ Docker のエントリはロックファイルから判定できないため、�
         - "patch"
 ```
 
-Dependabot が digest を更新できるのは、`Dockerfile` 側で既に digest を固定している場合だけです。`FROM image:tag` のままだとタグの更新だけが対象になるため、ベースイメージはバージョンと digest の両方で固定します。
+Dependabot が digest を更新できるのは、`Dockerfile` 側で既に digest を固定している場合だけです。`FROM image:tag` のままだとタグの更新だけが対象になるため、ベースイメージはバージョンと digest の両方で固定します。`FROM` 行を持たない Claude Code CLI は Dependabot の対象外で、[専用のワークフロー](./about-cicd.md#claude-code-cli-の更新確認)が更新を確認します。
 
 ### 3. 設定を確認する
 
@@ -179,7 +179,7 @@ schedule:
 
 ### 同時に開く PR を制限する
 
-`open-pull-requests-limit` は、一つの `updates` ブロックが同時に開くバージョン更新 PR の上限です。現在はプロジェクトごとに `1` を指定しています。
+`open-pull-requests-limit` は、一つの `updates` ブロックが同時に開くバージョン更新 PR の上限です。現在はすべてのエントリで `1` を指定しています。
 
 ```yaml
 open-pull-requests-limit: 1
@@ -214,6 +214,8 @@ rebase-strategy: "disabled"
 ignore:
   - dependency-name: "example-package"
 ```
+
+現在は pi SDK（`@earendil-works/pi-*`）を除外しています。minor 更新でも破壊的変更が入るため、移行作業を含む専用の PR で手動更新します。
 
 ### PR にラベルを付ける
 

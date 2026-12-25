@@ -97,7 +97,7 @@ README、`docs/`、アプリケーションコードだけの変更では実ス�
 `scripts/check_licenses.py` 自体は Python の標準ライブラリだけで動作します。依存パッケージのメタデータを収集するときに、対象に応じて `bun`、`npm`、`pnpm`、`uv` を外部コマンドとして実行します。
 
 Python のバージョンは、対象ディレクトリの `.python-version` を優先します。利用できる指定がなければ、`pyproject.toml` の `requires-python` をもとに選びます。
-PR の CI では、`oven-sh/setup-bun@v2` と `astral-sh/setup-uv@v6` を使って Bun と uv を準備します。pnpm は、検出した対象に `pnpm-lock.yaml` がある場合だけ `pnpm/action-setup@v6`（バージョン 10 系）で準備します。
+PR の CI では、`oven-sh/setup-bun` と `astral-sh/setup-uv` を使って Bun と uv を準備します。pnpm は、検出した対象に `pnpm-lock.yaml` がある場合だけ `pnpm/action-setup`（pnpm 10 系を指定）で準備します。
 
 ## 判定ポリシー
 
@@ -166,6 +166,7 @@ Python パッケージは `License-Expression`、分類情報（`Classifier`）�
 | `FAIL` | `LICENSE_DENIED` | ポリシーで禁止されている |
 | `FAIL` | `NOT_SUPPORTED` | マニフェストまたはロックファイルの構成が未対応 |
 | `FAIL` | `INSTALL_FAILED` | パッケージ管理コマンドの実行に失敗した |
+| `FAIL` | `POLICY_INVALID` | `scripts/license-policy.json` の必須項目や形式に誤りがある（対象のスキャンは行わない） |
 
 各対象の末尾には、確認したパッケージ数と `pass`、`warn`、`fail` の件数が表示されます。全対象の結果は最後の `License check summary` で確認できます。
 
