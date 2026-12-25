@@ -6,7 +6,7 @@ import {
   type SongSummary,
 } from "../../shared/contract"
 import { player } from "../player"
-import { formatTime } from "./format"
+import { formatElapsed, formatTime } from "./format"
 import { CloseIcon, PlusIcon, SlidersIcon, TrashIcon } from "./icons"
 
 const ACCEPT_AUDIO = [...AUDIO_EXTENSIONS, "audio/*"].join(",")
@@ -14,6 +14,36 @@ const ACCEPT_AUDIO = [...AUDIO_EXTENSIONS, "audio/*"].join(",")
 export const songs = signal<SongSummary[] | undefined>(undefined)
 const failed = signal(false)
 export const busy = signal<string | undefined>(undefined)
+const busyElapsed = signal("0.0s")
+let busyTimer: ReturnType<typeof setInterval> | undefined
+
+busy.subscribe((label) => {
+  if (busyTimer !== undefined) {
+    clearInterval(busyTimer)
+    busyTimer = undefined
+  }
+  if (!label) return
+  const startedAt = performance.now()
+  busyElapsed.value = formatElapsed(0)
+  busyTimer = setInterval(() => {
+    busyElapsed.value = formatElapsed(performance.now() - startedAt)
+  }, 100)
+})
+
+export function BusyBanner() {
+  const label = busy.value
+  if (!label) return null
+  return (
+    <p class="busy-banner">
+      <span class="busy-label" role="status">
+        {label}
+      </span>
+      <time class="busy-elapsed" aria-label="経過時間">
+        {busyElapsed}
+      </time>
+    </p>
+  )
+}
 export const noticeError = signal<string | undefined>(undefined)
 export const dragging = signal(false)
 
@@ -251,11 +281,7 @@ export function Library() {
           <span>曲を追加</span>
         </button>
       </div>
-      {busy.value && (
-        <p class="busy-banner" role="status">
-          {busy.value}
-        </p>
-      )}
+      <BusyBanner />
       {noticeError.value && (
         <div class="error-banner" role="alert">
           <span>{noticeError.value}</span>

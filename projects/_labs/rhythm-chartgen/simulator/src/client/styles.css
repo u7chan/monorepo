@@ -158,9 +158,21 @@ button {
 }
 
 .busy-banner {
+  align-items: baseline;
   color: var(--mint);
   background: rgb(92 225 214 / 10%);
   border: 1px solid rgb(92 225 214 / 35%);
+}
+
+.busy-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.busy-elapsed {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .error-banner {

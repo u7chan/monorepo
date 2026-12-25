@@ -6,6 +6,16 @@ export function formatTime(ms: number, digits = 0) {
   return `${minutes}:${seconds.padStart(digits ? 3 + digits : 2, "0")}`
 }
 
+export function formatElapsed(ms: number) {
+  const totalTenths = Math.floor(Math.max(ms, 0) / 100)
+  const tenths = totalTenths % 10
+  const totalSeconds = Math.floor(totalTenths / 10)
+  if (totalSeconds < 60) return `${totalSeconds}.${tenths}s`
+  const minutes = Math.floor(totalSeconds / 60)
+  const seconds = String(totalSeconds % 60).padStart(2, "0")
+  return `${minutes}m${seconds}.${tenths}s`
+}
+
 export function formatSigned(value: number, digits = 0) {
   const text = value.toFixed(digits)
   return Number(text) > 0 ? `+${text}` : text

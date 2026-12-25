@@ -1,4 +1,6 @@
 import {
+  access,
+  constants,
   copyFile,
   cp,
   mkdir,
@@ -100,15 +102,15 @@ export function createLibrary(root: string, runner?: ChartgenRunner) {
 
       const rawName = name?.trim() || stripExtension(file.name)
       const baseId = sanitizeSongId(rawName)
+      await assertWritableDir(root, true)
 
       return await withTempDir(async (work) => {
         const sourcePath = join(work, `source${ext}`)
         const outputDir = join(work, "out")
         await Bun.write(sourcePath, file)
         await getRunner().build(sourcePath, outputDir, options)
-        await mkdir(root, { recursive: true })
         const id = await uniqueSongId(root, baseId)
-        await moveDir(outputDir, resolveSongDir(root, id))
+        await runWrite(() => moveDir(outputDir, resolveSongDir(root, id)))
         const summary = await summarize(id)
         if (!summary) {
           throw new LibraryError("生成された譜面を読み込めませんでした", 500)
@@ -119,14 +121,14 @@ export function createLibrary(root: string, runner?: ChartgenRunner) {
 
     async createDemo(name?: string): Promise<SongSummary> {
       const baseId = sanitizeSongId(name?.trim() || "Demo")
+      await assertWritableDir(root, true)
       return await withTempDir(async (work) => {
         const wavPath = join(work, "demo.wav")
         const outputDir = join(work, "out")
         await getRunner().demo(wavPath)
         await getRunner().build(wavPath, outputDir)
-        await mkdir(root, { recursive: true })
         const id = await uniqueSongId(root, baseId)
-        await moveDir(outputDir, resolveSongDir(root, id))
+        await runWrite(() => moveDir(outputDir, resolveSongDir(root, id)))
         const summary = await summarize(id)
         if (!summary) {
           throw new LibraryError("デモ曲の譜面を読み込めませんでした", 500)
@@ -144,6 +146,7 @@ export function createLibrary(root: string, runner?: ChartgenRunner) {
         throw new LibraryError("曲が見つかりません", 404)
       }
       const songDir = resolveSongDir(root, id)
+      await assertWritableDir(songDir)
 
       return await withTempDir(async (work) => {
         const outputDir = join(work, "out")
@@ -153,11 +156,13 @@ export function createLibrary(root: string, runner?: ChartgenRunner) {
           options,
         )
         const generated = await readdir(outputDir)
-        for (const name of JSON_FILES) {
-          if (generated.includes(name)) {
-            await copyFile(join(outputDir, name), join(songDir, name))
+        await runWrite(async () => {
+          for (const name of JSON_FILES) {
+            if (generated.includes(name)) {
+              await copyFile(join(outputDir, name), join(songDir, name))
+            }
           }
-        }
+        })
         const summary = await summarize(id)
         if (!summary) {
           throw new LibraryError("再生成された譜面を読み込めませんでした", 500)
@@ -170,16 +175,20 @@ export function createLibrary(root: string, runner?: ChartgenRunner) {
       if (!(await folders(root)).includes(id)) return false
       if (!(await summarize(id))) return false
       const songDir = resolveSongDir(root, id)
+      await assertWritableDir(root)
+      await assertWritableDir(songDir)
       const entries = await readdir(songDir)
       // 曲以外のファイルが混在していても巻き込まないよう、管理対象だけを消す
-      for (const entry of entries) {
-        if (AUDIO_FILE.test(entry) || JSON_FILES.includes(entry)) {
-          await rm(join(songDir, entry), { force: true })
+      await runWrite(async () => {
+        for (const entry of entries) {
+          if (AUDIO_FILE.test(entry) || JSON_FILES.includes(entry)) {
+            await rm(join(songDir, entry), { force: true })
+          }
         }
-      }
-      if ((await readdir(songDir)).length === 0) {
-        await rmdir(songDir)
-      }
+        if ((await readdir(songDir)).length === 0) {
+          await rmdir(songDir)
+        }
+      })
       return true
     },
   }
@@ -262,6 +271,38 @@ async function uniqueSongId(root: string, base: string): Promise<string> {
     if (!existing.has(candidate)) return candidate
   }
   return `${base} (${Date.now()})`
+}
+
+export function toWriteError(error: unknown): LibraryError | undefined {
+  const code = (error as NodeJS.ErrnoException | undefined)?.code
+  if (code === "EROFS") {
+    return new LibraryError(
+      "保存先（SONGS_DIR）が読み取り専用のため保存できません。書き込み可能なボリュームをマウントするか、SONGS_DIR の設定を確認してください。",
+      500,
+    )
+  }
+  if (code === "EACCES" || code === "EPERM") {
+    return new LibraryError(
+      "保存先（SONGS_DIR）への書き込み権限がありません。書き込み可能な権限を設定してください。",
+      500,
+    )
+  }
+  return undefined
+}
+
+async function assertWritableDir(dir: string, create = false): Promise<void> {
+  await runWrite(async () => {
+    if (create) await mkdir(dir, { recursive: true })
+    await access(dir, constants.W_OK)
+  })
+}
+
+async function runWrite<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn()
+  } catch (error) {
+    throw toWriteError(error) ?? error
+  }
 }
 
 async function moveDir(from: string, to: string): Promise<void> {

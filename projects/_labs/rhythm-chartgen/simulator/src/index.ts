@@ -1,3 +1,4 @@
+import { access, constants } from "node:fs/promises"
 import { resolve } from "node:path"
 import page from "./client/index.html"
 import { createApp } from "./server/app"
@@ -19,3 +20,15 @@ const server = Bun.serve({
 
 console.log(`Simulator: ${server.url}`)
 console.log(`Songs: ${songsDir}`)
+
+access(songsDir, constants.W_OK).catch((error: NodeJS.ErrnoException) => {
+  if (
+    error.code === "EROFS" ||
+    error.code === "EACCES" ||
+    error.code === "EPERM"
+  ) {
+    console.warn(
+      `Warning: ${songsDir} is not writable (${error.code}); song import/rebuild/delete will fail.`,
+    )
+  }
+})
