@@ -6,6 +6,7 @@ import {
   parseMaster,
 } from "../../shared/contract"
 import { player } from "../player"
+import { CloseIcon } from "./icons"
 import {
   busy,
   closeDialog,
@@ -166,10 +167,15 @@ export function SongDialog() {
   }
 
   return (
-    <dialog ref={mountDialog} class="modal" onClick={onBackdropClick}>
+    <dialog
+      ref={mountDialog}
+      class="modal"
+      aria-labelledby="song-dialog-title"
+      onClick={onBackdropClick}
+    >
       <form class="modal-body" onSubmit={onSubmit}>
         <header class="modal-header">
-          <h2>
+          <h2 id="song-dialog-title">
             {state.mode === "import"
               ? "曲を追加"
               : `「${state.song.id}」を再生成`}
@@ -181,7 +187,7 @@ export function SongDialog() {
             disabled={isBusy}
             onClick={closeDialog}
           >
-            ×
+            <CloseIcon />
           </button>
         </header>
 

@@ -7,7 +7,7 @@ import {
 } from "../../shared/contract"
 import { player } from "../player"
 import { formatTime } from "./format"
-import { PlusIcon, SlidersIcon, TrashIcon } from "./icons"
+import { CloseIcon, PlusIcon, SlidersIcon, TrashIcon } from "./icons"
 
 const ACCEPT_AUDIO = [...AUDIO_EXTENSIONS, "audio/*"].join(",")
 
@@ -243,7 +243,7 @@ export function Library() {
       <div class="library-actions">
         <button
           type="button"
-          class="primary-action"
+          class="add-song"
           disabled={isBusy}
           onClick={() => openImportDialog()}
         >
@@ -252,7 +252,7 @@ export function Library() {
         </button>
       </div>
       {busy.value && (
-        <p class="busy-banner" role="status" aria-live="polite">
+        <p class="busy-banner" role="status">
           {busy.value}
         </p>
       )}
@@ -261,10 +261,11 @@ export function Library() {
           <span>{noticeError.value}</span>
           <button
             type="button"
+            class="icon-btn"
             aria-label="エラーを閉じる"
             onClick={() => (noticeError.value = undefined)}
           >
-            ×
+            <CloseIcon />
           </button>
         </div>
       )}

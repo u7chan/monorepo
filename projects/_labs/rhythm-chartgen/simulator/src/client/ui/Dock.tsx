@@ -19,7 +19,7 @@ function placeOf(position: number) {
   const timeline = player.song.value?.timeline
   if (!timeline) return ""
   const tick = timeline.toTick(position)
-  if (tick < 0) return "–"
+  if (tick < 0) return ""
   const beat =
     Math.floor((tick % timeline.ticksPerBar) / timeline.ticksPerBeat) + 1
   return `${Math.floor(tick / timeline.ticksPerBar) + 1} 小節 ${beat} 拍`
@@ -197,9 +197,12 @@ function startScrub(event: PointerEvent) {
 function moveScrub(event: PointerEvent) {
   if (!player.song.value) return
   const { x, position } = positionOf(event)
+  const place = placeOf(position)
   hover.value = {
     x,
-    label: `${formatTime(position, 1)} ・ ${placeOf(position)}`,
+    label: place
+      ? `${formatTime(position, 1)} ・ ${place}`
+      : formatTime(position, 1),
   }
   if (scrubbing) player.scrub(position)
 }
