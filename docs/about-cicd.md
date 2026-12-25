@@ -169,7 +169,7 @@ GHCR への送信後、`cleanup-docker-images` アクションが `repository_di
 {
   "event_type": "deploy_local_trigger",
   "client_payload": {
-    "image_path": "monorepo/portfolio,monorepo/u7chat"
+    "image_path": "monorepo/portfolio,monorepo/nextjs-ai-sdk-chat-example"
   }
 }
 ```
