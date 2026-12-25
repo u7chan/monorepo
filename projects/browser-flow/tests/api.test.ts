@@ -86,18 +86,16 @@ beforeEach(async () => {
 })
 
 describe('フローの一覧', () => {
-  it('壊れた定義、使えないファイル名、YAML を、正しいフローと分けて返す', async () => {
+  it('壊れた定義と使えないファイル名を、正しいフローと分けて返す', async () => {
     await writeFile(pathOf('broken'), '{')
     await writeFile(pathOf('empty'), 'null')
     await writeFlow('Bad_name', await demoFlow('demo-mypage', site.origin))
-    await writeFile(join(flowsDir, 'old.yaml'), 'id: old')
     const { flows, problems } = await list()
     expect(flows.map(({ id }) => id)).toEqual(['demo-mypage'])
     expect(problems).toEqual([
       { file: 'Bad_name.json', message: 'ファイル名は英小文字、数字、ハイフンにしてください' },
       { file: 'broken.json', message: 'JSON を読めません' },
       { file: 'empty.json', message: 'フローの内容が正しくありません' },
-      { file: 'old.yaml', message: 'YAML のフローは使えません。画面で作り直してください' },
     ])
   })
 

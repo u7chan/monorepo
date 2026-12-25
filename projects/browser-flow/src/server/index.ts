@@ -1,11 +1,8 @@
 import { createApp } from './app'
-import { migrateYamlFlows } from './flows/migrate-yaml'
 import { dataDir, flowsDir, keysDir } from './paths'
 
 const { env } = process
 const hostname = env.HOST || '127.0.0.1'
-
-await migrateYamlFlows(flowsDir)
 
 const server = Bun.serve({
   hostname,

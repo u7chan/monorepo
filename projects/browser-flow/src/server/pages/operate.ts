@@ -1,6 +1,5 @@
 import type { Credentials } from '../credentials/credentials'
 import type { ElementHandle, Locator, Page } from 'playwright'
-import { parse } from 'yaml'
 import { describeAction } from '../../shared/describe'
 import type { PageAction, Target } from '../../shared/types'
 import { BrowserError, explain, fillSecret, locate } from '../browser'
@@ -20,10 +19,10 @@ const maxNameLength = 40
 const trialMs = 500
 
 async function roleTarget(place: Locator): Promise<Target[]> {
-  const nodes: (string | Record<string, unknown>)[] = parse(await place.ariaSnapshot()) ?? []
-  const [node] = nodes
-  const title = typeof node === 'string' ? node : Object.keys(node ?? {})[0]
-  const [, role, name] = title?.match(/^(\w+) ("(?:[^"\\]|\\.)*")/) ?? []
+  const [line = ''] = (await place.ariaSnapshot()).split('\n', 1)
+  // 囲みの ' を外すだけにしない: 名前に : などがあると全体が '…' で囲まれ、中の ' は '' になる
+  const title = line.startsWith("- '") ? line.slice(3).replaceAll("''", "'") : line.slice(2)
+  const [, role, name] = title.match(/^(\w+) ("(?:[^"\\]|\\.)*")/) ?? []
   return role && name ? [{ by: 'role', role, name: JSON.parse(name) }] : []
 }
 
