@@ -66,7 +66,7 @@ bun src/cli.ts compare ../rhythm-chartgen/songs/Demo --bars 5-8 -o out/compariso
 - `records` の `runs` に方式別の設定（`effort` と `thinking` を含む）、スキルの SHA-256、所要時間、呼び出し回数、入出力トークン数、修正回数を記録する。入力はキャッシュ分を含む SDK の報告値。未報告の合計とサブスクの実費は `null`。推計は行わない。`attempts` の先頭と末尾で意図・違反を比較できる。
 - `accepted` の候補を保存する。`invalid`（不成立）、`limit`（回数上限）、`output-limit`（出力トークン上限）、`timeout`、`unconfigured`（キー未設定）、`interrupted`（Ctrl+C）、`failed`（実行失敗）は記録だけ残す。1方式でも成立しなければ終了コードは1。再実行時は出力先か `--name` を変える。
 
-保存済みの候補は再推論せずに開ける。試遊で方式を伏せる場合は、別の試遊用フォルダにコピーして名前を変え、対応表は手元に残す。
+保存済みの候補は再推論せずに開ける。以下は方式名を表示する場合の起動方法。匿名で評価するときは[試遊用コピー](#方式を伏せて試遊する)を使う。
 
 ```sh
 cd ../rhythm-chartgen/simulator
@@ -75,3 +75,24 @@ SONGS_DIR=../../rhythm-chartgen-agent/out/comparison/songs bun run start
 
 - `failed` のときはエラー本文を保存せず、`failureCode` に `model-unavailable`（モデル未検出）、`auth`（401・403）、`provider`（その他の HTTP エラー）、`inference`（推論失敗）、`unexpected`（その他）を記録する。
 - C・D は JSON 全体を囲む言語指定なし、または json 指定のコードフェンスも受け付ける。解析できない場合は `invalid-json` として記録する。
+
+## 方式を伏せて試遊する
+
+保存済みの `compare` の記録を区間ごとに渡す。次の例で 9〜12 小節が未生成の場合だけ、前節の `compare` で `--bars 9-12` を指定して生成する。外部 API を使うのは生成時だけ。
+
+```sh
+trial=$(bun src/blind.ts "out/comparison/records/Demo 5-8.json" "out/comparison/records/Demo 9-12.json") || exit 1
+cat "$trial/notes.md"
+export SONGS_DIR="$PWD/$trial/songs"
+cd ../rhythm-chartgen/simulator
+bun install
+bun run start
+```
+
+- 毎回新しい `out/trial-*` に、保存済みの候補を「組番号-候補番号」で複製する。原本のハッシュ、計画から復元した配置と検査結果、共通ファイルを確認する。記録と候補のフォルダ構成は変えない。
+- `notes.md` の各行を上から試す。方式の順、各組の番号、比較の左右は固定しない。欠けた候補を別の方式で代用しない。記録の `runs` で失敗数も数える。
+- 難易度は 3 キーで EXPERT、A キーで自動演奏をオフにする。HS 8.0、等速、判定調整 0 ms、再生前の待ち 4 拍を基準にする。デモの 5〜8 小節は 5〜15 秒、9〜12 小節は 11〜21 秒にそろえる。曲を替えるたびに開始位置と設定を確認する。必要なら `[` と `]` で始点と終点を設定する。
+- D・F・J・K で各候補を同じ回数叩く。前後のつながりも含めて記入し、迷った組は順を逆にして再確認する。全組を記入してから `key.json` で方式と元の記録を確認する。
+- 破棄は試遊用コピーだけをシミュレーターのゴミ箱で削除する。再生成ボタンは使わない。評価と対応表は手元に残し、外部に送らない。
+
+[合成デモの集計と判断](trial.md) は試遊後に参照する。

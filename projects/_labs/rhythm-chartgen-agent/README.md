@@ -13,6 +13,8 @@
 
 LLM を使う方式 C〜E は [#3087](https://github.com/u7chan/monorepo/issues/3087)、比較の全体像は [#3084](https://github.com/u7chan/monorepo/issues/3084) を参照してください。
 
+保存済みの A〜E を[方式を伏せて試遊する手順](experiments/README.md#方式を伏せて試遊する)では、外部 API を使わずに比較用コピーと記入シートを作れます。
+
 ## 使い方
 
 [Bun](https://bun.com/) 1.5 以降を使います。入力は `chartgen build` が書き出した曲フォルダ（`audio.*`、`master.json`、`expert.json`）です。
