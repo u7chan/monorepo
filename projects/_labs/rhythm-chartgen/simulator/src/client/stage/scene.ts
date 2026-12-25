@@ -46,6 +46,7 @@ export type Frame = {
   /** ノーツが画面の上端から判定ラインに届くまでの時間（ms） */
   travel: number
   noteColors: NoteColors
+  noteEffects: boolean
   showEvents: boolean
   wall: boolean
   spectrum: Uint8Array | undefined
@@ -234,7 +235,7 @@ export class Scene {
     if (frame.showEvents) this.#drawEvents(frame)
     this.#drawNotes(frame)
     this.#drawLine(frame)
-    this.#drawEffects(frame)
+    if (frame.noteEffects) this.#drawEffects(frame)
     this.#drawMessages(frame)
     this.#sprites.flush(width, height, ratio)
   }

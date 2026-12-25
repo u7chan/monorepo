@@ -70,6 +70,12 @@ class Player {
     settings.volume.subscribe((volume) => this.#transport.setVolume(volume))
     settings.clap.subscribe((enabled) => this.#transport.setClap(enabled))
     settings.auto.subscribe(() => this.restart())
+    settings.meter.subscribe((enabled) => {
+      if (enabled) return
+      // 再表示した直後に古い計測値が一瞬出ないよう消す
+      this.#meter.since = 0
+      this.performance.value = undefined
+    })
     for (const setting of Object.values(settings))
       setting.subscribe(() => this.redraw())
     // 再生ボタンまで待つと、出力の立ち上がりの音切れが曲の頭に重なる
@@ -367,6 +373,7 @@ class Player {
       playing,
       travel: travelMs(settings.hiSpeed.value),
       noteColors: settings.noteColors.value,
+      noteEffects: settings.noteEffects.value,
       showEvents: settings.events.value,
       wall: settings.wall.value,
       spectrum: playing ? this.#spectrum : undefined,
@@ -377,6 +384,17 @@ class Player {
   #measure(time: number, draw: number) {
     if (!settings.meter.value) return
     const meter = this.#meter
+    // 初回は since=0 からの経過を混ぜず、次の 1 秒から測る
+    if (meter.since === 0) {
+      Object.assign(meter, {
+        frames: 0,
+        draw: 0,
+        slowest: 0,
+        since: time,
+        last: time,
+      })
+      return
+    }
     meter.frames++
     meter.draw += draw
     meter.slowest = Math.max(meter.slowest, time - meter.last)

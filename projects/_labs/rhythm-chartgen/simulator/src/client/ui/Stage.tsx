@@ -86,7 +86,6 @@ export function Stage() {
       />
       <Options />
       <Status />
-      <Meter />
     </section>
   )
 }
@@ -96,6 +95,7 @@ function Options() {
   return (
     <div class={tapping ? "options tapping" : "options"}>
       <HiSpeed />
+      <Meter />
       <AutoPlay />
     </div>
   )
