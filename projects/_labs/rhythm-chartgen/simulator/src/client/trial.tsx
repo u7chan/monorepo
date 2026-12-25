@@ -5,12 +5,15 @@ import { listenKeys } from "./keys"
 import { player } from "./player"
 import { Dock } from "./ui/Dock"
 import { Difficulties } from "./ui/Library"
+import { Overview } from "./ui/Overview"
 import { Score } from "./ui/Score"
 import { SettingsPanel } from "./ui/SettingsPanel"
 import { Stage } from "./ui/Stage"
 import "./styles.css"
 import "./trial.css"
 
+const initialOverview = new URLSearchParams(location.search).get("overview")
+const showOverview = signal(initialOverview !== null)
 const pairs = signal<Pair[]>([])
 
 function Library() {
@@ -54,6 +57,10 @@ function Library() {
 }
 
 function Trial() {
+  const id = player.song.value?.summary.id
+  const pair = pairs.value.find((p) => p.left.id === id || p.right.id === id)
+  const visible =
+    showOverview.value && pair && !player.error.value && !player.loading.value
   return (
     <main
       class="app trial"
@@ -66,7 +73,10 @@ function Trial() {
       }}
     >
       <Library />
-      <Stage compare />
+      <Stage showOverview={() => (showOverview.value = true)} />
+      {visible && (
+        <Overview bars={pair.bars} close={() => (showOverview.value = false)} />
+      )}
       <aside class="side" aria-label="左の成績と設定">
         <Score />
         <SettingsPanel />
@@ -81,7 +91,11 @@ async function load() {
     const response = await fetch("/api/pairs")
     if (!response.ok) throw new Error()
     pairs.value = await response.json()
-    const first = pairs.value[0]!
+    const first =
+      pairs.value.find(
+        (pair) =>
+          pair.left.id === initialOverview || pair.right.id === initialOverview,
+      ) ?? pairs.value[0]!
     await player.load(first.left, first)
   } catch {
     player.error.value = "比較ペアを取得できませんでした"

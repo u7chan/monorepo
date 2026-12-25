@@ -79,7 +79,8 @@ function scroll(event: WheelEvent) {
   player.scroll(-pixels)
 }
 
-export function Stage({ compare = false }: { compare?: boolean }) {
+export function Stage({ showOverview }: { showOverview?: () => void }) {
+  const compare = !!showOverview
   return (
     <section class="stage" aria-label="譜面">
       {compare && (
@@ -88,13 +89,22 @@ export function Stage({ compare = false }: { compare?: boolean }) {
             {player.song.value?.summary.id}{" "}
             <small>{settings.auto.value ? "自動" : "手動"}</small>
           </strong>
-          <button
-            type="button"
-            disabled={!player.reference.value}
-            onClick={() => player.swap()}
-          >
-            ⇄ 左右入替
-          </button>
+          <div class="pair-actions">
+            <button
+              type="button"
+              disabled={!player.reference.value}
+              onClick={showOverview}
+            >
+              譜面俯瞰
+            </button>
+            <button
+              type="button"
+              disabled={!player.reference.value}
+              onClick={() => player.swap()}
+            >
+              ⇄ 左右入替
+            </button>
+          </div>
           <strong>
             {player.reference.value?.summary.id} <small>自動</small>
           </strong>
