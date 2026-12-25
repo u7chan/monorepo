@@ -1,6 +1,6 @@
 # AGENTS.md
 
-モノレポの `projects/u7agent`（既存の `projects/aiagent` とは別物）。リポジトリ共通の規約は [ルートの AGENTS.md](../../AGENTS.md) を参照する。
+モノレポの `projects/u7agent`（既存の `projects/_labs/aiagent` とは別物）。リポジトリ共通の規約は [ルートの AGENTS.md](../../AGENTS.md) を参照する。
 
 pi SDK を BFF に埋め込んだ小さなブラウザ GUI。
 
