@@ -19,7 +19,7 @@ function placeOf(position: number) {
   const timeline = player.song.value?.timeline
   if (!timeline) return ""
   const tick = timeline.toTick(position)
-  if (tick < 0) return "–"
+  if (tick < 0) return ""
   const beat =
     Math.floor((tick % timeline.ticksPerBar) / timeline.ticksPerBeat) + 1
   return `${Math.floor(tick / timeline.ticksPerBar) + 1} 小節 ${beat} 拍`

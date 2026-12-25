@@ -43,21 +43,23 @@ export function SettingsPanel() {
         step={0.05}
         show={(v) => `${Math.round(v * 100)}%`}
       />
-      <div class="field">
-        <span>ノーツの色</span>
-        <div class="choices" role="group" aria-label="ノーツの色">
+      <fieldset class="field choice-field">
+        <legend>ノーツの色</legend>
+        <div class="choices">
           {(["lane", "rhythm"] as const).map((colors) => (
-            <button
-              key={colors}
-              type="button"
-              aria-pressed={`${settings.noteColors.value === colors}`}
-              onClick={() => (settings.noteColors.value = colors)}
-            >
-              {colors === "lane" ? "レーン" : "拍"}
-            </button>
+            <label key={colors}>
+              <input
+                type="radio"
+                name="note-colors"
+                value={colors}
+                checked={settings.noteColors.value === colors}
+                onChange={() => (settings.noteColors.value = colors)}
+              />
+              <span>{colors === "lane" ? "レーン" : "拍"}</span>
+            </label>
           ))}
         </div>
-      </div>
+      </fieldset>
       <Switch
         label="検出した発音"
         note="譜面にしなかった候補も左に並べる"
