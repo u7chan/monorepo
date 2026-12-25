@@ -142,6 +142,24 @@ class Player {
     this.restart()
   }
 
+  unload() {
+    this.#request++
+    this.#transport.clear()
+    this.playing.value = false
+    this.#session = undefined
+    this.#lastPosition = -LEAD_IN_MS
+    this.#scene?.clear()
+    batch(() => {
+      this.song.value = undefined
+      this.loading.value = undefined
+      this.error.value = undefined
+      this.loop.value = undefined
+      this.tally.value = undefined
+    })
+    for (const listener of this.#listeners) listener(-LEAD_IN_MS)
+    this.redraw()
+  }
+
   toggle() {
     if (this.#transport.playing) this.pause()
     else this.play()

@@ -1,8 +1,16 @@
 export const CONTRACT_VERSION = 1
 export const LANES = 4
 export const DIFFICULTIES = ["easy", "normal", "expert"] as const
+export const AUDIO_EXTENSIONS = [".wav", ".flac", ".ogg", ".mp3"] as const
 
 export type Difficulty = (typeof DIFFICULTIES)[number]
+
+export type BuildOptions = {
+  bpm?: number
+  offsetMs?: number
+  timeSignature?: string
+  seed?: number
+}
 
 export type Timing = {
   ppq: number
@@ -29,6 +37,12 @@ export type Chart = Source & {
 
 export type Master = Source & {
   events: { id: string; timeMs: number; tick: number; importance: number }[]
+  analysis?: {
+    settings?: {
+      bpm: number | null
+      offsetMs: number | null
+    }
+  }
 }
 
 export type SongSummary = {

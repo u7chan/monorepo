@@ -1,5 +1,3 @@
-ARG COMMIT_HASH=""
-
 # -----------------------------------------------
 # core stage
 # -----------------------------------------------
@@ -25,11 +23,26 @@ RUN uv run chartgen demo -o demo.wav && \
   uv run chartgen build demo.wav -o songs/Demo
 
 # -----------------------------------------------
+# python production dependencies stage
+# -----------------------------------------------
+FROM python:3.15.2-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS python-production
+
+COPY --from=ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f /uv /bin/
+
+WORKDIR /app
+
+COPY .python-version pyproject.toml uv.lock README.md ./
+RUN uv sync --frozen --no-dev --no-install-project
+
+COPY src ./src
+RUN uv sync --frozen --no-dev --no-editable
+
+# -----------------------------------------------
 # test stage
 # -----------------------------------------------
 FROM oven/bun:1.5.0-alpine@sha256:7e147893b5d516a55e86dddb9e2613c9ff255533f43d88ae870f5fc86e897645 AS test
 
-ARG COMMIT_HASH
+ARG COMMIT_HASH=""
 ENV COMMIT_HASH=${COMMIT_HASH}
 
 WORKDIR /app/simulator
@@ -55,15 +68,24 @@ RUN bun install --frozen-lockfile --production --ignore-scripts
 # -----------------------------------------------
 # final stage
 # -----------------------------------------------
-# chartgen は入れない。librosa などでイメージが大きくなるうえ、配信には要らない
-FROM oven/bun:1.5.0-slim@sha256:87bb0c95059d336a4f0eeb75385e4035a6027e7323ac0d91587c2fa83e44123d AS final
+FROM python:3.15.2-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS final
 
-ARG COMMIT_HASH
+ARG COMMIT_HASH=""
 ENV COMMIT_HASH=${COMMIT_HASH} \
     NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=3000 \
-    SONGS_DIR=/app/songs
+    SONGS_DIR=/app/songs \
+    CHARTGEN_BIN=/app/.venv/bin/chartgen \
+    NUMBA_CACHE_DIR=/tmp/numba_cache \
+    PATH="/app/.venv/bin:$PATH"
+
+COPY --from=oven/bun:1.5.0-slim@sha256:87bb0c95059d336a4f0eeb75385e4035a6027e7323ac0d91587c2fa83e44123d /usr/local/bin/bun /usr/local/bin/bun
+COPY --from=python-production /app/.venv /app/.venv
+
+RUN useradd --uid 1000 --create-home --shell /bin/sh bun && \
+    mkdir -p /app/songs && \
+    chown bun:bun /app/songs
 
 WORKDIR /app/simulator
 

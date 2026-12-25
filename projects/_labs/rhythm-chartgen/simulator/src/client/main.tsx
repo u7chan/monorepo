@@ -1,9 +1,10 @@
 import { render } from "hono/jsx/dom"
-import { App } from "./ui/App"
 import { listenKeys } from "./keys"
-import { loadSongs } from "./ui/Library"
+import { App } from "./ui/App"
+import { listenFileDrop, loadSongs } from "./ui/Library"
 import "./styles.css"
 
 listenKeys()
+listenFileDrop()
 void loadSongs()
 render(<App />, document.getElementById("app")!)

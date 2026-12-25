@@ -1,7 +1,8 @@
 import { Dock } from "./Dock"
-import { Library } from "./Library"
+import { DropOverlay, Library } from "./Library"
 import { Score } from "./Score"
 import { SettingsPanel } from "./SettingsPanel"
+import { SongDialog } from "./SongDialog"
 import { Stage } from "./Stage"
 
 export function App() {
@@ -14,6 +15,8 @@ export function App() {
         <SettingsPanel />
       </aside>
       <Dock />
+      <DropOverlay />
+      <SongDialog />
     </main>
   )
 }
@@ -22,7 +25,8 @@ export function App() {
 function keepFocus(event: MouseEvent) {
   if (
     event.target instanceof Element &&
-    event.target.closest("button, .timeline")
+    event.target.closest("button, .timeline") &&
+    !event.target.closest("dialog")
   )
     event.preventDefault()
 }

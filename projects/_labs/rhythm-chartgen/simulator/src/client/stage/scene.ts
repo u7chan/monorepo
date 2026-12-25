@@ -206,6 +206,12 @@ export class Scene {
     this.#banner.time = -1e9
   }
 
+  clear() {
+    this.clearEffects()
+    this.#gl.clearColor(0.043, 0.043, 0.047, 1)
+    this.#gl.clear(this.#gl.COLOR_BUFFER_BIT)
+  }
+
   draw(frame: Frame) {
     const { width, height, ratio, left, right } = this.#layout
     if (frame.wall) {
