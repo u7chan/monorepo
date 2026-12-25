@@ -1,5 +1,5 @@
 [project]
-name = "python-docling"
+name = "docling-example"
 version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"

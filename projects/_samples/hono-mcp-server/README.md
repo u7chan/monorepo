@@ -54,7 +54,7 @@ MCPクライアント設定 (Streamable HTTP):
 1. VSCodeでプロジェクトを開く
 
    ```bash
-   cd projects/_labs/hono-mcp-server
+   cd projects/_samples/hono-mcp-server
    code .
    ```
 

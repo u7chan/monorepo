@@ -1,5 +1,5 @@
 {
-  "name": "long-running-mcp-server",
+  "name": "mcp-long-running-task-example",
   "scripts": {
     "dev": "bun run --hot src/index.ts",
     "lint": "biome lint src",

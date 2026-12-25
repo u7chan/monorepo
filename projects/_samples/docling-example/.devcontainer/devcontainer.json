@@ -1,5 +1,5 @@
 {
-  "name": "python_word_analyzer",
+  "name": "docling-example",
   "build": {
     "dockerfile": "./Dockerfile",
     "args": {

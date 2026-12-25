@@ -1,6 +1,6 @@
 # openrouter-content-mcp
 
-OpenRouter の API キーを使って、画像・読み上げ音声・BGM を生成し、残高を確かめる MCP サーバーです。[mcp-sdk-v2-server](../_labs/mcp-sdk-v2-server/) を土台にした Streamable HTTP 専用のサーバーで、セッションと認証は持ちません。
+OpenRouter の API キーを使って、画像・読み上げ音声・BGM を生成し、残高を確かめる MCP サーバーです。[mcp-sdk-v2-server](../_samples/mcp-sdk-v2-server/) を土台にした Streamable HTTP 専用のサーバーで、セッションと認証は持ちません。
 
 ## 必要なもの
 
