@@ -26,7 +26,7 @@ export function ImportButton() {
         type="file"
         hidden
         multiple
-        accept=".yaml,.yml,application/yaml,text/yaml"
+        accept=".json,application/json"
         onChange={(event: Event) => {
           const { files } = event.currentTarget as HTMLInputElement
           void chooseFiles([...(files ?? [])])

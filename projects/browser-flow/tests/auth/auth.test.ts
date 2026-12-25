@@ -16,7 +16,6 @@ function openApp() {
     flowsDir: dataDir,
     dataDir,
     keysDir: dataDir,
-    secrets: {},
   })
 }
 

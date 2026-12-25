@@ -1,0 +1,38 @@
+{
+  "url": "http://127.0.0.1:3001/login",
+  "name": "ログインに失敗する例",
+  "description": "間違ったパスワードを使い、失敗したときの表示を確かめる",
+  "actions": [
+    {
+      "kind": "fill",
+      "target": {
+        "by": "label",
+        "label": "ID"
+      },
+      "credential": "ID"
+    },
+    {
+      "kind": "fill",
+      "target": {
+        "by": "label",
+        "label": "パスワード"
+      },
+      "credential": "パスワード"
+    },
+    {
+      "kind": "click",
+      "target": {
+        "by": "role",
+        "role": "button",
+        "name": "ログイン"
+      }
+    }
+  ],
+  "fields": [
+    {
+      "name": "ポイント",
+      "css": ".point-value"
+    }
+  ],
+  "screenshots": true
+}

@@ -5,7 +5,7 @@ import { demoAccount } from '../../demo/site'
 import { createApp } from '../../src/server/app'
 import { createSecretKey } from '../../src/server/credentials/secret-key'
 import type { FlowList, PageAction, PageView } from '../../src/shared/types'
-import { demoSecrets, registerPin, serveDemoSite, temporaryDir } from '../helpers'
+import { registerPin, serveDemoSite, temporaryDir } from '../helpers'
 
 const base = 'http://127.0.0.1:3000'
 let site: ReturnType<typeof serveDemoSite>
@@ -21,7 +21,6 @@ const openApp = (secretKey?: string) =>
     flowsDir,
     dataDir,
     keysDir,
-    secrets: demoSecrets,
     secretKey,
     stepTimeoutMs: 1500,
   })
@@ -124,7 +123,7 @@ describe('シークレットの登録', () => {
     expect(flow).toMatchObject({
       lastSuccess: { values: { ポイント: '12,480 pt' } },
       missingCredentials: [],
-      editable: { actions: login },
+      definition: { actions: login },
     })
     expect(flow.lastRun?.steps[2]).toBe('「パスワード」にシークレット「パスワード」を入力する')
   })
@@ -190,7 +189,7 @@ describe('シークレットを使える範囲', () => {
     const { url, actions } = flowOf(other.origin)
     const opened = await send('POST', '/api/pages', { id, url, actions })
     expect(((await opened.json()) as PageView).stopped).toContain('登録されていません')
-    const change = { before: (await list()).flows[0]?.editable, after: flowOf(other.origin) }
+    const change = { before: (await list()).flows[0]?.definition, after: flowOf(other.origin) }
     expect((await send('PUT', `/api/flows/${id}`, change)).status).toBe(200)
     await other.stop()
     expect((await list()).flows[0]?.missingCredentials).toEqual(['会員 ID', 'パスワード'])
@@ -206,16 +205,6 @@ describe('シークレットを使える範囲', () => {
     expect(await storedFiles()).toEqual([`${id}.json`])
     const flow = (await list()).flows.find((item) => item.id === copied)
     expect(flow?.missingCredentials).toEqual(['会員 ID', 'パスワード'])
-  })
-
-  it('環境変数の名前を指定しても、その値は使わない', async () => {
-    const id = await saveFlow()
-    const opened = await send('POST', '/api/pages', {
-      id,
-      url: flowOf().url,
-      actions: [fill('ID', 'DEMO_ID')],
-    })
-    expect(((await opened.json()) as PageView).stopped).toContain('登録されていません')
   })
 
   it('保存されたファイルの行を別の Key に移しても、復号しない', async () => {

@@ -10,7 +10,7 @@ export const validatePermission = validator('json', (body: { allowed: boolean },
 )
 
 export function createPermissions(dataDir: string) {
-  // YAML に書かない: 取り込んだフローが、人の確認なしに許可済みになる
+  // フローのファイルに書かない: 取り込んだフローが、人の確認なしに許可済みになる
   const path = join(dataDir, '.agent-flows.json')
   const inOrder = createQueue()
 

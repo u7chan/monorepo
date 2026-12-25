@@ -1,6 +1,6 @@
 import { effect } from 'hono/jsx/signal'
 import { closeCredentials } from '../credentials/credentials-store'
-import { deleting, editableFlow, exporting, flowList, openProblem } from '../flows/flows-store'
+import { deleting, exporting, flowList, openProblem, savedFlow } from '../flows/flows-store'
 import { closeImport } from '../flows/import-store'
 import { closeMcp } from '../mcp/mcp-store'
 import { closeShots } from '../runs/shots-store'
@@ -30,12 +30,12 @@ function openFromUrl() {
   if (!id) return closeEditor()
   const kept: KeptEdit | null = JSON.parse(sessionStorage.getItem(path) ?? 'null')
   if (path === newPath) return openEditor(null, null, kept)
-  const flow = editableFlow(id)
+  const flow = savedFlow(id)
   const draft = flowList.value?.drafts.find((item) => item.id === id) ?? null
   if (flow || draft) return openEditor(flow, draft, kept)
   history.replaceState(null, '', '/')
   closeEditor()
-  openProblem.value = 'このフローは開けません。削除されたか、画面から編集できないフローです'
+  openProblem.value = 'このフローは開けません。削除されています'
 }
 
 function followEditor() {

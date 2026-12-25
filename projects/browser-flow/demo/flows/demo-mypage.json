@@ -1,0 +1,42 @@
+{
+  "url": "http://127.0.0.1:3001/login",
+  "name": "ダミーサイトの MyPage",
+  "description": "ログインして会員ランクとポイントを取得する",
+  "actions": [
+    {
+      "kind": "fill",
+      "target": {
+        "by": "label",
+        "label": "ID"
+      },
+      "credential": "ID"
+    },
+    {
+      "kind": "fill",
+      "target": {
+        "by": "label",
+        "label": "パスワード"
+      },
+      "credential": "パスワード"
+    },
+    {
+      "kind": "click",
+      "target": {
+        "by": "role",
+        "role": "button",
+        "name": "ログイン"
+      }
+    }
+  ],
+  "fields": [
+    {
+      "name": "会員ランク",
+      "css": ".rank"
+    },
+    {
+      "name": "ポイント",
+      "css": ".point-value"
+    }
+  ],
+  "screenshots": true
+}

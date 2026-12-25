@@ -17,7 +17,7 @@ import { moveByKey, startDrag } from './flow-sorting'
 import { deleting, exporting, flowList, runningRun, startRun } from './flows-store'
 
 function FlowResult({ flow }: { flow: FlowSummary }) {
-  const { lastRun, lastSuccess, missingSecrets, missingCredentials } = flow
+  const { lastRun, lastSuccess, missingCredentials } = flow
   const ownRun = runningRun.value?.flowId === flow.id ? runningRun.value : null
   const failedRun = lastRun?.status === 'failed' ? lastRun : null
   const draft = flowList.value?.drafts.find(({ id }) => id === flow.id)
@@ -25,9 +25,6 @@ function FlowResult({ flow }: { flow: FlowSummary }) {
   const lastFrame = isLatest && lastRun && stepFrame(lastRun, lastRun.steps.length - 1)
   return (
     <>
-      {missingSecrets.length > 0 && (
-        <Alert>環境変数が設定されていません: {missingSecrets.join(', ')}</Alert>
-      )}
       {missingCredentials.length > 0 && (
         <Alert>シークレットが登録されていません: {missingCredentials.join(', ')}</Alert>
       )}
@@ -40,7 +37,7 @@ function FlowResult({ flow }: { flow: FlowSummary }) {
       {lastSuccess && !isLatest && (
         <p class="note">{formatDateTime(lastSuccess.finishedAt)} に取得</p>
       )}
-      {!lastSuccess && isLatest && !missingSecrets.length && !missingCredentials.length && (
+      {!lastSuccess && isLatest && !missingCredentials.length && (
         <p class="note">まだ取得していません</p>
       )}
       {ownRun && <RunSteps run={ownRun} />}
@@ -67,11 +64,9 @@ function FlowResult({ flow }: { flow: FlowSummary }) {
           >
             書き出す
           </Button>
-          {flow.editable && (
-            <Button look="quiet" disabled={ownRun !== null} onClick={() => openEditor(flow, draft)}>
-              編集
-            </Button>
-          )}
+          <Button look="quiet" disabled={ownRun !== null} onClick={() => openEditor(flow, draft)}>
+            編集
+          </Button>
           <Button
             look="quiet"
             disabled={ownRun !== null}
@@ -137,9 +132,7 @@ export function FlowItem({ flow, canMove }: { flow: FlowSummary; canMove: boolea
       <div class="run">
         <Button
           look="outline"
-          disabled={
-            running !== null || flow.missingSecrets.length > 0 || flow.missingCredentials.length > 0
-          }
+          disabled={running !== null || flow.missingCredentials.length > 0}
           onClick={() => void startRun(flow.id)}
         >
           {running?.flowId === flow.id ? (

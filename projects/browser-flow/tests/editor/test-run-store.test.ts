@@ -5,7 +5,7 @@ describe('summarizeLists', () => {
   it('一覧ごとに件数と、空の項目の数を数える', () => {
     expect(
       summarizeLists({
-        ポイント: 1,
+        ポイント: '1',
         items: [
           { title: 'a', place: null, tags: [] },
           { title: 'b', place: '', tags: ['x'] },

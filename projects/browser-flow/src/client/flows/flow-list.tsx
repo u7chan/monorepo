@@ -47,7 +47,7 @@ export function FlowList() {
         ))}
         {list && !list.flows.length && !list.drafts.length && !list.problems.length && (
           <p class="empty">
-            フローがありません。PC の画面の「追加」から作るか、「取り込む」で YAML を読み込めます
+            フローがありません。PC の画面の「追加」で作るか、「取り込む」でファイルを読み込めます
           </p>
         )}
       </div>

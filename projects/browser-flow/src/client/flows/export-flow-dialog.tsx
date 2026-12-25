@@ -9,7 +9,7 @@ export function ExportFlowDialog() {
   return (
     <ConfirmDialog
       isOpen={target !== null}
-      message={`「${target?.name}」を YAML に書き出します。シークレットの値は含みません。URL と、入力する文字はそのまま入るので、人に渡す前に確かめてください。`}
+      message={`「${target?.name}」を JSON に書き出します。シークレットの値は含みません。URL と、入力する文字はそのまま入るので、人に渡す前に確かめてください。`}
       onClose={close}
     >
       {/* すぐに閉じない: ブラウザーが読み取る前に、リンク先のフローがなくなる */}

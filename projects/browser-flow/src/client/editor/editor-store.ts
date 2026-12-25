@@ -99,14 +99,14 @@ export function openEditor(
 ) {
   session++
   openProblem.value = ''
-  const saved = draft ?? flow?.editable
+  const saved = draft ?? flow?.definition
   editingFlow.value = flow
   address.value = saved?.url ?? ''
   flowName.value = saved?.name ?? ''
   flowDescription.value = saved?.description ?? ''
   keepsShots.value = saved?.screenshots ?? true
   titledName = ''
-  steps.value = (draft?.steps ?? flow?.editable?.actions ?? []).map(newStep)
+  steps.value = (draft?.steps ?? flow?.definition.actions ?? []).map(newStep)
   picks.value = saved?.fields ?? []
   shots.value = []
   confirmed.value = false
@@ -114,8 +114,8 @@ export function openEditor(
   savedContent.value = draftContent()
   savedDraft.value = draft && savedContent.value
   draftVersion.value = draft?.savedAt ?? null
-  draftBase = draft ? draft.base : (flow?.editable ?? null)
-  draftWarning.value = draft ? warnChangedFlow(draft.base, flow?.editable ?? null) : ''
+  draftBase = draft ? draft.base : (flow?.definition ?? null)
+  draftWarning.value = draft ? warnChangedFlow(draft.base, flow?.definition ?? null) : ''
   checking.value = false
   previewing.value = false
   savingFlow.value = false
@@ -146,7 +146,7 @@ function restoreEdit({ at, unsaved }: KeptEdit) {
     if (version !== draftVersion.value) savedDraft.value = null
     draftVersion.value = version
     draftBase = base && withDescription(base)
-    draftWarning.value = warnChangedFlow(draftBase, editingFlow.value?.editable ?? null)
+    draftWarning.value = warnChangedFlow(draftBase, editingFlow.value?.definition ?? null)
   }
   const selection = typeof at === 'number' ? steps.value[at]?.id : at
   if (selection !== undefined) select(selection)
@@ -557,7 +557,7 @@ export const isDraftSaved = () => isSame(savedDraft.value, draftContent())
 const isSame = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 function keepsSavedSteps(): boolean {
-  const saved = editingFlow.value?.editable
+  const saved = editingFlow.value?.definition
   const { url, actions } = editedFlow()
   return (
     !!saved &&
@@ -701,9 +701,9 @@ export function saveProblem(): string {
 
 export function losesResult(): boolean {
   const flow = editingFlow.value
-  if (!flow?.editable || !flow.lastRun) return false
+  if (!flow?.lastRun) return false
   const taken = ({ url, actions, fields }: PageFlow) => [url, actions, fields]
-  return !isSame(taken(editedFlow()), taken(flow.editable))
+  return !isSame(taken(editedFlow()), taken(flow.definition))
 }
 
 async function removeDraft({ id, version }: { id: string; version: string }) {
@@ -750,10 +750,10 @@ export async function saveFlow() {
   savingFlow.value = true
   editorError.value = ''
   try {
-    const response = flow?.editable
+    const response = flow
       ? await api.flows[':id'].$put({
           param: { id: flow.id },
-          json: { before: flow.editable, after },
+          json: { before: flow.definition, after },
         })
       : await api.flows.$post({ json: after, query: draft ? { draft: draft.id } : {} })
     if (isSignedOut(response)) return

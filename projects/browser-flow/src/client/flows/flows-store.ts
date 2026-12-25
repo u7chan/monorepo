@@ -22,8 +22,8 @@ let savingOrder = Promise.resolve()
 export const shownFlows = (): FlowSummary[] =>
   arrange(flowList.value?.flows ?? [], movedOrder.value ?? [])
 
-export const editableFlow = (id: string): FlowSummary | null =>
-  flowList.value?.flows.find((flow) => flow.id === id && flow.editable) ?? null
+export const savedFlow = (id: string): FlowSummary | null =>
+  flowList.value?.flows.find((flow) => flow.id === id) ?? null
 
 export async function loadFlows() {
   try {

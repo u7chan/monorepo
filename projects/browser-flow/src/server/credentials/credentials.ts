@@ -3,15 +3,14 @@ import { join } from 'node:path'
 import { validator } from 'hono/validator'
 import type { CredentialKey, FlowProblem } from '../../shared/types'
 import { createQueue, replaceFile } from '../files'
-import { credentialPattern, idPattern } from '../flows/definition'
+import { credentialPattern, isText } from '../flows/actions'
+import { idPattern } from '../flows/definition'
 import type { Cipher } from './cipher'
 import { CredentialError, type SecretKey } from './secret-key'
 
 export type Credentials = ReadonlyMap<string, string>
 
 type Entry = { origin: string; name: string; value: string }
-
-const isText = (value: unknown): value is string => typeof value === 'string' && !!value.trim()
 
 const isOrigin = (value: unknown): value is string =>
   isText(value) && /^https?:/.test(value) && URL.parse(value)?.origin === value

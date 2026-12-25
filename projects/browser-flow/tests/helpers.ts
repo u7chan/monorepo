@@ -1,15 +1,10 @@
 import { mkdtemp, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createDemoSite, demoAccount } from '../demo/site'
+import { createDemoSite } from '../demo/site'
 import { parseFlow } from '../src/server/flows/definition'
 import { inspectPage } from '../src/server/pages/inspect'
-
-export const demoSecrets = {
-  DEMO_ID: demoAccount.id,
-  DEMO_PASSWORD: demoAccount.password,
-  DEMO_WRONG_PASSWORD: 'wrong-password',
-}
+import type { PageAction, PageField, PageFlow } from '../src/shared/types'
 
 export function temporaryDir() {
   return mkdtemp(join(tmpdir(), 'browser-flow-test-'))
@@ -35,16 +30,45 @@ export async function inspectLast(...page: Parameters<typeof inspectPage>) {
   return { ...view, ...shots.at(-1)! }
 }
 
-export async function demoFlowSource(name: 'mypage' | 'login-failure' | 'news', origin: string) {
-  const source = await readFile(join(import.meta.dir, `../demo/flows/${name}.yaml`), 'utf8')
-  return source.replace('http://127.0.0.1:3001', origin)
+export async function demoFlow(
+  id: 'demo-mypage' | 'demo-login-failure' | 'demo-news',
+  origin: string,
+) {
+  const source = await readFile(join(import.meta.dir, `../demo/flows/${id}.json`), 'utf8')
+  return parseFlow(source.replace('http://127.0.0.1:3001', origin))
 }
 
-export function flowWithSteps(origin: string, steps: string) {
-  return parseFlow(
-    `id: test\nname: テスト\ndescription: テスト用\nbaseUrl: ${origin}\nsteps:\n${steps}`,
-  )
-}
+export const flowWith = (
+  url: string,
+  fields: Record<string, string> | PageField[],
+  actions: PageAction[] = [],
+): PageFlow => ({
+  url,
+  name: 'テスト',
+  description: 'テスト用',
+  actions,
+  fields: Array.isArray(fields)
+    ? fields
+    : Object.entries(fields).map(([name, css]) => ({ name, css })),
+  screenshots: true,
+})
+
+export const click = (name: string): PageAction => ({
+  kind: 'click',
+  target: { by: 'role', role: 'button', name },
+})
+
+export const type = (label: string, text: string): PageAction => ({
+  kind: 'fill',
+  target: { by: 'label', label },
+  text,
+})
+
+export const fillSecret = (label: string, credential = label): PageAction => ({
+  kind: 'fill',
+  target: { by: 'label', label },
+  credential,
+})
 
 type App = { request: (url: string, init?: RequestInit) => Response | Promise<Response> }
 
