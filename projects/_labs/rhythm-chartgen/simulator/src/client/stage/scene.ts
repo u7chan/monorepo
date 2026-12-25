@@ -117,7 +117,7 @@ export class Scene {
   }
 
   resize(width: number, height: number, ratio: number) {
-    const lane = Math.min(Math.max(Math.floor((width - 24) / LANES), 48), 92)
+    const lane = Math.min(Math.max(Math.floor((width - 24) / LANES), 24), 92)
     const left = Math.round((width - lane * LANES) / 2)
     const keys = Math.min(Math.max(height * 0.13, 52), 92)
     this.#layout = {

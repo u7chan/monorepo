@@ -392,7 +392,7 @@ function Empty() {
   )
 }
 
-function Difficulties() {
+export function Difficulties() {
   const counts = player.song.value?.summary.noteCounts
   if (!counts) return null
   return (

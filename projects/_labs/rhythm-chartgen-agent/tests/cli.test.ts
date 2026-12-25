@@ -401,6 +401,14 @@ describe("blind", () => {
         const trial = await blind([path, path], root)
         const notes = await Bun.file(join(trial, "notes.md")).text()
         const keys = await Bun.file(join(trial, "key.json")).json()
+        const pairs = await Bun.file(join(trial, "pairs.json")).json()
+        expect(pairs).toEqual(
+          Array.from(notes.matchAll(/(\d+-\d+) \/ (\d+-\d+)/g), (m) => ({
+            left: m[1],
+            right: m[2],
+            bars: [1, 4],
+          })),
+        )
         expect(keys).toHaveLength(2)
         const folders = await readdir(join(trial, "songs"))
         const expected = missing ? ["AB", "BC"] : ["AB", "BC", "CD", "DE"]

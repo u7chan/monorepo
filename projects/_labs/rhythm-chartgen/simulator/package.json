@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "bun --watch src/index.ts",
     "start": "NODE_ENV=production bun src/index.ts",
+    "trial": "NODE_ENV=production bun src/trial.ts",
     "ci": "bun check && bun lint --max-warnings 0 && bun fmt --check && bun test"
   },
   "engines": {

@@ -63,7 +63,7 @@ async function prepare(path: string, root: string, group: number) {
   )
   // 同じ番号を複数行で使うと、比較関係から中央の方式を特定できる。
   const labels = new Map<string, string>()
-  const rows: string[] = []
+  const rows: string[][] = []
   for (const pair of pairs) {
     const numbers: string[] = []
     for (const { method, folder, plan } of pair) {
@@ -93,10 +93,15 @@ async function prepare(path: string, root: string, group: number) {
         throw new InputError("候補が記録と一致しません: " + name)
       }
     }
-    rows.push(numbers.join(" / "))
+    rows.push(numbers)
   }
   return {
-    sheet: makeSheet(group, phrase, rows),
+    sheet: makeSheet(
+      group,
+      phrase,
+      rows.map((pair) => pair.join(" / ")),
+    ),
+    pairs: rows.map(([left, right]) => ({ left, right, bars })),
     key: { path, labels: Object.fromEntries(labels) },
   }
 }
@@ -138,6 +143,10 @@ export async function blind(paths: string[], output = "out") {
         null,
         2,
       ),
+    )
+    await writeFile(
+      join(root, "pairs.json"),
+      JSON.stringify(results.flatMap((result) => result.pairs)),
     )
     const header =
       "# 試遊メモ\n\n4鍵 EXPERT、手動、等速。HS ___、判定調整 ___ ms、開始・終了秒（組ごと）___。\n\n各欄は好む候補番号か「差なし」。悪化は候補番号と小節・拍、理由を末尾に記入。"
