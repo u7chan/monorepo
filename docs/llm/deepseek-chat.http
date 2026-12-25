@@ -1,6 +1,6 @@
 @apiKey={{$dotenv DEEPSEEK_API_KEY}}
-# deepseek-chat は 2026-07-24 に停止。後継は deepseek-v4-flash。
-@model=deepseek-v4-flash
+# deepseek-chat は 2026-07-24 に停止。後継の deepseek-v4-flash も提供を終え、旧名へのリクエストは deepseek-flash が処理する。
+@model=deepseek-flash
 @baseURL=https://api.deepseek.com
 @uploadImage={{$dotenv UPLOAD_IMAGE}}
 
@@ -36,7 +36,7 @@ Authorization: Bearer {{ apiKey }}
   "stream_options": { "include_usage": true }
 }
 
-### Chat Completions：画像入力（非対応）
+### Chat Completions：画像入力（公式資料では対応、未実行）
 POST {{ baseURL }}/chat/completions
 Content-Type: application/json
 Authorization: Bearer {{ apiKey }}

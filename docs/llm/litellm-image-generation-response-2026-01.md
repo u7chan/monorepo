@@ -2,7 +2,7 @@
 
 > [!WARNING]
 > これは2026年1月17日時点の履歴資料です。現在の実行用サンプルではありません。
-> `dall-e-3` は2026年5月12日に停止しています。
+> `dall-e-3` は2026年5月12日、`gpt-image-1` は2026年10月23日に停止しています。
 
 当時の `litellm-image-generation.http` を実行したときのレスポンスです。ヘッダー、処理時間、利用量、URL などの値は採取時点の記録であり、実行ごとに変わります。現在使用するモデルは、[`litellm-image-generation.http`](./litellm-image-generation.http)を確認してください。
 

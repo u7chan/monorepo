@@ -102,7 +102,7 @@ gh api repos/<owner>/<repository>/actions/permissions/fork-pr-contributor-approv
 
 `projects/u7agent` が変わった PR では、server のテストを別ジョブ（`u7agent-server-test`）で 3 分割して並列に実行します。`test` ステージのビルドには `CHECK_SCRIPT=check:without-server-test` を渡し、同じテストを二重に実行しません。CD はこの引数を渡さないため、全テストを実行します。
 
-ライセンスチェックの実行前に、必要なランタイムを対象に応じてセットアップします。Bun と uv はライセンスチェック対象があればセットアップし、pnpm は対象に `pnpm-lock.yaml` があるプロジェクトが含まれる場合だけ `pnpm/action-setup@v6` でセットアップします。
+ライセンスチェックの実行前に、必要なランタイムを対象に応じてセットアップします。Bun と uv はライセンスチェック対象があればセットアップし、pnpm は対象に `pnpm-lock.yaml` があるプロジェクトが含まれる場合だけ `pnpm/action-setup` でセットアップします。
 
 ライセンスチェックの対象や判定方法は、[OSS ライセンスチェック](./license-check.md)を参照してください。
 
@@ -186,15 +186,22 @@ GHCR への送信後、`cleanup-docker-images` アクションが `repository_di
 | `get-changed-projects` | `changed_dirs.txt`、任意の `required-stage` | `build_projects.txt`、`BUILD_PROJECT` |
 | `prepare-manual-build-inputs` | `projects` | 検証済みの `build_projects.txt`、`BUILD_PROJECT` |
 | `set-image-tag` | イベント名、手動実行の ref | `image_tag`、`image_tags`、`commit_sha` |
-| `build-docker-images` | `stage`、`image_tags` | ビルド済み Docker イメージ |
+| `build-docker-images` | `stage`、`image_tags`、任意の `build_args` と `output` | ビルド済み Docker イメージ（`output: type=cacheonly` では書き出さない） |
 | `push-docker-images` | 認証情報、`image_tags` | GHCR イメージ、`project_names_csv` |
 | `cleanup-docker-images` | `project-names-csv` | 削除処理を始める `repository_dispatch` |
 
 `build-docker-images` は、checkout したソースの短縮コミットハッシュを `COMMIT_HASH` ビルド引数として渡します。プロジェクトルートに `pre-docker-build.sh` がある場合は、Docker ビルドの前に実行します。
 
+## Claude Code CLI の更新確認
+
+`projects/usage-portal` のイメージに入れる Claude Code CLI は `FROM` 行を持たない固定方法のため、Dependabot では更新できません。代わりに `.github/workflows/claude-cli-version-check.yml` が毎週月曜 06:00（JST）に stable チャネルの版を確認し、`Dockerfile` の固定版より新しければ更新 PR を作ります。手動でも実行できます。
+
+- 同じ版の PR が一度でも作られていれば、閉じた PR であっても作り直さない。
+- `GITHUB_TOKEN` で作られる PR のため、CI は自動では始まらない。PR 本文のチェックリストを確認してからコミットを push すると CI が動く。
+
 ## アクション依存の固定
 
-ワークフローが使う外部アクションは、`.github/workflows/actions.lock` で特定のコミットに固定しています。ワークフロー上は `actions/checkout@v6` のような読みやすい ref のままですが、実際に実行されるのはロックファイルに記録されたコミットです。ロックファイルには直接使うアクションだけでなく、それらが依存する推移的依存も記録されます。
+ワークフローが使う外部アクションは、`.github/workflows/actions.lock` で特定のコミットに固定しています。ワークフロー上の ref はバージョンタグのままですが、実際に実行されるのはロックファイルに記録されたコミットです。ロックファイルには直接使うアクションだけでなく、それらが依存する推移的依存も記録されます。
 
 - `.github/workflows/actions.lock` は手で編集せず、`gh-actions-lock` で再生成する。生成時に、ワークフロー内の ref は解決済みの具体的なバージョン（例: `@v6` から `@v6.1.0`）へ書き換えられる。
 - アクションやワークフローを追加・変更したら、同じ PR でロックファイルを更新する。

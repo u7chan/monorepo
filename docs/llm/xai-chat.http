@@ -1,5 +1,7 @@
 @apiKey={{$dotenv XAI_API_KEY}}
-@model=grok-2-latest
+# grok-2-latest は公式のモデル一覧に載っていない（停止日は公式資料で確認できず）。現行モデルは grok-4.7。
+# xAI は Chat Completions を非推奨とし、Responses API への移行を案内している。
+@model=grok-4.7
 @baseURL=https://api.x.ai/v1
 @uploadImage={{$dotenv UPLOAD_IMAGE}}
 
@@ -35,7 +37,7 @@ Authorization: Bearer {{ apiKey }}
   "stream_options": { "include_usage": true }
 }
 
-### Chat Completions：画像入力（非対応）
+### Chat Completions：画像入力（公式資料では対応、未実行）
 POST {{ baseURL }}/chat/completions
 Content-Type: application/json
 Authorization: Bearer {{ apiKey }}

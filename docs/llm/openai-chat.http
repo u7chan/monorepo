@@ -1,5 +1,6 @@
 @apiKey={{$dotenv OPENAI_API_KEY}}
-@model=gpt-4o-mini
+# gpt-4o-mini は 2027-01-14 に停止予定。後継は gpt-6-luna。
+@model=gpt-6-luna
 @baseURL=https://api.openai.com/v1
 @uploadImage={{$dotenv UPLOAD_IMAGE}}
 
@@ -62,30 +63,26 @@ Authorization: Bearer {{ apiKey }}
 }
 
 ### Chat Completions：Web 検索
+# gpt-4o-mini-search-preview は 2026-07-23 に停止。Chat Completions で使える検索モデルは gpt-5-search-api。
 POST {{ baseURL }}/chat/completions
 Content-Type: application/json
-Authorization: Bearer {{apiKey}}
+Authorization: Bearer {{ apiKey }}
 
 {
-  "model": "gpt-4o-mini-search-preview",
+  "model": "gpt-5-search-api",
+  "web_search_options": {
+    "search_context_size": "low",
+    "user_location": {
+      "type": "approximate",
+      "approximate": {
+        "country": "JP"
+      }
+    }
+  },
   "messages": [
     {
       "role": "user",
-      "content": [
-        {
-          "type": "text",
-          "text": "今日の「Yahoo!ニュース」で１つ内容をピックアップして"
-        }
-      ],
-      "web_search_options": {
-        "search_context_size": "low",
-        "user_location": {
-          "type": "approximate",
-          "approximate": {
-            "country": "JP"
-          }
-        }
-      }
+      "content": "今日の「Yahoo!ニュース」で１つ内容をピックアップして"
     }
   ]
 }
