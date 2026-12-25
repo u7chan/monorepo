@@ -197,9 +197,12 @@ function startScrub(event: PointerEvent) {
 function moveScrub(event: PointerEvent) {
   if (!player.song.value) return
   const { x, position } = positionOf(event)
+  const place = placeOf(position)
   hover.value = {
     x,
-    label: `${formatTime(position, 1)} ・ ${placeOf(position)}`,
+    label: place
+      ? `${formatTime(position, 1)} ・ ${place}`
+      : formatTime(position, 1),
   }
   if (scrubbing) player.scrub(position)
 }

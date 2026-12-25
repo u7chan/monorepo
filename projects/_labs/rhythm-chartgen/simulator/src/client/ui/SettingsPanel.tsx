@@ -47,7 +47,7 @@ export function SettingsPanel() {
         <legend>ノーツの色</legend>
         <div class="choices">
           {(["lane", "rhythm"] as const).map((colors) => (
-            <label key={colors}>
+            <label key={colors} onClick={blurAfterMouseClick}>
               <input
                 type="radio"
                 name="note-colors"
@@ -70,6 +70,13 @@ export function SettingsPanel() {
       <Keys />
     </section>
   )
+}
+
+function blurAfterMouseClick(event: MouseEvent) {
+  // label 経由のクリックは mousedown の preventDefault ではラジオへのフォーカス移動を防げない
+  if (event.detail === 0) return
+  const control = (event.currentTarget as HTMLLabelElement).control
+  if (control) queueMicrotask(() => control.blur())
 }
 
 function Switch({

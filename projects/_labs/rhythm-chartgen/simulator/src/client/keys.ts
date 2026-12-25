@@ -48,8 +48,11 @@ function isEditing(target: EventTarget | null) {
 function usesKey({ target, code }: KeyboardEvent) {
   if (!(target instanceof HTMLElement)) return false
   if (code === "Space")
-    return target.matches("button, summary, select, input[type=checkbox]")
-  return target.matches("select, input[type=range], input[type=radio]")
+    return target.matches(
+      "button, summary, select, input[type=checkbox], input[type=radio]",
+    )
+  if (target.matches("input[type=radio]")) return code.startsWith("Arrow")
+  return target.matches("select, input[type=range]")
 }
 
 function shortcut({ code, shiftKey }: KeyboardEvent): (() => void) | undefined {
