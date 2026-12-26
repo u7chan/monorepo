@@ -56,7 +56,7 @@ export function Overview({
   span,
 }: {
   bars: Pair["bars"]
-  close: () => void
+  close?: () => void
   move?: (delta: number) => void
   span?: { value: number }
 }) {
@@ -145,57 +145,67 @@ export function Overview({
       aria-label="区間全体の譜面"
     >
       <div class="overview-tools">
-        <button type="button" onClick={close}>
-          ← 演奏画面
-        </button>
-        {move && (
+        {move ? (
+          <div class="overview-pager">
+            <button
+              type="button"
+              aria-label={"前の" + size + "小節"}
+              disabled={bars[0] === 1}
+              onClick={() => move(-size)}
+            >
+              ‹
+            </button>
+            <strong>{bars.join("〜")} 小節</strong>
+            <button
+              type="button"
+              aria-label={"次の" + size + "小節"}
+              disabled={
+                timeline.toMs(bars[1] * timeline.ticksPerBar) >= player.duration
+              }
+              onClick={() => move(size)}
+            >
+              ›
+            </button>
+          </div>
+        ) : (
+          <>
+            <button type="button" onClick={close}>
+              ← 演奏画面
+            </button>
+            <strong>{bars.join("〜")} 小節</strong>
+          </>
+        )}
+        <div class="overview-view">
+          {comparing && (
+            <button type="button" onClick={nextDifference}>
+              次の差分
+            </button>
+          )}
+          {span && (
+            <select
+              aria-label="表示する小節数"
+              value={size}
+              onChange={(e) =>
+                (span.value = Number(
+                  (e.currentTarget as HTMLSelectElement).value,
+                ))
+              }
+            >
+              {[2, 4, 8].map((n) => (
+                <option selected={size === n} value={n}>
+                  {n}小節ずつ
+                </option>
+              ))}
+            </select>
+          )}
           <button
             type="button"
-            aria-label={"前の" + size + "小節"}
-            disabled={bars[0] === 1}
-            onClick={() => move(-size)}
+            aria-pressed={context.value ? "true" : "false"}
+            onClick={() => (context.value = !context.value)}
           >
-            ‹
+            前後の小節も表示
           </button>
-        )}
-        {span && (
-          <select
-            aria-label="表示小節数"
-            value={size}
-            onChange={(e) =>
-              (span.value = Number(
-                (e.currentTarget as HTMLSelectElement).value,
-              ))
-            }
-          >
-            {[2, 4, 8].map((n) => (
-              <option selected={size === n} value={n}>
-                {n}小節
-              </option>
-            ))}
-          </select>
-        )}
-        {comparing && <button onClick={nextDifference}>次の差分</button>}
-        <strong>{bars.join("〜")} 小節</strong>
-        {move && (
-          <button
-            type="button"
-            aria-label={"次の" + size + "小節"}
-            disabled={
-              timeline.toMs(bars[1] * timeline.ticksPerBar) >= player.duration
-            }
-            onClick={() => move(size)}
-          >
-            ›
-          </button>
-        )}
-        <button
-          type="button"
-          aria-pressed={context.value ? "true" : "false"}
-          onClick={() => (context.value = !context.value)}
-        >
-          前後の小節も表示
-        </button>
+        </div>
       </div>
       <div class="overview-labels">
         <Caption

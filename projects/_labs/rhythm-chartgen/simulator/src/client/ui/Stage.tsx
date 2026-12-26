@@ -1,7 +1,7 @@
 import { signal } from "hono/jsx/signal"
 import { player } from "../player"
 import { changeHiSpeed, settings } from "../settings"
-import { HI_SPEED } from "../stage/hiSpeed"
+import { HI_SPEED, travelMs } from "../stage/hiSpeed"
 import { Scene } from "../stage/scene"
 
 const LINE_HEIGHT = 32
@@ -159,19 +159,27 @@ function HiSpeed() {
         type="button"
         aria-label="遅くする"
         disabled={value <= HI_SPEED.min}
-        onClick={() => changeHiSpeed(-0.5)}
+        title="Shift を押しながらで 0.1 ずつ"
+        onClick={(event: MouseEvent) =>
+          changeHiSpeed(event.shiftKey ? -0.1 : -0.5)
+        }
       >
         −
       </button>
       <output>
         <small aria-hidden="true">HI-SPEED</small>
-        {value.toFixed(1)}
+        <span>
+          {value.toFixed(1)} <small>{travelMs(value).toFixed(0)} ms</small>
+        </span>
       </output>
       <button
         type="button"
         aria-label="速くする"
         disabled={value >= HI_SPEED.max}
-        onClick={() => changeHiSpeed(0.5)}
+        title="Shift を押しながらで 0.1 ずつ"
+        onClick={(event: MouseEvent) =>
+          changeHiSpeed(event.shiftKey ? 0.1 : 0.5)
+        }
       >
         ＋
       </button>

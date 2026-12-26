@@ -281,7 +281,7 @@ button {
     }
 
     span {
-      padding-right: 60px;
+      padding-right: 34px;
       font-size: 12px;
       font-variant-numeric: tabular-nums;
       line-height: 24px;
@@ -350,10 +350,6 @@ button {
     &:hover:not(:disabled) {
       color: var(--ink);
       background: var(--bg);
-    }
-
-    &.danger:hover:not(:disabled) {
-      color: var(--red);
     }
   }
 }
@@ -481,7 +477,7 @@ button {
   output {
     display: grid;
     align-content: center;
-    width: 66px;
+    width: 92px;
     font-size: 17px;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
@@ -652,8 +648,20 @@ button {
 
 .settings {
   display: grid;
+  padding: 0 18px 20px;
+}
+
+.setting-group {
+  display: grid;
   gap: 4px;
-  padding: 12px 18px 20px;
+  padding: 14px 0 12px;
+  border-bottom: 1px solid var(--line);
+
+  h2 {
+    font-size: 12px;
+    font-weight: 650;
+    color: var(--muted);
+  }
 }
 
 .field {
@@ -1002,7 +1010,7 @@ button {
       padding: 6px 10px;
 
       span {
-        padding-right: 62px;
+        padding-right: 44px;
       }
     }
   }
@@ -1226,6 +1234,10 @@ button {
   display: flex;
   gap: 8px;
   margin-left: auto;
+}
+
+.ghost-btn.danger {
+  color: var(--red);
 }
 
 .ghost-btn {
