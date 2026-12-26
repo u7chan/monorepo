@@ -489,3 +489,28 @@ test("roll は時刻と元イベントを残し、匿名の3組を作る前に�
   await Bun.write(path, JSON.stringify(record))
   await expect(blind([path], output)).rejects.toThrow("記録と一致")
 })
+
+test("逆手の拍を含む指定を試遊時にも再現し、鍵の指定だけの改変を拒む", async () => {
+  expect(
+    await run(
+      "roll",
+      folder,
+      "--bars",
+      "1-4",
+      "--roll",
+      "1:1",
+      "--keys",
+      "DF+K",
+      "-o",
+      output,
+    ),
+  ).toMatchObject({ code: 0 })
+  const path = join(output, "records", "Song 1-4.json")
+  const record = await Bun.file(path).json()
+  const conditions = record.candidates[2].conditions
+  expect(conditions.keys).toBe("DF+K")
+  await blind([path], output)
+  conditions.keys = "JK+D"
+  await Bun.write(path, JSON.stringify(record))
+  await expect(blind([path], output)).rejects.toThrow("記録と一致")
+})

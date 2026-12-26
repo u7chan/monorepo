@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util"
-import { handOf, KEYS } from "./keys"
+import { chordName, handOf, KEYS, laneOf, type Key } from "./keys"
 import { InputError } from "./shape"
 import {
   groupByTick,
@@ -12,10 +12,36 @@ import type { Candidate } from "./tools/song"
 import { createTimeline } from "./tools/timeline"
 import { validate } from "./validator/validate"
 
+function fingerings(keys: unknown) {
+  if (
+    keys !== undefined &&
+    (typeof keys !== "string" || !/^(DF|DJ|DK|FJ|FK|JK)(\+[DFJK])?$/.test(keys))
+  )
+    throw new InputError(
+      "--keys は DF / DJ / DK / FJ / FK / JK のいずれかです（片手なら JK+D なども可）",
+    )
+  const [pair, beat] = keys?.split("+") ?? []
+  const accent = beat ? laneOf(beat as Key) : undefined
+  const choices = []
+  for (const a of KEYS.keys()) {
+    for (const b of KEYS.keys()) {
+      if (a === b || (pair && chordName([a, b]) !== pair)) continue
+      if (
+        accent !== undefined &&
+        (handOf(accent) === handOf(a) || handOf(accent) === handOf(b))
+      )
+        throw new InputError("拍を添える鍵はトリルと逆の手から選んでください")
+      choices.push({ a, b, accent, oneHand: handOf(a) === handOf(b) })
+    }
+  }
+  return choices.sort((x, y) => Number(x.oneHand) - Number(y.oneHand))
+}
+
 export function rollCandidate(
   { chart: original, master }: { chart: Chart; master: Master },
   phrase: Phrase,
   start: unknown,
+  keys?: unknown,
 ): Candidate {
   if (typeof start !== "string" || !/^[1-9]\d*:[1-9]\d*$/.test(start))
     throw new InputError("--roll は開始小節:拍で指定してください（例: 8:3）")
@@ -59,56 +85,62 @@ export function rollCandidate(
 
   const earlier = original.notes.filter((n) => n.tick < first)
   const later = original.notes.filter((n) => n.tick >= end)
-  for (const a of KEYS.keys()) {
-    for (const b of KEYS.keys()) {
-      if (handOf(a) === handOf(b)) continue
-      const roll = events.map(({ tick, id }, i): Note => ({
-        tick,
-        lane: i % 2 === 0 ? a : b,
-        type: "tap",
-        sourceEventIds: [id],
-      }))
-      const chart = { ...original, notes: [...earlier, ...roll, ...later] }
-      const report = validate({ original, candidate: chart, phrase })
-      // A〜E の検査は変えず、選び直した8位置に限って打数と参照の差を許す。
-      const ticks = new Set(roll.map((n) => n.tick))
-      if (
-        report.violations.some(
-          (v) =>
-            !v.at ||
-            !ticks.has(v.at.tick) ||
-            (v.code !== "note-count" && v.code !== "source-events"),
-        ) ||
-        report.existing.some(
-          (v) =>
-            !v.resolved && (ticks.has(v.from.tick) || ticks.has(v.at.tick)),
-        )
+  for (const { a, b, accent } of fingerings(keys)) {
+    const groups = events.map(({ tick, id }, i) => {
+      const lanes = [i % 2 === 0 ? a : b]
+      if (accent !== undefined && i % 4 === 0) lanes.push(accent)
+      return lanes
+        .sort((x, y) => x - y)
+        .map((lane): Note => ({
+          tick,
+          lane,
+          type: "tap",
+          sourceEventIds: [id],
+        }))
+    })
+    const roll = groups.flat()
+    const chart = { ...original, notes: [...earlier, ...roll, ...later] }
+    const report = validate({ original, candidate: chart, phrase })
+    // A〜E の検査は変えず、選び直した8位置に限って打数と参照の差を許す。
+    const ticks = new Set(roll.map((n) => n.tick))
+    if (
+      report.violations.some(
+        (v) =>
+          !v.at ||
+          !ticks.has(v.at.tick) ||
+          (v.code !== "note-count" && v.code !== "source-events"),
+      ) ||
+      report.existing.some(
+        (v) => !v.resolved && (ticks.has(v.from.tick) || ticks.has(v.at.tick)),
       )
-        continue
-      const changes = roll.map((note) => {
-        const old = before.get(note.tick) ?? []
-        return {
-          ...timeline.locate(note.tick),
-          before: old,
-          after: [note],
-          reason:
-            old.length === 0
+    )
+      continue
+    const changes = groups.map((after) => {
+      const note = after[0]!
+      const old = before.get(note.tick) ?? []
+      return {
+        ...timeline.locate(note.tick),
+        before: old,
+        after,
+        reason:
+          after.length > 1
+            ? "opposite-beat"
+            : old.length === 0
               ? "restore-onset"
               : old.length > 1
                 ? "reduce-chord"
                 : "alternate",
-        }
-      })
-      const changedSlots = changes.filter(
-        (c) => !isDeepStrictEqual(c.before, c.after),
-      ).length
-      return {
-        method: "F",
-        plan: null,
-        chart,
-        conditions: { start, changes },
-        report: { ...report, ok: true, violations: [], changedSlots },
       }
+    })
+    const changedSlots = changes.filter(
+      (c) => !isDeepStrictEqual(c.before, c.after),
+    ).length
+    return {
+      method: "F",
+      plan: null,
+      chart,
+      conditions: { start, ...(keys !== undefined && { keys }), changes },
+      report: { ...report, ok: true, violations: [], changedSlots },
     }
   }
   throw new InputError("前後を含めて同鍵間隔を守れる固定2鍵がありません")

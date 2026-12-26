@@ -65,3 +65,47 @@ test("区間外、連打のない小節、発音候補の欠落を拒む", () =>
   song.master.events.splice(3, 1)
   expect(() => rollCandidate(song, song.phrase, "4:3")).toThrow("発音候補")
 })
+
+test("接続に余裕があれば内側を含む6組で8打を交互に叩ける", () => {
+  const song = example("")
+  for (const pair of ["DF", "DJ", "DK", "FJ", "FK", "JK"]) {
+    const { chart } = rollCandidate(song, song.phrase, "4:3", pair)
+    expect(
+      chart.notes
+        .slice(3)
+        .map((n) => "DFJK"[n.lane])
+        .join(""),
+    ).toBe(pair.repeat(4))
+  }
+})
+
+test("終端の衝突を避けて開始指を反転し、指定外の鍵では代用しない", () => {
+  const song = example()
+  const trial = (pair: string) => rollCandidate(song, song.phrase, "4:3", pair)
+  expect(
+    trial("DF")
+      .chart.notes.slice(3, -2)
+      .map((n) => "DFJK"[n.lane])
+      .join(""),
+  ).toBe("FDFDFDFD")
+  expect(() => trial("FJ")).toThrow("同鍵間隔")
+  expect(() => trial("JJ")).toThrow("--keys")
+  expect(() => trial("JK+J")).toThrow("逆の手")
+  expect(() => trial("DK+F")).toThrow("逆の手")
+})
+
+test("右手の8連打に左手の表拍だけを添え、同じ発音を参照する", () => {
+  const song = example()
+  const { chart, report } = rollCandidate(song, song.phrase, "4:3", "JK+D")
+  const notes = chart.notes.slice(3, -2)
+  expect(notes.map((n) => "DFJK"[n.lane]).join("")).toBe("DJKJKDJKJK")
+  expect(notes.filter((n) => n.lane === 0).map((n) => n.tick)).toEqual([
+    first,
+    first + 480,
+  ])
+  for (const n of notes)
+    expect(n.sourceEventIds).toEqual([
+      song.master.events.find((e) => e.tick === n.tick)!.id,
+    ])
+  expect(report.load.candidate.hands.right?.longestRun.hits).toBe(10)
+})

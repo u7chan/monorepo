@@ -13,7 +13,7 @@ import { loadSong } from "./tools/song"
 const methods = ["A", "B", "C", "D", "E"] as const
 type Entry = {
   method: (typeof methods)[number] | "F"
-  conditions?: { start?: unknown }
+  conditions?: { start?: unknown; keys?: unknown }
   folder: string | null
   plan: unknown
 }
@@ -89,7 +89,7 @@ async function prepare(path: string, root: string, group: number) {
       const copy = await loadSong(dest)
       const roll =
         method === "F"
-          ? rollCandidate(original, phrase, conditions?.start)
+          ? rollCandidate(original, phrase, conditions?.start, conditions?.keys)
           : null
       const evaluation =
         method === "A"
