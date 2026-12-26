@@ -7,7 +7,7 @@
   background: var(--bg);
   display: grid;
   min-height: 0;
-  grid-template-rows: 48px 42px minmax(0, 1fr) 32px 40px;
+  grid-template-rows: minmax(48px, auto) 42px minmax(0, 1fr) 32px 40px;
   font-variant-numeric: tabular-nums;
   --gap: 42px;
   --inset: 36px;
@@ -230,7 +230,7 @@
     position: sticky;
     top: 0;
     height: 100dvh;
-    grid-template-rows: 38px 38px minmax(0, 1fr) 22px 34px;
+    grid-template-rows: minmax(38px, auto) 38px minmax(0, 1fr) 22px 34px;
   }
 }
 .overview.single {
@@ -245,8 +245,14 @@
     grid-template-columns: 1fr;
   }
 }
-.overview-tools button {
-  padding: 3px 10px;
+.overview-tools {
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding-block: 4px;
+  button {
+    padding: 3px 10px;
+    white-space: nowrap;
+  }
 }
 .arrange,
 .arrange-controls,
@@ -350,6 +356,7 @@
 .overview-pager,
 .overview-view {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
@@ -492,7 +499,6 @@ fieldset.arrange-controls {
 }
 @media (width <= 900px), (height <= 500px) {
   .overview-tools {
-    flex-wrap: wrap;
     gap: 4px;
     padding: 4px 8px;
   }

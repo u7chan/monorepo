@@ -125,7 +125,7 @@ export function SongDialog() {
   const isBusy = busy.value !== undefined
   const isDisabled = isBusy || loadingMaster.value
   const currentMaster = rebuildMaster.value
-  const errorMessage = formError.value ?? noticeError.value
+  const errorMessage = noticeError.value ?? formError.value
 
   const onBackdropClick = (event: MouseEvent) => {
     if (event.target === event.currentTarget && !busy.value) closeDialog()
