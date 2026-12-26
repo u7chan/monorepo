@@ -1,7 +1,7 @@
 {
   "compilerOptions": {
     "paths": {
-      "@arrange/*": ["../rhythm-chartgen/simulator/src/server/arrange/*"]
+      "@arrange/*": ["../../rhythm-chartgen/simulator/src/server/arrange/*"]
     },
     "target": "esnext",
     "module": "esnext",

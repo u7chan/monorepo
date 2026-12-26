@@ -7,10 +7,10 @@
 [デモの準備](README.md)を済ませ、rhythm-chartgen-agent で実行する。
 
 ```sh
-bun src/cli.ts roll ../rhythm-chartgen/songs/Demo --bars 5-8 --roll 8:3 -o out/roll
+bun src/cli.ts roll ../../rhythm-chartgen/songs/Demo --bars 5-8 --roll 8:3 -o out/roll
 trial=$(bun src/blind.ts "out/roll/records/Demo 5-8.json") || exit 1
 export TRIAL_DIR="$PWD/$trial"
-cd ../rhythm-chartgen/simulator
+cd ../../rhythm-chartgen/simulator
 bun run trial
 ```
 
@@ -43,7 +43,7 @@ A と B で配置変更だけの効果を確かめ、A と F で同時押しか�
 ```sh
 trial=$(bun src/hands.ts) || exit 1
 export TRIAL_DIR="$PWD/$trial"
-cd ../rhythm-chartgen/simulator
+cd ../../rhythm-chartgen/simulator
 bun run trial
 ```
 

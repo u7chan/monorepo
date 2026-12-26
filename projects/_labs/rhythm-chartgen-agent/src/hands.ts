@@ -14,7 +14,7 @@ const comparisons = [
 ] as const
 
 async function demoHands() {
-  const song = await loadSong("../rhythm-chartgen/songs/Demo")
+  const song = await loadSong("../../rhythm-chartgen/songs/Demo")
   const phrase = extractPhrase(song, [5, 8])
   const keys = [...new Set(comparisons.flat())]
   const candidates = keys.map((pair) => ({

@@ -57,7 +57,7 @@ async function knowledge() {
       files.map((file) =>
         Bun.file(
           new URL(
-            "../../../rhythm-chartgen/skills/chart-mapping/" + file,
+            "../../../../rhythm-chartgen/skills/chart-mapping/" + file,
             import.meta.url,
           ),
         ).text(),

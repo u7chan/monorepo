@@ -3,11 +3,11 @@
 [デモ曲を準備](README.md)して、rhythm-chartgen-agent で実行する。モデルを使う場合は実行環境に `OPENCODE_API_KEY` を設定する。
 
 ```sh
-bun src/cli.ts balance ../rhythm-chartgen/songs/Demo --bars 5-8 -o out/balance
-bun src/cli.ts balance ../rhythm-chartgen/songs/Demo --bars 9-16 -o out/balance
+bun src/cli.ts balance ../../rhythm-chartgen/songs/Demo --bars 5-8 -o out/balance
+bun src/cli.ts balance ../../rhythm-chartgen/songs/Demo --bars 9-16 -o out/balance
 trial=$(bun src/blind.ts out/balance/records/*.json) || exit 1
 export TRIAL_DIR="$PWD/$trial"
-cd ../rhythm-chartgen/simulator
+cd ../../rhythm-chartgen/simulator
 bun run trial
 ```
 

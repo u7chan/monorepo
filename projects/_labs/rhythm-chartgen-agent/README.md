@@ -1,6 +1,6 @@
 # rhythm-chartgen-agent
 
-[rhythm-chartgen](../rhythm-chartgen/README.md) が作った 4 鍵 EXPERT 譜面の 4〜8 小節を選び、配置や音の拾い方を比べる実験です。元の譜面と並べて、既存のシミュレーターで試奏できます。外部 API を使うのは `compare` と `balance`です。
+[rhythm-chartgen](../../rhythm-chartgen/README.md) が作った 4 鍵 EXPERT 譜面の 4〜8 小節を選び、配置や音の拾い方を比べる実験です。元の譜面と並べて、既存のシミュレーターで試奏できます。外部 API を使うのは `compare` と `balance`です。
 
 | 方式 | 配置の決め方 |
 | --- | --- |
@@ -26,13 +26,13 @@ LLM を使う方式 C〜E は [#3087](https://github.com/u7chan/monorepo/issues/
 cd projects/_labs/rhythm-chartgen-agent
 bun install
 
-SONG=../rhythm-chartgen/songs/Demo
+SONG=../../rhythm-chartgen/songs/Demo
 bun src/cli.ts phrase $SONG --bars 5-8            # 区間の打鍵を番号付きで見る
 bun src/cli.ts export $SONG --bars 5-8 -o out     # A と B を書き出す
 
-cd ../rhythm-chartgen/simulator
+cd ../../rhythm-chartgen/simulator
 bun install
-SONGS_DIR=../../rhythm-chartgen-agent/out/songs bun run start
+SONGS_DIR=../../_labs/rhythm-chartgen-agent/out/songs bun run start
 ```
 
 シミュレーターで `Demo 5-8 A` と `Demo 5-8 B` を開き、EXPERT を選びます。小節番号の数え方はシミュレーターの「n 小節」と同じです。合成したデモ曲で手動の配置まで試す手順は [experiments/README.md](experiments/README.md) にあります。
@@ -135,7 +135,7 @@ out/
 - 開始鍵と方向は、前後の打鍵との間隔、同じ手の連続、片手同時押しが少なくなるものを選びます。前後と詰まるなら別のパターンを試し、どれも成り立たなければ元の配置を残します。
 - 同じ鍵の反復は、まとまりや区間の境界をまたいでも 3 打までに抑えます。同時押しが続くなど、ほかに成り立つ配置がないときは超えることがあります。
 - 縦連の例外は使いません。
-- 選んだ理由は、計画の `reason` に残ります。しきい値は [本体と共有する配置処理](../rhythm-chartgen/simulator/src/server/arrange/patterns/auto.ts) の `DEFAULT_CONDITIONS` にあり、記録にも書き出します。
+- 選んだ理由は、計画の `reason` に残ります。しきい値は [本体と共有する配置処理](../../rhythm-chartgen/simulator/src/server/arrange/patterns/auto.ts) の `DEFAULT_CONDITIONS` にあり、記録にも書き出します。
 
 楽器や旋律は判別できないので、強度や帯域は選択に使っていません。しきい値は試奏で確かめる前の仮の値です。
 
@@ -162,4 +162,4 @@ out/
 bun run ci
 ```
 
-テストは自作のデータだけを使います。書き出した曲を既存のシミュレーターが読めることも確かめるため、`../rhythm-chartgen/simulator/src` を参照します。
+テストは自作のデータだけを使います。書き出した曲を既存のシミュレーターが読めることも確かめるため、`../../rhythm-chartgen/simulator/src` を参照します。

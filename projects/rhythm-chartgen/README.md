@@ -18,7 +18,7 @@
 [uv](https://docs.astral.sh/uv/) と [Bun](https://bun.com/) 1.5 以降を使います。
 
 ```sh
-cd projects/_labs/rhythm-chartgen
+cd projects/rhythm-chartgen
 uv run chartgen demo -o demo.wav              # 試聴用の曲を合成する（手持ちの音源があれば不要）
 uv run chartgen build demo.wav -o songs/Demo  # 解析と 3 難易度の生成をまとめて行う
 
