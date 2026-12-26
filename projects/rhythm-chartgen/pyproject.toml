@@ -30,12 +30,15 @@ dev = [
     "threadpoolctl>=3.8.0",
     "ty>=0.0.70",
 ]
+lab = [
+    "onnxruntime==1.32.0",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/rhythm_chartgen"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "lab"]
 
 [tool.ruff]
 line-length = 100

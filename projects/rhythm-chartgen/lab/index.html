@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ja">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>主旋律の試聴 | rhythm-chartgen</title>
+  <link rel="stylesheet" href="style.css" />
+  <main>
+    <header>
+      <div>
+        <small>RHYTHM CHARTGEN　 /　 MELODY LAB</small>
+        <h1>主旋律の聴き比べ</h1>
+      </div>
+      <select aria-label="楽曲" id="song" disabled></select>
+    </header>
+    <p id="status" role="status">音源を読み込み中…</p>
+    <fieldset disabled>
+      <section>
+        <div class="row">
+          <button id="play">▶ 再生</button><output id="clock"></output>
+          <button id="loop" aria-pressed="false">ここから8秒反復</button>
+        </div>
+        <input
+          id="seek"
+          aria-label="再生位置"
+          type="range"
+          min="0"
+          step=".01"
+          value="0"
+        />
+        <div class="mix">
+          <label><input id="original" type="checkbox" checked /> 原曲</label>
+          <input aria-label="原曲の音量" id="music" type="range" value="55" />
+          <label><input id="melody" type="checkbox" checked /> 抽出音</label>
+          <input aria-label="抽出音の音量" id="tone" type="range" value="70" />
+        </div>
+      </section>
+      <div class="choices">
+        <button aria-pressed="false">A　最高音<span></span></button>
+        <button aria-pressed="true">B　旋律追跡<span></span></button>
+        <button aria-pressed="false">C　最大反応<span></span></button>
+      </div>
+      <section>
+        <div class="row">
+          <strong id="mode">B　旋律追跡</strong
+          ><small>PIANO ROLL　 /　 8 SEC</small>
+        </div>
+        <canvas aria-label="抽出した音の高さと長さ"></canvas>
+      </section>
+    </fieldset>
+    <p>
+      原曲のチェックを外すと、抽出した旋律だけを聴けます。方式を切り替えても再生位置は変わりません。
+    </p>
+  </main>
+  <script type="module" src="lab.js"></script>
+</html>
