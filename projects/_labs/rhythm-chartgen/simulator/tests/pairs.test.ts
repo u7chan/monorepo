@@ -10,7 +10,7 @@ import { trialRange } from "../src/shared/pair"
 import { createTimeline } from "../src/shared/timeline"
 import { chartOf } from "./helpers"
 
-test("同時押しの複数の差を1つの位置にまとめ、打鍵時刻や数の違いは拒否する", () => {
+test("同時押しの複数の差を1つの位置にまとめ、片側だけの位置も含める", () => {
   const left = createTrack(
     chartOf([
       [0, 0],
@@ -30,7 +30,7 @@ test("同時押しの複数の差を1つの位置にまとめ、打鍵時刻や�
   expect(differences(left, right)).toEqual([500, 1000])
   expect(differences(right, left)).toEqual([500, 1000])
   expect(differences(left, left)).toEqual([])
-  expect(() => differences(left, createTrack(chartOf([])))).toThrow("打鍵数")
+  expect(differences(left, createTrack(chartOf([])))).toEqual([0, 500, 1000])
   right.times[2] = 501
   expect(() => differences(left, right)).toThrow("打鍵時刻")
 })

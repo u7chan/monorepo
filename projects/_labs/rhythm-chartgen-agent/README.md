@@ -1,6 +1,6 @@
 # rhythm-chartgen-agent
 
-[rhythm-chartgen](../rhythm-chartgen/README.md) が作った 4 鍵 EXPERT 譜面の 4〜8 小節だけを、打鍵のタイミングを変えずに配置し直す実験です。元の譜面と並べて、既存のシミュレーターで試奏できます。外部 API を使うのは `compare` だけです。
+[rhythm-chartgen](../rhythm-chartgen/README.md) が作った 4 鍵 EXPERT 譜面の 4〜8 小節を選び、配置や音の拾い方を比べる実験です。元の譜面と並べて、既存のシミュレーターで試奏できます。外部 API を使うのは `compare` だけです。
 
 | 方式 | 配置の決め方 |
 | --- | --- |
@@ -9,6 +9,7 @@
 | C | モデルが各打鍵のキーを単発で指定する |
 | D | C と同じ入力に既存の作譜スキルと参考資料を加える |
 | E | D と同じ知識を使い、Pi SDK の専用ツールで試作・検査・再提出する |
+| F | [ロールの追加実験](experiments/roll.md)。指定した16分8打だけ発音候補を拾い直し、左右の固定2鍵に割り当てる |
 | M | 計画の JSON で、人がパターンやキーを指定する |
 
 LLM を使う方式 C〜E は [#3087](https://github.com/u7chan/monorepo/issues/3087)、比較の全体像は [#3084](https://github.com/u7chan/monorepo/issues/3084) を参照してください。
@@ -41,6 +42,7 @@ SONGS_DIR=../../rhythm-chartgen-agent/out/songs bun run start
 | `check 曲フォルダ --plan plan.json` | 計画を展開して検査する |
 | `check 曲フォルダ --bars 9-16 --chart 譜面.json` | 手で直した譜面などを、元の譜面と比べて検査する |
 | `export 曲フォルダ --bars 9-16 -o 出力先` | A と B を書き出す。`--plan` で M を加え、`--name` で曲名を変える |
+| `roll 曲フォルダ --bars 5-8 --roll 8:3 -o 出力先` | A・B・F をローカルで生成する。開始位置は小節:拍 |
 | `compare 曲フォルダ --bars 9-16 -o 出力先 [--effort 強度]` | A〜E を比較する。強度は none、low、high（既定）、max。外部送信の内容と上限は[比較手順](experiments/README.md#モデルを使う比較)を参照 |
 
 - `phrase` と `check` は、`--json` を付けると JSON を返します。

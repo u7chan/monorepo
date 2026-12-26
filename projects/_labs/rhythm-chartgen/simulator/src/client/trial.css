@@ -269,6 +269,20 @@
     position: absolute;
     left: 50%;
     top: 50%;
+    &.count {
+      background: var(--orange);
+      transform: translate(-50%, -50%);
+    }
+    &.left,
+    &.right {
+      background: var(--ink);
+      width: 8px;
+      clip-path: polygon(0 50%, 100% 0, 100% 100%);
+      transform: translate(-50%, -50%);
+    }
+    &.right {
+      transform: translate(-50%, -50%) rotate(180deg);
+    }
     height: var(--note);
     width: var(--note);
     transform: translate(-50%, -50%) rotate(45deg);
@@ -320,6 +334,12 @@
   font-size: 12px;
   color: var(--muted);
   border-top: 1px solid var(--line);
+  b.count {
+    color: var(--orange);
+  }
+  b.one-side {
+    color: var(--ink);
+  }
   b {
     color: var(--mint);
   }
