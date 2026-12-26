@@ -3,6 +3,7 @@ import { arrangementRanges } from "../../shared/ranges"
 import { parseChart } from "../../shared/contract"
 import { lastPlayableBar } from "../../shared/pair"
 import { sameTiming } from "../../shared/timeline"
+import { saveJson } from "../download"
 import { player } from "../player"
 import { interrupted, savedModes } from "../unsaved"
 import { chartFileName } from "./format"
@@ -23,6 +24,7 @@ const full = signal(true)
 const instruction = signal("")
 const progress = signal(0)
 const running = signal<AbortController | undefined>(undefined)
+const unconfirmed = signal<string | undefined>(undefined)
 const pending = signal<ReturnType<typeof createJob> | undefined>(undefined)
 pending.subscribe((job) => (interrupted.value = !!job))
 
@@ -52,6 +54,7 @@ const model = "AIアレンジ"
 player.original.subscribe(() => {
   running.value?.abort()
   pending.value = undefined
+  unconfirmed.value = undefined
   instruction.value = ""
   comparison.value = "標準"
   first.value = 1
@@ -171,23 +174,36 @@ async function generate(job: ReturnType<typeof createJob>) {
   }
 }
 
-function save() {
+async function save() {
   const song = player.song.value
+  const original = player.original.value
   const chart = song?.charts.get("expert")?.chart
   if (!song || !chart) return
   const mode = player.mode.value
-  const url = URL.createObjectURL(
-    new Blob([JSON.stringify(chart, null, 2) + "\n"], {
-      type: "application/json",
-    }),
-  )
-  const link = document.createElement("a")
-  link.href = url
-  link.download = chartFileName(song.summary.id, mode)
-  link.click()
-  // すぐ破棄すると、ダウンロードが始まる前に URL が無効になるブラウザがある
-  setTimeout(() => URL.revokeObjectURL(url), 60_000)
+  noticeError.value = undefined
+  try {
+    const result = await saveJson(chartFileName(song.summary.id, mode), chart)
+    if (original !== player.original.value) return
+    if (result === "saved") markSaved(mode)
+    if (result === "unknown") unconfirmed.value = mode
+  } catch (error) {
+    console.error(error)
+    noticeError.value = "JSON を保存できませんでした"
+  }
+}
+
+function markSaved(mode: string) {
   savedModes.value = new Set(savedModes.value).add(mode)
+  unconfirmed.value = undefined
+}
+
+function discardJob() {
+  if (
+    window.confirm(
+      "中断した処理を破棄しますか？生成が済んだ区間も消え、再開できなくなります。",
+    )
+  )
+    pending.value = undefined
 }
 
 function focus(mode: string) {
@@ -385,10 +401,7 @@ function ArrangeForm() {
               <button disabled={disabled} onClick={() => generate(job)}>
                 続きから再開
               </button>
-              <button
-                disabled={disabled}
-                onClick={() => (pending.value = undefined)}
-              >
+              <button disabled={disabled} onClick={discardJob}>
                 中断した処理を破棄
               </button>
             </>
@@ -421,6 +434,17 @@ function ArrangeForm() {
                 ? "もう一度 JSON を保存"
                 : "JSON を保存"}
             </button>
+          )}
+          {expert && unconfirmed.value === player.mode.value && (
+            <div class="save-check">
+              <small>ファイルを保存できたか確認してください。</small>
+              <button
+                type="button"
+                onClick={() => markSaved(player.mode.value)}
+              >
+                保存できた
+              </button>
+            </div>
           )}
           <small>
             保存していないアレンジは、曲の切り替えや再読み込みで消えます。

@@ -61,6 +61,14 @@ export async function loadSongs(selectId?: string) {
     failed.value = false
     const list = (await response.json()) as SongSummary[]
     songs.value = list
+    const current = player.song.value?.summary.id
+    // 別のタブで消された曲でも、読み替えると未保存のアレンジを保存できなくなる
+    if (
+      !selectId &&
+      discardNotice() &&
+      !list.some((item) => item.id === current)
+    )
+      return
     const target = selectId
       ? list.find((item) => item.id === selectId)
       : (list.find((item) => item.id === player.song.value?.summary.id) ??

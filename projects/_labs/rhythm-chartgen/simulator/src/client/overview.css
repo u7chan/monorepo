@@ -349,7 +349,8 @@
       font-size: 12px;
     }
     small,
-    .save-chart {
+    .save-chart,
+    .save-check {
       grid-column: 1 / -1;
     }
   }
@@ -400,6 +401,15 @@
   .side.arranging {
     left: 50%;
     max-height: 100dvh;
+  }
+}
+.save-check {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  button {
+    flex: none;
   }
 }
 .touch-only {
