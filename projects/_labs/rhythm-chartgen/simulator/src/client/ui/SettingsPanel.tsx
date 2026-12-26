@@ -1,6 +1,7 @@
 import type { Child } from "hono/jsx"
 import type { Signal } from "hono/jsx/signal"
 import { settings } from "../settings"
+import { HI_SPEED, travelMs } from "../stage/hiSpeed"
 import { formatSigned } from "./format"
 
 export function SettingsPanel({ trial = false }: { trial?: boolean }) {
@@ -52,6 +53,16 @@ export function SettingsPanel({ trial = false }: { trial?: boolean }) {
             [8, "8拍"],
           ]}
         />
+        <div class="touch-only">
+          <Slider
+            label="ハイスピード"
+            state={settings.hiSpeed}
+            min={HI_SPEED.min}
+            max={HI_SPEED.max}
+            step={HI_SPEED.step}
+            show={(v) => `${v.toFixed(1)}（${travelMs(v).toFixed(0)} ms）`}
+          />
+        </div>
         <Slider
           label="再生速度"
           state={settings.rate}

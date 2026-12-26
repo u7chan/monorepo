@@ -401,7 +401,13 @@
     max-height: 100dvh;
   }
 }
+.touch-only {
+  display: none;
+}
 @media (pointer: coarse) {
+  .touch-only {
+    display: block;
+  }
   button.icon-btn,
   .overview-pager button {
     min-width: 40px;
