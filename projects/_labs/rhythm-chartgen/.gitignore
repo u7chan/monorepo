@@ -9,3 +9,5 @@ songs/
 *.flac
 *.ogg
 *.mp3
+.env
+.env.*

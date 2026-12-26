@@ -11,3 +11,5 @@ songs
 Dockerfile
 .dockerignore
 .gitignore
+**/.env
+**/.env.*
