@@ -1,0 +1,147 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #0b1220;
+  color: #edf5ff;
+  font:
+    16px system-ui,
+    sans-serif;
+  --mint: #68e4c7;
+  accent-color: var(--mint);
+}
+main {
+  max-width: 980px;
+  margin: 5vh auto;
+  padding: 0 20px;
+}
+header,
+.row,
+.mix,
+.choices {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+header,
+.row {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+h1 {
+  font-size: clamp(22px, 4vw, 32px);
+  margin: 6px 0;
+}
+small {
+  color: var(--mint);
+  letter-spacing: 1.5px;
+  font-size: 12px;
+}
+p {
+  color: #abbdd6;
+  font-size: 14px;
+}
+fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+button,
+select,
+section {
+  background: #141f32;
+  color: inherit;
+  border: 1px solid #30435b;
+  border-radius: 14px;
+  padding: 18px;
+}
+button,
+select {
+  cursor: pointer;
+  font: inherit;
+  padding: 11px 16px;
+  border-radius: 9px;
+}
+select {
+  width: min(310px, 100%);
+}
+button:hover,
+button[aria-pressed="true"] {
+  border-color: var(--mint);
+  color: var(--mint);
+  background: #133336;
+}
+#play {
+  background: var(--mint);
+  color: #102233;
+  font-weight: bold;
+  min-width: 116px;
+}
+output {
+  margin-right: auto;
+  font: 16px monospace;
+}
+input {
+  cursor: pointer;
+  min-width: 0;
+}
+#seek {
+  width: 100%;
+  margin: 20px 0;
+}
+.mix label {
+  white-space: nowrap;
+}
+.mix input[type="range"] {
+  flex: 1;
+}
+.choices {
+  margin: 18px 0;
+}
+.choices button {
+  flex: 1;
+  text-align: left;
+  font-weight: bold;
+}
+span {
+  display: block;
+  color: #b3c6de;
+  font-size: 13px;
+  font-weight: 400;
+  margin-top: 5px;
+}
+canvas {
+  width: 100%;
+  height: clamp(220px, 35vh, 370px);
+  display: block;
+  margin-top: 16px;
+}
+@media (max-width: 650px) {
+  .mix {
+    display: grid;
+    grid-template-columns: auto 1fr;
+  }
+  .choices {
+    gap: 5px;
+  }
+  .choices button {
+    padding: 9px 4px;
+    font-size: 13px;
+    text-align: center;
+  }
+  span {
+    font-size: 11px;
+  }
+  main {
+    padding: 0 10px;
+    margin: 18px auto;
+  }
+  section {
+    padding: 12px;
+  }
+  #loop {
+    width: 100%;
+  }
+}
