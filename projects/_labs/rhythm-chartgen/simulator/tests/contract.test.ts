@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { parseChart, parseMaster } from "../src/shared/contract"
-import { createTimeline, waitBefore } from "../src/shared/timeline"
+import { createTimeline, sameTiming, waitBefore } from "../src/shared/timeline"
 import { chartOf } from "./helpers"
 
 describe("parseChart", () => {
@@ -10,6 +10,39 @@ describe("parseChart", () => {
     expect(() => parseChart({ ...chart, version: 2 })).toThrow("version: 2")
     expect(() => parseChart({ ...chart, laneCount: 6 })).toThrow("4 レーン")
     expect(() => parseMaster(null)).toThrow("対応していない")
+  })
+})
+
+describe("sameTiming", () => {
+  const { timing } = chartOf([], {
+    tempoMap: [
+      { tick: 0, bpm: 120 },
+      { tick: 960, bpm: 150 },
+    ],
+  })
+  test("時間軸とテンポ要素のキー順が違っても同じ値なら一致する", () => {
+    expect(
+      sameTiming(timing, {
+        timeSignature: [4, 4],
+        tempoMap: [
+          { bpm: 120, tick: 0 },
+          { bpm: 150, tick: 960 },
+        ],
+        ppq: 480,
+      }),
+    ).toBe(true)
+  })
+  test("解像度、拍子、テンポの件数・順序・位置・速度の違いを区別する", () => {
+    for (const diff of [
+      { ppq: 240 },
+      { timeSignature: [3, 4] },
+      { timeSignature: [4, 8] },
+      { tempoMap: timing.tempoMap.slice(0, 1) },
+      { tempoMap: timing.tempoMap.toReversed() },
+      { tempoMap: [timing.tempoMap[0]!, { tick: 480, bpm: 150 }] },
+      { tempoMap: [timing.tempoMap[0]!, { tick: 960, bpm: 180 }] },
+    ] satisfies Partial<typeof timing>[])
+      expect(sameTiming(timing, { ...timing, ...diff })).toBe(false)
   })
 })
 

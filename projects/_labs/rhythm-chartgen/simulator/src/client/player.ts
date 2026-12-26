@@ -9,7 +9,12 @@ import {
   type SongSummary,
 } from "../shared/contract"
 import { trialRange, type Pair } from "../shared/pair"
-import { createTimeline, type Timeline, waitBefore } from "../shared/timeline"
+import {
+  createTimeline,
+  sameTiming,
+  type Timeline,
+  waitBefore,
+} from "../shared/timeline"
 import { renderClaps } from "./audio/clap"
 import { LEAD_IN_MS, type Loop, Transport } from "./audio/transport"
 import {
@@ -161,8 +166,7 @@ class Player {
             for (const { chart } of [left, right]) {
               if (
                 chart.audio.offsetMs !== song.master.audio.offsetMs ||
-                JSON.stringify(chart.timing) !==
-                  JSON.stringify(song.master.timing)
+                !sameTiming(chart.timing, song.master.timing)
               )
                 throw new Error("比較する譜面の時間軸が一致しません")
             }
