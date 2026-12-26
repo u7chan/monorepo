@@ -47,7 +47,7 @@ export const settings = {
   events: stored("events", false),
   noteColors: stored<NoteColors>("noteColors", "lane"),
   noteEffects: stored("noteEffects", true),
-  meter: stored("meter", true),
+  meter: stored("meter", false),
 }
 
 export function changeHiSpeed(amount: number) {

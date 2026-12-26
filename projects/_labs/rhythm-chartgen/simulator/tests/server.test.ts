@@ -156,6 +156,21 @@ describe("GET /api/songs", () => {
   })
 })
 
+describe("曲の一覧の Seed", () => {
+  test("譜面の生成に使った Seed を返す", async () => {
+    await put("seeded/曲/audio.wav", "sound")
+    await put("seeded/曲/easy.json", {
+      ...chartOf([[0, 0]]),
+      generation: { settings: { seed: 7 } },
+    })
+    const seeded = createApp(createLibrary(join(root, "seeded")))
+    const [song] = (await (
+      await seeded.request("/api/songs")
+    ).json()) as SongSummary[]
+    expect(song?.seed).toBe(7)
+  })
+})
+
 describe("GET /songs/:id/:name", () => {
   const get = (id: string, name: string) =>
     app.request(`/songs/${encodeURIComponent(id)}/${encodeURIComponent(name)}`)

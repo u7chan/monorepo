@@ -37,7 +37,7 @@ function createJob(mode: string) {
   }
 }
 const info = signal(new Map<string, { start: number; label: string }>())
-const pattern = "パターン強化"
+const pattern = "繰り返し変化"
 const model = "AIアレンジ"
 
 player.original.subscribe(() => {
@@ -140,7 +140,7 @@ async function generate(job: ReturnType<typeof createJob>) {
       label: [
         job.source + " → " + range,
         job.prompt,
-        includeRolls ? "ロール " + job.restored + "箇所" : "",
+        includeRolls ? "連打の補完 " + job.restored + "箇所" : "",
         mode === model ? "AI " + job.calls + "回" : "",
         job.fallback ? "基本配置 " + job.fallback + "区間" : "",
       ]
@@ -262,9 +262,9 @@ export function Arrange() {
                 checked={rolls.value}
                 onChange={() => (rolls.value = !rolls.value)}
               />{" "}
-              16分ロールを補完
+              抜けた16分連打を補う
             </label>
-            <small>元の譜面　{player.mode.value}</small>
+            <small>アレンジ元：{player.mode.value}</small>
             <textarea
               aria-label="AIへの指示"
               rows={3}
@@ -301,7 +301,7 @@ export function Arrange() {
                   ? "開始位置を4小節分確保してください。"
                   : ai.value
                     ? "指示・打数・配置候補などを区間ごとに OpenCode Go に送信します。機密情報は入力しないでください。"
-                    : "AI はサーバーにキー設定が必要です。"}
+                    : "AI は未設定です。サーバーに OPENCODE_API_KEY を設定すると使えます。"}
             </small>
             <button
               class="view-chart"
@@ -318,7 +318,7 @@ export function Arrange() {
               disabled={disabled || tooShort || (!full.value && short)}
               onClick={() => generate(createJob(pattern))}
             >
-              パターン強化を生成
+              繰り返しに変化をつける
             </button>
           </fieldset>
         </details>

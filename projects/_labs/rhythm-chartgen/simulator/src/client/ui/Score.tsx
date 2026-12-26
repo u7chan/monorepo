@@ -12,7 +12,15 @@ export function Score() {
   return (
     <section class="score" aria-label="成績">
       <p class="rate">
-        <b>{((rate ?? 0) * 100).toFixed(2)}</b>%
+        {settings.auto.value ? (
+          "自動演奏"
+        ) : rate === undefined ? (
+          <b aria-label="未プレイ">–</b>
+        ) : (
+          <>
+            <b>{(rate * 100).toFixed(2)}</b>%
+          </>
+        )}
       </p>
       <dl>
         {JUDGEMENTS.map((judgement) => (
@@ -51,7 +59,7 @@ function Timing() {
           player.restart()
         }}
       >
-        平均のずれを判定調整に反映
+        平均のずれを判定タイミングに反映
       </button>
     </div>
   )

@@ -33,6 +33,7 @@ export type Chart = Source & {
     type: "tap"
     sourceEventIds: string[]
   }[]
+  generation?: { settings?: { seed?: number } }
 }
 
 export type Master = Source & {
@@ -50,6 +51,7 @@ export type SongSummary = {
   audioFile: string
   durationMs: number
   bpm: number
+  seed?: number
   noteCounts: Partial<Record<Difficulty, number>>
 }
 

@@ -180,7 +180,12 @@ export async function rebuildSong(id: string, options: BuildOptions) {
 
 export async function removeSong(song: SongSummary) {
   if (busy.value) return
-  if (!window.confirm(`「${song.id}」を削除しますか？`)) return
+  if (
+    !window.confirm(
+      `「${song.id}」の音源と譜面を削除しますか？元に戻せません。`,
+    )
+  )
+    return
   noticeError.value = undefined
   busy.value = `「${song.id}」を削除中…`
   try {
