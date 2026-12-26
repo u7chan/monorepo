@@ -8,10 +8,14 @@
 | the-ivory-ascent.mp3 | 82.99 秒 |
 | the-final-threshold.mp3 | 75.81 秒 |
 | arcade-gravity.mp3 | 79.60 秒 |
+| the-sharpest-turn.mp3 | 71.73 秒 |
+| sovereign-of-the-gales.mp3 | 90.85 秒 |
+| clutching-the-apex.mp3 | 87.75 秒 |
+| the-last-train.mp3 | 74.84 秒 |
 
 全曲 44.1 kHz、ステレオ。生成時に指定した楽器構成や BPM は未検証のため、正解データとして扱わない。
 
-## 4曲の譜面を生成する
+## 8曲の譜面を生成する
 
 `projects/rhythm-chartgen` で実行する。出力先に同名の譜面がある場合は上書きされる。
 
