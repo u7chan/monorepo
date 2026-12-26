@@ -62,8 +62,8 @@ function Controls() {
         <span>/ {formatTime(player.song.value?.summary.durationMs ?? 0)}</span>
         <i>{place}</i>
       </p>
-      <div class="loop" role="group" aria-label="繰り返す区間">
-        <span aria-hidden="true">区間</span>
+      <div class="loop" role="group" aria-label="ループ">
+        <span aria-hidden="true">ループ</span>
         <button
           type="button"
           disabled={!ready}

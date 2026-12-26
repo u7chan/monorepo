@@ -194,7 +194,7 @@ export function Overview({
           aria-pressed={context.value ? "true" : "false"}
           onClick={() => (context.value = !context.value)}
         >
-          前後1小節
+          前後の小節も表示
         </button>
       </div>
       <div class="overview-labels">

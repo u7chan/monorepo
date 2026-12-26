@@ -69,12 +69,14 @@ export function SettingsPanel({ trial = false }: { trial?: boolean }) {
         show={(v) => `${v.toFixed(2)} 倍`}
       />
       <Slider
-        label="判定調整"
+        label="判定タイミング"
         state={settings.offset}
         min={-200}
         max={200}
         step={1}
-        show={(v) => `${formatSigned(v)} ms`}
+        show={(v) =>
+          `${formatSigned(v)} ms${v === 0 ? "" : v > 0 ? "（遅め）" : "（早め）"}`
+        }
       />
       <Slider
         label="全体の音量"
@@ -219,7 +221,7 @@ const KEYS = [
   ["↑ ↓", "ハイスピード（Shift で細かく）"],
   ["Home", "先頭へ"],
   ["1 2 3", "難易度"],
-  ["[ ]", "区間の始め / 終わり（Esc で解除）"],
+  ["[ ]", "ループの始め / 終わり（Esc で解除）"],
   ["ホイール", "譜面の上で前後に送る"],
 ] as const
 

@@ -213,6 +213,7 @@ export function createLibrary(root: string, runner?: ChartgenRunner) {
       audioFile,
       durationMs: first.audio.durationMs,
       bpm: first.timing.tempoMap[0]!.bpm,
+      seed: first.generation?.settings?.seed,
       noteCounts: Object.fromEntries(
         charts.map(({ difficulty, notes }) => [difficulty, notes.length]),
       ),

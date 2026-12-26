@@ -61,7 +61,7 @@ dialog.subscribe((state) => {
 
   selectedFile.value = undefined
   nameInput.value = state.song.id
-  seedInput.value = ""
+  seedInput.value = String(state.song.seed ?? "")
   const loaded =
     player.song.value?.summary.id === state.song.id
       ? player.song.value.master
@@ -230,7 +230,7 @@ export function SongDialog() {
             </label>
 
             <details class="advanced">
-              <summary>詳細設定（BPM / オフセット / 拍子 / Seed）</summary>
+              <summary>詳細設定（BPM / オフセット / 拍子 / 配置）</summary>
               <OptionFields isDisabled={isDisabled} />
             </details>
           </>
@@ -241,7 +241,8 @@ export function SongDialog() {
                 "現在の設定を読み込み中…"
               ) : (
                 <>
-                  空欄の項目は自動推定します。
+                  現在の譜面を上書きします。BPM
+                  とオフセットは、空欄なら自動推定します。
                   {currentMaster && (
                     <>
                       {" "}
@@ -363,7 +364,7 @@ function OptionFields({
         </select>
       </label>
       <label class="form-field">
-        <span>配置 Seed</span>
+        <span>配置パターン番号（Seed）</span>
         <input
           type="number"
           step="1"
@@ -405,7 +406,7 @@ function parseFormOptions(): { options: BuildOptions } | { error: string } {
   if (seedInput.value.trim()) {
     const seed = Number(seedInput.value)
     if (!Number.isInteger(seed)) {
-      return { error: "配置 Seed は整数で指定してください" }
+      return { error: "配置パターン番号（Seed）は整数で指定してください" }
     }
     options.seed = seed
   }
