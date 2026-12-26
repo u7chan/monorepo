@@ -1,2 +1,2 @@
 - LLM の API キーが使えるかは、`simulator/src/server/arrange/index.ts` と同じ URL・モデルに、最小の curl（短い `messages` と小さい `max_tokens`）を送って確かめる。`x-opencode-session` ヘッダー（UUID）も付ける。ないとキーが正しくても 400 になる。キーの値は表示しない。
-- API キーがシェルにも `.env` にもなければ、未設定と判断する前に hwcx 経由か（`HWCX_CONTEXT_DIR` の有無など）を確認する。hwcx 経由なら `hwcx-env list` で名前を確かめ、`hwcx-env -- <コマンド>` で検証・起動する。キーが渡るのは、これを付けたコマンドだけ。
+- API キー（`OPENCODE_API_KEY`）がシェルにも `.env` にもなければ、未設定と判断する前に hwcx 経由で使えないか確認する。`hwcx-env` は PATH にないことがあるので、実行環境の指示（システムプロンプトや MCP の説明）にあるパスを優先し、`<hwcx-env のパス> list` に名前があるかで判断する。キーが渡るのは `<hwcx-env のパス> -- <コマンド>` で起動したものだけなので、curl は `-- bash -c '…'` のようにシェルごと包み、`$OPENCODE_API_KEY` が呼び出し元で空に展開されないようにする。
