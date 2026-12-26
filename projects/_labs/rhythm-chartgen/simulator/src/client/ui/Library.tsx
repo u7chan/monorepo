@@ -260,7 +260,7 @@ export function DropOverlay() {
   )
 }
 
-export function Library() {
+export function Library({ children }: { children: import("hono/jsx").Child }) {
   const isBusy = busy.value !== undefined
   return (
     <aside class="library" aria-label="曲と難易度">
@@ -296,6 +296,7 @@ export function Library() {
         </div>
       )}
       <Songs />
+      {children}
       <Difficulties />
     </aside>
   )

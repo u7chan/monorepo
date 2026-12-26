@@ -1,22 +1,22 @@
-import { alternatingPlan, balanceOptions } from "./patterns/balance"
-import { rollCandidate } from "./roll"
+import { alternatingPlan, balanceOptions } from "@arrange/patterns/balance"
+import { rollCandidate } from "@arrange/roll"
 import { parseArgs } from "node:util"
-import { type Key, KEYS } from "./keys"
-import { DEFAULT_CONDITIONS, planAutomatically } from "./patterns/auto"
-import { type JackException, parsePlan } from "./patterns/plan"
-import { InputError } from "./shape"
+import { type Key, KEYS } from "@arrange/keys"
+import { DEFAULT_CONDITIONS, planAutomatically } from "@arrange/patterns/auto"
+import { type JackException, parsePlan } from "@arrange/patterns/plan"
+import { InputError } from "@arrange/shape"
 import { describePhrase, describeReport } from "./text"
-import { parseChart } from "./tools/contract"
-import { evaluatePlan } from "./tools/evaluate"
+import { parseChart } from "@arrange/tools/contract"
+import { evaluatePlan } from "@arrange/tools/evaluate"
 import { formatJson, readJson } from "./tools/json"
-import { type BarRange, extractPhrase } from "./tools/phrase"
+import { type BarRange, extractPhrase } from "@arrange/tools/phrase"
 import {
   type Candidate,
   checkOutput,
   exportComparison,
   loadSong,
 } from "./tools/song"
-import { validate } from "./validator/validate"
+import { validate } from "@arrange/validator/validate"
 
 const USAGE = `使い方: bun src/cli.ts <コマンド> <曲フォルダ> [オプション]
 

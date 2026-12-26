@@ -1,7 +1,7 @@
-import { type Key, laneOf } from "../src/keys"
-import type { Plan, Segment } from "../src/patterns/plan"
-import type { Chart, Master, Timing } from "../src/tools/contract"
-import { extractPhrase } from "../src/tools/phrase"
+import { type Key, laneOf } from "@arrange/keys"
+import type { Plan, Segment } from "@arrange/patterns/plan"
+import type { Chart, Master, Timing } from "@arrange/tools/contract"
+import { extractPhrase } from "@arrange/tools/phrase"
 
 export const BAR = 1_920
 

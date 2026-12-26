@@ -50,6 +50,9 @@ export type Performance = {
 
 class Player {
   readonly song = signal<Song | undefined>(undefined)
+  readonly original = signal<Song | undefined>(undefined)
+  readonly variants = signal(new Map<string, Song>())
+  readonly mode = signal("標準")
   readonly reference = signal<Song | undefined>(undefined)
   readonly changes = signal(new Map<Difficulty, number[]>())
   readonly loading = signal<string | undefined>(undefined)
@@ -196,6 +199,9 @@ class Player {
                 charts: other,
               }
             : undefined
+        this.original.value = song
+        this.variants.value = new Map()
+        this.mode.value = "標準"
         this.song.value = song
         this.difficulty.value = this.#pickDifficulty(song)
         this.loop.value = undefined
@@ -210,6 +216,36 @@ class Player {
     } finally {
       if (request === this.#request) this.loading.value = undefined
     }
+  }
+
+  useArrangement(mode: string, chart?: Chart) {
+    const original = this.original.value
+    if (!original) return
+    if (chart) {
+      const charts = new Map(original.charts)
+      charts.set("expert", { chart, track: createTrack(chart) })
+      const summary = {
+        ...original.summary,
+        noteCounts: {
+          ...original.summary.noteCounts,
+          expert: chart.notes.length,
+        },
+      }
+      this.variants.value = new Map(this.variants.value).set(mode, {
+        ...original,
+        charts,
+        summary,
+      })
+    }
+    const song = this.variants.value.get(mode) ?? original
+    batch(() => {
+      this.song.value = song
+      this.mode.value = mode
+      this.difficulty.value = "expert"
+    })
+    this.#transport.replaceClap(this.#claps(song, "expert"))
+    this.#showChart()
+    this.restart()
   }
 
   focusBars(bars: Pair["bars"]) {
@@ -264,6 +300,9 @@ class Player {
     this.#lastPosition = -LEAD_IN_MS
     this.#scene?.clear()
     batch(() => {
+      this.original.value = undefined
+      this.variants.value = new Map()
+      this.mode.value = "標準"
       this.song.value = undefined
       this.loading.value = undefined
       this.error.value = undefined

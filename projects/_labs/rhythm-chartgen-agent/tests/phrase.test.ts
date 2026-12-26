@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
-import { checkOriginal, parseChart, parseMaster } from "../src/tools/contract"
-import { extractPhrase } from "../src/tools/phrase"
+import { checkOriginal, parseChart, parseMaster } from "@arrange/tools/contract"
+import { extractPhrase } from "@arrange/tools/phrase"
 import { BAR, every, songOf } from "./helpers"
 
 describe("extractPhrase", () => {

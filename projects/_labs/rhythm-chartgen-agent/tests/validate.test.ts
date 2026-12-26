@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test"
-import type { JackException, Segment } from "../src/patterns/plan"
-import type { Chart, Note } from "../src/tools/contract"
-import { evaluatePlan } from "../src/tools/evaluate"
-import { extractPhrase } from "../src/tools/phrase"
-import { validate } from "../src/validator/validate"
+import type { JackException, Segment } from "@arrange/patterns/plan"
+import type { Chart, Note } from "@arrange/tools/contract"
+import { evaluatePlan } from "@arrange/tools/evaluate"
+import { extractPhrase } from "@arrange/tools/phrase"
+import { validate } from "@arrange/validator/validate"
 import { BAR, every, phraseOf, planOf, songOf } from "./helpers"
 
 /** 元譜面の notes を書き換えた候補を検査する */

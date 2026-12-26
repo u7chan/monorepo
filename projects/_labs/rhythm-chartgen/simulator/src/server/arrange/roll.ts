@@ -8,7 +8,6 @@ import {
   type Master,
 } from "./tools/contract"
 import type { Phrase } from "./tools/phrase"
-import type { Candidate } from "./tools/song"
 import { createTimeline } from "./tools/timeline"
 import { validate } from "./validator/validate"
 
@@ -42,7 +41,7 @@ export function rollCandidate(
   phrase: Phrase,
   start: unknown,
   keys?: unknown,
-): Candidate {
+) {
   if (typeof start !== "string" || !/^[1-9]\d*:[1-9]\d*$/.test(start))
     throw new InputError("--roll は開始小節:拍で指定してください（例: 8:3）")
   const [bar = 0, beat = 0] = start.split(":").map(Number)

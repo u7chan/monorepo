@@ -11,18 +11,18 @@ import {
   writeFile,
 } from "node:fs/promises"
 import { basename, dirname, join, relative, resolve, sep } from "node:path"
-import type { Plan } from "../patterns/plan"
-import { InputError } from "../shape"
-import type { Report } from "../validator/validate"
+import type { Plan } from "@arrange/patterns/plan"
+import { InputError } from "@arrange/shape"
+import type { Report } from "@arrange/validator/validate"
 import {
   type Chart,
   checkOriginal,
   type Master,
   parseChart,
   parseMaster,
-} from "./contract"
+} from "@arrange/tools/contract"
 import { decodeJson, formatJson, readBytes } from "./json"
-import type { Phrase } from "./phrase"
+import type { Phrase } from "@arrange/tools/phrase"
 
 const AUDIO_FILE = /^audio\.(wav|flac|ogg|mp3)$/
 const CHART_FILE = "expert.json"

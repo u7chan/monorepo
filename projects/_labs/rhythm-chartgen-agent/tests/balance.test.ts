@@ -4,8 +4,8 @@ import {
   alternatingPlan,
   arrange,
   balanceOptions,
-} from "../src/patterns/balance"
-import { evaluatePlan } from "../src/tools/evaluate"
+} from "@arrange/patterns/balance"
+import { evaluatePlan } from "@arrange/tools/evaluate"
 import { BAR, phraseOf, planOf } from "./helpers"
 
 const example = phraseOf([

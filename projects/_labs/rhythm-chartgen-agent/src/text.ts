@@ -1,8 +1,8 @@
-import { HANDS, KEYS } from "./keys"
-import type { Neighbor, Phrase } from "./tools/phrase"
-import type { Position } from "./tools/timeline"
-import type { Load } from "./validator/load"
-import type { Place, Report } from "./validator/validate"
+import { HANDS, KEYS } from "@arrange/keys"
+import type { Neighbor, Phrase } from "@arrange/tools/phrase"
+import type { Position } from "@arrange/tools/timeline"
+import type { Load } from "@arrange/validator/load"
+import type { Place, Report } from "@arrange/validator/validate"
 
 const HAND_LABELS = { left: "左手", right: "右手" }
 

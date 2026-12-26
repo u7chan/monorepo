@@ -1,3 +1,4 @@
+import { Arrange, MainOverview } from "./Arrange"
 import { Dock } from "./Dock"
 import { DropOverlay, Library } from "./Library"
 import { Score } from "./Score"
@@ -8,8 +9,11 @@ import { Stage } from "./Stage"
 export function App() {
   return (
     <main class="app" onMouseDown={keepFocus}>
-      <Library />
+      <Library>
+        <Arrange />
+      </Library>
       <Stage />
+      <MainOverview />
       <aside class="side" aria-label="成績と設定">
         <Score />
         <SettingsPanel />

@@ -1,7 +1,7 @@
 import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
-import { rollCandidate } from "./roll"
-import { extractPhrase } from "./tools/phrase"
+import { rollCandidate } from "@arrange/roll"
+import { extractPhrase } from "@arrange/tools/phrase"
 import { exportComparison, loadSong } from "./tools/song"
 
 const comparisons = [
