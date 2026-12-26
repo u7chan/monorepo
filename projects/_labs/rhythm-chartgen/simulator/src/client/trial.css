@@ -141,3 +141,15 @@
     border-color: #35665f;
   }
 }
+
+@media (width < 1000px) {
+  .trial .pair-actions {
+    gap: 2px;
+    button {
+      padding: 4px 6px;
+    }
+  }
+  .trial .pair-title strong {
+    font-size: 15px;
+  }
+}

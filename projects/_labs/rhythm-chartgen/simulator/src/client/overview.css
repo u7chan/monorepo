@@ -224,15 +224,6 @@
     font-size: 10px;
     padding: 0 6px;
   }
-  .trial .pair-actions {
-    gap: 2px;
-    button {
-      padding: 4px 6px;
-    }
-  }
-  .trial .pair-title strong {
-    font-size: 15px;
-  }
 }
 @media (height <= 500px) and (width >= 600px) {
   .overview {

@@ -31,6 +31,9 @@ function keepFocus(event: MouseEvent) {
     event.target instanceof Element &&
     event.target.closest("button, .timeline") &&
     !event.target.closest("dialog")
-  )
+  ) {
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur()
     event.preventDefault()
+  }
 }
