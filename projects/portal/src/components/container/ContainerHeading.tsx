@@ -1,4 +1,4 @@
-import { getStatusTone, type StatusTone } from "../../lib/containerState";
+import { formatStatus, getStatusTone, type StatusTone } from "../../lib/containerState";
 import type { Container } from "../../types/container";
 import { ContainerIcon } from "./ContainerIcon";
 
@@ -23,8 +23,8 @@ const TONE_TEXT: Record<StatusTone, string> = {
  * "Up 3 days" のような人間向け文言を優先し、空のときだけ state に落とす。
  */
 function StatusLabel({ container }: { container: Container }) {
-  const tone = getStatusTone(container.state);
-  const label = container.status || container.state;
+  const tone = getStatusTone(container.state, container.status);
+  const label = formatStatus(container.status) || container.state;
 
   return (
     <p className="mt-0.5 flex items-start gap-1.5 text-subhead">

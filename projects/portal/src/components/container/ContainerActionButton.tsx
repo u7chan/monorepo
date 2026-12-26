@@ -96,6 +96,7 @@ export function ContainerActionSlot({
   pendingAction,
   onAction,
 }: ContainerActionSlotProps) {
+  const [deleting, setDeleting] = useState(false);
   const action = getContainerAction(container.state);
 
   if (!action || !onAction) {
@@ -103,11 +104,62 @@ export function ContainerActionSlot({
   }
 
   return (
-    <ContainerActionButton
-      action={action}
-      container={container}
-      pending={pendingAction === action}
-      onAction={(next) => onAction(container, next)}
-    />
+    <div className="flex items-center gap-2">
+      {pendingAction === "delete" ? (
+        <span className="flex items-center gap-2 text-subhead text-label-2">
+          <Spinner />
+          Deleting
+        </span>
+      ) : (
+        <ContainerActionButton
+          action={action}
+          container={container}
+          pending={!!pendingAction}
+          onAction={(next) => onAction(container, next)}
+        />
+      )}
+      {container.state === "exited" && (
+        <>
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            aria-label={`Delete ${container.name}`}
+            disabled={!!pendingAction}
+            className="inline-flex size-10 items-center justify-center rounded-full text-label-2 can-hover:hover:bg-fill can-hover:hover:text-dead disabled:opacity-50"
+            onClick={() => setDeleting(true)}
+          >
+            <svg
+              aria-hidden="true"
+              width="19"
+              height="19"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              fill="none"
+            >
+              <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" />
+            </svg>
+          </button>
+          {deleting && (
+            <ConfirmSheet
+              key={container.id}
+              open
+              title={`Delete ${container.name}?`}
+              description="Files stored inside this container will be permanently lost. Images and volumes will be kept."
+              confirmationName={container.name}
+              confirmLabel="Delete"
+              pending={!!pendingAction}
+              onClose={() => setDeleting(false)}
+              onConfirm={() => {
+                setDeleting(false);
+                onAction(container, "delete");
+              }}
+            />
+          )}
+        </>
+      )}
+    </div>
   );
 }

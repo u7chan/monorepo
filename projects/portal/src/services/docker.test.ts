@@ -77,6 +77,21 @@ describe("container actions", () => {
     expect(container.state).toBe("running");
   });
 
+  test("削除は停止済みで名前が完全一致した場合だけ許可する", async () => {
+    process.env.USE_MOCK_DATA = "true";
+    await expect(
+      runContainerAction("ghi012jkl345678", "delete", "redis-cache"),
+    ).resolves.toBeUndefined();
+    await expect(
+      runContainerAction("ghi012jkl345678", "delete", "Redis-cache"),
+    ).rejects.toMatchObject({ status: 400 });
+    await expect(runContainerAction("ghi012jkl345678", "delete")).rejects.toMatchObject({
+      status: 400,
+    });
+    await expect(
+      runContainerAction("abc123def456789", "delete", "nginx-proxy"),
+    ).rejects.toMatchObject({ status: 409 });
+  });
   test("存在しないコンテナは404エラー", async () => {
     process.env.USE_MOCK_DATA = "true";
 

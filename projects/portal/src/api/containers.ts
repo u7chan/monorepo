@@ -1,4 +1,4 @@
-import { isSameOriginRequest } from "../lib/request";
+import { isJsonRequest, isSameOriginRequest } from "../lib/request";
 import { filterContainers } from "../lib/containerState";
 import {
   ContainerActionError,
@@ -24,7 +24,7 @@ export function parseContainerListQuery(rawFilter: string | null): ContainerList
 }
 
 export function parseContainerAction(action: string): ContainerAction | undefined {
-  return action === "start" || action === "stop" ? action : undefined;
+  return action === "start" || action === "stop" || action === "delete" ? action : undefined;
 }
 
 export async function listContainers(req: Request): Promise<Response> {
@@ -70,14 +70,22 @@ export async function postContainerAction(
     return Response.json(
       {
         error: "Invalid container action",
-        message: "Action must be start or stop",
+        message: "Action must be start, stop or delete",
       },
       { status: 400 },
     );
   }
 
   try {
-    await runContainerAction(params.id, action);
+    let confirmation: string | undefined;
+    if (action === "delete") {
+      if (!isJsonRequest(req)) return Response.json({ message: "Expected JSON" }, { status: 415 });
+      const body = await req.json().catch(() => null);
+      if (typeof body?.name !== "string")
+        return Response.json({ message: "Container name required" }, { status: 400 });
+      confirmation = body.name;
+    }
+    await runContainerAction(params.id, action, confirmation);
 
     return Response.json({
       success: true,

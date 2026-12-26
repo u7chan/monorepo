@@ -5,7 +5,7 @@
 // 狭い画面で内容が窮屈になり、親指の届く位置にもない。何を止めるのかは、タイトルに
 // 対象の名前を入れて示す。
 
-import { useId } from "react";
+import { useId, useState } from "react";
 import { Sheet } from "./Sheet";
 
 interface ConfirmSheetProps {
@@ -13,6 +13,7 @@ interface ConfirmSheetProps {
   title: string;
   description: string;
   confirmLabel: string;
+  confirmationName?: string;
   pending?: boolean;
   onConfirm: () => void;
   onClose: () => void;
@@ -23,10 +24,12 @@ export function ConfirmSheet({
   title,
   description,
   confirmLabel,
+  confirmationName,
   pending = false,
   onConfirm,
   onClose,
 }: ConfirmSheetProps) {
+  const [typedName, setTypedName] = useState("");
   const titleId = useId();
   const descriptionId = useId();
 
@@ -50,10 +53,24 @@ export function ConfirmSheet({
             <p id={descriptionId} className="mt-1.5 text-footnote text-label-2">
               {description}
             </p>
+            {confirmationName && (
+              <label className="mt-4 block text-left text-subhead text-label [overflow-wrap:anywhere]">
+                Type <strong>{confirmationName}</strong> to confirm
+                <input
+                  data-autofocus
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  className="mt-2 w-full rounded-xl bg-fill px-3 py-2 text-body"
+                  value={typedName}
+                  onChange={(event) => setTypedName(event.target.value)}
+                />
+              </label>
+            )}
           </div>
           <button
             type="button"
-            disabled={pending}
+            disabled={pending || (confirmationName !== undefined && typedName !== confirmationName)}
             onClick={onConfirm}
             className="block min-h-14 w-full border-t border-separator text-title-3 text-dead transition-colors duration-150 can-hover:hover:bg-fill active:bg-fill disabled:opacity-50"
           >
@@ -63,7 +80,7 @@ export function ConfirmSheet({
 
         <button
           type="button"
-          data-autofocus
+          data-autofocus={confirmationName ? undefined : true}
           onClick={onClose}
           className="min-h-14 w-full shrink-0 rounded-card bg-sheet text-title-3 font-semibold text-label shadow-sheet transition-colors duration-150 can-hover:hover:bg-fill active:bg-fill-strong"
         >
