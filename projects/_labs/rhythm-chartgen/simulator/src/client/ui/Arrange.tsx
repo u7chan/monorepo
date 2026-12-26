@@ -24,7 +24,7 @@ const full = signal(true)
 const instruction = signal("")
 const progress = signal(0)
 const running = signal<AbortController | undefined>(undefined)
-const unconfirmed = signal<string | undefined>(undefined)
+const unconfirmed = signal(new Set<string>())
 const pending = signal<ReturnType<typeof createJob> | undefined>(undefined)
 pending.subscribe((job) => (interrupted.value = !!job))
 
@@ -54,7 +54,7 @@ const model = "AIアレンジ"
 player.original.subscribe(() => {
   running.value?.abort()
   pending.value = undefined
-  unconfirmed.value = undefined
+  unconfirmed.value = new Set()
   instruction.value = ""
   comparison.value = "標準"
   first.value = 1
@@ -185,7 +185,8 @@ async function save() {
     const result = await saveJson(chartFileName(song.summary.id, mode), chart)
     if (original !== player.original.value) return
     if (result === "saved") markSaved(mode)
-    if (result === "unknown") unconfirmed.value = mode
+    if (result === "unknown")
+      unconfirmed.value = new Set(unconfirmed.value).add(mode)
   } catch (error) {
     console.error(error)
     noticeError.value = "JSON を保存できませんでした"
@@ -194,7 +195,9 @@ async function save() {
 
 function markSaved(mode: string) {
   savedModes.value = new Set(savedModes.value).add(mode)
-  unconfirmed.value = undefined
+  unconfirmed.value = new Set(
+    [...unconfirmed.value].filter((name) => name !== mode),
+  )
 }
 
 function discardJob() {
@@ -435,7 +438,7 @@ function ArrangeForm() {
                 : "JSON を保存"}
             </button>
           )}
-          {expert && unconfirmed.value === player.mode.value && (
+          {expert && unconfirmed.value.has(player.mode.value) && (
             <div class="save-check">
               <small>ファイルを保存できたか確認してください。</small>
               <button
