@@ -46,21 +46,17 @@ export interface ContainerGroups {
   stopped: Container[];
 }
 
-/**
- * リンクを出すコンテナと出さないコンテナに分ける。開く先の無いカードは一覧の目的
- * (ポートを開く) に対してノイズになるため、リンクのあるグループの後ろへまとめる。
- */
-export function groupContainersByLinks(containers: Container[]): ContainerGroups {
+export function containerGroup(container: Container): keyof ContainerGroups {
+  if (matchesContainerFilter(container, "stopped")) return "stopped";
+  return hasContainerLinks(container) ? "linked" : "linkless";
+}
+
+export function groupContainersByLinks(
+  containers: Container[],
+  groupFor: (container: Container) => keyof ContainerGroups = containerGroup,
+): ContainerGroups {
   const groups: ContainerGroups = { linked: [], linkless: [], stopped: [] };
-
-  for (const container of containers) {
-    if (matchesContainerFilter(container, "stopped")) {
-      groups.stopped.push(container);
-      continue;
-    }
-    (hasContainerLinks(container) ? groups.linked : groups.linkless).push(container);
-  }
-
+  for (const container of containers) groups[groupFor(container)].push(container);
   return groups;
 }
 

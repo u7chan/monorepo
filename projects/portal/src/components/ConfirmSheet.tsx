@@ -5,7 +5,7 @@
 // 狭い画面で内容が窮屈になり、親指の届く位置にもない。何を止めるのかは、タイトルに
 // 対象の名前を入れて示す。
 
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Sheet } from "./Sheet";
 
 interface ConfirmSheetProps {
@@ -30,6 +30,9 @@ export function ConfirmSheet({
   onClose,
 }: ConfirmSheetProps) {
   const [typedName, setTypedName] = useState("");
+  useEffect(() => {
+    if (!open) setTypedName("");
+  }, [open]);
   const titleId = useId();
   const descriptionId = useId();
 
@@ -70,7 +73,9 @@ export function ConfirmSheet({
           </div>
           <button
             type="button"
-            disabled={pending || (confirmationName !== undefined && typedName !== confirmationName)}
+            disabled={
+              !open || pending || (confirmationName !== undefined && typedName !== confirmationName)
+            }
             onClick={onConfirm}
             className="block min-h-14 w-full border-t border-separator text-title-3 text-dead transition-colors duration-150 can-hover:hover:bg-fill active:bg-fill disabled:opacity-50"
           >

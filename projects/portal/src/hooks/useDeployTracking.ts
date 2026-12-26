@@ -1,3 +1,4 @@
+import { containerGroup } from "../lib/containerState";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   containerKey,
@@ -10,8 +11,10 @@ import type { Container } from "../types/container";
 /** 完了の表示を残す時間。欄が先に閉じ (DeployPanel)、そのあとボタンが元に戻る */
 const DONE_VISIBLE_MS = 6000;
 
+type PositionedDeploy = TrackedDeploy & { initialGroup: ReturnType<typeof containerGroup> };
+
 export interface DeployTracking {
-  deploys: ReadonlyMap<string, TrackedDeploy>;
+  deploys: ReadonlyMap<string, PositionedDeploy>;
   /** 入れ替わりを待っているデプロイがあるか */
   waiting: boolean;
   start: (container: Container, tag: string, workflowUrl: string | null) => void;
@@ -23,10 +26,10 @@ export interface DeployTracking {
  * カードの中に持つと、そこで経過が失われる。
  */
 export function useDeployTracking(containers: readonly Container[]): DeployTracking {
-  const [deploys, setDeploys] = useState<ReadonlyMap<string, TrackedDeploy>>(() => new Map());
+  const [deploys, setDeploys] = useState<ReadonlyMap<string, PositionedDeploy>>(() => new Map());
   const timers = useRef(new Set<number>());
 
-  const update = useCallback((key: string, next: TrackedDeploy | undefined) => {
+  const update = useCallback((key: string, next: PositionedDeploy | undefined) => {
     setDeploys((previous) => {
       const map = new Map(previous);
       if (next) {
@@ -45,6 +48,7 @@ export function useDeployTracking(containers: readonly Container[]): DeployTrack
         workflowUrl,
         containerId: container.id,
         startedAt: Date.now(),
+        initialGroup: containerGroup(container),
       });
     },
     [update],

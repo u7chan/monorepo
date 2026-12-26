@@ -8,6 +8,7 @@ import { GridIcon, ListIcon, TrayIcon, WarningIcon } from "./icons";
 import { SegmentedControl, type SegmentedOption } from "./SegmentedControl";
 import { readApiMessage, readStatusError, requestJson } from "../lib/apiClient";
 import {
+  containerGroup,
   groupContainersByLinks,
   isPortReachable,
   matchesContainerFilter,
@@ -286,16 +287,22 @@ export function ContainerList({ refreshInterval = 30000 }: ContainerListProps) {
     () =>
       groupContainersByLinks(
         state.containers.filter((item) => matchesContainerFilter(item, filter)),
+        (item) => {
+          const deploy = deployTracking.deploys.get(containerKey(item));
+          return filter === "all" && deploy && deploy.finishedAt === undefined
+            ? deploy.initialGroup
+            : containerGroup(item);
+        },
       ),
-    [state.containers, filter],
+    [state.containers, filter, deployTracking.deploys],
   );
   const visibleCount = groups.linked.length + groups.linkless.length + groups.stopped.length;
-  // 全件がリンク無しなら区切る相手がいないので、見出しは出さない。
   const stoppedHeading = groups.stopped.length > 0 && (
     <h2 className="col-span-full px-4 py-2 text-subhead font-semibold text-label-2">
       Stopped ({groups.stopped.length})
     </h2>
   );
+  // リンクありのグループがなければ、境界を示す必要がない。
   const showNoLinksHeading = groups.linked.length > 0 && groups.linkless.length > 0;
 
   const livePortCount = useMemo(

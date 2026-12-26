@@ -222,6 +222,11 @@ describe("groupContainersByLinks", () => {
     expect(containers.map((item) => item.name)).toEqual(["worker", "db"]);
   });
 
+  test("デプロイ中は一時停止や公開ポートの消失でグループを移動しない", () => {
+    const item = container({ state: "exited", ports: [] });
+    expect(groupContainersByLinks([item], () => "linked").linked).toEqual([item]);
+    expect(groupContainersByLinks([item]).stopped).toEqual([item]);
+  });
   test("空の配列はすべてのグループを空で返す", () => {
     expect(groupContainersByLinks([])).toEqual({ linked: [], linkless: [], stopped: [] });
   });
