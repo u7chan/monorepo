@@ -23,3 +23,15 @@ export function trialRange(
     end: Math.min(duration, timeline.toMs((last + 1) * bar)),
   }
 }
+
+export function lastPlayableBar(
+  timeline: Timeline,
+  chartMs: number,
+  decodedMs: number,
+) {
+  const limit = Math.min(chartMs, decodedMs)
+  const { ticksPerBar, toMs, toTick } = timeline
+  const bar = Math.max(1, Math.floor(toTick(limit) / ticksPerBar) + 1)
+  // tick への変換誤差で曲末ちょうどの小節を含めないようにする。
+  return bar > 1 && toMs((bar - 1) * ticksPerBar) >= limit ? bar - 1 : bar
+}

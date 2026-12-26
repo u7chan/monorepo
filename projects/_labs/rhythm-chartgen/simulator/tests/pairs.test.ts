@@ -6,7 +6,7 @@ import { createTrack } from "../src/client/game/session"
 import { differences } from "../src/client/game/differences"
 import { createLibrary } from "../src/server/library"
 import { loadPairs } from "../src/server/pairs"
-import { trialRange } from "../src/shared/pair"
+import { lastPlayableBar, trialRange } from "../src/shared/pair"
 import { createTimeline } from "../src/shared/timeline"
 import { chartOf } from "./helpers"
 
@@ -70,4 +70,13 @@ test("試遊用の番号と小節だけを読み、音源の不一致や番号�
   } finally {
     await rm(root, { recursive: true, force: true })
   }
+})
+
+test("譜面とデコード音源のどちらかが小節境界で終われば次の小節を含めない", () => {
+  const chart = chartOf([], { tempoMap: [{ tick: 0, bpm: 78 }] })
+  const t = createTimeline(chart.timing, 0)
+  const end = t.toMs(8 * t.ticksPerBar)
+  expect(lastPlayableBar(t, end, end + 20)).toBe(8)
+  expect(lastPlayableBar(t, end + 20, end)).toBe(8)
+  expect(lastPlayableBar(t, end + 20, end + 20)).toBe(9)
 })
