@@ -1,7 +1,10 @@
+import { arrangementRanges } from "../../shared/ranges"
 import { planAutomatically } from "./patterns/auto"
 import {
   alternatingPlan,
-  arrange,
+  adjustDensity,
+  agentPlan,
+  agentOptions,
   balanceOptions,
   balancePrompt,
 } from "./patterns/balance"
@@ -91,35 +94,50 @@ export async function generateArrangement(
 ) {
   if (!body || typeof body !== "object")
     throw new InputError("生成条件を指定してください")
-  const { mode, start, rolls } = body as Record<string, unknown>
+  const {
+    mode,
+    start,
+    rolls,
+    end,
+    notes,
+    instruction = "",
+  } = body as Record<string, unknown>
   if (
     (mode !== "pattern" && mode !== "ai") ||
     typeof rolls !== "boolean" ||
     typeof start !== "number" ||
     !Number.isSafeInteger(start) ||
     start < 0 ||
-    (mode === "ai" && !start)
+    typeof instruction !== "string" ||
+    instruction.length > 1000 ||
+    (end !== undefined &&
+      (!start ||
+        typeof end !== "number" ||
+        !Number.isSafeInteger(end) ||
+        end - start < 3 ||
+        end - start > 7))
   )
     throw new InputError("対象の小節と生成方式を確認してください")
   if (mode === "ai" && !choose)
     throw new InputError("AI キーが設定されていません")
   const master = parseMaster(masterData)
-  let chart = parseChart(chartData)
+  const original = parseChart(chartData)
+  let chart =
+    notes === undefined ? original : parseChart({ ...original, notes })
   checkOriginal(chart, master)
   const timeline = createTimeline(chart)
   const bar = timeline.ticksPerBar
-  const last = Math.floor((chart.notes.at(-1)?.tick ?? 0) / bar) + 1
-  const ranges: BarRange[] = []
-  if (start) ranges.push([start, start + 3])
-  else {
-    for (let first = 1; first <= last; first += 8) {
-      const count = last - first + 1
-      if (count > 8 && count < 12) {
-        ranges.push([first, last - 4], [last - 3, last])
-        break
-      }
-      ranges.push([first, Math.max(first + 3, Math.min(first + 7, last))])
-    }
+  const last = Math.max(
+    4,
+    Math.floor((original.notes.at(-1)?.tick ?? 0) / bar) + 1,
+  )
+  const ranges: BarRange[] = start
+    ? [[start, typeof end === "number" ? end : start + 3]]
+    : arrangementRanges(last)
+  const density = Array<number>(Math.min(last, 4096)).fill(0)
+  for (const note of original.notes) {
+    const i = Math.floor(note.tick / bar)
+    if (i < density.length) density[i] = density[i]! + 1
   }
   let restored = 0,
     calls = 0,
@@ -127,7 +145,7 @@ export async function generateArrangement(
   for (const bars of ranges) {
     signal.throwIfAborted()
     if (
-      !start &&
+      (!start || end !== undefined) &&
       !chart.notes.some(
         (n) => n.tick >= (bars[0] - 1) * bar && n.tick < bars[1] * bar,
       )
@@ -137,32 +155,27 @@ export async function generateArrangement(
     const base = planAutomatically(chart, phrase)
     const groups = balanceOptions(phrase, base)
     let plan = alternatingPlan(phrase, groups)
-    if (
-      mode === "ai" &&
-      choose &&
-      groups.some((g) => new Set(Object.values(g.options)).size > 1)
-    ) {
-      const choices = await choose(balancePrompt(phrase, groups), signal)
+    let choices: unknown
+    if (mode === "ai" && choose) {
+      const options = agentOptions(chart, phrase, groups)
+      choices = await choose(
+        balancePrompt(phrase, options, instruction, density),
+        signal,
+      )
+      signal.throwIfAborted()
       calls++
-      const lanes = arrange(groups, choices)
-      if (!lanes) throw new InputError("AI の選択が候補と一致しません")
-      plan = {
-        version: 1,
-        bars,
-        segments: [
-          { pattern: "lanes", slots: [0, phrase.slots.length - 1], lanes },
-        ],
-      }
+      const selected = agentPlan(phrase, options, choices)
+      if (!selected) throw new InputError("AI の選択が候補と一致しません")
+      plan = selected
     }
     let result = evaluatePlan(chart, phrase, plan)
     if (!result.report.ok) {
-      if (calls) throw new InputError("AI の配置が運指検査に合格しませんでした")
       result = evaluatePlan(chart, phrase, base)
       fallback++
     }
     if (!result.report.ok) throw new InputError("運指検査に合格しませんでした")
-    chart = result.chart
-    if (rolls) {
+    chart = adjustDensity(result.chart, phrase, groups, choices)
+    if (rolls && !(Array.isArray(choices) && choices.includes("light"))) {
       const adjusted = restoreRolls(master, chart, phrase)
       chart = adjusted.chart
       restored += adjusted.rolls

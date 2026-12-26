@@ -356,3 +356,92 @@
     padding-block: 12px;
   }
 }
+.library:has(.arrange) {
+  overflow-y: auto;
+}
+.arrange textarea,
+.overview-caption select {
+  background: var(--bg);
+  color: var(--ink);
+  border: 1px solid var(--control);
+  border-radius: 6px;
+  padding: 6px;
+  font: inherit;
+  max-width: 100%;
+  min-width: 0;
+}
+.arrange textarea {
+  resize: vertical;
+  width: 100%;
+}
+.presets {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.presets button {
+  min-height: 24px;
+  padding: 2px 6px;
+  font-size: 11px;
+}
+.job {
+  display: grid;
+  gap: 6px;
+  color: var(--mint);
+}
+.job progress {
+  width: 100%;
+  accent-color: var(--mint);
+}
+.job,
+.variants {
+  overflow-wrap: anywhere;
+}
+.busy-banner::before {
+  content: "";
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.overview-caption:has(select) {
+  display: grid;
+  justify-items: center;
+  font-size: 12px;
+  min-width: 0;
+}
+.overview-caption select {
+  padding: 2px 5px;
+  color: var(--mint);
+}
+fieldset.arrange-controls {
+  border: 0;
+  min-width: 0;
+}
+.arrange:has(.job) .arrange-controls {
+  display: none;
+}
+.overview-tools select {
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 12px;
+  padding: 4px;
+}
+@media (width<=600px) {
+  .overview-tools {
+    flex-wrap: wrap;
+    gap: 2px;
+  }
+  .overview:has(.overview-tools select) {
+    grid-template-rows: auto 44px minmax(0, 1fr) 32px 40px;
+  }
+}
