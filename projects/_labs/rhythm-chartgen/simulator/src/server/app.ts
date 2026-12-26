@@ -1,3 +1,5 @@
+import { generateArrangement, type Choose } from "./arrange"
+import { InputError } from "./arrange/shape"
 import { Hono } from "hono"
 import type { BuildOptions } from "../shared/contract"
 import { ChartgenCommandError } from "./chartgen"
@@ -7,10 +9,13 @@ const BPM_MIN = 20
 const BPM_MAX = 400
 const TIME_SIGNATURE = /^([2-7])\/4$/
 
-export function createApp(library: Library) {
+export function createApp(library: Library, choose?: Choose) {
+  let running = false
   const app = new Hono()
 
   app.onError((error, c) => {
+    if (error instanceof InputError)
+      return c.json({ error: error.message }, 400)
     if (
       error instanceof LibraryError ||
       error instanceof ChartgenCommandError
@@ -22,6 +27,33 @@ export function createApp(library: Library) {
   })
 
   return app
+    .get("/api/arrange", (c) => c.json({ ai: !!choose }))
+    .post("/api/songs/:id/arrange", async (c) => {
+      if (c.req.header("X-Chartgen") !== "arrange")
+        return c.json({ error: "生成操作を確認してください" }, 400)
+      if (running) return c.json({ error: "別の譜面を生成中です" }, 409)
+      running = true
+      try {
+        const id = c.req.param("id")
+        const [master, expert] = await Promise.all([
+          library.file(id, "master.json"),
+          library.file(id, "expert.json"),
+        ])
+        if (!master || !expert)
+          throw new LibraryError("EXPERT 譜面が見つかりません", 404)
+        const body: unknown = await c.req.json().catch(() => null)
+        const result = await generateArrangement(
+          await master.json(),
+          await expert.json(),
+          body,
+          choose,
+          c.req.raw.signal,
+        )
+        return c.json(result)
+      } finally {
+        running = false
+      }
+    })
     .get("/api/songs", async (c) => c.json(await library.list()))
     .post("/api/songs", async (c) => {
       let form: FormData

@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test"
-import { chordName } from "../src/keys"
-import { expandPlan } from "../src/patterns/expand"
+import { chordName } from "@arrange/keys"
+import { expandPlan } from "@arrange/patterns/expand"
 import {
   checkPlan,
   type Pattern,
   parsePlan,
   type Segment,
-} from "../src/patterns/plan"
+} from "@arrange/patterns/plan"
 import { every, phraseOf, planOf } from "./helpers"
 
 function expand(chords: [number, string][], segments: Segment[]) {

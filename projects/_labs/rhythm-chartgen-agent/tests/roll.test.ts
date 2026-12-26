@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
-import { rollCandidate } from "../src/roll"
-import { handOf } from "../src/keys"
-import { validate } from "../src/validator/validate"
+import { rollCandidate } from "@arrange/roll"
+import { handOf } from "@arrange/keys"
+import { validate } from "@arrange/validator/validate"
 import { BAR, phraseOf } from "./helpers"
 
 const end = BAR * 4

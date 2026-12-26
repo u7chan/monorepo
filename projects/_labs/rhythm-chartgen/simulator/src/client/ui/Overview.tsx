@@ -21,16 +21,20 @@ function Caption({ id, counts }: { id: string; counts: number[] }) {
 export function Overview({
   bars,
   close,
+  move,
 }: {
   bars: Pair["bars"]
   close: () => void
+  move?: (delta: number) => void
 }) {
   const song = player.song.value
-  const other = player.reference.value
+  const original = player.original.value
+  const comparing = player.difficulty.value === "expert" && song !== original
+  const other = player.reference.value ?? (comparing ? original : undefined)
   const difficulty = player.difficulty.value
   const left = song?.charts.get(difficulty)?.track
   const right = other?.charts.get(difficulty)?.track
-  if (!song || !other || !left || !right) return null
+  if (!song || !left) return null
   const { timeline } = song
   const downward = settings.overviewDirection.value === "down"
   const orient = (ratio: number) => (downward ? ratio : 1 - ratio)
@@ -38,7 +42,7 @@ export function Overview({
     timeline,
     bars,
     left,
-    right,
+    right ?? left,
     context.value,
     player.duration,
   )
@@ -66,12 +70,37 @@ export function Overview({
     player.seek(Math.max(0, timeline.toMs(target) + settings.offset.value))
   }
   return (
-    <section class="overview" aria-label="区間全体の譜面">
+    <section
+      class={right ? "overview" : "overview single"}
+      aria-label="区間全体の譜面"
+    >
       <div class="overview-tools">
         <button type="button" onClick={close}>
           ← 演奏画面
         </button>
+        {move && (
+          <button
+            type="button"
+            aria-label="前の4小節"
+            disabled={bars[0] === 1}
+            onClick={() => move(-4)}
+          >
+            ‹
+          </button>
+        )}
         <strong>{bars.join("〜")} 小節</strong>
+        {move && (
+          <button
+            type="button"
+            aria-label="次の4小節"
+            disabled={
+              timeline.toMs(bars[1] * timeline.ticksPerBar) >= player.duration
+            }
+            onClick={() => move(4)}
+          >
+            ›
+          </button>
+        )}
         <button
           type="button"
           aria-pressed={context.value ? "true" : "false"}
@@ -81,15 +110,28 @@ export function Overview({
         </button>
       </div>
       <div class="overview-labels">
-        <Caption id={song.summary.id} counts={counts[0]} />
-        <button
-          type="button"
-          onClick={() => player.swap()}
-          aria-label="左右入替"
-        >
-          ⇄
-        </button>
-        <Caption id={other.summary.id} counts={counts[1]} />
+        <Caption
+          id={
+            move
+              ? right
+                ? player.mode.value
+                : difficulty.toUpperCase()
+              : song.summary.id
+          }
+          counts={counts[0]}
+        />
+        {player.reference.value && (
+          <button
+            type="button"
+            onClick={() => player.swap()}
+            aria-label="左右入替"
+          >
+            ⇄
+          </button>
+        )}
+        {other && (
+          <Caption id={move ? "標準" : other.summary.id} counts={counts[1]} />
+        )}
       </div>
       <div
         class="overview-grid"
@@ -115,7 +157,7 @@ export function Overview({
             class={"overview-row" + (slot.outside ? " outside" : "")}
             style={{ top: orient(slot.at) * 100 + "%" }}
           >
-            {[slot.left, slot.right].map((lanes) => (
+            {(right ? [slot.left, slot.right] : [slot.left]).map((lanes) => (
               <div class="overview-lanes">
                 {lanes.map((lane) => (
                   <i
@@ -131,7 +173,7 @@ export function Overview({
         <div ref={cursor} class="overview-cursor" />
       </div>
       <div class="overview-keys">
-        {counts.map((side) => (
+        {(right ? counts : [counts[0]]).map((side) => (
           <div>
             {side.map((count, i) => (
               <span>
@@ -151,11 +193,17 @@ export function Overview({
         >
           {downward ? "↓ 上から下" : "↑ 下から上"}
         </button>
-        <b>◆ 配置差 {count("placement")}</b>
-        <b class="count">■ 打数差 {count("count")}</b>
-        <b class="one-side">
-          ◀ 左のみ {count("left")}　右のみ {count("right")} ▶
-        </b>
+        {right ? (
+          <>
+            <b>◆ 配置差 {count("placement")}</b>
+            <b class="count">■ 打数差 {count("count")}</b>
+            <b class="one-side">
+              ◀ 左のみ {count("left")}　右のみ {count("right")} ▶
+            </b>
+          </>
+        ) : (
+          <span>譜面をクリックして移動</span>
+        )}
       </div>
     </section>
   )

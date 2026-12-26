@@ -6,9 +6,9 @@ import { createLibrary } from "../../rhythm-chartgen/simulator/src/server/librar
 import { parseChart } from "../../rhythm-chartgen/simulator/src/shared/contract"
 import { blind } from "../src/blind"
 import { main } from "../src/cli"
-import type { Plan } from "../src/patterns/plan"
-import type { Phrase } from "../src/tools/phrase"
-import type { Report } from "../src/validator/validate"
+import type { Plan } from "@arrange/patterns/plan"
+import type { Phrase } from "@arrange/tools/phrase"
+import type { Report } from "@arrange/validator/validate"
 import { BAR, every, planOf, songOf } from "./helpers"
 
 let root: string

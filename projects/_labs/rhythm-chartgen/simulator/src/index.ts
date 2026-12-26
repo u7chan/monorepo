@@ -1,3 +1,4 @@
+import { openCode } from "./server/arrange"
 import { access, constants } from "node:fs/promises"
 import { resolve } from "node:path"
 import page from "./client/index.html"
@@ -8,6 +9,7 @@ const songsDir = resolve(
   process.env.SONGS_DIR ?? resolve(import.meta.dir, "../../songs"),
 )
 
+const key = process.env.OPENCODE_API_KEY?.trim()
 const server = Bun.serve({
   hostname: process.env.HOST ?? "127.0.0.1",
   port: process.env.PORT ?? 3000,
@@ -15,7 +17,8 @@ const server = Bun.serve({
   maxRequestBodySize: MAX_AUDIO_BYTES + 10 * 1024 * 1024,
   idleTimeout: 180,
   routes: { "/": page },
-  fetch: createApp(createLibrary(songsDir)).fetch,
+  fetch: createApp(createLibrary(songsDir), key ? openCode(key) : undefined)
+    .fetch,
 })
 
 console.log(`Simulator: ${server.url}`)

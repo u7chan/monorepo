@@ -75,3 +75,19 @@ export function alternatingPlan(phrase: Phrase, groups: BalanceOptions): Plan {
     ],
   }
 }
+
+export function balancePrompt(phrase: Phrase, groups: BalanceOptions) {
+  return (
+    `4鍵 EXPERT。左手DF、右手JK。半小節ごとに反復の覚えやすさと変化、左右の負荷、アクセント、次への接続を考慮。half は区間内の半小節番号、first は同じリズムの初出。rhythm は相対tickと打鍵数、accents は重要度。各初出は固定。occurrence が2以上の箇所だけ順に keep（方式B）、repeat（初出を再使用）、mirror（初出の左右反転）から選ぶ。左右の総打数と連続負荷を抑え、同じ鍵の間隔を守る。before/afterはDFJK順に区間端の打鍵から区間外までのms。JSON {"intent":"日本語で選択理由","choices":["mirror","repeat"]} のみ。choices は必ず${groups.filter((g) => g.occurrence > 1).length}件。
+` +
+    JSON.stringify({
+      ppq: phrase.ppq,
+      timeSignature: phrase.timeSignature,
+      jackGapMs: phrase.jackGapMs,
+      before: phrase.before.map((n) => n?.gapMs ?? null),
+      after: phrase.after.map((n) => n?.gapMs ?? null),
+      gapsMs: phrase.slots.map((s) => s.gapMs),
+      groups,
+    })
+  )
+}

@@ -1,13 +1,17 @@
-import { rollCandidate } from "./roll"
+import { rollCandidate } from "@arrange/roll"
 import { randomInt } from "node:crypto"
 import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { basename, dirname, join } from "node:path"
 import { isDeepStrictEqual } from "node:util"
-import { parsePlan } from "./patterns/plan"
-import { array, InputError, integer, object, oneOf, pair } from "./shape"
-import { evaluatePlan } from "./tools/evaluate"
+import { parsePlan } from "@arrange/patterns/plan"
+import { array, InputError, integer, object, oneOf, pair } from "@arrange/shape"
+import { evaluatePlan } from "@arrange/tools/evaluate"
 import { formatJson, readJson } from "./tools/json"
-import { type BarRange, type Phrase, extractPhrase } from "./tools/phrase"
+import {
+  type BarRange,
+  type Phrase,
+  extractPhrase,
+} from "@arrange/tools/phrase"
 import { loadSong } from "./tools/song"
 
 const methods = ["A", "B", "C", "D", "E"] as const

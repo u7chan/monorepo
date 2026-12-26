@@ -1,8 +1,8 @@
-import { parsePlan, type Plan } from "../patterns/plan"
-import { InputError } from "../shape"
-import type { Chart } from "../tools/contract"
-import { evaluatePlan } from "../tools/evaluate"
-import type { Phrase } from "../tools/phrase"
+import { parsePlan, type Plan } from "@arrange/patterns/plan"
+import { InputError } from "@arrange/shape"
+import type { Chart } from "@arrange/tools/contract"
+import { evaluatePlan } from "@arrange/tools/evaluate"
+import type { Phrase } from "@arrange/tools/phrase"
 import type { Candidate } from "../tools/song"
 
 export type Method = "C" | "D" | "E" | "G"

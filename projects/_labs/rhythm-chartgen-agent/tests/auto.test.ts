@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test"
-import { chordName } from "../src/keys"
-import { planAutomatically } from "../src/patterns/auto"
-import { evaluatePlan } from "../src/tools/evaluate"
-import { extractPhrase } from "../src/tools/phrase"
+import { chordName } from "@arrange/keys"
+import { planAutomatically } from "@arrange/patterns/auto"
+import { evaluatePlan } from "@arrange/tools/evaluate"
+import { extractPhrase } from "@arrange/tools/phrase"
 import { BAR, every, phraseOf, songOf } from "./helpers"
 
 const HALF = BAR / 2

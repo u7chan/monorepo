@@ -1,4 +1,4 @@
-import { InputError } from "../shape"
+import { InputError } from "@arrange/shape"
 
 export async function readBytes(path: string): Promise<Uint8Array> {
   try {
