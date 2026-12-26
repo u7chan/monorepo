@@ -1,7 +1,7 @@
 # -----------------------------------------------
 # core stage
 # -----------------------------------------------
-FROM python:3.15.2-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS core
+FROM python:3.15.3-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a AS core
 
 COPY --from=ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f /uv /bin/
 
@@ -25,7 +25,7 @@ RUN uv run chartgen demo -o demo.wav && \
 # -----------------------------------------------
 # python production dependencies stage
 # -----------------------------------------------
-FROM python:3.15.2-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS python-production
+FROM python:3.15.3-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a AS python-production
 
 COPY --from=ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f /uv /bin/
 
@@ -68,7 +68,7 @@ RUN bun install --frozen-lockfile --production --ignore-scripts
 # -----------------------------------------------
 # final stage
 # -----------------------------------------------
-FROM python:3.15.2-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS final
+FROM python:3.15.3-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a AS final
 
 ARG COMMIT_HASH=""
 ENV COMMIT_HASH=${COMMIT_HASH} \
