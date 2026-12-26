@@ -1,5 +1,6 @@
 import { signal } from "hono/jsx/signal"
 import { parseChart } from "../../shared/contract"
+import { lastPlayableBar } from "../../shared/pair"
 import { sameTiming } from "../../shared/timeline"
 import { player } from "../player"
 import { Overview } from "./Overview"
@@ -19,8 +20,8 @@ player.original.subscribe(() => {
   info.value = new Map()
 })
 function lastBar() {
-  const t = player.song.value!.timeline
-  return Math.max(1, Math.ceil(t.toTick(player.duration) / t.ticksPerBar))
+  const { timeline, master } = player.song.value!
+  return lastPlayableBar(timeline, master.audio.durationMs, player.duration)
 }
 function move(delta: number) {
   first.value = Math.max(1, Math.min(lastBar(), first.value + delta))
@@ -123,7 +124,9 @@ export function Arrange() {
   const song = player.song.value
   if (!song) return null
   const disabled = !!busy.value || !!player.loading.value
-  const short = first.value + 3 > lastBar()
+  const last = lastBar()
+  const tooShort = last < 4
+  const short = first.value + 3 > last
   const expert = player.difficulty.value === "expert"
   return (
     <div class="arrange">
@@ -132,7 +135,10 @@ export function Arrange() {
         type="button"
         aria-pressed={visible.value ? "true" : "false"}
         onClick={() => {
-          if (!visible.value && !info.value.get(player.mode.value)?.start)
+          if (
+            !visible.value &&
+            !(expert && info.value.get(player.mode.value)?.start)
+          )
             current()
           visible.value = !visible.value
         }}
@@ -158,7 +164,7 @@ export function Arrange() {
                 aria-label="開始小節"
                 type="number"
                 min="1"
-                max={lastBar()}
+                max={last}
                 value={first.value}
                 onInput={(e) => {
                   const n = (e.currentTarget as HTMLInputElement).valueAsNumber
@@ -174,7 +180,7 @@ export function Arrange() {
                   input.value = String(first.value)
                 }}
               />
-              <span>〜 {Math.min(lastBar(), first.value + 3)} 小節</span>
+              <span>〜 {Math.min(last, first.value + 3)} 小節</span>
               <button type="button" onClick={current}>
                 現在地
               </button>
@@ -190,6 +196,7 @@ export function Arrange() {
             <label>
               <input
                 type="checkbox"
+                disabled={tooShort}
                 checked={full.value}
                 onChange={() => (full.value = !full.value)}
               />{" "}
@@ -197,7 +204,7 @@ export function Arrange() {
             </label>
             <button
               type="button"
-              disabled={disabled || (!full.value && short)}
+              disabled={disabled || tooShort || (!full.value && short)}
               onClick={() => generate(pattern)}
             >
               パターン強化を生成
@@ -210,11 +217,13 @@ export function Arrange() {
               AIアレンジを生成
             </button>
             <small>
-              {short
-                ? "開始位置を4小節分確保してください。"
-                : ai.value
-                  ? "AI は4小節のリズムと配置候補を OpenCode Go に送信します。"
-                  : "AI はサーバーにキー設定が必要です。"}
+              {tooShort
+                ? "4小節以上の曲で利用できます。"
+                : short
+                  ? "開始位置を4小節分確保してください。"
+                  : ai.value
+                    ? "AI は4小節のリズムと配置候補を OpenCode Go に送信します。"
+                    : "AI はサーバーにキー設定が必要です。"}
             </small>
           </div>
         </details>
