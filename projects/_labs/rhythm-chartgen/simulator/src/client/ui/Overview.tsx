@@ -1,16 +1,47 @@
 import { signal } from "hono/jsx/signal"
+import { compareRows } from "../game/differences"
 import { overview } from "../game/overview"
 import { player } from "../player"
 import { settings } from "../settings"
 import type { Pair } from "../../shared/pair"
 
+export const comparison = signal("標準")
 const context = signal(true)
 const keys = "DFJK"
 
-function Caption({ id, counts }: { id: string; counts: number[] }) {
+function Caption({
+  id,
+  counts,
+  side,
+}: {
+  side?: "左" | "右" | undefined
+  id: string
+  counts: number[]
+}) {
   return (
     <div class="overview-caption">
-      <strong>{id}</strong>
+      {side ? (
+        <select
+          aria-label={side + "の譜面"}
+          value={id}
+          onChange={(e) => {
+            const name = (e.currentTarget as HTMLSelectElement).value
+            if (side === "左") {
+              if (name === comparison.value)
+                comparison.value = player.mode.value
+              player.useArrangement(name)
+            } else comparison.value = name
+          }}
+        >
+          {["標準", ...player.variants.value.keys()].map((name) => (
+            <option value={name} selected={name === id}>
+              {name}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <strong>{id}</strong>
+      )}
       <span>
         左手 {counts[0]! + counts[1]!}　右手 {counts[2]! + counts[3]!}
       </span>
@@ -22,15 +53,24 @@ export function Overview({
   bars,
   close,
   move,
+  span,
 }: {
   bars: Pair["bars"]
   close: () => void
   move?: (delta: number) => void
+  span?: { value: number }
 }) {
   const song = player.song.value
   const original = player.original.value
-  const comparing = player.difficulty.value === "expert" && song !== original
-  const other = player.reference.value ?? (comparing ? original : undefined)
+  const comparing =
+    player.difficulty.value === "expert" &&
+    !!move &&
+    player.variants.value.size > 0
+  const other =
+    player.reference.value ??
+    (comparing
+      ? (player.variants.value.get(comparison.value) ?? original)
+      : undefined)
   const difficulty = player.difficulty.value
   const left = song?.charts.get(difficulty)?.track
   const right = other?.charts.get(difficulty)?.track
@@ -48,6 +88,27 @@ export function Overview({
   )
   const active = slots.filter((s) => !s.outside)
   const count = (kind: string) => active.filter((s) => s.kind === kind).length
+  const nextDifference = () => {
+    if (!right || !move) return
+    const changed = compareRows(left, right).filter((r) => r.changed)
+    const next =
+      changed.find(
+        (r) =>
+          r.tick >
+            timeline.toTick(player.position - settings.offset.value) + 0.01 &&
+          r.tick >= (bars[0] - 1) * timeline.ticksPerBar,
+      ) ?? changed[0]
+    if (next) {
+      if (
+        next.tick >= bars[1] * timeline.ticksPerBar ||
+        next.tick < (bars[0] - 1) * timeline.ticksPerBar
+      )
+        move(Math.floor(next.tick / timeline.ticksPerBar) + 1 - bars[0])
+      player.clearLoop()
+      player.seek(next.time + settings.offset.value)
+    }
+  }
+  const size = span?.value ?? 4
   const cursor = (line: HTMLElement) => {
     const update = (ms: number) => {
       const at = fraction(timeline.toTick(ms - settings.offset.value))
@@ -55,7 +116,16 @@ export function Overview({
       line.style.top = orient(at) * 100 + "%"
     }
     update(player.position)
-    return player.onFrame(update)
+    return player.onFrame((ms) => {
+      update(ms)
+      if (move && player.playing.value && !player.loop.value) {
+        const bar =
+          Math.floor(
+            timeline.toTick(ms - settings.offset.value) / timeline.ticksPerBar,
+          ) + 1
+        if (bar > bars[1] || (bar >= 1 && bar < bars[0])) move(bar - bars[0])
+      }
+    })
   }
   const seek = (e: MouseEvent) => {
     const box = (e.currentTarget as HTMLElement).getBoundingClientRect()
@@ -81,22 +151,40 @@ export function Overview({
         {move && (
           <button
             type="button"
-            aria-label="前の4小節"
+            aria-label={"前の" + size + "小節"}
             disabled={bars[0] === 1}
-            onClick={() => move(-4)}
+            onClick={() => move(-size)}
           >
             ‹
           </button>
         )}
+        {span && (
+          <select
+            aria-label="表示小節数"
+            value={size}
+            onChange={(e) =>
+              (span.value = Number(
+                (e.currentTarget as HTMLSelectElement).value,
+              ))
+            }
+          >
+            {[2, 4, 8].map((n) => (
+              <option selected={size === n} value={n}>
+                {n}小節
+              </option>
+            ))}
+          </select>
+        )}
+        {comparing && <button onClick={nextDifference}>次の差分</button>}
         <strong>{bars.join("〜")} 小節</strong>
         {move && (
           <button
             type="button"
-            aria-label="次の4小節"
+            aria-label={"次の" + size + "小節"}
             disabled={
               timeline.toMs(bars[1] * timeline.ticksPerBar) >= player.duration
             }
-            onClick={() => move(4)}
+            onClick={() => move(size)}
           >
             ›
           </button>
@@ -118,8 +206,21 @@ export function Overview({
                 : difficulty.toUpperCase()
               : song.summary.id
           }
+          side={comparing ? "左" : undefined}
           counts={counts[0]}
         />
+        {comparing && (
+          <button
+            aria-label="左右入替"
+            onClick={() => {
+              const left = player.mode.value
+              player.useArrangement(comparison.value)
+              comparison.value = left
+            }}
+          >
+            ⇄
+          </button>
+        )}
         {player.reference.value && (
           <button
             type="button"
@@ -130,7 +231,11 @@ export function Overview({
           </button>
         )}
         {other && (
-          <Caption id={move ? "標準" : other.summary.id} counts={counts[1]} />
+          <Caption
+            side={comparing ? "右" : undefined}
+            id={move ? comparison.value : other.summary.id}
+            counts={counts[1]}
+          />
         )}
       </div>
       <div
