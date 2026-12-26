@@ -37,7 +37,7 @@ describe("ContainerCard", () => {
     const markup = renderCard();
 
     expect(markup).toContain('title="app">app</h3>');
-    expect(markup).toContain("Up 3 days");
+    expect(markup).toContain("Up 3d");
   });
 
   test("status が空なら state を描画する", () => {
@@ -195,7 +195,7 @@ describe("ContainerListItem", () => {
     const markup = renderListItem();
 
     expect(markup).toContain('title="app">app</h3>');
-    expect(markup).toContain("Up 3 days");
+    expect(markup).toContain("Up 3d");
   });
 
   test("running の公開ポートをリンクにする", () => {

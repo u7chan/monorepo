@@ -50,6 +50,7 @@ export async function fetchContainers(all: boolean = false): Promise<Container[]
 export async function validateContainerAction(
   containerId: string,
   action: ContainerAction,
+  confirmation?: string,
 ): Promise<Container> {
   const containers = await fetchContainers(true);
   const container = containers.find((c) => c.id === containerId);
@@ -66,17 +67,24 @@ export async function validateContainerAction(
     throw new ContainerActionError(`Container must be running to stop: ${container.name}`, 409);
   }
 
+  if (action === "delete") {
+    if (container.state !== "exited")
+      throw new ContainerActionError("Only exited containers can be deleted", 409);
+    if (!confirmation || confirmation !== container.name)
+      throw new ContainerActionError("Container name does not match", 400);
+  }
   return container;
 }
 
 /**
- * Dockerコンテナを起動/停止
+ * Dockerコンテナを起動/停止/削除
  */
 export async function runContainerAction(
   containerId: string,
   action: ContainerAction,
+  confirmation?: string,
 ): Promise<void> {
-  await validateContainerAction(containerId, action);
+  await validateContainerAction(containerId, action, confirmation);
 
   if (isMockMode()) {
     console.log(`[MOCK MODE] ${action} container: ${containerId}`);
@@ -89,6 +97,10 @@ export async function runContainerAction(
       return;
     }
 
+    if (action === "delete") {
+      await Bun.$`docker rm ${containerId}`;
+      return;
+    }
     await Bun.$`docker stop ${containerId}`;
   } catch (error) {
     console.error(`Failed to ${action} container:`, error);

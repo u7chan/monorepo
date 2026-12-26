@@ -8,6 +8,7 @@ import { GridIcon, ListIcon, TrayIcon, WarningIcon } from "./icons";
 import { SegmentedControl, type SegmentedOption } from "./SegmentedControl";
 import { readApiMessage, readStatusError, requestJson } from "../lib/apiClient";
 import {
+  containerGroup,
   groupContainersByLinks,
   isPortReachable,
   matchesContainerFilter,
@@ -212,21 +213,34 @@ export function ContainerList({ refreshInterval = 30000 }: ContainerListProps) {
         const data = (await requestJson(
           `/api/containers/${container.id}/${action}`,
           (status) => `HTTP error! status: ${status}`,
-          { init: { method: "POST" }, readError: readApiMessage },
+          {
+            init:
+              action === "delete"
+                ? {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ name: container.name }),
+                  }
+                : { method: "POST" },
+            readError: readApiMessage,
+          },
         )) as { mock?: boolean };
 
         if (data.mock) {
           setState((prev) => ({
             ...prev,
-            containers: prev.containers.map((item) =>
-              item.id === container.id
-                ? {
-                    ...item,
-                    state: action === "start" ? ("running" as const) : ("exited" as const),
-                    status: action === "start" ? "Up just now" : "Exited (0) just now",
-                  }
-                : item,
-            ),
+            containers:
+              action === "delete"
+                ? prev.containers.filter((item) => item.id !== container.id)
+                : prev.containers.map((item) =>
+                    item.id === container.id
+                      ? {
+                          ...item,
+                          state: action === "start" ? ("running" as const) : ("exited" as const),
+                          status: action === "start" ? "Up just now" : "Exited (0) just now",
+                        }
+                      : item,
+                  ),
             lastUpdated: new Date(),
           }));
           return;
@@ -273,11 +287,22 @@ export function ContainerList({ refreshInterval = 30000 }: ContainerListProps) {
     () =>
       groupContainersByLinks(
         state.containers.filter((item) => matchesContainerFilter(item, filter)),
+        (item) => {
+          const deploy = deployTracking.deploys.get(containerKey(item));
+          return filter === "all" && deploy && deploy.finishedAt === undefined
+            ? deploy.initialGroup
+            : containerGroup(item);
+        },
       ),
-    [state.containers, filter],
+    [state.containers, filter, deployTracking.deploys],
   );
-  const visibleCount = groups.linked.length + groups.linkless.length;
-  // 全件がリンク無しなら区切る相手がいないので、見出しは出さない。
+  const visibleCount = groups.linked.length + groups.linkless.length + groups.stopped.length;
+  const stoppedHeading = groups.stopped.length > 0 && (
+    <h2 className="col-span-full px-4 py-2 text-subhead font-semibold text-label-2">
+      Stopped ({groups.stopped.length})
+    </h2>
+  );
+  // リンクありのグループがなければ、境界を示す必要がない。
   const showNoLinksHeading = groups.linked.length > 0 && groups.linkless.length > 0;
 
   const livePortCount = useMemo(
@@ -404,12 +429,16 @@ export function ContainerList({ refreshInterval = 30000 }: ContainerListProps) {
               <NoLinksHeading className="col-span-full border-t border-separator pt-2" />
             )}
             {groups.linkless.map((container) => renderItem(container, ContainerCard))}
+            {stoppedHeading}
+            {groups.stopped.map((container) => renderItem(container, ContainerCard))}
           </div>
         ) : (
           <div className="divide-y divide-separator overflow-hidden rounded-card bg-surface shadow-card">
             {groups.linked.map((container) => renderItem(container, ContainerListItem))}
             {showNoLinksHeading && <NoLinksHeading className="px-4 py-2" />}
             {groups.linkless.map((container) => renderItem(container, ContainerListItem))}
+            {stoppedHeading}
+            {groups.stopped.map((container) => renderItem(container, ContainerListItem))}
           </div>
         ))}
     </section>

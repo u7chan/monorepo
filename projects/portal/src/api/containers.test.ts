@@ -43,12 +43,13 @@ describe("parseContainerListQuery", () => {
 });
 
 describe("parseContainerAction", () => {
-  test("start と stop を受け付ける", () => {
+  test("start、stop、delete を受け付ける", () => {
     expect(parseContainerAction("start")).toBe("start");
+    expect(parseContainerAction("delete")).toBe("delete");
     expect(parseContainerAction("stop")).toBe("stop");
   });
 
-  test("start / stop 以外は受け付けない", () => {
+  test("start / stop / delete 以外は受け付けない", () => {
     expect(parseContainerAction("restart")).toBeUndefined();
     expect(parseContainerAction("START")).toBeUndefined();
     expect(parseContainerAction("")).toBeUndefined();
@@ -69,7 +70,7 @@ describe("postContainerAction", () => {
     expect(await response.json()).toEqual({ error: "Cross-origin request is not allowed" });
   });
 
-  test("start / stop 以外のアクションは 400 を返す", async () => {
+  test("start / stop / delete 以外のアクションは 400 を返す", async () => {
     const response = await postContainerAction(
       fakeRequest("http://portal.example/api/containers/abc/restart", {}),
       { id: "abc", action: "restart" },
@@ -78,7 +79,7 @@ describe("postContainerAction", () => {
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({
       error: "Invalid container action",
-      message: "Action must be start or stop",
+      message: "Action must be start, stop or delete",
     });
   });
 });

@@ -4,6 +4,7 @@ import { describe, expect, test } from "bun:test";
 import {
   filterContainers,
   getContainerAction,
+  formatStatus,
   getStatusTone,
   groupContainersByLinks,
   hasContainerLinks,
@@ -60,7 +61,8 @@ describe("getContainerAction", () => {
 describe("getStatusTone", () => {
   test("状態ごとに 1 つの色の役割を返す", () => {
     expect(getStatusTone("running")).toBe("live");
-    expect(getStatusTone("exited")).toBe("dead");
+    expect(getStatusTone("exited", "Exited (0) 32 hours ago")).toBe("idle");
+    expect(getStatusTone("exited", "Exited (143) 32 hours ago")).toBe("dead");
     expect(getStatusTone("dead")).toBe("dead");
     expect(getStatusTone("paused")).toBe("warn");
     expect(getStatusTone("restarting")).toBe("info");
@@ -199,13 +201,14 @@ describe("groupContainersByLinks", () => {
       container({ id: "2", name: "db", ports: [PORT] }),
       container({ id: "3", name: "caddy", hidden: true, ports: [PORT] }),
       container({ id: "4", name: "app", url: "https://app.example" }),
-      container({ id: "5", name: "exited", state: "exited" }),
+      container({ id: "5", name: "exited", state: "exited", ports: [PORT] }),
     ];
 
     const groups = groupContainersByLinks(containers);
 
     expect(groups.linked.map((item) => item.name)).toEqual(["db", "app"]);
-    expect(groups.linkless.map((item) => item.name)).toEqual(["worker", "caddy", "exited"]);
+    expect(groups.linkless.map((item) => item.name)).toEqual(["worker", "caddy"]);
+    expect(groups.stopped.map((item) => item.name)).toEqual(["exited"]);
   });
 
   test("元の配列は書き換えない", () => {
@@ -219,7 +222,17 @@ describe("groupContainersByLinks", () => {
     expect(containers.map((item) => item.name)).toEqual(["worker", "db"]);
   });
 
-  test("空の配列は両方のグループを空で返す", () => {
-    expect(groupContainersByLinks([])).toEqual({ linked: [], linkless: [] });
+  test("デプロイ中は一時停止や公開ポートの消失でグループを移動しない", () => {
+    const item = container({ state: "exited", ports: [] });
+    expect(groupContainersByLinks([item], () => "linked").linked).toEqual([item]);
+    expect(groupContainersByLinks([item]).stopped).toEqual([item]);
   });
+  test("空の配列はすべてのグループを空で返す", () => {
+    expect(groupContainersByLinks([])).toEqual({ linked: [], linkless: [], stopped: [] });
+  });
+});
+test("24時間以上を日と残り時間で表示し、ヘルス情報を維持する", () => {
+  expect(formatStatus("Exited (0) 32 hours ago")).toBe("Exited (0) · 1d 8h ago");
+  expect(formatStatus("Up 48 hours (healthy)")).toBe("Up 2d (healthy)");
+  expect(formatStatus("Up 23 hours")).toBe("Up 23h");
 });

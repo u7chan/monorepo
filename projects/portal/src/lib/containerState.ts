@@ -1,7 +1,7 @@
 import { orderLinks } from "./ports";
 import type { Container, ContainerFilter } from "../types/container";
 
-export type ContainerAction = "start" | "stop";
+export type ContainerAction = "start" | "stop" | "delete";
 
 export type StatusTone = "live" | "warn" | "dead" | "info" | "idle";
 
@@ -43,21 +43,20 @@ export function hasContainerLinks(container: Container): boolean {
 export interface ContainerGroups {
   linked: Container[];
   linkless: Container[];
+  stopped: Container[];
 }
 
-/**
- * リンクを出すコンテナと出さないコンテナに分ける。開く先の無いカードは一覧の目的
- * (ポートを開く) に対してノイズになるため、リンクのあるグループの後ろへまとめる。
- * 分けるキーを状態にしないのは、30 秒ごとの更新で状態が変わるたびにカードの位置が
- * 動くと、押そうとしたカードを見失うため。グループ内の順は元の順 (docker ps の順) のまま。
- */
-export function groupContainersByLinks(containers: Container[]): ContainerGroups {
-  const groups: ContainerGroups = { linked: [], linkless: [] };
+export function containerGroup(container: Container): keyof ContainerGroups {
+  if (matchesContainerFilter(container, "stopped")) return "stopped";
+  return hasContainerLinks(container) ? "linked" : "linkless";
+}
 
-  for (const container of containers) {
-    (hasContainerLinks(container) ? groups.linked : groups.linkless).push(container);
-  }
-
+export function groupContainersByLinks(
+  containers: Container[],
+  groupFor: (container: Container) => keyof ContainerGroups = containerGroup,
+): ContainerGroups {
+  const groups: ContainerGroups = { linked: [], linkless: [], stopped: [] };
+  for (const container of containers) groups[groupFor(container)].push(container);
   return groups;
 }
 
@@ -85,11 +84,12 @@ export function getContainerAction(state: Container["state"]): ContainerAction |
   return null;
 }
 
-export function getStatusTone(state: Container["state"]): StatusTone {
+export function getStatusTone(state: Container["state"], status = ""): StatusTone {
   switch (state) {
     case "running":
       return "live";
     case "exited":
+      return status.startsWith("Exited (0)") ? "idle" : "dead";
     case "dead":
       return "dead";
     case "paused":
@@ -99,4 +99,19 @@ export function getStatusTone(state: Container["state"]): StatusTone {
     default:
       return "idle";
   }
+}
+
+const units = { second: "s", minute: "m", hour: "h", day: "d", week: "w", month: "mo", year: "y" };
+export function formatStatus(status: string) {
+  return status
+    .replace(
+      /\b(\d+) (second|minute|hour|day|week|month|year)s?\b/g,
+      (_, value: string, unit: keyof typeof units) => {
+        const n = Number(value);
+        if (unit === "hour" && n >= 24)
+          return Math.floor(n / 24) + "d" + (n % 24 ? " " + (n % 24) + "h" : "");
+        return value + units[unit];
+      },
+    )
+    .replace(/^(Exited \(\d+\)) (.+ ago)/, "$1 · $2");
 }
