@@ -13,6 +13,7 @@ RUN uv sync --frozen --no-install-project
 COPY src ./src
 COPY scripts ./scripts
 COPY tests ./tests
+COPY lab ./lab
 RUN uv sync --frozen && \
   uv run ruff format --check . && \
   uv run ruff check . && \

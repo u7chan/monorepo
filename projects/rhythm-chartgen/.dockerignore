@@ -4,6 +4,8 @@
 **/__pycache__
 **/node_modules
 songs
+lab/dist
+lab/nmp.onnx
 *.wav
 *.flac
 *.ogg
