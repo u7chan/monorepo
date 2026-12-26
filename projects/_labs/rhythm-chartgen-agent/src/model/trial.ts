@@ -5,7 +5,7 @@ import { evaluatePlan } from "../tools/evaluate"
 import type { Phrase } from "../tools/phrase"
 import type { Candidate } from "../tools/song"
 
-export type Method = "C" | "D" | "E"
+export type Method = "C" | "D" | "E" | "G"
 
 export function features(phrase: Phrase) {
   const gaps = (edge: Phrase["before"]) =>

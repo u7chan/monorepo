@@ -514,3 +514,30 @@ test("逆手の拍を含む指定を試遊時にも再現し、鍵の指定だ�
   await Bun.write(path, JSON.stringify(record))
   await expect(blind([path], output)).rejects.toThrow("記録と一致")
 })
+
+test("balance はキー未設定でも固定反転の候補を再推論なしで試遊できる", async () => {
+  const { chart, master } = songOf([
+    ...every(240, "DFJK"),
+    ...every(240, "DFJK", BAR / 2),
+  ])
+  await Bun.write(join(folder, "master.json"), JSON.stringify(master))
+  await Bun.write(join(folder, "expert.json"), JSON.stringify(chart))
+  const before = await snapshot(folder)
+  const result =
+    await Bun.$`OPENCODE_API_KEY="" bun src/cli.ts balance ${folder} --bars 1-4 -o ${output}`
+      .quiet()
+      .nothrow()
+  expect(result.exitCode).toBe(1)
+  const path = join(output, "records", "Song 1-4.json")
+  const record = await Bun.file(path).json()
+  expect(record.runs[0]).toMatchObject({
+    method: "G",
+    effort: "none",
+    status: "unconfigured",
+    calls: 0,
+  })
+  const trial = await blind([path], root)
+  const [{ labels }] = await Bun.file(join(trial, "key.json")).json()
+  expect(Object.values(labels).sort()).toEqual(["A", "B", "B", "R"])
+  expect(await snapshot(folder)).toEqual(before)
+})
