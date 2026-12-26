@@ -4,6 +4,8 @@ import { parseChart } from "../../shared/contract"
 import { lastPlayableBar } from "../../shared/pair"
 import { sameTiming } from "../../shared/timeline"
 import { player } from "../player"
+import { interrupted, savedModes } from "../unsaved"
+import { chartFileName } from "./format"
 import { Overview, comparison } from "./Overview"
 import { CloseIcon } from "./icons"
 import { busy, noticeError } from "./Library"
@@ -22,6 +24,8 @@ const instruction = signal("")
 const progress = signal(0)
 const running = signal<AbortController | undefined>(undefined)
 const pending = signal<ReturnType<typeof createJob> | undefined>(undefined)
+pending.subscribe((job) => (interrupted.value = !!job))
+
 function createJob(mode: string) {
   const start = full.value ? 0 : first.value
   const ranges: [number, number][] = start
@@ -165,6 +169,25 @@ async function generate(job: ReturnType<typeof createJob>) {
     running.value = undefined
     busy.value = undefined
   }
+}
+
+function save() {
+  const song = player.song.value
+  const chart = song?.charts.get("expert")?.chart
+  if (!song || !chart) return
+  const mode = player.mode.value
+  const url = URL.createObjectURL(
+    new Blob([JSON.stringify(chart, null, 2) + "\n"], {
+      type: "application/json",
+    }),
+  )
+  const link = document.createElement("a")
+  link.href = url
+  link.download = chartFileName(song.summary.id, mode)
+  link.click()
+  // すぐ破棄すると、ダウンロードが始まる前に URL が無効になるブラウザがある
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
+  savedModes.value = new Set(savedModes.value).add(mode)
 }
 
 function focus(mode: string) {
@@ -392,6 +415,16 @@ function ArrangeForm() {
             </button>
           ))}
           {expert && <small>{info.value.get(player.mode.value)?.label}</small>}
+          {expert && player.variants.value.has(player.mode.value) && (
+            <button type="button" class="save-chart" onClick={save}>
+              {savedModes.value.has(player.mode.value)
+                ? "もう一度 JSON を保存"
+                : "JSON を保存"}
+            </button>
+          )}
+          <small>
+            保存していないアレンジは、曲の切り替えや再読み込みで消えます。
+          </small>
         </div>
       )}
     </>

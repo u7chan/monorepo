@@ -6,6 +6,7 @@ import {
   type SongSummary,
 } from "../../shared/contract"
 import { player } from "../player"
+import { confirmDiscard, discardNotice } from "../unsaved"
 import { formatElapsed, formatTime } from "./format"
 import { CloseIcon, PlusIcon, SlidersIcon } from "./icons"
 
@@ -96,7 +97,7 @@ export async function importAudio(
   file: File,
   extra: { name?: string; options?: BuildOptions } = {},
 ) {
-  if (busy.value) return false
+  if (busy.value || !confirmDiscard()) return false
   noticeError.value = undefined
   const label = extra.name?.trim() || file.name
   busy.value = `「${label}」を解析中…`
@@ -130,7 +131,7 @@ export async function importAudio(
 }
 
 export async function createDemoSong() {
-  if (busy.value) return false
+  if (busy.value || !confirmDiscard()) return false
   noticeError.value = undefined
   busy.value = "デモ曲を作成中…"
   try {
@@ -151,7 +152,7 @@ export async function createDemoSong() {
 }
 
 export async function rebuildSong(id: string, options: BuildOptions) {
-  if (busy.value) return false
+  if (busy.value || !confirmDiscard()) return false
   noticeError.value = undefined
   busy.value = `「${id}」を再生成中…`
   try {
@@ -180,9 +181,11 @@ export async function rebuildSong(id: string, options: BuildOptions) {
 
 export async function removeSong(song: SongSummary) {
   if (busy.value) return
+  const lost =
+    player.song.value?.summary.id === song.id ? (discardNotice() ?? "") : ""
   if (
     !window.confirm(
-      `「${song.id}」の音源と譜面を削除しますか？元に戻せません。`,
+      `「${song.id}」の音源と譜面を削除しますか？元に戻せません。${lost}`,
     )
   )
     return
@@ -330,7 +333,9 @@ function Songs() {
               class="song-select"
               aria-pressed={`${active}`}
               disabled={isBusy}
-              onClick={() => player.load(song)}
+              onClick={() => {
+                if (confirmDiscard()) void player.load(song)
+              }}
             >
               <strong>{song.id}</strong>
               <span>
