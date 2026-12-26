@@ -20,3 +20,15 @@ export function formatSigned(value: number, digits = 0) {
   const text = value.toFixed(digits)
   return Number(text) > 0 ? `+${text}` : text
 }
+
+export function discardWarning(unsaved: number, interrupted: boolean) {
+  const lost = [
+    unsaved > 0 ? `保存していないアレンジ${unsaved}件` : "",
+    interrupted ? "途中の生成" : "",
+  ].filter(Boolean)
+  return lost.length > 0 ? `${lost.join("と")}が消えます。` : undefined
+}
+
+export function chartFileName(song: string, mode: string) {
+  return `${song} - ${mode}.json`.replace(/[\\/:*?"<>|]/g, "_")
+}
