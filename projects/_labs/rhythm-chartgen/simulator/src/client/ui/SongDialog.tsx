@@ -16,6 +16,7 @@ import {
   importAudio,
   noticeError,
   rebuildSong,
+  removeSong,
 } from "./Library"
 
 const ACCEPT_AUDIO = [...AUDIO_EXTENSIONS, "audio/*"].join(",")
@@ -124,7 +125,7 @@ export function SongDialog() {
   const isBusy = busy.value !== undefined
   const isDisabled = isBusy || loadingMaster.value
   const currentMaster = rebuildMaster.value
-  const errorMessage = formError.value ?? noticeError.value
+  const errorMessage = noticeError.value ?? formError.value
 
   const onBackdropClick = (event: MouseEvent) => {
     if (event.target === event.currentTarget && !busy.value) closeDialog()
@@ -288,6 +289,16 @@ export function SongDialog() {
               }}
             >
               デモ曲を作成
+            </button>
+          )}
+          {state.mode === "rebuild" && (
+            <button
+              type="button"
+              class="ghost-btn danger"
+              disabled={isBusy}
+              onClick={() => void removeSong(state.song)}
+            >
+              曲を削除
             </button>
           )}
           <div class="modal-actions">

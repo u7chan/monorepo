@@ -7,7 +7,7 @@ import {
 } from "../../shared/contract"
 import { player } from "../player"
 import { formatElapsed, formatTime } from "./format"
-import { CloseIcon, PlusIcon, SlidersIcon, TrashIcon } from "./icons"
+import { CloseIcon, PlusIcon, SlidersIcon } from "./icons"
 
 const ACCEPT_AUDIO = [...AUDIO_EXTENSIONS, "audio/*"].join(",")
 
@@ -197,6 +197,7 @@ export async function removeSong(song: SongSummary) {
     }
     const wasCurrent = player.song.value?.summary.id === song.id
     if (wasCurrent) player.unload()
+    dialog.value = undefined
     await loadSongs()
   } catch (error) {
     noticeError.value = error instanceof Error ? error.message : String(error)
@@ -341,22 +342,12 @@ function Songs() {
               <button
                 type="button"
                 class="icon-btn"
-                title="BPM やオフセットを調整して再生成"
-                aria-label={`${song.id} の譜面を再生成`}
+                title="再生成・削除"
+                aria-label={`${song.id} を再生成・削除`}
                 disabled={isBusy}
                 onClick={() => openRebuildDialog(song)}
               >
                 <SlidersIcon />
-              </button>
-              <button
-                type="button"
-                class="icon-btn danger"
-                title="曲を削除"
-                aria-label={`${song.id} を削除`}
-                disabled={isBusy}
-                onClick={() => void removeSong(song)}
-              >
-                <TrashIcon />
               </button>
             </div>
           </li>

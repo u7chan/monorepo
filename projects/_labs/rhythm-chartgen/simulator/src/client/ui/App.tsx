@@ -1,4 +1,10 @@
-import { Arrange, MainOverview } from "./Arrange"
+import {
+  Arrange,
+  MainOverview,
+  openArrange,
+  sidePanel,
+  ViewSwitch,
+} from "./Arrange"
 import { Dock } from "./Dock"
 import { DropOverlay, Library } from "./Library"
 import { Score } from "./Score"
@@ -10,18 +16,50 @@ export function App() {
   return (
     <main class="app" onMouseDown={keepFocus}>
       <Library>
-        <Arrange />
+        <ViewSwitch />
       </Library>
       <Stage />
       <MainOverview />
-      <aside class="side" aria-label="成績と設定">
-        <Score />
-        <SettingsPanel />
-      </aside>
+      <Side />
       <Dock />
       <DropOverlay />
       <SongDialog />
     </main>
+  )
+}
+
+function Side() {
+  const arranging = sidePanel.value === "arrange"
+  return (
+    <aside
+      class={arranging ? "side arranging" : "side"}
+      aria-label={arranging ? "アレンジ" : "成績と設定"}
+    >
+      <div class="side-tabs segmented" role="group" aria-label="右側の表示">
+        <button
+          type="button"
+          aria-pressed={`${!arranging}`}
+          onClick={() => (sidePanel.value = "play")}
+        >
+          成績・設定
+        </button>
+        <button
+          type="button"
+          aria-pressed={`${arranging}`}
+          onClick={openArrange}
+        >
+          アレンジ
+        </button>
+      </div>
+      {arranging ? (
+        <Arrange />
+      ) : (
+        <>
+          <Score />
+          <SettingsPanel />
+        </>
+      )}
+    </aside>
   )
 }
 

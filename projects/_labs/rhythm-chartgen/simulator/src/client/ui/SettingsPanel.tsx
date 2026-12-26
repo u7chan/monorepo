@@ -1,3 +1,4 @@
+import type { Child } from "hono/jsx"
 import type { Signal } from "hono/jsx/signal"
 import { settings } from "../settings"
 import { HI_SPEED, travelMs } from "../stage/hiSpeed"
@@ -6,117 +7,137 @@ import { formatSigned } from "./format"
 export function SettingsPanel({ trial = false }: { trial?: boolean }) {
   return (
     <section class="settings" aria-label="設定">
-      {trial && (
+      <Group title="音">
+        <Switch
+          label="クラップ音"
+          note={trial ? "左の譜面に合わせて鳴らす" : "ノーツの位置で鳴らす"}
+          state={settings.clap}
+        />
         <Choice
-          label="俯瞰譜面の向き"
-          name="overview-direction"
-          state={settings.overviewDirection}
+          label="音の種類"
+          name="clap-sound"
+          state={settings.clapSound}
           options={[
-            ["up", "下から上"],
-            ["down", "上から下"],
+            ["clap", "拍手"],
+            ["click", "クリック"],
+            ["wood", "ウッド"],
+            ["hat", "ハット"],
           ]}
         />
-      )}
-      <Switch
-        label="クラップ音"
-        note={trial ? "左の譜面に合わせて鳴らす" : "ノーツの位置で鳴らす"}
-        state={settings.clap}
-      />
-      <Choice
-        label="音の種類"
-        name="clap-sound"
-        state={settings.clapSound}
-        options={[
-          ["clap", "拍手"],
-          ["click", "クリック"],
-          ["wood", "ウッド"],
-          ["hat", "ハット"],
-        ]}
-      />
-      <Slider
-        label="クラップ音量"
-        state={settings.clapVolume}
-        min={0}
-        max={1.5}
-        step={0.05}
-        show={(v) => `${Math.round(v * 100)}%`}
-      />
-      <Choice
-        label="再生前の待ち"
-        name="wait-beats"
-        state={settings.waitBeats}
-        options={[
-          [0, "なし"],
-          [2, "2拍"],
-          [4, "4拍"],
-          [8, "8拍"],
-        ]}
-      />
-      <Slider
-        label="ハイスピード"
-        state={settings.hiSpeed}
-        min={HI_SPEED.min}
-        max={HI_SPEED.max}
-        step={HI_SPEED.step}
-        show={(v) => `${v.toFixed(1)}（${travelMs(v).toFixed(0)} ms）`}
-      />
-      <Slider
-        label="再生速度"
-        state={settings.rate}
-        min={0.5}
-        max={1.5}
-        step={0.05}
-        show={(v) => `${v.toFixed(2)} 倍`}
-      />
-      <Slider
-        label="判定タイミング"
-        state={settings.offset}
-        min={-200}
-        max={200}
-        step={1}
-        show={(v) =>
-          `${formatSigned(v)} ms${v === 0 ? "" : v > 0 ? "（遅め）" : "（早め）"}`
-        }
-      />
-      <Slider
-        label="全体の音量"
-        state={settings.volume}
-        min={0}
-        max={1}
-        step={0.05}
-        show={(v) => `${Math.round(v * 100)}%`}
-      />
-      <Choice
-        label="ノーツの色"
-        name="note-colors"
-        state={settings.noteColors}
-        options={[
-          ["lane", "レーン"],
-          ["rhythm", "拍"],
-        ]}
-      />
-      <Switch
-        label="ノーツエフェクト"
-        note="判定ライン付近の演出"
-        state={settings.noteEffects}
-      />
-      <Switch label="背景の演出" state={settings.wall} />
-      <Switch
-        label="検出した発音"
-        note="譜面にしなかった候補も左に並べる"
-        state={settings.events}
-      />
-      <Switch
-        label="性能を表示"
-        note="FPS・描画時間・音の遅れ"
-        state={settings.meter}
-      />
+        <Slider
+          label="クラップ音量"
+          state={settings.clapVolume}
+          min={0}
+          max={1.5}
+          step={0.05}
+          show={(v) => `${Math.round(v * 100)}%`}
+        />
+        <Slider
+          label="全体の音量"
+          state={settings.volume}
+          min={0}
+          max={1}
+          step={0.05}
+          show={(v) => `${Math.round(v * 100)}%`}
+        />
+      </Group>
+      <Group title="プレイ">
+        <Choice
+          label="再生前の待ち"
+          name="wait-beats"
+          state={settings.waitBeats}
+          options={[
+            [0, "なし"],
+            [2, "2拍"],
+            [4, "4拍"],
+            [8, "8拍"],
+          ]}
+        />
+        <div class="touch-only">
+          <Slider
+            label="ハイスピード"
+            state={settings.hiSpeed}
+            min={HI_SPEED.min}
+            max={HI_SPEED.max}
+            step={HI_SPEED.step}
+            show={(v) => `${v.toFixed(1)}（${travelMs(v).toFixed(0)} ms）`}
+          />
+        </div>
+        <Slider
+          label="再生速度"
+          state={settings.rate}
+          min={0.5}
+          max={1.5}
+          step={0.05}
+          show={(v) => `${v.toFixed(2)} 倍`}
+        />
+        <Slider
+          label="判定タイミング"
+          state={settings.offset}
+          min={-200}
+          max={200}
+          step={1}
+          show={(v) =>
+            `${formatSigned(v)} ms${v === 0 ? "" : v > 0 ? "（遅め）" : "（早め）"}`
+          }
+        />
+      </Group>
+      <Group title="表示">
+        {trial && (
+          <Choice
+            label="俯瞰譜面の向き"
+            name="overview-direction"
+            state={settings.overviewDirection}
+            options={[
+              ["up", "下から上"],
+              ["down", "上から下"],
+            ]}
+          />
+        )}
+        <Choice
+          label="ノーツの色"
+          name="note-colors"
+          state={settings.noteColors}
+          options={[
+            ["lane", "レーン"],
+            ["rhythm", "拍"],
+          ]}
+        />
+        <Switch
+          label="ノーツエフェクト"
+          note="判定ライン付近の演出"
+          state={settings.noteEffects}
+        />
+        <Switch label="背景の演出" state={settings.wall} />
+      </Group>
+      <details class="keys">
+        <summary>詳細</summary>
+        <Switch
+          label="検出した発音"
+          note="譜面にしなかった候補も左に並べる"
+          state={settings.events}
+        />
+        <Switch
+          label="性能を表示"
+          note="FPS・描画時間・音の遅れ"
+          state={settings.meter}
+        />
+      </details>
       <Keys />
     </section>
   )
 }
 
-function Choice<T extends string | number>({
+function Group({ title, children }: { title: string; children: Child }) {
+  return (
+    <section class="setting-group">
+      <h2>{title}</h2>
+      {children}
+    </section>
+  )
+}
+
+export function Choice<T extends string | number>({
   label,
   name,
   state,

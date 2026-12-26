@@ -5,12 +5,17 @@ import { lastPlayableBar } from "../../shared/pair"
 import { sameTiming } from "../../shared/timeline"
 import { player } from "../player"
 import { Overview, comparison } from "./Overview"
+import { CloseIcon } from "./icons"
 import { busy, noticeError } from "./Library"
+import { Choice } from "./SettingsPanel"
 
 const span = signal(4)
 const visible = signal(false)
 const first = signal(1)
-const ai = signal(false)
+const ai = signal<boolean | undefined>(undefined)
+const method = signal<"pattern" | "ai">("pattern")
+export const sidePanel = signal<"play" | "arrange">("play")
+const sheet = matchMedia("(width <= 900px), (height <= 500px)")
 const rolls = signal(true)
 const full = signal(true)
 const instruction = signal("")
@@ -77,7 +82,6 @@ export function MainOverview() {
     <Overview
       bars={[first.value, Math.min(lastBar(), first.value + span.value - 1)]}
       span={span}
-      close={() => (visible.value = false)}
       move={move}
     />
   )
@@ -152,6 +156,7 @@ async function generate(job: ReturnType<typeof createJob>) {
     if (mode === model) instruction.value = ""
     focus(name)
     visible.value = true
+    if (sheet.matches) sidePanel.value = "play"
   } catch (error) {
     if (controller.signal.aborted) return
     noticeError.value =
@@ -178,151 +183,168 @@ function focus(mode: string) {
   player.focusBars([entry.start, entry.start + 3])
 }
 
+export function openArrange() {
+  sidePanel.value = "arrange"
+  void fetch("/api/arrange")
+    .then((r) => r.json())
+    .then((data) => (ai.value = data.ai))
+    .catch(() => (ai.value = false))
+}
+
+function showOverview() {
+  if (visible.value) return
+  const arranged =
+    player.difficulty.value === "expert" &&
+    info.value.get(player.mode.value)?.start
+  if (!arranged) current()
+  visible.value = true
+}
+
+export function ViewSwitch() {
+  if (!player.song.value) return null
+  const arranging = sidePanel.value === "arrange"
+  return (
+    <div class="view-switch">
+      <div class="segmented" role="group" aria-label="中央の表示">
+        <button
+          type="button"
+          aria-pressed={`${!visible.value}`}
+          onClick={() => (visible.value = false)}
+        >
+          演奏
+        </button>
+        <button
+          type="button"
+          aria-pressed={`${visible.value}`}
+          onClick={showOverview}
+        >
+          譜面俯瞰
+        </button>
+      </div>
+      <button
+        type="button"
+        class="sheet-only"
+        aria-expanded={`${arranging}`}
+        onClick={() => (arranging ? (sidePanel.value = "play") : openArrange())}
+      >
+        アレンジ
+      </button>
+    </div>
+  )
+}
+
 export function Arrange() {
   const song = player.song.value
-  if (!song) return null
+  return (
+    <section class="arrange" aria-label="EXPERT アレンジ">
+      <header>
+        <h2>
+          EXPERT アレンジ <small>実験</small>
+        </h2>
+        <button
+          type="button"
+          class="icon-btn sheet-only"
+          aria-label="アレンジを閉じる"
+          onClick={() => (sidePanel.value = "play")}
+        >
+          <CloseIcon />
+        </button>
+      </header>
+      {song?.charts.has("expert") ? (
+        <ArrangeForm />
+      ) : (
+        <p class="arrange-note">EXPERT の譜面がある曲を選ぶと使えます。</p>
+      )}
+    </section>
+  )
+}
+
+function ArrangeForm() {
   const disabled = !!busy.value || !!player.loading.value
   const last = lastBar()
   const tooShort = last < 4
-  const short = first.value + 3 > last
+  const short = !full.value && first.value + 3 > last
   const job = pending.value
   const total = job?.start ? 4 : (job?.ranges.at(-1)?.[1] ?? last)
   const expert = player.difficulty.value === "expert"
+  const useAi = method.value === "ai"
+  const problem = tooShort
+    ? "4小節以上の曲で利用できます。"
+    : short
+      ? "開始位置を4小節分確保してください。"
+      : undefined
   return (
-    <div class="arrange">
-      <button
-        class="view-chart"
-        type="button"
-        aria-pressed={visible.value ? "true" : "false"}
-        onClick={() => {
-          if (
-            !visible.value &&
-            !(expert && info.value.get(player.mode.value)?.start)
-          )
-            current()
-          visible.value = !visible.value
-        }}
-      >
-        {visible.value ? "演奏画面へ" : "譜面俯瞰"}
-      </button>
-      {song.charts.has("expert") && (
-        <details
-          onToggle={async (e: Event) => {
-            if ((e.currentTarget as HTMLDetailsElement).open)
-              ai.value = await fetch("/api/arrange")
-                .then((r) => r.json())
-                .then((data) => data.ai)
-                .catch(() => false)
-          }}
-        >
-          <summary>
-            EXPERT アレンジ <small>実験</small>
-          </summary>
-          <fieldset class="arrange-controls" disabled={!!job}>
-            <label>
-              <input
-                type="checkbox"
-                checked={full.value}
-                onChange={() => (full.value = !full.value)}
-              />
-              全曲に適用
-            </label>
-            {!full.value && (
-              <div class="range-input">
-                <input
-                  aria-label="開始小節"
-                  type="number"
-                  min="1"
-                  max={last}
-                  value={first.value}
-                  onInput={(e) => {
-                    const n = (e.currentTarget as HTMLInputElement)
-                      .valueAsNumber
-                    if (Number.isInteger(n) && n >= 1 && n <= lastBar())
-                      first.value = n
-                  }}
-                  onChange={(e) => {
-                    const input = e.currentTarget as HTMLInputElement
-                    first.value = Math.min(
-                      lastBar(),
-                      Math.max(1, Math.floor(input.valueAsNumber) || 1),
-                    )
-                    input.value = String(first.value)
-                  }}
-                />
-                <span>〜 {Math.min(last, first.value + 3)} 小節</span>
-                <button type="button" onClick={current}>
-                  現在地
-                </button>
-              </div>
-            )}
-            <label>
-              <input
-                type="checkbox"
-                checked={rolls.value}
-                onChange={() => (rolls.value = !rolls.value)}
-              />{" "}
-              抜けた16分連打を補う
-            </label>
-            <small>アレンジ元：{player.mode.value}</small>
-            <textarea
-              aria-label="AIへの指示"
-              rows={3}
-              maxLength={1000}
-              placeholder="AIへの指示（任意）例：後半は階段を増やす"
-              value={instruction.value}
-              onInput={(e) =>
-                (instruction.value = (
-                  e.currentTarget as HTMLTextAreaElement
-                ).value)
-              }
+    <>
+      <fieldset class="arrange-controls" disabled={!!job}>
+        <Choice
+          label="方式"
+          name="arrange-method"
+          state={method}
+          options={[
+            ["pattern", pattern],
+            ["ai", "AI"],
+          ]}
+        />
+        {useAi ? (
+          <AiInstruction />
+        ) : (
+          <small>同じリズムの繰り返しを、1回おきに左右反転します。</small>
+        )}
+        <label>
+          <input
+            type="checkbox"
+            checked={full.value}
+            onChange={() => (full.value = !full.value)}
+          />
+          全曲に適用
+        </label>
+        {!full.value && (
+          <div class="range-input">
+            <input
+              aria-label="開始小節"
+              type="number"
+              min="1"
+              max={last}
+              value={first.value}
+              onInput={(e) => {
+                const n = (e.currentTarget as HTMLInputElement).valueAsNumber
+                if (Number.isInteger(n) && n >= 1 && n <= lastBar())
+                  first.value = n
+              }}
+              onChange={(e) => {
+                const input = e.currentTarget as HTMLInputElement
+                first.value = Math.min(
+                  lastBar(),
+                  Math.max(1, Math.floor(input.valueAsNumber) || 1),
+                )
+                input.value = String(first.value)
+              }}
             />
-            <div class="presets">
-              {["左右交互", "階段多め", "同時押し多め", "打数を減らす"].map(
-                (text) => (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      (instruction.value = [instruction.value, text]
-                        .filter(Boolean)
-                        .join("、")
-                        .slice(0, 1000))
-                    }
-                  >
-                    {text}
-                  </button>
-                ),
-              )}
-            </div>
-            <small>
-              {tooShort
-                ? "4小節以上の曲で利用できます。"
-                : !full.value && short
-                  ? "開始位置を4小節分確保してください。"
-                  : ai.value
-                    ? "指示・打数・配置候補などを区間ごとに OpenCode Go に送信します。機密情報は入力しないでください。"
-                    : "AI は未設定です。サーバーに OPENCODE_API_KEY を設定すると使えます。"}
-            </small>
-            <button
-              class="view-chart"
-              type="button"
-              disabled={
-                disabled || tooShort || !ai.value || (!full.value && short)
-              }
-              onClick={() => generate(createJob(model))}
-            >
-              AIアレンジを生成
+            <span>〜 {Math.min(last, first.value + 3)} 小節</span>
+            <button type="button" onClick={current}>
+              現在地
             </button>
-            <button
-              type="button"
-              disabled={disabled || tooShort || (!full.value && short)}
-              onClick={() => generate(createJob(pattern))}
-            >
-              繰り返しに変化をつける
-            </button>
-          </fieldset>
-        </details>
-      )}
+          </div>
+        )}
+        <label>
+          <input
+            type="checkbox"
+            checked={rolls.value}
+            onChange={() => (rolls.value = !rolls.value)}
+          />{" "}
+          抜けた16分連打を補う
+        </label>
+        <small>アレンジ元：{player.mode.value}</small>
+        {problem && <small>{problem}</small>}
+        <button
+          class="generate"
+          type="button"
+          disabled={disabled || !!problem || (useAi && !ai.value)}
+          onClick={() => generate(createJob(useAi ? model : pattern))}
+        >
+          {useAi ? "AIアレンジを生成" : "繰り返しに変化をつける"}
+        </button>
+      </fieldset>
       {job && (
         <div class="job" role="status">
           <span>
@@ -372,6 +394,51 @@ export function Arrange() {
           {expert && <small>{info.value.get(player.mode.value)?.label}</small>}
         </div>
       )}
-    </div>
+    </>
+  )
+}
+
+function AiInstruction() {
+  if (ai.value === undefined) return <small>AI の設定を確認中…</small>
+  if (!ai.value)
+    return (
+      <small>
+        AI は未設定です。サーバーに OPENCODE_API_KEY を設定すると使えます。
+      </small>
+    )
+  return (
+    <>
+      <textarea
+        aria-label="AIへの指示"
+        rows={3}
+        maxLength={1000}
+        placeholder="AIへの指示（任意）例：後半は階段を増やす"
+        value={instruction.value}
+        onInput={(e) =>
+          (instruction.value = (e.currentTarget as HTMLTextAreaElement).value)
+        }
+      />
+      <div class="presets">
+        {["左右交互", "階段多め", "同時押し多め", "打数を減らす"].map(
+          (text) => (
+            <button
+              type="button"
+              onClick={() =>
+                (instruction.value = [instruction.value, text]
+                  .filter(Boolean)
+                  .join("、")
+                  .slice(0, 1000))
+              }
+            >
+              {text}
+            </button>
+          ),
+        )}
+      </div>
+      <small>
+        指示・打数・配置候補などを区間ごとに OpenCode Go
+        に送信します。機密情報は入力しないでください。
+      </small>
+    </>
   )
 }

@@ -38,14 +38,6 @@ export function SlidersIcon() {
   )
 }
 
-export function TrashIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M6 7h12l-1 13H7zm3-3h6l1 2H8z" />
-    </svg>
-  )
-}
-
 export function CloseIcon() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
