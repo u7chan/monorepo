@@ -12,7 +12,7 @@ import { loadSong } from "./tools/song"
 
 const methods = ["A", "B", "C", "D", "E"] as const
 type Entry = {
-  method: (typeof methods)[number] | "F"
+  method: (typeof methods)[number] | "F" | "R" | "G"
   conditions?: { start?: unknown; keys?: unknown }
   folder: string | null
   plan: unknown
@@ -37,7 +37,7 @@ async function prepare(path: string, root: string, group: number) {
   object({
     version: oneOf(1),
     bars: pair(integer({ min: 1 })),
-    candidates: array(object({ method: oneOf(...methods, "F") }), 1),
+    candidates: array(object({ method: oneOf(...methods, "F", "R", "G") }), 1),
     source: object({}),
   })(data, path)
   const { bars, candidates, source } = data as RecordData
@@ -56,13 +56,22 @@ async function prepare(path: string, root: string, group: number) {
   const available = new Map(
     candidates.filter((c) => c.folder !== null).map((c) => [c.method, c]),
   )
-  const comparisons: [Entry["method"], Entry["method"]][] = available.has("F")
+  const comparisons: [Entry["method"], Entry["method"]][] = candidates.some(
+    (c) => c.method === "R",
+  )
     ? [
         ["A", "B"],
-        ["A", "F"],
-        ["B", "F"],
+        ["B", "R"],
+        ["B", "G"],
+        ["R", "G"],
       ]
-    : methods.slice(1).map((method, i) => [methods[i]!, method])
+    : available.has("F")
+      ? [
+          ["A", "B"],
+          ["A", "F"],
+          ["B", "F"],
+        ]
+      : methods.slice(1).map((method, i) => [methods[i]!, method])
   const pairs = shuffled(
     comparisons.flatMap(([left, method]) => {
       const first = available.get(left)

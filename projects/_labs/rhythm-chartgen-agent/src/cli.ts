@@ -1,3 +1,4 @@
+import { alternatingPlan, balanceOptions } from "./patterns/balance"
 import { rollCandidate } from "./roll"
 import { parseArgs } from "node:util"
 import { type Key, KEYS } from "./keys"
@@ -25,6 +26,7 @@ const USAGE = `使い方: bun src/cli.ts <コマンド> <曲フォルダ> [オ�
   check    --bars 9-16 --chart candidate.json [--exception F:4-6:100:3] [--json]
                                                        譜面 JSON を元譜面と比べて検査する
   roll     --bars 5-8 --roll 8:3 [--keys DF|DJ|DK|FJ|FK|JK|JK+D|JK+F|DF+J|DF+K] -o 出力先 [--name 名前]   A・B・F を比較する（16分8打）
+  balance  --bars 5-8 -o 出力先 [--name 名前] [--effort none|low|high|max]  A・B・R・G を比較する（外部 API 使用）
   compare  --bars 9-16 -o 出力先 [--name 名前] [--effort none|low|high|max]  A〜E を比較する（外部 API 使用）
   export   --bars 9-16 -o 出力先 [--plan plan.json] [--name 名前]
                                                        A・B（と手動の M）を別フォルダに書き出す
@@ -53,6 +55,7 @@ const ALLOWED: Record<string, readonly OptionName[]> = {
   suggest: ["bars"],
   check: ["bars", "plan", "chart", "exception", "json"],
   roll: ["bars", "roll", "keys", "output", "name"],
+  balance: ["bars", "output", "name", "effort"],
   compare: ["bars", "output", "name", "effort"],
   export: ["bars", "plan", "output", "name"],
 }
@@ -165,16 +168,32 @@ async function run(argv: string[], print: (text: string) => void) {
       if (command === "roll")
         candidates.push(rollCandidate(song, phrase, values.roll, values.keys))
       const runs = []
-      if (command === "compare") {
+      if (command === "compare" || command === "balance") {
+        const groups =
+          command === "balance" ? balanceOptions(phrase, automatic) : undefined
+        if (groups) {
+          const rule = alternatingPlan(phrase, groups)
+          candidates.push({
+            method: "R",
+            plan: rule,
+            conditions: { groups },
+            ...evaluatePlan(original, phrase, rule),
+          })
+        }
+        const methods = groups ? (["G"] as const) : (["C", "D", "E"] as const)
         await checkOutput(
           song,
           phrase,
-          ["A", "B", "C", "D", "E"].map((method) => ({ method })),
+          [...candidates.map((c) => c.method), ...methods].map((method) => ({
+            method,
+          })),
           values.output,
           values.name,
         )
         const { runModel, parseEffort } = await import("./model/run")
-        const effort = parseEffort(values.effort)
+        const effort = parseEffort(
+          values.effort ?? (groups ? "none" : undefined),
+        )
         print("Effort: " + effort)
         const driver = process.env.OPENCODE_API_KEY?.trim()
           ? (await import("./model/pi")).piDriver
@@ -183,7 +202,7 @@ async function run(argv: string[], print: (text: string) => void) {
         const interrupt = () => controller.abort()
         process.on("SIGINT", interrupt)
         try {
-          for (const method of ["C", "D", "E"] as const) {
+          for (const method of methods) {
             const { record, candidate } = await runModel(
               method,
               original,
@@ -191,6 +210,7 @@ async function run(argv: string[], print: (text: string) => void) {
               driver,
               controller.signal,
               effort,
+              groups,
             )
             runs.push(record)
             if (candidate) candidates.push(candidate)

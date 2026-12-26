@@ -1,3 +1,4 @@
+import { arrange, type BalanceOptions } from "../patterns/balance"
 import { InputError, isRecord } from "../shape"
 import type { Chart } from "../tools/contract"
 import type { Phrase } from "../tools/phrase"
@@ -72,6 +73,7 @@ export async function runModel(
   driver: Driver | null,
   cancel: AbortSignal,
   effort: Effort = defaultEffort,
+  groups?: BalanceOptions,
 ) {
   const started = performance.now()
   const trial = new Trial(method, original, phrase)
@@ -85,6 +87,7 @@ export async function runModel(
     inputTokens = 0,
     outputTokens = 0,
     measured = 0
+  let choices: string[] | undefined
   let skillHash: string | null = null
   function begin() {
     signal.throwIfAborted()
@@ -103,9 +106,16 @@ export async function runModel(
     }
   }
   try {
-    if (!driver) status = "unconfigured"
+    if (
+      method === "G" &&
+      !groups?.some(
+        (g) => g.occurrence > 1 && new Set(Object.values(g.options)).size > 1,
+      )
+    )
+      status = "no-choice"
+    else if (!driver) status = "unconfigured"
     else {
-      const skill = method === "C" ? "" : await knowledge()
+      const skill = method === "C" || method === "G" ? "" : await knowledge()
       if (skill)
         skillHash = new Bun.CryptoHasher("sha256").update(skill).digest("hex")
       const task =
@@ -115,14 +125,20 @@ export async function runModel(
             JSON.stringify(trial.input)
       const answer = await driver(
         trial,
-        [instructions, skill, task].join("\n"),
+        method === "G"
+          ? balancePrompt(phrase, groups!)
+          : [instructions, skill, task].join("\n"),
         signal,
         begin,
         usage,
         effort,
       )
       if (method !== "E") {
-        proposeDirect(trial, answer)
+        choices = proposeDirect(
+          trial,
+          answer,
+          method === "G" ? groups : undefined,
+        )
         trial.submit(1)
       }
       status = trial.accepted ? "accepted" : "invalid"
@@ -155,6 +171,7 @@ export async function runModel(
     effort,
     thinking: effort === "none" ? "disabled" : "enabled",
     maxTokens,
+    ...(choices && { choices }),
     attempts: trial.attempts,
     corrections: Math.max(0, trial.attempts.length - 1),
   }
@@ -164,7 +181,23 @@ export async function runModel(
   }
 }
 
-function proposeDirect(trial: Trial, answer: string) {
+function balancePrompt(phrase: Phrase, groups: BalanceOptions) {
+  return (
+    `4鍵 EXPERT。左手DF、右手JK。半小節ごとに反復の覚えやすさと変化、左右の負荷、アクセント、次への接続を考慮。half は区間内の半小節番号、first は同じリズムの初出。rhythm は相対tickと打鍵数、accents は重要度。各初出は固定。occurrence が2以上の箇所だけ順に keep（方式B）、repeat（初出を再使用）、mirror（初出の左右反転）から選ぶ。左右の総打数と連続負荷を抑え、同じ鍵の間隔を守る。before/afterはDFJK順に区間端の打鍵から区間外までのms。JSON {"intent":"日本語で選択理由","choices":["mirror","repeat"]} のみ。choices は必ず${groups.filter((g) => g.occurrence > 1).length}件。
+` +
+    JSON.stringify({
+      ppq: phrase.ppq,
+      timeSignature: phrase.timeSignature,
+      jackGapMs: phrase.jackGapMs,
+      before: phrase.before.map((n) => n?.gapMs ?? null),
+      after: phrase.after.map((n) => n?.gapMs ?? null),
+      gapsMs: phrase.slots.map((s) => s.gapMs),
+      groups,
+    })
+  )
+}
+
+function proposeDirect(trial: Trial, answer: string, groups?: BalanceOptions) {
   let result
   try {
     const text = answer.trim()
@@ -176,6 +209,11 @@ function proposeDirect(trial: Trial, answer: string) {
       violations: [{ code: "invalid-json" }],
     })
     return
+  }
+  if (groups) {
+    const placement = arrange(groups, result?.choices)
+    trial.propose(result?.intent, placement)
+    return placement ? (result.choices as string[]) : undefined
   }
   const lanes = result?.lanes
   const ordered =
