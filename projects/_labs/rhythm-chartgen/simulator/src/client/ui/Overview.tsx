@@ -43,7 +43,7 @@ export function Overview({
     player.duration,
   )
   const active = slots.filter((s) => !s.outside)
-  const changed = active.filter((s) => s.changed).length
+  const count = (kind: string) => active.filter((s) => s.kind === kind).length
   const cursor = (line: HTMLElement) => {
     const update = (ms: number) => {
       const at = fraction(timeline.toTick(ms - settings.offset.value))
@@ -125,7 +125,7 @@ export function Overview({
                 ))}
               </div>
             ))}
-            {slot.changed && <em />}
+            {slot.changed && <em class={slot.kind ?? ""} />}
           </div>
         ))}
         <div ref={cursor} class="overview-cursor" />
@@ -151,10 +151,11 @@ export function Overview({
         >
           {downward ? "↓ 上から下" : "↑ 下から上"}
         </button>
-        <b>
-          ◆ 配置差 {changed} / {active.length}
+        <b>◆ 配置差 {count("placement")}</b>
+        <b class="count">■ 打数差 {count("count")}</b>
+        <b class="one-side">
+          ◀ 左のみ {count("left")}　右のみ {count("right")} ▶
         </b>
-        <span>タップで移動</span>
       </div>
     </section>
   )

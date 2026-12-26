@@ -90,3 +90,38 @@ test("最終小節とループ終端の直前まで描き、前後の打鍵を�
   ])
   expect(view.slots.at(-1)!.at).toBeCloseTo(95 / 96)
 })
+
+test("左右の片側打鍵と同時押し数の差を配置差から分け、後続の一致を保つ", () => {
+  const a = createTrack(
+    chartOf([
+      [0, 1],
+      [240, 0],
+      [240, 1],
+      [360, 2],
+      [480, 3],
+    ]),
+  )
+  const b = createTrack(
+    chartOf([
+      [120, 2],
+      [240, 1],
+      [360, 1],
+      [480, 3],
+    ]),
+  )
+  const view = overview(timeline, [1, 4], a, b, false, 12000)
+  expect(view.slots.map((s) => s.kind)).toEqual([
+    "left",
+    "right",
+    "count",
+    "placement",
+    null,
+  ])
+  expect(view.counts).toEqual([
+    [1, 2, 1, 1],
+    [0, 2, 1, 1],
+  ])
+  expect(
+    overview(timeline, [1, 4], b, a, false, 12000).slots.map((s) => s.kind),
+  ).toEqual(["right", "left", "count", "placement", null])
+})

@@ -19,7 +19,7 @@ export function SettingsPanel({ trial = false }: { trial?: boolean }) {
       )}
       <Switch
         label="クラップ音"
-        note="ノーツの位置で鳴らす"
+        note={trial ? "左の譜面に合わせて鳴らす" : "ノーツの位置で鳴らす"}
         state={settings.clap}
       />
       <Choice

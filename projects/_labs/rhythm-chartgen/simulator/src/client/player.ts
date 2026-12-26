@@ -9,7 +9,12 @@ import {
   type SongSummary,
 } from "../shared/contract"
 import { trialRange, type Pair } from "../shared/pair"
-import { createTimeline, type Timeline, waitBefore } from "../shared/timeline"
+import {
+  createTimeline,
+  sameTiming,
+  type Timeline,
+  waitBefore,
+} from "../shared/timeline"
 import { renderClaps } from "./audio/clap"
 import { LEAD_IN_MS, type Loop, Transport } from "./audio/transport"
 import {
@@ -158,6 +163,13 @@ class Player {
             other.delete(difficulty)
             delete song.summary.noteCounts[difficulty]
           } else {
+            for (const { chart } of [left, right]) {
+              if (
+                chart.audio.offsetMs !== song.master.audio.offsetMs ||
+                !sameTiming(chart.timing, song.master.timing)
+              )
+                throw new Error("比較する譜面の時間軸が一致しません")
+            }
             changes.set(difficulty, differences(left.track, right.track))
           }
         }
@@ -175,7 +187,12 @@ class Player {
           pair && other
             ? {
                 ...song,
-                summary: { ...pair.right, noteCounts: song.summary.noteCounts },
+                summary: {
+                  ...pair.right,
+                  noteCounts: Object.fromEntries(
+                    [...other].map(([d, { track }]) => [d, track.times.length]),
+                  ),
+                },
                 charts: other,
               }
             : undefined
@@ -220,6 +237,7 @@ class Player {
       this.song.value = right
       this.reference.value = left
     })
+    this.#transport.replaceClap(this.#claps(right, this.difficulty.value))
     this.#showChart()
     this.restart()
   }

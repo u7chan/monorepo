@@ -1,3 +1,4 @@
+import { rollCandidate } from "./roll"
 import { randomInt } from "node:crypto"
 import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { basename, dirname, join } from "node:path"
@@ -5,13 +6,14 @@ import { isDeepStrictEqual } from "node:util"
 import { parsePlan } from "./patterns/plan"
 import { array, InputError, integer, object, oneOf, pair } from "./shape"
 import { evaluatePlan } from "./tools/evaluate"
-import { readJson } from "./tools/json"
+import { formatJson, readJson } from "./tools/json"
 import { type BarRange, type Phrase, extractPhrase } from "./tools/phrase"
 import { loadSong } from "./tools/song"
 
 const methods = ["A", "B", "C", "D", "E"] as const
 type Entry = {
-  method: (typeof methods)[number]
+  method: (typeof methods)[number] | "F"
+  conditions?: { start?: unknown; keys?: unknown }
   folder: string | null
   plan: unknown
 }
@@ -35,7 +37,7 @@ async function prepare(path: string, root: string, group: number) {
   object({
     version: oneOf(1),
     bars: pair(integer({ min: 1 })),
-    candidates: array(object({ method: oneOf(...methods) }), 1),
+    candidates: array(object({ method: oneOf(...methods, "F") }), 1),
     source: object({}),
   })(data, path)
   const { bars, candidates, source } = data as RecordData
@@ -54,9 +56,16 @@ async function prepare(path: string, root: string, group: number) {
   const available = new Map(
     candidates.filter((c) => c.folder !== null).map((c) => [c.method, c]),
   )
+  const comparisons: [Entry["method"], Entry["method"]][] = available.has("F")
+    ? [
+        ["A", "B"],
+        ["A", "F"],
+        ["B", "F"],
+      ]
+    : methods.slice(1).map((method, i) => [methods[i]!, method])
   const pairs = shuffled(
-    methods.slice(1).flatMap((method, i) => {
-      const first = available.get(methods[i]!)
+    comparisons.flatMap(([left, method]) => {
+      const first = available.get(left)
       const second = available.get(method)
       return first && second ? [shuffled([first, second])] : []
     }),
@@ -66,7 +75,7 @@ async function prepare(path: string, root: string, group: number) {
   const rows: string[][] = []
   for (const pair of pairs) {
     const numbers: string[] = []
-    for (const { method, folder, plan } of pair) {
+    for (const { method, folder, plan, conditions } of pair) {
       const name = title + " " + method
       if (folder !== join("songs", name))
         throw new InputError("候補の保存先が不正です")
@@ -78,11 +87,20 @@ async function prepare(path: string, root: string, group: number) {
       for (const file of original.files)
         await copyFile(join(songs, name, file), join(dest, file))
       const copy = await loadSong(dest)
+      const roll =
+        method === "F"
+          ? rollCandidate(original, phrase, conditions?.start, conditions?.keys)
+          : null
       const evaluation =
         method === "A"
           ? null
-          : evaluatePlan(original.chart, phrase, parsePlan(plan))
+          : (roll ?? evaluatePlan(original.chart, phrase, parsePlan(plan)))
       if (
+        (roll &&
+          !isDeepStrictEqual(
+            conditions,
+            JSON.parse(formatJson(roll.conditions)),
+          )) ||
         evaluation?.report.ok === false ||
         !isDeepStrictEqual(copy.chart, evaluation?.chart ?? original.chart) ||
         !isDeepStrictEqual(

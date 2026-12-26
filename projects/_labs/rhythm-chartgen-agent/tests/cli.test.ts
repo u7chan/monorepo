@@ -457,3 +457,60 @@ describe("blind", () => {
     })
   }
 })
+
+test("roll は時刻と元イベントを残し、匿名の3組を作る前に再検査する", async () => {
+  const before = await snapshot(folder)
+  expect(
+    await run("roll", folder, "--bars", "1-4", "--roll", "1:1", "-o", output),
+  ).toMatchObject({ code: 0 })
+  expect(await snapshot(folder)).toEqual(before)
+  const path = join(output, "records", "Song 1-4.json")
+  const record = await Bun.file(path).json()
+  const changes = record.candidates[2].conditions.changes
+  expect(changes).toHaveLength(8)
+  expect(changes[1]).toMatchObject({
+    tick: 120,
+    timeMs: 120,
+    before: [{ sourceEventIds: ["e0002"] }],
+    after: [{ sourceEventIds: ["e0002"] }],
+  })
+  const dir = await blind([path], output)
+  const [{ labels }] = await Bun.file(join(dir, "key.json")).json()
+  const pairs: { left: string; right: string }[] = await Bun.file(
+    join(dir, "pairs.json"),
+  ).json()
+  expect(Object.keys(labels)).toHaveLength(6)
+  expect(
+    pairs
+      .map(({ left, right }) => [labels[left], labels[right]].sort().join(""))
+      .sort(),
+  ).toEqual(["AB", "AF", "BF"])
+  changes[0].after[0].sourceEventIds = ["e0002"]
+  await Bun.write(path, JSON.stringify(record))
+  await expect(blind([path], output)).rejects.toThrow("記録と一致")
+})
+
+test("逆手の拍を含む指定を試遊時にも再現し、鍵の指定だけの改変を拒む", async () => {
+  expect(
+    await run(
+      "roll",
+      folder,
+      "--bars",
+      "1-4",
+      "--roll",
+      "1:1",
+      "--keys",
+      "DF+K",
+      "-o",
+      output,
+    ),
+  ).toMatchObject({ code: 0 })
+  const path = join(output, "records", "Song 1-4.json")
+  const record = await Bun.file(path).json()
+  const conditions = record.candidates[2].conditions
+  expect(conditions.keys).toBe("DF+K")
+  await blind([path], output)
+  conditions.keys = "JK+D"
+  await Bun.write(path, JSON.stringify(record))
+  await expect(blind([path], output)).rejects.toThrow("記録と一致")
+})

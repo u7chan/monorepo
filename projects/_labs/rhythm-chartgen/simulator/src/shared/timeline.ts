@@ -1,5 +1,18 @@
 import type { Timing } from "./contract"
 
+export function sameTiming(a: Timing, b: Timing) {
+  return (
+    a.ppq === b.ppq &&
+    a.timeSignature[0] === b.timeSignature[0] &&
+    a.timeSignature[1] === b.timeSignature[1] &&
+    a.tempoMap.length === b.tempoMap.length &&
+    a.tempoMap.every(({ tick, bpm }, i) => {
+      const other = b.tempoMap[i]!
+      return tick === other.tick && bpm === other.bpm
+    })
+  )
+}
+
 type Segment = { tick: number; ms: number; ticksPerMinute: number }
 
 export type Timeline = ReturnType<typeof createTimeline>
