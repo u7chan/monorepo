@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createLibrary } from "../../rhythm-chartgen/simulator/src/server/library"
 import { parseChart } from "../../rhythm-chartgen/simulator/src/shared/contract"
+import { blind } from "../src/blind"
 import { main } from "../src/cli"
 import type { Plan } from "../src/patterns/plan"
 import type { Phrase } from "../src/tools/phrase"
@@ -339,4 +340,120 @@ test("compare でキー未設定時も A・B と未設定の記録を保存し�
     (await Bun.$`OPENCODE_API_KEY="" bun src/cli.ts ${args}`.quiet().nothrow())
       .exitCode,
   ).toBe(2)
+})
+
+describe("blind", () => {
+  async function comparison() {
+    expect(
+      (await run("export", folder, "--bars", "1-4", "-o", output)).code,
+    ).toBe(0)
+    return join(output, "records", "Song 1-4.json")
+  }
+  test("試遊用コピーだけを削除でき、保存済みの候補からもう一度開ける", async () => {
+    const path = await comparison()
+    const before = await snapshot(folder)
+    const trial = await blind([path], root)
+    const [{ labels }] = await Bun.file(join(trial, "key.json")).json()
+    const originalLabel = Object.keys(labels).find((k) => labels[k] === "A")!
+    expect(Object.keys(labels).sort()).toEqual(["1-1", "1-2"])
+    const songs = join(trial, "songs")
+    const library = createLibrary(songs)
+    expect((await library.list()).map((s) => s.id).sort()).toEqual([
+      "1-1",
+      "1-2",
+    ])
+    const notes = await Bun.file(join(trial, "notes.md")).text()
+    expect(notes).toMatch(/1-[12] \/ 1-[12]/)
+    expect(notes).not.toContain("Song")
+    expect(await snapshot(join(songs, originalLabel))).toEqual(before)
+    await library.remove(originalLabel)
+    const again = await blind([path], root)
+    expect(again).not.toBe(trial)
+    expect(await snapshot(folder)).toEqual(before)
+    expect(await snapshot(join(output, "songs", "Song 1-4 A"))).toEqual(before)
+  })
+  for (const missing of [null, "D"]) {
+    test(
+      missing
+        ? "不成立の方式を飛び越えて比較しない"
+        : "4ペアの8番号が重複せず対応表から比較関係を復元できる",
+      async () => {
+        const path = await comparison()
+        const data = await Bun.file(path).json()
+        const source = join(output, "songs", "Song 1-4 B")
+        for (const method of ["C", "D", "E"]) {
+          const dest = "songs/Song 1-4 " + method
+          if (method !== missing) {
+            await mkdir(join(output, dest))
+            for (const file of await readdir(source))
+              await Bun.write(
+                join(output, dest, file),
+                Bun.file(join(source, file)),
+              )
+          }
+          data.candidates.push({
+            ...data.candidates[1],
+            method,
+            folder: method === missing ? null : dest,
+          })
+        }
+        await Bun.write(path, JSON.stringify(data))
+        const trial = await blind([path, path], root)
+        const notes = await Bun.file(join(trial, "notes.md")).text()
+        const keys = await Bun.file(join(trial, "key.json")).json()
+        const pairs = await Bun.file(join(trial, "pairs.json")).json()
+        expect(pairs).toEqual(
+          Array.from(notes.matchAll(/(\d+-\d+) \/ (\d+-\d+)/g), (m) => ({
+            left: m[1],
+            right: m[2],
+            bars: [1, 4],
+          })),
+        )
+        expect(keys).toHaveLength(2)
+        const folders = await readdir(join(trial, "songs"))
+        const expected = missing ? ["AB", "BC"] : ["AB", "BC", "CD", "DE"]
+        expect(folders).toHaveLength(expected.length * 4)
+        for (const [i, { labels }] of keys.entries()) {
+          const rows = Array.from(
+            notes.matchAll(/(\d+-\d+) \/ (\d+-\d+)/g),
+            (m) => [m[1]!, m[2]!],
+          ).filter(([left]) => left!.startsWith(i + 1 + "-"))
+          expect(rows.flat().sort()).toEqual(Object.keys(labels).sort())
+          expect(new Set(rows.flat()).size).toBe(expected.length * 2)
+          expect(
+            rows
+              .map((pair) =>
+                pair
+                  .map((n) => labels[n])
+                  .sort()
+                  .join(""),
+              )
+              .sort(),
+          ).toEqual(expected)
+          for (const label of rows.flat()) {
+            expect(folders).toContain(label)
+            expect(await snapshot(join(trial, "songs", label))).toEqual(
+              await snapshot(
+                join(output, "songs", "Song 1-4 " + labels[label]),
+              ),
+            )
+          }
+        }
+      },
+    )
+  }
+  for (const file of ["audio.wav", "expert.json"]) {
+    test(file + " が計画と違えば試遊用コピーを残さず原本を保つ", async () => {
+      const path = await comparison()
+      const before = await snapshot(folder)
+      const names = await readdir(root)
+      await Bun.write(
+        join(output, "songs", "Song 1-4 B", file),
+        file === "audio.wav" ? "変更" : Bun.file(join(folder, file)),
+      )
+      await expect(blind([path], root)).rejects.toThrow("一致しません")
+      expect(await readdir(root)).toEqual(names)
+      expect(await snapshot(folder)).toEqual(before)
+    })
+  }
 })

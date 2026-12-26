@@ -1238,3 +1238,15 @@ button {
     }
   }
 }
+
+@media (width > 900px) and (height > 500px) {
+  .library .songs {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    grid-auto-rows: max-content;
+  }
+  .library .difficulties {
+    flex: none;
+  }
+}

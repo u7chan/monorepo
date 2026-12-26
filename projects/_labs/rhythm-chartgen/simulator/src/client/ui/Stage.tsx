@@ -7,9 +7,13 @@ import { Scene } from "../stage/scene"
 const LINE_HEIGHT = 32
 const failure = signal<string | undefined>(undefined)
 const fingers = new Map<number, number>()
-let scene: Scene | undefined
+let primary: Scene | undefined
+const mount = (canvas: HTMLCanvasElement) => connectCanvas(canvas, false)
+const mountReference = (canvas: HTMLCanvasElement) =>
+  connectCanvas(canvas, true)
 
-function mount(canvas: HTMLCanvasElement) {
+function connectCanvas(canvas: HTMLCanvasElement, reference: boolean) {
+  let scene: Scene | undefined
   let detach = () => {}
   const connect = () => {
     try {
@@ -19,7 +23,8 @@ function mount(canvas: HTMLCanvasElement) {
       return
     }
     resize()
-    detach = player.attach(scene)
+    if (!reference) primary = scene
+    detach = reference ? player.attachReference(scene) : player.attach(scene)
   }
   const resize = () => {
     const ratio = Math.min(devicePixelRatio, 2)
@@ -49,7 +54,7 @@ function mount(canvas: HTMLCanvasElement) {
 
 function press(event: PointerEvent) {
   const canvas = event.currentTarget as HTMLCanvasElement
-  const lane = scene?.laneAt(
+  const lane = primary?.laneAt(
     event.clientX - canvas.getBoundingClientRect().left,
   )
   if (lane === undefined) return
@@ -74,9 +79,37 @@ function scroll(event: WheelEvent) {
   player.scroll(-pixels)
 }
 
-export function Stage() {
+export function Stage({ showOverview }: { showOverview?: () => void }) {
+  const compare = !!showOverview
   return (
     <section class="stage" aria-label="譜面">
+      {compare && (
+        <div class="pair-title">
+          <strong>
+            {player.song.value?.summary.id}{" "}
+            <small>{settings.auto.value ? "自動" : "手動"}</small>
+          </strong>
+          <div class="pair-actions">
+            <button
+              type="button"
+              disabled={!player.reference.value}
+              onClick={showOverview}
+            >
+              譜面俯瞰
+            </button>
+            <button
+              type="button"
+              disabled={!player.reference.value}
+              onClick={() => player.swap()}
+            >
+              ⇄ 左右入替
+            </button>
+          </div>
+          <strong>
+            {player.reference.value?.summary.id} <small>自動</small>
+          </strong>
+        </div>
+      )}
       <canvas
         ref={mount}
         onPointerDown={press}
@@ -84,6 +117,9 @@ export function Stage() {
         onPointerCancel={release}
         onWheel={scroll}
       />
+      {compare && (
+        <canvas aria-label="比較譜面" ref={mountReference} onWheel={scroll} />
+      )}
       <Options />
       <Status />
     </section>
@@ -95,9 +131,23 @@ function Options() {
   return (
     <div class={tapping ? "options tapping" : "options"}>
       <HiSpeed />
-      <Meter />
+      {player.reference.value ? <Difference /> : <Meter />}
       <AutoPlay />
     </div>
+  )
+}
+
+function Difference() {
+  const available = player.changes.value.get(player.difficulty.value)?.length
+  return (
+    <button
+      class="difference"
+      type="button"
+      disabled={!available}
+      onClick={() => player.nextDifference()}
+    >
+      {available ? "次の差へ" : "配置差なし"}
+    </button>
   )
 }
 

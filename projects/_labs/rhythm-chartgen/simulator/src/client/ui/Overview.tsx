@@ -1,0 +1,161 @@
+import { signal } from "hono/jsx/signal"
+import { overview } from "../game/overview"
+import { player } from "../player"
+import { settings } from "../settings"
+import type { Pair } from "../../shared/pair"
+
+const context = signal(true)
+const keys = "DFJK"
+
+function Caption({ id, counts }: { id: string; counts: number[] }) {
+  return (
+    <div class="overview-caption">
+      <strong>{id}</strong>
+      <span>
+        左手 {counts[0]! + counts[1]!}　右手 {counts[2]! + counts[3]!}
+      </span>
+    </div>
+  )
+}
+
+export function Overview({
+  bars,
+  close,
+}: {
+  bars: Pair["bars"]
+  close: () => void
+}) {
+  const song = player.song.value
+  const other = player.reference.value
+  const difficulty = player.difficulty.value
+  const left = song?.charts.get(difficulty)?.track
+  const right = other?.charts.get(difficulty)?.track
+  if (!song || !other || !left || !right) return null
+  const { timeline } = song
+  const downward = settings.overviewDirection.value === "down"
+  const orient = (ratio: number) => (downward ? ratio : 1 - ratio)
+  const { slots, beats, counts, from, to, fraction } = overview(
+    timeline,
+    bars,
+    left,
+    right,
+    context.value,
+    player.duration,
+  )
+  const active = slots.filter((s) => !s.outside)
+  const changed = active.filter((s) => s.changed).length
+  const cursor = (line: HTMLElement) => {
+    const update = (ms: number) => {
+      const at = fraction(timeline.toTick(ms - settings.offset.value))
+      line.hidden = at < 0 || at > 1
+      line.style.top = orient(at) * 100 + "%"
+    }
+    update(player.position)
+    return player.onFrame(update)
+  }
+  const seek = (e: MouseEvent) => {
+    const box = (e.currentTarget as HTMLElement).getBoundingClientRect()
+    const tick = from + orient((e.clientY - box.top) / box.height) * (to - from)
+    const nearest = slots.reduce(
+      (best, slot) =>
+        Math.abs(slot.tick - tick) < Math.abs(best - tick) ? slot.tick : best,
+      Infinity,
+    )
+    const target =
+      Math.abs(nearest - tick) < timeline.ticksPerBeat / 6 ? nearest : tick
+    player.seek(Math.max(0, timeline.toMs(target) + settings.offset.value))
+  }
+  return (
+    <section class="overview" aria-label="区間全体の譜面">
+      <div class="overview-tools">
+        <button type="button" onClick={close}>
+          ← 演奏画面
+        </button>
+        <strong>{bars.join("〜")} 小節</strong>
+        <button
+          type="button"
+          aria-pressed={context.value ? "true" : "false"}
+          onClick={() => (context.value = !context.value)}
+        >
+          前後1小節
+        </button>
+      </div>
+      <div class="overview-labels">
+        <Caption id={song.summary.id} counts={counts[0]} />
+        <button
+          type="button"
+          onClick={() => player.swap()}
+          aria-label="左右入替"
+        >
+          ⇄
+        </button>
+        <Caption id={other.summary.id} counts={counts[1]} />
+      </div>
+      <div
+        class="overview-grid"
+        data-direction={downward ? "down" : "up"}
+        style={`--beats:${beats.length}`}
+        onClick={seek}
+        title="クリックした位置に移動"
+      >
+        {beats.map((beat) => (
+          <div
+            class={
+              "beat" +
+              (beat.number ? " downbeat" : "") +
+              (beat.outside ? " outside" : "")
+            }
+            style={{ top: orient(beat.at) * 100 + "%" }}
+          >
+            {beat.number && <b>{beat.number}</b>}
+          </div>
+        ))}
+        {slots.map((slot) => (
+          <div
+            class={"overview-row" + (slot.outside ? " outside" : "")}
+            style={{ top: orient(slot.at) * 100 + "%" }}
+          >
+            {[slot.left, slot.right].map((lanes) => (
+              <div class="overview-lanes">
+                {lanes.map((lane) => (
+                  <i
+                    class={lane === 1 || lane === 2 ? "inner" : ""}
+                    style={{ gridColumn: String(lane + 1) }}
+                  />
+                ))}
+              </div>
+            ))}
+            {slot.changed && <em />}
+          </div>
+        ))}
+        <div ref={cursor} class="overview-cursor" />
+      </div>
+      <div class="overview-keys">
+        {counts.map((side) => (
+          <div>
+            {side.map((count, i) => (
+              <span>
+                {keys[i]} <small>{count}</small>
+              </span>
+            ))}
+          </div>
+        ))}
+      </div>
+      <div class="overview-legend">
+        <button
+          type="button"
+          title="俯瞰譜面の向きを切り替える"
+          onClick={() =>
+            (settings.overviewDirection.value = downward ? "up" : "down")
+          }
+        >
+          {downward ? "↓ 上から下" : "↑ 下から上"}
+        </button>
+        <b>
+          ◆ 配置差 {changed} / {active.length}
+        </b>
+        <span>タップで移動</span>
+      </div>
+    </section>
+  )
+}

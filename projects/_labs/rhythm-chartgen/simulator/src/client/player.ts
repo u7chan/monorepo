@@ -8,6 +8,7 @@ import {
   parseMaster,
   type SongSummary,
 } from "../shared/contract"
+import { trialRange, type Pair } from "../shared/pair"
 import { createTimeline, type Timeline, waitBefore } from "../shared/timeline"
 import { renderClaps } from "./audio/clap"
 import { LEAD_IN_MS, type Loop, Transport } from "./audio/transport"
@@ -18,6 +19,7 @@ import {
   type Tally,
   type Track,
 } from "./game/session"
+import { differences } from "./game/differences"
 import { settings } from "./settings"
 import { travelMs } from "./stage/hiSpeed"
 import type { Frame, Scene } from "./stage/scene"
@@ -43,6 +45,8 @@ export type Performance = {
 
 class Player {
   readonly song = signal<Song | undefined>(undefined)
+  readonly reference = signal<Song | undefined>(undefined)
+  readonly changes = signal(new Map<Difficulty, number[]>())
   readonly loading = signal<string | undefined>(undefined)
   readonly error = signal<string | undefined>(undefined)
   readonly difficulty = signal<Difficulty>("normal")
@@ -60,6 +64,8 @@ class Player {
   readonly #meter = { frames: 0, draw: 0, slowest: 0, since: 0, last: 0 }
   #session?: Session
   #scene?: Scene
+  #referenceScene?: Scene
+  #referenceSession?: Session
   #request = 0
   #resumeAfterScrub = false
   #lastPosition = -LEAD_IN_MS
@@ -109,6 +115,14 @@ class Player {
     return this.#transport.duration
   }
 
+  attachReference(scene: Scene) {
+    this.#referenceScene = scene
+    this.#showChart()
+    return () => {
+      this.#referenceScene = undefined
+    }
+  }
+
   attach(scene: Scene) {
     this.#scene = scene
     this.#showChart()
@@ -122,7 +136,7 @@ class Player {
     return () => this.#listeners.delete(listener)
   }
 
-  async load(summary: SongSummary) {
+  async load(summary: SongSummary, pair?: Pair) {
     const request = ++this.#request
     this.pause()
     batch(() => {
@@ -130,19 +144,48 @@ class Player {
       this.error.value = undefined
     })
     try {
-      const song = await fetchSong(summary, this.#context)
+      const [song, other] = await Promise.all([
+        fetchSong(summary, this.#context),
+        pair && fetchCharts(pair.right),
+      ])
+      const changes = new Map<Difficulty, number[]>()
+      if (other && pair) {
+        for (const difficulty of DIFFICULTIES) {
+          const left = song.charts.get(difficulty)
+          const right = other.get(difficulty)
+          if (!left || !right) {
+            song.charts.delete(difficulty)
+            other.delete(difficulty)
+            delete song.summary.noteCounts[difficulty]
+          } else {
+            changes.set(difficulty, differences(left.track, right.track))
+          }
+        }
+        if (!changes.has("expert")) throw new Error("EXPERT がありません")
+        trialRange(song.timeline, pair.bars, song.music.duration * 1000)
+      }
       if (request !== this.#request) return
       this.#transport.load(
         song.music,
         this.#claps(song, this.#pickDifficulty(song)),
       )
       batch(() => {
+        this.changes.value = changes
+        this.reference.value =
+          pair && other
+            ? {
+                ...song,
+                summary: { ...pair.right, noteCounts: song.summary.noteCounts },
+                charts: other,
+              }
+            : undefined
         this.song.value = song
         this.difficulty.value = this.#pickDifficulty(song)
         this.loop.value = undefined
       })
       this.#showChart()
-      this.restart()
+      if (pair) this.focusBars(pair.bars)
+      else this.restart()
     } catch (error) {
       if (request !== this.#request) return
       console.error(error)
@@ -150,6 +193,35 @@ class Player {
     } finally {
       if (request === this.#request) this.loading.value = undefined
     }
+  }
+
+  focusBars(bars: Pair["bars"]) {
+    const song = this.song.value
+    if (!song) return
+    const range = trialRange(song.timeline, bars, this.duration)
+    this.#setLoop(range)
+    this.seek(range.start)
+  }
+
+  nextDifference() {
+    const times = this.changes.value.get(this.difficulty.value)
+    if (!times?.length) return
+    this.pause()
+    const lead = travelMs(settings.hiSpeed.value) / 2 - settings.offset.value
+    const next = times.find((ms) => ms > this.position + lead + 1) ?? times[0]!
+    this.seek(Math.max(0, next - lead))
+  }
+
+  swap() {
+    const left = this.song.value
+    const right = this.reference.value
+    if (!left || !right) return
+    batch(() => {
+      this.song.value = right
+      this.reference.value = left
+    })
+    this.#showChart()
+    this.restart()
   }
 
   selectDifficulty(difficulty: Difficulty) {
@@ -167,6 +239,10 @@ class Player {
     this.#transport.clear()
     this.playing.value = false
     this.#session = undefined
+    this.#referenceSession = undefined
+    this.#referenceScene?.clear()
+    this.changes.value = new Map()
+    this.reference.value = undefined
     this.#lastPosition = -LEAD_IN_MS
     this.#scene?.clear()
     batch(() => {
@@ -196,8 +272,10 @@ class Player {
       Math.max(this.position, 0),
       settings.waitBeats.value,
     )
-    if (wait > 0)
+    if (wait > 0) {
       this.#session?.closeBefore(this.position - settings.offset.value)
+      this.#referenceSession?.closeBefore(this.position - settings.offset.value)
+    }
     void this.#transport.play(wait)
     // 待ちで戻った分を、区間の繰り返しで戻ったと取り違えないようにする
     this.#lastPosition = this.position
@@ -328,6 +406,11 @@ class Player {
   #showChart() {
     const song = this.song.value
     const selected = song?.charts.get(this.difficulty.value)
+    const other = this.reference.value?.charts.get(this.difficulty.value)
+    if (other && song) {
+      this.#referenceScene?.setChart(other.chart, other.track)
+      this.#referenceScene?.setEvents(song.master.events)
+    }
     if (!this.#scene || !song || !selected) return
     this.#scene.setChart(selected.chart, selected.track)
     this.#scene.setEvents(song.master.events)
@@ -344,7 +427,16 @@ class Player {
       this.#onJudge,
     )
     this.#lastPosition = this.position
-    this.#session.seek(this.#anchor - settings.offset.value)
+    const anchor = this.#anchor - settings.offset.value
+    this.#session.seek(anchor)
+    const other = this.reference.value?.charts.get(this.difficulty.value)
+    this.#referenceSession = other
+      ? new Session(other.track, true, (event) =>
+          this.#referenceScene?.judge(event, true, performance.now()),
+        )
+      : undefined
+    this.#referenceSession?.seek(anchor)
+    this.#referenceScene?.clearEffects()
     this.#publishTally()
     this.#scene?.clearEffects()
     this.redraw()
@@ -388,9 +480,11 @@ class Player {
     if (loop && position < this.#lastPosition - 50) {
       // いまの位置から始めると、区間の頭にあるノーツが過ぎたことになって叩けない
       session.seek(loop.start - offset - 1)
+      this.#referenceSession?.seek(loop.start - offset - 1)
     }
     this.#lastPosition = position
     session.advance(position - offset)
+    this.#referenceSession?.advance(position - offset)
     if (position < this.duration) return
     this.pause()
     if (!session.auto) this.#scene?.announce(resultOf(session.tally), time)
@@ -417,6 +511,14 @@ class Player {
       spectrum: playing ? this.#spectrum : undefined,
     }
     this.#scene.draw(frame)
+    const other = this.#referenceSession
+    if (other)
+      this.#referenceScene?.draw({
+        ...frame,
+        states: other.states,
+        combo: other.tally.combo,
+        auto: true,
+      })
   }
 
   #measure(time: number, draw: number) {
@@ -458,43 +560,51 @@ function resultOf({ counts }: Tally) {
   return counts.great + counts.good > 0 ? "FULL COMBO" : "ALL PERFECT"
 }
 
+async function getFile(summary: SongSummary, name: string) {
+  const response = await fetch(
+    `/songs/${encodeURIComponent(summary.id)}/${name}`,
+  )
+  if (!response.ok)
+    throw new Error(`${name} を読み込めませんでした（${response.status}）`)
+  return response
+}
+
+async function fetchCharts(summary: SongSummary): Promise<Song["charts"]> {
+  const available = DIFFICULTIES.filter(
+    (d) => summary.noteCounts[d] !== undefined,
+  )
+  return new Map(
+    await Promise.all(
+      available.map(async (d) => {
+        const response = await getFile(summary, d + ".json")
+        const chart = parseChart(await response.json())
+        if (chart.difficulty !== d)
+          throw new Error("譜面の難易度が一致しません")
+        return [d, { chart, track: createTrack(chart) }] as const
+      }),
+    ),
+  )
+}
+
 async function fetchSong(
   summary: SongSummary,
   context: AudioContext,
 ): Promise<Song> {
-  const get = async (name: string) => {
-    const response = await fetch(
-      `/songs/${encodeURIComponent(summary.id)}/${name}`,
-    )
-    if (!response.ok)
-      throw new Error(`${name} を読み込めませんでした（${response.status}）`)
-    return response
-  }
-  const available = DIFFICULTIES.filter(
-    (difficulty) => summary.noteCounts[difficulty] !== undefined,
-  )
-  const [music, master, ...charts] = await Promise.all([
-    get(summary.audioFile)
+  const [music, master, charts] = await Promise.all([
+    getFile(summary, summary.audioFile)
       .then((response) => response.arrayBuffer())
       .then((data) => context.decodeAudioData(data)),
-    get("master.json").then(async (response) =>
+    getFile(summary, "master.json").then(async (response) =>
       parseMaster(await response.json()),
     ),
-    ...available.map((difficulty) =>
-      get(`${difficulty}.json`).then(async (r) => parseChart(await r.json())),
-    ),
+    fetchCharts(summary),
   ])
   return {
-    summary,
+    summary: { ...summary, noteCounts: { ...summary.noteCounts } },
     master,
     music,
     timeline: createTimeline(master.timing, master.audio.offsetMs),
-    charts: new Map(
-      charts.map((chart) => [
-        chart.difficulty,
-        { chart, track: createTrack(chart) },
-      ]),
-    ),
+    charts,
     waveform: createWaveform(music.getChannelData(0), music.sampleRate),
   }
 }
