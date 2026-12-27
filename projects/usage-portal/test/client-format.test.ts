@@ -75,8 +75,8 @@ describe("describeResetCredits", () => {
     ).toEqual({
       count: 2,
       rows: [
-        { remaining: "あと 15 日", date: formatDateTime(now + 15 * DAY), expired: false },
-        { remaining: "あと 28 日", date: formatDateTime(now + 28 * DAY), expired: false },
+        { remaining: "あと 15d", date: formatDateTime(now + 15 * DAY), expired: false },
+        { remaining: "あと 28d", date: formatDateTime(now + 28 * DAY), expired: false },
       ],
       notes: [],
       captured: null,
@@ -97,7 +97,7 @@ describe("describeResetCredits", () => {
       describeResetCredits({ available: 2, details: [{ expiresAt: now + DAY }, { expiresAt: null }] }, now),
     ).toEqual({
       count: 2,
-      rows: [{ remaining: "あと 1 日", date: formatDateTime(now + DAY), expired: false }],
+      rows: [{ remaining: "あと 1d", date: formatDateTime(now + DAY), expired: false }],
       notes: ["期限なし 1件"],
       captured: null,
     });
@@ -106,7 +106,7 @@ describe("describeResetCredits", () => {
   test("一覧が回数より少なければ、残りだけを期限不明として出す", () => {
     expect(describeResetCredits({ available: 3, details: [{ expiresAt: now + DAY }] }, now)).toEqual({
       count: 3,
-      rows: [{ remaining: "あと 1 日", date: formatDateTime(now + DAY), expired: false }],
+      rows: [{ remaining: "あと 1d", date: formatDateTime(now + DAY), expired: false }],
       notes: ["他 2件は期限不明"],
       captured: null,
     });
@@ -152,8 +152,8 @@ describe("describeClaudeResetCredits", () => {
     ).toEqual({
       count: 2,
       rows: [
-        { remaining: "あと 15 日", date: formatDateTime(now + 15 * DAY), expired: false },
-        { remaining: "あと 28 日", date: formatDateTime(now + 28 * DAY), expired: false },
+        { remaining: "あと 15d", date: formatDateTime(now + 15 * DAY), expired: false },
+        { remaining: "あと 28d", date: formatDateTime(now + 28 * DAY), expired: false },
       ],
       notes: [],
       captured: `取得 ${formatDateTime(now - HOUR)}`,
@@ -192,7 +192,7 @@ describe("describeClaudeResetCredits", () => {
       ),
     ).toEqual({
       count: 1,
-      rows: [{ remaining: "あと 1 日", date: formatDateTime(now + DAY), expired: false }],
+      rows: [{ remaining: "あと 1d", date: formatDateTime(now + DAY), expired: false }],
       notes: ["最新の取得に失敗しました"],
       captured: `取得 ${formatDateTime(now - HOUR)}`,
     });
@@ -262,11 +262,18 @@ describe("fetch interval and age", () => {
 });
 
 describe("describeReset", () => {
+  test("分に切り上げて日と時間、時間と分の順で残りを表示する", () => {
+    expect(describeReset(1, 0)?.remaining).toBe("あと 1m");
+    expect(describeReset(75 * MINUTE, 0)?.remaining).toBe("あと 1h15m");
+    expect(describeReset(DAY - 1, 0)?.remaining).toBe("あと 1d");
+    expect(describeReset(2 * DAY + 3 * HOUR + MINUTE, 0)?.remaining).toBe("あと 2d3h");
+  });
+
   test("リセット日時と残り時間を 1 行にする", () => {
     const now = new Date(2026, 9, 28, 9, 0).getTime();
     const resetsAt = new Date(2026, 9, 31, 9, 0).getTime();
 
-    expect(describeReset(resetsAt, now)).toEqual({ at: "リセット 10/31 09:00", remaining: "あと 3 日" });
+    expect(describeReset(resetsAt, now)).toEqual({ at: "リセット 10/31 09:00", remaining: "あと 3d" });
   });
 
   test("ローリングは日付を省き、日をまたぐときだけ翌を付ける", () => {
@@ -274,7 +281,7 @@ describe("describeReset", () => {
 
     expect(describeReset(new Date(2026, 9, 28, 12, 0).getTime(), now, { rolling: true })).toEqual({
       at: "リセット 12:00",
-      remaining: "あと 3 時間",
+      remaining: "あと 3h",
     });
     expect(describeReset(new Date(2026, 9, 28, 0, 5).getTime(), now, { rolling: true })?.at).toBe("リセット 00:05");
     expect(describeReset(new Date(2026, 9, 29, 2, 0).getTime(), now, { rolling: true })?.at).toBe("リセット 翌 02:00");
