@@ -30,7 +30,10 @@
         <div class="mix">
           <label><input id="original" type="checkbox" checked /> 原曲</label>
           <input aria-label="原曲の音量" id="music" type="range" value="55" />
-          <label><input id="melody" type="checkbox" checked /> 抽出音</label>
+          <label
+            ><input id="melody" type="checkbox" checked />
+            <span id="sound">クラップ</span></label
+          >
           <input aria-label="抽出音の音量" id="tone" type="range" value="70" />
         </div>
       </section>
@@ -41,14 +44,17 @@
       </div>
       <section>
         <div class="row">
-          <strong id="mode">B　旋律追跡</strong
-          ><small>PIANO ROLL　 /　 8 SEC</small>
+          <strong id="mode">B　旋律追跡</strong>
+          <div class="views">
+            <button aria-pressed="true">1レーン</button>
+            <button aria-pressed="false">ピアノロール</button>
+          </div>
         </div>
-        <canvas aria-label="抽出した音の高さと長さ"></canvas>
+        <canvas aria-label="抽出した音のリズム"></canvas>
       </section>
     </fieldset>
     <p>
-      原曲のチェックを外すと、抽出した旋律だけを聴けます。方式を切り替えても再生位置は変わりません。
+      1レーンでは、丸が左のリングに重なるとクラップが鳴ります。原曲のチェックを外すと、抽出したリズムだけを聴けます。
     </p>
   </main>
   <script type="module" src="lab.js"></script>

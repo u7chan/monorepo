@@ -4,6 +4,8 @@ const song = get("song"),
   loop = get("loop"),
   play = get("play");
 const buttons = [...document.querySelectorAll(".choices button")];
+const views = [...document.querySelectorAll(".views button")];
+let rhythm = true;
 const panel = document.querySelector("fieldset");
 const canvas = document.querySelector("canvas");
 const pen = canvas.getContext("2d");
@@ -19,14 +21,38 @@ let mode = 1,
 let sources = [],
   repeat = null;
 
+const rate = 16000;
+function makeClap() {
+  const sample = new Float32Array(rate * 0.14);
+  let low = 0,
+    high = 0;
+  for (let i = 0; i < sample.length; i++) {
+    const noise = Math.random() * 2 - 1;
+    low += 0.82 * (noise - low);
+    high += 0.32 * (noise - high);
+    const t = i / rate;
+    const envelope =
+      t < 0.024
+        ? Math.exp(-350 * (t % 0.008))
+        : 0.8 * Math.exp(-42 * (t - 0.024));
+    sample[i] = (low - high) * envelope;
+  }
+  return sample;
+}
+const clap = makeClap();
+
 function synth(notes) {
-  const rate = 16000;
   const buffer = audio.createBuffer(1, Math.ceil(duration * rate), rate);
   const data = buffer.getChannelData(0);
   for (const [start, end, key] of notes) {
+    const offset = Math.floor(start * rate);
+    if (rhythm) {
+      for (let i = 0; i < clap.length && offset + i < data.length; i++)
+        data[offset + i] += clap[i];
+      continue;
+    }
     const phase = (2 * Math.PI * 440 * 2 ** ((key - 69) / 12)) / rate;
     const length = Math.floor((end - start) * rate);
-    const offset = Math.floor(start * rate);
     for (let i = 0; i < length; i++) {
       const envelope = Math.min(1, i / 80, (length - i) / 200);
       data[offset + i] = 0.32 * envelope * Math.sin(i * phase);
@@ -94,6 +120,43 @@ function move(t, anchor = null) {
 }
 const clock = (t) =>
   Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
+function drawLane(t, w, h) {
+  const target = Math.min(84, w * 0.16);
+  const speed = Math.max(200, w / 3);
+  const radius = Math.min(17, speed * 0.045);
+  const y = h / 2;
+  function circle(x, r, fill, stroke) {
+    pen.beginPath();
+    pen.arc(x, y, r, 0, Math.PI * 2);
+    pen.fillStyle = fill;
+    pen.fill();
+    pen.lineWidth = 2;
+    pen.strokeStyle = stroke;
+    pen.stroke();
+  }
+  pen.fillStyle = "#1a3045";
+  pen.fillRect(0, y - 30, w, 60);
+  pen.fillStyle = "#375069";
+  pen.fillRect(0, y, w, 1);
+  let flash = 0;
+  for (const [start] of track.paths[mode]) {
+    if (repeat !== null && (start < repeat || start >= repeat + 8)) continue;
+    const x = target + (start - t) * speed;
+    if (x > w + radius) break;
+    if (x < target) {
+      flash = Math.max(0, 1 - (t - start) / 0.12);
+      continue;
+    }
+    circle(x, radius, "#68e4c7", "#0b1220");
+    circle(x, radius * 0.36, "#173945", "#173945");
+  }
+  circle(target, radius + 6, "transparent", "#ffb874");
+  if (flash) {
+    pen.globalAlpha = flash;
+    circle(target, radius + 12 * (1 - flash), "#ffb874", "#ffdfad");
+    pen.globalAlpha = 1;
+  }
+}
 function draw() {
   if (!duration) return;
   const t = now();
@@ -111,6 +174,7 @@ function draw() {
   }
   pen.setTransform(d, 0, 0, d, 0, 0);
   pen.clearRect(0, 0, w, h);
+  if (rhythm) return drawLane(t, w, h);
   const left = repeat ?? Math.max(0, Math.min(t - 2, duration - 8));
   const x = (time) => 34 + ((time - left) * (w - 34)) / 8;
   const step = (h - 24) / 88;
@@ -171,6 +235,25 @@ async function load() {
     song.disabled = false;
   }
 }
+canvas.classList.add("lane");
+views.forEach((button, index) => {
+  button.onclick = () => {
+    if (rhythm === (index === 0)) return;
+    const running = sources.length;
+    stop();
+    rhythm = index === 0;
+    views.forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
+    canvas.classList.toggle("lane", rhythm);
+    canvas.setAttribute(
+      "aria-label",
+      rhythm ? "抽出した音のリズム" : "抽出した音の高さと長さ",
+    );
+    get("sound").textContent = rhythm ? "クラップ" : "抽出音";
+    buffers = [buffers[0], ...track.paths.map(synth)];
+    if (running) start();
+    draw();
+  };
+});
 let tracks;
 try {
   tracks = await (await fetch("tracks.json")).json();
