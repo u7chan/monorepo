@@ -128,7 +128,7 @@ function mix() {
   get("editor").hidden = !editing;
   get("piano").hidden = editing;
   get("hint").textContent = editing
-    ? "再生中に Space で入力。波形をクリックで追加、ドラッグで移動、右クリックで削除。"
+    ? "Space・D・F・J・K で入力。速い交互押しには16分かOFFがおすすめ。波形をクリックで追加、ドラッグで移動、右クリックで削除。"
     : "方式Bはピアノの右手を想定し、C3 未満を除外します。";
   sounds.forEach((b, i) => {
     b.disabled = editing;

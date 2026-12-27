@@ -110,7 +110,8 @@ export function createEditor({ get, prepare, draw, now, stop, preview }) {
   get("tap").onclick = tap;
   window.addEventListener("keydown", (event) => {
     if (
-      event.code !== "Space" ||
+      !["Space", "KeyD", "KeyF", "KeyJ", "KeyK"].includes(event.code) ||
+      event.isComposing ||
       event.altKey ||
       event.ctrlKey ||
       event.metaKey ||
