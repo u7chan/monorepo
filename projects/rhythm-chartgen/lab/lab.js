@@ -120,6 +120,14 @@ function move(t, anchor = null) {
 }
 const clock = (t) =>
   Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
+const lines = [
+  [16, get("bar"), "#d8e6fa", 36],
+  [4, get("quarter"), "#91aac6", 30],
+  [2, get("eighth"), "#66829e", 26],
+  [1, get("sixteenth"), "#496481", 21],
+];
+get("lines").onchange = draw;
+
 function drawLane(t) {
   const pen = lane;
   const { w, h } = prepare(pen);
@@ -142,14 +150,24 @@ function drawLane(t) {
   pen.fillRect(0, y, w, 1);
   pen.font = "12px monospace";
   pen.textAlign = "center";
-  for (const [index, start] of track.bars.entries()) {
+  for (const [index, start] of track.grid.entries()) {
     if (repeat !== null && (start < repeat || start >= repeat + 8)) continue;
     const x = target + (start - t) * speed;
     if (x < 0) continue;
     if (x > w) break;
-    pen.fillStyle = "#adbed5";
-    pen.fillRect(x - 1, y - 35, 2, 70);
-    pen.fillText(String(index + 1), x, y - 40);
+    const line = lines.find(
+      ([step, input]) => index % step === 0 && input.checked,
+    );
+    if (!line) continue;
+    const [step, , color, height] = line;
+    pen.fillStyle = color;
+    pen.fillRect(
+      x - (step === 16 ? 1 : 0.5),
+      y - height,
+      step === 16 ? 2 : 1,
+      2 * height,
+    );
+    if (step === 16) pen.fillText(String(index / 16 + 1), x, y - 40);
   }
   let flash = 0;
   for (const [start] of track.paths[mode]) {

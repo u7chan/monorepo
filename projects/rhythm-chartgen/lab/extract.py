@@ -123,11 +123,11 @@ def main():
         master = analyze(audio)
         timeline = Timeline.of(master)
         end_tick = int(timeline.to_tick(master.audio.duration_ms))
-        bars = [
+        grid = [
             round(timeline.to_ms(tick) / 1000, 4)
-            for tick in range(0, end_tick + 1, master.timing.ticks_per_bar)
+            for tick in range(0, end_tick + 1, master.timing.ticks_per_bar // 16)
         ]
-        tracks.append({"name": audio.stem, "paths": paths, "bars": bars})
+        tracks.append({"name": audio.stem, "paths": paths, "grid": grid})
         shutil.copyfile(audio, OUTPUT / audio.name)
     (OUTPUT / "tracks.json").write_text(json.dumps(tracks))
     for file in ("index.html", "lab.js", "style.css"):

@@ -162,3 +162,15 @@ canvas {
   background: #0b1220;
   border-radius: 10px;
 }
+#lines {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 14px;
+}
+#lines label {
+  cursor: pointer;
+  display: flex;
+  gap: 3px;
+  align-items: center;
+}
