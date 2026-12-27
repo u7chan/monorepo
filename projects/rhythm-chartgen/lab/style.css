@@ -312,8 +312,8 @@ output {
   }
 }
 
-#snap {
-  width: auto;
+#snapControl[hidden] {
+  display: none;
 }
 .tools {
   display: flex;
@@ -342,6 +342,7 @@ button:disabled {
 #clear {
   color: #ff8b82;
 }
+#snap,
 #speed {
   width: auto;
   min-height: 30px;

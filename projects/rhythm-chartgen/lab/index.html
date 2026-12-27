@@ -54,15 +54,6 @@
           <section id="editor" hidden>
             <div class="row">
               <strong>リズム編集</strong>
-              <label
-                >スナップ<select id="snap">
-                  <option value="off">OFF</option>
-                  <option value="bar">小節頭</option>
-                  <option value="4">4分</option>
-                  <option value="2" selected>8分</option>
-                  <option value="1">16分</option>
-                </select></label
-              >
               <div class="tools">
                 <button id="undo">戻す</button
                 ><button id="redo">やり直す</button>
@@ -101,11 +92,23 @@
                   <option value="5">5×</option>
                 </select></label
               >
+              <label id="snapControl" hidden
+                >スナップ<select id="snap">
+                  <option value="off">OFF</option>
+                  <option value="bar">小節頭</option>
+                  <option value="4">4分</option>
+                  <option value="2">8分</option>
+                  <option value="1" selected>16分</option>
+                </select></label
+              >
               <div id="lines" role="group" aria-label="表示する補助線">
+                <small>補助線</small>
                 <label><input type="checkbox" id="bar" checked />小節</label>
                 <label><input type="checkbox" id="quarter" checked />4分</label>
                 <label><input type="checkbox" id="eighth" />8分</label>
-                <label><input type="checkbox" id="sixteenth" />16分</label>
+                <label
+                  ><input type="checkbox" id="sixteenth" checked />16分</label
+                >
               </div>
               <small><span id="meter"></span></small>
             </div>

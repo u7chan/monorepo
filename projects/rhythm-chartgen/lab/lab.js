@@ -125,6 +125,7 @@ function mix() {
   const level = (check, slider) =>
     get(check).checked ? get(slider).value / 100 : 0;
   const editing = mode === manual;
+  get("snapControl").hidden = !editing;
   get("dragHint").hidden = !editing;
   lane.canvas.classList.toggle("editable", editing);
   get("editor").hidden = !editing;
