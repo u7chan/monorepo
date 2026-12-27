@@ -14,7 +14,7 @@ export function TrendChart(props: {
   emptyMessage: string;
   onSelect: (windowId: string) => void;
 }) {
-  const title = props.trend ? `残りの推移（${formatSpan(props.trend.spanMs)}）` : "残りの推移";
+  const title = props.trend ? `${formatSpan(props.trend.spanMs)}の推移` : "推移";
 
   return (
     <div class="up-trend">

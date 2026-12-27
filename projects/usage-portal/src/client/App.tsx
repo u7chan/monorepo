@@ -154,7 +154,6 @@ function Layout(props: { children: ComponentChildren; tools?: ComponentChildren;
           <img class="up-brand-logo" src={logo} width={32} height={32} alt="" />
           <span>Usage</span>
         </span>
-        <span class="up-caption">Codex / Claude / Gemini / OpenCode Go</span>
         {props.tools || props.menu ? (
           <div class="up-header-actions">
             {props.tools}
@@ -163,9 +162,6 @@ function Layout(props: { children: ComponentChildren; tools?: ComponentChildren;
         ) : null}
       </header>
       <main class="up-main">{props.children}</main>
-      <footer class="up-footer">
-        <span class="up-caption">利用枠の確認と最小プロンプトの送信</span>
-      </footer>
     </>
   );
 }

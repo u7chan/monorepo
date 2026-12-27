@@ -269,30 +269,28 @@ describe("describeReset", () => {
     expect(describeReset(2 * DAY + 3 * HOUR + MINUTE, 0)?.remaining).toBe("あと 2d3h");
   });
 
-  test("リセット日時と残り時間を 1 行にする", () => {
+  test("リセット日時と残り時間を返す", () => {
     const now = new Date(2026, 9, 28, 9, 0).getTime();
     const resetsAt = new Date(2026, 9, 31, 9, 0).getTime();
 
-    expect(describeReset(resetsAt, now)).toEqual({ at: "リセット 10/31 09:00", remaining: "あと 3d" });
+    expect(describeReset(resetsAt, now)).toEqual({ at: "10/31 09:00", remaining: "あと 3d" });
   });
 
   test("ローリングは日付を省き、日をまたぐときだけ翌を付ける", () => {
     const now = new Date(2026, 9, 28, 9, 0).getTime();
 
     expect(describeReset(new Date(2026, 9, 28, 12, 0).getTime(), now, { rolling: true })).toEqual({
-      at: "リセット 12:00",
+      at: "12:00",
       remaining: "あと 3h",
     });
-    expect(describeReset(new Date(2026, 9, 28, 0, 5).getTime(), now, { rolling: true })?.at).toBe("リセット 00:05");
-    expect(describeReset(new Date(2026, 9, 29, 2, 0).getTime(), now, { rolling: true })?.at).toBe("リセット 翌 02:00");
+    expect(describeReset(new Date(2026, 9, 28, 0, 5).getTime(), now, { rolling: true })?.at).toBe("00:05");
+    expect(describeReset(new Date(2026, 9, 29, 2, 0).getTime(), now, { rolling: true })?.at).toBe("翌 02:00");
   });
 
   test("ローリングでも 2 日以上先なら日付ごと出す", () => {
     const now = new Date(2026, 9, 28, 9, 0).getTime();
 
-    expect(describeReset(new Date(2026, 9, 31, 2, 0).getTime(), now, { rolling: true })?.at).toBe(
-      "リセット 10/31 02:00",
-    );
+    expect(describeReset(new Date(2026, 9, 31, 2, 0).getTime(), now, { rolling: true })?.at).toBe("10/31 02:00");
   });
 
   test("時刻が無ければ null", () => {

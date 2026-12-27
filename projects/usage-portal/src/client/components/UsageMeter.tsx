@@ -15,7 +15,14 @@ export function UsageMeter(props: { window: UsageWindow; now: number; blockedBy:
   const value = (
     <>
       {stopped ? <ProhibitedIcon /> : attention ? <WarningIcon /> : null}
-      <span>{stopped ? "使用不可" : `残り ${formatPercent(remaining)}`}</span>
+      {stopped ? (
+        <span>使用不可</span>
+      ) : (
+        <>
+          <span class="up-meter-unit">残り</span>
+          <span class="up-meter-number">{formatPercent(remaining)}</span>
+        </>
+      )}
     </>
   );
 
@@ -44,10 +51,11 @@ export function UsageMeter(props: { window: UsageWindow; now: number; blockedBy:
       </div>
       <p class="up-caption up-meter-reset">
         {props.blockedBy ? (
-          `${props.blockedBy}が上限のため使えません`
+          `${props.blockedBy}が上限`
         ) : reset ? (
           <>
-            <span class="up-badge">{reset.remaining}</span>
+            <span class="up-visually-hidden">リセットまで</span>
+            <span class="up-meter-countdown">{reset.remaining}</span>
             <span class="up-nowrap">{reset.at}</span>
           </>
         ) : (

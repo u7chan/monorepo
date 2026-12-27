@@ -1,6 +1,6 @@
 // 状態ラベルの優先順位と、色に頼らない記号、マークの色を固定する。
 import { describe, expect, test } from "bun:test";
-import { deriveProviderStatus, type StatusInput } from "../src/client/lib/status";
+import { deriveProviderStatus, showsStatusLabel, type StatusInput } from "../src/client/lib/status";
 
 function status(overrides: Partial<StatusInput> = {}) {
   return deriveProviderStatus({
@@ -117,5 +117,34 @@ describe("deriveProviderStatus", () => {
     expect(status({ state: "error", usedPercents: [] }).mark).toBe("brand");
     expect(status({ state: "stale" }).mark).toBe("brand");
     expect(status({ usedPercents: [90] }).mark).toBe("brand");
+  });
+});
+
+describe("showsStatusLabel", () => {
+  const shows = (overrides: Partial<StatusInput> = {}) =>
+    showsStatusLabel({
+      provider: "codex",
+      state: "ok",
+      errorCode: null,
+      limitReached: false,
+      usedPercents: [10],
+      ...overrides,
+    });
+
+  test("平常時と、メーターから読める残りわずか・上限到達では出さない", () => {
+    expect(shows()).toBe(false);
+    expect(shows({ usedPercents: [10, 80] })).toBe(false);
+    expect(shows({ usedPercents: [100], limitReached: true })).toBe(false);
+  });
+
+  test("メーターが 100% に達していない上限到達は出す", () => {
+    expect(shows({ usedPercents: [90], limitReached: true })).toBe(true);
+  });
+
+  test("更新停止・取得エラー・未接続は出し、本文で伝える取得中は出さない", () => {
+    expect(shows({ state: "stale" })).toBe(true);
+    expect(shows({ state: "error", usedPercents: [] })).toBe(true);
+    expect(shows({ state: "error", errorCode: "not_connected", usedPercents: [] })).toBe(true);
+    expect(shows({ state: "loading", usedPercents: [] })).toBe(false);
   });
 });

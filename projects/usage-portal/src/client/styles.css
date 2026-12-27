@@ -1,13 +1,15 @@
 :root {
   color-scheme: light dark;
 
-  --up-bg: #f6f7f9;
+  --up-bg: #f3f5f4;
   --up-surface: #ffffff;
-  --up-raised: #eceef2;
-  --up-line: #dcdfe5;
-  --up-text: #1a1d21;
-  --up-muted: #5c636e;
-  --up-accent: #2f6fed;
+  --up-raised: #e9edeb;
+  --up-line: #dde2e0;
+  --up-selected: #ffffff;
+  --up-text: #17201d;
+  --up-muted: #59645f;
+  /* 平常時の操作とゲージは無彩色にし、色相は注意・停止にだけ使う。 */
+  --up-accent: #26332e;
   --up-on-accent: #ffffff;
   --up-attention: #b45309;
   --up-danger: #b91c1c;
@@ -30,13 +32,14 @@
   --up-space-6: 24px;
   --up-space-7: 32px;
 
-  --up-radius-card: 16px;
+  --up-radius-card: 12px;
   --up-radius-label: 8px;
 
   --up-font-body: 1.0625rem;
   --up-font-body-wide: 0.9375rem;
-  --up-font-heading: 1.75rem;
-  --up-font-heading-secondary: 1.5rem;
+  --up-font-heading: 1.5rem;
+  --up-font-heading-secondary: 1.25rem;
+  --up-font-number: 1.625rem;
   --up-font-caption: 0.8125rem;
 
   --up-content-width: 1080px;
@@ -44,15 +47,16 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --up-bg: #14161a;
-    --up-surface: #1c1f24;
-    --up-raised: #262a31;
-    --up-line: #343a43;
-    --up-text: #e8eaee;
-    --up-muted: #a0a7b3;
-    --up-accent: #7aa2ff;
+    --up-bg: #121514;
+    --up-surface: #1a1e1c;
+    --up-raised: #272d2a;
+    --up-line: #303733;
+    --up-selected: #3d4642;
+    --up-text: #e7ecea;
+    --up-muted: #9ca8a2;
+    --up-accent: #d3dcd8;
     /* 明るい accent の上に白を置くとコントラストが足りない。ボタンの文字は背景に合わせて反転する。 */
-    --up-on-accent: #14161a;
+    --up-on-accent: #121514;
     --up-attention: #f0b45a;
     --up-danger: #f87171;
     --up-success: #6fd08c;
@@ -102,7 +106,6 @@ h2 {
 }
 
 .up-header,
-.up-footer,
 .up-main {
   width: 100%;
   max-width: var(--up-content-width);
@@ -115,9 +118,8 @@ h2 {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--up-space-2);
-  padding-top: var(--up-space-6);
-  padding-bottom: var(--up-space-4);
-  border-bottom: 1px solid var(--up-line);
+  padding-top: var(--up-space-5);
+  padding-bottom: var(--up-space-5);
 }
 
 .up-header-actions {
@@ -144,8 +146,7 @@ h2 {
 
 .up-main {
   flex: 1;
-  padding-top: var(--up-space-6);
-  padding-bottom: var(--up-space-6);
+  padding-bottom: var(--up-space-7);
 }
 
 .up-card {
@@ -161,10 +162,19 @@ h2 {
   font-size: var(--up-font-caption);
 }
 
-.up-footer {
-  padding-top: var(--up-space-4);
-  padding-bottom: var(--up-space-6);
-  border-top: 1px solid var(--up-line);
+/* 見た目には数値と日時だけで足りる補足を、読み上げに残す。 */
+.up-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.up-login {
+  max-width: 24rem;
+  margin: var(--up-space-7) auto 0;
 }
 
 @media (min-width: 900px) {
@@ -173,7 +183,6 @@ h2 {
   }
 
   .up-header,
-  .up-footer,
   .up-main {
     padding-right: var(--up-space-6);
     padding-left: var(--up-space-6);
@@ -239,6 +248,15 @@ h2 {
   margin-top: var(--up-space-4);
 }
 
+.up-button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--up-accent) 88%, var(--up-surface));
+}
+
+.up-button:focus-visible {
+  outline: 2px solid var(--up-accent);
+  outline-offset: 2px;
+}
+
 .up-button:disabled {
   opacity: 0.6;
   cursor: progress;
@@ -279,6 +297,10 @@ h2 {
   color: var(--up-text);
 }
 
+.up-button-secondary:hover:not(:disabled) {
+  background: var(--up-raised);
+}
+
 .up-providers {
   display: grid;
   /* 1fr の最小幅は内容に依存する。折り返せない名前 1 つで列が広がらないよう 0 を下限にする。 */
@@ -289,7 +311,7 @@ h2 {
 @media (min-width: 900px) {
   .up-providers {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: stretch;
+    align-items: start;
   }
 
   /* 簡易表示は 3 枚程度を 1 段に並べる。標準表示は推移を読める幅を優先して 2 列に留める。 */
@@ -359,22 +381,29 @@ h2 {
 
 .up-provider-head {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: var(--up-space-3);
 }
 
 .up-provider-title {
   display: flex;
+  flex: 1;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--up-space-2);
   min-width: 0;
 }
 
+/* 枠の無いメニューボタンは、余白ではなく記号の位置を数値の右端に寄せる。 */
+.up-provider-actions,
+.up-header-actions {
+  margin-right: calc(-1 * var(--up-space-3));
+}
+
 .up-provider-actions {
   display: flex;
+  flex: none;
   align-items: center;
   gap: var(--up-space-2);
 }
@@ -433,20 +462,16 @@ h2 {
   display: inline-flex;
   align-items: center;
   gap: var(--up-space-1);
-  padding: 1px var(--up-space-2);
-  border: 1px solid var(--up-line);
-  border-radius: var(--up-radius-label);
   font-size: var(--up-font-caption);
+  font-weight: 600;
   white-space: nowrap;
 }
 
 .up-status-success {
-  border-color: var(--up-success);
   color: var(--up-success);
 }
 
 .up-status-attention {
-  border-color: var(--up-attention);
   color: var(--up-attention);
 }
 
@@ -455,24 +480,11 @@ h2 {
 }
 
 .up-status-danger {
-  border-color: var(--up-danger);
   color: var(--up-danger);
 }
 
 .up-status-symbol {
   font-size: 0.75em;
-}
-
-/* 状態ラベルと同じ形の枠。色は付けず、数値であることが読めればよい。 */
-.up-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px var(--up-space-2);
-  border: 1px solid var(--up-line);
-  border-radius: var(--up-radius-label);
-  background: var(--up-raised);
-  color: var(--up-text);
-  font-variant-numeric: tabular-nums;
 }
 
 .up-meters {
@@ -495,15 +507,36 @@ h2 {
 }
 
 .up-meter-label {
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .up-meter-value {
   display: inline-flex;
-  align-items: center;
+  align-items: baseline;
   gap: var(--up-space-1);
-  font-variant-numeric: tabular-nums;
   font-weight: 600;
+}
+
+.up-meter-value .up-icon {
+  align-self: center;
+}
+
+.up-meter-unit {
+  color: var(--up-muted);
+  font-size: var(--up-font-caption);
+  font-weight: 400;
+}
+
+.up-meter-number {
+  font-size: var(--up-font-number);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.up-meter-countdown {
+  color: var(--up-text);
+  font-variant-numeric: tabular-nums;
 }
 
 .up-icon {
@@ -564,7 +597,6 @@ h2 {
   }
 }
 
-/* バッジは折り返さず、余白だけ詰める。狭い列でも日時が次の行に落ちる。 */
 .up-meter-reset {
   display: flex;
   flex-wrap: wrap;
@@ -592,7 +624,6 @@ h2 {
   color: var(--up-muted);
   font-size: var(--up-font-caption);
   font-weight: 600;
-  letter-spacing: 0.04em;
 }
 
 .up-reset-count {
@@ -728,7 +759,7 @@ h2 {
 
 /* メニューボタンと高さを揃える。ヘッダーでは指で押すため、タブより少し大きく取る。 */
 .up-header-actions .up-segmented {
-  min-height: 2rem;
+  min-height: 2.25rem;
 }
 
 .up-segment {
@@ -744,9 +775,13 @@ h2 {
   cursor: pointer;
 }
 
+.up-segment:hover {
+  color: var(--up-text);
+}
+
 .up-segment[aria-pressed="true"] {
-  background: var(--up-accent);
-  color: var(--up-on-accent);
+  background: var(--up-selected);
+  color: var(--up-text);
   font-weight: 600;
 }
 
@@ -809,7 +844,7 @@ h2 {
 .up-trend-line {
   fill: none;
   stroke: var(--up-accent);
-  stroke-width: 1.5;
+  stroke-width: 1.75;
   stroke-linecap: round;
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
@@ -817,7 +852,7 @@ h2 {
 
 .up-trend-area {
   fill: var(--up-accent);
-  fill-opacity: 0.1;
+  fill-opacity: 0.07;
   stroke: none;
 }
 
@@ -1100,16 +1135,21 @@ h2 {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 2rem;
-  height: 2rem;
+  width: 2.25rem;
+  height: 2.25rem;
   padding: 0;
-  border: 1px solid var(--up-line);
+  border: 0;
   border-radius: var(--up-radius-label);
   background: transparent;
   color: var(--up-text);
   font: inherit;
   line-height: 1;
   cursor: pointer;
+}
+
+.up-menu-button:hover,
+.up-menu-button[aria-expanded="true"] {
+  background: var(--up-raised);
 }
 
 .up-menu-button:focus-visible {
@@ -1227,6 +1267,16 @@ h2 {
   flex-direction: column;
   gap: var(--up-space-4);
   padding: var(--up-space-5);
+}
+
+.up-dialog-body .up-form {
+  max-width: none;
+  margin-top: 0;
+}
+
+.up-login .up-button {
+  align-self: stretch;
+  margin-top: 0;
 }
 
 .up-dialog-body .up-button {

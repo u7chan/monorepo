@@ -68,19 +68,15 @@ export function LoginScreen(props: {
   };
 
   return (
-    <section class="up-card">
-      <h1 class="up-heading">{confirm ? "PIN を決める" : "PIN を入力"}</h1>
-      <p class="up-caption">
-        {confirm
-          ? "この画面から 6 桁の PIN を登録します。次回からはこの PIN でログインします。"
-          : "6 桁の PIN を入力してください。"}
-      </p>
+    <section class="up-card up-login">
+      <h1 class="up-heading">{confirm ? "PIN を決める" : "ログイン"}</h1>
+      {confirm ? <p class="up-caption">次回からこの PIN でログインします。</p> : null}
       {props.notice ? <p class="up-notice">{props.notice}</p> : null}
       <form class="up-form" onSubmit={submit}>
         {/* PIN だけの入口でもパスワードマネージャーが同じ項目として扱えるよう、利用者名を隠しで置く。 */}
         <input type="text" name="username" autocomplete="username" value="usage-portal" readOnly hidden />
         <label class="up-field">
-          <span class="up-label">PIN</span>
+          <span class="up-label">6 桁の PIN</span>
           <input
             class="up-input up-input-pin"
             type="password"
@@ -95,7 +91,7 @@ export function LoginScreen(props: {
         </label>
         {confirm ? (
           <label class="up-field">
-            <span class="up-label">PIN（確認）</span>
+            <span class="up-label">もう一度入力</span>
             <input
               class="up-input up-input-pin"
               type="password"
