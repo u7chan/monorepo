@@ -1,10 +1,10 @@
-"""Build the offline listening lab from the repository fixtures."""
+"""Extract melody candidates for one simulator song or the offline listening lab."""
 
 import hashlib
 import importlib
 import json
 import shutil
-import time
+import sys
 import urllib.request
 from pathlib import Path
 
@@ -14,6 +14,7 @@ from scipy.ndimage import maximum_filter1d, median_filter
 from scipy.signal import find_peaks
 
 from rhythm_chartgen.analyze import analyze
+from rhythm_chartgen.contract import MasterMap
 from rhythm_chartgen.timeline import Timeline
 
 LAB = Path(__file__).resolve().parent
@@ -146,35 +147,36 @@ def offsets(notes, peaks):
     return np.rint(np.interp([n[0] for n in notes], centers, medians)).astype(int).tolist()
 
 
+def extract(session, audio, master):
+    samples, _ = librosa.load(audio, sr=RATE)
+    times, notes, onset = predict(session, samples)
+    paths = [events(p, times, onset, len(samples) / RATE) for p in select(notes)]
+    timeline = Timeline.of(master)
+    end_tick = int(timeline.to_tick(master.audio.duration_ms))
+    step = master.timing.ppq // 4
+    peaks = attacks(samples)
+    return {
+        "bpm": master.timing.tempo_map[0].bpm,
+        "paths": paths,
+        "barSteps": master.timing.ticks_per_bar // step,
+        "grid": [round(timeline.to_ms(tick) / 1000, 4) for tick in range(0, end_tick + 1, step)],
+        "offsets": [offsets(path, peaks) for path in paths],
+    }
+
+
 def main():
     session = model()
+    if len(sys.argv) == 2:
+        audio = Path(sys.argv[1])
+        master = MasterMap.model_validate_json(audio.with_name("master.json").read_bytes())
+        print(json.dumps(extract(session, audio, master)))
+        return
     OUTPUT.mkdir(exist_ok=True)
     tracks = []
     for audio in sorted((LAB.parent / "fixtures/audio").glob("*.mp3")):
-        samples, _ = librosa.load(audio, sr=RATE)
-        start = time.perf_counter()
-        times, notes, onset = predict(session, samples)
-        paths = [events(p, times, onset, len(samples) / RATE) for p in select(notes)]
-        print(
-            audio.stem, [len(p) for p in paths], round(time.perf_counter() - start, 2), flush=True
-        )
-        master = analyze(audio)
-        timeline = Timeline.of(master)
-        end_tick = int(timeline.to_tick(master.audio.duration_ms))
-        grid = [
-            round(timeline.to_ms(tick) / 1000, 4)
-            for tick in range(0, end_tick + 1, master.timing.ticks_per_bar // 16)
-        ]
-        peaks = attacks(samples)
-        tracks.append(
-            {
-                "name": audio.stem,
-                "bpm": master.timing.tempo_map[0].bpm,
-                "paths": paths,
-                "grid": grid,
-                "offsets": [offsets(path, peaks) for path in paths],
-            }
-        )
+        result = extract(session, audio, analyze(audio))
+        print(audio.stem, [len(p) for p in result["paths"]], flush=True)
+        tracks.append({"name": audio.stem, **result})
         shutil.copyfile(audio, OUTPUT / audio.name)
     (OUTPUT / "tracks.json").write_text(json.dumps(tracks))
     for file in ("index.html", "lab.js", "style.css"):

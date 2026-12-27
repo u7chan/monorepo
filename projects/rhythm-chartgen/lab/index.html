@@ -12,7 +12,7 @@
       </div>
       <div class="track">
         <select aria-label="楽曲" id="song" disabled></select>
-        <strong id="bpm" title="曲頭の推定テンポ"></strong>
+        <strong id="bpm" title="曲頭のテンポ"></strong>
       </div>
     </header>
     <p id="status" role="status">音源を読み込み中…</p>
@@ -68,7 +68,7 @@
             <label><input type="checkbox" id="eighth" />8分</label>
             <label><input type="checkbox" id="sixteenth" />16分</label>
           </div>
-          <small>推定・4拍子</small>
+          <small><span id="meter"></span></small>
         </div>
         <canvas id="lane" aria-label="抽出した音のリズムと小節線"></canvas>
       </section>

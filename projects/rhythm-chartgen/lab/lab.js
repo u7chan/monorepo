@@ -122,7 +122,7 @@ function move(t, anchor = null) {
 const clock = (t) =>
   Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
 const lines = [
-  [16, get("bar"), "#d8e6fa", 36],
+  [0, get("bar"), "#d8e6fa", 36],
   [4, get("quarter"), "#91aac6", 30],
   [2, get("eighth"), "#66829e", 26],
   [1, get("sixteenth"), "#496481", 21],
@@ -151,24 +151,25 @@ function drawLane(t) {
   pen.fillRect(0, y, w, 1);
   pen.font = "12px monospace";
   pen.textAlign = "center";
+  const barSteps = track.barSteps ?? 16;
   for (const [index, start] of track.grid.entries()) {
     if (repeat !== null && (start < repeat || start >= repeat + 8)) continue;
     const x = target + (start - t) * speed;
     if (x < 0) continue;
     if (x > w) break;
     const line = lines.find(
-      ([step, input]) => index % step === 0 && input.checked,
+      ([step, input]) => index % (step || barSteps) === 0 && input.checked,
     );
     if (!line) continue;
     const [step, , color, height] = line;
     pen.fillStyle = color;
     pen.fillRect(
-      x - (step === 16 ? 1 : 0.5),
+      x - (step === 0 ? 1 : 0.5),
       y - height,
-      step === 16 ? 2 : 1,
+      step === 0 ? 2 : 1,
       2 * height,
     );
-    if (step === 16) pen.fillText(String(index / 16 + 1), x, y - 40);
+    if (step === 0) pen.fillText(String(index / barSteps + 1), x, y - 40);
   }
   let flash = 0;
   for (const [start] of paths[mode]) {
@@ -276,11 +277,33 @@ async function load() {
   stop();
   duration = 0;
   panel.disabled = song.disabled = true;
+  panel.hidden = true;
+  get("bpm").textContent = "";
   get("status").textContent = "音源を読み込み中…";
   try {
     track = tracks[song.selectedIndex];
+    if (track.id && !track.paths) {
+      get("status").textContent = "主旋律を解析中…";
+      const result = await fetch(
+        "/api/songs/" + encodeURIComponent(track.id) + "/melody",
+        {
+          method: "POST",
+          headers: { "X-Chartgen": "melody" },
+        },
+      );
+      if (!result.ok) {
+        get("status").textContent = (await result.json()).error;
+        return;
+      }
+      Object.assign(track, await result.json());
+    }
+    get("meter").textContent = (track.barSteps ?? 16) / 4 + "拍子";
     get("bpm").textContent = Math.round(track.bpm * 10) / 10 + " BPM";
-    const response = await fetch(track.name + ".mp3");
+    const response = await fetch(
+      track.id
+        ? "/songs/" + encodeURIComponent(track.id) + "/" + track.audioFile
+        : track.name + ".mp3",
+    );
     const music = await audio.decodeAudioData(await response.arrayBuffer());
     duration = music.duration;
     rebuild(music);
@@ -291,6 +314,7 @@ async function load() {
     );
     get("status").textContent =
       "方式Bはピアノの右手を想定し、C3 未満を除外します。";
+    panel.hidden = false;
     panel.disabled = false;
     move(0);
     mix();
@@ -312,17 +336,24 @@ sounds.forEach((button, index) => {
 });
 let tracks;
 try {
-  tracks = await (await fetch("tracks.json")).json();
-  for (const { name } of tracks)
-    song.add(
-      new Option(
-        name.replaceAll("-", " ").replace(/\b\w/g, (c) => c.toUpperCase()),
-        name,
-      ),
-    );
-  song.value = "ascent-of-the-ivory-key";
+  const simulator = location.pathname === "/melody/";
+  tracks = await (await fetch(simulator ? "/api/songs" : "tracks.json")).json();
+  if (simulator) {
+    for (const { id } of tracks) song.add(new Option(id, id));
+    song.value = new URLSearchParams(location.search).get("song");
+  } else {
+    for (const { name } of tracks)
+      song.add(
+        new Option(
+          name.replaceAll("-", " ").replace(/\b\w/g, (c) => c.toUpperCase()),
+          name,
+        ),
+      );
+    song.value = "ascent-of-the-ivory-key";
+  }
   if (song.selectedIndex < 0) song.selectedIndex = 0;
-  await load();
+  if (tracks.length) await load();
+  else get("status").textContent = "シミュレーターで曲を追加してください。";
 } catch {
   get("status").textContent =
     "解析結果を読み込めません。生成手順を確認してください。";

@@ -314,6 +314,23 @@ export function Library({ children }: { children: import("hono/jsx").Child }) {
         </div>
       )}
       <Songs />
+      {player.song.value && (
+        <button
+          type="button"
+          onClick={() => {
+            const id = player.song.value?.summary.id
+            player.pause()
+            if (id)
+              window.open(
+                "/melody/?song=" + encodeURIComponent(id),
+                "_blank",
+                "noopener",
+              )
+          }}
+        >
+          主旋律を比較 ↗
+        </button>
+      )}
       {children}
       <Difficulties />
       <ChartImport />

@@ -39,6 +39,15 @@ COPY src ./src
 RUN uv sync --frozen --no-dev --no-editable
 
 # -----------------------------------------------
+# melody analysis
+# -----------------------------------------------
+FROM python-production AS melody
+ENV UV_PYTHON_INSTALL_DIR=/opt/python UV_PROJECT_ENVIRONMENT=/opt/melody
+COPY lab/extract.py ./lab/
+RUN uv sync --frozen --python 3.14 --no-dev --group lab --no-editable && \
+    /opt/melody/bin/python -c 'from lab.extract import model; model()'
+
+# -----------------------------------------------
 # test stage
 # -----------------------------------------------
 FROM oven/bun:1.5.0-alpine@sha256:7e147893b5d516a55e86dddb9e2613c9ff255533f43d88ae870f5fc86e897645 AS test
@@ -83,6 +92,10 @@ ENV COMMIT_HASH=${COMMIT_HASH} \
 
 COPY --from=oven/bun:1.5.0-slim@sha256:87bb0c95059d336a4f0eeb75385e4035a6027e7323ac0d91587c2fa83e44123d /usr/local/bin/bun /usr/local/bin/bun
 COPY --from=python-production /app/.venv /app/.venv
+COPY --from=melody /opt /opt
+ENV MELODY_PYTHON=/opt/melody/bin/python
+COPY --from=melody /app/lab /app/lab
+COPY lab/index.html lab/style.css lab/lab.js /app/lab/
 
 RUN useradd --uid 1000 --create-home --shell /bin/sh bun && \
     mkdir -p /app/songs && \
