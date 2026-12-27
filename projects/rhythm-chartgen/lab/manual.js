@@ -144,15 +144,11 @@ export function createEditor({ get, prepare, draw, now, stop, preview }) {
       (event.clientX - canvas.getBoundingClientRect().left) / view.scale
     );
   }
-  function hit(t) {
+  function hit(t, tolerance = 12 / view.scale, min = view.from) {
     let index = -1,
-      distance = 12 / view.scale;
+      distance = tolerance;
     notes.forEach((time, i) => {
-      if (
-        time >= view.from &&
-        time < view.until &&
-        Math.abs(time - t) < distance
-      ) {
+      if (time >= min && time < view.until && Math.abs(time - t) < distance) {
         distance = Math.abs(time - t);
         index = i;
       }
@@ -191,6 +187,64 @@ export function createEditor({ get, prepare, draw, now, stop, preview }) {
   };
   canvas.onlostpointercapture = () => {
     drag = null;
+    draw();
+  };
+  const lane = get("lane");
+  let layout;
+  function laneHit(e) {
+    if (!layout || !view || Math.abs(e.offsetY - layout.y) > layout.radius + 4)
+      return -1;
+    const { t, speed, radius, target, playing } = layout;
+    return hit(
+      t + (e.offsetX - target) / speed,
+      (radius + 4) / speed,
+      playing ? t : view.from,
+    );
+  }
+  lane.onpointerdown = (e) => {
+    if (e.button !== 0 || drag || !e.isPrimary) return;
+    const index = laneHit(e);
+    if (index < 0) return;
+    stop();
+    lane.setPointerCapture(e.pointerId);
+    drag = {
+      id: e.pointerId,
+      index,
+      time: notes[index],
+      start: e.clientX,
+      speed: layout.speed,
+    };
+    lane.style.cursor = "grabbing";
+    draw();
+  };
+  function laneTime(e) {
+    const delta = e.clientX - drag.start;
+    const original = notes[drag.index];
+    if (Math.abs(delta) < 1) return original;
+    const t = original + delta / drag.speed;
+    return e.shiftKey
+      ? snapTime(t, track.grid, 0, view.from, view.until)
+      : snap(t);
+  }
+  lane.onpointermove = (e) => {
+    if (drag?.id !== e.pointerId) {
+      lane.style.cursor = laneHit(e) >= 0 ? "grab" : "";
+      return;
+    }
+    drag.time = laneTime(e);
+    draw();
+  };
+  lane.onpointerup = (e) => {
+    if (drag?.id !== e.pointerId) return;
+    const time = laneTime(e),
+      index = drag.index;
+    drag = null;
+    if (time !== null) change(index, time);
+    draw();
+  };
+  lane.onlostpointercapture = () => {
+    drag = null;
+    lane.style.cursor = "";
     draw();
   };
   function render(t, repeat, music) {
@@ -248,6 +302,12 @@ export function createEditor({ get, prepare, draw, now, stop, preview }) {
   return {
     load,
     render,
+    setLane(value) {
+      layout = value;
+    },
+    get drag() {
+      return drag?.speed ? drag : null;
+    },
     get notes() {
       return notes;
     },

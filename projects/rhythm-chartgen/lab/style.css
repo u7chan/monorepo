@@ -344,3 +344,11 @@ button:disabled {
 #clear {
   color: #ff8b82;
 }
+#speed {
+  width: auto;
+  min-height: 30px;
+  padding: 3px 8px;
+}
+#lane.editable {
+  touch-action: none;
+}

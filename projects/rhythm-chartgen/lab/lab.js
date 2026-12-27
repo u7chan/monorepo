@@ -125,6 +125,8 @@ function mix() {
   const level = (check, slider) =>
     get(check).checked ? get(slider).value / 100 : 0;
   const editing = mode === manual;
+  get("dragHint").hidden = !editing;
+  lane.canvas.classList.toggle("editable", editing);
   get("editor").hidden = !editing;
   get("piano").hidden = editing;
   get("hint").textContent = editing
@@ -206,13 +208,23 @@ const lines = [
 ];
 get("lines").onchange = draw;
 
+const speedControl = get("speed");
+speedControl.onchange = () => {
+  speedControl.blur();
+  draw();
+};
 function drawLane(t) {
   const pen = lane;
   const { w, h } = prepare(pen);
   const target = Math.min(84, w * 0.16);
-  const speed = Math.max(200, w / 3);
-  const radius = Math.min(17, speed * 0.045);
+  const speed = Math.max(200, w / 3) * Number(speedControl.value);
+  const radius = Math.max(8, Math.min(17, speed * 0.045));
   const y = h / 2;
+  const editing = mode === manual;
+  editor.setLane(
+    editing ? { t, target, speed, radius, y, playing: !!sources.length } : null,
+  );
+  const drag = editing ? editor.drag : null;
   function circle(x, r, fill, stroke) {
     pen.beginPath();
     pen.arc(x, y, r, 0, Math.PI * 2);
@@ -249,17 +261,32 @@ function drawLane(t) {
     if (step === 0) pen.fillText(String(index / barSteps + 1), x, y - 40);
   }
   let flash = 0;
-  for (const note of mode === manual ? editor.notes : paths[mode]) {
+  for (const [index, note] of (editing
+    ? editor.notes
+    : paths[mode]
+  ).entries()) {
+    if (drag?.index === index) continue;
     const start = typeof note === "number" ? note : note[0];
     if (repeat !== null && (start < repeat || start >= repeat + 8)) continue;
     const x = target + (start - t) * speed;
     if (x > w + radius) break;
-    if (x < target) {
+    if (x < target && (!editing || sources.length)) {
       flash = Math.max(0, 1 - (t - start) / 0.12);
       continue;
     }
     circle(x, radius, "#5ce1d6", "#0b0b0c");
     circle(x, radius * 0.36, "#123434", "#123434");
+  }
+  if (drag && drag.time !== null) {
+    const x = target + (drag.time - t) * speed;
+    circle(x, radius, "#ffc64d", "#0b0b0c");
+    const delta = Math.round((drag.time - editor.notes[drag.index]) * 1000);
+    pen.fillStyle = "#ffc64d";
+    pen.fillText(
+      (delta > 0 ? "+" : "") + delta + " ms",
+      Math.max(34, Math.min(w - 34, x)),
+      h - 5,
+    );
   }
   circle(target, radius + 6, "transparent", "#ff6a2b");
   if (flash) {
