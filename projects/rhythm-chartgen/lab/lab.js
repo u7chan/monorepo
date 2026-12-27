@@ -125,7 +125,7 @@ function mix() {
   const level = (check, slider) =>
     get(check).checked ? get(slider).value / 100 : 0;
   const editing = mode === manual;
-  get("snapControl").hidden = !editing;
+  updateSnapControls();
   get("dragHint").hidden = !editing;
   lane.canvas.classList.toggle("editable", editing);
   get("editor").hidden = !editing;
@@ -201,12 +201,21 @@ function move(t, anchor = null) {
 }
 const clock = (t) =>
   Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
-const lines = [
-  [0, get("bar"), "#f4efe6", 36],
-  [4, get("quarter"), "#a8a299", 30],
-  [2, get("eighth"), "#787875", 26],
-  [1, get("sixteenth"), "#535356", 21],
-];
+function updateSnapControls() {
+  const editing = mode === manual;
+  const fine = editing && get("fine").checked;
+  get("snapControl").hidden = !editing || fine;
+  get("fineControl").hidden = !editing || !track.fineGrids;
+  get("fineSnapControl").hidden = !fine;
+  get("fineLine").textContent = (fine ? get("fineSnap").value : "16") + "分";
+}
+for (const control of [get("fine"), get("fineSnap")]) {
+  control.onchange = () => {
+    control.blur();
+    updateSnapControls();
+    draw();
+  };
+}
 get("lines").onchange = draw;
 
 const speedControl = get("speed");
@@ -241,8 +250,20 @@ function drawLane(t) {
   pen.fillRect(0, y, w, 1);
   pen.font = "12px monospace";
   pen.textAlign = "center";
-  const barSteps = track.barSteps ?? 16;
-  for (const [index, start] of track.grid.entries()) {
+  const {
+    points,
+    beat,
+    bar: barSteps,
+  } = editing
+    ? editor.grid()
+    : { points: track.grid, beat: 4, bar: track.barSteps ?? 16 };
+  const lines = [
+    [0, get("bar"), "#f4efe6", 36],
+    [beat, get("quarter"), "#a8a299", 30],
+    [beat / 2, get("eighth"), "#787875", 26],
+    [1, get("sixteenth"), "#535356", 21],
+  ];
+  for (const [index, start] of points.entries()) {
     if (repeat !== null && (start < repeat || start >= repeat + 8)) continue;
     const x = target + (start - t) * speed;
     if (x < 0) continue;

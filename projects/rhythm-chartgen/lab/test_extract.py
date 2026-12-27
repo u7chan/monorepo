@@ -1,5 +1,8 @@
 import numpy as np
-from extract import KEYS, events, offsets, select
+from extract import KEYS, beat_grid, events, offsets, select
+
+from rhythm_chartgen.contract import TempoChange, Timing
+from rhythm_chartgen.timeline import Timeline
 
 
 def test_silence_is_not_a_low_note():
@@ -48,3 +51,19 @@ def test_sparse_or_distant_attacks_do_not_move_notes():
     notes = [[t, t + 0.2, 60] for t in range(10)]
     assert offsets(notes, np.arange(7) + 0.02) == [0] * 10
     assert offsets(notes, np.arange(10) + 0.1) == [0] * 10
+
+
+def test_fine_grids_follow_offset_and_tempo_change():
+    timing = Timing(
+        ppq=480,
+        time_signature=(3, 4),
+        tempo_map=[TempoChange(tick=0, bpm=120), TempoChange(tick=480, bpm=150)],
+    )
+    timeline = Timeline(timing, 25)
+    triplets = beat_grid(timeline, 480, 960, 6)
+    rapid = beat_grid(timeline, 480, 960, 8)
+    assert triplets[::6] == rapid[::8] == [0.025, 0.525, 0.925]
+    assert triplets[1] == 0.1083
+    assert rapid[1] == 0.0875
+    assert triplets[7] == 0.5917
+    assert rapid[9] == 0.575

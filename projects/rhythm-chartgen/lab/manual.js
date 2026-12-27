@@ -33,6 +33,7 @@ export function createEditor({ get, prepare, draw, now, stop, preview }) {
   }
   function load(song, music) {
     track = song;
+    get("fine").checked = false;
     duration = music.duration;
     storageKey =
       "rhythm:draft:1:" +
@@ -107,12 +108,23 @@ export function createEditor({ get, prepare, draw, now, stop, preview }) {
     get("snap").blur();
     draw();
   };
+  function grid() {
+    const fine =
+      get("fine").checked && track.fineGrids ? get("fineSnap").value : null;
+    const beat = fine ? Number(fine) / 4 : 4;
+    return {
+      points: fine ? track.fineGrids[fine] : track.grid,
+      beat,
+      bar: ((track.barSteps ?? 16) * beat) / 4,
+    };
+  }
   function step() {
+    if (get("fine").checked) return 1;
     const value = get("snap").value;
     return value === "bar" ? (track.barSteps ?? 16) : Number(value) || 0;
   }
   function snap(t) {
-    return snapTime(t, track.grid, step(), view.from, view.until);
+    return snapTime(t, grid().points, step(), view.from, view.until);
   }
   function tap() {
     if (!view) return;
@@ -155,11 +167,15 @@ export function createEditor({ get, prepare, draw, now, stop, preview }) {
     if (!layout || !view || Math.abs(e.offsetY - layout.y) > layout.radius + 4)
       return -1;
     const { t, speed, radius, target, playing } = layout;
-    return hit(
-      t + (e.offsetX - target) / speed,
-      (radius + 4) / speed,
-      playing ? t : view.from,
-    );
+    const time = t + (e.offsetX - target) / speed;
+    let tolerance = (radius + 4) / speed;
+    if (get("fine").checked) {
+      const points = grid().points;
+      const i = points.findIndex((point) => point >= time);
+      if (i > 0)
+        tolerance = Math.min(tolerance, (points[i] - points[i - 1]) / 2);
+    }
+    return hit(time, tolerance, playing ? t : view.from);
   }
   lane.oncontextmenu = (e) => {
     if (layout) e.preventDefault();
@@ -256,15 +272,15 @@ export function createEditor({ get, prepare, draw, now, stop, preview }) {
       const height = Math.max(1, peak * h * 0.25);
       pen.fillRect(i, mid - height, 1, height * 2);
     }
-    const bar = track.barSteps ?? 16,
+    const { points, beat, bar } = grid(),
       division = step();
     pen.font = "12px monospace";
-    for (const [i, time] of track.grid.entries()) {
+    for (const [i, time] of points.entries()) {
       if (time < left) continue;
       if (time > left + span) break;
       if (i % bar && (!division || i % division)) continue;
       pen.fillStyle =
-        i % bar === 0 ? "#f4efe6" : i % 4 === 0 ? "#a8a299" : "#535356";
+        i % bar === 0 ? "#f4efe6" : i % beat === 0 ? "#a8a299" : "#535356";
       if (i % bar === 0) pen.fillText(String(i / bar + 1), x(time) + 4, 12);
       pen.fillRect(x(time), 17, 1, h - 22);
     }
@@ -284,6 +300,7 @@ export function createEditor({ get, prepare, draw, now, stop, preview }) {
   }
   return {
     load,
+    grid,
     render,
     setLane(value) {
       layout = value;

@@ -312,6 +312,8 @@ output {
   }
 }
 
+#fineControl[hidden],
+#fineSnapControl[hidden],
 #snapControl[hidden] {
   display: none;
 }
@@ -342,6 +344,7 @@ button:disabled {
 #clear {
   color: #ff8b82;
 }
+#fineSnap,
 #snap,
 #speed {
   width: auto;
