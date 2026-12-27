@@ -10,6 +10,7 @@ import {
   formatFetchInterval,
 } from "../lib/format";
 import { type StatusInput, deriveProviderStatus, showsStatusLabel, showsWindows } from "../lib/status";
+import type { TrendRange } from "../lib/chart";
 import { arrangeWindowSlots, findBlockedWindows, pickTrendWindow } from "../lib/windows";
 import { AccountIcon } from "./AccountIcon";
 import { ProviderIcon } from "./ProviderIcon";
@@ -50,9 +51,13 @@ export function ProviderCard(props: {
       ? arrangeWindowSlots(source.provider, source.windows)
       : source.windows.map((window) => ({ window }));
   const blocked = findBlockedWindows(chartWindows);
+  const [trendRange, setTrendRange] = useState<TrendRange>("window");
   const [selectedWindowId, setSelectedWindowId] = useState<string | null>(null);
   const activeWindow = chartWindows.find((window) => window.id === selectedWindowId) ?? pickTrendWindow(chartWindows);
   const activeTrend = activeWindow ? (source.trends.find((trend) => trend.windowId === activeWindow.id) ?? null) : null;
+  const activeDayTrend = activeWindow
+    ? (source.dayTrends.find((trend) => trend.windowId === activeWindow.id) ?? null)
+    : null;
   const intervalLabel = formatFetchInterval(source.fetchIntervalMs);
   const resetCredits =
     source.provider === "claude"
@@ -147,6 +152,9 @@ export function ProviderCard(props: {
           windows={chartWindows}
           activeWindowId={activeWindow.id}
           trend={activeTrend}
+          dayTrend={activeDayTrend}
+          range={trendRange}
+          onSelectRange={setTrendRange}
           generatedAt={props.generatedAt}
           emptyMessage={
             isOnDemandProvider(source.provider)

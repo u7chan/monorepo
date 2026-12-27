@@ -119,6 +119,7 @@ describe("parseUsage", () => {
           notes: [],
           claudeResetCredits: null,
           trends: [],
+          dayTrends: [],
         },
       ],
     });

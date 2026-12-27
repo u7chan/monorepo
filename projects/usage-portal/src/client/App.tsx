@@ -1018,6 +1018,7 @@ function placeholderSources(accounts: readonly OpenCodeAccount[]): UsageSource[]
     resetCredits: null,
     claudeResetCredits: null,
     trends: [],
+    dayTrends: [],
   };
 
   return [

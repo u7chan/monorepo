@@ -12,7 +12,8 @@ OpenCode Go の接続確認）を持つ。
 - Bun + TypeScript + Preact + Hono。CSS トークンは `--up-` 接頭辞で、`prefers-color-scheme` に追従する
 - 初回アクセスの PIN 登録、PIN ログイン、署名付きセッション cookie（30 日）、試行制限、期限バナー
 - BFF が provider ごとの間隔（既定 10 分、5 / 10 / 30 / 60 / 120 分から選ぶ）で Codex と OpenCode Go の利用枠を取り、SQLite に snapshot と sample を保存する
-- 画面は 60 秒ごとに `/api/usage` を取得する。推移は窓ごとに描き、ローリング・週次・月次をタブで切り替える
+- 画面は 60 秒ごとに `/api/usage` を取得する。推移は窓ごとに描き、ローリング・週次・月次をタブで切り替える。
+  横軸は窓の期間（5 時間 / 7 日 / 30 日）と直近 24 時間から選べる
 - 取得間隔は provider ごとに 5 / 10 / 30 / 60 / 120 分から選べる（既定 10 分、`⋮` の「取得間隔」）
 - 表示は「簡易」と「標準」を切り替えられる。簡易は推移と補足を省いて 3 件程度を 1 画面に収め、選択は localStorage に残す
 - 窓は月次 ⊃ 週次 ⊃ ローリングの入れ子で、外側が上限なら内側は「使用不可」と赤で出す（[docs/adr/usage-sampling-and-storage.md](docs/adr/usage-sampling-and-storage.md)）
@@ -398,7 +399,8 @@ src/server/sampler.ts         source ごとのスケジュール取得（single-
 src/server/fetch-intervals.ts provider ごとの取得間隔（SQLite）
 src/server/usage.ts           /api/usage の応答（state と trends）の組み立て
 src/server/state.ts           snapshot と error から state を決める
-src/server/trend.ts           窓の期間と、推移の downsample
+src/server/trend.ts           推移の downsample
+src/shared/trend-span.ts      推移の横軸の期間（server と client で共有）
 src/server/health.ts          /api/health の応答
 src/server/version.ts         version と User-Agent の組み立て
 src/server/providers/         Codex / OpenCode Go / Claude の adapter と正規化モデル

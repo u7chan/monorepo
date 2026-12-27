@@ -1,7 +1,8 @@
 // 推移の横軸の期間、間引き（bucket ごとの代表点）、リセット検出、点数上限を固定する。
 import { describe, expect, test } from "bun:test";
 import type { UsageWindow } from "../src/server/providers/types";
-import { buildTrend, MAX_TREND_SPAN_MS, TREND_MAX_POINTS, trendSpanMs } from "../src/server/trend";
+import { buildTrend, TREND_MAX_POINTS } from "../src/server/trend";
+import { MAX_TREND_SPAN_MS, trendSpanMs } from "../src/shared/trend-span";
 
 const BASE = 1_800_000_000_000;
 const MINUTE = 60 * 1000;

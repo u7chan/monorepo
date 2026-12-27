@@ -163,6 +163,7 @@ describe("parseUsage", () => {
           ],
           notes: [],
           trends: [],
+          dayTrends: [],
         },
       ],
     });

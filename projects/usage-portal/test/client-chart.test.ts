@@ -1,6 +1,6 @@
 // グラフの縦軸の自動レンジと横軸の目盛り位置を固定する。
 import { describe, expect, test } from "bun:test";
-import { buildTimeTicks, buildValueAxis } from "../src/client/lib/chart";
+import { buildTimeTicks, buildValueAxis, trendRangeOptions } from "../src/client/lib/chart";
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
@@ -48,5 +48,17 @@ describe("buildTimeTicks", () => {
   test("範囲が無効なら空", () => {
     expect(buildTimeTicks(Number.NaN, 0)).toEqual([]);
     expect(buildTimeTicks(100, 100)).toEqual([]);
+  });
+});
+
+describe("trendRangeOptions", () => {
+  test("窓の期間と 24 時間を短い順に並べる", () => {
+    expect(trendRangeOptions(5 * HOUR).map((option) => option.label)).toEqual(["5時間", "24時間"]);
+    expect(trendRangeOptions(7 * DAY).map((option) => option.label)).toEqual(["24時間", "7日"]);
+    expect(trendRangeOptions(30 * DAY).map((option) => option.range)).toEqual(["day", "window"]);
+  });
+
+  test("窓の期間が 24 時間なら選択肢を出さない", () => {
+    expect(trendRangeOptions(DAY)).toEqual([]);
   });
 });

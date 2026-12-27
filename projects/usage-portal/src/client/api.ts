@@ -75,6 +75,8 @@ export type UsageSource = {
   claudeResetCredits: ClaudeResetCredits | null;
   /** 窓ごとの推移。2 点未満の窓は含まれない。 */
   trends: Trend[];
+  /** 窓ごとの直近 24 時間の推移。 */
+  dayTrends: Trend[];
 };
 
 export type UsagePayload = { generatedAt: number; sources: UsageSource[] };
@@ -881,9 +883,8 @@ function parseSource(value: unknown): UsageSource | null {
     notes: readStrings(value, "notes"),
     resetCredits: parseResetCredits(readObject(value, "resetCredits")),
     claudeResetCredits: parseClaudeResetCredits(readObject(value, "claudeResetCredits")),
-    trends: readObjects(value, "trends")
-      .map(parseTrend)
-      .filter((trend) => trend !== null),
+    trends: readTrends(value, "trends"),
+    dayTrends: readTrends(value, "dayTrends"),
   };
 }
 
@@ -964,6 +965,12 @@ function parseWindow(value: unknown): UsageWindow | null {
     usedPercent,
     resetsAt: readNumber(value, "resetsAt"),
   };
+}
+
+function readTrends(value: unknown, key: string): Trend[] {
+  return readObjects(value, key)
+    .map(parseTrend)
+    .filter((trend) => trend !== null);
 }
 
 function parseTrend(value: unknown): Trend | null {

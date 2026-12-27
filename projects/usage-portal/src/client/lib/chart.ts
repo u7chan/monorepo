@@ -1,4 +1,4 @@
-import { formatClock, formatMonthDay } from "./format";
+import { formatClock, formatMonthDay, formatSpan } from "./format";
 
 export type ValueAxis = { min: number; max: number; ticks: number[] };
 
@@ -6,6 +6,21 @@ export type TimeTick = { at: number; label: string };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
+
+/** 推移の横軸。`window` は窓の期間、`day` は直近 24 時間。 */
+export type TrendRange = "window" | "day";
+
+/** 横軸の切り替え。短い順に並べ、窓の期間が 24 時間なら選ぶものが無いので空にする。 */
+export function trendRangeOptions(windowSpanMs: number): { range: TrendRange; label: string }[] {
+  if (windowSpanMs === DAY_MS) {
+    return [];
+  }
+
+  const own = { range: "window" as const, label: formatSpan(windowSpanMs) };
+  const day = { range: "day" as const, label: "24時間" };
+
+  return windowSpanMs < DAY_MS ? [own, day] : [day, own];
+}
 
 const VALUE_STEPS = [1, 2, 5, 10, 20, 25, 50];
 const HOUR_STEPS = [1, 2, 3, 6, 12];
