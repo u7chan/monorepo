@@ -45,16 +45,22 @@
       <section>
         <div class="row">
           <strong id="mode">B　旋律追跡</strong>
-          <div class="views">
-            <button aria-pressed="true">1レーン</button>
-            <button aria-pressed="false">ピアノロール</button>
+          <div class="sounds">
+            <button aria-pressed="true">クラップ</button>
+            <button aria-pressed="false">旋律音</button>
           </div>
         </div>
-        <canvas aria-label="抽出した音のリズム"></canvas>
+        <canvas id="roll" aria-label="抽出した音の高さと長さ"></canvas>
+      </section>
+      <section class="rhythm">
+        <div class="row">
+          <strong>リズム</strong><small>小節線（推定・4拍子）</small>
+        </div>
+        <canvas id="lane" aria-label="抽出した音のリズムと小節線"></canvas>
       </section>
     </fieldset>
     <p>
-      1レーンでは、丸が左のリングに重なるとクラップが鳴ります。原曲のチェックを外すと、抽出したリズムだけを聴けます。
+      丸が左のリングに重なる位置が発音のタイミングです。クラップと旋律音を切り替えて聴き比べられます。
     </p>
   </main>
   <script type="module" src="lab.js"></script>

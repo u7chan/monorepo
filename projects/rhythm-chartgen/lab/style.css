@@ -146,15 +146,18 @@ canvas {
   }
 }
 
-.views {
+.sounds {
   display: flex;
   gap: 6px;
 }
-.views button {
+.sounds button {
   padding: 8px 12px;
   font-size: 14px;
 }
-canvas.lane {
+.rhythm {
+  margin-top: 14px;
+}
+#lane {
   height: 110px;
   background: #0b1220;
   border-radius: 10px;

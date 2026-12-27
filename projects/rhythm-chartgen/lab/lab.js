@@ -4,11 +4,11 @@ const song = get("song"),
   loop = get("loop"),
   play = get("play");
 const buttons = [...document.querySelectorAll(".choices button")];
-const views = [...document.querySelectorAll(".views button")];
+const sounds = [...document.querySelectorAll(".sounds button")];
 let rhythm = true;
 const panel = document.querySelector("fieldset");
-const canvas = document.querySelector("canvas");
-const pen = canvas.getContext("2d");
+const roll = get("roll").getContext("2d");
+const lane = get("lane").getContext("2d");
 const audio = new AudioContext();
 const gains = Array.from({ length: 4 }, () => audio.createGain());
 gains.forEach((g) => g.connect(audio.destination));
@@ -120,7 +120,9 @@ function move(t, anchor = null) {
 }
 const clock = (t) =>
   Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
-function drawLane(t, w, h) {
+function drawLane(t) {
+  const pen = lane;
+  const { w, h } = prepare(pen);
   const target = Math.min(84, w * 0.16);
   const speed = Math.max(200, w / 3);
   const radius = Math.min(17, speed * 0.045);
@@ -138,6 +140,17 @@ function drawLane(t, w, h) {
   pen.fillRect(0, y - 30, w, 60);
   pen.fillStyle = "#375069";
   pen.fillRect(0, y, w, 1);
+  pen.font = "12px monospace";
+  pen.textAlign = "center";
+  for (const [index, start] of track.bars.entries()) {
+    if (repeat !== null && (start < repeat || start >= repeat + 8)) continue;
+    const x = target + (start - t) * speed;
+    if (x < 0) continue;
+    if (x > w) break;
+    pen.fillStyle = "#adbed5";
+    pen.fillRect(x - 1, y - 35, 2, 70);
+    pen.fillText(String(index + 1), x, y - 40);
+  }
   let flash = 0;
   for (const [start] of track.paths[mode]) {
     if (repeat !== null && (start < repeat || start >= repeat + 8)) continue;
@@ -157,11 +170,8 @@ function drawLane(t, w, h) {
     pen.globalAlpha = 1;
   }
 }
-function draw() {
-  if (!duration) return;
-  const t = now();
-  seek.value = t;
-  get("clock").textContent = clock(t) + " / " + clock(duration);
+function prepare(pen) {
+  const canvas = pen.canvas;
   const w = canvas.clientWidth,
     h = canvas.clientHeight,
     d = devicePixelRatio;
@@ -174,7 +184,16 @@ function draw() {
   }
   pen.setTransform(d, 0, 0, d, 0, 0);
   pen.clearRect(0, 0, w, h);
-  if (rhythm) return drawLane(t, w, h);
+  return { w, h };
+}
+function draw() {
+  if (!duration) return;
+  const t = now();
+  seek.value = t;
+  get("clock").textContent = clock(t) + " / " + clock(duration);
+  drawLane(t);
+  const pen = roll;
+  const { w, h } = prepare(pen);
   const left = repeat ?? Math.max(0, Math.min(t - 2, duration - 8));
   const x = (time) => 34 + ((time - left) * (w - 34)) / 8;
   const step = (h - 24) / 88;
@@ -235,20 +254,15 @@ async function load() {
     song.disabled = false;
   }
 }
-canvas.classList.add("lane");
-views.forEach((button, index) => {
+
+sounds.forEach((button, index) => {
   button.onclick = () => {
     if (rhythm === (index === 0)) return;
     const running = sources.length;
     stop();
     rhythm = index === 0;
-    views.forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
-    canvas.classList.toggle("lane", rhythm);
-    canvas.setAttribute(
-      "aria-label",
-      rhythm ? "抽出した音のリズム" : "抽出した音の高さと長さ",
-    );
-    get("sound").textContent = rhythm ? "クラップ" : "抽出音";
+    sounds.forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
+    get("sound").textContent = rhythm ? "クラップ" : "旋律音";
     buffers = [buffers[0], ...track.paths.map(synth)];
     if (running) start();
     draw();

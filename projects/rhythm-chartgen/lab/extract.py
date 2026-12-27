@@ -12,6 +12,9 @@ import librosa
 import numpy as np
 from scipy.ndimage import maximum_filter1d, median_filter
 
+from rhythm_chartgen.analyze import analyze
+from rhythm_chartgen.timeline import Timeline
+
 LAB = Path(__file__).resolve().parent
 OUTPUT = LAB / "dist"
 MODEL = "https://raw.githubusercontent.com/spotify/basic-pitch/fa5997af0a8210982619003269994a1be25eddf3/basic_pitch/saved_models/icassp_2022/nmp.onnx"
@@ -117,7 +120,14 @@ def main():
         print(
             audio.stem, [len(p) for p in paths], round(time.perf_counter() - start, 2), flush=True
         )
-        tracks.append({"name": audio.stem, "paths": paths})
+        master = analyze(audio)
+        timeline = Timeline.of(master)
+        end_tick = int(timeline.to_tick(master.audio.duration_ms))
+        bars = [
+            round(timeline.to_ms(tick) / 1000, 4)
+            for tick in range(0, end_tick + 1, master.timing.ticks_per_bar)
+        ]
+        tracks.append({"name": audio.stem, "paths": paths, "bars": bars})
         shutil.copyfile(audio, OUTPUT / audio.name)
     (OUTPUT / "tracks.json").write_text(json.dumps(tracks))
     for file in ("index.html", "lab.js", "style.css"):
