@@ -134,7 +134,9 @@ export function createEditor({ get, prepare, draw, now, stop, preview }) {
     )
       return;
     event.preventDefault();
-    if (!event.repeat) tap();
+    if (event.repeat) return;
+    if (event.code === "Space") get("play").click();
+    else tap();
   });
   function at(event) {
     return (
