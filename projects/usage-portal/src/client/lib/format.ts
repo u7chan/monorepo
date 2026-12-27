@@ -105,7 +105,26 @@ export function dayIndex(at: number): number {
   return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / DAY_MS;
 }
 
-/** meter の 1 行に出すリセット情報。折り返しで「あと 2 時 / 間」と割れないよう 2 つに分けて返す。 */
+function resetCountdown(milliseconds: number): string {
+  if (milliseconds <= 0) {
+    return "まもなく";
+  }
+
+  const minutes = Math.ceil(milliseconds / MINUTE_MS);
+  const hours = Math.floor(minutes / 60);
+  const days = Math.floor(hours / 24);
+
+  if (days > 0) {
+    return `あと ${days}d${hours % 24 ? `${hours % 24}h` : ""}`;
+  }
+
+  if (hours > 0) {
+    return `あと ${hours}h${minutes % 60 ? `${minutes % 60}m` : ""}`;
+  }
+
+  return `あと ${minutes}m`;
+}
+
 export function describeReset(
   resetsAt: number | null,
   now: number,
@@ -117,7 +136,7 @@ export function describeReset(
 
   const at = options.rolling ? rollingResetAt(resetsAt, now) : formatDateTime(resetsAt);
 
-  return { at: `リセット ${at}`, remaining: `あと ${describeRemaining(resetsAt - now)}` };
+  return { at: `リセット ${at}`, remaining: resetCountdown(resetsAt - now) };
 }
 
 /**
@@ -146,7 +165,7 @@ function resetCreditRows(expiries: readonly number[], now: number): ResetCreditR
     .filter((at) => Number.isFinite(at))
     .sort((a, b) => a - b)
     .map((at) => ({
-      remaining: at <= now ? "期限切れ" : `あと ${describeRemaining(at - now)}`,
+      remaining: at <= now ? "期限切れ" : resetCountdown(at - now),
       date: formatDateTime(at),
       expired: at <= now,
     }));
@@ -236,7 +255,7 @@ export function describeClaudeResetCredits(
 }
 
 /**
- * ローリングは 5 時間以内に終わる。日付は「あと N 時間」から分かるので時計だけを出し、日をまたぐときだけ「翌」を付ける。
+ * ローリングは 5 時間以内に終わる。日付は残り時間から分かるので時計だけを出し、日をまたぐときだけ「翌」を付ける。
  * 期間が読めず 2 日以上先になったときは、いつ戻るかを読み違えないよう日付ごと出す。
  */
 function rollingResetAt(at: number, now: number): string {
