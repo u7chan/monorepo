@@ -194,6 +194,37 @@ describe("GET /api/usage", () => {
     ]);
   });
 
+  test("dayTrends は窓の期間によらず直近 24 時間の sample から作る", async () => {
+    const h = harness();
+    const HOUR = 60 * MINUTE;
+
+    for (const hoursAgo of [72, 23, 10, 0]) {
+      saveProviderSnapshot(
+        h.db,
+        "codex",
+        usageSnapshot({
+          capturedAt: BASE_TIME - hoursAgo * HOUR,
+          windows: [
+            { id: "rolling", label: "ローリング", durationSeconds: 18_000, usedPercent: 10, resetsAt: null },
+            { id: "weekly", label: "週次", durationSeconds: 604_800, usedPercent: 20, resetsAt: null },
+          ],
+        }),
+      );
+    }
+
+    const payload = await readUsage(h, await sessionCookie(h.app));
+    const source = payload.sources[0];
+    const dayPoints = [23, 10, 0].map((hoursAgo) => BASE_TIME - hoursAgo * HOUR);
+
+    // 5 時間以内は 1 点だけなのでローリング自身の推移は無いが、24 時間の推移は出せる。
+    expect(source?.trends.map((trend) => [trend.windowId, trend.points.length])).toEqual([["weekly", 4]]);
+    expect(source?.dayTrends.map((trend) => [trend.windowId, trend.spanMs])).toEqual([
+      ["rolling", 24 * HOUR],
+      ["weekly", 24 * HOUR],
+    ]);
+    expect(source?.dayTrends.map((trend) => trend.points.map((point) => point.at))).toEqual([dayPoints, dayPoints]);
+  });
+
   test("Codex のリセット枠を期限つきで返し、他 provider は null にする", async () => {
     const h = harness();
     const details = [

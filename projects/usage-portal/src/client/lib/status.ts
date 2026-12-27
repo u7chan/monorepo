@@ -65,6 +65,18 @@ export function deriveProviderStatus(input: StatusInput): ProviderStatus {
   return { label: "利用可能", tone: "success", symbol: "●", mark: "brand" };
 }
 
+/**
+ * 状態ラベルを出すか。平常時と、メーターの数値・色・記号から読める状態では出さない。
+ * `limitReached` だけが立つ応答ではメーターに現れないため、上限到達はラベルで補う。
+ */
+export function showsStatusLabel(input: StatusInput): boolean {
+  if (input.errorCode !== null || input.state !== "ok") {
+    return input.state !== "loading";
+  }
+
+  return input.limitReached && !input.usedPercents.some((percent) => percent >= 100);
+}
+
 /** 取得に失敗している provider でも、前回値があるときは数値を残す。 */
 export function showsWindows(state: StatusInput["state"]): boolean {
   return state === "ok" || state === "stale";

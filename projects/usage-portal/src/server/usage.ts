@@ -11,7 +11,8 @@ import { isOnDemandProvider, ON_DEMAND_REFRESH_INTERVAL_MS } from "../shared/on-
 import { CLAUDE_PROVIDER, CODEX_PROVIDER, GEMINI_PROVIDER, OPENCODE_PROVIDER } from "./providers";
 import type { ProviderId, ResetCredits, UsageWindow } from "./providers/types";
 import { decideProviderState, type ProviderState, type UsageError } from "./state";
-import { buildTrend, trendSpanMs, type Trend } from "./trend";
+import { DAY_TREND_SPAN_MS, trendSpanMs } from "../shared/trend-span";
+import { buildTrend, type Trend } from "./trend";
 
 /** 画面のヘッダーに出すアカウントの識別情報。キーは含めない。 */
 export type UsageSourceAccount = { id: string; name: string; icon: string };
@@ -40,6 +41,8 @@ export type UsageSource = {
   claudeResetCredits: StoredClaudeResetCredits | null;
   /** 窓ごとの推移。sample が 2 点未満の窓は含めない。 */
   trends: Trend[];
+  /** 窓ごとの直近 24 時間の推移。`trends` を切り出すと点が粗いため、sample から別に間引く。 */
+  dayTrends: Trend[];
 };
 
 export type UsagePayload = {
@@ -103,7 +106,7 @@ export function createUsageReader(options: {
           notes: snapshot?.notes ?? [],
           resetCredits: snapshot?.resetCredits ?? null,
           claudeResetCredits: entry.provider === "claude" ? claudeResetCredits : null,
-          trends: snapshot ? readTrends(options.db, entry.sourceId, snapshot.windows, now) : [],
+          ...readTrends(options.db, entry.sourceId, snapshot?.windows ?? [], now),
         };
       }),
     };
@@ -147,14 +150,28 @@ function scheduleFor(
   return { fetchIntervalMs: intervalMs, staleAfterMs: 2 * intervalMs };
 }
 
-/** 窓ごとに、その窓の期間ぶんの sample を読む。窓が 3 つでも 1 source あたり 3 クエリで済む。 */
-function readTrends(db: DatabaseHandle, sourceId: string, windows: UsageWindow[], now: number): Trend[] {
-  return windows
-    .map((window) => {
-      const spanMs = trendSpanMs(window);
-      const samples = loadSamples(db, sourceId, window.id, now - spanMs);
+/** 窓の期間と 24 時間の長い方を 1 回だけ読み、両方の推移を作る。1 窓あたり 1 クエリで済む。 */
+function readTrends(
+  db: DatabaseHandle,
+  sourceId: string,
+  windows: UsageWindow[],
+  now: number,
+): { trends: Trend[]; dayTrends: Trend[] } {
+  const series = windows.map((window) => {
+    const spanMs = trendSpanMs(window);
+    const samples = loadSamples(db, sourceId, window.id, now - Math.max(spanMs, DAY_TREND_SPAN_MS));
+    const build = (span: number): Trend | null =>
+      buildTrend(
+        window.id,
+        span,
+        samples.filter((sample) => sample.at >= now - span),
+      );
 
-      return buildTrend(window.id, spanMs, samples);
-    })
-    .filter((trend): trend is Trend => trend !== null);
+    return { own: build(spanMs), day: build(DAY_TREND_SPAN_MS) };
+  });
+
+  return {
+    trends: series.map((entry) => entry.own).filter((trend): trend is Trend => trend !== null),
+    dayTrends: series.map((entry) => entry.day).filter((trend): trend is Trend => trend !== null),
+  };
 }

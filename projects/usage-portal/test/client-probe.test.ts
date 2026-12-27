@@ -24,6 +24,7 @@ function source(overrides: Partial<UsageSource> = {}): UsageSource {
     resetCredits: null,
     claudeResetCredits: null,
     trends: [],
+    dayTrends: [],
     ...overrides,
   };
 }

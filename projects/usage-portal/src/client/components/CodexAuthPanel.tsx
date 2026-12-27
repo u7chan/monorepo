@@ -78,7 +78,6 @@ export function CodexAuthPanel(props: {
   return (
     <section class="up-codex">
       <h3 class="up-subheading">Codex の接続</h3>
-      <p class="up-caption">{props.needsSignIn ? "再サインインが必要です" : signedIn ? "サインイン済み" : "未接続"}</p>
 
       {login?.status === "running" ? (
         <>

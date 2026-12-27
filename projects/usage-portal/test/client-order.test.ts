@@ -33,6 +33,7 @@ function source(id: string, state: ProviderState, meters: UsageWindow[]): UsageS
     resetCredits: null,
     claudeResetCredits: null,
     trends: [],
+    dayTrends: [],
   };
 }
 

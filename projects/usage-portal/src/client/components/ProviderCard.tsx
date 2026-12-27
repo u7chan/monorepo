@@ -6,11 +6,11 @@ import {
   describeAge,
   describeClaudeResetCredits,
   describeResetCredits,
-  formatClock,
   formatDateTime,
   formatFetchInterval,
 } from "../lib/format";
-import { deriveProviderStatus, showsWindows } from "../lib/status";
+import { type StatusInput, deriveProviderStatus, showsStatusLabel, showsWindows } from "../lib/status";
+import type { TrendRange } from "../lib/chart";
 import { arrangeWindowSlots, findBlockedWindows, pickTrendWindow } from "../lib/windows";
 import { AccountIcon } from "./AccountIcon";
 import { ProviderIcon } from "./ProviderIcon";
@@ -34,14 +34,15 @@ export function ProviderCard(props: {
 }) {
   const { source } = props;
   const refreshingStale = props.refreshing === true && source.state === "stale" && source.error === null;
-  const status = deriveProviderStatus({
+  const statusInput: StatusInput = {
     provider: source.provider,
     state: source.state,
     errorCode: source.error?.code ?? null,
     limitReached: source.limitReached,
     usedPercents: source.windows.map((window) => window.usedPercent),
     refreshing: refreshingStale,
-  });
+  };
+  const status = deriveProviderStatus(statusInput);
   const showMeters = showsWindows(source.state) && source.windows.length > 0;
   const chartWindows = showMeters ? source.windows : [];
   // 取得に失敗した snapshot に「枠が無い」と書かない。空きスロットは正常な応答のときだけ足す。
@@ -50,9 +51,13 @@ export function ProviderCard(props: {
       ? arrangeWindowSlots(source.provider, source.windows)
       : source.windows.map((window) => ({ window }));
   const blocked = findBlockedWindows(chartWindows);
+  const [trendRange, setTrendRange] = useState<TrendRange>("window");
   const [selectedWindowId, setSelectedWindowId] = useState<string | null>(null);
   const activeWindow = chartWindows.find((window) => window.id === selectedWindowId) ?? pickTrendWindow(chartWindows);
   const activeTrend = activeWindow ? (source.trends.find((trend) => trend.windowId === activeWindow.id) ?? null) : null;
+  const activeDayTrend = activeWindow
+    ? (source.dayTrends.find((trend) => trend.windowId === activeWindow.id) ?? null)
+    : null;
   const intervalLabel = formatFetchInterval(source.fetchIntervalMs);
   const resetCredits =
     source.provider === "claude"
@@ -60,6 +65,7 @@ export function ProviderCard(props: {
       : source.resetCredits
         ? describeResetCredits(source.resetCredits, props.now)
         : null;
+  const schedule = isOnDemandProvider(source.provider) ? "画面を開いたときと手動更新" : `${intervalLabel}間隔`;
   const hint = retryHint(source, intervalLabel);
   const capturedAt = source.capturedAt;
   const ageLabel = capturedAt === null ? null : describeAge(props.now - capturedAt);
@@ -101,7 +107,7 @@ export function ProviderCard(props: {
           ) : null}
         </div>
         <div class="up-provider-actions">
-          <StatusLabel status={status} />
+          {showsStatusLabel(statusInput) ? <StatusLabel status={status} /> : null}
           {props.headerMenu}
         </div>
       </header>
@@ -127,11 +133,6 @@ export function ProviderCard(props: {
 
       {source.state === "stale" ? (
         <div class="up-empty">
-          <p class="up-caption">
-            {capturedAt === null
-              ? "前回取得した値を表示しています。"
-              : `${formatClock(capturedAt)} に取得した値を表示しています。`}
-          </p>
           {source.error ? <p class="up-caption">{source.error.message}</p> : null}
           <p class="up-caption">{refreshingStale ? "最新の利用枠を取得しています…" : hint}</p>
         </div>
@@ -151,6 +152,9 @@ export function ProviderCard(props: {
           windows={chartWindows}
           activeWindowId={activeWindow.id}
           trend={activeTrend}
+          dayTrend={activeDayTrend}
+          range={trendRange}
+          onSelectRange={setTrendRange}
           generatedAt={props.generatedAt}
           emptyMessage={
             isOnDemandProvider(source.provider)
@@ -172,20 +176,11 @@ export function ProviderCard(props: {
       ) : null}
 
       <footer class="up-provider-foot">
-        <p class="up-caption" title={capturedAt === null ? undefined : `${formatDateTime(capturedAt)} に取得`}>
-          {capturedAt === null
-            ? "まだ取得していません"
-            : [
-                // 簡易表示では間隔まで出さず、値の古さだけを残す。
-                props.compact
-                  ? null
-                  : isOnDemandProvider(source.provider)
-                    ? "画面を開いたときと手動更新で取得"
-                    : `${intervalLabel}間隔`,
-                ageLabel,
-              ]
-                .filter((part) => part !== null)
-                .join("・")}
+        <p
+          class="up-caption"
+          title={capturedAt === null ? undefined : `${formatDateTime(capturedAt)} に取得（${schedule}）`}
+        >
+          {capturedAt === null ? "まだ取得していません" : `最終取得 ${ageLabel}`}
         </p>
         {bar === null ? null : (
           <div class="up-fetch" aria-hidden="true">

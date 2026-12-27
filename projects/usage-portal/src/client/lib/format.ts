@@ -136,7 +136,7 @@ export function describeReset(
 
   const at = options.rolling ? rollingResetAt(resetsAt, now) : formatDateTime(resetsAt);
 
-  return { at: `リセット ${at}`, remaining: resetCountdown(resetsAt - now) };
+  return { at, remaining: resetCountdown(resetsAt - now) };
 }
 
 /**

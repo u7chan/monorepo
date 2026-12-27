@@ -1,6 +1,6 @@
 import { useState } from "preact/hooks";
 import type { GeminiLogoutOutcome, GeminiRefreshOutcome, UsageSource } from "../api";
-import { GEMINI_SCOPE_NOTE, geminiLogoutMessage, geminiRefreshMessage } from "../lib/gemini";
+import { GEMINI_CARD_NOTE, geminiLogoutMessage, geminiRefreshMessage } from "../lib/gemini";
 import { OverflowMenu, type MenuItem } from "./OverflowMenu";
 import { ProviderCard } from "./ProviderCard";
 
@@ -87,7 +87,7 @@ export function GeminiCard(props: {
       refreshing={props.refreshing}
       headerMenu={<OverflowMenu label="Gemini の操作" items={items} />}
     >
-      <p class="up-caption">{GEMINI_SCOPE_NOTE}</p>
+      <p class="up-caption">{GEMINI_CARD_NOTE}</p>
 
       {loggingOut ? (
         <p class="up-caption" role="status">

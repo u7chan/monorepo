@@ -17,6 +17,9 @@ export const GEMINI_CREDENTIAL_DIR_NOTE =
 /** 取れる枠の範囲。プラン名は取れないので断定しない。 */
 export const GEMINI_SCOPE_NOTE = "Antigravity の Gemini Models の枠です。Gemini アプリ・Gemini CLI の上限とは別です。";
 
+/** カードに常に出す短い版。全文は接続の設定で出す。 */
+export const GEMINI_CARD_NOTE = "Antigravity の枠（Gemini アプリ・CLI とは別）";
+
 /**
  * Gemini のカードを出すか。取得前と未接続は出さない。取得エラーは、利用者が消せるようカードとして出す。
  * サーバーの loading 契約は変えないので、`/api/usage` の応答が来る前の骨格はここで隠れる。

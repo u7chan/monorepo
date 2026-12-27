@@ -1,6 +1,7 @@
 import type { Trend, UsageWindow } from "../api";
-import { buildTimeTicks, buildValueAxis } from "../lib/chart";
-import { describeCoverage, formatDateTime, formatSpan, remainingPercent } from "../lib/format";
+import { type TrendRange, buildTimeTicks, buildValueAxis, trendRangeOptions } from "../lib/chart";
+import { DAY_TREND_SPAN_MS, trendSpanMs } from "../../shared/trend-span";
+import { describeCoverage, formatDateTime, remainingPercent } from "../lib/format";
 
 /** 線が枠に貼り付かないよう、上下に少し余白を残す（viewBox の %）。 */
 const PLOT_PADDING = 4;
@@ -8,39 +9,74 @@ const PLOT_PADDING = 4;
 export function TrendChart(props: {
   windows: readonly UsageWindow[];
   activeWindowId: string;
+  /** 窓の期間の推移。 */
   trend: Trend | null;
+  /** 直近 24 時間の推移。 */
+  dayTrend: Trend | null;
+  range: TrendRange;
   generatedAt: number | null;
   /** まだ点が無いときの説明。記録の契機は provider ごとに違う。 */
   emptyMessage: string;
   onSelect: (windowId: string) => void;
+  onSelectRange: (range: TrendRange) => void;
 }) {
-  const title = props.trend ? `残りの推移（${formatSpan(props.trend.spanMs)}）` : "残りの推移";
+  const active = props.windows.find((window) => window.id === props.activeWindowId) ?? null;
+  // 点が足りず trend が無い窓でも、もう一方の期間は選べるように、期間は窓から求める。
+  const spanMs = active ? trendSpanMs(active) : DAY_TREND_SPAN_MS;
+  const ranges = trendRangeOptions(spanMs);
+  const day = props.range === "day" && ranges.length > 0;
+  const shown = day ? props.dayTrend : props.trend;
 
   return (
     <div class="up-trend">
       <div class="up-trend-head">
-        <p class="up-caption">{title}</p>
+        {ranges.length > 0 ? (
+          <Segments
+            label="推移の期間"
+            items={ranges.map((option) => ({ value: option.range, label: option.label }))}
+            value={day ? "day" : "window"}
+            onSelect={(value) => props.onSelectRange(value as TrendRange)}
+          />
+        ) : (
+          <p class="up-caption">24時間の推移</p>
+        )}
         {props.windows.length > 1 ? (
-          <div class="up-segmented" role="group" aria-label="推移を表示する枠">
-            {props.windows.map((window) => (
-              <button
-                key={window.id}
-                class="up-segment"
-                type="button"
-                aria-pressed={window.id === props.activeWindowId ? "true" : "false"}
-                onClick={() => props.onSelect(window.id)}
-              >
-                {window.label}
-              </button>
-            ))}
-          </div>
+          <Segments
+            label="推移を表示する枠"
+            items={props.windows.map((window) => ({ value: window.id, label: window.label }))}
+            value={props.activeWindowId}
+            onSelect={props.onSelect}
+          />
         ) : null}
       </div>
-      {props.trend ? (
-        <Chart trend={props.trend} generatedAt={props.generatedAt} emptyMessage={props.emptyMessage} />
+      {shown ? (
+        <Chart trend={shown} generatedAt={props.generatedAt} emptyMessage={props.emptyMessage} />
       ) : (
-        <ChartEmpty message={props.emptyMessage} />
+        <ChartEmpty message={day ? "直近 24 時間の記録が足りません。" : props.emptyMessage} />
       )}
+    </div>
+  );
+}
+
+function Segments(props: {
+  label: string;
+  items: readonly { value: string; label: string }[];
+  value: string;
+  onSelect: (value: string) => void;
+}) {
+  return (
+    <div class="up-segmented" role="group" aria-label={props.label}>
+      {props.items.map((item) => (
+        <button
+          key={item.value}
+          class="up-segment"
+          type="button"
+          aria-pressed={item.value === props.value ? "true" : "false"}
+          onClick={() => props.onSelect(item.value)}
+        >
+          {item.label}
+        </button>
+      ))}
     </div>
   );
 }
