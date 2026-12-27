@@ -130,7 +130,7 @@ function mix() {
   get("editor").hidden = !editing;
   get("piano").hidden = editing;
   get("hint").textContent = editing
-    ? "Space で再生・一時停止。D・F・J・K で入力。速い交互押しには16分かOFFがおすすめ。波形をクリックで追加、ドラッグで移動、右クリックで削除。"
+    ? "Space で再生・一時停止。D・F・J・K で入力。速い交互押しには16分かOFFがおすすめ。上段で波形を確認し、下段で編集できます。"
     : "方式Bはピアノの右手を想定し、C3 未満を除外します。";
   sounds.forEach((b, i) => {
     b.disabled = editing;
@@ -280,10 +280,12 @@ function drawLane(t) {
   if (drag && drag.time !== null) {
     const x = target + (drag.time - t) * speed;
     circle(x, radius, "#ffc64d", "#0b0b0c");
-    const delta = Math.round((drag.time - editor.notes[drag.index]) * 1000);
+    const delta = Math.round((drag.time - drag.original) * 1000);
     pen.fillStyle = "#ffc64d";
     pen.fillText(
-      (delta > 0 ? "+" : "") + delta + " ms",
+      drag.index < 0
+        ? drag.time.toFixed(3) + " s"
+        : (delta > 0 ? "+" : "") + delta + " ms",
       Math.max(34, Math.min(w - 34, x)),
       h - 5,
     );

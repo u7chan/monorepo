@@ -321,8 +321,6 @@ output {
 }
 #edit {
   height: clamp(160px, calc(100dvh - 480px), 490px);
-  touch-action: none;
-  cursor: crosshair;
   margin: 12px 0;
 }
 #tap {
@@ -350,5 +348,6 @@ button:disabled {
   padding: 3px 8px;
 }
 #lane.editable {
+  cursor: crosshair;
   touch-action: none;
 }

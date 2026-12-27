@@ -138,13 +138,7 @@ export function createEditor({ get, prepare, draw, now, stop, preview }) {
     if (event.code === "Space") get("play").click();
     else tap();
   });
-  function at(event) {
-    return (
-      view.left +
-      (event.clientX - canvas.getBoundingClientRect().left) / view.scale
-    );
-  }
-  function hit(t, tolerance = 12 / view.scale, min = view.from) {
+  function hit(t, tolerance, min) {
     let index = -1,
       distance = tolerance;
     notes.forEach((time, i) => {
@@ -155,40 +149,6 @@ export function createEditor({ get, prepare, draw, now, stop, preview }) {
     });
     return index;
   }
-  canvas.oncontextmenu = (e) => e.preventDefault();
-  canvas.onpointerdown = (e) => {
-    if (!view || drag || !e.isPrimary) return;
-    const index =
-      Math.abs(e.offsetY - canvas.clientHeight * 0.78) < 23 || e.button === 2
-        ? hit(at(e))
-        : -1;
-    if (e.button === 2) {
-      if (index >= 0) change(index, null);
-      return;
-    }
-    if (e.button !== 0) return;
-    stop();
-    canvas.setPointerCapture(e.pointerId);
-    drag = { id: e.pointerId, index, time: snap(at(e)) };
-    draw();
-  };
-  canvas.onpointermove = (e) => {
-    if (drag?.id !== e.pointerId) return;
-    drag.time = snap(at(e));
-    draw();
-  };
-  canvas.onpointerup = (e) => {
-    if (drag?.id !== e.pointerId) return;
-    const { index } = drag;
-    drag = null;
-    const time = snap(at(e));
-    if (time !== null) change(index, time);
-    draw();
-  };
-  canvas.onlostpointercapture = () => {
-    drag = null;
-    draw();
-  };
   const lane = get("lane");
   let layout;
   function laneHit(e) {
@@ -201,26 +161,49 @@ export function createEditor({ get, prepare, draw, now, stop, preview }) {
       playing ? t : view.from,
     );
   }
+  lane.oncontextmenu = (e) => {
+    if (layout) e.preventDefault();
+  };
   lane.onpointerdown = (e) => {
-    if (e.button !== 0 || drag || !e.isPrimary) return;
+    if (
+      !layout ||
+      !view ||
+      drag ||
+      !e.isPrimary ||
+      Math.abs(e.offsetY - layout.y) > 30
+    )
+      return;
     const index = laneHit(e);
-    if (index < 0) return;
+    if (e.button === 2) {
+      if (index >= 0) {
+        stop();
+        change(index, null);
+      }
+      return;
+    }
+    if (e.button !== 0) return;
+    const original =
+      index >= 0
+        ? notes[index]
+        : layout.t + (e.offsetX - layout.target) / layout.speed;
+    if (original < view.from || original >= view.until) return;
     stop();
     lane.setPointerCapture(e.pointerId);
     drag = {
       id: e.pointerId,
       index,
-      time: notes[index],
+      original,
       start: e.clientX,
       speed: layout.speed,
     };
+    drag.time = laneTime(e);
     lane.style.cursor = "grabbing";
     draw();
   };
   function laneTime(e) {
     const delta = e.clientX - drag.start;
-    const original = notes[drag.index];
-    if (Math.abs(delta) < 1) return original;
+    const original = drag.original;
+    if (drag.index >= 0 && Math.abs(delta) < 1) return original;
     const t = original + delta / drag.speed;
     return e.shiftKey
       ? snapTime(t, track.grid, 0, view.from, view.until)
@@ -255,7 +238,7 @@ export function createEditor({ get, prepare, draw, now, stop, preview }) {
     const span = Math.min(w < 600 ? 4 : 8, until - from);
     const left = Math.max(from, Math.min(t - span / 3, until - span));
     const scale = w / span;
-    view = { from, until, left, scale };
+    view = { from, until };
     const x = (time) => (time - left) * scale;
     const mid = h * 0.36,
       y = h * 0.78;
@@ -306,7 +289,7 @@ export function createEditor({ get, prepare, draw, now, stop, preview }) {
       layout = value;
     },
     get drag() {
-      return drag?.speed ? drag : null;
+      return drag;
     },
     get notes() {
       return notes;

@@ -69,7 +69,10 @@
                 <button id="clear">全クリア</button>
               </div>
             </div>
-            <canvas id="edit" aria-label="原曲波形と手動入力レーン"></canvas>
+            <canvas
+              id="edit"
+              aria-label="原曲の波形と入力位置のプレビュー"
+            ></canvas>
             <div class="row">
               <button id="tap">＋ 打ち込み　D F J K</button>
               <small id="saved" role="status"></small>
@@ -113,7 +116,8 @@
               id="dragHint"
               hidden
             >
-              丸をドラッグで移動、Shift＋ドラッグでスナップを一時解除。</span
+              空き位置をクリックで追加、ドラッグで移動、右クリックで削除。Shift
+              でスナップ解除。</span
             >
           </p>
         </div>
