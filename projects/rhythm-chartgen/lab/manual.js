@@ -27,6 +27,7 @@ export function createEditor({ get, prepare, draw, now, stop, preview }) {
   function update() {
     get("undo").disabled = !undo.length;
     get("redo").disabled = !redo.length;
+    get("clear").disabled = !notes.length;
     document.querySelector(".choices button:last-child span").textContent =
       notes.length + " 音";
   }
@@ -76,11 +77,24 @@ export function createEditor({ get, prepare, draw, now, stop, preview }) {
     next.sort((a, b) => a - b);
     if (next.length === notes.length && next.every((t, i) => t === notes[i]))
       return;
+    commit(next);
+  }
+  function commit(next) {
     undo.push(notes);
     if (undo.length > 100) undo.shift();
     redo.length = 0;
     apply(next);
   }
+  get("clear").onclick = () => {
+    if (
+      !window.confirm(
+        `「${get("song").selectedOptions[0].text}」の手動入力（${notes.length}音）をすべて削除しますか？`,
+      )
+    )
+      return;
+    stop();
+    commit([]);
+  };
   get("undo").onclick = () => {
     redo.push(notes);
     apply(undo.pop());

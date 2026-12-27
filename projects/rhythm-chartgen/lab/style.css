@@ -341,3 +341,6 @@ button:disabled {
   opacity: 0.45;
   cursor: default;
 }
+#clear {
+  color: #ff8b82;
+}
