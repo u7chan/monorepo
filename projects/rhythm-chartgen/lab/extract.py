@@ -11,6 +11,7 @@ from pathlib import Path
 import librosa
 import numpy as np
 from scipy.ndimage import maximum_filter1d, median_filter
+from scipy.signal import find_peaks
 
 from rhythm_chartgen.analyze import analyze
 from rhythm_chartgen.timeline import Timeline
@@ -108,6 +109,43 @@ def events(path, times, onset, duration):
     return result
 
 
+def attacks(samples):
+    hop = 44
+    spectrum = np.abs(librosa.stft(samples, n_fft=512, hop_length=hop))
+    flux = np.maximum(0, np.diff(spectrum, axis=1)).sum(axis=0)
+    width = round(10 * RATE / hop)
+    result = []
+    for start in range(0, len(flux), width):
+        part = flux[start : start + width]
+        peaks, _ = find_peaks(part, distance=35, prominence=np.percentile(part, 90))
+        result.extend((start + peaks + 0.5) * hop / RATE)
+    return np.array(result)
+
+
+def offsets(notes, peaks):
+    if not len(peaks):
+        return [0] * len(notes)
+    matches = {}
+    for start, *_ in notes:
+        i = int(np.argmin(np.abs(peaks - start)))
+        delta = peaks[i] - start
+        if abs(delta) <= 0.05 and abs(delta) < abs(matches.get(i, 1)):
+            matches[i] = delta
+    if len(matches) < 8:
+        return [0] * len(notes)
+    times = peaks[list(matches)]
+    shifts = np.array(list(matches.values())) * 1000
+    anchors = []
+    for center in np.arange(5, notes[-1][0] + 5, 10):
+        local = shifts[np.abs(times - center) < 5]
+        if len(local) >= 8:
+            anchors.append((center, np.median(local)))
+    if not anchors:
+        return [round(float(np.median(shifts)))] * len(notes)
+    centers, medians = zip(*anchors, strict=True)
+    return np.rint(np.interp([n[0] for n in notes], centers, medians)).astype(int).tolist()
+
+
 def main():
     session = model()
     OUTPUT.mkdir(exist_ok=True)
@@ -127,7 +165,15 @@ def main():
             round(timeline.to_ms(tick) / 1000, 4)
             for tick in range(0, end_tick + 1, master.timing.ticks_per_bar // 16)
         ]
-        tracks.append({"name": audio.stem, "paths": paths, "grid": grid})
+        peaks = attacks(samples)
+        tracks.append(
+            {
+                "name": audio.stem,
+                "paths": paths,
+                "grid": grid,
+                "offsets": [offsets(path, peaks) for path in paths],
+            }
+        )
         shutil.copyfile(audio, OUTPUT / audio.name)
     (OUTPUT / "tracks.json").write_text(json.dumps(tracks))
     for file in ("index.html", "lab.js", "style.css"):

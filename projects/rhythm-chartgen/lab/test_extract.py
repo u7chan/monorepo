@@ -1,5 +1,5 @@
 import numpy as np
-from extract import KEYS, events, select
+from extract import KEYS, events, offsets, select
 
 
 def test_silence_is_not_a_low_note():
@@ -33,3 +33,18 @@ def test_repeated_pitch_splits_on_attack_and_ends_at_silence():
         [0.1, 0.2, 60],
         [0.25, 0.35, 62],
     ]
+
+
+def test_offsets_follow_early_then_late_attacks():
+    peaks = np.arange(1, 20, 0.5)
+    notes = [[t - (0.02 if t < 10 else -0.01), t + 0.2, 60] for t in peaks]
+    shifts = offsets(notes, peaks)
+    assert shifts[0] == 20
+    assert shifts[18] == 5
+    assert shifts[-1] == -10
+
+
+def test_sparse_or_distant_attacks_do_not_move_notes():
+    notes = [[t, t + 0.2, 60] for t in range(10)]
+    assert offsets(notes, np.arange(7) + 0.02) == [0] * 10
+    assert offsets(notes, np.arange(10) + 0.1) == [0] * 10

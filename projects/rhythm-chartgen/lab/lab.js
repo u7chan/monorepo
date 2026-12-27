@@ -14,6 +14,7 @@ const gains = Array.from({ length: 4 }, () => audio.createGain());
 gains.forEach((g) => g.connect(audio.destination));
 let mode = 1,
   track,
+  paths,
   buffers,
   duration = 0,
   position = 0,
@@ -170,7 +171,7 @@ function drawLane(t) {
     if (step === 16) pen.fillText(String(index / 16 + 1), x, y - 40);
   }
   let flash = 0;
-  for (const [start] of track.paths[mode]) {
+  for (const [start] of paths[mode]) {
     if (repeat !== null && (start < repeat || start >= repeat + 8)) continue;
     const x = target + (start - t) * speed;
     if (x > w + radius) break;
@@ -207,6 +208,10 @@ function prepare(pen) {
 function draw() {
   if (!duration) return;
   const t = now();
+  const next = track.paths[mode].findIndex(([start]) => start >= t);
+  const ms = get("align").checked ? (track.offsets[mode].at(next) ?? 0) : 0;
+  const label = (ms > 0 ? "+" : "") + ms + " ms";
+  if (get("shift").textContent !== label) get("shift").textContent = label;
   seek.value = t;
   get("clock").textContent = clock(t) + " / " + clock(duration);
   drawLane(t);
@@ -232,7 +237,7 @@ function draw() {
     }
   }
   pen.fillStyle = "#68e4c7";
-  for (const [a, b, k] of track.paths[mode]) {
+  for (const [a, b, k] of paths[mode]) {
     if (a > left + 8) break;
     if (b > left)
       pen.fillRect(
@@ -245,6 +250,28 @@ function draw() {
   pen.fillStyle = "#ffb874";
   pen.fillRect(x(t) - 1, 0, 2, h - 20);
 }
+function rebuild(music) {
+  paths = track.paths.map((notes, i) => {
+    if (!get("align").checked) return notes;
+    return notes
+      .map(([a, b, key], j) => {
+        const shift = track.offsets[i][j] / 1000;
+        return [Math.max(0, a + shift), Math.min(duration, b + shift), key];
+      })
+      .filter(([a, b]) => b > a);
+  });
+  buffers = [music, ...paths.map(synth)];
+}
+
+function refresh() {
+  const running = sources.length;
+  stop();
+  rebuild(buffers[0]);
+  if (running) start();
+  draw();
+}
+get("align").onchange = refresh;
+
 async function load() {
   stop();
   duration = 0;
@@ -255,7 +282,7 @@ async function load() {
     const response = await fetch(track.name + ".mp3");
     const music = await audio.decodeAudioData(await response.arrayBuffer());
     duration = music.duration;
-    buffers = [music, ...track.paths.map(synth)];
+    rebuild(music);
     seek.max = duration;
     buttons.forEach(
       (b, i) =>
@@ -276,14 +303,10 @@ async function load() {
 sounds.forEach((button, index) => {
   button.onclick = () => {
     if (rhythm === (index === 0)) return;
-    const running = sources.length;
-    stop();
     rhythm = index === 0;
     sounds.forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
     get("sound").textContent = rhythm ? "クラップ" : "旋律音";
-    buffers = [buffers[0], ...track.paths.map(synth)];
-    if (running) start();
-    draw();
+    refresh();
   };
 });
 let tracks;
