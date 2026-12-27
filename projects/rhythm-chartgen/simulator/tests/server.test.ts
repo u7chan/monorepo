@@ -454,3 +454,16 @@ describe("曲のインポート・デモ作成・再生成・削除", () => {
     },
   )
 })
+
+test("主旋律比較は専用ヘッダーを要求し、未登録の曲を解析しない", async () => {
+  const url = "/api/songs/missing/melody"
+  expect((await app.request(url, { method: "POST" })).status).toBe(400)
+  expect(
+    (
+      await app.request(url, {
+        method: "POST",
+        headers: { "X-Chartgen": "melody" },
+      })
+    ).status,
+  ).toBe(404)
+})

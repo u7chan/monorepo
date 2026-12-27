@@ -7,17 +7,76 @@
   <main>
     <header>
       <div>
-        <small>RHYTHM CHARTGEN　 /　 MELODY LAB</small>
+        <div class="brand">rhythm<b>chartgen</b></div>
         <h1>主旋律の聴き比べ</h1>
       </div>
       <div class="track">
         <select aria-label="楽曲" id="song" disabled></select>
-        <strong id="bpm" title="曲頭の推定テンポ"></strong>
+        <strong id="bpm" title="曲頭のテンポ"></strong>
       </div>
     </header>
-    <p id="status" role="status">音源を読み込み中…</p>
-    <fieldset disabled>
-      <section>
+    <div id="loading" class="busy">
+      <p role="status" id="status">曲を読み込み中…</p>
+      <button id="retry" hidden>再試行</button>
+    </div>
+    <fieldset disabled hidden>
+      <div class="workspace">
+        <aside>
+          <h2>抽出方式</h2>
+          <div class="choices">
+            <button aria-pressed="false">A　最高音<span></span></button>
+            <button aria-pressed="true">B　旋律追跡<span></span></button>
+            <button aria-pressed="false">C　最大反応<span></span></button>
+          </div>
+          <p>方式Bはピアノの右手を想定し、C3 未満を除外します。</p>
+          <h2>試聴音</h2>
+          <div class="sounds">
+            <button aria-pressed="true">クラップ</button>
+            <button aria-pressed="false">旋律音</button>
+          </div>
+          <div class="mix">
+            <label><input id="original" type="checkbox" checked /> 原曲</label>
+            <input aria-label="原曲の音量" id="music" type="range" value="55" />
+            <label
+              ><input id="melody" type="checkbox" checked />
+              <span id="sound">クラップ</span></label
+            >
+            <input
+              aria-label="抽出音の音量"
+              id="tone"
+              type="range"
+              value="70"
+            />
+          </div>
+        </aside>
+        <div class="charts">
+          <section>
+            <div class="row">
+              <strong>ピアノロール <span id="mode"></span></strong>
+              <label
+                ><input id="align" type="checkbox" checked /> 自動オフセット
+                <span id="shift"></span
+              ></label>
+            </div>
+            <canvas id="roll" aria-label="抽出した音の高さと長さ"></canvas>
+          </section>
+          <section class="rhythm">
+            <div class="row">
+              <strong>リズム</strong>
+              <div id="lines" role="group" aria-label="表示する補助線">
+                <label><input type="checkbox" id="bar" checked />小節</label>
+                <label><input type="checkbox" id="quarter" checked />4分</label>
+                <label><input type="checkbox" id="eighth" />8分</label>
+                <label><input type="checkbox" id="sixteenth" />16分</label>
+              </div>
+              <small><span id="meter"></span></small>
+            </div>
+            <canvas id="lane" aria-label="抽出した音のリズムと小節線"></canvas>
+          </section>
+          <p>丸が左のリングに重なる位置が発音のタイミングです。</p>
+        </div>
+      </div>
+      <section class="transport">
         <div class="row">
           <button id="play">▶ 再生</button><output id="clock"></output>
           <button id="loop" aria-pressed="false">ここから8秒反復</button>
@@ -30,52 +89,8 @@
           step=".01"
           value="0"
         />
-        <div class="mix">
-          <label><input id="original" type="checkbox" checked /> 原曲</label>
-          <input aria-label="原曲の音量" id="music" type="range" value="55" />
-          <label
-            ><input id="melody" type="checkbox" checked />
-            <span id="sound">クラップ</span></label
-          >
-          <input aria-label="抽出音の音量" id="tone" type="range" value="70" />
-        </div>
-      </section>
-      <div class="choices">
-        <button aria-pressed="false">A　最高音<span></span></button>
-        <button aria-pressed="true">B　旋律追跡<span></span></button>
-        <button aria-pressed="false">C　最大反応<span></span></button>
-      </div>
-      <section>
-        <div class="row">
-          <strong id="mode">B　旋律追跡</strong>
-          <label
-            ><input id="align" type="checkbox" checked /> 自動オフセット
-            <span id="shift"></span
-          ></label>
-          <div class="sounds">
-            <button aria-pressed="true">クラップ</button>
-            <button aria-pressed="false">旋律音</button>
-          </div>
-        </div>
-        <canvas id="roll" aria-label="抽出した音の高さと長さ"></canvas>
-      </section>
-      <section class="rhythm">
-        <div class="row">
-          <strong>リズム</strong>
-          <div id="lines" role="group" aria-label="表示する補助線">
-            <label><input type="checkbox" id="bar" checked />小節</label>
-            <label><input type="checkbox" id="quarter" checked />4分</label>
-            <label><input type="checkbox" id="eighth" />8分</label>
-            <label><input type="checkbox" id="sixteenth" />16分</label>
-          </div>
-          <small>推定・4拍子</small>
-        </div>
-        <canvas id="lane" aria-label="抽出した音のリズムと小節線"></canvas>
       </section>
     </fieldset>
-    <p>
-      丸が左のリングに重なる位置が発音のタイミングです。クラップと旋律音を切り替えて聴き比べられます。
-    </p>
   </main>
   <script type="module" src="lab.js"></script>
 </html>

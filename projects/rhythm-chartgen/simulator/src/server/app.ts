@@ -1,3 +1,4 @@
+import { extractMelody, lab } from "./melody"
 import { generateArrangement, type Choose } from "./arrange"
 import { InputError } from "./arrange/shape"
 import { Hono } from "hono"
@@ -27,6 +28,35 @@ export function createApp(library: Library, choose?: Choose) {
   })
 
   return app
+    .get("/melody/", () => new Response(Bun.file(lab + "/index.html")))
+    .get("/melody/style.css", () => new Response(Bun.file(lab + "/style.css")))
+    .get("/melody/lab.js", () => new Response(Bun.file(lab + "/lab.js")))
+    .post("/api/songs/:id/melody", async (c) => {
+      if (c.req.header("X-Chartgen") !== "melody")
+        return c.json({ error: "解析操作を確認してください" }, 400)
+      if (running)
+        return c.json(
+          {
+            error:
+              "別の解析が進行中です。少し待ってから再読み込みしてください。",
+          },
+          409,
+        )
+      running = true
+      try {
+        const id = c.req.param("id")
+        const song = (await library.list()).find((song) => song.id === id)
+        const audio = song && (await library.file(id, song.audioFile))
+        if (!audio?.name || !(await library.file(id, "master.json")))
+          return c.json(
+            { error: "音源または master.json が見つかりません" },
+            404,
+          )
+        return c.json(await extractMelody(audio.name))
+      } finally {
+        running = false
+      }
+    })
     .get("/api/arrange", (c) => c.json({ ai: !!choose }))
     .post("/api/songs/:id/arrange", async (c) => {
       if (c.req.header("X-Chartgen") !== "arrange")

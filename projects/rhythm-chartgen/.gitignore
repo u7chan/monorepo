@@ -11,3 +11,4 @@ songs/
 *.mp3
 .env
 .env.*
+.melody-env/
