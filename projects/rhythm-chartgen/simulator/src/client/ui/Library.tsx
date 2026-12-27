@@ -1,3 +1,4 @@
+import { readChart } from "../importChart"
 import { signal } from "hono/jsx/signal"
 import {
   AUDIO_EXTENSIONS,
@@ -315,6 +316,7 @@ export function Library({ children }: { children: import("hono/jsx").Child }) {
       <Songs />
       {children}
       <Difficulties />
+      <ChartImport />
     </aside>
   )
 }
@@ -402,6 +404,63 @@ function Empty() {
   )
 }
 
+async function importChart(file: File) {
+  const song = player.original.value
+  if (!song || busy.value || player.loading.value) return
+  noticeError.value = undefined
+  busy.value = "譜面を読み込み中…"
+  try {
+    const chart = readChart(await file.text(), song.master)
+    if (song === player.original.value) player.selectImport(chart)
+  } catch (error) {
+    noticeError.value =
+      error instanceof Error ? error.message : "譜面を読み込めませんでした"
+  } finally {
+    busy.value = undefined
+  }
+}
+
+function ChartImport() {
+  if (!player.original.value) return null
+  const chart = player.imported.value
+  const disabled = !!busy.value || !!player.loading.value
+  return (
+    <div class="chart-import">
+      {chart && (
+        <button
+          type="button"
+          disabled={disabled}
+          aria-pressed={`${player.mode.value === "JSON"}`}
+          onClick={() => player.selectImport(chart)}
+        >
+          <strong>JSON · {chart.difficulty.toUpperCase()}</strong>
+          <span>{chart.notes.length} ノーツ</span>
+        </button>
+      )}
+      <input
+        hidden
+        id="chart-file"
+        type="file"
+        accept=".json,application/json"
+        disabled={disabled}
+        onChange={(event) => {
+          const input = event.currentTarget as HTMLInputElement
+          const file = input.files?.[0]
+          input.value = ""
+          if (file) void importChart(file)
+        }}
+      />
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => document.getElementById("chart-file")?.click()}
+      >
+        譜面JSONを読み込む
+      </button>
+    </div>
+  )
+}
+
 export function Difficulties() {
   const counts = player.song.value?.summary.noteCounts
   if (!counts) return null
@@ -412,7 +471,7 @@ export function Difficulties() {
           key={difficulty}
           type="button"
           class={difficulty}
-          aria-pressed={`${difficulty === player.difficulty.value}`}
+          aria-pressed={`${player.mode.value !== "JSON" && difficulty === player.difficulty.value}`}
           disabled={counts[difficulty] === undefined}
           onClick={() => player.selectDifficulty(difficulty)}
         >

@@ -292,7 +292,9 @@ export function Arrange() {
           <CloseIcon />
         </button>
       </header>
-      {song?.charts.has("expert") ? (
+      {player.mode.value === "JSON" ? (
+        <p class="arrange-note">標準の難易度を選ぶとアレンジに戻れます。</p>
+      ) : song?.charts.has("expert") ? (
         <ArrangeForm />
       ) : (
         <p class="arrange-note">EXPERT の譜面がある曲を選ぶと使えます。</p>

@@ -64,6 +64,7 @@ export function Overview({
   const original = player.original.value
   const comparing =
     player.difficulty.value === "expert" &&
+    player.mode.value !== "JSON" &&
     !!move &&
     player.variants.value.size > 0
   const other =
