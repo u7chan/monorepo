@@ -260,7 +260,7 @@ output {
     border-bottom: 1px solid var(--line);
   }
   .choices {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(2, 1fr);
     gap: 5px;
   }
   .choices button {
@@ -310,4 +310,71 @@ output {
     order: 3;
     width: 100%;
   }
+}
+
+#fineControl[hidden],
+#fineSnapControl[hidden],
+#snapControl[hidden] {
+  display: none;
+}
+.tools {
+  display: flex;
+  gap: 6px;
+}
+#edit {
+  height: clamp(160px, calc(100dvh - 530px), 490px);
+  margin: 12px 0;
+}
+#tap {
+  background: var(--orange);
+  color: var(--bg);
+  font-weight: bold;
+}
+#tap:active {
+  background: var(--ink);
+}
+#saved {
+  color: var(--muted);
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+#clear {
+  color: #ff8b82;
+}
+#unit,
+#fineSnap,
+#snap,
+#speed {
+  width: auto;
+  min-height: 30px;
+  padding: 3px 8px;
+}
+#lane.editable {
+  cursor: crosshair;
+  touch-action: none;
+}
+
+#copyTools {
+  justify-content: flex-start;
+  gap: 10px;
+  margin-top: 10px;
+  font-size: 13px;
+}
+#copyTools button {
+  min-height: 30px;
+  padding: 3px 10px;
+}
+#copyTools .tools {
+  align-items: center;
+}
+#part {
+  min-width: 7em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+#copied {
+  color: var(--mint);
 }

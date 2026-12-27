@@ -1,3 +1,4 @@
+import { createEditor } from "./manual.js";
 const get = (id) => document.getElementById(id);
 const song = get("song"),
   seek = get("seek"),
@@ -12,7 +13,7 @@ const lane = get("lane").getContext("2d");
 const audio = new AudioContext();
 const gains = Array.from({ length: 4 }, () => audio.createGain());
 gains.forEach((g) => g.connect(audio.destination));
-let mode = 1,
+let mode = location.hash === "#manual" ? 3 : 1,
   track,
   paths,
   buffers,
@@ -42,6 +43,65 @@ function makeClap() {
 }
 const clap = makeClap();
 
+const manual = 3;
+const click = audio.createBuffer(1, clap.length, rate);
+click.copyToChannel(clap, 0);
+const manualGain = audio.createGain();
+manualGain.connect(audio.destination);
+const previewed = new Set();
+const editor = createEditor({
+  get,
+  prepare,
+  draw,
+  now,
+  move,
+  stop,
+  preview: (time) => {
+    audio.resume();
+    const ahead = time - now();
+    if (sources.length && ahead > 0) {
+      if (ahead >= scheduledUntil - audio.currentTime) previewed.add(time);
+      else if (editor.notes.includes(time)) return;
+    }
+    playClap(audio.currentTime);
+  },
+});
+function playClap(at) {
+  const source = audio.createBufferSource();
+  source.buffer = click;
+  source.connect(manualGain);
+  source.start(at);
+  return source;
+}
+let scheduledUntil = 0;
+const scheduled = new Set();
+function resetClaps() {
+  for (const source of scheduled) source.stop();
+  scheduled.clear();
+  previewed.clear();
+  scheduledUntil = audio.currentTime;
+}
+function scheduleClaps() {
+  if (mode !== manual || !sources.length) return;
+  const end = audio.currentTime + 0.12;
+  const period = repeat === null ? 0 : Math.min(8, duration - repeat);
+  const cycle = period
+    ? Math.floor((scheduledUntil - origin - repeat) / period)
+    : 0;
+  for (const time of editor.notes) {
+    if (period && (time < repeat || time >= repeat + period)) continue;
+    let at = origin + time + cycle * period;
+    if (period && at < scheduledUntil) at += period;
+    if (at < scheduledUntil || at >= end) continue;
+    // 入力時に鳴らした音は次の反復まで重ねて鳴らさない
+    if (previewed.delete(time)) continue;
+    const source = playClap(at);
+    scheduled.add(source);
+    source.onended = () => scheduled.delete(source);
+  }
+  scheduledUntil = end;
+}
+
 function synth(notes) {
   const buffer = audio.createBuffer(1, Math.ceil(duration * rate), rate);
   const data = buffer.getChannelData(0);
@@ -65,6 +125,24 @@ function synth(notes) {
 function mix() {
   const level = (check, slider) =>
     get(check).checked ? get(slider).value / 100 : 0;
+  const editing = mode === manual;
+  updateSnapControls();
+  get("dragHint").hidden = !editing;
+  lane.canvas.classList.toggle("editable", editing);
+  get("editor").hidden = !editing;
+  get("piano").hidden = editing;
+  get("hint").textContent = editing
+    ? "Space で再生・一時停止。D・F・J・K で入力。速い交互押しには16分かOFFがおすすめ。上段で波形を確認し、下段で編集できます。"
+    : "方式Bはピアノの右手を想定し、C3 未満を除外します。";
+  sounds.forEach((b, i) => {
+    b.disabled = editing;
+    b.setAttribute(
+      "aria-pressed",
+      String(i === 0 ? editing || rhythm : !editing && !rhythm),
+    );
+  });
+  get("sound").textContent = editing || rhythm ? "クラップ" : "旋律音";
+  manualGain.gain.value = editing ? level("melody", "tone") : 0;
   gains.forEach((g, i) => {
     const volume =
       i === 0
@@ -86,6 +164,7 @@ function now() {
     : repeat + ((t - repeat) % Math.min(8, duration - repeat));
 }
 function stop() {
+  resetClaps();
   position = now();
   sources.forEach((s) => s.stop());
   sources = [];
@@ -95,6 +174,7 @@ function start() {
   if (position >= duration) position = 0;
   const at = audio.currentTime;
   origin = at - position;
+  scheduledUntil = at;
   sources = buffers.map((buffer, i) => {
     const source = audio.createBufferSource();
     source.buffer = buffer;
@@ -107,6 +187,7 @@ function start() {
     source.start(at, position);
     return source;
   });
+  scheduleClaps();
   play.textContent = "Ⅱ 停止";
 }
 function move(t, anchor = null) {
@@ -121,21 +202,41 @@ function move(t, anchor = null) {
 }
 const clock = (t) =>
   Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
-const lines = [
-  [0, get("bar"), "#f4efe6", 36],
-  [4, get("quarter"), "#a8a299", 30],
-  [2, get("eighth"), "#787875", 26],
-  [1, get("sixteenth"), "#535356", 21],
-];
+function updateSnapControls() {
+  const editing = mode === manual;
+  const fine = editing && get("fine").checked;
+  get("snapControl").hidden = !editing || fine;
+  get("fineControl").hidden = !editing || !track.fineGrids;
+  get("fineSnapControl").hidden = !fine;
+  get("fineLine").textContent = (fine ? get("fineSnap").value : "16") + "分";
+}
+for (const control of [get("fine"), get("fineSnap")]) {
+  control.onchange = () => {
+    control.blur();
+    updateSnapControls();
+    draw();
+  };
+}
 get("lines").onchange = draw;
 
+const speedControl = get("speed");
+speedControl.onchange = () => {
+  speedControl.blur();
+  draw();
+};
 function drawLane(t) {
   const pen = lane;
   const { w, h } = prepare(pen);
   const target = Math.min(84, w * 0.16);
-  const speed = Math.max(200, w / 3);
-  const radius = Math.min(17, speed * 0.045);
+  const baseSpeed = Math.max(200, w / 3);
+  const speed = baseSpeed * Number(speedControl.value);
+  const radius = Math.min(17, baseSpeed * 0.045);
   const y = h / 2;
+  const editing = mode === manual;
+  editor.setLane(
+    editing ? { t, target, speed, radius, y, playing: !!sources.length } : null,
+  );
+  const drag = editing ? editor.drag : null;
   function circle(x, r, fill, stroke) {
     pen.beginPath();
     pen.arc(x, y, r, 0, Math.PI * 2);
@@ -151,8 +252,20 @@ function drawLane(t) {
   pen.fillRect(0, y, w, 1);
   pen.font = "12px monospace";
   pen.textAlign = "center";
-  const barSteps = track.barSteps ?? 16;
-  for (const [index, start] of track.grid.entries()) {
+  const {
+    points,
+    beat,
+    bar: barSteps,
+  } = editing
+    ? editor.grid()
+    : { points: track.grid, beat: 4, bar: track.barSteps ?? 16 };
+  const lines = [
+    [0, get("bar"), "#f4efe6", 36],
+    [beat, get("quarter"), "#a8a299", 30],
+    [beat / 2, get("eighth"), "#787875", 26],
+    [1, get("sixteenth"), "#535356", 21],
+  ];
+  for (const [index, start] of points.entries()) {
     if (repeat !== null && (start < repeat || start >= repeat + 8)) continue;
     const x = target + (start - t) * speed;
     if (x < 0) continue;
@@ -172,16 +285,34 @@ function drawLane(t) {
     if (step === 0) pen.fillText(String(index / barSteps + 1), x, y - 40);
   }
   let flash = 0;
-  for (const [start] of paths[mode]) {
+  for (const [index, note] of (editing
+    ? editor.notes
+    : paths[mode]
+  ).entries()) {
+    if (drag?.index === index) continue;
+    const start = typeof note === "number" ? note : note[0];
     if (repeat !== null && (start < repeat || start >= repeat + 8)) continue;
     const x = target + (start - t) * speed;
     if (x > w + radius) break;
-    if (x < target) {
+    if (x < target && (!editing || sources.length)) {
       flash = Math.max(0, 1 - (t - start) / 0.12);
       continue;
     }
     circle(x, radius, "#5ce1d6", "#0b0b0c");
     circle(x, radius * 0.36, "#123434", "#123434");
+  }
+  if (drag && drag.time !== null) {
+    const x = target + (drag.time - t) * speed;
+    circle(x, radius, "#ffc64d", "#0b0b0c");
+    const delta = Math.round((drag.time - drag.original) * 1000);
+    pen.fillStyle = "#ffc64d";
+    pen.fillText(
+      drag.index < 0
+        ? drag.time.toFixed(3) + " s"
+        : (delta > 0 ? "+" : "") + delta + " ms",
+      Math.max(34, Math.min(w - 34, x)),
+      h - 5,
+    );
   }
   circle(target, radius + 6, "transparent", "#ff6a2b");
   if (flash) {
@@ -209,13 +340,14 @@ function prepare(pen) {
 function draw() {
   if (!duration) return;
   const t = now();
+  seek.value = t;
+  get("clock").textContent = clock(t) + " / " + clock(duration);
+  drawLane(t);
+  if (mode === manual) return editor.render(t, repeat, buffers[0]);
   const next = track.paths[mode].findIndex(([start]) => start >= t);
   const ms = get("align").checked ? (track.offsets[mode].at(next) ?? 0) : 0;
   const label = (ms > 0 ? "+" : "") + ms + " ms";
   if (get("shift").textContent !== label) get("shift").textContent = label;
-  seek.value = t;
-  get("clock").textContent = clock(t) + " / " + clock(duration);
-  drawLane(t);
   const pen = roll;
   const { w, h } = prepare(pen);
   const left = repeat ?? Math.max(0, Math.min(t - 2, duration - 8));
@@ -321,10 +453,13 @@ async function load() {
     duration = music.duration;
     rebuild(music);
     seek.max = duration;
-    buttons.forEach(
-      (b, i) =>
-        (b.querySelector("span").textContent = track.paths[i].length + " 音"),
-    );
+    editor.load(track, music);
+    buttons
+      .slice(0, manual)
+      .forEach(
+        (b, i) =>
+          (b.querySelector("span").textContent = track.paths[i].length + " 音"),
+      );
     loading.hidden = true;
     panel.hidden = false;
     panel.disabled = false;
@@ -371,7 +506,11 @@ try {
 }
 song.onchange = () => {
   if (simulator)
-    history.replaceState(null, "", "?song=" + encodeURIComponent(song.value));
+    history.replaceState(
+      null,
+      "",
+      "?song=" + encodeURIComponent(song.value) + location.hash,
+    );
   load();
 };
 play.onclick = () => {
@@ -388,12 +527,22 @@ loop.onclick = () => {
 buttons.forEach(
   (b, i) =>
     (b.onclick = () => {
+      resetClaps();
       mode = i;
+      history.replaceState(
+        null,
+        "",
+        location.pathname +
+          location.search +
+          (mode === manual ? "#manual" : ""),
+      );
+      scheduleClaps();
       mix();
     }),
 );
 document.querySelector(".mix").oninput = mix;
 window.onresize = draw;
+setInterval(scheduleClaps, 35);
 function tick() {
   if (sources.length) {
     if (now() >= duration) stop();

@@ -30,6 +30,7 @@ export function createApp(library: Library, choose?: Choose) {
   return app
     .get("/melody/", () => new Response(Bun.file(lab + "/index.html")))
     .get("/melody/style.css", () => new Response(Bun.file(lab + "/style.css")))
+    .get("/melody/manual.js", () => new Response(Bun.file(lab + "/manual.js")))
     .get("/melody/lab.js", () => new Response(Bun.file(lab + "/lab.js")))
     .post("/api/songs/:id/melody", async (c) => {
       if (c.req.header("X-Chartgen") !== "melody")

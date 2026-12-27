@@ -95,7 +95,7 @@ COPY --from=python-production /app/.venv /app/.venv
 COPY --from=melody /opt /opt
 ENV MELODY_PYTHON=/opt/melody/bin/python
 COPY --from=melody /app/lab /app/lab
-COPY lab/index.html lab/style.css lab/lab.js /app/lab/
+COPY lab/index.html lab/style.css lab/lab.js lab/manual.js /app/lab/
 
 RUN useradd --uid 1000 --create-home --shell /bin/sh bun && \
     mkdir -p /app/songs && \

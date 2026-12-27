@@ -147,19 +147,28 @@ def offsets(notes, peaks):
     return np.rint(np.interp([n[0] for n in notes], centers, medians)).astype(int).tolist()
 
 
+def beat_grid(timeline, ppq, end_tick, divisions):
+    return [
+        round(timeline.to_ms(i * ppq / divisions) / 1000, 4)
+        for i in range(end_tick * divisions // ppq + 1)
+    ]
+
+
 def extract(session, audio, master):
     samples, _ = librosa.load(audio, sr=RATE)
     times, notes, onset = predict(session, samples)
     paths = [events(p, times, onset, len(samples) / RATE) for p in select(notes)]
     timeline = Timeline.of(master)
     end_tick = int(timeline.to_tick(master.audio.duration_ms))
-    step = master.timing.ppq // 4
+    ppq = master.timing.ppq
+
     peaks = attacks(samples)
     return {
         "bpm": master.timing.tempo_map[0].bpm,
         "paths": paths,
-        "barSteps": master.timing.ticks_per_bar // step,
-        "grid": [round(timeline.to_ms(tick) / 1000, 4) for tick in range(0, end_tick + 1, step)],
+        "barSteps": master.timing.ticks_per_bar * 4 // ppq,
+        "grid": beat_grid(timeline, ppq, end_tick, 4),
+        "fineGrids": {str(n * 4): beat_grid(timeline, ppq, end_tick, n) for n in (6, 8)},
         "offsets": [offsets(path, peaks) for path in paths],
     }
 
@@ -179,7 +188,7 @@ def main():
         tracks.append({"name": audio.stem, **result})
         shutil.copyfile(audio, OUTPUT / audio.name)
     (OUTPUT / "tracks.json").write_text(json.dumps(tracks))
-    for file in ("index.html", "lab.js", "style.css"):
+    for file in ("index.html", "lab.js", "manual.js", "style.css"):
         shutil.copyfile(LAB / file, OUTPUT / file)
 
 
