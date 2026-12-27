@@ -54,6 +54,7 @@ class Player {
   readonly imported = signal<Chart | undefined>(undefined)
   readonly variants = signal(new Map<string, Song>())
   readonly mode = signal("標準")
+  readonly comparison = signal("標準")
   readonly reference = signal<Song | undefined>(undefined)
   readonly changes = signal(new Map<Difficulty, number[]>())
   readonly loading = signal<string | undefined>(undefined)
@@ -77,6 +78,7 @@ class Player {
   #referenceSession?: Session
   #request = 0
   #resumeAfterScrub = false
+  #modeBeforeImport = "標準"
   #lastPosition = -LEAD_IN_MS
   #activeUntil = 0
 
@@ -249,6 +251,7 @@ class Player {
     const charts = new Map(original.charts)
     charts.set(chart.difficulty, { chart, track: createTrack(chart) })
     this.imported.value = chart
+    if (this.mode.value !== "JSON") this.#modeBeforeImport = this.mode.value
     this.#select({ ...original, charts }, chart.difficulty, "JSON")
   }
 
@@ -296,8 +299,10 @@ class Player {
   selectDifficulty(difficulty: Difficulty) {
     if (this.mode.value === "JSON") {
       const original = this.original.value
-      if (original?.charts.has(difficulty))
-        this.#select(original, difficulty, "標準")
+      if (!original?.charts.has(difficulty)) return
+      if (this.comparison.value === "標準")
+        this.comparison.value = this.#modeBeforeImport
+      this.#select(original, difficulty, "標準")
       return
     }
     const song = this.song.value

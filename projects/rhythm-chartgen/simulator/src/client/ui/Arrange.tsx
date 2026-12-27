@@ -7,7 +7,7 @@ import { saveJson } from "../download"
 import { player } from "../player"
 import { interrupted, savedModes } from "../unsaved"
 import { chartFileName } from "./format"
-import { Overview, comparison } from "./Overview"
+import { Overview } from "./Overview"
 import { CloseIcon } from "./icons"
 import { busy, noticeError } from "./Library"
 import { Choice } from "./SettingsPanel"
@@ -56,7 +56,7 @@ player.original.subscribe(() => {
   pending.value = undefined
   unconfirmed.value = new Set()
   instruction.value = ""
-  comparison.value = "標準"
+  player.comparison.value = "標準"
   first.value = 1
   info.value = new Map()
 })
@@ -158,7 +158,7 @@ async function generate(job: ReturnType<typeof createJob>) {
         .filter(Boolean)
         .join(" ・ "),
     })
-    comparison.value = job.source
+    player.comparison.value = job.source
     player.useArrangement(name, job.chart)
     if (mode === model) instruction.value = ""
     focus(name)
@@ -423,8 +423,8 @@ function ArrangeForm() {
                 expert && player.mode.value === mode ? "true" : "false"
               }
               onClick={() => {
-                if (mode === comparison.value)
-                  comparison.value = player.mode.value
+                if (mode === player.comparison.value)
+                  player.comparison.value = player.mode.value
                 player.useArrangement(mode)
                 focus(mode)
               }}
