@@ -169,6 +169,7 @@ def main():
         tracks.append(
             {
                 "name": audio.stem,
+                "bpm": master.timing.tempo_map[0].bpm,
                 "paths": paths,
                 "grid": grid,
                 "offsets": [offsets(path, peaks) for path in paths],

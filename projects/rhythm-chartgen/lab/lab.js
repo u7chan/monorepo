@@ -279,6 +279,7 @@ async function load() {
   get("status").textContent = "音源を読み込み中…";
   try {
     track = tracks[song.selectedIndex];
+    get("bpm").textContent = Math.round(track.bpm * 10) / 10 + " BPM";
     const response = await fetch(track.name + ".mp3");
     const music = await audio.decodeAudioData(await response.arrayBuffer());
     duration = music.duration;

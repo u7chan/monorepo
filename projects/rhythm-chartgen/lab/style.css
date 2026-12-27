@@ -174,3 +174,17 @@ canvas {
   gap: 3px;
   align-items: center;
 }
+.track {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 100%;
+}
+#song {
+  min-width: 0;
+}
+#bpm {
+  color: var(--mint);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}

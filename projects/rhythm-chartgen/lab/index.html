@@ -10,7 +10,10 @@
         <small>RHYTHM CHARTGEN　 /　 MELODY LAB</small>
         <h1>主旋律の聴き比べ</h1>
       </div>
-      <select aria-label="楽曲" id="song" disabled></select>
+      <div class="track">
+        <select aria-label="楽曲" id="song" disabled></select>
+        <strong id="bpm" title="曲頭の推定テンポ"></strong>
+      </div>
     </header>
     <p id="status" role="status">音源を読み込み中…</p>
     <fieldset disabled>
