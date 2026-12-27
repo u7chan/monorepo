@@ -260,7 +260,7 @@ output {
     border-bottom: 1px solid var(--line);
   }
   .choices {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(2, 1fr);
     gap: 5px;
   }
   .choices button {
@@ -310,4 +310,34 @@ output {
     order: 3;
     width: 100%;
   }
+}
+
+#snap {
+  width: auto;
+}
+.tools {
+  display: flex;
+  gap: 6px;
+}
+#edit {
+  height: clamp(160px, calc(100dvh - 480px), 490px);
+  touch-action: none;
+  cursor: crosshair;
+  margin: 12px 0;
+}
+#tap {
+  background: var(--orange);
+  color: var(--bg);
+  font-weight: bold;
+}
+#tap:active {
+  background: var(--ink);
+}
+#saved {
+  color: var(--muted);
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
 }

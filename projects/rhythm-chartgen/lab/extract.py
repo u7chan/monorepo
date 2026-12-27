@@ -179,7 +179,7 @@ def main():
         tracks.append({"name": audio.stem, **result})
         shutil.copyfile(audio, OUTPUT / audio.name)
     (OUTPUT / "tracks.json").write_text(json.dumps(tracks))
-    for file in ("index.html", "lab.js", "style.css"):
+    for file in ("index.html", "lab.js", "manual.js", "style.css"):
         shutil.copyfile(LAB / file, OUTPUT / file)
 
 

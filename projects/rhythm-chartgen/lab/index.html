@@ -27,8 +27,9 @@
             <button aria-pressed="false">A　最高音<span></span></button>
             <button aria-pressed="true">B　旋律追跡<span></span></button>
             <button aria-pressed="false">C　最大反応<span></span></button>
+            <button aria-pressed="false">D　手動入力<span></span></button>
           </div>
-          <p>方式Bはピアノの右手を想定し、C3 未満を除外します。</p>
+          <p id="hint">方式Bはピアノの右手を想定し、C3 未満を除外します。</p>
           <h2>試聴音</h2>
           <div class="sounds">
             <button aria-pressed="true">クラップ</button>
@@ -50,7 +51,30 @@
           </div>
         </aside>
         <div class="charts">
-          <section>
+          <section id="editor" hidden>
+            <div class="row">
+              <strong>リズム編集</strong>
+              <label
+                >スナップ<select id="snap">
+                  <option value="off">OFF</option>
+                  <option value="bar">小節頭</option>
+                  <option value="4">4分</option>
+                  <option value="2" selected>8分</option>
+                  <option value="1">16分</option>
+                </select></label
+              >
+              <div class="tools">
+                <button id="undo">戻す</button
+                ><button id="redo">やり直す</button>
+              </div>
+            </div>
+            <canvas id="edit" aria-label="原曲波形と手動入力レーン"></canvas>
+            <div class="row">
+              <button id="tap">＋ 打ち込み　Space</button>
+              <small id="saved" role="status"></small>
+            </div>
+          </section>
+          <section id="piano">
             <div class="row">
               <strong>ピアノロール <span id="mode"></span></strong>
               <label

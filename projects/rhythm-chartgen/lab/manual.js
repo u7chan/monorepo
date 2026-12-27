@@ -1,0 +1,238 @@
+export function snapTime(time, grid, step, from, until) {
+  let best = null;
+  if (!step) return time >= from && time < until ? time : null;
+  for (let i = 0; i < grid.length; i += step) {
+    const point = grid[i];
+    if (point < from) continue;
+    if (point >= until) break;
+    if (best === null || Math.abs(point - time) < Math.abs(best - time))
+      best = point;
+    if (point >= time) break;
+  }
+  return best;
+}
+
+export function createEditor({ get, prepare, draw, now, stop, preview }) {
+  const canvas = get("edit"),
+    pen = canvas.getContext("2d");
+  const undo = [],
+    redo = [];
+  let track,
+    duration,
+    peaks,
+    storageKey,
+    drag,
+    view,
+    notes = [];
+  function update() {
+    get("undo").disabled = !undo.length;
+    get("redo").disabled = !redo.length;
+    document.querySelector(".choices button:last-child span").textContent =
+      notes.length + " 音";
+  }
+  function load(song, music) {
+    track = song;
+    duration = music.duration;
+    storageKey =
+      "rhythm:draft:1:" +
+      JSON.stringify([track.id ?? track.name, music.length, music.sampleRate]);
+    undo.length = redo.length = 0;
+    notes = [];
+    drag = view = null;
+    get("saved").textContent = "このブラウザに自動保存";
+    try {
+      const stored = JSON.parse(localStorage.getItem(storageKey) ?? "[]");
+      notes = stored
+        .filter((t) => Number.isFinite(t) && t >= 0 && t < duration)
+        .sort((a, b) => a - b);
+    } catch {
+      get("saved").textContent = "下書きを読み込めませんでした";
+    }
+    peaks = null;
+    update();
+  }
+  function waveform(music) {
+    const samples = music.getChannelData(0);
+    peaks = new Float32Array(Math.ceil(duration * 500));
+    for (let i = 0; i < samples.length; i++) {
+      const bin = Math.floor((i * 500) / music.sampleRate);
+      peaks[bin] = Math.max(peaks[bin], Math.abs(samples[i]));
+    }
+  }
+  function apply(next) {
+    notes = next;
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(notes));
+      get("saved").textContent = "ブラウザに保存済み";
+    } catch {
+      get("saved").textContent = "保存できませんでした";
+    }
+    update();
+    draw();
+  }
+  function change(index, time) {
+    const next = notes.filter((_, i) => i !== index);
+    if (time !== null && !next.includes(time)) next.push(time);
+    next.sort((a, b) => a - b);
+    if (next.length === notes.length && next.every((t, i) => t === notes[i]))
+      return;
+    undo.push(notes);
+    if (undo.length > 100) undo.shift();
+    redo.length = 0;
+    apply(next);
+  }
+  get("undo").onclick = () => {
+    redo.push(notes);
+    apply(undo.pop());
+  };
+  get("redo").onclick = () => {
+    undo.push(notes);
+    apply(redo.pop());
+  };
+  get("snap").onchange = () => {
+    get("snap").blur();
+    draw();
+  };
+  function step() {
+    const value = get("snap").value;
+    return value === "bar" ? (track.barSteps ?? 16) : Number(value) || 0;
+  }
+  function snap(t) {
+    return snapTime(t, track.grid, step(), view.from, view.until);
+  }
+  function tap() {
+    if (!view) return;
+    const time = snap(now());
+    if (time === null) return;
+    preview(time);
+    change(-1, time);
+  }
+  get("tap").onclick = tap;
+  window.addEventListener("keydown", (event) => {
+    if (
+      event.code !== "Space" ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      !canvas.clientWidth ||
+      event.target.tagName === "SELECT"
+    )
+      return;
+    event.preventDefault();
+    if (!event.repeat) tap();
+  });
+  function at(event) {
+    return (
+      view.left +
+      (event.clientX - canvas.getBoundingClientRect().left) / view.scale
+    );
+  }
+  function hit(t) {
+    let index = -1,
+      distance = 12 / view.scale;
+    notes.forEach((time, i) => {
+      if (
+        time >= view.from &&
+        time < view.until &&
+        Math.abs(time - t) < distance
+      ) {
+        distance = Math.abs(time - t);
+        index = i;
+      }
+    });
+    return index;
+  }
+  canvas.oncontextmenu = (e) => e.preventDefault();
+  canvas.onpointerdown = (e) => {
+    if (!view || drag || !e.isPrimary) return;
+    const index =
+      Math.abs(e.offsetY - canvas.clientHeight * 0.78) < 23 || e.button === 2
+        ? hit(at(e))
+        : -1;
+    if (e.button === 2) {
+      if (index >= 0) change(index, null);
+      return;
+    }
+    if (e.button !== 0) return;
+    stop();
+    canvas.setPointerCapture(e.pointerId);
+    drag = { id: e.pointerId, index, time: snap(at(e)) };
+    draw();
+  };
+  canvas.onpointermove = (e) => {
+    if (drag?.id !== e.pointerId) return;
+    drag.time = snap(at(e));
+    draw();
+  };
+  canvas.onpointerup = (e) => {
+    if (drag?.id !== e.pointerId) return;
+    const { index } = drag;
+    drag = null;
+    const time = snap(at(e));
+    if (time !== null) change(index, time);
+    draw();
+  };
+  canvas.onlostpointercapture = () => {
+    drag = null;
+    draw();
+  };
+  function render(t, repeat, music) {
+    if (!peaks) waveform(music);
+    const { w, h } = prepare(pen);
+    const from = repeat ?? 0,
+      until = repeat === null ? duration : Math.min(duration, repeat + 8);
+    const span = Math.min(w < 600 ? 4 : 8, until - from);
+    const left = Math.max(from, Math.min(t - span / 3, until - span));
+    const scale = w / span;
+    view = { from, until, left, scale };
+    const x = (time) => (time - left) * scale;
+    const mid = h * 0.36,
+      y = h * 0.78;
+    pen.fillStyle = "#1b1b1f";
+    pen.fillRect(0, y - 23, w, 46);
+    pen.fillStyle = "#787875";
+    for (let i = 0; i < w; i++) {
+      let peak = 0;
+      for (
+        let j = Math.floor((left + i / scale) * 500);
+        j < (left + (i + 1) / scale) * 500;
+        j++
+      )
+        peak = Math.max(peak, peaks[j] ?? 0);
+      const height = Math.max(1, peak * h * 0.25);
+      pen.fillRect(i, mid - height, 1, height * 2);
+    }
+    const bar = track.barSteps ?? 16,
+      division = step();
+    pen.font = "12px monospace";
+    for (const [i, time] of track.grid.entries()) {
+      if (time < left) continue;
+      if (time > left + span) break;
+      if (i % bar && (!division || i % division)) continue;
+      pen.fillStyle =
+        i % bar === 0 ? "#f4efe6" : i % 4 === 0 ? "#a8a299" : "#535356";
+      if (i % bar === 0) pen.fillText(String(i / bar + 1), x(time) + 4, 12);
+      pen.fillRect(x(time), 17, 1, h - 22);
+    }
+    function note(time, color) {
+      if (time < from || time >= until) return;
+      pen.fillStyle = color;
+      pen.beginPath();
+      pen.arc(x(time), y, Math.min(9, scale * 0.05), 0, 2 * Math.PI);
+      pen.fill();
+    }
+    notes.forEach((time, i) => {
+      if (drag?.index !== i) note(time, "#5ce1d6");
+    });
+    if (drag && drag.time !== null) note(drag.time, "#ffc64d");
+    pen.fillStyle = "#ff6a2b";
+    pen.fillRect(x(t), 0, 2, h);
+  }
+  return {
+    load,
+    render,
+    get notes() {
+      return notes;
+    },
+  };
+}

@@ -1,3 +1,4 @@
+import { createEditor } from "./manual.js";
 const get = (id) => document.getElementById(id);
 const song = get("song"),
   seek = get("seek"),
@@ -12,7 +13,7 @@ const lane = get("lane").getContext("2d");
 const audio = new AudioContext();
 const gains = Array.from({ length: 4 }, () => audio.createGain());
 gains.forEach((g) => g.connect(audio.destination));
-let mode = 1,
+let mode = location.hash === "#manual" ? 3 : 1,
   track,
   paths,
   buffers,
@@ -42,6 +43,64 @@ function makeClap() {
 }
 const clap = makeClap();
 
+const manual = 3;
+const click = audio.createBuffer(1, clap.length, rate);
+click.copyToChannel(clap, 0);
+const manualGain = audio.createGain();
+manualGain.connect(audio.destination);
+const previewed = new Set();
+const editor = createEditor({
+  get,
+  prepare,
+  draw,
+  now,
+  stop,
+  preview: (time) => {
+    audio.resume();
+    const ahead = time - now();
+    if (sources.length && ahead > 0) {
+      if (ahead >= scheduledUntil - audio.currentTime) previewed.add(time);
+      else if (editor.notes.includes(time)) return;
+    }
+    playClap(audio.currentTime);
+  },
+});
+function playClap(at) {
+  const source = audio.createBufferSource();
+  source.buffer = click;
+  source.connect(manualGain);
+  source.start(at);
+  return source;
+}
+let scheduledUntil = 0;
+const scheduled = new Set();
+function resetClaps() {
+  for (const source of scheduled) source.stop();
+  scheduled.clear();
+  previewed.clear();
+  scheduledUntil = audio.currentTime;
+}
+function scheduleClaps() {
+  if (mode !== manual || !sources.length) return;
+  const end = audio.currentTime + 0.12;
+  const period = repeat === null ? 0 : Math.min(8, duration - repeat);
+  const cycle = period
+    ? Math.floor((scheduledUntil - origin - repeat) / period)
+    : 0;
+  for (const time of editor.notes) {
+    if (period && (time < repeat || time >= repeat + period)) continue;
+    let at = origin + time + cycle * period;
+    if (period && at < scheduledUntil) at += period;
+    if (at < scheduledUntil || at >= end) continue;
+    // 入力時に鳴らした音は次の反復まで重ねて鳴らさない
+    if (previewed.delete(time)) continue;
+    const source = playClap(at);
+    scheduled.add(source);
+    source.onended = () => scheduled.delete(source);
+  }
+  scheduledUntil = end;
+}
+
 function synth(notes) {
   const buffer = audio.createBuffer(1, Math.ceil(duration * rate), rate);
   const data = buffer.getChannelData(0);
@@ -65,6 +124,21 @@ function synth(notes) {
 function mix() {
   const level = (check, slider) =>
     get(check).checked ? get(slider).value / 100 : 0;
+  const editing = mode === manual;
+  get("editor").hidden = !editing;
+  get("piano").hidden = editing;
+  get("hint").textContent = editing
+    ? "再生中に Space で入力。波形をクリックで追加、ドラッグで移動、右クリックで削除。"
+    : "方式Bはピアノの右手を想定し、C3 未満を除外します。";
+  sounds.forEach((b, i) => {
+    b.disabled = editing;
+    b.setAttribute(
+      "aria-pressed",
+      String(i === 0 ? editing || rhythm : !editing && !rhythm),
+    );
+  });
+  get("sound").textContent = editing || rhythm ? "クラップ" : "旋律音";
+  manualGain.gain.value = editing ? level("melody", "tone") : 0;
   gains.forEach((g, i) => {
     const volume =
       i === 0
@@ -86,6 +160,7 @@ function now() {
     : repeat + ((t - repeat) % Math.min(8, duration - repeat));
 }
 function stop() {
+  resetClaps();
   position = now();
   sources.forEach((s) => s.stop());
   sources = [];
@@ -95,6 +170,7 @@ function start() {
   if (position >= duration) position = 0;
   const at = audio.currentTime;
   origin = at - position;
+  scheduledUntil = at;
   sources = buffers.map((buffer, i) => {
     const source = audio.createBufferSource();
     source.buffer = buffer;
@@ -107,6 +183,7 @@ function start() {
     source.start(at, position);
     return source;
   });
+  scheduleClaps();
   play.textContent = "Ⅱ 停止";
 }
 function move(t, anchor = null) {
@@ -172,7 +249,8 @@ function drawLane(t) {
     if (step === 0) pen.fillText(String(index / barSteps + 1), x, y - 40);
   }
   let flash = 0;
-  for (const [start] of paths[mode]) {
+  for (const note of mode === manual ? editor.notes : paths[mode]) {
+    const start = typeof note === "number" ? note : note[0];
     if (repeat !== null && (start < repeat || start >= repeat + 8)) continue;
     const x = target + (start - t) * speed;
     if (x > w + radius) break;
@@ -209,13 +287,14 @@ function prepare(pen) {
 function draw() {
   if (!duration) return;
   const t = now();
+  seek.value = t;
+  get("clock").textContent = clock(t) + " / " + clock(duration);
+  drawLane(t);
+  if (mode === manual) return editor.render(t, repeat, buffers[0]);
   const next = track.paths[mode].findIndex(([start]) => start >= t);
   const ms = get("align").checked ? (track.offsets[mode].at(next) ?? 0) : 0;
   const label = (ms > 0 ? "+" : "") + ms + " ms";
   if (get("shift").textContent !== label) get("shift").textContent = label;
-  seek.value = t;
-  get("clock").textContent = clock(t) + " / " + clock(duration);
-  drawLane(t);
   const pen = roll;
   const { w, h } = prepare(pen);
   const left = repeat ?? Math.max(0, Math.min(t - 2, duration - 8));
@@ -321,10 +400,13 @@ async function load() {
     duration = music.duration;
     rebuild(music);
     seek.max = duration;
-    buttons.forEach(
-      (b, i) =>
-        (b.querySelector("span").textContent = track.paths[i].length + " 音"),
-    );
+    editor.load(track, music);
+    buttons
+      .slice(0, manual)
+      .forEach(
+        (b, i) =>
+          (b.querySelector("span").textContent = track.paths[i].length + " 音"),
+      );
     loading.hidden = true;
     panel.hidden = false;
     panel.disabled = false;
@@ -371,7 +453,11 @@ try {
 }
 song.onchange = () => {
   if (simulator)
-    history.replaceState(null, "", "?song=" + encodeURIComponent(song.value));
+    history.replaceState(
+      null,
+      "",
+      "?song=" + encodeURIComponent(song.value) + location.hash,
+    );
   load();
 };
 play.onclick = () => {
@@ -388,12 +474,22 @@ loop.onclick = () => {
 buttons.forEach(
   (b, i) =>
     (b.onclick = () => {
+      resetClaps();
       mode = i;
+      history.replaceState(
+        null,
+        "",
+        location.pathname +
+          location.search +
+          (mode === manual ? "#manual" : ""),
+      );
+      scheduleClaps();
       mix();
     }),
 );
 document.querySelector(".mix").oninput = mix;
 window.onresize = draw;
+setInterval(scheduleClaps, 35);
 function tick() {
   if (sources.length) {
     if (now() >= duration) stop();
