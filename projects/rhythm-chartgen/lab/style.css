@@ -105,7 +105,7 @@ input {
   text-align: left;
   font-weight: bold;
 }
-span {
+.choices span {
   display: block;
   color: #b3c6de;
   font-size: 13px;
@@ -131,7 +131,7 @@ canvas {
     font-size: 13px;
     text-align: center;
   }
-  span {
+  .choices span {
     font-size: 11px;
   }
   main {
@@ -144,4 +144,47 @@ canvas {
   #loop {
     width: 100%;
   }
+}
+
+.sounds {
+  display: flex;
+  gap: 6px;
+}
+.sounds button {
+  padding: 8px 12px;
+  font-size: 14px;
+}
+.rhythm {
+  margin-top: 14px;
+}
+#lane {
+  height: 110px;
+  background: #0b1220;
+  border-radius: 10px;
+}
+#lines {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 14px;
+}
+#lines label {
+  cursor: pointer;
+  display: flex;
+  gap: 3px;
+  align-items: center;
+}
+.track {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 100%;
+}
+#song {
+  min-width: 0;
+}
+#bpm {
+  color: var(--mint);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }

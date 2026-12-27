@@ -4,14 +4,17 @@ const song = get("song"),
   loop = get("loop"),
   play = get("play");
 const buttons = [...document.querySelectorAll(".choices button")];
+const sounds = [...document.querySelectorAll(".sounds button")];
+let rhythm = true;
 const panel = document.querySelector("fieldset");
-const canvas = document.querySelector("canvas");
-const pen = canvas.getContext("2d");
+const roll = get("roll").getContext("2d");
+const lane = get("lane").getContext("2d");
 const audio = new AudioContext();
 const gains = Array.from({ length: 4 }, () => audio.createGain());
 gains.forEach((g) => g.connect(audio.destination));
 let mode = 1,
   track,
+  paths,
   buffers,
   duration = 0,
   position = 0,
@@ -19,14 +22,38 @@ let mode = 1,
 let sources = [],
   repeat = null;
 
+const rate = 16000;
+function makeClap() {
+  const sample = new Float32Array(rate * 0.14);
+  let low = 0,
+    high = 0;
+  for (let i = 0; i < sample.length; i++) {
+    const noise = Math.random() * 2 - 1;
+    low += 0.82 * (noise - low);
+    high += 0.32 * (noise - high);
+    const t = i / rate;
+    const envelope =
+      t < 0.024
+        ? Math.exp(-350 * (t % 0.008))
+        : 0.8 * Math.exp(-42 * (t - 0.024));
+    sample[i] = (low - high) * envelope;
+  }
+  return sample;
+}
+const clap = makeClap();
+
 function synth(notes) {
-  const rate = 16000;
   const buffer = audio.createBuffer(1, Math.ceil(duration * rate), rate);
   const data = buffer.getChannelData(0);
   for (const [start, end, key] of notes) {
+    const offset = Math.floor(start * rate);
+    if (rhythm) {
+      for (let i = 0; i < clap.length && offset + i < data.length; i++)
+        data[offset + i] += clap[i];
+      continue;
+    }
     const phase = (2 * Math.PI * 440 * 2 ** ((key - 69) / 12)) / rate;
     const length = Math.floor((end - start) * rate);
-    const offset = Math.floor(start * rate);
     for (let i = 0; i < length; i++) {
       const envelope = Math.min(1, i / 80, (length - i) / 200);
       data[offset + i] = 0.32 * envelope * Math.sin(i * phase);
@@ -94,11 +121,76 @@ function move(t, anchor = null) {
 }
 const clock = (t) =>
   Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
-function draw() {
-  if (!duration) return;
-  const t = now();
-  seek.value = t;
-  get("clock").textContent = clock(t) + " / " + clock(duration);
+const lines = [
+  [16, get("bar"), "#d8e6fa", 36],
+  [4, get("quarter"), "#91aac6", 30],
+  [2, get("eighth"), "#66829e", 26],
+  [1, get("sixteenth"), "#496481", 21],
+];
+get("lines").onchange = draw;
+
+function drawLane(t) {
+  const pen = lane;
+  const { w, h } = prepare(pen);
+  const target = Math.min(84, w * 0.16);
+  const speed = Math.max(200, w / 3);
+  const radius = Math.min(17, speed * 0.045);
+  const y = h / 2;
+  function circle(x, r, fill, stroke) {
+    pen.beginPath();
+    pen.arc(x, y, r, 0, Math.PI * 2);
+    pen.fillStyle = fill;
+    pen.fill();
+    pen.lineWidth = 2;
+    pen.strokeStyle = stroke;
+    pen.stroke();
+  }
+  pen.fillStyle = "#1a3045";
+  pen.fillRect(0, y - 30, w, 60);
+  pen.fillStyle = "#375069";
+  pen.fillRect(0, y, w, 1);
+  pen.font = "12px monospace";
+  pen.textAlign = "center";
+  for (const [index, start] of track.grid.entries()) {
+    if (repeat !== null && (start < repeat || start >= repeat + 8)) continue;
+    const x = target + (start - t) * speed;
+    if (x < 0) continue;
+    if (x > w) break;
+    const line = lines.find(
+      ([step, input]) => index % step === 0 && input.checked,
+    );
+    if (!line) continue;
+    const [step, , color, height] = line;
+    pen.fillStyle = color;
+    pen.fillRect(
+      x - (step === 16 ? 1 : 0.5),
+      y - height,
+      step === 16 ? 2 : 1,
+      2 * height,
+    );
+    if (step === 16) pen.fillText(String(index / 16 + 1), x, y - 40);
+  }
+  let flash = 0;
+  for (const [start] of paths[mode]) {
+    if (repeat !== null && (start < repeat || start >= repeat + 8)) continue;
+    const x = target + (start - t) * speed;
+    if (x > w + radius) break;
+    if (x < target) {
+      flash = Math.max(0, 1 - (t - start) / 0.12);
+      continue;
+    }
+    circle(x, radius, "#68e4c7", "#0b1220");
+    circle(x, radius * 0.36, "#173945", "#173945");
+  }
+  circle(target, radius + 6, "transparent", "#ffb874");
+  if (flash) {
+    pen.globalAlpha = flash;
+    circle(target, radius + 12 * (1 - flash), "#ffb874", "#ffdfad");
+    pen.globalAlpha = 1;
+  }
+}
+function prepare(pen) {
+  const canvas = pen.canvas;
   const w = canvas.clientWidth,
     h = canvas.clientHeight,
     d = devicePixelRatio;
@@ -111,6 +203,20 @@ function draw() {
   }
   pen.setTransform(d, 0, 0, d, 0, 0);
   pen.clearRect(0, 0, w, h);
+  return { w, h };
+}
+function draw() {
+  if (!duration) return;
+  const t = now();
+  const next = track.paths[mode].findIndex(([start]) => start >= t);
+  const ms = get("align").checked ? (track.offsets[mode].at(next) ?? 0) : 0;
+  const label = (ms > 0 ? "+" : "") + ms + " ms";
+  if (get("shift").textContent !== label) get("shift").textContent = label;
+  seek.value = t;
+  get("clock").textContent = clock(t) + " / " + clock(duration);
+  drawLane(t);
+  const pen = roll;
+  const { w, h } = prepare(pen);
   const left = repeat ?? Math.max(0, Math.min(t - 2, duration - 8));
   const x = (time) => 34 + ((time - left) * (w - 34)) / 8;
   const step = (h - 24) / 88;
@@ -131,7 +237,7 @@ function draw() {
     }
   }
   pen.fillStyle = "#68e4c7";
-  for (const [a, b, k] of track.paths[mode]) {
+  for (const [a, b, k] of paths[mode]) {
     if (a > left + 8) break;
     if (b > left)
       pen.fillRect(
@@ -144,6 +250,28 @@ function draw() {
   pen.fillStyle = "#ffb874";
   pen.fillRect(x(t) - 1, 0, 2, h - 20);
 }
+function rebuild(music) {
+  paths = track.paths.map((notes, i) => {
+    if (!get("align").checked) return notes;
+    return notes
+      .map(([a, b, key], j) => {
+        const shift = track.offsets[i][j] / 1000;
+        return [Math.max(0, a + shift), Math.min(duration, b + shift), key];
+      })
+      .filter(([a, b]) => b > a);
+  });
+  buffers = [music, ...paths.map(synth)];
+}
+
+function refresh() {
+  const running = sources.length;
+  stop();
+  rebuild(buffers[0]);
+  if (running) start();
+  draw();
+}
+get("align").onchange = refresh;
+
 async function load() {
   stop();
   duration = 0;
@@ -151,10 +279,11 @@ async function load() {
   get("status").textContent = "音源を読み込み中…";
   try {
     track = tracks[song.selectedIndex];
+    get("bpm").textContent = Math.round(track.bpm * 10) / 10 + " BPM";
     const response = await fetch(track.name + ".mp3");
     const music = await audio.decodeAudioData(await response.arrayBuffer());
     duration = music.duration;
-    buffers = [music, ...track.paths.map(synth)];
+    rebuild(music);
     seek.max = duration;
     buttons.forEach(
       (b, i) =>
@@ -171,6 +300,16 @@ async function load() {
     song.disabled = false;
   }
 }
+
+sounds.forEach((button, index) => {
+  button.onclick = () => {
+    if (rhythm === (index === 0)) return;
+    rhythm = index === 0;
+    sounds.forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
+    get("sound").textContent = rhythm ? "クラップ" : "旋律音";
+    refresh();
+  };
+});
 let tracks;
 try {
   tracks = await (await fetch("tracks.json")).json();
