@@ -51,8 +51,10 @@ export type Performance = {
 class Player {
   readonly song = signal<Song | undefined>(undefined)
   readonly original = signal<Song | undefined>(undefined)
+  readonly imported = signal<Chart | undefined>(undefined)
   readonly variants = signal(new Map<string, Song>())
   readonly mode = signal("標準")
+  readonly comparison = signal("標準")
   readonly reference = signal<Song | undefined>(undefined)
   readonly changes = signal(new Map<Difficulty, number[]>())
   readonly loading = signal<string | undefined>(undefined)
@@ -76,6 +78,7 @@ class Player {
   #referenceSession?: Session
   #request = 0
   #resumeAfterScrub = false
+  #modeBeforeImport = "標準"
   #lastPosition = -LEAD_IN_MS
   #activeUntil = 0
 
@@ -200,6 +203,7 @@ class Player {
               }
             : undefined
         this.original.value = song
+        this.imported.value = undefined
         this.variants.value = new Map()
         this.mode.value = "標準"
         this.song.value = song
@@ -238,12 +242,26 @@ class Player {
       })
     }
     const song = this.variants.value.get(mode) ?? original
+    this.#select(song, "expert", mode)
+  }
+
+  selectImport(chart: Chart) {
+    const original = this.original.value
+    if (!original) return
+    const charts = new Map(original.charts)
+    charts.set(chart.difficulty, { chart, track: createTrack(chart) })
+    this.imported.value = chart
+    if (this.mode.value !== "JSON") this.#modeBeforeImport = this.mode.value
+    this.#select({ ...original, charts }, chart.difficulty, "JSON")
+  }
+
+  #select(song: Song, difficulty: Difficulty, mode: string) {
     batch(() => {
       this.song.value = song
       this.mode.value = mode
-      this.difficulty.value = "expert"
+      this.difficulty.value = difficulty
     })
-    this.#transport.replaceClap(this.#claps(song, "expert"))
+    this.#transport.replaceClap(this.#claps(song, difficulty))
     this.#showChart()
     this.restart()
   }
@@ -279,6 +297,14 @@ class Player {
   }
 
   selectDifficulty(difficulty: Difficulty) {
+    if (this.mode.value === "JSON") {
+      const original = this.original.value
+      if (!original?.charts.has(difficulty)) return
+      if (this.comparison.value === "標準")
+        this.comparison.value = this.#modeBeforeImport
+      this.#select(original, difficulty, "標準")
+      return
+    }
     const song = this.song.value
     if (!song?.charts.has(difficulty) || difficulty === this.difficulty.value)
       return
@@ -301,6 +327,7 @@ class Player {
     this.#scene?.clear()
     batch(() => {
       this.original.value = undefined
+      this.imported.value = undefined
       this.variants.value = new Map()
       this.mode.value = "標準"
       this.song.value = undefined

@@ -5,7 +5,6 @@ import { player } from "../player"
 import { settings } from "../settings"
 import type { Pair } from "../../shared/pair"
 
-export const comparison = signal("標準")
 const context = signal(true)
 const keys = "DFJK"
 
@@ -27,10 +26,10 @@ function Caption({
           onChange={(e) => {
             const name = (e.currentTarget as HTMLSelectElement).value
             if (side === "左") {
-              if (name === comparison.value)
-                comparison.value = player.mode.value
+              if (name === player.comparison.value)
+                player.comparison.value = player.mode.value
               player.useArrangement(name)
-            } else comparison.value = name
+            } else player.comparison.value = name
           }}
         >
           {["標準", ...player.variants.value.keys()].map((name) => (
@@ -64,12 +63,13 @@ export function Overview({
   const original = player.original.value
   const comparing =
     player.difficulty.value === "expert" &&
+    player.mode.value !== "JSON" &&
     !!move &&
     player.variants.value.size > 0
   const other =
     player.reference.value ??
     (comparing
-      ? (player.variants.value.get(comparison.value) ?? original)
+      ? (player.variants.value.get(player.comparison.value) ?? original)
       : undefined)
   const difficulty = player.difficulty.value
   const left = song?.charts.get(difficulty)?.track
@@ -224,8 +224,8 @@ export function Overview({
             aria-label="左右入替"
             onClick={() => {
               const left = player.mode.value
-              player.useArrangement(comparison.value)
-              comparison.value = left
+              player.useArrangement(player.comparison.value)
+              player.comparison.value = left
             }}
           >
             ⇄
@@ -243,7 +243,7 @@ export function Overview({
         {other && (
           <Caption
             side={comparing ? "右" : undefined}
-            id={move ? comparison.value : other.summary.id}
+            id={move ? player.comparison.value : other.summary.id}
             counts={counts[1]}
           />
         )}

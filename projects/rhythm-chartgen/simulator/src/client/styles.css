@@ -1264,3 +1264,24 @@ button {
     flex: none;
   }
 }
+
+.chart-import {
+  display: grid;
+  gap: 6px;
+
+  button {
+    padding: 9px 6px;
+    font-size: 12px;
+  }
+
+  [aria-pressed] {
+    display: flex;
+    justify-content: space-between;
+  }
+
+  [aria-pressed="true"] {
+    background: #113332;
+    color: var(--mint);
+    border-color: currentColor;
+  }
+}
