@@ -54,6 +54,7 @@ const editor = createEditor({
   prepare,
   draw,
   now,
+  move,
   stop,
   preview: (time) => {
     audio.resume();
@@ -227,8 +228,9 @@ function drawLane(t) {
   const pen = lane;
   const { w, h } = prepare(pen);
   const target = Math.min(84, w * 0.16);
-  const speed = Math.max(200, w / 3) * Number(speedControl.value);
-  const radius = Math.max(8, Math.min(17, speed * 0.045));
+  const baseSpeed = Math.max(200, w / 3);
+  const speed = baseSpeed * Number(speedControl.value);
+  const radius = Math.min(17, baseSpeed * 0.045);
   const y = h / 2;
   const editing = mode === manual;
   editor.setLane(

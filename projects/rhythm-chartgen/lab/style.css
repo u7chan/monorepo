@@ -322,7 +322,7 @@ output {
   gap: 6px;
 }
 #edit {
-  height: clamp(160px, calc(100dvh - 480px), 490px);
+  height: clamp(160px, calc(100dvh - 530px), 490px);
   margin: 12px 0;
 }
 #tap {
@@ -344,6 +344,7 @@ button:disabled {
 #clear {
   color: #ff8b82;
 }
+#unit,
 #fineSnap,
 #snap,
 #speed {
@@ -354,4 +355,26 @@ button:disabled {
 #lane.editable {
   cursor: crosshair;
   touch-action: none;
+}
+
+#copyTools {
+  justify-content: flex-start;
+  gap: 10px;
+  margin-top: 10px;
+  font-size: 13px;
+}
+#copyTools button {
+  min-height: 30px;
+  padding: 3px 10px;
+}
+#copyTools .tools {
+  align-items: center;
+}
+#part {
+  min-width: 7em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+#copied {
+  color: var(--mint);
 }

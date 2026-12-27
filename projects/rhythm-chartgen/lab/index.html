@@ -60,6 +60,24 @@
                 <button id="clear">全クリア</button>
               </div>
             </div>
+            <div class="row" id="copyTools">
+              <label
+                >区間<select id="unit">
+                  <option value="bar">1小節</option>
+                  <option value="beat">1拍</option>
+                </select></label
+              >
+              <div class="tools">
+                <button id="prevPart" aria-label="前の区間">‹</button>
+                <strong id="part"></strong>
+                <button id="nextPart" aria-label="次の区間">›</button>
+              </div>
+              <div class="tools">
+                <button id="copyPart">コピー</button>
+                <button id="pastePart">貼り付け</button>
+              </div>
+              <small id="copied" role="status"></small>
+            </div>
             <canvas
               id="edit"
               aria-label="原曲の波形と入力位置のプレビュー"

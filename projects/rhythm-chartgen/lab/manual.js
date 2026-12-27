@@ -12,7 +12,40 @@ export function snapTime(time, grid, step, from, until) {
   return best;
 }
 
-export function createEditor({ get, prepare, draw, now, stop, preview }) {
+function slotWidth(grid, i, duration) {
+  return (grid[i + 1] ?? (i ? 2 * grid[i] - grid[i - 1] : duration)) - grid[i];
+}
+
+export function copyPattern(notes, grid, start, length, duration) {
+  const pattern = [];
+  for (const time of notes) {
+    if (time < grid[start] || time >= (grid[start + length] ?? duration))
+      continue;
+    let i = start;
+    while (grid[i + 1] <= time) i++;
+    const width = slotWidth(grid, i, duration);
+    pattern.push(i - start + (time - grid[i]) / width);
+  }
+  return pattern;
+}
+
+export function pastePattern(notes, grid, start, pattern, duration) {
+  const merged = new Set(notes);
+  const occupied = new Set(notes.map((t) => Math.round(t * 10000)));
+  for (const offset of pattern) {
+    const whole = Math.floor(offset);
+    const i = start + whole;
+    if (i >= grid.length) continue;
+    const width = slotWidth(grid, i, duration);
+    const time =
+      Math.round((grid[i] + (offset - whole) * width) * 10000) / 10000;
+    if (time >= 0 && time < duration && !occupied.has(Math.round(time * 10000)))
+      merged.add(time);
+  }
+  return [...merged].sort((a, b) => a - b);
+}
+
+export function createEditor({ get, prepare, draw, now, move, stop, preview }) {
   const canvas = get("edit"),
     pen = canvas.getContext("2d");
   const undo = [],
@@ -24,6 +57,89 @@ export function createEditor({ get, prepare, draw, now, stop, preview }) {
     drag,
     view,
     notes = [];
+  let clipboard = null;
+  const unit = get("unit");
+  function partAt(t) {
+    const bar = track.barSteps ?? 16;
+    const length = unit.value === "bar" ? bar : 4;
+    const grid = track.grid;
+    let lo = 0,
+      hi = grid.length;
+    while (lo < hi) {
+      const mid = Math.floor((lo + hi) / 2);
+      if (grid[mid] <= t) lo = mid + 1;
+      else hi = mid;
+    }
+    const last = lo - 1;
+    const start = Math.max(0, Math.floor(last / length) * length);
+    const name =
+      `${Math.floor(start / bar) + 1}小節` +
+      (unit.value === "beat" ? " " + ((start % bar) / 4 + 1) + "拍目" : "");
+    return {
+      start,
+      length,
+      name,
+      from: grid[start],
+      until: grid[start + length] ?? duration,
+    };
+  }
+  function showPart(t) {
+    const part = partAt(t);
+    if (get("part").textContent !== part.name)
+      get("part").textContent = part.name;
+    get("prevPart").disabled = part.from <= 0 || !part.start;
+    get("nextPart").disabled = part.until >= duration;
+    get("copyPart").disabled = !notes.some(
+      (time) => time >= part.from && time < part.until,
+    );
+    get("pastePart").disabled =
+      !clipboard ||
+      clipboard.length !== part.length ||
+      clipboard.start === part.start;
+    return part;
+  }
+  unit.onchange = () => {
+    unit.blur();
+    draw();
+  };
+  function jump(direction) {
+    const part = partAt(now());
+    const time = track.grid[part.start + direction * part.length];
+    if (time === undefined) return;
+    stop();
+    move(Math.max(0, time));
+  }
+  get("prevPart").onclick = () => jump(-1);
+  get("nextPart").onclick = () => jump(1);
+  get("copyPart").onclick = () => {
+    stop();
+    const part = partAt(now());
+    const pattern = copyPattern(
+      notes,
+      track.grid,
+      part.start,
+      part.length,
+      duration,
+    );
+    clipboard = { ...part, pattern };
+    get("copied").textContent =
+      part.name + "・" + pattern.length + "音をコピー済み";
+    draw();
+  };
+  get("pastePart").onclick = () => {
+    stop();
+    const part = partAt(now());
+    const next = pastePattern(
+      notes,
+      track.grid,
+      part.start,
+      clipboard.pattern,
+      duration,
+    );
+    if (next.length > notes.length) commit(next);
+    else get("saved").textContent = "追加できる音がありません";
+    draw();
+  };
   function update() {
     get("undo").disabled = !undo.length;
     get("redo").disabled = !redo.length;
@@ -33,6 +149,8 @@ export function createEditor({ get, prepare, draw, now, stop, preview }) {
   }
   function load(song, music) {
     track = song;
+    clipboard = null;
+    get("copied").textContent = "";
     get("fine").checked = false;
     duration = music.duration;
     storageKey =
@@ -169,7 +287,7 @@ export function createEditor({ get, prepare, draw, now, stop, preview }) {
     const { t, speed, radius, target, playing } = layout;
     const time = t + (e.offsetX - target) / speed;
     let tolerance = (radius + 4) / speed;
-    if (get("fine").checked) {
+    if (step()) {
       const points = grid().points;
       const i = points.findIndex((point) => point >= time);
       if (i > 0)
@@ -260,6 +378,14 @@ export function createEditor({ get, prepare, draw, now, stop, preview }) {
       y = h * 0.78;
     pen.fillStyle = "#1b1b1f";
     pen.fillRect(0, y - 23, w, 46);
+    const selected = showPart(t);
+    pen.fillStyle = "rgba(92,225,214,0.10)";
+    pen.fillRect(
+      x(selected.from),
+      17,
+      (selected.until - selected.from) * scale,
+      h - 22,
+    );
     pen.fillStyle = "#787875";
     for (let i = 0; i < w; i++) {
       let peak = 0;
