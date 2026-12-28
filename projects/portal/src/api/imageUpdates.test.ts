@@ -253,6 +253,23 @@ describe("collectImageUpdates", () => {
       },
     ]);
   });
+
+  test("LiteLLM のプレリリースや可変タグは、一覧に無くコンテナが古くても新着を出さない", () => {
+    const bySource = new Map<string, readonly ImageTagOption[]>([
+      ["github-release:BerriAI/litellm", [{ tag: "v1.115.1", createdAt: "2026-12-25T02:10:08Z" }]],
+    ]);
+    const containers = ["v1.116.0-rc.1", "main-stable", "main-latest"].map((tag) =>
+      container({
+        id: tag,
+        name: "litellm",
+        deployTarget: "litellm",
+        image: `ghcr.io/berriai/litellm:${tag}`,
+        created: OLD_CREATED,
+      }),
+    );
+
+    expect(collectImageUpdates(containers, bySource, NOW)).toEqual([]);
+  });
 });
 
 describe("createTagCache", () => {

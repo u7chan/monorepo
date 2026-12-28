@@ -5,9 +5,9 @@ import type { ImageTagOption } from "../types/container";
 
 const MONOREPO_IMAGE_PREFIX = "ghcr.io/u7chan/monorepo/";
 // 第三者のイメージは、タグ体系と安定版の見分け方を把握しているものだけを明示的に許可する。
-const EXTERNAL_RELEASE_REPOSITORIES: Readonly<Record<string, string>> = {
-  "ghcr.io/berriai/litellm": "BerriAI/litellm",
-};
+const EXTERNAL_RELEASE_REPOSITORIES: ReadonlyMap<string, string> = new Map([
+  ["ghcr.io/berriai/litellm", "BerriAI/litellm"],
+]);
 const PROJECT_PATTERN = /^[a-z0-9][a-z0-9._-]*$/;
 const TAG_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$/;
 const STABLE_SEMVER_PATTERN = /^v(\d+)\.(\d+)\.(\d+)$/;
@@ -112,7 +112,7 @@ export function deployableImageSource(image: string): ImageSource | undefined {
   }
 
   const { repository } = parseImageReference(image);
-  const releaseRepo = EXTERNAL_RELEASE_REPOSITORIES[repository];
+  const releaseRepo = EXTERNAL_RELEASE_REPOSITORIES.get(repository);
   if (releaseRepo) {
     return { kind: "github-release", repository: releaseRepo };
   }

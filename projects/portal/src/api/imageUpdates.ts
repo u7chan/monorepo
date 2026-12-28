@@ -10,7 +10,6 @@ import {
   imageSourceKey,
   isDeployableImageTag,
   parseImageReference,
-  parseStableSemver,
   type ImageSource,
 } from "../lib/image";
 import { fetchContainers } from "../services/docker";
@@ -160,10 +159,10 @@ export function collectImageUpdates(
       continue;
     }
 
-    // 安定版 semver は一覧に無くてもバージョン大小で比較できるため、作成日時ベースの
-    // isPrunedTag を通さない（最新より新しい版で誤って New を出さない）。
+    // 外部リリースの一覧は安定版だけなので、載っていないことを「古くて消えた」とみなさない。
+    // プレリリースや可変タグは、一覧の最新版より新しい可能性がある。
     const newer =
-      !parseStableSemver(currentTag) && isPrunedTag(tags, currentTag, container, now)
+      source.kind === "monorepo" && isPrunedTag(tags, currentTag, container, now)
         ? findNewestImageTag(tags)
         : findNewerImageTag(tags, currentTag);
     if (!newer) {
