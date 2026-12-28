@@ -87,9 +87,11 @@ export function formatMonthDay(at: number): string {
   return `${pad(date.getMonth() + 1)}/${pad(date.getDate())}`;
 }
 
-/** ブラウザのローカル時刻で `MM/DD HH:MM`。 */
+const WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+
+/** ブラウザのローカル時刻で `MM/DD(曜) HH:MM`。 */
 export function formatDateTime(at: number): string {
-  return `${formatMonthDay(at)} ${formatClock(at)}`;
+  return `${formatMonthDay(at)}(${WEEKDAYS[new Date(at).getDay()]}) ${formatClock(at)}`;
 }
 
 export function formatClock(at: number): string {

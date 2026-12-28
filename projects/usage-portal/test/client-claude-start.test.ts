@@ -44,7 +44,7 @@ describe("claudeStartFooter", () => {
   test("有効なら次の開始と、その 5 時間後のリセットを出す", () => {
     expect(claudeStartFooter(state(), null, NOW)).toEqual({
       tone: "normal",
-      text: "次の開始 11/23 07:00 → 12:00 リセット",
+      text: "次の開始 11/23(月) 07:00 → 12:00 リセット",
     });
   });
 
@@ -76,7 +76,7 @@ describe("claudeStartFooter", () => {
 
     expect(footer).toEqual({
       tone: "hold",
-      before: "次の開始 11/23 22:00（",
+      before: "次の開始 11/23(月) 22:00（",
       band: "20:50〜22:00",
       after: " は使わない場合）→ 翌 03:00 リセット",
     });
@@ -89,7 +89,7 @@ describe("claudeStartFooter", () => {
       Date.parse("2026-11-23T16:30:00"),
     );
 
-    expect(footer).toEqual({ tone: "normal", text: "次の開始 11/23 17:00 → 22:00 リセット" });
+    expect(footer).toEqual({ tone: "normal", text: "次の開始 11/23(月) 17:00 → 22:00 リセット" });
   });
 
   test("窓が終わっていれば、その時刻を過ぎた時点で通常表示に戻す", () => {
@@ -99,7 +99,7 @@ describe("claudeStartFooter", () => {
       Date.parse("2026-11-23T21:10:00"),
     );
 
-    expect(footer).toEqual({ tone: "normal", text: "次の開始 11/23 22:00 → 翌 03:00 リセット" });
+    expect(footer).toEqual({ tone: "normal", text: "次の開始 11/23(月) 22:00 → 翌 03:00 リセット" });
   });
 
   test("帯が日をまたぐときは「翌」を付ける", () => {
@@ -111,7 +111,7 @@ describe("claudeStartFooter", () => {
 
     expect(footer).toEqual({
       tone: "hold",
-      before: "次の開始 11/24 07:00（",
+      before: "次の開始 11/24(火) 07:00（",
       band: "23:00〜翌 07:00",
       after: " は使わない場合）→ 12:00 リセット",
     });
@@ -126,8 +126,8 @@ describe("claudeStartFooter", () => {
 
     expect(footer).toEqual({
       tone: "hold",
-      before: "次の開始 11/30 07:00（",
-      band: "11/27 23:00〜11/30 07:00",
+      before: "次の開始 11/30(月) 07:00（",
+      band: "11/27(金) 23:00〜11/30(月) 07:00",
       after: " は使わない場合）→ 12:00 リセット",
     });
   });
