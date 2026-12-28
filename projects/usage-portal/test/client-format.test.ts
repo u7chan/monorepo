@@ -214,11 +214,11 @@ describe("describeClaudeResetCredits", () => {
 });
 
 describe("formatDateTime / formatClock", () => {
-  test("ブラウザのローカル時刻で MM/DD HH:MM を出す", () => {
+  test("ブラウザのローカル時刻で MM/DD(曜) HH:MM を出す", () => {
     const at = new Date(2026, 9, 31, 9, 5).getTime();
 
     expect(formatMonthDay(at)).toBe("10/31");
-    expect(formatDateTime(at)).toBe("10/31 09:05");
+    expect(formatDateTime(at)).toBe("10/31(土) 09:05");
     expect(formatClock(at)).toBe("09:05");
   });
 });
@@ -273,7 +273,7 @@ describe("describeReset", () => {
     const now = new Date(2026, 9, 28, 9, 0).getTime();
     const resetsAt = new Date(2026, 9, 31, 9, 0).getTime();
 
-    expect(describeReset(resetsAt, now)).toEqual({ at: "10/31 09:00", remaining: "あと 3日" });
+    expect(describeReset(resetsAt, now)).toEqual({ at: "10/31(土) 09:00", remaining: "あと 3日" });
   });
 
   test("ローリングは日付を省き、日をまたぐときだけ翌を付ける", () => {
@@ -290,7 +290,7 @@ describe("describeReset", () => {
   test("ローリングでも 2 日以上先なら日付ごと出す", () => {
     const now = new Date(2026, 9, 28, 9, 0).getTime();
 
-    expect(describeReset(new Date(2026, 9, 31, 2, 0).getTime(), now, { rolling: true })?.at).toBe("10/31 02:00");
+    expect(describeReset(new Date(2026, 9, 31, 2, 0).getTime(), now, { rolling: true })?.at).toBe("10/31(土) 02:00");
   });
 
   test("時刻が無ければ null", () => {
