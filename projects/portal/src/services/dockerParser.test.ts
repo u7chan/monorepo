@@ -383,6 +383,22 @@ describe("parseContainer deploy metadata", () => {
     expect(result.canDeploy).toBe(true);
   });
 
+  test("対応済みの外部イメージ（LiteLLM）も compose project と一致すれば canDeploy", () => {
+    const raw: DockerContainerRaw = {
+      ID: "abc123def456",
+      Names: "/litellm",
+      State: "running",
+      Status: "Up",
+      Image: "ghcr.io/berriai/litellm:v1.115.1",
+      Labels: "com.docker.compose.project=litellm",
+    };
+
+    const result = parseContainer(raw);
+
+    expect(result.deployTarget).toBe("litellm");
+    expect(result.canDeploy).toBe(true);
+  });
+
   test("sidecar は canDeploy にしない", () => {
     const raw: DockerContainerRaw = {
       ID: "abc123def456",

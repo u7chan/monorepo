@@ -14,7 +14,7 @@ Bun + React + TypeScriptで構築された、Dockerコンテナを可視化・�
 - **外観の切り替え**: 既定は端末のライト / ダークに従う（Auto）。設定シートの Light / Dark で上書きでき、選択はブラウザに保存する
 - **自動更新**: 30秒ごとに自動リフレッシュ（デプロイの反映を待つ間は 5 秒ごと）
 - **PWA**: manifest と 192 / 512px のアイコン、iOS ホーム画面用の 180px アイコンを配信
-- **イメージタグの切り替え**: monorepo の CD が GHCR に push したイメージだけ、ビルドの一覧から選んで再デプロイできる。デプロイは self-hosted-runner の `manual-deploy.yml` を起動する
+- **イメージタグの切り替え**: monorepo の CD が GHCR に push したイメージと、外部リリース対応イメージ（`ghcr.io/berriai/litellm`）は、ビルド / リリースの一覧から選んで再デプロイできる。デプロイは self-hosted-runner の `manual-deploy.yml` を起動する
 - **新着イメージ**: 稼働中のイメージより新しいビルドが GHCR に届いているデプロイ対象のコンテナには、Deploy の隣に `New` を出す。比較できないとき（`latest` / digest 参照 / 対象外のイメージ）は何も出さない
 - **モックデータモード**: Docker不要でUI開発・レイアウト確認が可能
 
@@ -177,11 +177,11 @@ docker build -t portal .
 
 カード/行の `Deploy` から、monorepo の CD が GHCR に push したイメージのタグを選んで再デプロイできます。
 
-- 対象: `ghcr.io/u7chan/monorepo/<project>` の主コンテナだけ
-- Docker Hub と第三者の GHCR（`ghcr.io/amir20/dozzle` など）はタグを切り替えない（`Deploy` を出さない）
-- `latest` は可変タグなので選択肢に出さない。最新ビルドは同じ version の `sha-*` を選ぶ（`require_image_tag` の target でもそのまま使える）
+- 対象: `ghcr.io/u7chan/monorepo/<project>` の主コンテナと、外部リリース対応の `ghcr.io/berriai/litellm`
+- 上記以外の Docker Hub と第三者の GHCR（`ghcr.io/amir20/dozzle` など）はタグを切り替えない（`Deploy` を出さない）
+- `latest` は可変タグなので選択肢に出さない。monorepo は `sha-*` / `manual-*`、LiteLLM は GitHub Releases の安定版タグ（`vX.Y.Z`、プレリリースを除く）を選ぶ
 - portal 自身は一覧から除外しているため、portal の更新は従来どおり Manual Deploy を使う
-- タグ一覧は GitHub Packages から取得し、デプロイは self-hosted-runner の `manual-deploy.yml` を `workflow_dispatch` で起動する
+- タグ一覧は monorepo なら GitHub Packages、LiteLLM なら GitHub Releases（`BerriAI/litellm`）から取得し、デプロイは self-hosted-runner の `manual-deploy.yml` を `workflow_dispatch` で起動する
 - 各タグにはイメージの作成日時を `YYYY-MM-DD HH:mm:ss`（JST）で表示する。一覧は新しい順に並び、経過時間（`3h ago` など）も添える
 - 開いた時点で、稼働中より新しいビルドがあれば最新を、無ければ稼働中のタグを選んでおく。稼働中のタグが一覧に無ければ先頭を選ぶ
 - 一覧は新しい 5 件と稼働中のタグに絞って見せ、`Show all <件数> builds` で残りを開く

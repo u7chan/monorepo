@@ -2,16 +2,20 @@
 
 import { describe, expect, test } from "bun:test";
 import {
+  compareSemver,
+  deployableImageSource,
   describeImage,
   findNewerImageTag,
   findNewestImageTag,
   hasImageDigest,
+  imageSourceKey,
   isDeployableImageTag,
   isOlderImageTag,
   isValidDeployTarget,
   isValidImageTag,
   monorepoProject,
   parseImageReference,
+  parseStableSemver,
 } from "./image";
 
 describe("parseImageReference", () => {
@@ -134,6 +138,40 @@ describe("monorepoProject", () => {
   });
 });
 
+describe("deployableImageSource", () => {
+  test("monorepo のイメージは monorepo source を返す", () => {
+    const source = deployableImageSource("ghcr.io/u7chan/monorepo/usage-portal:sha-abc1234");
+    expect(source).toEqual({ kind: "monorepo", project: "usage-portal" });
+    expect(imageSourceKey(source!)).toBe("monorepo:usage-portal");
+  });
+
+  test("LiteLLM のイメージは GitHub Release source を返す", () => {
+    const source = deployableImageSource("ghcr.io/berriai/litellm:v1.115.1");
+    expect(source).toEqual({ kind: "github-release", repository: "BerriAI/litellm" });
+    expect(imageSourceKey(source!)).toBe("github-release:BerriAI/litellm");
+  });
+
+  test("未対応の外部イメージは対象外", () => {
+    expect(deployableImageSource("ghcr.io/amir20/dozzle:latest")).toBeUndefined();
+    expect(deployableImageSource("caddy:2.11.9")).toBeUndefined();
+  });
+});
+
+describe("parseStableSemver / compareSemver", () => {
+  test("vX.Y.Z の安定版タグだけを数値タプルへ分解する", () => {
+    expect(parseStableSemver("v1.115.1")).toEqual([1, 115, 1]);
+    expect(parseStableSemver("v1.116.0-rc.1")).toBeUndefined();
+    expect(parseStableSemver("main-stable")).toBeUndefined();
+    expect(parseStableSemver("sha-abc1234")).toBeUndefined();
+  });
+
+  test("major, minor, patch の数値順で比較する", () => {
+    expect(compareSemver([1, 115, 1], [1, 108, 36])).toBeGreaterThan(0);
+    expect(compareSemver([1, 115, 1], [1, 115, 1])).toBe(0);
+    expect(compareSemver([1, 9, 0], [1, 10, 0])).toBeLessThan(0);
+  });
+});
+
 describe("isValidImageTag", () => {
   test("Docker のタグとして有効な文字列を受け付ける", () => {
     expect(isValidImageTag("latest")).toBe(true);
@@ -211,6 +249,16 @@ describe("isOlderImageTag", () => {
       ),
     ).toBe(false);
   });
+
+  test("安定版 semver 同士は公開日時ではなくバージョン大小でロールバック判定する", () => {
+    const releases = [
+      { tag: "v1.115.1", createdAt: "2026-12-25T02:10:08Z" },
+      { tag: "v1.108.36", createdAt: "2026-12-26T00:00:00Z" },
+    ];
+
+    expect(isOlderImageTag(releases, "v1.115.1", "v1.108.36")).toBe(true);
+    expect(isOlderImageTag(releases, "v1.108.36", "v1.115.1")).toBe(false);
+  });
 });
 
 describe("findNewerImageTag", () => {
@@ -266,6 +314,18 @@ describe("findNewerImageTag", () => {
   test("一覧が空なら undefined", () => {
     expect(findNewerImageTag([], "sha-old")).toBeUndefined();
   });
+
+  test("安定版 semver は古い系統の後発バックポートを新着にしない", () => {
+    const releases = [
+      { tag: "v1.115.1", createdAt: "2026-12-25T02:10:08Z" },
+      { tag: "v1.108.36", createdAt: "2026-12-26T00:00:00Z" },
+      { tag: "v1.114.3", createdAt: "2026-12-25T01:55:02Z" },
+    ];
+
+    expect(findNewerImageTag(releases, "v1.115.1")).toBeUndefined();
+    expect(findNewerImageTag(releases, "v1.114.3")?.tag).toBe("v1.115.1");
+    expect(findNewerImageTag(releases, "v1.120.0")).toBeUndefined();
+  });
 });
 
 describe("findNewestImageTag", () => {
@@ -278,6 +338,15 @@ describe("findNewestImageTag", () => {
     ];
 
     expect(findNewestImageTag(tags)?.tag).toBe("sha-new");
+  });
+
+  test("すべて安定版 semver の一覧では、公開日時ではなく最大バージョンを返す", () => {
+    const releases = [
+      { tag: "v1.108.36", createdAt: "2026-12-26T00:00:00Z" },
+      { tag: "v1.115.1", createdAt: "2026-12-25T02:10:08Z" },
+    ];
+
+    expect(findNewestImageTag(releases)?.tag).toBe("v1.115.1");
   });
 
   test("一覧が空、または日時を解析できるタグが無ければ undefined", () => {

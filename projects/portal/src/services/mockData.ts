@@ -1,4 +1,4 @@
-import { parseImageReference } from "../lib/image";
+import { parseImageReference, type ImageSource } from "../lib/image";
 import type { Container, ImageTagOption } from "../types/container";
 
 // 各種状態のコンテナデータ
@@ -40,6 +40,19 @@ export const mockContainers: Container[] = [
     ports: [{ host: "0.0.0.0", publicPort: 8888, privatePort: 8080, protocol: "tcp" }],
     url: "https://dozzle.home.arpa",
     created: "2024-01-16T09:00:00Z",
+  },
+  // running状態 - 外部リリース対応の単一 HTTPS 入口 (LiteLLM)
+  {
+    id: "cde456fgh789014",
+    name: "litellm",
+    image: "ghcr.io/berriai/litellm:v1.114.3",
+    state: "running",
+    status: "Up 4 hours",
+    ports: [],
+    url: "https://litellm.home.arpa",
+    deployTarget: "litellm",
+    canDeploy: true,
+    created: "2024-01-17T10:00:00Z",
   },
   // running状態 - TLS 終端していない単一の入口 (portal.url が http)
   {
@@ -180,6 +193,19 @@ export const mockImageTags: ImageTagOption[] = [
   { tag: "sha-0ff5c06e", createdAt: "2026-10-21T11:52:04Z" },
   { tag: "sha-0ff5c052", createdAt: "2026-10-09T23:16:57Z" },
 ];
+
+export const mockReleaseImageTags: ImageTagOption[] = [
+  { tag: "v1.115.1", createdAt: "2026-12-25T02:10:08Z" },
+  { tag: "v1.115.0", createdAt: "2026-12-22T21:49:52Z" },
+  { tag: "v1.114.3", createdAt: "2026-12-25T01:55:02Z" },
+  { tag: "v1.114.2", createdAt: "2026-12-19T02:37:14Z" },
+  { tag: "v1.114.1", createdAt: "2026-12-18T05:02:38Z" },
+  { tag: "v1.108.35", createdAt: "2026-12-23T23:07:24Z" },
+];
+
+export function mockImageTagsForSource(source: ImageSource): ImageTagOption[] {
+  return source.kind === "github-release" ? mockReleaseImageTags : mockImageTags;
+}
 
 // モックのデプロイが反映されるまでの時間。経過の表示を確認できる長さにする
 export const MOCK_DEPLOY_MS = 8000;

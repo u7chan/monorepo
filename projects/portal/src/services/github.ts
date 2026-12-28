@@ -1,12 +1,19 @@
-// GHCR のタグ一覧と、self-hosted-runner の manual-deploy 起動。
+// GHCR / GitHub Releases のタグ一覧と、self-hosted-runner の manual-deploy 起動。
 // デプロイの実体は workflow に任せ、portal は対象とイメージタグを渡すだけにする。
 
 import type { ImageTagOption } from "../types/container";
-import { isDeployableImageTag, isValidDeployTarget } from "../lib/image";
+import {
+  compareSemver,
+  isDeployableImageTag,
+  isValidDeployTarget,
+  parseStableSemver,
+  type ImageSource,
+} from "../lib/image";
 
 const GITHUB_API = "https://api.github.com";
 const PACKAGE_OWNER = "u7chan";
 const PACKAGE_PREFIX = "monorepo";
+const RELEASE_REPOSITORY_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const DEPLOY_REPOSITORY = "u7chan/self-hosted-runner";
 const DEPLOY_WORKFLOW = "manual-deploy.yml";
 const DEPLOY_REF = "main";
@@ -30,6 +37,14 @@ interface PackageVersion {
       tags?: string[];
     };
   };
+}
+
+interface GithubRelease {
+  tag_name: string;
+  draft?: boolean;
+  prerelease?: boolean;
+  published_at?: string | null;
+  created_at?: string | null;
 }
 
 function getToken(name: "PORTAL_GITHUB_TOKEN" | "PORTAL_GHCR_TOKEN"): string | undefined {
@@ -58,13 +73,16 @@ function requireGhcrToken(): string {
   return token;
 }
 
-function githubHeaders(token: string): HeadersInit {
-  return {
-    Authorization: `Bearer ${token}`,
+function githubHeaders(token?: string): HeadersInit {
+  const headers: Record<string, string> = {
     Accept: "application/vnd.github+json",
     "X-GitHub-Api-Version": "2022-11-28",
     "User-Agent": "portal-deploy",
   };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  return headers;
 }
 
 function mapGithubStatus(status: number): number {
@@ -89,6 +107,46 @@ function isPackageVersion(value: unknown): value is PackageVersion {
     return false;
   }
   return typeof (value as Record<string, unknown>).created_at === "string";
+}
+
+function isGithubRelease(value: unknown): value is GithubRelease {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  return typeof (value as Record<string, unknown>).tag_name === "string";
+}
+
+/**
+ * GitHub Releases の応答から安定版 semver タグ（vX.Y.Z）だけを抽出し、新しいバージョン順に並べる。
+ *
+ * Why not: published_at 順ではなく semver 順にする。LTS 系統へのバックポートが最新系統より
+ * 後にリリースされたとき、古い系統が先頭へ割り込まないようにするため。
+ */
+export function toReleaseTagOptions(releases: readonly GithubRelease[]): ImageTagOption[] {
+  const entries: { tag: string; createdAt?: string; version: readonly [number, number, number] }[] =
+    [];
+  const seen = new Set<string>();
+
+  for (const release of releases) {
+    if (release.draft || release.prerelease) continue;
+    const tag = release.tag_name;
+    if (!isDeployableImageTag(tag) || seen.has(tag)) continue;
+    const version = parseStableSemver(tag);
+    if (!version) continue;
+
+    seen.add(tag);
+    const timestamp =
+      typeof release.published_at === "string" && release.published_at.length > 0
+        ? release.published_at
+        : typeof release.created_at === "string" && release.created_at.length > 0
+          ? release.created_at
+          : undefined;
+    entries.push({ tag, createdAt: timestamp, version });
+  }
+
+  return entries
+    .sort((a, b) => compareSemver(b.version, a.version))
+    .map(({ tag, createdAt }) => (createdAt ? { tag, createdAt } : { tag }));
 }
 
 /**
@@ -150,6 +208,53 @@ export async function listImageTags(project: string): Promise<ImageTagOption[]> 
   }
 
   return toImageTagOptions(body.filter(isPackageVersion));
+}
+
+export async function listReleaseImageTags(repository: string): Promise<ImageTagOption[]> {
+  if (!RELEASE_REPOSITORY_PATTERN.test(repository)) {
+    throw new GithubServiceError(`Invalid release repository: ${repository}`, 400);
+  }
+
+  // public repo の Releases は未認証でも取れるが、PORTAL_GHCR_TOKEN があれば
+  // 認証済みのレート制限枠を使うため付与する。
+  const token = getToken("PORTAL_GHCR_TOKEN");
+  const url = `${GITHUB_API}/repos/${repository}/releases?per_page=100`;
+
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      headers: githubHeaders(token),
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch {
+    throw new GithubServiceError("GitHub API is unreachable", 502);
+  }
+
+  if (!response.ok) {
+    throw new GithubServiceError(
+      await readGithubMessage(response),
+      mapGithubStatus(response.status),
+    );
+  }
+
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch {
+    throw new GithubServiceError("GitHub API returned an invalid response", 502);
+  }
+
+  if (!Array.isArray(body)) {
+    throw new GithubServiceError("GitHub API returned an invalid response", 502);
+  }
+
+  return toReleaseTagOptions(body.filter(isGithubRelease));
+}
+
+export async function listImageTagsForSource(source: ImageSource): Promise<ImageTagOption[]> {
+  return source.kind === "monorepo"
+    ? listImageTags(source.project)
+    : listReleaseImageTags(source.repository);
 }
 
 export async function dispatchDeploy(target: string, tag: string): Promise<string> {

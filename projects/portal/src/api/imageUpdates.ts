@@ -3,20 +3,23 @@
 // GitHub API のレート制限に当たらないようにする。
 
 import {
+  deployableImageSource,
   findNewerImageTag,
   findNewestImageTag,
   hasImageDigest,
+  imageSourceKey,
   isDeployableImageTag,
-  monorepoProject,
   parseImageReference,
+  parseStableSemver,
+  type ImageSource,
 } from "../lib/image";
 import { fetchContainers } from "../services/docker";
-import { listImageTags } from "../services/github";
-import { isMockMode, mockImageTags } from "../services/mockData";
+import { listImageTagsForSource } from "../services/github";
+import { isMockMode, mockImageTagsForSource } from "../services/mockData";
 import type { Container, ImageTagOption, ImageUpdate } from "../types/container";
 
 export type ContainerLoader = () => Promise<Container[]>;
-export type TagLoader = (project: string) => Promise<readonly ImageTagOption[]>;
+export type TagLoader = (source: ImageSource) => Promise<readonly ImageTagOption[]>;
 
 const TAG_CACHE_TTL_MS = 5 * 60 * 1000;
 const TAG_FAILURE_TTL_MS = 60 * 1000;
@@ -35,58 +38,59 @@ export function createTagCache(
   const cache = new Map<string, { tags: readonly ImageTagOption[]; expiresAt: number }>();
   const inFlight = new Map<string, Promise<readonly ImageTagOption[]>>();
 
-  return (project) => {
-    const cached = cache.get(project);
+  return (source) => {
+    const key = imageSourceKey(source);
+    const cached = cache.get(key);
     if (cached && cached.expiresAt > now()) {
       return Promise.resolve(cached.tags);
     }
 
-    // 同じ project の取得中に別のリクエストが来たら、同じ Promise を返す。
+    // 同じ source の取得中に別のリクエストが来たら、同じ Promise を返す。
     // 個別に取得すると、後から終わった失敗が成功したキャッシュを上書きする。
-    const pending = inFlight.get(project);
+    const pending = inFlight.get(key);
     if (pending) {
       return pending;
     }
 
     // loadTags が同期的に throw しても inFlight へ登録してから実行する。
     const request = Promise.resolve()
-      .then(() => loadTags(project))
+      .then(() => loadTags(source))
       .then((tags) => {
-        cache.set(project, { tags, expiresAt: now() + TAG_CACHE_TTL_MS });
+        cache.set(key, { tags, expiresAt: now() + TAG_CACHE_TTL_MS });
         return tags;
       })
       .catch((error) => {
-        logError(`Failed to load image tags for ${project}:`, error);
-        cache.set(project, { tags: [], expiresAt: now() + TAG_FAILURE_TTL_MS });
+        logError(`Failed to load image tags for ${key}:`, error);
+        cache.set(key, { tags: [], expiresAt: now() + TAG_FAILURE_TTL_MS });
         return [];
       })
       .finally(() => {
-        inFlight.delete(project);
+        inFlight.delete(key);
       });
 
-    inFlight.set(project, request);
+    inFlight.set(key, request);
     return request;
   };
 }
 
-const cachedTagOptions = createTagCache(listImageTags);
+const cachedTagOptions = createTagCache(listImageTagsForSource);
 
-/** 新着判定の対象になる project。Deploy を出さないコンテナは対象外。 */
-function deployableProjects(containers: readonly Container[]): string[] {
-  const projects = new Set<string>();
+/** 新着判定の対象になるイメージ取得元。Deploy を出さないコンテナは対象外。 */
+function deployableSources(containers: readonly Container[]): ImageSource[] {
+  const sources = new Map<string, ImageSource>();
 
   for (const container of containers) {
     if (!container.canDeploy) {
       continue;
     }
 
-    const project = monorepoProject(container.image);
-    if (project) {
-      projects.add(project);
+    const source = deployableImageSource(container.image);
+    if (source) {
+      sources.set(imageSourceKey(source), source);
     }
   }
 
-  return [...projects];
+  return [...sources.values()];
 }
 
 // docker ps の CreatedAt は "2026-11-27 10:15:30 +0900 JST" の形で、Date.parse が読めない。
@@ -130,7 +134,7 @@ function isPrunedTag(
  */
 export function collectImageUpdates(
   containers: readonly Container[],
-  tagsByProject: ReadonlyMap<string, readonly ImageTagOption[]>,
+  tagsBySource: ReadonlyMap<string, readonly ImageTagOption[]>,
   now: number = Date.now(),
 ): ImageUpdate[] {
   const updates: ImageUpdate[] = [];
@@ -140,8 +144,8 @@ export function collectImageUpdates(
       continue;
     }
 
-    const project = monorepoProject(container.image);
-    if (!project) {
+    const source = deployableImageSource(container.image);
+    if (!source) {
       continue;
     }
 
@@ -150,15 +154,18 @@ export function collectImageUpdates(
       continue;
     }
 
-    const tags = tagsByProject.get(project);
+    const tags = tagsBySource.get(imageSourceKey(source));
     const currentTag = parseImageReference(container.image).tag;
     if (!tags || !currentTag) {
       continue;
     }
 
-    const newer = isPrunedTag(tags, currentTag, container, now)
-      ? findNewestImageTag(tags)
-      : findNewerImageTag(tags, currentTag);
+    // 安定版 semver は一覧に無くてもバージョン大小で比較できるため、作成日時ベースの
+    // isPrunedTag を通さない（最新より新しい版で誤って New を出さない）。
+    const newer =
+      !parseStableSemver(currentTag) && isPrunedTag(tags, currentTag, container, now)
+        ? findNewestImageTag(tags)
+        : findNewerImageTag(tags, currentTag);
     if (!newer) {
       continue;
     }
@@ -173,17 +180,18 @@ export function collectImageUpdates(
   return updates;
 }
 
-async function loadTagsByProject(
-  projects: readonly string[],
+async function loadTagsBySource(
+  sources: readonly ImageSource[],
   loadTags: TagLoader,
 ): Promise<Map<string, readonly ImageTagOption[]>> {
   const entries = await Promise.all(
-    projects.map(async (project) => {
+    sources.map(async (source) => {
+      const key = imageSourceKey(source);
       try {
-        return [project, await loadTags(project)] as const;
+        return [key, await loadTags(source)] as const;
       } catch {
-        // 1 つの project が取れなくても、他の project の新着は出したい。
-        return [project, []] as const;
+        // 1 つの source が取れなくても、他の source の新着は出したい。
+        return [key, []] as const;
       }
     }),
   );
@@ -200,13 +208,17 @@ export async function getImageUpdates(
 ): Promise<Response> {
   try {
     const containers = await loadContainers();
-    const projects = deployableProjects(containers);
-    const tagsByProject = isMockMode()
-      ? new Map(projects.map((project) => [project, mockImageTags] as const))
-      : await loadTagsByProject(projects, loadTags);
+    const sources = deployableSources(containers);
+    const tagsBySource = isMockMode()
+      ? new Map(
+          sources.map(
+            (source) => [imageSourceKey(source), mockImageTagsForSource(source)] as const,
+          ),
+        )
+      : await loadTagsBySource(sources, loadTags);
 
     return Response.json({
-      updates: collectImageUpdates(containers, tagsByProject),
+      updates: collectImageUpdates(containers, tagsBySource),
       timestamp: new Date().toISOString(),
     });
   } catch (error) {
