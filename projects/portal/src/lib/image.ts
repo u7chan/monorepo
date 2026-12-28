@@ -6,6 +6,7 @@ import type { ImageTagOption } from "../types/container";
 const MONOREPO_IMAGE_PREFIX = "ghcr.io/u7chan/monorepo/";
 // 第三者のイメージは、タグ体系と安定版の見分け方を把握しているものだけを明示的に許可する。
 const EXTERNAL_RELEASE_REPOSITORIES: ReadonlyMap<string, string> = new Map([
+  ["ghcr.io/amir20/dozzle", "amir20/dozzle"],
   ["ghcr.io/berriai/litellm", "BerriAI/litellm"],
 ]);
 const PROJECT_PATTERN = /^[a-z0-9][a-z0-9._-]*$/;

@@ -151,8 +151,17 @@ describe("deployableImageSource", () => {
     expect(imageSourceKey(source!)).toBe("github-release:BerriAI/litellm");
   });
 
+  test("Dozzle のイメージは、可変タグで稼働中でも GitHub Release source を返す", () => {
+    for (const tag of ["v11.6.7", "latest"]) {
+      expect(deployableImageSource(`ghcr.io/amir20/dozzle:${tag}`)).toEqual({
+        kind: "github-release",
+        repository: "amir20/dozzle",
+      });
+    }
+  });
+
   test("未対応の外部イメージは対象外", () => {
-    expect(deployableImageSource("ghcr.io/amir20/dozzle:latest")).toBeUndefined();
+    expect(deployableImageSource("ghcr.io/example/app:v1.0.0")).toBeUndefined();
     expect(deployableImageSource("caddy:2.11.9")).toBeUndefined();
   });
 
