@@ -1,6 +1,6 @@
 // CopyButton Component - アイコンボタン1つでコピーし、完了をチェックマークで返す
 
-import { CheckIcon, CopyIcon } from "./icons";
+import { CopyIcon } from "./CopyIcon";
 
 /** ホバーできる端末だけホバー / フォーカスで出し、タッチ端末は常に表示する。group 名は使う側と対にする */
 export const REVEAL_CARD =
@@ -13,12 +13,12 @@ export function CopyButton({
   copied,
   onClick,
   label,
-  revealClass,
+  revealClass = "",
 }: {
   copied: boolean;
   onClick: () => void;
   label: string;
-  revealClass: string;
+  revealClass?: string;
 }) {
   return (
     <button
@@ -30,11 +30,11 @@ export function CopyButton({
         "hit-area grid size-8 shrink-0 place-items-center rounded-full",
         "transition-[opacity,color,background-color] duration-200 can-hover:hover:bg-fill active:bg-fill",
         copied
-          ? "text-label opacity-100"
+          ? "text-live opacity-100"
           : ["text-label-2 can-hover:hover:text-label", revealClass].join(" "),
       ].join(" ")}
     >
-      {copied ? <CheckIcon className="size-[18px]" /> : <CopyIcon className="size-[18px]" />}
+      <CopyIcon copied={copied} className="size-[18px]" />
     </button>
   );
 }

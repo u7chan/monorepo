@@ -90,6 +90,21 @@ describe("ContainerCard", () => {
     expect(renderListItem(overrides)).toContain(expected);
   });
 
+  test.each([
+    ["公開ポート", { ports: [PORT] }, "http://localhost:3000"],
+    ["url 指定", { url: "https://portal.example" }, "https://portal.example"],
+    ["ポートごとの url 指定", { urls: { "3000": "https://api.example" } }, "https://api.example"],
+  ])("%s の URL をコピーできる", (_, overrides, url) => {
+    expect(renderCard(overrides)).toContain(`aria-label="Copy ${url}"`);
+    expect(renderListItem(overrides)).toContain(`aria-label="Copy ${url}"`);
+  });
+
+  test("停止中のコンテナに URL のコピーボタンを出さない", () => {
+    const markup = renderCard({ state: "exited", url: "https://portal.example" });
+
+    expect(markup).not.toContain('aria-label="Copy https://portal.example"');
+  });
+
   test("canDeploy でないコンテナに Deploy ボタンを出さない", () => {
     const markup = renderCard();
 
