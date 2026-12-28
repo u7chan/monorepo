@@ -14,7 +14,7 @@ Bun + React + TypeScriptで構築された、Dockerコンテナを可視化・�
 - **外観の切り替え**: 既定は端末のライト / ダークに従う（Auto）。設定シートの Light / Dark で上書きでき、選択はブラウザに保存する
 - **自動更新**: 30秒ごとに自動リフレッシュ（デプロイの反映を待つ間は 5 秒ごと）
 - **PWA**: manifest と 192 / 512px のアイコン、iOS ホーム画面用の 180px アイコンを配信
-- **イメージタグの切り替え**: monorepo の CD が GHCR に push したイメージと、外部リリース対応イメージ（`ghcr.io/berriai/litellm`）は、ビルド / リリースの一覧から選んで再デプロイできる。デプロイは self-hosted-runner の `manual-deploy.yml` を起動する
+- **イメージタグの切り替え**: monorepo の CD が GHCR に push したイメージと、外部リリース対応イメージ（`ghcr.io/berriai/litellm` / `ghcr.io/amir20/dozzle`）は、ビルド / リリースの一覧から選んで再デプロイできる。デプロイは self-hosted-runner の `manual-deploy.yml` を起動する
 - **新着イメージ**: 稼働中のイメージより新しいビルドが GHCR に届いているデプロイ対象のコンテナには、Deploy の隣に `New` を出す。比較できないとき（`latest` / digest 参照 / 対象外のイメージ）は何も出さない
 - **モックデータモード**: Docker不要でUI開発・レイアウト確認が可能
 
@@ -177,19 +177,21 @@ docker build -t portal .
 
 カード/行の `Deploy` から、monorepo の CD が GHCR に push したイメージのタグを選んで再デプロイできます。
 
-- 対象: `ghcr.io/u7chan/monorepo/<project>` の主コンテナと、外部リリース対応の `ghcr.io/berriai/litellm`
-- 上記以外の Docker Hub と第三者の GHCR（`ghcr.io/amir20/dozzle` など）はタグを切り替えない（`Deploy` を出さない）
-- `latest` は可変タグなので選択肢に出さない。monorepo は `sha-*` / `manual-*`、LiteLLM は GitHub Releases の安定版タグ（`vX.Y.Z`、プレリリースを除く）を選ぶ
+- 対象: `ghcr.io/u7chan/monorepo/<project>` の主コンテナと、外部リリース対応の `ghcr.io/berriai/litellm` / `ghcr.io/amir20/dozzle`
+- 上記以外の Docker Hub と第三者の GHCR はタグを切り替えない（`Deploy` を出さない）
+- `latest` は可変タグなので選択肢に出さない。monorepo は `sha-*` / `manual-*`、LiteLLM と Dozzle は GitHub Releases の安定版タグ（`vX.Y.Z`、プレリリースを除く）を選ぶ
 - portal 自身は一覧から除外しているため、portal の更新は従来どおり Manual Deploy を使う
-- タグ一覧は monorepo なら GitHub Packages、LiteLLM なら GitHub Releases（`BerriAI/litellm`）から取得し、デプロイは self-hosted-runner の `manual-deploy.yml` を `workflow_dispatch` で起動する
-- 各タグにはイメージの作成日時を `YYYY-MM-DD HH:mm:ss`（JST）で表示する。一覧は新しい順に並び、経過時間（`3h ago` など）も添える
+- タグ一覧は monorepo なら GitHub Packages、LiteLLM / Dozzle なら GitHub Releases（`BerriAI/litellm` / `amir20/dozzle`）から取得し、デプロイは self-hosted-runner の `manual-deploy.yml` を `workflow_dispatch` で起動する
+- 各タグには日時を `YYYY-MM-DD HH:mm:ss`（JST）で表示し、経過時間（`3h ago` など）も添える。monorepo はイメージの作成日時で、一覧はその新しい順。外部リリースは公開日時（無ければリリースの作成日時）で、一覧はバージョン番号の大きい順
 - 開いた時点で、稼働中より新しいビルドがあれば最新を、無ければ稼働中のタグを選んでおく。稼働中のタグが一覧に無ければ先頭を選ぶ
 - 一覧は新しい 5 件と稼働中のタグに絞って見せ、`Show all <件数> builds` で残りを開く
-- 稼働中のタグより後にビルドされたタグがあれば、Deploy の隣に `New` を出す。タグ一覧は 5 分キャッシュし、一覧の更新に合わせて取り直す（`/api/image-updates`）
-- `New` は現在のタグがタグ一覧にあれば、その作成日時より後のビルドがあるときに出す。`latest` と digest 参照は、どのビルドが動いているかを portal が知らないため比較しない
-- 現在のタグが保持世代を超えて GHCR から消えていても、`sha-*` / `manual-*` のように比較できる形のタグなら `New` を出す（消えたタグは残っているどのタグより古い）。タグ一覧の取得より後に作られたコンテナは、まだ一覧に載っていない新しいタグで動いている可能性があるため、作成から 5 分（タグ一覧のキャッシュ期間）は出さない。作成日時が読めないときも出さない
+- 稼働中より新しいタグがあれば、Deploy の隣に `New` を出す。タグ一覧は 5 分キャッシュし、一覧の更新に合わせて取り直す（`/api/image-updates`）
+- 外部リリースの `New` とロールバックの判定は、公開日時ではなく安定版のバージョン番号で比べる。現在のタグが一覧に無くても判定でき、古い系列の修正版が後から公開されても `New` は出ない。現在のタグが安定版の形（`vX.Y.Z`）でなければ比較しない
+- monorepo の `New` は、現在のタグがタグ一覧にあれば、その作成日時より後のビルドがあるときに出す
+- `latest` と digest 参照は、どのビルドが動いているかを portal が知らないため比較しない
+- monorepo は、現在のタグが保持世代を超えて GHCR から消えていても、`sha-*` / `manual-*` のように比較できる形のタグなら `New` を出す（消えたタグは残っているどのタグより古い）。タグ一覧の取得より後に作られたコンテナは、まだ一覧に載っていない新しいタグで動いている可能性があるため、作成から 5 分（タグ一覧のキャッシュ期間）は出さない。作成日時が読めないときも出さない
 - タグ一覧を取得できない場合も `New` を出さない。カードの一覧表示と start / stop はそのまま動き続ける
-- 選択中のタグが現在のタグより古いビルドなら、ボタンを `Roll back…` に変え、押すと確認シートを出す。現在のタグが一覧に無い場合（保持世代を超えて消えた等）は、一覧のどのタグを選んでも古いビルドへの切り替えにならないため確認しない
+- 選択中のタグが現在のタグより古ければ、ボタンを `Roll back…` に変え、押すと確認シートを出す。monorepo で現在のタグが一覧に無い場合（保持世代を超えて消えた等）は、一覧のどのタグを選んでも古いビルドへの切り替えにならないため確認しない
 - 起動すると、欄が経過の表示に変わる。コンテナの再作成は Actions 側で行い、portal は結果を受け取らないため、一覧に選んだタグの新しいコンテナ（別の ID・running）が現れたら反映済みとする。待つ間は一覧を 5 秒ごとに更新し、欄を閉じてもボタンは `Deploying` のまま残る
 - 選択欄を開いている間にコンテナが作り直されたら、送信を止めて選択を消し、稼働中のタグから取り直す。古い前提のまま、確認なしでロールバックさせないため
 - 5 分たっても入れ替わらなければ、失敗と断定せずに `Check deploy` に変え、Actions の確認を促す。Actions が失敗したときも、portal からはこの表示になる

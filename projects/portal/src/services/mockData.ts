@@ -34,11 +34,13 @@ export const mockContainers: Container[] = [
   {
     id: "cde345fgh678901",
     name: "dozzle",
-    image: "ghcr.io/amir20/dozzle:latest",
+    image: "ghcr.io/amir20/dozzle:v11.6.6",
     state: "running",
     status: "Up 2 hours",
     ports: [{ host: "0.0.0.0", publicPort: 8888, privatePort: 8080, protocol: "tcp" }],
     url: "https://dozzle.home.arpa",
+    deployTarget: "dozzle",
+    canDeploy: true,
     created: "2024-01-16T09:00:00Z",
   },
   // running状態 - 外部リリース対応の単一 HTTPS 入口 (LiteLLM)
@@ -194,6 +196,12 @@ export const mockImageTags: ImageTagOption[] = [
   { tag: "sha-0ff5c052", createdAt: "2026-10-09T23:16:57Z" },
 ];
 
+const mockDozzleReleaseTags: ImageTagOption[] = [
+  { tag: "v11.6.7", createdAt: "2026-12-25T18:18:14Z" },
+  { tag: "v11.6.6", createdAt: "2026-12-23T16:22:10Z" },
+  { tag: "v11.6.5", createdAt: "2026-12-22T19:35:43Z" },
+];
+
 export const mockReleaseImageTags: ImageTagOption[] = [
   { tag: "v1.115.1", createdAt: "2026-12-25T02:10:08Z" },
   { tag: "v1.115.0", createdAt: "2026-12-22T21:49:52Z" },
@@ -204,7 +212,10 @@ export const mockReleaseImageTags: ImageTagOption[] = [
 ];
 
 export function mockImageTagsForSource(source: ImageSource): ImageTagOption[] {
-  return source.kind === "github-release" ? mockReleaseImageTags : mockImageTags;
+  if (source.kind === "monorepo") {
+    return mockImageTags;
+  }
+  return source.repository === "amir20/dozzle" ? mockDozzleReleaseTags : mockReleaseImageTags;
 }
 
 // モックのデプロイが反映されるまでの時間。経過の表示を確認できる長さにする
