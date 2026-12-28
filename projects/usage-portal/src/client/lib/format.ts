@@ -115,14 +115,14 @@ function resetCountdown(milliseconds: number): string {
   const days = Math.floor(hours / 24);
 
   if (days > 0) {
-    return `あと ${days}d${hours % 24 ? `${hours % 24}h` : ""}`;
+    return `あと ${days}日${hours % 24 ? `${hours % 24}時間` : ""}`;
   }
 
   if (hours > 0) {
-    return `あと ${hours}h${minutes % 60 ? `${minutes % 60}m` : ""}`;
+    return `あと ${hours}時間${minutes % 60 ? `${minutes % 60}分` : ""}`;
   }
 
-  return `あと ${minutes}m`;
+  return `あと ${minutes}分`;
 }
 
 export function describeReset(
