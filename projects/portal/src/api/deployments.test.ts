@@ -1,7 +1,7 @@
 // デプロイ API の対象判定・リクエスト解釈・レスポンス契約のユニットテスト
 
-import { describe, expect, test } from "bun:test";
-import { DEPLOY_WORKFLOW_URL } from "../services/github";
+import { afterEach, describe, expect, mock, test } from "bun:test";
+import { DEPLOY_WORKFLOW_URL, GithubServiceError } from "../services/github";
 import { mockImageTags } from "../services/mockData";
 import type { Container } from "../types/container";
 import {
@@ -10,7 +10,15 @@ import {
   parseDeploymentRequest,
   postDeployment,
   type ContainerLoader,
+  type DeployDispatcher,
+  type TagLoader,
 } from "./deployments";
+
+const originalFetch = globalThis.fetch;
+
+afterEach(() => {
+  globalThis.fetch = originalFetch;
+});
 
 function container(overrides: Partial<Container> = {}): Container {
   return {
@@ -54,6 +62,8 @@ function deploymentRequest(
   containerId: string,
   loadContainers: ContainerLoader,
   tag = "sha-7654321",
+  loadTags?: TagLoader,
+  triggerDeploy?: DeployDispatcher,
 ): Promise<Response> {
   return postDeployment(
     new Request("http://portal.example/api/deployments", {
@@ -62,6 +72,8 @@ function deploymentRequest(
       body: JSON.stringify({ containerId, tag }),
     }),
     loadContainers,
+    loadTags,
+    triggerDeploy,
   );
 }
 
@@ -331,6 +343,116 @@ describe("postDeployment", () => {
         tag: "sha-7654321",
         workflowUrl: DEPLOY_WORKFLOW_URL,
       });
+    });
+  });
+
+  describe("外部リリースイメージ（github-release）の送信時検証", () => {
+    const litellmContainer = container({
+      id: "litellm-1",
+      name: "litellm",
+      image: "ghcr.io/berriai/litellm:v1.114.3",
+      canDeploy: true,
+      deployTarget: "litellm",
+    });
+
+    test("安定版リリース一覧に含まれるタグだけ dispatch する", async () => {
+      const dispatchMock = mock(async () => DEPLOY_WORKFLOW_URL);
+      const loadTags: TagLoader = async () => [
+        { tag: "v1.115.1", createdAt: "2026-12-25T02:10:08Z" },
+      ];
+
+      const response = await deploymentRequest(
+        "litellm-1",
+        loaderFor(litellmContainer),
+        "v1.115.1",
+        loadTags,
+        dispatchMock,
+      );
+
+      expect(response.status).toBe(202);
+      expect(dispatchMock).toHaveBeenCalledTimes(1);
+      expect(dispatchMock).toHaveBeenCalledWith("litellm", "v1.115.1");
+    });
+
+    test("一覧に無いタグや非安定版タグは 400 で拒否し dispatch しない", async () => {
+      const dispatchMock = mock(async () => DEPLOY_WORKFLOW_URL);
+      const loadTags: TagLoader = async () => [
+        { tag: "v1.115.1", createdAt: "2026-12-25T02:10:08Z" },
+      ];
+
+      const response = await deploymentRequest(
+        "litellm-1",
+        loaderFor(litellmContainer),
+        "main-latest",
+        loadTags,
+        dispatchMock,
+      );
+
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({
+        error: "Selected tag is not an available stable release",
+      });
+      expect(dispatchMock).not.toHaveBeenCalled();
+    });
+
+    test("形式が vX.Y.Z でも prerelease 指定のリリースは 400 で拒否し dispatch しない", async () => {
+      const dispatchMock = mock(async () => DEPLOY_WORKFLOW_URL);
+      globalThis.fetch = mock(
+        async () =>
+          new Response(
+            JSON.stringify([
+              {
+                tag_name: "v1.116.0",
+                draft: false,
+                prerelease: true,
+                published_at: "2026-12-26T00:00:00Z",
+              },
+              {
+                tag_name: "v1.115.1",
+                draft: false,
+                prerelease: false,
+                published_at: "2026-12-25T02:10:08Z",
+              },
+            ]),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          ),
+      ) as unknown as typeof fetch;
+
+      const response = await deploymentRequest(
+        "litellm-1",
+        loaderFor(litellmContainer),
+        "v1.116.0",
+        undefined,
+        dispatchMock,
+      );
+
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({
+        error: "Selected tag is not an available stable release",
+      });
+      expect(dispatchMock).not.toHaveBeenCalled();
+    });
+
+    test("安定版リリース一覧の取得に失敗したらエラーを返し dispatch しない", async () => {
+      const dispatchMock = mock(async () => DEPLOY_WORKFLOW_URL);
+      const loadTags: TagLoader = async () => {
+        throw new GithubServiceError("GitHub API is unreachable", 502);
+      };
+
+      const response = await deploymentRequest(
+        "litellm-1",
+        loaderFor(litellmContainer),
+        "v1.115.1",
+        loadTags,
+        dispatchMock,
+      );
+
+      expect(response.status).toBe(502);
+      expect(await response.json()).toEqual({
+        error: "Deploy request failed",
+        message: "GitHub API is unreachable",
+      });
+      expect(dispatchMock).not.toHaveBeenCalled();
     });
   });
 });

@@ -15,7 +15,7 @@ import {
 } from "../lib/image";
 import { fetchContainers } from "../services/docker";
 import { listImageTagsForSource } from "../services/github";
-import { isMockMode, mockImageTags } from "../services/mockData";
+import { isMockMode, mockImageTagsForSource } from "../services/mockData";
 import type { Container, ImageTagOption, ImageUpdate } from "../types/container";
 
 export type ContainerLoader = () => Promise<Container[]>;
@@ -210,7 +210,11 @@ export async function getImageUpdates(
     const containers = await loadContainers();
     const sources = deployableSources(containers);
     const tagsBySource = isMockMode()
-      ? new Map(sources.map((source) => [imageSourceKey(source), mockImageTags] as const))
+      ? new Map(
+          sources.map(
+            (source) => [imageSourceKey(source), mockImageTagsForSource(source)] as const,
+          ),
+        )
       : await loadTagsBySource(sources, loadTags);
 
     return Response.json({

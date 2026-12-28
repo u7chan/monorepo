@@ -7,11 +7,13 @@ import {
 import { isJsonRequest, isSameOriginRequest } from "../lib/request";
 import { fetchContainers } from "../services/docker";
 import { DEPLOY_WORKFLOW_URL, dispatchDeploy, listImageTagsForSource } from "../services/github";
-import { isMockMode, mockImageTags, recordMockDeploy } from "../services/mockData";
-import type { Container } from "../types/container";
+import { isMockMode, mockImageTagsForSource, recordMockDeploy } from "../services/mockData";
+import type { Container, ImageTagOption } from "../types/container";
 import { crossOriginResponse, deployErrorResponse } from "./responses";
 
 export type ContainerLoader = () => Promise<Container[]>;
+export type TagLoader = (source: ImageSource) => Promise<readonly ImageTagOption[]>;
+export type DeployDispatcher = (target: string, tag: string) => Promise<string>;
 
 export type DeployTargetLookup =
   | { kind: "not-found" }
@@ -57,6 +59,7 @@ export async function getDeployOptions(
   _req: Request,
   params: DeployOptionsParams,
   loadContainers: ContainerLoader = loadAllContainers,
+  loadTags: TagLoader = listImageTagsForSource,
 ): Promise<Response> {
   try {
     const lookup = await lookupDeployTarget(params.id, loadContainers);
@@ -83,14 +86,14 @@ export async function getDeployOptions(
       return Response.json({
         target: lookup.deployTarget,
         currentTag,
-        tags: mockImageTags,
+        tags: mockImageTagsForSource(lookup.source),
       });
     }
 
     return Response.json({
       target: lookup.deployTarget,
       currentTag,
-      tags: await listImageTagsForSource(lookup.source),
+      tags: await loadTags(lookup.source),
     });
   } catch (error) {
     return deployErrorResponse(error);
@@ -125,6 +128,8 @@ export function parseDeploymentRequest(body: unknown): DeploymentRequestParseRes
 export async function postDeployment(
   req: Request,
   loadContainers: ContainerLoader = loadAllContainers,
+  loadTags: TagLoader = listImageTagsForSource,
+  triggerDeploy: DeployDispatcher = dispatchDeploy,
 ): Promise<Response> {
   if (!isSameOriginRequest(req)) {
     return crossOriginResponse();
@@ -160,6 +165,20 @@ export async function postDeployment(
       );
     }
 
+    // 外部イメージは候補取得後にリリースが取り下げられたり、一覧外のタグを直接送られたり
+    // しうるため、送信時にも安定版リリース一覧への一致を確認してから dispatch する。
+    if (lookup.source.kind === "github-release") {
+      const allowedTags = isMockMode()
+        ? mockImageTagsForSource(lookup.source)
+        : await loadTags(lookup.source);
+      if (!allowedTags.some((option) => option.tag === tag)) {
+        return Response.json(
+          { error: "Selected tag is not an available stable release" },
+          { status: 400 },
+        );
+      }
+    }
+
     if (isMockMode()) {
       recordMockDeploy(lookup.container.name, tag);
       return Response.json(
@@ -172,7 +191,7 @@ export async function postDeployment(
       );
     }
 
-    const workflowUrl = await dispatchDeploy(lookup.deployTarget, tag);
+    const workflowUrl = await triggerDeploy(lookup.deployTarget, tag);
     return Response.json({ target: lookup.deployTarget, tag, workflowUrl }, { status: 202 });
   } catch (error) {
     return deployErrorResponse(error);
