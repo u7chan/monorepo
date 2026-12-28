@@ -1,7 +1,9 @@
-import { Fragment } from "react";
+import { Fragment, type ReactNode } from "react";
+import { useCopy } from "../../hooks/useCopy";
 import { isPortReachable } from "../../lib/containerState";
 import { buildPortUrl, describePort, describeUrl, isHttpsUrl, orderLinks } from "../../lib/ports";
 import type { Container, PortMapping } from "../../types/container";
+import { CopyButton } from "../CopyButton";
 import { ArrowUpRightIcon, LockIcon } from "../icons";
 
 // 行の高さ・行送りは文字に任せる。固定の高さ + leading-none + truncate の組み合わせは、
@@ -38,6 +40,35 @@ function SchemeTag({ url, reachable }: { url: string; reachable: boolean }) {
 }
 
 /**
+ * 押せるタイルと、その URL のコピーボタン。
+ * a の中に button は入れられないため、兄弟にしてタイルの上へ重ねる。
+ */
+function CopyableTile({
+  url,
+  dense,
+  className = "",
+  children,
+}: {
+  url: string;
+  dense: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
+  const { copied, copy } = useCopy();
+
+  return (
+    <div className={`relative grid ${className}`}>
+      {children}
+      <span
+        className={`absolute ${dense ? "inset-y-0 right-1.5 my-auto h-8" : "right-2 bottom-2"}`}
+      >
+        <CopyButton copied={copied} onClick={() => void copy(url)} label={`Copy ${url}`} />
+      </span>
+    </div>
+  );
+}
+
+/**
  * ポート 1 件。
  * 起動中のコンテナのポートだけをリンクにする。停止中のポートは docker 上に
  * 公開設定が残っていても接続できないため、押しても失敗するリンクを出さない
@@ -61,7 +92,7 @@ function PortLink({
     TILE_BASE,
     reachable ? TILE_LIVE : TILE_DORMANT,
     dense
-      ? "min-h-10 items-center gap-2 rounded-full px-4 py-2"
+      ? `min-h-10 items-center gap-2 rounded-full py-2 pl-4 ${reachable ? "pr-11" : "pr-4"}`
       : "min-h-[72px] flex-col justify-between gap-1 px-4 py-3",
   ].join(" ");
 
@@ -96,16 +127,18 @@ function PortLink({
   }
 
   return (
-    <a
-      href={url}
-      target="_blank"
-      rel="noopener noreferrer"
-      title={url}
-      aria-label={`Open ${url} (container port ${port.privatePort}/${port.protocol})`}
-      className={className}
-    >
-      {content(true)}
-    </a>
+    <CopyableTile url={url} dense={dense}>
+      <a
+        href={url}
+        target="_blank"
+        rel="noopener noreferrer"
+        title={url}
+        aria-label={`Open ${url} (container port ${port.privatePort}/${port.protocol})`}
+        className={className}
+      >
+        {content(true)}
+      </a>
+    </CopyableTile>
   );
 }
 
@@ -145,7 +178,7 @@ function UrlLink({ url, reachable, dense }: { url: string; reachable: boolean; d
     TILE_BASE,
     reachable ? TILE_LIVE : TILE_DORMANT,
     dense
-      ? "min-h-10 max-w-full items-center gap-2 rounded-full px-4 py-2"
+      ? `min-h-10 max-w-full items-center gap-2 rounded-full py-2 pl-4 ${reachable ? "pr-11" : "pr-4"}`
       : "col-span-full min-h-[72px] flex-col justify-between gap-1.5 px-4 py-3",
   ].join(" ");
 
@@ -164,7 +197,9 @@ function UrlLink({ url, reachable, dense }: { url: string; reachable: boolean; d
           <SchemeTag url={url} reachable={reachable} />
           {withArrow && <ArrowUpRightIcon className={TILE_ARROW} />}
         </span>
-        <span className="font-mono text-callout font-semibold [overflow-wrap:anywhere]">
+        <span
+          className={`font-mono text-callout font-semibold [overflow-wrap:anywhere] ${reachable ? "pr-8" : ""}`}
+        >
           <HostLabel label={label} />
         </span>
       </>
@@ -179,16 +214,18 @@ function UrlLink({ url, reachable, dense }: { url: string; reachable: boolean; d
   }
 
   return (
-    <a
-      href={url}
-      target="_blank"
-      rel="noopener noreferrer"
-      title={url}
-      aria-label={`Open ${url}`}
-      className={className}
-    >
-      {content(true)}
-    </a>
+    <CopyableTile url={url} dense={dense} className={dense ? "max-w-full" : "col-span-full"}>
+      <a
+        href={url}
+        target="_blank"
+        rel="noopener noreferrer"
+        title={url}
+        aria-label={`Open ${url}`}
+        className={className}
+      >
+        {content(true)}
+      </a>
+    </CopyableTile>
   );
 }
 
@@ -213,7 +250,7 @@ export function ContainerLinks({
   const reachable = isPortReachable(container.state);
   const wrapper = dense
     ? "flex flex-wrap gap-2"
-    : "grid grid-cols-[repeat(auto-fit,minmax(6.5rem,1fr))] gap-2";
+    : "grid grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] gap-2";
 
   if (container.hidden) {
     return <p className="text-subhead text-label-2">Links hidden</p>;
