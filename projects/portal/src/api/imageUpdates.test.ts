@@ -1,6 +1,7 @@
 // 新着イメージ判定 API の対象・キャッシュ・レスポンス契約のユニットテスト
 
 import { describe, expect, test } from "bun:test";
+import type { ImageSource } from "../lib/image";
 import { mockImageTags } from "../services/mockData";
 import type { Container, ImageTagOption } from "../types/container";
 import {
@@ -68,7 +69,7 @@ describe("collectImageUpdates", () => {
   // docker ps の CreatedAt の形。NOW より 2 日前で、一覧の最長の古さ（5 分）より十分前。
   const OLD_CREATED = "2026-11-27 10:15:30 +0900 JST";
   const NOW = Date.parse("2026-11-29T03:00:00Z");
-  const tagsByProject = new Map<string, readonly ImageTagOption[]>([["app", TAGS]]);
+  const tagsByProject = new Map<string, readonly ImageTagOption[]>([["monorepo:app", TAGS]]);
 
   test("稼働中のタグより新しいビルドがあれば、そのタグと日時を返す", () => {
     const containers = [container({ image: "ghcr.io/u7chan/monorepo/app:sha-old" })];
@@ -184,14 +185,14 @@ describe("collectImageUpdates", () => {
     });
 
     test("一覧が空なら返さない", () => {
-      const empty = new Map<string, readonly ImageTagOption[]>([["app", []]]);
+      const empty = new Map<string, readonly ImageTagOption[]>([["monorepo:app", []]]);
 
       expect(collectImageUpdates([gone({ created: OLD_CREATED })], empty, NOW)).toEqual([]);
     });
 
     test("一覧の日時を読めなければ返さない", () => {
       const undated = new Map<string, readonly ImageTagOption[]>([
-        ["app", [{ tag: "sha-new" }, { tag: "sha-bad", createdAt: "not-a-date" }]],
+        ["monorepo:app", [{ tag: "sha-new" }, { tag: "sha-bad", createdAt: "not-a-date" }]],
       ]);
 
       expect(collectImageUpdates([gone({ created: OLD_CREATED })], undated, NOW)).toEqual([]);
@@ -212,9 +213,52 @@ describe("collectImageUpdates", () => {
       },
     ]);
   });
+
+  test("LiteLLM は安定版 semver で新着を判定し、古い系統の後発バックポートでは新着を出さない", () => {
+    const releaseTags: ImageTagOption[] = [
+      { tag: "v1.115.1", createdAt: "2026-12-25T02:10:08Z" },
+      { tag: "v1.114.3", createdAt: "2026-12-25T01:55:02Z" },
+      { tag: "v1.108.36", createdAt: "2026-12-26T00:00:00Z" },
+    ];
+    const bySource = new Map<string, readonly ImageTagOption[]>([
+      ["github-release:BerriAI/litellm", releaseTags],
+    ]);
+    const containers = [
+      container({
+        id: "old",
+        name: "litellm",
+        deployTarget: "litellm",
+        image: "ghcr.io/berriai/litellm:v1.114.3",
+      }),
+      container({
+        id: "current",
+        name: "litellm",
+        deployTarget: "litellm",
+        image: "ghcr.io/berriai/litellm:v1.115.1",
+      }),
+      container({
+        id: "ahead",
+        name: "litellm",
+        deployTarget: "litellm",
+        image: "ghcr.io/berriai/litellm:v1.120.0",
+        created: OLD_CREATED,
+      }),
+    ];
+
+    expect(collectImageUpdates(containers, bySource, NOW)).toEqual([
+      {
+        containerId: "old",
+        latestTag: "v1.115.1",
+        createdAt: "2026-12-25T02:10:08Z",
+      },
+    ]);
+  });
 });
 
 describe("createTagCache", () => {
+  const APP: ImageSource = { kind: "monorepo", project: "app" };
+  const OTHER: ImageSource = { kind: "monorepo", project: "other" };
+
   test("TTL 内は同じ一覧を使い、期限が切れたら取り直す", async () => {
     let now = 0;
     let calls = 0;
@@ -226,33 +270,33 @@ describe("createTagCache", () => {
       () => now,
     );
 
-    expect(await loadTags("app")).toBe(TAGS);
-    expect(await loadTags("app")).toBe(TAGS);
+    expect(await loadTags(APP)).toBe(TAGS);
+    expect(await loadTags(APP)).toBe(TAGS);
     expect(calls).toBe(1);
 
     now += 5 * 60 * 1000;
-    await loadTags("app");
+    await loadTags(APP);
     expect(calls).toBe(2);
   });
 
-  test("project ごとにキャッシュする", async () => {
+  test("source ごとにキャッシュする", async () => {
     let calls = 0;
     const loadTags = createTagCache(
-      async (project) => {
+      async (source) => {
         calls += 1;
-        return project === "app" ? TAGS : [];
+        return source.kind === "monorepo" && source.project === "app" ? TAGS : [];
       },
       () => 0,
     );
 
-    await loadTags("app");
-    await loadTags("other");
-    await loadTags("app");
+    await loadTags(APP);
+    await loadTags(OTHER);
+    await loadTags(APP);
 
     expect(calls).toBe(2);
   });
 
-  test("同じ project の取得中は同じリクエストを共有する", async () => {
+  test("同じ source の取得中は同じリクエストを共有する", async () => {
     let calls = 0;
     let resolveTags!: (tags: readonly ImageTagOption[]) => void;
     const loadTags = createTagCache(
@@ -265,8 +309,8 @@ describe("createTagCache", () => {
       () => 0,
     );
 
-    const first = loadTags("app");
-    const second = loadTags("app");
+    const first = loadTags(APP);
+    const second = loadTags(APP);
     await Promise.resolve();
     expect(calls).toBe(1);
 
@@ -275,7 +319,7 @@ describe("createTagCache", () => {
     expect(await second).toBe(TAGS);
 
     // 取得完了後の呼び出しは、共有した結果の TTL キャッシュを使う。
-    expect(await loadTags("app")).toBe(TAGS);
+    expect(await loadTags(APP)).toBe(TAGS);
     expect(calls).toBe(1);
   });
 
@@ -296,8 +340,8 @@ describe("createTagCache", () => {
       },
     );
 
-    const first = loadTags("app");
-    const second = loadTags("app");
+    const first = loadTags(APP);
+    const second = loadTags(APP);
     await Promise.resolve();
     expect(calls).toBe(1);
 
@@ -320,13 +364,13 @@ describe("createTagCache", () => {
       (message) => logged.push(message),
     );
 
-    expect(await loadTags("app")).toEqual([]);
-    expect(await loadTags("app")).toEqual([]);
+    expect(await loadTags(APP)).toEqual([]);
+    expect(await loadTags(APP)).toEqual([]);
     expect(calls).toBe(1);
     expect(logged).toHaveLength(1);
 
     now += 60 * 1000;
-    expect(await loadTags("app")).toEqual([]);
+    expect(await loadTags(APP)).toEqual([]);
     expect(calls).toBe(2);
   });
 });

@@ -1,7 +1,12 @@
-import { isDeployableImageTag, monorepoProject, parseImageReference } from "../lib/image";
+import {
+  deployableImageSource,
+  isDeployableImageTag,
+  parseImageReference,
+  type ImageSource,
+} from "../lib/image";
 import { isJsonRequest, isSameOriginRequest } from "../lib/request";
 import { fetchContainers } from "../services/docker";
-import { DEPLOY_WORKFLOW_URL, dispatchDeploy, listImageTags } from "../services/github";
+import { DEPLOY_WORKFLOW_URL, dispatchDeploy, listImageTagsForSource } from "../services/github";
 import { isMockMode, mockImageTags, recordMockDeploy } from "../services/mockData";
 import type { Container } from "../types/container";
 import { crossOriginResponse, deployErrorResponse } from "./responses";
@@ -12,7 +17,7 @@ export type DeployTargetLookup =
   | { kind: "not-found" }
   | { kind: "container-not-deployable" }
   | { kind: "project-not-deployable" }
-  | { kind: "ready"; container: Container; deployTarget: string; project: string };
+  | { kind: "ready"; container: Container; deployTarget: string; source: ImageSource };
 
 export function findDeployTarget(
   containers: readonly Container[],
@@ -27,12 +32,12 @@ export function findDeployTarget(
     return { kind: "container-not-deployable" };
   }
 
-  const project = monorepoProject(container.image);
-  if (!project) {
+  const source = deployableImageSource(container.image);
+  if (!source) {
     return { kind: "project-not-deployable" };
   }
 
-  return { kind: "ready", container, deployTarget: container.deployTarget, project };
+  return { kind: "ready", container, deployTarget: container.deployTarget, source };
 }
 
 async function lookupDeployTarget(
@@ -85,7 +90,7 @@ export async function getDeployOptions(
     return Response.json({
       target: lookup.deployTarget,
       currentTag,
-      tags: await listImageTags(lookup.project),
+      tags: await listImageTagsForSource(lookup.source),
     });
   } catch (error) {
     return deployErrorResponse(error);

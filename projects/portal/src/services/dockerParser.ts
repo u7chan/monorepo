@@ -1,5 +1,5 @@
 import type { Container, PortMapping, DockerContainerRaw } from "../types/container";
-import { isValidDeployTarget, monorepoProject } from "../lib/image";
+import { deployableImageSource, isValidDeployTarget } from "../lib/image";
 import { parseComposeProject, parseLinkLabels } from "./dockerLabels";
 
 /**
@@ -112,7 +112,7 @@ export function parseContainer(raw: DockerContainerRaw): Container {
   // 主コンテナだけを対象にする。sidecar も同じ compose project を共有するため、
   // 名前が project と一致しないコンテナには Deploy を出さない。
   const canDeploy =
-    monorepoProject(image) !== undefined &&
+    deployableImageSource(image) !== undefined &&
     deployTarget !== undefined &&
     isValidDeployTarget(deployTarget) &&
     deployTarget === name;

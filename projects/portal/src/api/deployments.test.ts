@@ -91,14 +91,31 @@ describe("findDeployTarget", () => {
     ).toEqual({ kind: "project-not-deployable" });
   });
 
-  test("デプロイ可能なら deploy target と project を返す", () => {
+  test("デプロイ可能なら deploy target と source を返す", () => {
     const target = container({ canDeploy: true, deployTarget: "app" });
 
     expect(findDeployTarget([target], "abc123")).toEqual({
       kind: "ready",
       container: target,
       deployTarget: "app",
-      project: "app",
+      source: { kind: "monorepo", project: "app" },
+    });
+  });
+
+  test("LiteLLM は github-release の source を返す", () => {
+    const litellm = container({
+      id: "litellm-1",
+      name: "litellm",
+      image: "ghcr.io/berriai/litellm:v1.115.1",
+      canDeploy: true,
+      deployTarget: "litellm",
+    });
+
+    expect(findDeployTarget([litellm], "litellm-1")).toEqual({
+      kind: "ready",
+      container: litellm,
+      deployTarget: "litellm",
+      source: { kind: "github-release", repository: "BerriAI/litellm" },
     });
   });
 

@@ -1,12 +1,21 @@
-// イメージ参照の解析。タグ切り替えの対象を「この monorepo の CD が GHCR に push した
-// イメージ」に限定するため、レジストリ・リポジトリ・タグの分解を 1 箇所にまとめる。
+// イメージ参照の解析。タグ切り替えの対象を monorepo の GHCR イメージと、
+// リリースからタグを取得できる外部イメージに限定するため、判定を 1 箇所にまとめる。
 
 import type { ImageTagOption } from "../types/container";
 
 const MONOREPO_IMAGE_PREFIX = "ghcr.io/u7chan/monorepo/";
+// 第三者のイメージは、タグ体系と安定版の見分け方を把握しているものだけを明示的に許可する。
+const EXTERNAL_RELEASE_REPOSITORIES: Readonly<Record<string, string>> = {
+  "ghcr.io/berriai/litellm": "BerriAI/litellm",
+};
 const PROJECT_PATTERN = /^[a-z0-9][a-z0-9._-]*$/;
 const TAG_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$/;
+const STABLE_SEMVER_PATTERN = /^v(\d+)\.(\d+)\.(\d+)$/;
 const DEPLOY_TARGET_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
+
+export type ImageSource =
+  | { kind: "monorepo"; project: string }
+  | { kind: "github-release"; repository: string };
 
 export interface ImageReference {
   repository: string;
@@ -93,6 +102,51 @@ export function monorepoProject(image: string): string | undefined {
 }
 
 /**
+ * portal からタグ切り替えできるイメージの取得元を返す。
+ * 未対応の Docker Hub や第三者の GHCR はタグの意味と更新方針を知らないため対象外にする。
+ */
+export function deployableImageSource(image: string): ImageSource | undefined {
+  const project = monorepoProject(image);
+  if (project) {
+    return { kind: "monorepo", project };
+  }
+
+  const { repository } = parseImageReference(image);
+  const releaseRepo = EXTERNAL_RELEASE_REPOSITORIES[repository];
+  if (releaseRepo) {
+    return { kind: "github-release", repository: releaseRepo };
+  }
+
+  return undefined;
+}
+
+export function imageSourceKey(source: ImageSource): string {
+  return source.kind === "monorepo"
+    ? `monorepo:${source.project}`
+    : `github-release:${source.repository}`;
+}
+
+export type StableSemver = readonly [number, number, number];
+
+/**
+ * 安定版リリースの semver タグ（v1.2.3）を数値タプルへ分解する。
+ * プレリリース（-rc / -dev）や可変タグは対象にしない。
+ */
+export function parseStableSemver(tag: string): StableSemver | undefined {
+  const match = STABLE_SEMVER_PATTERN.exec(tag);
+  if (!match) {
+    return undefined;
+  }
+  return [Number(match[1]), Number(match[2]), Number(match[3])];
+}
+
+export function compareSemver(a: StableSemver, b: StableSemver): number {
+  if (a[0] !== b[0]) return a[0] - b[0];
+  if (a[1] !== b[1]) return a[1] - b[1];
+  return a[2] - b[2];
+}
+
+/**
  * Docker のタグ名として受け付けられる形式か。
  * workflow_dispatch の inputs へ渡す前にここで弾き、余計な文字を混ぜない。
  */
@@ -148,6 +202,27 @@ function tagBuiltAt(tags: readonly ImageTagOption[], tag: string): number | unde
   return builtAt(tags.find((option) => option.tag === tag)?.createdAt);
 }
 
+function newestSemverTag(
+  tags: readonly ImageTagOption[],
+  floor?: StableSemver,
+): ImageTagOption | undefined {
+  let newest: ImageTagOption | undefined;
+  let newestVersion = floor;
+
+  for (const option of tags) {
+    const version = parseStableSemver(option.tag);
+    if (!version) {
+      continue;
+    }
+    if (!newestVersion || compareSemver(version, newestVersion) > 0) {
+      newest = option;
+      newestVersion = version;
+    }
+  }
+
+  return newest;
+}
+
 /**
  * 稼働中のタグより後にビルドされたタグのうち、最新のものを返す。
  *
@@ -155,11 +230,18 @@ function tagBuiltAt(tags: readonly ImageTagOption[], tag: string): number | unde
  * 参照はどのビルドが動いているかを portal が知らないため、「新着」と断定できない。
  * 世代の保持で消えたタグを古いと扱えるかは、一覧の鮮度に依るので呼び出し側で決める。
  * 同じビルドの sha-* と manual-* は createdAt が同じなので、新着にはしない。
+ * 安定版 semver（vX.Y.Z）は公開日時ではなくバージョンで比較する。古い系統への
+ * バックポートが最新系統より後に公開されても、ダウングレードを新着扱いしないため。
  */
 export function findNewerImageTag(
   tags: readonly ImageTagOption[],
   currentTag: string,
 ): ImageTagOption | undefined {
+  const currentSemver = parseStableSemver(currentTag);
+  if (currentSemver) {
+    return newestSemverTag(tags, currentSemver);
+  }
+
   const current = tagBuiltAt(tags, currentTag);
   if (current === undefined) {
     return undefined;
@@ -173,6 +255,10 @@ export function findNewerImageTag(
  * 現在のタグが世代の保持で一覧から消えたとき、残っているどのタグより古いと扱うために使う。
  */
 export function findNewestImageTag(tags: readonly ImageTagOption[]): ImageTagOption | undefined {
+  if (tags.length > 0 && tags.every((option) => parseStableSemver(option.tag) !== undefined)) {
+    return newestSemverTag(tags);
+  }
+
   return newestImageTagBuiltAfter(tags, Number.NEGATIVE_INFINITY);
 }
 
@@ -200,12 +286,20 @@ function newestImageTagBuiltAfter(
  * 確認は操作ミスへのガードレールなので、比較できないときは出さない。
  * 誤爆すると確認自体が読み飛ばされ、本来止めたい切り替えも素通りする。
  * createdAt が同じ sha-* と manual-* は同じビルドなので、切り替えても対象外。
+ * 安定版 semver 同士は公開日時ではなくバージョンで比較し、古い系統の新しい
+ * バックポートへの切り替えもロールバック確認の対象にする。
  */
 export function isOlderImageTag(
   tags: readonly ImageTagOption[],
   currentTag: string,
   selectedTag: string,
 ): boolean {
+  const currentSemver = parseStableSemver(currentTag);
+  const selectedSemver = parseStableSemver(selectedTag);
+  if (currentSemver && selectedSemver) {
+    return compareSemver(selectedSemver, currentSemver) < 0;
+  }
+
   const current = tagBuiltAt(tags, currentTag);
   const selected = tagBuiltAt(tags, selectedTag);
 

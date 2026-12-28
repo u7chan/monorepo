@@ -1,7 +1,14 @@
 // GitHub Packages の version 変換と、manual-deploy 起動リクエストのユニットテスト
 
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
-import { dispatchDeploy, listImageTags, toImageTagOptions } from "./github";
+import {
+  dispatchDeploy,
+  listImageTags,
+  listImageTagsForSource,
+  listReleaseImageTags,
+  toImageTagOptions,
+  toReleaseTagOptions,
+} from "./github";
 
 const originalFetch = globalThis.fetch;
 const originalDeployToken = process.env.PORTAL_GITHUB_TOKEN;
@@ -156,6 +163,120 @@ describe("listImageTags", () => {
     globalThis.fetch = fetchMock as unknown as typeof fetch;
 
     await expect(listImageTags("../portal")).rejects.toMatchObject({ status: 400 });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("toReleaseTagOptions", () => {
+  test("draft・prerelease・非 semver を除外し、semver 降順で返す", () => {
+    const releases = [
+      {
+        tag_name: "v1.108.36",
+        draft: false,
+        prerelease: false,
+        published_at: "2026-12-26T00:00:00Z",
+      },
+      {
+        tag_name: "v1.116.0-rc.1",
+        draft: false,
+        prerelease: true,
+        published_at: "2026-12-25T10:00:00Z",
+      },
+      {
+        tag_name: "v1.115.1",
+        draft: false,
+        prerelease: false,
+        published_at: "2026-12-25T02:10:08Z",
+      },
+      {
+        tag_name: "v1.115.2",
+        draft: true,
+        prerelease: false,
+        published_at: "2026-12-26T01:00:00Z",
+      },
+      {
+        tag_name: "v1.114.3",
+        draft: false,
+        prerelease: false,
+        published_at: "2026-12-25T01:55:02Z",
+      },
+      {
+        tag_name: "v1.115.0-dev.1",
+        draft: false,
+        prerelease: false,
+        published_at: "2026-12-24T00:00:00Z",
+      },
+    ];
+
+    expect(toReleaseTagOptions(releases)).toEqual([
+      { tag: "v1.115.1", createdAt: "2026-12-25T02:10:08Z" },
+      { tag: "v1.114.3", createdAt: "2026-12-25T01:55:02Z" },
+      { tag: "v1.108.36", createdAt: "2026-12-26T00:00:00Z" },
+    ]);
+  });
+
+  test("published_at が無ければ created_at を使い、重複タグは 1 件にまとめる", () => {
+    const releases = [
+      { tag_name: "v1.115.1", published_at: null, created_at: "2026-12-25T02:00:00Z" },
+      { tag_name: "v1.115.1", published_at: "2026-12-25T02:10:08Z" },
+    ];
+
+    expect(toReleaseTagOptions(releases)).toEqual([
+      { tag: "v1.115.1", createdAt: "2026-12-25T02:00:00Z" },
+    ]);
+  });
+});
+
+describe("listReleaseImageTags", () => {
+  test("GitHub Releases API から安定版タグを取得し、PORTAL_GHCR_TOKEN があれば付与する", async () => {
+    const fetchMock = mock(async (input: RequestInfo | URL, init?: RequestInit) => {
+      expect(String(input)).toBe(
+        "https://api.github.com/repos/BerriAI/litellm/releases?per_page=100",
+      );
+      expect(new Headers(init?.headers).get("authorization")).toBe("Bearer ghcr-token");
+      return response([
+        {
+          tag_name: "v1.115.1",
+          draft: false,
+          prerelease: false,
+          published_at: "2026-12-25T02:10:08Z",
+        },
+        {
+          tag_name: "v1.116.0-rc.1",
+          draft: false,
+          prerelease: true,
+          published_at: "2026-12-25T03:00:00Z",
+        },
+      ]);
+    });
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    await expect(listReleaseImageTags("BerriAI/litellm")).resolves.toEqual([
+      { tag: "v1.115.1", createdAt: "2026-12-25T02:10:08Z" },
+    ]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  test("PORTAL_GHCR_TOKEN が無くても Authorization なしで public releases を取得する", async () => {
+    delete process.env.PORTAL_GHCR_TOKEN;
+    const fetchMock = mock(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      expect(new Headers(init?.headers).get("authorization")).toBeNull();
+      return response([{ tag_name: "v1.115.1", published_at: "2026-12-25T02:10:08Z" }]);
+    });
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    await expect(
+      listImageTagsForSource({ kind: "github-release", repository: "BerriAI/litellm" }),
+    ).resolves.toEqual([{ tag: "v1.115.1", createdAt: "2026-12-25T02:10:08Z" }]);
+  });
+
+  test("不正な repository 名はリクエスト前に拒否する", async () => {
+    const fetchMock = mock(async () => response([]));
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    await expect(listReleaseImageTags("BerriAI/litellm/extra")).rejects.toMatchObject({
+      status: 400,
+    });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
