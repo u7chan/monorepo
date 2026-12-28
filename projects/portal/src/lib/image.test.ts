@@ -155,6 +155,10 @@ describe("deployableImageSource", () => {
     expect(deployableImageSource("ghcr.io/amir20/dozzle:latest")).toBeUndefined();
     expect(deployableImageSource("caddy:2.11.9")).toBeUndefined();
   });
+
+  test("Object.prototype のキーと同名のイメージは対象外", () => {
+    expect(deployableImageSource("constructor:1")).toBeUndefined();
+  });
 });
 
 describe("parseStableSemver / compareSemver", () => {
