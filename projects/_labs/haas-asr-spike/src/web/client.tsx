@@ -260,16 +260,18 @@ function App({ onLogout }: { onLogout: () => void }) {
       >
         <div class="sheet">
           <header>
-            <h2 id="settings-title" tabindex={-1} autofocus>設定</h2>
+            <h2 id="settings-title">設定</h2>
             <button type="button" class="plain" onClick={() => settings.current?.close()}>完了</button>
           </header>
-          <h3>外観</h3>
-          <Segmented label="外観" options={THEMES} value={theme} onChange={changeTheme} />
-          <h3>使用中のモデル</h3>
-          {model ? <ModelDetails model={model} /> : <p class="group note">文字起こしサーバーから情報を取得できません。</p>}
-          <h3>外部 API</h3>
-          {settingsOpen && <ApiKeyPanel token={token} onToken={setToken} />}
-          <button type="button" class="group logout" disabled={phase !== 'idle'} onClick={logout}>ログアウト</button>
+          <div class="sheet-body" role="region" aria-labelledby="settings-title" tabindex={-1} autofocus>
+            <h3>外観</h3>
+            <Segmented label="外観" options={THEMES} value={theme} onChange={changeTheme} />
+            <h3>使用中のモデル</h3>
+            {model ? <ModelDetails model={model} /> : <p class="group note">文字起こしサーバーから情報を取得できません。</p>}
+            <h3>外部 API</h3>
+            {settingsOpen && <ApiKeyPanel token={token} onToken={setToken} />}
+            <button type="button" class="group logout" disabled={phase !== 'idle'} onClick={logout}>ログアウト</button>
+          </div>
         </div>
       </dialog>
     </main>
