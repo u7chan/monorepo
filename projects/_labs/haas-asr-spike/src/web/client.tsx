@@ -4,6 +4,8 @@ import { render } from 'hono/jsx/dom'
 import { MAX_SECONDS } from './limits'
 import { startWaveform } from './waveform'
 
+declare function applyTheme(theme: string): void
+
 type Phase = 'idle' | 'starting' | 'recording' | 'processing'
 type Result = { text: string; audioSeconds: number; processSeconds: number }
 
@@ -73,13 +75,9 @@ function App() {
 
   const changeTheme = (value: 'auto' | 'light' | 'dark') => {
     setTheme(value)
-    if (value === 'auto') {
-      delete document.documentElement.dataset.theme
-      localStorage.removeItem('theme')
-    } else {
-      document.documentElement.dataset.theme = value
-      localStorage.setItem('theme', value)
-    }
+    applyTheme(value)
+    if (value === 'auto') localStorage.removeItem('theme')
+    else localStorage.setItem('theme', value)
   }
 
   const transcribe = async (audio: Blob) => {

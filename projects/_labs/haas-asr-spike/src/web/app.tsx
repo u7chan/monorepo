@@ -1,6 +1,6 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { decode, RATE, wav } from '../audio'
@@ -10,6 +10,15 @@ import { Page } from './page'
 const MODES = ['verbatim', 'intended']
 const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]']
 const GRACE_SECONDS = 5
+const PUBLIC_DIR = resolve(import.meta.dir, '../../public')
+const PUBLIC_FILES = {
+  'favicon.svg': 'image/svg+xml',
+  'apple-touch-icon.png': 'image/png',
+  'icon-192.png': 'image/png',
+  'icon-512.png': 'image/png',
+  'icon-maskable-512.png': 'image/png',
+  'manifest.webmanifest': 'application/manifest+json',
+}
 
 type Options = { speechUrl: string; clientJs: string; css: string; allowedHost?: string }
 
@@ -32,6 +41,10 @@ export function createApp({ speechUrl, clientJs, css, allowedHost }: Options) {
   app.get('/', (c) => c.html(<Page />))
   app.get('/client.js', (c) => c.body(clientJs, 200, { 'Content-Type': 'text/javascript; charset=utf-8' }))
   app.get('/style.css', (c) => c.body(css, 200, { 'Content-Type': 'text/css; charset=utf-8' }))
+
+  for (const [name, type] of Object.entries(PUBLIC_FILES)) {
+    app.get(`/${name}`, () => new Response(Bun.file(join(PUBLIC_DIR, name)), { headers: { 'Content-Type': type } }))
+  }
 
   app.post(
     '/api/transcribe',
