@@ -670,6 +670,39 @@ describe('画面からの追加、編集、削除', () => {
     expect(arrived[1]!.at - arrived[0]!.at).toBeGreaterThan(500)
   })
 
+  it('途中で接続を切ると、操作を続けずにブラウザーを閉じる', async () => {
+    const closed = Promise.withResolvers<number>()
+    const watched = serve((request) => {
+      if (new URL(request.url).pathname !== '/wait')
+        return new Response('<p>a</p><script>new EventSource("/wait")</script>', {
+          headers: { 'Content-Type': 'text/html' },
+        })
+      request.signal.addEventListener('abort', () => closed.resolve(performance.now()))
+      return new Response(new ReadableStream(), {
+        headers: { 'Content-Type': 'text/event-stream' },
+      })
+    })
+    const server = serve(app.fetch)
+    const stopping = new AbortController()
+    try {
+      const response = await fetch(`${server.origin}/api/pages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: server.origin, Cookie: cookie },
+        body: JSON.stringify({
+          url: watched.origin,
+          actions: [{ kind: 'click', target: { by: 'text', text: 'ない' } }],
+        }),
+        signal: stopping.signal,
+      })
+      await readPageEvents(response).next()
+      const stoppedAt = performance.now()
+      stopping.abort()
+      expect((await closed.promise) - stoppedAt).toBeLessThan(1000)
+    } finally {
+      await Promise.all([server.stop(), watched.stop()])
+    }
+  })
+
   it('操作で止まったときは、その直前の写真と、止まった理由を返す', async () => {
     const actions = [{ kind: 'click', target: { by: 'text', text: 'ない' } }]
     const response = await send('POST', '/api/pages', { url: prices().url, actions })

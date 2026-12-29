@@ -1,5 +1,5 @@
 import type { Browser, BrowserContext, Page } from 'playwright'
-import type { PageAction } from '../shared/types'
+import type { PageAction, PageOperation } from '../shared/types'
 import { locate, openPage, visit, watchTraffic, type Traffic } from './browser'
 import type { Credentials } from './credentials/credentials'
 
@@ -21,11 +21,14 @@ export type LoginSession = NonNullable<ReturnType<ReturnType<typeof createLogins
 
 const defaultKeepMs = 15 * 60_000
 
-const countLogin = (actions: PageAction[]) =>
-  actions.findIndex((action) => action.kind === 'click' && action.endsLogin) + 1
+function countLogin(actions: PageAction[]): number {
+  const count = actions.findIndex((action) => action.kind === 'click' && action.endsLogin) + 1
+  // 途中の取得まで飛ばさない: ログインの途中で取る値が、2 回目から欠ける
+  return actions.slice(0, count).some(({ kind }) => kind === 'extract') ? 0 : count
+}
 
 async function asksLogin(page: Page, actions: PageAction[]): Promise<boolean> {
-  const fields = actions.filter(({ kind }) => kind === 'fill')
+  const fields = actions.filter((action): action is PageOperation => action.kind === 'fill')
   const shown = await Promise.all(
     fields.map(({ target }) => locate(page, target).first().isVisible()),
   )
@@ -70,6 +73,7 @@ export function createLogins(keepMs = defaultKeepMs) {
     let isResumed = false
     let hasExpired = false
     let arrivedAt: string | null = null
+    let checkpointState: LoginState | null = null
 
     const removeUsed = () => {
       // 持ち主だけで消さない: 並行して確かめた、新しいログインまで失う
@@ -113,6 +117,20 @@ export function createLogins(keepMs = defaultKeepMs) {
       async arrive(page: Page) {
         // 失敗したログインを覚えない: 次から入力を飛ばし、直したパスワードも試せなくなる
         if (!(await asksLogin(page, actions.slice(0, count)))) arrivedAt = page.url()
+      },
+
+      async checkpoint(page: Page) {
+        if (arrivedAt === null) return
+        checkpointState = await page
+          .context()
+          .storageState({ indexedDB: true })
+          .catch(() => checkpointState)
+      },
+
+      keepCheckpoint() {
+        if (arrivedAt === null || !checkpointState || version !== versionOf(owner)) return
+        // 読みやすく直した手順をキーにしない: 中止すると画面には届かず、次も元の手順で頼まれる
+        keep(owner, { key: keyOf(actions), url: arrivedAt, state: checkpointState })
       },
 
       async finish(isSound: boolean, page: Page, operated = actions) {

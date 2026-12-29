@@ -17,11 +17,14 @@ import type {
   PageShot,
   PageText,
   PageView,
+  Run,
+  TakenValues,
 } from '../../shared/types'
 import { api } from '../api'
 import { isSignedOut } from '../auth/auth-store'
 import { openCredentials, originOf, registeredNames } from '../credentials/credentials-store'
 import { loadFlows, openProblem } from '../flows/flows-store'
+import { stepFrame } from '../runs/shots-store'
 import { readPageEvents } from './page-events'
 import { centerOf, groupsAt, onlyCell, type Point } from './list-range'
 import {
@@ -34,14 +37,14 @@ import {
   type PickedList,
 } from './picked-list'
 
-export type Step = DraftStep & { id: number }
-
 export type Pick = Omit<PageField, 'list'> & {
   list?: PickedList
   text?: string | null
   rows?: ListPick['rows']
   at?: Point
 }
+
+export type Step = Omit<DraftStep, 'fields'> & { id: number; picks: Pick[] }
 
 export type Taking =
   { kind: 'value' } | { kind: 'range'; pick: number | null } | { kind: 'cells'; pick: number }
@@ -59,12 +62,14 @@ export const editorOpen = signal(false)
 export const editingFlow = signal<FlowSummary | null>(null)
 export const address = signal('')
 export const steps = signal<Step[]>([])
-export const picks = signal<Pick[]>([])
+export const lastPicks = signal<Pick[]>([])
 export const flowName = signal('')
 export const flowDescription = signal('')
 export const keepsShots = signal(true)
 // null は、ログイン済みで飛ばした手順。編集画面を開いてから、まだ一度も撮っていない
 export const shots = signal<(PageShot | null)[]>([])
+// 変えた手順より後の、古くなった写真。選ぶためには使わない
+const oldPhotos = signal<ReadonlyMap<Selection, string>>(new Map())
 export const startedLoggedIn = signal(false)
 export const selected = signal<Selection>('open')
 export const addingAt = signal<number | null>(null)
@@ -87,24 +92,47 @@ const savedContent = signal<DraftContent | null>(null)
 const draftVersion = signal<string | null>(null)
 let draftBase: PageFlow | null = null
 let session = 0
+let running: AbortController | null = null
 let lastId = 0
 let titledName = ''
 
-const newStep = (step: Partial<DraftStep> & { kind: Step['kind'] }): Step => ({
+const newStep = ({ fields = [], ...step }: Partial<DraftStep> & { kind: Step['kind'] }): Step => ({
   target: null,
   label: '',
   text: '',
   credential: null,
   ...step,
+  picks: fields,
   id: ++lastId,
 })
+
+const takingIndex = () =>
+  steps.value.findIndex(({ id, kind }) => id === selected.value && kind === 'extract')
+
+export const isTakingSelected = () => selected.value === 'take' || takingIndex() >= 0
+
+// 選んでいる取得の手順の値を読み書きする。ほかの手順を選んでいる間は、最後の取得を指す
+export const picks = {
+  get value(): Pick[] {
+    return steps.value[takingIndex()]?.picks ?? lastPicks.value
+  },
+  set value(next: Pick[]) {
+    const index = takingIndex()
+    if (index < 0) lastPicks.value = next
+    else steps.value = steps.value.with(index, { ...steps.value[index]!, picks: next })
+  },
+}
+
+const isMidway = ({ kind }: Step) => kind === 'extract'
+
+export const takesMidway = () => steps.value.some(isMidway)
 
 export function openEditor(
   flow: FlowSummary | null = null,
   draft: Draft | null = null,
   kept: KeptEdit | null = null,
 ) {
-  session++
+  stopRunning()
   openProblem.value = ''
   const saved = draft ?? flow?.definition
   editingFlow.value = flow
@@ -114,7 +142,7 @@ export function openEditor(
   keepsShots.value = saved?.screenshots ?? true
   titledName = ''
   steps.value = (draft?.steps ?? flow?.definition.actions ?? []).map(newStep)
-  picks.value = saved?.fields ?? []
+  lastPicks.value = saved?.fields ?? []
   shots.value = []
   startedLoggedIn.value = false
   confirmed.value = false
@@ -132,7 +160,35 @@ export function openEditor(
   stopped.value = ''
   select(flow && !draft ? 'take' : 'open')
   if (kept) restoreEdit(kept)
+  oldPhotos.value = flow?.lastRun && !losesResult() ? photosOf(flow.lastRun) : new Map()
   editorOpen.value = true
+}
+
+const photoKeys = (): Selection[] => ['open', ...steps.value.map(({ id }) => id), 'take']
+
+function photosOf(run: Run): Map<Selection, string> {
+  const photos = photoKeys().map((key, index) => [key, stepFrame(run, index)?.source] as const)
+  return new Map(photos.flatMap(([key, source]) => (source ? [[key, source]] : [])))
+}
+
+function rememberPhotos() {
+  const photos = new Map(oldPhotos.value)
+  const keys = photoKeys()
+  shots.value.forEach((shot, index) => {
+    if (!shot) return
+    const source = `data:image/jpeg;base64,${shot.image}`
+    photos.set(keys[index + 1]!, source)
+    if (!index) photos.set('open', source)
+  })
+  oldPhotos.value = photos
+}
+
+export function oldPhoto(): string | undefined {
+  const keys = photoKeys()
+  return keys
+    .slice(0, keys.indexOf(selected.value) + 1)
+    .map((key) => oldPhotos.value.get(key))
+    .findLast((source) => source !== undefined)
 }
 
 // 控えをそのまま使わない: 説明の欄がない版で控えた内容が、再読み込みのあとも残っている
@@ -151,7 +207,7 @@ function restoreEdit({ at, unsaved }: KeptEdit) {
     flowDescription.value = content.description ?? ''
     keepsShots.value = content.screenshots
     steps.value = content.steps.map(newStep)
-    picks.value = content.fields
+    lastPicks.value = content.fields
     if (version !== draftVersion.value) savedDraft.value = null
     draftVersion.value = version
     draftBase = base && withDescription(base)
@@ -183,8 +239,27 @@ function warnChangedFlow(base: PageFlow | null, current: PageFlow | null): strin
     : '元のフローがないか、画面から変更できなくなっています。保存すると、新しいフローになります'
 }
 
-export function closeEditor() {
+function stopRunning() {
   session++
+  running?.abort()
+  running = null
+}
+
+export function cancelCheck() {
+  if (!checking.value) return
+  stopRunning()
+  if (liveShots.value.length > shots.value.length) {
+    shots.value = liveShots.value
+    steps.value = steps.value.map(forgetTaken)
+    rememberPhotos()
+  }
+  startedLoggedIn.value = false
+  checking.value = false
+  liveShots.value = []
+}
+
+export function closeEditor() {
+  stopRunning()
   editorOpen.value = false
 }
 
@@ -224,6 +299,12 @@ export function shownShot(): PageShot | null | undefined {
   return shots.value[steps.value.findIndex(({ id }) => id === selected.value)]
 }
 
+// 値を読む手順は画面を変えないので、増減しても確かめ直しは要らない
+export function isPickable(): boolean {
+  if (selected.value === 'take') return isConfirmed()
+  return !!shots.value[takingIndex()]
+}
+
 function keepShots(index: number, chosen = shots.value[index]?.chosen ?? null) {
   shots.value = shots.value
     .slice(0, index + 1)
@@ -235,20 +316,36 @@ function keepShots(index: number, chosen = shots.value[index]?.chosen ?? null) {
 export function changeAddress(value: string) {
   address.value = value
   shots.value = []
+  oldPhotos.value = new Map()
   confirmed.value = false
   stopped.value = ''
 }
 
 export function addStep(index: number, kind: Step['kind']) {
   const step = newStep({ kind })
-  keepShots(index, null)
+  if (kind !== 'extract') keepShots(index, null)
+  else if (index < shots.value.length) {
+    const shot = shots.value[index]
+    shots.value = shots.value.toSpliced(index, 0, shot ? { ...shot, chosen: null } : null)
+  }
   steps.value = steps.value.toSpliced(index, 0, step)
   select(step.id)
 }
 
+// 前の値を残さない: 写真が変わったのに、変わる前の値が並んで見える
+const forgetTaken = (step: Step): Step => ({
+  ...step,
+  picks: step.picks.map(({ text: _, rows: __, ...pick }) => pick),
+})
+
 export function removeStep(index: number) {
-  keepShots(index, null)
-  steps.value = steps.value.toSpliced(index, 1)
+  cancelCheck()
+  if (!isMidway(steps.value[index]!)) keepShots(index, null)
+  else if (index + 1 < shots.value.length) shots.value = shots.value.toSpliced(index, 1)
+  const isOperation = !isMidway(steps.value[index]!)
+  steps.value = steps.value
+    .toSpliced(index, 1)
+    .map((step, at) => (isOperation && at === index ? forgetTaken(step) : step))
   select(steps.value[index]?.id ?? 'take')
 }
 
@@ -309,9 +406,9 @@ export function chooseControl({ css, name, password, x, y, width, height }: Page
   )
 }
 
-export const shownTexts = () => (isConfirmed() ? (shots.value.at(-1)?.texts ?? []) : [])
+export const shownTexts = () => (isPickable() ? (shownShot()?.texts ?? []) : [])
 
-const shownGroups = () => (isConfirmed() ? (shots.value.at(-1)?.groups ?? []) : [])
+const shownGroups = () => (isPickable() ? (shownShot()?.groups ?? []) : [])
 
 function movedCell({ name, many }: PickedCell, source: PageText, css: string): PickedCell[] {
   const all = many && source.rows.find((row) => row.css === css && row.many)?.many
@@ -511,7 +608,8 @@ export function describeStep({ kind, target, label, text, credential }: Step): s
     : `${place}にシークレット${credential && `「${credential}」`}`
 }
 
-function missingInStep(step: Step): string {
+function missingInOperation(step: Step): string {
+  if (step.kind === 'extract') return ''
   if (!step.target) return '場所を選ぶ'
   if (step.kind === 'click') return ''
   if (step.credential === null) return step.text.trim() ? '' : '文字を入力'
@@ -519,7 +617,11 @@ function missingInStep(step: Step): string {
   return credentialNames().includes(step.credential) ? '' : 'シークレットを登録'
 }
 
-function toAction({ kind, target, text, credential, endsLogin }: Step): PageAction[] {
+const missingInStep = (step: Step) =>
+  isMidway(step) ? missingInPicks(step.picks) : missingInOperation(step)
+
+function toAction({ kind, target, text, credential, endsLogin, picks }: Step): PageAction[] {
+  if (kind === 'extract') return [{ kind, fields: picks.map(trimField) }]
   if (!target) return []
   if (kind === 'click') return [{ kind, target, ...(endsLogin && { endsLogin }) }]
   return [credential === null ? { kind, target, text } : { kind, target, credential }]
@@ -553,7 +655,7 @@ export function editedFlow(): PageFlow {
     name: flowName.value.trim(),
     description: flowDescription.value.trim(),
     actions: steps.value.flatMap(toAction),
-    fields: picks.value.map(trimField),
+    fields: lastPicks.value.map(trimField),
     screenshots: keepsShots.value,
   }
 }
@@ -562,8 +664,11 @@ const draftContent = (): DraftContent => ({
   url: address.value,
   name: flowName.value,
   description: flowDescription.value,
-  steps: steps.value.map(({ id: _, ...step }) => step),
-  fields: picks.value.map(toField),
+  steps: steps.value.map(({ id: _, picks, ...step }) => ({
+    ...step,
+    ...(step.kind === 'extract' && { fields: picks.map(toField) }),
+  })),
+  fields: lastPicks.value.map(toField),
   screenshots: keepsShots.value,
 })
 
@@ -574,19 +679,23 @@ const isSame = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(
 function keepsSavedSteps(): boolean {
   const saved = editingFlow.value?.definition
   const { url, actions } = editedFlow()
+  const pageChanges = (all: PageAction[]) =>
+    operationsOf(all).filter(({ kind }) => kind !== 'extract')
   return (
     !!saved &&
     actions.length === steps.value.length &&
-    isSame([url, operationsOf(actions)], [saved.url, operationsOf(saved.actions)])
+    isSame([url, pageChanges(actions)], [saved.url, pageChanges(saved.actions)])
   )
 }
 
-function missingInPicks(): string {
-  const names = picks.value.map(({ name }) => name.trim())
-  if (!names.length) return '値を選ぶ'
+function missingInPicks(picks: Pick[]): string {
+  const names = picks.map(({ name }) => name.trim())
+  if (!names.length) return picks === lastPicks.value && takesMidway() ? '' : '値を選ぶ'
   if (names.includes('')) return '名前を付ける'
-  if (new Set(names).size < names.length) return '名前が重複'
-  const lists = picks.value.flatMap(({ list }) => list ?? [])
+  const all = [...steps.value.flatMap((step) => step.picks), ...lastPicks.value]
+  if (names.some((name) => all.filter((pick) => pick.name.trim() === name).length > 1))
+    return '名前が重複'
+  const lists = picks.flatMap(({ list }) => list ?? [])
   const cellNames = lists.map(({ cells }) => cells.map(({ name }) => name.trim()))
   if (cellNames.some((names) => !names.length)) return '項目を選ぶ'
   if (lists.some(({ plain }, at) => !plain && cellNames[at]!.includes('')))
@@ -620,20 +729,22 @@ export function stepProgress(index: number): Progress {
   const running = runningNumber()
   if (running !== null) return runningProgress(index + 2, running)
   if (stopped.value && index === shots.value.length - 1) return { text: 'ここで停止', tone: 'bad' }
-  return progress(missingInStep(steps.value[index]!), shots.value.length > index + 1)
+  const step = steps.value[index]!
+  const missing = missingInStep(step)
+  if (!isMidway(step)) return progress(missing, shots.value.length > index + 1)
+  return takenProgress(step.picks, missing, shots.value.length > index + 1)
 }
 
 export function takeProgress(): Progress {
   const running = runningNumber()
   if (running !== null) return runningProgress(steps.value.length + 2, running)
-  const missing = missingInPicks()
-  if (
-    !missing &&
-    isConfirmed() &&
-    picks.value.some(({ text, rows }) => text === null || rows === null)
-  )
+  return takenProgress(lastPicks.value, missingInPicks(lastPicks.value), isConfirmed())
+}
+
+function takenProgress(picks: Pick[], missing: string, isDone: boolean): Progress {
+  if (!missing && isDone && picks.some(({ text, rows }) => text === null || rows === null))
     return { text: '取れない値あり', tone: 'bad' }
-  return progress(missing, isConfirmed())
+  return progress(missing, isDone)
 }
 
 type CheckedView = Omit<PageView, 'shots'> & { shots: (PageShot | null)[] }
@@ -645,7 +756,7 @@ export async function preview() {
 function runningText(number: number): string {
   if (number === 1) return 'ページを開いています'
   const step = steps.value[number - 2]
-  if (!step) return '値を取得しています'
+  if (!step || isMidway(step)) return '値を取得しています'
   const { kind, target, label } = step
   const name = label ? `「${label}」` : target && target.by !== 'css' ? describeTarget(target) : ''
   if (kind === 'click') return `${name && `${name}を`}押しています`
@@ -664,7 +775,9 @@ export async function check({ onlyOpen = false, fresh = false } = {}) {
   const url = address.value.trim()
   if (checking.value || savingFlow.value || !url) return
   const opened = session
-  const incomplete = steps.value.find((step) => missingInStep(step))
+  const controller = new AbortController()
+  running = controller
+  const incomplete = steps.value.find((step) => missingInOperation(step))
   const ready = incomplete ? steps.value.slice(0, steps.value.indexOf(incomplete)) : steps.value
   const sent = onlyOpen ? [] : ready
   const isWhole = sent.length === steps.value.length
@@ -678,16 +791,17 @@ export async function check({ onlyOpen = false, fresh = false } = {}) {
   checkingCount.value = sent.length + (isWhole && !onlyOpen ? 2 : 1)
   checking.value = true
   try {
-    const sentPicks = isWhole ? picks.value : []
+    const sentPicks = isWhole ? lastPicks.value : []
     const saved = sentPicks.filter((pick) => !pick.list).map(({ css }) => css)
     const lists = sentPicks.filter(isListPick).map(({ css, list: { limit, cells } }) => ({
       css,
       limit,
       cells: cells.map((cell) => ({ css: cell.css, many: !!cell.many })),
     }))
-    const response = await api.pages.$post({
-      json: { id: editorId.value, fresh, url, actions: sent.flatMap(toAction), saved, lists },
-    })
+    const response = await api.pages.$post(
+      { json: { id: editorId.value, fresh, url, actions: sent.flatMap(toAction), saved, lists } },
+      { init: { signal: controller.signal } },
+    )
     if (isSignedOut(response)) return
     let skipped: (PageShot | null)[] = []
     for await (const event of readPageEvents(response)) {
@@ -715,21 +829,38 @@ export async function check({ onlyOpen = false, fresh = false } = {}) {
     if (opened === session) editorError.value = 'ページを開けませんでした'
   } finally {
     if (opened === session) {
+      running = null
       checking.value = false
       liveShots.value = []
     }
   }
 }
 
+function fillPicks(picks: Pick[], { saved, lists }: TakenValues): Pick[] {
+  const texts = new Map(saved.map(({ css, text }) => [css, text]))
+  const rows = lists.values()
+  return picks.map((pick) =>
+    pick.list
+      ? { ...pick, rows: rows.next().value ?? null }
+      : { ...pick, text: texts.get(pick.css) ?? null },
+  )
+}
+
 function showResult(result: CheckedView, isWhole: boolean) {
   shots.value = result.shots
   confirmed.value = result.stopped === null && isWhole
+  const midway = result.midway.values()
   steps.value = steps.value.map((step, index) => {
+    if (isMidway(step)) {
+      const taken = midway.next().value
+      return taken ? { ...step, picks: fillPicks(step.picks, taken) } : forgetTaken(step)
+    }
     const shot = result.shots[index]
+    const action = result.actions[index]
     const control = shot?.controls.find((item) => isChosen(item, shot))
     return {
       ...step,
-      target: result.actions[index]?.target ?? step.target,
+      target: action && 'target' in action ? action.target : step.target,
       label: control?.name || step.label,
     }
   })
@@ -741,25 +872,22 @@ function showResult(result: CheckedView, isWhole: boolean) {
     stopped.value = result.stopped
     select(steps.value[result.shots.length - 1]!.id)
   } else if (isWhole) {
-    const texts = new Map(result.saved.map(({ css, text }) => [css, text]))
-    const lists = result.lists.values()
-    picks.value = picks.value.map((pick) =>
-      pick.list
-        ? { ...pick, rows: lists.next().value ?? null }
-        : { ...pick, text: texts.get(pick.css) ?? null },
-    )
+    lastPicks.value = fillPicks(lastPicks.value, result)
   }
+  rememberPhotos()
 }
 
 export function saveProblem(): string {
   if (!address.value.trim()) return 'ページの URL を入れてください'
-  const incomplete = steps.value.findIndex((step) => missingInStep(step))
+  const incomplete = steps.value.findIndex((step) => missingInOperation(step))
   if (incomplete >= 0) return `手順 ${incomplete + 2} の設定が終わっていません`
   if (!isConfirmed() && !keepsSavedSteps())
     return stopped.value
       ? `手順 ${shots.value.length + 1} で止まりました`
       : '最初から確かめると、保存できます'
-  const missing = missingInPicks()
+  const missing = [...steps.value.filter(isMidway).map((step) => step.picks), lastPicks.value]
+    .map(missingInPicks)
+    .find((problem) => problem !== '')
   if (missing === '値を選ぶ') return '取得する値を選んでください'
   if (missing === '名前を付ける') return '値に名前を付けてください'
   if (missing === '項目を選ぶ') return '一覧の中で取得する項目を選んでください'

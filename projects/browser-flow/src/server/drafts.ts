@@ -11,6 +11,10 @@ const isString = (value: unknown): value is string => typeof value === 'string'
 
 function readStep(value: DraftStep | undefined): DraftStep | null {
   const { kind, target, label, text, credential = null, endsLogin } = value ?? {}
+  if (kind === 'extract') {
+    const fields = readFields(value?.fields)
+    return fields && { kind, target: null, label: '', text: '', credential: null, fields }
+  }
   if ((kind !== 'click' && kind !== 'fill') || !isString(label) || !isString(text)) return null
   if (credential !== null && !isString(credential)) return null
   const rest = {

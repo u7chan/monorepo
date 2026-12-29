@@ -60,6 +60,21 @@ describe('parseFlow', () => {
     expect(() => parse(extra)).toThrow(message)
   })
 
+  it('途中でだけ値を取得するフローも読み込み、最後の取得は手順に入れない', () => {
+    const take = { kind: 'extract', fields: [{ name: 'ランク', css: '.rank' }] }
+    const parsed = parse({ actions: [take, click], fields: [] })
+    expect(stepsOf(parsed).map(({ kind }) => kind)).toEqual(['goto', 'extract', 'click'])
+    expect(parsed.actions as unknown).toEqual([take, click])
+  })
+
+  it.each<[string, object[], string]>([
+    ['空の', [], '正しくありません'],
+    ['名前のない', [{ name: ' ', css: 'p' }], '正しくありません'],
+    ['最後と名前の重なった', [{ name: 'ポイント', css: 'p' }], '重なって'],
+  ])('%s途中の取得を断る', (_, fields, message) => {
+    expect(() => parse({ actions: [{ kind: 'extract', fields }] })).toThrow(message)
+  })
+
   it('JSON でないものを断る', () => {
     expect(() => parseFlow('id: sample')).toThrow('JSON を読めません')
   })

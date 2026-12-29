@@ -117,6 +117,98 @@ async function run() {
 }
 
 describe('ログインの使い回し', () => {
+  it('ログインより前で値を取るなら、値が欠けないよう毎回ログインする', () => {
+    const take: PageAction = { kind: 'extract', fields: [{ name: 'a', css: 'p' }] }
+    const open = (all: PageAction[]) =>
+      logins.open({ owner: 'a', url: server.origin, actions: all, credentials: credentialsOf() })
+    expect(open([take, ...actions])).toBeNull()
+    expect(open([...actions, take])?.count).toBe(2)
+  })
+
+  it.each<[string, PageAction, number]>([
+    ['押せるのを待つ間', { kind: 'click', target: { by: 'css', css: '#missing' } }, 100],
+    ['値を取得した直後', { kind: 'extract', fields: [{ name: 'a', css: 'p' }] }, 0],
+  ])('写真で選んだログインのあと、%sに中止しても、次はログインを飛ばす', async (_, next, wait) => {
+    const stopping = new AbortController()
+    const css = (place: string): PageAction & { kind: 'click' } => ({
+      kind: 'click',
+      target: { by: 'css', css: place },
+    })
+    const all = [fillSecret('ID'), { ...css('css:light=button'), endsLogin: true as const }, next]
+    const credentials = credentialsOf()
+    const open = () => logins.open({ owner: 'a', url: server.origin, actions: all, credentials })
+    let count = 0
+    const inspecting = inspectPage(server.origin, 15_000, [], all, credentials, [], {
+      login: open(),
+      signal: stopping.signal,
+      onShot() {
+        if (++count !== 3) return
+        if (wait) setTimeout(() => stopping.abort(), wait)
+        else stopping.abort()
+      },
+    })
+    await expect(inspecting).rejects.toThrow()
+    let resumed = 0
+    await inspectPage(server.origin, 1500, [], all, credentials, [], {
+      login: open(),
+      onResume: (skipped) => {
+        resumed = skipped
+      },
+    })
+    expect([resumed, loginCount]).toEqual([2, 1])
+  })
+
+  it.each([
+    ['撮影が終わった直後', 0],
+    ['押せるのを待つ間', 200],
+  ])('%sに中止したら、そのあと押せるようになるボタンも押さない', async (_, wait) => {
+    const pressed: string[] = []
+    const late = serve((request) => {
+      const { pathname } = new URL(request.url)
+      if (request.method === 'POST') pressed.push(pathname)
+      return html(`<button id="in">ログイン</button><button id="buy" disabled>買う</button><script>
+        const [login, buy] = document.querySelectorAll('button')
+        login.onclick = () => setTimeout(() => { buy.disabled = false }, ${wait ? 1500 : 0})
+        buy.onclick = () => fetch('/buy', { method: 'POST', keepalive: true })
+      </script>`)
+    })
+    const all: PageAction[] = [
+      { kind: 'click', target: { by: 'css', css: '#in' }, endsLogin: true },
+      { kind: 'click', target: { by: 'css', css: '#buy' } },
+    ]
+    const stopping = new AbortController()
+    const login = logins.open({
+      owner: 'b',
+      url: late.origin,
+      actions: all,
+      credentials: new Map(),
+    })!
+    const slowLogin = {
+      ...login,
+      finish: async (...args: Parameters<typeof login.finish>) => {
+        await Bun.sleep(1500)
+        return login.finish(...args)
+      },
+    }
+    let count = 0
+    try {
+      const inspecting = inspectPage(late.origin, 5000, [], all, new Map(), [], {
+        login: slowLogin,
+        signal: stopping.signal,
+        onShot() {
+          if (++count < 2) return
+          if (wait) setTimeout(() => stopping.abort(), wait)
+          else stopping.abort()
+        },
+      })
+      await expect(inspecting).rejects.toThrow()
+      await Bun.sleep(1500)
+      expect(pressed).toEqual([])
+    } finally {
+      await late.stop()
+    }
+  })
+
   it('確かめたあとは、確かめるときも実行するときもログインを飛ばす', async () => {
     expect(await inspect()).toMatchObject({ resumed: 0, shots: { length: 3 }, stopped: null })
     expect(await inspect()).toMatchObject({

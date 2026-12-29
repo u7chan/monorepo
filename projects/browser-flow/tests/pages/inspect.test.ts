@@ -136,6 +136,43 @@ describe('シークレットの入力', () => {
   })
 })
 
+describe('途中の取得', () => {
+  it('その時点の写真と値を返し、取れない値があっても先へ進む', async () => {
+    const { origin } = started(
+      servePage(
+        '<p>前</p><button onclick="document.querySelector(`p`).textContent = `後`">進む</button>',
+      ),
+    )
+    const view = await inspectPage(
+      origin,
+      1500,
+      ['p'],
+      [
+        {
+          kind: 'extract',
+          fields: [
+            { name: '', css: 'p' },
+            { name: '', css: 'b' },
+            { name: '', css: 'p', list: { limit: null, cells: [{ name: '', css: ':scope' }] } },
+          ],
+        },
+        { kind: 'click', target: { by: 'css', css: 'button' } },
+      ],
+    )
+    expect(view.midway).toEqual([
+      {
+        saved: [
+          { css: 'p', text: '前' },
+          { css: 'b', text: null },
+        ],
+        lists: [[['前']]],
+      },
+    ])
+    expect(view.saved).toEqual([{ css: 'p', text: '後' }])
+    expect(view.shots.map(({ texts }) => texts[0]?.text)).toEqual(['前', '前', '後'])
+  })
+})
+
 describe('写真で選んだ値の実行', () => {
   const slowPage = (body: string, script: string) =>
     serve(async ({ url }) => {

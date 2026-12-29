@@ -23,6 +23,11 @@ export function stepFrame(run: Run, step: number): Frame | null {
   return { step, title, label: run.steps[step]!, source: pathOf(run, `shots/${step}`), shot }
 }
 
+export function takenFrame(run: Run): Frame | null {
+  const taken = run.log?.findLastIndex(({ shot }) => shot?.hiddenKeys) ?? -1
+  return stepFrame(run, taken < 0 ? run.steps.length - 1 : taken)
+}
+
 export function failureFrame(run: Run): Frame | null {
   if (!run.hasScreenshot) return null
   return {

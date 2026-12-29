@@ -2,6 +2,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { effect } from 'hono/jsx/signal'
 import {
   addStep,
+  cancelCheck,
+  isPickable,
+  lastPicks,
+  oldPhoto,
   isListPick,
   limitList,
   renameCell,
@@ -115,6 +119,11 @@ function answer({ url, actions, saved, lists }: PageRequest): Response {
     shots: [...done, null].map((_, index) => shot(`${index}`)),
     actions: done,
     stopped: isStopped ? '止まりました' : null,
+    midway: done.flatMap((action) =>
+      action.kind === 'extract'
+        ? [{ saved: action.fields.map(({ css }) => ({ css, text: '途中' })), lists: [] }]
+        : [],
+    ),
     saved: isStopped ? [] : saved.map((css) => ({ css, text: '1円' })),
     lists: isStopped ? [] : lists.map(() => [['1円'], ['2円']]),
   }
@@ -303,6 +312,113 @@ describe('保存したフローを編集する', () => {
   })
 })
 
+describe('途中の取得', () => {
+  beforeEach(async () => {
+    openEditor(savedFlow())
+    await check()
+  })
+
+  it('足しても外しても確かめ直さずに、その場の写真から選んで保存できる', () => {
+    addStep(1, 'extract')
+    expect([isPickable(), isConfirmed()]).toEqual([true, true])
+    expect(shownShot()?.image).toBe('1')
+    expect(saveProblem()).toContain('取得する値')
+    pickText({ ...price, css: 'b' })
+    renamePick(0, '途中')
+    expect(saveProblem()).toBe('')
+    expect(editedFlow().actions[1]).toEqual({
+      kind: 'extract',
+      fields: [{ name: '途中', css: 'b' }],
+    })
+    expect(lastPicks.value.map(({ name }) => name)).toEqual(['価格'])
+    removeStep(1)
+    expect(saveProblem()).toBe('')
+    expect(shots.value.map((item) => item?.image)).toEqual(['0', '1', '2'])
+  })
+
+  it('ほかの取得と同じ名前は使えず、最後の取得は空でもよい', () => {
+    addStep(1, 'extract')
+    pickText({ ...price, css: 'b' })
+    renamePick(0, '価格')
+    expect(saveProblem()).toBe('値の名前が重なっています')
+    select('take')
+    removePick(0)
+    expect(saveProblem()).toBe('')
+  })
+
+  it('確かめると、途中で取れた値をその手順に入れる', async () => {
+    addStep(1, 'extract')
+    pickText({ ...price, css: 'b' })
+    await check()
+    expect(requests.at(-1)?.actions[1]).toEqual({
+      kind: 'extract',
+      fields: [{ name: '', css: 'b' }],
+    })
+    expect(picks.value[0]?.text).toBe('途中')
+    expect(lastPicks.value[0]?.text).toBe('1円')
+  })
+
+  it('手前の操作を外したら、外す前の値を見せない', async () => {
+    addStep(1, 'extract')
+    pickText({ ...price, css: 'b' })
+    await check()
+    removeStep(0)
+    expect(picks.value).toEqual([{ name: '', css: 'b' }])
+    expect(isConfirmed()).toBe(false)
+  })
+
+  it('URL を変えてプレビューしたら、前のページの値を見せない', async () => {
+    addStep(0, 'extract')
+    pickText({ ...price, css: 'b' })
+    await check()
+    expect(picks.value[0]?.text).toBe('途中')
+    changeAddress('https://example.com/b')
+    await preview()
+    expect(isPickable()).toBe(true)
+    expect(picks.value).toEqual([{ name: '', css: 'b' }])
+  })
+
+  it('控えから戻しても、途中の値が残る', () => {
+    addStep(1, 'extract')
+    pickText({ ...price, css: 'b' })
+    renamePick(0, '途中')
+    const kept = JSON.parse(JSON.stringify(currentEdit()))
+    openEditor(savedFlow(), null, kept)
+    expect(picks.value).toEqual([{ name: '途中', css: 'b' }])
+  })
+})
+
+describe('古くなった写真', () => {
+  const source = (name: string) => `data:image/jpeg;base64,${name}`
+
+  it('手順を変えて写真がなくなったら、前の写真を背景用に返す', async () => {
+    openEditor(savedFlow())
+    await check()
+    rewriteStep(0, 'キャベツ')
+    select('take')
+    expect(shownShot()).toBeUndefined()
+    expect(oldPhoto()).toBe(source('2'))
+    addStep(2, 'click')
+    expect(oldPhoto()).toBe(source('1'))
+  })
+
+  it('URL を変えたら、別のページの写真は返さない', async () => {
+    openEditor(savedFlow())
+    await check()
+    changeAddress('https://example.com/b')
+    expect(oldPhoto()).toBeUndefined()
+  })
+
+  it('確かめる前は、前回の実行の画面を返す', () => {
+    const flow = savedFlow()
+    const shot = { width: 1, height: 1, marks: [] }
+    const log = Array.from({ length: 4 }, () => ({ ms: 1, details: [], shot }))
+    flow.lastRun = { flowId: 'saved', finishedAt: 'x', steps: ['', '', '', ''], log } as never
+    openEditor(flow)
+    expect(oldPhoto()).toBe('/api/flows/saved/shots/3?at=x')
+  })
+})
+
 describe('確かめている途中の表示', () => {
   let push: (line: string) => Promise<void>
   let end: () => void
@@ -346,7 +462,9 @@ describe('確かめている途中の表示', () => {
     expect(checkingText()).toBe('手順 4 / 4：値を取得しています')
     const { actions } = savedFlow().definition
     const saved = [{ css: 'p', text: '1円' }]
-    await push(eventLine({ view: { title: '', actions, stopped: null, saved, lists: [] } }))
+    await push(
+      eventLine({ view: { title: '', actions, stopped: null, midway: [], saved, lists: [] } }),
+    )
     await done
     expect(liveShot()).toBeUndefined()
     expect(shots.value.map((item) => item?.image)).toEqual(['0', '1', '2'])
@@ -364,12 +482,31 @@ describe('確かめている途中の表示', () => {
       expect(checkingText()).toBe('ログイン済みの状態から開始。手順 4 / 4：値を取得しています')
       const { actions } = savedFlow().definition
       const saved = [{ css: 'p', text: '1円' }]
-      await push(eventLine({ view: { title: '', actions, stopped: null, saved, lists: [] } }))
+      await push(
+        eventLine({ view: { title: '', actions, stopped: null, midway: [], saved, lists: [] } }),
+      )
       await done
       expect(shots.value.map((item) => item?.image)).toEqual([before, before, '2'])
       expect(isConfirmed()).toBe(true)
       expect(texts()).toEqual(['確認済み', '確認済み', '確認済み', '確認済み'])
     }
+  })
+
+  it.each<[string, () => void, string[], number]>([
+    ['中止する', () => cancelCheck(), ['0', '1'], 2],
+    ['手順を外す', () => removeStep(1), ['0', '1'], 1],
+  ])('確かめている間に%sと、そこで止まり、届いた写真は残る', async (_, stop, kept, count) => {
+    const done = check()
+    await Bun.sleep(5)
+    await push(eventLine({ shot: shot('0') }))
+    await push(eventLine({ shot: shot('1') }))
+    stop()
+    expect(checking.value).toBe(false)
+    await push(eventLine({ shot: shot('2') }))
+    await done
+    expect(shots.value.map((item) => item?.image)).toEqual(kept)
+    expect(steps.value).toHaveLength(count)
+    expect([isConfirmed(), editorError.value]).toEqual([false, ''])
   })
 
   it('途中で接続が切れたら知らせ、届いた写真で確認済みにしない', async () => {

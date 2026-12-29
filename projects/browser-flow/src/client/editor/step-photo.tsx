@@ -6,6 +6,8 @@ import {
   address,
   checking,
   checkingText,
+  isTakingSelected,
+  oldPhoto,
   chooseControl,
   isChosen,
   isListPick,
@@ -38,7 +40,7 @@ function guide(step: Step | undefined): string {
     return step.target
       ? '押す直前の画面です。別の場所を押すように変えるときは、それを選んでください'
       : '押すものを選んでください'
-  if (step)
+  if (step?.kind === 'fill')
     return step.target
       ? '入力する直前の画面です。別の欄に変えるときは、それを選んでください'
       : '入力する欄を選んでください'
@@ -142,7 +144,7 @@ function Photo({ shot, step }: { shot: PageShot; step: Step | undefined }) {
   }, [selected.value, shot.image])
   const place = placeIn(shot)
   const controls = step ? shot.controls.filter(({ kind }) => kind === step.kind) : []
-  const isTaking = selected.value === 'take'
+  const isTaking = isTakingSelected()
   const frames = framedRows()
   return (
     <div class="window" aria-busy={String(checking.value)}>
@@ -172,8 +174,25 @@ function emptyMessage(): string {
   if (shownShot() === null) return 'ログイン済みの状態から確かめたので、この手順の画面はありません'
   if (selected.value === 'open') return '「プレビュー」を押すと、ここに画面が出ます'
   return shots.value.length
-    ? '前の手順を変えたので、画面が変わっているかもしれません'
+    ? '前の手順を変えたので、確かめ直すと、ここに今の画面が出ます'
     : 'ページを開いて確かめると、ここに画面が出ます'
+}
+
+function EmptyPhoto() {
+  const shot = shownShot()
+  const old = oldPhoto()
+  const canCheck =
+    !checking.value && (selected.value !== 'open' || shot === null) && address.value.trim()
+  return (
+    <div class="empty" data-old={String(!!old)}>
+      {old && <img key={old} class="old" src={old} alt="" />}
+      <div class="message">
+        {checking.value && <Spinner />}
+        <p role="status">{emptyMessage()}</p>
+        {canCheck && <CheckButton fresh={shot === null} />}
+      </div>
+    </div>
+  )
 }
 
 export function StepPhoto() {
@@ -200,13 +219,7 @@ export function StepPhoto() {
           {live ? <LivePhoto key={live.image} shot={live} /> : <Photo shot={shot} step={step} />}
         </>
       ) : (
-        <div class="empty">
-          {checking.value && <Spinner />}
-          <p role="status">{emptyMessage()}</p>
-          {!checking.value &&
-            (selected.value !== 'open' || shot === null) &&
-            address.value.trim() && <CheckButton fresh={shot === null} />}
-        </div>
+        <EmptyPhoto />
       )}
     </section>
   )

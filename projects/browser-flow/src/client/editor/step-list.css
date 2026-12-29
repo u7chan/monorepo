@@ -1,10 +1,8 @@
 @layer features {
-  @scope (.step-list) to (.settings > *) {
+  @scope (.step-list) to (.settings > fieldset > *) {
     :scope {
       min-width: 0;
-      margin: 0;
       padding: 16px;
-      border: 0;
     }
 
     ol {
@@ -112,6 +110,17 @@
     .settings {
       padding: 0 12px 12px;
       animation: var(--expand);
+
+      fieldset {
+        min-width: 0;
+        margin: 0;
+        padding: 0;
+        border: 0;
+      }
+
+      > .button {
+        margin: 8px 0 0 -11px;
+      }
     }
 
     .connector {

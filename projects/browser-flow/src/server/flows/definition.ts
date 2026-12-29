@@ -1,4 +1,5 @@
 import { describeAction } from '../../shared/describe'
+import { fieldsOf } from '../../shared/fields'
 import { normalizePageUrl } from '../../shared/page-url'
 import type { PageAction, PageField, PageFlow } from '../../shared/types'
 import { isText, readActions } from './actions'
@@ -6,8 +7,7 @@ import { readFields, toCell } from './fields'
 
 export type Flow = { id: string; definition: PageFlow }
 
-export type Step =
-  { kind: 'goto'; url: string } | PageAction | { kind: 'extract'; fields: PageField[] }
+export type Step = { kind: 'goto'; url: string } | PageAction
 
 export class FlowDefinitionError extends Error {}
 
@@ -40,8 +40,10 @@ export function readPageFlow(value: unknown): PageFlow | null {
   const actions = readActions(rest.actions)
   if (
     !actions ||
-    !fields?.length ||
-    !fields.every(isComplete) ||
+    !fields ||
+    !fieldsOf({ actions, fields }).length ||
+    !fieldsOf({ actions, fields }).every(isComplete) ||
+    actions.some((action) => action.kind === 'extract' && !action.fields.length) ||
     !isText(url) ||
     !isText(name) ||
     typeof description !== 'string' ||
@@ -52,7 +54,9 @@ export function readPageFlow(value: unknown): PageFlow | null {
     url: normalizePageUrl(url),
     name: name.trim(),
     description: description.trim(),
-    actions,
+    actions: actions.map((action) =>
+      action.kind === 'extract' ? { ...action, fields: action.fields.map(trimNames) } : action,
+    ),
     fields: fields.map(trimNames),
     screenshots,
   }
@@ -64,8 +68,9 @@ const hasSameName = (items: { name: string }[]) =>
 export function checkFlow(flow: PageFlow): PageFlow {
   if (!/^https?:$/.test(URL.parse(flow.url)?.protocol ?? ''))
     throw new FlowDefinitionError('http:// か https:// で始まる URL を入れてください')
-  const cells = flow.fields.flatMap(({ list }) => (list && !list.plain ? [list.cells] : []))
-  if ([flow.fields, ...cells].some(hasSameName))
+  const fields = fieldsOf(flow)
+  const cells = fields.flatMap(({ list }) => (list && !list.plain ? [list.cells] : []))
+  if ([fields, ...cells].some(hasSameName))
     throw new FlowDefinitionError('値の名前が重なっています')
   return flow
 }
@@ -89,7 +94,7 @@ export const originOf = ({ url }: PageFlow): string => new URL(url).origin
 export const stepsOf = ({ url, actions, fields }: PageFlow): Step[] => [
   { kind: 'goto', url },
   ...actions,
-  { kind: 'extract', fields },
+  ...(fields.length ? [{ kind: 'extract' as const, fields }] : []),
 ]
 
 export const requiredCredentials = (actions: PageAction[]): string[] => [

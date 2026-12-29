@@ -133,6 +133,29 @@ describe('一覧の取得', () => {
   })
 })
 
+describe('途中の取得', () => {
+  const body =
+    '<p>前</p><button onclick="document.querySelector(`p`).textContent = `後`">進む</button>'
+  const take: PageAction = { kind: 'extract', fields: [{ name: '途中', css: 'p' }] }
+
+  it('操作で画面が変わる前の値も、最後の値と一緒に返し、それぞれの画面に印を付ける', async () => {
+    const { origin } = started(servePage(body))
+    const taken = new Map<number, TakenShot>()
+    const outcome = await runFlow(flowWith(origin, { 最後: 'p' }, [take, click('進む')]), {
+      stepTimeoutMs: 1500,
+      onShot: (index, shot) => taken.set(index, shot),
+    })
+    expect(outcome).toEqual({ status: 'succeeded', values: { 途中: '前', 最後: '後' } })
+    expect([1, 3].map((index) => taken.get(index)?.marks[0]?.key)).toEqual([['途中'], ['最後']])
+  })
+
+  it('最後に取る値がなくても、途中の値だけを返す', async () => {
+    const { origin } = started(servePage(body))
+    const outcome = await runFlow(flowWith(origin, [], [take, click('進む')]), options)
+    expect(outcome).toEqual({ status: 'succeeded', values: { 途中: '前' } })
+  })
+})
+
 describe('runFlow', () => {
   it('ログインして MyPage の値を取得する', async () => {
     const { origin } = started(serveDemoSite())
