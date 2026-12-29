@@ -291,10 +291,11 @@ function collectPlaces({
   const texts = elements.flatMap((element) => {
     if (element instanceof HTMLImageElement) {
       const place = area(element)
+      const src = element.currentSrc || element.src
       // data: などは返さない: 値にするファイル名がない
-      if (!place || !/^https?:/.test(element.src)) return []
+      if (!place || !/^https?:/.test(src)) return []
       const css = savedCss.get(element) ?? prefix + selector(element)
-      return [{ text: element.src, image: true as const, css, rows: rowsOf(element), ...place }]
+      return [{ text: src, image: true as const, css, rows: rowsOf(element), ...place }]
     }
     const hasOwnText = [...element.childNodes].some(
       (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
@@ -474,7 +475,7 @@ function readSaved(places: { css: string; element: Node | null }[]) {
     css,
     taken: element && {
       content: (element as HTMLElement).innerText ?? element.textContent ?? '',
-      image: element instanceof HTMLImageElement ? element.src : null,
+      image: element instanceof HTMLImageElement ? element.currentSrc || element.src : null,
     },
   }))
 }

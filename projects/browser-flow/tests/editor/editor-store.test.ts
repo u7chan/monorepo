@@ -64,7 +64,7 @@ import {
   stopped,
   takeProgress,
 } from '../../src/client/editor/editor-store'
-import { suggestedSpots } from '../../src/client/editor/list-range'
+import { stacked, suggestedSpots } from '../../src/client/editor/list-range'
 import { cellAt, listRows } from '../../src/client/editor/picked-list'
 import { flowList } from '../../src/client/flows/flows-store'
 import { eventLine, readView, respondView } from '../helpers'
@@ -176,6 +176,22 @@ beforeEach(() => {
 
 afterEach(() => {
   globalThis.fetch = realFetch
+})
+
+describe('写真の候補の重なり', () => {
+  const at = (text: string, size: number, image?: true): PageText => ({
+    ...price,
+    text,
+    image,
+    width: size,
+    height: size,
+  })
+
+  it('同じ要素の文字より画像を手前に、背景の画像は文字より奥に置く', () => {
+    const order = (texts: PageText[]) => stacked(texts).map(({ text }) => text)
+    expect(order([at('文字', 50), at('アイコン', 20, true)])).toEqual(['文字', 'アイコン'])
+    expect(order([at('文字', 50), at('背景', 90, true)])).toEqual(['背景', '文字'])
+  })
 })
 
 describe('途中で URL を開く手順', () => {

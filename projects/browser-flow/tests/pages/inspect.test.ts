@@ -61,6 +61,26 @@ describe('画像', () => {
     ])
   })
 
+  it('ブラウザーが選んだ画像を、候補にも、保存した場所の値にも、実行の値にも使う', async () => {
+    const { origin } = started(
+      servePage(`<picture><source srcset="/gold.png"><img id="a" src="/default.png" width="20" height="20"></picture>
+        <ul><li><img srcset="/silver.png 1x" width="20" height="20"></li></ul>`),
+    )
+    const list = { limit: null, cells: [{ name: '', css: 'img' }] }
+    const lists = [{ css: 'li', limit: null, cells: [{ css: 'img', many: false }] }]
+    const view = await inspectLast(origin, 1500, ['#a'], [], new Map(), lists)
+    expect(view.texts.map(({ text }) => text)).toEqual(['gold', 'silver'])
+    expect([view.saved[0]!.text, view.lists]).toEqual(['gold', [[['silver']]]])
+    const fields = [
+      { name: 'a', css: '#a' },
+      { name: 'b', css: 'li', list: { ...list, plain: true as const } },
+    ]
+    expect(await runFlow(flowWith(origin, fields), { stepTimeoutMs: 1500 })).toEqual({
+      status: 'succeeded',
+      values: { a: 'gold', b: ['silver'] },
+    })
+  })
+
   it('一覧の行ごとの画像と、保存した場所の画像を読む', async () => {
     const row = (...names: string[]) => `<li>${names.map((name) => icon(`${name}.png`)).join('')}`
     const { origin } = started(

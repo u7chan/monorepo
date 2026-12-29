@@ -61,7 +61,7 @@ async function extractValue(session: Session, { name, css }: PageField) {
     content: (element as HTMLElement).innerText ?? element.textContent ?? '',
     source: element.outerHTML,
     inner: element.textContent ?? '',
-    image: element instanceof HTMLImageElement ? element.src : null,
+    image: element instanceof HTMLImageElement ? element.currentSrc || element.src : null,
   }))
   return readValue(session, taken)
 }

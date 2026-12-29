@@ -24,6 +24,7 @@ import {
   type Step,
 } from './editor-store'
 import { cellAt, isInList } from './picked-list'
+import { stacked } from './list-range'
 import { RangeFrames, RangeSpots } from './range-layer'
 import './step-photo.css'
 
@@ -78,12 +79,6 @@ function isSelectable(source: PageText): boolean {
   if (repicking.value === null) return true
   const target = picks.value[repicking.value]
   return !picks.value.some((pick) => pick !== target && !pick.list && pick.css === source.css)
-}
-
-// ページの順のまま重ねない: 大きな背景の画像が、上の文字や小さなアイコンを隠してしまう
-const stacked = (texts: PageText[]): PageText[] => {
-  const size = ({ image, width, height }: PageText) => (image ? width * height : 0)
-  return texts.toSorted((a, b) => size(b) - size(a))
 }
 
 function TextSpot({ source, place }: { source: PageText; place: Record<string, string> }) {

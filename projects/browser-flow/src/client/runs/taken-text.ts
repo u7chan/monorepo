@@ -20,15 +20,30 @@ const flatten = (value: Nested): string[] => {
   return typeof value === 'object' ? Object.values(value).flatMap(flatten) : [value]
 }
 
+function findName(tag: string, taken: string[]): { start: number; end: number } | undefined {
+  for (const { 1: attribute, 2: value = '', index, 0: all } of tag.matchAll(
+    /\s(src|srcset)="([^"]*)/g,
+  )) {
+    const from = index + all.length - value.length
+    const urls = attribute === 'src' ? /.+/g : /[^\s,]+/g
+    for (const { 0: url, index: at } of value.matchAll(urls)) {
+      const path = url.replace(/[?#].*$/, '')
+      const file = path.slice(path.lastIndexOf('/') + 1)
+      const name = imageName(URL.parse(decode(file), 'https://localhost')?.href ?? '')
+      if (!name || !taken.includes(name)) continue
+      const start = from + at + path.length - file.length
+      return { start, end: start + file.replace(/\.[^.]+$/, '').length }
+    }
+  }
+}
+
 function splitImage(tag: string, taken: string[]): HtmlPart[] {
-  const src = /^<img\b[^>]*?\ssrc="([^"]*)/.exec(tag)
-  const name = src ? imageName(URL.parse(decode(src[1]!), 'https://localhost')?.href ?? '') : ''
-  const at = name && taken.includes(name) ? src![0].lastIndexOf(name) : -1
-  if (at < 0) return [{ text: tag, isTaken: false }]
+  const found = tag.startsWith('<img') ? findName(tag, taken) : undefined
+  if (!found) return [{ text: tag, isTaken: false }]
   return [
-    { text: tag.slice(0, at), isTaken: false },
-    { text: name, isTaken: true },
-    { text: tag.slice(at + name.length), isTaken: false },
+    { text: tag.slice(0, found.start), isTaken: false },
+    { text: tag.slice(found.start, found.end), isTaken: true },
+    { text: tag.slice(found.end), isTaken: false },
   ]
 }
 

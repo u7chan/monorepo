@@ -25,7 +25,7 @@ function readRows(
         content: (element as HTMLElement).innerText ?? element.textContent ?? '',
         source: element.outerHTML,
         inner: element.textContent ?? '',
-        image: element instanceof HTMLImageElement ? element.src : null,
+        image: element instanceof HTMLImageElement ? element.currentSrc || element.src : null,
       }))
     }),
   )
