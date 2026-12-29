@@ -30,15 +30,23 @@ describe("回収", () => {
     }
   })
 
-  test("controller が落ちても、再起動後に同じ user だけが使い続けられる", async () => {
+  test("controller が落ちても、再起動後に前のコマンドを止め、同じ user だけが使い続けられる", async () => {
     const server = new Server()
     try {
       await server.start()
       await server.call("/create", b)
       await server.run(b, "echo kept > file")
+      const abandoned = server
+        .run(b, "while sleep 0.2; do echo late >> file; done")
+        .catch(() => null)
+      await Bun.sleep(1000)
       await server.crash()
       await server.start()
-      expect((await server.run(b, "cat file")).stdout).toBe("kept\n")
+      await abandoned
+      const before = await server.run(b, "cat file")
+      expect(before.stdout).toStartWith("kept\nlate\n")
+      await Bun.sleep(1000)
+      expect((await server.run(b, "cat file")).stdout).toBe(before.stdout)
       expect(
         (await server.call("/exec", { ...aOnB, command: "cat file" })).status,
       ).toBe(403)

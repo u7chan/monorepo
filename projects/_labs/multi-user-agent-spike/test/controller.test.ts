@@ -8,6 +8,7 @@ import { Store } from "../src/controller/store"
 
 const token = "test-token-".padEnd(40, "x")
 const idleMs = 1000
+const lifetimeMs = 5000
 
 class FakeDriver implements SandboxDriver {
   containers = new Set<string>()
@@ -16,6 +17,9 @@ class FakeDriver implements SandboxDriver {
   failReap = false
   failRemove = false
   hold: Promise<void> | null = null
+  holdList: Promise<void> | null = null
+  failExec = false
+  reaped: string[] = []
 
   async create(container: string) {
     this.containers.add(container)
@@ -24,9 +28,11 @@ class FakeDriver implements SandboxDriver {
   async exec(_: string, command: string): Promise<ExecResult> {
     this.commands.push(command)
     await this.hold
+    if (this.failExec) throw new Error("exec failed")
     return { exitCode: 0, stdout: "ok", stderr: "", stopped: null }
   }
-  async reap() {
+  async reap(container: string) {
+    this.reaped.push(container)
     if (this.failReap) throw new Error("reap failed")
   }
   async remove(container: string) {
@@ -34,7 +40,9 @@ class FakeDriver implements SandboxDriver {
     this.containers.delete(container)
   }
   async list() {
-    return [...this.containers]
+    const containers = [...this.containers]
+    await this.holdList
+    return containers
   }
 }
 
@@ -53,6 +61,7 @@ beforeEach(() => {
     driver,
     limits,
     idleMs,
+    lifetimeMs,
     now: () => now,
   })
   app = createApp(controller, token, limits)
@@ -191,6 +200,47 @@ describe("回収", () => {
     expect(driver.containers.size).toBe(1)
   })
 
+  test("片付けの判定中に実行が始まったら、消さない", async () => {
+    await call("/create", a)
+    const gate = Promise.withResolvers<void>()
+    driver.holdList = gate.promise
+    now = idleMs - 1
+    const sweeping = controller.sweep()
+    await call("/exec", { ...a, command: "id" })
+    now = idleMs
+    gate.resolve()
+    await sweeping
+    expect(driver.containers.size).toBe(1)
+    expect((await call("/exec", { ...a, command: "id" })).status).toBe(200)
+  })
+
+  test("使い続けても、寿命を過ぎた期限にはならない", async () => {
+    await call("/create", a)
+    for (now = 0; now < lifetimeMs; now += idleMs / 2)
+      await call("/exec", { ...a, command: "id" })
+    expect(store.sandbox("session-a")?.expiresAt).toBe(lifetimeMs)
+    now = lifetimeMs
+    await controller.sweep()
+    expect(store.sandbox("session-a")).toBeNull()
+  })
+
+  test("実行の呼び出し自体が失敗しても、プロセスを止める", async () => {
+    await call("/create", a)
+    driver.failExec = true
+    expect((await call("/exec", { ...a, command: "id" })).status).toBe(500)
+    expect(driver.reaped).toEqual([...driver.containers])
+  })
+
+  test("再起動時に、前回のプロセスを止めてから使う。止められなければ捨てる", async () => {
+    await call("/create", a)
+    await controller.recover()
+    expect(driver.reaped).toEqual([...driver.containers])
+    expect(store.sandbox("session-a")?.state).toBe("ready")
+    driver.failReap = true
+    await controller.recover()
+    expect(driver.containers.size).toBe(0)
+  })
+
   test("プロセスを止められなければ、agent-sandbox ごと捨てる", async () => {
     await call("/create", a)
     driver.failReap = true
@@ -230,6 +280,7 @@ describe("回収", () => {
       container: "half",
       state: "creating",
       expiresAt: idleMs,
+      diesAt: lifetimeMs,
     })
     await controller.recover()
     expect([...driver.containers]).toEqual(kept)

@@ -8,10 +8,12 @@ export type Sandbox = {
   container: string
   state: SandboxState
   expiresAt: number
+  /** 使い続けていても、この時刻にコンテナ自体が終了する */
+  diesAt: number
 }
 
 const columns =
-  "session_id AS sessionId, user_id AS userId, container, state, expires_at AS expiresAt"
+  "session_id AS sessionId, user_id AS userId, container, state, expires_at AS expiresAt, dies_at AS diesAt"
 
 export class Store {
   private readonly db: Database
@@ -32,6 +34,7 @@ export class Store {
         container TEXT NOT NULL UNIQUE,
         state TEXT NOT NULL CHECK (state IN ('creating', 'ready', 'removing')),
         expires_at INTEGER NOT NULL,
+        dies_at INTEGER NOT NULL,
         FOREIGN KEY (session_id, user_id) REFERENCES sessions (session_id, user_id)
       ) STRICT;
     `)
@@ -70,7 +73,7 @@ export class Store {
   insert(sandbox: Sandbox) {
     this.db
       .query(
-        "INSERT INTO sandboxes (session_id, user_id, container, state, expires_at) VALUES (?, ?, ?, ?, ?)",
+        "INSERT INTO sandboxes (session_id, user_id, container, state, expires_at, dies_at) VALUES (?, ?, ?, ?, ?, ?)",
       )
       .run(
         sandbox.sessionId,
@@ -78,6 +81,7 @@ export class Store {
         sandbox.container,
         sandbox.state,
         sandbox.expiresAt,
+        sandbox.diesAt,
       )
   }
 
@@ -89,7 +93,9 @@ export class Store {
 
   setExpiry(container: string, expiresAt: number) {
     this.db
-      .query("UPDATE sandboxes SET expires_at = ? WHERE container = ?")
+      .query(
+        "UPDATE sandboxes SET expires_at = MIN(?, dies_at) WHERE container = ?",
+      )
       .run(expiresAt, container)
   }
 
