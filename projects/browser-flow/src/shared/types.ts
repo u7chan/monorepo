@@ -31,7 +31,11 @@ export type StepShot = {
   hiddenKeys?: string[][]
 }
 
-export type StepLog = { ms: number | null; details: string[]; shot?: StepShot }
+export type TakenDetail = { key: string; row?: number; source: string | null; image?: string }
+
+export type StepDetail = string | TakenDetail
+
+export type StepLog = { ms: number | null; details: StepDetail[]; shot?: StepShot }
 
 export type Run = {
   id?: string

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'bun:test'
 import { openBrowser, openPage } from '../../src/server/browser'
 import { runFlow } from '../../src/server/runs/run-flow'
 import type { TakenShot } from '../../src/server/runs/shots'
-import type { PageAction, PageField, PageList } from '../../src/shared/types'
+import type { PageAction, PageField, PageList, StepDetail } from '../../src/shared/types'
 import { demoCredentials } from '../../demo/accounts'
 import {
   click,
@@ -96,17 +96,20 @@ describe('途中で URL を開く', () => {
 })
 
 describe('画像の取得', () => {
-  it('ログには、画像ごとの HTML の次に、その画像から取得した名前を残す', async () => {
+  it('ログには、画像ごとの HTML と、その画像から取得した名前を残す', async () => {
     const { origin } = started(
       servePage(`<img id="a" src="/silver.png" srcset="/bronze.png 1x"><img id="b" src="/silver.png">
         <ul><li><picture><source srcset="/gold.png"><img src="/default.png"></picture></li></ul>`),
     )
-    const details: string[] = []
+    const details: StepDetail[] = []
     const list = plainList('img')
     const fields = [{ name: 'a', css: '#a' }, { name: 'b', css: '#b' }, list]
-    await runFlow(flowWith(origin, fields), { ...options, onDetail: (text) => details.push(text) })
-    const names = details.flatMap((text, at) => (text.startsWith('<img') ? [details[at + 1]] : []))
-    expect(names).toEqual(['bronze', 'silver', 'gold'].map((name) => `画像のファイル名: ${name}`))
+    await runFlow(flowWith(origin, fields), {
+      ...options,
+      onDetail: (detail) => details.push(detail),
+    })
+    const names = details.flatMap((detail) => (typeof detail === 'object' ? [detail.image] : []))
+    expect(names).toEqual(['bronze', 'silver', 'gold'])
   })
 
   it('ファイル名を、拡張子とクエリーを除いて返す', async () => {
@@ -175,6 +178,28 @@ describe('一覧の取得', () => {
     expect(hiddenKeys).toEqual([])
   })
 
+  it('ログには、何件目のどの項目かを残し、要素がない項目も示す', async () => {
+    const { origin } = started(servePage('<li><b>x</b><i>1</i><i>2</i></li><li><b>y</b></li>'))
+    const field = listOf('a', {
+      cells: [
+        { name: 'title', css: 'b' },
+        { name: 'tags', css: 'i', many: true },
+      ],
+    })
+    const details: StepDetail[] = []
+    await runFlow(flowWith(origin, [field]), {
+      ...options,
+      onDetail: (detail) => details.push(detail),
+    })
+    expect(details.filter((detail) => typeof detail === 'object')).toEqual([
+      { key: 'title', row: 1, source: '<b>x</b>' },
+      { key: 'tags', row: 1, source: '<i>1</i>' },
+      { key: 'tags', row: 1, source: '<i>2</i>' },
+      { key: 'title', row: 2, source: '<b>y</b>' },
+      { key: 'tags', row: 2, source: null },
+    ])
+  })
+
   it('先頭と、項目の要素がない行を飛ばし、中身が空の行は残す', async () => {
     const { origin } = started(
       servePage(
@@ -186,11 +211,11 @@ describe('一覧の取得', () => {
       limit: 2,
       cells: [{ name: 'title', css: 'b', required: true }],
     })
-    const details: string[] = []
+    const details: StepDetail[] = []
     const taken: TakenShot[] = []
     const outcome = await runFlow(flowWith(origin, [field]), {
       stepTimeoutMs: 1000,
-      onDetail: (text) => details.push(text),
+      onDetail: (detail) => details.push(detail),
       onShot: (_, shot) => taken.push(shot),
     })
     expect(outcome).toMatchObject({ values: { a: [{ title: '' }, { title: 'x' }] } })
@@ -248,14 +273,14 @@ describe('一覧の取得', () => {
       ],
       [fillSecret('ID')],
     )
-    const details: string[] = []
+    const details: StepDetail[] = []
     const outcome = await runFlow(flow, {
       credentials: new Map([['ID', '秘密の値']]),
       stepTimeoutMs: 1000,
-      onDetail: (text) => details.push(text),
+      onDetail: (detail) => details.push(detail),
     })
     expect(outcome).toMatchObject({ values: { a: ['*** です'], b: [{ c: '***', d: ['***'] }] } })
-    expect(details.join()).not.toContain('秘密の値')
+    expect(JSON.stringify(details)).not.toContain('秘密の値')
   })
 })
 
@@ -477,8 +502,11 @@ describe('runFlow', () => {
         700,
       )
       const flow = flowWith(origin, { 値: 'p' }, [click('更新')])
-      const details: string[] = []
-      const outcome = await runFlow(flow, { ...options, onDetail: (text) => details.push(text) })
+      const details: StepDetail[] = []
+      const outcome = await runFlow(flow, {
+        ...options,
+        onDetail: (detail) => details.push(detail),
+      })
       expect(outcome).toMatchObject({ values: { 値: '更新後' } })
       expect(details).not.toContain('通信が終わる前に進みました（古い内容かもしれません）')
     })
@@ -486,8 +514,11 @@ describe('runFlow', () => {
     it('通信が続くページでは、待つのを打ち切って取得し、ログに残す', async () => {
       const { origin } = serveLateData(`<p>表示中</p><script>${load()}</script>`, 8000)
       const flow = flowWith(origin, { 値: 'p' })
-      const details: string[] = []
-      const outcome = await runFlow(flow, { ...options, onDetail: (text) => details.push(text) })
+      const details: StepDetail[] = []
+      const outcome = await runFlow(flow, {
+        ...options,
+        onDetail: (detail) => details.push(detail),
+      })
       expect(outcome).toMatchObject({ values: { 値: '表示中' } })
       expect(details).toContain('通信が終わる前に進みました（古い内容かもしれません）')
     })
@@ -509,13 +540,13 @@ describe('runFlow', () => {
     ['全角で出た', '12345678', '１２３４５６７８', '***'],
   ])('%s数字のシークレットを、値と実行ログの両方で伏せる', async (_, secret, shown, value) => {
     const { origin } = started(servePage(`<label>ID <input></label><p>${shown}</p>`))
-    const details: string[] = []
+    const details: StepDetail[] = []
     const outcome = await runFlow(flowWith(origin, { 番号: 'p' }, [fillSecret('ID')]), {
       ...options,
       credentials: new Map([['ID', secret]]),
-      onDetail: (text) => details.push(text),
+      onDetail: (detail) => details.push(detail),
     })
-    expect(details.slice(1)).toEqual(['「番号」を探す場所: p', '***'])
+    expect(details.slice(1)).toEqual(['「番号」を探す場所: p', { key: '番号', source: '***' }])
     expect(outcome).toEqual({ status: 'succeeded', values: { 番号: value } })
   })
 
@@ -543,10 +574,10 @@ describe('runFlow', () => {
   ])('%sシークレットを、実行ログに残さない', async (_, body) => {
     const { origin } = started(servePage(`<label>ID <input></label>${body}`))
     const flow = flowWith(origin, { 名前: 'p' }, [fillSecret('ID')])
-    const details: string[] = []
-    const outcome = await runFlow(flow, { ...options, onDetail: (text) => details.push(text) })
+    const details: StepDetail[] = []
+    const outcome = await runFlow(flow, { ...options, onDetail: (detail) => details.push(detail) })
     expect(outcome).toMatchObject({ values: { 名前: '***' } })
-    expect(details.at(-1)).toBe('***')
+    expect(details.at(-1)).toEqual({ key: '名前', source: '***' })
   })
 
   it('隠れた部分でタグに分かれたシークレットも、実行ログに残さない', async () => {
@@ -554,10 +585,10 @@ describe('runFlow', () => {
       servePage('<label>ID <input></label><p>表示<i hidden><b>demo</b><b>-user</b></i></p>'),
     )
     const flow = flowWith(origin, { 名前: 'p' }, [fillSecret('ID')])
-    const details: string[] = []
-    const outcome = await runFlow(flow, { ...options, onDetail: (text) => details.push(text) })
+    const details: StepDetail[] = []
+    const outcome = await runFlow(flow, { ...options, onDetail: (detail) => details.push(detail) })
     expect(outcome).toMatchObject({ values: { 名前: '表示' } })
-    expect(details.at(-1)).toBe('***')
+    expect(details.at(-1)).toEqual({ key: '名前', source: '***' })
   })
 
   it('要素が複数あると失敗の理由を示す', async () => {

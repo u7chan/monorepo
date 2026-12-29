@@ -6,7 +6,7 @@ import { createLogins } from '../src/server/logins'
 import { inspectPage } from '../src/server/pages/inspect'
 import { runFlow } from '../src/server/runs/run-flow'
 import { createService } from '../src/server/service'
-import type { PageAction } from '../src/shared/types'
+import type { PageAction, StepDetail } from '../src/shared/types'
 import { colorAt, click, fillSecret, flowWith, serve, temporaryDir } from './helpers'
 
 const userId = 'secret-user'
@@ -107,16 +107,16 @@ async function run(all = actions, css = 'p') {
   const credentials = credentialsOf()
   const flow = flowWith(server.origin, { 値: css }, all)
   const login = logins.open({ owner: 'a', url: server.origin, actions: all, credentials })
-  const details: string[] = []
+  const details: StepDetail[] = []
   const steps: number[] = []
   const outcome = await runFlow(flow, {
     credentials,
     login,
     stepTimeoutMs: 1500,
     onStep: (step) => steps.push(step),
-    onDetail: (text) => details.push(text),
+    onDetail: (detail) => details.push(detail),
   })
-  return { outcome, details: details.join(), steps }
+  return { outcome, details: JSON.stringify(details), steps }
 }
 
 describe('ログインの使い回し', () => {

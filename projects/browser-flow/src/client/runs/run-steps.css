@@ -87,6 +87,38 @@
       font-weight: 400;
     }
 
+    .row {
+      margin-top: 8px;
+      padding-top: 6px;
+      border-top: 1px solid var(--color-divider);
+      color: var(--color-text);
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .taken-line {
+      display: grid;
+      grid-template-columns: minmax(72px, 128px) minmax(0, 1fr);
+      gap: 0 12px;
+      padding-block: 2px;
+    }
+
+    .key {
+      color: var(--color-text);
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .image {
+      display: block;
+    }
+
+    @media (width < 48rem) {
+      .taken-line {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+
     .folded {
       font-weight: 400;
 

@@ -1,4 +1,5 @@
-import type { Run, Values } from '../../shared/types'
+import { Fragment } from 'hono/jsx/dom'
+import type { Run, StepDetail, Values } from '../../shared/types'
 import { CheckIcon, CloseIcon } from '../ui/icons'
 import { Spinner } from '../ui/spinner'
 import { foldLines } from './fold-lines'
@@ -30,37 +31,69 @@ function formatDuration(ms: number) {
   return ms < 1000 ? `${ms}ミリ秒` : `${(ms / 1000).toFixed(1)}秒`
 }
 
-function Detail({ text, values }: { text: string; values: Values }) {
-  if (!text.startsWith('<')) return <code>{text}</code>
-  return (
-    <code>
-      {splitTakenText(text, values).map((part, index) =>
-        part.isTaken ? <mark key={index}>{part.text}</mark> : part.text,
-      )}
-    </code>
+function Source({ text, values }: { text: string; values: Values }) {
+  if (!text.startsWith('<')) return text
+  return splitTakenText(text, values).map((part, index) =>
+    part.isTaken ? <mark key={index}>{part.text}</mark> : part.text,
   )
 }
 
-type DetailsProps = { lines: string[]; values: Values; state: keyof typeof stateLabels }
+function Detail({ detail, values }: { detail: StepDetail; values: Values }) {
+  if (typeof detail === 'string')
+    return (
+      <code>
+        <Source text={detail} values={values} />
+      </code>
+    )
+  const { key, source, image } = detail
+  return (
+    <div class="taken-line">
+      <span class="key">{key}</span>
+      <code>
+        {source === null ? '要素がありません' : <Source text={source} values={values} />}
+        {image !== undefined && (
+          <span class="image">
+            画像のファイル名: <mark>{image}</mark>
+          </span>
+        )}
+      </code>
+    </div>
+  )
+}
+
+const rowOf = (detail: StepDetail | undefined) =>
+  typeof detail === 'object' ? detail.row : undefined
+
+function DetailLines({ lines, values }: { lines: StepDetail[]; values: Values }) {
+  return lines.map((detail, line) => {
+    const row = rowOf(detail)
+    return (
+      <Fragment key={line}>
+        {row !== undefined && row !== rowOf(lines[line - 1]) && <p class="row">{row} 件目</p>}
+        <Detail detail={detail} values={values} />
+      </Fragment>
+    )
+  })
+}
+
+type DetailsProps = { lines: StepDetail[]; values: Values; state: keyof typeof stateLabels }
 
 function Details({ lines, values, state }: DetailsProps) {
   // 途中と失敗では末尾を残す: 今していることや、失敗の原因は最後の行に出る
   const { head, folded, tail } = foldLines(lines, state === 'done' ? 'head' : 'tail')
-  const show = (part: string[]) =>
-    part.map((text, line) => <Detail key={line} text={text} values={values} />)
   return (
     <>
-      {show(head)}
+      <DetailLines lines={head} values={values} />
       {folded.length > 0 && (
         <details class="folded">
           <summary>
             <span class="open">ほか {folded.length} 行を表示</span>
             <span class="close">{folded.length} 行を折りたたむ</span>
           </summary>
-          {show(folded)}
+          <DetailLines lines={folded} values={values} />
         </details>
       )}
-      {show(tail)}
+      <DetailLines lines={tail} values={values} />
     </>
   )
 }

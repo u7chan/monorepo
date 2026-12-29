@@ -21,4 +21,13 @@ describe('foldLines', () => {
       tail: ['3', '4', '5'],
     })
   })
+
+  it('一覧の 1 件の途中では切らない', () => {
+    const rows = [1, 1, 2, 2].map((row) => ({ key: 'a', row, source: 'x' }))
+    expect(foldLines(['1', '2', ...rows], 'head')).toEqual({
+      head: ['1', '2'],
+      folded: rows,
+      tail: [],
+    })
+  })
 })
