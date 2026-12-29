@@ -177,11 +177,25 @@ test('署名鍵が正常でも PIN のハッシュが壊れていれば、ログ
   }
 })
 
-test('長さは正しいが復号できないハッシュでも、照合時に 503 になる', async () => {
+test('復号できないハッシュは 503 になり、誤入力には数えず、それまでの誤入力は残す', async () => {
   const app = build()
   await send(app, 'setup', PIN)
   const path = join(dataDir, 'auth.json')
-  const stored = JSON.parse(readFileSync(path, 'utf8')) as { pinHash: string; sessionKey: string }
+  const valid = readFileSync(path, 'utf8')
+  const stored = JSON.parse(valid) as { pinHash: string; sessionKey: string }
+  for (let i = 0; i < 3; i++) expect((await send(app, 'login', '000000')).status).toBe(401)
+
+  writeFileSync(path, JSON.stringify({ ...stored, pinHash: `${stored.pinHash.slice(0, -1)}/` }))
+  for (let i = 0; i < 6; i++) expect((await send(app, 'login', PIN)).status).toBe(503)
+
+  writeFileSync(path, valid)
+  expect((await send(app, 'login', '000000')).status).toBe(401)
+  expect((await send(app, 'login', PIN)).status).toBe(204)
+
+  for (let i = 0; i < 4; i++) expect((await send(app, 'login', '000000')).status).toBe(401)
   writeFileSync(path, JSON.stringify({ ...stored, pinHash: `${stored.pinHash.slice(0, -1)}/` }))
   expect((await send(app, 'login', PIN)).status).toBe(503)
+  writeFileSync(path, valid)
+  expect((await send(app, 'login', '000000')).status).toBe(401)
+  expect((await send(app, 'login', PIN)).status).toBe(429)
 })

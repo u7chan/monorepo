@@ -41,17 +41,22 @@ export function createAuth({ dataDir, now = Date.now }: { dataDir: string; now?:
   }
 
   // 照合の後に数えると、同時に送られた試行が上限をすり抜ける
-  const reserveAttempt = (client: string) => {
+  const reserveAttempt = (client: string, at: number) => {
     for (const [key, times] of attempts) {
-      const active = (time: number) => now() - time < LOCK_MS
+      const active = (time: number) => at - time < LOCK_MS
       const recent = times.length >= MAX_FAILURES && active(times.at(-1)!) ? times : times.filter(active)
       if (recent.length) attempts.set(key, recent)
       else attempts.delete(key)
     }
     const times = attempts.get(client) ?? []
-    if (times.length >= MAX_FAILURES) return Math.ceil((times.at(-1)! + LOCK_MS - now()) / 1000)
-    attempts.set(client, [...times, now()])
+    if (times.length >= MAX_FAILURES) return Math.ceil((times.at(-1)! + LOCK_MS - at) / 1000)
+    attempts.set(client, [...times, at])
     return 0
+  }
+  const cancelAttempt = (client: string, at: number) => {
+    const times = attempts.get(client) ?? []
+    const index = times.indexOf(at)
+    if (index >= 0) attempts.set(client, times.toSpliced(index, 1))
   }
 
   return {
@@ -81,11 +86,13 @@ export function createAuth({ dataDir, now = Date.now }: { dataDir: string; now?:
     async login(pin: string, client: string): Promise<LoginResult> {
       const stored = read()
       if (typeof stored === 'string') return { status: stored }
-      const seconds = reserveAttempt(client)
+      const at = now()
+      const seconds = reserveAttempt(client, at)
       if (seconds > 0) return { status: 'locked', seconds }
       try {
         if (!(await Bun.password.verify(pin, stored.pinHash))) return { status: 'wrong' }
       } catch (cause) {
+        cancelAttempt(client, at)
         console.error('Failed to verify the PIN', cause)
         return { status: 'broken' }
       }
