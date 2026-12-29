@@ -83,6 +83,12 @@ export function createLogins(keepMs = defaultKeepMs) {
       if (used && kept.get(owner) === used) remove(owner)
     }
 
+    const canKeep = () => {
+      const current = kept.get(owner)
+      const isReplaced = isResumed && current !== undefined && current !== used
+      return version === versionOf(owner) && !isReplaced
+    }
+
     const drop = () => {
       if (isResumed) removeUsed()
     }
@@ -142,7 +148,7 @@ export function createLogins(keepMs = defaultKeepMs) {
       },
 
       keepCheckpoint() {
-        if (arrivedAt === null || !checkpointState || version !== versionOf(owner)) return
+        if (arrivedAt === null || !checkpointState || !canKeep()) return
         // 読みやすく直した手順をキーにしない: 中止すると画面には届かず、次も元の手順で頼まれる
         keep(owner, { key: keyOf(actions), url: arrivedAt, state: checkpointState })
       },
@@ -153,9 +159,7 @@ export function createLogins(keepMs = defaultKeepMs) {
         try {
           // ログインの直後の状態で済ませない: 操作のたびに Cookie を変えるサイトでは、もう使えない
           const state = await page.context().storageState({ indexedDB: true })
-          const current = kept.get(owner)
-          const isReplaced = isResumed && current !== undefined && current !== used
-          if (version !== versionOf(owner) || isReplaced) return
+          if (!canKeep()) return
           keep(owner, { key: keyOf(operated), url: arrivedAt, state })
         } catch (error) {
           console.error(error)

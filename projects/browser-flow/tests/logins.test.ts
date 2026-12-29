@@ -427,6 +427,21 @@ describe('ログインの使い回し', () => {
     expect(counts).toEqual([1, 1, 2])
   })
 
+  it('確かめている間に別の処理が保存していたら、中止しても古い状態で上書きしない', async () => {
+    await inspect()
+    const request = { owner: 'a', url: server.origin, actions, credentials: credentialsOf() }
+    const browser = await openBrowser()
+    const older = logins.open(request)!
+    const { page } = (await older.resume(browser, 1500))!
+    await older.checkpoint(page)
+    rotates = true
+    await inspect()
+    older.keepCheckpoint()
+    await browser.close()
+    expect(await inspect()).toMatchObject({ resumed: 2 })
+    expect(loginCount).toBe(1)
+  })
+
   it('ログインの終わりは 1 つだけ受け付ける', () => {
     expect(readActions(actions)).toEqual(actions)
     expect(readActions([actions[1], actions[1]])).toBeNull()
