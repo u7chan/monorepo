@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'hono/jsx/dom'
+import { useLayoutEffect, useState } from 'hono/jsx/dom'
 import './elapsed.css'
 import { formatElapsed } from './format-elapsed'
 
 export function Elapsed({ since }: { since: number }) {
   const [text, setText] = useState(formatElapsed(Date.now() - since))
-  useEffect(() => {
+  // useEffect にしない: 次の描画まで動かず、裏のタブで先に外れると、タイマーが止まらず表示が戻る
+  useLayoutEffect(() => {
     const show = () => setText(formatElapsed(Date.now() - since))
     show()
     // 1 秒間隔にしない: 間隔のずれが積もると、表示が 1 秒飛ぶ
