@@ -4,8 +4,8 @@ import { join } from 'node:path'
 import { demoAccount } from '../../demo/site'
 import { createApp } from '../../src/server/app'
 import { createSecretKey } from '../../src/server/credentials/secret-key'
-import type { FlowList, PageAction, PageView } from '../../src/shared/types'
-import { registerPin, serveDemoSite, temporaryDir } from '../helpers'
+import type { FlowList, PageAction } from '../../src/shared/types'
+import { readView, registerPin, serveDemoSite, temporaryDir } from '../helpers'
 
 const base = 'http://127.0.0.1:3000'
 let site: ReturnType<typeof serveDemoSite>
@@ -110,7 +110,7 @@ describe('シークレットの登録', () => {
     await registerAccount(draft.id)
     const { url, actions } = flowOf()
     const opened = await send('POST', '/api/pages', { id: draft.id, url, actions })
-    const view = (await opened.json()) as PageView
+    const view = await readView(opened)
     expect(view.stopped).toBeNull()
     expect(view.shots.at(-1)?.texts.map(({ text }) => text)).toContain('12,480 pt')
 
@@ -188,7 +188,7 @@ describe('シークレットを使える範囲', () => {
     const other = serveDemoSite()
     const { url, actions } = flowOf(other.origin)
     const opened = await send('POST', '/api/pages', { id, url, actions })
-    expect(((await opened.json()) as PageView).stopped).toContain('登録されていません')
+    expect((await readView(opened)).stopped).toContain('登録されていません')
     const change = { before: (await list()).flows[0]?.definition, after: flowOf(other.origin) }
     expect((await send('PUT', `/api/flows/${id}`, change)).status).toBe(200)
     await other.stop()
@@ -285,7 +285,7 @@ describe('暗号鍵', () => {
         url: flowOf().url,
         actions: [fill('ID', 'ID')],
       })
-      expect(((await opened.json()) as PageView).stopped).toBeNull()
+      expect((await readView(opened)).stopped).toBeNull()
     }
   })
 

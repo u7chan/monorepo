@@ -2,6 +2,7 @@ import {
   chromium,
   errors,
   type Browser,
+  type BrowserContextOptions,
   type ElementHandle,
   type Locator,
   type Page,
@@ -23,8 +24,12 @@ export async function openBrowser(): Promise<Browser> {
   }
 }
 
-export async function openPage(browser: Browser, timeoutMs: number): Promise<Page> {
-  const page = await browser.newPage({ locale: 'ja-JP' })
+export async function openPage(
+  browser: Browser,
+  timeoutMs: number,
+  storageState?: BrowserContextOptions['storageState'],
+): Promise<Page> {
+  const page = await browser.newPage({ locale: 'ja-JP', storageState })
   page.setDefaultTimeout(timeoutMs)
   return page
 }

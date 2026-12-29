@@ -1,6 +1,6 @@
 import type { ElementHandle, Locator, Page } from 'playwright'
 import type { ShotMark, StepShot } from '../../shared/types'
-import { coverSecrets } from '../pages/cover'
+import { coverSecrets, type Entered } from '../pages/cover'
 
 export type TakenShot = StepShot & { image: Uint8Array }
 
@@ -13,8 +13,6 @@ export type ShotPlace = {
 }
 
 type FoundPlace = { elements: ElementHandle<Node>[]; key?: string[]; cells: Cell[] }
-
-type Secrecy = { mask: (text: string) => string; filled: ElementHandle[] }
 
 const timeoutMs = 3000
 
@@ -76,7 +74,7 @@ function findHiddenKeys(places: ShotPlace[], marks: ShotMark[]): string[][] {
 
 export async function takeStepShot(
   page: Page,
-  { mask, filled }: Secrecy,
+  entered: Entered,
   places: ShotPlace[],
 ): Promise<TakenShot> {
   const marks = await page.evaluate(showElements, await findElements(places))
@@ -85,7 +83,7 @@ export async function takeStepShot(
     type: 'jpeg',
     quality: 75,
     timeout: timeoutMs,
-    mask: await coverSecrets(page, mask, filled),
+    mask: await coverSecrets(page, entered),
     maskColor: '#767676',
   })
   const hasKeys = places.some(({ key }) => key)

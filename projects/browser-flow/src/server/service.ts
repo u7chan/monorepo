@@ -7,6 +7,7 @@ import { originOf, requiredCredentials, type Flow } from './flows/definition'
 import { loadFlows } from './flows/load'
 import { createOrder } from './flows/order'
 import { createPermissions } from './mcp/permissions'
+import { createLogins } from './logins'
 import { createMcpToken } from './mcp/token'
 import { createRecords } from './runs/records'
 import { createRuns } from './runs/runs'
@@ -30,6 +31,7 @@ export function createService(options: ServiceOptions) {
   const order = createOrder(dataDir)
   const credentials = createCredentials(dataDir, createSecretKey(keysDir, secretKey))
   const permissions = createPermissions(dataDir)
+  const logins = createLogins()
   const mcpToken = createMcpToken(dataDir)
   const runs = createRuns(records, { stepTimeoutMs })
 
@@ -80,7 +82,7 @@ export function createService(options: ServiceOptions) {
     }
   }
 
-  async function startRun(flow: Flow): Promise<string> {
+  async function startRun(flow: Flow, { reusesLogin = false } = {}): Promise<string> {
     const names = requiredCredentials(flow.definition.actions)
     const values = await credentials.read(flow.id, originOf(flow.definition), names)
     const unregistered = names.filter((name) => !values.has(name))
@@ -88,7 +90,11 @@ export function createService(options: ServiceOptions) {
       throw new RunRefusedError(`シークレットが登録されていません: ${unregistered.join(', ')}`)
     if (runs.current()) throw new RunRefusedError('別のフローを実行中です')
     const id = crypto.randomUUID()
-    void runs.run(flow, values, id).catch(console.error)
+    const { url, actions } = flow.definition
+    const login = reusesLogin
+      ? logins.open({ owner: flow.id, url, actions, credentials: values })
+      : null
+    void runs.run(flow, values, id, login).catch(console.error)
     return id
   }
 
@@ -101,6 +107,7 @@ export function createService(options: ServiceOptions) {
     order,
     credentials,
     permissions,
+    logins,
     mcpToken,
     runs,
     listFlows,

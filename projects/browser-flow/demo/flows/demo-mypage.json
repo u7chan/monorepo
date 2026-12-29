@@ -25,7 +25,8 @@
         "by": "role",
         "role": "button",
         "name": "ログイン"
-      }
+      },
+      "endsLogin": true
     }
   ],
   "fields": [

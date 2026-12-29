@@ -3,6 +3,7 @@ import type { PageFlow, Values } from '../../shared/types'
 import type { Credentials } from '../credentials/credentials'
 import { readPageFlow } from '../flows/definition'
 import { missingInput } from '../flows/edit'
+import type { LoginSession } from '../logins'
 import { runFlow } from './run-flow'
 
 type TestRequest = { id?: string | null; flow: PageFlow }
@@ -17,11 +18,13 @@ export async function testFlow(
   flow: PageFlow,
   credentials: Credentials,
   stepTimeoutMs?: number,
+  login: LoginSession | null = null,
 ): Promise<{ values: Values; ms: number } | { error: string }> {
   const startedAt = performance.now()
   let step = 0
   const outcome = await runFlow(flow, {
     credentials,
+    login,
     stepTimeoutMs,
     onStep(index) {
       step = index

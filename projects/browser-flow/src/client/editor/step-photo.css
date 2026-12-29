@@ -46,6 +46,10 @@
       opacity: 0.45;
     }
 
+    .live {
+      animation: var(--appear);
+    }
+
     .photo button,
     .chosen {
       position: absolute;

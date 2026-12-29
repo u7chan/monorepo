@@ -1,4 +1,5 @@
 import { signal } from 'hono/jsx/signal'
+import { operationsOf } from '../../shared/login'
 import { describeTarget } from '../../shared/describe'
 import { normalizePageUrl } from '../../shared/page-url'
 import type {
@@ -21,6 +22,7 @@ import { api } from '../api'
 import { isSignedOut } from '../auth/auth-store'
 import { openCredentials, originOf, registeredNames } from '../credentials/credentials-store'
 import { loadFlows, openProblem } from '../flows/flows-store'
+import { readPageEvents } from './page-events'
 import { centerOf, groupsAt, onlyCell, type Point } from './list-range'
 import {
   cellAt,
@@ -51,7 +53,7 @@ export type KeptEdit = {
   unsaved: { content: DraftContent; version: string | null; base: PageFlow | null } | null
 }
 
-export type Progress = { text: string; tone: 'done' | 'todo' | 'bad' }
+export type Progress = { text: string; tone: 'done' | 'todo' | 'bad' | 'running' }
 
 export const editorOpen = signal(false)
 export const editingFlow = signal<FlowSummary | null>(null)
@@ -61,7 +63,9 @@ export const picks = signal<Pick[]>([])
 export const flowName = signal('')
 export const flowDescription = signal('')
 export const keepsShots = signal(true)
-export const shots = signal<PageShot[]>([])
+// null は、ログイン済みで飛ばした手順。編集画面を開いてから、まだ一度も撮っていない
+export const shots = signal<(PageShot | null)[]>([])
+export const startedLoggedIn = signal(false)
 export const selected = signal<Selection>('open')
 export const addingAt = signal<number | null>(null)
 export const repicking = signal<number | null>(null)
@@ -73,6 +77,9 @@ export const editorError = signal('')
 export const stopped = signal('')
 export const draftWarning = signal('')
 
+// shots に直接入れない: 途中で接続が切れたときに、確かめ終えた写真とみなしてしまう
+const liveShots = signal<(PageShot | null)[]>([])
+const checkingCount = signal(0)
 const confirmed = signal(false)
 export const editorId = signal<string | null>(null)
 const savedDraft = signal<DraftContent | null>(null)
@@ -109,6 +116,7 @@ export function openEditor(
   steps.value = (draft?.steps ?? flow?.definition.actions ?? []).map(newStep)
   picks.value = saved?.fields ?? []
   shots.value = []
+  startedLoggedIn.value = false
   confirmed.value = false
   editorId.value = draft?.id ?? flow?.id ?? null
   savedContent.value = draftContent()
@@ -117,6 +125,7 @@ export function openEditor(
   draftBase = draft ? draft.base : (flow?.definition ?? null)
   draftWarning.value = draft ? warnChangedFlow(draft.base, flow?.definition ?? null) : ''
   checking.value = false
+  liveShots.value = []
   previewing.value = false
   savingFlow.value = false
   editorError.value = ''
@@ -209,7 +218,7 @@ export const editorAlerts = () =>
 // 写真の枚数で決めない: 最後の手順を外すと枚数は足りるが、値は外す前のまま残る
 export const isConfirmed = () => confirmed.value
 
-export function shownShot(): PageShot | undefined {
+export function shownShot(): PageShot | null | undefined {
   if (selected.value === 'open') return shots.value[0]
   if (selected.value === 'take') return isConfirmed() ? shots.value.at(-1) : undefined
   return shots.value[steps.value.findIndex(({ id }) => id === selected.value)]
@@ -218,7 +227,7 @@ export function shownShot(): PageShot | undefined {
 function keepShots(index: number, chosen = shots.value[index]?.chosen ?? null) {
   shots.value = shots.value
     .slice(0, index + 1)
-    .map((shot, at) => (at === index ? { ...shot, chosen } : shot))
+    .map((shot, at) => (at === index && shot ? { ...shot, chosen } : shot))
   confirmed.value = false
   stopped.value = ''
 }
@@ -246,6 +255,12 @@ export function removeStep(index: number) {
 export function rewriteStep(index: number, text: string) {
   keepShots(index)
   steps.value = steps.value.map((step, at) => (at === index ? { ...step, text } : step))
+}
+
+export function markLoginEnd(index: number, isEnd: boolean) {
+  steps.value = steps.value.map(({ endsLogin: _, ...step }, at) =>
+    at === index && isEnd ? { ...step, endsLogin: true } : step,
+  )
 }
 
 export function changeInput(index: number, credential: string | null) {
@@ -504,9 +519,9 @@ function missingInStep(step: Step): string {
   return credentialNames().includes(step.credential) ? '' : 'シークレットを登録'
 }
 
-function toAction({ kind, target, text, credential }: Step): PageAction[] {
+function toAction({ kind, target, text, credential, endsLogin }: Step): PageAction[] {
   if (!target) return []
-  if (kind === 'click') return [{ kind, target }]
+  if (kind === 'click') return [{ kind, target, ...(endsLogin && { endsLogin }) }]
   return [credential === null ? { kind, target, text } : { kind, target, credential }]
 }
 
@@ -562,7 +577,7 @@ function keepsSavedSteps(): boolean {
   return (
     !!saved &&
     actions.length === steps.value.length &&
-    isSame([url, actions], [saved.url, saved.actions])
+    isSame([url, operationsOf(actions)], [saved.url, operationsOf(saved.actions)])
   )
 }
 
@@ -579,21 +594,38 @@ function missingInPicks(): string {
   return cellNames.some((names) => new Set(names).size < names.length) ? '項目の名前が重複' : ''
 }
 
+export const liveShot = () => (checking.value ? liveShots.value.at(-1) : undefined)
+
+export const runningNumber = () =>
+  checking.value ? Math.min(liveShots.value.length + 1, checkingCount.value) : null
+
+function runningProgress(number: number, running: number): Progress {
+  if (number === running) return { text: '実行中', tone: 'running' }
+  return { text: number < running ? '確認済み' : '', tone: 'done' }
+}
+
 function progress(missing: string, isDone: boolean): Progress {
   if (missing) return { text: missing, tone: 'todo' }
   if (isDone) return { text: '確認済み', tone: 'done' }
   return { text: keepsSavedSteps() ? '' : '未確認', tone: 'todo' }
 }
 
-export const openProgress = () =>
-  progress(address.value.trim() ? '' : 'URL を入力', shots.value.length > 0)
+export function openProgress(): Progress {
+  const running = runningNumber()
+  if (running !== null) return runningProgress(1, running)
+  return progress(address.value.trim() ? '' : 'URL を入力', shots.value.length > 0)
+}
 
 export function stepProgress(index: number): Progress {
+  const running = runningNumber()
+  if (running !== null) return runningProgress(index + 2, running)
   if (stopped.value && index === shots.value.length - 1) return { text: 'ここで停止', tone: 'bad' }
   return progress(missingInStep(steps.value[index]!), shots.value.length > index + 1)
 }
 
 export function takeProgress(): Progress {
+  const running = runningNumber()
+  if (running !== null) return runningProgress(steps.value.length + 2, running)
   const missing = missingInPicks()
   if (
     !missing &&
@@ -604,14 +636,31 @@ export function takeProgress(): Progress {
   return progress(missing, isConfirmed())
 }
 
+type CheckedView = Omit<PageView, 'shots'> & { shots: (PageShot | null)[] }
+
 export async function preview() {
   if (!shots.value.length) await check({ onlyOpen: true })
 }
 
-export const checkingText = () =>
-  previewing.value ? 'ページを開いています' : '最初から操作しています'
+function runningText(number: number): string {
+  if (number === 1) return 'ページを開いています'
+  const step = steps.value[number - 2]
+  if (!step) return '値を取得しています'
+  const { kind, target, label } = step
+  const name = label ? `「${label}」` : target && target.by !== 'css' ? describeTarget(target) : ''
+  if (kind === 'click') return `${name && `${name}を`}押しています`
+  return `${name && `${name}に`}入力しています`
+}
 
-export async function check({ onlyOpen = false } = {}) {
+export function checkingText(): string {
+  const number = runningNumber() ?? 1
+  const text = runningText(number)
+  if (previewing.value) return text
+  const start = startedLoggedIn.value ? 'ログイン済みの状態から開始。' : ''
+  return `${start}手順 ${number} / ${checkingCount.value}：${text}`
+}
+
+export async function check({ onlyOpen = false, fresh = false } = {}) {
   const url = address.value.trim()
   if (checking.value || savingFlow.value || !url) return
   const opened = session
@@ -624,6 +673,9 @@ export async function check({ onlyOpen = false } = {}) {
   editorError.value = ''
   stopped.value = ''
   previewing.value = onlyOpen
+  liveShots.value = []
+  startedLoggedIn.value = false
+  checkingCount.value = sent.length + (isWhole && !onlyOpen ? 2 : 1)
   checking.value = true
   try {
     const sentPicks = isWhole ? picks.value : []
@@ -634,25 +686,42 @@ export async function check({ onlyOpen = false } = {}) {
       cells: cells.map((cell) => ({ css: cell.css, many: !!cell.many })),
     }))
     const response = await api.pages.$post({
-      json: { id: editorId.value, url, actions: sent.flatMap(toAction), saved, lists },
+      json: { id: editorId.value, fresh, url, actions: sent.flatMap(toAction), saved, lists },
     })
     if (isSignedOut(response)) return
-    const result = await response.json()
-    if (opened !== session) return
-    if ('error' in result) {
-      editorError.value = result.error
+    let skipped: (PageShot | null)[] = []
+    for await (const event of readPageEvents(response)) {
+      if (opened !== session) return
+      if ('resumed' in event) {
+        startedLoggedIn.value = true
+        skipped = Array.from({ length: event.resumed }, (_, index) => shots.value[index] ?? null)
+        continue
+      }
+      if ('shot' in event) {
+        // resumed のときに入れない: 飛ばしたログインの手順を、操作しているように見せてしまう
+        liveShots.value = [...skipped.splice(0), ...liveShots.value, event.shot]
+        continue
+      }
+      if ('error' in event) {
+        editorError.value = event.error
+        return
+      }
+      showResult({ ...event.view, shots: liveShots.value }, isWhole)
+      if (incomplete && !onlyOpen && event.view.stopped === null) select(incomplete.id)
       return
     }
-    showResult(result, isWhole)
-    if (incomplete && !onlyOpen && result.stopped === null) select(incomplete.id)
+    if (opened === session) editorError.value = '途中で接続が切れました。もう一度確かめてください'
   } catch {
     if (opened === session) editorError.value = 'ページを開けませんでした'
   } finally {
-    if (opened === session) checking.value = false
+    if (opened === session) {
+      checking.value = false
+      liveShots.value = []
+    }
   }
 }
 
-function showResult(result: PageView, isWhole: boolean) {
+function showResult(result: CheckedView, isWhole: boolean) {
   shots.value = result.shots
   confirmed.value = result.stopped === null && isWhole
   steps.value = steps.value.map((step, index) => {
@@ -702,7 +771,7 @@ export function saveProblem(): string {
 export function losesResult(): boolean {
   const flow = editingFlow.value
   if (!flow?.lastRun) return false
-  const taken = ({ url, actions, fields }: PageFlow) => [url, actions, fields]
+  const taken = ({ url, actions, fields }: PageFlow) => [url, operationsOf(actions), fields]
   return !isSame(taken(editedFlow()), taken(flow.definition))
 }
 

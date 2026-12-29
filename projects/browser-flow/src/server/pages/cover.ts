@@ -2,6 +2,12 @@ import type { ElementHandle, Frame, Locator, Page } from 'playwright'
 
 const coveredMark = 'data-browser-flow-covered'
 
+export type Entered = {
+  mask: (text: string) => string
+  filled: ElementHandle[]
+  isResumed: boolean
+}
+
 type Shown = {
   parents: number[]
   fields: string[]
@@ -71,10 +77,9 @@ async function markFrame(frame: Frame, mask: (text: string) => string) {
 
 export async function coverSecrets(
   page: Page,
-  mask: (text: string) => string,
-  filled: ElementHandle[],
+  { mask, filled, isResumed }: Entered,
 ): Promise<Locator[]> {
-  if (!filled.length) return []
+  if (!filled.length && !isResumed) return []
   const frames = page.frames()
   await Promise.all(
     frames.map((frame) =>

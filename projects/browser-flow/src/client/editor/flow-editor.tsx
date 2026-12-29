@@ -16,6 +16,7 @@ import {
   saveFlow,
   saveProblem,
   savingFlow,
+  startedLoggedIn,
 } from './editor-store'
 import './flow-editor.css'
 import { StepList } from './step-list'
@@ -25,7 +26,8 @@ import { canTest, startTest } from './test-run-store'
 function status(): string {
   if (checking.value) return checkingText()
   const note = saveProblem() || (losesResult() ? '保存すると、前回の結果は消えます' : '')
-  return [isDraftSaved() ? '一時保存済み' : '', note].filter(Boolean).join('。')
+  const start = startedLoggedIn.value ? 'ログイン済みの状態から確かめました' : ''
+  return [start, isDraftSaved() ? '一時保存済み' : '', note].filter(Boolean).join('。')
 }
 
 export function FlowEditor() {

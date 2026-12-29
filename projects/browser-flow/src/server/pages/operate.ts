@@ -3,17 +3,13 @@ import type { ElementHandle, Locator, Page } from 'playwright'
 import { describeAction } from '../../shared/describe'
 import type { PageAction, Target } from '../../shared/types'
 import { BrowserError, explain, fillSecret, locate } from '../browser'
+import type { Entered } from './cover'
 
 export class OperationError extends BrowserError {}
 
 export const pickedPlace = 'css:light='
 
-export type Secrecy = {
-  origin: string
-  credentials: Credentials
-  mask: (text: string) => string
-  filled: ElementHandle[]
-}
+export type Secrecy = Entered & { origin: string; credentials: Credentials }
 
 const maxNameLength = 40
 const trialMs = 500

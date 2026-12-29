@@ -10,12 +10,18 @@ import { readFields } from './flows/fields'
 const isString = (value: unknown): value is string => typeof value === 'string'
 
 function readStep(value: DraftStep | undefined): DraftStep | null {
-  const { kind, target, label, text, credential = null } = value ?? {}
+  const { kind, target, label, text, credential = null, endsLogin } = value ?? {}
   if ((kind !== 'click' && kind !== 'fill') || !isString(label) || !isString(text)) return null
   if (credential !== null && !isString(credential)) return null
-  if (target === null) return { kind, target, label, text, credential }
+  const rest = {
+    label,
+    text,
+    credential,
+    ...(kind === 'click' && endsLogin === true && { endsLogin }),
+  }
+  if (target === null) return { kind, target, ...rest }
   const place = readTarget(target)
-  return place && { kind, target: place, label, text, credential }
+  return place && { kind, target: place, ...rest }
 }
 
 function readContent(body: DraftContent | undefined): DraftContent | null {

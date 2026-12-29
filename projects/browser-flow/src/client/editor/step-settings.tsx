@@ -1,5 +1,6 @@
 import { Alert } from '../ui/alert'
 import { Button } from '../ui/button'
+import { CheckButton } from './check-button'
 import { EyeIcon, KeyIcon } from '../ui/icons'
 import { useInitialFocus } from '../ui/use-initial-focus'
 import { Choices } from '../ui/choices'
@@ -10,6 +11,7 @@ import {
   check,
   credentialNames,
   manageCredentials,
+  markLoginEnd,
   preview,
   removeStep,
   rewriteStep,
@@ -53,7 +55,7 @@ export function OpenSettings() {
 function FillText({ step, index }: { step: Step; index: number }) {
   const input = useInitialFocus(!step.text)
   return (
-    <form onSubmit={onSubmit(check)}>
+    <form onSubmit={onSubmit(() => check())}>
       <label for="fill-text">入力する文字</label>
       <input
         id="fill-text"
@@ -104,7 +106,7 @@ function FillCredential({ step, index }: { step: Step; index: number }) {
         シークレットを設定
       </Button>
       <p>
-        確かめるたびに、実際に入力します。ログインに失敗したまま繰り返すと、アカウントがロックされることがあります
+        確かめるときに、実際に入力します。ログインに失敗したまま繰り返すと、アカウントがロックされることがあります
       </p>
     </div>
   )
@@ -130,6 +132,33 @@ function FillInput({ step, index }: { step: Step; index: number }) {
   )
 }
 
+function LoginEnd({ step, index }: { step: Step; index: number }) {
+  return (
+    <div class="login-end">
+      <label>
+        <input
+          type="checkbox"
+          checked={!!step.endsLogin}
+          aria-describedby="login-end-note"
+          onChange={(event: Event) =>
+            markLoginEnd(index, (event.currentTarget as HTMLInputElement).checked)
+          }
+        />
+        ここまでがログイン
+      </label>
+      <p id="login-end-note">
+        次からは、ログイン済みの状態で始めます。最後に使ってから 15
+        分たつか、ログインが切れていたら、ログインからやり直します
+      </p>
+      {step.endsLogin && (
+        <div class="again">
+          <CheckButton look="outline" fresh />
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function StepSettings({ step, index }: { step: Step; index: number }) {
   const stopsHere = stopped.value !== '' && index === shots.value.length - 1
   return (
@@ -139,6 +168,7 @@ export function StepSettings({ step, index }: { step: Step; index: number }) {
       {step.kind === 'click' && (
         <p>確かめるたびに実際に押すので、購入や送信のボタンは選ばないでください</p>
       )}
+      {step.kind === 'click' && step.target && <LoginEnd step={step} index={index} />}
       <Button look="quiet" onClick={() => removeStep(index)}>
         この手順を外す
       </Button>

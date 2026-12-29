@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { chmod, mkdir, readdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { readPageEvents } from '../src/client/editor/page-events'
 import { createApp } from '../src/server/app'
-import type { FlowList, PageAction, PageControl, PageFlow, PageView } from '../src/shared/types'
+import type { FlowList, PageAction, PageControl, PageFlow } from '../src/shared/types'
 import { demoCredentials, registerDemoAccounts } from '../demo/accounts'
 import { createCredentials } from '../src/server/credentials/credentials'
 import { createSecretKey } from '../src/server/credentials/secret-key'
@@ -11,6 +12,7 @@ import {
   demoFlow,
   fillSecret,
   flowWith,
+  readView,
   registerPin,
   serve,
   serveDemoSite,
@@ -566,7 +568,7 @@ describe('画面からの追加、編集、削除', () => {
   })
 
   it('選んだ値をフローとして保存し、実行して、削除できる', async () => {
-    const view = await (await send('POST', '/api/pages', { url: prices().url })).json()
+    const view = await readView(await send('POST', '/api/pages', { url: prices().url }))
     expect(view).toMatchObject({ title: 'ダミー会員サイト' })
     const saved = await send('POST', '/api/flows', prices())
     expect(saved.status).toBe(201)
@@ -598,7 +600,7 @@ describe('画面からの追加、編集、削除', () => {
     const { url } = prices()
     const open = async (actions: PageAction[]) => {
       const response = await send('POST', '/api/pages', { url, actions })
-      const view = (await response.json()) as PageView
+      const view = await readView(response)
       return { ...view, ...view.shots.at(-1)! }
     }
     const target = (controls: PageControl[], name: string) => ({
@@ -653,17 +655,26 @@ describe('画面からの追加、編集、削除', () => {
 
   it('開けないページは理由を返す', async () => {
     const response = await send('POST', '/api/pages', { url: `${site.origin}/unknown` })
-    expect(response.status).toBe(502)
-    expect(await response.json()).toEqual({
-      error: 'ページを開けませんでした: ページが 404 を返しました',
-    })
+    await expect(readView(response)).rejects.toThrow(
+      'ページを開けませんでした: ページが 404 を返しました',
+    )
+  })
+
+  it('写真は、全部の操作が終わる前に 1 枚ずつ届く', async () => {
+    const actions = [{ kind: 'click', target: { by: 'text', text: 'ない' } }]
+    const response = await send('POST', '/api/pages', { url: prices().url, actions })
+    const arrived: { kind: string; at: number }[] = []
+    for await (const event of readPageEvents(response))
+      arrived.push({ kind: Object.keys(event)[0]!, at: performance.now() })
+    expect(arrived.map(({ kind }) => kind)).toEqual(['shot', 'view'])
+    expect(arrived[1]!.at - arrived[0]!.at).toBeGreaterThan(500)
   })
 
   it('操作で止まったときは、その直前の写真と、止まった理由を返す', async () => {
     const actions = [{ kind: 'click', target: { by: 'text', text: 'ない' } }]
     const response = await send('POST', '/api/pages', { url: prices().url, actions })
     expect(response.status).toBe(200)
-    expect(await response.json()).toMatchObject({
+    expect(await readView(response)).toMatchObject({
       shots: [{ width: 1280 }],
       actions: [],
       stopped: '「ない」を押す操作で止まりました（時間内に終わりませんでした）',

@@ -1,6 +1,7 @@
 import type { Run, StepLog } from '../../shared/types'
 import type { Credentials } from '../credentials/credentials'
 import { describeStep, stepsOf, type Flow } from '../flows/definition'
+import type { LoginSession } from '../logins'
 import type { createRecords } from './records'
 import { runFlow, type RunFlowOptions } from './run-flow'
 import { createMask } from './secrets'
@@ -12,7 +13,7 @@ type Listener = (run: Run | null) => void
 
 export function createRuns(
   records: ReturnType<typeof createRecords>,
-  options: Omit<RunFlowOptions, 'onStep' | 'onShot' | 'credentials'>,
+  options: Omit<RunFlowOptions, 'onStep' | 'onShot' | 'credentials' | 'login'>,
 ) {
   const listeners = new Set<Listener>()
   let current: Run | null = null
@@ -26,6 +27,7 @@ export function createRuns(
     { id: flowId, definition }: Flow,
     credentials: Credentials,
     id: string = crypto.randomUUID(),
+    login: LoginSession | null = null,
   ): Promise<Run> {
     if (current) throw new AlreadyRunningError()
     const mask = createMask([...credentials.values()])
@@ -53,6 +55,7 @@ export function createRuns(
       const outcome = await runFlow(definition, {
         ...options,
         credentials,
+        login,
         onStep(step) {
           endStep()
           log.push({ ms: null, details: [] })

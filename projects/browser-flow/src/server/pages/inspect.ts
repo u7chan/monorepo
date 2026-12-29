@@ -17,6 +17,7 @@ import type { Credentials } from '../credentials/credentials'
 import { readActions } from '../flows/actions'
 import { requiredCredentials } from '../flows/definition'
 import { isLimit } from '../flows/fields'
+import type { LoginSession } from '../logins'
 import { createMask } from '../runs/secrets'
 import { coverSecrets } from './cover'
 import { takeRows, type RowPlace } from './rows'
@@ -33,6 +34,7 @@ type SavedList = {
 
 type PageRequest = {
   id?: string | null
+  fresh?: boolean
   url: string
   actions?: PageAction[]
   saved?: string[]
@@ -58,7 +60,7 @@ export const validatePage = validator('json', (body: PageRequest, c) => {
   if (!Array.isArray(lists) || !lists.every(isSavedList))
     return c.json({ error: '一覧の場所の形が正しくありません' }, 400)
   const id = typeof body.id === 'string' ? body.id : null
-  return { id, url: url.href, actions, saved, lists }
+  return { id, fresh: body.fresh === true, url: url.href, actions, saved, lists }
 })
 
 type SavedPlace = { css: string; element: ElementHandle<Node> | null }
@@ -486,13 +488,14 @@ async function findTarget(page: Page, target: Target): Promise<ElementHandle<Nod
 
 async function takeShot(
   page: Page,
-  { mask, filled }: Secrecy,
+  secrecy: Secrecy,
   {
     places = [],
     lists = [],
     target,
   }: { places?: SavedPlace[]; lists?: SavedRows[]; target?: Target },
 ): Promise<Omit<PageShot, 'settled'>> {
+  const { mask } = secrecy
   const element = target ? await findTarget(page, target) : null
   // 画面を縦に広げて済ませない: 100vh の要素まで伸び、実行時にはない文字が読み込まれることもある
   const scrolled = await page.evaluateHandle(markInnerScroll, openedMark)
@@ -518,7 +521,7 @@ async function takeShot(
     clip: { x: 0, y: 0, ...size },
     type: 'jpeg',
     quality: 75,
-    mask: await coverSecrets(page, mask, filled),
+    mask: await coverSecrets(page, secrecy),
     maskColor: '#767676',
   })
   // 開いたまま次へ進まない: 実行時とは違う配置のページを操作することになる
@@ -546,6 +549,12 @@ async function takeShot(
   }
 }
 
+type InspectOptions = {
+  login?: LoginSession | null
+  onResume?: (count: number) => void
+  onShot?: (shot: PageShot) => void
+}
+
 export async function inspectPage(
   url: string,
   timeoutMs = 15_000,
@@ -553,16 +562,26 @@ export async function inspectPage(
   actions: PageAction[] = [],
   credentials: Credentials = new Map(),
   savedLists: SavedList[] = [],
+  { login = null, onResume, onShot }: InspectOptions = {},
 ): Promise<PageView> {
   const used = requiredCredentials(actions).flatMap((name) => credentials.get(name) ?? [])
   const mask = createMask(used)
-  const secrecy: Secrecy = { origin: new URL(url).origin, credentials, mask, filled: [] }
   const browser = await openBrowser()
   try {
-    const page = await openPage(browser, timeoutMs)
-    const traffic = watchTraffic(page)
-    await visit(page, url)
-    let settled = await traffic.settle()
+    const resumed = await login?.resume(browser, timeoutMs)
+    const page = resumed?.page ?? (await openPage(browser, timeoutMs))
+    const traffic = resumed?.traffic ?? watchTraffic(page)
+    if (!resumed) await visit(page, url)
+    let settled = resumed?.settled ?? (await traffic.settle())
+    const skipped = resumed ? login!.count : 0
+    if (resumed) onResume?.(skipped)
+    const secrecy: Secrecy = {
+      origin: new URL(url).origin,
+      credentials,
+      mask,
+      filled: [],
+      isResumed: skipped > 0,
+    }
     let opensTab = false
     page.on('popup', () => {
       opensTab = true
@@ -572,9 +591,13 @@ export async function inspectPage(
       if (request.isNavigationRequest() && !belongsTo(page, request)) opensTab = true
     })
     const shots: PageShot[] = []
-    const operated: PageAction[] = []
-    for (const action of actions) {
-      shots.push({ ...(await takeShot(page, secrecy, { target: action.target })), settled })
+    const addShot = (shot: PageShot) => {
+      shots.push(shot)
+      onShot?.(shot)
+    }
+    const operated = actions.slice(0, skipped)
+    for (const action of actions.slice(skipped)) {
+      addShot({ ...(await takeShot(page, secrecy, { target: action.target })), settled })
       try {
         const readable = await operate(page, action, secrecy)
         settled = await traffic.settle()
@@ -583,11 +606,13 @@ export async function inspectPage(
             '新しいタブが開く操作には対応していません。開いた先の URL から始めてください',
           )
         operated.push(readable)
+        if (operated.length === login?.count) await login.arrive(page)
       } catch (error) {
         if (!(error instanceof OperationError)) throw error
         // 失敗として投げない: 止まった手順を直すには、その直前までの写真が要る
         const title = mask(await page.title())
         const stopped = mask(error.message)
+        await login?.finish(false, page, operated)
         return { title, shots, actions: operated, stopped, saved: [], lists: [] }
       }
     }
@@ -595,13 +620,16 @@ export async function inspectPage(
     const places = await findSaved(page, saved, waitMs)
     const listValues = await Promise.all(savedLists.map((list) => readList(page, list, waitMs)))
     const lists = await Promise.all(savedLists.map((list) => findRows(page, list)))
-    shots.push({ ...(await takeShot(page, secrecy, { places, lists })), settled })
+    addShot({ ...(await takeShot(page, secrecy, { places, lists })), settled })
+    const savedTexts = await page.evaluate(readSaved, places)
+    const isSound = !savedTexts.some(({ text }) => text === null) && !listValues.includes(null)
+    await login?.finish(isSound, page, operated)
     return {
       title: mask(await page.title()),
       shots,
       actions: operated,
       stopped: null,
-      saved: (await page.evaluate(readSaved, places)).map(({ css, text }) => ({
+      saved: savedTexts.map(({ css, text }) => ({
         css,
         text: text && mask(text),
       })),
@@ -613,6 +641,9 @@ export async function inspectPage(
           ),
       ),
     }
+  } catch (error) {
+    login?.drop()
+    throw error
   } finally {
     await browser.close().catch(console.error)
   }

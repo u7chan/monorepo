@@ -1,0 +1,269 @@
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { join } from 'node:path'
+import { openBrowser, openPage } from '../src/server/browser'
+import { readActions } from '../src/server/flows/actions'
+import { createLogins } from '../src/server/logins'
+import { inspectPage } from '../src/server/pages/inspect'
+import { runFlow } from '../src/server/runs/run-flow'
+import { createService } from '../src/server/service'
+import type { PageAction } from '../src/shared/types'
+import { colorAt, click, fillSecret, flowWith, serve, temporaryDir } from './helpers'
+
+const userId = 'secret-user'
+let server: ReturnType<typeof serve>
+let logins: ReturnType<typeof createLogins>
+let loginCount: number
+let session: number | null
+let isOpenable: boolean
+let staysOnUrl: boolean
+let rotates: boolean
+let hashSession: number
+
+const actions: PageAction[] = [
+  fillSecret('ID'),
+  { ...(click('ログイン') as PageAction & { kind: 'click' }), endsLogin: true },
+]
+const credentialsOf = (id = userId) => new Map([['ID', id]])
+
+const html = (body: string, headers: Record<string, string> = {}) =>
+  new Response(`<!doctype html><meta charset="utf-8"><body style="margin:0">${body}`, {
+    headers: { 'Content-Type': 'text/html; charset=utf-8', ...headers },
+  })
+
+const form =
+  '<form method="post"><label>ID <input name="id"></label><button>ログイン</button></form>'
+
+const hashPage = (valid: number) => `<main></main><script>
+  function show() {
+    const isIn = document.cookie === 'in=${valid}'
+    location.replace(isIn ? '#/home' : '#/login')
+    document.querySelector('main').innerHTML = isIn
+      ? '<p>値</p>'
+      : '<p>未ログイン</p><button onclick="logIn()">ログイン</button>'
+  }
+  function logIn() {
+    document.cookie = 'in=${valid}'
+    show()
+  }
+  show()
+</script>`
+
+beforeEach(() => {
+  logins = createLogins()
+  loginCount = 0
+  session = null
+  isOpenable = true
+  staysOnUrl = false
+  rotates = false
+  hashSession = 0
+  server = serve(async (request) => {
+    const { pathname } = new URL(request.url)
+    if (hashSession) return html(hashPage(hashSession))
+    const home = staysOnUrl ? '/' : '/home'
+    if (pathname === '/favicon.ico') return new Response(null, { status: 404 })
+    if (request.method === 'POST') {
+      loginCount++
+      if ((await request.formData()).get('id') !== userId) return html(form)
+      session = Math.random()
+      return new Response(null, {
+        status: 303,
+        headers: { Location: home, 'Set-Cookie': `s=${session}` },
+      })
+    }
+    const isIn = session !== null && request.headers.get('Cookie') === `s=${session}`
+    if (pathname !== home || !isIn) {
+      if (pathname === '/home') return Response.redirect('/')
+      return html(form)
+    }
+    if (!isOpenable) return new Response('', { status: 403 })
+    if (rotates) session = Math.random()
+    return html(
+      `<div style="width:200px;height:40px;background:#fff">${userId}</div><p>値</p><button>次へ</button>`,
+      rotates ? { 'Set-Cookie': `s=${session}` } : {},
+    )
+  })
+})
+
+afterEach(() => server.stop())
+
+async function inspect({ id = userId, extra = [] as PageAction[], saved = ['p'] } = {}) {
+  const credentials = credentialsOf(id)
+  const all = [...actions, ...extra]
+  const login = logins.open({ owner: 'a', url: server.origin, actions: all, credentials })
+  let resumed = 0
+  const view = await inspectPage(server.origin, 1500, saved, all, credentials, [], {
+    login,
+    onResume: (count) => {
+      resumed = count
+    },
+  })
+  return { ...view, resumed }
+}
+
+async function run() {
+  const credentials = credentialsOf()
+  const flow = flowWith(server.origin, { 値: 'p' }, actions)
+  const login = logins.open({ owner: 'a', url: server.origin, actions, credentials })
+  const details: string[] = []
+  const steps: number[] = []
+  const outcome = await runFlow(flow, {
+    credentials,
+    login,
+    stepTimeoutMs: 1500,
+    onStep: (step) => steps.push(step),
+    onDetail: (text) => details.push(text),
+  })
+  return { outcome, details: details.join(), steps }
+}
+
+describe('ログインの使い回し', () => {
+  it('確かめたあとは、確かめるときも実行するときもログインを飛ばす', async () => {
+    expect(await inspect()).toMatchObject({ resumed: 0, shots: { length: 3 }, stopped: null })
+    expect(await inspect()).toMatchObject({
+      resumed: 2,
+      shots: { length: 1 },
+      actions,
+      saved: [{ css: 'p', text: '値' }],
+    })
+    const { outcome, details, steps } = await run()
+    expect(outcome).toEqual({ status: 'succeeded', values: { 値: '値' } })
+    expect(steps).toEqual([0, 1, 2, 3])
+    expect(details).toContain('ログイン済みの状態で')
+    expect(loginCount).toBe(1)
+  })
+
+  it('ログイン済みで始めても、入力しなかったシークレットを写真で伏せる', async () => {
+    await inspect()
+    const { shots, resumed } = await inspect()
+    expect(resumed).toBe(2)
+    const { image, texts } = shots[0]!
+    const browser = await openBrowser()
+    const color = await (await openPage(browser, 1500)).evaluate(colorAt, { image, x: 190, y: 35 })
+    await browser.close()
+    expect(color).toEqual([0, 0, 0])
+    expect(JSON.stringify(texts)).not.toContain(userId)
+  })
+
+  it.each([false, true])(
+    '切れていたら、ログインし直して続ける（URL が変わらないサイト: %p）',
+    async (stays) => {
+      staysOnUrl = stays
+      await inspect()
+      session = null
+      const { outcome, details } = await run()
+      expect(outcome.status).toBe('succeeded')
+      expect(details).toContain('ログインからやり直します')
+      expect(loginCount).toBe(2)
+    },
+  )
+
+  it('# より後ろだけが変わるサイトでも、切れていれば値を取らずにログインし直す', async () => {
+    hashSession = 1
+    const only = [actions[1]!]
+    const start = () => {
+      const login = logins.open({
+        owner: 'a',
+        url: server.origin,
+        actions: only,
+        credentials: new Map(),
+      })
+      const flow = flowWith(server.origin, { 値: 'p' }, only)
+      return runFlow(flow, { login, stepTimeoutMs: 1500 }).then((outcome) => ({
+        outcome,
+        hasExpired: login!.hasExpired(),
+      }))
+    }
+    const success = { status: 'succeeded' as const, values: { 値: '値' } }
+    expect(await start()).toEqual({ outcome: success, hasExpired: false })
+    hashSession = 2
+    expect(await start()).toEqual({ outcome: success, hasExpired: true })
+  })
+
+  it('ログインからやり直すと、先に始まっていた処理の状態で上書きされない', async () => {
+    const credentials = credentialsOf()
+    const request = { owner: 'a', url: server.origin, actions, credentials }
+    const browser = await openBrowser()
+    const page = await openPage(browser, 1500)
+    await page.goto('data:text/html,ok')
+    const older = logins.open(request)!
+    await older.arrive(page)
+    const fresh = logins.open({ ...request, fresh: true })!
+    await older.finish(true, page)
+    expect(await logins.open(request)!.resume(browser, 1500)).toBeNull()
+    await fresh.arrive(page)
+    await fresh.finish(true, page)
+    await older.finish(false, page)
+    expect(await logins.open({ ...request, fresh: true })!.resume(browser, 1500)).toBeNull()
+    await browser.close()
+  })
+
+  it('ログイン後の URL を直接開けなければ、ログインし直す', async () => {
+    await inspect({ saved: [] })
+    isOpenable = false
+    expect(await inspect({ saved: [] })).toMatchObject({ resumed: 0 })
+    expect(loginCount).toBe(2)
+  })
+
+  it('開くたびに Cookie が変わるサイトでも続けて使える', async () => {
+    rotates = true
+    for (let count = 0; count < 3; count++) expect((await inspect()).stopped).toBeNull()
+    expect(loginCount).toBe(1)
+  })
+
+  it('失敗したログインは覚えない', async () => {
+    await inspect({ id: 'wrong' })
+    expect(await inspect({ id: 'wrong' })).toMatchObject({ resumed: 0 })
+    expect(loginCount).toBe(2)
+  })
+
+  it('シークレットを変えたら使わない', async () => {
+    await inspect()
+    expect(await inspect({ id: 'other' })).toMatchObject({ resumed: 0 })
+  })
+
+  it('ログイン後の手順を変えても使い、そこで失敗したら次はログインからやり直す', async () => {
+    await inspect()
+    expect(await inspect({ extra: [click('次へ')] })).toMatchObject({ resumed: 2, stopped: null })
+    const failed = await inspect({ extra: [click('ない')] })
+    expect(failed).toMatchObject({ resumed: 2, shots: { length: 1 } })
+    expect(failed.stopped).toContain('止まりました')
+    expect(loginCount).toBe(1)
+    expect(await inspect()).toMatchObject({ resumed: 0 })
+  })
+
+  it('時間がたつか、忘れるように頼まれたら使わない', async () => {
+    await inspect()
+    logins.forget('a')
+    expect(await inspect()).toMatchObject({ resumed: 0 })
+    logins = createLogins(1)
+    await inspect()
+    await Bun.sleep(20)
+    expect(await inspect()).toMatchObject({ resumed: 0 })
+  })
+
+  it('画面からの実行だけで使い、指定のない実行（MCP）では毎回ログインする', async () => {
+    const dir = await temporaryDir()
+    const service = createService({
+      flowsDir: join(dir, 'flows'),
+      dataDir: join(dir, 'data'),
+      keysDir: join(dir, 'keys'),
+      stepTimeoutMs: 1500,
+    })
+    const { origin } = server
+    await service.credentials.save('a', { origin, name: 'ID', value: userId })
+    const flow = { id: 'a', definition: flowWith(origin, { 値: 'p' }, actions) }
+    const counts: number[] = []
+    for (const reusesLogin of [true, true, false]) {
+      await service.startRun(flow, { reusesLogin })
+      while (service.runs.current()) await Bun.sleep(20)
+      expect((await service.records.read('a')).lastRun?.status).toBe('succeeded')
+      counts.push(loginCount)
+    }
+    expect(counts).toEqual([1, 1, 2])
+  })
+
+  it('ログインの終わりは 1 つだけ受け付ける', () => {
+    expect(readActions(actions)).toEqual(actions)
+    expect(readActions([actions[1], actions[1]])).toBeNull()
+  })
+})

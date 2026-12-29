@@ -9,6 +9,7 @@ import {
   chooseControl,
   isChosen,
   isListPick,
+  liveShot,
   picks,
   pickText,
   repicking,
@@ -33,7 +34,6 @@ function selectedNumber(): number {
 }
 
 function guide(step: Step | undefined): string {
-  if (checking.value) return checkingText()
   if (step?.kind === 'click')
     return step.target
       ? '押す直前の画面です。別の場所を押すように変えるときは、それを選んでください'
@@ -107,6 +107,32 @@ function ControlSpot({ control, shot, place }: ControlSpotProps) {
   )
 }
 
+function placeIn(shot: PageShot) {
+  const across = (value: number) => `${(value / shot.width) * 100}%`
+  const down = (value: number) => `${(value / shot.height) * 100}%`
+  return ({ x, y, width, height }: Box) => ({
+    left: across(x),
+    top: down(y),
+    width: across(width),
+    height: down(height),
+  })
+}
+
+function LivePhoto({ shot }: { shot: PageShot }) {
+  const chosen = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    chosen.current?.scrollIntoView({ block: 'center' })
+  }, [shot])
+  return (
+    <div class="window">
+      <div class="photo live" style={{ maxWidth: `${shot.width}px` }}>
+        <img src={`data:image/jpeg;base64,${shot.image}`} alt="" />
+        {shot.chosen && <span class="chosen" ref={chosen} style={placeIn(shot)(shot.chosen)} />}
+      </div>
+    </div>
+  )
+}
+
 function Photo({ shot, step }: { shot: PageShot; step: Step | undefined }) {
   const photo = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -114,14 +140,7 @@ function Photo({ shot, step }: { shot: PageShot; step: Step | undefined }) {
       ?.querySelector('[aria-pressed=true], .chosen')
       ?.scrollIntoView({ block: 'center' })
   }, [selected.value, shot.image])
-  const across = (value: number) => `${(value / shot.width) * 100}%`
-  const down = (value: number) => `${(value / shot.height) * 100}%`
-  const place = ({ x, y, width, height }: Box) => ({
-    left: across(x),
-    top: down(y),
-    width: across(width),
-    height: down(height),
-  })
+  const place = placeIn(shot)
   const controls = step ? shot.controls.filter(({ kind }) => kind === step.kind) : []
   const isTaking = selected.value === 'take'
   const frames = framedRows()
@@ -150,6 +169,7 @@ function Photo({ shot, step }: { shot: PageShot; step: Step | undefined }) {
 function emptyMessage(): string {
   if (checking.value) return checkingText()
   if (!address.value.trim()) return '手順 1 にページの URL を入れてください'
+  if (shownShot() === null) return 'ログイン済みの状態から確かめたので、この手順の画面はありません'
   if (selected.value === 'open') return '「プレビュー」を押すと、ここに画面が出ます'
   return shots.value.length
     ? '前の手順を変えたので、画面が変わっているかもしれません'
@@ -157,24 +177,35 @@ function emptyMessage(): string {
 }
 
 export function StepPhoto() {
-  const shot = shownShot()
+  const live = liveShot()
+  const shot = live ?? shownShot()
   const step = selectedStep()
   return (
     <section class="step-photo" aria-label="選んだ手順の画面">
       {shot ? (
         <>
           <p role="status">
-            <b>手順 {selectedNumber()} の画面</b> {checking.value && <Spinner />}
-            {guide(step)}
+            {checking.value ? (
+              <>
+                <Spinner />
+                {checkingText()}
+              </>
+            ) : (
+              <>
+                <b>手順 {selectedNumber()} の画面</b> {guide(step)}
+              </>
+            )}
             {warning(shot) && <small>{warning(shot)}</small>}
           </p>
-          <Photo shot={shot} step={step} />
+          {live ? <LivePhoto key={live.image} shot={live} /> : <Photo shot={shot} step={step} />}
         </>
       ) : (
         <div class="empty">
           {checking.value && <Spinner />}
           <p role="status">{emptyMessage()}</p>
-          {!checking.value && selected.value !== 'open' && address.value.trim() && <CheckButton />}
+          {!checking.value &&
+            (selected.value !== 'open' || shot === null) &&
+            address.value.trim() && <CheckButton fresh={shot === null} />}
         </div>
       )}
     </section>
