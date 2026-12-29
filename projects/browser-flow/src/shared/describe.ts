@@ -1,4 +1,4 @@
-import type { PageOperation, Target } from './types'
+import type { PageMove, PageOperation, Target } from './types'
 
 export function describeTarget(target: Target): string {
   switch (target.by) {
@@ -13,7 +13,8 @@ export function describeTarget(target: Target): string {
   }
 }
 
-export function describeAction(action: PageOperation): string {
+export function describeAction(action: PageOperation | PageMove): string {
+  if (action.kind === 'goto') return `${action.url} を開く`
   const place = describeTarget(action.target)
   if (action.kind === 'click') return `${place}を押す`
   return 'credential' in action

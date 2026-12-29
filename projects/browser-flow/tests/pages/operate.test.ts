@@ -20,6 +20,29 @@ describe('写真での操作', () => {
     target: { by: 'css', css: `css:light=${css}` },
   })
 
+  it('途中で URL を開き、開いた先を写す', async () => {
+    const other = servePage('<title>移動先</title><button>先のボタン</button>')
+    servers.push(other)
+    const { title, controls, stopped } = await open('<button>元のボタン</button>', [
+      { kind: 'goto', url: other.origin },
+    ])
+    expect([title, controls.map(({ name }) => name), stopped]).toEqual([
+      '移動先',
+      ['先のボタン'],
+      null,
+    ])
+  })
+
+  it('途中の URL がエラーを返したら、開く直前の写真を残して止まる', async () => {
+    const missing = serve(() => new Response('', { status: 404 }))
+    servers.push(missing)
+    const { controls, stopped } = await open('<button>元のボタン</button>', [
+      { kind: 'goto', url: missing.origin },
+    ])
+    expect(controls.map(({ name }) => name)).toEqual(['元のボタン'])
+    expect(stopped).toContain('を開く操作で止まりました（ページが 404 を返しました）')
+  })
+
   it('押せるものと、文字を入れられる欄を返す', async () => {
     const { controls } = await open(`
       <button>検索する</button><a href="/next">次へ</a><a>飾り</a>

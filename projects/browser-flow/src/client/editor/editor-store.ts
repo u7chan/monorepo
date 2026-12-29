@@ -2,7 +2,7 @@ import { signal } from 'hono/jsx/signal'
 import { keysOf, pathOf, repeatedKeys } from '../../shared/fields'
 import { operationsOf } from '../../shared/login'
 import { describeTarget } from '../../shared/describe'
-import { normalizePageUrl } from '../../shared/page-url'
+import { isPageUrl, normalizePageUrl } from '../../shared/page-url'
 import type {
   Box,
   Draft,
@@ -50,6 +50,7 @@ export type Step = Omit<DraftStep, 'fields'> & { id: number; picks: Pick[] }
 export const stepTitles: Record<Step['kind'], string> = {
   click: '押す',
   fill: '入力する',
+  goto: 'URL を開く',
   extract: '値を取得',
 }
 
@@ -115,6 +116,9 @@ const newStep = ({ fields = [], ...step }: Partial<DraftStep> & { kind: Step['ki
   id: ++lastId,
 })
 
+const stepOf = (action: PageAction): Step =>
+  newStep(action.kind === 'goto' ? { kind: action.kind, text: action.url } : action)
+
 const takingIndex = () =>
   steps.value.findIndex(({ id, kind }) => id === selected.value && kind === 'extract')
 
@@ -167,7 +171,7 @@ export function openEditor(
   flowDescription.value = saved?.description ?? ''
   keepsShots.value = saved?.screenshots ?? true
   titledName = ''
-  steps.value = (draft?.steps ?? flow?.definition.actions ?? []).map(newStep)
+  steps.value = draft?.steps.map(newStep) ?? flow?.definition.actions.map(stepOf) ?? []
   lastPicks.value = saved?.fields ?? []
   lastGroup.value = saved?.group
   shots.value = []
@@ -642,6 +646,7 @@ export function renamePick(index: number, name: string) {
 }
 
 export function describeStep({ kind, target, label, text, credential }: Step): string {
+  if (kind === 'goto') return text.trim() || 'まだ入れていません'
   if (!target) return 'まだ選んでいません'
   const css = target.by === 'css' ? target.css.replace(/^css:light=/, '') : ''
   const place = css ? (label ? `「${label}」` : css) : describeTarget(target)
@@ -653,6 +658,10 @@ export function describeStep({ kind, target, label, text, credential }: Step): s
 
 function missingInOperation(step: Step): string {
   if (step.kind === 'extract') return ''
+  if (step.kind === 'goto') {
+    if (!step.text.trim()) return 'URL を入力'
+    return isPageUrl(step.text.trim()) ? '' : 'URL を直す'
+  }
   if (!step.target) return '場所を選ぶ'
   if (step.kind === 'click') return ''
   if (step.credential === null) return step.text.trim() ? '' : '文字を入力'
@@ -665,6 +674,7 @@ const missingInStep = (step: Step) =>
 
 function toAction({ kind, target, text, credential, endsLogin, picks, group }: Step): PageAction[] {
   if (kind === 'extract') return [{ kind, ...trimTake({ picks, group }) }]
+  if (kind === 'goto') return [{ kind, url: normalizePageUrl(text.trim()) }]
   if (!target) return []
   if (kind === 'click') return [{ kind, target, ...(endsLogin && { endsLogin }) }]
   return [credential === null ? { kind, target, text } : { kind, target, credential }]
@@ -831,6 +841,7 @@ function runningText(number: number): string {
   if (number === 1) return 'ページを開いています'
   const step = steps.value[number - 2]
   if (!step || isMidway(step)) return '値を取得しています'
+  if (step.kind === 'goto') return 'ページを開いています'
   const { kind, target, label } = step
   const name = label ? `「${label}」` : target && target.by !== 'css' ? describeTarget(target) : ''
   if (kind === 'click') return `${name && `${name}を`}押しています`

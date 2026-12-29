@@ -9,7 +9,10 @@ export type PageOperation =
   | { kind: 'fill'; target: Target; text: string }
   | { kind: 'fill'; target: Target; credential: string }
 
-export type PageAction = PageOperation | { kind: 'extract'; fields: PageField[]; group?: string }
+export type PageMove = { kind: 'goto'; url: string }
+
+export type PageAction =
+  PageOperation | PageMove | { kind: 'extract'; fields: PageField[]; group?: string }
 
 export type RowValue = string | null | string[]
 

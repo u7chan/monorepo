@@ -652,7 +652,8 @@ export async function inspectPage(
         operated.push(action)
         continue
       }
-      addShot({ ...(await takeShot(page, secrecy, { target: action.target })), settled })
+      const target = 'target' in action ? action.target : undefined
+      addShot({ ...(await takeShot(page, secrecy, { target })), settled })
       signal?.throwIfAborted()
       try {
         const readable = await operate(page, action, secrecy)

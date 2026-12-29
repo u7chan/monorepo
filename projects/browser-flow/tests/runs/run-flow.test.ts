@@ -50,6 +50,51 @@ afterEach(async () => {
   await Promise.all(servers.splice(0).map((server) => server.stop()))
 })
 
+describe('途中で URL を開く', () => {
+  it('押して始まった通信を待ってから移り、移った先の値を返す', async () => {
+    let isSaved = false
+    const { origin } = started(
+      serve(async (request) => {
+        const { pathname } = new URL(request.url)
+        if (pathname === '/save') {
+          await Bun.sleep(300)
+          isSaved = !request.signal.aborted
+        }
+        const body =
+          pathname === '/result'
+            ? `<p>${isSaved ? '保存済み' : '未保存'}</p>`
+            : '<button onclick="fetch(`/save`)">保存</button>'
+        return new Response(body, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })
+      }),
+    )
+    const taken: number[] = []
+    const flow = flowWith(origin, { 状態: 'p' }, [
+      click('保存'),
+      { kind: 'goto', url: `${origin}/result` },
+    ])
+    const outcome = await runFlow(flow, {
+      stepTimeoutMs: 1500,
+      onShot: (index) => taken.push(index),
+    })
+    expect(outcome).toEqual({ status: 'succeeded', values: { 状態: '保存済み' } })
+    expect(taken).toEqual([0, 1, 2, 3])
+  })
+
+  it('別のサイトを開いたあとは、シークレットを入力しない', async () => {
+    const { origin } = started(servePage('<p>最初</p>'))
+    const { other } = serveTypedPage()
+    const flow = flowWith(origin, { a: 'p' }, [
+      { kind: 'goto', url: other.origin },
+      fillSecret('ID', 'id'),
+    ])
+    const outcome = await runFlow(flow, { ...options, credentials: new Map([['id', 'x']]) })
+    expect(outcome).toMatchObject({
+      status: 'failed',
+      error: expect.stringContaining('違うサイト'),
+    })
+  })
+})
+
 describe('一覧の取得', () => {
   const run = async (body: string, field: PageField) => {
     const { origin } = started(servePage(body))

@@ -71,6 +71,26 @@ function FillText({ step, index }: { step: Step; index: number }) {
   )
 }
 
+function MoveUrl({ step, index }: { step: Step; index: number }) {
+  const input = useInitialFocus(!step.text)
+  return (
+    <form noValidate onSubmit={onSubmit(() => check())}>
+      <label for="move-url">開くページの URL</label>
+      <input
+        id="move-url"
+        type="url"
+        class="field"
+        placeholder="https://"
+        ref={input}
+        value={step.text}
+        onInput={(event: Event) =>
+          rewriteStep(index, (event.currentTarget as HTMLInputElement).value)
+        }
+      />
+    </form>
+  )
+}
+
 function FillCredential({ step, index }: { step: Step; index: number }) {
   const names = credentialNames()
   const missing = step.credential && !names.includes(step.credential) ? step.credential : ''
@@ -170,6 +190,7 @@ export function StepSettings({ step, index }: { step: Step; index: number }) {
   return (
     <div class="step-settings">
       {stopsHere && <Alert>{stopped.value}</Alert>}
+      {step.kind === 'goto' && <MoveUrl step={step} index={index} />}
       {step.kind === 'fill' && step.target && <FillInput step={step} index={index} />}
       {step.kind === 'click' && (
         <p>確かめるたびに実際に押すので、購入や送信のボタンは選ばないでください</p>

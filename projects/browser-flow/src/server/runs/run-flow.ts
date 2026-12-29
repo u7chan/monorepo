@@ -168,7 +168,7 @@ async function runSteps(session: Session, { login, onStep, onShot }: RunFlowOpti
     if (!index && login?.hasExpired())
       session.detail('前のログインが使えなかったため、ログインからやり直します')
     const places = placesOf(session.page, step)
-    if (places.length && !(await session.traffic.settle()))
+    if (index && !(await session.traffic.settle()))
       session.detail('通信が終わる前に進みました（古い内容かもしれません）')
     // 着いた直後に撮らない: 通信が続いていて、まだ中身のない画面になることが多い
     if (arrived !== null) await shoot(arrived)

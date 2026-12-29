@@ -1,13 +1,13 @@
 import { describeAction } from '../../shared/describe'
 import { repeatedKeys, takesOf } from '../../shared/fields'
-import { normalizePageUrl } from '../../shared/page-url'
-import type { PageAction, PageField, PageFlow } from '../../shared/types'
+import { isPageUrl, normalizePageUrl } from '../../shared/page-url'
+import type { PageAction, PageField, PageFlow, PageMove } from '../../shared/types'
 import { isText, readActions } from './actions'
 import { readFields, toCell } from './fields'
 
 export type Flow = { id: string; definition: PageFlow }
 
-export type Step = { kind: 'goto'; url: string } | PageAction
+export type Step = PageMove | PageAction
 
 export class FlowDefinitionError extends Error {}
 
@@ -75,7 +75,7 @@ const hasSameName = (items: { name: string }[]) =>
   new Set(items.map(({ name }) => name)).size < items.length
 
 export function checkFlow(flow: PageFlow): PageFlow {
-  if (!/^https?:$/.test(URL.parse(flow.url)?.protocol ?? ''))
+  if (!isPageUrl(flow.url))
     throw new FlowDefinitionError('http:// か https:// で始まる URL を入れてください')
   const takes = takesOf(flow)
   const cells = takes.flatMap(({ fields }) =>
@@ -122,12 +122,15 @@ export function readablePath(path: string): string {
   })
 }
 
-export function describeStep(step: Step, mask = (text: string) => text): string {
+const showAsIs = (text: string) => text
+
+export function describeStep(step: Step, mask = showAsIs, site?: string): string {
   switch (step.kind) {
     case 'goto': {
-      const { pathname, search, hash } = new URL(step.url)
+      const { origin, pathname, search, hash } = new URL(step.url)
+      const place = site === undefined || site === origin ? '' : mask(origin)
       // 読める形に直したあとだけで伏せない: 直すと、書かれたままのシークレットと一致しなくなる
-      return `${mask(readablePath(mask(pathname + search + hash)))} を開く`
+      return `${place}${mask(readablePath(mask(pathname + search + hash)))} を開く`
     }
     case 'extract':
       return `${step.group === undefined ? '' : `「${step.group}」に`}${step.fields.map(({ name, list }) => `「${name}」${list ? '（一覧）' : ''}`).join('')}を取得する`
@@ -135,3 +138,6 @@ export function describeStep(step: Step, mask = (text: string) => text): string 
       return describeAction('text' in step ? { ...step, text: mask(step.text) } : step)
   }
 }
+
+export const describeSteps = (flow: PageFlow, mask = showAsIs): string[] =>
+  stepsOf(flow).map((step) => describeStep(step, mask, originOf(flow)))

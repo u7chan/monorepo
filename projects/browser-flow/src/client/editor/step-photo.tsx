@@ -44,6 +44,8 @@ function guide(step: Step | undefined): string {
     return step.target
       ? '入力する直前の画面です。別の欄に変えるときは、それを選んでください'
       : '入力する欄を選んでください'
+  if (step?.kind === 'goto')
+    return 'URL を開く直前の画面です。確かめると、開いた画面が次の手順に出ます'
   if (selected.value === 'open') return '開いた直後の画面です'
   const target = repicking.value === null ? undefined : picks.value[repicking.value]
   if (target) return `「${target.name}」の新しい場所を選んでください`
