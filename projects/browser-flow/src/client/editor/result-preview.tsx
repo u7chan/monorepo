@@ -6,7 +6,7 @@ import {
   shownTexts,
   takesMidway,
   type Pick,
-} from './editor-store'
+} from './steps-store'
 import { listRows, type ListPick } from './picked-list'
 import './result-preview.css'
 

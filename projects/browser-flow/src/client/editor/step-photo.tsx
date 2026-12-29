@@ -5,17 +5,11 @@ import { Spinner } from '../ui/spinner'
 import { CheckButton } from './check-button'
 import {
   address,
-  checking,
-  checkingSince,
-  checkingText,
   isTakingSelected,
   oldPhoto,
-  chooseControl,
   isChosen,
   isListPick,
-  liveShot,
   picks,
-  pickText,
   repicking,
   selected,
   shots,
@@ -23,9 +17,11 @@ import {
   shownTexts,
   steps,
   taking,
-  framedRows,
   type Step,
-} from './editor-store'
+} from './steps-store'
+import { checking, checkingSince, checkingText, liveShot } from './check-store'
+import { chooseControl } from './step-edits-store'
+import { pickText, framedRows } from './picks-store'
 import { cellAt, isInList } from './picked-list'
 import { stacked } from './list-range'
 import { RangeFrames, RangeSpots } from './range-layer'

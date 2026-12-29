@@ -1,9 +1,9 @@
 import { describeAction, readablePath } from '../../shared/describe'
-import { repeatedKeys, takesOf } from '../../shared/fields'
+import { repeatedKeys, takesOf, trimTake } from '../../shared/fields'
 import { isPageUrl, normalizePageUrl } from '../../shared/page-url'
 import type { PageAction, PageField, PageFlow, PageMove } from '../../shared/types'
 import { isText, readActions } from './actions'
-import { readFields, toCell } from './fields'
+import { readFields } from './fields'
 
 export type Flow = { id: string; definition: PageFlow }
 
@@ -20,24 +20,6 @@ const isComplete = ({ name, css, list }: PageField): boolean =>
     (list.cells.length > 0 &&
       (!list.plain || list.cells.length === 1) &&
       list.cells.every((cell) => isText(cell.css) && (list.plain || isText(cell.name)))))
-
-const trimNames = ({ name, css, list }: PageField): PageField => ({
-  name: name.trim(),
-  css,
-  ...(list && {
-    list: {
-      ...list,
-      cells: list.cells.map((cell) =>
-        toCell({ ...cell, name: list.plain ? '' : cell.name.trim() }),
-      ),
-    },
-  }),
-})
-
-const trimTake = ({ fields, group }: Pick<PageFlow, 'fields' | 'group'>) => ({
-  fields: fields.map(trimNames),
-  ...(group !== undefined && { group: group.trim() }),
-})
 
 export function readPageFlow(value: unknown): PageFlow | null {
   const { url, name, description = '', screenshots = true, ...rest } = Object(value)

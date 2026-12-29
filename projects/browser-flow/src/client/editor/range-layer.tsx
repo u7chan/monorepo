@@ -1,6 +1,7 @@
 import { signal } from 'hono/jsx/signal'
 import type { Box, PageGroup, PageShot } from '../../shared/types'
-import { checking, chooseRange } from './editor-store'
+import { checking } from './check-store'
+import { chooseRange } from './picks-store'
 import { centerOf, suggestedSpots } from './list-range'
 import './range-layer.css'
 

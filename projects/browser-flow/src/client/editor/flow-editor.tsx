@@ -1,29 +1,23 @@
 import { useEffect } from 'hono/jsx/dom'
 import { loadFlows } from '../flows/flows-store'
+import { inputValue } from '../ui/input-value'
 import { Alert } from '../ui/alert'
 import { Button } from '../ui/button'
 import { Elapsed } from '../ui/elapsed'
 import { BackIcon } from '../ui/icons'
 import { CancelButton, CheckButton } from './check-button'
+import { address, isConfirmed, savingFlow, stopped } from './steps-store'
+import { checking, checkingSince, checkingText, startedLoggedIn } from './check-store'
 import {
-  address,
-  checking,
-  checkingSince,
-  checkingText,
   editorAlerts,
   closeEditor,
-  editingFlow,
-  flowName,
-  isConfirmed,
   isDraftSaved,
   losesResult,
   saveDraft,
   saveFlow,
   saveProblem,
-  savingFlow,
-  startedLoggedIn,
-  stopped,
 } from './editor-store'
+import { editingFlow, flowName } from './flow-content'
 import './flow-editor.css'
 import { StepList } from './step-list'
 import { StepPhoto } from './step-photo'
@@ -54,7 +48,7 @@ export function FlowEditor() {
           placeholder="フローの名前"
           value={flowName.value}
           onInput={(event: Event) => {
-            flowName.value = (event.currentTarget as HTMLInputElement).value
+            flowName.value = inputValue(event)
           }}
         />
       </header>

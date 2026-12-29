@@ -1,6 +1,7 @@
 import { Button } from '../ui/button'
 import { PlayIcon } from '../ui/icons'
-import { address, cancelCheck, check, checking, savingFlow } from './editor-store'
+import { address, savingFlow } from './steps-store'
+import { cancelCheck, check, checking } from './check-store'
 
 export function CheckButton({ look, fresh = false }: { look?: 'outline'; fresh?: boolean }) {
   return (

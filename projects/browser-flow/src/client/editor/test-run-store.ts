@@ -3,7 +3,10 @@ import { pathOf } from '../../shared/fields'
 import type { Values } from '../../shared/types'
 import { api } from '../api'
 import { isSignedOut } from '../auth/auth-store'
-import { checking, editedFlow, editorId, saveProblem, savingFlow } from './editor-store'
+import { checking } from './check-store'
+import { editedFlow } from './flow-content'
+import { editorId, savingFlow } from './steps-store'
+import { saveProblem } from './editor-store'
 
 export type TestRun =
   | { state: 'running'; since: number }

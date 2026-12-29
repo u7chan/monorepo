@@ -6,7 +6,7 @@ import { Button } from '../ui/button'
 import { Elapsed } from '../ui/elapsed'
 import { Spinner } from '../ui/spinner'
 import './test-run-dialog.css'
-import { flowName } from './editor-store'
+import { flowName } from './flow-content'
 import {
   closeTest,
   startTest,

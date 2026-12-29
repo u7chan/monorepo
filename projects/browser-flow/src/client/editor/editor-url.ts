@@ -4,14 +4,8 @@ import { deleting, exporting, flowList, openProblem, savedFlow } from '../flows/
 import { closeImport } from '../flows/import-store'
 import { closeMcp } from '../mcp/mcp-store'
 import { closeShots } from '../runs/shots-store'
-import {
-  closeEditor,
-  currentEdit,
-  editorId,
-  editorOpen,
-  openEditor,
-  type KeptEdit,
-} from './editor-store'
+import { closeEditor, currentEdit, editorOpen, openEditor, type KeptEdit } from './editor-store'
+import { editorId } from './steps-store'
 
 const newPath = '/edit/new'
 

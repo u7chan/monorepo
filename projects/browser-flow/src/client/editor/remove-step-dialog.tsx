@@ -1,6 +1,8 @@
 import { Button } from '../ui/button'
 import { ConfirmDialog } from '../ui/confirm-dialog'
-import { checking, confirmRemoval, removing, steps, stepTitles } from './editor-store'
+import { checking } from './check-store'
+import { confirmRemoval, removing } from './step-edits-store'
+import { steps, stepTitles } from './steps-store'
 
 function message(): string {
   const isLast = removing.value === 'take'

@@ -1,4 +1,4 @@
-import type { PageField, PageFlow } from './types'
+import type { PageCell, PageField, PageFlow } from './types'
 
 type Take<Field = PageField> = { fields: Field[]; group?: string }
 type NamedTake = Take<{ name: string }>
@@ -32,3 +32,28 @@ export function repeatedKeys(takes: NamedTake[]): string[][] {
   }
   return [...repeated.values()]
 }
+
+export const toCell = ({ name, css, many, required }: PageCell): PageCell => ({
+  name,
+  css,
+  ...(many === true && { many }),
+  ...(required === true && { required }),
+})
+
+const trimField = ({ name, css, list }: PageField): PageField => ({
+  name: name.trim(),
+  css,
+  ...(list && {
+    list: {
+      ...list,
+      cells: list.cells.map((cell) =>
+        toCell({ ...cell, name: list.plain ? '' : cell.name.trim() }),
+      ),
+    },
+  }),
+})
+
+export const trimTake = ({ fields, group }: Take) => ({
+  fields: fields.map(trimField),
+  ...(group !== undefined && { group: group.trim() }),
+})
