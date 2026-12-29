@@ -28,7 +28,7 @@
     "@tanstack/react-router": "^1.172.1",
     "crypto-js": "^4.2.0",
     "drizzle-orm": "^0.45.4",
-    "hono": "^5.0.5",
+    "hono": "^5.0.6",
     "monaco-editor": "^0.58.0",
     "openai": "^7.82.1",
     "pg": "^8.23.1",
