@@ -6,9 +6,9 @@
     "controller": "bun src/controller/server.ts",
     "discord": "bun src/discord/main.ts",
     "chat": "bun src/agent-api/chat.ts",
-    "sandbox:build": "docker build --target agent-sandbox -t agent-sandbox:dev .",
+    "sandbox:build": "docker build --target final -t agent-sandbox:dev .",
     "ci": "bun check && bun lint --max-warnings 0 && bun fmt --check && bun test",
-    "test:isolation": "bun run sandbox:build && bun test --timeout 60000 --parallel=5 ./isolation/*.ts"
+    "test:isolation": "bun run sandbox:build && bun test --timeout 60000 --parallel=6 ./isolation/*.ts"
   },
   "engines": {
     "bun": ">=1.5.0"

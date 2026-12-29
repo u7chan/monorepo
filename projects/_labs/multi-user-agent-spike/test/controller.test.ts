@@ -380,5 +380,8 @@ test("コンテナの起動引数に、隔離の指定がすべて入る", () =>
     "--pids-limit=128",
   ])
     expect(args).toContain(flag)
-  expect(args.join(" ")).not.toMatch(/--(volume|mount|env|privileged|device)/)
+  expect(args.filter((arg) => arg.startsWith("--env"))).toEqual([
+    "--env=HOME=/workspace",
+  ])
+  expect(args.join(" ")).not.toMatch(/--(volume|mount|privileged|device)/)
 })
