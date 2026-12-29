@@ -55,6 +55,20 @@ bun run chat user-a session-1     # 別の端末で。引数は user_id と sess
 - 返答は、スレッドを見られる全員に見える。会話は Discord と LLM の提供元にも渡る。
 - 返答のメンションは通知せず、リンクは展開しない。展開を許すと、URL に埋め込まれた情報が外へ送られる。
 
+## 配布イメージ
+
+1 つのイメージを、起動するコマンドで使い分けます。agent-sandbox にも agent-api と controller のコードが入りますが、秘密情報は含みません。
+
+| 役割                     | コマンド                                     | 渡すもの                                                                                            |
+| ------------------------ | -------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Discord Bot（agent-api） | 既定のまま                                   | `/data`、ソケット用ボリューム、LLM と Discord の設定、`CONTROLLER_TOKEN`                            |
+| agent-sandbox-controller | `bun --no-env-file src/controller/server.ts` | `/data`、ソケット用ボリューム、Docker のソケットとそのグループ、`SANDBOX_IMAGE`、`CONTROLLER_TOKEN` |
+| agent-sandbox            | controller が指定する                        | なし                                                                                                |
+
+- ソケット用ボリュームは `/run/agent-sandbox-controller` に置き、Bot と controller で共有する。`/data` は共有せず、別々のボリュームにする。
+- `docker.sock` は controller にだけ渡す。controller はネットワークなしで動く。
+- `SANDBOX_IMAGE` には、controller 自身と同じイメージを指定する。自動では取得しないため、ホストになければ controller は起動しない。
+
 ## エージェント
 
 - ツールは `bash` だけ。LLM が決められるのはコマンドで、操作先の `user_id` と `session_id` は呼び出し側が固定する。
@@ -66,7 +80,7 @@ bun run chat user-a session-1     # 別の端末で。引数は user_id と sess
 
 ## agent-sandbox-controller の API
 
-`data/controller.sock` で待ち受けます。すべて `POST` で、`Authorization: Bearer <CONTROLLER_TOKEN>` が必要です。
+`data/controller.sock`（`CONTROLLER_SOCKET` で変更可）で待ち受けます。すべて `POST` で、`Authorization: Bearer <CONTROLLER_TOKEN>` が必要です。
 
 | パス       | 入力                              | 動作                                                       |
 | ---------- | --------------------------------- | ---------------------------------------------------------- |

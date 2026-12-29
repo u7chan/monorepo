@@ -9,7 +9,7 @@ import { SessionStore } from "./store"
 export function createAgentApi(dataDir: string) {
   const model = required("LLM_MODEL")
   const controller = new ControllerClient(
-    join(dataDir, "controller.sock"),
+    process.env.CONTROLLER_SOCKET || join(dataDir, "controller.sock"),
     required("CONTROLLER_TOKEN"),
   )
   const api = new AgentApi({

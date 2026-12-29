@@ -52,6 +52,7 @@ export function createArgs(container: string, options: DockerOptions) {
     `--cpus=${limits.cpus}`,
     `--pids-limit=${limits.pids}`,
     "--ulimit=core=0",
+    "--env=HOME=/workspace",
     `--tmpfs=/workspace:${tmpfs},size=${limits.workspaceMiB}m,uid=1000,gid=1000,mode=0700`,
     `--tmpfs=/tmp:${tmpfs},size=${limits.tmpMiB}m,mode=1777`,
     "--workdir=/workspace",
@@ -72,6 +73,16 @@ export function commandArgs(command: string) {
 
 export class DockerDriver implements SandboxDriver {
   constructor(private readonly options: DockerOptions) {}
+
+  /** --pull=never で起動するため、イメージがなければ、依頼が来る前に気づけるようにする */
+  async checkImage() {
+    await this.admin([
+      "image",
+      "inspect",
+      "--format={{.Id}}",
+      this.options.image,
+    ])
+  }
 
   async create(container: string) {
     await this.admin(createArgs(container, this.options))

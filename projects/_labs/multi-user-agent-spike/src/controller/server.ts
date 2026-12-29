@@ -1,5 +1,5 @@
 import { mkdirSync, rmSync } from "node:fs"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import { createApp } from "./app"
 import { Controller } from "./controller"
 import { DockerDriver } from "./docker"
@@ -25,17 +25,20 @@ if (token.length < 32)
 process.umask(0o077)
 const dataDir = process.env.DATA_DIR || "./data"
 mkdirSync(dataDir, { recursive: true })
-const socket = join(dataDir, "controller.sock")
+const socket = process.env.CONTROLLER_SOCKET || join(dataDir, "controller.sock")
+mkdirSync(dirname(socket), { recursive: true })
 
 const lifetimeSeconds = positiveInteger("SANDBOX_LIFETIME_SECONDS", 3600)
+const driver = new DockerDriver({
+  image: process.env.SANDBOX_IMAGE || "agent-sandbox:dev",
+  instance: process.env.CONTROLLER_INSTANCE || "default",
+  lifetimeSeconds,
+  limits,
+})
+await driver.checkImage()
 const controller = new Controller({
   store: new Store(join(dataDir, "controller.sqlite")),
-  driver: new DockerDriver({
-    image: process.env.SANDBOX_IMAGE || "agent-sandbox:dev",
-    instance: process.env.CONTROLLER_INSTANCE || "default",
-    lifetimeSeconds,
-    limits,
-  }),
+  driver,
   limits,
   idleMs: positiveInteger("SANDBOX_IDLE_MS", 15 * 60_000),
   lifetimeMs: lifetimeSeconds * 1000,
