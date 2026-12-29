@@ -65,6 +65,8 @@ test('許可したホスト名だけ、HTTPS のプロキシ経由で使える',
   expect((await from(allowedHost, `https://${allowedHost}`)).status).toBe(200)
   expect((await from('localhost', 'http://localhost')).status).toBe(200)
   expect((await from(allowedHost, 'https://other.example.com')).status).toBe(403)
+  expect((await from(allowedHost, `http://${allowedHost}`)).status).toBe(403)
+  expect((await from('localhost', `https://${allowedHost}`)).status).toBe(403)
   expect((await from('other.example.com', 'https://other.example.com')).status).toBe(403)
   expect((await from(allowedHost, `https://${allowedHost}`, app)).status).toBe(403)
 })
@@ -86,4 +88,10 @@ test('波形の高さは無音で 0、声の大きさに応じて上がり、1 �
   expect(at(0.01)).toBeCloseTo(0.4)
   expect(at(0.1)).toBeCloseTo(0.8)
   expect(at(1)).toBe(1)
+})
+
+test('Origin がない POST や、Sec-Fetch-Site だけが同一オリジンの POST は拒否する', async () => {
+  const send = (headers: Record<string, string>) => app.request('http://localhost/api/transcribe', { method: 'POST', headers })
+  expect((await send({})).status).toBe(403)
+  expect((await send({ Origin: 'http://example.com', 'Sec-Fetch-Site': 'same-origin' })).status).toBe(403)
 })

@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
-import { csrf } from 'hono/csrf'
 import { decode, RATE, wav } from '../audio'
 import { MAX_SECONDS } from './limits'
 import { Page } from './page'
@@ -22,11 +21,13 @@ export function createApp({ speechUrl, clientJs, css, allowedHost }: Options) {
     if (!hosts.includes(new URL(c.req.url).hostname)) return c.json({ error: 'このホスト名では利用できません。' }, 403)
     await next()
   })
-  app.use(csrf({
-    // TLS を終端するプロキシの後ろでは、Origin は https でもリクエスト URL は http になる
-    origin: (origin, c) =>
-      origin === new URL(c.req.url).origin || (allowedHost !== undefined && origin === `https://${allowedHost}`),
-  }))
+  app.post('*', async (c, next) => {
+    // hono/csrf は Sec-Fetch-Site だけでも通すため、Host と Origin の組を直接確かめる
+    const { hostname, origin } = new URL(c.req.url)
+    const expected = hostname === allowedHost ? `https://${allowedHost}` : origin
+    if (c.req.header('Origin') !== expected) return c.json({ error: '別のサイトからは利用できません。' }, 403)
+    await next()
+  })
 
   app.get('/', (c) => c.html(<Page />))
   app.get('/client.js', (c) => c.body(clientJs, 200, { 'Content-Type': 'text/javascript; charset=utf-8' }))
