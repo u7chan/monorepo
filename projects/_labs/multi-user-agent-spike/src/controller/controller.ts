@@ -37,6 +37,7 @@ export type ControllerOptions = {
   driver: SandboxDriver
   limits: Limits
   idleMs: number
+  lifetimeMs: number
   now?: () => number
 }
 
@@ -45,6 +46,7 @@ export class Controller {
   private readonly driver: SandboxDriver
   private readonly limits: Limits
   private readonly idleMs: number
+  private readonly lifetimeMs: number
   private readonly now: () => number
   private readonly running = new Set<string>()
 
@@ -53,6 +55,7 @@ export class Controller {
     this.driver = options.driver
     this.limits = options.limits
     this.idleMs = options.idleMs
+    this.lifetimeMs = options.lifetimeMs
     this.now = options.now ?? Date.now
   }
 
@@ -113,6 +116,7 @@ export class Controller {
         container,
         state: "creating",
         expiresAt: this.now() + this.idleMs,
+        diesAt: this.now() + this.lifetimeMs,
       })
       return {
         type: "reserved" as const,
@@ -151,19 +155,17 @@ export class Controller {
       this.now() + this.limits.execMs + this.idleMs,
     )
     try {
-      const result = await this.driver.exec(container, command, {
-        timeoutMs: this.limits.execMs,
-        outputBytes: this.limits.outputBytes,
-        signal,
-      })
-      try {
-        await this.driver.reap(container)
-      } catch {
-        await this.discard(container)
-        return { ...result, sandbox: "discarded" }
-      }
-      this.store.setExpiry(container, this.now() + this.idleMs)
-      return { ...result, sandbox: "ready" }
+      let sandbox: CommandResult["sandbox"] = "discarded"
+      const result = await this.driver
+        .exec(container, command, {
+          timeoutMs: this.limits.execMs,
+          outputBytes: this.limits.outputBytes,
+          signal,
+        })
+        .finally(async () => {
+          sandbox = await this.reapOrDiscard(container)
+        })
+      return { ...result, sandbox }
     } finally {
       this.running.delete(container)
     }
@@ -178,15 +180,24 @@ export class Controller {
   async sweep() {
     const before = this.store.sandboxes()
     const alive = new Set(await this.driver.list())
-    const now = this.now()
-    await this.discardAll(
+    const vanished = new Set(
       before
         .filter(
-          (sandbox) =>
-            sandbox.expiresAt <= now ||
-            (sandbox.state === "ready" && !alive.has(sandbox.container)),
+          ({ state, container }) => state === "ready" && !alive.has(container),
         )
-        .map((sandbox) => sandbox.container),
+        .map(({ container }) => container),
+    )
+    const now = this.now()
+    // 一覧を待つ間に実行が始まり、期限が延びていることがあるため、台帳を読み直して判定する。
+    await this.discardAll(
+      this.store
+        .sandboxes()
+        .filter(
+          ({ container, expiresAt }) =>
+            !this.running.has(container) &&
+            (expiresAt <= now || vanished.has(container)),
+        )
+        .map(({ container }) => container),
     )
   }
 
@@ -204,6 +215,23 @@ export class Controller {
     )
     await this.discardAll([...interrupted, ...orphans])
     await this.sweep()
+    // 前回の終了時に実行中だったコマンドは、controller が落ちても動き続けている。
+    await Promise.all(
+      this.store
+        .sandboxes()
+        .map(({ container }) => this.reapOrDiscard(container)),
+    )
+  }
+
+  private async reapOrDiscard(container: string) {
+    try {
+      await this.driver.reap(container)
+    } catch {
+      await this.discard(container)
+      return "discarded" as const
+    }
+    this.store.setExpiry(container, this.now() + this.idleMs)
+    return "ready" as const
   }
 
   private ready(key: SessionKey): Sandbox {
