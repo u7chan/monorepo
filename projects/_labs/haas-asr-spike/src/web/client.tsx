@@ -46,7 +46,7 @@ function ModelPanel({ model }: { model: ModelInfo }) {
     ['モデル', model.name],
     ['種類', `音声認識（${model.architecture}）`],
     ['パラメータ数', model.parameters],
-    ['量子化', `${model.quantization}（${(model.fileBytes / 1e9).toFixed(2)} GB）`],
+    ['量子化', model.quantization + (model.fileBytes ? `（${(model.fileBytes / 1e9).toFixed(2)} GB）` : '')],
     ['実行環境', `${model.device}・${model.threads} スレッド`],
     ['エンジン', model.engine],
     ['ライセンス', model.license],
@@ -67,7 +67,7 @@ function ModelPanel({ model }: { model: ModelInfo }) {
               </div>
             ))}
           </dl>
-          <a href={model.source} target="_blank" rel="noreferrer">モデルの配布ページ</a>
+          {model.source && <a href={model.source} target="_blank" rel="noreferrer">モデルの配布ページ</a>}
         </div>
       </div>
     </section>

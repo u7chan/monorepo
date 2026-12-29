@@ -113,6 +113,19 @@ test('サーバーが読み込んでいる音声認識モデルの情報を返�
   })
 })
 
+test('配布ページが http(s) の URL でない、または欠けているとき、リンクだけを省いて返す', async () => {
+  const sources = [{ repository: 'javascript:alert(1)' }, { repository: 'data:text/html,x' }, { repository: 'not a url' }, {}, undefined]
+  for (const source of sources) {
+    models = [{}, { ...recognition, speech: { ...recognition.speech, source, file_bytes: undefined } }]
+    const response = await app.request('http://localhost/api/model')
+    expect(response.status).toBe(200)
+    const body = await response.json()
+    expect(body).toMatchObject({ name: 'Haas-ja-v1.5', device: 'CPU' })
+    expect(body).not.toHaveProperty('source')
+    expect(body).not.toHaveProperty('fileBytes')
+  }
+})
+
 test('音声認識モデルがない、またはサーバーが失敗したとき、モデル情報は 502 になる', async () => {
   models = []
   expect((await app.request('http://localhost/api/model')).status).toBe(502)

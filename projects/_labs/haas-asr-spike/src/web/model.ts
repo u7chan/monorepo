@@ -5,15 +5,15 @@ export type ModelInfo = {
   architecture: string
   device: string
   threads: number
-  fileBytes: number
+  fileBytes?: number
   license: string
   engine: string
-  source: string
+  source?: string
 }
 
 type SpeechModel = {
   version: string
-  speech: {
+  speech?: {
     name: string
     task: string
     size_label: string
@@ -21,18 +21,23 @@ type SpeechModel = {
     architecture: string
     device: string
     threads: number
-    file_bytes: number
+    file_bytes?: number
     license: string
-    source: { repository: string }
+    source?: { repository?: string }
   }
+}
+
+function webUrl(value = '') {
+  const url = URL.parse(value)
+  return url?.protocol === 'https:' || url?.protocol === 'http:' ? url.href : undefined
 }
 
 export async function fetchModel(speechUrl: string): Promise<ModelInfo> {
   const response = await fetch(`${speechUrl}/v1/models`, { signal: AbortSignal.timeout(5000) })
   if (!response.ok) throw new Error(`GET /v1/models: ${response.status}`)
   const { data } = (await response.json()) as { data: SpeechModel[] }
-  const model = data.find(({ speech }) => speech.task === 'recognition')
-  if (!model) throw new Error('No recognition model')
+  const model = data.find(({ speech }) => speech?.task === 'recognition')
+  if (!model?.speech) throw new Error('No recognition model')
   const { speech, version } = model
   return {
     name: speech.name,
@@ -44,6 +49,6 @@ export async function fetchModel(speechUrl: string): Promise<ModelInfo> {
     fileBytes: speech.file_bytes,
     license: speech.license,
     engine: `speech.cpp ${version}`,
-    source: speech.source.repository,
+    source: webUrl(speech.source?.repository),
   }
 }
