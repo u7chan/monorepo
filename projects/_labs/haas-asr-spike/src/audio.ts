@@ -1,9 +1,10 @@
 export const RATE = 16000
 
-export async function decode(path: string, rate = RATE, filters: string[] = []): Promise<Int16Array> {
+export async function decode(path: string, rate = RATE, filters: string[] = [], maxSeconds?: number): Promise<Int16Array> {
   const filter = filters.length ? ['-af', filters.join(',')] : []
+  const limit = maxSeconds ? ['-t', String(maxSeconds)] : []
   const proc = Bun.spawn(
-    ['ffmpeg', '-v', 'error', '-protocol_whitelist', 'file,pipe', '-i', `file:${path}`, ...filter, '-ac', '1', '-ar', String(rate), '-f', 's16le', '-'],
+    ['ffmpeg', '-v', 'error', '-protocol_whitelist', 'file,pipe', '-i', `file:${path}`, ...filter, ...limit, '-ac', '1', '-ar', String(rate), '-f', 's16le', '-'],
     { stdout: 'pipe', stderr: 'pipe' },
   )
   const [pcm, error] = await Promise.all([

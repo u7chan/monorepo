@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createApp } from '../src/web/app'
 import { createAuth } from '../src/web/auth'
+import { createKeyStore } from '../src/web/keys'
 
 const PIN = '135790'
 const MINUTE = 60_000
@@ -18,7 +19,7 @@ afterEach(() => rmSync(dataDir, { recursive: true, force: true }))
 
 const HOST = 'asr.example.com'
 const build = (trustProxy = false) =>
-  createApp({ speechUrl: 'http://127.0.0.1:1', clientJs: '', css: '', allowedHost: HOST, auth: createAuth({ dataDir, now }), trustProxy })
+  createApp({ speechUrl: 'http://127.0.0.1:1', clientJs: '', css: '', allowedHost: HOST, auth: createAuth({ dataDir, now }), keys: createKeyStore({ dataDir, now }), trustProxy })
 type App = ReturnType<typeof build>
 
 const send = (app: App, path: string, pin: unknown, { address = '192.0.2.1', url = 'http://localhost', ...headers }: Record<string, string> = {}) =>

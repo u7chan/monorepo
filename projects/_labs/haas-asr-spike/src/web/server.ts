@@ -2,12 +2,15 @@ import { resolve } from 'node:path'
 import { createApp } from './app'
 import { createAuth } from './auth'
 import { buildAssets } from './build'
+import { createKeyStore } from './keys'
 
 const speechUrl = process.env.SPEECH_URL ?? 'http://127.0.0.1:8080'
-const auth = createAuth({ dataDir: process.env.DATA_DIR || resolve(import.meta.dir, '../../data') })
+const dataDir = process.env.DATA_DIR || resolve(import.meta.dir, '../../data')
+const auth = createAuth({ dataDir })
 const app = createApp({
   speechUrl,
   auth,
+  keys: createKeyStore({ dataDir }),
   allowedHost: process.env.ALLOWED_HOST,
   trustProxy: process.env.TRUST_PROXY === '1',
   ...(await buildAssets()),

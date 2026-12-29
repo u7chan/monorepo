@@ -107,7 +107,24 @@ dialog[open]::backdrop { background: #0006; }
 .group dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
 .group a { display: flex; align-items: center; min-height: 44px; padding: 0 16px; color: var(--accent); text-decoration: none; }
 .group a:focus-visible { outline-offset: -3px; border-radius: 12px; }
-.note { padding: 12px 16px; color: var(--muted); }
+.note { margin: 0; padding: 12px 16px; color: var(--muted); }
+.group > .plain { width: 100%; }
+.actions { display: flex; }
+.actions .plain { flex: 1; }
+.danger { color: var(--red); }
+.on { font-weight: 600; }
+.off { color: var(--red); font-weight: 600; }
+.group .error { padding: 0 16px; }
+.expand { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows .25s, visibility .25s; }
+.expand.open { grid-template-rows: 1fr; visibility: visible; }
+.expand > div { min-width: 0; overflow: hidden; }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+.token, .sample { margin-top: 12px; }
+.token > p:first-child { margin: 0; padding: 12px 16px 4px; font-weight: 600; }
+.token > code { display: block; padding: 0 16px; overflow-wrap: anywhere; user-select: all; }
+.sample header { padding-left: 16px; }
+.sample pre { margin: 0 12px; padding: 12px; border-radius: 8px; background: var(--bg); overflow-x: auto; line-height: 1.6; }
+.sample .note, .token .note { font-size: 13px; }
 .logout { width: 100%; min-height: 44px; margin-top: 24px; color: var(--red); transition: opacity .2s; }
 .logout:disabled { opacity: .35; }
 
