@@ -11,6 +11,7 @@ import { takenFrame } from '../runs/shots-store'
 import { Alert } from '../ui/alert'
 import { Button } from '../ui/button'
 import { formatDateTime } from '../ui/date-time'
+import { Elapsed } from '../ui/elapsed'
 import { GripIcon, KeyIcon, PlayIcon } from '../ui/icons'
 import './flow-item.css'
 import { moveByKey, startDrag } from './flow-sorting'
@@ -136,7 +137,10 @@ export function FlowItem({ flow, canMove }: { flow: FlowSummary; canMove: boolea
           onClick={() => void startRun(flow.id)}
         >
           {running?.flowId === flow.id ? (
-            '実行中'
+            <>
+              実行中
+              <Elapsed since={Date.parse(running.startedAt)} />
+            </>
           ) : (
             <>
               <PlayIcon />

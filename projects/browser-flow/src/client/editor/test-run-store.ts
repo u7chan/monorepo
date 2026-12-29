@@ -6,7 +6,7 @@ import { isSignedOut } from '../auth/auth-store'
 import { checking, editedFlow, editorId, saveProblem, savingFlow } from './editor-store'
 
 export type TestRun =
-  | { state: 'running' }
+  | { state: 'running'; since: number }
   | { state: 'succeeded'; values: Values; ms: number }
   | { state: 'failed'; error: string }
 
@@ -27,7 +27,7 @@ export async function startTest() {
   const finish = (result: TestRun | null) => {
     if (current === latest) testRun.value = result
   }
-  testRun.value = { state: 'running' }
+  testRun.value = { state: 'running', since: Date.now() }
   try {
     const response = await api['test-runs'].$post({
       json: { id: editorId.value ?? '', flow: editedFlow() },

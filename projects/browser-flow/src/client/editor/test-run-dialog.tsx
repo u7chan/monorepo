@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'hono/jsx/dom'
 import { RunValues } from '../runs/run-values'
 import { Alert } from '../ui/alert'
 import { Button } from '../ui/button'
+import { Elapsed } from '../ui/elapsed'
 import { Spinner } from '../ui/spinner'
 import './test-run-dialog.css'
 import {
@@ -23,6 +24,7 @@ function Result({ run }: { run: TestRun }) {
     return (
       <p>
         <Spinner /> 実際のサイトで実行しています
+        <Elapsed since={run.since} />
       </p>
     )
   if (run.state === 'failed') return <Alert>{run.error}</Alert>

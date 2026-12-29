@@ -86,6 +86,7 @@ export const addingAt = signal<number | null>(null)
 export const repicking = signal<number | null>(null)
 export const taking = signal<Taking>({ kind: 'value' })
 export const checking = signal(false)
+export const checkingSince = signal(0)
 export const previewing = signal(false)
 export const savingFlow = signal(false)
 export const editorError = signal('')
@@ -874,6 +875,7 @@ export async function check({ onlyOpen = false, fresh = false } = {}) {
   liveShots.value = []
   startedLoggedIn.value = false
   checkingCount.value = sent.length + (isWhole && !onlyOpen && showsLastTake() ? 2 : 1)
+  checkingSince.value = Date.now()
   checking.value = true
   try {
     const sentPicks = isWhole ? lastPicks.value : []
