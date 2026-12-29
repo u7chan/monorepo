@@ -54,4 +54,22 @@ describe("回収", () => {
       await server.stop()
     }
   })
+
+  test("二重に起動しても、先の controller と実行中のコマンドに影響しない", async () => {
+    const server = new Server()
+    try {
+      await server.start()
+      await server.call("/create", a)
+      const running = server.run(a, "sleep 3; echo done")
+      await Bun.sleep(500)
+      const duplicate = await server.startDuplicate()
+      expect(duplicate.exitCode).toBe(1)
+      expect(duplicate.stderr).toContain("already running")
+      const { exitCode, stdout } = await running
+      expect({ exitCode, stdout }).toEqual({ exitCode: 0, stdout: "done\n" })
+      expect((await server.run(a, "echo ok")).stdout).toBe("ok\n")
+    } finally {
+      await server.stop()
+    }
+  })
 })

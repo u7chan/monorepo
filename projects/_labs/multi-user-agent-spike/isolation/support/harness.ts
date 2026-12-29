@@ -22,29 +22,44 @@ export class Server {
 
   constructor(private readonly env: Record<string, string> = {}) {}
 
-  async start() {
-    const child = Bun.spawn(
-      ["bun", "--no-env-file", "src/controller/server.ts"],
-      {
-        cwd: join(import.meta.dir, "../.."),
-        env: {
-          PATH: process.env.PATH,
-          HOME: process.env.HOME,
-          DOCKER_HOST: process.env.DOCKER_HOST,
-          CONTROLLER_TOKEN: token,
-          LLM_API_KEY: llmKey,
-          DATA_DIR: this.dataDir,
-          CONTROLLER_INSTANCE: this.instance,
-          ...this.env,
-        },
-        stdout: "pipe",
-        stderr: "inherit",
+  private spawn() {
+    return Bun.spawn(["bun", "--no-env-file", "src/controller/server.ts"], {
+      cwd: join(import.meta.dir, "../.."),
+      env: {
+        PATH: process.env.PATH,
+        HOME: process.env.HOME,
+        DOCKER_HOST: process.env.DOCKER_HOST,
+        CONTROLLER_TOKEN: token,
+        LLM_API_KEY: llmKey,
+        DATA_DIR: this.dataDir,
+        CONTROLLER_INSTANCE: this.instance,
+        ...this.env,
       },
-    )
+      stdout: "pipe",
+      stderr: "pipe",
+    })
+  }
+
+  async start() {
+    const child = this.spawn()
     this.child = child
     for await (const chunk of child.stdout)
       if (new TextDecoder().decode(chunk).includes("ready")) return
-    throw new Error("controller did not start")
+    throw new Error(
+      `controller did not start: ${await new Response(child.stderr).text()}`,
+    )
+  }
+
+  /** 同じ設定で 2 つ目を起動し、すぐに終了することを期待する */
+  async startDuplicate() {
+    const child = this.spawn()
+    const timer = setTimeout(() => child.kill("SIGKILL"), 5000)
+    const [exitCode, stderr] = await Promise.all([
+      child.exited,
+      new Response(child.stderr).text(),
+    ])
+    clearTimeout(timer)
+    return { exitCode, stderr }
   }
 
   async crash() {

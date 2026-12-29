@@ -4,7 +4,7 @@ import { createApp } from "./app"
 import { Controller } from "./controller"
 import { DockerDriver } from "./docker"
 import { limits as defaults } from "./limits"
-import { removeStaleSocket } from "./socket"
+import { lockSocket, removeStaleSocket } from "./socket"
 import { Store } from "./store"
 
 function positiveInteger(name: string, fallback: number) {
@@ -28,6 +28,7 @@ const dataDir = process.env.DATA_DIR || "./data"
 mkdirSync(dataDir, { recursive: true })
 const socket = process.env.CONTROLLER_SOCKET || join(dataDir, "controller.sock")
 mkdirSync(dirname(socket), { recursive: true })
+const lock = lockSocket(socket)
 
 const lifetimeSeconds = positiveInteger("SANDBOX_LIFETIME_SECONDS", 3600)
 const driver = new DockerDriver({
@@ -70,4 +71,5 @@ setInterval(
   },
   positiveInteger("SWEEP_INTERVAL_MS", 10_000),
 )
+process.on("exit", () => lock.close())
 console.log("agent-sandbox-controller is ready")
