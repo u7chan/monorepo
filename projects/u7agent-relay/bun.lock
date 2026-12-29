@@ -6,7 +6,7 @@
       "name": "u7agent-relay",
       "dependencies": {
         "@hono/bun": "^1.0.3",
-        "@hono/mcp": "^0.4.1",
+        "@hono/mcp": "^0.4.2",
         "@modelcontextprotocol/sdk": "^1.32.3",
         "hono": "^5.0.5",
         "preact": "^11.3.0",
@@ -23,7 +23,7 @@
   "packages": {
     "@hono/bun": ["@hono/bun@1.0.3", "", { "peerDependencies": { "hono": ">=4.13.9 || ^5.0.0-0" } }, "sha512-1wbXG+EUJw7q96U/KOLudYF3Qd8FAvmteh/p7oFofEYcpuOD7Y3B0l6alafU4+58ubtEldIW+gMDNGBIQ+VEQQ=="],
 
-    "@hono/mcp": ["@hono/mcp@0.4.1", "", { "dependencies": { "pkce-challenge": "^5.0.0" }, "peerDependencies": { "@modelcontextprotocol/sdk": "^1.32.2", "hono": "*", "hono-rate-limiter": "^0.5.4", "zod": "^3.25.0 || ^4.0.0" } }, "sha512-CabN+Kl0J/mOd2B0zX8Vp091u4J9Ouo9YYNRAvY1X8iS7YouKUdWbJXX0Tjoq76i+RkTyXW6sgigG/pnj/4I5A=="],
+    "@hono/mcp": ["@hono/mcp@0.4.2", "", { "dependencies": { "pkce-challenge": "^5.0.0" }, "peerDependencies": { "@modelcontextprotocol/sdk": "^1.32.2", "hono": "*", "hono-rate-limiter": "^0.5.4", "zod": "^3.25.0 || ^4.0.0" } }, "sha512-1MMV44C1bjSEbK+LbVE334IDrTVTNeGw+KuLWcAQdS3okRYtlUDQikOvYvIA/RVhLuP5wLFtVDeSa7QB2sa5xw=="],
 
     "@hono/node-server": ["@hono/node-server@2.1.11", "", { "peerDependencies": { "hono": "^4 || ^5.0.0-0" } }, "sha512-KzKz9vl4vvr1vgLHamj+g5uonbrj5NwAdO3yzOS6cd2HjALVeOgTgeZOyAzNxejbkfOOPIcvuf/Tg8l1pEFLog=="],
 
