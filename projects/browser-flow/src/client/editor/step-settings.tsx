@@ -12,6 +12,7 @@ import {
   check,
   credentialNames,
   manageCredentials,
+  hasLoginEnd,
   markLoginEnd,
   preview,
   rewriteStep,
@@ -154,20 +155,20 @@ function FillInput({ step, index }: { step: Step; index: number }) {
 }
 
 function LoginEnd({ step, index }: { step: Step; index: number }) {
+  if (hasLoginEnd() && !step.endsLogin) return null
   const takesBefore = steps.value.slice(0, index).some(({ kind }) => kind === 'extract')
   return (
     <div class="login-end">
-      <label>
-        <input
-          type="checkbox"
-          checked={!!step.endsLogin}
-          aria-describedby="login-end-note"
-          onChange={(event: Event) =>
-            markLoginEnd(index, (event.currentTarget as HTMLInputElement).checked)
-          }
-        />
-        ここまでがログイン
-      </label>
+      {!step.endsLogin && (
+        <label>
+          <input
+            type="checkbox"
+            aria-describedby="login-end-note"
+            onChange={() => markLoginEnd(index, true)}
+          />
+          ここまでがログイン
+        </label>
+      )}
       <p id="login-end-note">
         次からは、ログイン済みの状態で始めます。最後に使ってから 15
         分たつか、ログインが切れていたら、ログインからやり直します

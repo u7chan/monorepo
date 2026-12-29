@@ -102,6 +102,14 @@ export function TrashIcon() {
   )
 }
 
+export function CloseIcon() {
+  return (
+    <LineIcon>
+      <path d="m4 4 8 8M12 4l-8 8" />
+    </LineIcon>
+  )
+}
+
 export function DoneIcon() {
   return (
     <LineIcon>

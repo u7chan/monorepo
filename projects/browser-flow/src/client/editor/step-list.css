@@ -121,17 +121,69 @@
 
     .login-badge {
       display: flex;
+      grid-column: 1 / -1;
       gap: 4px;
       align-items: center;
       width: max-content;
-      max-width: 100%;
-      margin-top: 4px;
-      padding: 2px 10px 2px 8px;
+      height: 28px;
+      margin: 0 12px 12px 50px;
+      padding-left: 8px;
       border-radius: 999px;
       background: var(--color-text);
       color: var(--color-ground);
       font-size: 13px;
-      animation: var(--expand);
+
+      &[data-shown='false'] {
+        display: none;
+        height: 0;
+        margin-bottom: 0;
+        opacity: 0;
+        overflow: clip;
+      }
+
+      @starting-style {
+        height: 0;
+        margin-bottom: 0;
+        opacity: 0;
+      }
+
+      @media (prefers-reduced-motion: no-preference) {
+        transition:
+          display 0.2s allow-discrete,
+          height 0.2s ease-out,
+          margin-bottom 0.2s ease-out,
+          opacity 0.2s ease-out;
+      }
+
+      button {
+        position: relative;
+        display: grid;
+        place-items: center;
+        width: 32px;
+        height: 28px;
+        padding: 0;
+        border: 0;
+        border-radius: 999px;
+        background: none;
+
+        &::after {
+          content: '';
+          position: absolute;
+          inset: -8px -6px;
+        }
+
+        &:hover:enabled {
+          background: rgb(0 0 0 / 0.14);
+        }
+
+        &:disabled {
+          opacity: 0.4;
+        }
+
+        @media (prefers-reduced-motion: no-preference) {
+          transition: background-color 0.15s ease-out;
+        }
+      }
     }
 
     .progress {

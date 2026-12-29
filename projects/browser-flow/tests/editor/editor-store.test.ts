@@ -38,6 +38,7 @@ import {
   liveShot,
   openProgress,
   losesResult,
+  hasLoginEnd,
   markLoginEnd,
   openEditor,
   picks,
@@ -665,6 +666,18 @@ describe('ログインの終わり', () => {
     expect(isDraftSaved()).toBe(false)
     markLoginEnd(1, false)
     expect(editedFlow().actions).toEqual(flow.definition.actions)
+  })
+
+  it('印を外すか、印の付いた手順を外すと、また付けられる', () => {
+    openEditor(savedFlow())
+    expect(hasLoginEnd()).toBe(false)
+    markLoginEnd(1, true)
+    expect(hasLoginEnd()).toBe(true)
+    markLoginEnd(1, false)
+    expect(hasLoginEnd()).toBe(false)
+    markLoginEnd(1, true)
+    removeStep(1)
+    expect(hasLoginEnd()).toBe(false)
   })
 })
 

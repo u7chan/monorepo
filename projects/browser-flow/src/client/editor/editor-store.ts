@@ -402,6 +402,8 @@ export function rewriteStep(index: number, text: string) {
   steps.value = steps.value.map((step, at) => (at === index ? { ...step, text } : step))
 }
 
+export const hasLoginEnd = () => steps.value.some(({ endsLogin }) => endsLogin)
+
 export function markLoginEnd(index: number, isEnd: boolean) {
   steps.value = steps.value.map(({ endsLogin: _, ...step }, at) =>
     at === index && isEnd ? { ...step, endsLogin: true } : step,
