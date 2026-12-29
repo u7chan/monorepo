@@ -1203,6 +1203,17 @@ describe('一覧', () => {
     expect(rowsOf(0)?.[1]).toEqual([null, 'a1'])
   })
 
+  it('条件で選ばれなかった行の文字を押しても、項目は外れない', async () => {
+    await openList()
+    pickText(texts[5]!)
+    requireCell(0, 1)
+    limitList(0, '1')
+    const others = texts.filter(({ rows }) => rows.some(({ css, index }) => css === 'li' && index))
+    expect(framedRows().map((row) => 'index' in row && row.index)).toEqual([0])
+    for (const source of others) pickText(source)
+    expect(picks.value[0]!.list!.cells).toHaveLength(2)
+  })
+
   it('確かめた値も、項目と一緒に並び替える', async () => {
     await openList()
     pickText(texts[5]!)
@@ -1421,6 +1432,6 @@ describe('一覧', () => {
 
   it('件数を絞ると、その外の行は取得しないものとして見せる', () => {
     const place = { css: 'li', list: { limit: 1, cells: [{ name: '', css: 'a' }] } }
-    expect([texts[0]!, texts[3]!].map((text) => cellAt(text, place))).toEqual([0, -1])
+    expect([texts[0]!, texts[3]!].map((text) => cellAt(text, place, texts))).toEqual([0, -1])
   })
 })

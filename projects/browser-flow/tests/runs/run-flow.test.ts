@@ -198,6 +198,18 @@ describe('一覧の取得', () => {
     expect(taken.at(-1)!.marks.filter(({ key }) => key?.join() === 'a')).toHaveLength(2)
   })
 
+  it('件数の外の行は、中身を読まない', async () => {
+    const body = `<li><b>a</b></li><li>飾り</li><li><b>c</b></li><script>
+      Object.defineProperty(document.querySelectorAll('b')[1], 'outerHTML', { get() { throw new Error('読んだ') } })
+    </script>`
+    for (const required of [undefined, true] as const) {
+      const cells = [{ name: 'x', css: 'b', required }]
+      expect(await run(body, listOf('a', { limit: 1, cells }))).toMatchObject({
+        values: { a: [{ x: 'a' }] },
+      })
+    }
+  })
+
   it('全部の行を飛ばすと失敗する', async () => {
     const field = listOf('a', { skip: 2, cells: [{ name: 'b', css: ':scope' }] })
     expect(await run('<li>a</li><li>b</li>', field)).toMatchObject({

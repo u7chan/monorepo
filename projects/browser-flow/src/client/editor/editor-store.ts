@@ -32,7 +32,7 @@ import {
   cellAt,
   cellOf,
   isInList,
-  rowsIn,
+  isKept,
   otherCell,
   type ListPick,
   type PickedCell,
@@ -524,7 +524,7 @@ function cellsWithin(css: string, before: Pick | undefined, joined: Pick[]): Pic
   const kept = before && isListPick(before) ? before : undefined
   const moved = (kept?.list.cells ?? []).flatMap((cell, at) => {
     const source = texts.find(
-      (text) => cellAt(text, kept!) === at && text.rows.some((row) => row.css === css),
+      (text) => cellAt(text, kept!, texts) === at && text.rows.some((row) => row.css === css),
     )
     return source ? movedCell(cell, source, css) : []
   })
@@ -596,12 +596,9 @@ export function framedRows(): Box[] {
   const pick = picks.value[taking.value.pick]
   if (!pick?.list) return []
   const { list } = pick
-  const { skip = 0, limit } = list
   const rows = shownGroups().find(({ css }) => css === pick.css)?.rows ?? []
-  if (!list.cells.some(({ required }) => required))
-    return rows.filter(({ index }) => index >= skip && (limit === null || index < skip + limit))
-  const kept = new Set(rowsIn({ css: pick.css, list }, shownTexts()).map(([index]) => index))
-  return rows.filter(({ index }) => kept.has(index))
+  const texts = shownTexts()
+  return rows.filter(({ index }) => isKept({ css: pick.css, list }, index, texts))
 }
 
 function changeList(index: number, change: (list: PickedList) => PickedList) {
@@ -703,8 +700,8 @@ export function toggleMany(index: number, cellIndex: number) {
 }
 
 function pickInList(index: number, pick: Pick & ListPick, source: PageText) {
-  if (!isInList(source, pick)) return
-  const at = cellAt(source, pick)
+  if (!isInList(source, pick, shownTexts())) return
+  const at = cellAt(source, pick, shownTexts())
   const cell = cellOf(source, pick.css)!
   if (at >= 0) removeCell(index, at)
   else

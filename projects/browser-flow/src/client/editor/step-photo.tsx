@@ -20,6 +20,7 @@ import {
   selected,
   shots,
   shownShot,
+  shownTexts,
   steps,
   taking,
   framedRows,
@@ -70,12 +71,12 @@ const isPickedAlone = (source: PageText) =>
   picks.value.some((pick) => !pick.list && pick.css === source.css)
 
 const isListed = (source: PageText) =>
-  picks.value.some((pick) => isListPick(pick) && cellAt(source, pick) >= 0)
+  picks.value.some((pick) => isListPick(pick) && cellAt(source, pick, shownTexts()) >= 0)
 
 function isSelectable(source: PageText): boolean {
   if (taking.value.kind === 'cells') {
     const pick = picks.value[taking.value.pick]
-    return !!pick && isListPick(pick) && isInList(source, pick)
+    return !!pick && isListPick(pick) && isInList(source, pick, shownTexts())
   }
   if (isListed(source)) return false
   if (repicking.value === null) return true

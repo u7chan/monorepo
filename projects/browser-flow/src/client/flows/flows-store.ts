@@ -118,7 +118,9 @@ export function watchRuns() {
     const finishedRun = runningRun.value
     await loadFlows()
     if (runningRun.value !== finishedRun) return
-    if (finishedRun && savedFlow(finishedRun.flowId)?.lastRun?.status === 'succeeded') {
+    const lastRun = finishedRun && savedFlow(finishedRun.flowId)?.lastRun
+    // 状態だけで決めない: 一覧を読み直せなかったときは、前回の実行の結果が残っている
+    if (finishedRun && lastRun?.id === finishedRun.id && lastRun?.status === 'succeeded') {
       // すぐに消さない: 最後の手順に印が付くところが、一度も見えない
       const shown: Run = { ...finishedRun, status: 'succeeded', step: finishedRun.steps.length - 1 }
       runningRun.value = shown

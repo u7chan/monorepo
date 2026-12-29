@@ -22,7 +22,14 @@ function readRows(
     cells,
   }: { skip: number; limit: number | null; cells: { css: string; required?: boolean }[] },
 ): { rows: Taken[][][]; dropped: number } {
-  const found = rows.slice(skip).map((row) =>
+  const rest = rows.slice(skip)
+  const required = cells.flatMap((cell) => (cell.required ? [cell.css] : []))
+  // 値が空かどうかで決めない: 中身が空なだけの行まで消えてしまう
+  const kept = rest.filter((row) =>
+    required.every((css) => css === ':scope' || row.querySelector(css)),
+  )
+  // 読んでから絞らない: 長い一覧では、使わない行の HTML まで溜め込んでしまう
+  const read = kept.slice(0, limit ?? kept.length).map((row) =>
     cells.map(({ css }) => {
       // querySelectorAll だけに任せない: :scope を渡しても、行そのものは返らない
       const elements = css === ':scope' ? [row] : [...row.querySelectorAll(css)]
@@ -34,11 +41,7 @@ function readRows(
       }))
     }),
   )
-  // 値が空かどうかで決めない: 中身が空なだけの行まで消えてしまう
-  const kept = found.filter((row) =>
-    cells.every(({ required }, at) => !required || row[at]!.length),
-  )
-  return { rows: kept.slice(0, limit ?? kept.length), dropped: found.length - kept.length }
+  return { rows: read, dropped: rest.length - kept.length }
 }
 
 export async function takeRows(
