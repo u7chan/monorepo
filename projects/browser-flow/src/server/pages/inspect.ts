@@ -1,12 +1,6 @@
 import type { Page, Request } from 'playwright'
-import type {
-  PageAction,
-  PageField,
-  PageShot,
-  PageView,
-  RowValue,
-  TakenValues,
-} from '../../shared/types'
+import { placesOf } from '../../shared/places'
+import type { PageAction, PageShot, PageView, RowValue, TakenValues } from '../../shared/types'
 import { openBrowser, openPage, visit, watchTraffic } from '../browser'
 import type { Credentials } from '../credentials/credentials'
 import { requiredCredentials } from '../flows/definition'
@@ -94,26 +88,6 @@ type InspectOptions = {
   signal?: AbortSignal
 }
 
-const placesIn = (fields: PageField[]) => ({
-  saved: fields.filter(({ list }) => !list).map(({ css }) => css),
-  lists: fields.flatMap(({ css, list }) =>
-    list
-      ? [
-          {
-            css,
-            skip: list.skip,
-            limit: list.limit,
-            cells: list.cells.map((cell) => ({
-              css: cell.css,
-              many: !!cell.many,
-              required: cell.required,
-            })),
-          },
-        ]
-      : [],
-  ),
-})
-
 export async function inspectPage(
   { url, actions = [], saved = [], lists = [] }: Inspection,
   {
@@ -193,7 +167,7 @@ export async function inspectPage(
       signal?.throwIfAborted()
       await login?.checkpoint(page)
       if (action.kind === 'extract') {
-        const { saved, lists } = placesIn(action.fields)
+        const { saved, lists } = placesOf(action.fields)
         midway.push(await takeValues(saved, lists))
         operated.push(action)
         continue
