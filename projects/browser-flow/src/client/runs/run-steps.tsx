@@ -1,6 +1,6 @@
 import { Fragment } from 'hono/jsx/dom'
 import type { Run, StepDetail, Values } from '../../shared/types'
-import { CheckIcon, CloseIcon } from '../ui/icons'
+import { CheckIcon, CloseIcon, StopIcon } from '../ui/icons'
 import { Spinner } from '../ui/spinner'
 import { foldLines } from './fold-lines'
 import './run-steps.css'
@@ -10,7 +10,13 @@ import { splitTakenText } from './taken-text'
 
 const maxDelayMs = 900
 
-const stateLabels = { waiting: 'まだ', running: '実行中', done: '完了', failed: '失敗' }
+const stateLabels = {
+  waiting: 'まだ',
+  running: '実行中',
+  done: '完了',
+  failed: '失敗',
+  stopped: '中止',
+}
 
 function stepState(run: Run, index: number): keyof typeof stateLabels {
   if (run.step === null || index > run.step) return 'waiting'
@@ -22,7 +28,9 @@ function Marker({ state }: { state: keyof typeof stateLabels }) {
   return (
     <span class="marker" role="img" aria-label={stateLabels[state]}>
       {state === 'running' && <Spinner />}
-      {state === 'failed' ? <CloseIcon /> : <CheckIcon />}
+      {state === 'failed' && <CloseIcon />}
+      {state === 'stopped' && <StopIcon />}
+      {state !== 'failed' && state !== 'stopped' && <CheckIcon />}
     </span>
   )
 }

@@ -4,7 +4,9 @@ import { openBrowser, openPage } from '../src/server/browser'
 import { readActions } from '../src/server/flows/actions'
 import { createLogins } from '../src/server/logins'
 import { inspectPage } from '../src/server/pages/inspect'
+import { createRecords } from '../src/server/runs/records'
 import { runFlow } from '../src/server/runs/run-flow'
+import { createRuns } from '../src/server/runs/runs'
 import { createService } from '../src/server/service'
 import type { PageAction, StepDetail } from '../src/shared/types'
 import { colorAt, click, fillSecret, flowWith, serve, temporaryDir } from './helpers'
@@ -103,17 +105,22 @@ async function inspect({ id = userId, extra = [] as PageAction[], saved = ['p'] 
   return { ...view, resumed }
 }
 
-async function run(all = actions, css = 'p') {
+async function run(all = actions, css = 'p', stopAt?: number) {
   const credentials = credentialsOf()
   const flow = flowWith(server.origin, { 値: css }, all)
   const login = logins.open({ owner: 'a', url: server.origin, actions: all, credentials })
   const details: StepDetail[] = []
   const steps: number[] = []
+  const stopping = new AbortController()
   const outcome = await runFlow(flow, {
+    signal: stopping.signal,
     credentials,
     login,
     stepTimeoutMs: 1500,
-    onStep: (step) => steps.push(step),
+    onStep(step) {
+      steps.push(step)
+      if (step === stopAt) stopping.abort()
+    },
     onDetail: (detail) => details.push(detail),
   })
   return { outcome, details: JSON.stringify(details), steps }
@@ -382,6 +389,109 @@ describe('ログインの使い回し', () => {
       await browser.close()
       expect(logins.has('a')).toBe(logsIn)
       if (logsIn) expect(await inspect()).toMatchObject({ resumed: 2 })
+    })
+
+    it('ログインしたあとに中止したら次から使い、ログイン済みで始めて中止したら捨てる', async () => {
+      const stopped = { outcome: { status: 'stopped' }, steps: [0, 1, 2, 3] }
+      expect(await run(retrying, 'p', 3)).toMatchObject(stopped)
+      expect(await run(retrying, 'p', 3)).toMatchObject(stopped)
+      expect(loginCount).toBe(1)
+      expect((await run(retrying)).outcome.status).toBe('succeeded')
+      expect(loginCount).toBe(2)
+    })
+
+    it.each([
+      ['ログインから始めたなら覚え', false],
+      ['ログイン済みで始めたなら捨て', true],
+    ])('成功の後始末でログインを読む間に中止したら、%sる', async (_, isResumed) => {
+      if (isResumed) await inspect()
+      const credentials = credentialsOf()
+      const login = logins.open({ owner: 'a', url: server.origin, actions, credentials })!
+      const stopping = new AbortController()
+      const outcome = await runFlow(flowWith(server.origin, { 値: 'p' }, actions), {
+        credentials,
+        login: {
+          ...login,
+          finish(...args) {
+            const finishing = login.finish(...args)
+            stopping.abort()
+            return finishing
+          },
+        },
+        stepTimeoutMs: 1500,
+        signal: stopping.signal,
+      })
+      expect(outcome).toEqual({ status: 'stopped' })
+      expect((await inspect()).resumed).toBe(isResumed ? 0 : 2)
+      expect(loginCount).toBe(isResumed ? 2 : 1)
+    })
+
+    it.each([
+      ['中止し', true],
+      ['成功し', false],
+    ])('ログインしたあとに別の処理もログインしていたら、%sても上書きしない', async (_, stops) => {
+      const credentials = credentialsOf()
+      const login = logins.open({ owner: 'a', url: server.origin, actions, credentials })!
+      const stopping = new AbortController()
+      const { status } = await runFlow(flowWith(server.origin, { 値: 'p' }, actions), {
+        credentials,
+        login: {
+          ...login,
+          async checkpoint(page) {
+            await login.checkpoint(page)
+            await inspect()
+            if (stops) stopping.abort()
+          },
+        },
+        stepTimeoutMs: 1500,
+        signal: stopping.signal,
+      })
+      expect(status).toBe(stops ? 'stopped' : 'succeeded')
+      expect(await inspect()).toMatchObject({ resumed: 2 })
+      expect(loginCount).toBe(2)
+    })
+
+    it('ログインを覚え直したあとは、ブラウザーを閉じる間の中止を受け付けない', async () => {
+      await inspect()
+      const credentials = credentialsOf()
+      const login = logins.open({ owner: 'a', url: server.origin, actions, credentials })!
+      const runs = createRuns(createRecords(await temporaryDir()), { stepTimeoutMs: 1500 })
+      const accepted = Promise.withResolvers<boolean>()
+      const definition = flowWith(server.origin, { 値: 'p' }, actions)
+      const { status } = await runs.run({ id: 'a', definition }, credentials, 'first', {
+        ...login,
+        async finish(...args) {
+          await login.finish(...args)
+          setTimeout(() => accepted.resolve(runs.stop('first')))
+        },
+      })
+      expect([await accepted.promise, status]).toEqual([false, 'succeeded'])
+      expect((await inspect()).resumed).toBe(2)
+    })
+
+    it('失敗の後始末をしている間に中止したら、やり直さず、ログも消さない', async () => {
+      await inspect()
+      const credentials = credentialsOf()
+      const request = { owner: 'a', url: server.origin, actions: retrying, credentials }
+      const login = logins.open(request)!
+      const stopping = new AbortController()
+      let restarts = 0
+      const outcome = await runFlow(flowWith(server.origin, { 値: '#missing' }, retrying), {
+        credentials,
+        login: {
+          ...login,
+          finish(...args) {
+            stopping.abort()
+            return login.finish(...args)
+          },
+        },
+        stepTimeoutMs: 500,
+        signal: stopping.signal,
+        onRestart: () => restarts++,
+      })
+      expect(outcome).toEqual({ status: 'stopped' })
+      expect([restarts, loginCount]).toEqual([0, 1])
+      expect(logins.has('a')).toBe(false)
     })
 
     it('ログインから始めた失敗は繰り返さず、やり直しも 1 回で止める', async () => {

@@ -191,6 +191,20 @@
       }
     }
 
+    [data-state='stopped'] {
+      color: var(--color-text);
+      font-weight: 600;
+
+      .marker {
+        border-color: var(--color-muted);
+
+        svg {
+          width: 8px;
+          height: 8px;
+        }
+      }
+    }
+
     .shot {
       flex: none;
       width: 96px;

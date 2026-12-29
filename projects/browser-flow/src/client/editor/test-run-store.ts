@@ -13,25 +13,29 @@ export type TestRun =
 export const testRun = signal<TestRun | null>(null)
 
 let latest = 0
+let stopping = new AbortController()
 
 export const canTest = () => !saveProblem() && !checking.value && !savingFlow.value
 
 export function closeTest() {
   latest++
+  stopping.abort()
   testRun.value = null
 }
 
 export async function startTest() {
   if (!canTest() || testRun.value?.state === 'running') return
   const current = ++latest
+  const { signal } = (stopping = new AbortController())
   const finish = (result: TestRun | null) => {
     if (current === latest) testRun.value = result
   }
   testRun.value = { state: 'running', since: Date.now() }
   try {
-    const response = await api['test-runs'].$post({
-      json: { id: editorId.value ?? '', flow: editedFlow() },
-    })
+    const response = await api['test-runs'].$post(
+      { json: { id: editorId.value ?? '', flow: editedFlow() } },
+      { init: { signal } },
+    )
     if (isSignedOut(response)) {
       finish(null)
       return

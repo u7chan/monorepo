@@ -73,7 +73,7 @@ export function TestRunDialog() {
           もう一度実行
         </Button>
         <Button look="quiet" onClick={() => dialog.current?.close()}>
-          閉じる
+          {run?.state === 'running' ? '中止' : '閉じる'}
         </Button>
       </div>
     </dialog>

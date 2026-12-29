@@ -13,7 +13,7 @@ import { Alert } from '../ui/alert'
 import { Button } from '../ui/button'
 import { formatDateTime } from '../ui/date-time'
 import { Elapsed } from '../ui/elapsed'
-import { KeyIcon, LogoutIcon, PlayIcon } from '../ui/icons'
+import { KeyIcon, LogoutIcon, PlayIcon, StopIcon } from '../ui/icons'
 import { SortHandle } from '../ui/sort-handle'
 import './flow-item.css'
 import {
@@ -24,14 +24,17 @@ import {
   moveFlow,
   runningRun,
   startRun,
+  stoppingId,
+  stopRun,
 } from './flows-store'
 
 function FlowResult({ flow }: { flow: FlowSummary }) {
   const { lastRun, lastSuccess, missingCredentials } = flow
   const ownRun = runningRun.value?.flowId === flow.id ? runningRun.value : null
-  const failedRun = lastRun?.status === 'failed' ? lastRun : null
+  const unfinishedRun =
+    lastRun?.status === 'failed' || lastRun?.status === 'stopped' ? lastRun : null
   const draft = flowList.value?.drafts.find(({ id }) => id === flow.id)
-  const isLatest = !ownRun && !failedRun
+  const isLatest = !ownRun && !unfinishedRun
   const lastFrame = isLatest && lastRun && takenFrame(lastRun)
   return (
     <>
@@ -54,7 +57,7 @@ function FlowResult({ flow }: { flow: FlowSummary }) {
         <p class="note">まだ取得していません</p>
       )}
       {ownRun && <RunSteps run={ownRun} />}
-      {!ownRun && failedRun && <RunFailure run={failedRun} />}
+      {!ownRun && unfinishedRun && <RunFailure run={unfinishedRun} />}
       <div class="footer">
         {isLatest && lastRun && <RunLog run={lastRun} values={lastSuccess?.values ?? {}} />}
         <div class="manage">
@@ -131,6 +134,8 @@ type FlowItemProps = { flow: FlowSummary; at: number; count: number }
 
 export function FlowItem({ flow, at, count }: FlowItemProps) {
   const running = runningRun.value
+  const ownRun = running?.flowId === flow.id ? running : null
+  const isStopping = ownRun !== null && stoppingId.value === ownRun.id
   return (
     <section class="flow-item" data-sortable>
       <div class="heading">
@@ -149,15 +154,21 @@ export function FlowItem({ flow, at, count }: FlowItemProps) {
       </div>
       <AgentPermission flow={flow} />
       <div class="run">
+        {ownRun?.status === 'running' && (
+          <Button look="outline" disabled={isStopping} onClick={() => void stopRun(ownRun)}>
+            <StopIcon />
+            {isStopping ? '中止しています' : '中止'}
+          </Button>
+        )}
         <Button
           look="outline"
           disabled={running !== null || flow.missingCredentials.length > 0}
           onClick={() => void startRun(flow.id)}
         >
-          {running?.flowId === flow.id ? (
+          {ownRun ? (
             <>
               実行中
-              <Elapsed since={Date.parse(running.startedAt)} />
+              <Elapsed since={Date.parse(ownRun.startedAt)} />
             </>
           ) : (
             <>

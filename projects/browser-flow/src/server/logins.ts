@@ -16,6 +16,8 @@ type LoginRequest = {
   fresh?: boolean
 }
 
+type FinishOptions = { operated?: PageAction[]; signal?: AbortSignal }
+
 type Resumed = { page: Page; traffic: Traffic; settled: boolean }
 
 export type LoginSession = NonNullable<ReturnType<ReturnType<typeof createLogins>['open']>>
@@ -73,6 +75,7 @@ export function createLogins(keepMs = defaultKeepMs) {
         .digest('hex')
     let version = versionOf(owner)
     let used: KeptLogin | undefined
+    let replaceable: KeptLogin | undefined
     let isResumed = false
     let hasExpired = false
     let arrivedAt: string | null = null
@@ -85,7 +88,7 @@ export function createLogins(keepMs = defaultKeepMs) {
 
     const canKeep = () => {
       const current = kept.get(owner)
-      const isReplaced = isResumed && current !== undefined && current !== used
+      const isReplaced = current !== undefined && current !== replaceable
       return version === versionOf(owner) && !isReplaced
     }
 
@@ -111,6 +114,7 @@ export function createLogins(keepMs = defaultKeepMs) {
         const login = kept.get(owner)
         if (fresh || login?.key !== keyOf(actions)) return null
         used = login
+        replaceable = login
         // 始めたときの世代で済ませない: 途中で新しくなったログインを使うと、更新された Cookie を残せない
         version = versionOf(owner)
         const page = await openPage(browser, timeoutMs, login.state)
@@ -135,6 +139,8 @@ export function createLogins(keepMs = defaultKeepMs) {
       },
 
       async arrive(page: Page) {
+        // 覚える直前に見ない: 後からログインした別の処理の状態を、先の古い状態で上書きする
+        replaceable = kept.get(owner)
         // 失敗したログインを覚えない: 次から入力を飛ばし、直したパスワードも試せなくなる
         if (!(await asksLogin(page, actions.slice(0, count)))) arrivedAt = page.url()
       },
@@ -153,15 +159,20 @@ export function createLogins(keepMs = defaultKeepMs) {
         keep(owner, { key: keyOf(actions), url: arrivedAt, state: checkpointState })
       },
 
-      async finish(isSound: boolean, page: Page, operated = actions) {
+      async finish(
+        isSound: boolean,
+        page: Page,
+        { operated = actions, signal }: FinishOptions = {},
+      ) {
         if (isResumed && !isSound) return drop()
         if (arrivedAt === null) return
         try {
           // ログインの直後の状態で済ませない: 操作のたびに Cookie を変えるサイトでは、もう使えない
           const state = await page.context().storageState({ indexedDB: true })
-          if (!canKeep()) return
+          if (signal?.aborted || !canKeep()) return
           keep(owner, { key: keyOf(operated), url: arrivedAt, state })
         } catch (error) {
+          if (signal?.aborted) return
           console.error(error)
           removeUsed()
         }

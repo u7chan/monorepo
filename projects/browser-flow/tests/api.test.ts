@@ -3,7 +3,7 @@ import { chmod, mkdir, readdir, readFile, rm, stat, symlink, writeFile } from 'n
 import { join } from 'node:path'
 import { readPageEvents } from '../src/client/editor/page-events'
 import { createApp } from '../src/server/app'
-import type { FlowList, PageAction, PageControl, PageFlow } from '../src/shared/types'
+import type { FlowList, PageAction, PageControl, PageFlow, Run } from '../src/shared/types'
 import { demoCredentials, registerDemoAccounts } from '../demo/accounts'
 import { createCredentials } from '../src/server/credentials/credentials'
 import { createSecretKey } from '../src/server/credentials/secret-key'
@@ -454,6 +454,38 @@ describe('実行', () => {
     const finish = await startRun('demo-mypage')
     expect((await requestRun('demo-mypage')).status).toBe(409)
     await finish()
+  })
+
+  it('中止すると、前回の値と途中までのログを残し、すぐに次を実行できる', async () => {
+    await runToEnd('demo-mypage')
+    const waiting = Promise.withResolvers<void>()
+    const slow = serve(async () => {
+      waiting.resolve()
+      await Bun.sleep(5000)
+      return new Response('')
+    })
+    try {
+      const flow = await demoFlow('demo-mypage', site.origin)
+      const actions = [{ kind: 'goto' as const, url: slow.origin }, ...flow.actions]
+      await writeFlow('demo-mypage', { ...flow, actions })
+      const finish = await startRun('demo-mypage')
+      await waiting.promise
+      const events = (await request('/api/events')).body!.getReader()
+      const [, data] = /^data: (.+)$/m.exec(new TextDecoder().decode((await events.read()).value))!
+      const { id } = JSON.parse(data!) as Run
+      await events.cancel()
+      const stop = () => request(`/api/runs/${id}`, { method: 'DELETE', headers: { Origin: base } })
+      expect((await stop()).status).toBe(202)
+      const { lastRun, lastSuccess } = await finish()
+      expect(lastRun).toMatchObject({ id, status: 'stopped', step: 1, error: null })
+      expect(lastRun?.log).toHaveLength(2)
+      expect(lastSuccess?.values).toMatchObject({ ポイント: '12,480 pt' })
+      expect((await stop()).status).toBe(404)
+      await writeFlow('demo-mypage', flow)
+      expect((await runToEnd('demo-mypage')).lastRun?.status).toBe('succeeded')
+    } finally {
+      await slow.stop()
+    }
   })
 
   it('知らないフローには 404 を返す', async () => {

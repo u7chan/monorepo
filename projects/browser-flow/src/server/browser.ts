@@ -94,7 +94,7 @@ export function watchTraffic(page: Page) {
       // 前の通信から数えない: waitForUrl などで時間が経つと、始まる直前の通信を待たずに進む
       changedAt = performance.now()
       const deadline = changedAt + settleMs
-      while (performance.now() < deadline) {
+      while (performance.now() < deadline && !page.isClosed()) {
         if (!pending.size && performance.now() - changedAt >= quietMs) return true
         await Bun.sleep(50)
       }

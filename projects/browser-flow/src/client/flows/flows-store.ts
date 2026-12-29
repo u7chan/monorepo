@@ -10,6 +10,7 @@ type Deletion = { id: string; name: string } & (
 
 export const flowList = signal<FlowList | null>(null)
 export const runningRun = signal<Run | null>(null)
+export const stoppingId = signal<string | null>(null)
 export const errorMessage = signal('')
 export const openProblem = signal('')
 export const exporting = signal<{ id: string; name: string } | null>(null)
@@ -73,6 +74,20 @@ export async function startRun(id: string) {
     errorMessage.value = 'error' in result ? result.error : ''
   } catch {
     errorMessage.value = '実行を始められませんでした'
+  }
+}
+
+export async function stopRun({ id }: Run) {
+  if (!id || stoppingId.value === id) return
+  stoppingId.value = id
+  try {
+    const response = await api.runs[':id'].$delete({ param: { id } })
+    if (isSignedOut(response)) return
+    // 404 は伝えない: 押す直前に終わっていて、結果はすぐに一覧へ出る
+    if (!response.ok && response.status !== 404) throw new Error()
+  } catch {
+    if (stoppingId.value === id) stoppingId.value = null
+    errorMessage.value = '中止できませんでした'
   }
 }
 

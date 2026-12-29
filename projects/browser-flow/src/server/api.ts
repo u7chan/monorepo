@@ -137,7 +137,7 @@ export function createApi(service: Service) {
           return c.json({ error: `シークレットが登録されていません: ${missing.join(', ')}` }, 409)
         const { url, actions } = flow
         const login = logins.open({ owner: id, url, actions, credentials: values })
-        const result = await testFlow(flow, values, stepTimeoutMs, login)
+        const result = await testFlow(flow, values, stepTimeoutMs, login, c.req.raw.signal)
         return 'error' in result ? c.json(result, 502) : c.json(result, 200)
       } catch (error) {
         if (error instanceof FlowDefinitionError) return c.json({ error: error.message }, 400)
@@ -298,6 +298,11 @@ export function createApi(service: Service) {
         throw error
       }
     })
+    .delete('/runs/:id', (c) =>
+      runs.stop(c.req.param('id'))
+        ? c.json({ ok: true }, 202)
+        : c.json({ error: 'この実行は、もう終わっています' }, 404),
+    )
     .delete('/flows/:id/login', async (c) => {
       const flow = await findFlow(c.req.param('id'))
       if (!flow) return c.json({ error: 'フローが見つかりません' }, 404)

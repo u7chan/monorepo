@@ -42,7 +42,7 @@ export type Run = {
   flowId: string
   steps: string[]
   step: number | null
-  status: 'running' | 'succeeded' | 'failed'
+  status: 'running' | 'succeeded' | 'failed' | 'stopped'
   startedAt: string
   finishedAt: string | null
   error: string | null
