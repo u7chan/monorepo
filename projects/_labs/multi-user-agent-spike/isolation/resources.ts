@@ -20,7 +20,7 @@ describe("資源の上限", () => {
     expect(result.stdout.trim()).toBe(secret)
   }
 
-  const processes = "cat /proc/[0-9]*/comm | grep -c '^MainThread$'; true"
+  const processes = "cat /proc/[0-9]*/comm | grep -c '^node-MainThread$'; true"
 
   test("メモリを使い切っても、作業ファイルと B は残る", async () => {
     await server.run(a, "echo kept > /workspace/kept")
