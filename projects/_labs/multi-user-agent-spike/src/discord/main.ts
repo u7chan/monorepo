@@ -9,7 +9,7 @@ import {
 } from "discord.js"
 import { createAgentApi } from "../agent-api/create"
 import { required } from "../agent-api/env"
-import { Bot, type Thread } from "./bot"
+import { Bot, parseMention, type Thread } from "./bot"
 import { DiscordStore } from "./store"
 
 process.umask(0o077)
@@ -54,13 +54,12 @@ client.on(Events.MessageCreate, async (message) => {
   try {
     const self = client.user
     if (!self) return
-    const mention = new RegExp(`<@!?${self.id}>`, "g")
+    const role = message.guild?.roles.botRoleFor(self)
     await bot.handle({
       authorId: message.author.id,
       fromBot: message.author.bot || message.system,
       guildId: message.guildId,
-      text: message.content.replace(mention, ""),
-      mentionsBot: message.content.search(mention) >= 0,
+      ...parseMention(message.content, self.id, role?.id),
       thread: message.channel.isThread() ? wrap(message.channel) : null,
       startThread: async (name) => wrap(await message.startThread({ name })),
     })

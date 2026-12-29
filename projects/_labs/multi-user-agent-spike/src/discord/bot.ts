@@ -25,6 +25,16 @@ export type Incoming = {
   startThread(name: string): Promise<Thread>
 }
 
+/** Bot を招待すると同名のロールもでき、入力候補ではどちらも選べるため、両方を Bot 宛てとみなす */
+export function parseMention(content: string, botId: string, roleId?: string) {
+  const targets = [`@!?${botId}`, ...(roleId ? [`@&${roleId}`] : [])]
+  const text = content.replace(
+    new RegExp(`<(?:${targets.join("|")})>`, "g"),
+    "",
+  )
+  return { text, mentionsBot: text !== content }
+}
+
 export type BotOptions = {
   api: Pick<AgentApi, "prompt">
   store: DiscordStore

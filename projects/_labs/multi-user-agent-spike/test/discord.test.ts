@@ -1,7 +1,12 @@
 import { beforeEach, describe, expect, test } from "bun:test"
 import { PromptError, type Reply } from "../src/agent-api/agent-api"
 import type { SessionKey } from "../src/controller/controller"
-import { Bot, type Incoming, type Thread } from "../src/discord/bot"
+import {
+  Bot,
+  type Incoming,
+  parseMention,
+  type Thread,
+} from "../src/discord/bot"
 import { split } from "../src/discord/split"
 import { DiscordStore } from "../src/discord/store"
 
@@ -138,6 +143,25 @@ test("失敗したら、内部の詳細を出さずに伝える", async () => {
   await bot.handle(message({}))
   expect(threads.get("thread-1")?.[0]).toContain("失敗しました")
   expect(threads.get("thread-1")?.[0]).not.toContain("secret detail")
+})
+
+describe("メンションの判定", () => {
+  test.each(["<@1>", "<@!1>", "<@&2>"])("%s は Bot 宛て", (mention) => {
+    expect(parseMention(`${mention} やあ`, "1", "2")).toEqual({
+      text: " やあ",
+      mentionsBot: true,
+    })
+  })
+
+  test.each(["<@3>", "<@&3>", "<@&1>", "<@2>", "やあ"])(
+    "%s は Bot 宛てではない",
+    (content) => {
+      expect(parseMention(content, "1", "2")).toEqual({
+        text: content,
+        mentionsBot: false,
+      })
+    },
+  )
 })
 
 describe("返答の分割", () => {
