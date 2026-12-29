@@ -40,7 +40,7 @@ function showElements(places: { elements: Node[]; key?: string[]; cells: Cell[] 
       if (cell.css !== ':scope')
         return [...element.querySelectorAll(cell.css)].flatMap((item) => markOf(item, cell.key))
       // 項目名のない値には付けない: 行の印と、場所もキーも同じになる
-      return cell.key.length > 1 ? markOf(element, cell.key) : []
+      return cell.key.length > (key?.length ?? 0) ? markOf(element, cell.key) : []
     }),
   ])
 }
@@ -52,7 +52,7 @@ function findElements(places: ShotPlace[]): Promise<FoundPlace[]> {
       if (rows) {
         // 行には値のキーを付けない: 値が写っていなくても、写ったことになる
         const isValueInside = rows.cells.some(
-          (cell) => cell.key.length === 1 && cell.css !== ':scope',
+          (cell) => cell.key.length === key?.length && cell.css !== ':scope',
         )
         return {
           elements: elements.slice(0, rows.limit),

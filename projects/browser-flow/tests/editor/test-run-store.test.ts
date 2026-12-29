@@ -11,6 +11,7 @@ describe('summarizeLists', () => {
           { title: 'b', place: '', tags: ['x'] },
         ],
         topics: ['a', null],
+        user: { name: 'a', scores: ['1'] },
       }),
     ).toEqual([
       {
@@ -22,6 +23,7 @@ describe('summarizeLists', () => {
         ],
       },
       { name: 'topics', count: 2, missing: [{ name: '', count: 1 }] },
+      { name: 'user.scores', count: 1, missing: [] },
     ])
   })
 })

@@ -1,0 +1,64 @@
+@layer ui {
+  @scope (.help) {
+    :scope {
+      display: inline-flex;
+      anchor-scope: --help;
+    }
+
+    button {
+      position: relative;
+      display: grid;
+      place-items: center;
+      width: 32px;
+      height: var(--control-height);
+      padding: 0;
+      border: 0;
+      background: none;
+      color: var(--color-muted);
+      font: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      anchor-name: --help;
+
+      &::before {
+        content: '';
+        position: absolute;
+        box-sizing: border-box;
+        width: 20px;
+        height: 20px;
+        border: 1px solid currentColor;
+        border-radius: 50%;
+      }
+
+      &:hover {
+        color: var(--color-text);
+      }
+    }
+
+    [popover] {
+      box-sizing: border-box;
+      width: min(320px, calc(100vw - 32px));
+      padding: 12px 14px;
+      border: 1px solid var(--color-control);
+      border-radius: var(--radius);
+      background: var(--color-raised);
+      box-shadow: var(--shadow-float);
+      color: var(--color-text);
+      font-size: 14px;
+      font-weight: 400;
+
+      &:popover-open {
+        animation: var(--appear);
+      }
+
+      @supports (position-area: top) {
+        inset: auto;
+        margin: 4px 0;
+        position-anchor: --help;
+        position-area: top span-right;
+        position-try-fallbacks: flip-block, flip-inline;
+      }
+    }
+  }
+}

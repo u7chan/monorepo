@@ -3,7 +3,10 @@ import { effect } from 'hono/jsx/signal'
 import {
   addStep,
   cancelCheck,
+  group,
   isPickable,
+  repeatedNames,
+  sameGroupSteps,
   lastPicks,
   oldPhoto,
   isListPick,
@@ -44,6 +47,9 @@ import {
   editedFlow,
   removePick,
   removeStep,
+  removing,
+  confirmRemoval,
+  showsLastTake,
   renamePick,
   rewriteStep,
   saveDraft,
@@ -70,6 +76,7 @@ import type {
   PageShot,
   PageText,
   PageView,
+  Run,
 } from '../../src/shared/types'
 
 type PageRequest = {
@@ -344,6 +351,72 @@ describe('途中の取得', () => {
     select('take')
     removePick(0)
     expect(saveProblem()).toBe('')
+  })
+
+  it('オブジェクトにすると、キーを付けるまで保存できず、同じキーの手順を知らせる', () => {
+    group.value = ''
+    expect(saveProblem()).toBe('オブジェクトにキーを付けてください')
+    group.value = ' user '
+    expect(saveProblem()).toBe('')
+    expect(editedFlow()).toMatchObject({ fields: [{ name: '価格' }], group: 'user' })
+    addStep(1, 'extract')
+    pickText({ ...price, css: 'b' })
+    renamePick(0, '価格')
+    expect(saveProblem()).toBe('')
+    group.value = 'user'
+    expect(sameGroupSteps()).toEqual([5])
+    expect(repeatedNames()).toEqual(['user.価格'])
+    expect(saveProblem()).toBe('値の名前が重なっています')
+    renamePick(0, '途中')
+    expect([repeatedNames(), saveProblem()]).toEqual([[], ''])
+    group.value = undefined
+    renamePick(0, 'user')
+    expect(repeatedNames()).toEqual(['user'])
+  })
+
+  it('キーだけを変えても、保存すると前回の結果が消えることを知らせる', () => {
+    const lastRun = { flowId: 'saved', steps: [] } as unknown as Run
+    openEditor({ ...savedFlow(), lastRun })
+    expect(losesResult()).toBe(false)
+    group.value = 'user'
+    expect(losesResult()).toBe(true)
+  })
+
+  it('途中の取得があれば最後の取得を外せて、途中の取得もなくなると戻る', async () => {
+    addStep(2, 'extract')
+    pickText({ ...price, css: 'b' })
+    renamePick(0, '途中')
+    expect(showsLastTake()).toBe(true)
+    select('take')
+    removing.value = 'take'
+    confirmRemoval()
+    expect([showsLastTake(), selected.value]).toEqual([false, steps.value[2]!.id])
+    expect([editedFlow().fields, saveProblem()]).toEqual([[], ''])
+    openEditor({ ...savedFlow(), definition: editedFlow() })
+    expect(selected.value).toBe(steps.value[2]!.id)
+    removeStep(2)
+    expect([showsLastTake(), selected.value]).toEqual([true, 'take'])
+  })
+
+  it('外すと決めた手順だけを外す', () => {
+    const [first, second] = steps.value
+    removing.value = first!.id
+    expect(steps.value).toHaveLength(2)
+    confirmRemoval()
+    expect(steps.value.map(({ id }) => id)).toEqual([second!.id])
+    confirmRemoval()
+    expect(steps.value).toHaveLength(1)
+  })
+
+  it('控えから戻しても、オブジェクトのキーが残る', () => {
+    group.value = 'last'
+    addStep(1, 'extract')
+    group.value = 'midway'
+    const kept = JSON.parse(JSON.stringify(currentEdit()))
+    openEditor(savedFlow(), null, kept)
+    expect(group.value).toBe('midway')
+    select('take')
+    expect(group.value).toBe('last')
   })
 
   it('確かめると、途中で取れた値をその手順に入れる', async () => {

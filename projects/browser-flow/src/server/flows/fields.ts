@@ -2,6 +2,9 @@ import type { PageCell, PageField } from '../../shared/types'
 
 const isString = (value: unknown): value is string => typeof value === 'string'
 
+export const isGroup = (value: unknown): value is string | undefined =>
+  value === undefined || isString(value)
+
 export const isLimit = (value: unknown): value is number =>
   Number.isSafeInteger(value) && (value as number) > 0
 

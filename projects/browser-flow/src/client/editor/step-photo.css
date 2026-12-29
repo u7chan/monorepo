@@ -1,7 +1,14 @@
 @layer features {
   @scope (.step-photo) {
     :scope {
+      --slide-from: 32px;
+
       display: none;
+      overflow: clip;
+
+      &[data-back='true'] {
+        --slide-from: -32px;
+      }
     }
 
     p {
@@ -46,8 +53,8 @@
       opacity: 0.45;
     }
 
-    .live {
-      animation: var(--appear);
+    .window {
+      animation: var(--slide);
     }
 
     .photo button,
@@ -124,7 +131,7 @@
         width: 100%;
         opacity: 0.55;
         filter: blur(4px);
-        animation: var(--appear);
+        animation: var(--slide);
       }
 
       .message {

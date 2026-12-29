@@ -5,7 +5,7 @@ import type { Draft, DraftContent, DraftStep, FlowProblem, PageFlow } from '../s
 import { createQueue, newId, replaceFile } from './files'
 import { readTarget } from './flows/actions'
 import { idPattern, readPageFlow } from './flows/definition'
-import { readFields } from './flows/fields'
+import { isGroup, readFields } from './flows/fields'
 
 const isString = (value: unknown): value is string => typeof value === 'string'
 
@@ -13,7 +13,10 @@ function readStep(value: DraftStep | undefined): DraftStep | null {
   const { kind, target, label, text, credential = null, endsLogin } = value ?? {}
   if (kind === 'extract') {
     const fields = readFields(value?.fields)
-    return fields && { kind, target: null, label: '', text: '', credential: null, fields }
+    const group = value?.group
+    if (!fields || !isGroup(group)) return null
+    const empty = { target: null, label: '', text: '', credential: null }
+    return { kind, ...empty, fields, ...(group !== undefined && { group }) }
   }
   if ((kind !== 'click' && kind !== 'fill') || !isString(label) || !isString(text)) return null
   if (credential !== null && !isString(credential)) return null
@@ -29,14 +32,22 @@ function readStep(value: DraftStep | undefined): DraftStep | null {
 }
 
 function readContent(body: DraftContent | undefined): DraftContent | null {
-  const { url, name, description = '', steps, screenshots = true } = body ?? {}
+  const { url, name, description = '', steps, group, screenshots = true } = body ?? {}
   if (!isString(url) || !url.trim() || !isString(name)) return null
   if (!isString(description) || typeof screenshots !== 'boolean') return null
   const fields = readFields(body?.fields)
-  if (!Array.isArray(steps) || !fields) return null
+  if (!Array.isArray(steps) || !fields || !isGroup(group)) return null
   const readSteps = steps.map(readStep).filter((step) => step !== null)
   if (readSteps.length < steps.length) return null
-  return { url, name, description, steps: readSteps, fields, screenshots }
+  return {
+    url,
+    name,
+    description,
+    steps: readSteps,
+    fields,
+    ...(group !== undefined && { group }),
+    screenshots,
+  }
 }
 
 type DraftRequest = {

@@ -185,7 +185,7 @@ function EmptyPhoto() {
     !checking.value && (selected.value !== 'open' || shot === null) && address.value.trim()
   return (
     <div class="empty" data-old={String(!!old)}>
-      {old && <img key={old} class="old" src={old} alt="" />}
+      {old && <img key={`${selected.value} ${old}`} class="old" src={old} alt="" />}
       <div class="message">
         {checking.value && <Spinner />}
         <p role="status">{emptyMessage()}</p>
@@ -195,12 +195,20 @@ function EmptyPhoto() {
   )
 }
 
+function useMovedBack(number: number): boolean {
+  const moved = useRef({ number, isBack: false })
+  if (moved.current!.number !== number)
+    moved.current = { number, isBack: number < moved.current!.number }
+  return moved.current!.isBack
+}
+
 export function StepPhoto() {
   const live = liveShot()
   const shot = live ?? shownShot()
   const step = selectedStep()
+  const isBack = useMovedBack(selectedNumber())
   return (
-    <section class="step-photo" aria-label="選んだ手順の画面">
+    <section class="step-photo" aria-label="選んだ手順の画面" data-back={String(isBack)}>
       {shot ? (
         <>
           <p role="status">
@@ -216,7 +224,11 @@ export function StepPhoto() {
             )}
             {warning(shot) && <small>{warning(shot)}</small>}
           </p>
-          {live ? <LivePhoto key={live.image} shot={live} /> : <Photo shot={shot} step={step} />}
+          {live ? (
+            <LivePhoto key={live.image} shot={live} />
+          ) : (
+            <Photo key={`${selected.value} ${shot.image}`} shot={shot} step={step} />
+          )}
         </>
       ) : (
         <EmptyPhoto />

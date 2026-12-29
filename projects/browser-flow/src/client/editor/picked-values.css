@@ -41,13 +41,22 @@
       margin-right: -11px;
     }
 
-    .taking {
+    .taking,
+    .shape,
+    .group-key {
       display: grid;
       gap: 8px;
     }
 
+    .group-key label {
+      font-size: 14px;
+      font-weight: 600;
+    }
+
     .value,
-    .list-value {
+    .list-value,
+    .group-key,
+    p.missing {
       animation: var(--expand);
     }
 

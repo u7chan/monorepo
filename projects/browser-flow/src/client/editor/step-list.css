@@ -2,14 +2,17 @@
   @scope (.step-list) to (.settings > fieldset > *) {
     :scope {
       min-width: 0;
-      padding: 16px;
     }
 
     ol {
+      padding: 16px;
       list-style: none;
     }
 
     .item {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
       border: 1px solid var(--color-divider);
       border-radius: 14px;
       background: var(--color-surface);
@@ -92,7 +95,49 @@
       font-weight: 400;
     }
 
+    .remove {
+      display: grid;
+      place-items: center;
+      width: var(--control-height);
+      height: var(--control-height);
+      margin-right: 6px;
+      padding: 0;
+      border: 0;
+      border-radius: var(--radius);
+      background: none;
+      color: var(--color-muted);
+
+      &:hover {
+        background: rgb(255 255 255 / 0.08);
+        color: var(--color-danger);
+      }
+
+      @media (prefers-reduced-motion: no-preference) {
+        transition:
+          background-color 0.15s ease-out,
+          color 0.15s ease-out;
+      }
+    }
+
+    .login-badge {
+      display: flex;
+      gap: 4px;
+      align-items: center;
+      width: max-content;
+      max-width: 100%;
+      margin-top: 4px;
+      padding: 2px 10px 2px 8px;
+      border-radius: 999px;
+      background: var(--color-text);
+      color: var(--color-ground);
+      font-size: 13px;
+      animation: var(--expand);
+    }
+
     .progress {
+      display: flex;
+      gap: 4px;
+      align-items: center;
       color: var(--color-accent-text);
       font-size: 13px;
       font-weight: 600;
@@ -100,6 +145,11 @@
       &[data-tone='done'] {
         color: var(--color-muted);
         font-weight: 400;
+
+        svg {
+          color: var(--color-done);
+          animation: var(--appear);
+        }
       }
 
       &[data-tone='bad'] {
@@ -108,6 +158,7 @@
     }
 
     .settings {
+      grid-column: 1 / -1;
       padding: 0 12px 12px;
       animation: var(--expand);
 
@@ -116,10 +167,6 @@
         margin: 0;
         padding: 0;
         border: 0;
-      }
-
-      > .button {
-        margin: 8px 0 0 -11px;
       }
     }
 
@@ -138,10 +185,13 @@
       }
     }
 
-    .description-setting {
+    .flow-settings {
       display: grid;
-      gap: 4px;
-      margin-top: 16px;
+      grid-template-columns: auto minmax(0, 1fr);
+      gap: 0 4px;
+      align-items: center;
+      padding: 8px 16px;
+      border-top: 1px solid var(--color-divider);
 
       label {
         font-size: 14px;
@@ -149,26 +199,24 @@
       }
 
       textarea {
-        padding-block: 8px;
-        resize: vertical;
+        max-height: 112px;
+        padding-block: 7px;
+        font-size: 14px;
+        resize: none;
+        field-sizing: content;
       }
 
-      p {
-        color: var(--color-muted);
-        font-size: 13px;
-      }
-    }
-
-    .shots-setting {
-      margin-top: 16px;
-
-      label {
+      .name {
         display: flex;
+        align-items: center;
+      }
+
+      .keeps-shots {
+        display: flex;
+        grid-column: 1 / -1;
         gap: 8px;
         align-items: center;
         min-height: var(--control-height);
-        font-size: 14px;
-        font-weight: 600;
         cursor: pointer;
       }
 
@@ -180,8 +228,10 @@
       }
 
       p {
+        grid-column: 1 / -1;
+        margin-top: -6px;
         color: var(--color-muted);
-        font-size: 13px;
+        font-size: 12px;
       }
     }
 
@@ -198,8 +248,16 @@
 
     @media (width >= 48rem) {
       :scope {
-        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
         border-right: 1px solid var(--color-divider);
+      }
+
+      ol {
+        flex: 1;
+        overflow-y: auto;
+        min-height: 0;
       }
 
       .connector {

@@ -1,4 +1,5 @@
 import { signal } from 'hono/jsx/signal'
+import { keysOf, repeatedKeys } from '../../shared/fields'
 import { operationsOf } from '../../shared/login'
 import { describeTarget } from '../../shared/describe'
 import { normalizePageUrl } from '../../shared/page-url'
@@ -46,6 +47,12 @@ export type Pick = Omit<PageField, 'list'> & {
 
 export type Step = Omit<DraftStep, 'fields'> & { id: number; picks: Pick[] }
 
+export const stepTitles: Record<Step['kind'], string> = {
+  click: '押す',
+  fill: '入力する',
+  extract: '値を取得',
+}
+
 export type Taking =
   { kind: 'value' } | { kind: 'range'; pick: number | null } | { kind: 'cells'; pick: number }
 
@@ -63,6 +70,7 @@ export const editingFlow = signal<FlowSummary | null>(null)
 export const address = signal('')
 export const steps = signal<Step[]>([])
 export const lastPicks = signal<Pick[]>([])
+export const lastGroup = signal<string | undefined>(undefined)
 export const flowName = signal('')
 export const flowDescription = signal('')
 export const keepsShots = signal(true)
@@ -72,6 +80,7 @@ export const shots = signal<(PageShot | null)[]>([])
 const oldPhotos = signal<ReadonlyMap<Selection, string>>(new Map())
 export const startedLoggedIn = signal(false)
 export const selected = signal<Selection>('open')
+export const removing = signal<Step['id'] | 'take' | null>(null)
 export const addingAt = signal<number | null>(null)
 export const repicking = signal<number | null>(null)
 export const taking = signal<Taking>({ kind: 'value' })
@@ -123,9 +132,26 @@ export const picks = {
   },
 }
 
+// undefined は、オブジェクトにまとめない
+export const group = {
+  get value(): string | undefined {
+    const step = steps.value[takingIndex()]
+    return step ? step.group : lastGroup.value
+  },
+  set value(next: string | undefined) {
+    const index = takingIndex()
+    if (index < 0) lastGroup.value = next
+    else steps.value = steps.value.with(index, { ...steps.value[index]!, group: next })
+  },
+}
+
 const isMidway = ({ kind }: Step) => kind === 'extract'
 
 export const takesMidway = () => steps.value.some(isMidway)
+
+// 選んでいる間は隠さない: 値をすべて外したとたんに、操作していた手順が消えてしまう
+export const showsLastTake = () =>
+  !takesMidway() || lastPicks.value.length > 0 || selected.value === 'take'
 
 export function openEditor(
   flow: FlowSummary | null = null,
@@ -143,6 +169,7 @@ export function openEditor(
   titledName = ''
   steps.value = (draft?.steps ?? flow?.definition.actions ?? []).map(newStep)
   lastPicks.value = saved?.fields ?? []
+  lastGroup.value = saved?.group
   shots.value = []
   startedLoggedIn.value = false
   confirmed.value = false
@@ -156,8 +183,10 @@ export function openEditor(
   liveShots.value = []
   previewing.value = false
   savingFlow.value = false
+  removing.value = null
   editorError.value = ''
   stopped.value = ''
+  selected.value = 'open'
   select(flow && !draft ? 'take' : 'open')
   if (kept) restoreEdit(kept)
   oldPhotos.value = flow?.lastRun && !losesResult() ? photosOf(flow.lastRun) : new Map()
@@ -208,6 +237,7 @@ function restoreEdit({ at, unsaved }: KeptEdit) {
     keepsShots.value = content.screenshots
     steps.value = content.steps.map(newStep)
     lastPicks.value = content.fields
+    lastGroup.value = content.group
     if (version !== draftVersion.value) savedDraft.value = null
     draftVersion.value = version
     draftBase = base && withDescription(base)
@@ -264,7 +294,7 @@ export function closeEditor() {
 }
 
 export function select(value: Selection) {
-  selected.value = value
+  selected.value = value === 'take' && !showsLastTake() ? steps.value.at(-1)!.id : value
   addingAt.value = null
   stopPicking()
   const isOnlyLists = picks.value.length > 0 && picks.value.every(isListPick)
@@ -347,6 +377,19 @@ export function removeStep(index: number) {
     .toSpliced(index, 1)
     .map((step, at) => (isOperation && at === index ? forgetTaken(step) : step))
   select(steps.value[index]?.id ?? 'take')
+}
+
+export function confirmRemoval() {
+  const target = removing.value
+  removing.value = null
+  if (target === 'take') {
+    lastPicks.value = []
+    lastGroup.value = undefined
+    select(steps.value.at(-1)!.id)
+    return
+  }
+  const index = steps.value.findIndex(({ id }) => id === target)
+  if (index >= 0) removeStep(index)
 }
 
 export function rewriteStep(index: number, text: string) {
@@ -618,10 +661,10 @@ function missingInOperation(step: Step): string {
 }
 
 const missingInStep = (step: Step) =>
-  isMidway(step) ? missingInPicks(step.picks) : missingInOperation(step)
+  isMidway(step) ? missingInTake(step) : missingInOperation(step)
 
-function toAction({ kind, target, text, credential, endsLogin, picks }: Step): PageAction[] {
-  if (kind === 'extract') return [{ kind, fields: picks.map(trimField) }]
+function toAction({ kind, target, text, credential, endsLogin, picks, group }: Step): PageAction[] {
+  if (kind === 'extract') return [{ kind, ...trimTake({ picks, group }) }]
   if (!target) return []
   if (kind === 'click') return [{ kind, target, ...(endsLogin && { endsLogin }) }]
   return [credential === null ? { kind, target, text } : { kind, target, credential }]
@@ -649,13 +692,18 @@ const trimField = ({ name, css, list }: Pick): PageField => ({
   }),
 })
 
+const trimTake = ({ picks, group }: Take) => ({
+  fields: picks.map(trimField),
+  ...(group !== undefined && picks.length > 0 && { group: group.trim() }),
+})
+
 export function editedFlow(): PageFlow {
   return {
     url: normalizePageUrl(address.value.trim()),
     name: flowName.value.trim(),
     description: flowDescription.value.trim(),
     actions: steps.value.flatMap(toAction),
-    fields: lastPicks.value.map(trimField),
+    ...trimTake(lastTake()),
     screenshots: keepsShots.value,
   }
 }
@@ -669,6 +717,7 @@ const draftContent = (): DraftContent => ({
     ...(step.kind === 'extract' && { fields: picks.map(toField) }),
   })),
   fields: lastPicks.value.map(toField),
+  group: lastGroup.value,
   screenshots: keepsShots.value,
 })
 
@@ -688,13 +737,38 @@ function keepsSavedSteps(): boolean {
   )
 }
 
-function missingInPicks(picks: Pick[]): string {
+type Take = { picks: Pick[]; group?: string }
+
+const lastTake = (): Take => ({ picks: lastPicks.value, group: lastGroup.value })
+
+const allTakes = (): Take[] => [...steps.value.filter(isMidway), lastTake()]
+
+function repeatedIn(take: Take): string[][] {
+  const own = trimTake(take)
+  const ids = [...keysOf(own), [own.group]].map((key) => JSON.stringify(key))
+  return repeatedKeys(allTakes().map(trimTake)).filter(
+    (key) => !key.includes('') && ids.includes(JSON.stringify(key)),
+  )
+}
+
+export const repeatedNames = () =>
+  repeatedIn({ picks: picks.value, group: group.value }).map((key) => key.join('.'))
+
+export function sameGroupSteps(): number[] {
+  const name = group.value?.trim()
+  const current = takingIndex() < 0 ? steps.value.length : takingIndex()
+  if (!name) return []
+  return [...steps.value, lastTake()].flatMap((take, index) =>
+    index !== current && take.picks.length && take.group?.trim() === name ? [index + 2] : [],
+  )
+}
+
+function missingInTake({ picks, group }: Take): string {
   const names = picks.map(({ name }) => name.trim())
   if (!names.length) return picks === lastPicks.value && takesMidway() ? '' : '値を選ぶ'
   if (names.includes('')) return '名前を付ける'
-  const all = [...steps.value.flatMap((step) => step.picks), ...lastPicks.value]
-  if (names.some((name) => all.filter((pick) => pick.name.trim() === name).length > 1))
-    return '名前が重複'
+  if (group !== undefined && !group.trim()) return 'キーを付ける'
+  if (repeatedIn({ picks, group }).length) return '名前が重複'
   const lists = picks.flatMap(({ list }) => list ?? [])
   const cellNames = lists.map(({ cells }) => cells.map(({ name }) => name.trim()))
   if (cellNames.some((names) => !names.length)) return '項目を選ぶ'
@@ -738,7 +812,7 @@ export function stepProgress(index: number): Progress {
 export function takeProgress(): Progress {
   const running = runningNumber()
   if (running !== null) return runningProgress(steps.value.length + 2, running)
-  return takenProgress(lastPicks.value, missingInPicks(lastPicks.value), isConfirmed())
+  return takenProgress(lastPicks.value, missingInTake(lastTake()), isConfirmed())
 }
 
 function takenProgress(picks: Pick[], missing: string, isDone: boolean): Progress {
@@ -788,7 +862,7 @@ export async function check({ onlyOpen = false, fresh = false } = {}) {
   previewing.value = onlyOpen
   liveShots.value = []
   startedLoggedIn.value = false
-  checkingCount.value = sent.length + (isWhole && !onlyOpen ? 2 : 1)
+  checkingCount.value = sent.length + (isWhole && !onlyOpen && showsLastTake() ? 2 : 1)
   checking.value = true
   try {
     const sentPicks = isWhole ? lastPicks.value : []
@@ -885,11 +959,12 @@ export function saveProblem(): string {
     return stopped.value
       ? `手順 ${shots.value.length + 1} で止まりました`
       : '最初から確かめると、保存できます'
-  const missing = [...steps.value.filter(isMidway).map((step) => step.picks), lastPicks.value]
-    .map(missingInPicks)
+  const missing = allTakes()
+    .map(missingInTake)
     .find((problem) => problem !== '')
   if (missing === '値を選ぶ') return '取得する値を選んでください'
   if (missing === '名前を付ける') return '値に名前を付けてください'
+  if (missing === 'キーを付ける') return 'オブジェクトにキーを付けてください'
   if (missing === '項目を選ぶ') return '一覧の中で取得する項目を選んでください'
   if (missing === '項目に名前を付ける') return '一覧の項目に名前を付けてください'
   if (missing) return `${missing.startsWith('項目') ? '項目' : '値'}の名前が重なっています`
@@ -899,7 +974,12 @@ export function saveProblem(): string {
 export function losesResult(): boolean {
   const flow = editingFlow.value
   if (!flow?.lastRun) return false
-  const taken = ({ url, actions, fields }: PageFlow) => [url, operationsOf(actions), fields]
+  const taken = ({ url, actions, fields, group }: PageFlow) => [
+    url,
+    operationsOf(actions),
+    fields,
+    group,
+  ]
   return !isSame(taken(editedFlow()), taken(flow.definition))
 }
 

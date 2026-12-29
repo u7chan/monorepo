@@ -57,7 +57,9 @@ const isMissing = (value: unknown) =>
 
 export function summarizeLists(values: Values): ListSummary[] {
   return Object.entries(values).flatMap(([name, rows]) => {
-    if (!Array.isArray(rows)) return []
+    if (typeof rows === 'string') return []
+    if (!Array.isArray(rows))
+      return summarizeLists(rows).map((list) => ({ ...list, name: `${name}.${list.name}` }))
     const missing = new Map<string, number>()
     for (const row of rows) {
       const cells =

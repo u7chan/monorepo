@@ -1,4 +1,12 @@
-import { isListPick, isPickable, picks, shownTexts, takesMidway, type Pick } from './editor-store'
+import {
+  group,
+  isListPick,
+  isPickable,
+  picks,
+  shownTexts,
+  takesMidway,
+  type Pick,
+} from './editor-store'
 import { listRows, type ListPick } from './picked-list'
 import './result-preview.css'
 
@@ -32,10 +40,12 @@ export function ResultPreview() {
       isListPick(pick) ? listSample(pick) : (pick.text ?? null),
     ]),
   )
+  const key = group.value
+  const result = key === undefined ? sample : { [key.trim() || '（キーなし）']: sample }
   return (
     <section class="result-preview" aria-label={title}>
       <h2>{title}</h2>
-      <pre>{JSON.stringify(sample, null, 2)}</pre>
+      <pre>{JSON.stringify(result, null, 2)}</pre>
     </section>
   )
 }

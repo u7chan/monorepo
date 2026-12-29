@@ -9,11 +9,13 @@ export type PageOperation =
   | { kind: 'fill'; target: Target; text: string }
   | { kind: 'fill'; target: Target; credential: string }
 
-export type PageAction = PageOperation | { kind: 'extract'; fields: PageField[] }
+export type PageAction = PageOperation | { kind: 'extract'; fields: PageField[]; group?: string }
 
 export type RowValue = string | null | string[]
 
-export type Values = Record<string, string | (RowValue | Record<string, RowValue>)[]>
+export type Value = string | (RowValue | Record<string, RowValue>)[]
+
+export type Values = Record<string, Value | Record<string, Value>>
 
 export type Box = { x: number; y: number; width: number; height: number }
 
@@ -108,6 +110,7 @@ export type PageFlow = {
   description: string
   actions: PageAction[]
   fields: PageField[]
+  group?: string
   screenshots: boolean
 }
 
@@ -119,6 +122,7 @@ export type DraftStep = {
   credential: string | null
   endsLogin?: true
   fields?: PageField[]
+  group?: string
 }
 
 export type DraftContent = {
@@ -127,6 +131,7 @@ export type DraftContent = {
   description: string
   steps: DraftStep[]
   fields: PageFlow['fields']
+  group?: string
   screenshots: boolean
 }
 
