@@ -8,12 +8,13 @@ import { SessionStore } from "./store"
 
 export function createAgentApi(dataDir: string) {
   const model = required("LLM_MODEL")
-  return new AgentApi({
+  const controller = new ControllerClient(
+    join(dataDir, "controller.sock"),
+    required("CONTROLLER_TOKEN"),
+  )
+  const api = new AgentApi({
     store: new SessionStore(join(dataDir, "agent-api.sqlite")),
-    sandbox: new ControllerClient(
-      join(dataDir, "controller.sock"),
-      required("CONTROLLER_TOKEN"),
-    ),
+    sandbox: controller,
     agent: defaultAgent(provider, model),
     ...createLlm({
       baseUrl: required("LLM_BASE_URL"),
@@ -21,4 +22,5 @@ export function createAgentApi(dataDir: string) {
       model,
     }),
   })
+  return { api, controller, model }
 }

@@ -44,7 +44,7 @@ export class DiscordStore {
       .get(threadId, discordId)
   }
 
-  private userId(discordId: string) {
+  userId(discordId: string) {
     this.db
       .query(
         "INSERT INTO users (discord_id, user_id) VALUES (?, ?) ON CONFLICT DO NOTHING",

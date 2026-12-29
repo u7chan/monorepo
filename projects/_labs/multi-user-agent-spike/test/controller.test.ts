@@ -132,13 +132,64 @@ describe("入力", () => {
 })
 
 describe("同時実行数", () => {
-  test("1 user あたりの上限を超えない", async () => {
+  test("1 user の上限に達したら、最も長く使っていない自分のものと入れ替える", async () => {
     const own = (n: number) =>
       call("/create", { ...a, session_id: `session-${n}` })
     for (let n = 0; n < limits.sandboxesPerUser; n++)
       expect((await own(n)).status).toBe(201)
-    expect((await own(limits.sandboxesPerUser)).status).toBe(429)
-    expect((await call("/create", b)).status).toBe(201)
+    await call("/create", b)
+    now = 1
+    await call("/exec", { ...a, session_id: "session-0", command: "id" })
+    expect(await own(limits.sandboxesPerUser)).toEqual({
+      status: 201,
+      body: { created: true, recreated: false, evicted: true },
+    })
+    expect(driver.containers.size).toBe(limits.sandboxesPerUser + 1)
+    expect(store.sandbox("session-0")).not.toBeNull()
+    expect(store.sandbox("session-1")).toBeNull()
+    expect(store.sandbox(b.session_id)).not.toBeNull()
+    expect(await own(1)).toMatchObject({ body: { recreated: true } })
+  })
+
+  test("実行中のものは片付けない", async () => {
+    const gate = Promise.withResolvers<void>()
+    driver.hold = gate.promise
+    const running: Promise<unknown>[] = []
+    for (let n = 0; n < limits.sandboxesPerUser; n++) {
+      const key = { ...a, session_id: `session-${n}` }
+      await call("/create", key)
+      running.push(call("/exec", { ...key, command: "wait" }))
+    }
+    await Bun.sleep(1)
+    expect(await call("/create", { ...a, session_id: "new" })).toMatchObject({
+      status: 429,
+      body: { error: "user-limit" },
+    })
+    gate.resolve()
+    await Promise.all(running)
+  })
+
+  test("全体が埋まったら、他人のものは片付けず、空く時期を返す", async () => {
+    for (let n = 0; n < limits.sandboxes; n++)
+      await call("/create", { user_id: `u-${n}`, session_id: `s-${n}` })
+    now = 400
+    expect(await call("/create", a)).toMatchObject({
+      status: 429,
+      body: { error: "limit", retryAfterMs: idleMs - 400 },
+    })
+    expect(driver.containers.size).toBe(limits.sandboxes)
+  })
+
+  test("状態には、自分の session だけが出る", async () => {
+    await call("/create", b)
+    expect((await call("/status", aOnB)).body).toEqual({
+      own: { used: 0, limit: limits.sandboxesPerUser },
+      all: { used: 1, limit: limits.sandboxes },
+      current: null,
+    })
+    expect((await call("/status", b)).body).toMatchObject({
+      current: { running: false, expiresInMs: idleMs },
+    })
   })
 
   test("並行して要求しても、全体の上限を超えない", async () => {

@@ -1,8 +1,13 @@
 import { beforeEach, describe, expect, test } from "bun:test"
-import { PromptError, type Reply } from "../src/agent-api/agent-api"
+import {
+  type Observer,
+  PromptError,
+  type Reply,
+} from "../src/agent-api/agent-api"
 import type { SessionKey } from "../src/controller/controller"
 import {
   Bot,
+  describeStatus,
   type Incoming,
   parseMention,
   type Thread,
@@ -15,7 +20,8 @@ const alice = "1001"
 const bob = "1002"
 
 let calls: { key: SessionKey; text: string }[]
-let respond: (text: string) => Promise<Reply>
+let respond: (text: string, observer?: Observer) => Promise<Reply>
+let log: string[]
 let threads: Map<string, string[]>
 let bot: Bot
 
@@ -24,7 +30,14 @@ function thread(id: string): Thread {
   threads.set(id, sent)
   return {
     id,
-    send: async (text) => void sent.push(text),
+    send: async (text) => {
+      log.push(`send ${text}`)
+      sent.push(text)
+      return {
+        edit: async (next) => void log.push(`edit ${next}`),
+        delete: async () => void sent.splice(sent.indexOf(text), 1),
+      }
+    },
     typing: async () => {},
   }
 }
@@ -37,6 +50,7 @@ function message(options: Partial<Incoming>): Incoming {
     text: "hello",
     mentionsBot: true,
     thread: null,
+    answer: async (text) => void log.push(`answer ${text}`),
     startThread: async () => thread(`thread-${threads.size + 1}`),
     ...options,
   }
@@ -44,6 +58,7 @@ function message(options: Partial<Incoming>): Incoming {
 
 beforeEach(() => {
   calls = []
+  log = []
   threads = new Map()
   respond = async (text) => ({
     text: `re: ${text}`,
@@ -52,9 +67,9 @@ beforeEach(() => {
   })
   bot = new Bot({
     api: {
-      prompt: (key, text) => {
+      prompt: (key, text, observer) => {
         calls.push({ key, text })
-        return respond(text)
+        return respond(text, observer)
       },
     },
     store: new DiscordStore(":memory:"),
@@ -85,14 +100,14 @@ test("内部の ID に、Discord の ID を使わない", async () => {
 })
 
 describe("受け付けない投稿", () => {
-  test("他人のスレッドへの書き込みは、許可された人でも無視する", async () => {
+  test("他人のスレッドへの書き込みは、許可された人でも受けず、メンションなら理由を返す", async () => {
     await bot.handle(message({}))
-    for (const mentionsBot of [true, false])
-      await bot.handle(
-        message({ authorId: bob, mentionsBot, thread: thread("thread-1") }),
-      )
-    expect(calls).toHaveLength(1)
+    const byBob = { authorId: bob, thread: thread("thread-1") }
+    await bot.handle(message({ ...byBob, mentionsBot: false }))
     expect(threads.get("thread-1")).toHaveLength(1)
+    await bot.handle(message({ ...byBob, mentionsBot: true }))
+    expect(threads.get("thread-1")?.at(-1)).toContain("始めた人だけ")
+    expect(calls).toHaveLength(1)
   })
 
   test.each<[string, Partial<Incoming>]>([
@@ -105,6 +120,7 @@ describe("受け付けない投稿", () => {
     [
       "Bot が作っていないスレッド",
       {
+        mentionsBot: false,
         get thread() {
           return thread("other")
         },
@@ -136,13 +152,56 @@ test("遅れて届いた返答も、依頼を受けたスレッドへ返す", as
   expect(threads.get("b")).toEqual(["re: fast"])
 })
 
-test("失敗したら、内部の詳細を出さずに伝える", async () => {
-  respond = async () => {
-    throw new PromptError("llm", "secret detail")
+describe("失敗の説明", () => {
+  test.each<[string, PromptError | Error, string]>([
+    ["LLM の認証", new PromptError("llm", "401 secret"), "API キーを確認"],
+    ["LLM の混雑", new PromptError("llm", "429 secret"), "数分待って"],
+    ["LLM の障害", new PromptError("llm", "503 secret"), "提供元"],
+    ["LLM へ未接続", new PromptError("llm", "fetch secret"), "つながりません"],
+    ["処理中", new PromptError("busy"), "前の依頼を処理中"],
+    ["想定外", new Error("secret"), "内部でエラー"],
+  ])("%s", async (_, error, reason) => {
+    respond = async () => {
+      throw error
+    }
+    await bot.handle(message({}))
+    expect(threads.get("thread-1")?.[0]).toContain(reason)
+    expect(threads.get("thread-1")?.[0]).not.toContain("secret")
+  })
+
+  test("時間切れなら、最後のコマンドも示す", async () => {
+    respond = async (_, observer) => {
+      observer?.progress?.({ command: "sleep 999" })
+      observer?.progress?.({})
+      throw new PromptError("timeout")
+    }
+    await bot.handle(message({}))
+    expect(threads.get("thread-1")?.[0]).toContain("`sleep 999`")
+  })
+})
+
+test("処理中は状況を 1 つの投稿で示し、終わったら消して返答だけを残す", async () => {
+  respond = async (_, observer) => {
+    observer?.progress?.({})
+    observer?.progress?.({ command: "echo `x`\nls" })
+    await Bun.sleep(1700)
+    observer?.notice?.("お知らせ")
+    return { text: "done", truncated: false, tokens: 1 }
   }
   await bot.handle(message({}))
-  expect(threads.get("thread-1")?.[0]).toContain("失敗しました")
-  expect(threads.get("thread-1")?.[0]).not.toContain("secret detail")
+  expect(log[0]).toMatch(/^send .*(考えています|実行中)/)
+  expect(log.join("\n")).toContain("実行中: `echo 'x' …`")
+  expect(threads.get("thread-1")).toEqual(["⚠️ お知らせ\ndone"])
+})
+
+test("状態の表示", () => {
+  const status = {
+    own: { used: 1, limit: 2 },
+    all: { used: 3, limit: 4 },
+    current: { running: false, expiresInMs: 610_000 },
+  }
+  expect(describeStatus(status, "model", true)).toContain("約 11 分後")
+  expect(describeStatus(status, "model", false)).not.toContain("スレッド")
 })
 
 describe("メンションの判定", () => {
