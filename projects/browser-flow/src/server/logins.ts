@@ -71,7 +71,7 @@ export function createLogins(keepMs = defaultKeepMs) {
           JSON.stringify([url, operationsOf(operated.slice(0, count)), [...credentials].sort()]),
         )
         .digest('hex')
-    const version = versionOf(owner)
+    let version = versionOf(owner)
     let used: KeptLogin | undefined
     let isResumed = false
     let hasExpired = false
@@ -105,6 +105,8 @@ export function createLogins(keepMs = defaultKeepMs) {
         const login = kept.get(owner)
         if (fresh || login?.key !== keyOf(actions)) return null
         used = login
+        // 始めたときの世代で済ませない: 途中で新しくなったログインを使うと、更新された Cookie を残せない
+        version = versionOf(owner)
         const page = await openPage(browser, timeoutMs, login.state)
         const traffic = watchTraffic(page)
         try {
@@ -151,7 +153,9 @@ export function createLogins(keepMs = defaultKeepMs) {
         try {
           // ログインの直後の状態で済ませない: 操作のたびに Cookie を変えるサイトでは、もう使えない
           const state = await page.context().storageState({ indexedDB: true })
-          if (version !== versionOf(owner)) return
+          const current = kept.get(owner)
+          const isReplaced = isResumed && current !== undefined && current !== used
+          if (version !== versionOf(owner) || isReplaced) return
           keep(owner, { key: keyOf(operated), url: arrivedAt, state })
         } catch (error) {
           console.error(error)

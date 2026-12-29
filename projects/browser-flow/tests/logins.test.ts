@@ -347,6 +347,7 @@ describe('ログインの使い回し', () => {
     })
 
     it('始めたあとに別の処理がログインし直していたら、それを消さず、やり直しにも使う', async () => {
+      rotates = true
       await inspect()
       const credentials = credentialsOf()
       const request = { owner: 'a', url: server.origin, actions: retrying, credentials }
@@ -357,9 +358,30 @@ describe('ログインの使い回し', () => {
       await inspect()
       await older.finish(false, page)
       older.restart()
-      expect(await older.resume(browser, 1500)).not.toBeNull()
-      await browser.close()
+      const again = await older.resume(browser, 1500)
+      await older.finish(true, again!.page)
+      expect(await inspect()).toMatchObject({ resumed: 2 })
       expect(loginCount).toBe(2)
+      await browser.close()
+    })
+
+    it.each([
+      ['ログアウトした', false],
+      ['ログインし直した', true],
+    ])('新しいログインを使ったあとに%sら、前の状態で上書きしない', async (_, logsIn) => {
+      await inspect()
+      const request = { owner: 'a', url: server.origin, actions, credentials: credentialsOf() }
+      const browser = await openBrowser()
+      const older = logins.open(request)!
+      logins.forget('a')
+      await inspect()
+      const { page } = (await older.resume(browser, 1500))!
+      logins.forget('a')
+      if (logsIn) await inspect()
+      await older.finish(true, page)
+      await browser.close()
+      expect(logins.has('a')).toBe(logsIn)
+      if (logsIn) expect(await inspect()).toMatchObject({ resumed: 2 })
     })
 
     it('ログインから始めた失敗は繰り返さず、やり直しも 1 回で止める', async () => {
