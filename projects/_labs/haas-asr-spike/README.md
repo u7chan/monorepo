@@ -63,16 +63,33 @@ ALLOWED_HOST=asr.example.com bun run start
 プロキシが別のマシンやコンテナにある場合だけ、`HOST` で待ち受けアドレス（既定 `127.0.0.1`）も変えます。
 
 > [!WARNING]
-> このサンプルには認証がなく、届く人は誰でも使えます。`ALLOWED_HOST` は Host と Origin の確認だけで、利用者は制限しません。プロキシ側で認証するか、信頼できるネットワークに限ってください。文字起こしサーバー（8080）は `127.0.0.1` のままにします。
+> このサンプルには認証がなく、届く人は誰でも使えます。`ALLOWED_HOST` は Host と Origin の確認だけで、利用者は制限しません。プロキシ側で認証するか、信頼できるネットワークに限ってください。文字起こしサーバー（8080）は `127.0.0.1` か、Web サンプルだけが届くネットワークに置きます。
 
-### 3. ファイルと計測
+### 3. コンテナ
+
+イメージは 1 つで、Web サンプル（既定）と文字起こしサーバーの両方に使います。linux/amd64 専用です。
+
+```sh
+docker build --target final -t haas-asr-spike:local .
+docker network create haas-asr
+docker run -d --name speech --network haas-asr -v haas-asr-models:/home/bun/.cache/speech.cpp/models \
+  haas-asr-spike:local speech serve haas-ja-v1.5 --host 0.0.0.0 --port 8080
+docker run -d --name haas-asr-web --network haas-asr -p 127.0.0.1:8791:8791 \
+  -e SPEECH_URL=http://speech:8080 haas-asr-spike:local
+```
+
+- モデルはイメージに含めず、初回起動時に取得します。ホストのディレクトリを mount する場合は、UID 1000 で書けるようにします
+- CPU を制限するときは、`speech serve` に同じ数の `--threads` を付けます。`speech` は 8080 を公開しないでください
+- speech.cpp の版は Dependabot の対象外です。上げるときは `Dockerfile` の URL と sha256 を一緒に変えます
+
+### 4. ファイルと計測
 
 ```sh
 bun run transcribe recording.mp3   # OpenAI SDK で文字起こし（VAD 分割あり）
 bun run samples                    # 計測用の公開音声 80 本を samples/ に取得
 bun run bench:files short 25       # 短い音声。ほかに minute / long / noise
 bun run bench:live 4               # Live の遅延
-bun run test && bun run typecheck
+bun run check
 ```
 
 サーバーのポートを変えた場合は、`BASE_URL=http://127.0.0.1:<port>/v1` を付けます。
@@ -121,7 +138,7 @@ bun run test && bun run typecheck
 | Core i7-10750H（6 コア 12 スレッド、WSL2） | 7.2 倍速 | 7.7 倍速 | 約 0.8GB |
 | Ryzen 7 7730U（8 コア 16 スレッド、上限 12 CPU 分） | 15.1 倍速 | 14.1 倍速 | 約 0.9GB |
 
-CER と欠落は同じ値でした。Ryzen では、60 秒の録音・VAD 分割・Live は測っていません。
+CER と欠落は同じ値でした。i7-10750H を 3 CPU・`--threads 3` に制限したコンテナでは、60 秒の録音に 15.3 秒かかりました（1 回計測。制限なしでは 11.7 秒）。Ryzen では、60 秒の録音・VAD 分割・Live は測っていません。
 
 ### カスタム語彙
 

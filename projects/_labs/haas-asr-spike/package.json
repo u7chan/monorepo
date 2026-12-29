@@ -9,14 +9,15 @@
     "bench:files": "bun --no-env-file src/bench-files.ts",
     "bench:live": "bun --no-env-file src/bench-live.ts",
     "typecheck": "tsc --noEmit",
-    "test": "bun test --no-env-file"
+    "test": "bun test --no-env-file",
+    "check": "bun run typecheck && bun run test"
   },
   "dependencies": {
-    "hono": "4.13.19",
-    "openai": "^7.82.1"
+    "hono": "4.13.19"
   },
   "devDependencies": {
     "@types/bun": "^1.5.0",
+    "openai": "^7.82.1",
     "typescript": "^7.1.2"
   }
 }
