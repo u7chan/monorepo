@@ -367,6 +367,17 @@ describe('途中の取得', () => {
     expect(isConfirmed()).toBe(false)
   })
 
+  it('URL を変えてプレビューしたら、前のページの値を見せない', async () => {
+    addStep(0, 'extract')
+    pickText({ ...price, css: 'b' })
+    await check()
+    expect(picks.value[0]?.text).toBe('途中')
+    changeAddress('https://example.com/b')
+    await preview()
+    expect(isPickable()).toBe(true)
+    expect(picks.value).toEqual([{ name: '', css: 'b' }])
+  })
+
   it('控えから戻しても、途中の値が残る', () => {
     addStep(1, 'extract')
     pickText({ ...price, css: 'b' })

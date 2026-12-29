@@ -137,7 +137,7 @@
       &[data-old='true'] .message {
         padding: 20px 24px;
         border-radius: var(--radius-card);
-        background: rgb(28 37 46 / 0.88);
+        background: color-mix(in srgb, var(--color-ground) 88%, transparent);
         color: var(--color-text);
       }
 

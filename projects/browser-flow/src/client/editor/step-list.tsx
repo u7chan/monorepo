@@ -148,6 +148,7 @@ function DescriptionSetting() {
         id="flow-description"
         class="field"
         rows={3}
+        disabled={checking.value}
         aria-describedby="description-note"
         value={flowDescription.value}
         onInput={(event: Event) => {
@@ -168,6 +169,7 @@ function ShotsSetting() {
         <input
           type="checkbox"
           checked={keepsShots.value}
+          disabled={checking.value}
           aria-describedby="shots-note"
           onChange={(event: Event) => {
             keepsShots.value = (event.currentTarget as HTMLInputElement).checked

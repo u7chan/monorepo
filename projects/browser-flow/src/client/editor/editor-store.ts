@@ -250,6 +250,7 @@ export function cancelCheck() {
   stopRunning()
   if (liveShots.value.length > shots.value.length) {
     shots.value = liveShots.value
+    steps.value = steps.value.map(forgetTaken)
     rememberPhotos()
   }
   startedLoggedIn.value = false
@@ -331,7 +332,7 @@ export function addStep(index: number, kind: Step['kind']) {
   select(step.id)
 }
 
-// 前の値を残さない: 手順を外して写真が変わったのに、外す前の値が並んで見える
+// 前の値を残さない: 写真が変わったのに、変わる前の値が並んで見える
 const forgetTaken = (step: Step): Step => ({
   ...step,
   picks: step.picks.map(({ text: _, rows: __, ...pick }) => pick),
@@ -852,7 +853,7 @@ function showResult(result: CheckedView, isWhole: boolean) {
   steps.value = steps.value.map((step, index) => {
     if (isMidway(step)) {
       const taken = midway.next().value
-      return taken ? { ...step, picks: fillPicks(step.picks, taken) } : step
+      return taken ? { ...step, picks: fillPicks(step.picks, taken) } : forgetTaken(step)
     }
     const shot = result.shots[index]
     const action = result.actions[index]

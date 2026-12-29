@@ -558,8 +558,6 @@ type InspectOptions = {
   signal?: AbortSignal
 }
 
-const abortWaitMs = 2000
-
 const placesIn = (fields: PageField[]) => ({
   saved: fields.filter(({ list }) => !list).map(({ css }) => css),
   lists: fields.flatMap(({ css, list }) =>
@@ -588,20 +586,16 @@ export async function inspectPage(
   const mask = createMask(used)
   const browser = await openBrowser()
   const operated: PageAction[] = []
-  let opened: Page | null = null
-  async function abort() {
-    // 閉じるだけで済ませない: ログインした直後に中止すると、次もログインから始まる
-    if (opened && login)
-      await Promise.race([login.finish(true, opened, operated), Bun.sleep(abortWaitMs)])
-    await browser.close().catch(console.error)
+  const onAbort = () => {
+    // ここで状態を読まない: 読み終わるまでの間に、待っていた操作が実行される
+    login?.keepCheckpoint()
+    void browser.close().catch(console.error)
   }
-  const onAbort = () => void abort()
   signal?.addEventListener('abort', onAbort)
   try {
     signal?.throwIfAborted()
     const resumed = await login?.resume(browser, timeoutMs)
     const page = resumed?.page ?? (await openPage(browser, timeoutMs))
-    opened = page
     const traffic = resumed?.traffic ?? watchTraffic(page)
     if (!resumed) await visit(page, url)
     let settled = resumed?.settled ?? (await traffic.settle())
@@ -657,7 +651,9 @@ export async function inspectPage(
         operated.push(action)
         continue
       }
+      await login?.checkpoint(page)
       addShot({ ...(await takeShot(page, secrecy, { target: action.target })), settled })
+      signal?.throwIfAborted()
       try {
         const readable = await operate(page, action, secrecy)
         settled = await traffic.settle()
@@ -676,6 +672,7 @@ export async function inspectPage(
         return { title, shots, actions: operated, stopped, midway, saved: [], lists: [] }
       }
     }
+    await login?.checkpoint(page)
     const last = await takeValues(saved, savedLists)
     await login?.finish(isSound, page, operated)
     return {
