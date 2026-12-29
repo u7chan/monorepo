@@ -93,6 +93,10 @@
       color: var(--color-muted);
       font-size: 14px;
       font-weight: 400;
+
+      &.url {
+        -webkit-line-clamp: 3;
+      }
     }
 
     .tool {
@@ -204,6 +208,10 @@
       color: var(--color-accent-text);
       font-size: 13px;
       font-weight: 600;
+
+      .elapsed {
+        margin-left: 0;
+      }
 
       &[data-tone='done'] {
         color: var(--color-muted);

@@ -9,10 +9,13 @@
     header {
       display: flex;
       align-items: center;
-      justify-content: space-between;
       padding-inline: 14px 4px;
       color: var(--color-muted);
       font-size: 13px;
+    }
+
+    .title {
+      flex: 1;
     }
 
     .copy-state {

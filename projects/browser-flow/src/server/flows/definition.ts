@@ -1,4 +1,4 @@
-import { describeAction } from '../../shared/describe'
+import { describeAction, readablePath } from '../../shared/describe'
 import { repeatedKeys, takesOf } from '../../shared/fields'
 import { isPageUrl, normalizePageUrl } from '../../shared/page-url'
 import type { PageAction, PageField, PageFlow, PageMove } from '../../shared/types'
@@ -111,16 +111,6 @@ export const stepsOf = ({ url, actions, fields, group }: PageFlow): Step[] => [
 export const requiredCredentials = (actions: PageAction[]): string[] => [
   ...new Set(actions.flatMap((action) => ('credential' in action ? [action.credential] : []))),
 ]
-
-export function readablePath(path: string): string {
-  return path.replace(/(?:%[0-9a-f]{2})+/gi, (encoded) => {
-    try {
-      return decodeURIComponent(encoded)
-    } catch {
-      return encoded
-    }
-  })
-}
 
 const showAsIs = (text: string) => text
 

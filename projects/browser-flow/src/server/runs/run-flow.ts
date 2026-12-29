@@ -12,7 +12,8 @@ import {
   type Traffic,
 } from '../browser'
 import type { Credentials } from '../credentials/credentials'
-import { originOf, readablePath, stepsOf, type Step } from '../flows/definition'
+import { readablePath } from '../../shared/describe'
+import { originOf, stepsOf, type Step } from '../flows/definition'
 import { coverSecrets, type Entered } from '../pages/cover'
 import { takeRows, valueOf, type Taken } from '../pages/rows'
 import type { LoginSession } from '../logins'

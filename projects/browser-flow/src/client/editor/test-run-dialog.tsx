@@ -1,10 +1,12 @@
 import { useEffect, useRef } from 'hono/jsx/dom'
 import { RunValues } from '../runs/run-values'
+import { valuesFileName } from '../runs/values-file-name'
 import { Alert } from '../ui/alert'
 import { Button } from '../ui/button'
 import { Elapsed } from '../ui/elapsed'
 import { Spinner } from '../ui/spinner'
 import './test-run-dialog.css'
+import { flowName } from './editor-store'
 import {
   closeTest,
   startTest,
@@ -37,7 +39,10 @@ function Result({ run }: { run: TestRun }) {
         ))}
       </ul>
       <div class="values">
-        <RunValues values={run.values} />
+        <RunValues
+          values={run.values}
+          fileName={valuesFileName(flowName.value, new Date().toISOString())}
+        />
       </div>
     </>
   )

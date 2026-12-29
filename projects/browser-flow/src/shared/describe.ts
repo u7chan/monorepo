@@ -21,3 +21,13 @@ export function describeAction(action: PageOperation | PageMove): string {
     ? `${place}にシークレット「${action.credential}」を入力する`
     : `${place}に「${action.text}」と入力する`
 }
+
+export function readablePath(path: string): string {
+  return path.replace(/(?:%[0-9a-f]{2})+/gi, (encoded) => {
+    try {
+      return decodeURIComponent(encoded)
+    } catch {
+      return encoded
+    }
+  })
+}

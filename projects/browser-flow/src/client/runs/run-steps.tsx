@@ -1,6 +1,7 @@
 import type { Run, Values } from '../../shared/types'
 import { CheckIcon, CloseIcon } from '../ui/icons'
 import { Spinner } from '../ui/spinner'
+import { foldLines } from './fold-lines'
 import './run-steps.css'
 import { ShotButton } from './shot-button'
 import { stepFrame } from './shots-store'
@@ -40,6 +41,30 @@ function Detail({ text, values }: { text: string; values: Values }) {
   )
 }
 
+type DetailsProps = { lines: string[]; values: Values; state: keyof typeof stateLabels }
+
+function Details({ lines, values, state }: DetailsProps) {
+  // 途中と失敗では末尾を残す: 今していることや、失敗の原因は最後の行に出る
+  const { head, folded, tail } = foldLines(lines, state === 'done' ? 'head' : 'tail')
+  const show = (part: string[]) =>
+    part.map((text, line) => <Detail key={line} text={text} values={values} />)
+  return (
+    <>
+      {show(head)}
+      {folded.length > 0 && (
+        <details class="folded">
+          <summary>
+            <span class="open">ほか {folded.length} 行を表示</span>
+            <span class="close">{folded.length} 行を折りたたむ</span>
+          </summary>
+          {show(folded)}
+        </details>
+      )}
+      {show(tail)}
+    </>
+  )
+}
+
 function StepShot({ run, step }: { run: Run; step: number }) {
   const frame = stepFrame(run, step)
   return (
@@ -67,9 +92,11 @@ export function RunSteps({ run, values = {} }: { run: Run; values?: Values }) {
           <div>
             {label}
             {run.log?.[index]?.ms != null && <small>{formatDuration(run.log[index].ms)}</small>}
-            {run.log?.[index]?.details.map((detail, line) => (
-              <Detail key={line} text={detail} values={values} />
-            ))}
+            <Details
+              lines={run.log?.[index]?.details ?? []}
+              values={values}
+              state={stepState(run, index)}
+            />
           </div>
           <StepShot run={run} step={index} />
         </li>

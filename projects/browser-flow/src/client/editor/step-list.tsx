@@ -1,14 +1,17 @@
 import type { Child } from 'hono/jsx'
-import { useEffect, useRef } from 'hono/jsx/dom'
+import { Fragment, useEffect, useRef } from 'hono/jsx/dom'
 import { Button } from '../ui/button'
+import { Elapsed } from '../ui/elapsed'
 import { Help } from '../ui/help'
 import { CloseIcon, CopyIcon, DoneIcon, KeyIcon, PlusIcon, TrashIcon } from '../ui/icons'
+import { shortenUrl } from '../ui/shorten-url'
 import { useInitialFocus } from '../ui/use-initial-focus'
 import {
   address,
   addingAt,
   addStep,
   checking,
+  checkingSince,
   copied,
   copyStep,
   describeStep,
@@ -72,6 +75,7 @@ type ItemProps = {
   selection: Selection
   title: string
   summary: string
+  url?: string
   progress: Progress
   badge?: Child
   isNew?: boolean
@@ -85,6 +89,7 @@ function Item({
   selection,
   title,
   summary,
+  url,
   progress,
   badge,
   isNew = false,
@@ -113,11 +118,25 @@ function Item({
         <span class="number">{number}</span>
         <span class="title">
           {title}
-          <small>{summary}</small>
+          {url ? (
+            <small class="url" title={url}>
+              {shortenUrl(url)
+                .split(/(?<=\/)/)
+                .map((part, index) => (
+                  <Fragment key={index}>
+                    {part}
+                    <wbr />
+                  </Fragment>
+                ))}
+            </small>
+          ) : (
+            <small>{summary}</small>
+          )}
         </span>
         <span class="progress" data-tone={progress.tone}>
           {progress.tone === 'done' && progress.text && <DoneIcon />}
           {progress.text}
+          {isRunning && <Elapsed since={checkingSince.value} />}
         </span>
       </button>
       {onCopy && (
@@ -272,7 +291,8 @@ export function StepList() {
           number={1}
           selection="open"
           title="ページを開く"
-          summary={address.value || 'まだ入れていません'}
+          summary="まだ入れていません"
+          url={address.value.trim()}
           progress={openProgress()}
         >
           <OpenSettings />
@@ -285,6 +305,7 @@ export function StepList() {
             selection={step.id}
             title={stepTitles[step.kind]}
             summary={summarizeStep(step)}
+            url={step.kind === 'goto' ? step.text.trim() : ''}
             progress={stepProgress(index)}
             badge={step.kind === 'click' && <LoginBadge index={index} isShown={!!step.endsLogin} />}
             isNew={step.id === copied.value || isNew(step)}
