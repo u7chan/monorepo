@@ -545,10 +545,12 @@ describe('古くなった写真', () => {
 describe('確かめている途中の表示', () => {
   let push: (line: string) => Promise<void>
   let end: () => void
+  let sent: { fresh?: boolean }
 
   beforeEach(() => {
     openEditor(savedFlow())
-    globalThis.fetch = (async () => {
+    globalThis.fetch = (async (_: string, init: RequestInit) => {
+      sent = JSON.parse(init.body as string)
       const body = new ReadableStream<Uint8Array>({
         start(controller) {
           push = async (line) => {
@@ -615,20 +617,28 @@ describe('確かめている途中の表示', () => {
     }
   })
 
-  it('ログイン済みで始めて止まったら、設定があるときだけ、1 回だけログインからやり直す', async () => {
-    const { actions } = savedFlow().definition
-    const view = { title: '', actions, stopped: '止まりました', midway: [], saved: [], lists: [] }
+  const missed = { saved: [{ css: 'p', text: null }], lists: [] }
+  const nothing = { saved: [], lists: [] }
+  it.each([
+    ['操作で止まった', { stopped: '止まりました', midway: [], ...nothing }],
+    ['最後の値が見つからない', { stopped: null, midway: [], ...missed }],
+    ['途中の値が見つからない', { stopped: null, midway: [missed], ...nothing }],
+    ['一覧が見つからない', { stopped: null, midway: [], saved: [], lists: [null] }],
+  ])('ログイン済みで始めて%sら、設定があるときだけ、1 回だけやり直す', async (_, result) => {
+    const view = { title: '', actions: savedFlow().definition.actions, ...result }
     markLoginEnd(1, true)
     for (const retries of [false, true]) {
       setLoginRetry(1, retries)
-      const done = check()
+      const done = check({ fresh: true })
       await Bun.sleep(5)
+      expect(sent.fresh).toBe(true)
       await push(eventLine({ resumed: 1 }))
       await push(eventLine({ shot: shot('2') }))
       await push(eventLine({ view }))
       await Bun.sleep(5)
       expect(checking.value).toBe(retries)
       if (retries) {
+        expect(sent.fresh).toBe(false)
         expect(checkingText()).toContain('ログインからやり直し')
         await push(eventLine({ shot: shot('0') }))
         await push(eventLine({ view }))

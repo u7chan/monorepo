@@ -149,6 +149,7 @@ export type FlowPreview = {
   description: string
   origin: string
   steps: string[]
+  retriesAfter: number | null
   credentials: string[]
 }
 

@@ -340,10 +340,26 @@ describe('ログインの使い回し', () => {
       const { outcome, details, steps } = await run(retrying)
       expect(outcome).toEqual({ status: 'succeeded', values: { 値: '値' } })
       expect(steps).toEqual([0, 1, 2, 3, 0, 1, 2, 3])
-      expect(details).toContain('手順 4 で失敗したため、ログインからやり直します')
+      expect(details).toContain('手順 4 で失敗したため、最初からやり直します')
       expect(loginCount).toBe(3)
       expect((await run(retrying)).steps).toEqual([0, 1, 2, 3])
       expect(loginCount).toBe(3)
+    })
+
+    it('始めたあとに別の処理がログインし直していたら、それを消さず、やり直しにも使う', async () => {
+      await inspect()
+      const credentials = credentialsOf()
+      const request = { owner: 'a', url: server.origin, actions: retrying, credentials }
+      const browser = await openBrowser()
+      const older = logins.open(request)!
+      const { page } = (await older.resume(browser, 1500))!
+      logins.forget('a')
+      await inspect()
+      await older.finish(false, page)
+      older.restart()
+      expect(await older.resume(browser, 1500)).not.toBeNull()
+      await browser.close()
+      expect(loginCount).toBe(2)
     })
 
     it('ログインから始めた失敗は繰り返さず、やり直しも 1 回で止める', async () => {

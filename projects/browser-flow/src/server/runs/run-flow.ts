@@ -159,6 +159,7 @@ async function runSteps(session: Session, { login, onStep, onShot }: RunFlowOpti
   let arrived: number | null = null
   for (const [index, step] of stepsOf(session.flow).entries()) {
     onStep?.(index)
+    if (!index && session.failure !== null) session.detail(session.failure)
     if (session.isResumed && index <= login!.count) {
       session.detail(
         index
@@ -168,8 +169,7 @@ async function runSteps(session: Session, { login, onStep, onShot }: RunFlowOpti
       arrived = index
       continue
     }
-    if (!index && session.failure !== null) session.detail(session.failure)
-    else if (!index && login?.hasExpired())
+    if (!index && login?.hasExpired())
       session.detail('前のログインが使えなかったため、ログインからやり直します')
     const places = placesOf(session.page, step)
     if (index && !(await session.traffic.settle()))
@@ -239,7 +239,7 @@ export async function runFlow(flow: PageFlow, options: RunFlowOptions): Promise<
     return first.outcome
   login.restart()
   onRestart?.()
-  const failure = `前のログインで始めると、手順 ${step + 1} で失敗したため、ログインからやり直します: ${first.outcome.error}`
+  const failure = `前のログインで始めると、手順 ${step + 1} で失敗したため、最初からやり直します: ${first.outcome.error}`
   return (await attempt(flow, options, failure)).outcome
 }
 
@@ -255,7 +255,7 @@ async function attempt(
   let page: Page | undefined
   try {
     browser = await openBrowser()
-    const resumed = failure === null ? await login?.resume(browser, stepTimeoutMs) : null
+    const resumed = await login?.resume(browser, stepTimeoutMs)
     entered.isResumed = !!resumed
     page = resumed?.page ?? (await openPage(browser, stepTimeoutMs))
     const session: Session = {

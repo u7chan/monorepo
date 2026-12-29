@@ -96,6 +96,7 @@ export function createLogins(keepMs = defaultKeepMs) {
       restart() {
         drop()
         isResumed = false
+        hasExpired = false
         arrivedAt = null
         checkpointState = null
       },

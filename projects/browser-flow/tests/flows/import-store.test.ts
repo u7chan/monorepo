@@ -18,7 +18,8 @@ beforeEach(() => {
   globalThis.fetch = (async (input: string, init: RequestInit) => {
     if (input.endsWith('/flows')) return Response.json({ flows: [], drafts: [], problems: [] })
     const { source } = JSON.parse(init.body as string) as { source: string }
-    if (input.endsWith('/check')) return Response.json({ name: source, steps: [], credentials: [] })
+    if (input.endsWith('/check'))
+      return Response.json({ name: source, steps: [], retriesAfter: null, credentials: [] })
     await waiting
     return source.includes('失敗')
       ? Response.json({ error: '書き込めません' }, { status: 500 })

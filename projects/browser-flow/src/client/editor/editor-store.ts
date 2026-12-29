@@ -885,10 +885,16 @@ export async function check(options: CheckOptions = {}) {
   retryingLogin.value = false
   if (!(await checkOnce(options))) return
   retryingLogin.value = true
-  await checkOnce({ fresh: true })
+  // fresh にしない: 失敗したログインはもう捨てられていて、別のタブの新しいログインまで消してしまう
+  await checkOnce()
 }
 
-async function checkOnce({ onlyOpen = false, fresh = false }: CheckOptions): Promise<boolean> {
+const missesValue = ({ midway, ...last }: Omit<PageView, 'shots'>) =>
+  [...midway, last].some(
+    ({ saved, lists }) => saved.some(({ text }) => text === null) || lists.includes(null),
+  )
+
+async function checkOnce({ onlyOpen = false, fresh = false }: CheckOptions = {}): Promise<boolean> {
   const url = address.value.trim()
   if (checking.value || savingFlow.value || !url) return false
   const opened = session
@@ -941,7 +947,7 @@ async function checkOnce({ onlyOpen = false, fresh = false }: CheckOptions): Pro
       showResult({ ...event.view, shots: liveShots.value }, isWhole)
       if (incomplete && !onlyOpen && event.view.stopped === null) select(incomplete.id)
       return (
-        event.view.stopped !== null &&
+        (event.view.stopped !== null || missesValue(event.view)) &&
         startedLoggedIn.value &&
         steps.value.some(({ retriesLogin }) => retriesLogin)
       )
