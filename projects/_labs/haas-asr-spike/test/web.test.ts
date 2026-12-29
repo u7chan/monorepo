@@ -1,6 +1,10 @@
 import { afterAll, beforeEach, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { wav } from '../src/audio'
 import { createApp } from '../src/web/app'
+import { createAuth } from '../src/web/auth'
 import { buildAssets } from '../src/web/build'
 import { loudness } from '../src/web/waveform'
 
@@ -31,19 +35,25 @@ const speech = Bun.serve({
     return Response.json(status === 200 ? { text: 'こんにちは' } : { error: {} }, { status })
   },
 })
-afterAll(() => speech.stop(true))
+const dataDir = mkdtempSync(join(tmpdir(), 'haas-asr-test-'))
+const auth = createAuth({ dataDir })
+const Cookie = `haas_asr_session=${await auth.setup('123456')}`
+afterAll(async () => {
+  await speech.stop(true)
+  rmSync(dataDir, { recursive: true })
+})
 beforeEach(() => {
   received = undefined
   status = 200
   models = [{ version: '0.20.3', speech: { task: 'detection' } }, recognition]
 })
 
-const app = createApp({ speechUrl: `http://127.0.0.1:${speech.port}`, clientJs: '', css: '' })
+const app = createApp({ speechUrl: `http://127.0.0.1:${speech.port}`, clientJs: '', css: '', auth })
 const post = (seconds: number, mode = 'verbatim', url = 'http://localhost', origin = url, target = app) => {
   const body = new FormData()
   body.set('file', new File([wav(new Int16Array(16000 * seconds))], 'recording'))
   body.set('mode', mode)
-  return target.request(`${url}/api/transcribe`, { method: 'POST', body, headers: { Origin: origin } })
+  return target.request(`${url}/api/transcribe`, { method: 'POST', body, headers: { Origin: origin, Cookie } })
 }
 
 test('録音を WAV にして分割指定なしで渡し、結果と時間を返す', async () => {
@@ -68,7 +78,7 @@ test('空の音声・読めない音声・不正な書き方は 400 になる', 
   const body = new FormData()
   body.set('file', new File(['not audio'], 'recording'))
   body.set('mode', 'verbatim')
-  expect((await app.request('http://localhost/api/transcribe', { method: 'POST', body, headers: { Origin: 'http://localhost' } })).status).toBe(400)
+  expect((await app.request('http://localhost/api/transcribe', { method: 'POST', body, headers: { Origin: 'http://localhost', Cookie } })).status).toBe(400)
 })
 
 test('別オリジンと localhost 以外の Host からは使えない', async () => {
@@ -78,7 +88,7 @@ test('別オリジンと localhost 以外の Host からは使えない', async 
 
 test('許可したホスト名だけ、HTTPS のプロキシ経由で使える', async () => {
   const allowedHost = 'asr.example.com'
-  const proxied = createApp({ speechUrl: `http://127.0.0.1:${speech.port}`, clientJs: '', css: '', allowedHost })
+  const proxied = createApp({ speechUrl: `http://127.0.0.1:${speech.port}`, clientJs: '', css: '', auth, allowedHost })
   const from = (host: string, origin: string, target = proxied) => post(1, 'verbatim', `http://${host}`, origin, target)
   expect((await from(allowedHost, `https://${allowedHost}`)).status).toBe(200)
   expect((await from('localhost', 'http://localhost')).status).toBe(200)
@@ -92,12 +102,12 @@ test('許可したホスト名だけ、HTTPS のプロキシ経由で使える',
 test('文字起こしサーバーの失敗と未起動は 502 になる', async () => {
   status = 500
   expect((await post(1)).status).toBe(502)
-  const down = createApp({ speechUrl: 'http://127.0.0.1:1', clientJs: '', css: '' })
+  const down = createApp({ speechUrl: 'http://127.0.0.1:1', clientJs: '', css: '', auth })
   expect((await post(1, 'verbatim', 'http://localhost', 'http://localhost', down)).status).toBe(502)
 })
 
 test('サーバーが読み込んでいる音声認識モデルの情報を返す', async () => {
-  const response = await app.request('http://localhost/api/model')
+  const response = await app.request('http://localhost/api/model', { headers: { Cookie } })
   expect(response.status).toBe(200)
   expect(await response.json()).toEqual({
     name: 'Haas-ja-v1.5',
@@ -117,7 +127,7 @@ test('配布ページが http(s) の URL でない、または欠けていると
   const sources = [{ repository: 'javascript:alert(1)' }, { repository: 'data:text/html,x' }, { repository: 'not a url' }, {}, undefined]
   for (const source of sources) {
     models = [{}, { ...recognition, speech: { ...recognition.speech, source, file_bytes: undefined } }]
-    const response = await app.request('http://localhost/api/model')
+    const response = await app.request('http://localhost/api/model', { headers: { Cookie } })
     expect(response.status).toBe(200)
     const body = await response.json()
     expect(body).toMatchObject({ name: 'Haas-ja-v1.5', device: 'CPU' })
@@ -128,10 +138,10 @@ test('配布ページが http(s) の URL でない、または欠けていると
 
 test('音声認識モデルがない、またはサーバーが失敗したとき、モデル情報は 502 になる', async () => {
   models = []
-  expect((await app.request('http://localhost/api/model')).status).toBe(502)
+  expect((await app.request('http://localhost/api/model', { headers: { Cookie } })).status).toBe(502)
   models = [recognition]
   status = 500
-  expect((await app.request('http://localhost/api/model')).status).toBe(502)
+  expect((await app.request('http://localhost/api/model', { headers: { Cookie } })).status).toBe(502)
 })
 
 test('画面のスクリプトをビルドできる', async () => {
