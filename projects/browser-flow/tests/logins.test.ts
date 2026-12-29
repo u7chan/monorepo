@@ -426,6 +426,31 @@ describe('ログインの使い回し', () => {
       expect(loginCount).toBe(isResumed ? 2 : 1)
     })
 
+    it.each([
+      ['中止し', true],
+      ['成功し', false],
+    ])('ログインしたあとに別の処理もログインしていたら、%sても上書きしない', async (_, stops) => {
+      const credentials = credentialsOf()
+      const login = logins.open({ owner: 'a', url: server.origin, actions, credentials })!
+      const stopping = new AbortController()
+      const { status } = await runFlow(flowWith(server.origin, { 値: 'p' }, actions), {
+        credentials,
+        login: {
+          ...login,
+          async checkpoint(page) {
+            await login.checkpoint(page)
+            await inspect()
+            if (stops) stopping.abort()
+          },
+        },
+        stepTimeoutMs: 1500,
+        signal: stopping.signal,
+      })
+      expect(status).toBe(stops ? 'stopped' : 'succeeded')
+      expect(await inspect()).toMatchObject({ resumed: 2 })
+      expect(loginCount).toBe(2)
+    })
+
     it('ログインを覚え直したあとは、ブラウザーを閉じる間の中止を受け付けない', async () => {
       await inspect()
       const credentials = credentialsOf()
