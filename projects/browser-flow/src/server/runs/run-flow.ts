@@ -31,6 +31,7 @@ export type RunFlowOptions = {
   onStep?: (index: number) => void
   onDetail?: (detail: StepDetail) => void
   onRestart?: () => void
+  onSucceed?: () => void
   onShot?: (index: number, shot: TakenShot) => void
   stepTimeoutMs?: number
   signal?: AbortSignal
@@ -265,14 +266,16 @@ export async function runFlow(flow: PageFlow, options: RunFlowOptions): Promise<
       onStep?.(index)
     },
   })
+  if (first.outcome.status === 'succeeded') return first.outcome
   if (signal?.aborted) return { status: 'stopped' }
   // ログインから始めた失敗ではやり直さない: 間違ったパスワードを繰り返すと、アカウントがロックされる
-  if (first.outcome.status !== 'failed' || !first.isResumed || !login?.retries) return first.outcome
+  if (first.outcome.status === 'stopped' || !first.isResumed || !login?.retries)
+    return first.outcome
   login.restart()
   onRestart?.()
   const failure = `前のログインで始めると、手順 ${step + 1} で失敗したため、最初からやり直します: ${first.outcome.error}`
   const { outcome } = await attempt(flow, options, failure)
-  return signal?.aborted ? { status: 'stopped' } : outcome
+  return signal?.aborted && outcome.status === 'failed' ? { status: 'stopped' } : outcome
 }
 
 async function attempt(
@@ -321,7 +324,11 @@ async function attempt(
       },
     }
     await runSteps(session, options)
-    await login?.finish(true, page)
+    await login?.finish(true, page, { signal })
+    signal?.throwIfAborted()
+    // ブラウザーを閉じ終わるまで待たない: 覚えたログインと、中止したという結果が食い違う
+    signal?.removeEventListener('abort', onAbort)
+    options.onSucceed?.()
     const values = Object.entries(session.values).map(([name, value]) => [
       name,
       maskValue(value, mask),
@@ -333,7 +340,7 @@ async function attempt(
   } catch (error) {
     let screenshot: Uint8Array | null = null
     if (page && !signal?.aborted) screenshot = await takeCovered(page, entered).catch(() => null)
-    if (page && !signal?.aborted) await login?.finish(false, page)
+    if (page && !signal?.aborted) await login?.finish(false, page, { signal })
     if (signal?.aborted) {
       // ログイン済みで始めたなら覚え直さない: 進まずに中止したときも、次に同じ状態で始めてしまう
       if (entered.isResumed) login?.drop()

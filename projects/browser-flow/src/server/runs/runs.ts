@@ -13,7 +13,10 @@ type Listener = (run: Run | null) => void
 
 export function createRuns(
   records: ReturnType<typeof createRecords>,
-  options: Omit<RunFlowOptions, 'onStep' | 'onShot' | 'credentials' | 'login' | 'signal'>,
+  options: Omit<
+    RunFlowOptions,
+    'onStep' | 'onShot' | 'credentials' | 'login' | 'signal' | 'onSucceed'
+  >,
 ) {
   const listeners = new Set<Listener>()
   let current: Run | null = null
@@ -68,6 +71,9 @@ export function createRuns(
         },
         onDetail(text) {
           log.at(-1)?.details.push(text)
+        },
+        onSucceed() {
+          stopping = null
         },
         onRestart() {
           log.length = 0

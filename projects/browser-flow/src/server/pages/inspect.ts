@@ -695,13 +695,13 @@ export async function inspectPage(
         // 失敗として投げない: 止まった手順を直すには、その直前までの写真が要る
         const title = mask(await page.title())
         const stopped = mask(error.message)
-        await login?.finish(false, page, operated)
+        await login?.finish(false, page, { operated })
         return { title, shots, actions: operated, stopped, midway, saved: [], lists: [] }
       }
     }
     await login?.checkpoint(page)
     const last = await takeValues(saved, savedLists)
-    await login?.finish(isSound, page, operated)
+    await login?.finish(isSound, page, { operated })
     return {
       title: mask(await page.title()),
       shots,

@@ -16,6 +16,8 @@ type LoginRequest = {
   fresh?: boolean
 }
 
+type FinishOptions = { operated?: PageAction[]; signal?: AbortSignal }
+
 type Resumed = { page: Page; traffic: Traffic; settled: boolean }
 
 export type LoginSession = NonNullable<ReturnType<ReturnType<typeof createLogins>['open']>>
@@ -153,15 +155,20 @@ export function createLogins(keepMs = defaultKeepMs) {
         keep(owner, { key: keyOf(actions), url: arrivedAt, state: checkpointState })
       },
 
-      async finish(isSound: boolean, page: Page, operated = actions) {
+      async finish(
+        isSound: boolean,
+        page: Page,
+        { operated = actions, signal }: FinishOptions = {},
+      ) {
         if (isResumed && !isSound) return drop()
         if (arrivedAt === null) return
         try {
           // ログインの直後の状態で済ませない: 操作のたびに Cookie を変えるサイトでは、もう使えない
           const state = await page.context().storageState({ indexedDB: true })
-          if (!canKeep()) return
+          if (signal?.aborted || !canKeep()) return
           keep(owner, { key: keyOf(operated), url: arrivedAt, state })
         } catch (error) {
+          if (signal?.aborted) return
           console.error(error)
           removeUsed()
         }
