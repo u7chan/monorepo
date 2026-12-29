@@ -22,6 +22,19 @@ describe('labelsOf', () => {
     expect(labelsOf(marks).map(({ text }) => text)).toEqual(['a.title', 'b.title', 'source'])
   })
 
+  it('短くした名前にドットがあっても、つないだ名前と区別する', () => {
+    const marks = [
+      ['user', 'name'],
+      ['user', 'items', 'name'],
+      ['user', 'user.name'],
+    ].map((key) => ({ ...box, key }))
+    expect(labelsOf(marks).map(({ text }) => text)).toEqual([
+      'user.name',
+      'user.items.name',
+      'user\\.name',
+    ])
+  })
+
   it('キーの記録がない印には、名前を付けない', () => {
     expect(labelsOf([box])).toEqual([])
   })

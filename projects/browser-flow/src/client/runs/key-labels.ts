@@ -21,7 +21,7 @@ export function labelsOf(marks: ShotMark[]): KeyLabel[] {
     const isShared = labels.some(
       (other) => other.key !== key && shortName(other.key) === shortName(key),
     )
-    return { text: isShared ? pathOf(key) : shortName(key), mark }
+    return { text: pathOf(isShared ? key : [shortName(key)]), mark }
   })
 }
 
