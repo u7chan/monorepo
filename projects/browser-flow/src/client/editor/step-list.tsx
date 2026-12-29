@@ -70,6 +70,21 @@ function LoginBadge({ index, isShown }: { index: number; isShown: boolean }) {
   )
 }
 
+function UrlSummary({ url }: { url: string }) {
+  const { host, tail } = shortenUrl(url)
+  return (
+    <small class="url" title={url}>
+      {host && <span class="host">{host}</span>}
+      {tail.split(/(?<=\/)/).map((part, index) => (
+        <Fragment key={index}>
+          {part}
+          <wbr />
+        </Fragment>
+      ))}
+    </small>
+  )
+}
+
 type ItemProps = {
   number: number
   selection: Selection
@@ -117,21 +132,8 @@ function Item({
       >
         <span class="number">{number}</span>
         <span class="title">
-          {title}
-          {url ? (
-            <small class="url" title={url}>
-              {shortenUrl(url)
-                .split(/(?<=\/)/)
-                .map((part, index) => (
-                  <Fragment key={index}>
-                    {part}
-                    <wbr />
-                  </Fragment>
-                ))}
-            </small>
-          ) : (
-            <small>{summary}</small>
-          )}
+          <span>{title}</span>
+          {url ? <UrlSummary url={url} /> : <small>{summary}</small>}
         </span>
         <span class="progress" data-tone={progress.tone}>
           {progress.tone === 'done' && progress.text && <DoneIcon />}

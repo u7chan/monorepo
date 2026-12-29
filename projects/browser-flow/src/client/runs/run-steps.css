@@ -124,13 +124,16 @@
 
       summary {
         width: max-content;
-        padding-block: 4px;
-        color: var(--color-accent-text);
+        min-height: var(--control-height);
+        line-height: var(--control-height);
         font-size: 13px;
+        text-decoration: underline;
+        text-decoration-color: var(--color-control);
+        text-underline-offset: 4px;
         cursor: pointer;
 
         &:hover {
-          text-decoration: underline;
+          color: var(--color-text);
         }
       }
 

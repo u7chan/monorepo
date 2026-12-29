@@ -9,7 +9,17 @@
       list-style: none;
     }
 
+    .host {
+      display: inline-block;
+      overflow: hidden;
+      max-width: 100%;
+      text-overflow: ellipsis;
+      vertical-align: bottom;
+      white-space: nowrap;
+    }
+
     .item {
+      container-type: inline-size;
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto auto;
       align-items: center;
@@ -95,7 +105,25 @@
       font-weight: 400;
 
       &.url {
-        -webkit-line-clamp: 3;
+        display: block;
+      }
+    }
+
+    @container (width < 20rem) {
+      .title {
+        display: contents;
+      }
+
+      .number {
+        grid-row: 1 / 3;
+      }
+
+      .progress {
+        grid-area: 1 / 3;
+      }
+
+      small {
+        grid-area: 2 / 2 / auto / -1;
       }
     }
 

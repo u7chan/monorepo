@@ -15,12 +15,13 @@ describe('shortenUrl', () => {
     ['https://exam', 'exam'],
     ['入力の途中', '入力の途中'],
   ])('%s を、末尾を残して短くする', (url, text) => {
-    expect(shortenUrl(url)).toBe(text)
+    const { host, tail } = shortenUrl(url)
+    expect(host + tail).toBe(text)
   })
 
   it('長いホストでも、末尾の違いを残す', () => {
     const url = (page: number) => `https://${'sub.'.repeat(12)}example.com/a/b/list?page=${page}`
-    expect(shortenUrl(url(1))).toEndWith('/list?page=1')
-    expect(shortenUrl(url(2))).toEndWith('/list?page=2')
+    expect(shortenUrl(url(1)).tail).toEndWith('/list?page=1')
+    expect(shortenUrl(url(2)).tail).toEndWith('/list?page=2')
   })
 })
