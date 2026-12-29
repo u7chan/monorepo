@@ -1,8 +1,8 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
-import { mkdir, readFile, rm } from 'node:fs/promises'
+import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { validator } from 'hono/validator'
-import { createQueue, replaceFile } from '../files'
+import { createQueue, readJson, replaceFile } from '../files'
 
 type SavedToken = { hash: string; issuedAt: string }
 
@@ -22,14 +22,8 @@ export function createMcpToken(dataDir: string) {
   const inOrder = createQueue()
 
   async function read(): Promise<SavedToken | null> {
-    try {
-      const saved = JSON.parse(await readFile(path, 'utf8')) as SavedToken | null
-      return /^[a-f0-9]{64}$/.test(saved?.hash ?? '') ? saved : null
-    } catch (error) {
-      if (error instanceof SyntaxError || (error as NodeJS.ErrnoException).code === 'ENOENT')
-        return null
-      throw error
-    }
+    const saved = (await readJson(path)) as SavedToken | null
+    return /^[a-f0-9]{64}$/.test(saved?.hash ?? '') ? saved : null
   }
 
   const issue = (replacedAt: string | null) =>
@@ -43,7 +37,6 @@ export function createMcpToken(dataDir: string) {
         hash: digest(token).toString('hex'),
         issuedAt: new Date().toISOString(),
       }
-      await mkdir(dataDir, { recursive: true, mode: 0o700 })
       await replaceFile(path, JSON.stringify(saved))
       return { token, issuedAt: saved.issuedAt }
     })

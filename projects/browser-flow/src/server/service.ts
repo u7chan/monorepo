@@ -1,7 +1,7 @@
 import { arrange } from '../shared/flow-order'
 import { keysOf, pathOf, takesOf } from '../shared/fields'
 import type { FlowSummary } from '../shared/types'
-import { createCredentials } from './credentials/credentials'
+import { createCredentials, type Credentials } from './credentials/credentials'
 import { createSecretKey } from './credentials/secret-key'
 import { createDrafts } from './drafts'
 import { originOf, requiredCredentials, type Flow } from './flows/definition'
@@ -84,12 +84,17 @@ export function createService(options: ServiceOptions) {
     }
   }
 
-  async function startRun(flow: Flow, { reusesLogin = false } = {}): Promise<string> {
-    const names = requiredCredentials(flow.definition.actions)
-    const values = await credentials.read(flow.id, originOf(flow.definition), names)
+  async function readCredentials({ id, definition }: Flow): Promise<Credentials> {
+    const names = requiredCredentials(definition.actions)
+    const values = await credentials.read(id, originOf(definition), names)
     const unregistered = names.filter((name) => !values.has(name))
     if (unregistered.length)
       throw new RunRefusedError(`シークレットが登録されていません: ${unregistered.join(', ')}`)
+    return values
+  }
+
+  async function startRun(flow: Flow, { reusesLogin = false } = {}): Promise<string> {
+    const values = await readCredentials(flow)
     if (runs.current()) throw new RunRefusedError('別のフローを実行中です')
     const id = crypto.randomUUID()
     const { url, actions } = flow.definition
@@ -115,6 +120,7 @@ export function createService(options: ServiceOptions) {
     listFlows,
     findFlow,
     summarizeFlows,
+    readCredentials,
     startRun,
   }
 }

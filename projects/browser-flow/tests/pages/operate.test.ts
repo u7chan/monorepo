@@ -13,7 +13,7 @@ describe('写真での操作', () => {
   const open = (body: string, actions?: PageAction[]) => {
     const server = servePage(body)
     servers.push(server)
-    return inspectLast(server.origin, 1500, [], actions)
+    return inspectLast({ url: server.origin, actions }, { timeoutMs: 1500 })
   }
   const click = (css: string): PageAction => ({
     kind: 'click',
@@ -157,7 +157,10 @@ describe('写真での操作', () => {
       return new Response(body, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })
     })
     servers.push(server)
-    const { stopped } = await inspectPage(server.origin, 1500, [], [click(css)])
+    const { stopped } = await inspectPage(
+      { url: server.origin, actions: [click(css)] },
+      { timeoutMs: 1500 },
+    )
     expect(stopped).toContain('新しいタブが開く操作には対応していません')
   })
 
@@ -183,7 +186,7 @@ describe('写真での操作', () => {
       })
     })
     servers.push(server)
-    expect((await inspectLast(server.origin, 1500)).settled).toBe(settled)
+    expect((await inspectLast({ url: server.origin }, { timeoutMs: 1500 })).settled).toBe(settled)
   })
 
   it.each([
@@ -231,7 +234,7 @@ describe('写真での操作', () => {
     const visit = (body: string, actions: PageAction[]) => {
       const server = servePage(body)
       servers.push(server)
-      return inspectPage(server.origin, 1500, [], actions)
+      return inspectPage({ url: server.origin, actions }, { timeoutMs: 1500 })
     }
     const counter = `<button onclick="document.querySelector('p').textContent += '+'">足す</button><p>0</p>`
     const textsIn = (shots: { texts: { text: string }[] }[]) =>

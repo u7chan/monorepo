@@ -1,5 +1,5 @@
 import type { Browser, Page } from 'playwright'
-import type { PageField, PageFlow, PageList, StepDetail, Value, Values } from '../../shared/types'
+import type { PageFlow, StepDetail, Values } from '../../shared/types'
 import { keysOf } from '../../shared/fields'
 import {
   explain,
@@ -15,8 +15,8 @@ import type { Credentials } from '../credentials/credentials'
 import { readablePath } from '../../shared/describe'
 import { originOf, stepsOf, type Step } from '../flows/definition'
 import { coverSecrets, type Entered } from '../pages/cover'
-import { takeRows, valueOf, type Taken } from '../pages/rows'
 import type { LoginSession } from '../logins'
+import { emptyValues, takeFields } from './extract'
 import { createMask } from './secrets'
 import { takeStepShot, type ShotPlace, type TakenShot } from './shots'
 
@@ -38,10 +38,6 @@ export type RunFlowOptions = {
 }
 
 const maxDetailLength = 300
-const maxLoggedRows = 3
-
-// {} にしない: __proto__ という名前のとき、共通の原型に値を書き込んでしまう
-const emptyValues = <T>(): Record<string, T> => Object.create(null)
 
 type Session = Entered & {
   page: Page
@@ -51,83 +47,6 @@ type Session = Entered & {
   values: Values
   detail: (detail: StepDetail) => void
   failure: string | null
-}
-
-function groupIn(values: Values, name: string): Values {
-  const group = values[name]
-  if (typeof group === 'object' && !Array.isArray(group)) return group
-  return (values[name] = emptyValues<Value>())
-}
-
-async function extractValue(session: Session, { name, css }: PageField) {
-  const { page, detail } = session
-  detail(`「${name}」を探す場所: ${css}`)
-  // 文字と HTML を別々に読まない: 間にページが書き換わると、ログが値の根拠にならない
-  const taken = await page.locator(css).evaluate((element) => ({
-    content: (element as HTMLElement).innerText ?? element.textContent ?? '',
-    source: element.outerHTML,
-    inner: element.textContent ?? '',
-    image: element instanceof HTMLImageElement ? element.currentSrc || element.src : null,
-  }))
-  return readValue(session, taken, { key: name })
-}
-
-async function extractList(session: Session, { name, css }: PageField, list: PageList) {
-  const { page, detail } = session
-  detail(`「${name}」の行を探す場所: ${css}`)
-  const cells = list.cells.map((cell) => ({
-    name: list.plain ? null : cell.name,
-    css: cell.css,
-    many: cell.many ?? false,
-    required: cell.required,
-  }))
-  const { rows, dropped } = await takeRows(page, name, {
-    css,
-    skip: list.skip,
-    limit: list.limit,
-    cells,
-  })
-  if (list.skip) detail(`先頭の ${list.skip} 行を飛ばします`)
-  if (dropped) {
-    const names = list.cells
-      .filter(({ required }) => required)
-      .map((cell) => `「${cell.name || name}」`)
-    detail(`${names.join('')}がない ${dropped} 行を飛ばします`)
-  }
-  detail(`${rows.length} 行を取得します`)
-  const values = rows.map((row, index) =>
-    row.map((taken, at) => {
-      const place =
-        index < maxLoggedRows ? { key: cells[at]!.name ?? name, row: index + 1 } : undefined
-      if (place && (!taken || (Array.isArray(taken) && !taken.length)))
-        detail({ ...place, source: null })
-      if (!taken) return null
-      const read = (item: Taken) => readValue(session, item, place)
-      return Array.isArray(taken) ? taken.map(read) : read(taken)
-    }),
-  )
-  if (rows.length > maxLoggedRows)
-    detail(`${maxLoggedRows + 1} 行目からは、HTML をログに残しません`)
-  if (list.plain) return values.map(([value]) => value ?? null)
-  return values.map((row) =>
-    Object.fromEntries(list.cells.map((cell, at) => [cell.name, row[at] ?? null])),
-  )
-}
-
-function readValue(
-  { mask, detail }: Session,
-  taken: Taken,
-  place?: { key: string; row?: number },
-): string {
-  const { content, source, inner } = taken
-  const value = valueOf(taken)
-  if (!place) return value
-  const isSecret = [value, content, inner].some((text) => mask(text) !== text)
-  // HTML の中の一致だけを伏せて済ませない: タグで分かれた値は一致せず、そのまま残る
-  // HTML だけで済ませない: picture などで選ばれた画像の名前は、img の HTML に出ないことがある
-  const image = !isSecret && taken.image !== null && value ? { image: value } : {}
-  detail({ ...place, source: isSecret ? '***' : source, ...image })
-  return value
 }
 
 function pageAddress({ page, mask }: Session): string {
@@ -242,13 +161,8 @@ async function runStep(step: Step, session: Session) {
     case 'click':
       await locate(page, step.target).click()
       return
-    case 'extract': {
-      const taken = step.group === undefined ? values : groupIn(values, step.group)
-      for (const field of step.fields)
-        taken[field.name] = field.list
-          ? await extractList(session, field, field.list)
-          : await extractValue(session, field)
-    }
+    case 'extract':
+      await takeFields(session, step, values)
   }
 }
 

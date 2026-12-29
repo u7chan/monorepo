@@ -1,7 +1,6 @@
-import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { validator } from 'hono/validator'
-import { createQueue, replaceFile } from '../files'
+import { createQueue, readJson, replaceFile } from '../files'
 import { idPattern } from './definition'
 
 const isIds = (value: unknown): value is string[] =>
@@ -17,22 +16,12 @@ export function createOrder(dataDir: string) {
   const inOrder = createQueue()
 
   async function read(): Promise<string[]> {
-    try {
-      const ids: unknown = JSON.parse(await readFile(path, 'utf8'))
-      return isIds(ids) ? ids : []
-    } catch (error) {
-      if (error instanceof SyntaxError || (error as NodeJS.ErrnoException).code === 'ENOENT')
-        return []
-      throw error
-    }
+    const ids = await readJson(path)
+    return isIds(ids) ? ids : []
   }
 
   const change = (makeIds: () => Promise<string[]>) =>
-    inOrder(async () => {
-      const ids = await makeIds()
-      await mkdir(dataDir, { recursive: true, mode: 0o700 })
-      await replaceFile(path, JSON.stringify(ids))
-    })
+    inOrder(async () => replaceFile(path, JSON.stringify(await makeIds())))
 
   return { read, change }
 }

@@ -1,30 +1,24 @@
 import { isDeepStrictEqual } from 'node:util'
-import { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
+import { createMiddleware } from 'hono/factory'
 import { stream, streamSSE } from 'hono/streaming'
 import { sourceOfValues } from '../shared/login'
 import type { FlowList, PageEvent, PageFlow, Run } from '../shared/types'
 import { createAuth } from './auth/auth'
 import { explain } from './browser'
 import { validateCredential, validateCredentialKey } from './credentials/credentials'
-import { CredentialError } from './credentials/secret-key'
-import {
-  DraftConflictError,
-  validateDraft,
-  validateDraftSource,
-  validateDraftVersion,
-} from './drafts'
+import { validateDraft, validateDraftSource, validateDraftVersion } from './drafts'
 import {
   checkFlow,
-  FlowDefinitionError,
   idPattern,
   originOf,
   parseFlow,
   requiredCredentials,
+  type Flow,
 } from './flows/definition'
 import {
   deleteFlow,
   flowSource,
-  FlowStorageError,
   saveFlow,
   updateFlow,
   validateFlowChange,
@@ -33,10 +27,12 @@ import {
 import { attachmentHeader, previewFlow, validateSource } from './flows/exchange'
 import { validateOrder } from './flows/order'
 import { validatePermission } from './mcp/permissions'
-import { TokenConflictError, validateIssue } from './mcp/token'
-import { inspectPage, validatePage } from './pages/inspect'
+import { validateIssue } from './mcp/token'
+import { inspectPage } from './pages/inspect'
+import { validatePage } from './pages/request'
+import { refuse } from './refusals'
 import { testFlow, validateTest } from './runs/test-run'
-import { RunRefusedError, type Service } from './service'
+import type { Service } from './service'
 
 const keepAliveMs = 5000
 
@@ -59,6 +55,13 @@ export function createApi(service: Service) {
 
   const hasOwner = async (id: string) =>
     !!(await findFlow(id)) || (await drafts.list()).drafts.some((draft) => draft.id === id)
+
+  const withFlow = createMiddleware(async (c: Context<{ Variables: { flow: Flow } }>, next) => {
+    const flow = await findFlow(c.req.param('id') ?? '')
+    if (!flow) return c.json({ error: 'フローが見つかりません' }, 404)
+    c.set('flow', flow)
+    await next()
+  })
 
   return new Hono()
     .route('/auth', auth.routes)
@@ -88,9 +91,9 @@ export function createApi(service: Service) {
     .post('/pages', validatePage, async (c) => {
       try {
         const { id, fresh, url, actions, saved, lists } = c.req.valid('json')
-        const { origin } = new URL(url)
-        const values = await credentials.read(id ?? '', origin, requiredCredentials(actions))
         const owner = id ?? ''
+        const { origin } = new URL(url)
+        const values = await credentials.read(owner, origin, requiredCredentials(actions))
         const login = logins.open({ owner, url, actions, credentials: values, fresh })
         c.header('Content-Type', 'application/x-ndjson')
         return stream(c, async (output) => {
@@ -99,13 +102,10 @@ export function createApi(service: Service) {
           const send = (event: PageEvent) => output.writeln(JSON.stringify(event))
           try {
             const { shots: _, ...view } = await inspectPage(
-              url,
-              stepTimeoutMs,
-              saved,
-              actions,
-              values,
-              lists,
+              { url, actions, saved, lists },
               {
+                timeoutMs: stepTimeoutMs,
+                credentials: values,
                 login,
                 signal: stopping.signal,
                 onResume: (resumed) => void send({ resumed }),
@@ -118,27 +118,26 @@ export function createApi(service: Service) {
           }
         })
       } catch (error) {
-        if (error instanceof CredentialError) return c.json({ error: error.message }, 409)
-        throw error
+        return refuse(c, error)
       }
     })
     .post('/test-runs', validateTest, async (c) => {
       const { id, flow: pageFlow } = c.req.valid('json')
       try {
-        const flow = checkFlow(pageFlow)
-        const names = requiredCredentials(flow.actions)
-        const values = await credentials.read(id, originOf(flow), names)
-        const missing = names.filter((name) => !values.has(name))
-        if (missing.length)
-          return c.json({ error: `シークレットが登録されていません: ${missing.join(', ')}` }, 409)
-        const { url, actions } = flow
+        const definition = checkFlow(pageFlow)
+        const values = await service.readCredentials({ id, definition })
+        const { url, actions } = definition
         const login = logins.open({ owner: id, url, actions, credentials: values })
-        const result = await testFlow(flow, values, stepTimeoutMs, login, c.req.raw.signal)
+        const { signal } = c.req.raw
+        const result = await testFlow(definition, {
+          credentials: values,
+          stepTimeoutMs,
+          login,
+          signal,
+        })
         return 'error' in result ? c.json(result, 502) : c.json(result, 200)
       } catch (error) {
-        if (error instanceof FlowDefinitionError) return c.json({ error: error.message }, 400)
-        if (error instanceof CredentialError) return c.json({ error: error.message }, 409)
-        throw error
+        return refuse(c, error)
       }
     })
     .post('/flows', validateDraftSource, validatePageFlow, async (c) => {
@@ -156,14 +155,11 @@ export function createApi(service: Service) {
         }
         return c.json({ id }, 201)
       } catch (error) {
-        if (error instanceof FlowDefinitionError) return c.json({ error: error.message }, 400)
-        if (error instanceof FlowStorageError) return c.json({ error: error.message }, 500)
-        throw error
+        return refuse(c, error)
       }
     })
-    .put('/flows/:id', validateFlowChange, async (c) => {
-      const flow = await findFlow(c.req.param('id'))
-      if (!flow) return c.json({ error: 'フローが見つかりません' }, 404)
+    .put('/flows/:id', validateFlowChange, withFlow, async (c) => {
+      const { flow } = c.var
       if (runs.current()?.flowId === flow.id)
         return c.json({ error: '実行中のフローは変更できません' }, 409)
       const { before, after } = c.req.valid('json')
@@ -178,9 +174,7 @@ export function createApi(service: Service) {
       try {
         await updateFlow(flowsDir, flow.id, after)
       } catch (error) {
-        if (error instanceof FlowDefinitionError) return c.json({ error: error.message }, 400)
-        if (error instanceof FlowStorageError) return c.json({ error: error.message }, 500)
-        throw error
+        return refuse(c, error)
       }
       if (!takesSameValues(before, after)) await records.remove(flow.id)
       else if (!after.screenshots) await records.removeShots(flow.id)
@@ -188,16 +182,14 @@ export function createApi(service: Service) {
       if (origin !== originOf(before)) await credentials.keepOrigin(flow.id, origin)
       return c.json({ id: flow.id }, 200)
     })
-    .delete('/flows/:id', async (c) => {
-      const flow = await findFlow(c.req.param('id'))
-      if (!flow) return c.json({ error: 'フローが見つかりません' }, 404)
+    .delete('/flows/:id', withFlow, async (c) => {
+      const { flow } = c.var
       if (runs.current()?.flowId === flow.id)
         return c.json({ error: '実行中のフローは削除できません' }, 409)
       try {
         await deleteFlow(flowsDir, flow.id)
       } catch (error) {
-        if (error instanceof FlowStorageError) return c.json({ error: error.message }, 500)
-        throw error
+        return refuse(c, error)
       }
       await records.remove(flow.id)
       await drafts.remove(flow.id)
@@ -206,9 +198,8 @@ export function createApi(service: Service) {
       await permissions.set(flow.id, false)
       return c.json({ ok: true }, 200)
     })
-    .get('/flows/:id/export', async (c) => {
-      const flow = await findFlow(c.req.param('id'))
-      if (!flow) return c.json({ error: 'フローが見つかりません' }, 404)
+    .get('/flows/:id/export', withFlow, async (c) => {
+      const { flow } = c.var
       return new Response(flowSource(flow.definition), {
         headers: {
           'Content-Type': 'application/json',
@@ -221,8 +212,7 @@ export function createApi(service: Service) {
       try {
         return c.json(previewFlow(c.req.valid('json').source), 200)
       } catch (error) {
-        if (error instanceof FlowDefinitionError) return c.json({ error: error.message }, 400)
-        throw error
+        return refuse(c, error)
       }
     })
     .post('/imports', validateSource, async (c) => {
@@ -231,17 +221,14 @@ export function createApi(service: Service) {
         await putLast(id)
         return c.json({ id }, 201)
       } catch (error) {
-        if (error instanceof FlowDefinitionError) return c.json({ error: error.message }, 400)
-        if (error instanceof FlowStorageError) return c.json({ error: error.message }, 500)
-        throw error
+        return refuse(c, error)
       }
     })
     .post('/drafts', validateDraft, async (c) => {
       try {
         return c.json(await drafts.save(c.req.valid('json')), 200)
       } catch (error) {
-        if (error instanceof DraftConflictError) return c.json({ error: error.message }, 409)
-        throw error
+        return refuse(c, error)
       }
     })
     .delete('/drafts/:id', validateDraftVersion, async (c) => {
@@ -254,8 +241,7 @@ export function createApi(service: Service) {
         }
         return c.json({ ok: true }, 200)
       } catch (error) {
-        if (error instanceof DraftConflictError) return c.json({ error: error.message }, 409)
-        throw error
+        return refuse(c, error)
       }
     })
     .put('/credentials/:id', validateCredential, async (c) => {
@@ -266,8 +252,7 @@ export function createApi(service: Service) {
         logins.forget(id)
         return c.json({ ok: true }, 200)
       } catch (error) {
-        if (error instanceof CredentialError) return c.json({ error: error.message }, 409)
-        throw error
+        return refuse(c, error)
       }
     })
     .delete('/credentials/:id', validateCredentialKey, async (c) => {
@@ -278,20 +263,16 @@ export function createApi(service: Service) {
         logins.forget(id)
         return c.json({ ok: true }, 200)
       } catch (error) {
-        if (error instanceof CredentialError) return c.json({ error: error.message }, 409)
-        throw error
+        return refuse(c, error)
       }
     })
-    .post('/flows/:id/run', async (c) => {
-      const flow = await findFlow(c.req.param('id'))
-      if (!flow) return c.json({ error: 'フローが見つかりません' }, 404)
+    .post('/flows/:id/run', withFlow, async (c) => {
+      const { flow } = c.var
       try {
         await service.startRun(flow, { reusesLogin: true })
         return c.json({ ok: true }, 202)
       } catch (error) {
-        if (error instanceof RunRefusedError || error instanceof CredentialError)
-          return c.json({ error: error.message }, 409)
-        throw error
+        return refuse(c, error)
       }
     })
     .delete('/runs/:id', (c) =>
@@ -299,15 +280,13 @@ export function createApi(service: Service) {
         ? c.json({ ok: true }, 202)
         : c.json({ error: 'この実行は、もう終わっています' }, 404),
     )
-    .delete('/flows/:id/login', async (c) => {
-      const flow = await findFlow(c.req.param('id'))
-      if (!flow) return c.json({ error: 'フローが見つかりません' }, 404)
+    .delete('/flows/:id/login', withFlow, async (c) => {
+      const { flow } = c.var
       logins.forget(flow.id)
       return c.json({ ok: true }, 200)
     })
-    .put('/flows/:id/agent', validatePermission, async (c) => {
-      const flow = await findFlow(c.req.param('id'))
-      if (!flow) return c.json({ error: 'フローが見つかりません' }, 404)
+    .put('/flows/:id/agent', validatePermission, withFlow, async (c) => {
+      const { flow } = c.var
       await permissions.set(flow.id, c.req.valid('json').allowed)
       return c.json({ ok: true }, 200)
     })
@@ -315,8 +294,7 @@ export function createApi(service: Service) {
       try {
         return c.json(await mcpToken.issue(c.req.valid('json').issuedAt), 201)
       } catch (error) {
-        if (error instanceof TokenConflictError) return c.json({ error: error.message }, 409)
-        throw error
+        return refuse(c, error)
       }
     })
     .delete('/mcp-token', async (c) => {

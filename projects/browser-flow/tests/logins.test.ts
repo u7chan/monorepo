@@ -96,12 +96,17 @@ async function inspect({ id = userId, extra = [] as PageAction[], saved = ['p'] 
   const all = [...actions, ...extra]
   const login = logins.open({ owner: 'a', url: server.origin, actions: all, credentials })
   let resumed = 0
-  const view = await inspectPage(server.origin, 1500, saved, all, credentials, [], {
-    login,
-    onResume: (count) => {
-      resumed = count
+  const view = await inspectPage(
+    { url: server.origin, actions: all, saved },
+    {
+      timeoutMs: 1500,
+      credentials,
+      login,
+      onResume: (count) => {
+        resumed = count
+      },
     },
-  })
+  )
   return { ...view, resumed }
 }
 
@@ -148,23 +153,33 @@ describe('ログインの使い回し', () => {
     const credentials = credentialsOf()
     const open = () => logins.open({ owner: 'a', url: server.origin, actions: all, credentials })
     let count = 0
-    const inspecting = inspectPage(server.origin, 15_000, [], all, credentials, [], {
-      login: open(),
-      signal: stopping.signal,
-      onShot() {
-        if (++count !== 3) return
-        if (wait) setTimeout(() => stopping.abort(), wait)
-        else stopping.abort()
+    const inspecting = inspectPage(
+      { url: server.origin, actions: all },
+      {
+        timeoutMs: 15_000,
+        credentials,
+        login: open(),
+        signal: stopping.signal,
+        onShot() {
+          if (++count !== 3) return
+          if (wait) setTimeout(() => stopping.abort(), wait)
+          else stopping.abort()
+        },
       },
-    })
+    )
     await expect(inspecting).rejects.toThrow()
     let resumed = 0
-    await inspectPage(server.origin, 1500, [], all, credentials, [], {
-      login: open(),
-      onResume: (skipped) => {
-        resumed = skipped
+    await inspectPage(
+      { url: server.origin, actions: all },
+      {
+        timeoutMs: 1500,
+        credentials,
+        login: open(),
+        onResume: (skipped) => {
+          resumed = skipped
+        },
       },
-    })
+    )
     expect([resumed, loginCount]).toEqual([2, 1])
   })
 
@@ -202,15 +217,19 @@ describe('ログインの使い回し', () => {
     }
     let count = 0
     try {
-      const inspecting = inspectPage(late.origin, 5000, [], all, new Map(), [], {
-        login: slowLogin,
-        signal: stopping.signal,
-        onShot() {
-          if (++count < 2) return
-          if (wait) setTimeout(() => stopping.abort(), wait)
-          else stopping.abort()
+      const inspecting = inspectPage(
+        { url: late.origin, actions: all },
+        {
+          timeoutMs: 5000,
+          login: slowLogin,
+          signal: stopping.signal,
+          onShot() {
+            if (++count < 2) return
+            if (wait) setTimeout(() => stopping.abort(), wait)
+            else stopping.abort()
+          },
         },
-      })
+      )
       await expect(inspecting).rejects.toThrow()
       await Bun.sleep(1500)
       expect(pressed).toEqual([])
