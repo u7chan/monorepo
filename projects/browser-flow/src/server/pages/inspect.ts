@@ -31,8 +31,9 @@ const savedTimeoutMs = 3000
 
 type SavedList = {
   css: string
+  skip?: number
   limit: number | null
-  cells: { css: string; many: boolean }[]
+  cells: { css: string; many: boolean; required?: boolean }[]
 }
 
 type PageRequest = {
@@ -46,9 +47,15 @@ type PageRequest = {
 
 const isSavedList = (list: SavedList | null) =>
   typeof list?.css === 'string' &&
+  (list.skip === undefined || isLimit(list.skip)) &&
   (list.limit === null || isLimit(list.limit)) &&
   Array.isArray(list.cells) &&
-  list.cells.every((cell) => typeof cell?.css === 'string' && typeof cell.many === 'boolean')
+  list.cells.every(
+    (cell) =>
+      typeof cell?.css === 'string' &&
+      typeof cell.many === 'boolean' &&
+      ['undefined', 'boolean'].includes(typeof cell.required),
+  )
 
 export const validatePage = validator('json', (body: PageRequest, c) => {
   const url = typeof body?.url === 'string' ? URL.parse(body.url) : null
@@ -456,12 +463,12 @@ async function findRows(page: Page, list: SavedList): Promise<SavedRows> {
 
 async function readList(
   page: Page,
-  { css, limit, cells }: SavedList,
+  { cells, ...list }: SavedList,
   timeoutMs: number,
 ): Promise<RowValue[][] | null> {
-  const place: RowPlace = { css, limit, cells: cells.map((cell) => ({ name: null, ...cell })) }
+  const place: RowPlace = { ...list, cells: cells.map((cell) => ({ name: null, ...cell })) }
   try {
-    const rows = await takeRows(page, '一覧', place, timeoutMs)
+    const { rows } = await takeRows(page, '一覧', place, timeoutMs)
     return rows.map((row) =>
       row.map((taken) => (Array.isArray(taken) ? taken.map(valueOf) : taken && valueOf(taken))),
     )
@@ -576,8 +583,13 @@ const placesIn = (fields: PageField[]) => ({
       ? [
           {
             css,
+            skip: list.skip,
             limit: list.limit,
-            cells: list.cells.map((cell) => ({ css: cell.css, many: !!cell.many })),
+            cells: list.cells.map((cell) => ({
+              css: cell.css,
+              many: !!cell.many,
+              required: cell.required,
+            })),
           },
         ]
       : [],

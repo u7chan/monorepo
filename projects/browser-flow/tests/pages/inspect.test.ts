@@ -339,6 +339,17 @@ describe('一覧の行', () => {
     expect(rows[1]!.y).toBeGreaterThanOrEqual(rows[0]!.y + rows[0]!.height)
   })
 
+  it('確かめるときも、実行と同じ行を飛ばす', async () => {
+    const { origin } = started(serveDemoSite())
+    const cells = [
+      { css: '.title', many: false },
+      { css: '.comments', many: false, required: true },
+    ]
+    const lists = [{ css: '.articles li', skip: 1, limit: null, cells }]
+    const view = await inspectLast(`${origin}/news`, 1500, [], [], new Map(), lists)
+    expect(view.lists).toEqual([[['川沿いの遊歩道に新しいベンチ', '38件']]])
+  })
+
   it('保存した一覧を読み、手書きの場所でも写真の文字と結び付ける', async () => {
     const { origin } = started(serveDemoSite())
     const lists = [

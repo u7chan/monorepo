@@ -75,8 +75,21 @@ async function extractList(session: Session, { name, css }: PageField, list: Pag
     name: list.plain ? null : cell.name,
     css: cell.css,
     many: cell.many ?? false,
+    required: cell.required,
   }))
-  const rows = await takeRows(page, name, { css, limit: list.limit, cells })
+  const { rows, dropped } = await takeRows(page, name, {
+    css,
+    skip: list.skip,
+    limit: list.limit,
+    cells,
+  })
+  if (list.skip) detail(`先頭の ${list.skip} 行を飛ばします`)
+  if (dropped) {
+    const names = list.cells
+      .filter(({ required }) => required)
+      .map((cell) => `「${cell.name || name}」`)
+    detail(`${names.join('')}がない ${dropped} 行を飛ばします`)
+  }
   detail(`${rows.length} 行を取得します`)
   const values = rows.map((row, index) =>
     row.map((taken) => {
@@ -117,7 +130,9 @@ function placesOf(page: Page, step: Step): ShotPlace[] {
       key: keys[index],
       ...(list && {
         rows: {
+          skip: list.skip ?? 0,
           limit: list.limit ?? Infinity,
+          required: list.cells.flatMap(({ css, required }) => (required ? [css] : [])),
           cells: list.cells.map((cell) => ({
             key: list.plain ? keys[index]! : [...keys[index]!, cell.name],
             css: cell.css,

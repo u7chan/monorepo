@@ -32,6 +32,7 @@ import {
   cellAt,
   cellOf,
   isInList,
+  rowsIn,
   otherCell,
   type ListPick,
   type PickedCell,
@@ -81,6 +82,7 @@ export const shots = signal<(PageShot | null)[]>([])
 const oldPhotos = signal<ReadonlyMap<Selection, string>>(new Map())
 export const startedLoggedIn = signal(false)
 export const selected = signal<Selection>('open')
+export const copied = signal<Step['id'] | null>(null)
 export const removing = signal<Step['id'] | 'take' | null>(null)
 export const addingAt = signal<number | null>(null)
 export const repicking = signal<number | null>(null)
@@ -374,6 +376,38 @@ const forgetTaken = (step: Step): Step => ({
   picks: step.picks.map(({ text: _, rows: __, ...pick }) => pick),
 })
 
+function moveLastTakeToSteps() {
+  if (!lastPicks.value.length) return
+  const index = steps.value.length
+  const step: Step = {
+    ...newStep({ kind: 'extract' }),
+    picks: lastPicks.value,
+    group: lastGroup.value,
+  }
+  const photo = oldPhotos.value.get('take')
+  if (photo) oldPhotos.value = new Map(oldPhotos.value).set(step.id, photo)
+  if (index < shots.value.length) shots.value = [...shots.value, shots.value[index]!]
+  steps.value = [...steps.value, step]
+  lastPicks.value = []
+  lastGroup.value = undefined
+}
+
+export function copyStep(target: Step['id'] | 'take') {
+  if (checking.value) return
+  // 最後の取得の前に足さない: コピーした手順が末尾にならず、最後の取得のページも変わってしまう
+  moveLastTakeToSteps()
+  const source =
+    target === 'take' ? steps.value.at(-1) : steps.value.find(({ id }) => id === target)
+  if (!source) return
+  // ログインの印は写さない: 印を付けられる手順は 1 つだけ
+  const { endsLogin: _, retriesLogin: __, id: ___, ...rest } = forgetTaken(source)
+  const copy: Step = { ...rest, id: ++lastId }
+  keepShots(steps.value.length, null)
+  steps.value = [...steps.value, copy]
+  copied.value = copy.id
+  select(copy.id)
+}
+
 export function removeStep(index: number) {
   cancelCheck()
   if (!isMidway(steps.value[index]!)) keepShots(index, null)
@@ -467,11 +501,16 @@ export const shownTexts = () => (isPickable() ? (shownShot()?.texts ?? []) : [])
 
 const shownGroups = () => (isPickable() ? (shownShot()?.groups ?? []) : [])
 
-function movedCell({ name, many }: PickedCell, source: PageText, css: string): PickedCell[] {
+function movedCell(
+  { name, many, required }: PickedCell,
+  source: PageText,
+  css: string,
+): PickedCell[] {
   const all = many && source.rows.find((row) => row.css === css && row.many)?.many
-  if (all) return [{ name, css: all, many }]
+  const kept = { name, ...(required && { required }) }
+  if (all) return [{ ...kept, css: all, many }]
   const cell = cellOf(source, css)
-  return cell ? [{ name, ...cell }] : []
+  return cell ? [{ ...kept, ...cell }] : []
 }
 
 const addCells = (cells: PickedCell[], added: PickedCell[]) =>
@@ -513,7 +552,12 @@ function setRange(index: number | null, css: string, at: Point) {
   const pick: Pick = {
     name: before?.name ?? '',
     css,
-    list: { limit: before?.list?.limit ?? null, cells, ...(isPlain && { plain: true }) },
+    list: {
+      ...(before?.list?.skip && { skip: before.list.skip }),
+      limit: before?.list?.limit ?? null,
+      cells,
+      ...(isPlain && { plain: true }),
+    },
     at,
   }
   const changed = before
@@ -551,9 +595,13 @@ export function framedRows(): Box[] {
   if (taking.value.kind !== 'cells') return []
   const pick = picks.value[taking.value.pick]
   if (!pick?.list) return []
-  const { limit } = pick.list
+  const { list } = pick
+  const { skip = 0, limit } = list
   const rows = shownGroups().find(({ css }) => css === pick.css)?.rows ?? []
-  return rows.filter(({ index }) => limit === null || index < limit)
+  if (!list.cells.some(({ required }) => required))
+    return rows.filter(({ index }) => index >= skip && (limit === null || index < skip + limit))
+  const kept = new Set(rowsIn({ css: pick.css, list }, shownTexts()).map(([index]) => index))
+  return rows.filter(({ index }) => kept.has(index))
 }
 
 function changeList(index: number, change: (list: PickedList) => PickedList) {
@@ -562,12 +610,53 @@ function changeList(index: number, change: (list: PickedList) => PickedList) {
   )
 }
 
+const countOf = (value: string): number | null => {
+  const count = Number(value)
+  return Number.isSafeInteger(count) && count > 0 ? count : null
+}
+
 export function limitList(index: number, value: string) {
-  const limit = Number(value)
+  changeList(index, (list) => ({ ...list, limit: countOf(value) }))
+}
+
+export function skipRows(index: number, value: string) {
+  const skip = countOf(value)
+  changeList(index, ({ skip: _, ...list }) => ({ ...(skip !== null && { skip }), ...list }))
+}
+
+export function requireCell(index: number, cellIndex: number | null) {
   changeList(index, (list) => ({
     ...list,
-    limit: Number.isSafeInteger(limit) && limit > 0 ? limit : null,
+    cells: list.cells.map(({ required: _, ...cell }, at) =>
+      at === cellIndex ? { ...cell, required: true } : cell,
+    ),
   }))
+}
+
+function moved<T>(items: T[], from: number, to: number): T[] {
+  return items.toSpliced(from, 1).toSpliced(to, 0, items[from]!)
+}
+
+export function moveCell(index: number, from: number, to: number) {
+  // changeList を使わない: 順番だけの変更で、確かめた値を捨ててしまう
+  picks.value = picks.value.map((pick, at) =>
+    at === index && pick.list
+      ? {
+          ...pick,
+          list: { ...pick.list, cells: moved(pick.list.cells, from, to) },
+          ...(pick.rows && { rows: pick.rows.map((row) => moved(row, from, to)) }),
+        }
+      : pick,
+  )
+}
+
+export function movePick(from: number, to: number) {
+  const places = moved([...picks.value.keys()], from, to)
+  picks.value = moved(picks.value, from, to)
+  if (repicking.value !== null) repicking.value = places.indexOf(repicking.value)
+  const current = taking.value
+  if (current.kind !== 'value' && current.pick !== null)
+    taking.value = { ...current, pick: places.indexOf(current.pick) }
 }
 
 export function renameCell(index: number, cellIndex: number, name: string) {
@@ -595,8 +684,8 @@ export function setPlain(index: number, plain: boolean) {
   // changeList を使わない: 形だけの変更で、確かめた値を捨ててしまう
   picks.value = picks.value.map((pick, at) => {
     if (at !== index || !pick.list || (plain && pick.list.cells.length > 1)) return pick
-    const { limit, cells } = pick.list
-    return { ...pick, list: { limit, cells, ...(plain && { plain }) } }
+    const { plain: _, ...list } = pick.list
+    return { ...pick, list: { ...list, ...(plain && { plain }) } }
   })
 }
 
@@ -605,8 +694,10 @@ export function toggleMany(index: number, cellIndex: number) {
   const css = isListPick(pick) ? otherCell(pick, cellIndex, shownTexts()) : undefined
   if (css === undefined) return
   changeList(index, (list) => {
-    const { name, many, css: single } = list.cells[cellIndex]!
-    const cell: PickedCell = many ? { name, css } : { name, css, many: true, single }
+    const { many, single: _, ...kept } = list.cells[cellIndex]!
+    const cell: PickedCell = many
+      ? { ...kept, css }
+      : { ...kept, css, many: true, single: kept.css }
     return { ...list, cells: list.cells.with(cellIndex, cell) }
   })
 }
@@ -617,8 +708,8 @@ function pickInList(index: number, pick: Pick & ListPick, source: PageText) {
   const cell = cellOf(source, pick.css)!
   if (at >= 0) removeCell(index, at)
   else
-    changeList(index, ({ limit, cells, plain }) => ({
-      limit,
+    changeList(index, ({ cells, plain, ...list }) => ({
+      ...list,
       cells: [...cells, { name: '', ...cell }],
       ...(plain && !cells.length && { plain }),
     }))
@@ -917,10 +1008,15 @@ async function checkOnce({ onlyOpen = false, fresh = false }: CheckOptions = {})
   try {
     const sentPicks = isWhole ? lastPicks.value : []
     const saved = sentPicks.filter((pick) => !pick.list).map(({ css }) => css)
-    const lists = sentPicks.filter(isListPick).map(({ css, list: { limit, cells } }) => ({
+    const lists = sentPicks.filter(isListPick).map(({ css, list: { skip, limit, cells } }) => ({
       css,
+      skip,
       limit,
-      cells: cells.map((cell) => ({ css: cell.css, many: !!cell.many })),
+      cells: cells.map((cell) => ({
+        css: cell.css,
+        many: !!cell.many,
+        ...(cell.required && { required: true }),
+      })),
     }))
     const response = await api.pages.$post(
       { json: { id: editorId.value, fresh, url, actions: sent.flatMap(toAction), saved, lists } },

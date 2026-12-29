@@ -102,9 +102,9 @@ export type PageView = TakenValues & {
 export type PageEvent =
   { resumed: number } | { shot: PageShot } | { view: Omit<PageView, 'shots'> } | { error: string }
 
-export type PageCell = { name: string; css: string; many?: true }
+export type PageCell = { name: string; css: string; many?: true; required?: true }
 
-export type PageList = { limit: number | null; cells: PageCell[]; plain?: true }
+export type PageList = { skip?: number; limit: number | null; cells: PageCell[]; plain?: true }
 
 export type PageField = { name: string; css: string; list?: PageList }
 

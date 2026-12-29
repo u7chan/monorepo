@@ -8,8 +8,13 @@ type ListPlace = { css: string; list: PickedList }
 
 export type ListPick = ListPlace & { rows?: RowValue[][] | null }
 
+// 条件があるときは件数で区切らない: 条件に合わない行を除いてから数えるので、番号とずれる
+const isTaken = ({ skip = 0, limit, cells }: PickedList, index: number) =>
+  index >= skip &&
+  (limit === null || cells.some(({ required }) => required) || index < skip + limit)
+
 const rowIn = (source: PageText, { css, list }: ListPlace): PageRow | undefined =>
-  source.rows.find((row) => row.css === css && (list.limit === null || row.index < list.limit))
+  source.rows.find((row) => row.css === css && isTaken(list, row.index))
 
 export const isInList = (source: PageText, place: ListPlace) => rowIn(source, place) !== undefined
 
@@ -44,9 +49,11 @@ export function otherCell(
     : rows.find((row) => row.cell === cell.css && row.many !== cell.css)?.many
 }
 
-export function listRows({ rows, ...place }: ListPick, texts: PageText[]): RowValue[][] | null {
-  if (rows !== undefined) return rows
-  const { cells } = place.list
+export const listRows = ({ rows, ...place }: ListPick, texts: PageText[]): RowValue[][] | null =>
+  rows === undefined ? rowsIn(place, texts).map(([, values]) => values) : rows
+
+export function rowsIn(place: ListPlace, texts: PageText[]): [number, RowValue[]][] {
+  const { cells, limit } = place.list
   const found = new Map<number, RowValue[]>()
   for (const source of texts) {
     const row = rowIn(source, place)
@@ -60,5 +67,8 @@ export function listRows({ rows, ...place }: ListPick, texts: PageText[]): RowVa
       else values[at] = source.text
     })
   }
-  return [...found].sort(([a], [b]) => a - b).map(([, values]) => values)
+  return [...found]
+    .filter(([, values]) => cells.every(({ required }, at) => !required || values[at]?.length))
+    .sort(([a], [b]) => a - b)
+    .slice(0, limit ?? undefined)
 }

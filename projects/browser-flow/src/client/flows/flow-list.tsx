@@ -42,8 +42,8 @@ export function FlowList() {
         {list?.drafts.map((draft) => (
           <DraftItem key={`draft-${draft.id}`} draft={draft} />
         ))}
-        {flows.map((flow) => (
-          <FlowItem key={flow.id} flow={flow} canMove={flows.length > 1} />
+        {flows.map((flow, at) => (
+          <FlowItem key={flow.id} flow={flow} at={at} count={flows.length} />
         ))}
         {list && !list.flows.length && !list.drafts.length && !list.problems.length && (
           <p class="empty">

@@ -12,10 +12,18 @@ import { Alert } from '../ui/alert'
 import { Button } from '../ui/button'
 import { formatDateTime } from '../ui/date-time'
 import { Elapsed } from '../ui/elapsed'
-import { GripIcon, KeyIcon, LogoutIcon, PlayIcon } from '../ui/icons'
+import { KeyIcon, LogoutIcon, PlayIcon } from '../ui/icons'
+import { SortHandle } from '../ui/sort-handle'
 import './flow-item.css'
-import { moveByKey, startDrag } from './flow-sorting'
-import { deleting, exporting, flowList, forgetLogin, runningRun, startRun } from './flows-store'
+import {
+  deleting,
+  exporting,
+  flowList,
+  forgetLogin,
+  moveFlow,
+  runningRun,
+  startRun,
+} from './flows-store'
 
 function FlowResult({ flow }: { flow: FlowSummary }) {
   const { lastRun, lastSuccess, missingCredentials } = flow
@@ -94,20 +102,6 @@ function FlowResult({ flow }: { flow: FlowSummary }) {
   )
 }
 
-function MoveHandle({ flow }: { flow: FlowSummary }) {
-  return (
-    <button
-      type="button"
-      class="move"
-      aria-label={`「${flow.name}」を並び替え（上下キーでも動かせます）`}
-      onPointerDown={(event: PointerEvent) => startDrag(event, flow.id)}
-      onKeyDown={(event: KeyboardEvent) => moveByKey(event, flow.id)}
-    >
-      <GripIcon />
-    </button>
-  )
-}
-
 function AgentPermission({ flow }: { flow: FlowSummary }) {
   return (
     <label class="agent">
@@ -129,12 +123,21 @@ function AgentPermission({ flow }: { flow: FlowSummary }) {
   )
 }
 
-export function FlowItem({ flow, canMove }: { flow: FlowSummary; canMove: boolean }) {
+type FlowItemProps = { flow: FlowSummary; at: number; count: number }
+
+export function FlowItem({ flow, at, count }: FlowItemProps) {
   const running = runningRun.value
   return (
-    <section class="flow-item">
+    <section class="flow-item" data-sortable>
       <div class="heading">
-        {canMove && <MoveHandle flow={flow} />}
+        {count > 1 && (
+          <SortHandle
+            label={`「${flow.name}」`}
+            at={at}
+            count={count}
+            move={(to) => void moveFlow(flow.id, to)}
+          />
+        )}
         <div>
           <h2>{flow.name}</h2>
           {flow.description && <p class="description">{flow.description}</p>}

@@ -50,6 +50,11 @@ describe('parseFlow', () => {
       listOf({ limit: null, cells: [1, 2].map(() => ({ name: 'b', css: 'b' })) }),
       '重なって',
     ],
+    [
+      '飛ばす件数が正しくない一覧',
+      listOf({ skip: -1, limit: null, cells: [{ name: 'b', css: 'b' }] }),
+      '正しくありません',
+    ],
     ['件数が 0 の一覧', listOf({ limit: 0, cells: [{ name: 'b', css: 'b' }] }), '正しくありません'],
     ['知らない操作', { actions: [{ ...click, kind: 'press' }] }, '正しくありません'],
     ['場所のない操作', { actions: [{ kind: 'click', target: { by: 'id' } }] }, '正しくありません'],

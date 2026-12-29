@@ -9,19 +9,24 @@ export const valueOf = ({ content, image }: Pick<Taken, 'content' | 'image'>): s
 
 export type RowPlace = {
   css: string
+  skip?: number
   limit: number | null
-  cells: { name: string | null; css: string; many: boolean }[]
+  cells: { name: string | null; css: string; many: boolean; required?: boolean }[]
 }
 
 function readRows(
   rows: Element[],
-  { limit, cells }: { limit: number | null; cells: string[] },
-): Taken[][][] {
-  return rows.slice(0, limit ?? rows.length).map((row) =>
-    cells.map((css) => {
+  {
+    skip,
+    limit,
+    cells,
+  }: { skip: number; limit: number | null; cells: { css: string; required?: boolean }[] },
+): { rows: Taken[][][]; dropped: number } {
+  const found = rows.slice(skip).map((row) =>
+    cells.map(({ css }) => {
       // querySelectorAll だけに任せない: :scope を渡しても、行そのものは返らない
-      const found = css === ':scope' ? [row] : [...row.querySelectorAll(css)]
-      return found.map((element) => ({
+      const elements = css === ':scope' ? [row] : [...row.querySelectorAll(css)]
+      return elements.map((element) => ({
         content: (element as HTMLElement).innerText ?? element.textContent ?? '',
         source: element.outerHTML,
         inner: element.textContent ?? '',
@@ -29,14 +34,19 @@ function readRows(
       }))
     }),
   )
+  // 値が空かどうかで決めない: 中身が空なだけの行まで消えてしまう
+  const kept = found.filter((row) =>
+    cells.every(({ required }, at) => !required || row[at]!.length),
+  )
+  return { rows: kept.slice(0, limit ?? kept.length), dropped: found.length - kept.length }
 }
 
 export async function takeRows(
   page: Page,
   name: string,
-  { css, limit, cells }: RowPlace,
+  { css, skip = 0, limit, cells }: RowPlace,
   timeoutMs?: number,
-): Promise<(Taken | null | Taken[])[][]> {
+): Promise<{ rows: (Taken | null | Taken[])[][]; dropped: number }> {
   const place = page.locator(css)
   try {
     await place.first().waitFor({ state: 'attached', timeout: timeoutMs })
@@ -44,8 +54,17 @@ export async function takeRows(
     if (!(error instanceof errors.TimeoutError)) throw error
     throw new BrowserError(`「${name}」の行が見つかりません`)
   }
-  const rows = await place.evaluateAll(readRows, { limit, cells: cells.map((cell) => cell.css) })
-  if (!rows.length) throw new BrowserError(`「${name}」の行が見つかりません`)
+  const { rows, dropped } = await place.evaluateAll(readRows, {
+    skip,
+    limit,
+    cells: cells.map(({ css, required }) => ({ css, required })),
+  })
+  if (!rows.length)
+    throw new BrowserError(
+      skip || dropped
+        ? `「${name}」は、指定した行を飛ばすと、1 件も残りません`
+        : `「${name}」の行が見つかりません`,
+    )
   cells.forEach((cell, at) => {
     const label = cell.name === null ? `「${name}」の値` : `「${name}」の「${cell.name}」`
     if (!cell.many && rows.some((row) => row[at]!.length > 1))
@@ -53,5 +72,8 @@ export async function takeRows(
     if (rows.every((row) => !row[at]!.length))
       throw new BrowserError(`${label}が、どの行にも見つかりません`)
   })
-  return rows.map((row) => row.map((found, at) => (cells[at]!.many ? found : (found[0] ?? null))))
+  return {
+    rows: rows.map((row) => row.map((found, at) => (cells[at]!.many ? found : (found[0] ?? null)))),
+    dropped,
+  }
 }
