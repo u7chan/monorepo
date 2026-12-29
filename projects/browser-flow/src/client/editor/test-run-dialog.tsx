@@ -22,7 +22,7 @@ function Result({ run }: { run: TestRun }) {
   if (run.state === 'running')
     return (
       <p>
-        <Spinner /> 実際のサイトで、最初から実行しています
+        <Spinner /> 実際のサイトで実行しています
       </p>
     )
   if (run.state === 'failed') return <Alert>{run.error}</Alert>

@@ -13,6 +13,31 @@
       width: 100%;
     }
 
+    .login-end {
+      display: grid;
+      gap: 8px;
+      justify-items: start;
+
+      label {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        min-height: var(--control-height);
+        cursor: pointer;
+      }
+
+      input {
+        width: 18px;
+        height: 18px;
+        margin: 0;
+        accent-color: var(--color-accent);
+      }
+
+      .again {
+        animation: var(--expand);
+      }
+    }
+
     form {
       width: 100%;
     }

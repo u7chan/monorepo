@@ -31,6 +31,7 @@ import {
   liveShot,
   openProgress,
   losesResult,
+  markLoginEnd,
   openEditor,
   picks,
   preview,
@@ -68,6 +69,7 @@ import type {
 } from '../../src/shared/types'
 
 type PageRequest = {
+  fresh?: boolean
   id: string | null
   url: string
   actions: PageAction[]
@@ -245,7 +247,7 @@ describe('保存したフローを編集する', () => {
     await check()
     select(steps.value[1]!.id)
     change()
-    expect(shots.value.map(({ image }) => image)).toEqual(kept)
+    expect(shots.value.map((item) => item?.image)).toEqual(kept)
     expect(saveProblem()).not.toBe('')
   })
 
@@ -347,8 +349,27 @@ describe('確かめている途中の表示', () => {
     await push(eventLine({ view: { title: '', actions, stopped: null, saved, lists: [] } }))
     await done
     expect(liveShot()).toBeUndefined()
-    expect(shots.value.map(({ image }) => image)).toEqual(['0', '1', '2'])
+    expect(shots.value.map((item) => item?.image)).toEqual(['0', '1', '2'])
     expect(isConfirmed()).toBe(true)
+  })
+
+  it('ログイン済みで始まったら、飛ばした手順には前の写真を残し、なければ空にする', async () => {
+    for (const before of [undefined, 'old']) {
+      if (before) shots.value = [shot(before), shot(before), shot(before)]
+      const done = check()
+      await Bun.sleep(5)
+      await push(eventLine({ resumed: 2 }))
+      expect(checkingText()).toBe('ログイン済みの状態から開始。手順 1 / 4：ページを開いています')
+      await push(eventLine({ shot: shot('2') }))
+      expect(checkingText()).toBe('ログイン済みの状態から開始。手順 4 / 4：値を取得しています')
+      const { actions } = savedFlow().definition
+      const saved = [{ css: 'p', text: '1円' }]
+      await push(eventLine({ view: { title: '', actions, stopped: null, saved, lists: [] } }))
+      await done
+      expect(shots.value.map((item) => item?.image)).toEqual([before, before, '2'])
+      expect(isConfirmed()).toBe(true)
+      expect(texts()).toEqual(['確認済み', '確認済み', '確認済み', '確認済み'])
+    }
   })
 
   it('途中で接続が切れたら知らせ、届いた写真で確認済みにしない', async () => {
@@ -375,6 +396,21 @@ describe('確かめている途中の表示', () => {
   })
 })
 
+describe('ログインの終わり', () => {
+  it('1 つの手順だけに付き、付け外ししても確かめ直しや前回の結果の削除は要らない', () => {
+    const flow = savedFlow()
+    flow.lastRun = {} as FlowSummary['lastRun']
+    openEditor(flow)
+    markLoginEnd(1, true)
+    expect(editedFlow().actions[1]).toMatchObject({ kind: 'click', endsLogin: true })
+    expect(saveProblem()).toBe('')
+    expect(losesResult()).toBe(false)
+    expect(isDraftSaved()).toBe(false)
+    markLoginEnd(1, false)
+    expect(editedFlow().actions).toEqual(flow.definition.actions)
+  })
+})
+
 describe('プレビュー', () => {
   it('手順がなければ、そのまま値を選んで保存できる', async () => {
     openEditor()
@@ -393,7 +429,14 @@ describe('プレビュー', () => {
     changeAddress('https://example.com/b')
     await preview()
     expect(requests).toEqual([
-      { id: 'saved', url: 'https://example.com/b', actions: [], saved: [], lists: [] },
+      {
+        fresh: false,
+        id: 'saved',
+        url: 'https://example.com/b',
+        actions: [],
+        saved: [],
+        lists: [],
+      },
     ])
     expect(shownShot()?.image).toBe('0')
     expect(selected.value).toBe('open')

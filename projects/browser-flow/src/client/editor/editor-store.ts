@@ -1,4 +1,5 @@
 import { signal } from 'hono/jsx/signal'
+import { operationsOf } from '../../shared/login'
 import { describeTarget } from '../../shared/describe'
 import { normalizePageUrl } from '../../shared/page-url'
 import type {
@@ -62,7 +63,9 @@ export const picks = signal<Pick[]>([])
 export const flowName = signal('')
 export const flowDescription = signal('')
 export const keepsShots = signal(true)
-export const shots = signal<PageShot[]>([])
+// null は、ログイン済みで飛ばした手順。編集画面を開いてから、まだ一度も撮っていない
+export const shots = signal<(PageShot | null)[]>([])
+export const startedLoggedIn = signal(false)
 export const selected = signal<Selection>('open')
 export const addingAt = signal<number | null>(null)
 export const repicking = signal<number | null>(null)
@@ -75,7 +78,7 @@ export const stopped = signal('')
 export const draftWarning = signal('')
 
 // shots に直接入れない: 途中で接続が切れたときに、確かめ終えた写真とみなしてしまう
-const liveShots = signal<PageShot[]>([])
+const liveShots = signal<(PageShot | null)[]>([])
 const checkingCount = signal(0)
 const confirmed = signal(false)
 export const editorId = signal<string | null>(null)
@@ -113,6 +116,7 @@ export function openEditor(
   steps.value = (draft?.steps ?? flow?.definition.actions ?? []).map(newStep)
   picks.value = saved?.fields ?? []
   shots.value = []
+  startedLoggedIn.value = false
   confirmed.value = false
   editorId.value = draft?.id ?? flow?.id ?? null
   savedContent.value = draftContent()
@@ -214,7 +218,7 @@ export const editorAlerts = () =>
 // 写真の枚数で決めない: 最後の手順を外すと枚数は足りるが、値は外す前のまま残る
 export const isConfirmed = () => confirmed.value
 
-export function shownShot(): PageShot | undefined {
+export function shownShot(): PageShot | null | undefined {
   if (selected.value === 'open') return shots.value[0]
   if (selected.value === 'take') return isConfirmed() ? shots.value.at(-1) : undefined
   return shots.value[steps.value.findIndex(({ id }) => id === selected.value)]
@@ -223,7 +227,7 @@ export function shownShot(): PageShot | undefined {
 function keepShots(index: number, chosen = shots.value[index]?.chosen ?? null) {
   shots.value = shots.value
     .slice(0, index + 1)
-    .map((shot, at) => (at === index ? { ...shot, chosen } : shot))
+    .map((shot, at) => (at === index && shot ? { ...shot, chosen } : shot))
   confirmed.value = false
   stopped.value = ''
 }
@@ -251,6 +255,12 @@ export function removeStep(index: number) {
 export function rewriteStep(index: number, text: string) {
   keepShots(index)
   steps.value = steps.value.map((step, at) => (at === index ? { ...step, text } : step))
+}
+
+export function markLoginEnd(index: number, isEnd: boolean) {
+  steps.value = steps.value.map(({ endsLogin: _, ...step }, at) =>
+    at === index && isEnd ? { ...step, endsLogin: true } : step,
+  )
 }
 
 export function changeInput(index: number, credential: string | null) {
@@ -509,9 +519,9 @@ function missingInStep(step: Step): string {
   return credentialNames().includes(step.credential) ? '' : 'シークレットを登録'
 }
 
-function toAction({ kind, target, text, credential }: Step): PageAction[] {
+function toAction({ kind, target, text, credential, endsLogin }: Step): PageAction[] {
   if (!target) return []
-  if (kind === 'click') return [{ kind, target }]
+  if (kind === 'click') return [{ kind, target, ...(endsLogin && { endsLogin }) }]
   return [credential === null ? { kind, target, text } : { kind, target, credential }]
 }
 
@@ -567,7 +577,7 @@ function keepsSavedSteps(): boolean {
   return (
     !!saved &&
     actions.length === steps.value.length &&
-    isSame([url, actions], [saved.url, saved.actions])
+    isSame([url, operationsOf(actions)], [saved.url, operationsOf(saved.actions)])
   )
 }
 
@@ -626,6 +636,8 @@ export function takeProgress(): Progress {
   return progress(missing, isConfirmed())
 }
 
+type CheckedView = Omit<PageView, 'shots'> & { shots: (PageShot | null)[] }
+
 export async function preview() {
   if (!shots.value.length) await check({ onlyOpen: true })
 }
@@ -643,10 +655,12 @@ function runningText(number: number): string {
 export function checkingText(): string {
   const number = runningNumber() ?? 1
   const text = runningText(number)
-  return previewing.value ? text : `手順 ${number} / ${checkingCount.value}：${text}`
+  if (previewing.value) return text
+  const start = startedLoggedIn.value ? 'ログイン済みの状態から開始。' : ''
+  return `${start}手順 ${number} / ${checkingCount.value}：${text}`
 }
 
-export async function check({ onlyOpen = false } = {}) {
+export async function check({ onlyOpen = false, fresh = false } = {}) {
   const url = address.value.trim()
   if (checking.value || savingFlow.value || !url) return
   const opened = session
@@ -660,6 +674,7 @@ export async function check({ onlyOpen = false } = {}) {
   stopped.value = ''
   previewing.value = onlyOpen
   liveShots.value = []
+  startedLoggedIn.value = false
   checkingCount.value = sent.length + (isWhole && !onlyOpen ? 2 : 1)
   checking.value = true
   try {
@@ -671,13 +686,20 @@ export async function check({ onlyOpen = false } = {}) {
       cells: cells.map((cell) => ({ css: cell.css, many: !!cell.many })),
     }))
     const response = await api.pages.$post({
-      json: { id: editorId.value, url, actions: sent.flatMap(toAction), saved, lists },
+      json: { id: editorId.value, fresh, url, actions: sent.flatMap(toAction), saved, lists },
     })
     if (isSignedOut(response)) return
+    let skipped: (PageShot | null)[] = []
     for await (const event of readPageEvents(response)) {
       if (opened !== session) return
+      if ('resumed' in event) {
+        startedLoggedIn.value = true
+        skipped = Array.from({ length: event.resumed }, (_, index) => shots.value[index] ?? null)
+        continue
+      }
       if ('shot' in event) {
-        liveShots.value = [...liveShots.value, event.shot]
+        // resumed のときに入れない: 飛ばしたログインの手順を、操作しているように見せてしまう
+        liveShots.value = [...skipped.splice(0), ...liveShots.value, event.shot]
         continue
       }
       if ('error' in event) {
@@ -699,7 +721,7 @@ export async function check({ onlyOpen = false } = {}) {
   }
 }
 
-function showResult(result: PageView, isWhole: boolean) {
+function showResult(result: CheckedView, isWhole: boolean) {
   shots.value = result.shots
   confirmed.value = result.stopped === null && isWhole
   steps.value = steps.value.map((step, index) => {
@@ -749,7 +771,7 @@ export function saveProblem(): string {
 export function losesResult(): boolean {
   const flow = editingFlow.value
   if (!flow?.lastRun) return false
-  const taken = ({ url, actions, fields }: PageFlow) => [url, actions, fields]
+  const taken = ({ url, actions, fields }: PageFlow) => [url, operationsOf(actions), fields]
   return !isSame(taken(editedFlow()), taken(flow.definition))
 }
 

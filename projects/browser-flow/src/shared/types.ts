@@ -5,7 +5,7 @@ export type Target =
   | { by: 'css'; css: string }
 
 export type PageAction =
-  | { kind: 'click'; target: Target }
+  | { kind: 'click'; target: Target; endsLogin?: true }
   | { kind: 'fill'; target: Target; text: string }
   | { kind: 'fill'; target: Target; credential: string }
 
@@ -87,7 +87,8 @@ export type PageView = {
   lists: (RowValue[][] | null)[]
 }
 
-export type PageEvent = { shot: PageShot } | { view: Omit<PageView, 'shots'> } | { error: string }
+export type PageEvent =
+  { resumed: number } | { shot: PageShot } | { view: Omit<PageView, 'shots'> } | { error: string }
 
 export type PageCell = { name: string; css: string; many?: true }
 
@@ -110,6 +111,7 @@ export type DraftStep = {
   label: string
   text: string
   credential: string | null
+  endsLogin?: true
 }
 
 export type DraftContent = {

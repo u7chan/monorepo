@@ -23,10 +23,10 @@ export function readTarget(value: unknown): Target | null {
 }
 
 function readAction(value: unknown): PageAction | null {
-  const { kind, target: place, text, credential } = Object(value)
+  const { kind, target: place, text, credential, endsLogin } = Object(value)
   const target = readTarget(place)
   if (!target) return null
-  if (kind === 'click') return { kind, target }
+  if (kind === 'click') return { kind, target, ...(endsLogin === true && { endsLogin }) }
   if (kind !== 'fill') return null
   if (credential !== undefined)
     return isText(credential) && credentialPattern.test(credential)
@@ -38,5 +38,7 @@ function readAction(value: unknown): PageAction | null {
 export function readActions(value: unknown): PageAction[] | null {
   if (!Array.isArray(value)) return null
   const actions = value.map(readAction)
-  return actions.every((action) => action !== null) ? actions : null
+  if (!actions.every((action) => action !== null)) return null
+  const ends = actions.filter((action) => action.kind === 'click' && action.endsLogin)
+  return ends.length > 1 ? null : actions
 }

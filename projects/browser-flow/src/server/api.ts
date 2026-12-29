@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { Hono } from 'hono'
 import { stream, streamSSE } from 'hono/streaming'
+import { operationsOf } from '../shared/login'
 import type { FlowList, PageEvent, PageFlow, Run } from '../shared/types'
 import { createAuth } from './auth/auth'
 import { explain } from './browser'
@@ -40,12 +41,13 @@ import { RunRefusedError, type Service } from './service'
 const keepAliveMs = 5000
 
 const takesSameValues = (a: PageFlow, b: PageFlow) =>
-  a.url === b.url && isDeepStrictEqual([a.actions, a.fields], [b.actions, b.fields])
+  a.url === b.url &&
+  isDeepStrictEqual([operationsOf(a.actions), a.fields], [operationsOf(b.actions), b.fields])
 
 export function createApi(service: Service) {
   const { flowsDir, dataDir, stepTimeoutMs } = service
   const { records, drafts, order, credentials, permissions, mcpToken, runs } = service
-  const { listFlows, findFlow } = service
+  const { listFlows, findFlow, logins } = service
   const auth = createAuth(dataDir)
   // 失敗を伝えない: フローは追加できていて、もう一度追加すると二重になる
   const putLast = (added: string) =>
@@ -86,9 +88,12 @@ export function createApi(service: Service) {
     })
     .post('/pages', validatePage, async (c) => {
       try {
-        const { id, url, actions, saved, lists } = c.req.valid('json')
+        const { id, fresh, url, actions, saved, lists } = c.req.valid('json')
         const { origin } = new URL(url)
         const values = await credentials.read(id ?? '', origin, requiredCredentials(actions))
+        const owner = id ?? ''
+        if (fresh) logins.forget(owner)
+        const login = logins.open({ owner, url, actions, credentials: values })
         c.header('Content-Type', 'application/x-ndjson')
         return stream(c, async (output) => {
           const send = (event: PageEvent) => output.writeln(JSON.stringify(event))
@@ -100,7 +105,11 @@ export function createApi(service: Service) {
               actions,
               values,
               lists,
-              (shot) => void send({ shot }),
+              {
+                login,
+                onResume: (resumed) => void send({ resumed }),
+                onShot: (shot) => void send({ shot }),
+              },
             )
             await send({ view })
           } catch (error) {
@@ -121,7 +130,9 @@ export function createApi(service: Service) {
         const missing = names.filter((name) => !values.has(name))
         if (missing.length)
           return c.json({ error: `シークレットが登録されていません: ${missing.join(', ')}` }, 409)
-        const result = await testFlow(flow, values, stepTimeoutMs)
+        const { url, actions } = flow
+        const login = logins.open({ owner: id, url, actions, credentials: values })
+        const result = await testFlow(flow, values, stepTimeoutMs, login)
         return 'error' in result ? c.json(result, 502) : c.json(result, 200)
       } catch (error) {
         if (error instanceof FlowDefinitionError) return c.json({ error: error.message }, 400)
@@ -190,6 +201,7 @@ export function createApi(service: Service) {
       await records.remove(flow.id)
       await drafts.remove(flow.id)
       await credentials.remove(flow.id)
+      logins.forget(flow.id)
       await permissions.set(flow.id, false)
       return c.json({ ok: true }, 200)
     })
@@ -235,7 +247,10 @@ export function createApi(service: Service) {
       try {
         const id = c.req.param('id')
         await drafts.removeVersion(id, c.req.valid('query').version)
-        if (idPattern.test(id) && !(await hasOwner(id))) await credentials.remove(id)
+        if (idPattern.test(id) && !(await hasOwner(id))) {
+          await credentials.remove(id)
+          logins.forget(id)
+        }
         return c.json({ ok: true }, 200)
       } catch (error) {
         if (error instanceof DraftConflictError) return c.json({ error: error.message }, 409)
@@ -247,6 +262,7 @@ export function createApi(service: Service) {
       if (!(await hasOwner(id))) return c.json({ error: 'フローが見つかりません' }, 404)
       try {
         await credentials.save(id, c.req.valid('json'))
+        logins.forget(id)
         return c.json({ ok: true }, 200)
       } catch (error) {
         if (error instanceof CredentialError) return c.json({ error: error.message }, 409)
@@ -258,6 +274,7 @@ export function createApi(service: Service) {
       if (!(await hasOwner(id))) return c.json({ error: 'フローが見つかりません' }, 404)
       try {
         await credentials.removeKey(id, c.req.valid('query'))
+        logins.forget(id)
         return c.json({ ok: true }, 200)
       } catch (error) {
         if (error instanceof CredentialError) return c.json({ error: error.message }, 409)
@@ -268,7 +285,7 @@ export function createApi(service: Service) {
       const flow = await findFlow(c.req.param('id'))
       if (!flow) return c.json({ error: 'フローが見つかりません' }, 404)
       try {
-        await service.startRun(flow)
+        await service.startRun(flow, { reusesLogin: true })
         return c.json({ ok: true }, 202)
       } catch (error) {
         if (error instanceof RunRefusedError || error instanceof CredentialError)

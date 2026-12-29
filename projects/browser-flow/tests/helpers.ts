@@ -48,7 +48,7 @@ export async function readView(response: Response): Promise<PageView> {
   for await (const event of readPageEvents(response)) {
     if ('error' in event) throw new Error(event.error)
     if ('view' in event) return { ...event.view, shots }
-    shots.push(event.shot)
+    if ('shot' in event) shots.push(event.shot)
   }
   throw new Error('結果が届きませんでした')
 }

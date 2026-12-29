@@ -186,7 +186,7 @@ export function StepList() {
             number={index + 2}
             selection={step.id}
             title={titles[step.kind]}
-            summary={describeStep(step)}
+            summary={`${describeStep(step)}${step.endsLogin ? '（ここまでがログイン）' : ''}`}
             progress={stepProgress(index)}
             isNew={!step.target}
           >

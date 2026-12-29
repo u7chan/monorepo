@@ -1,4 +1,4 @@
-import type { Browser, ElementHandle, Page } from 'playwright'
+import type { Browser, Page } from 'playwright'
 import type { PageField, PageFlow, PageList, Values } from '../../shared/types'
 import {
   explain,
@@ -12,8 +12,9 @@ import {
 } from '../browser'
 import type { Credentials } from '../credentials/credentials'
 import { originOf, readablePath, stepsOf, type Step } from '../flows/definition'
-import { coverSecrets } from '../pages/cover'
+import { coverSecrets, type Entered } from '../pages/cover'
 import { takeRows, type Taken } from '../pages/rows'
+import type { LoginSession } from '../logins'
 import { createMask } from './secrets'
 import { takeStepShot, type ShotPlace, type TakenShot } from './shots'
 
@@ -23,6 +24,7 @@ export type FlowOutcome =
 
 export type RunFlowOptions = {
   credentials?: Credentials
+  login?: LoginSession | null
   onStep?: (index: number) => void
   onDetail?: (text: string) => void
   onShot?: (index: number, shot: TakenShot) => void
@@ -32,14 +34,12 @@ export type RunFlowOptions = {
 const maxDetailLength = 300
 const maxLoggedRows = 3
 
-type Session = {
+type Session = Entered & {
   page: Page
   traffic: Traffic
   flow: PageFlow
   credentials: Credentials
   values: Values
-  filled: ElementHandle[]
-  mask: (text: string) => string
   detail: (text: string) => void
 }
 
@@ -139,11 +139,22 @@ function createShooter(session: Session, onShot: RunFlowOptions['onShot']) {
   }
 }
 
-async function runSteps(session: Session, { onStep, onShot }: RunFlowOptions) {
+async function runSteps(session: Session, { login, onStep, onShot }: RunFlowOptions) {
   const shoot = createShooter(session, onShot)
   let arrived: number | null = null
   for (const [index, step] of stepsOf(session.flow).entries()) {
     onStep?.(index)
+    if (session.isResumed && index <= login!.count) {
+      session.detail(
+        index
+          ? 'ログイン済みなので、飛ばしました'
+          : `ログイン済みの状態で ${pageAddress(session)} を開きました`,
+      )
+      arrived = index
+      continue
+    }
+    if (!index && login?.hasExpired())
+      session.detail('前のログインが使えなかったため、ログインからやり直します')
     const places = placesOf(session.page, step)
     if (places.length && !(await session.traffic.settle()))
       session.detail('通信が終わる前に進みました（古い内容かもしれません）')
@@ -152,6 +163,10 @@ async function runSteps(session: Session, { onStep, onShot }: RunFlowOptions) {
     arrived = places.length ? null : index
     if (places.length && step.kind !== 'extract') await shoot(index, places)
     await runStep(step, session)
+    if (index === login?.count) {
+      await session.traffic.settle()
+      await login.arrive(session.page)
+    }
     // 値は読む前に撮らない: 遅れて出る要素がまだなく、値と違う画面が残ることがある
     if (step.kind === 'extract') await shoot(index, places)
   }
@@ -187,27 +202,28 @@ async function runStep(step: Step, session: Session) {
   }
 }
 
-async function takeCovered(page: Page, mask: Session['mask'], filled: ElementHandle[]) {
-  return page.screenshot({ mask: await coverSecrets(page, mask, filled) })
+async function takeCovered(page: Page, entered: Entered) {
+  return page.screenshot({ mask: await coverSecrets(page, entered) })
 }
 
 export async function runFlow(flow: PageFlow, options: RunFlowOptions): Promise<FlowOutcome> {
-  const { credentials = new Map(), onDetail, stepTimeoutMs = 15_000 } = options
+  const { credentials = new Map(), login, onDetail, stepTimeoutMs = 15_000 } = options
   const mask = createMask([...credentials.values()])
-  const filled: ElementHandle[] = []
+  const entered: Entered = { mask, filled: [], isResumed: false }
   let browser: Browser | undefined
   let page: Page | undefined
   try {
     browser = await openBrowser()
-    page = await openPage(browser, stepTimeoutMs)
+    const resumed = await login?.resume(browser, stepTimeoutMs)
+    entered.isResumed = !!resumed
+    page = resumed?.page ?? (await openPage(browser, stepTimeoutMs))
     const session: Session = {
+      ...entered,
       page,
-      traffic: watchTraffic(page),
+      traffic: resumed?.traffic ?? watchTraffic(page),
       flow,
       credentials,
       values: {},
-      filled,
-      mask,
       detail(text) {
         const masked = mask(text)
         onDetail?.(
@@ -216,13 +232,15 @@ export async function runFlow(flow: PageFlow, options: RunFlowOptions): Promise<
       },
     }
     await runSteps(session, options)
+    await login?.finish(true, page)
     const values = Object.entries(session.values).map(([name, value]) => [
       name,
       maskValue(value, mask),
     ])
     return { status: 'succeeded', values: Object.fromEntries(values) }
   } catch (error) {
-    const screenshot = page ? await takeCovered(page, mask, filled).catch(() => null) : null
+    const screenshot = page ? await takeCovered(page, entered).catch(() => null) : null
+    if (page) await login?.finish(false, page)
     return { status: 'failed', error: mask(explain(error)), screenshot }
   } finally {
     await browser?.close().catch(console.error)
