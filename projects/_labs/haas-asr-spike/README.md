@@ -26,7 +26,7 @@ mkdir -p tools && cd tools
 curl -LO https://github.com/nyosegawa/speech.cpp/releases/download/v0.20.3/speech-0.20.3-linux-x64-cpu.zip
 curl -LO https://github.com/nyosegawa/speech.cpp/releases/download/v0.20.3/SHA256SUMS
 sha256sum -c --ignore-missing SHA256SUMS
-python3 -m zipfile -e speech-0.20.3-linux-x64-cpu.zip . && chmod +x speech/speech
+mkdir -p speech && python3 -m zipfile -e speech-0.20.3-linux-x64-cpu.zip speech/ && chmod +x speech/speech
 ./speech/speech serve haas-ja-v1.5 silero-vad
 ```
 
@@ -52,7 +52,18 @@ bun run start
 ssh -L 8791:127.0.0.1:8791 <user>@<server>
 ```
 
-ブラウザのマイクは HTTPS か `localhost` でしか使えず、このサンプルも `localhost` 以外の Host を拒否します。
+ブラウザのマイクは HTTPS か `localhost` でしか使えず、このサンプルも既定では `localhost` 以外の Host を拒否します。
+
+**HTTPS のリバースプロキシ経由で使う**ときは、公開するホスト名を `ALLOWED_HOST` に 1 つ指定します。ホスト名だけを書き、プロキシは標準の 443 番で受けて、元の Host ヘッダーを渡してください。
+
+```sh
+ALLOWED_HOST=asr.example.com bun run start
+```
+
+プロキシが別のマシンやコンテナにある場合だけ、`HOST` で待ち受けアドレス（既定 `127.0.0.1`）も変えます。
+
+> [!WARNING]
+> このサンプルには認証がなく、届く人は誰でも使えます。`ALLOWED_HOST` は Host と Origin の確認だけで、利用者は制限しません。プロキシ側で認証するか、信頼できるネットワークに限ってください。文字起こしサーバー（8080）は `127.0.0.1` のままにします。
 
 ### 3. ファイルと計測
 
@@ -126,7 +137,8 @@ speech.cpp:
 
 Web サンプル:
 
-- 認証がなく、`127.0.0.1` だけで待ち受けるローカル用。録音は 60 秒まで
+- 認証がない。既定では `127.0.0.1` だけで待ち受け、`localhost` 以外の Host を拒否する
+- 録音は 60 秒まで
 - 丸ごと送るため、文字は録音が終わるまで出ない
 - 文字起こしに失敗した録音は残らず、録り直しになる
 
@@ -140,11 +152,12 @@ Web サンプル:
 ## 動作確認
 
 - 実際のマイク: サーバーと同じ PC に USB マイクをつなぎ、短い発話を続けて 2 回録音して、結果の表示と追記を確認した。「文字起こし」と思われる語が「持ち起こし」になるなど、同音・類音の誤りは残る
+- 別の PC で起動: HTTPS のリバースプロキシ経由で開き、録音から結果の表示まで確認した。8.3 秒の録音の処理は 0.5 秒だった（CPU・GPU の条件は未記録で、上の測定とは比べられない）
 - 疑似マイク: Chromium に上記の公開音声を流し、11 秒の手動停止と 60 秒の自動停止を確認した
 
 ## 未確認
 
-- 別の PC からの利用
+- SSH ポート転送での利用
 - 実際のマイクでの 60 秒近い録音と、途中で声が小さくなる録音
 - Safari / Firefox、スマートフォン
 - 会話調・複数話者・生活雑音の音声、話者フォーカス

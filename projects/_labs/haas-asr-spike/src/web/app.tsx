@@ -12,16 +12,21 @@ const MODES = ['verbatim', 'intended']
 const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]']
 const GRACE_SECONDS = 5
 
-type Options = { speechUrl: string; clientJs: string; css: string }
+type Options = { speechUrl: string; clientJs: string; css: string; allowedHost?: string }
 
-export function createApp({ speechUrl, clientJs, css }: Options) {
+export function createApp({ speechUrl, clientJs, css, allowedHost }: Options) {
   const app = new Hono()
+  const hosts = allowedHost ? [...LOCAL_HOSTS, allowedHost] : LOCAL_HOSTS
 
   app.use(async (c, next) => {
-    if (!LOCAL_HOSTS.includes(new URL(c.req.url).hostname)) return c.json({ error: 'localhost で開いてください。' }, 403)
+    if (!hosts.includes(new URL(c.req.url).hostname)) return c.json({ error: 'このホスト名では利用できません。' }, 403)
     await next()
   })
-  app.use(csrf())
+  app.use(csrf({
+    // TLS を終端するプロキシの後ろでは、Origin は https でもリクエスト URL は http になる
+    origin: (origin, c) =>
+      origin === new URL(c.req.url).origin || (allowedHost !== undefined && origin === `https://${allowedHost}`),
+  }))
 
   app.get('/', (c) => c.html(<Page />))
   app.get('/client.js', (c) => c.body(clientJs, 200, { 'Content-Type': 'text/javascript; charset=utf-8' }))

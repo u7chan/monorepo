@@ -2,9 +2,9 @@ import { createApp } from './app'
 import { buildAssets } from './build'
 
 const speechUrl = process.env.SPEECH_URL ?? 'http://127.0.0.1:8080'
-const app = createApp({ speechUrl, ...(await buildAssets()) })
+const app = createApp({ speechUrl, allowedHost: process.env.ALLOWED_HOST, ...(await buildAssets()) })
 const server = Bun.serve({
-  hostname: '127.0.0.1',
+  hostname: process.env.HOST ?? '127.0.0.1',
   port: Number(process.env.PORT ?? 8791),
   // 既定の 10 秒では、1 分の録音の処理中に接続が切れる
   idleTimeout: 120,

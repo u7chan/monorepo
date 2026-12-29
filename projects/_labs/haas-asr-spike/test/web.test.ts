@@ -58,6 +58,17 @@ test('別オリジンと localhost 以外の Host からは使えない', async 
   expect((await post(1, 'verbatim', 'http://example.com')).status).toBe(403)
 })
 
+test('許可したホスト名だけ、HTTPS のプロキシ経由で使える', async () => {
+  const allowedHost = 'asr.example.com'
+  const proxied = createApp({ speechUrl: `http://127.0.0.1:${speech.port}`, clientJs: '', css: '', allowedHost })
+  const from = (host: string, origin: string, target = proxied) => post(1, 'verbatim', `http://${host}`, origin, target)
+  expect((await from(allowedHost, `https://${allowedHost}`)).status).toBe(200)
+  expect((await from('localhost', 'http://localhost')).status).toBe(200)
+  expect((await from(allowedHost, 'https://other.example.com')).status).toBe(403)
+  expect((await from('other.example.com', 'https://other.example.com')).status).toBe(403)
+  expect((await from(allowedHost, `https://${allowedHost}`, app)).status).toBe(403)
+})
+
 test('文字起こしサーバーの失敗と未起動は 502 になる', async () => {
   status = 500
   expect((await post(1)).status).toBe(502)
