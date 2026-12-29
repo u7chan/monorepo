@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'hono/jsx/dom'
 import { flowList } from '../flows/flows-store'
+import { inputValue } from '../ui/input-value'
 import { Alert } from '../ui/alert'
 import { Button } from '../ui/button'
 import './credentials-dialog.css'
@@ -16,8 +17,6 @@ import {
   sendingCredential,
   startOverwriting,
 } from './credentials-store'
-
-const textOf = (event: Event) => (event.currentTarget as HTMLInputElement).value
 
 type RegisteredProps = { name: string; canOverwrite: boolean; onOverwrite: () => void }
 
@@ -81,7 +80,7 @@ function CredentialForm({ names }: { names: string[] }) {
         placeholder="例: パスワード"
         value={credentialName.value}
         onInput={(event: Event) => {
-          credentialName.value = textOf(event)
+          credentialName.value = inputValue(event)
         }}
       />
       <label for="credential-value">Value</label>
@@ -92,7 +91,7 @@ function CredentialForm({ names }: { names: string[] }) {
         autoComplete="new-password"
         value={credentialValue.value}
         onInput={(event: Event) => {
-          credentialValue.value = textOf(event)
+          credentialValue.value = inputValue(event)
         }}
       />
       <Button

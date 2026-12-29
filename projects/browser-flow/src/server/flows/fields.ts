@@ -1,4 +1,5 @@
-import type { PageCell, PageField } from '../../shared/types'
+import { toCell } from '../../shared/fields'
+import type { PageField } from '../../shared/types'
 
 const isString = (value: unknown): value is string => typeof value === 'string'
 
@@ -7,13 +8,6 @@ export const isGroup = (value: unknown): value is string | undefined =>
 
 export const isLimit = (value: unknown): value is number =>
   Number.isSafeInteger(value) && (value as number) > 0
-
-export const toCell = ({ name, css, many, required }: PageCell): PageCell => ({
-  name,
-  css,
-  ...(many === true && { many }),
-  ...(required === true && { required }),
-})
 
 export function readFields(value: unknown): PageField[] | null {
   if (!Array.isArray(value)) return null

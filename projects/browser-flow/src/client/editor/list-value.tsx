@@ -1,16 +1,16 @@
 import type { RowValue } from '../../shared/types'
+import { inputValue } from '../ui/input-value'
 import { Button } from '../ui/button'
 import { PlusIcon } from '../ui/icons'
 import { SortHandle } from '../ui/sort-handle'
 import { useInitialFocus } from '../ui/use-initial-focus'
 import { Choices } from '../ui/choices'
+import { isPickable, picks, shownTexts, take, taking, type Pick } from './steps-store'
 import {
-  isPickable,
   nextRange,
   limitList,
   moveCell,
   movePick,
-  picks,
   removeCell,
   removePick,
   renameCell,
@@ -18,19 +18,13 @@ import {
   requireCell,
   resizeRange,
   setPlain,
-  shownTexts,
   skipRows,
-  take,
-  taking,
   toggleMany,
-  type Pick,
-} from './editor-store'
+} from './picks-store'
 import './list-value.css'
 import { listRows, otherCell, type ListPick } from './picked-list'
 
 type ListProps = { pick: Pick & ListPick; index: number }
-
-const valueOf = (event: Event) => (event.currentTarget as HTMLInputElement).value
 
 const sampleOf = (values: RowValue[]) => values.map((value) => [value].flat()[0]).find(Boolean)
 
@@ -43,7 +37,7 @@ function CellName({ index, at, name }: { index: number; at: number; name: string
       aria-label={`${at + 1} つめの項目の名前`}
       placeholder="項目の名前"
       value={name}
-      onInput={(event: Event) => renameCell(index, at, valueOf(event))}
+      onInput={(event: Event) => renameCell(index, at, inputValue(event))}
     />
   )
 }
@@ -150,7 +144,7 @@ export function ListValue({ pick, index }: ListProps) {
             aria-label="一覧の名前"
             placeholder="一覧の名前"
             value={pick.name}
-            onInput={(event: Event) => renamePick(index, valueOf(event))}
+            onInput={(event: Event) => renamePick(index, inputValue(event))}
           />
         </div>
         {rows === null ? (
@@ -191,7 +185,7 @@ export function ListValue({ pick, index }: ListProps) {
           min="0"
           placeholder="0"
           value={skip ?? ''}
-          onInput={(event: Event) => skipRows(index, valueOf(event))}
+          onInput={(event: Event) => skipRows(index, inputValue(event))}
         />
         件を飛ばす
       </label>
@@ -202,7 +196,7 @@ export function ListValue({ pick, index }: ListProps) {
             class="field"
             value={String(cells.findIndex(({ required }) => required))}
             onChange={(event: Event) => {
-              const at = Number((event.currentTarget as HTMLSelectElement).value)
+              const at = Number(inputValue(event))
               requireCell(index, at < 0 ? null : at)
             }}
           >
@@ -223,7 +217,7 @@ export function ListValue({ pick, index }: ListProps) {
           min="1"
           placeholder="全部"
           value={limit ?? ''}
-          onInput={(event: Event) => limitList(index, valueOf(event))}
+          onInput={(event: Event) => limitList(index, inputValue(event))}
         />
         件まで
       </label>

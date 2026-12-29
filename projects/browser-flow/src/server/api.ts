@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { Hono } from 'hono'
 import { stream, streamSSE } from 'hono/streaming'
-import { operationsOf } from '../shared/login'
+import { sourceOfValues } from '../shared/login'
 import type { FlowList, PageEvent, PageFlow, Run } from '../shared/types'
 import { createAuth } from './auth/auth'
 import { explain } from './browser'
@@ -41,11 +41,7 @@ import { RunRefusedError, type Service } from './service'
 const keepAliveMs = 5000
 
 const takesSameValues = (a: PageFlow, b: PageFlow) =>
-  a.url === b.url &&
-  isDeepStrictEqual(
-    [operationsOf(a.actions), a.fields, a.group],
-    [operationsOf(b.actions), b.fields, b.group],
-  )
+  isDeepStrictEqual(sourceOfValues(a), sourceOfValues(b))
 
 export function createApi(service: Service) {
   const { flowsDir, dataDir, stepTimeoutMs } = service

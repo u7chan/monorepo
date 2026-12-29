@@ -1,3 +1,4 @@
+import { inputValue, isInputChecked } from '../ui/input-value'
 import { Alert } from '../ui/alert'
 import { Button } from '../ui/button'
 import { PickedValues } from './picked-values'
@@ -5,23 +6,18 @@ import { CheckButton } from './check-button'
 import { EyeIcon, KeyIcon } from '../ui/icons'
 import { useInitialFocus } from '../ui/use-initial-focus'
 import { Choices } from '../ui/choices'
+import { address, shots, steps, stopped, type Step } from './steps-store'
 import {
-  address,
   changeInput,
   changeAddress,
-  check,
-  credentialNames,
-  manageCredentials,
   hasLoginEnd,
   markLoginEnd,
   setLoginRetry,
-  preview,
   rewriteStep,
-  shots,
-  steps,
-  stopped,
-  type Step,
-} from './editor-store'
+} from './step-edits-store'
+import { check, preview } from './check-store'
+import { credentialNames } from './flow-content'
+import { manageCredentials } from './editor-store'
 import './step-settings.css'
 
 const onSubmit = (action: () => Promise<void>) => (event: Event) => {
@@ -41,7 +37,7 @@ export function OpenSettings() {
         placeholder="https://"
         ref={input}
         value={address.value}
-        onInput={(event: Event) => changeAddress((event.currentTarget as HTMLInputElement).value)}
+        onInput={(event: Event) => changeAddress(inputValue(event))}
       />
       {!shots.value.length && (
         <span class="preview">
@@ -65,9 +61,7 @@ function FillText({ step, index }: { step: Step; index: number }) {
         class="field"
         ref={input}
         value={step.text}
-        onInput={(event: Event) =>
-          rewriteStep(index, (event.currentTarget as HTMLInputElement).value)
-        }
+        onInput={(event: Event) => rewriteStep(index, inputValue(event))}
       />
     </form>
   )
@@ -85,9 +79,7 @@ function MoveUrl({ step, index }: { step: Step; index: number }) {
         placeholder="https://"
         ref={input}
         value={step.text}
-        onInput={(event: Event) =>
-          rewriteStep(index, (event.currentTarget as HTMLInputElement).value)
-        }
+        onInput={(event: Event) => rewriteStep(index, inputValue(event))}
       />
     </form>
   )
@@ -102,9 +94,7 @@ function FillCredential({ step, index }: { step: Step; index: number }) {
       <select
         id="fill-credential"
         class="field"
-        onChange={(event: Event) =>
-          changeInput(index, (event.currentTarget as HTMLSelectElement).value)
-        }
+        onChange={(event: Event) => changeInput(index, inputValue(event))}
       >
         <option value="" selected={!step.credential}>
           {names.length ? '選んでください' : 'まだ登録していません'}
@@ -184,9 +174,7 @@ function LoginEnd({ step, index }: { step: Step; index: number }) {
               type="checkbox"
               checked={!!step.retriesLogin}
               aria-describedby="login-retry-note"
-              onChange={(event: Event) =>
-                setLoginRetry(index, (event.currentTarget as HTMLInputElement).checked)
-              }
+              onChange={(event: Event) => setLoginRetry(index, isInputChecked(event))}
             />
             失敗したらログインからやり直す
           </label>

@@ -1,3 +1,4 @@
+import { inputValue } from '../ui/input-value'
 import { Button } from '../ui/button'
 import { SortHandle } from '../ui/sort-handle'
 import { useInitialFocus } from '../ui/use-initial-focus'
@@ -5,18 +6,14 @@ import {
   group,
   isPickable,
   isListPick,
-  movePick,
   picks,
-  removePick,
-  renamePick,
-  repeatedNames,
   repicking,
-  sameGroupSteps,
   take,
   taking,
-  toggleRepicking,
   type Pick,
-} from './editor-store'
+} from './steps-store'
+import { movePick, removePick, renamePick, toggleRepicking } from './picks-store'
+import { repeatedNames, sameGroupSteps } from './flow-content'
 import { Choices } from '../ui/choices'
 import { ListValue } from './list-value'
 import './picked-values.css'
@@ -54,9 +51,7 @@ function PickedValue({ pick, index }: { pick: Pick; index: number }) {
           aria-label={taken ? `「${taken}」の名前` : '値の名前'}
           placeholder="名前"
           value={name}
-          onInput={(event: Event) =>
-            renamePick(index, (event.currentTarget as HTMLInputElement).value)
-          }
+          onInput={(event: Event) => renamePick(index, inputValue(event))}
         />
       </div>
       <TakenText text={taken} />
@@ -116,7 +111,7 @@ function GroupKey({ name }: { name: string }) {
         placeholder="例: user"
         value={name}
         onInput={(event: Event) => {
-          group.value = (event.currentTarget as HTMLInputElement).value
+          group.value = inputValue(event)
         }}
       />
       {others.length > 0 && <p>手順 {others.join('、')} の値と、同じオブジェクトにまとめます</p>}
