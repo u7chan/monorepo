@@ -17,7 +17,7 @@ export function createRuns(
 ) {
   const listeners = new Set<Listener>()
   let current: Run | null = null
-  let stopping = new AbortController()
+  let stopping: AbortController | null = null
 
   function update(run: Run | null) {
     current = run
@@ -77,6 +77,8 @@ export function createRuns(
         },
         ...(definition.screenshots && { onShot: (step, shot) => void shots.set(step, shot) }),
       })
+      // 保存が終わるまで待たない: 結果はもう変わらないのに、中止を受け付けてしまう
+      stopping = null
       endStep()
       const finishedAt = new Date().toISOString()
       const failed = outcome.status === 'failed'
@@ -109,7 +111,7 @@ export function createRuns(
   }
 
   function stop(id: string): boolean {
-    if (current?.id !== id) return false
+    if (current?.id !== id || !stopping) return false
     stopping.abort()
     return true
   }

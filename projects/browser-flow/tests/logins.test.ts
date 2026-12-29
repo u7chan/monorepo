@@ -398,6 +398,31 @@ describe('ログインの使い回し', () => {
       expect(loginCount).toBe(2)
     })
 
+    it('失敗の後始末をしている間に中止したら、やり直さず、ログも消さない', async () => {
+      await inspect()
+      const credentials = credentialsOf()
+      const request = { owner: 'a', url: server.origin, actions: retrying, credentials }
+      const login = logins.open(request)!
+      const stopping = new AbortController()
+      let restarts = 0
+      const outcome = await runFlow(flowWith(server.origin, { 値: '#missing' }, retrying), {
+        credentials,
+        login: {
+          ...login,
+          finish(...args) {
+            stopping.abort()
+            return login.finish(...args)
+          },
+        },
+        stepTimeoutMs: 500,
+        signal: stopping.signal,
+        onRestart: () => restarts++,
+      })
+      expect(outcome).toEqual({ status: 'stopped' })
+      expect([restarts, loginCount]).toEqual([0, 1])
+      expect(logins.has('a')).toBe(false)
+    })
+
     it('ログインから始めた失敗は繰り返さず、やり直しも 1 回で止める', async () => {
       expect((await run(retrying, '#missing')).outcome.status).toBe('failed')
       expect(loginCount).toBe(1)

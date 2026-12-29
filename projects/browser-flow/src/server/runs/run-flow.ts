@@ -256,7 +256,7 @@ async function takeCovered(page: Page, entered: Entered) {
 }
 
 export async function runFlow(flow: PageFlow, options: RunFlowOptions): Promise<FlowOutcome> {
-  const { login, onStep, onRestart } = options
+  const { login, onStep, onRestart, signal } = options
   let step = 0
   const first = await attempt(flow, {
     ...options,
@@ -265,12 +265,14 @@ export async function runFlow(flow: PageFlow, options: RunFlowOptions): Promise<
       onStep?.(index)
     },
   })
+  if (signal?.aborted) return { status: 'stopped' }
   // ログインから始めた失敗ではやり直さない: 間違ったパスワードを繰り返すと、アカウントがロックされる
   if (first.outcome.status !== 'failed' || !first.isResumed || !login?.retries) return first.outcome
   login.restart()
   onRestart?.()
   const failure = `前のログインで始めると、手順 ${step + 1} で失敗したため、最初からやり直します: ${first.outcome.error}`
-  return (await attempt(flow, options, failure)).outcome
+  const { outcome } = await attempt(flow, options, failure)
+  return signal?.aborted ? { status: 'stopped' } : outcome
 }
 
 async function attempt(
@@ -329,14 +331,15 @@ async function attempt(
       isResumed: entered.isResumed,
     }
   } catch (error) {
+    let screenshot: Uint8Array | null = null
+    if (page && !signal?.aborted) screenshot = await takeCovered(page, entered).catch(() => null)
+    if (page && !signal?.aborted) await login?.finish(false, page)
     if (signal?.aborted) {
       // ログイン済みで始めたなら覚え直さない: 進まずに中止したときも、次に同じ状態で始めてしまう
       if (entered.isResumed) login?.drop()
       else login?.keepCheckpoint()
       return { outcome: { status: 'stopped' }, isResumed: entered.isResumed }
     }
-    const screenshot = page ? await takeCovered(page, entered).catch(() => null) : null
-    if (page) await login?.finish(false, page)
     return {
       outcome: { status: 'failed', error: mask(explain(error)), screenshot },
       isResumed: entered.isResumed,
