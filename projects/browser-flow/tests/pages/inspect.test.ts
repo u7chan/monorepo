@@ -40,7 +40,7 @@ async function largestDifference(images: string[]) {
 
 async function textsOf(body: string) {
   const { origin } = started(servePage(body))
-  return (await inspectLast(origin, 1500)).texts
+  return (await inspectLast({ url: origin }, { timeoutMs: 1500 })).texts
 }
 
 afterEach(async () => {
@@ -68,7 +68,7 @@ describe('画像', () => {
     )
     const list = { limit: null, cells: [{ name: '', css: 'img' }] }
     const lists = [{ css: 'li', limit: null, cells: [{ css: 'img', many: false }] }]
-    const view = await inspectLast(origin, 1500, ['#a'], [], new Map(), lists)
+    const view = await inspectLast({ url: origin, saved: ['#a'], lists }, { timeoutMs: 1500 })
     expect(view.texts.map(({ text }) => text)).toEqual(['gold', 'silver'])
     expect([view.saved[0]!.text, view.lists]).toEqual(['gold', [[['silver']]]])
     const fields = [
@@ -86,12 +86,12 @@ describe('画像', () => {
     const { origin } = started(
       servePage(`<ul>${row('fdx', 'ap')}${row('back', 'fc')}</ul><h1>${icon('dx.png')}</h1>`),
     )
-    const { texts } = await inspectLast(origin, 1500)
+    const { texts } = await inspectLast({ url: origin }, { timeoutMs: 1500 })
     const { css, cell } = texts
       .find(({ text }) => text === 'ap')!
       .rows.find((item) => item.css.endsWith('ul > li'))!
     const lists = [{ css, limit: null, cells: [{ css: cell, many: false }] }]
-    const view = await inspectLast(origin, 1500, ['h1 img'], [], new Map(), lists)
+    const view = await inspectLast({ url: origin, saved: ['h1 img'], lists }, { timeoutMs: 1500 })
     expect(view.saved).toEqual([{ css: 'h1 img', text: 'dx' }])
     expect(view.lists).toEqual([[['ap'], ['fc']]])
   })
@@ -122,7 +122,10 @@ describe('シークレットの入力', () => {
           document.title = this.textContent = value + ' さん'">表示</button>`),
     )
     const actions = [fill('input'), click]
-    const view = await inspectPage(origin, 1500, ['p'], actions, credentials)
+    const view = await inspectPage(
+      { url: origin, actions, saved: ['p'] },
+      { timeoutMs: 1500, credentials },
+    )
     expect(view.stopped).toBeNull()
     expect(JSON.stringify(view)).not.toContain(secret)
     expect([view.title, view.saved[0]?.text]).toEqual(['*** さん', 'ID ***'])
@@ -149,7 +152,10 @@ describe('シークレットの入力', () => {
           <p style="${block}; background: #f00">${parts}</p>
         </section>`),
     )
-    const view = await inspectPage(origin, 1500, [], [fill('input')], credentials)
+    const view = await inspectPage(
+      { url: origin, actions: [fill('input')] },
+      { timeoutMs: 1500, credentials },
+    )
     const { image } = view.shots.at(-1)!
     const browser = await openBrowser()
     const page = await openPage(browser, 5000)
@@ -168,20 +174,29 @@ describe('シークレットの入力', () => {
       servePage(`<input oninput="document.querySelector('button').textContent = this.value">
         <button>前</button>`),
     )
-    const { actions } = await inspectPage(origin, 1500, [], [fill('input'), click], credentials)
+    const { actions } = await inspectPage(
+      { url: origin, actions: [fill('input'), click] },
+      { timeoutMs: 1500, credentials },
+    )
     expect(actions[1]).toEqual(click)
   })
 
   it('別のサイトに移っていたら入力しない', async () => {
     const other = started(servePage('<input>'))
     const { origin } = started(serve(() => Response.redirect(other.origin)))
-    const view = await inspectPage(origin, 1500, [], [fill('input')], credentials)
+    const view = await inspectPage(
+      { url: origin, actions: [fill('input')] },
+      { timeoutMs: 1500, credentials },
+    )
     expect(view.stopped).toContain('違うサイトに移動したため')
   })
 
   it('登録していなければ、入力の手前で止まる', async () => {
     const { origin } = started(servePage('<input>'))
-    const view = await inspectPage(origin, 1500, [], [fill('input', 'OTHER')], credentials)
+    const view = await inspectPage(
+      { url: origin, actions: [fill('input', 'OTHER')] },
+      { timeoutMs: 1500, credentials },
+    )
     expect(view.stopped).toContain('登録されていません')
   })
 })
@@ -194,20 +209,22 @@ describe('途中の取得', () => {
       ),
     )
     const view = await inspectPage(
-      origin,
-      1500,
-      ['p'],
-      [
-        {
-          kind: 'extract',
-          fields: [
-            { name: '', css: 'p' },
-            { name: '', css: 'b' },
-            { name: '', css: 'p', list: { limit: null, cells: [{ name: '', css: ':scope' }] } },
-          ],
-        },
-        { kind: 'click', target: { by: 'css', css: 'button' } },
-      ],
+      {
+        url: origin,
+        actions: [
+          {
+            kind: 'extract',
+            fields: [
+              { name: '', css: 'p' },
+              { name: '', css: 'b' },
+              { name: '', css: 'p', list: { limit: null, cells: [{ name: '', css: ':scope' }] } },
+            ],
+          },
+          { kind: 'click', target: { by: 'css', css: 'button' } },
+        ],
+        saved: ['p'],
+      },
+      { timeoutMs: 1500 },
     )
     expect(view.midway).toEqual([
       {
@@ -262,7 +279,9 @@ describe('写真で選んだ値の実行', () => {
     ],
   ])('%sページでも、選んだ値を取得する', async (_, open, text) => {
     const { origin } = started(open())
-    const source = (await inspectLast(origin, 1500)).texts.find((item) => item.text === text)!
+    const source = (await inspectLast({ url: origin }, { timeoutMs: 1500 })).texts.find(
+      (item) => item.text === text,
+    )!
     const dir = await temporaryDir()
     const id = await saveFlow(dir, {
       url: origin,
@@ -288,7 +307,7 @@ describe('一覧の行', () => {
 
   it('一部の行だけの印に左右されず、同じ位置の文字を同じ場所で表す', async () => {
     const { origin } = started(serveDemoSite())
-    const view = await inspectLast(`${origin}/news`, 1500)
+    const view = await inspectLast({ url: `${origin}/news` }, { timeoutMs: 1500 })
     const css = 'css:light=ul.topics > li'
     expect(rowOf(view, '駅前の図書館が改装を終えて再開', 'topics')).toEqual({
       css,
@@ -305,7 +324,7 @@ describe('一覧の行', () => {
 
   it('行の中で繰り返すものだけに、全部を指す場所を付ける', async () => {
     const { origin } = started(serveDemoSite())
-    const view = await inspectLast(`${origin}/news`, 1500)
+    const view = await inspectLast({ url: `${origin}/news` }, { timeoutMs: 1500 })
     const many = ['交通', '学校', 'ダミー新聞', '38件', '川沿いの遊歩道に新しいベンチ'].map(
       (text) => rowOf(view, text, 'articles')!.many,
     )
@@ -333,7 +352,7 @@ describe('一覧の行', () => {
 
   it('並びごとに、1 件分の枠を返す', async () => {
     const { origin } = started(serveDemoSite())
-    const { groups } = await inspectLast(`${origin}/news`, 1500)
+    const { groups } = await inspectLast({ url: `${origin}/news` }, { timeoutMs: 1500 })
     const rows = groups.find(({ css }) => css.endsWith('ul.articles > li'))!.rows
     expect(rows.map(({ index }) => index)).toEqual([0, 1, 2])
     expect(rows[1]!.y).toBeGreaterThanOrEqual(rows[0]!.y + rows[0]!.height)
@@ -346,7 +365,7 @@ describe('一覧の行', () => {
       { css: '.comments', many: false, required: true },
     ]
     const lists = [{ css: '.articles li', skip: 1, limit: null, cells }]
-    const view = await inspectLast(`${origin}/news`, 1500, [], [], new Map(), lists)
+    const view = await inspectLast({ url: `${origin}/news`, lists }, { timeoutMs: 1500 })
     expect(view.lists).toEqual([[['川沿いの遊歩道に新しいベンチ', '38件']]])
   })
 
@@ -364,7 +383,7 @@ describe('一覧の行', () => {
       },
       { css: '.missing', limit: null, cells: [{ css: 'a', many: false }] },
     ]
-    const view = await inspectLast(`${origin}/news`, 1500, [], [], new Map(), lists)
+    const view = await inspectLast({ url: `${origin}/news`, lists }, { timeoutMs: 1500 })
     expect(view.lists).toEqual([
       [
         ['ダミー新聞', '1,204件', ['交通', 'アプリ']],
@@ -380,7 +399,7 @@ describe('一覧の行', () => {
 describe('inspectPage', () => {
   it('写真の大きさとタイトルを返し、見つけた場所からそのまま同じ文字を取得できる', async () => {
     const { origin } = started(serveDemoSite())
-    const view = await inspectLast(`${origin}/prices`, 1500)
+    const view = await inspectLast({ url: `${origin}/prices` }, { timeoutMs: 1500 })
     expect(view).toMatchObject({ title: 'ダミー会員サイト', width: 1280, cropped: false })
     expect(Buffer.from(view.image, 'base64').subarray(0, 2).toString('hex')).toBe('ffd8')
     expect(view.texts.map(({ text }) => text)).toContain('198円')
@@ -411,7 +430,7 @@ describe('inspectPage', () => {
       ),
     )
     const saved = ['body > p:first-child', 'p.a', '.missing', '((', 'i']
-    const view = await inspectLast(origin, 1500, saved)
+    const view = await inspectLast({ url: origin, saved }, { timeoutMs: 1500 })
     expect(view.texts.map(({ css }) => css)).toContain('body > p:first-child')
     expect(view.saved).toEqual([
       { css: 'body > p:first-child', text: '100円' },
@@ -428,7 +447,7 @@ describe('inspectPage', () => {
         `<script>setTimeout(() => { document.body.innerHTML = '<p id="late">届いた</p>' }, 1200)</script>`,
       ),
     )
-    const view = await inspectLast(origin, 1500, ['#late'])
+    const view = await inspectLast({ url: origin, saved: ['#late'] }, { timeoutMs: 1500 })
     expect(view.saved).toEqual([{ css: '#late', text: '届いた' }])
     expect(view.texts.map(({ css }) => css)).toEqual(['#late'])
   })
@@ -441,7 +460,7 @@ describe('inspectPage', () => {
         }, 1200)</script>`,
       ),
     )
-    const view = await inspectLast(origin, 1500, ['#late'])
+    const view = await inspectLast({ url: origin, saved: ['#late'] }, { timeoutMs: 1500 })
     expect(view.height).toBeGreaterThan(1500)
     expect(view.texts.map(({ text }) => text)).toEqual(['上', '99円'])
   })
@@ -463,7 +482,7 @@ describe('inspectPage', () => {
 
   it('長いページは上の部分だけを返す', async () => {
     const { origin } = started(servePage('<p>上</p><div style="height:9000px"></div><p>下</p>'))
-    const view = await inspectLast(origin, 1500)
+    const view = await inspectLast({ url: origin }, { timeoutMs: 1500 })
     expect(view).toMatchObject({ height: 6000, cropped: true })
     expect(view.texts.map(({ text }) => text)).toEqual(['上'])
   })
@@ -528,7 +547,7 @@ describe('inspectPage', () => {
           `<!doctype html><style>${lineStyle} .bar { background: red } ${css}</style>${top}<div>${lines}</div>`,
         ),
       )
-      const view = await inspectLast(origin, 5000)
+      const view = await inspectLast({ url: origin }, { timeoutMs: 5000 })
       const browser = await openBrowser()
       const page = await openPage(browser, 5000)
       await page.goto(origin)
@@ -600,7 +619,7 @@ describe('inspectPage', () => {
       ],
     ])('%sページも、下まで写して選べる', async (_, css, body) => {
       const { origin } = inner(css, body)
-      const view = await inspectLast(origin, 1500)
+      const view = await inspectLast({ url: origin }, { timeoutMs: 1500 })
       const last = view.texts.find(({ text }) => text === '39行目')!
       expect(view.texts.filter(({ text }) => text.endsWith('行目'))).toHaveLength(40)
       expect(view.cropped).toBe(false)
@@ -620,7 +639,7 @@ describe('inspectPage', () => {
         'html, body { height: 100%; overflow-x: hidden }',
         `${main}<div style="height:9000px"></div><p>下</p>`,
       )
-      const view = await inspectLast(origin, 1500)
+      const view = await inspectLast({ url: origin }, { timeoutMs: 1500 })
       expect(view).toMatchObject({ height: 6000, cropped: true })
       expect(view.texts.map(({ text }) => text)).toEqual(lines.map((_, index) => `${index}行目`))
     })
@@ -656,7 +675,7 @@ describe('inspectPage', () => {
       await page.goto(origin)
       const box = await page.getByText('100円').boundingBox()
       await browser.close()
-      const { texts } = await inspectLast(origin, 1500)
+      const { texts } = await inspectLast({ url: origin }, { timeoutMs: 1500 })
       const { y, height } = texts.find(({ text }) => text === '100円') ?? { y: NaN, height: NaN }
       expect(y + height / 2).toBeCloseTo(box!.y + box!.height / 2, -1)
     })
@@ -666,7 +685,7 @@ describe('inspectPage', () => {
         'main { height: 300px; overflow: auto }',
         `${main}<p id="below">枠の下</p><div style="height:1000px"></div>`,
       )
-      const { texts } = await inspectLast(origin, 1500)
+      const { texts } = await inspectLast({ url: origin }, { timeoutMs: 1500 })
       expect(texts.find(({ text }) => text === '枠の下')!.y).toBeLessThan(400)
     })
   })
@@ -685,6 +704,8 @@ describe('inspectPage', () => {
 
   it('エラーのページは失敗にする', async () => {
     const { origin } = started(serve(() => new Response('なし', { status: 404 })))
-    await expect(inspectPage(origin, 1500)).rejects.toThrow('ページが 404 を返しました')
+    await expect(inspectPage({ url: origin }, { timeoutMs: 1500 })).rejects.toThrow(
+      'ページが 404 を返しました',
+    )
   })
 })

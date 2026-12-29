@@ -1,10 +1,8 @@
 import { validator } from 'hono/validator'
 import type { PageFlow, Values } from '../../shared/types'
-import type { Credentials } from '../credentials/credentials'
 import { readPageFlow } from '../flows/definition'
 import { missingInput } from '../flows/edit'
-import type { LoginSession } from '../logins'
-import { runFlow } from './run-flow'
+import { runFlow, type RunFlowOptions } from './run-flow'
 
 type TestRequest = { id?: string | null; flow: PageFlow }
 
@@ -16,18 +14,12 @@ export const validateTest = validator('json', (body: TestRequest, c) => {
 
 export async function testFlow(
   flow: PageFlow,
-  credentials: Credentials,
-  stepTimeoutMs?: number,
-  login: LoginSession | null = null,
-  signal?: AbortSignal,
+  options: Pick<RunFlowOptions, 'credentials' | 'login' | 'stepTimeoutMs' | 'signal'>,
 ): Promise<{ values: Values; ms: number } | { error: string }> {
   const startedAt = performance.now()
   let step = 0
   const outcome = await runFlow(flow, {
-    credentials,
-    login,
-    stepTimeoutMs,
-    signal,
+    ...options,
     onStep(index) {
       step = index
     },

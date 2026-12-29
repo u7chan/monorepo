@@ -1,13 +1,11 @@
-import { mkdir, readdir, readFile, rm } from 'node:fs/promises'
+import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { validator } from 'hono/validator'
 import type { Draft, DraftContent, DraftStep, FlowProblem, PageFlow } from '../shared/types'
-import { createQueue, newId, replaceFile } from './files'
+import { createQueue, isNotFound, listJsonIds, newId, replaceFile } from './files'
 import { readLoginEnd, readTarget } from './flows/actions'
 import { idPattern, readPageFlow } from './flows/definition'
-import { isGroup, readFields } from './flows/fields'
-
-const isString = (value: unknown): value is string => typeof value === 'string'
+import { isGroup, isString, readFields } from './flows/fields'
 
 function readStep(value: DraftStep | undefined): DraftStep | null {
   const { kind, target, label, text, credential = null } = value ?? {}
@@ -105,7 +103,7 @@ export function createDrafts(dataDir: string) {
     try {
       return parseDraft(id, await readFile(pathOf(id), 'utf8')) ?? broken
     } catch (error) {
-      return (error as NodeJS.ErrnoException).code === 'ENOENT' ? null : broken
+      return isNotFound(error) ? null : broken
     }
   }
 
@@ -120,14 +118,7 @@ export function createDrafts(dataDir: string) {
   }
 
   async function list(): Promise<{ drafts: Draft[]; problems: FlowProblem[] }> {
-    let files: string[]
-    try {
-      files = await readdir(dir)
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { drafts: [], problems: [] }
-      throw error
-    }
-    const ids = files.filter((file) => file.endsWith('.json')).map((file) => file.slice(0, -5))
+    const ids = await listJsonIds(dir)
     const results = (await Promise.all(ids.sort().map(read))).filter((result) => result !== null)
     return {
       drafts: results
@@ -152,7 +143,6 @@ export function createDrafts(dataDir: string) {
         savedAt: new Date(time).toISOString(),
         base,
       }
-      await mkdir(dir, { recursive: true, mode: 0o700 })
       await replaceFile(pathOf(draft.id), JSON.stringify(draft, null, 2))
       return { id: draft.id, savedAt: draft.savedAt }
     })

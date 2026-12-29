@@ -1,6 +1,6 @@
 import type { PageCell, PageField } from '../../shared/types'
 
-const isString = (value: unknown): value is string => typeof value === 'string'
+export const isString = (value: unknown): value is string => typeof value === 'string'
 
 export const isGroup = (value: unknown): value is string | undefined =>
   value === undefined || isString(value)

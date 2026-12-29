@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { isNotFound } from '../files'
 
 type Credentials = { pinHash: string; secret: string }
 
@@ -12,7 +13,7 @@ export function loadCredentials(dataDir: string): Credentials | null {
   try {
     source = readFileSync(credentialsPath(dataDir), 'utf8')
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
+    if (isNotFound(error)) return null
     throw error
   }
   const data = JSON.parse(source)

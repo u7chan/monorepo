@@ -1,16 +1,8 @@
-import { readdir, readFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { FlowProblem } from '../../shared/types'
+import { listJsonIds } from '../files'
 import { FlowDefinitionError, idPattern, parseFlow, type Flow } from './definition'
-
-async function flowFiles(dir: string): Promise<string[]> {
-  try {
-    return (await readdir(dir)).filter((name) => name.endsWith('.json')).sort()
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []
-    throw error
-  }
-}
 
 async function readSource(path: string): Promise<string> {
   try {
@@ -20,8 +12,7 @@ async function readSource(path: string): Promise<string> {
   }
 }
 
-async function loadFlow(dir: string, file: string): Promise<Flow> {
-  const id = file.slice(0, -5)
+async function loadFlow(dir: string, id: string, file: string): Promise<Flow> {
   if (!idPattern.test(id))
     throw new FlowDefinitionError('ファイル名は英小文字、数字、ハイフンにしてください')
   return { id, definition: parseFlow(await readSource(join(dir, file))) }
@@ -30,9 +21,12 @@ async function loadFlow(dir: string, file: string): Promise<Flow> {
 export async function loadFlows(dir: string): Promise<{ flows: Flow[]; problems: FlowProblem[] }> {
   const flows: Flow[] = []
   const problems: FlowProblem[] = []
-  for (const file of await flowFiles(dir)) {
+  const files = (await listJsonIds(dir)).map((id) => ({ id, file: `${id}.json` }))
+  // ID の順にしない: 記号を含む ID で、これまでの並び順が変わる
+  files.sort((a, b) => (a.file < b.file ? -1 : 1))
+  for (const { id, file } of files) {
     try {
-      flows.push(await loadFlow(dir, file))
+      flows.push(await loadFlow(dir, id, file))
     } catch (error) {
       if (!(error instanceof FlowDefinitionError)) throw error
       problems.push({ file, message: error.message })

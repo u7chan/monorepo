@@ -1,8 +1,8 @@
-import { mkdir, readdir, readFile, rm } from 'node:fs/promises'
+import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { validator } from 'hono/validator'
 import type { CredentialKey, FlowProblem } from '../../shared/types'
-import { createQueue, replaceFile } from '../files'
+import { createQueue, isNotFound, listJsonIds, replaceFile } from '../files'
 import { credentialPattern, isText } from '../flows/actions'
 import { idPattern } from '../flows/definition'
 import type { Cipher } from './cipher'
@@ -48,17 +48,9 @@ export function createCredentials(dataDir: string, secretKey: SecretKey) {
   const pathOf = (owner: string) => join(dir, `${owner}.json`)
   const inOrder = createQueue()
 
-  async function listOwners(): Promise<string[]> {
-    const files = await readdir(dir).catch((error: NodeJS.ErrnoException) => {
-      if (error.code === 'ENOENT') return []
-      throw error
-    })
-    return files.filter((file) => file.endsWith('.json')).map((file) => file.slice(0, -5))
-  }
-
   async function openCipher(): Promise<Cipher | null> {
     const cipher = await secretKey.read()
-    if (!cipher && (await listOwners()).length)
+    if (!cipher && (await listJsonIds(dir)).length)
       throw new CredentialError(
         '暗号鍵が見つかりません。元の鍵に戻してください。戻せないときは、登録済みのシークレットをすべて削除して、登録し直してください',
       )
@@ -84,7 +76,7 @@ export function createCredentials(dataDir: string, secretKey: SecretKey) {
     try {
       source = await readFile(pathOf(owner), 'utf8')
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []
+      if (isNotFound(error)) return []
       throw error
     }
     const entries = parseEntries(source)
@@ -94,7 +86,6 @@ export function createCredentials(dataDir: string, secretKey: SecretKey) {
 
   async function store(owner: string, entries: Entry[]) {
     if (!entries.length) return rm(pathOf(owner), { force: true })
-    await mkdir(dir, { recursive: true, mode: 0o700 })
     await replaceFile(pathOf(owner), JSON.stringify(entries, null, 2))
   }
 
@@ -112,7 +103,7 @@ export function createCredentials(dataDir: string, secretKey: SecretKey) {
     credentials: (CredentialKey & { owner: string })[]
     problems: FlowProblem[]
   }> {
-    const owners = await listOwners()
+    const owners = await listJsonIds(dir)
     const problems: FlowProblem[] = []
     const credentials = await Promise.all(
       owners.sort().map(async (owner) => {

@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { link, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { isNotFound } from '../files'
 import { createCipher, type Cipher } from './cipher'
 
 export class CredentialError extends Error {}
@@ -16,7 +17,7 @@ export function createSecretKey(keysDir: string, fixedKey?: string) {
     try {
       return createCipher((await readFile(path, 'utf8')).trim())
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
+      if (isNotFound(error)) return null
       // 作り直さない: 登録済みのシークレットを、二度と復号できなくなる
       throw new CredentialError(
         '暗号鍵のファイル（secret-key）を読めません。元の鍵に戻してください。戻せないときは、このファイルを削除してください',
