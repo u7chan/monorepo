@@ -6,10 +6,27 @@ import { loudness } from '../src/web/waveform'
 
 let received: FormData | undefined
 let status = 200
+const recognition = {
+  version: '0.20.3',
+  speech: {
+    name: 'Haas-ja-v1.5',
+    task: 'recognition',
+    size_label: '629M',
+    weight_type: 'Q8_0',
+    architecture: 'fastconformer',
+    device: 'CPU',
+    threads: 4,
+    file_bytes: 683840800,
+    license: 'Apache-2.0',
+    source: { repository: 'https://huggingface.co/third-intelligence/Haas-ja-v1.5' },
+  },
+}
+let models: unknown[] = []
 const speech = Bun.serve({
   hostname: '127.0.0.1',
   port: 0,
   async fetch(request) {
+    if (new URL(request.url).pathname === '/v1/models') return Response.json({ data: models }, { status })
     received = await request.formData()
     return Response.json(status === 200 ? { text: 'こんにちは' } : { error: {} }, { status })
   },
@@ -18,6 +35,7 @@ afterAll(() => speech.stop(true))
 beforeEach(() => {
   received = undefined
   status = 200
+  models = [{ version: '0.20.3', speech: { task: 'detection' } }, recognition]
 })
 
 const app = createApp({ speechUrl: `http://127.0.0.1:${speech.port}`, clientJs: '', css: '' })
@@ -76,6 +94,31 @@ test('文字起こしサーバーの失敗と未起動は 502 になる', async 
   expect((await post(1)).status).toBe(502)
   const down = createApp({ speechUrl: 'http://127.0.0.1:1', clientJs: '', css: '' })
   expect((await post(1, 'verbatim', 'http://localhost', 'http://localhost', down)).status).toBe(502)
+})
+
+test('サーバーが読み込んでいる音声認識モデルの情報を返す', async () => {
+  const response = await app.request('http://localhost/api/model')
+  expect(response.status).toBe(200)
+  expect(await response.json()).toEqual({
+    name: 'Haas-ja-v1.5',
+    parameters: '629M',
+    quantization: 'Q8_0',
+    architecture: 'fastconformer',
+    device: 'CPU',
+    threads: 4,
+    fileBytes: 683840800,
+    license: 'Apache-2.0',
+    engine: 'speech.cpp 0.20.3',
+    source: 'https://huggingface.co/third-intelligence/Haas-ja-v1.5',
+  })
+})
+
+test('音声認識モデルがない、またはサーバーが失敗したとき、モデル情報は 502 になる', async () => {
+  models = []
+  expect((await app.request('http://localhost/api/model')).status).toBe(502)
+  models = [recognition]
+  status = 500
+  expect((await app.request('http://localhost/api/model')).status).toBe(502)
 })
 
 test('画面のスクリプトをビルドできる', async () => {

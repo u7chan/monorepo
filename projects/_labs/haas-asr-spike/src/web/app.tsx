@@ -5,6 +5,7 @@ import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { decode, RATE, wav } from '../audio'
 import { MAX_SECONDS } from './limits'
+import { fetchModel } from './model'
 import { Page } from './page'
 
 const MODES = ['verbatim', 'intended']
@@ -45,6 +46,14 @@ export function createApp({ speechUrl, clientJs, css, allowedHost }: Options) {
   for (const [name, type] of Object.entries(PUBLIC_FILES)) {
     app.get(`/${name}`, () => new Response(Bun.file(join(PUBLIC_DIR, name)), { headers: { 'Content-Type': type } }))
   }
+
+  app.get('/api/model', async (c) => {
+    try {
+      return c.json(await fetchModel(speechUrl))
+    } catch {
+      return c.json({ error: 'モデル情報を取得できませんでした。' }, 502)
+    }
+  })
 
   app.post(
     '/api/transcribe',
