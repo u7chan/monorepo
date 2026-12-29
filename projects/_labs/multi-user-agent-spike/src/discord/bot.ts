@@ -87,7 +87,7 @@ export function describeStatus(
   const thread = current
     ? current.running
       ? "コマンドを実行中"
-      : `使えます（使わなければ約 ${minutes} 分後にファイルごと消えます）`
+      : `使えます（約 ${minutes} 分後にファイルごと消えます。使うと延びますが、作り直すまでの上限があります）`
     : "まだありません（必要になったときに作ります）"
   return [
     ...(inThread ? [`**このスレッドの作業領域**: ${thread}`] : []),
