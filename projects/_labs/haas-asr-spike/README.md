@@ -73,7 +73,7 @@ ALLOWED_HOST=asr.example.com bun run start
 プロキシ経由では、全員が同じ接続元に見えます。誰かが PIN を 5 回間違えると全員がログインできなくなるため、`TRUST_PROXY=1` を付けて `X-Forwarded-For` の末尾を接続元として使います。プロキシが接続元を追記または上書きし、このサンプルへ直接は届かない構成に限ってください。直接届くと、ヘッダーを偽って試行制限を避けられます。
 
 > [!WARNING]
-> 守りは 6 桁の PIN だけなので、インターネットへ直接公開せず、信頼できるネットワークに限るか、プロキシ側でも認証してください。文字起こしサーバー（8080）には認証がありません。`127.0.0.1` か、Web サンプルだけが届くネットワークに置きます。
+> 画面の守りは 6 桁の PIN だけなので、インターネットへ直接公開せず、信頼できるネットワークに限るか、プロキシ側でも認証してください。文字起こしサーバー（8080）には認証がありません。`127.0.0.1` か、Web サンプルだけが届くネットワークに置きます。
 
 ### 3. コンテナ
 
@@ -92,11 +92,36 @@ docker run -d --name haas-asr-web --network haas-asr -p 127.0.0.1:8791:8791 \
 
 - ヘルスチェックの既定は Web サンプル向けです。文字起こしサーバーでは `HEALTHCHECK_URL` を上のように変えます。`PORT` を変えたときも合わせます
 - モデルはイメージに含めず、初回起動時に取得します。ホストのディレクトリを mount する場合は、UID 1000 で書けるようにします
-- `/app/data` の volume を付けないと、コンテナを作り直すたびに PIN が消え、次に開いた人が登録できる状態に戻ります。ホストのディレクトリを使う場合は、こちらも UID 1000 で書けるようにします
+- `/app/data` の volume を付けないと、コンテナを作り直すたびに PIN と API キーが消え、次に開いた人が登録できる状態に戻ります。ホストのディレクトリを使う場合は、こちらも UID 1000 で書けるようにします
 - CPU を制限するときは、`speech serve` に同じ数の `--threads` を付けます。`speech` は 8080 を公開しないでください
 - speech.cpp の版は Dependabot の対象外です。上げるときは `Dockerfile` の URL と sha256 を一緒に変えます
 
-### 4. ファイルと計測
+### 4. 外部 API
+
+スクリプトやほかのアプリから、OpenAI 互換の API で文字起こしを呼べます。設定（右上の歯車）の「外部 API」でキーを作ると使えるようになります。キーを作るまでは無効です。
+
+```sh
+curl https://asr.example.com/v1/audio/transcriptions \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -F model=Haas-ja-v1.5 \
+  -F file=@recording.mp3
+```
+
+```json
+{"text":"こんにちは"}
+```
+
+設定には、URL が入ったこの例とコピーボタンがあります。OpenAI の SDK では、`baseURL` に `https://asr.example.com/v1`、`apiKey` にキーを指定します。
+
+- キーは 1 本で、停止・再開・再生成ができます。全体を表示するのは作成・再生成の直後だけです。サーバーには SHA-256 のハッシュだけを `data/api-key.json` に保存します
+- 音声は ffmpeg が読める形式で、60 秒・25MB まで
+- 同時に受け付けるのは 2 件までです。超えると 429 と `Retry-After` を返します。文字起こしは 1 件ずつ処理するため、外部からの処理中は画面側も待ちます
+- 使える項目は `file`・`response_format`（`json` / `text`）・`language`（`ja`）・`transcript_mode`（`verbatim` / `intended`）です。`stream=true` やほかの `response_format`・`language` は 400 になります。`model`・`temperature` などそれ以外の項目は無視します
+- Host の制限は画面と同じです。`localhost` か `ALLOWED_HOST` の名前で呼んでください
+- プロキシ側でもログインを求めている場合は、`/v1/` をその対象から外します。外しても API キーは必要です
+- ほかのサイトのブラウザからは呼べません（CORS 非対応）。キーが利用者に見えてしまうためです
+
+### 5. ファイルと計測
 
 ```sh
 bun run transcribe recording.mp3   # OpenAI SDK で文字起こし（VAD 分割あり）
@@ -114,9 +139,11 @@ bun run check
 ブラウザ（hono/jsx/dom, MediaRecorder）
   └ POST /api/transcribe ─ Bun + Hono ─ ffmpeg で 16kHz モノラル WAV に変換
                               └ POST /v1/audio/transcriptions ─ speech serve（CPU）
+スクリプトなど
+  └ POST /v1/audio/transcriptions（API キー）─ 同じ Bun + Hono で、以降は画面と同じ
 ```
 
-録音は変換の間だけ一時ディレクトリに置き、すぐ消します。文字起こし結果はサーバーに保存しません。サーバーに残すのは PIN の情報だけです。
+録音は変換の間だけ一時ディレクトリに置き、すぐ消します。文字起こし結果はサーバーに保存しません。サーバーに残すのは PIN と API キーの情報だけです。
 
 ## 測定結果
 
@@ -184,7 +211,7 @@ i7-10750H を 3 CPU・`--threads 3` に制限したコンテナでは、60 秒�
 speech.cpp:
 
 - 入力は WAV だけで、25MB まで（16kHz・モノラル・16bit で約 13 分）。超えると 413 になる
-- `temperature`・`stream`・`response_format=srt` は 400、`Haas-ja-v1.5` 以外の `model` は 404 になる。これらを固定で送る OpenAI 互換クライアントには、変換するプロキシが要る
+- `temperature`・`stream`・`response_format=srt` は 400、`Haas-ja-v1.5` 以外の `model` は 404 になる。これらを固定で送る OpenAI 互換クライアントでは、`speech serve` を直接使わず上の外部 API を使う（`model` と `temperature` は無視する）
 - 処理は 1 件ずつ。同時に送ると順番待ちになる
 - 認証と TLS がない。`127.0.0.1` のまま使い、`0.0.0.0` で公開しない
 - SSH 転送で `/v1/realtime` を直接使う場合、両端のポート番号を揃えないと 403 になる

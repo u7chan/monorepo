@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { wav } from '../src/audio'
 import { createApp } from '../src/web/app'
 import { createAuth } from '../src/web/auth'
+import { createKeyStore } from '../src/web/keys'
 import { buildAssets } from '../src/web/build'
 import { loudness } from '../src/web/waveform'
 
@@ -37,6 +38,7 @@ const speech = Bun.serve({
 })
 const dataDir = mkdtempSync(join(tmpdir(), 'haas-asr-test-'))
 const auth = createAuth({ dataDir })
+const keys = createKeyStore({ dataDir })
 const Cookie = `haas_asr_session=${await auth.setup('123456')}`
 afterAll(async () => {
   await speech.stop(true)
@@ -48,7 +50,7 @@ beforeEach(() => {
   models = [{ version: '0.20.3', speech: { task: 'detection' } }, recognition]
 })
 
-const app = createApp({ speechUrl: `http://127.0.0.1:${speech.port}`, clientJs: '', css: '', auth })
+const app = createApp({ speechUrl: `http://127.0.0.1:${speech.port}`, clientJs: '', css: '', auth, keys })
 const post = (seconds: number, mode = 'verbatim', url = 'http://localhost', origin = url, target = app) => {
   const body = new FormData()
   body.set('file', new File([wav(new Int16Array(16000 * seconds))], 'recording'))
@@ -88,7 +90,7 @@ test('別オリジンと localhost 以外の Host からは使えない', async 
 
 test('許可したホスト名だけ、HTTPS のプロキシ経由で使える', async () => {
   const allowedHost = 'asr.example.com'
-  const proxied = createApp({ speechUrl: `http://127.0.0.1:${speech.port}`, clientJs: '', css: '', auth, allowedHost })
+  const proxied = createApp({ speechUrl: `http://127.0.0.1:${speech.port}`, clientJs: '', css: '', auth, keys, allowedHost })
   const from = (host: string, origin: string, target = proxied) => post(1, 'verbatim', `http://${host}`, origin, target)
   expect((await from(allowedHost, `https://${allowedHost}`)).status).toBe(200)
   expect((await from('localhost', 'http://localhost')).status).toBe(200)
@@ -102,7 +104,7 @@ test('許可したホスト名だけ、HTTPS のプロキシ経由で使える',
 test('文字起こしサーバーの失敗と未起動は 502 になる', async () => {
   status = 500
   expect((await post(1)).status).toBe(502)
-  const down = createApp({ speechUrl: 'http://127.0.0.1:1', clientJs: '', css: '', auth })
+  const down = createApp({ speechUrl: 'http://127.0.0.1:1', clientJs: '', css: '', auth, keys })
   expect((await post(1, 'verbatim', 'http://localhost', 'http://localhost', down)).status).toBe(502)
 })
 

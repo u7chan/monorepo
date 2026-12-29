@@ -1,6 +1,7 @@
 /** @jsxImportSource hono/jsx/dom */
 import { useEffect, useRef, useState } from 'hono/jsx'
 import { render } from 'hono/jsx/dom'
+import { ApiKeyPanel } from './api-key'
 import { MAX_SECONDS } from './limits'
 import type { ModelInfo } from './model'
 import { PinScreen } from './pin'
@@ -81,6 +82,8 @@ function App({ onLogout }: { onLogout: () => void }) {
   const [mode, setMode] = useState<'verbatim' | 'intended'>('verbatim')
   const [theme, setTheme] = useState<'auto' | 'light' | 'dark'>(savedTheme())
   const [model, setModel] = useState<ModelInfo | null>(null)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [token, setToken] = useState('')
   const settings = useRef<HTMLDialogElement | null>(null)
   const recorder = useRef<MediaRecorder | null>(null)
   const waveform = useRef<HTMLCanvasElement | null>(null)
@@ -114,6 +117,15 @@ function App({ onLogout }: { onLogout: () => void }) {
     applyTheme(value)
     if (value === 'auto') localStorage.removeItem('theme')
     else localStorage.setItem('theme', value)
+  }
+
+  const openSettings = () => {
+    setSettingsOpen(true)
+    settings.current?.showModal()
+  }
+  const closedSettings = () => {
+    setSettingsOpen(false)
+    setToken('')
   }
 
   const logout = async () => {
@@ -193,7 +205,7 @@ function App({ onLogout }: { onLogout: () => void }) {
     <main>
       <header>
         <h1>文字起こし</h1>
-        <button type="button" class="icon" aria-label="設定" onClick={() => settings.current?.showModal()}>
+        <button type="button" class="icon" aria-label="設定" onClick={openSettings}>
           <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="3" />
             <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.8 1.17V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-2.9-1.08l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 3.09 14H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.18-2.8l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 10 3.09V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 2.9 1.28l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 20.91 10H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
@@ -235,7 +247,7 @@ function App({ onLogout }: { onLogout: () => void }) {
       </section>
 
       {model && (
-        <button type="button" class="model" aria-haspopup="dialog" onClick={() => settings.current?.showModal()}>
+        <button type="button" class="model" aria-haspopup="dialog" onClick={openSettings}>
           {model.name} ・ {model.parameters} パラメータ ・ {model.device}
         </button>
       )}
@@ -243,7 +255,8 @@ function App({ onLogout }: { onLogout: () => void }) {
       <dialog
         ref={settings}
         aria-labelledby="settings-title"
-        onClick={(event) => event.target === settings.current && settings.current?.close()}
+        onClose={closedSettings}
+        onClick={(event) => event.target === settings.current && !token && settings.current?.close()}
       >
         <div class="sheet">
           <header>
@@ -254,6 +267,8 @@ function App({ onLogout }: { onLogout: () => void }) {
           <Segmented label="外観" options={THEMES} value={theme} onChange={changeTheme} />
           <h3>使用中のモデル</h3>
           {model ? <ModelDetails model={model} /> : <p class="group note">文字起こしサーバーから情報を取得できません。</p>}
+          <h3>外部 API</h3>
+          {settingsOpen && <ApiKeyPanel token={token} onToken={setToken} />}
           <button type="button" class="group logout" disabled={phase !== 'idle'} onClick={logout}>ログアウト</button>
         </div>
       </dialog>

@@ -1,16 +1,14 @@
-import { mkdtemp, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { type Context, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
-import { decode, RATE, wav } from '../audio'
 import { type Auth, isPin, SESSION_SECONDS } from './auth'
-import { MAX_SECONDS } from './limits'
+import { createExternalApi } from './external'
+import type { KeyStore } from './keys'
 import { fetchModel } from './model'
 import { Page } from './page'
+import { recognize, RecognizeError } from './recognize'
 
-const MODES = ['verbatim', 'intended']
 const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]']
 const SESSION_COOKIE = 'haas_asr_session'
 const BROKEN_AUTH = 'PIN の保存データを読み取れません。README の「PIN」を確認してください。'
@@ -25,9 +23,9 @@ const PUBLIC_FILES = {
   'manifest.webmanifest': 'application/manifest+json',
 }
 
-type Options = { speechUrl: string; clientJs: string; css: string; allowedHost?: string; auth: Auth; trustProxy?: boolean }
+type Options = { speechUrl: string; clientJs: string; css: string; allowedHost?: string; auth: Auth; keys: KeyStore; trustProxy?: boolean }
 
-export function createApp({ speechUrl, clientJs, css, allowedHost, auth, trustProxy }: Options) {
+export function createApp({ speechUrl, clientJs, css, allowedHost, auth, keys, trustProxy }: Options) {
   const app = new Hono<{ Bindings: Pick<Bun.Server<undefined>, 'requestIP'>; Variables: { client: string } }>()
   const hosts = allowedHost ? [...LOCAL_HOSTS, allowedHost] : LOCAL_HOSTS
 
@@ -35,6 +33,8 @@ export function createApp({ speechUrl, clientJs, css, allowedHost, auth, trustPr
     if (!hosts.includes(new URL(c.req.url).hostname)) return c.json({ error: 'このホスト名では利用できません。' }, 403)
     await next()
   })
+  app.route('/v1', createExternalApi({ speechUrl, keys }))
+
   app.post('*', async (c, next) => {
     // hono/csrf は Sec-Fetch-Site だけでも通すため、Host と Origin の組を直接確かめる
     const { hostname, origin } = new URL(c.req.url)
@@ -128,50 +128,30 @@ export function createApp({ speechUrl, clientJs, css, allowedHost, auth, trustPr
     }
   })
 
+  app.get('/api/key', (c) => c.json({ key: keys.info() }))
+  app.post('/api/key', (c) => {
+    if (keys.info()) return c.json({ error: 'API キーは作成済みです。設定を開き直してください。' }, 409)
+    return c.json({ token: keys.issue(), key: keys.info() })
+  })
+  app.post('/api/key/regenerate', (c) => c.json({ token: keys.issue(), key: keys.info() }))
+  for (const [action, enabled] of [['stop', false], ['resume', true]] as const) {
+    app.post(`/api/key/${action}`, (c) => {
+      if (!keys.setEnabled(enabled)) return c.json({ error: 'API キーがありません。' }, 404)
+      return c.json({ key: keys.info() })
+    })
+  }
+
   app.post(
     '/api/transcribe',
     bodyLimit({ maxSize: 10 * 1024 * 1024, onError: (c) => c.json({ error: '音声が大きすぎます。' }, 413) }),
     async (c) => {
       const { file, mode } = await c.req.parseBody()
-      if (!(file instanceof File) || file.size === 0) return c.json({ error: '音声がありません。' }, 400)
-      if (typeof mode !== 'string' || !MODES.includes(mode)) return c.json({ error: '書き方の指定が不正です。' }, 400)
-
-      const started = performance.now()
-      let pcm: Int16Array
-      const dir = await mkdtemp(join(tmpdir(), 'haas-asr-'))
       try {
-        // Safari の MP4 は末尾に索引があり、パイプでは読めない
-        const path = join(dir, 'recording')
-        await Bun.write(path, file)
-        pcm = await decode(path)
-      } catch {
-        return c.json({ error: '音声を読み取れませんでした。' }, 400)
-      } finally {
-        await rm(dir, { recursive: true, force: true })
+        return c.json(await recognize(speechUrl, file, mode, GRACE_SECONDS, c.req.raw.signal))
+      } catch (error) {
+        if (!(error instanceof RecognizeError)) throw error
+        return c.json({ error: error.message }, error.status)
       }
-      const audioSeconds = pcm.length / RATE
-      if (audioSeconds === 0) return c.json({ error: '音声がありません。' }, 400)
-      if (audioSeconds > MAX_SECONDS + GRACE_SECONDS) {
-        return c.json({ error: `録音は ${MAX_SECONDS} 秒までです。` }, 413)
-      }
-
-      // chunking_strategy は文字の欠落が増えたため付けない（README 参照）
-      const form = new FormData()
-      form.set('file', new File([wav(pcm)], 'audio.wav'))
-      form.set('transcript_mode', mode)
-      let response: Response
-      try {
-        response = await fetch(`${speechUrl}/v1/audio/transcriptions`, {
-          method: 'POST',
-          body: form,
-          signal: c.req.raw.signal,
-        })
-      } catch {
-        return c.json({ error: '文字起こしサーバーに接続できません。speech serve が起動しているか確認してください。' }, 502)
-      }
-      if (!response.ok) return c.json({ error: `文字起こしに失敗しました（${response.status}）。` }, 502)
-      const { text } = (await response.json()) as { text: string }
-      return c.json({ text, audioSeconds, processSeconds: (performance.now() - started) / 1000 })
     },
   )
   return app
