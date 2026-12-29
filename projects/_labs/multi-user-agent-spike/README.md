@@ -88,6 +88,8 @@ bun run chat user-a session-1     # 別の端末で。引数は user_id と sess
 
 1 user の上限に達したら、その user の実行中でないもののうち、最も長く使っていない agent-sandbox を作業ファイルごと片付けて、新しい session に譲ります。他の user のものは片付けません。
 
+台帳（`controller.sqlite`）の形式は、スパイクの間は移行処理なしで変えます。更新後に `no such column` で起動しないときは、controller を止めて `controller.sqlite` と、`-wal` / `-shm` の付くファイルを消してください。次の起動で作り直し、動いていた agent-sandbox は作業ファイルごと片付けます。会話の履歴と持ち主は `agent-api.sqlite` にあり、残ります。
+
 ## 制限
 
 | 項目                       | 値                                            |

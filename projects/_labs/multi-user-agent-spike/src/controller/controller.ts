@@ -77,7 +77,7 @@ export class Controller {
         await this.discard(container)
         throw error
       }
-      this.store.setExpiry(container, this.now() + this.idleMs)
+      this.touch(container)
       this.store.setState(container, "ready")
       return { created: true, recreated, evicted }
     }
@@ -103,7 +103,7 @@ export class Controller {
             (sandbox) =>
               sandbox.state === "ready" && !this.running.has(sandbox.container),
           )
-          .sort((x, y) => x.expiresAt - y.expiresAt)[0]
+          .sort((x, y) => x.usedAt - y.usedAt)[0]
         if (idle) return { type: "evict" as const, container: idle.container }
         if (own.length >= this.limits.sandboxesPerUser)
           throw new Rejected("user-limit")
@@ -115,6 +115,7 @@ export class Controller {
         ...key,
         container,
         state: "creating",
+        usedAt: this.now(),
         expiresAt: this.now() + this.idleMs,
         diesAt: this.now() + this.lifetimeMs,
       })
@@ -150,10 +151,7 @@ export class Controller {
     const { container } = this.ready(key)
     if (this.running.has(container)) throw new Rejected("busy")
     this.running.add(container)
-    this.store.setExpiry(
-      container,
-      this.now() + this.limits.execMs + this.idleMs,
-    )
+    this.touch(container, this.limits.execMs)
     try {
       let sandbox: CommandResult["sandbox"] = "discarded"
       const result = await this.driver
@@ -164,6 +162,7 @@ export class Controller {
         })
         .finally(async () => {
           sandbox = await this.reapOrDiscard(container)
+          if (sandbox === "ready") this.touch(container)
         })
       return { ...result, sandbox }
     } finally {
@@ -223,6 +222,11 @@ export class Controller {
     )
   }
 
+  private touch(container: string, extraMs = 0) {
+    const now = this.now()
+    this.store.touch(container, now, now + extraMs + this.idleMs)
+  }
+
   private async reapOrDiscard(container: string) {
     try {
       await this.driver.reap(container)
@@ -230,7 +234,6 @@ export class Controller {
       await this.discard(container)
       return "discarded" as const
     }
-    this.store.setExpiry(container, this.now() + this.idleMs)
     return "ready" as const
   }
 

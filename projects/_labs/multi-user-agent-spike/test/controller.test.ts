@@ -160,6 +160,24 @@ describe("同時実行数", () => {
     expect(await own(1)).toMatchObject({ body: { recreated: true } })
   })
 
+  test("寿命が近くても、再起動を挟んでも、最近使ったものは残す", async () => {
+    const [first, second, third] = [1, 2, 3].map((n) => ({
+      ...a,
+      session_id: `session-${n}`,
+    }))
+    await call("/create", first)
+    for (now = 0; now < lifetimeMs - idleMs; now += idleMs / 2)
+      await call("/exec", { ...first, command: "id" })
+    await call("/create", second)
+    now += idleMs / 2
+    await call("/exec", { ...first, command: "id" })
+    now += 1
+    await controller.recover()
+    await call("/create", third)
+    expect(store.sandbox("session-1")).not.toBeNull()
+    expect(store.sandbox("session-2")).toBeNull()
+  })
+
   test("実行中のものは片付けない", async () => {
     const gate = Promise.withResolvers<void>()
     driver.hold = gate.promise
@@ -332,6 +350,7 @@ describe("回収", () => {
       sessionId: "session-b",
       container: "half",
       state: "creating",
+      usedAt: 0,
       expiresAt: idleMs,
       diesAt: lifetimeMs,
     })
