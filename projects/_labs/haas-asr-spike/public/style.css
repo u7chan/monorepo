@@ -80,29 +80,53 @@ textarea::placeholder { color: var(--muted); }
 }
 .time { font-variant-numeric: tabular-nums; font-weight: 600; }
 .hint { color: var(--muted); font-size: 15px; }
-.model { font-size: 13px; }
-.model > button {
-  display: flex; align-items: center; justify-content: center; gap: 8px;
-  width: 100%; min-height: 44px; padding: 0 8px; color: var(--muted);
+.model { min-height: 44px; color: var(--muted); font-size: 13px; }
+.icon { display: grid; place-items: center; width: 44px; height: 44px; margin-right: -10px; color: var(--accent); }
+
+dialog {
+  --bg: light-dark(#f2f2f7, #1c1c1e); --card: light-dark(#fff, #2c2c2e); --fill: light-dark(#e3e3e8, #3a3a3c);
+  width: min(100%, 480px); max-width: none; max-height: 90dvh; margin: auto auto 0; padding: 0; border: 0;
+  border-radius: 20px 20px 0 0; background: var(--bg); color: inherit; opacity: 0; transform: translateY(40px);
+  transition: opacity .25s, transform .25s, overlay .25s allow-discrete, display .25s allow-discrete;
 }
-.chevron {
-  flex: none; width: 7px; height: 7px; border: solid currentColor; border-width: 0 1.5px 1.5px 0;
-  transform: translateY(-2px) rotate(45deg); transition: transform .25s;
+dialog[open] { opacity: 1; transform: none; }
+dialog::backdrop { background: #0000; transition: background-color .25s, overlay .25s allow-discrete, display .25s allow-discrete; }
+dialog[open]::backdrop { background: #0006; }
+@starting-style {
+  dialog[open] { opacity: 0; transform: translateY(40px); }
+  dialog[open]::backdrop { background: #0000; }
 }
-[aria-expanded="true"] .chevron { transform: translateY(2px) rotate(225deg); }
-.details { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows .25s, visibility .25s; }
-.details.open { grid-template-rows: 1fr; visibility: visible; }
-.details > div { overflow: hidden; border-radius: 12px; background: var(--card); }
-.model dl { margin: 0; padding: 4px 16px 0; }
-.model dl div { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; border-bottom: 1px solid var(--fill); }
-.model dt { flex: none; color: var(--muted); }
-.model dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
-.model a { display: flex; align-items: center; min-height: 44px; padding: 0 16px; color: var(--accent); text-decoration: none; }
-.model a:focus-visible { outline-offset: -3px; border-radius: 12px; }
+@media (min-width: 640px) { dialog { margin: auto; border-radius: 20px; } }
+.sheet { padding: 12px 16px max(24px, env(safe-area-inset-bottom)); }
+.sheet h2 { margin: 0; font-size: 20px; outline: none; }
+.sheet h3 { margin: 16px 0 8px; color: var(--muted); font-size: 13px; font-weight: 400; }
+.group { margin: 0; border-radius: 12px; background: var(--card); font-size: 15px; }
+.group dl { margin: 0; padding: 4px 16px 0; }
+.group dl div { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; border-bottom: 1px solid var(--fill); }
+.group dt { flex: none; color: var(--muted); }
+.group dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.group a { display: flex; align-items: center; min-height: 44px; padding: 0 16px; color: var(--accent); text-decoration: none; }
+.group a:focus-visible { outline-offset: -3px; border-radius: 12px; }
+.note { padding: 12px 16px; color: var(--muted); }
+.logout { width: 100%; min-height: 44px; margin-top: 24px; color: var(--red); transition: opacity .2s; }
+.logout:disabled { opacity: .35; }
+
+.pin { display: grid; gap: 12px; width: min(100%, 320px); margin: max(24px, 30dvh - 60px) auto 0; }
+.pin label { color: var(--muted); font-size: 15px; }
+.digits { position: relative; display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; height: 54px; }
+.digits input { position: absolute; inset: 0; width: 100%; font-size: 16px; opacity: 0; }
+.digits span { display: grid; place-items: center; border: 2px solid transparent; border-radius: 10px; background: var(--card); transition: border-color .2s; }
+.digits span::after { content: ""; width: 12px; height: 12px; border-radius: 50%; background: currentColor; transform: scale(0); transition: transform .15s; }
+.digits .filled::after { transform: none; }
+.digits:focus-within .current { border-color: var(--accent); }
+.digits.wrong { animation: shake .32s; }
+.digits.wrong span { border-color: var(--red); }
+@keyframes shake { 20%, 60% { transform: translateX(-5px); } 40%, 80% { transform: translateX(5px); } }
 
 @keyframes spin { to { transform: rotate(1turn); } }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before { transition: none !important; }
+  *, *::before, *::after, ::backdrop { transition: none !important; }
+  .digits.wrong { animation: none; }
   .record.processing span::before { animation-duration: 4s; }
 }

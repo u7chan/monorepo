@@ -39,7 +39,8 @@ ENV COMMIT_HASH=${COMMIT_HASH} \
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl ffmpeg \
     && rm -rf /var/lib/apt/lists/* \
-    && install -d -o bun -g bun /home/bun/.cache /home/bun/.cache/speech.cpp /home/bun/.cache/speech.cpp/models
+    && install -d -o bun -g bun /home/bun/.cache /home/bun/.cache/speech.cpp /home/bun/.cache/speech.cpp/models \
+    && install -d -o bun -g bun -m 700 /app/data
 WORKDIR /app
 COPY --from=speech /opt/speech /opt/speech
 COPY --from=production-dependencies /app/node_modules ./node_modules

@@ -1,15 +1,19 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { Hono } from 'hono'
+import { type Context, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { decode, RATE, wav } from '../audio'
+import { type Auth, isPin, SESSION_SECONDS } from './auth'
 import { MAX_SECONDS } from './limits'
 import { fetchModel } from './model'
 import { Page } from './page'
 
 const MODES = ['verbatim', 'intended']
 const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]']
+const SESSION_COOKIE = 'haas_asr_session'
+const BROKEN_AUTH = 'PIN の保存データを読み取れません。README の「PIN」を確認してください。'
 const GRACE_SECONDS = 5
 const PUBLIC_DIR = resolve(import.meta.dir, '../../public')
 const PUBLIC_FILES = {
@@ -21,10 +25,10 @@ const PUBLIC_FILES = {
   'manifest.webmanifest': 'application/manifest+json',
 }
 
-type Options = { speechUrl: string; clientJs: string; css: string; allowedHost?: string }
+type Options = { speechUrl: string; clientJs: string; css: string; allowedHost?: string; auth: Auth; trustProxy?: boolean }
 
-export function createApp({ speechUrl, clientJs, css, allowedHost }: Options) {
-  const app = new Hono()
+export function createApp({ speechUrl, clientJs, css, allowedHost, auth, trustProxy }: Options) {
+  const app = new Hono<{ Bindings: Pick<Bun.Server<undefined>, 'requestIP'>; Variables: { client: string } }>()
   const hosts = allowedHost ? [...LOCAL_HOSTS, allowedHost] : LOCAL_HOSTS
 
   app.use(async (c, next) => {
@@ -46,6 +50,75 @@ export function createApp({ speechUrl, clientJs, css, allowedHost }: Options) {
   for (const [name, type] of Object.entries(PUBLIC_FILES)) {
     app.get(`/${name}`, () => new Response(Bun.file(join(PUBLIC_DIR, name)), { headers: { 'Content-Type': type } }))
   }
+
+  const cookieOptions = (c: Context) =>
+    ({ path: '/', httpOnly: true, sameSite: 'Lax', secure: new URL(c.req.url).hostname === allowedHost }) as const
+  const startSession = (c: Context, token: string) =>
+    setCookie(c, SESSION_COOKIE, token, { ...cookieOptions(c), maxAge: SESSION_SECONDS })
+  const readPin = async (c: Context) => {
+    const body = (await c.req.json().catch(() => null)) as { pin?: unknown } | null
+    return isPin(body?.pin) ? body.pin : null
+  }
+
+  app.use('/api/*', async (c, next) => {
+    c.header('Cache-Control', 'no-store')
+    // bodyLimit が Request を作り直すと、接続元を取れなくなる
+    if (c.req.path === '/api/auth/login') {
+      const forwarded = trustProxy ? c.req.header('X-Forwarded-For')?.split(',').at(-1)?.trim() : undefined
+      c.set('client', forwarded || c.env.requestIP(c.req.raw)?.address || 'unknown')
+    }
+    await next()
+  })
+  app.use('/api/auth/*', bodyLimit({ maxSize: 1024, onError: (c) => c.json({ error: '入力が大きすぎます。' }, 413) }))
+
+  app.get('/api/auth/session', (c) => c.json({ state: auth.state(getCookie(c, SESSION_COOKIE)) }))
+
+  app.post('/api/auth/setup', async (c) => {
+    const pin = await readPin(c)
+    if (!pin) return c.json({ error: 'PIN は 6 桁の数字にしてください。' }, 400)
+    let token: string | null
+    try {
+      token = await auth.setup(pin)
+    } catch (cause) {
+      console.error('Failed to save the PIN', cause)
+      return c.json({ error: 'PIN を保存できません。保存先に書き込めるか確認してください。' }, 500)
+    }
+    if (!token) return c.json({ error: 'PIN は登録済みです。' }, 409)
+    startSession(c, token)
+    return c.body(null, 204)
+  })
+
+  app.post('/api/auth/login', async (c) => {
+    const pin = await readPin(c)
+    if (!pin) return c.json({ error: 'PIN は 6 桁の数字にしてください。' }, 400)
+    const result = await auth.login(pin, c.get('client'))
+    switch (result.status) {
+      case 'ok':
+        startSession(c, result.token)
+        return c.body(null, 204)
+      case 'locked':
+        c.header('Retry-After', String(result.seconds))
+        return c.json({ error: `試行回数が多すぎます。約 ${Math.ceil(result.seconds / 60)} 分後にもう一度試してください。` }, 429)
+      case 'wrong':
+        return c.json({ error: 'PIN が違います。' }, 401)
+      case 'setup_required':
+        return c.json({ error: 'PIN が未登録です。' }, 409)
+      case 'broken':
+        return c.json({ error: BROKEN_AUTH }, 503)
+    }
+  })
+
+  app.post('/api/auth/logout', (c) => {
+    deleteCookie(c, SESSION_COOKIE, cookieOptions(c))
+    return c.body(null, 204)
+  })
+
+  app.use('/api/*', async (c, next) => {
+    const state = auth.state(getCookie(c, SESSION_COOKIE))
+    if (state === 'broken') return c.json({ error: BROKEN_AUTH }, 503)
+    if (state !== 'authenticated') return c.json({ error: 'ログインが必要です。ページを再読み込みしてください。' }, 401)
+    await next()
+  })
 
   app.get('/api/model', async (c) => {
     try {

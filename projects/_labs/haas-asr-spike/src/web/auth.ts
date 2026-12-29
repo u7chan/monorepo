@@ -1,0 +1,89 @@
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+export const SESSION_SECONDS = 30 * 24 * 60 * 60
+const MAX_FAILURES = 5
+const LOCK_MS = 15 * 60 * 1000
+
+type Stored = { pinHash: string; sessionKey: string }
+type LoginResult =
+  | { status: 'ok'; token: string }
+  | { status: 'locked'; seconds: number }
+  | { status: 'wrong' | 'setup_required' | 'broken' }
+
+export type Auth = ReturnType<typeof createAuth>
+
+export const isPin = (value: unknown): value is string => typeof value === 'string' && /^\d{6}$/.test(value)
+
+const hasCode = (error: unknown, code: string) => error instanceof Error && 'code' in error && error.code === code
+
+export function createAuth({ dataDir, now = Date.now }: { dataDir: string; now?: () => number }) {
+  const path = join(dataDir, 'auth.json')
+  const attempts = new Map<string, number[]>()
+
+  const read = (): Stored | 'setup_required' | 'broken' => {
+    try {
+      const { pinHash, sessionKey } = JSON.parse(readFileSync(path, 'utf8')) as Partial<Stored>
+      if (!pinHash?.startsWith('$argon2id$') || !/^[0-9a-f]{64}$/.test(sessionKey ?? '')) return 'broken'
+      return { pinHash, sessionKey: sessionKey! }
+    } catch (error) {
+      return hasCode(error, 'ENOENT') ? 'setup_required' : 'broken'
+    }
+  }
+
+  const sign = (sessionKey: string, expires: string) =>
+    createHmac('sha256', Buffer.from(sessionKey, 'hex')).update(expires).digest('base64url')
+  const issue = (sessionKey: string) => {
+    const expires = String(now() + SESSION_SECONDS * 1000)
+    return `${expires}.${sign(sessionKey, expires)}`
+  }
+
+  // 照合の後に数えると、同時に送られた試行が上限をすり抜ける
+  const reserveAttempt = (client: string) => {
+    for (const [key, times] of attempts) {
+      const recent = times.filter((time) => now() - time < LOCK_MS)
+      if (recent.length) attempts.set(key, recent)
+      else attempts.delete(key)
+    }
+    const times = attempts.get(client) ?? []
+    if (times.length >= MAX_FAILURES) return Math.ceil((times[0] + LOCK_MS - now()) / 1000)
+    attempts.set(client, [...times, now()])
+    return 0
+  }
+
+  return {
+    state(token?: string) {
+      const stored = read()
+      if (typeof stored === 'string') return stored
+      const [expires, signature] = (token ?? '').split('.')
+      const expected = Buffer.from(sign(stored.sessionKey, expires))
+      const actual = Buffer.from(signature ?? '')
+      const valid = expected.length === actual.length && timingSafeEqual(expected, actual) && Number(expires) > now()
+      return valid ? 'authenticated' : 'login_required'
+    },
+
+    async setup(pin: string): Promise<string | null> {
+      if (read() !== 'setup_required') return null
+      const stored: Stored = { pinHash: await Bun.password.hash(pin, 'argon2id'), sessionKey: randomBytes(32).toString('hex') }
+      mkdirSync(dataDir, { recursive: true, mode: 0o700 })
+      try {
+        writeFileSync(path, JSON.stringify(stored), { mode: 0o600, flag: 'wx' })
+      } catch (error) {
+        if (hasCode(error, 'EEXIST')) return null
+        throw error
+      }
+      return issue(stored.sessionKey)
+    },
+
+    async login(pin: string, client: string): Promise<LoginResult> {
+      const stored = read()
+      if (typeof stored === 'string') return { status: stored }
+      const seconds = reserveAttempt(client)
+      if (seconds > 0) return { status: 'locked', seconds }
+      if (!(await Bun.password.verify(pin, stored.pinHash))) return { status: 'wrong' }
+      attempts.delete(client)
+      return { status: 'ok', token: issue(stored.sessionKey) }
+    },
+  }
+}
