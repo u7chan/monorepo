@@ -6,6 +6,11 @@
       gap: 8px 24px;
     }
 
+    p {
+      color: var(--color-muted);
+      font-size: 14px;
+    }
+
     @media (width >= 64rem) {
       :scope:has(> .screen) {
         grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);

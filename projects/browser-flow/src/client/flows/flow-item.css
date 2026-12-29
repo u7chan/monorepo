@@ -93,6 +93,18 @@
       }
     }
 
+    .run {
+      display: flex;
+      flex-direction: column-reverse;
+      grid-area: 1 / 2 / span 2;
+      gap: 8px;
+      justify-content: flex-end;
+
+      > :first-child:not(:only-child) {
+        animation: var(--appear);
+      }
+    }
+
     .result {
       display: grid;
       grid-column: 1 / -1;
@@ -160,6 +172,12 @@
       .agent {
         grid-area: 1 / 2;
         align-self: start;
+      }
+
+      .run {
+        flex-direction: row;
+        grid-area: 1 / 3;
+        align-items: start;
       }
 
       .result {

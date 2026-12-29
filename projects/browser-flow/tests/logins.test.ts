@@ -103,17 +103,22 @@ async function inspect({ id = userId, extra = [] as PageAction[], saved = ['p'] 
   return { ...view, resumed }
 }
 
-async function run(all = actions, css = 'p') {
+async function run(all = actions, css = 'p', stopAt?: number) {
   const credentials = credentialsOf()
   const flow = flowWith(server.origin, { 値: css }, all)
   const login = logins.open({ owner: 'a', url: server.origin, actions: all, credentials })
   const details: StepDetail[] = []
   const steps: number[] = []
+  const stopping = new AbortController()
   const outcome = await runFlow(flow, {
+    signal: stopping.signal,
     credentials,
     login,
     stepTimeoutMs: 1500,
-    onStep: (step) => steps.push(step),
+    onStep(step) {
+      steps.push(step)
+      if (step === stopAt) stopping.abort()
+    },
     onDetail: (detail) => details.push(detail),
   })
   return { outcome, details: JSON.stringify(details), steps }
@@ -382,6 +387,15 @@ describe('ログインの使い回し', () => {
       await browser.close()
       expect(logins.has('a')).toBe(logsIn)
       if (logsIn) expect(await inspect()).toMatchObject({ resumed: 2 })
+    })
+
+    it('ログインしたあとに中止したら次から使い、ログイン済みで始めて中止したら捨てる', async () => {
+      const stopped = { outcome: { status: 'stopped' }, steps: [0, 1, 2, 3] }
+      expect(await run(retrying, 'p', 3)).toMatchObject(stopped)
+      expect(await run(retrying, 'p', 3)).toMatchObject(stopped)
+      expect(loginCount).toBe(1)
+      expect((await run(retrying)).outcome.status).toBe('succeeded')
+      expect(loginCount).toBe(2)
     })
 
     it('ログインから始めた失敗は繰り返さず、やり直しも 1 回で止める', async () => {

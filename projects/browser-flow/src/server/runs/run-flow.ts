@@ -23,6 +23,7 @@ import { takeStepShot, type ShotPlace, type TakenShot } from './shots'
 export type FlowOutcome =
   | { status: 'succeeded'; values: Values }
   | { status: 'failed'; error: string; screenshot: Uint8Array | null }
+  | { status: 'stopped' }
 
 export type RunFlowOptions = {
   credentials?: Credentials
@@ -32,6 +33,7 @@ export type RunFlowOptions = {
   onRestart?: () => void
   onShot?: (index: number, shot: TakenShot) => void
   stepTimeoutMs?: number
+  signal?: AbortSignal
 }
 
 const maxDetailLength = 300
@@ -164,13 +166,14 @@ function maskValue(value: unknown, mask: Session['mask']): unknown {
   )
 }
 
-function createShooter(session: Session, onShot: RunFlowOptions['onShot']) {
+function createShooter(session: Session, { onShot, signal }: RunFlowOptions) {
   let isStopped = !onShot
   return async (index: number, places: ShotPlace[] = []) => {
     if (isStopped) return
     try {
       onShot?.(index, await takeStepShot(session.page, session, places))
     } catch (error) {
+      signal?.throwIfAborted()
       // 次の手順でも試し続けない: 撮れないページでは、手順のたびに時間切れを待つことになる
       isStopped = true
       console.error(error)
@@ -179,10 +182,12 @@ function createShooter(session: Session, onShot: RunFlowOptions['onShot']) {
   }
 }
 
-async function runSteps(session: Session, { login, onStep, onShot }: RunFlowOptions) {
-  const shoot = createShooter(session, onShot)
+async function runSteps(session: Session, options: RunFlowOptions) {
+  const { login, onStep, signal } = options
+  const shoot = createShooter(session, options)
   let arrived: number | null = null
   for (const [index, step] of stepsOf(session.flow).entries()) {
+    signal?.throwIfAborted()
     onStep?.(index)
     if (!index && session.failure !== null) session.detail(session.failure)
     if (session.isResumed && index <= login!.count) {
@@ -207,6 +212,7 @@ async function runSteps(session: Session, { login, onStep, onShot }: RunFlowOpti
     if (index === login?.count) {
       await session.traffic.settle()
       await login.arrive(session.page)
+      await login.checkpoint(session.page)
     }
     // 値は読む前に撮らない: 遅れて出る要素がまだなく、値と違う画面が残ることがある
     if (step.kind === 'extract') await shoot(index, places)
@@ -260,8 +266,7 @@ export async function runFlow(flow: PageFlow, options: RunFlowOptions): Promise<
     },
   })
   // ログインから始めた失敗ではやり直さない: 間違ったパスワードを繰り返すと、アカウントがロックされる
-  if (first.outcome.status === 'succeeded' || !first.isResumed || !login?.retries)
-    return first.outcome
+  if (first.outcome.status !== 'failed' || !first.isResumed || !login?.retries) return first.outcome
   login.restart()
   onRestart?.()
   const failure = `前のログインで始めると、手順 ${step + 1} で失敗したため、最初からやり直します: ${first.outcome.error}`
@@ -273,13 +278,20 @@ async function attempt(
   options: RunFlowOptions,
   failure: string | null = null,
 ): Promise<{ outcome: FlowOutcome; isResumed: boolean }> {
-  const { credentials = new Map(), login, onDetail, stepTimeoutMs = 15_000 } = options
+  const { credentials = new Map(), login, onDetail, stepTimeoutMs = 15_000, signal } = options
   const mask = createMask([...credentials.values()])
   const entered: Entered = { mask, filled: [], isResumed: false }
   let browser: Browser | undefined
   let page: Page | undefined
+  const onAbort = () => {
+    // 今の操作が終わるのを待たない: 待つ間に、送信などの次の操作まで進む
+    void browser?.close().catch(console.error)
+  }
+  signal?.addEventListener('abort', onAbort)
   try {
+    signal?.throwIfAborted()
     browser = await openBrowser()
+    signal?.throwIfAborted()
     const resumed = await login?.resume(browser, stepTimeoutMs)
     entered.isResumed = !!resumed
     page = resumed?.page ?? (await openPage(browser, stepTimeoutMs))
@@ -317,6 +329,12 @@ async function attempt(
       isResumed: entered.isResumed,
     }
   } catch (error) {
+    if (signal?.aborted) {
+      // ログイン済みで始めたなら覚え直さない: 進まずに中止したときも、次に同じ状態で始めてしまう
+      if (entered.isResumed) login?.drop()
+      else login?.keepCheckpoint()
+      return { outcome: { status: 'stopped' }, isResumed: entered.isResumed }
+    }
     const screenshot = page ? await takeCovered(page, entered).catch(() => null) : null
     if (page) await login?.finish(false, page)
     return {
@@ -324,6 +342,7 @@ async function attempt(
       isResumed: entered.isResumed,
     }
   } finally {
+    signal?.removeEventListener('abort', onAbort)
     await browser?.close().catch(console.error)
   }
 }

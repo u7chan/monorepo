@@ -19,6 +19,7 @@ export async function testFlow(
   credentials: Credentials,
   stepTimeoutMs?: number,
   login: LoginSession | null = null,
+  signal?: AbortSignal,
 ): Promise<{ values: Values; ms: number } | { error: string }> {
   const startedAt = performance.now()
   let step = 0
@@ -26,10 +27,12 @@ export async function testFlow(
     credentials,
     login,
     stepTimeoutMs,
+    signal,
     onStep(index) {
       step = index
     },
   })
+  if (outcome.status === 'stopped') return { error: '中止しました' }
   if (outcome.status === 'failed')
     return { error: `手順 ${step + 1} で失敗しました: ${outcome.error}` }
   return { values: outcome.values, ms: Math.round(performance.now() - startedAt) }

@@ -9,7 +9,7 @@ import { demoFlow, flowWith, registerPin, serve, serveDemoSite, temporaryDir } f
 
 type RunReport = {
   runId: string
-  status: 'running' | 'succeeded' | 'failed'
+  status: 'running' | 'succeeded' | 'failed' | 'stopped'
   step?: { number: number; total: number; description: string }
   values?: Record<string, unknown>
   error?: string
@@ -187,6 +187,19 @@ describe('実行の結果', () => {
     let report = await getRun(client, runId)
     while (report.status === 'running') report = await getRun(client, runId)
     expect(report).toMatchObject({ runId, status: 'succeeded', values: { 値: '42' } })
+  })
+
+  it('画面で中止された実行は、止まった手順とともに中止と返す', async () => {
+    const { requested } = await writeSlowFlow()
+    await openApp(300)
+    await allow('slow')
+    const client = await connect(await issue())
+    const { runId } = await run(client, 'slow')
+    await requested
+    expect((await send('DELETE', `/api/runs/${runId}`)).status).toBe(202)
+    let report = await getRun(client, runId)
+    while (report.status === 'running') report = await getRun(client, runId)
+    expect(report).toMatchObject({ runId, status: 'stopped', step: { number: 1, total: 2 } })
   })
 
   it('待っている接続が切れても、実行を続ける', async () => {

@@ -50,6 +50,45 @@ afterEach(async () => {
   await Promise.all(servers.splice(0).map((server) => server.stop()))
 })
 
+describe('中止', () => {
+  it.each(['応答を待つ間', '通信が落ち着くのを待つ間', '最初の手順の前'])(
+    '%sでもすぐに止まり、次の操作をしない',
+    async (moment) => {
+      const requests: string[] = []
+      const { origin } = started(
+        serve(async (request) => {
+          const { pathname } = new URL(request.url)
+          requests.push(pathname)
+          if (pathname === '/slow') await Bun.sleep(5000)
+          return new Response(
+            '<button onclick="fetch(`/slow`)">検索</button><button onclick="fetch(`/buy`)">購入</button>',
+            { headers: { 'Content-Type': 'text/html; charset=utf-8' } },
+          )
+        }),
+      )
+      const isWaiting = moment === '応答を待つ間'
+      const first: PageAction = isWaiting ? { kind: 'goto', url: `${origin}/slow` } : click('検索')
+      const stopping = new AbortController()
+      if (moment === '最初の手順の前') stopping.abort()
+      const steps: number[] = []
+      const running = runFlow(flowWith(origin, { 値: 'button' }, [first, click('購入')]), {
+        stepTimeoutMs: 10_000,
+        signal: stopping.signal,
+        onStep: (index) => steps.push(index),
+      })
+      while (!stopping.signal.aborted && !requests.includes('/slow')) await Bun.sleep(10)
+      const stoppedAt = performance.now()
+      stopping.abort()
+      expect(await running).toEqual({ status: 'stopped' })
+      expect(performance.now() - stoppedAt).toBeLessThan(1500)
+      const reached = steps.length
+      await Bun.sleep(300)
+      expect(steps).toHaveLength(reached)
+      expect(requests).not.toContain('/buy')
+    },
+  )
+})
+
 describe('途中で URL を開く', () => {
   it('押して始まった通信を待ってから移り、移った先の値を返す', async () => {
     let isSaved = false
@@ -149,7 +188,7 @@ describe('一覧の取得', () => {
       ...options,
       onShot: (_, shot) => taken.push(shot),
     })
-    if (outcome.status !== 'succeeded') throw new Error(outcome.error)
+    if (outcome.status !== 'succeeded') throw new Error(JSON.stringify(outcome))
     expect(outcome.values.topics).toHaveLength(6)
     expect(outcome.values.topics).toContain('市営バスが新しい路線を試験運行')
     expect(outcome.values.articles).toEqual([

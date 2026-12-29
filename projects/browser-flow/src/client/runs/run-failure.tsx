@@ -10,10 +10,14 @@ export function RunFailure({ run }: { run: Run }) {
   const frame = failureFrame(run)
   return (
     <div class="run-failure">
-      <Alert>
-        {run.finishedAt && `${formatDateTime(run.finishedAt)} に失敗: `}
-        {run.error}
-      </Alert>
+      {run.status === 'stopped' ? (
+        <p>{run.finishedAt && `${formatDateTime(run.finishedAt)} に`}中止しました</p>
+      ) : (
+        <Alert>
+          {run.finishedAt && `${formatDateTime(run.finishedAt)} に失敗: `}
+          {run.error}
+        </Alert>
+      )}
       <RunSteps run={run} />
       {frame && (
         <div class="screen">
