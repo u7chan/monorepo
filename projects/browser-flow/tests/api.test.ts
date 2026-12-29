@@ -468,9 +468,9 @@ describe('実行ログ', () => {
     expect(log[0]?.details).toEqual([`200 ${site.origin}/login「ダミー会員サイト」`])
     expect(log[4]?.details).toEqual([
       '「会員ランク」を探す場所: .rank',
-      '<span class="rank">ゴールド</span>',
+      { key: '会員ランク', source: '<span class="rank">ゴールド</span>' },
       '「ポイント」を探す場所: .point-value',
-      '<span class="point-value">12,480 pt</span>',
+      { key: 'ポイント', source: '<span class="point-value">12,480 pt</span>' },
     ])
     for (const { ms } of log) expect(ms).toBeGreaterThanOrEqual(0)
   })
@@ -479,7 +479,7 @@ describe('実行ログ', () => {
     const flow = await demoFlow('demo-mypage', site.origin)
     await writeFlow('demo-mypage', { ...flow, fields: [{ name: 'ID', css: '.member-id' }] })
     const { lastRun } = await runToEnd('demo-mypage')
-    expect(lastRun?.log?.[4]?.details[1]).toBe('***')
+    expect(lastRun?.log?.[4]?.details[1]).toEqual({ key: 'ID', source: '***' })
   })
 
   it.each([

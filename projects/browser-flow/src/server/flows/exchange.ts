@@ -1,5 +1,6 @@
 import { validator } from 'hono/validator'
 import type { FlowPreview } from '../../shared/types'
+import { jsonFileName } from '../../shared/file-name'
 import { describeSteps, originOf, parseFlow, requiredCredentials } from './definition'
 
 const maxLength = 100_000
@@ -27,8 +28,7 @@ export function previewFlow(source: string): FlowPreview {
 }
 
 export function attachmentHeader(name: string): string {
-  const file = `${name.replace(/[\\/:*?"<>|\p{C}]/gu, '_')}.json`
-  const encoded = encodeURIComponent(file).replace(
+  const encoded = encodeURIComponent(jsonFileName(name)).replace(
     /['()*]/g,
     (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
   )

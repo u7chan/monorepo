@@ -1,14 +1,25 @@
 @layer features {
   @scope (.step-photo) {
     :scope {
-      --slide-from: 32px;
-
       display: none;
-      overflow: clip;
+    }
 
-      &[data-back='true'] {
-        --slide-from: -32px;
-      }
+    .stage {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .layer {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+    }
+
+    .leaving {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
     }
 
     p {
@@ -51,10 +62,6 @@
 
     [aria-busy='true'] .photo {
       opacity: 0.45;
-    }
-
-    .window {
-      animation: var(--slide);
     }
 
     .photo button,
@@ -131,7 +138,6 @@
         width: 100%;
         opacity: 0.55;
         filter: blur(4px);
-        animation: var(--slide);
       }
 
       .message {

@@ -1,5 +1,5 @@
 import type { Browser, Page } from 'playwright'
-import type { PageField, PageFlow, PageList, Value, Values } from '../../shared/types'
+import type { PageField, PageFlow, PageList, StepDetail, Value, Values } from '../../shared/types'
 import { keysOf } from '../../shared/fields'
 import {
   explain,
@@ -12,7 +12,8 @@ import {
   type Traffic,
 } from '../browser'
 import type { Credentials } from '../credentials/credentials'
-import { originOf, readablePath, stepsOf, type Step } from '../flows/definition'
+import { readablePath } from '../../shared/describe'
+import { originOf, stepsOf, type Step } from '../flows/definition'
 import { coverSecrets, type Entered } from '../pages/cover'
 import { takeRows, valueOf, type Taken } from '../pages/rows'
 import type { LoginSession } from '../logins'
@@ -27,7 +28,7 @@ export type RunFlowOptions = {
   credentials?: Credentials
   login?: LoginSession | null
   onStep?: (index: number) => void
-  onDetail?: (text: string) => void
+  onDetail?: (detail: StepDetail) => void
   onRestart?: () => void
   onShot?: (index: number, shot: TakenShot) => void
   stepTimeoutMs?: number
@@ -45,7 +46,7 @@ type Session = Entered & {
   flow: PageFlow
   credentials: Credentials
   values: Values
-  detail: (text: string) => void
+  detail: (detail: StepDetail) => void
   failure: string | null
 }
 
@@ -65,7 +66,7 @@ async function extractValue(session: Session, { name, css }: PageField) {
     inner: element.textContent ?? '',
     image: element instanceof HTMLImageElement ? element.currentSrc || element.src : null,
   }))
-  return readValue(session, taken)
+  return readValue(session, taken, { key: name })
 }
 
 async function extractList(session: Session, { name, css }: PageField, list: PageList) {
@@ -92,9 +93,13 @@ async function extractList(session: Session, { name, css }: PageField, list: Pag
   }
   detail(`${rows.length} 行を取得します`)
   const values = rows.map((row, index) =>
-    row.map((taken) => {
+    row.map((taken, at) => {
+      const place =
+        index < maxLoggedRows ? { key: cells[at]!.name ?? name, row: index + 1 } : undefined
+      if (place && (!taken || (Array.isArray(taken) && !taken.length)))
+        detail({ ...place, source: null })
       if (!taken) return null
-      const read = (item: Taken) => readValue(session, item, index < maxLoggedRows)
+      const read = (item: Taken) => readValue(session, item, place)
       return Array.isArray(taken) ? taken.map(read) : read(taken)
     }),
   )
@@ -106,14 +111,19 @@ async function extractList(session: Session, { name, css }: PageField, list: Pag
   )
 }
 
-function readValue({ mask, detail }: Session, taken: Taken, isLogged = true): string {
+function readValue(
+  { mask, detail }: Session,
+  taken: Taken,
+  place?: { key: string; row?: number },
+): string {
   const { content, source, inner } = taken
   const value = valueOf(taken)
+  if (!place) return value
   const isSecret = [value, content, inner].some((text) => mask(text) !== text)
   // HTML の中の一致だけを伏せて済ませない: タグで分かれた値は一致せず、そのまま残る
-  if (isLogged) detail(isSecret ? '***' : source)
   // HTML だけで済ませない: picture などで選ばれた画像の名前は、img の HTML に出ないことがある
-  if (isLogged && !isSecret && taken.image !== null && value) detail(`画像のファイル名: ${value}`)
+  const image = !isSecret && taken.image !== null && value ? { image: value } : {}
+  detail({ ...place, source: isSecret ? '***' : source, ...image })
   return value
 }
 
@@ -281,11 +291,19 @@ async function attempt(
       credentials,
       values: emptyValues(),
       failure,
-      detail(text) {
-        const masked = mask(text)
-        onDetail?.(
-          masked.length > maxDetailLength ? `${masked.slice(0, maxDetailLength)}…` : masked,
-        )
+      detail(entry) {
+        const cover = (text: string) => {
+          const masked = mask(text)
+          return masked.length > maxDetailLength ? `${masked.slice(0, maxDetailLength)}…` : masked
+        }
+        if (typeof entry === 'string') return onDetail?.(cover(entry))
+        const { key, source, image } = entry
+        onDetail?.({
+          ...entry,
+          key: cover(key),
+          source: source && cover(source),
+          ...(image !== undefined && { image: cover(image) }),
+        })
       },
     }
     await runSteps(session, options)

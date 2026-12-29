@@ -30,6 +30,7 @@ import { cellAt, isInList } from './picked-list'
 import { stacked } from './list-range'
 import { RangeFrames, RangeSpots } from './range-layer'
 import './step-photo.css'
+import { useCrossfade } from './use-crossfade'
 
 const selectedStep = () => steps.value.find(({ id }) => id === selected.value)
 
@@ -204,45 +205,42 @@ function EmptyPhoto() {
   )
 }
 
-function useMovedBack(number: number): boolean {
-  const moved = useRef({ number, isBack: false })
-  if (moved.current!.number !== number)
-    moved.current = { number, isBack: number < moved.current!.number }
-  return moved.current!.isBack
-}
-
 export function StepPhoto() {
   const live = liveShot()
   const shot = live ?? shownShot()
   const step = selectedStep()
-  const isBack = useMovedBack(selectedNumber())
+  const shown = live ? live.image : `${selected.value} ${shot ? shot.image : (oldPhoto() ?? '')}`
+  const { current, leaving } = useCrossfade(shown)
   return (
-    <section class="step-photo" aria-label="選んだ手順の画面" data-back={String(isBack)}>
-      {shot ? (
-        <>
-          <p role="status">
-            {checking.value ? (
-              <>
-                <Spinner />
-                {checkingText()}
-                <Elapsed since={checkingSince.value} />
-              </>
-            ) : (
-              <>
-                <b>手順 {selectedNumber()} の画面</b> {guide(step)}
-              </>
-            )}
-            {warning(shot) && <small>{warning(shot)}</small>}
-          </p>
-          {live ? (
-            <LivePhoto key={live.image} shot={live} />
+    <section class="step-photo" aria-label="選んだ手順の画面">
+      {shot && (
+        <p role="status">
+          {checking.value ? (
+            <>
+              <Spinner />
+              {checkingText()}
+              <Elapsed since={checkingSince.value} />
+            </>
           ) : (
-            <Photo key={`${selected.value} ${shot.image}`} shot={shot} step={step} />
+            <>
+              <b>手順 {selectedNumber()} の画面</b> {guide(step)}
+            </>
           )}
-        </>
-      ) : (
-        <EmptyPhoto />
+          {warning(shot) && <small>{warning(shot)}</small>}
+        </p>
       )}
+      <div class="stage">
+        <div class="layer" ref={current}>
+          {live ? (
+            <LivePhoto key={shown} shot={live} />
+          ) : shot ? (
+            <Photo key={shown} shot={shot} step={step} />
+          ) : (
+            <EmptyPhoto key="empty" />
+          )}
+        </div>
+        <div class="layer leaving" ref={leaving} aria-hidden="true" inert />
+      </div>
     </section>
   )
 }

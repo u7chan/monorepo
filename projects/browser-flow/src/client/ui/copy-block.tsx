@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'hono/jsx/dom'
 import { Button } from './button'
 import './copy-block.css'
 import { copyText } from './copy-text'
-import { AlertIcon, CheckIcon, CopyIcon } from './icons'
+import { downloadText } from './download-text'
+import { AlertIcon, CheckIcon, CopyIcon, DownloadIcon } from './icons'
 
 const messageMs = 2000
 
@@ -12,7 +13,9 @@ const labels = {
   failed: 'コピーできませんでした',
 }
 
-export function CopyBlock({ title, text }: { title: string; text: string }) {
+type Props = { title: string; text: string; fileName?: string }
+
+export function CopyBlock({ title, text, fileName }: Props) {
   const code = useRef<HTMLElement>(null)
   const [state, setState] = useState<keyof typeof labels>('ready')
   useEffect(() => {
@@ -23,7 +26,13 @@ export function CopyBlock({ title, text }: { title: string; text: string }) {
   return (
     <div class="copy-block">
       <header>
-        {title}
+        <span class="title">{title}</span>
+        {fileName && (
+          <Button look="quiet" title="ダウンロード" onClick={() => downloadText(text, fileName)}>
+            <DownloadIcon />
+            <span class="visually-hidden">ダウンロード</span>
+          </Button>
+        )}
         <Button
           look="quiet"
           title={labels.ready}

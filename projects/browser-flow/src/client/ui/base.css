@@ -28,7 +28,6 @@
     --control-height: 40px;
     --expand: none;
     --appear: none;
-    --slide: none;
     interpolate-size: allow-keywords;
   }
 
@@ -36,7 +35,6 @@
     :root {
       --expand: expand 0.2s ease-out;
       --appear: appear 0.2s ease-out;
-      --slide: slide 0.25s ease-out;
     }
   }
 
@@ -51,13 +49,6 @@
 
     to {
       overflow: clip;
-    }
-  }
-
-  @keyframes slide {
-    from {
-      opacity: 0;
-      translate: var(--slide-from, 0) 0;
     }
   }
 

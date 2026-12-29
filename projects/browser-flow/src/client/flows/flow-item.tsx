@@ -8,6 +8,7 @@ import { RunSteps } from '../runs/run-steps'
 import { RunValues } from '../runs/run-values'
 import { ShotButton } from '../runs/shot-button'
 import { takenFrame } from '../runs/shots-store'
+import { valuesFileName } from '../runs/values-file-name'
 import { Alert } from '../ui/alert'
 import { Button } from '../ui/button'
 import { formatDateTime } from '../ui/date-time'
@@ -39,7 +40,10 @@ function FlowResult({ flow }: { flow: FlowSummary }) {
       )}
       {lastSuccess && (
         <div class="taken">
-          <RunValues values={lastSuccess.values} />
+          <RunValues
+            values={lastSuccess.values}
+            fileName={valuesFileName(flow.name, lastSuccess.finishedAt)}
+          />
           {lastFrame && <ShotButton run={lastRun} frame={lastFrame} />}
         </div>
       )}

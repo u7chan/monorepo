@@ -87,6 +87,71 @@
       font-weight: 400;
     }
 
+    .row {
+      margin-top: 8px;
+      padding-top: 6px;
+      border-top: 1px solid var(--color-divider);
+      color: var(--color-text);
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .taken-line {
+      display: grid;
+      grid-template-columns: minmax(72px, 128px) minmax(0, 1fr);
+      gap: 0 12px;
+      padding-block: 2px;
+    }
+
+    .key {
+      color: var(--color-text);
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .image {
+      display: block;
+    }
+
+    @media (width < 48rem) {
+      .taken-line {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+
+    .folded {
+      font-weight: 400;
+
+      summary {
+        width: max-content;
+        min-height: var(--control-height);
+        line-height: var(--control-height);
+        font-size: 13px;
+        text-decoration: underline;
+        text-decoration-color: var(--color-control);
+        text-underline-offset: 4px;
+        cursor: pointer;
+
+        &:hover {
+          color: var(--color-text);
+        }
+      }
+
+      &[open] .open,
+      &:not([open]) .close {
+        display: none;
+      }
+
+      &::details-content {
+        block-size: 0;
+        overflow: clip;
+      }
+
+      &[open]::details-content {
+        block-size: auto;
+      }
+    }
+
     [data-state='done'] {
       &:not(:last-child)::after {
         scale: 1;
@@ -139,6 +204,12 @@
     @media (prefers-reduced-motion: no-preference) {
       li::after {
         transition: scale 0.35s ease-out;
+      }
+
+      .folded::details-content {
+        transition:
+          block-size 0.25s ease-out,
+          content-visibility 0.25s allow-discrete;
       }
 
       .marker,

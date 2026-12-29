@@ -135,6 +135,14 @@ export function CopyIcon() {
   )
 }
 
+export function DownloadIcon() {
+  return (
+    <LineIcon>
+      <path d="M8 2.5v7.5M4.8 7 8 10.2 11.2 7M2.5 13.5h11" />
+    </LineIcon>
+  )
+}
+
 export function DoneIcon() {
   return (
     <LineIcon>
