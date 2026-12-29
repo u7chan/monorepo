@@ -9,17 +9,28 @@ type Cell = { key: string[]; css: string }
 export type ShotPlace = {
   place: Locator
   key?: string[]
-  rows?: { limit: number; cells: Cell[] }
+  rows?: { skip: number; limit: number; required: string[]; cells: Cell[] }
 }
 
-type FoundPlace = { elements: ElementHandle<Node>[]; key?: string[]; cells: Cell[] }
+type FoundPlace<Found = ElementHandle<Node>> = {
+  elements: Found[]
+  key?: string[]
+  cells: Cell[]
+  required: string[]
+  limit: number
+}
 
 const timeoutMs = 3000
 
-function showElements(places: { elements: Node[]; key?: string[]; cells: Cell[] }[]): ShotMark[] {
+function showElements(places: FoundPlace<Node>[]): ShotMark[] {
   const boxOf = (element: Element) => element.getBoundingClientRect()
-  const found = places.flatMap(({ elements, ...rest }) =>
-    elements.flatMap((element) => (element instanceof Element ? [{ element, ...rest }] : [])),
+  const found = places.flatMap(({ elements, required, limit, ...rest }) =>
+    elements
+      .flatMap((element) => (element instanceof Element ? [{ element, ...rest }] : []))
+      .filter(({ element }) =>
+        required.every((css) => css === ':scope' || element.querySelector(css)),
+      )
+      .slice(0, limit),
   )
   // 先頭の要素を最後に動かす: 離れた要素が一度に収まらないとき、先頭のほうを写す
   for (const { element } of found.toReversed()) {
@@ -55,12 +66,20 @@ function findElements(places: ShotPlace[]): Promise<FoundPlace[]> {
           (cell) => cell.key.length === key?.length && cell.css !== ':scope',
         )
         return {
-          elements: elements.slice(0, rows.limit),
+          elements: elements.slice(rows.skip),
           key: isValueInside ? undefined : key,
           cells: rows.cells,
+          required: rows.required,
+          limit: rows.limit,
         }
       }
-      return { elements: elements.length === 1 ? elements : [], key, cells: [] }
+      return {
+        elements: elements.length === 1 ? elements : [],
+        key,
+        cells: [],
+        required: [],
+        limit: 1,
+      }
     }),
   )
 }

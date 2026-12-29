@@ -11,7 +11,7 @@
 
     .item {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-columns: minmax(0, 1fr) auto auto;
       align-items: center;
       border: 1px solid var(--color-divider);
       border-radius: 14px;
@@ -95,21 +95,28 @@
       font-weight: 400;
     }
 
-    .remove {
+    .tool {
       display: grid;
       place-items: center;
-      width: var(--control-height);
+      width: calc(var(--control-height) - 8px);
       height: var(--control-height);
-      margin-right: 6px;
       padding: 0;
       border: 0;
       border-radius: var(--radius);
       background: none;
       color: var(--color-muted);
 
-      &:hover {
+      &:hover:enabled {
         background: rgb(255 255 255 / 0.08);
-        color: var(--color-danger);
+        color: var(--color-text);
+      }
+
+      &:disabled {
+        opacity: 0.45;
+      }
+
+      &:last-of-type {
+        margin-right: 6px;
       }
 
       @media (prefers-reduced-motion: no-preference) {
@@ -117,6 +124,10 @@
           background-color 0.15s ease-out,
           color 0.15s ease-out;
       }
+    }
+
+    .remove:hover:enabled {
+      color: var(--color-danger);
     }
 
     .login-badge {
@@ -288,7 +299,8 @@
     }
 
     .add,
-    .menu {
+    .menu,
+    .copy {
       display: none;
     }
 
@@ -314,6 +326,10 @@
 
       .connector {
         min-height: 40px;
+      }
+
+      .copy {
+        display: grid;
       }
 
       .add {

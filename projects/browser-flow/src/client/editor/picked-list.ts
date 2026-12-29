@@ -1,4 +1,4 @@
-import type { PageCell, PageList, PageRow, PageText, RowValue } from '../../shared/types'
+import type { PageCell, PageList, PageText, RowValue } from '../../shared/types'
 
 export type PickedCell = PageCell & { single?: string }
 
@@ -8,18 +8,35 @@ type ListPlace = { css: string; list: PickedList }
 
 export type ListPick = ListPlace & { rows?: RowValue[][] | null }
 
-const rowIn = (source: PageText, { css, list }: ListPlace): PageRow | undefined =>
-  source.rows.find((row) => row.css === css && (list.limit === null || row.index < list.limit))
+const hasCondition = ({ cells }: PickedList) => cells.some(({ required }) => required)
 
-export const isInList = (source: PageText, place: ListPlace) => rowIn(source, place) !== undefined
+const isInRange = ({ skip = 0, limit }: PickedList, index: number) =>
+  index >= skip && (limit === null || index < skip + limit)
+
+const keptRows = new WeakMap<PickedList, { css: string; texts: PageText[]; rows: Set<number> }>()
+
+export function isKept(place: ListPlace, index: number, texts: PageText[]): boolean {
+  const { css, list } = place
+  if (!hasCondition(list)) return isInRange(list, index)
+  let kept = keptRows.get(list)
+  // 毎回は数えない: 写真の文字ごとに呼ばれ、長い一覧では文字数の 2 乗の時間がかかる
+  if (kept?.texts !== texts || kept.css !== css) {
+    kept = { css, texts, rows: new Set(rowsIn(place, texts).map(([row]) => row)) }
+    keptRows.set(list, kept)
+  }
+  return kept.rows.has(index)
+}
+
+export const isInList = (source: PageText, place: ListPlace, texts: PageText[]) =>
+  source.rows.some(({ css, index }) => css === place.css && isKept(place, index, texts))
 
 const isCell = (source: PageText, listCss: string, cellCss: string) =>
   source.rows.some(
     ({ css, cell, many }) => css === listCss && (cell === cellCss || many === cellCss),
   )
 
-export const cellAt = (source: PageText, place: ListPlace): number =>
-  isInList(source, place)
+export const cellAt = (source: PageText, place: ListPlace, texts: PageText[]): number =>
+  isInList(source, place, texts)
     ? place.list.cells.findIndex((cell) => isCell(source, place.css, cell.css))
     : -1
 
@@ -44,12 +61,16 @@ export function otherCell(
     : rows.find((row) => row.cell === cell.css && row.many !== cell.css)?.many
 }
 
-export function listRows({ rows, ...place }: ListPick, texts: PageText[]): RowValue[][] | null {
-  if (rows !== undefined) return rows
-  const { cells } = place.list
+export const listRows = ({ rows, ...place }: ListPick, texts: PageText[]): RowValue[][] | null =>
+  rows === undefined ? rowsIn(place, texts).map(([, values]) => values) : rows
+
+function rowsIn(place: ListPlace, texts: PageText[]): [number, RowValue[]][] {
+  const { skip = 0, limit, cells } = place.list
+  const isCounted = (index: number) =>
+    hasCondition(place.list) ? index >= skip : isInRange(place.list, index)
   const found = new Map<number, RowValue[]>()
   for (const source of texts) {
-    const row = rowIn(source, place)
+    const row = source.rows.find(({ css, index }) => css === place.css && isCounted(index))
     if (!row) continue
     const values = found.get(row.index) ?? cells.map(({ many }) => (many ? [] : null))
     found.set(row.index, values)
@@ -60,5 +81,8 @@ export function listRows({ rows, ...place }: ListPick, texts: PageText[]): RowVa
       else values[at] = source.text
     })
   }
-  return [...found].sort(([a], [b]) => a - b).map(([, values]) => values)
+  return [...found]
+    .filter(([, values]) => cells.every(({ required }, at) => !required || values[at]?.length))
+    .sort(([a], [b]) => a - b)
+    .slice(0, limit ?? undefined)
 }

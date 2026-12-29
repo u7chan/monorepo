@@ -1,9 +1,11 @@
 import { Button } from '../ui/button'
+import { SortHandle } from '../ui/sort-handle'
 import { useInitialFocus } from '../ui/use-initial-focus'
 import {
   group,
   isPickable,
   isListPick,
+  movePick,
   picks,
   removePick,
   renamePick,
@@ -36,17 +38,27 @@ function PickedValue({ pick, index }: { pick: Pick; index: number }) {
   const choosing = repicking.value === index
   const taken = isPickable() ? text : undefined
   return (
-    <div class="value">
-      <input
-        ref={input}
-        class="field"
-        aria-label={taken ? `「${taken}」の名前` : '値の名前'}
-        placeholder="名前"
-        value={name}
-        onInput={(event: Event) =>
-          renamePick(index, (event.currentTarget as HTMLInputElement).value)
-        }
-      />
+    <div class="value" data-sortable>
+      <div class="named">
+        {picks.value.length > 1 && (
+          <SortHandle
+            label={`値「${name || '名前なし'}」`}
+            at={index}
+            count={picks.value.length}
+            move={(to) => movePick(index, to)}
+          />
+        )}
+        <input
+          ref={input}
+          class="field"
+          aria-label={taken ? `「${taken}」の名前` : '値の名前'}
+          placeholder="名前"
+          value={name}
+          onInput={(event: Event) =>
+            renamePick(index, (event.currentTarget as HTMLInputElement).value)
+          }
+        />
+      </div>
       <TakenText text={taken} />
       <span class="actions">
         {isPickable() && (
@@ -152,12 +164,16 @@ export function PickedValues() {
   return (
     <div class="picked-values">
       {isPickable() && <TakingChoices />}
-      {picks.value.map((pick, index) =>
-        isListPick(pick) ? (
-          <ListValue key={index} pick={pick} index={index} />
-        ) : (
-          <PickedValue key={index} pick={pick} index={index} />
-        ),
+      {picks.value.length > 0 && (
+        <div class="picks">
+          {picks.value.map((pick, index) =>
+            isListPick(pick) ? (
+              <ListValue key={index} pick={pick} index={index} />
+            ) : (
+              <PickedValue key={index} pick={pick} index={index} />
+            ),
+          )}
+        </div>
       )}
       {!isPickable() && !picks.value.length && (
         <p>画面を出したあと、写真の文字や画像を選ぶと、ここに加わります</p>

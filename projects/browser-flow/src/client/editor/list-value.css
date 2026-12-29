@@ -14,13 +14,15 @@
       align-items: center;
     }
 
-    .head > .field,
-    .cell > .field {
+    .named {
+      display: flex;
       grid-column: 1 / -1;
+      align-items: center;
     }
 
     .cells {
       display: grid;
+      position: relative;
       gap: 8px;
       margin: 0;
       padding: 0 0 0 12px;
@@ -104,12 +106,17 @@
 
     .limit {
       display: flex;
-      gap: 8px;
+      flex-wrap: wrap;
+      gap: 4px 8px;
       align-items: center;
       font-size: 14px;
 
-      > .field {
+      > input {
         width: 96px;
+      }
+
+      > select {
+        flex: 1 0 100%;
       }
     }
 

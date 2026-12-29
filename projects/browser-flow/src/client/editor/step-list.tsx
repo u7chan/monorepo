@@ -2,13 +2,15 @@ import type { Child } from 'hono/jsx'
 import { useEffect, useRef } from 'hono/jsx/dom'
 import { Button } from '../ui/button'
 import { Help } from '../ui/help'
-import { CloseIcon, DoneIcon, KeyIcon, PlusIcon, TrashIcon } from '../ui/icons'
+import { CloseIcon, CopyIcon, DoneIcon, KeyIcon, PlusIcon, TrashIcon } from '../ui/icons'
 import { useInitialFocus } from '../ui/use-initial-focus'
 import {
   address,
   addingAt,
   addStep,
   checking,
+  copied,
+  copyStep,
   describeStep,
   flowDescription,
   keepsShots,
@@ -73,6 +75,7 @@ type ItemProps = {
   progress: Progress
   badge?: Child
   isNew?: boolean
+  onCopy?: () => void
   onRemove?: () => void
   children: Child
 }
@@ -85,6 +88,7 @@ function Item({
   progress,
   badge,
   isNew = false,
+  onCopy,
   onRemove,
   children,
 }: ItemProps) {
@@ -116,10 +120,22 @@ function Item({
           {progress.text}
         </span>
       </button>
+      {onCopy && (
+        <button
+          type="button"
+          class="tool copy"
+          title="コピーして末尾に追加"
+          aria-label={`手順 ${number}「${title}」をコピーして末尾に追加`}
+          disabled={checking.value}
+          onClick={onCopy}
+        >
+          <CopyIcon />
+        </button>
+      )}
       {onRemove && (
         <button
           type="button"
-          class="remove"
+          class="tool remove"
           title="この手順を外す"
           aria-label={`手順 ${number}「${title}」を外す`}
           onClick={onRemove}
@@ -271,7 +287,8 @@ export function StepList() {
             summary={summarizeStep(step)}
             progress={stepProgress(index)}
             badge={step.kind === 'click' && <LoginBadge index={index} isShown={!!step.endsLogin} />}
-            isNew={isNew(step)}
+            isNew={step.id === copied.value || isNew(step)}
+            onCopy={() => copyStep(step.id)}
             onRemove={() => {
               removing.value = step.id
             }}
@@ -291,6 +308,7 @@ export function StepList() {
               (takesMidway() ? 'ここでは取得しません' : 'まだ選んでいません')
             }
             progress={takeProgress()}
+            onCopy={lastPicks.value.length ? () => copyStep('take') : undefined}
             onRemove={
               takesMidway()
                 ? () => {

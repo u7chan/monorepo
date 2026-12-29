@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, expect, it } from 'bun:test'
-import { errorMessage, loadFlows, moveFlow, shownFlows } from '../../src/client/flows/flows-store'
+import {
+  errorMessage,
+  loadFlows,
+  moveFlow,
+  runningRun,
+  shownFlows,
+  watchRuns,
+} from '../../src/client/flows/flows-store'
 
 const realFetch = globalThis.fetch
 const shown = () => shownFlows().map(({ id }) => id)
@@ -68,4 +75,32 @@ it('続けて動かしたときは、途中の保存に失敗しても最後の�
 it('同じ場所に置いたときは保存しない', async () => {
   await moveFlow('b', 1)
   expect(requests).toEqual([])
+})
+
+it.each([
+  ['読めたときだけ、最後の手順まで成功として見せる', 'new', 'succeeded'],
+  ['読めず前回の成功が残っていても、成功として見せない', 'old', undefined],
+])('実行が終わったあと、今回の結果を%s', async (_, id, status) => {
+  const realSource = globalThis.EventSource
+  const source = { onmessage: async (_: { data: string }) => {} }
+  globalThis.EventSource = function () {
+    return source
+  } as unknown as typeof EventSource
+  try {
+    const lastRun = { id, status: 'succeeded' }
+    globalThis.fetch = (async () =>
+      Response.json({ flows: [{ id: 'a', lastRun }] })) as unknown as typeof fetch
+    await loadFlows()
+    if (id === 'old') globalThis.fetch = (async () => new Response('', { status: 500 })) as never
+    watchRuns()
+    const run = { id: 'new', flowId: 'a', steps: ['1', '2'], step: 1, status: 'running' }
+    await source.onmessage({ data: JSON.stringify(run) })
+    const ending = source.onmessage({ data: 'null' })
+    await Bun.sleep(50)
+    expect(runningRun.value?.status).toBe(status as never)
+    await ending
+    expect(runningRun.value).toBeNull()
+  } finally {
+    globalThis.EventSource = realSource
+  }
 })

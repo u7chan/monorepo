@@ -175,6 +175,49 @@ describe('一覧の取得', () => {
     expect(hiddenKeys).toEqual([])
   })
 
+  it('先頭と、項目の要素がない行を飛ばし、中身が空の行は残す', async () => {
+    const { origin } = started(
+      servePage(
+        '<li><b>見出し</b></li><li>飾り</li><li><b></b></li><li>飾り</li><li><b>x</b></li><li><b>y</b></li>',
+      ),
+    )
+    const field = listOf('a', {
+      skip: 1,
+      limit: 2,
+      cells: [{ name: 'title', css: 'b', required: true }],
+    })
+    const details: string[] = []
+    const taken: TakenShot[] = []
+    const outcome = await runFlow(flowWith(origin, [field]), {
+      stepTimeoutMs: 1000,
+      onDetail: (text) => details.push(text),
+      onShot: (_, shot) => taken.push(shot),
+    })
+    expect(outcome).toMatchObject({ values: { a: [{ title: '' }, { title: 'x' }] } })
+    expect(details).toContain('「title」がない 2 行を飛ばします')
+    expect(taken.at(-1)!.marks.filter(({ key }) => key?.join() === 'a')).toHaveLength(2)
+  })
+
+  it('件数の外の行は、中身を読まない', async () => {
+    const body = `<li><b>a</b></li><li>飾り</li><li><b>c</b></li><script>
+      Object.defineProperty(document.querySelectorAll('b')[1], 'outerHTML', { get() { throw new Error('読んだ') } })
+    </script>`
+    for (const required of [undefined, true] as const) {
+      const cells = [{ name: 'x', css: 'b', required }]
+      expect(await run(body, listOf('a', { limit: 1, cells }))).toMatchObject({
+        values: { a: [{ x: 'a' }] },
+      })
+    }
+  })
+
+  it('全部の行を飛ばすと失敗する', async () => {
+    const field = listOf('a', { skip: 2, cells: [{ name: 'b', css: ':scope' }] })
+    expect(await run('<li>a</li><li>b</li>', field)).toMatchObject({
+      status: 'failed',
+      error: expect.stringContaining('1 件も残りません'),
+    })
+  })
+
   it('limit より少なければ、あるだけ返す', async () => {
     expect(await run('<li>a</li><li>b</li>', plainList(':scope', 5))).toMatchObject({
       values: { 一覧: ['a', 'b'] },

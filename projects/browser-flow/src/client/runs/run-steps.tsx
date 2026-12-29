@@ -1,14 +1,28 @@
 import type { Run, Values } from '../../shared/types'
+import { CheckIcon, CloseIcon } from '../ui/icons'
 import { Spinner } from '../ui/spinner'
 import './run-steps.css'
 import { ShotButton } from './shot-button'
 import { stepFrame } from './shots-store'
 import { splitTakenText } from './taken-text'
 
-function stepState(run: Run, index: number) {
+const maxDelayMs = 900
+
+const stateLabels = { waiting: 'まだ', running: '実行中', done: '完了', failed: '失敗' }
+
+function stepState(run: Run, index: number): keyof typeof stateLabels {
   if (run.step === null || index > run.step) return 'waiting'
   if (index < run.step) return 'done'
   return run.status === 'succeeded' ? 'done' : run.status
+}
+
+function Marker({ state }: { state: keyof typeof stateLabels }) {
+  return (
+    <span class="marker" role="img" aria-label={stateLabels[state]}>
+      {state === 'running' && <Spinner />}
+      {state === 'failed' ? <CloseIcon /> : <CheckIcon />}
+    </span>
+  )
 }
 
 function formatDuration(ms: number) {
@@ -41,8 +55,15 @@ export function RunSteps({ run, values = {} }: { run: Run; values?: Values }) {
   return (
     <ol class="run-steps">
       {run.steps.map((label, index) => (
-        <li key={index} data-state={stepState(run, index)}>
-          {stepState(run, index) === 'running' && <Spinner />}
+        <li
+          key={index}
+          data-state={stepState(run, index)}
+          style={{
+            '--delay': `${Math.round(index * Math.min(120, maxDelayMs / run.steps.length))}ms`,
+          }}
+        >
+          <Marker state={stepState(run, index)} />
+          <span class="number">{index + 1}</span>
           <div>
             {label}
             {run.log?.[index]?.ms != null && <small>{formatDuration(run.log[index].ms)}</small>}

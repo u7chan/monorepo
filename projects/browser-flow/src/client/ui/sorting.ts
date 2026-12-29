@@ -1,18 +1,21 @@
 import { batch } from 'hono/jsx/signal'
-import { moveFlow } from './flows-store'
+
+export type Move = (to: number) => void
 
 const slideMs = 200
 const edgeHeight = 80
 const scrollStep = 16
 
-const itemsIn = (list: HTMLElement) => [...list.querySelectorAll<HTMLElement>('.flow-item')]
+const itemsIn = (list: HTMLElement) => [
+  ...list.querySelectorAll<HTMLElement>(':scope > [data-sortable]'),
+]
 
 const isSorting = (list: HTMLElement) => 'sorting' in list.dataset
 
 const isReducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
 function findPlace(handle: EventTarget | null) {
-  const item = (handle as HTMLElement).closest<HTMLElement>('.flow-item')!
+  const item = (handle as HTMLElement).closest<HTMLElement>('[data-sortable]')!
   const list = item.parentElement!
   return { item, list, from: itemsIn(list).indexOf(item) }
 }
@@ -22,26 +25,51 @@ function finishAnimations(list: HTMLElement) {
     if (Number.isFinite(animation.effect?.getComputedTiming().endTime)) animation.finish()
 }
 
-function slide(list: HTMLElement, moved: HTMLElement, change: () => void, focused?: HTMLElement) {
-  const tops = itemsIn(list).map((item) => [item, item.getBoundingClientRect().top] as const)
-  for (const [item] of tops) item.style.translate = ''
+function lookOf(item: HTMLElement) {
+  const { boxShadow, borderColor } = getComputedStyle(item)
+  return { boxShadow, borderColor }
+}
+
+type Slide = { list: HTMLElement; item: HTMLElement; to: number; move: Move; hasFocus?: boolean }
+
+function slide({ list, item, to, move, hasFocus = false }: Slide) {
+  const before = itemsIn(list)
+  const from = before.indexOf(item)
+  const tops = before.map((other) => other.getBoundingClientRect().top)
+  const grabbed = lookOf(item)
+  for (const other of before) other.style.translate = ''
   delete list.dataset.sorting
-  batch(change)
+  delete item.dataset.dragging
+  if (from >= 0 && from !== to) {
+    batch(() => move(to))
+    tops.splice(to, 0, ...tops.splice(from, 1))
+  }
   // 途中の動きを残さない: 開いた実行ログが高さ 0 から開き直し、行き先を測り間違える
   finishAnimations(list)
-  delete moved.dataset.dragging
-  if (focused) {
-    focused.focus({ preventScroll: true })
+  // 動かす前の要素をたどらない: 番号をキーにした一覧では、要素は動かず、中身だけが入れ替わる
+  const after = itemsIn(list)
+  const moved = after[to]
+  if (hasFocus && moved) {
+    moved.querySelector<HTMLElement>('.sort-handle')?.focus({ preventScroll: true })
     moved.scrollIntoView({ block: 'nearest' })
   }
-  if (isReducedMotion()) return
-  for (const [item, top] of tops) {
-    const distance = top - item.getBoundingClientRect().top
-    if (!distance) continue
+  if (isReducedMotion() || after.length !== before.length) return
+  after.forEach((other, index) => {
+    const distance = tops[index]! - other.getBoundingClientRect().top
+    if (!distance && other !== moved) return
     const translate = [`0 ${distance}px`, '0 0']
-    const keyframes = item === moved ? { translate, zIndex: [1, 1] } : { translate }
-    item.animate(keyframes, { duration: slideMs, easing: 'ease-out' })
-  }
+    const { boxShadow, borderColor } = lookOf(other)
+    const keyframes =
+      other === moved
+        ? {
+            translate,
+            zIndex: [1, 1],
+            boxShadow: [grabbed.boxShadow, boxShadow],
+            borderColor: [grabbed.borderColor, borderColor],
+          }
+        : { translate }
+    other.animate(keyframes, { duration: slideMs, easing: 'ease-out' })
+  })
 }
 
 function placeItems(list: HTMLElement, dragged: HTMLElement, viewportTop: number): number {
@@ -68,17 +96,29 @@ function placeItems(list: HTMLElement, dragged: HTMLElement, viewportTop: number
   return to
 }
 
-function scrollAtEdge(pointerY: number) {
-  const above = Math.max(0, edgeHeight - pointerY)
-  const below = Math.max(0, pointerY - (innerHeight - edgeHeight))
-  const strength = Math.max(-1, Math.min((below - above) / edgeHeight, 1))
-  if (strength) scrollBy(0, strength * scrollStep)
+function scrollerOf(list: HTMLElement): HTMLElement | null {
+  for (let box = list.parentElement; box; box = box.parentElement)
+    if (
+      ['auto', 'scroll'].includes(getComputedStyle(box).overflowY) &&
+      box.scrollHeight > box.clientHeight
+    )
+      return box
+  return null
 }
 
-export function startDrag(event: PointerEvent, id: string) {
+function scrollAtEdge(scroller: HTMLElement | null, pointerY: number) {
+  const { top, bottom } = scroller?.getBoundingClientRect() ?? { top: 0, bottom: innerHeight }
+  const above = Math.max(0, top + edgeHeight - pointerY)
+  const below = Math.max(0, pointerY - (bottom - edgeHeight))
+  const strength = Math.max(-1, Math.min((below - above) / edgeHeight, 1))
+  if (strength) (scroller ?? window).scrollBy(0, strength * scrollStep)
+}
+
+export function startDrag(event: PointerEvent, move: Move) {
   const handle = event.currentTarget as HTMLElement
   const { item, list } = findPlace(handle)
   if (event.button !== 0 || isSorting(list)) return
+  const scroller = scrollerOf(list)
   const startY = event.clientY
   const grabbedAt = startY - item.getBoundingClientRect().top
   const listening = new AbortController()
@@ -93,15 +133,13 @@ export function startDrag(event: PointerEvent, id: string) {
     if (signal.aborted) return
     listening.abort()
     cancelAnimationFrame(frame)
-    const to = item.isConnected ? place() : 0
-    slide(list, item, () => {
-      if (isDropped) void moveFlow(id, to)
-    })
+    const from = itemsIn(list).indexOf(item)
+    slide({ list, item, to: isDropped && item.isConnected ? place() : from, move })
   }
 
   function follow() {
     if (!item.isConnected) return end(false)
-    if (hasMoved) scrollAtEdge(pointerY)
+    if (hasMoved) scrollAtEdge(scroller, pointerY)
     place()
     frame = requestAnimationFrame(follow)
   }
@@ -124,13 +162,12 @@ export function startDrag(event: PointerEvent, id: string) {
   follow()
 }
 
-export function moveByKey(event: KeyboardEvent, id: string) {
+export function moveByKey(event: KeyboardEvent, move: Move) {
   const step = { ArrowUp: -1, ArrowDown: 1 }[event.key]
   if (!step) return
   event.preventDefault()
-  const handle = event.currentTarget as HTMLElement
-  const { item, list, from } = findPlace(handle)
+  const { item, list, from } = findPlace(event.currentTarget)
   const to = from + step
   if (isSorting(list) || to < 0 || to >= itemsIn(list).length) return
-  slide(list, item, () => void moveFlow(id, to), handle)
+  slide({ list, item, to, move, hasFocus: true })
 }

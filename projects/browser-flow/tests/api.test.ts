@@ -530,7 +530,7 @@ describe('画面からの追加、編集、削除', () => {
       {
         name: '価格',
         css: 'css:light=tbody > tr',
-        list: { limit: 2, cells: [{ name: '', css: 'td.price' }], plain: true },
+        list: { skip: 1, limit: 2, cells: [{ name: '', css: 'td.price' }], plain: true },
       },
       {
         name: '価格表',
@@ -539,7 +539,7 @@ describe('画面からの追加、編集、削除', () => {
           limit: null,
           cells: [
             { name: '名前', css: ':scope > td:nth-of-type(1)' },
-            { name: '価格', css: 'td.price' },
+            { name: '価格', css: 'td.price', required: true },
             { name: '全部', css: 'td', many: true },
           ],
         },
@@ -549,7 +549,7 @@ describe('画面からの追加、編集、削除', () => {
     const { id } = (await saved.json()) as { id: string }
     const flow = await runToEnd(id)
     expect(flow.lastSuccess?.values).toEqual({
-      価格: ['128円', '198円'],
+      価格: ['198円', '88円'],
       価格表: [
         { 名前: 'トマト', 価格: '128円', 全部: ['トマト', '128円'] },
         { 名前: 'キャベツ', 価格: '198円', 全部: ['キャベツ', '198円'] },

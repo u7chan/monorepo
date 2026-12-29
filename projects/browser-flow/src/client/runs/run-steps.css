@@ -2,7 +2,6 @@
   @scope (.run-steps) to (.shot-button) {
     :scope {
       display: grid;
-      gap: 4px;
       align-content: start;
       padding-block: 4px 8px;
       list-style: none;
@@ -11,16 +10,62 @@
     }
 
     li {
+      position: relative;
       display: flex;
       gap: 8px;
+      padding-bottom: 10px;
       color: var(--color-muted);
 
-      &::before {
-        content: '○';
-        flex: none;
-        width: 1.2em;
-        text-align: center;
+      &:not(:last-child)::before,
+      &:not(:last-child)::after {
+        content: '';
+        position: absolute;
+        inset: 23px auto 1px 9px;
+        width: 2px;
+        border-radius: 1px;
+        background: var(--color-divider);
       }
+
+      &:not(:last-child)::after {
+        background: var(--color-done);
+        scale: 1 0;
+        transform-origin: top;
+      }
+    }
+
+    .marker {
+      box-sizing: border-box;
+      display: grid;
+      flex: none;
+      place-items: center;
+      width: 20px;
+      height: 20px;
+      margin-top: 1px;
+      border: 2px solid var(--color-thumb);
+      border-radius: 50%;
+
+      > * {
+        grid-area: 1 / 1;
+      }
+
+      svg {
+        width: 14px;
+        height: 14px;
+        stroke-width: 2.4;
+      }
+    }
+
+    .check {
+      opacity: 0;
+      stroke-dasharray: 1;
+      stroke-dashoffset: 1;
+    }
+
+    .number {
+      flex: none;
+      min-width: 1.2em;
+      font-weight: 600;
+      text-align: right;
     }
 
     li > div {
@@ -42,16 +87,33 @@
       font-weight: 400;
     }
 
-    [data-state='done']::before {
-      content: '✓';
+    [data-state='done'] {
+      &:not(:last-child)::after {
+        scale: 1;
+      }
+
+      .marker {
+        border-color: var(--color-done);
+        background: var(--color-done);
+        color: var(--color-ground);
+      }
+
+      .check {
+        opacity: 1;
+        stroke-dashoffset: 0;
+      }
+
+      .number {
+        color: var(--color-done);
+      }
     }
 
     [data-state='running'] {
       color: var(--color-text);
       font-weight: 600;
 
-      &::before {
-        display: none;
+      .marker {
+        border-width: 0;
       }
     }
 
@@ -59,8 +121,8 @@
       color: var(--color-danger);
       font-weight: 600;
 
-      &::before {
-        content: '✕';
+      .marker {
+        border-color: var(--color-danger);
       }
     }
 
@@ -70,7 +132,62 @@
     }
 
     .spinner {
-      margin: 0.3em 0.1em;
+      width: 20px;
+      height: 20px;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      li::after {
+        transition: scale 0.35s ease-out;
+      }
+
+      .marker,
+      .number {
+        transition:
+          background-color 0.25s ease-out,
+          border-color 0.25s ease-out,
+          color 0.25s ease-out;
+      }
+
+      .check {
+        transition: stroke-dashoffset 0.3s ease-out 0.1s;
+      }
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .run-log[open] .run-steps [data-state='done'] {
+      &::after {
+        animation: grow-line 0.3s ease-out var(--delay) backwards;
+      }
+
+      .marker {
+        animation: fill-marker 0.2s ease-out var(--delay) backwards;
+      }
+
+      .check {
+        animation: draw-check 0.3s ease-out calc(var(--delay) + 0.1s) backwards;
+      }
+    }
+  }
+
+  @keyframes grow-line {
+    from {
+      scale: 1 0;
+    }
+  }
+
+  @keyframes fill-marker {
+    from {
+      border-color: var(--color-thumb);
+      background: transparent;
+    }
+  }
+
+  @keyframes draw-check {
+    from {
+      opacity: 0;
+      stroke-dashoffset: 1;
     }
   }
 }

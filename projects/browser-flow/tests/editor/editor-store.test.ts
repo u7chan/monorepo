@@ -46,6 +46,12 @@ import {
   preview,
   pickText,
   removeCell,
+  copyStep,
+  moveCell,
+  movePick,
+  requireCell,
+  skipRows,
+  framedRows,
   editedFlow,
   removePick,
   removeStep,
@@ -87,7 +93,11 @@ type PageRequest = {
   url: string
   actions: PageAction[]
   saved: string[]
-  lists: { css: string; limit: number | null; cells: { css: string; many: boolean }[] }[]
+  lists: {
+    css: string
+    limit: number | null
+    cells: { css: string; many: boolean; required?: true }[]
+  }[]
 }
 
 const url = 'https://example.com/a'
@@ -391,6 +401,36 @@ describe('途中の取得', () => {
     removeStep(1)
     expect(saveProblem()).toBe('')
     expect(shots.value.map((item) => item?.image)).toEqual(['0', '1', '2'])
+  })
+
+  it('URL と取得の手順をコピーすると、最後の取得のうしろに順に付く', async () => {
+    addStep(1, 'goto')
+    rewriteStep(1, 'https://example.com/list')
+    await check()
+    const kinds = () => editedFlow().actions.map(({ kind }) => kind)
+    const before = kinds()
+    copyStep(steps.value[1]!.id)
+    expect(kinds()).toEqual([...before, 'extract', 'goto'])
+    expect([showsLastTake(), editedFlow().fields]).toEqual([false, []])
+    expect(selected.value).toBe(steps.value.at(-1)!.id)
+    expect([shownShot() != null, isConfirmed()]).toEqual([true, false])
+    copyStep(steps.value.at(-2)!.id)
+    expect(kinds()).toEqual([...before, 'extract', 'goto', 'extract'])
+    expect(picks.value).toEqual([{ name: '価格', css: 'p' }])
+    renamePick(0, '価格 2')
+    expect(steps.value.at(-3)!.picks[0]!.name).toBe('価格')
+    await check()
+    expect(saveProblem()).toBe('')
+  })
+
+  it('最後の取得をコピーでき、ログインの印は写さない', () => {
+    const count = steps.value.length
+    copyStep('take')
+    expect(steps.value.slice(count).map(({ kind }) => kind)).toEqual(['extract', 'extract'])
+    const at = steps.value.findIndex(({ kind }) => kind === 'click')
+    markLoginEnd(at, true)
+    copyStep(steps.value[at]!.id)
+    expect(steps.value.at(-1)).not.toHaveProperty('endsLogin')
   })
 
   it('ほかの取得と同じ名前は使えず、最後の取得は空でもよい', () => {
@@ -1125,6 +1165,74 @@ describe('一覧', () => {
     expect(picks.value[0]!.rows).toEqual([['1円'], ['2円']])
   })
 
+  it('先頭の件を飛ばしてから、件数を数える', async () => {
+    await openList()
+    skipRows(0, '1')
+    limitList(0, '2')
+    expect(rowsOf(0)).toEqual([['a1'], ['a2']])
+    expect(framedRows()).toHaveLength(2)
+    await check()
+    expect(requests.at(-1)?.lists).toMatchObject([{ skip: 1, limit: 2 }])
+    skipRows(0, '0')
+    expect(picks.value[0]!.list).not.toHaveProperty('skip')
+  })
+
+  it('選んだ項目がない件を飛ばし、項目を並び替えても条件が残る', async () => {
+    await openList()
+    pickText(texts[5]!)
+    renameCell(0, 1, 'tag')
+    requireCell(0, 1)
+    limitList(0, '2')
+    expect(rowsOf(0)).toEqual([
+      ['a0', 't10'],
+      ['a2', 't12'],
+    ])
+    expect(framedRows()).toHaveLength(2)
+    moveCell(0, 1, 0)
+    expect(rowsOf(0)).toEqual([
+      ['t10', 'a0'],
+      ['t12', 'a2'],
+    ])
+    await check()
+    expect(requests.at(-1)?.lists[0]!.cells).toEqual([
+      { css: expect.any(String), many: false, required: true },
+      { css: 'a', many: false },
+    ])
+    requireCell(0, null)
+    expect(rowsOf(0)).toHaveLength(2)
+    expect(rowsOf(0)?.[1]).toEqual([null, 'a1'])
+  })
+
+  it('条件で選ばれなかった行の文字を押しても、項目は外れない', async () => {
+    await openList()
+    pickText(texts[5]!)
+    requireCell(0, 1)
+    limitList(0, '1')
+    const others = texts.filter(({ rows }) => rows.some(({ css, index }) => css === 'li' && index))
+    expect(framedRows().map((row) => 'index' in row && row.index)).toEqual([0])
+    for (const source of others) pickText(source)
+    expect(picks.value[0]!.list!.cells).toHaveLength(2)
+  })
+
+  it('確かめた値も、項目と一緒に並び替える', async () => {
+    await openList()
+    pickText(texts[5]!)
+    picks.value = picks.value.map((pick) => ({ ...pick, rows: [['a', 'b']] }))
+    moveCell(0, 0, 1)
+    expect(rowsOf(0)).toEqual([['b', 'a']])
+    expect(picks.value[0]!.list!.cells[1]!.css).toBe('a')
+  })
+
+  it('値を並び替えると、返す順番が変わり、選んでいる一覧も付いていく', async () => {
+    await openList()
+    picks.value = [...picks.value, { name: 'x', css: 'x' }, { name: 'y', css: 'y' }]
+    movePick(0, 2)
+    expect(editedFlow().fields.map(({ css }) => css)).toEqual(['x', 'y', 'li'])
+    expect(taking.value).toEqual({ kind: 'cells', pick: 2 })
+    movePick(0, 1)
+    expect(taking.value).toEqual({ kind: 'cells', pick: 2 })
+  })
+
   it('範囲を狭めても広げても、残せる項目は引き継ぐ', async () => {
     await openTexts()
     pickText(texts[1]!)
@@ -1324,6 +1432,6 @@ describe('一覧', () => {
 
   it('件数を絞ると、その外の行は取得しないものとして見せる', () => {
     const place = { css: 'li', list: { limit: 1, cells: [{ name: '', css: 'a' }] } }
-    expect([texts[0]!, texts[3]!].map((text) => cellAt(text, place))).toEqual([0, -1])
+    expect([texts[0]!, texts[3]!].map((text) => cellAt(text, place, texts))).toEqual([0, -1])
   })
 })
