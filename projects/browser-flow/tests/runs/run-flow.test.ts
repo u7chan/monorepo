@@ -96,6 +96,19 @@ describe('途中で URL を開く', () => {
 })
 
 describe('画像の取得', () => {
+  it('ログには、画像ごとの HTML の次に、その画像から取得した名前を残す', async () => {
+    const { origin } = started(
+      servePage(`<img id="a" src="/silver.png" srcset="/bronze.png 1x"><img id="b" src="/silver.png">
+        <ul><li><picture><source srcset="/gold.png"><img src="/default.png"></picture></li></ul>`),
+    )
+    const details: string[] = []
+    const list = plainList('img')
+    const fields = [{ name: 'a', css: '#a' }, { name: 'b', css: '#b' }, list]
+    await runFlow(flowWith(origin, fields), { ...options, onDetail: (text) => details.push(text) })
+    const names = details.flatMap((text, at) => (text.startsWith('<img') ? [details[at + 1]] : []))
+    expect(names).toEqual(['bronze', 'silver', 'gold'].map((name) => `画像のファイル名: ${name}`))
+  })
+
   it('ファイル名を、拡張子とクエリーを除いて返す', async () => {
     const { origin } = started(
       servePage(`<img class="rank" src="/img/rank_gold.png?ver=1.70">

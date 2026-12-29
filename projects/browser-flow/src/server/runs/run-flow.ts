@@ -97,6 +97,8 @@ function readValue({ mask, detail }: Session, taken: Taken, isLogged = true): st
   const isSecret = [value, content, inner].some((text) => mask(text) !== text)
   // HTML の中の一致だけを伏せて済ませない: タグで分かれた値は一致せず、そのまま残る
   if (isLogged) detail(isSecret ? '***' : source)
+  // HTML だけで済ませない: picture などで選ばれた画像の名前は、img の HTML に出ないことがある
+  if (isLogged && !isSecret && taken.image !== null && value) detail(`画像のファイル名: ${value}`)
   return value
 }
 

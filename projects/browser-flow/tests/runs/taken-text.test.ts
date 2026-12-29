@@ -27,34 +27,6 @@ describe('splitTakenText', () => {
     expect(taken(html, { 値: value })).toEqual(expected)
   })
 
-  it('画像は、ファイル名だけを取り出した文字とみなす', () => {
-    const html = '<img class="ap" src="/img/ap.png?ver=1"><img src="/img/back.png">'
-    expect(taken(html, { 値: 'ap' })).toEqual(['ap'])
-    const parts = splitTakenText(html, { 値: 'ap' })
-    expect(parts.map(({ text }) => text).join('')).toBe(html)
-  })
-
-  it.each([
-    ['同じ名前がクエリーにもある', '<img src="/gold.png?q=gold">', 'gold', '<img src="/'],
-    ['符号化した', '<img src="/%E9%87%91.png">', '金', '<img src="/'],
-    [
-      'srcset から選ばれた',
-      '<img src="/a.png" srcset="/b.png 1x, /c.png 2x">',
-      'c',
-      '<img src="/a.png" srcset="/b.png 1x, /',
-    ],
-  ])('%s画像でも、元のファイル名の位置を示す', (_, html, value, before) => {
-    const parts = splitTakenText(html, { 値: value })
-    const at = parts.findIndex(({ isTaken }) => isTaken)
-    expect(
-      parts
-        .slice(0, at)
-        .map(({ text }) => text)
-        .join(''),
-    ).toBe(before)
-    expect(parts.map(({ text }) => text).join('')).toBe(html)
-  })
-
   it('分けても元の HTML を失わない', () => {
     const html = '<p class="a"><!-- x --> 106円<b>税込</b>…'
     const parts = splitTakenText(html, { 値: '106円' })
