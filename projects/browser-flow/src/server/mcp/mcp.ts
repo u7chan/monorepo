@@ -91,7 +91,7 @@ export function createMcp(service: Service, waitMs = defaultWaitMs) {
       'list_flows',
       {
         description:
-          '人が作り、Agent に許可したフロー（ブラウザーを操作して Web ページの値を取得する手順）の一覧を返す。fields は取得できる値の名前。runnable が false のフローは、人が画面で設定するまで実行できない。lastRun の runId を get_run に渡すと、実行し直さずに前回の値を読める',
+          '人が作り、Agent に許可したフロー（ブラウザーを操作して Web ページの値を取得する手順）の一覧を返す。fields は取得できる値の名前。オブジェクトの中の値は user.name のように . でつなぎ、名前そのものに含まれる . と \\ の前には \\ を付ける。runnable が false のフローは、人が画面で設定するまで実行できない。lastRun の runId を get_run に渡すと、実行し直さずに前回の値を読める',
         annotations: { readOnlyHint: true, openWorldHint: false },
       },
       async () => reply({ flows: (await allowedFlows()).map(describeFlow) }),

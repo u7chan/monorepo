@@ -1,8 +1,8 @@
+import { pathOf } from '../../shared/fields'
 import { useEffect, useRef } from 'hono/jsx/dom'
 import { Button } from '../ui/button'
 import { Choices } from '../ui/choices'
 import { ShotImage } from './shot-image'
-import { fullName } from './key-labels'
 import './shots-dialog.css'
 import { closeShots, isNaming, moveShot, showShot, viewing, type Frame } from './shots-store'
 
@@ -49,7 +49,7 @@ function KeyBar({ hiddenKeys }: { hiddenKeys: string[][] }) {
         <div class="hidden-keys">
           写真に写っていないキー:
           {hiddenKeys.map((key) => (
-            <code key={fullName(key)}>{fullName(key)}</code>
+            <code key={pathOf(key)}>{pathOf(key)}</code>
           ))}
         </div>
       )}

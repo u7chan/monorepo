@@ -1,5 +1,5 @@
 import { signal } from 'hono/jsx/signal'
-import { keysOf, repeatedKeys } from '../../shared/fields'
+import { keysOf, pathOf, repeatedKeys } from '../../shared/fields'
 import { operationsOf } from '../../shared/login'
 import { describeTarget } from '../../shared/describe'
 import { normalizePageUrl } from '../../shared/page-url'
@@ -752,7 +752,7 @@ function repeatedIn(take: Take): string[][] {
 }
 
 export const repeatedNames = () =>
-  repeatedIn({ picks: picks.value, group: group.value }).map((key) => key.join('.'))
+  repeatedIn({ picks: picks.value, group: group.value }).map(pathOf)
 
 export function sameGroupSteps(): number[] {
   const name = group.value?.trim()

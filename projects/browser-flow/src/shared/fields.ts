@@ -15,6 +15,10 @@ export const takesOf = ({
 export const keysOf = ({ fields, group }: NamedTake): string[][] =>
   fields.map(({ name }) => (group === undefined ? [name] : [group, name]))
 
+// そのままつながない: 直下の「a.b」と、a の中の b が同じ表記になる
+export const pathOf = (key: string[]): string =>
+  key.map((name) => name.replace(/[\\.]/g, '\\$&')).join('.')
+
 export function repeatedKeys(takes: NamedTake[]): string[][] {
   const groups = takes.flatMap(({ fields, group }) =>
     group !== undefined && fields.length ? [group] : [],
