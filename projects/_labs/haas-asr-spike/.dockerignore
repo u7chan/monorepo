@@ -1,0 +1,8 @@
+node_modules
+samples
+out
+tools
+.env
+.env.*
+*.log
+.git

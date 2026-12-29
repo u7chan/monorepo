@@ -6,8 +6,8 @@ const app = createApp({ speechUrl, allowedHost: process.env.ALLOWED_HOST, ...(aw
 const server = Bun.serve({
   hostname: process.env.HOST ?? '127.0.0.1',
   port: Number(process.env.PORT ?? 8791),
-  // 既定の 10 秒では、1 分の録音の処理中に接続が切れる
-  idleTimeout: 120,
+  // 既定の 10 秒では処理中に接続が切れる。遅い CPU や順番待ちに備え、Bun の上限にする
+  idleTimeout: 255,
   fetch: app.fetch,
 })
 console.log(`Open http://localhost:${server.port}/ (speech: ${speechUrl})`)
