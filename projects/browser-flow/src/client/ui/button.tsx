@@ -4,6 +4,7 @@ import './button.css'
 type ButtonProps = {
   type?: 'button' | 'submit'
   look?: 'primary' | 'outline' | 'quiet' | 'danger'
+  title?: string
   disabled?: boolean
   onClick?: () => void
   children: Child
@@ -12,12 +13,20 @@ type ButtonProps = {
 export function Button({
   type = 'button',
   look = 'primary',
+  title,
   disabled,
   onClick,
   children,
 }: ButtonProps) {
   return (
-    <button type={type} class="button" data-look={look} disabled={disabled} onClick={onClick}>
+    <button
+      type={type}
+      class="button"
+      data-look={look}
+      title={title}
+      disabled={disabled}
+      onClick={onClick}
+    >
       {children}
     </button>
   )

@@ -14,6 +14,7 @@ import {
   manageCredentials,
   hasLoginEnd,
   markLoginEnd,
+  setLoginRetry,
   preview,
   rewriteStep,
   shots,
@@ -175,6 +176,25 @@ function LoginEnd({ step, index }: { step: Step; index: number }) {
       </p>
       {step.endsLogin && takesBefore && (
         <p>この手順より前で値を取得しているので、今は毎回ログインします</p>
+      )}
+      {step.endsLogin && !takesBefore && (
+        <>
+          <label>
+            <input
+              type="checkbox"
+              checked={!!step.retriesLogin}
+              aria-describedby="login-retry-note"
+              onChange={(event: Event) =>
+                setLoginRetry(index, (event.currentTarget as HTMLInputElement).checked)
+              }
+            />
+            失敗したらログインからやり直す
+          </label>
+          <p id="login-retry-note">
+            ログイン済みの状態で始めて失敗したとき、覚えたログインを消して 1
+            回だけやり直します。このあとの「押す」や「入力する」も、もう一度行います
+          </p>
+        </>
       )}
       {step.endsLogin && (
         <div class="again">

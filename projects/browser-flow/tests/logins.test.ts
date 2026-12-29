@@ -18,6 +18,7 @@ let isOpenable: boolean
 let staysOnUrl: boolean
 let rotates: boolean
 let hashSession: number
+let isBroken: number | null
 
 const actions: PageAction[] = [
   fillSecret('ID'),
@@ -56,6 +57,7 @@ beforeEach(() => {
   staysOnUrl = false
   rotates = false
   hashSession = 0
+  isBroken = null
   server = serve(async (request) => {
     const { pathname } = new URL(request.url)
     if (hashSession) return html(hashPage(hashSession))
@@ -76,6 +78,7 @@ beforeEach(() => {
       return html(form)
     }
     if (!isOpenable) return new Response('', { status: 403 })
+    if (isBroken === session) return html('エラー: 再度ログインしてください')
     if (rotates) session = Math.random()
     return html(
       `<div style="width:200px;height:40px;background:#fff">${userId}</div><p>値</p><button>次へ</button>`,
@@ -100,10 +103,10 @@ async function inspect({ id = userId, extra = [] as PageAction[], saved = ['p'] 
   return { ...view, resumed }
 }
 
-async function run() {
+async function run(all = actions, css = 'p') {
   const credentials = credentialsOf()
-  const flow = flowWith(server.origin, { 値: 'p' }, actions)
-  const login = logins.open({ owner: 'a', url: server.origin, actions, credentials })
+  const flow = flowWith(server.origin, { 値: css }, all)
+  const login = logins.open({ owner: 'a', url: server.origin, actions: all, credentials })
   const details: string[] = []
   const steps: number[] = []
   const outcome = await runFlow(flow, {
@@ -323,9 +326,41 @@ describe('ログインの使い回し', () => {
     expect(await inspect()).toMatchObject({ resumed: 0 })
   })
 
+  describe('失敗したらログインからやり直す設定', () => {
+    const retrying = [actions[0]!, { ...actions[1]!, retriesLogin: true } as PageAction]
+
+    it('ログイン済みで始めて失敗したら、ログインを捨てて最初から成功させる', async () => {
+      await inspect()
+      isBroken = session
+      expect((await run()).outcome.status).toBe('failed')
+      expect(loginCount).toBe(1)
+      isBroken = null
+      await inspect()
+      isBroken = session
+      const { outcome, details, steps } = await run(retrying)
+      expect(outcome).toEqual({ status: 'succeeded', values: { 値: '値' } })
+      expect(steps).toEqual([0, 1, 2, 3, 0, 1, 2, 3])
+      expect(details).toContain('手順 4 で失敗したため、ログインからやり直します')
+      expect(loginCount).toBe(3)
+      expect((await run(retrying)).steps).toEqual([0, 1, 2, 3])
+      expect(loginCount).toBe(3)
+    })
+
+    it('ログインから始めた失敗は繰り返さず、やり直しも 1 回で止める', async () => {
+      expect((await run(retrying, '#missing')).outcome.status).toBe('failed')
+      expect(loginCount).toBe(1)
+      const { outcome, steps } = await run(retrying, '#missing')
+      expect(outcome.status).toBe('failed')
+      expect(steps).toEqual([0, 1, 2, 3, 0, 1, 2, 3])
+      expect(loginCount).toBe(2)
+    })
+  })
+
   it('時間がたつか、忘れるように頼まれたら使わない', async () => {
     await inspect()
+    expect(logins.has('a')).toBe(true)
     logins.forget('a')
+    expect(logins.has('a')).toBe(false)
     expect(await inspect()).toMatchObject({ resumed: 0 })
     logins = createLogins(1)
     await inspect()
@@ -357,5 +392,8 @@ describe('ログインの使い回し', () => {
   it('ログインの終わりは 1 つだけ受け付ける', () => {
     expect(readActions(actions)).toEqual(actions)
     expect(readActions([actions[1], actions[1]])).toBeNull()
+    const retrying = { ...actions[1], retriesLogin: true }
+    expect(readActions([retrying])).toEqual([retrying] as PageAction[])
+    expect(readActions([{ ...retrying, endsLogin: false }])?.[0]).not.toHaveProperty('retriesLogin')
   })
 })

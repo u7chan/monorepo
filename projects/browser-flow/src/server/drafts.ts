@@ -3,14 +3,14 @@ import { join } from 'node:path'
 import { validator } from 'hono/validator'
 import type { Draft, DraftContent, DraftStep, FlowProblem, PageFlow } from '../shared/types'
 import { createQueue, newId, replaceFile } from './files'
-import { readTarget } from './flows/actions'
+import { readLoginEnd, readTarget } from './flows/actions'
 import { idPattern, readPageFlow } from './flows/definition'
 import { isGroup, readFields } from './flows/fields'
 
 const isString = (value: unknown): value is string => typeof value === 'string'
 
 function readStep(value: DraftStep | undefined): DraftStep | null {
-  const { kind, target, label, text, credential = null, endsLogin } = value ?? {}
+  const { kind, target, label, text, credential = null } = value ?? {}
   if (kind === 'extract') {
     const fields = readFields(value?.fields)
     const group = value?.group
@@ -26,7 +26,7 @@ function readStep(value: DraftStep | undefined): DraftStep | null {
     label,
     text,
     credential,
-    ...(kind === 'click' && endsLogin === true && { endsLogin }),
+    ...(kind === 'click' && readLoginEnd(value)),
   }
   if (target === null) return { kind, target, ...rest }
   const place = readTarget(target)

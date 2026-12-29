@@ -5,7 +5,7 @@ export type Target =
   | { by: 'css'; css: string }
 
 export type PageOperation =
-  | { kind: 'click'; target: Target; endsLogin?: true }
+  | { kind: 'click'; target: Target; endsLogin?: true; retriesLogin?: true }
   | { kind: 'fill'; target: Target; text: string }
   | { kind: 'fill'; target: Target; credential: string }
 
@@ -60,6 +60,7 @@ export type FlowSummary = FlowRecord & {
   credentials: string[]
   missingCredentials: string[]
   agentAllowed: boolean
+  keepsLogin: boolean
   definition: PageFlow
 }
 
@@ -124,6 +125,7 @@ export type DraftStep = {
   text: string
   credential: string | null
   endsLogin?: true
+  retriesLogin?: true
   fields?: PageField[]
   group?: string
 }

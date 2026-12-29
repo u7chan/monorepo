@@ -24,8 +24,14 @@ export function readTarget(value: unknown): Target | null {
   }
 }
 
+export function readLoginEnd(value: unknown): { endsLogin?: true; retriesLogin?: true } {
+  const { endsLogin, retriesLogin } = Object(value)
+  if (endsLogin !== true) return {}
+  return { endsLogin, ...(retriesLogin === true && { retriesLogin }) }
+}
+
 function readAction(value: unknown): PageAction | null {
-  const { kind, url, target: place, text, credential, endsLogin, fields, group } = Object(value)
+  const { kind, url, target: place, text, credential, fields, group } = Object(value)
   if (kind === 'goto')
     return isText(url) && isPageUrl(url) ? { kind, url: normalizePageUrl(url) } : null
   if (kind === 'extract') {
@@ -35,7 +41,7 @@ function readAction(value: unknown): PageAction | null {
   }
   const target = readTarget(place)
   if (!target) return null
-  if (kind === 'click') return { kind, target, ...(endsLogin === true && { endsLogin }) }
+  if (kind === 'click') return { kind, target, ...readLoginEnd(value) }
   if (kind !== 'fill') return null
   if (credential !== undefined)
     return isText(credential) && credentialPattern.test(credential)

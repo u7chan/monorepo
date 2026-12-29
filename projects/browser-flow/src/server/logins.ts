@@ -1,4 +1,5 @@
 import type { Browser, BrowserContext, Page } from 'playwright'
+import { operationsOf } from '../shared/login'
 import type { PageAction, PageOperation } from '../shared/types'
 import { locate, openPage, visit, watchTraffic, type Traffic } from './browser'
 import type { Credentials } from './credentials/credentials'
@@ -66,7 +67,9 @@ export function createLogins(keepMs = defaultKeepMs) {
     if (!count) return null
     const keyOf = (operated: PageAction[]) =>
       new Bun.CryptoHasher('sha256')
-        .update(JSON.stringify([url, operated.slice(0, count), [...credentials].sort()]))
+        .update(
+          JSON.stringify([url, operationsOf(operated.slice(0, count)), [...credentials].sort()]),
+        )
         .digest('hex')
     const version = versionOf(owner)
     let used: KeptLogin | undefined
@@ -86,8 +89,16 @@ export function createLogins(keepMs = defaultKeepMs) {
 
     return {
       count,
+      retries: actions.some((action) => action.kind === 'click' && action.retriesLogin),
       drop,
       hasExpired: () => hasExpired,
+
+      restart() {
+        drop()
+        isResumed = false
+        arrivedAt = null
+        checkpointState = null
+      },
 
       async resume(browser: Browser, timeoutMs: number): Promise<Resumed | null> {
         const login = kept.get(owner)
@@ -149,5 +160,5 @@ export function createLogins(keepMs = defaultKeepMs) {
     }
   }
 
-  return { open, forget }
+  return { open, forget, has: (owner: string) => kept.has(owner) }
 }

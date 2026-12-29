@@ -1,3 +1,5 @@
+import { useEffect } from 'hono/jsx/dom'
+import { loadFlows } from '../flows/flows-store'
 import { Alert } from '../ui/alert'
 import { Button } from '../ui/button'
 import { Elapsed } from '../ui/elapsed'
@@ -36,6 +38,7 @@ function status(): string {
 }
 
 export function FlowEditor() {
+  useEffect(() => () => void loadFlows(), [])
   const busy = checking.value || savingFlow.value
   return (
     <main class="flow-editor">
