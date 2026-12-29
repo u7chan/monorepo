@@ -1,6 +1,6 @@
 export const limits = {
-  sandboxes: 2,
-  sandboxesPerUser: 1,
+  sandboxes: 4,
+  sandboxesPerUser: 2,
   workspaceMiB: 256,
   tmpMiB: 32,
   memoryMiB: 512,

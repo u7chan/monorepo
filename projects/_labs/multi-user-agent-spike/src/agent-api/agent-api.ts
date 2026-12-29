@@ -15,7 +15,7 @@ export type PromptErrorReason = "not-owner" | "busy" | "timeout" | "llm"
 export class PromptError extends Error {
   constructor(
     readonly reason: PromptErrorReason,
-    detail?: string,
+    readonly detail?: string,
   ) {
     super(detail ? `${reason}: ${detail}` : reason)
   }
@@ -28,6 +28,13 @@ export type Reply = {
   tokens: number
 }
 
+export type Observer = {
+  /** 今していること。command がなければ LLM の応答待ち */
+  progress?: (step: { command?: string }) => void
+  /** LLM の返答とは別に、利用者へ必ず伝えること */
+  notice?: (text: string) => void
+}
+
 export type AgentApiOptions = {
   store: SessionStore
   sandbox: SandboxClient
@@ -36,20 +43,31 @@ export type AgentApiOptions = {
   streamFn: StreamFn
   maxTurns?: number
   timeoutMs?: number
+  now?: () => Date
 }
+
+const clock = new Intl.DateTimeFormat("ja-JP", {
+  dateStyle: "full",
+  timeStyle: "short",
+  timeZone: "Asia/Tokyo",
+})
 
 export class AgentApi {
   private readonly running = new Set<string>()
 
   constructor(private readonly options: AgentApiOptions) {}
 
-  async prompt(key: SessionKey, text: string): Promise<Reply> {
+  async prompt(
+    key: SessionKey,
+    text: string,
+    observer: Observer = {},
+  ): Promise<Reply> {
     const definition = this.options.store.open(key, this.options.agent)
     if (!definition) throw new PromptError("not-owner")
     if (this.running.has(key.sessionId)) throw new PromptError("busy")
     this.running.add(key.sessionId)
     try {
-      return await this.run(key, definition, text)
+      return await this.run(key, definition, text, observer)
     } finally {
       this.running.delete(key.sessionId)
     }
@@ -59,6 +77,7 @@ export class AgentApi {
     key: SessionKey,
     definition: AgentDefinition,
     text: string,
+    observer: Observer,
   ): Promise<Reply> {
     const { store, sandbox, getModel, streamFn } = this.options
     const { maxTurns = 20, timeoutMs = 5 * 60_000 } = this.options
@@ -73,7 +92,9 @@ export class AgentApi {
       initialState: {
         systemPrompt: definition.systemPrompt,
         model,
-        tools: [createBashTool(sandbox, key)],
+        tools: [
+          createBashTool(sandbox, key, (notice) => observer.notice?.(notice)),
+        ],
         messages: store.messages(key),
       },
       streamFn,
@@ -88,6 +109,9 @@ export class AgentApi {
       },
     })
     agent.subscribe((event) => {
+      if (event.type === "turn_start") observer.progress?.({})
+      if (event.type === "tool_execution_start")
+        observer.progress?.({ command: String(event.args?.command ?? "") })
       if (event.type === "message_end" && event.message.role !== "system")
         added.push(event.message)
     })
@@ -98,7 +122,9 @@ export class AgentApi {
       agent.abort()
     }, timeoutMs)
     try {
-      await agent.prompt(text)
+      await agent.prompt(
+        `[現在の日本時間: ${clock.format(this.options.now?.() ?? new Date())}]\n${text}`,
+      )
     } finally {
       clearTimeout(timer)
     }

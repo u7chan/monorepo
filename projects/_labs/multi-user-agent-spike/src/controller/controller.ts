@@ -2,10 +2,14 @@ import type { ExecResult, SandboxDriver } from "./driver"
 import type { Limits } from "./limits"
 import type { Sandbox, Store } from "./store"
 
-export type Reason = "not-owner" | "no-sandbox" | "busy" | "limit"
+export type Reason =
+  "not-owner" | "no-sandbox" | "busy" | "limit" | "user-limit"
 
 export class Rejected extends Error {
-  constructor(readonly reason: Reason) {
+  constructor(
+    readonly reason: Reason,
+    readonly retryAfterMs?: number,
+  ) {
     super(reason)
   }
 }
@@ -13,6 +17,20 @@ export class Rejected extends Error {
 export type SessionKey = { userId: string; sessionId: string }
 
 export type CommandResult = ExecResult & { sandbox: "ready" | "discarded" }
+
+export type Created = {
+  created: boolean
+  /** 以前の agent-sandbox が消えたため、作り直した */
+  recreated: boolean
+  /** 同じ user の別の agent-sandbox を片付けて、枠を空けた */
+  evicted: boolean
+}
+
+export type Status = {
+  own: { used: number; limit: number }
+  all: { used: number; limit: number }
+  current: { running: boolean; expiresInMs: number } | null
+}
 
 export type ControllerOptions = {
   store: Store
@@ -41,43 +59,88 @@ export class Controller {
     this.now = options.now ?? Date.now
   }
 
-  async create(key: SessionKey): Promise<{ created: boolean }> {
+  async create(key: SessionKey): Promise<Created> {
+    let evicted = false
+    for (;;) {
+      const outcome = this.reserve(key)
+      if (outcome.type === "exists")
+        return { created: false, recreated: false, evicted }
+      if (outcome.type === "evict") {
+        await this.discard(outcome.container)
+        evicted = true
+        continue
+      }
+      const { container, recreated } = outcome
+      try {
+        await this.driver.create(container)
+      } catch (error) {
+        await this.discard(container)
+        throw error
+      }
+      this.touch(container)
+      this.store.setState(container, "ready")
+      return { created: true, recreated, evicted }
+    }
+  }
+
+  private reserve(key: SessionKey) {
     const container = `agent-sandbox-${crypto.randomUUID()}`
-    const reserved = this.store.transaction(() => {
+    return this.store.transaction(() => {
       const owner = this.store.owner(key.sessionId)
       if (owner !== undefined && owner !== key.userId)
         throw new Rejected("not-owner")
       const current = this.store.sandbox(key.sessionId)
-      if (current?.state === "ready") return false
+      if (current?.state === "ready") return { type: "exists" as const }
       if (current) throw new Rejected("busy")
       const all = this.store.sandboxes()
       const own = all.filter((sandbox) => sandbox.userId === key.userId)
       if (
         all.length >= this.limits.sandboxes ||
         own.length >= this.limits.sandboxesPerUser
-      )
-        throw new Rejected("limit")
+      ) {
+        const idle = own
+          .filter(
+            (sandbox) =>
+              sandbox.state === "ready" && !this.running.has(sandbox.container),
+          )
+          .sort((x, y) => x.usedAt - y.usedAt)[0]
+        if (idle) return { type: "evict" as const, container: idle.container }
+        if (own.length >= this.limits.sandboxesPerUser)
+          throw new Rejected("user-limit")
+        const next = Math.min(...all.map((sandbox) => sandbox.expiresAt))
+        throw new Rejected("limit", Math.max(0, next - this.now()))
+      }
       if (owner === undefined) this.store.claim(key.sessionId, key.userId)
       this.store.insert({
         ...key,
         container,
         state: "creating",
+        usedAt: this.now(),
         expiresAt: this.now() + this.idleMs,
         diesAt: this.now() + this.lifetimeMs,
       })
-      return true
+      return {
+        type: "reserved" as const,
+        container,
+        recreated: owner !== undefined,
+      }
     })
-    if (!reserved) return { created: false }
+  }
 
-    try {
-      await this.driver.create(container)
-    } catch (error) {
-      await this.discard(container)
-      throw error
+  status(userId: string, sessionId?: string): Status {
+    const all = this.store.sandboxes()
+    const own = all.filter((sandbox) => sandbox.userId === userId)
+    const current = own.find((sandbox) => sandbox.sessionId === sessionId)
+    return {
+      own: { used: own.length, limit: this.limits.sandboxesPerUser },
+      all: { used: all.length, limit: this.limits.sandboxes },
+      current: current
+        ? {
+            running: this.running.has(current.container),
+            expiresInMs: Math.max(0, current.expiresAt - this.now()),
+          }
+        : null,
     }
-    this.store.setExpiry(container, this.now() + this.idleMs)
-    this.store.setState(container, "ready")
-    return { created: true }
   }
 
   async exec(
@@ -88,10 +151,7 @@ export class Controller {
     const { container } = this.ready(key)
     if (this.running.has(container)) throw new Rejected("busy")
     this.running.add(container)
-    this.store.setExpiry(
-      container,
-      this.now() + this.limits.execMs + this.idleMs,
-    )
+    this.touch(container, this.limits.execMs)
     try {
       let sandbox: CommandResult["sandbox"] = "discarded"
       const result = await this.driver
@@ -102,6 +162,7 @@ export class Controller {
         })
         .finally(async () => {
           sandbox = await this.reapOrDiscard(container)
+          if (sandbox === "ready") this.touch(container)
         })
       return { ...result, sandbox }
     } finally {
@@ -161,6 +222,11 @@ export class Controller {
     )
   }
 
+  private touch(container: string, extraMs = 0) {
+    const now = this.now()
+    this.store.touch(container, now, now + extraMs + this.idleMs)
+  }
+
   private async reapOrDiscard(container: string) {
     try {
       await this.driver.reap(container)
@@ -168,7 +234,6 @@ export class Controller {
       await this.discard(container)
       return "discarded" as const
     }
-    this.store.setExpiry(container, this.now() + this.idleMs)
     return "ready" as const
   }
 

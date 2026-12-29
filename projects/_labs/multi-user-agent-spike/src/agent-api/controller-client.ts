@@ -1,20 +1,23 @@
 import type {
   CommandResult,
+  Created,
   Reason,
   SessionKey,
+  Status,
 } from "../controller/controller"
 
 export class ControllerError extends Error {
   constructor(
     readonly status: number,
     readonly reason: Reason | string,
+    readonly retryAfterMs?: number,
   ) {
     super(`agent-sandbox-controller: ${status} ${reason}`)
   }
 }
 
 export interface SandboxClient {
-  create(key: SessionKey, signal?: AbortSignal): Promise<{ created: boolean }>
+  create(key: SessionKey, signal?: AbortSignal): Promise<Created>
   exec(
     key: SessionKey,
     command: string,
@@ -29,17 +32,21 @@ export class ControllerClient implements SandboxClient {
   ) {}
 
   create(key: SessionKey, signal?: AbortSignal) {
-    return this.call<{ created: boolean }>("/create", key, {}, signal)
+    return this.call<Created>("/create", key, {}, signal)
   }
 
   exec(key: SessionKey, command: string, signal?: AbortSignal) {
     return this.call<CommandResult>("/exec", key, { command }, signal)
   }
 
+  status(userId: string, sessionId?: string) {
+    return this.call<Status>("/status", { userId, sessionId })
+  }
+
   private async call<T>(
     path: string,
-    key: SessionKey,
-    extra: Record<string, unknown>,
+    key: { userId: string; sessionId?: string },
+    extra: Record<string, unknown> = {},
     signal?: AbortSignal,
   ): Promise<T> {
     const response = await fetch(`http://controller${path}`, {
@@ -53,9 +60,16 @@ export class ControllerClient implements SandboxClient {
       }),
       signal,
     })
-    const body = (await response.json()) as T & { error?: string }
+    const body = (await response.json()) as T & {
+      error?: string
+      retryAfterMs?: number
+    }
     if (!response.ok)
-      throw new ControllerError(response.status, body.error ?? "unknown")
+      throw new ControllerError(
+        response.status,
+        body.error ?? "unknown",
+        body.retryAfterMs,
+      )
     return body
   }
 }

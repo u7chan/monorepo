@@ -7,13 +7,14 @@ export type Sandbox = {
   userId: string
   container: string
   state: SandboxState
+  usedAt: number
   expiresAt: number
   /** 使い続けていても、この時刻にコンテナ自体が終了する */
   diesAt: number
 }
 
 const columns =
-  "session_id AS sessionId, user_id AS userId, container, state, expires_at AS expiresAt, dies_at AS diesAt"
+  "session_id AS sessionId, user_id AS userId, container, state, used_at AS usedAt, expires_at AS expiresAt, dies_at AS diesAt"
 
 export class Store {
   private readonly db: Database
@@ -33,6 +34,7 @@ export class Store {
         user_id TEXT NOT NULL,
         container TEXT NOT NULL UNIQUE,
         state TEXT NOT NULL CHECK (state IN ('creating', 'ready', 'removing')),
+        used_at INTEGER NOT NULL,
         expires_at INTEGER NOT NULL,
         dies_at INTEGER NOT NULL,
         FOREIGN KEY (session_id, user_id) REFERENCES sessions (session_id, user_id)
@@ -73,13 +75,14 @@ export class Store {
   insert(sandbox: Sandbox) {
     this.db
       .query(
-        "INSERT INTO sandboxes (session_id, user_id, container, state, expires_at, dies_at) VALUES (?, ?, ?, ?, ?, ?)",
+        "INSERT INTO sandboxes (session_id, user_id, container, state, used_at, expires_at, dies_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
       )
       .run(
         sandbox.sessionId,
         sandbox.userId,
         sandbox.container,
         sandbox.state,
+        sandbox.usedAt,
         sandbox.expiresAt,
         sandbox.diesAt,
       )
@@ -89,6 +92,13 @@ export class Store {
     this.db
       .query("UPDATE sandboxes SET state = ? WHERE container = ?")
       .run(state, container)
+  }
+
+  touch(container: string, usedAt: number, expiresAt: number) {
+    this.db
+      .query("UPDATE sandboxes SET used_at = ? WHERE container = ?")
+      .run(usedAt, container)
+    this.setExpiry(container, expiresAt)
   }
 
   setExpiry(container: string, expiresAt: number) {
