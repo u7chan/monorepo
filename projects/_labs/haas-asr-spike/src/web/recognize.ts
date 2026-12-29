@@ -5,7 +5,6 @@ import { decode, RATE, wav } from '../audio'
 import { MAX_SECONDS } from './limits'
 
 const MODES = ['verbatim', 'intended']
-const GRACE_SECONDS = 5
 
 export class RecognizeError extends Error {
   constructor(
@@ -17,7 +16,7 @@ export class RecognizeError extends Error {
   }
 }
 
-export async function recognize(speechUrl: string, file: unknown, mode: unknown, signal: AbortSignal) {
+export async function recognize(speechUrl: string, file: unknown, mode: unknown, graceSeconds: number, signal: AbortSignal) {
   if (!(file instanceof File) || file.size === 0) throw new RecognizeError(400, '音声がありません。', 'file')
   if (typeof mode !== 'string' || !MODES.includes(mode)) throw new RecognizeError(400, '書き方の指定が不正です。', 'transcript_mode')
 
@@ -28,7 +27,7 @@ export async function recognize(speechUrl: string, file: unknown, mode: unknown,
     // Safari の MP4 は末尾に索引があり、パイプでは読めない
     const path = join(dir, 'recording')
     await Bun.write(path, file)
-    pcm = await decode(path, RATE, [], MAX_SECONDS + GRACE_SECONDS + 1)
+    pcm = await decode(path, RATE, [], MAX_SECONDS + graceSeconds + 1)
   } catch {
     throw new RecognizeError(400, '音声を読み取れませんでした。', 'file')
   } finally {
@@ -36,7 +35,7 @@ export async function recognize(speechUrl: string, file: unknown, mode: unknown,
   }
   const audioSeconds = pcm.length / RATE
   if (audioSeconds === 0) throw new RecognizeError(400, '音声がありません。', 'file')
-  if (audioSeconds > MAX_SECONDS + GRACE_SECONDS) throw new RecognizeError(413, `音声は ${MAX_SECONDS} 秒までです。`, 'file')
+  if (audioSeconds > MAX_SECONDS + graceSeconds) throw new RecognizeError(413, `音声は ${MAX_SECONDS} 秒までです。`, 'file')
 
   // chunking_strategy は文字の欠落が増えたため付けない（README 参照）
   const form = new FormData()

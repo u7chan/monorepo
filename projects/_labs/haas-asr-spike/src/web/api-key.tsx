@@ -1,5 +1,5 @@
 /** @jsxImportSource hono/jsx/dom */
-import { useEffect, useState } from 'hono/jsx'
+import { useEffect, useRef, useState } from 'hono/jsx'
 import type { KeyInfo } from './keys'
 
 const formatDate = (time: number) => new Date(time).toLocaleString('ja-JP', { dateStyle: 'medium', timeStyle: 'short' })
@@ -28,6 +28,7 @@ export function ApiKeyPanel({ token, onToken }: { token: string; onToken: (token
   const [busy, setBusy] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [error, setError] = useState('')
+  const closed = useRef(false)
 
   const request = async (path = '', method = 'POST') => {
     setBusy(true)
@@ -35,6 +36,7 @@ export function ApiKeyPanel({ token, onToken }: { token: string; onToken: (token
     try {
       const response = await fetch(`/api/key${path}`, { method })
       const body = (await response.json()) as { key: KeyInfo | null; token?: string; error?: string }
+      if (closed.current) return
       if (!response.ok) throw new Error(body.error)
       setKey(body.key)
       setLoaded(true)
@@ -46,7 +48,12 @@ export function ApiKeyPanel({ token, onToken }: { token: string; onToken: (token
       setBusy(false)
     }
   }
-  useEffect(() => void request('', 'GET'), [])
+  useEffect(() => {
+    void request('', 'GET')
+    return () => {
+      closed.current = true
+    }
+  }, [])
 
   const url = `${location.origin}/v1/audio/transcriptions`
   const curl = [

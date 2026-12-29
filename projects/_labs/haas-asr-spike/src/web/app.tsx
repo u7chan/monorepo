@@ -12,6 +12,7 @@ import { recognize, RecognizeError } from './recognize'
 const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]']
 const SESSION_COOKIE = 'haas_asr_session'
 const BROKEN_AUTH = 'PIN の保存データを読み取れません。README の「PIN」を確認してください。'
+const GRACE_SECONDS = 5
 const PUBLIC_DIR = resolve(import.meta.dir, '../../public')
 const PUBLIC_FILES = {
   'favicon.svg': 'image/svg+xml',
@@ -146,7 +147,7 @@ export function createApp({ speechUrl, clientJs, css, allowedHost, auth, keys, t
     async (c) => {
       const { file, mode } = await c.req.parseBody()
       try {
-        return c.json(await recognize(speechUrl, file, mode, c.req.raw.signal))
+        return c.json(await recognize(speechUrl, file, mode, GRACE_SECONDS, c.req.raw.signal))
       } catch (error) {
         if (!(error instanceof RecognizeError)) throw error
         return c.json({ error: error.message }, error.status)

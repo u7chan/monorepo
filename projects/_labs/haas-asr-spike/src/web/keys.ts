@@ -6,6 +6,14 @@ type Stored = { hash: string; prefix: string; createdAt: number; lastUsedAt: num
 export type KeyInfo = Omit<Stored, 'hash'>
 export type KeyStore = ReturnType<typeof createKeyStore>
 
+const isStored = (value: Partial<Stored> | null): value is Stored =>
+  typeof value?.hash === 'string' &&
+  /^[0-9a-f]{64}$/.test(value.hash) &&
+  typeof value.prefix === 'string' &&
+  typeof value.createdAt === 'number' &&
+  (value.lastUsedAt === null || typeof value.lastUsedAt === 'number') &&
+  typeof value.enabled === 'boolean'
+
 const digest = (token: string) => createHash('sha256').update(token).digest()
 
 export function createKeyStore({ dataDir, now = Date.now }: { dataDir: string; now?: () => number }) {
@@ -13,8 +21,8 @@ export function createKeyStore({ dataDir, now = Date.now }: { dataDir: string; n
 
   const read = (): Stored | null => {
     try {
-      const stored = JSON.parse(readFileSync(path, 'utf8')) as Stored
-      if (!/^[0-9a-f]{64}$/.test(stored.hash)) throw new Error('Invalid API key hash')
+      const stored = JSON.parse(readFileSync(path, 'utf8')) as Partial<Stored> | null
+      if (!isStored(stored)) throw new Error('Invalid API key data')
       return stored
     } catch (error) {
       if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) console.error('Failed to read the API key', error)

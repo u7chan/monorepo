@@ -4,6 +4,8 @@ import type { KeyStore } from './keys'
 import { recognize, RecognizeError } from './recognize'
 
 const MAX_REQUESTS = 2
+// 0 にすると、圧縮時に付く無音のせいで 60 秒ちょうどの音声も弾かれる
+const GRACE_SECONDS = 0.5
 const RETRY_SECONDS = 20
 
 type Status = 400 | 401 | 413 | 429 | 502
@@ -54,7 +56,7 @@ export function createExternalApi({ speechUrl, keys }: { speechUrl: string; keys
         return fail(c, 400, 'unsupported_value', '対応している言語は日本語（ja）だけです。', 'language')
       }
       try {
-        const { text } = await recognize(speechUrl, body.file, body.transcript_mode ?? 'verbatim', c.req.raw.signal)
+        const { text } = await recognize(speechUrl, body.file, body.transcript_mode ?? 'verbatim', GRACE_SECONDS, c.req.raw.signal)
         return format === 'text' ? c.text(text) : c.json({ text })
       } catch (error) {
         if (!(error instanceof RecognizeError)) throw error

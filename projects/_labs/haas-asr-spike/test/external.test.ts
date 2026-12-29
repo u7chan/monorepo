@@ -154,8 +154,12 @@ test('キーの管理は、ログインしていないか別オリジンから�
 
 test('保存データが壊れているとキーは使えず、作り直せる', async () => {
   const token = await createKey()
-  writeFileSync(join(dataDir, 'api-key.json'), '{}')
-  expect((await call(token)).status).toBe(401)
+  const path = join(dataDir, 'api-key.json')
+  const stored = JSON.parse(readFileSync(path, 'utf8')) as object
+  for (const broken of [{}, null, { ...stored, enabled: 'false' }, { ...stored, enabled: undefined }, { ...stored, createdAt: 'x' }]) {
+    writeFileSync(path, JSON.stringify(broken))
+    expect((await call(token)).status).toBe(401)
+  }
   expect((await call(await createKey())).status).toBe(200)
 })
 
@@ -184,6 +188,16 @@ test('対応していない指定や音声は、原因の項目を付けて返�
     expect((await errorOf(response)).param).toBe(param)
   }
   expect(received).toBeUndefined()
+})
+
+test('60 秒ちょうどは mp3 でも受け付け、61 秒は拒否する', async () => {
+  const token = await createKey()
+  const path = join(dataDir, 'minute.mp3')
+  const encoder = Bun.spawn(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'anullsrc=r=16000:cl=mono', '-t', '60', '-write_xing', '0', path])
+  expect(await encoder.exited).toBe(0)
+  expect((await call(token, { file: audio(60) })).status).toBe(200)
+  expect((await call(token, { file: new File([await Bun.file(path).arrayBuffer()], 'minute.mp3') })).status).toBe(200)
+  expect((await call(token, { file: audio(61) })).status).toBe(413)
 })
 
 test('文字起こしサーバーの失敗は 502 になる', async () => {
