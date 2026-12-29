@@ -1,7 +1,11 @@
 import { errors, type Page } from 'playwright'
+import { imageName } from '../../shared/image-name'
 import { BrowserError } from '../browser'
 
-export type Taken = { content: string; source: string; inner: string }
+export type Taken = { content: string; source: string; inner: string; image: string | null }
+
+export const valueOf = ({ content, image }: Pick<Taken, 'content' | 'image'>): string =>
+  image === null ? content.trim() : imageName(image)
 
 export type RowPlace = {
   css: string
@@ -21,6 +25,7 @@ function readRows(
         content: (element as HTMLElement).innerText ?? element.textContent ?? '',
         source: element.outerHTML,
         inner: element.textContent ?? '',
+        image: element instanceof HTMLImageElement ? element.currentSrc || element.src : null,
       }))
     }),
   )

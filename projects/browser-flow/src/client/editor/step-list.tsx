@@ -122,6 +122,9 @@ function AddMenu({ index }: { index: number }) {
       <button type="button" onClick={() => addStep(index, 'fill')}>
         入力する
       </button>
+      <button type="button" onClick={() => addStep(index, 'goto')}>
+        URL を開く
+      </button>
       <button type="button" onClick={() => addStep(index, 'extract')}>
         値を取得
       </button>
@@ -213,6 +216,12 @@ function summarizeStep(step: Step): string {
   return describeStep(step)
 }
 
+// 「URL を開く」は含めない: 見出しに移すと、URL の欄からフォーカスを奪う
+function isNew({ kind, picks, target }: Step): boolean {
+  if (kind === 'extract') return !picks.length
+  return kind !== 'goto' && !target
+}
+
 export function StepList() {
   return (
     <div class="step-list" role="group" aria-label="手順">
@@ -237,7 +246,7 @@ export function StepList() {
             summary={summarizeStep(step)}
             progress={stepProgress(index)}
             endsLogin={!!step.endsLogin}
-            isNew={step.kind === 'extract' ? !step.picks.length : !step.target}
+            isNew={isNew(step)}
             onRemove={() => {
               removing.value = step.id
             }}

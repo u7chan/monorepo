@@ -64,7 +64,7 @@ import {
   stopped,
   takeProgress,
 } from '../../src/client/editor/editor-store'
-import { suggestedSpots } from '../../src/client/editor/list-range'
+import { stacked, suggestedSpots } from '../../src/client/editor/list-range'
 import { cellAt, listRows } from '../../src/client/editor/picked-list'
 import { flowList } from '../../src/client/flows/flows-store'
 import { eventLine, readView, respondView } from '../helpers'
@@ -176,6 +176,53 @@ beforeEach(() => {
 
 afterEach(() => {
   globalThis.fetch = realFetch
+})
+
+describe('写真の候補の重なり', () => {
+  const at = (text: string, size: number, image?: true): PageText => ({
+    ...price,
+    text,
+    image,
+    width: size,
+    height: size,
+  })
+
+  it('同じ要素の文字より画像を手前に、背景の画像は文字より奥に置く', () => {
+    const order = (texts: PageText[]) => stacked(texts).map(({ text }) => text)
+    expect(order([at('文字', 50), at('アイコン', 20, true)])).toEqual(['文字', 'アイコン'])
+    expect(order([at('文字', 50), at('背景', 90, true)])).toEqual(['背景', '文字'])
+  })
+})
+
+describe('途中で URL を開く手順', () => {
+  it('正しい URL を入れるまで送らず、入れて確かめると保存できる', async () => {
+    openEditor()
+    changeAddress(url)
+    addStep(0, 'goto')
+    expect(stepProgress(0).text).toBe('URL を入力')
+    rewriteStep(0, 'file:///a')
+    expect(stepProgress(0).text).toBe('URL を直す')
+    await check()
+    expect(requests.at(-1)?.actions).toEqual([])
+    rewriteStep(0, ' https://example.com/b ')
+    await check()
+    expect(requests.at(-1)?.actions).toEqual([{ kind: 'goto', url: 'https://example.com/b' }])
+    select('take')
+    pickText(price)
+    renamePick(0, '価格')
+    expect(saveProblem()).toBe('')
+  })
+
+  it('保存した URL を編集画面に戻し、変えたら確かめ直させる', () => {
+    const flow = savedFlow()
+    flow.definition.actions = [{ kind: 'goto', url: 'https://example.com/b' }]
+    openEditor(flow)
+    expect(steps.value[0]?.text).toBe('https://example.com/b')
+    expect(editedFlow()).toEqual(flow.definition)
+    expect(saveProblem()).toBe('')
+    rewriteStep(0, 'https://example.com/c')
+    expect(saveProblem()).toContain('確かめると')
+  })
 })
 
 describe('フローを新しく作る', () => {

@@ -9,7 +9,10 @@ export type PageOperation =
   | { kind: 'fill'; target: Target; text: string }
   | { kind: 'fill'; target: Target; credential: string }
 
-export type PageAction = PageOperation | { kind: 'extract'; fields: PageField[]; group?: string }
+export type PageMove = { kind: 'goto'; url: string }
+
+export type PageAction =
+  PageOperation | PageMove | { kind: 'extract'; fields: PageField[]; group?: string }
 
 export type RowValue = string | null | string[]
 
@@ -64,7 +67,7 @@ type Place = Box & { css: string }
 
 export type PageRow = { css: string; index: number; cell: string; many?: string }
 
-export type PageText = Place & { text: string; rows: PageRow[] }
+export type PageText = Place & { text: string; rows: PageRow[]; image?: true }
 
 export type PageControl = Place & { kind: PageOperation['kind']; name: string; password: boolean }
 

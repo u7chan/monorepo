@@ -18,6 +18,8 @@ function readStep(value: DraftStep | undefined): DraftStep | null {
     const empty = { target: null, label: '', text: '', credential: null }
     return { kind, ...empty, fields, ...(group !== undefined && { group }) }
   }
+  if (kind === 'goto')
+    return isString(text) ? { kind, target: null, label: '', text, credential: null } : null
   if ((kind !== 'click' && kind !== 'fill') || !isString(label) || !isString(text)) return null
   if (credential !== null && !isString(credential)) return null
   const rest = {

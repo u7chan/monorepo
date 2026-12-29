@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import {
   describeStep,
+  describeSteps,
   parseFlow,
   requiredCredentials,
   stepsOf,
@@ -99,6 +100,27 @@ describe('parseFlow', () => {
       expect(() => parse({ actions, group })).toThrow(message)
     })
   })
+
+  it('途中で開く URL の表記を整え、手順では別のサイトのときだけサイト名も示す', () => {
+    const urls = ['HTTPS://user:pass@EXAMPLE.com/a', 'https://other.example/b']
+    const parsed = parse({ actions: urls.map((url) => ({ kind: 'goto', url })) })
+    expect(parsed.actions).toEqual([
+      { kind: 'goto', url: 'https://example.com/a' },
+      { kind: 'goto', url: 'https://other.example/b' },
+    ])
+    expect(describeSteps(parsed).slice(0, 3)).toEqual([
+      '/login を開く',
+      '/a を開く',
+      'https://other.example/b を開く',
+    ])
+  })
+
+  it.each(['file:///etc/passwd', 'javascript:alert(1)', '/mypage', ''])(
+    '途中で開く URL が「%s」なら断る',
+    (url) => {
+      expect(() => parse({ actions: [{ kind: 'goto', url }] })).toThrow('正しくありません')
+    },
+  )
 
   it('JSON でないものを断る', () => {
     expect(() => parseFlow('id: sample')).toThrow('JSON を読めません')

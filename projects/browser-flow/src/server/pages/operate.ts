@@ -1,8 +1,8 @@
 import type { Credentials } from '../credentials/credentials'
 import type { ElementHandle, Locator, Page } from 'playwright'
 import { describeAction } from '../../shared/describe'
-import type { PageOperation, Target } from '../../shared/types'
-import { BrowserError, explain, fillSecret, locate } from '../browser'
+import type { PageMove, PageOperation, Target } from '../../shared/types'
+import { BrowserError, explain, fillSecret, locate, visit } from '../browser'
 import type { Entered } from './cover'
 
 export class OperationError extends BrowserError {}
@@ -83,11 +83,15 @@ async function fillCredential(
 
 export async function operate(
   page: Page,
-  action: PageOperation,
+  action: PageOperation | PageMove,
   secrecy: Secrecy,
-): Promise<PageOperation> {
+): Promise<PageOperation | PageMove> {
   let readable = action
   try {
+    if (action.kind === 'goto') {
+      await visit(page, action.url)
+      return action
+    }
     readable = { ...action, target: await readableTarget(page, action.target, secrecy.mask) }
     const place = locate(page, readable.target)
     if (readable.kind === 'click') await place.click()

@@ -1,6 +1,6 @@
 import type { Run, StepLog } from '../../shared/types'
 import type { Credentials } from '../credentials/credentials'
-import { describeStep, stepsOf, type Flow } from '../flows/definition'
+import { describeSteps, type Flow } from '../flows/definition'
 import type { LoginSession } from '../logins'
 import type { createRecords } from './records'
 import { runFlow, type RunFlowOptions } from './run-flow'
@@ -41,7 +41,7 @@ export function createRuns(
     let running: Run = {
       id,
       flowId,
-      steps: stepsOf(definition).map((step) => describeStep(step, mask)),
+      steps: describeSteps(definition, mask),
       step: null,
       status: 'running',
       startedAt: new Date().toISOString(),

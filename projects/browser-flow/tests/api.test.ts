@@ -214,6 +214,13 @@ describe('下書き', () => {
     expect((await list()).drafts).toEqual([])
   })
 
+  it('途中で開く URL を、入れている途中のものも含めて残す', async () => {
+    const step = { kind: 'goto', target: null, label: '', text: 'https:/', credential: null }
+    await saveDraft(null, { ...content, steps: [step] })
+    app = openApp()
+    expect((await list()).drafts).toMatchObject([{ steps: [step] }])
+  })
+
   it('オブジェクトのキーを、付けている途中の空のものも含めて残す', async () => {
     const empty = { target: null, label: '', text: '', credential: null, fields: [] }
     const grouped = { ...content, steps: [{ kind: 'extract', ...empty, group: '' }], group: 'user' }

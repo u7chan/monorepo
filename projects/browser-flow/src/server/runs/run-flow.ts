@@ -14,7 +14,7 @@ import {
 import type { Credentials } from '../credentials/credentials'
 import { originOf, readablePath, stepsOf, type Step } from '../flows/definition'
 import { coverSecrets, type Entered } from '../pages/cover'
-import { takeRows, type Taken } from '../pages/rows'
+import { takeRows, valueOf, type Taken } from '../pages/rows'
 import type { LoginSession } from '../logins'
 import { createMask } from './secrets'
 import { takeStepShot, type ShotPlace, type TakenShot } from './shots'
@@ -61,6 +61,7 @@ async function extractValue(session: Session, { name, css }: PageField) {
     content: (element as HTMLElement).innerText ?? element.textContent ?? '',
     source: element.outerHTML,
     inner: element.textContent ?? '',
+    image: element instanceof HTMLImageElement ? element.currentSrc || element.src : null,
   }))
   return readValue(session, taken)
 }
@@ -90,15 +91,15 @@ async function extractList(session: Session, { name, css }: PageField, list: Pag
   )
 }
 
-function readValue(
-  { mask, detail }: Session,
-  { content, source, inner }: Taken,
-  isLogged = true,
-): string {
-  const isSecret = [content, inner].some((text) => mask(text) !== text)
+function readValue({ mask, detail }: Session, taken: Taken, isLogged = true): string {
+  const { content, source, inner } = taken
+  const value = valueOf(taken)
+  const isSecret = [value, content, inner].some((text) => mask(text) !== text)
   // HTML の中の一致だけを伏せて済ませない: タグで分かれた値は一致せず、そのまま残る
   if (isLogged) detail(isSecret ? '***' : source)
-  return content.trim()
+  // HTML だけで済ませない: picture などで選ばれた画像の名前は、img の HTML に出ないことがある
+  if (isLogged && !isSecret && taken.image !== null && value) detail(`画像のファイル名: ${value}`)
+  return value
 }
 
 function pageAddress({ page, mask }: Session): string {
@@ -168,7 +169,7 @@ async function runSteps(session: Session, { login, onStep, onShot }: RunFlowOpti
     if (!index && login?.hasExpired())
       session.detail('前のログインが使えなかったため、ログインからやり直します')
     const places = placesOf(session.page, step)
-    if (places.length && !(await session.traffic.settle()))
+    if (index && !(await session.traffic.settle()))
       session.detail('通信が終わる前に進みました（古い内容かもしれません）')
     // 着いた直後に撮らない: 通信が続いていて、まだ中身のない画面になることが多い
     if (arrived !== null) await shoot(arrived)

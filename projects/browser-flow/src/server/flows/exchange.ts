@@ -1,6 +1,6 @@
 import { validator } from 'hono/validator'
 import type { FlowPreview } from '../../shared/types'
-import { describeStep, originOf, parseFlow, requiredCredentials, stepsOf } from './definition'
+import { describeSteps, originOf, parseFlow, requiredCredentials } from './definition'
 
 const maxLength = 100_000
 
@@ -17,7 +17,7 @@ export function previewFlow(source: string): FlowPreview {
     name: flow.name,
     description: flow.description,
     origin: originOf(flow),
-    steps: stepsOf(flow).map((step) => describeStep(step)),
+    steps: describeSteps(flow),
     credentials: requiredCredentials(flow.actions),
   }
 }

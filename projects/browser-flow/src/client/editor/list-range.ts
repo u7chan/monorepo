@@ -22,7 +22,9 @@ function sharedCells(cells: Cells): [string, number][] {
 }
 
 export function onlyCell(css: string, texts: PageText[]): string | undefined {
-  const singles = texts.map((text) => ({
+  // 画像を数えない: 飾りのアイコンが付くだけで、1 つしかない文字を自動で選べなくなる
+  const written = texts.filter(({ image }) => !image)
+  const singles = written.map((text) => ({
     ...text,
     rows: text.rows.filter(({ cell, many }) => cell !== many),
   }))
@@ -76,4 +78,19 @@ export function groupsAt(groups: PageGroup[], point: Point, current: string): Pa
   return [...new Map(found.toReversed().map((item) => [item.key, item])).values()]
     .sort((a, b) => a.area - b.area)
     .map(({ group }) => group)
+}
+
+const covers = (a: Box, b: Box) =>
+  a.x <= b.x && a.y <= b.y && a.x + a.width >= b.x + b.width && a.y + a.height >= b.y + b.height
+
+export function stacked(texts: PageText[]): PageText[] {
+  // ページの順のまま重ねない: あとから重ねた背景の画像が、上の文字や小さな画像を隠してしまう
+  // 画像をすべて奥に送らない: 同じ要素に文字があると、その文字の範囲に隠れて選べなくなる
+  const backs = texts
+    .filter(
+      (source) => source.image && texts.some((other) => other !== source && covers(source, other)),
+    )
+    .sort((a, b) => areaOf(b) - areaOf(a))
+  const behind = new Set(backs)
+  return [...backs, ...texts.filter((source) => !behind.has(source))]
 }

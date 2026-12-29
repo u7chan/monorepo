@@ -1,3 +1,4 @@
+import { isPageUrl, normalizePageUrl } from '../../shared/page-url'
 import type { PageAction, Target } from '../../shared/types'
 import { isGroup, readFields } from './fields'
 
@@ -24,7 +25,9 @@ export function readTarget(value: unknown): Target | null {
 }
 
 function readAction(value: unknown): PageAction | null {
-  const { kind, target: place, text, credential, endsLogin, fields, group } = Object(value)
+  const { kind, url, target: place, text, credential, endsLogin, fields, group } = Object(value)
+  if (kind === 'goto')
+    return isText(url) && isPageUrl(url) ? { kind, url: normalizePageUrl(url) } : null
   if (kind === 'extract') {
     const read = readFields(fields)
     if (!read || !isGroup(group)) return null

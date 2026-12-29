@@ -24,6 +24,7 @@ import {
   type Step,
 } from './editor-store'
 import { cellAt, isInList } from './picked-list'
+import { stacked } from './list-range'
 import { RangeFrames, RangeSpots } from './range-layer'
 import './step-photo.css'
 
@@ -44,14 +45,16 @@ function guide(step: Step | undefined): string {
     return step.target
       ? '入力する直前の画面です。別の欄に変えるときは、それを選んでください'
       : '入力する欄を選んでください'
+  if (step?.kind === 'goto')
+    return 'URL を開く直前の画面です。確かめると、開いた画面が次の手順に出ます'
   if (selected.value === 'open') return '開いた直後の画面です'
   const target = repicking.value === null ? undefined : picks.value[repicking.value]
   if (target) return `「${target.name}」の新しい場所を選んでください`
   if (taking.value.kind === 'range')
     return '1 件分の枠を選んでください。同じ並びの残りも、まとめて選ばれます'
   return taking.value.kind === 'cells'
-    ? '1 件の中で、欲しい文字を選んでください。ほかの件でも同じ場所が選ばれます'
-    : '欲しい文字を選んでください。もう一度選ぶと外れます'
+    ? '1 件の中で、欲しい文字や画像を選んでください。ほかの件でも同じ場所が選ばれます'
+    : '欲しい文字や画像を選んでください。もう一度選ぶと外れます'
 }
 
 function warning({ cropped, settled }: PageShot): string {
@@ -160,7 +163,7 @@ function Photo({ shot, step }: { shot: PageShot; step: Step | undefined }) {
         {isTaking && taking.value.kind === 'range' && <RangeSpots shot={shot} place={place} />}
         {isTaking &&
           taking.value.kind !== 'range' &&
-          shot.texts.map((source, index) => (
+          stacked(shot.texts).map((source, index) => (
             <TextSpot key={`t${index}`} source={source} place={place(source)} />
           ))}
       </div>
