@@ -1,9 +1,10 @@
-import { mkdirSync, rmSync } from "node:fs"
+import { mkdirSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { createApp } from "./app"
 import { Controller } from "./controller"
 import { DockerDriver } from "./docker"
 import { limits as defaults } from "./limits"
+import { removeStaleSocket } from "./socket"
 import { Store } from "./store"
 
 function positiveInteger(name: string, fallback: number) {
@@ -45,7 +46,7 @@ const controller = new Controller({
 })
 await controller.recover()
 
-rmSync(socket, { force: true })
+removeStaleSocket(socket)
 Bun.serve({
   unix: socket,
   // 既定の 10 秒では、出力のないコマンドの途中で接続が切れる。
