@@ -1,11 +1,13 @@
 import { decode, join } from './audio'
 import { errors } from './cer'
 import { loadSamples } from './samples'
+import { summarize } from './stats'
 
 const RATE = 24000
 const CHUNK_MS = 40
 const PADDING_MS = 300
 const SILENCE_MS = 500
+const DRAIN_MS = 15000
 const BASE = process.env.BASE_URL ?? 'http://127.0.0.1:8080/v1'
 const samples = await loadSamples(Number(Bun.argv[2] ?? 4))
 const pcm = join(await Promise.all(samples.map((sample) => decode(sample.path, RATE))), 1.5, RATE)
@@ -62,19 +64,15 @@ for (let i = 0; i * size < pcm.length; i++) {
   const part = pcm.slice(i * size, (i + 1) * size)
   socket.send(JSON.stringify({ type: 'input_audio_buffer.append', audio: Buffer.from(part.buffer).toString('base64') }))
 }
-const deadline = performance.now() + 15000
-while ([...utterances.values()].some((u) => u.completed === undefined) && performance.now() < deadline) await Bun.sleep(50)
+// 処理が遅れると speech_started 自体が後から届くため、全発話の確定を見ても早くは閉じられない
+await Bun.sleep(DRAIN_MS)
 socket.close()
 
 const all = [...utterances.values()]
 const done = all.filter((u) => u.completed !== undefined && u.end !== undefined)
-const stats = (values: number[]) => {
-  const sorted = values.sort((a, b) => a - b)
-  return `median ${Math.round(sorted[Math.floor(sorted.length / 2)])}ms  max ${Math.round(sorted.at(-1)!)}ms`
-}
 const error = errors(samples.map((s) => s.text).join(''), done.map((u) => u.text).join(''))
 console.log(`audio ${(pcm.length / RATE).toFixed(0)}s  utterances ${done.length}/${all.length}  deltas ${all.reduce((n, u) => n + u.deltas, 0)}`)
-console.log(`speech start -> first text   ${stats(done.filter((u) => u.first !== undefined).map((u) => u.first! - u.start))}`)
-console.log(`speech end -> completed      ${stats(done.map((u) => u.completed! - u.end!))}`)
+console.log(`speech start -> first text   ${summarize(done.filter((u) => u.first !== undefined).map((u) => u.first! - u.start))}`)
+console.log(`speech end -> completed      ${summarize(done.map((u) => u.completed! - u.end!))}`)
 console.log(`text before speech end       ${done.filter((u) => u.first !== undefined && u.first < u.end!).length}/${done.length}`)
 console.log(`CER ${((error.cost / error.length) * 100).toFixed(1)}%`)

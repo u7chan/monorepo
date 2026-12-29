@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { join, wav } from '../src/audio'
 import { errors, normalize } from '../src/cer'
+import { median, summarize } from '../src/stats'
 
 test('句読点・空白・全角半角の違いは誤りに数えない', () => {
   expect(normalize('ＡＩは、 便利 です。')).toBe('aiは便利です')
@@ -23,4 +24,11 @@ test('WAV はヘッダーに PCM の長さとレートを持つ', () => {
 
 test('連結は各クリップの後に無音を入れる', () => {
   expect([...join([new Int16Array([1]), new Int16Array([2])], 1, 2)]).toEqual([1, 0, 0, 2, 0, 0])
+})
+
+test('中央値は偶数件なら中央 2 値の平均、0 件なら計測不能になる', () => {
+  expect(median([500, 100, 400, 200])).toBe(300)
+  expect(median([300, 100, 200])).toBe(200)
+  expect(summarize([500, 100, 400, 200])).toBe('median 300ms  max 500ms')
+  expect(summarize([])).toBe('not measurable')
 })
