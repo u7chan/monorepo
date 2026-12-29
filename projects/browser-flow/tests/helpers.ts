@@ -3,8 +3,16 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createDemoSite } from '../demo/site'
 import { parseFlow } from '../src/server/flows/definition'
+import { readPageEvents } from '../src/client/editor/page-events'
 import { inspectPage } from '../src/server/pages/inspect'
-import type { PageAction, PageField, PageFlow } from '../src/shared/types'
+import type {
+  PageAction,
+  PageEvent,
+  PageField,
+  PageFlow,
+  PageShot,
+  PageView,
+} from '../src/shared/types'
 
 export function temporaryDir() {
   return mkdtemp(join(tmpdir(), 'browser-flow-test-'))
@@ -28,6 +36,21 @@ export function servePage(body: string) {
 export async function inspectLast(...page: Parameters<typeof inspectPage>) {
   const { shots, ...view } = await inspectPage(...page)
   return { ...view, ...shots.at(-1)! }
+}
+
+export const eventLine = (event: PageEvent) => `${JSON.stringify(event)}\n`
+
+export const respondView = ({ shots, ...view }: PageView) =>
+  new Response([...shots.map((shot) => ({ shot })), { view }].map(eventLine).join(''))
+
+export async function readView(response: Response): Promise<PageView> {
+  const shots: PageShot[] = []
+  for await (const event of readPageEvents(response)) {
+    if ('error' in event) throw new Error(event.error)
+    if ('view' in event) return { ...event.view, shots }
+    shots.push(event.shot)
+  }
+  throw new Error('結果が届きませんでした')
 }
 
 export async function demoFlow(

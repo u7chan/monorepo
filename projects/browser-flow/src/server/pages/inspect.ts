@@ -553,6 +553,7 @@ export async function inspectPage(
   actions: PageAction[] = [],
   credentials: Credentials = new Map(),
   savedLists: SavedList[] = [],
+  onShot: (shot: PageShot) => void = () => {},
 ): Promise<PageView> {
   const used = requiredCredentials(actions).flatMap((name) => credentials.get(name) ?? [])
   const mask = createMask(used)
@@ -572,9 +573,13 @@ export async function inspectPage(
       if (request.isNavigationRequest() && !belongsTo(page, request)) opensTab = true
     })
     const shots: PageShot[] = []
+    const addShot = (shot: PageShot) => {
+      shots.push(shot)
+      onShot(shot)
+    }
     const operated: PageAction[] = []
     for (const action of actions) {
-      shots.push({ ...(await takeShot(page, secrecy, { target: action.target })), settled })
+      addShot({ ...(await takeShot(page, secrecy, { target: action.target })), settled })
       try {
         const readable = await operate(page, action, secrecy)
         settled = await traffic.settle()
@@ -595,7 +600,7 @@ export async function inspectPage(
     const places = await findSaved(page, saved, waitMs)
     const listValues = await Promise.all(savedLists.map((list) => readList(page, list, waitMs)))
     const lists = await Promise.all(savedLists.map((list) => findRows(page, list)))
-    shots.push({ ...(await takeShot(page, secrecy, { places, lists })), settled })
+    addShot({ ...(await takeShot(page, secrecy, { places, lists })), settled })
     return {
       title: mask(await page.title()),
       shots,

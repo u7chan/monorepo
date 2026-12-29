@@ -87,6 +87,8 @@ export type PageView = {
   lists: (RowValue[][] | null)[]
 }
 
+export type PageEvent = { shot: PageShot } | { view: Omit<PageView, 'shots'> } | { error: string }
+
 export type PageCell = { name: string; css: string; many?: true }
 
 export type PageList = { limit: number | null; cells: PageCell[]; plain?: true }

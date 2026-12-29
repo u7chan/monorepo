@@ -16,11 +16,22 @@
       border-radius: 14px;
       background: var(--color-surface);
 
+      @media (prefers-reduced-motion: no-preference) {
+        &,
+        .number {
+          transition:
+            border-color 0.2s ease-out,
+            box-shadow 0.2s ease-out,
+            background-color 0.2s ease-out,
+            color 0.2s ease-out;
+        }
+      }
+
       &:hover {
         border-color: var(--color-control);
       }
 
-      &[data-selected='true'] {
+      &[data-active='true'] {
         border-color: var(--color-accent);
         box-shadow: 0 0 0 1px var(--color-accent);
 

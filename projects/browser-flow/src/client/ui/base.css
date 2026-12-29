@@ -26,12 +26,14 @@
     --shadow-float: 0 20px 48px rgb(8 12 16 / 0.5);
     --control-height: 40px;
     --expand: none;
+    --appear: none;
     interpolate-size: allow-keywords;
   }
 
   @media (prefers-reduced-motion: no-preference) {
     :root {
       --expand: expand 0.2s ease-out;
+      --appear: appear 0.2s ease-out;
     }
   }
 
@@ -46,6 +48,12 @@
 
     to {
       overflow: clip;
+    }
+  }
+
+  @keyframes appear {
+    from {
+      opacity: 0.3;
     }
   }
 

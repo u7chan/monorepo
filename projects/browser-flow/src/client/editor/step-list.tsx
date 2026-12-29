@@ -1,4 +1,5 @@
 import type { Child } from 'hono/jsx'
+import { useEffect, useRef } from 'hono/jsx/dom'
 import { Button } from '../ui/button'
 import { PlusIcon } from '../ui/icons'
 import { useInitialFocus } from '../ui/use-initial-focus'
@@ -12,6 +13,7 @@ import {
   keepsShots,
   openProgress,
   picks,
+  runningNumber,
   select,
   selected,
   stepProgress,
@@ -38,9 +40,16 @@ type ItemProps = {
 
 function Item({ number, selection, title, summary, progress, isNew = false, children }: ItemProps) {
   const isSelected = selected.value === selection
+  const isRunning = runningNumber() === number
   const head = useInitialFocus<HTMLButtonElement>(isNew)
+  const wasChecking = useRef(false)
+  useEffect(() => {
+    const isFinished = wasChecking.current && !checking.value
+    wasChecking.current = checking.value
+    if (isRunning || (isFinished && isSelected)) head.current?.scrollIntoView({ block: 'nearest' })
+  }, [isRunning, checking.value])
   return (
-    <li class="item" data-selected={String(isSelected)}>
+    <li class="item" data-active={String(checking.value ? isRunning : isSelected)}>
       <button
         type="button"
         class="head"

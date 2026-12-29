@@ -15,6 +15,8 @@ import {
   changeAddress,
   changeInput,
   check,
+  checking,
+  checkingText,
   chooseControl,
   closeEditor,
   currentEdit,
@@ -26,6 +28,8 @@ import {
   isConfirmed,
   isDraftSaved,
   keepsShots,
+  liveShot,
+  openProgress,
   losesResult,
   openEditor,
   picks,
@@ -52,6 +56,7 @@ import {
 import { suggestedSpots } from '../../src/client/editor/list-range'
 import { cellAt, listRows } from '../../src/client/editor/picked-list'
 import { flowList } from '../../src/client/flows/flows-store'
+import { eventLine, readView, respondView } from '../helpers'
 import type {
   Draft,
   DraftContent,
@@ -111,7 +116,7 @@ function answer({ url, actions, saved, lists }: PageRequest): Response {
     saved: isStopped ? [] : saved.map((css) => ({ css, text: '1円' })),
     lists: isStopped ? [] : lists.map(() => [['1円'], ['2円']]),
   }
-  return Response.json(view)
+  return respondView(view)
 }
 
 function savedFlow(): FlowSummary {
@@ -288,11 +293,85 @@ describe('保存したフローを編集する', () => {
 
   it('取れなくなった値を知らせる', async () => {
     globalThis.fetch = (async (_: unknown, init: RequestInit) => {
-      const view = (await answer(JSON.parse(init.body as string)).json()) as PageView
-      return Response.json({ ...view, saved: [{ css: 'p', text: null }] })
+      const view = await readView(answer(JSON.parse(init.body as string)))
+      return respondView({ ...view, saved: [{ css: 'p', text: null }] })
     }) as unknown as typeof fetch
     await check()
     expect(takeProgress()).toEqual({ text: '取れない値あり', tone: 'bad' })
+  })
+})
+
+describe('確かめている途中の表示', () => {
+  let push: (line: string) => Promise<void>
+  let end: () => void
+
+  beforeEach(() => {
+    openEditor(savedFlow())
+    globalThis.fetch = (async () => {
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          push = async (line) => {
+            controller.enqueue(new TextEncoder().encode(line))
+            await Bun.sleep(5)
+          }
+          end = () => controller.close()
+        },
+      })
+      return new Response(body)
+    }) as unknown as typeof fetch
+  })
+
+  const tones = () => [openProgress(), stepProgress(0), stepProgress(1), takeProgress()]
+  const texts = () => tones().map(({ text }) => text)
+
+  it('届いた写真と、操作している手順を順に見せ、終わったら結果に切り替える', async () => {
+    const done = check()
+    await Bun.sleep(5)
+    expect(liveShot()).toBeUndefined()
+    expect(checkingText()).toBe('手順 1 / 4：ページを開いています')
+    expect(texts()).toEqual(['実行中', '', '', ''])
+    const first = eventLine({ shot: shot('0') })
+    await push(first.slice(0, 20))
+    await push(first.slice(20))
+    expect(liveShot()?.image).toBe('0')
+    expect(checkingText()).toBe('手順 2 / 4：「品名」に入力しています')
+    await push(eventLine({ shot: shot('1') }))
+    expect(liveShot()?.image).toBe('1')
+    expect(checkingText()).toBe('手順 3 / 4：「絞り込む」を押しています')
+    expect(texts()).toEqual(['確認済み', '確認済み', '実行中', ''])
+    expect(shots.value).toEqual([])
+    await push(eventLine({ shot: shot('2') }))
+    expect(checkingText()).toBe('手順 4 / 4：値を取得しています')
+    const { actions } = savedFlow().definition
+    const saved = [{ css: 'p', text: '1円' }]
+    await push(eventLine({ view: { title: '', actions, stopped: null, saved, lists: [] } }))
+    await done
+    expect(liveShot()).toBeUndefined()
+    expect(shots.value.map(({ image }) => image)).toEqual(['0', '1', '2'])
+    expect(isConfirmed()).toBe(true)
+  })
+
+  it('途中で接続が切れたら知らせ、届いた写真で確認済みにしない', async () => {
+    const done = check()
+    await Bun.sleep(5)
+    await push(eventLine({ shot: shot('0') }))
+    end()
+    await done
+    expect(editorError.value).toContain('接続が切れました')
+    expect(checking.value).toBe(false)
+    expect(shots.value).toEqual([])
+    expect(isConfirmed()).toBe(false)
+  })
+
+  it('閉じて開き直した画面には、前の写真を出さない', async () => {
+    const done = check()
+    await Bun.sleep(5)
+    closeEditor()
+    openEditor(savedFlow())
+    await push(eventLine({ shot: shot('0') }))
+    await done
+    expect(liveShot()).toBeUndefined()
+    expect(shots.value).toEqual([])
   })
 })
 

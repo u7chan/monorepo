@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { Hono } from 'hono'
-import { streamSSE } from 'hono/streaming'
-import type { FlowList, PageFlow, Run } from '../shared/types'
+import { stream, streamSSE } from 'hono/streaming'
+import type { FlowList, PageEvent, PageFlow, Run } from '../shared/types'
 import { createAuth } from './auth/auth'
 import { explain } from './browser'
 import { validateCredential, validateCredentialKey } from './credentials/credentials'
@@ -89,10 +89,27 @@ export function createApi(service: Service) {
         const { id, url, actions, saved, lists } = c.req.valid('json')
         const { origin } = new URL(url)
         const values = await credentials.read(id ?? '', origin, requiredCredentials(actions))
-        return c.json(await inspectPage(url, stepTimeoutMs, saved, actions, values, lists), 200)
+        c.header('Content-Type', 'application/x-ndjson')
+        return stream(c, async (output) => {
+          const send = (event: PageEvent) => output.writeln(JSON.stringify(event))
+          try {
+            const { shots: _, ...view } = await inspectPage(
+              url,
+              stepTimeoutMs,
+              saved,
+              actions,
+              values,
+              lists,
+              (shot) => void send({ shot }),
+            )
+            await send({ view })
+          } catch (error) {
+            await send({ error: `ページを開けませんでした: ${explain(error)}` })
+          }
+        })
       } catch (error) {
         if (error instanceof CredentialError) return c.json({ error: error.message }, 409)
-        return c.json({ error: `ページを開けませんでした: ${explain(error)}` }, 502)
+        throw error
       }
     })
     .post('/test-runs', validateTest, async (c) => {
