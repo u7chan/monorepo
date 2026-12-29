@@ -132,16 +132,18 @@ describe("入力", () => {
 })
 
 describe("同時実行数", () => {
-  test("1 user につき 1 つまで", async () => {
-    await call("/create", a)
-    expect((await call("/create", { ...a, session_id: "a-2" })).status).toBe(
-      429,
-    )
+  test("1 user あたりの上限を超えない", async () => {
+    const own = (n: number) =>
+      call("/create", { ...a, session_id: `session-${n}` })
+    for (let n = 0; n < limits.sandboxesPerUser; n++)
+      expect((await own(n)).status).toBe(201)
+    expect((await own(limits.sandboxesPerUser)).status).toBe(429)
+    expect((await call("/create", b)).status).toBe(201)
   })
 
   test("並行して要求しても、全体の上限を超えない", async () => {
     const results = await Promise.all(
-      ["1", "2", "3", "4"].map((id) =>
+      Array.from({ length: limits.sandboxes + 2 }, (_, id) =>
         call("/create", { user_id: `u-${id}`, session_id: `s-${id}` }),
       ),
     )

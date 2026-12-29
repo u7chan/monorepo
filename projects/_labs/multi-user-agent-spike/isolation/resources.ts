@@ -103,11 +103,12 @@ describe("資源の上限", () => {
   })
 
   test("上限を超える agent-sandbox を作れない", async () => {
-    for (const key of [
-      { user_id: "user-a", session_id: "another" },
-      { user_id: "user-c", session_id: "session-c" },
-    ])
-      expect((await server.call("/create", key)).status).toBe(429)
+    const statuses: number[] = []
+    for (let n = 0; n <= limits.sandboxes; n++) {
+      const key = { user_id: `extra-${n}`, session_id: `extra-${n}` }
+      statuses.push((await server.call("/create", key)).status)
+    }
+    expect(statuses.at(-1)).toBe(429)
     expect(await server.containers()).toHaveLength(limits.sandboxes)
   })
 })
