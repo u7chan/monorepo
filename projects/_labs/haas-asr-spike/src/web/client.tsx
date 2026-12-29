@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'hono/jsx'
 import { render } from 'hono/jsx/dom'
 import { MAX_SECONDS } from './limits'
+import type { ModelInfo } from './model'
 import { startWaveform } from './waveform'
 
 declare function applyTheme(theme: string): void
@@ -39,6 +40,40 @@ function Segmented<T extends string>(props: {
   )
 }
 
+function ModelPanel({ model }: { model: ModelInfo }) {
+  const [open, setOpen] = useState(false)
+  const rows = [
+    ['モデル', model.name],
+    ['種類', `音声認識（${model.architecture}）`],
+    ['パラメータ数', model.parameters],
+    ['量子化', model.quantization + (model.fileBytes ? `（${(model.fileBytes / 1e9).toFixed(2)} GB）` : '')],
+    ['実行環境', `${model.device}・${model.threads} スレッド`],
+    ['エンジン', model.engine],
+    ['ライセンス', model.license],
+  ]
+  return (
+    <section class="model">
+      <button type="button" aria-expanded={open ? 'true' : 'false'} aria-controls="model-details" onClick={() => setOpen(!open)}>
+        <span>{model.name} ・ {model.parameters} パラメータ ・ {model.device}</span>
+        <span class="chevron" aria-hidden="true" />
+      </button>
+      <div id="model-details" class={open ? 'details open' : 'details'}>
+        <div>
+          <dl>
+            {rows.map(([label, value]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+          {model.source && <a href={model.source} target="_blank" rel="noreferrer">モデルの配布ページ</a>}
+        </div>
+      </div>
+    </section>
+  )
+}
+
 function savedTheme() {
   const theme = document.documentElement.dataset.theme
   return theme === 'light' || theme === 'dark' ? theme : 'auto'
@@ -53,8 +88,16 @@ function App() {
   const [copied, setCopied] = useState(false)
   const [mode, setMode] = useState<'verbatim' | 'intended'>('verbatim')
   const [theme, setTheme] = useState<'auto' | 'light' | 'dark'>(savedTheme())
+  const [model, setModel] = useState<ModelInfo | null>(null)
   const recorder = useRef<MediaRecorder | null>(null)
   const waveform = useRef<HTMLCanvasElement | null>(null)
+
+  useEffect(() => {
+    if (model || phase !== 'idle') return
+    fetch('/api/model')
+      .then(async (response) => response.ok && setModel((await response.json()) as ModelInfo))
+      .catch((cause) => console.warn('Model info is unavailable', cause))
+  }, [phase])
 
   useEffect(() => {
     if (phase !== 'recording' && phase !== 'processing') return
@@ -181,6 +224,8 @@ function App() {
         <p class="time">{phase === 'recording' ? `${Math.floor(seconds)} / ${MAX_SECONDS} 秒` : phase === 'processing' ? `${seconds.toFixed(1)} 秒` : '\u00a0'}</p>
         <p class="hint" aria-live="polite">{HINTS[phase]}</p>
       </section>
+
+      {model && <ModelPanel model={model} />}
     </main>
   )
 }
