@@ -645,13 +645,13 @@ export async function inspectPage(
     operated.push(...actions.slice(0, skipped))
     for (const action of actions.slice(skipped)) {
       signal?.throwIfAborted()
+      await login?.checkpoint(page)
       if (action.kind === 'extract') {
         const { saved, lists } = placesIn(action.fields)
         midway.push(await takeValues(saved, lists))
         operated.push(action)
         continue
       }
-      await login?.checkpoint(page)
       addShot({ ...(await takeShot(page, secrecy, { target: action.target })), settled })
       signal?.throwIfAborted()
       try {

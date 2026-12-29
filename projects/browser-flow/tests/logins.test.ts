@@ -125,17 +125,16 @@ describe('ログインの使い回し', () => {
     expect(open([...actions, take])?.count).toBe(2)
   })
 
-  it('写真で選んだログインのあとで中止しても、同じ手順なら次はログインを飛ばす', async () => {
+  it.each<[string, PageAction, number]>([
+    ['押せるのを待つ間', { kind: 'click', target: { by: 'css', css: '#missing' } }, 100],
+    ['値を取得した直後', { kind: 'extract', fields: [{ name: 'a', css: 'p' }] }, 0],
+  ])('写真で選んだログインのあと、%sに中止しても、次はログインを飛ばす', async (_, next, wait) => {
     const stopping = new AbortController()
     const css = (place: string): PageAction & { kind: 'click' } => ({
       kind: 'click',
       target: { by: 'css', css: place },
     })
-    const all = [
-      fillSecret('ID'),
-      { ...css('css:light=button'), endsLogin: true as const },
-      css('#missing'),
-    ]
+    const all = [fillSecret('ID'), { ...css('css:light=button'), endsLogin: true as const }, next]
     const credentials = credentialsOf()
     const open = () => logins.open({ owner: 'a', url: server.origin, actions: all, credentials })
     let count = 0
@@ -143,7 +142,9 @@ describe('ログインの使い回し', () => {
       login: open(),
       signal: stopping.signal,
       onShot() {
-        if (++count === 3) setTimeout(() => stopping.abort(), 100)
+        if (++count !== 3) return
+        if (wait) setTimeout(() => stopping.abort(), wait)
+        else stopping.abort()
       },
     })
     await expect(inspecting).rejects.toThrow()
