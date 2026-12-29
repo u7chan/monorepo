@@ -100,6 +100,23 @@ test('5 回間違えると 15 分間は正しい PIN も拒否し、別の接続
   expect((await send(app, 'login', PIN)).status).toBe(204)
 })
 
+test('間隔を空けて間違えても、5 回目の失敗から 15 分間ロックする', async () => {
+  const app = build()
+  await send(app, 'setup', PIN)
+  expect((await send(app, 'login', '000000')).status).toBe(401)
+  time += 14 * MINUTE
+  for (let i = 0; i < 4; i++) expect((await send(app, 'login', '000000')).status).toBe(401)
+  time += 2 * MINUTE
+  const locked = await send(app, 'login', PIN)
+  expect(locked.status).toBe(429)
+  expect(locked.headers.get('Retry-After')).toBe(String(13 * 60))
+  time += 13 * MINUTE - 1
+  expect((await send(app, 'login', PIN)).status).toBe(429)
+  time += 1
+  for (let i = 0; i < 4; i++) expect((await send(app, 'login', '000000')).status).toBe(401)
+  expect((await send(app, 'login', PIN)).status).toBe(204)
+})
+
 test('ログインに成功すると、失敗回数を数え直す', async () => {
   const app = build()
   await send(app, 'setup', PIN)
@@ -145,4 +162,26 @@ test('保存データが壊れていたら、登録し直させずに 503 で止
     expect((await send(app, 'setup', PIN)).status).toBe(409)
     expect((await app.request('http://localhost/api/model')).status).toBe(503)
   }
+})
+
+test('署名鍵が正常でも PIN のハッシュが壊れていれば、ログイン済みでも 503 になる', async () => {
+  const app = build()
+  const Cookie = cookieOf(await send(app, 'setup', PIN))
+  const path = join(dataDir, 'auth.json')
+  const stored = JSON.parse(readFileSync(path, 'utf8')) as { pinHash: string; sessionKey: string }
+  for (const pinHash of ['$argon2id$', stored.pinHash.slice(0, -1), stored.pinHash.replace('m=', 'x=')]) {
+    writeFileSync(path, JSON.stringify({ ...stored, pinHash }))
+    expect(await state(app, Cookie)).toBe('broken')
+    expect((await send(app, 'login', PIN)).status).toBe(503)
+    expect((await app.request('http://localhost/api/model', { headers: { Cookie } })).status).toBe(503)
+  }
+})
+
+test('長さは正しいが復号できないハッシュでも、照合時に 503 になる', async () => {
+  const app = build()
+  await send(app, 'setup', PIN)
+  const path = join(dataDir, 'auth.json')
+  const stored = JSON.parse(readFileSync(path, 'utf8')) as { pinHash: string; sessionKey: string }
+  writeFileSync(path, JSON.stringify({ ...stored, pinHash: `${stored.pinHash.slice(0, -1)}/` }))
+  expect((await send(app, 'login', PIN)).status).toBe(503)
 })

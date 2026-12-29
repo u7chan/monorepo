@@ -5,6 +5,7 @@ import { join } from 'node:path'
 export const SESSION_SECONDS = 30 * 24 * 60 * 60
 const MAX_FAILURES = 5
 const LOCK_MS = 15 * 60 * 1000
+const PIN_HASH = /^\$argon2id\$v=19\$m=\d+,t=\d+,p=\d+\$[A-Za-z0-9+/]{43}\$[A-Za-z0-9+/]{43}$/
 
 type Stored = { pinHash: string; sessionKey: string }
 type LoginResult =
@@ -25,7 +26,7 @@ export function createAuth({ dataDir, now = Date.now }: { dataDir: string; now?:
   const read = (): Stored | 'setup_required' | 'broken' => {
     try {
       const { pinHash, sessionKey } = JSON.parse(readFileSync(path, 'utf8')) as Partial<Stored>
-      if (!pinHash?.startsWith('$argon2id$') || !/^[0-9a-f]{64}$/.test(sessionKey ?? '')) return 'broken'
+      if (!pinHash || !PIN_HASH.test(pinHash) || !/^[0-9a-f]{64}$/.test(sessionKey ?? '')) return 'broken'
       return { pinHash, sessionKey: sessionKey! }
     } catch (error) {
       return hasCode(error, 'ENOENT') ? 'setup_required' : 'broken'
@@ -42,12 +43,13 @@ export function createAuth({ dataDir, now = Date.now }: { dataDir: string; now?:
   // 照合の後に数えると、同時に送られた試行が上限をすり抜ける
   const reserveAttempt = (client: string) => {
     for (const [key, times] of attempts) {
-      const recent = times.filter((time) => now() - time < LOCK_MS)
+      const active = (time: number) => now() - time < LOCK_MS
+      const recent = times.length >= MAX_FAILURES && active(times.at(-1)!) ? times : times.filter(active)
       if (recent.length) attempts.set(key, recent)
       else attempts.delete(key)
     }
     const times = attempts.get(client) ?? []
-    if (times.length >= MAX_FAILURES) return Math.ceil((times[0] + LOCK_MS - now()) / 1000)
+    if (times.length >= MAX_FAILURES) return Math.ceil((times.at(-1)! + LOCK_MS - now()) / 1000)
     attempts.set(client, [...times, now()])
     return 0
   }
@@ -81,7 +83,12 @@ export function createAuth({ dataDir, now = Date.now }: { dataDir: string; now?:
       if (typeof stored === 'string') return { status: stored }
       const seconds = reserveAttempt(client)
       if (seconds > 0) return { status: 'locked', seconds }
-      if (!(await Bun.password.verify(pin, stored.pinHash))) return { status: 'wrong' }
+      try {
+        if (!(await Bun.password.verify(pin, stored.pinHash))) return { status: 'wrong' }
+      } catch (cause) {
+        console.error('Failed to verify the PIN', cause)
+        return { status: 'broken' }
+      }
       attempts.delete(client)
       return { status: 'ok', token: issue(stored.sessionKey) }
     },
