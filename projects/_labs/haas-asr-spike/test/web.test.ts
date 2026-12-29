@@ -2,6 +2,7 @@ import { afterAll, beforeEach, expect, test } from 'bun:test'
 import { wav } from '../src/audio'
 import { createApp } from '../src/web/app'
 import { buildAssets } from '../src/web/build'
+import { loudness } from '../src/web/waveform'
 
 let received: FormData | undefined
 let status = 200
@@ -66,4 +67,12 @@ test('文字起こしサーバーの失敗と未起動は 502 になる', async 
 
 test('画面のスクリプトをビルドできる', async () => {
   expect((await buildAssets()).clientJs.length).toBeGreaterThan(1000)
+})
+
+test('波形の高さは無音で 0、声の大きさに応じて上がり、1 を超えない', () => {
+  const at = (amplitude: number) => loudness(new Float32Array(100).fill(amplitude))
+  expect(at(0)).toBe(0)
+  expect(at(0.01)).toBeCloseTo(0.4)
+  expect(at(0.1)).toBeCloseTo(0.8)
+  expect(at(1)).toBe(1)
 })

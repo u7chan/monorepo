@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'hono/jsx'
 import { render } from 'hono/jsx/dom'
 import { MAX_SECONDS } from './limits'
+import { startWaveform } from './waveform'
 
 type Phase = 'idle' | 'starting' | 'recording' | 'processing'
 type Result = { text: string; audioSeconds: number; processSeconds: number }
@@ -51,6 +52,7 @@ function App() {
   const [mode, setMode] = useState<'verbatim' | 'intended'>('verbatim')
   const [theme, setTheme] = useState<'auto' | 'light' | 'dark'>(savedTheme())
   const recorder = useRef<MediaRecorder | null>(null)
+  const waveform = useRef<HTMLCanvasElement | null>(null)
 
   useEffect(() => {
     if (phase !== 'recording' && phase !== 'processing') return
@@ -58,6 +60,15 @@ function App() {
     setSeconds(0)
     const timer = setInterval(() => setSeconds((performance.now() - started) / 1000), 100)
     return () => clearInterval(timer)
+  }, [phase])
+
+  useEffect(() => {
+    if (phase !== 'recording' || !waveform.current || !recorder.current) return
+    try {
+      return startWaveform(waveform.current, recorder.current.stream)
+    } catch (cause) {
+      console.warn('Waveform is unavailable', cause)
+    }
   }, [phase])
 
   const changeTheme = (value: 'auto' | 'light' | 'dark') => {
@@ -158,6 +169,7 @@ function App() {
 
       <section class="controls">
         <Segmented label="書き方" options={MODES} value={mode} disabled={phase !== 'idle'} onChange={setMode} />
+        <canvas ref={waveform} class={phase === 'recording' ? 'waveform active' : 'waveform'} aria-hidden="true" />
         <button
           type="button"
           class={`record ${phase}`}

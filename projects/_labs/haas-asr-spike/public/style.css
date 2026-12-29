@@ -58,7 +58,8 @@ textarea::placeholder { color: var(--muted); }
 
 .controls { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .controls p { margin: 0; }
-.controls .segmented { margin-bottom: 12px; }
+.waveform { width: 100%; max-width: 360px; height: 48px; color: var(--red); opacity: 0; transition: opacity .25s; }
+.waveform.active { opacity: 1; }
 .record {
   display: grid; place-items: center; width: 88px; height: 88px; padding: 6px; border-radius: 50%;
   background: conic-gradient(var(--red) calc(var(--progress) * 360deg), var(--fill) 0);
