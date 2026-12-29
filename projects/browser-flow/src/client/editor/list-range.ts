@@ -22,7 +22,9 @@ function sharedCells(cells: Cells): [string, number][] {
 }
 
 export function onlyCell(css: string, texts: PageText[]): string | undefined {
-  const singles = texts.map((text) => ({
+  // 画像を数えない: 飾りのアイコンが付くだけで、1 つしかない文字を自動で選べなくなる
+  const written = texts.filter(({ image }) => !image)
+  const singles = written.map((text) => ({
     ...text,
     rows: text.rows.filter(({ cell, many }) => cell !== many),
   }))

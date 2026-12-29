@@ -1,3 +1,4 @@
+import { imageName } from '../../shared/image-name'
 import type { Values } from '../../shared/types'
 
 export type HtmlPart = { text: string; isTaken: boolean }
@@ -19,6 +20,18 @@ const flatten = (value: Nested): string[] => {
   return typeof value === 'object' ? Object.values(value).flatMap(flatten) : [value]
 }
 
+function splitImage(tag: string, taken: string[]): HtmlPart[] {
+  const src = /^<img\b[^>]*?\ssrc="([^"]*)/.exec(tag)
+  const name = src ? imageName(URL.parse(decode(src[1]!), 'https://localhost')?.href ?? '') : ''
+  const at = name && taken.includes(name) ? src![0].lastIndexOf(name) : -1
+  if (at < 0) return [{ text: tag, isTaken: false }]
+  return [
+    { text: tag.slice(0, at), isTaken: false },
+    { text: name, isTaken: true },
+    { text: tag.slice(at + name.length), isTaken: false },
+  ]
+}
+
 export function splitTakenText(html: string, values: Values): HtmlPart[] {
   const taken = Object.values(values).flatMap(flatten)
   const isTaken = (part: string) => {
@@ -28,5 +41,7 @@ export function splitTakenText(html: string, values: Values): HtmlPart[] {
   return html
     .split(/(<!--[\s\S]*?(?:-->|$)|<[^>]*(?:>|$))/)
     .filter(Boolean)
-    .map((text) => ({ text, isTaken: !text.startsWith('<') && isTaken(text) }))
+    .flatMap((text) =>
+      text.startsWith('<') ? splitImage(text, taken) : [{ text, isTaken: isTaken(text) }],
+    )
 }

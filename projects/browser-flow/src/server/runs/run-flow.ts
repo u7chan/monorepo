@@ -14,7 +14,7 @@ import {
 import type { Credentials } from '../credentials/credentials'
 import { originOf, readablePath, stepsOf, type Step } from '../flows/definition'
 import { coverSecrets, type Entered } from '../pages/cover'
-import { takeRows, type Taken } from '../pages/rows'
+import { takeRows, valueOf, type Taken } from '../pages/rows'
 import type { LoginSession } from '../logins'
 import { createMask } from './secrets'
 import { takeStepShot, type ShotPlace, type TakenShot } from './shots'
@@ -61,6 +61,7 @@ async function extractValue(session: Session, { name, css }: PageField) {
     content: (element as HTMLElement).innerText ?? element.textContent ?? '',
     source: element.outerHTML,
     inner: element.textContent ?? '',
+    image: element instanceof HTMLImageElement ? element.src : null,
   }))
   return readValue(session, taken)
 }
@@ -90,15 +91,13 @@ async function extractList(session: Session, { name, css }: PageField, list: Pag
   )
 }
 
-function readValue(
-  { mask, detail }: Session,
-  { content, source, inner }: Taken,
-  isLogged = true,
-): string {
-  const isSecret = [content, inner].some((text) => mask(text) !== text)
+function readValue({ mask, detail }: Session, taken: Taken, isLogged = true): string {
+  const { content, source, inner } = taken
+  const value = valueOf(taken)
+  const isSecret = [value, content, inner].some((text) => mask(text) !== text)
   // HTML の中の一致だけを伏せて済ませない: タグで分かれた値は一致せず、そのまま残る
   if (isLogged) detail(isSecret ? '***' : source)
-  return content.trim()
+  return value
 }
 
 function pageAddress({ page, mask }: Session): string {

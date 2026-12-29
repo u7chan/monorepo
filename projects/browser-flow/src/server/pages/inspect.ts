@@ -1,5 +1,6 @@
 import { validator } from 'hono/validator'
 import type { ElementHandle, Page, Request } from 'playwright'
+import { imageName } from '../../shared/image-name'
 import type {
   Box,
   PageAction,
@@ -22,7 +23,7 @@ import { isLimit } from '../flows/fields'
 import type { LoginSession } from '../logins'
 import { createMask } from '../runs/secrets'
 import { coverSecrets } from './cover'
-import { takeRows, type RowPlace } from './rows'
+import { takeRows, valueOf, type RowPlace } from './rows'
 import { operate, OperationError, pickedPlace, type Secrecy } from './operate'
 
 const maxHeight = 6000
@@ -288,6 +289,13 @@ function collectPlaces({
   })
 
   const texts = elements.flatMap((element) => {
+    if (element instanceof HTMLImageElement) {
+      const place = area(element)
+      // data: などは返さない: 値にするファイル名がない
+      if (!place || !/^https?:/.test(element.src)) return []
+      const css = savedCss.get(element) ?? prefix + selector(element)
+      return [{ text: element.src, image: true as const, css, rows: rowsOf(element), ...place }]
+    }
     const hasOwnText = [...element.childNodes].some(
       (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
     )
@@ -454,21 +462,20 @@ async function readList(
   try {
     const rows = await takeRows(page, '一覧', place, timeoutMs)
     return rows.map((row) =>
-      row.map((taken) =>
-        Array.isArray(taken)
-          ? taken.map((item) => item.content.trim())
-          : taken && taken.content.trim(),
-      ),
+      row.map((taken) => (Array.isArray(taken) ? taken.map(valueOf) : taken && valueOf(taken))),
     )
   } catch {
     return null
   }
 }
 
-function readSaved(places: { css: string; element: Node | null }[]): PageView['saved'] {
+function readSaved(places: { css: string; element: Node | null }[]) {
   return places.map(({ css, element }) => ({
     css,
-    text: element && ((element as HTMLElement).innerText ?? element.textContent ?? '').trim(),
+    taken: element && {
+      content: (element as HTMLElement).innerText ?? element.textContent ?? '',
+      image: element instanceof HTMLImageElement ? element.src : null,
+    },
   }))
 }
 
@@ -530,11 +537,14 @@ async function takeShot(
   const sheets = sheet ? [openedSheet, sheet] : [openedSheet]
   await scrolled.evaluate(restorePage, { mark: openedMark, sheets })
   const hasSecret = ({ css }: { css: string }) => mask(css) !== css
+  const named = texts
+    .map((item) => (item.image ? { ...item, text: imageName(item.text) } : item))
+    .filter(({ text }) => text)
   return {
     ...size,
     cropped,
     image: image.toString('base64'),
-    texts: texts
+    texts: named
       .filter((item) => !hasSecret(item))
       .map((item) => ({
         ...item,
@@ -629,7 +639,10 @@ export async function inspectPage(
       const listValues = await Promise.all(savedLists.map((list) => readList(page, list, waitMs)))
       const lists = await Promise.all(savedLists.map((list) => findRows(page, list)))
       addShot({ ...(await takeShot(page, secrecy, { places, lists })), settled })
-      const texts = await page.evaluate(readSaved, places)
+      const texts = (await page.evaluate(readSaved, places)).map(({ css, taken }) => ({
+        css,
+        text: taken && valueOf(taken),
+      }))
       if (texts.some(({ text }) => text === null) || listValues.includes(null)) isSound = false
       return {
         saved: texts.map(({ css, text }) => ({ css, text: text && mask(text) })),

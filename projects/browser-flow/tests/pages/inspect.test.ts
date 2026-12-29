@@ -47,6 +47,36 @@ afterEach(async () => {
   await Promise.all(servers.splice(0).map((server) => server.stop()))
 })
 
+describe('画像', () => {
+  const icon = (name: string) => `<img src="/img/${name}" width="20" height="20">`
+
+  it('ファイル名を値として返し、ファイル名のないものは返さない', async () => {
+    const texts = await textsOf(
+      icon('rank_gold.png?ver=1.70') +
+        '<img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="20" height="20"><p>文字</p>',
+    )
+    expect(texts.map(({ text, image }) => [text, image])).toEqual([
+      ['rank_gold', true],
+      ['文字', undefined],
+    ])
+  })
+
+  it('一覧の行ごとの画像と、保存した場所の画像を読む', async () => {
+    const row = (...names: string[]) => `<li>${names.map((name) => icon(`${name}.png`)).join('')}`
+    const { origin } = started(
+      servePage(`<ul>${row('fdx', 'ap')}${row('back', 'fc')}</ul><h1>${icon('dx.png')}</h1>`),
+    )
+    const { texts } = await inspectLast(origin, 1500)
+    const { css, cell } = texts
+      .find(({ text }) => text === 'ap')!
+      .rows.find((item) => item.css.endsWith('ul > li'))!
+    const lists = [{ css, limit: null, cells: [{ css: cell, many: false }] }]
+    const view = await inspectLast(origin, 1500, ['h1 img'], [], new Map(), lists)
+    expect(view.saved).toEqual([{ css: 'h1 img', text: 'dx' }])
+    expect(view.lists).toEqual([[['ap'], ['fc']]])
+  })
+})
+
 describe('シークレットの入力', () => {
   const secret = 'top-secret-1'
   const fill = (css: string, credential = 'KEY') => ({

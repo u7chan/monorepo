@@ -67,7 +67,7 @@ type Place = Box & { css: string }
 
 export type PageRow = { css: string; index: number; cell: string; many?: string }
 
-export type PageText = Place & { text: string; rows: PageRow[] }
+export type PageText = Place & { text: string; rows: PageRow[]; image?: true }
 
 export type PageControl = Place & { kind: PageOperation['kind']; name: string; password: boolean }
 

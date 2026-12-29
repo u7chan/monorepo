@@ -27,6 +27,13 @@ describe('splitTakenText', () => {
     expect(taken(html, { 値: value })).toEqual(expected)
   })
 
+  it('画像は、ファイル名だけを取り出した文字とみなす', () => {
+    const html = '<img class="ap" src="/img/ap.png?ver=1"><img src="/img/back.png">'
+    expect(taken(html, { 値: 'ap' })).toEqual(['ap'])
+    const parts = splitTakenText(html, { 値: 'ap' })
+    expect(parts.map(({ text }) => text).join('')).toBe(html)
+  })
+
   it('分けても元の HTML を失わない', () => {
     const html = '<p class="a"><!-- x --> 106円<b>税込</b>…'
     const parts = splitTakenText(html, { 値: '106円' })

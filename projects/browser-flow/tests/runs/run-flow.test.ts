@@ -95,6 +95,31 @@ describe('途中で URL を開く', () => {
   })
 })
 
+describe('画像の取得', () => {
+  it('ファイル名を、拡張子とクエリーを除いて返す', async () => {
+    const { origin } = started(
+      servePage(`<img class="rank" src="/img/rank_gold.png?ver=1.70">
+        <ul><li>A <img class="kind" src="/kind_dx.png"><img class="icon" src="/icon_ap.png?ver=1"><img class="icon" src="/icon_sssp.png"></li>
+        <li>B <img class="kind" src="/kind_standard.png"></li></ul>`),
+    )
+    const cells = [
+      { name: 'kind', css: 'img.kind' },
+      { name: 'icons', css: 'img.icon', many: true as const },
+    ]
+    const flow = flowWith(origin, [{ name: 'rank', css: 'img.rank' }, listOf('songs', { cells })])
+    expect(await runFlow(flow, options)).toEqual({
+      status: 'succeeded',
+      values: {
+        rank: 'rank_gold',
+        songs: [
+          { kind: 'kind_dx', icons: ['icon_ap', 'icon_sssp'] },
+          { kind: 'kind_standard', icons: [] },
+        ],
+      },
+    })
+  })
+})
+
 describe('一覧の取得', () => {
   const run = async (body: string, field: PageField) => {
     const { origin } = started(servePage(body))

@@ -85,10 +85,10 @@ function TakingChoices() {
 }
 
 function takingHint(): string {
-  if (taking.value.kind === 'value') return '写真の文字を選ぶと、ここに加わります'
+  if (taking.value.kind === 'value') return '写真の文字や画像を選ぶと、ここに加わります'
   return taking.value.kind === 'range'
     ? '① 写真で、1 件分の枠を選びます'
-    : '② 枠の中で、取得する文字を選びます'
+    : '② 枠の中で、取得する文字や画像を選びます'
 }
 
 function GroupKey({ name }: { name: string }) {
@@ -160,7 +160,7 @@ export function PickedValues() {
         ),
       )}
       {!isPickable() && !picks.value.length && (
-        <p>画面を出したあと、写真の文字を選ぶと、ここに加わります</p>
+        <p>画面を出したあと、写真の文字や画像を選ぶと、ここに加わります</p>
       )}
       {picks.value.length > 0 && <ReturnShape />}
       <ResultPreview />

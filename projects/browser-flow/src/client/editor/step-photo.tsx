@@ -52,8 +52,8 @@ function guide(step: Step | undefined): string {
   if (taking.value.kind === 'range')
     return '1 件分の枠を選んでください。同じ並びの残りも、まとめて選ばれます'
   return taking.value.kind === 'cells'
-    ? '1 件の中で、欲しい文字を選んでください。ほかの件でも同じ場所が選ばれます'
-    : '欲しい文字を選んでください。もう一度選ぶと外れます'
+    ? '1 件の中で、欲しい文字や画像を選んでください。ほかの件でも同じ場所が選ばれます'
+    : '欲しい文字や画像を選んでください。もう一度選ぶと外れます'
 }
 
 function warning({ cropped, settled }: PageShot): string {
@@ -78,6 +78,12 @@ function isSelectable(source: PageText): boolean {
   if (repicking.value === null) return true
   const target = picks.value[repicking.value]
   return !picks.value.some((pick) => pick !== target && !pick.list && pick.css === source.css)
+}
+
+// ページの順のまま重ねない: 大きな背景の画像が、上の文字や小さなアイコンを隠してしまう
+const stacked = (texts: PageText[]): PageText[] => {
+  const size = ({ image, width, height }: PageText) => (image ? width * height : 0)
+  return texts.toSorted((a, b) => size(b) - size(a))
 }
 
 function TextSpot({ source, place }: { source: PageText; place: Record<string, string> }) {
@@ -162,7 +168,7 @@ function Photo({ shot, step }: { shot: PageShot; step: Step | undefined }) {
         {isTaking && taking.value.kind === 'range' && <RangeSpots shot={shot} place={place} />}
         {isTaking &&
           taking.value.kind !== 'range' &&
-          shot.texts.map((source, index) => (
+          stacked(shot.texts).map((source, index) => (
             <TextSpot key={`t${index}`} source={source} place={place(source)} />
           ))}
       </div>
