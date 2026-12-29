@@ -74,6 +74,18 @@ export async function startRun(id: string) {
   }
 }
 
+export async function forgetLogin(id: string) {
+  try {
+    const response = await api.flows[':id'].login.$delete({ param: { id } })
+    if (isSignedOut(response)) return
+    const result = await response.json()
+    await loadFlows()
+    if ('error' in result) errorMessage.value = result.error
+  } catch {
+    errorMessage.value = 'ログアウトできませんでした'
+  }
+}
+
 export async function confirmDeletion() {
   if (!deleting.value) return
   const target = deleting.value

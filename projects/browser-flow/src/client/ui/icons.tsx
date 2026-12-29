@@ -102,6 +102,22 @@ export function TrashIcon() {
   )
 }
 
+export function LogoutIcon() {
+  return (
+    <LineIcon>
+      <path d="M6.5 2.5h-4v11h4M6.5 8h7M10.8 5.2 13.6 8l-2.8 2.8" />
+    </LineIcon>
+  )
+}
+
+export function CloseIcon() {
+  return (
+    <LineIcon>
+      <path d="m4 4 8 8M12 4l-8 8" />
+    </LineIcon>
+  )
+}
+
 export function DoneIcon() {
   return (
     <LineIcon>

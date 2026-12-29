@@ -28,6 +28,7 @@ export type RunFlowOptions = {
   login?: LoginSession | null
   onStep?: (index: number) => void
   onDetail?: (text: string) => void
+  onRestart?: () => void
   onShot?: (index: number, shot: TakenShot) => void
   stepTimeoutMs?: number
 }
@@ -45,6 +46,7 @@ type Session = Entered & {
   credentials: Credentials
   values: Values
   detail: (text: string) => void
+  failure: string | null
 }
 
 function groupIn(values: Values, name: string): Values {
@@ -157,6 +159,7 @@ async function runSteps(session: Session, { login, onStep, onShot }: RunFlowOpti
   let arrived: number | null = null
   for (const [index, step] of stepsOf(session.flow).entries()) {
     onStep?.(index)
+    if (!index && session.failure !== null) session.detail(session.failure)
     if (session.isResumed && index <= login!.count) {
       session.detail(
         index
@@ -222,6 +225,29 @@ async function takeCovered(page: Page, entered: Entered) {
 }
 
 export async function runFlow(flow: PageFlow, options: RunFlowOptions): Promise<FlowOutcome> {
+  const { login, onStep, onRestart } = options
+  let step = 0
+  const first = await attempt(flow, {
+    ...options,
+    onStep(index) {
+      step = index
+      onStep?.(index)
+    },
+  })
+  // ログインから始めた失敗ではやり直さない: 間違ったパスワードを繰り返すと、アカウントがロックされる
+  if (first.outcome.status === 'succeeded' || !first.isResumed || !login?.retries)
+    return first.outcome
+  login.restart()
+  onRestart?.()
+  const failure = `前のログインで始めると、手順 ${step + 1} で失敗したため、最初からやり直します: ${first.outcome.error}`
+  return (await attempt(flow, options, failure)).outcome
+}
+
+async function attempt(
+  flow: PageFlow,
+  options: RunFlowOptions,
+  failure: string | null = null,
+): Promise<{ outcome: FlowOutcome; isResumed: boolean }> {
   const { credentials = new Map(), login, onDetail, stepTimeoutMs = 15_000 } = options
   const mask = createMask([...credentials.values()])
   const entered: Entered = { mask, filled: [], isResumed: false }
@@ -239,6 +265,7 @@ export async function runFlow(flow: PageFlow, options: RunFlowOptions): Promise<
       flow,
       credentials,
       values: emptyValues(),
+      failure,
       detail(text) {
         const masked = mask(text)
         onDetail?.(
@@ -252,11 +279,17 @@ export async function runFlow(flow: PageFlow, options: RunFlowOptions): Promise<
       name,
       maskValue(value, mask),
     ])
-    return { status: 'succeeded', values: Object.fromEntries(values) }
+    return {
+      outcome: { status: 'succeeded', values: Object.fromEntries(values) },
+      isResumed: entered.isResumed,
+    }
   } catch (error) {
     const screenshot = page ? await takeCovered(page, entered).catch(() => null) : null
     if (page) await login?.finish(false, page)
-    return { status: 'failed', error: mask(explain(error)), screenshot }
+    return {
+      outcome: { status: 'failed', error: mask(explain(error)), screenshot },
+      isResumed: entered.isResumed,
+    }
   } finally {
     await browser?.close().catch(console.error)
   }

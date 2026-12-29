@@ -298,6 +298,12 @@ export function createApi(service: Service) {
         throw error
       }
     })
+    .delete('/flows/:id/login', async (c) => {
+      const flow = await findFlow(c.req.param('id'))
+      if (!flow) return c.json({ error: 'フローが見つかりません' }, 404)
+      logins.forget(flow.id)
+      return c.json({ ok: true }, 200)
+    })
     .put('/flows/:id/agent', validatePermission, async (c) => {
       const flow = await findFlow(c.req.param('id'))
       if (!flow) return c.json({ error: 'フローが見つかりません' }, 404)

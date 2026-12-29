@@ -86,6 +86,8 @@ export const addingAt = signal<number | null>(null)
 export const repicking = signal<number | null>(null)
 export const taking = signal<Taking>({ kind: 'value' })
 export const checking = signal(false)
+export const checkingSince = signal(0)
+const retryingLogin = signal(false)
 export const previewing = signal(false)
 export const savingFlow = signal(false)
 export const editorError = signal('')
@@ -401,9 +403,17 @@ export function rewriteStep(index: number, text: string) {
   steps.value = steps.value.map((step, at) => (at === index ? { ...step, text } : step))
 }
 
+export const hasLoginEnd = () => steps.value.some(({ endsLogin }) => endsLogin)
+
 export function markLoginEnd(index: number, isEnd: boolean) {
-  steps.value = steps.value.map(({ endsLogin: _, ...step }, at) =>
+  steps.value = steps.value.map(({ endsLogin: _, retriesLogin: __, ...step }, at) =>
     at === index && isEnd ? { ...step, endsLogin: true } : step,
+  )
+}
+
+export function setLoginRetry(index: number, retries: boolean) {
+  steps.value = steps.value.map(({ retriesLogin: _, ...step }, at) =>
+    at === index && retries ? { ...step, retriesLogin: true } : step,
   )
 }
 
@@ -672,11 +682,20 @@ function missingInOperation(step: Step): string {
 const missingInStep = (step: Step) =>
   isMidway(step) ? missingInTake(step) : missingInOperation(step)
 
-function toAction({ kind, target, text, credential, endsLogin, picks, group }: Step): PageAction[] {
+function toAction(step: Step): PageAction[] {
+  const { kind, target, text, credential, endsLogin, retriesLogin, picks, group } = step
   if (kind === 'extract') return [{ kind, ...trimTake({ picks, group }) }]
   if (kind === 'goto') return [{ kind, url: normalizePageUrl(text.trim()) }]
   if (!target) return []
-  if (kind === 'click') return [{ kind, target, ...(endsLogin && { endsLogin }) }]
+  if (kind === 'click')
+    return [
+      {
+        kind,
+        target,
+        ...(endsLogin && { endsLogin }),
+        ...(retriesLogin && { retriesLogin }),
+      },
+    ]
   return [credential === null ? { kind, target, text } : { kind, target, credential }]
 }
 
@@ -852,13 +871,32 @@ export function checkingText(): string {
   const number = runningNumber() ?? 1
   const text = runningText(number)
   if (previewing.value) return text
-  const start = startedLoggedIn.value ? 'ログイン済みの状態から開始。' : ''
+  const start = startedLoggedIn.value
+    ? 'ログイン済みの状態から開始。'
+    : retryingLogin.value
+      ? '失敗したため、ログインからやり直し。'
+      : ''
   return `${start}手順 ${number} / ${checkingCount.value}：${text}`
 }
 
-export async function check({ onlyOpen = false, fresh = false } = {}) {
+type CheckOptions = { onlyOpen?: boolean; fresh?: boolean }
+
+export async function check(options: CheckOptions = {}) {
+  retryingLogin.value = false
+  if (!(await checkOnce(options))) return
+  retryingLogin.value = true
+  // fresh にしない: 失敗したログインはもう捨てられていて、別のタブの新しいログインまで消してしまう
+  await checkOnce()
+}
+
+const missesValue = ({ midway, ...last }: Omit<PageView, 'shots'>) =>
+  [...midway, last].some(
+    ({ saved, lists }) => saved.some(({ text }) => text === null) || lists.includes(null),
+  )
+
+async function checkOnce({ onlyOpen = false, fresh = false }: CheckOptions = {}): Promise<boolean> {
   const url = address.value.trim()
-  if (checking.value || savingFlow.value || !url) return
+  if (checking.value || savingFlow.value || !url) return false
   const opened = session
   const controller = new AbortController()
   running = controller
@@ -874,6 +912,7 @@ export async function check({ onlyOpen = false, fresh = false } = {}) {
   liveShots.value = []
   startedLoggedIn.value = false
   checkingCount.value = sent.length + (isWhole && !onlyOpen && showsLastTake() ? 2 : 1)
+  checkingSince.value = Date.now()
   checking.value = true
   try {
     const sentPicks = isWhole ? lastPicks.value : []
@@ -887,10 +926,10 @@ export async function check({ onlyOpen = false, fresh = false } = {}) {
       { json: { id: editorId.value, fresh, url, actions: sent.flatMap(toAction), saved, lists } },
       { init: { signal: controller.signal } },
     )
-    if (isSignedOut(response)) return
+    if (isSignedOut(response)) return false
     let skipped: (PageShot | null)[] = []
     for await (const event of readPageEvents(response)) {
-      if (opened !== session) return
+      if (opened !== session) return false
       if ('resumed' in event) {
         startedLoggedIn.value = true
         skipped = Array.from({ length: event.resumed }, (_, index) => shots.value[index] ?? null)
@@ -903,11 +942,15 @@ export async function check({ onlyOpen = false, fresh = false } = {}) {
       }
       if ('error' in event) {
         editorError.value = event.error
-        return
+        return false
       }
       showResult({ ...event.view, shots: liveShots.value }, isWhole)
       if (incomplete && !onlyOpen && event.view.stopped === null) select(incomplete.id)
-      return
+      return (
+        (event.view.stopped !== null || missesValue(event.view)) &&
+        startedLoggedIn.value &&
+        steps.value.some(({ retriesLogin }) => retriesLogin)
+      )
     }
     if (opened === session) editorError.value = '途中で接続が切れました。もう一度確かめてください'
   } catch {
@@ -919,6 +962,7 @@ export async function check({ onlyOpen = false, fresh = false } = {}) {
       liveShots.value = []
     }
   }
+  return false
 }
 
 function fillPicks(picks: Pick[], { saved, lists }: TakenValues): Pick[] {

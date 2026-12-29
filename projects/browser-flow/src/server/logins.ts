@@ -1,4 +1,5 @@
 import type { Browser, BrowserContext, Page } from 'playwright'
+import { operationsOf } from '../shared/login'
 import type { PageAction, PageOperation } from '../shared/types'
 import { locate, openPage, visit, watchTraffic, type Traffic } from './browser'
 import type { Credentials } from './credentials/credentials'
@@ -66,9 +67,11 @@ export function createLogins(keepMs = defaultKeepMs) {
     if (!count) return null
     const keyOf = (operated: PageAction[]) =>
       new Bun.CryptoHasher('sha256')
-        .update(JSON.stringify([url, operated.slice(0, count), [...credentials].sort()]))
+        .update(
+          JSON.stringify([url, operationsOf(operated.slice(0, count)), [...credentials].sort()]),
+        )
         .digest('hex')
-    const version = versionOf(owner)
+    let version = versionOf(owner)
     let used: KeptLogin | undefined
     let isResumed = false
     let hasExpired = false
@@ -80,19 +83,36 @@ export function createLogins(keepMs = defaultKeepMs) {
       if (used && kept.get(owner) === used) remove(owner)
     }
 
+    const canKeep = () => {
+      const current = kept.get(owner)
+      const isReplaced = isResumed && current !== undefined && current !== used
+      return version === versionOf(owner) && !isReplaced
+    }
+
     const drop = () => {
       if (isResumed) removeUsed()
     }
 
     return {
       count,
+      retries: actions.some((action) => action.kind === 'click' && action.retriesLogin),
       drop,
       hasExpired: () => hasExpired,
+
+      restart() {
+        drop()
+        isResumed = false
+        hasExpired = false
+        arrivedAt = null
+        checkpointState = null
+      },
 
       async resume(browser: Browser, timeoutMs: number): Promise<Resumed | null> {
         const login = kept.get(owner)
         if (fresh || login?.key !== keyOf(actions)) return null
         used = login
+        // 始めたときの世代で済ませない: 途中で新しくなったログインを使うと、更新された Cookie を残せない
+        version = versionOf(owner)
         const page = await openPage(browser, timeoutMs, login.state)
         const traffic = watchTraffic(page)
         try {
@@ -128,7 +148,7 @@ export function createLogins(keepMs = defaultKeepMs) {
       },
 
       keepCheckpoint() {
-        if (arrivedAt === null || !checkpointState || version !== versionOf(owner)) return
+        if (arrivedAt === null || !checkpointState || !canKeep()) return
         // 読みやすく直した手順をキーにしない: 中止すると画面には届かず、次も元の手順で頼まれる
         keep(owner, { key: keyOf(actions), url: arrivedAt, state: checkpointState })
       },
@@ -139,7 +159,7 @@ export function createLogins(keepMs = defaultKeepMs) {
         try {
           // ログインの直後の状態で済ませない: 操作のたびに Cookie を変えるサイトでは、もう使えない
           const state = await page.context().storageState({ indexedDB: true })
-          if (version !== versionOf(owner)) return
+          if (!canKeep()) return
           keep(owner, { key: keyOf(operated), url: arrivedAt, state })
         } catch (error) {
           console.error(error)
@@ -149,5 +169,5 @@ export function createLogins(keepMs = defaultKeepMs) {
     }
   }
 
-  return { open, forget }
+  return { open, forget, has: (owner: string) => kept.has(owner) }
 }

@@ -54,6 +54,12 @@ function Item({ item: { file, preview, error } }: { item: ImportItem }) {
               <li key={index}>{step}</li>
             ))}
           </ol>
+          {preview.retriesAfter !== null && (
+            <p>
+              <b>失敗したときに、自動でやり直すフローです。</b>手順 {preview.retriesAfter}{' '}
+              までのログインを済ませた状態で始めて失敗すると、そのあとの「押す」や「入力する」も、もう一度行います
+            </p>
+          )}
           {preview.credentials.length > 0 && (
             <p>追加したあとに、シークレットの登録が必要です: {preview.credentials.join('、')}</p>
           )}

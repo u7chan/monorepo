@@ -12,7 +12,9 @@ import {
   check,
   credentialNames,
   manageCredentials,
+  hasLoginEnd,
   markLoginEnd,
+  setLoginRetry,
   preview,
   rewriteStep,
   shots,
@@ -154,26 +156,45 @@ function FillInput({ step, index }: { step: Step; index: number }) {
 }
 
 function LoginEnd({ step, index }: { step: Step; index: number }) {
+  if (hasLoginEnd() && !step.endsLogin) return null
   const takesBefore = steps.value.slice(0, index).some(({ kind }) => kind === 'extract')
   return (
     <div class="login-end">
-      <label>
-        <input
-          type="checkbox"
-          checked={!!step.endsLogin}
-          aria-describedby="login-end-note"
-          onChange={(event: Event) =>
-            markLoginEnd(index, (event.currentTarget as HTMLInputElement).checked)
-          }
-        />
-        ここまでがログイン
-      </label>
+      {!step.endsLogin && (
+        <label>
+          <input
+            type="checkbox"
+            aria-describedby="login-end-note"
+            onChange={() => markLoginEnd(index, true)}
+          />
+          ここまでがログイン
+        </label>
+      )}
       <p id="login-end-note">
         次からは、ログイン済みの状態で始めます。最後に使ってから 15
         分たつか、ログインが切れていたら、ログインからやり直します
       </p>
       {step.endsLogin && takesBefore && (
         <p>この手順より前で値を取得しているので、今は毎回ログインします</p>
+      )}
+      {step.endsLogin && !takesBefore && (
+        <>
+          <label>
+            <input
+              type="checkbox"
+              checked={!!step.retriesLogin}
+              aria-describedby="login-retry-note"
+              onChange={(event: Event) =>
+                setLoginRetry(index, (event.currentTarget as HTMLInputElement).checked)
+              }
+            />
+            失敗したらログインからやり直す
+          </label>
+          <p id="login-retry-note">
+            ログイン済みの状態で始めて失敗したとき、覚えたログインを消して 1
+            回だけやり直します。このあとの「押す」や「入力する」も、もう一度行います
+          </p>
+        </>
       )}
       {step.endsLogin && (
         <div class="again">

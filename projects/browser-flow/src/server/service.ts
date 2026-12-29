@@ -66,6 +66,7 @@ export function createService(options: ServiceOptions) {
           credentials: used,
           missingCredentials: used.filter((name) => !isRegistered(name)),
           agentAllowed: allowed.has(id),
+          keepsLogin: logins.has(id),
           definition,
           ...(await records.read(id)),
         }

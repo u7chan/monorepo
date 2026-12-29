@@ -366,8 +366,14 @@ describe('書き出しと取り込み', () => {
       description: '',
       origin: site.origin,
       steps: ['/prices を開く', '「品名」にシークレット「品名」を入力する', '「トマト」を取得する'],
+      retriesAfter: null,
       credentials: ['品名'],
     })
+    const target = { by: 'css', css: 'button' }
+    const retrying = { kind: 'click', target, endsLogin: true, retriesLogin: true }
+    const flow = { ...JSON.parse(source), actions: [{ kind: 'click', target }, retrying] }
+    const warned = await send('/api/imports/check', JSON.stringify(flow))
+    expect(await warned.json()).toMatchObject({ retriesAfter: 3 })
     expect((await list()).flows).toHaveLength(2)
     const imported = await importFlow(source)
     expect(imported).not.toBe(id)

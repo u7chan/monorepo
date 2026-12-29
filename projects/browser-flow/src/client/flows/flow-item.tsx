@@ -11,10 +11,11 @@ import { takenFrame } from '../runs/shots-store'
 import { Alert } from '../ui/alert'
 import { Button } from '../ui/button'
 import { formatDateTime } from '../ui/date-time'
-import { GripIcon, KeyIcon, PlayIcon } from '../ui/icons'
+import { Elapsed } from '../ui/elapsed'
+import { GripIcon, KeyIcon, LogoutIcon, PlayIcon } from '../ui/icons'
 import './flow-item.css'
 import { moveByKey, startDrag } from './flow-sorting'
-import { deleting, exporting, flowList, runningRun, startRun } from './flows-store'
+import { deleting, exporting, flowList, forgetLogin, runningRun, startRun } from './flows-store'
 
 function FlowResult({ flow }: { flow: FlowSummary }) {
   const { lastRun, lastSuccess, missingCredentials } = flow
@@ -45,6 +46,17 @@ function FlowResult({ flow }: { flow: FlowSummary }) {
       <div class="footer">
         {isLatest && lastRun && <RunLog run={lastRun} values={lastSuccess?.values ?? {}} />}
         <div class="manage">
+          {flow.keepsLogin && (
+            <Button
+              look="quiet"
+              title="覚えたログインを消し、次はログインから始めます"
+              disabled={ownRun !== null}
+              onClick={() => void forgetLogin(flow.id)}
+            >
+              <LogoutIcon />
+              ログアウト
+            </Button>
+          )}
           {flow.credentials.length > 0 && (
             <Button
               look="quiet"
@@ -136,7 +148,10 @@ export function FlowItem({ flow, canMove }: { flow: FlowSummary; canMove: boolea
           onClick={() => void startRun(flow.id)}
         >
           {running?.flowId === flow.id ? (
-            '実行中'
+            <>
+              実行中
+              <Elapsed since={Date.parse(running.startedAt)} />
+            </>
           ) : (
             <>
               <PlayIcon />

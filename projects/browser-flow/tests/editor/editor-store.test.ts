@@ -38,7 +38,9 @@ import {
   liveShot,
   openProgress,
   losesResult,
+  hasLoginEnd,
   markLoginEnd,
+  setLoginRetry,
   openEditor,
   picks,
   preview,
@@ -151,6 +153,7 @@ function savedFlow(): FlowSummary {
     credentials: [],
     missingCredentials: [],
     agentAllowed: false,
+    keepsLogin: false,
     lastRun: null,
     lastSuccess: null,
     definition: {
@@ -542,10 +545,12 @@ describe('古くなった写真', () => {
 describe('確かめている途中の表示', () => {
   let push: (line: string) => Promise<void>
   let end: () => void
+  let sent: { fresh?: boolean }
 
   beforeEach(() => {
     openEditor(savedFlow())
-    globalThis.fetch = (async () => {
+    globalThis.fetch = (async (_: string, init: RequestInit) => {
+      sent = JSON.parse(init.body as string)
       const body = new ReadableStream<Uint8Array>({
         start(controller) {
           push = async (line) => {
@@ -612,6 +617,37 @@ describe('確かめている途中の表示', () => {
     }
   })
 
+  const missed = { saved: [{ css: 'p', text: null }], lists: [] }
+  const nothing = { saved: [], lists: [] }
+  it.each([
+    ['操作で止まった', { stopped: '止まりました', midway: [], ...nothing }],
+    ['最後の値が見つからない', { stopped: null, midway: [], ...missed }],
+    ['途中の値が見つからない', { stopped: null, midway: [missed], ...nothing }],
+    ['一覧が見つからない', { stopped: null, midway: [], saved: [], lists: [null] }],
+  ])('ログイン済みで始めて%sら、設定があるときだけ、1 回だけやり直す', async (_, result) => {
+    const view = { title: '', actions: savedFlow().definition.actions, ...result }
+    markLoginEnd(1, true)
+    for (const retries of [false, true]) {
+      setLoginRetry(1, retries)
+      const done = check({ fresh: true })
+      await Bun.sleep(5)
+      expect(sent.fresh).toBe(true)
+      await push(eventLine({ resumed: 1 }))
+      await push(eventLine({ shot: shot('2') }))
+      await push(eventLine({ view }))
+      await Bun.sleep(5)
+      expect(checking.value).toBe(retries)
+      if (retries) {
+        expect(sent.fresh).toBe(false)
+        expect(checkingText()).toContain('ログインからやり直し')
+        await push(eventLine({ shot: shot('0') }))
+        await push(eventLine({ view }))
+      }
+      await done
+      expect(checking.value).toBe(false)
+    }
+  })
+
   it.each<[string, () => void, string[], number]>([
     ['中止する', () => cancelCheck(), ['0', '1'], 2],
     ['手順を外す', () => removeStep(1), ['0', '1'], 1],
@@ -665,6 +701,28 @@ describe('ログインの終わり', () => {
     expect(isDraftSaved()).toBe(false)
     markLoginEnd(1, false)
     expect(editedFlow().actions).toEqual(flow.definition.actions)
+  })
+
+  it('やり直す設定は印と一緒に保存し、印を外すと消える', () => {
+    openEditor(savedFlow())
+    markLoginEnd(1, true)
+    setLoginRetry(1, true)
+    expect(editedFlow().actions[1]).toMatchObject({ endsLogin: true, retriesLogin: true })
+    markLoginEnd(1, false)
+    markLoginEnd(1, true)
+    expect(editedFlow().actions[1]).not.toHaveProperty('retriesLogin')
+  })
+
+  it('印を外すか、印の付いた手順を外すと、また付けられる', () => {
+    openEditor(savedFlow())
+    expect(hasLoginEnd()).toBe(false)
+    markLoginEnd(1, true)
+    expect(hasLoginEnd()).toBe(true)
+    markLoginEnd(1, false)
+    expect(hasLoginEnd()).toBe(false)
+    markLoginEnd(1, true)
+    removeStep(1)
+    expect(hasLoginEnd()).toBe(false)
   })
 })
 

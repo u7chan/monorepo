@@ -2,7 +2,7 @@ import type { Child } from 'hono/jsx'
 import { useEffect, useRef } from 'hono/jsx/dom'
 import { Button } from '../ui/button'
 import { Help } from '../ui/help'
-import { DoneIcon, KeyIcon, PlusIcon, TrashIcon } from '../ui/icons'
+import { CloseIcon, DoneIcon, KeyIcon, PlusIcon, TrashIcon } from '../ui/icons'
 import { useInitialFocus } from '../ui/use-initial-focus'
 import {
   address,
@@ -15,6 +15,7 @@ import {
   openProgress,
   lastGroup,
   lastPicks,
+  markLoginEnd,
   removing,
   runningNumber,
   select,
@@ -35,13 +36,42 @@ import './step-list.css'
 import { RemoveStepDialog } from './remove-step-dialog'
 import { OpenSettings, StepSettings } from './step-settings'
 
+function LoginBadge({ index, isShown }: { index: number; isShown: boolean }) {
+  const badge = useRef<HTMLDivElement>(null)
+  const wasShown = useRef(isShown)
+  useEffect(() => {
+    if (wasShown.current === isShown) return
+    wasShown.current = isShown
+    const next = isShown ? '.login-badge button' : '.head'
+    badge.current
+      ?.closest('.item')
+      ?.querySelector<HTMLButtonElement>(next)
+      ?.focus({ preventScroll: true })
+  }, [isShown])
+  return (
+    <div class="login-badge" ref={badge} data-shown={String(isShown)}>
+      <KeyIcon />
+      ここまでがログイン
+      <button
+        type="button"
+        title="ログインの印を外す"
+        aria-label={`手順 ${index + 2} の「ここまでがログイン」を外す`}
+        disabled={checking.value}
+        onClick={() => markLoginEnd(index, false)}
+      >
+        <CloseIcon />
+      </button>
+    </div>
+  )
+}
+
 type ItemProps = {
   number: number
   selection: Selection
   title: string
   summary: string
   progress: Progress
-  endsLogin?: boolean
+  badge?: Child
   isNew?: boolean
   onRemove?: () => void
   children: Child
@@ -53,7 +83,7 @@ function Item({
   title,
   summary,
   progress,
-  endsLogin = false,
+  badge,
   isNew = false,
   onRemove,
   children,
@@ -80,12 +110,6 @@ function Item({
         <span class="title">
           {title}
           <small>{summary}</small>
-          {endsLogin && (
-            <span class="login-badge">
-              <KeyIcon />
-              ここまでがログイン
-            </span>
-          )}
         </span>
         <span class="progress" data-tone={progress.tone}>
           {progress.tone === 'done' && progress.text && <DoneIcon />}
@@ -103,6 +127,7 @@ function Item({
           <TrashIcon />
         </button>
       )}
+      {badge}
       {isSelected && (
         <div class="settings">
           <fieldset disabled={checking.value}>{children}</fieldset>
@@ -245,7 +270,7 @@ export function StepList() {
             title={stepTitles[step.kind]}
             summary={summarizeStep(step)}
             progress={stepProgress(index)}
-            endsLogin={!!step.endsLogin}
+            badge={step.kind === 'click' && <LoginBadge index={index} isShown={!!step.endsLogin} />}
             isNew={isNew(step)}
             onRemove={() => {
               removing.value = step.id

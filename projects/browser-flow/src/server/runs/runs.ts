@@ -66,6 +66,12 @@ export function createRuns(
         onDetail(text) {
           log.at(-1)?.details.push(text)
         },
+        onRestart() {
+          log.length = 0
+          shots.clear()
+          running = { ...running, step: null }
+          update(running)
+        },
         ...(definition.screenshots && { onShot: (step, shot) => void shots.set(step, shot) }),
       })
       endStep()

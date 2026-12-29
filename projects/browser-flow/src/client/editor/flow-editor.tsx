@@ -1,10 +1,14 @@
+import { useEffect } from 'hono/jsx/dom'
+import { loadFlows } from '../flows/flows-store'
 import { Alert } from '../ui/alert'
 import { Button } from '../ui/button'
+import { Elapsed } from '../ui/elapsed'
 import { BackIcon } from '../ui/icons'
 import { CancelButton, CheckButton } from './check-button'
 import {
   address,
   checking,
+  checkingSince,
   checkingText,
   editorAlerts,
   closeEditor,
@@ -34,6 +38,7 @@ function status(): string {
 }
 
 export function FlowEditor() {
+  useEffect(() => () => void loadFlows(), [])
   const busy = checking.value || savingFlow.value
   return (
     <main class="flow-editor">
@@ -65,7 +70,10 @@ export function FlowEditor() {
         <StepPhoto />
       </div>
       <footer>
-        <span role="status">{status()}</span>
+        <span role="status">
+          {status()}
+          {checking.value && <Elapsed since={checkingSince.value} />}
+        </span>
         {checking.value ? <CancelButton /> : <CheckButton look="outline" />}
         <Button look="outline" disabled={!canTest()} onClick={() => void startTest()}>
           実行テスト

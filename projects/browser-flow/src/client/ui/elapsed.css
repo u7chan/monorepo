@@ -1,0 +1,12 @@
+@layer ui {
+  .elapsed {
+    margin-left: 0.5em;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    animation: var(--appear);
+
+    .button > & {
+      margin-left: 0;
+    }
+  }
+}

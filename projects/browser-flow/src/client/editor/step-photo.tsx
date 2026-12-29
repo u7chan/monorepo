@@ -1,10 +1,12 @@
 import { useEffect, useRef } from 'hono/jsx/dom'
 import type { Box, PageControl, PageShot, PageText } from '../../shared/types'
+import { Elapsed } from '../ui/elapsed'
 import { Spinner } from '../ui/spinner'
 import { CheckButton } from './check-button'
 import {
   address,
   checking,
+  checkingSince,
   checkingText,
   isTakingSelected,
   oldPhoto,
@@ -191,7 +193,10 @@ function EmptyPhoto() {
       {old && <img key={`${selected.value} ${old}`} class="old" src={old} alt="" />}
       <div class="message">
         {checking.value && <Spinner />}
-        <p role="status">{emptyMessage()}</p>
+        <p role="status">
+          {emptyMessage()}
+          {checking.value && <Elapsed since={checkingSince.value} />}
+        </p>
         {canCheck && <CheckButton fresh={shot === null} />}
       </div>
     </div>
@@ -219,6 +224,7 @@ export function StepPhoto() {
               <>
                 <Spinner />
                 {checkingText()}
+                <Elapsed since={checkingSince.value} />
               </>
             ) : (
               <>

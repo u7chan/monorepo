@@ -13,11 +13,15 @@ export const validateSource = validator('json', (body: { source: string }, c) =>
 
 export function previewFlow(source: string): FlowPreview {
   const flow = parseFlow(source)
+  const retrying = flow.actions.findIndex(
+    (action) => action.kind === 'click' && action.retriesLogin,
+  )
   return {
     name: flow.name,
     description: flow.description,
     origin: originOf(flow),
     steps: describeSteps(flow),
+    retriesAfter: retrying < 0 ? null : retrying + 2,
     credentials: requiredCredentials(flow.actions),
   }
 }
