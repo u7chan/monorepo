@@ -1,0 +1,69 @@
+import { afterAll, beforeEach, expect, test } from 'bun:test'
+import { wav } from '../src/audio'
+import { createApp } from '../src/web/app'
+import { buildAssets } from '../src/web/build'
+
+let received: FormData | undefined
+let status = 200
+const speech = Bun.serve({
+  hostname: '127.0.0.1',
+  port: 0,
+  async fetch(request) {
+    received = await request.formData()
+    return Response.json(status === 200 ? { text: 'こんにちは' } : { error: {} }, { status })
+  },
+})
+afterAll(() => speech.stop(true))
+beforeEach(() => {
+  received = undefined
+  status = 200
+})
+
+const app = createApp({ speechUrl: `http://127.0.0.1:${speech.port}`, clientJs: '', css: '' })
+const post = (seconds: number, mode = 'verbatim', url = 'http://localhost', origin = url, target = app) => {
+  const body = new FormData()
+  body.set('file', new File([wav(new Int16Array(16000 * seconds))], 'recording'))
+  body.set('mode', mode)
+  return target.request(`${url}/api/transcribe`, { method: 'POST', body, headers: { Origin: origin } })
+}
+
+test('録音を WAV にして分割指定なしで渡し、結果と時間を返す', async () => {
+  const response = await post(1, 'intended')
+  expect(response.status).toBe(200)
+  expect(await response.json()).toMatchObject({ text: 'こんにちは', audioSeconds: 1 })
+  expect(received!.get('transcript_mode')).toBe('intended')
+  expect(received!.has('chunking_strategy')).toBe(false)
+  expect(await (received!.get('file') as File).slice(0, 4).text()).toBe('RIFF')
+})
+
+test('60 秒は受け付け、上限を明らかに超える録音は拒否する', async () => {
+  expect((await post(60)).status).toBe(200)
+  received = undefined
+  expect((await post(66)).status).toBe(413)
+  expect(received).toBeUndefined()
+})
+
+test('空の音声・読めない音声・不正な書き方は 400 になる', async () => {
+  expect((await post(0)).status).toBe(400)
+  expect((await post(1, 'other')).status).toBe(400)
+  const body = new FormData()
+  body.set('file', new File(['not audio'], 'recording'))
+  body.set('mode', 'verbatim')
+  expect((await app.request('http://localhost/api/transcribe', { method: 'POST', body, headers: { Origin: 'http://localhost' } })).status).toBe(400)
+})
+
+test('別オリジンと localhost 以外の Host からは使えない', async () => {
+  expect((await post(1, 'verbatim', 'http://localhost', 'http://example.com')).status).toBe(403)
+  expect((await post(1, 'verbatim', 'http://example.com')).status).toBe(403)
+})
+
+test('文字起こしサーバーの失敗と未起動は 502 になる', async () => {
+  status = 500
+  expect((await post(1)).status).toBe(502)
+  const down = createApp({ speechUrl: 'http://127.0.0.1:1', clientJs: '', css: '' })
+  expect((await post(1, 'verbatim', 'http://localhost', 'http://localhost', down)).status).toBe(502)
+})
+
+test('画面のスクリプトをビルドできる', async () => {
+  expect((await buildAssets()).clientJs.length).toBeGreaterThan(1000)
+})

@@ -1,0 +1,87 @@
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f2f2f7, #000);
+  --card: light-dark(#fff, #1c1c1e);
+  --fill: light-dark(#e3e3e8, #2c2c2e);
+  --thumb: light-dark(#fff, #636366);
+  --text: light-dark(#000, #fff);
+  --muted: light-dark(#636368, #a1a1a8);
+  --accent: light-dark(#0062cc, #4da3ff);
+  --red: light-dark(#d70015, #ff453a);
+  font: 17px/1.5 -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif;
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); transition: background-color .25s, color .25s; }
+main {
+  display: flex; flex-direction: column; gap: 16px;
+  max-width: 640px; min-height: 100dvh; margin: auto;
+  padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+}
+header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+h1 { margin: 0; font-size: 24px; white-space: nowrap; }
+button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+button:disabled { cursor: default; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.segmented {
+  position: relative; display: grid; grid-template-columns: repeat(var(--count), 1fr);
+  margin: 0; padding: 2px; border: 0; border-radius: 10px; background: var(--fill);
+}
+.segmented legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.segmented button { position: relative; min-height: 40px; padding: 0 12px; font-size: 14px; border-radius: 8px; white-space: nowrap; }
+.segmented button[aria-pressed="true"] { font-weight: 600; }
+.segmented:disabled { opacity: .5; }
+.thumb {
+  position: absolute; inset: 2px auto 2px 2px; width: calc((100% - 4px) / var(--count));
+  border-radius: 8px; background: var(--thumb); box-shadow: 0 1px 4px #0003;
+  transform: translateX(calc(var(--index) * 100%)); transition: transform .25s ease;
+}
+
+.card { display: flex; flex-direction: column; flex: 1; border-radius: 16px; background: var(--card); overflow: hidden; }
+textarea {
+  flex: 1; min-height: 200px; padding: 16px; border: 0; resize: none;
+  background: transparent; color: inherit; font: inherit;
+}
+textarea:focus-visible { outline-offset: -3px; border-radius: 16px; }
+textarea::placeholder { color: var(--muted); }
+.card footer { display: flex; align-items: center; padding: 0 8px 4px 16px; }
+.card footer span { flex: 1; color: var(--muted); font-size: 13px; }
+.plain { min-height: 44px; padding: 0 10px; color: var(--accent); transition: opacity .2s; }
+.plain:disabled { opacity: .35; }
+
+.error { display: grid; grid-template-rows: 0fr; margin: 0; color: var(--red); font-size: 15px; transition: grid-template-rows .25s; }
+.error.open { grid-template-rows: 1fr; }
+.error span { overflow: hidden; }
+
+.controls { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.controls p { margin: 0; }
+.controls .segmented { margin-bottom: 12px; }
+.record {
+  display: grid; place-items: center; width: 88px; height: 88px; padding: 6px; border-radius: 50%;
+  background: conic-gradient(var(--red) calc(var(--progress) * 360deg), var(--fill) 0);
+}
+.record span {
+  display: grid; place-items: center; width: 76px; height: 76px; border-radius: 50%;
+  background: var(--card); transition: background-color .25s;
+}
+.record span::before {
+  content: ""; width: 60px; height: 60px; border-radius: 30px; background: var(--red);
+  transition: width .25s, height .25s, border-radius .25s, background-color .25s;
+}
+.record.recording span::before { width: 30px; height: 30px; border-radius: 7px; }
+.record.starting span::before { opacity: .4; }
+.record.processing span::before {
+  width: 36px; height: 36px; background: transparent;
+  border: 4px solid var(--fill); border-top-color: var(--accent); animation: spin 1s linear infinite;
+}
+.time { font-variant-numeric: tabular-nums; font-weight: 600; }
+.hint { color: var(--muted); font-size: 15px; }
+@keyframes spin { to { transform: rotate(1turn); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before { transition: none !important; }
+  .record.processing span::before { animation-duration: 4s; }
+}

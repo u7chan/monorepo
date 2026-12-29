@@ -1,0 +1,22 @@
+{
+  "name": "haas-asr-spike",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "bun --no-env-file src/web/server.ts",
+    "samples": "bun --no-env-file src/fetch-samples.ts",
+    "transcribe": "bun --no-env-file src/transcribe.ts",
+    "bench:files": "bun --no-env-file src/bench-files.ts",
+    "bench:live": "bun --no-env-file src/bench-live.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test --no-env-file"
+  },
+  "dependencies": {
+    "hono": "4.13.19",
+    "openai": "^7.82.1"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.5.0",
+    "typescript": "^7.1.2"
+  }
+}

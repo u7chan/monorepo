@@ -1,0 +1,13 @@
+import { createApp } from './app'
+import { buildAssets } from './build'
+
+const speechUrl = process.env.SPEECH_URL ?? 'http://127.0.0.1:8080'
+const app = createApp({ speechUrl, ...(await buildAssets()) })
+const server = Bun.serve({
+  hostname: '127.0.0.1',
+  port: Number(process.env.PORT ?? 8791),
+  // 既定の 10 秒では、1 分の録音の処理中に接続が切れる
+  idleTimeout: 120,
+  fetch: app.fetch,
+})
+console.log(`Open http://localhost:${server.port}/ (speech: ${speechUrl})`)
