@@ -27,16 +27,18 @@ const dataDir = process.env.DATA_DIR || "./data"
 mkdirSync(dataDir, { recursive: true })
 const socket = join(dataDir, "controller.sock")
 
+const lifetimeSeconds = positiveInteger("SANDBOX_LIFETIME_SECONDS", 3600)
 const controller = new Controller({
   store: new Store(join(dataDir, "controller.sqlite")),
   driver: new DockerDriver({
     image: process.env.SANDBOX_IMAGE || "agent-sandbox:dev",
     instance: process.env.CONTROLLER_INSTANCE || "default",
-    lifetimeSeconds: positiveInteger("SANDBOX_LIFETIME_SECONDS", 3600),
+    lifetimeSeconds,
     limits,
   }),
   limits,
   idleMs: positiveInteger("SANDBOX_IDLE_MS", 15 * 60_000),
+  lifetimeMs: lifetimeSeconds * 1000,
 })
 await controller.recover()
 
