@@ -1,5 +1,5 @@
 import { arrange } from '../shared/flow-order'
-import { fieldsOf } from '../shared/fields'
+import { keysOf, pathOf, takesOf } from '../shared/fields'
 import type { FlowSummary } from '../shared/types'
 import { createCredentials } from './credentials/credentials'
 import { createSecretKey } from './credentials/secret-key'
@@ -61,7 +61,7 @@ export function createService(options: ServiceOptions) {
           id,
           name: definition.name,
           description: definition.description,
-          fields: fieldsOf(definition).map(({ name }) => name),
+          fields: takesOf(definition).flatMap(keysOf).map(pathOf),
           origin,
           credentials: used,
           missingCredentials: used.filter((name) => !isRegistered(name)),

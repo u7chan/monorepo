@@ -18,6 +18,7 @@
     --color-control: #8c9db1;
     --color-marker: #f7c872;
     --color-marker-text: #1c252e;
+    --color-done: #8fd9a8;
     --color-danger: #ffaaa0;
     --color-danger-solid: #c2382e;
     --color-danger-solid-hover: #cc3d32;
@@ -27,6 +28,7 @@
     --control-height: 40px;
     --expand: none;
     --appear: none;
+    --slide: none;
     interpolate-size: allow-keywords;
   }
 
@@ -34,6 +36,7 @@
     :root {
       --expand: expand 0.2s ease-out;
       --appear: appear 0.2s ease-out;
+      --slide: slide 0.25s ease-out;
     }
   }
 
@@ -48,6 +51,13 @@
 
     to {
       overflow: clip;
+    }
+  }
+
+  @keyframes slide {
+    from {
+      opacity: 0;
+      translate: var(--slide-from, 0) 0;
     }
   }
 

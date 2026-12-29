@@ -148,6 +148,18 @@ describe.each(['auto', 'legacy'] as const)('%s クライアント', (mode) => {
 })
 
 describe('実行の結果', () => {
+  it('値の名前で、ドットを含む名前とオブジェクトの中の名前を区別する', async () => {
+    const flow = flowWith('https://example.com/', { 'user.name': 'p' }, [
+      { kind: 'extract', fields: [{ name: 'name', css: 'b' }], group: 'user' },
+    ])
+    await writeFlow('grouped', flow)
+    await allow('grouped')
+    const client = await connect(await issue())
+    expect((await call(client, 'list_flows')).data).toMatchObject({
+      flows: [{ fields: ['user.name', 'user\\.name'] }],
+    })
+  })
+
   it('失敗したときは、止まった手順と理由を返し、ログと画面は返さない', async () => {
     await allow('demo-login-failure')
     const client = await connect(await issue())

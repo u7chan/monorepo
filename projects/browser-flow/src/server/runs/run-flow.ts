@@ -1,5 +1,6 @@
 import type { Browser, Page } from 'playwright'
-import type { PageField, PageFlow, PageList, Values } from '../../shared/types'
+import type { PageField, PageFlow, PageList, Value, Values } from '../../shared/types'
+import { keysOf } from '../../shared/fields'
 import {
   explain,
   fillSecret,
@@ -34,6 +35,9 @@ export type RunFlowOptions = {
 const maxDetailLength = 300
 const maxLoggedRows = 3
 
+// {} にしない: __proto__ という名前のとき、共通の原型に値を書き込んでしまう
+const emptyValues = <T>(): Record<string, T> => Object.create(null)
+
 type Session = Entered & {
   page: Page
   traffic: Traffic
@@ -41,6 +45,12 @@ type Session = Entered & {
   credentials: Credentials
   values: Values
   detail: (text: string) => void
+}
+
+function groupIn(values: Values, name: string): Values {
+  const group = values[name]
+  if (typeof group === 'object' && !Array.isArray(group)) return group
+  return (values[name] = emptyValues<Value>())
 }
 
 async function extractValue(session: Session, { name, css }: PageField) {
@@ -97,20 +107,22 @@ function pageAddress({ page, mask }: Session): string {
 }
 
 function placesOf(page: Page, step: Step): ShotPlace[] {
-  if (step.kind === 'extract')
-    return step.fields.map(({ name, css, list }) => ({
+  if (step.kind === 'extract') {
+    const keys = keysOf(step)
+    return step.fields.map(({ css, list }, index) => ({
       place: page.locator(css),
-      key: [name],
+      key: keys[index],
       ...(list && {
         rows: {
           limit: list.limit ?? Infinity,
           cells: list.cells.map((cell) => ({
-            key: list.plain ? [name] : [name, cell.name],
+            key: list.plain ? keys[index]! : [...keys[index]!, cell.name],
             css: cell.css,
           })),
         },
       }),
     }))
+  }
   return 'target' in step ? [{ place: locate(page, step.target) }] : []
 }
 
@@ -194,11 +206,13 @@ async function runStep(step: Step, session: Session) {
     case 'click':
       await locate(page, step.target).click()
       return
-    case 'extract':
+    case 'extract': {
+      const taken = step.group === undefined ? values : groupIn(values, step.group)
       for (const field of step.fields)
-        values[field.name] = field.list
+        taken[field.name] = field.list
           ? await extractList(session, field, field.list)
           : await extractValue(session, field)
+    }
   }
 }
 
@@ -223,7 +237,7 @@ export async function runFlow(flow: PageFlow, options: RunFlowOptions): Promise<
       traffic: resumed?.traffic ?? watchTraffic(page),
       flow,
       credentials,
-      values: {},
+      values: emptyValues(),
       detail(text) {
         const masked = mask(text)
         onDetail?.(

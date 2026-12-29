@@ -149,6 +149,37 @@ describe('途中の取得', () => {
     expect([1, 3].map((index) => taken.get(index)?.marks[0]?.key)).toEqual([['途中'], ['最後']])
   })
 
+  it('同じキーの値を 1 つのオブジェクトにまとめ、印のキーにも付ける', async () => {
+    const { origin } = started(servePage(`${body}<ul><li>行</li></ul>`))
+    const taken = new Map<number, TakenShot>()
+    const flow = flowWith(
+      origin,
+      [{ name: '最後', css: 'p' }, plainList(':scope')],
+      [{ ...take, group: 'user' }, click('進む')],
+    )
+    const outcome = await runFlow(
+      { ...flow, group: 'user' },
+      { ...options, onShot: (index, shot) => taken.set(index, shot) },
+    )
+    expect(outcome).toEqual({
+      status: 'succeeded',
+      values: { user: { 途中: '前', 最後: '後', 一覧: ['行'] } },
+    })
+    expect(taken.get(3)?.marks.map(({ key }) => key)).toEqual([
+      ['user', '最後'],
+      ['user', '一覧'],
+    ])
+    expect(taken.get(3)?.hiddenKeys).toEqual([])
+  })
+
+  it('キーが __proto__ でも、共通の原型を書き換えない', async () => {
+    const { origin } = started(servePage(body))
+    const flow = { ...flowWith(origin, { 汚れ: 'p' }), group: '__proto__' }
+    const outcome = await runFlow(flow, options)
+    expect(JSON.stringify(outcome)).toContain('{"__proto__":{"汚れ":"前"}}')
+    expect({}).not.toHaveProperty('汚れ')
+  })
+
   it('最後に取る値がなくても、途中の値だけを返す', async () => {
     const { origin } = started(servePage(body))
     const outcome = await runFlow(flowWith(origin, [], [take, click('進む')]), options)

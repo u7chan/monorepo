@@ -42,7 +42,10 @@ const keepAliveMs = 5000
 
 const takesSameValues = (a: PageFlow, b: PageFlow) =>
   a.url === b.url &&
-  isDeepStrictEqual([operationsOf(a.actions), a.fields], [operationsOf(b.actions), b.fields])
+  isDeepStrictEqual(
+    [operationsOf(a.actions), a.fields, a.group],
+    [operationsOf(b.actions), b.fields, b.group],
+  )
 
 export function createApi(service: Service) {
   const { flowsDir, dataDir, stepTimeoutMs } = service

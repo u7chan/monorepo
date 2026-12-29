@@ -1,4 +1,5 @@
 import { signal } from 'hono/jsx/signal'
+import { pathOf } from '../../shared/fields'
 import type { Values } from '../../shared/types'
 import { api } from '../api'
 import { isSignedOut } from '../auth/auth-store'
@@ -55,9 +56,10 @@ export type ListSummary = {
 const isMissing = (value: unknown) =>
   value === null || value === '' || (Array.isArray(value) && !value.length)
 
-export function summarizeLists(values: Values): ListSummary[] {
+export function summarizeLists(values: Values, parents: string[] = []): ListSummary[] {
   return Object.entries(values).flatMap(([name, rows]) => {
-    if (!Array.isArray(rows)) return []
+    if (typeof rows === 'string') return []
+    if (!Array.isArray(rows)) return summarizeLists(rows, [...parents, name])
     const missing = new Map<string, number>()
     for (const row of rows) {
       const cells =
@@ -66,7 +68,11 @@ export function summarizeLists(values: Values): ListSummary[] {
         if (isMissing(value)) missing.set(key, (missing.get(key) ?? 0) + 1)
     }
     return [
-      { name, count: rows.length, missing: [...missing].map(([name, count]) => ({ name, count })) },
+      {
+        name: pathOf([...parents, name]),
+        count: rows.length,
+        missing: [...missing].map(([name, count]) => ({ name, count })),
+      },
     ]
   })
 }

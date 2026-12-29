@@ -93,3 +93,20 @@ export function GripIcon() {
     </svg>
   )
 }
+
+export function TrashIcon() {
+  return (
+    <LineIcon>
+      <path d="M2.5 4.5h11M6 4.5v-2h4v2M4 4.5l.6 9h6.8l.6-9M6.7 7.2v3.6M9.3 7.2v3.6" />
+    </LineIcon>
+  )
+}
+
+export function DoneIcon() {
+  return (
+    <LineIcon>
+      <circle cx="8" cy="8" r="6.2" />
+      <path d="m5.2 8.2 2 2 3.6-4" />
+    </LineIcon>
+  )
+}

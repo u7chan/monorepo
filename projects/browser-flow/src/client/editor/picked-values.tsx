@@ -1,12 +1,15 @@
 import { Button } from '../ui/button'
 import { useInitialFocus } from '../ui/use-initial-focus'
 import {
+  group,
   isPickable,
   isListPick,
   picks,
   removePick,
   renamePick,
+  repeatedNames,
   repicking,
+  sameGroupSteps,
   take,
   taking,
   toggleRepicking,
@@ -88,6 +91,63 @@ function takingHint(): string {
     : '② 枠の中で、取得する文字を選びます'
 }
 
+function GroupKey({ name }: { name: string }) {
+  const input = useInitialFocus(!name)
+  const others = sameGroupSteps()
+  return (
+    <div class="group-key">
+      <label for="group-key">キー</label>
+      <input
+        id="group-key"
+        ref={input}
+        class="field"
+        placeholder="例: user"
+        value={name}
+        onInput={(event: Event) => {
+          group.value = (event.currentTarget as HTMLInputElement).value
+        }}
+      />
+      {others.length > 0 && <p>手順 {others.join('、')} の値と、同じオブジェクトにまとめます</p>}
+    </div>
+  )
+}
+
+function ReturnShape() {
+  const name = group.value
+  const repeated = repeatedNames()
+  return (
+    <div class="shape">
+      <Choices
+        label="返す形"
+        choices={[
+          {
+            label: 'そのまま',
+            isChosen: name === undefined,
+            choose: () => {
+              group.value = undefined
+            },
+          },
+          {
+            label: 'オブジェクト',
+            isChosen: name !== undefined,
+            choose: () => {
+              group.value = ''
+            },
+          },
+        ]}
+      />
+      {name !== undefined && <GroupKey name={name} />}
+      <div role="status">
+        {repeated.length > 0 && (
+          <p class="missing">
+            {repeated.map((key) => `「${key}」`).join('')}が重なっています。名前を変えてください
+          </p>
+        )}
+      </div>
+    </div>
+  )
+}
+
 export function PickedValues() {
   return (
     <div class="picked-values">
@@ -102,6 +162,7 @@ export function PickedValues() {
       {!isPickable() && !picks.value.length && (
         <p>画面を出したあと、写真の文字を選ぶと、ここに加わります</p>
       )}
+      {picks.value.length > 0 && <ReturnShape />}
       <ResultPreview />
     </div>
   )

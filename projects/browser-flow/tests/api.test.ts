@@ -214,6 +214,15 @@ describe('下書き', () => {
     expect((await list()).drafts).toEqual([])
   })
 
+  it('オブジェクトのキーを、付けている途中の空のものも含めて残す', async () => {
+    const empty = { target: null, label: '', text: '', credential: null, fields: [] }
+    const grouped = { ...content, steps: [{ kind: 'extract', ...empty, group: '' }], group: 'user' }
+    await saveDraft(null, grouped)
+    app = openApp()
+    expect((await list()).drafts).toMatchObject([grouped])
+    expect((await saveDraft(null, { ...content, group: 1 })).status).toBe(400)
+  })
+
   it('別の画面で更新された下書きを、古い版から上書きも削除もしない', async () => {
     const { id, savedAt } = await saved(await saveDraft(null))
     const names = ['画面 A', '画面 B']

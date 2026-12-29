@@ -5,6 +5,7 @@ import {
   requiredCredentials,
   stepsOf,
 } from '../../src/server/flows/definition'
+import { takesOf } from '../../src/shared/fields'
 import type { PageAction } from '../../src/shared/types'
 
 const fill = { kind: 'fill', target: { by: 'label', label: 'ID' }, credential: '会員 ID' }
@@ -73,6 +74,30 @@ describe('parseFlow', () => {
     ['最後と名前の重なった', [{ name: 'ポイント', css: 'p' }], '重なって'],
   ])('%s途中の取得を断る', (_, fields, message) => {
     expect(() => parse({ actions: [{ kind: 'extract', fields }] })).toThrow(message)
+  })
+
+  describe('オブジェクトへのまとめ', () => {
+    const takeOf = (group: string | undefined, name: string) => ({
+      kind: 'extract',
+      fields: [{ name, css: 'p' }],
+      group,
+    })
+
+    it('同じキーの手順と、別のキーの同じ名前を受け付け、空白を除く', () => {
+      const actions = [takeOf(' user ', 'name'), takeOf('user', 'id'), takeOf('shop', 'name')]
+      const parsed = parse({ actions, group: 'user' })
+      expect(takesOf(parsed).map(({ group }) => group)).toEqual(['user', 'user', 'shop', 'user'])
+      expect(describeStep(stepsOf(parsed).at(-1)!)).toBe('「user」に「ポイント」を取得する')
+    })
+
+    it.each<[string, object[], unknown, string]>([
+      ['同じキーの中で名前が重なる', [takeOf('user', 'ポイント')], 'user', '重なって'],
+      ['キーと直下の名前が重なる', [takeOf('ポイント', 'a')], undefined, '重なって'],
+      ['キーが空の', [], ' ', '正しくありません'],
+      ['キーが文字でない', [], 1, '正しくありません'],
+    ])('%sものを断る', (_, actions, group, message) => {
+      expect(() => parse({ actions, group })).toThrow(message)
+    })
   })
 
   it('JSON でないものを断る', () => {

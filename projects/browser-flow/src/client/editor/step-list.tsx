@@ -1,7 +1,8 @@
 import type { Child } from 'hono/jsx'
 import { useEffect, useRef } from 'hono/jsx/dom'
 import { Button } from '../ui/button'
-import { PlusIcon } from '../ui/icons'
+import { Help } from '../ui/help'
+import { DoneIcon, KeyIcon, PlusIcon, TrashIcon } from '../ui/icons'
 import { useInitialFocus } from '../ui/use-initial-focus'
 import {
   address,
@@ -12,13 +13,16 @@ import {
   flowDescription,
   keepsShots,
   openProgress,
+  lastGroup,
   lastPicks,
-  removeStep,
+  removing,
   runningNumber,
   select,
+  showsLastTake,
   selected,
   stepProgress,
   steps,
+  stepTitles,
   takeProgress,
   takesMidway,
   type Pick,
@@ -28,6 +32,7 @@ import {
 } from './editor-store'
 import { PickedValues } from './picked-values'
 import './step-list.css'
+import { RemoveStepDialog } from './remove-step-dialog'
 import { OpenSettings, StepSettings } from './step-settings'
 
 type ItemProps = {
@@ -36,6 +41,7 @@ type ItemProps = {
   title: string
   summary: string
   progress: Progress
+  endsLogin?: boolean
   isNew?: boolean
   onRemove?: () => void
   children: Child
@@ -47,6 +53,7 @@ function Item({
   title,
   summary,
   progress,
+  endsLogin = false,
   isNew = false,
   onRemove,
   children,
@@ -73,19 +80,32 @@ function Item({
         <span class="title">
           {title}
           <small>{summary}</small>
+          {endsLogin && (
+            <span class="login-badge">
+              <KeyIcon />
+              ここまでがログイン
+            </span>
+          )}
         </span>
         <span class="progress" data-tone={progress.tone}>
+          {progress.tone === 'done' && progress.text && <DoneIcon />}
           {progress.text}
         </span>
       </button>
+      {onRemove && (
+        <button
+          type="button"
+          class="remove"
+          title="この手順を外す"
+          aria-label={`手順 ${number}「${title}」を外す`}
+          onClick={onRemove}
+        >
+          <TrashIcon />
+        </button>
+      )}
       {isSelected && (
         <div class="settings">
           <fieldset disabled={checking.value}>{children}</fieldset>
-          {onRemove && (
-            <Button look="quiet" onClick={onRemove}>
-              この手順を外す
-            </Button>
-          )}
         </div>
       )}
     </li>
@@ -140,32 +160,28 @@ function Connector({ index }: { index: number }) {
   )
 }
 
-function DescriptionSetting() {
+function FlowSettings() {
   return (
-    <div class="description-setting">
-      <label for="flow-description">説明</label>
+    <div class="flow-settings">
+      <div class="name">
+        <label for="flow-description">説明</label>
+        <Help id="description-help" label="説明の使われ方">
+          MCP で Agent に渡る、このフローの description です。Agent は <code>list_flows</code>{' '}
+          で名前と説明を見て、実行するフローを選びます。「Agent に許可」したフローだけが対象です。
+        </Help>
+      </div>
       <textarea
         id="flow-description"
         class="field"
-        rows={3}
+        rows={1}
+        placeholder="Agent がフローを選ぶ手がかり"
         disabled={checking.value}
-        aria-describedby="description-note"
         value={flowDescription.value}
         onInput={(event: Event) => {
           flowDescription.value = (event.currentTarget as HTMLTextAreaElement).value
         }}
       />
-      <p id="description-note">
-        何を取得するフローかを書きます。Agent は、名前と説明を見てフローを選びます
-      </p>
-    </div>
-  )
-}
-
-function ShotsSetting() {
-  return (
-    <div class="shots-setting">
-      <label>
+      <label class="keeps-shots">
         <input
           type="checkbox"
           checked={keepsShots.value}
@@ -177,10 +193,7 @@ function ShotsSetting() {
         />
         実行した画面を残す
       </label>
-      <p id="shots-note">
-        最新の 1
-        回分を手順ごとに残します。氏名などが写ることがあります。オフでも、失敗したときの画面は残します
-      </p>
+      <p id="shots-note">氏名なども写ります。失敗したときの画面は、オフでも残します</p>
     </div>
   )
 }
@@ -190,17 +203,14 @@ function summarize({ name, list }: Pick): string {
   return `${name || '名前なし'}${names.length ? `（${names.join('、')}）` : ''}`
 }
 
-const titles: Record<Step['kind'], string> = {
-  click: '押す',
-  fill: '入力する',
-  extract: '値を取得',
+function summarizeAll(picks: Pick[], group?: string): string {
+  const names = picks.map(summarize).join('、')
+  return names && group !== undefined ? `${group.trim() || 'キーなし'}: ${names}` : names
 }
 
-const summarizeAll = (picks: Pick[]) => picks.map(summarize).join('、')
-
 function summarizeStep(step: Step): string {
-  if (step.kind === 'extract') return summarizeAll(step.picks) || 'まだ選んでいません'
-  return `${describeStep(step)}${step.endsLogin ? '（ここまでがログイン）' : ''}`
+  if (step.kind === 'extract') return summarizeAll(step.picks, step.group) || 'まだ選んでいません'
+  return describeStep(step)
 }
 
 export function StepList() {
@@ -223,32 +233,44 @@ export function StepList() {
             key={step.id}
             number={index + 2}
             selection={step.id}
-            title={titles[step.kind]}
+            title={stepTitles[step.kind]}
             summary={summarizeStep(step)}
             progress={stepProgress(index)}
+            endsLogin={!!step.endsLogin}
             isNew={step.kind === 'extract' ? !step.picks.length : !step.target}
-            onRemove={() => removeStep(index)}
+            onRemove={() => {
+              removing.value = step.id
+            }}
           >
             <StepSettings step={step} index={index} />
           </Item>,
           <Connector key={`add-${step.id}`} index={index + 1} />,
         ])}
-        <Item
-          key="take"
-          number={steps.value.length + 2}
-          selection="take"
-          title="値を取得"
-          summary={
-            summarizeAll(lastPicks.value) ||
-            (takesMidway() ? 'ここでは取得しません' : 'まだ選んでいません')
-          }
-          progress={takeProgress()}
-        >
-          <PickedValues />
-        </Item>
+        {showsLastTake() && (
+          <Item
+            key="take"
+            number={steps.value.length + 2}
+            selection="take"
+            title="値を取得"
+            summary={
+              summarizeAll(lastPicks.value, lastGroup.value) ||
+              (takesMidway() ? 'ここでは取得しません' : 'まだ選んでいません')
+            }
+            progress={takeProgress()}
+            onRemove={
+              takesMidway()
+                ? () => {
+                    removing.value = 'take'
+                  }
+                : undefined
+            }
+          >
+            <PickedValues />
+          </Item>
+        )}
       </ol>
-      <DescriptionSetting />
-      <ShotsSetting />
+      <FlowSettings />
+      <RemoveStepDialog />
     </div>
   )
 }

@@ -1,3 +1,4 @@
+import { pathOf } from '../../shared/fields'
 import type { Box, ShotMark } from '../../shared/types'
 
 export type Size = { width: number; height: number }
@@ -7,8 +8,6 @@ export type KeyLabel = { text: string; mark: ShotMark }
 const gap = 3
 const coveredCost = 40
 const maxStarts = 32
-
-export const fullName = (key: string[]) => key.join('.')
 
 export function labelsOf(marks: ShotMark[]): KeyLabel[] {
   const firsts = new Map<string, { key: string[]; mark: ShotMark }>()
@@ -22,7 +21,7 @@ export function labelsOf(marks: ShotMark[]): KeyLabel[] {
     const isShared = labels.some(
       (other) => other.key !== key && shortName(other.key) === shortName(key),
     )
-    return { text: isShared ? fullName(key) : shortName(key), mark }
+    return { text: pathOf(isShared ? key : [shortName(key)]), mark }
   })
 }
 
