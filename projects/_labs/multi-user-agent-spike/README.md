@@ -2,18 +2,18 @@
 
 知人までの複数ユーザーが、互いのデータに触れずに使えるエージェントランタイムが成立するかを確かめるスパイクです（[#3143](https://github.com/u7chan/monorepo/issues/3143)）。
 
-今あるのは `agent-sandbox-controller`、エージェントループ、実コンテナへの攻撃テストです。Discord はまだつないでおらず、手元の `bun run chat` で会話を試せます。
+今あるのは `agent-sandbox-controller`、エージェントループ、Discord Bot、実コンテナへの攻撃テストです。
 
 ## 用語
 
-| 用語                     | 意味                                                                                     |
-| ------------------------ | ---------------------------------------------------------------------------------------- |
-| user                     | 利用者。データの持ち主で、誰が触れるかはここだけで決まる                                 |
-| agent                    | 動かし方の定義（モデル・システムプロンプト・使えるツールなど）。持ち主の判定には使わない |
-| session                  | 1 つの会話。必ず 1 人の user に属する                                                    |
-| agent-api                | 会話・LLM・エージェントループを持つ部品。今は `bun run chat` から直接使う                |
-| agent-sandbox-controller | 持ち主を照合して、agent-sandbox の作成・実行・破棄を代行する常駐サービス                 |
-| agent-sandbox            | session に最大 1 つ割り当てる、使い捨てのコンテナ                                        |
+| 用語                     | 意味                                                                                          |
+| ------------------------ | --------------------------------------------------------------------------------------------- |
+| user                     | 利用者。データの持ち主で、誰が触れるかはここだけで決まる                                      |
+| agent                    | 動かし方の定義（モデル・システムプロンプト・使えるツールなど）。持ち主の判定には使わない      |
+| session                  | 1 つの会話。必ず 1 人の user に属する                                                         |
+| agent-api                | 会話・LLM・エージェントループを持つ部品。Discord Bot と `bun run chat` が同じプロセス内で使う |
+| agent-sandbox-controller | 持ち主を照合して、agent-sandbox の作成・実行・破棄を代行する常駐サービス                      |
+| agent-sandbox            | session に最大 1 つ割り当てる、使い捨てのコンテナ                                             |
 
 ```text
 agent-api ──(Unix ソケット + トークン)──> agent-sandbox-controller ──(Docker)──> agent-sandbox
@@ -37,13 +37,30 @@ bun run controller                # 起動したままにする
 bun run chat user-a session-1     # 別の端末で。引数は user_id と session_id
 ```
 
-`chat` は渡された `user_id` を確かめません。利用者の認証は、入口（Discord）をつなぐときに加えます。
+`chat` は渡された `user_id` を確かめないため、手元の確認専用です。
+
+## Discord Bot
+
+1. [Developer Portal](https://discord.com/developers/applications) の Bot で **Message Content Intent** を有効にし、**Public Bot** を無効にする。
+2. 権限 `View Channels` / `Send Messages` / `Create Public Threads` / `Send Messages in Threads` / `Read Message History` を付けて、サーバーに招待する。
+3. `.env` に `DISCORD_BOT_TOKEN`、`DISCORD_GUILD_ID`、`DISCORD_ALLOWED_USER_IDS`（カンマ区切り）を設定する。
+4. controller を起動したまま、`bun run discord` を実行する。
+
+チャンネルで Bot にメンションすると、スレッドができて会話が始まります。スレッド内ではメンションは要りません。
+
+処理中は、考えているのか、どのコマンドを実行しているのかを表示し、終わると消えます。`/status` で、作業領域の空きと残り時間を自分だけに表示します。動けないときは、理由とどうすればよいかを返します。
+
+- 使えるのは、指定したサーバーの、許可リストにある人だけ。DM には応じない。
+- スレッドで指示できるのは作成者だけ。他の人の投稿は無視し、履歴にも入れない。引用や返信先の内容も渡さない。
+- 返答は、スレッドを見られる全員に見える。会話は Discord と LLM の提供元にも渡る。
+- 返答のメンションは通知せず、リンクは展開しない。展開を許すと、URL に埋め込まれた情報が外へ送られる。
 
 ## エージェント
 
 - ツールは `bash` だけ。LLM が決められるのはコマンドで、操作先の `user_id` と `session_id` は呼び出し側が固定する。
 - agent-sandbox は、最初に `bash` を使うときに作る。期限切れなどで消えていたら作り直し、空になったことを LLM に伝える。
 - session の開始時に、agent の設定（システムプロンプトとモデル）を写して保存する。
+- 作業領域を使えない・片付けた・作り直したときは、LLM の返答とは別に、利用者へ直接伝える。
 - 1 回の依頼につき、LLM の呼び出しは 20 回、全体で 5 分まで。
 - 途中で失敗した依頼は、履歴に残さない。そのとき作ったファイルは残る。
 
@@ -51,28 +68,33 @@ bun run chat user-a session-1     # 別の端末で。引数は user_id と sess
 
 `data/controller.sock` で待ち受けます。すべて `POST` で、`Authorization: Bearer <CONTROLLER_TOKEN>` が必要です。
 
-| パス       | 入力                    | 動作                                                       |
-| ---------- | ----------------------- | ---------------------------------------------------------- |
-| `/create`  | `user_id`, `session_id` | agent-sandbox を作る。すでにあれば何もしない               |
-| `/exec`    | 上記と `command`        | `bash -c` で実行し、終わったら残ったプロセスをすべて止める |
-| `/destroy` | `user_id`, `session_id` | agent-sandbox を作業ファイルごと消す                       |
+| パス       | 入力                              | 動作                                                       |
+| ---------- | --------------------------------- | ---------------------------------------------------------- |
+| `/create`  | `user_id`, `session_id`           | agent-sandbox を作る。すでにあれば何もしない               |
+| `/exec`    | 上記と `command`                  | `bash -c` で実行し、終わったら残ったプロセスをすべて止める |
+| `/destroy` | `user_id`, `session_id`           | agent-sandbox を作業ファイルごと消す                       |
+| `/status`  | `user_id`, `session_id`（省略可） | 作業領域の使用数と、session の残り時間を返す               |
 
-| 状態コード | 意味                                                     |
-| ---------- | -------------------------------------------------------- |
-| 400        | 入力の誤り。イメージやマウントなど、余分な項目も拒否する |
-| 401        | トークンの誤り                                           |
-| 403        | session の持ち主ではない                                 |
-| 404        | agent-sandbox がない                                     |
-| 409        | 作成・実行・破棄の途中                                   |
-| 429        | 同時実行数の上限                                         |
+| 状態コード | 意味                                                                          |
+| ---------- | ----------------------------------------------------------------------------- |
+| 400        | 入力の誤り。イメージやマウントなど、余分な項目も拒否する                      |
+| 401        | トークンの誤り                                                                |
+| 403        | session の持ち主ではない                                                      |
+| 404        | agent-sandbox がない                                                          |
+| 409        | 作成・実行・破棄の途中                                                        |
+| 429        | 同時実行数の上限。`limit` は全体、`user-limit` はその user の分がすべて実行中 |
 
 `/exec` の `stopped` は、途中で止めた理由（`timeout` / `output` / `aborted`）です。`sandbox` が `discarded` なら、プロセスを止めきれなかったため agent-sandbox ごと捨てています。
+
+1 user の上限に達したら、その user の実行中でないもののうち、最も長く使っていない agent-sandbox を作業ファイルごと片付けて、新しい session に譲ります。他の user のものは片付けません。
+
+台帳（`controller.sqlite`）の形式は、スパイクの間は移行処理なしで変えます。更新後に `no such column` で起動しないときは、controller を止めて `controller.sqlite` と、`-wal` / `-shm` の付くファイルを消してください。次の起動で作り直し、動いていた agent-sandbox は作業ファイルごと片付けます。会話の履歴と持ち主は `agent-api.sqlite` にあり、残ります。
 
 ## 制限
 
 | 項目                       | 値                                            |
 | -------------------------- | --------------------------------------------- |
-| 同時に動かす agent-sandbox | 全体で 2、1 user につき 1                     |
+| 同時に動かす agent-sandbox | 全体で 4、1 user につき 2                     |
 | 作業領域 `/workspace`      | tmpfs 256 MiB                                 |
 | `/tmp`                     | tmpfs 32 MiB                                  |
 | メモリ                     | 512 MiB（tmpfs の使用分を含む。スワップなし） |
@@ -91,10 +113,9 @@ bun run chat user-a session-1     # 別の端末で。引数は user_id と sess
 ## 未検証
 
 - 作り直しても残る作業領域と、その容量制限・保存総量・保持期限。今は破棄すると作業ファイルも消える。
-- 実際の LLM での動作。並行実行で履歴・ツール結果・返信が混ざらないことは、応答を決め打ちした LLM で確かめた。
 - 長い会話。履歴の要約や切り詰めはない。
 - user ごとの LLM の利用量の上限。
-- Discord をつないだときの、利用者の認証と返信先。
+- 実際の Discord での動作。
 - Kata（ホストの KVM は未確認）。
 
 ## 残るリスク

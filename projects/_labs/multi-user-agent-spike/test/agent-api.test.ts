@@ -20,13 +20,17 @@ const b = { userId: "user-b", sessionId: "session-b" }
 
 class FakeSandbox implements SandboxClient {
   created = new Set<string>()
+  known = new Set<string>()
+  evicted = false
   calls: { key: SessionKey; command: string }[] = []
-  createError: ControllerError | null = null
+  createError: unknown = null
 
   async create(key: SessionKey) {
     if (this.createError) throw this.createError
+    const recreated = this.known.has(key.sessionId)
+    this.known.add(key.sessionId)
     this.created.add(key.sessionId)
-    return { created: true }
+    return { created: true, recreated, evicted: this.evicted }
   }
   async exec(key: SessionKey, command: string): Promise<CommandResult> {
     if (!this.created.has(key.sessionId))
@@ -55,6 +59,7 @@ function api(
     agent?: Partial<AgentDefinition>
     maxTurns?: number
     timeoutMs?: number
+    now?: () => Date
   } = {},
 ) {
   const models = createModels()
@@ -74,6 +79,7 @@ function api(
     streamFn: models.streamSimple.bind(models),
     maxTurns: options.maxTurns,
     timeoutMs: options.timeoutMs,
+    now: options.now,
   })
 }
 
@@ -102,7 +108,7 @@ test("コマンドを実行し、結果を LLM に渡して答えを返す", asy
   })
   expect(sandbox.calls).toEqual([{ key: a, command: "ls" }])
   expect(seen[1]).toContain("ran ls")
-  expect(seen[1]).toContain("新しい空の作業領域")
+  expect(seen[1]).not.toContain("以前のファイルはありません")
 })
 
 test("LLM が別の user や session を指定しても、操作先は変わらない", async () => {
@@ -201,10 +207,41 @@ describe("上限", () => {
     expect((await first).text).toBe("one")
   })
 
-  test("agent-sandbox の上限は、LLM へツールの失敗として伝える", async () => {
-    sandbox.createError = new ControllerError(429, "limit")
+  test.each<[string, unknown, string]>([
+    ["全体の上限", new ControllerError(429, "limit", 130_000), "約 3 分後"],
+    ["自分の上限", new ControllerError(429, "user-limit"), "実行中です"],
+    ["接続できない", new TypeError("fetch failed"), "つながりません"],
+  ])("%sは、理由を LLM と利用者の両方へ伝える", async (_, error, reason) => {
+    sandbox.createError = error
     script(bash({ command: "ls" }), fauxAssistantMessage("busy"))
-    expect((await api().prompt(a, "list")).text).toBe("busy")
-    expect(seen[1]).toContain("上限に達しています")
+    const notices: string[] = []
+    await api().prompt(a, "list", { notice: (text) => notices.push(text) })
+    expect(notices).toHaveLength(1)
+    expect(notices[0]).toContain(reason)
+    expect(seen[1]).toContain(reason)
   })
+})
+
+test("作業領域が消えたことを、LLM と利用者の両方へ伝える", async () => {
+  sandbox.known.add(a.sessionId)
+  sandbox.evicted = true
+  script(bash({ command: "ls" }), fauxAssistantMessage("done"))
+  const notices: string[] = []
+  await api().prompt(a, "list", { notice: (text) => notices.push(text) })
+  expect(notices.join()).toContain("別のスレッドの作業領域を片付けました")
+  expect(notices.join()).toContain("空の状態から始めました")
+  expect(seen[1]).toContain("以前のファイルはありません")
+})
+
+test("今していることを順に知らせる", async () => {
+  script(bash({ command: "ls" }), fauxAssistantMessage("done"))
+  const steps: { command?: string }[] = []
+  await api().prompt(a, "list", { progress: (step) => steps.push(step) })
+  expect(steps).toEqual([{}, { command: "ls" }, {}])
+})
+
+test("現在の日本時間を LLM に渡す", async () => {
+  script(fauxAssistantMessage("ok"))
+  await api({ now: () => new Date("2026-01-01T15:30:00Z") }).prompt(a, "今")
+  expect(seen[0]).toMatch(/2026年1月2日.*0:30/)
 })

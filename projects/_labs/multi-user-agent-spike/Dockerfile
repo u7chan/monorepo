@@ -3,7 +3,8 @@ FROM node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd
 RUN apt-get update \
     && apt-get install -y --no-install-recommends git \
     && rm -rf /var/lib/apt/lists/*
-ENV HOME=/workspace
+ENV HOME=/workspace \
+    TZ=Asia/Tokyo
 WORKDIR /workspace
 USER 1000:1000
 
