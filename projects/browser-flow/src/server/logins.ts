@@ -12,6 +12,7 @@ type LoginRequest = {
   url: string
   actions: PageAction[]
   credentials: Credentials
+  fresh?: boolean
 }
 
 type Resumed = { page: Page; traffic: Traffic; settled: boolean }
@@ -22,8 +23,6 @@ const defaultKeepMs = 15 * 60_000
 
 const countLogin = (actions: PageAction[]) =>
   actions.findIndex((action) => action.kind === 'click' && action.endsLogin) + 1
-
-const withoutHash = (url: string) => url.replace(/#.*/s, '')
 
 async function asksLogin(page: Page, actions: PageAction[]): Promise<boolean> {
   const fields = actions.filter(({ kind }) => kind === 'fill')
@@ -37,31 +36,48 @@ export function createLogins(keepMs = defaultKeepMs) {
   // ファイルに残さない: パスワードがなくても、この状態だけで会員ページを開ける
   const kept = new Map<string, KeptLogin>()
 
-  function forget(owner: string) {
+  const versions = new Map<string, number>()
+  const versionOf = (owner: string) => versions.get(owner) ?? 0
+
+  function remove(owner: string) {
     clearTimeout(kept.get(owner)?.timer)
     kept.delete(owner)
   }
 
+  function forget(owner: string) {
+    // 消すだけで済ませない: 先に始まっていた処理が、あとから古い状態を書き戻す
+    versions.set(owner, versionOf(owner) + 1)
+    remove(owner)
+  }
+
   function keep(owner: string, login: Omit<KeptLogin, 'timer'>) {
-    forget(owner)
-    const timer = setTimeout(() => forget(owner), keepMs)
+    remove(owner)
+    const timer = setTimeout(() => remove(owner), keepMs)
     timer.unref()
     kept.set(owner, { ...login, timer })
   }
 
-  function open({ owner, url, actions, credentials }: LoginRequest) {
+  function open({ owner, url, actions, credentials, fresh = false }: LoginRequest) {
+    if (fresh) forget(owner)
     const count = countLogin(actions)
     if (!count) return null
     const keyOf = (operated: PageAction[]) =>
       new Bun.CryptoHasher('sha256')
         .update(JSON.stringify([url, operated.slice(0, count), [...credentials].sort()]))
         .digest('hex')
+    const version = versionOf(owner)
+    let used: KeptLogin | undefined
     let isResumed = false
     let hasExpired = false
     let arrivedAt: string | null = null
 
+    const removeUsed = () => {
+      // 持ち主だけで消さない: 並行して確かめた、新しいログインまで失う
+      if (used && kept.get(owner) === used) remove(owner)
+    }
+
     const drop = () => {
-      if (isResumed) forget(owner)
+      if (isResumed) removeUsed()
     }
 
     return {
@@ -71,17 +87,15 @@ export function createLogins(keepMs = defaultKeepMs) {
 
       async resume(browser: Browser, timeoutMs: number): Promise<Resumed | null> {
         const login = kept.get(owner)
-        if (login?.key !== keyOf(actions)) return null
+        if (fresh || login?.key !== keyOf(actions)) return null
+        used = login
         const page = await openPage(browser, timeoutMs, login.state)
         const traffic = watchTraffic(page)
         try {
           await visit(page, login.url)
           const settled = await traffic.settle()
           // URL だけで決めない: 同じ URL のまま、ログインの欄に変わるサイトがある
-          if (
-            withoutHash(page.url()) === withoutHash(login.url) &&
-            !(await asksLogin(page, actions.slice(0, count)))
-          ) {
+          if (page.url() === login.url && !(await asksLogin(page, actions.slice(0, count)))) {
             isResumed = true
             arrivedAt = login.url
             return { page, traffic, settled }
@@ -90,7 +104,7 @@ export function createLogins(keepMs = defaultKeepMs) {
           // 失敗として投げない: 直接開けないページでも、ログインからなら進める
         }
         hasExpired = true
-        forget(owner)
+        removeUsed()
         // 同じページで続けない: 切れた Cookie が残り、最初に開く画面が変わることがある
         await page.close()
         return null
@@ -107,10 +121,11 @@ export function createLogins(keepMs = defaultKeepMs) {
         try {
           // ログインの直後の状態で済ませない: 操作のたびに Cookie を変えるサイトでは、もう使えない
           const state = await page.context().storageState({ indexedDB: true })
+          if (version !== versionOf(owner)) return
           keep(owner, { key: keyOf(operated), url: arrivedAt, state })
         } catch (error) {
           console.error(error)
-          forget(owner)
+          removeUsed()
         }
       },
     }

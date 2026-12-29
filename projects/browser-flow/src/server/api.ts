@@ -92,8 +92,7 @@ export function createApi(service: Service) {
         const { origin } = new URL(url)
         const values = await credentials.read(id ?? '', origin, requiredCredentials(actions))
         const owner = id ?? ''
-        if (fresh) logins.forget(owner)
-        const login = logins.open({ owner, url, actions, credentials: values })
+        const login = logins.open({ owner, url, actions, credentials: values, fresh })
         c.header('Content-Type', 'application/x-ndjson')
         return stream(c, async (output) => {
           const send = (event: PageEvent) => output.writeln(JSON.stringify(event))

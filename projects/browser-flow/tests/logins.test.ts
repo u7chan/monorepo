@@ -17,6 +17,7 @@ let session: number | null
 let isOpenable: boolean
 let staysOnUrl: boolean
 let rotates: boolean
+let hashSession: number
 
 const actions: PageAction[] = [
   fillSecret('ID'),
@@ -32,6 +33,21 @@ const html = (body: string, headers: Record<string, string> = {}) =>
 const form =
   '<form method="post"><label>ID <input name="id"></label><button>ログイン</button></form>'
 
+const hashPage = (valid: number) => `<main></main><script>
+  function show() {
+    const isIn = document.cookie === 'in=${valid}'
+    location.replace(isIn ? '#/home' : '#/login')
+    document.querySelector('main').innerHTML = isIn
+      ? '<p>値</p>'
+      : '<p>未ログイン</p><button onclick="logIn()">ログイン</button>'
+  }
+  function logIn() {
+    document.cookie = 'in=${valid}'
+    show()
+  }
+  show()
+</script>`
+
 beforeEach(() => {
   logins = createLogins()
   loginCount = 0
@@ -39,8 +55,10 @@ beforeEach(() => {
   isOpenable = true
   staysOnUrl = false
   rotates = false
+  hashSession = 0
   server = serve(async (request) => {
     const { pathname } = new URL(request.url)
+    if (hashSession) return html(hashPage(hashSession))
     const home = staysOnUrl ? '/' : '/home'
     if (pathname === '/favicon.ico') return new Response(null, { status: 404 })
     if (request.method === 'POST') {
@@ -138,6 +156,46 @@ describe('ログインの使い回し', () => {
       expect(loginCount).toBe(2)
     },
   )
+
+  it('# より後ろだけが変わるサイトでも、切れていれば値を取らずにログインし直す', async () => {
+    hashSession = 1
+    const only = [actions[1]!]
+    const start = () => {
+      const login = logins.open({
+        owner: 'a',
+        url: server.origin,
+        actions: only,
+        credentials: new Map(),
+      })
+      const flow = flowWith(server.origin, { 値: 'p' }, only)
+      return runFlow(flow, { login, stepTimeoutMs: 1500 }).then((outcome) => ({
+        outcome,
+        hasExpired: login!.hasExpired(),
+      }))
+    }
+    const success = { status: 'succeeded' as const, values: { 値: '値' } }
+    expect(await start()).toEqual({ outcome: success, hasExpired: false })
+    hashSession = 2
+    expect(await start()).toEqual({ outcome: success, hasExpired: true })
+  })
+
+  it('ログインからやり直すと、先に始まっていた処理の状態で上書きされない', async () => {
+    const credentials = credentialsOf()
+    const request = { owner: 'a', url: server.origin, actions, credentials }
+    const browser = await openBrowser()
+    const page = await openPage(browser, 1500)
+    await page.goto('data:text/html,ok')
+    const older = logins.open(request)!
+    await older.arrive(page)
+    const fresh = logins.open({ ...request, fresh: true })!
+    await older.finish(true, page)
+    expect(await logins.open(request)!.resume(browser, 1500)).toBeNull()
+    await fresh.arrive(page)
+    await fresh.finish(true, page)
+    await older.finish(false, page)
+    expect(await logins.open({ ...request, fresh: true })!.resume(browser, 1500)).toBeNull()
+    await browser.close()
+  })
 
   it('ログイン後の URL を直接開けなければ、ログインし直す', async () => {
     await inspect({ saved: [] })
