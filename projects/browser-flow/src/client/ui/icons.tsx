@@ -118,6 +118,23 @@ export function CloseIcon() {
   )
 }
 
+export function CheckIcon() {
+  return (
+    <LineIcon>
+      <path class="check" pathLength="1" d="m3.8 8.4 2.8 2.8 5.6-6.2" />
+    </LineIcon>
+  )
+}
+
+export function CopyIcon() {
+  return (
+    <LineIcon>
+      <rect x="5.5" y="5.5" width="8" height="8" rx="1.8" />
+      <path d="M10.5 5.5V4a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5" />
+    </LineIcon>
+  )
+}
+
 export function DoneIcon() {
   return (
     <LineIcon>

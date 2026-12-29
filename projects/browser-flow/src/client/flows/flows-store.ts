@@ -15,6 +15,8 @@ export const openProblem = signal('')
 export const exporting = signal<{ id: string; name: string } | null>(null)
 export const deleting = signal<Deletion | null>(null)
 
+const lastCheckMs = 700
+
 export const moveNotice = signal('')
 const movedOrder = signal<string[] | null>(null)
 let savingOrder = Promise.resolve()
@@ -115,6 +117,14 @@ export function watchRuns() {
     }
     const finishedRun = runningRun.value
     await loadFlows()
-    if (runningRun.value === finishedRun) runningRun.value = null
+    if (runningRun.value !== finishedRun) return
+    if (finishedRun && savedFlow(finishedRun.flowId)?.lastRun?.status === 'succeeded') {
+      // すぐに消さない: 最後の手順に印が付くところが、一度も見えない
+      const shown: Run = { ...finishedRun, status: 'succeeded', step: finishedRun.steps.length - 1 }
+      runningRun.value = shown
+      await new Promise((resolve) => setTimeout(resolve, lastCheckMs))
+      if (runningRun.value !== shown) return
+    }
+    runningRun.value = null
   }
 }

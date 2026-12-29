@@ -15,6 +15,58 @@
       font-size: 13px;
     }
 
+    .copy-state {
+      display: grid;
+
+      > svg {
+        grid-area: 1 / 1;
+      }
+
+      > :last-child {
+        opacity: 0;
+        scale: 0.5;
+      }
+
+      .check {
+        stroke-dasharray: 1;
+        stroke-dashoffset: 1;
+      }
+
+      &:not([data-state='ready']) {
+        color: var(--color-done);
+
+        > :first-child {
+          opacity: 0;
+          scale: 0.5;
+        }
+
+        > :last-child {
+          opacity: 1;
+          scale: 1;
+        }
+
+        .check {
+          stroke-dashoffset: 0;
+        }
+      }
+
+      &[data-state='failed'] {
+        color: var(--color-danger);
+      }
+
+      @media (prefers-reduced-motion: no-preference) {
+        > svg {
+          transition:
+            opacity 0.2s ease-out,
+            scale 0.2s ease-out;
+        }
+
+        .check {
+          transition: stroke-dashoffset 0.3s ease-out 0.1s;
+        }
+      }
+    }
+
     pre {
       margin: 0;
       padding: 0 14px 14px;

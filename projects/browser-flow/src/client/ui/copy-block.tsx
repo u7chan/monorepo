@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'hono/jsx/dom'
 import { Button } from './button'
 import './copy-block.css'
 import { copyText } from './copy-text'
+import { AlertIcon, CheckIcon, CopyIcon } from './icons'
 
 const messageMs = 2000
 
@@ -25,11 +26,18 @@ export function CopyBlock({ title, text }: { title: string; text: string }) {
         {title}
         <Button
           look="quiet"
+          title={labels.ready}
           onClick={async () =>
             setState((await copyText(text, code.current!)) ? 'copied' : 'failed')
           }
         >
-          <span aria-live="polite">{labels[state]}</span>
+          <span class="copy-state" data-state={state}>
+            <CopyIcon />
+            {state === 'failed' ? <AlertIcon /> : <CheckIcon />}
+          </span>
+          <span class={state === 'failed' ? '' : 'visually-hidden'} aria-live="polite">
+            {labels[state]}
+          </span>
         </Button>
       </header>
       <pre>
