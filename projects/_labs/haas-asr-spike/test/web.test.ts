@@ -95,3 +95,18 @@ test('Origin がない POST や、Sec-Fetch-Site だけが同一オリジンの 
   expect((await send({})).status).toBe(403)
   expect((await send({ Origin: 'http://example.com', 'Sec-Fetch-Site': 'same-origin' })).status).toBe(403)
 })
+
+test('画面が参照するアイコンとマニフェストを、宣言した大きさの PNG として配信する', async () => {
+  const page = await (await app.request('http://localhost/')).text()
+  const manifest = await app.request('http://localhost/manifest.webmanifest')
+  expect(page).toContain('rel="manifest" href="/manifest.webmanifest"')
+  expect(manifest.headers.get('Content-Type')).toBe('application/manifest+json')
+  const { icons } = (await manifest.json()) as { icons: { src: string; sizes: string }[] }
+  for (const { src, sizes } of [...icons, { src: '/apple-touch-icon.png', sizes: '180x180' }]) {
+    const response = await app.request(`http://localhost${src}`)
+    expect(response.status).toBe(200)
+    const view = new DataView(await response.arrayBuffer())
+    expect(`${view.getUint32(16)}x${view.getUint32(20)}`).toBe(sizes)
+  }
+  expect((await app.request('http://localhost/favicon.svg')).headers.get('Content-Type')).toBe('image/svg+xml')
+})
