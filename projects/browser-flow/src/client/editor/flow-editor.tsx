@@ -1,7 +1,7 @@
 import { Alert } from '../ui/alert'
 import { Button } from '../ui/button'
 import { BackIcon } from '../ui/icons'
-import { CheckButton } from './check-button'
+import { CancelButton, CheckButton } from './check-button'
 import {
   address,
   checking,
@@ -10,6 +10,7 @@ import {
   closeEditor,
   editingFlow,
   flowName,
+  isConfirmed,
   isDraftSaved,
   losesResult,
   saveDraft,
@@ -17,6 +18,7 @@ import {
   saveProblem,
   savingFlow,
   startedLoggedIn,
+  stopped,
 } from './editor-store'
 import './flow-editor.css'
 import { StepList } from './step-list'
@@ -26,7 +28,8 @@ import { canTest, startTest } from './test-run-store'
 function status(): string {
   if (checking.value) return checkingText()
   const note = saveProblem() || (losesResult() ? '保存すると、前回の結果は消えます' : '')
-  const start = startedLoggedIn.value ? 'ログイン済みの状態から確かめました' : ''
+  const isCurrent = isConfirmed() || stopped.value !== ''
+  const start = startedLoggedIn.value && isCurrent ? 'ログイン済みの状態から確かめました' : ''
   return [start, isDraftSaved() ? '一時保存済み' : '', note].filter(Boolean).join('。')
 }
 
@@ -63,7 +66,7 @@ export function FlowEditor() {
       </div>
       <footer>
         <span role="status">{status()}</span>
-        <CheckButton look="outline" />
+        {checking.value ? <CancelButton /> : <CheckButton look="outline" />}
         <Button look="outline" disabled={!canTest()} onClick={() => void startTest()}>
           実行テスト
         </Button>

@@ -7,7 +7,7 @@ import { RunFailure } from '../runs/run-failure'
 import { RunSteps } from '../runs/run-steps'
 import { RunValues } from '../runs/run-values'
 import { ShotButton } from '../runs/shot-button'
-import { stepFrame } from '../runs/shots-store'
+import { takenFrame } from '../runs/shots-store'
 import { Alert } from '../ui/alert'
 import { Button } from '../ui/button'
 import { formatDateTime } from '../ui/date-time'
@@ -22,7 +22,7 @@ function FlowResult({ flow }: { flow: FlowSummary }) {
   const failedRun = lastRun?.status === 'failed' ? lastRun : null
   const draft = flowList.value?.drafts.find(({ id }) => id === flow.id)
   const isLatest = !ownRun && !failedRun
-  const lastFrame = isLatest && lastRun && stepFrame(lastRun, lastRun.steps.length - 1)
+  const lastFrame = isLatest && lastRun && takenFrame(lastRun)
   return (
     <>
       {missingCredentials.length > 0 && (

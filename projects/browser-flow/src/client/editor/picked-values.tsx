@@ -1,7 +1,7 @@
 import { Button } from '../ui/button'
 import { useInitialFocus } from '../ui/use-initial-focus'
 import {
-  isConfirmed,
+  isPickable,
   isListPick,
   picks,
   removePick,
@@ -31,7 +31,7 @@ function PickedValue({ pick, index }: { pick: Pick; index: number }) {
   const { name, text } = pick
   const input = useInitialFocus(!name)
   const choosing = repicking.value === index
-  const taken = isConfirmed() ? text : undefined
+  const taken = isPickable() ? text : undefined
   return (
     <div class="value">
       <input
@@ -46,7 +46,7 @@ function PickedValue({ pick, index }: { pick: Pick; index: number }) {
       />
       <TakenText text={taken} />
       <span class="actions">
-        {isConfirmed() && (
+        {isPickable() && (
           <span class="repick">
             <Button look="quiet" onClick={() => toggleRepicking(index)}>
               {choosing ? 'やめる' : '選び直す'}
@@ -91,7 +91,7 @@ function takingHint(): string {
 export function PickedValues() {
   return (
     <div class="picked-values">
-      {isConfirmed() && <TakingChoices />}
+      {isPickable() && <TakingChoices />}
       {picks.value.map((pick, index) =>
         isListPick(pick) ? (
           <ListValue key={index} pick={pick} index={index} />
@@ -99,7 +99,7 @@ export function PickedValues() {
           <PickedValue key={index} pick={pick} index={index} />
         ),
       )}
-      {!isConfirmed() && !picks.value.length && (
+      {!isPickable() && !picks.value.length && (
         <p>画面を出したあと、写真の文字を選ぶと、ここに加わります</p>
       )}
       <ResultPreview />

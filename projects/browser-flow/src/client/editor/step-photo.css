@@ -102,22 +102,50 @@
     }
 
     .empty {
+      position: relative;
       display: grid;
       flex: 1;
-      gap: 16px;
       place-content: center;
-      justify-items: center;
+      overflow: clip;
       padding: 24px;
       border: 1px dashed var(--color-control);
       border-radius: var(--radius-card);
       color: var(--color-muted);
       text-align: center;
 
+      &[data-old='true'] {
+        border-style: solid;
+        border-color: var(--color-divider);
+      }
+
+      .old {
+        position: absolute;
+        inset: 0 0 auto;
+        width: 100%;
+        opacity: 0.55;
+        filter: blur(4px);
+        animation: var(--appear);
+      }
+
+      .message {
+        position: relative;
+        display: grid;
+        gap: 16px;
+        justify-items: center;
+      }
+
+      &[data-old='true'] .message {
+        padding: 20px 24px;
+        border-radius: var(--radius-card);
+        background: rgb(28 37 46 / 0.88);
+        color: var(--color-text);
+      }
+
       p {
         font-size: 16px;
       }
 
-      > .spinner {
+      .message > .spinner {
         font-size: 32px;
       }
     }

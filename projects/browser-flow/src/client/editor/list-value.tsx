@@ -4,7 +4,7 @@ import { PlusIcon } from '../ui/icons'
 import { useInitialFocus } from '../ui/use-initial-focus'
 import { Choices } from '../ui/choices'
 import {
-  isConfirmed,
+  isPickable,
   nextRange,
   limitList,
   removeCell,
@@ -47,7 +47,7 @@ function Cell({ pick, index, at, rows }: ListProps & { at: number; rows?: RowVal
   const cell = cells[at]!
   const sample = rows && sampleOf(rows.map((row) => row[at] ?? null))
   const toggle = () => toggleMany(index, at)
-  const canToggle = isConfirmed() && otherCell(pick, at, shownTexts()) !== undefined
+  const canToggle = isPickable() && otherCell(pick, at, shownTexts()) !== undefined
   return (
     <li class="cell">
       {!plain && <CellName index={index} at={at} name={cell.name} />}
@@ -108,7 +108,7 @@ export function ListValue({ pick, index }: ListProps) {
   const input = useInitialFocus(!pick.name)
   const { cells, limit, plain } = pick.list
   const isActive = taking.value.kind === 'cells' && taking.value.pick === index
-  const rows = isConfirmed() ? listRows(pick, shownTexts()) : undefined
+  const rows = isPickable() ? listRows(pick, shownTexts()) : undefined
   return (
     <div class="list-value" role="group" aria-label={`一覧「${pick.name || '名前なし'}」`}>
       <div class="head">
@@ -129,7 +129,7 @@ export function ListValue({ pick, index }: ListProps) {
           外す
         </Button>
       </div>
-      {isConfirmed() && isActive && <RangeActions index={index} />}
+      {isPickable() && isActive && <RangeActions index={index} />}
       <Choices
         label="1 件の形"
         choices={[
@@ -149,7 +149,7 @@ export function ListValue({ pick, index }: ListProps) {
           ))}
         </ul>
       )}
-      {isConfirmed() && <AddCell index={index} hasCells={cells.length > 0} />}
+      {isPickable() && <AddCell index={index} hasCells={cells.length > 0} />}
       <label class="limit">
         先頭から
         <input

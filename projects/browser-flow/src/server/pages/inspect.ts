@@ -4,12 +4,14 @@ import type {
   Box,
   PageAction,
   PageControl,
+  PageField,
   PageGroup,
   PageRow,
   RowValue,
   PageShot,
   PageText,
   PageView,
+  TakenValues,
   Target,
 } from '../../shared/types'
 import { locate, openBrowser, openPage, visit, watchTraffic } from '../browser'
@@ -553,7 +555,25 @@ type InspectOptions = {
   login?: LoginSession | null
   onResume?: (count: number) => void
   onShot?: (shot: PageShot) => void
+  signal?: AbortSignal
 }
+
+const abortWaitMs = 2000
+
+const placesIn = (fields: PageField[]) => ({
+  saved: fields.filter(({ list }) => !list).map(({ css }) => css),
+  lists: fields.flatMap(({ css, list }) =>
+    list
+      ? [
+          {
+            css,
+            limit: list.limit,
+            cells: list.cells.map((cell) => ({ css: cell.css, many: !!cell.many })),
+          },
+        ]
+      : [],
+  ),
+})
 
 export async function inspectPage(
   url: string,
@@ -562,14 +582,26 @@ export async function inspectPage(
   actions: PageAction[] = [],
   credentials: Credentials = new Map(),
   savedLists: SavedList[] = [],
-  { login = null, onResume, onShot }: InspectOptions = {},
+  { login = null, onResume, onShot, signal }: InspectOptions = {},
 ): Promise<PageView> {
   const used = requiredCredentials(actions).flatMap((name) => credentials.get(name) ?? [])
   const mask = createMask(used)
   const browser = await openBrowser()
+  const operated: PageAction[] = []
+  let opened: Page | null = null
+  async function abort() {
+    // 閉じるだけで済ませない: ログインした直後に中止すると、次もログインから始まる
+    if (opened && login)
+      await Promise.race([login.finish(true, opened, operated), Bun.sleep(abortWaitMs)])
+    await browser.close().catch(console.error)
+  }
+  const onAbort = () => void abort()
+  signal?.addEventListener('abort', onAbort)
   try {
+    signal?.throwIfAborted()
     const resumed = await login?.resume(browser, timeoutMs)
     const page = resumed?.page ?? (await openPage(browser, timeoutMs))
+    opened = page
     const traffic = resumed?.traffic ?? watchTraffic(page)
     if (!resumed) await visit(page, url)
     let settled = resumed?.settled ?? (await traffic.settle())
@@ -595,8 +627,36 @@ export async function inspectPage(
       shots.push(shot)
       onShot?.(shot)
     }
-    const operated = actions.slice(0, skipped)
+    const waitMs = Math.min(timeoutMs, savedTimeoutMs)
+    const midway: TakenValues[] = []
+    let isSound = true
+    async function takeValues(saved: string[], savedLists: SavedList[]): Promise<TakenValues> {
+      const places = await findSaved(page, saved, waitMs)
+      const listValues = await Promise.all(savedLists.map((list) => readList(page, list, waitMs)))
+      const lists = await Promise.all(savedLists.map((list) => findRows(page, list)))
+      addShot({ ...(await takeShot(page, secrecy, { places, lists })), settled })
+      const texts = await page.evaluate(readSaved, places)
+      if (texts.some(({ text }) => text === null) || listValues.includes(null)) isSound = false
+      return {
+        saved: texts.map(({ css, text }) => ({ css, text: text && mask(text) })),
+        lists: listValues.map(
+          (rows) =>
+            rows &&
+            rows.map((row) =>
+              row.map((value) => (Array.isArray(value) ? value.map(mask) : value && mask(value))),
+            ),
+        ),
+      }
+    }
+    operated.push(...actions.slice(0, skipped))
     for (const action of actions.slice(skipped)) {
+      signal?.throwIfAborted()
+      if (action.kind === 'extract') {
+        const { saved, lists } = placesIn(action.fields)
+        midway.push(await takeValues(saved, lists))
+        operated.push(action)
+        continue
+      }
       addShot({ ...(await takeShot(page, secrecy, { target: action.target })), settled })
       try {
         const readable = await operate(page, action, secrecy)
@@ -613,38 +673,24 @@ export async function inspectPage(
         const title = mask(await page.title())
         const stopped = mask(error.message)
         await login?.finish(false, page, operated)
-        return { title, shots, actions: operated, stopped, saved: [], lists: [] }
+        return { title, shots, actions: operated, stopped, midway, saved: [], lists: [] }
       }
     }
-    const waitMs = Math.min(timeoutMs, savedTimeoutMs)
-    const places = await findSaved(page, saved, waitMs)
-    const listValues = await Promise.all(savedLists.map((list) => readList(page, list, waitMs)))
-    const lists = await Promise.all(savedLists.map((list) => findRows(page, list)))
-    addShot({ ...(await takeShot(page, secrecy, { places, lists })), settled })
-    const savedTexts = await page.evaluate(readSaved, places)
-    const isSound = !savedTexts.some(({ text }) => text === null) && !listValues.includes(null)
+    const last = await takeValues(saved, savedLists)
     await login?.finish(isSound, page, operated)
     return {
       title: mask(await page.title()),
       shots,
       actions: operated,
       stopped: null,
-      saved: savedTexts.map(({ css, text }) => ({
-        css,
-        text: text && mask(text),
-      })),
-      lists: listValues.map(
-        (rows) =>
-          rows &&
-          rows.map((row) =>
-            row.map((value) => (Array.isArray(value) ? value.map(mask) : value && mask(value))),
-          ),
-      ),
+      midway,
+      ...last,
     }
   } catch (error) {
-    login?.drop()
+    if (!signal?.aborted) login?.drop()
     throw error
   } finally {
+    signal?.removeEventListener('abort', onAbort)
     await browser.close().catch(console.error)
   }
 }

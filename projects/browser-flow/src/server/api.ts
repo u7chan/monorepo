@@ -95,6 +95,8 @@ export function createApi(service: Service) {
         const login = logins.open({ owner, url, actions, credentials: values, fresh })
         c.header('Content-Type', 'application/x-ndjson')
         return stream(c, async (output) => {
+          const stopping = new AbortController()
+          output.onAbort(() => stopping.abort())
           const send = (event: PageEvent) => output.writeln(JSON.stringify(event))
           try {
             const { shots: _, ...view } = await inspectPage(
@@ -106,6 +108,7 @@ export function createApi(service: Service) {
               lists,
               {
                 login,
+                signal: stopping.signal,
                 onResume: (resumed) => void send({ resumed }),
                 onShot: (shot) => void send({ shot }),
               },

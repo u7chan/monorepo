@@ -12,13 +12,15 @@ import {
   flowDescription,
   keepsShots,
   openProgress,
-  picks,
+  lastPicks,
+  removeStep,
   runningNumber,
   select,
   selected,
   stepProgress,
   steps,
   takeProgress,
+  takesMidway,
   type Pick,
   type Progress,
   type Selection,
@@ -35,10 +37,20 @@ type ItemProps = {
   summary: string
   progress: Progress
   isNew?: boolean
+  onRemove?: () => void
   children: Child
 }
 
-function Item({ number, selection, title, summary, progress, isNew = false, children }: ItemProps) {
+function Item({
+  number,
+  selection,
+  title,
+  summary,
+  progress,
+  isNew = false,
+  onRemove,
+  children,
+}: ItemProps) {
   const isSelected = selected.value === selection
   const isRunning = runningNumber() === number
   const head = useInitialFocus<HTMLButtonElement>(isNew)
@@ -66,7 +78,16 @@ function Item({ number, selection, title, summary, progress, isNew = false, chil
           {progress.text}
         </span>
       </button>
-      {isSelected && <div class="settings">{children}</div>}
+      {isSelected && (
+        <div class="settings">
+          <fieldset disabled={checking.value}>{children}</fieldset>
+          {onRemove && (
+            <Button look="quiet" onClick={onRemove}>
+              この手順を外す
+            </Button>
+          )}
+        </div>
+      )}
     </li>
   )
 }
@@ -80,6 +101,9 @@ function AddMenu({ index }: { index: number }) {
       </button>
       <button type="button" onClick={() => addStep(index, 'fill')}>
         入力する
+      </button>
+      <button type="button" onClick={() => addStep(index, 'extract')}>
+        値を取得
       </button>
       <Button
         look="quiet"
@@ -102,6 +126,7 @@ function Connector({ index }: { index: number }) {
         <button
           type="button"
           class="add"
+          disabled={checking.value}
           aria-label={`手順 ${index + 1} のあとに追加`}
           onClick={() => {
             addingAt.value = index
@@ -163,11 +188,22 @@ function summarize({ name, list }: Pick): string {
   return `${name || '名前なし'}${names.length ? `（${names.join('、')}）` : ''}`
 }
 
-const titles: Record<Step['kind'], string> = { click: '押す', fill: '入力する' }
+const titles: Record<Step['kind'], string> = {
+  click: '押す',
+  fill: '入力する',
+  extract: '値を取得',
+}
+
+const summarizeAll = (picks: Pick[]) => picks.map(summarize).join('、')
+
+function summarizeStep(step: Step): string {
+  if (step.kind === 'extract') return summarizeAll(step.picks) || 'まだ選んでいません'
+  return `${describeStep(step)}${step.endsLogin ? '（ここまでがログイン）' : ''}`
+}
 
 export function StepList() {
   return (
-    <fieldset class="step-list" disabled={checking.value} aria-label="手順">
+    <div class="step-list" role="group" aria-label="手順">
       <ol>
         <Item
           key="open"
@@ -186,9 +222,10 @@ export function StepList() {
             number={index + 2}
             selection={step.id}
             title={titles[step.kind]}
-            summary={`${describeStep(step)}${step.endsLogin ? '（ここまでがログイン）' : ''}`}
+            summary={summarizeStep(step)}
             progress={stepProgress(index)}
-            isNew={!step.target}
+            isNew={step.kind === 'extract' ? !step.picks.length : !step.target}
+            onRemove={() => removeStep(index)}
           >
             <StepSettings step={step} index={index} />
           </Item>,
@@ -199,7 +236,10 @@ export function StepList() {
           number={steps.value.length + 2}
           selection="take"
           title="値を取得"
-          summary={picks.value.map(summarize).join('、') || 'まだ選んでいません'}
+          summary={
+            summarizeAll(lastPicks.value) ||
+            (takesMidway() ? 'ここでは取得しません' : 'まだ選んでいません')
+          }
           progress={takeProgress()}
         >
           <PickedValues />
@@ -207,6 +247,6 @@ export function StepList() {
       </ol>
       <DescriptionSetting />
       <ShotsSetting />
-    </fieldset>
+    </div>
   )
 }

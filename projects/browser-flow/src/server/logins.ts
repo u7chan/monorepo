@@ -1,5 +1,5 @@
 import type { Browser, BrowserContext, Page } from 'playwright'
-import type { PageAction } from '../shared/types'
+import type { PageAction, PageOperation } from '../shared/types'
 import { locate, openPage, visit, watchTraffic, type Traffic } from './browser'
 import type { Credentials } from './credentials/credentials'
 
@@ -21,11 +21,14 @@ export type LoginSession = NonNullable<ReturnType<ReturnType<typeof createLogins
 
 const defaultKeepMs = 15 * 60_000
 
-const countLogin = (actions: PageAction[]) =>
-  actions.findIndex((action) => action.kind === 'click' && action.endsLogin) + 1
+function countLogin(actions: PageAction[]): number {
+  const count = actions.findIndex((action) => action.kind === 'click' && action.endsLogin) + 1
+  // 途中の取得まで飛ばさない: ログインの途中で取る値が、2 回目から欠ける
+  return actions.slice(0, count).some(({ kind }) => kind === 'extract') ? 0 : count
+}
 
 async function asksLogin(page: Page, actions: PageAction[]): Promise<boolean> {
-  const fields = actions.filter(({ kind }) => kind === 'fill')
+  const fields = actions.filter((action): action is PageOperation => action.kind === 'fill')
   const shown = await Promise.all(
     fields.map(({ target }) => locate(page, target).first().isVisible()),
   )

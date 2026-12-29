@@ -1,4 +1,4 @@
-import { isConfirmed, isListPick, picks, shownTexts, type Pick } from './editor-store'
+import { isListPick, isPickable, picks, shownTexts, takesMidway, type Pick } from './editor-store'
 import { listRows, type ListPick } from './picked-list'
 import './result-preview.css'
 
@@ -23,7 +23,9 @@ function listSample(pick: Pick & ListPick) {
 }
 
 export function ResultPreview() {
-  if (!isConfirmed() || !picks.value.length) return null
+  const isTaken = picks.value.every((pick) => isListPick(pick) || pick.text !== undefined)
+  if (!isPickable() || !picks.value.length || !isTaken) return null
+  const title = takesMidway() ? 'この手順で返す値' : '返す JSON'
   const sample = Object.fromEntries(
     picks.value.map((pick, index) => [
       nameOf(pick.name, index),
@@ -31,8 +33,8 @@ export function ResultPreview() {
     ]),
   )
   return (
-    <section class="result-preview" aria-label="返す JSON">
-      <h2>返す JSON</h2>
+    <section class="result-preview" aria-label={title}>
+      <h2>{title}</h2>
       <pre>{JSON.stringify(sample, null, 2)}</pre>
     </section>
   )

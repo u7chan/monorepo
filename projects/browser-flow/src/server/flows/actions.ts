@@ -1,4 +1,5 @@
 import type { PageAction, Target } from '../../shared/types'
+import { readFields } from './fields'
 
 export const credentialPattern = /^(?!\s)[^\p{C}]{1,40}(?<!\s)$/u
 
@@ -23,7 +24,11 @@ export function readTarget(value: unknown): Target | null {
 }
 
 function readAction(value: unknown): PageAction | null {
-  const { kind, target: place, text, credential, endsLogin } = Object(value)
+  const { kind, target: place, text, credential, endsLogin, fields } = Object(value)
+  if (kind === 'extract') {
+    const read = readFields(fields)
+    return read && { kind, fields: read }
+  }
   const target = readTarget(place)
   if (!target) return null
   if (kind === 'click') return { kind, target, ...(endsLogin === true && { endsLogin }) }

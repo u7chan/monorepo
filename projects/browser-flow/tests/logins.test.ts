@@ -117,6 +117,35 @@ async function run() {
 }
 
 describe('ログインの使い回し', () => {
+  it('ログインより前で値を取るなら、値が欠けないよう毎回ログインする', () => {
+    const take: PageAction = { kind: 'extract', fields: [{ name: 'a', css: 'p' }] }
+    const open = (all: PageAction[]) =>
+      logins.open({ owner: 'a', url: server.origin, actions: all, credentials: credentialsOf() })
+    expect(open([take, ...actions])).toBeNull()
+    expect(open([...actions, take])?.count).toBe(2)
+  })
+
+  it('ログインのあとで中止しても、次はログインを飛ばす', async () => {
+    const stopping = new AbortController()
+    const missing: PageAction = { kind: 'click', target: { by: 'css', css: '#missing' } }
+    const all = [...actions, missing]
+    const credentials = credentialsOf()
+    const login = logins.open({ owner: 'a', url: server.origin, actions: all, credentials })
+    let count = 0
+    const startedAt = performance.now()
+    const inspecting = inspectPage(server.origin, 15_000, [], all, credentials, [], {
+      login,
+      signal: stopping.signal,
+      onShot() {
+        if (++count === 3) setTimeout(() => stopping.abort(), 100)
+      },
+    })
+    await expect(inspecting).rejects.toThrow()
+    expect(performance.now() - startedAt).toBeLessThan(10_000)
+    expect(await inspect()).toMatchObject({ resumed: 2 })
+    expect(loginCount).toBe(1)
+  })
+
   it('確かめたあとは、確かめるときも実行するときもログインを飛ばす', async () => {
     expect(await inspect()).toMatchObject({ resumed: 0, shots: { length: 3 }, stopped: null })
     expect(await inspect()).toMatchObject({

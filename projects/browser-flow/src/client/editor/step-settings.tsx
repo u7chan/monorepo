@@ -1,5 +1,6 @@
 import { Alert } from '../ui/alert'
 import { Button } from '../ui/button'
+import { PickedValues } from './picked-values'
 import { CheckButton } from './check-button'
 import { EyeIcon, KeyIcon } from '../ui/icons'
 import { useInitialFocus } from '../ui/use-initial-focus'
@@ -13,9 +14,9 @@ import {
   manageCredentials,
   markLoginEnd,
   preview,
-  removeStep,
   rewriteStep,
   shots,
+  steps,
   stopped,
   type Step,
 } from './editor-store'
@@ -133,6 +134,7 @@ function FillInput({ step, index }: { step: Step; index: number }) {
 }
 
 function LoginEnd({ step, index }: { step: Step; index: number }) {
+  const takesBefore = steps.value.slice(0, index).some(({ kind }) => kind === 'extract')
   return (
     <div class="login-end">
       <label>
@@ -150,6 +152,9 @@ function LoginEnd({ step, index }: { step: Step; index: number }) {
         次からは、ログイン済みの状態で始めます。最後に使ってから 15
         分たつか、ログインが切れていたら、ログインからやり直します
       </p>
+      {step.endsLogin && takesBefore && (
+        <p>この手順より前で値を取得しているので、今は毎回ログインします</p>
+      )}
       {step.endsLogin && (
         <div class="again">
           <CheckButton look="outline" fresh />
@@ -161,6 +166,7 @@ function LoginEnd({ step, index }: { step: Step; index: number }) {
 
 export function StepSettings({ step, index }: { step: Step; index: number }) {
   const stopsHere = stopped.value !== '' && index === shots.value.length - 1
+  if (step.kind === 'extract') return <PickedValues />
   return (
     <div class="step-settings">
       {stopsHere && <Alert>{stopped.value}</Alert>}
@@ -169,9 +175,6 @@ export function StepSettings({ step, index }: { step: Step; index: number }) {
         <p>確かめるたびに実際に押すので、購入や送信のボタンは選ばないでください</p>
       )}
       {step.kind === 'click' && step.target && <LoginEnd step={step} index={index} />}
-      <Button look="quiet" onClick={() => removeStep(index)}>
-        この手順を外す
-      </Button>
     </div>
   )
 }

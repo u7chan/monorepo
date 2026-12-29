@@ -4,10 +4,12 @@ export type Target =
   | { by: 'text'; text: string }
   | { by: 'css'; css: string }
 
-export type PageAction =
+export type PageOperation =
   | { kind: 'click'; target: Target; endsLogin?: true }
   | { kind: 'fill'; target: Target; text: string }
   | { kind: 'fill'; target: Target; credential: string }
+
+export type PageAction = PageOperation | { kind: 'extract'; fields: PageField[] }
 
 export type RowValue = string | null | string[]
 
@@ -62,7 +64,7 @@ export type PageRow = { css: string; index: number; cell: string; many?: string 
 
 export type PageText = Place & { text: string; rows: PageRow[] }
 
-export type PageControl = Place & { kind: PageAction['kind']; name: string; password: boolean }
+export type PageControl = Place & { kind: PageOperation['kind']; name: string; password: boolean }
 
 export type PageGroup = { css: string; rows: (Box & { index: number })[] }
 
@@ -78,13 +80,17 @@ export type PageShot = {
   chosen: Box | null
 }
 
-export type PageView = {
+export type TakenValues = {
+  saved: { css: string; text: string | null }[]
+  lists: (RowValue[][] | null)[]
+}
+
+export type PageView = TakenValues & {
   title: string
   shots: PageShot[]
   actions: PageAction[]
   stopped: string | null
-  saved: { css: string; text: string | null }[]
-  lists: (RowValue[][] | null)[]
+  midway: TakenValues[]
 }
 
 export type PageEvent =
@@ -112,6 +118,7 @@ export type DraftStep = {
   text: string
   credential: string | null
   endsLogin?: true
+  fields?: PageField[]
 }
 
 export type DraftContent = {

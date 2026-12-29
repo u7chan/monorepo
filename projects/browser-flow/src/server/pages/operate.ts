@@ -1,7 +1,7 @@
 import type { Credentials } from '../credentials/credentials'
 import type { ElementHandle, Locator, Page } from 'playwright'
 import { describeAction } from '../../shared/describe'
-import type { PageAction, Target } from '../../shared/types'
+import type { PageOperation, Target } from '../../shared/types'
 import { BrowserError, explain, fillSecret, locate } from '../browser'
 import type { Entered } from './cover'
 
@@ -83,9 +83,9 @@ async function fillCredential(
 
 export async function operate(
   page: Page,
-  action: PageAction,
+  action: PageOperation,
   secrecy: Secrecy,
-): Promise<PageAction> {
+): Promise<PageOperation> {
   let readable = action
   try {
     readable = { ...action, target: await readableTarget(page, action.target, secrecy.mask) }
