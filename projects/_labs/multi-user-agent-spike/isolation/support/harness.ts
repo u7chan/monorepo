@@ -88,8 +88,12 @@ export class Server {
 
   async stop() {
     await this.crash()
-    for (const name of await this.containers())
-      await docker("rm", "--force", name)
+    // 作成の途中で止めると、この時点の一覧に出ないコンテナが後から現れる。
+    for (const delay of [0, 1000]) {
+      await Bun.sleep(delay)
+      for (const name of await this.containers())
+        await docker("rm", "--force", name)
+    }
     rmSync(this.dataDir, { recursive: true, force: true })
   }
 }
