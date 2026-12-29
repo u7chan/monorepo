@@ -33,6 +33,7 @@ ENV COMMIT_HASH=${COMMIT_HASH} \
     NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=8791 \
+    HEALTHCHECK_URL=http://127.0.0.1:8791/ \
     SPEECH_NO_UPDATE_CHECK=1 \
     PATH=/opt/speech:${PATH}
 RUN apt-get update \
@@ -49,5 +50,5 @@ COPY src/web ./src/web
 USER bun
 EXPOSE 8791
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-    CMD bun -e "fetch('http://127.0.0.1:8791/').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+    CMD bun -e "fetch(process.env.HEALTHCHECK_URL).then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
 CMD ["bun", "src/web/server.ts"]

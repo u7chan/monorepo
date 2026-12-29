@@ -73,11 +73,13 @@ ALLOWED_HOST=asr.example.com bun run start
 docker build --target final -t haas-asr-spike:local .
 docker network create haas-asr
 docker run -d --name speech --network haas-asr -v haas-asr-models:/home/bun/.cache/speech.cpp/models \
+  -e HEALTHCHECK_URL=http://127.0.0.1:8080/health \
   haas-asr-spike:local speech serve haas-ja-v1.5 --host 0.0.0.0 --port 8080
 docker run -d --name haas-asr-web --network haas-asr -p 127.0.0.1:8791:8791 \
   -e SPEECH_URL=http://speech:8080 haas-asr-spike:local
 ```
 
+- ヘルスチェックの既定は Web サンプル向けです。文字起こしサーバーでは `HEALTHCHECK_URL` を上のように変えます。`PORT` を変えたときも合わせます
 - モデルはイメージに含めず、初回起動時に取得します。ホストのディレクトリを mount する場合は、UID 1000 で書けるようにします
 - CPU を制限するときは、`speech serve` に同じ数の `--threads` を付けます。`speech` は 8080 を公開しないでください
 - speech.cpp の版は Dependabot の対象外です。上げるときは `Dockerfile` の URL と sha256 を一緒に変えます
