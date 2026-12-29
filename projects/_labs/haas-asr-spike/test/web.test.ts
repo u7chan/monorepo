@@ -1,0 +1,97 @@
+import { afterAll, beforeEach, expect, test } from 'bun:test'
+import { wav } from '../src/audio'
+import { createApp } from '../src/web/app'
+import { buildAssets } from '../src/web/build'
+import { loudness } from '../src/web/waveform'
+
+let received: FormData | undefined
+let status = 200
+const speech = Bun.serve({
+  hostname: '127.0.0.1',
+  port: 0,
+  async fetch(request) {
+    received = await request.formData()
+    return Response.json(status === 200 ? { text: 'こんにちは' } : { error: {} }, { status })
+  },
+})
+afterAll(() => speech.stop(true))
+beforeEach(() => {
+  received = undefined
+  status = 200
+})
+
+const app = createApp({ speechUrl: `http://127.0.0.1:${speech.port}`, clientJs: '', css: '' })
+const post = (seconds: number, mode = 'verbatim', url = 'http://localhost', origin = url, target = app) => {
+  const body = new FormData()
+  body.set('file', new File([wav(new Int16Array(16000 * seconds))], 'recording'))
+  body.set('mode', mode)
+  return target.request(`${url}/api/transcribe`, { method: 'POST', body, headers: { Origin: origin } })
+}
+
+test('録音を WAV にして分割指定なしで渡し、結果と時間を返す', async () => {
+  const response = await post(1, 'intended')
+  expect(response.status).toBe(200)
+  expect(await response.json()).toMatchObject({ text: 'こんにちは', audioSeconds: 1 })
+  expect(received!.get('transcript_mode')).toBe('intended')
+  expect(received!.has('chunking_strategy')).toBe(false)
+  expect(await (received!.get('file') as File).slice(0, 4).text()).toBe('RIFF')
+})
+
+test('60 秒は受け付け、上限を明らかに超える録音は拒否する', async () => {
+  expect((await post(60)).status).toBe(200)
+  received = undefined
+  expect((await post(66)).status).toBe(413)
+  expect(received).toBeUndefined()
+})
+
+test('空の音声・読めない音声・不正な書き方は 400 になる', async () => {
+  expect((await post(0)).status).toBe(400)
+  expect((await post(1, 'other')).status).toBe(400)
+  const body = new FormData()
+  body.set('file', new File(['not audio'], 'recording'))
+  body.set('mode', 'verbatim')
+  expect((await app.request('http://localhost/api/transcribe', { method: 'POST', body, headers: { Origin: 'http://localhost' } })).status).toBe(400)
+})
+
+test('別オリジンと localhost 以外の Host からは使えない', async () => {
+  expect((await post(1, 'verbatim', 'http://localhost', 'http://example.com')).status).toBe(403)
+  expect((await post(1, 'verbatim', 'http://example.com')).status).toBe(403)
+})
+
+test('許可したホスト名だけ、HTTPS のプロキシ経由で使える', async () => {
+  const allowedHost = 'asr.example.com'
+  const proxied = createApp({ speechUrl: `http://127.0.0.1:${speech.port}`, clientJs: '', css: '', allowedHost })
+  const from = (host: string, origin: string, target = proxied) => post(1, 'verbatim', `http://${host}`, origin, target)
+  expect((await from(allowedHost, `https://${allowedHost}`)).status).toBe(200)
+  expect((await from('localhost', 'http://localhost')).status).toBe(200)
+  expect((await from(allowedHost, 'https://other.example.com')).status).toBe(403)
+  expect((await from(allowedHost, `http://${allowedHost}`)).status).toBe(403)
+  expect((await from('localhost', `https://${allowedHost}`)).status).toBe(403)
+  expect((await from('other.example.com', 'https://other.example.com')).status).toBe(403)
+  expect((await from(allowedHost, `https://${allowedHost}`, app)).status).toBe(403)
+})
+
+test('文字起こしサーバーの失敗と未起動は 502 になる', async () => {
+  status = 500
+  expect((await post(1)).status).toBe(502)
+  const down = createApp({ speechUrl: 'http://127.0.0.1:1', clientJs: '', css: '' })
+  expect((await post(1, 'verbatim', 'http://localhost', 'http://localhost', down)).status).toBe(502)
+})
+
+test('画面のスクリプトをビルドできる', async () => {
+  expect((await buildAssets()).clientJs.length).toBeGreaterThan(1000)
+})
+
+test('波形の高さは無音で 0、声の大きさに応じて上がり、1 を超えない', () => {
+  const at = (amplitude: number) => loudness(new Float32Array(100).fill(amplitude))
+  expect(at(0)).toBe(0)
+  expect(at(0.01)).toBeCloseTo(0.4)
+  expect(at(0.1)).toBeCloseTo(0.8)
+  expect(at(1)).toBe(1)
+})
+
+test('Origin がない POST や、Sec-Fetch-Site だけが同一オリジンの POST は拒否する', async () => {
+  const send = (headers: Record<string, string>) => app.request('http://localhost/api/transcribe', { method: 'POST', headers })
+  expect((await send({})).status).toBe(403)
+  expect((await send({ Origin: 'http://example.com', 'Sec-Fetch-Site': 'same-origin' })).status).toBe(403)
+})
