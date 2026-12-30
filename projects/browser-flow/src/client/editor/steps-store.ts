@@ -17,6 +17,7 @@ export type Pick = Omit<PageField, 'list'> & {
   text?: string | null
   rows?: ListPick['rows']
   at?: Point
+  folded?: boolean
 }
 
 export type Step = Omit<DraftStep, 'fields'> & { id: number; picks: Pick[] }
