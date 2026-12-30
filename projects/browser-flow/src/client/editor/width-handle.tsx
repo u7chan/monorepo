@@ -10,23 +10,26 @@ import './width-handle.css'
 const keyStep = 16
 
 function startResize(event: PointerEvent) {
-  if (event.button !== 0) return
   const handle = event.currentTarget as HTMLElement
+  if (event.button !== 0 || 'dragging' in handle.dataset) return
+  const { pointerId } = event
   const offset = stepsWidth.value - event.clientX
   const listening = new AbortController()
   const { signal } = listening
-  handle.setPointerCapture(event.pointerId)
+  handle.setPointerCapture(pointerId)
   handle.dataset.dragging = ''
   handle.addEventListener(
     'pointermove',
-    ({ clientX }) => {
+    ({ clientX, pointerId: moved }) => {
+      if (moved !== pointerId) return
       if (clientX + offset !== stepsWidth.value) setStepsWidth(clientX + offset)
     },
     { signal },
   )
   handle.addEventListener(
     'lostpointercapture',
-    () => {
+    ({ pointerId: lost }) => {
+      if (lost !== pointerId) return
       listening.abort()
       delete handle.dataset.dragging
       keepStepsWidth()

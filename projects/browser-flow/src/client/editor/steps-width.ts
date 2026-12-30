@@ -4,8 +4,17 @@ const storageKey = 'browser-flow:steps-width'
 const minWidth = 300
 const maxShare = 0.6
 
+// 例外をそのまま投げない: 保存領域を拒否するブラウザーで、読み込みに失敗してアプリ全体が開かなくなる
+function tryStorage<T>(use: (storage: Storage) => T): T | null {
+  try {
+    return use(localStorage)
+  } catch {
+    return null
+  }
+}
+
 const viewportWidth = signal(innerWidth)
-const chosenWidth = signal(Number(localStorage.getItem(storageKey)) || null)
+const chosenWidth = signal(Number(tryStorage((storage) => storage.getItem(storageKey))) || null)
 
 addEventListener('resize', () => {
   viewportWidth.value = innerWidth
@@ -28,10 +37,11 @@ export function setStepsWidth(width: number) {
 }
 
 export function keepStepsWidth() {
-  if (chosenWidth.value) localStorage.setItem(storageKey, String(chosenWidth.value))
+  const width = chosenWidth.value
+  if (width) tryStorage((storage) => storage.setItem(storageKey, String(width)))
 }
 
 export function resetStepsWidth() {
   chosenWidth.value = null
-  localStorage.removeItem(storageKey)
+  tryStorage((storage) => storage.removeItem(storageKey))
 }
