@@ -97,7 +97,7 @@ function isNew({ kind, picks, target }: Step): boolean {
 export function StepList() {
   return (
     <div class="step-list" role="group" aria-label="手順">
-      <ol>
+      <ol data-swirl>
         <StepItem
           key="open"
           number={1}
@@ -114,6 +114,7 @@ export function StepList() {
           <StepItem
             key={step.id}
             number={index + 2}
+            at={index}
             selection={step.id}
             title={stepTitles[step.kind]}
             summary={summarizeStep(step)}
@@ -134,6 +135,7 @@ export function StepList() {
           <StepItem
             key="take"
             number={steps.value.length + 2}
+            at={lastPicks.value.length ? steps.value.length : undefined}
             selection="take"
             title="値を取得"
             summary={

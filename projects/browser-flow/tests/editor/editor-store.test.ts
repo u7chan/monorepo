@@ -9,6 +9,7 @@ import {
   markLoginEnd,
   setLoginRetry,
   copyStep,
+  moveStep,
   removeStep,
   removing,
   confirmRemoval,
@@ -302,6 +303,63 @@ describe('フローを新しく作る', () => {
     await check()
     expect(editorError.value).toBe('開けません')
     expect([steps.value.length, picks.value.length, shots.value.length]).toEqual([1, 1, 0])
+  })
+})
+
+describe('手順を並び替える', () => {
+  const kinds = () => steps.value.map(({ kind }) => kind)
+
+  it('順番を変えると、変えたところから確かめ直させ、選んでいる手順は変わらない', async () => {
+    openEditor(savedFlow())
+    await check()
+    const { id } = steps.value[0]!
+    select(id)
+    moveStep(0, 1)
+    expect(kinds()).toEqual(['click', 'fill'])
+    expect([selected.value, shots.value.length]).toEqual([id, 1])
+    expect(saveProblem()).toContain('確かめると')
+    await check()
+    expect(requests.at(-1)?.actions.map(({ kind }) => kind)).toEqual(['click', 'fill'])
+    expect(saveProblem()).toBe('')
+  })
+
+  it('元の順番に戻せば、確かめずに保存できる', () => {
+    openEditor(savedFlow())
+    moveStep(0, 1)
+    moveStep(1, 0)
+    expect(saveProblem()).toBe('')
+  })
+
+  it('最後の取得を前に動かすと、別のページを読むので確かめ直させる', () => {
+    openEditor(savedFlow())
+    select('take')
+    moveStep(2, 0)
+    expect(kinds()).toEqual(['extract', 'fill', 'click'])
+    expect([selected.value, lastPicks.value]).toEqual([steps.value[0]!.id, []])
+    expect(picks.value.map(({ name }) => name)).toEqual(['価格'])
+    expect(saveProblem()).toContain('確かめると')
+  })
+
+  it('値の取得どうしなら、確かめた写真と値を残す', async () => {
+    const flow = savedFlow()
+    flow.definition.actions.push({ kind: 'extract', fields: [{ name: '品名', css: 'h1' }] })
+    openEditor(flow)
+    await check()
+    moveStep(2, 3)
+    expect(editedFlow().actions.slice(2)).toMatchObject([
+      { fields: [{ name: '価格' }] },
+      { fields: [{ name: '品名' }] },
+    ])
+    expect([isConfirmed(), shots.value.length, saveProblem()]).toEqual([true, 5, ''])
+    expect(steps.value[2]!.picks[0]!.text).toBe('1円')
+  })
+
+  it('確かめている間は動かさない', async () => {
+    openEditor(savedFlow())
+    const running = check()
+    moveStep(0, 1)
+    expect(kinds()).toEqual(['fill', 'click'])
+    await running
   })
 })
 

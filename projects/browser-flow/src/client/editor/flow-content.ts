@@ -94,15 +94,35 @@ export const draftContent = (): DraftContent => ({
 
 export const isSame = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
+function placesByPage({ actions, fields }: PageFlow) {
+  let page = 0
+  const last: PageAction = { kind: 'extract', fields }
+  return [...actions, last].flatMap((action) => {
+    if (action.kind === 'extract') return action.fields.map(({ css }) => ({ css, page }))
+    page++
+    return []
+  })
+}
+
+function readsOtherPage(edited: PageFlow, saved: PageFlow): boolean {
+  const before = placesByPage(saved)
+  return placesByPage(edited).some(({ css, page }) => {
+    const same = before.filter((place) => place.css === css)
+    return same.length > 0 && same.every((place) => place.page !== page)
+  })
+}
+
 export function keepsSavedSteps(): boolean {
   const saved = editingFlow.value?.definition
-  const { url, actions } = editedFlow()
+  const edited = editedFlow()
+  const { url, actions } = edited
   const pageChanges = (all: PageAction[]) =>
     operationsOf(all).filter(({ kind }) => kind !== 'extract')
   return (
     !!saved &&
     actions.length === steps.value.length &&
-    isSame([url, pageChanges(actions)], [saved.url, pageChanges(saved.actions)])
+    isSame([url, pageChanges(actions)], [saved.url, pageChanges(saved.actions)]) &&
+    !readsOtherPage(edited, saved)
   )
 }
 

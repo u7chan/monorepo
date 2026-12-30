@@ -4,6 +4,7 @@ import type { PageControl } from '../../shared/types'
 import {
   type Step,
   address,
+  addingAt,
   steps,
   lastPicks,
   lastGroup,
@@ -76,6 +77,25 @@ export function copyStep(target: Step['id'] | 'take') {
   steps.value = [...steps.value, copy]
   copied.value = copy.id
   select(copy.id)
+}
+
+export const sortableCount = () => steps.value.length + (lastPicks.value.length ? 1 : 0)
+
+export function moveStep(from: number, to: number) {
+  if (checking.value || from === to) return
+  if (Math.max(from, to) === steps.value.length) {
+    const isLastSelected = selected.value === 'take'
+    moveLastTakeToSteps()
+    if (isLastSelected) selected.value = steps.value.at(-1)!.id
+  }
+  const first = Math.min(from, to)
+  const crossed = steps.value.slice(first, Math.max(from, to) + 1)
+  steps.value = steps.value.toSpliced(from, 1).toSpliced(to, 0, steps.value[from]!)
+  addingAt.value = null
+  // 値を取得する手順どうしは同じページを読むので、入れ替えても確かめ直しは要らない
+  if (crossed.every(isMidway)) return
+  keepShots(first, null)
+  steps.value = steps.value.map((step, at) => (at < first ? step : forgetTaken(step)))
 }
 
 export function removeStep(index: number) {
