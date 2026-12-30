@@ -19,8 +19,10 @@ function charPattern(char: string): string {
 
 // 改行のまま探すだけにしない: 1 行の入力欄に入れると、消えるか空白に変わる
 function breakForms(value: string): string[] {
-  const lines = value.replace(/^[\r\n]+|[\r\n]+$/g, '').split(/\r\n|\r|\n/)
-  return [...new Set(['\n', '\r\n', ' ', ''].map((lineBreak) => lines.join(lineBreak)))]
+  const trimmed = value.replace(/^[\r\n]+|[\r\n]+$/g, '')
+  const lines = trimmed.split(/\r\n|\r|\n/)
+  const changed = ['\n', '\r\n', ' ', ''].map((lineBreak) => lines.join(lineBreak))
+  return [...new Set([trimmed, ...changed])]
 }
 
 function secretPatterns(value: string): { length: number; pattern: string }[] {

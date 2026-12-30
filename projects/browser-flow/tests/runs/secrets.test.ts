@@ -36,6 +36,15 @@ describe('createMask', () => {
     expect(mask(`[${encodeURIComponent(text)}]`)).toBe('[***]')
   })
 
+  it.each(['demo\ruser', 'demo\r\nuser\nend'])(
+    '改行コードが変わらずに出たシークレットを、その URL の形でも伏せる: %j',
+    (secret) => {
+      const mask = createMask([secret])
+      expect(mask(secret)).toBe('***')
+      expect(mask(encodeURIComponent(secret))).toBe('***')
+    },
+  )
+
   it.each(['demouserX', 'demo userX', 'demo\nuserX'])(
     '改行を含むシークレットと途中まで同じ、長いシークレットを残さず伏せる: %j',
     (longer) => {
