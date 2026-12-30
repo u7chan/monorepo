@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'bun:test'
+import { afterEach, describe, expect, it, spyOn } from 'bun:test'
 import { openBrowser, openPage } from '../../src/server/browser'
 import { runFlow } from '../../src/server/runs/run-flow'
 import type { TakenShot } from '../../src/server/runs/shots'
@@ -732,6 +732,23 @@ describe('手順ごとの画面', () => {
     )
     const { shots } = await takeShots(origin, { 値: 'b' }, [fillSecret('ID')])
     expect(await colorsIn(shots.get(2)!, [{ x: 600, y: 50 }])).not.toEqual([[255, 0, 0]])
+  })
+
+  it('画面を撮れなかった理由にシークレットが含まれても、ログには伏せて残す', async () => {
+    const { origin } = started(
+      servePage(`<label>ID <input oninput="const { value } = this
+        document.createTreeWalker = () => { throw new Error('見本 ' + value) }"></label><b>値</b>`),
+    )
+    const logged = spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const { outcome } = await takeShots(origin, { 値: 'b' }, [fillSecret('ID')])
+      expect(outcome.status).toBe('succeeded')
+      const lines = logged.mock.calls.map((call) => Bun.inspect(call)).join('\n')
+      expect(lines).toContain('見本 ***')
+      expect(lines).not.toContain('demo-user')
+    } finally {
+      logged.mockRestore()
+    }
   })
 
   it('失敗したときは、止まった手順までの画面を残す', async () => {

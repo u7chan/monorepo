@@ -96,7 +96,7 @@ function createShooter(session: Session, { onShot, signal }: RunFlowOptions) {
       signal?.throwIfAborted()
       // 次の手順でも試し続けない: 撮れないページでは、手順のたびに時間切れを待つことになる
       isStopped = true
-      console.error(error)
+      console.error(`画面を撮れませんでした: ${session.mask(explain(error))}`)
       session.detail('画面を撮れなかったため、このあとの画面は残しません')
     }
   }
