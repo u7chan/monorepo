@@ -25,7 +25,10 @@ RUN bun install --frozen-lockfile --production
 FROM production-dependencies AS browser
 
 RUN bun node_modules/playwright/cli.js install --with-deps --only-shell chromium && \
+    apt-get install -y --no-install-recommends fonts-noto-cjk && \
     rm -rf /var/lib/apt/lists/*
+
+COPY fonts.conf /etc/fonts/local.conf
 
 # -----------------------------------------------
 # test stage
