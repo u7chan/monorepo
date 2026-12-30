@@ -128,8 +128,8 @@ export function StepItem({
         <button
           type="button"
           class="tool copy"
-          title="コピーして末尾に追加"
-          aria-label={`手順 ${number}「${title}」をコピーして末尾に追加`}
+          title="コピーして直後に追加"
+          aria-label={`手順 ${number}「${title}」をコピーして直後に追加`}
           disabled={checking.value}
           onClick={onCopy}
         >

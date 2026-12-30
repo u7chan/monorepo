@@ -567,34 +567,58 @@ describe('途中の取得', () => {
     expect(shots.value.map((item) => item?.image)).toEqual(['0', '1', '2'])
   })
 
-  it('URL と取得の手順をコピーすると、最後の取得のうしろに順に付く', async () => {
+  it('URL を開く手順の直後にコピーを挿入して選択し、最後の取得はそのまま残す', async () => {
     addStep(1, 'goto')
     rewriteStep(1, 'https://example.com/list')
     await check()
-    const kinds = () => editedFlow().actions.map(({ kind }) => kind)
-    const before = kinds()
+    const before = steps.value
+    const source = before[1]!
+    copyStep(source.id)
+    const copy = steps.value[2]!
+    expect(steps.value).toEqual(before.toSpliced(2, 0, copy))
+    expect(copy.id).not.toBe(source.id)
+    expect(copy).toEqual({ ...source, id: copy.id })
+    expect(selected.value).toBe(copy.id)
+    expect(editedFlow().fields).toEqual([{ name: '価格', css: 'p' }])
+    expect([shownShot()?.image, isConfirmed()]).toEqual(['2', false])
+  })
+
+  it('途中の取得をコピーしても後続の写真と確認結果を保ち、名前を変えれば保存できる', () => {
+    addStep(1, 'extract')
+    pickText({ ...price, css: 'b' })
+    renamePick(0, '途中')
     copyStep(steps.value[1]!.id)
-    expect(kinds()).toEqual([...before, 'extract', 'goto'])
-    expect([showsLastTake(), editedFlow().fields]).toEqual([false, []])
-    expect(selected.value).toBe(steps.value.at(-1)!.id)
-    expect([shownShot() != null, isConfirmed()]).toEqual([true, false])
-    copyStep(steps.value.at(-2)!.id)
-    expect(kinds()).toEqual([...before, 'extract', 'goto', 'extract'])
-    expect(picks.value).toEqual([{ name: '価格', css: 'p' }])
-    renamePick(0, '価格 2')
-    expect(steps.value.at(-3)!.picks[0]!.name).toBe('価格')
-    await check()
+    expect(selected.value).toBe(steps.value[2]!.id)
+    expect(picks.value[0]).toMatchObject({ name: '途中', css: 'b', text: '1円' })
+    expect(shots.value.map((item) => item?.image)).toEqual(['0', '1', '1', '1', '2'])
+    expect(stepProgress(3).tone).toBe('done')
+    expect(isConfirmed()).toBe(true)
+    expect(saveProblem()).toBe('値の名前が重なっています')
+    renamePick(0, '途中 2')
+    expect(steps.value[1]!.picks[0]!.name).toBe('途中')
     expect(saveProblem()).toBe('')
+  })
+
+  it('操作をコピーすると後続の取得は設定だけを残し、古い値を消す', () => {
+    addStep(1, 'extract')
+    pickText({ ...price, css: 'b' })
+    renamePick(0, '途中')
+    copyStep(steps.value[0]!.id)
+    expect(steps.value[2]!.picks).toEqual([{ name: '途中', css: 'b' }])
+    expect(stepProgress(2).text).toBe('未確認')
+    expect(isConfirmed()).toBe(false)
   })
 
   it('最後の取得をコピーでき、ログインの印は写さない', () => {
     const count = steps.value.length
     copyStep('take')
     expect(steps.value.slice(count).map(({ kind }) => kind)).toEqual(['extract', 'extract'])
+    expect(selected.value).toBe(steps.value.at(-1)!.id)
+    expect(showsLastTake()).toBe(false)
     const at = steps.value.findIndex(({ kind }) => kind === 'click')
     markLoginEnd(at, true)
     copyStep(steps.value[at]!.id)
-    expect(steps.value.at(-1)).not.toHaveProperty('endsLogin')
+    expect(steps.value[at + 1]).not.toHaveProperty('endsLogin')
   })
 
   it('ほかの取得と同じ名前は使えず、最後の取得は空でもよい', () => {
