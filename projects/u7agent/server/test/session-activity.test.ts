@@ -109,6 +109,7 @@ test("一覧の summary は実行の開始・終了・所要時間を載せ、la
   };
   assert.equal(list.sessions.length, 1);
   assert.equal(list.sessions[0].runStartedAt, summary.runStartedAt);
+  assert.equal(list.sessions[0].workingElapsedMs, undefined);
   assert.equal(list.sessions[0].finishedAt, summary.finishedAt);
   assert.equal(list.sessions[0].lastRunDurationMs, summary.lastRunDurationMs);
 });
@@ -207,4 +208,27 @@ test("serveCommand は cwd を共有する会話で同じ値になり、別デ�
   assert.deepEqual(serveCommandOf(first.id), { cwd, command: "pnpm dev" });
   assert.deepEqual(serveCommandOf(second.id), { cwd, command: "pnpm dev" }, "同じ cwd の会話は実績を共有する");
   assert.equal(serveCommandOf(other.id), null, "実績の無い workdir へは漏れない");
+});
+
+test("実行中の一覧は回答待ちを除いた所要時間を返す", async (t) => {
+  const f = await setup(t);
+  const record = await f.session();
+  f.bff.store.postMessage(record, "開始");
+  assert.ok(record.run);
+  const start = Date.now() - 90_000;
+  record.run.startedAt = start;
+  record.tools.set("question", {
+    id: "question",
+    name: "ask_user",
+    args: "",
+    output: "",
+    isError: false,
+    done: true,
+    startedAt: start + 1000,
+    endedAt: start + 31000,
+  });
+  const { workingElapsedMs, workingMeasuredAt } = f.bff.store.summary(record);
+  assert.ok(workingMeasuredAt !== undefined && workingMeasuredAt >= start + 90_000);
+  assert.equal(workingElapsedMs, workingMeasuredAt - start - 30_000);
+  await waitFor(() => f.bff.store.statusOf(record) === "completed", 5000, "run completion");
 });

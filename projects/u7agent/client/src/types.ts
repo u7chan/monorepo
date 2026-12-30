@@ -1,5 +1,7 @@
-/** DTO の正は server/src/schema.ts。ここは再配布だけで、hooks / components の import 先を保つ。 */
-import type { EventEntry, SecretItem } from "server";
+/** DTO の正は server/src/schema.ts。hooks / components の import 先を保つ。 */
+import type { EventEntry, SecretItem, SessionSummary as ServerSessionSummary } from "server";
+
+export type SessionSummary = ServerSessionSummary & { workingSince?: number };
 
 export type {
   AgentDef,
@@ -162,7 +164,6 @@ export type {
   SessionSkillInfo,
   SessionSkillsPreview,
   SessionSkillsResponse,
-  SessionSummary,
   SessionTitleResponse,
   SaveFileSkillBody,
   PreviewSkillSourceBody,

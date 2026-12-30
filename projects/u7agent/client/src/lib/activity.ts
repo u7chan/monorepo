@@ -45,6 +45,44 @@ export type ActivityCounts = {
 
 const FINISHED_STATUSES: ReadonlySet<SessionSummary["status"]> = new Set(["completed", "stopped", "error"]);
 
+function serverWorkingSince(item: SessionSummary): number | undefined {
+  if (item.workingMeasuredAt === undefined || item.workingElapsedMs === undefined) return undefined;
+  return item.workingMeasuredAt - item.workingElapsedMs;
+}
+
+export function anchorWorkingTime(
+  sessions: SessionSummary[],
+  receivedAt: number,
+  previous: SessionSummary[] = [],
+): SessionSummary[] {
+  const prior = new Map(
+    previous.filter((item) => item.workingSince !== undefined).map((item) => [item.sessionId, item]),
+  );
+  return sessions.map((item) => {
+    if (item.workingElapsedMs === undefined) return item;
+    const since = receivedAt - item.workingElapsedMs;
+    const last = prior.get(item.sessionId);
+    const origin = serverWorkingSince(item);
+    // 通信遅延で時計を巻き戻さない。回答待ちの控除でサーバー側の起点が変わったら補正を引き継がない。
+    if (
+      last?.workingSince !== undefined &&
+      last.status === item.status &&
+      origin !== undefined &&
+      origin === serverWorkingSince(last)
+    ) {
+      return { ...item, workingSince: Math.min(last.workingSince, since) };
+    }
+    return { ...item, workingSince: since };
+  });
+}
+
+export function workingSince(item: SessionSummary): number | undefined {
+  if (item.status === "compacting") return item.workingSince ?? item.compactionStartedAt;
+  if (item.status === "running" && !item.awaitingAnswer)
+    return item.workingSince ?? (item.finishedAt === undefined ? item.runStartedAt : undefined);
+  return undefined;
+}
+
 /** 進行中 (回答待ち / 実行中 / 圧縮中) か。件数だけを出す入口もこの判定を使う */
 export function isActivityProgress(summary: Pick<SessionSummary, "status" | "awaitingAnswer">): boolean {
   return (
@@ -77,7 +115,7 @@ export function activityRows(sessions: readonly SessionSummary[], now: number): 
       sortAt: summary.lastUsedAt,
     };
     if (summary.status === "compacting") {
-      rows.push({ ...base, kind: "working", since: summary.compactionStartedAt });
+      rows.push({ ...base, kind: "working", since: workingSince(summary) });
       continue;
     }
     if (summary.awaitingAnswer === true) {
@@ -86,7 +124,7 @@ export function activityRows(sessions: readonly SessionSummary[], now: number): 
     }
     if (summary.status === "running" || summary.status === "queued") {
       // queued はラン開始前なので開始時刻を出さない (lastUsedAt は開く・回答でも動くため代用しない)
-      rows.push({ ...base, kind: "working", since: summary.status === "running" ? summary.runStartedAt : undefined });
+      rows.push({ ...base, kind: "working", since: workingSince(summary) });
       continue;
     }
     if (!FINISHED_STATUSES.has(summary.status)) continue;

@@ -109,7 +109,11 @@ function RowBody({
   const elapsed = activityElapsedLabel(row, now);
   const finished = activityFinishedLabel(row, now);
   const sinceTitle =
-    row.kind === "waiting" ? "回答待ちの開始から" : row.status === "compacting" ? "圧縮開始から" : "実行開始から";
+    row.kind === "waiting"
+      ? "回答待ちの開始から"
+      : row.status === "compacting"
+        ? "圧縮開始から"
+        : "回答待ちを除く実行時間";
   return (
     <span className="grid min-w-0 flex-1 gap-1">
       <span className="min-w-0 text-1sm font-medium break-words text-ink-strong min-[641px]:truncate">{row.title}</span>
