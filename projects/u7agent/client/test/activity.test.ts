@@ -216,3 +216,18 @@ test("一覧を開き直しても端末の時計差や回答待ちを経過時�
   }
   assert.equal(workingSince(summary({ status: "running" })), undefined);
 });
+
+test("配信中でも終了済みのランの開始時刻を表示しない", () => {
+  const item = summary({ status: "running", runStartedAt: NOW - 60_000, finishedAt: NOW - 10_000 });
+  assert.equal(workingSince(item), undefined);
+  assert.equal(activityElapsedLabel(activityRows([item], NOW)[0], NOW), undefined);
+});
+
+test("遅い応答では時計を戻さず、取得の間に回答待ちを挟んだら控除する", () => {
+  const run = summary({ status: "running", runStartedAt: 1000, workingElapsedMs: 5000, workingMeasuredAt: 6000 });
+  const first = anchorWorkingTime([run], NOW);
+  const next = anchorWorkingTime([{ ...run, workingMeasuredAt: 10000, workingElapsedMs: 9000 }], NOW + 5500, first);
+  assert.equal(workingSince(next[0]), NOW - 5000);
+  const resumed = anchorWorkingTime([{ ...run, workingMeasuredAt: 14000, workingElapsedMs: 10000 }], NOW + 8000, next);
+  assert.equal(workingSince(resumed[0]), NOW - 2000);
+});

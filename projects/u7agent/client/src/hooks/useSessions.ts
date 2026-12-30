@@ -185,7 +185,7 @@ export function useSessions({
     async (isCurrent = alwaysCurrent, supersede = false): Promise<SessionSummary[] | null> => {
       const list = await sessionsFetch.load(
         {
-          fetch: async () => anchorWorkingTime((await listSessions()).sessions, Date.now()),
+          fetch: async () => anchorWorkingTime((await listSessions()).sessions, Date.now(), sessionsRef.current),
           apply: (next) => {
             sessionsRef.current = next;
             setSessions(next);

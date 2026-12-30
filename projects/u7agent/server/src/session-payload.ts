@@ -273,7 +273,7 @@ export function projectSessionSummary({
     serveCommand,
     model: modelLabel(record.session.model),
     // 時刻は live な実行からだけ載せる。未ロードの会話 (summaryOfMeta) は idle で時刻を持たない
-    ...(workingElapsedMs !== undefined ? { workingElapsedMs } : {}),
+    ...(workingElapsedMs !== undefined ? { workingElapsedMs, workingMeasuredAt: now } : {}),
     ...(record.run ? { runStartedAt: record.run.startedAt } : {}),
     ...(record.run?.endedAt !== undefined ? { finishedAt: record.run.endedAt } : {}),
     ...(lastRunDurationMs !== undefined ? { lastRunDurationMs } : {}),

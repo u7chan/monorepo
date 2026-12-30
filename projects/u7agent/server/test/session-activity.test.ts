@@ -227,7 +227,8 @@ test("実行中の一覧は回答待ちを除いた所要時間を返す", async
     startedAt: start + 1000,
     endedAt: start + 31000,
   });
-  const elapsed = f.bff.store.summary(record).workingElapsedMs;
-  assert.ok(elapsed !== undefined && elapsed >= 60_000 && elapsed <= Date.now() - start - 30_000);
+  const { workingElapsedMs, workingMeasuredAt } = f.bff.store.summary(record);
+  assert.ok(workingMeasuredAt !== undefined && workingMeasuredAt >= start + 90_000);
+  assert.equal(workingElapsedMs, workingMeasuredAt - start - 30_000);
   await waitFor(() => f.bff.store.statusOf(record) === "completed", 5000, "run completion");
 });

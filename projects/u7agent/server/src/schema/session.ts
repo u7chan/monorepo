@@ -162,6 +162,7 @@ export const SessionSummarySchema = z.object({
    * 載せない (idle として返し、`lastUsedAt` を開始時刻の代用にしない)。
    */
   runStartedAt: z.number().optional(),
+  workingMeasuredAt: z.number().optional(),
   workingElapsedMs: z.number().nonnegative().optional(),
   finishedAt: z.number().optional(),
   /** 直近のランの所要時間 (runOutcomes にあるときだけ)。無ければ終了時刻だけを出す */

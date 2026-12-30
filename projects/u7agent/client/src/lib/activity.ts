@@ -45,16 +45,41 @@ export type ActivityCounts = {
 
 const FINISHED_STATUSES: ReadonlySet<SessionSummary["status"]> = new Set(["completed", "stopped", "error"]);
 
-// 端末とサーバーの時計がずれていても、一覧の受信後だけ端末の時計で進める。
-export function anchorWorkingTime(sessions: SessionSummary[], receivedAt: number): SessionSummary[] {
-  return sessions.map((item) =>
-    item.workingElapsedMs === undefined ? item : { ...item, workingSince: receivedAt - item.workingElapsedMs },
+function serverWorkingSince(item: SessionSummary): number | undefined {
+  if (item.workingMeasuredAt === undefined || item.workingElapsedMs === undefined) return undefined;
+  return item.workingMeasuredAt - item.workingElapsedMs;
+}
+
+export function anchorWorkingTime(
+  sessions: SessionSummary[],
+  receivedAt: number,
+  previous: SessionSummary[] = [],
+): SessionSummary[] {
+  const prior = new Map(
+    previous.filter((item) => item.workingSince !== undefined).map((item) => [item.sessionId, item]),
   );
+  return sessions.map((item) => {
+    if (item.workingElapsedMs === undefined) return item;
+    const since = receivedAt - item.workingElapsedMs;
+    const last = prior.get(item.sessionId);
+    const origin = serverWorkingSince(item);
+    // 通信遅延で時計を巻き戻さない。回答待ちの控除でサーバー側の起点が変わったら補正を引き継がない。
+    if (
+      last?.workingSince !== undefined &&
+      last.status === item.status &&
+      origin !== undefined &&
+      origin === serverWorkingSince(last)
+    ) {
+      return { ...item, workingSince: Math.min(last.workingSince, since) };
+    }
+    return { ...item, workingSince: since };
+  });
 }
 
 export function workingSince(item: SessionSummary): number | undefined {
   if (item.status === "compacting") return item.workingSince ?? item.compactionStartedAt;
-  if (item.status === "running" && !item.awaitingAnswer) return item.workingSince ?? item.runStartedAt;
+  if (item.status === "running" && !item.awaitingAnswer)
+    return item.workingSince ?? (item.finishedAt === undefined ? item.runStartedAt : undefined);
   return undefined;
 }
 

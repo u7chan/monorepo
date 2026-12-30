@@ -55,7 +55,7 @@
 `cancelled` / `settings-changed` / `not-ready` / `interrupted`。`error` はマスク済み・長さ上限つきで、依頼本文と生成タイトルは
 載せない (詳細は [session-title.md](session-title.md#実行のタイミングと試行))。
 
-`workingElapsedMs` は一覧生成時点の実行または圧縮の経過時間。実行は終了時の所要時間と同じ計算で回答待ちを除く。回答待ち・キュー待ち・開始時刻不明・終了時には省略する。
+`workingElapsedMs` は一覧生成時点（`workingMeasuredAt`）の実行または圧縮の経過時間。実行は終了時の所要時間と同じ計算で回答待ちを除く。回答待ち・キュー待ち・開始時刻不明・終了時には省略する。
 
 `runStartedAt` / `finishedAt` は live な実行の開始・終了、`compactionStartedAt` は圧縮の開始、`awaitingSince` は未 settle の質問のうち最も古い開始時刻、`lastRunDurationMs` は直近のランの所要時間（`runOutcomes` にあるときだけ）で、どれも該当が無ければキーを省略する。未ロードの会話は `idle` でこれらの時刻を載せない（`lastUsedAt` を開始時刻の代用にしない）。終了済みの live レコードは終了から 120 分の間だけ sweep の対象外になる。
 
