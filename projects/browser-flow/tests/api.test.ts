@@ -715,13 +715,17 @@ describe('画面からの追加、編集、削除', () => {
     )
   })
 
-  it('ページを開けなかった理由にシークレットが含まれても、伏せて返す', async () => {
-    const page = servePage(`<label>ID <input oninput="const { value } = this
-      document.createTreeWalker = () => { throw new Error('見本 ' + value) }"></label>`)
+  it.each([
+    ['1 行の値', 'input', 'demo-user'],
+    ['改行で終わる値', 'textarea', 'demo-user\n'],
+    ['途中に改行のある値', 'textarea', 'demo-user\nsecond'],
+  ])('ページを開けなかった理由に出たシークレットを伏せて返す: %s', async (_, tag, value) => {
+    const page = servePage(`<label>ID <${tag} oninput="const { value } = this
+      document.createTreeWalker = () => { throw new Error('見本 ' + value) }"></${tag}></label>`)
     await createCredentials(dataDir, createSecretKey(join(dataDir, 'keys'))).save('demo-mypage', {
       origin: page.origin,
       name: 'ID',
-      value: 'demo-user',
+      value,
     })
     const response = await send('POST', '/api/pages', {
       id: 'demo-mypage',

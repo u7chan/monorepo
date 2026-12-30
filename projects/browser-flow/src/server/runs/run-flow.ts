@@ -96,7 +96,7 @@ function createShooter(session: Session, { onShot, signal }: RunFlowOptions) {
       signal?.throwIfAborted()
       // 次の手順でも試し続けない: 撮れないページでは、手順のたびに時間切れを待つことになる
       isStopped = true
-      console.error(`画面を撮れませんでした: ${session.mask(explain(error))}`)
+      console.error(`画面を撮れませんでした: ${explain(error, session.mask)}`)
       session.detail('画面を撮れなかったため、このあとの画面は残しません')
     }
   }
@@ -262,7 +262,7 @@ async function attempt(
       return { outcome: { status: 'stopped' }, isResumed: entered.isResumed }
     }
     return {
-      outcome: { status: 'failed', error: mask(explain(error)), screenshot },
+      outcome: { status: 'failed', error: explain(error, mask), screenshot },
       isResumed: entered.isResumed,
     }
   } finally {

@@ -103,8 +103,8 @@ export function watchTraffic(page: Page) {
   }
 }
 
-export function explain(error: unknown): string {
-  if (error instanceof BrowserError) return error.message
+export function explain(error: unknown, mask: (text: string) => string): string {
+  if (error instanceof BrowserError) return mask(error.message)
   if (error instanceof errors.TimeoutError)
     return error.message.includes('intercepts pointer events')
       ? '別の要素が重なっていて押せませんでした'
@@ -115,5 +115,6 @@ export function explain(error: unknown): string {
     return 'この欄には数字だけを入力できます'
   if (/not attached to the DOM|Execution context was destroyed/.test(message))
     return '操作の途中でページが切り替わりました'
-  return message.split('\n')[0]!
+  // 先頭の行を取り出してから伏せない: 改行を含むシークレットは、途中で切れると見つけられない
+  return mask(message).split('\n')[0]!
 }

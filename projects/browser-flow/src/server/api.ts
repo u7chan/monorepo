@@ -116,7 +116,7 @@ export function createApi(service: Service) {
             await send({ view })
           } catch (error) {
             const mask = createMask([...values.values()])
-            await send({ error: `ページを開けませんでした: ${mask(explain(error))}` })
+            await send({ error: `ページを開けませんでした: ${explain(error, mask)}` })
           }
         })
       } catch (error) {

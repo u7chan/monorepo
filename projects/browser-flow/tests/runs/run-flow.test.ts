@@ -734,14 +734,21 @@ describe('手順ごとの画面', () => {
     expect(await colorsIn(shots.get(2)!, [{ x: 600, y: 50 }])).not.toEqual([[255, 0, 0]])
   })
 
-  it('画面を撮れなかった理由にシークレットが含まれても、ログには伏せて残す', async () => {
+  it.each([
+    ['1 行の値', 'input', 'demo-user'],
+    ['改行で終わる値', 'textarea', 'demo-user\n'],
+    ['途中に改行のある値', 'textarea', 'demo-user\nsecond'],
+  ])('画面を撮れなかった理由に出たシークレットを、ログでは伏せる: %s', async (_, tag, secret) => {
     const { origin } = started(
-      servePage(`<label>ID <input oninput="const { value } = this
-        document.createTreeWalker = () => { throw new Error('見本 ' + value) }"></label><b>値</b>`),
+      servePage(`<label>ID <${tag} oninput="const { value } = this
+        document.createTreeWalker = () => { throw new Error('見本 ' + value) }"></${tag}></label>
+        <b>値</b>`),
     )
     const logged = spyOn(console, 'error').mockImplementation(() => {})
     try {
-      const { outcome } = await takeShots(origin, { 値: 'b' }, [fillSecret('ID')])
+      const flow = flowWith(origin, { 値: 'b' }, [fillSecret('ID')])
+      const credentials = new Map([['ID', secret]])
+      const outcome = await runFlow(flow, { ...options, credentials, onShot: () => {} })
       expect(outcome.status).toBe('succeeded')
       const lines = logged.mock.calls.map((call) => Bun.inspect(call)).join('\n')
       expect(lines).toContain('見本 ***')

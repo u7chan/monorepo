@@ -26,6 +26,14 @@ describe('createMask', () => {
     expect(createMask(['demo-user'])('ＩＤ ｄｅｍｏ－ｕｓｅｒ')).toBe('ＩＤ ***')
   })
 
+  it.each([
+    ['textarea', 'demo\nuser'],
+    ['1 行の入力欄', 'demo user'],
+    ['改行を消した欄', 'demouser'],
+  ])('改行を含むシークレットを、%sに出た形でも伏せる', (_, text) => {
+    expect(createMask(['demo\r\nuser\n'])(`[${text}]`)).toBe('[***]')
+  })
+
   it('長いシークレットを先に伏せ、関係のない文字は残す', () => {
     const mask = createMask(['1234', '1234-abc', ''])
     expect(mask('1234-abc / 1234 / 12 / 12,480 pt')).toBe('*** / *** / 12 / 12,480 pt')
