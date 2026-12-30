@@ -1,0 +1,55 @@
+@layer features {
+  .width-handle {
+    display: none;
+  }
+
+  @media (width >= 48rem) {
+    .width-handle {
+      /* 通常の配置にしない: 2 列目を占め、写真が次の行に落ちる */
+      position: absolute;
+      z-index: 1;
+      grid-area: 1 / 2;
+      inset: 0 auto 0 -3px;
+      display: block;
+      width: 12px;
+      cursor: col-resize;
+      touch-action: none;
+      user-select: none;
+
+      &::before {
+        content: '';
+        position: absolute;
+        inset: 0 auto 0 1px;
+        width: 3px;
+        background: var(--color-control);
+        opacity: 0;
+      }
+
+      &:hover::before,
+      &:focus-visible::before,
+      &[data-dragging]::before {
+        opacity: 1;
+      }
+
+      &:focus-visible {
+        outline-offset: -2px;
+      }
+
+      @media (pointer: coarse) {
+        width: 20px;
+      }
+
+      @media (prefers-reduced-motion: no-preference) {
+        &::before {
+          transition: opacity 0.2s ease-out;
+        }
+      }
+    }
+  }
+
+  @media (width >= 48rem) and (prefers-reduced-motion: no-preference) {
+    .columns:has(> .width-handle:not([data-dragging])) {
+      transition: grid-template-columns 0.2s ease-out;
+    }
+  }
+}

@@ -21,7 +21,9 @@ import { editingFlow, flowName } from './flow-content'
 import './flow-editor.css'
 import { StepList } from './step-list'
 import { StepPhoto } from './step-photo'
+import { stepsWidth } from './steps-width'
 import { canTest, startTest } from './test-run-store'
+import { WidthHandle } from './width-handle'
 
 function status(): string {
   if (checking.value) return checkingText()
@@ -59,8 +61,9 @@ export function FlowEditor() {
           ))}
         </Alert>
       )}
-      <div class="columns">
+      <div class="columns" style={{ '--steps-width': `${stepsWidth.value}px` }}>
         <StepList />
+        <WidthHandle />
         <StepPhoto />
       </div>
       <footer>
