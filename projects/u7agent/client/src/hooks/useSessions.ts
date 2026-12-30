@@ -3,6 +3,7 @@ import type { Dispatch, RefObject } from "react";
 import { ApiError } from "../api/http";
 import { useSpace } from "../SpaceContext";
 import type { ChatHistoryState } from "../lib/chatTypes";
+import { anchorWorkingTime } from "../lib/activity";
 import { adoptKnownAgentId } from "../lib/agentSelection";
 import { messageFor } from "../lib/errors";
 import { createFileRefRequests } from "../lib/fileRefRequest";
@@ -184,7 +185,7 @@ export function useSessions({
     async (isCurrent = alwaysCurrent, supersede = false): Promise<SessionSummary[] | null> => {
       const list = await sessionsFetch.load(
         {
-          fetch: async () => (await listSessions()).sessions,
+          fetch: async () => anchorWorkingTime((await listSessions()).sessions, Date.now()),
           apply: (next) => {
             sessionsRef.current = next;
             setSessions(next);

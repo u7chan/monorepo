@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   ACTIVITY_FINISHED_WINDOW_MS,
+  anchorWorkingTime,
+  workingSince,
   activityCounts,
   activityElapsedLabel,
   activityFinishedLabel,
@@ -195,4 +197,22 @@ test("名前欠落・未知のスペースでも行を残す", () => {
   );
   assert.equal(row?.agentName, "エージェント名不明");
   assert.equal(row?.spaceId, "space-unknown");
+});
+
+test("一覧を開き直しても端末の時計差や回答待ちを経過時間に足さない", () => {
+  const [run, compact] = anchorWorkingTime(
+    [
+      summary({ status: "running", runStartedAt: NOW - 999_000, workingElapsedMs: 75_000 }),
+      summary({ status: "compacting", workingElapsedMs: 0 }),
+    ],
+    NOW,
+  );
+  assert.equal(workingSince(run), NOW - 75_000);
+  assert.equal(workingSince(compact), NOW);
+  assert.equal(activityElapsedLabel(activityRows([run], NOW)[0], NOW + 2_000), "01:17");
+  assert.equal(workingSince({ ...run, awaitingAnswer: true }), undefined);
+  for (const status of ["queued", "completed", "idle"] as const) {
+    assert.equal(workingSince({ ...run, status }), undefined);
+  }
+  assert.equal(workingSince(summary({ status: "running" })), undefined);
 });

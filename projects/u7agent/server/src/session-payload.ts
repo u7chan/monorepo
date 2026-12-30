@@ -6,6 +6,7 @@ import { workspaceAbs } from "./app-paths";
 import { compactionsOf } from "./compaction-view";
 import { formatModelRef } from "./model-ref";
 import { branchEntriesOf, contextUsageOf, latestResetIdOf } from "./pi-runtime";
+import { runDurationMs } from "./run-metrics";
 import type { SecretMasker } from "./redact";
 import type { SessionRecord } from "./session-record";
 import {
@@ -242,6 +243,13 @@ export function projectSessionSummary({
   /** 会話と一緒に作業フォルダと添付を削除できるか (旧形式で共有中は false) */
   canDeleteFiles?: boolean;
 }): SessionSummary {
+  const now = Date.now();
+  let workingElapsedMs: number | undefined;
+  if (status === "compacting" && record.compactionStartedAt !== undefined) {
+    workingElapsedMs = Math.max(0, now - record.compactionStartedAt);
+  } else if (status === "running" && !awaitingAnswer && record.run && record.run.endedAt === undefined) {
+    workingElapsedMs = runDurationMs({ startedAt: record.run.startedAt, endedAt: now, tools: record.tools.values() });
+  }
   return {
     sessionId: record.id,
     spaceId: record.meta.spaceId ?? "default",
@@ -265,6 +273,7 @@ export function projectSessionSummary({
     serveCommand,
     model: modelLabel(record.session.model),
     // 時刻は live な実行からだけ載せる。未ロードの会話 (summaryOfMeta) は idle で時刻を持たない
+    ...(workingElapsedMs !== undefined ? { workingElapsedMs } : {}),
     ...(record.run ? { runStartedAt: record.run.startedAt } : {}),
     ...(record.run?.endedAt !== undefined ? { finishedAt: record.run.endedAt } : {}),
     ...(lastRunDurationMs !== undefined ? { lastRunDurationMs } : {}),

@@ -55,6 +55,8 @@
 `cancelled` / `settings-changed` / `not-ready` / `interrupted`。`error` はマスク済み・長さ上限つきで、依頼本文と生成タイトルは
 載せない (詳細は [session-title.md](session-title.md#実行のタイミングと試行))。
 
+`workingElapsedMs` は一覧生成時点の実行または圧縮の経過時間。実行は終了時の所要時間と同じ計算で回答待ちを除く。回答待ち・キュー待ち・開始時刻不明・終了時には省略する。
+
 `runStartedAt` / `finishedAt` は live な実行の開始・終了、`compactionStartedAt` は圧縮の開始、`awaitingSince` は未 settle の質問のうち最も古い開始時刻、`lastRunDurationMs` は直近のランの所要時間（`runOutcomes` にあるときだけ）で、どれも該当が無ければキーを省略する。未ロードの会話は `idle` でこれらの時刻を載せない（`lastUsedAt` を開始時刻の代用にしない）。終了済みの live レコードは終了から 120 分の間だけ sweep の対象外になる。
 
 `pinned` はサイドバーで固定するかを示す（常に boolean）。`awaitingAnswer` は `ask_user` の未 settle の回答待ちがあるか（省略 = false）。この間もランは `running` のままで、左バーの行が「回答待ち」になる（[ask-user.md](ask-user.md#ui)）。待機を持たない未ロードの会話は省略し、ロード済みの会話は待機が無くても `false` を返す。`canHandoff` は同じ会話のままエージェント / スペースを引き継げるか（常に true）。`canDeleteFiles` は会話と一緒に作業フォルダと添付を削除できるか（true のときだけ載る任意フィールド。旧形式で他の会話と共有中、作業フォルダを持たない会話、サンドボックス未設定では省略する）。`parentSessionId` は分岐元の会話 id（分岐していない会話と、分岐元の記録を持たない保存済みの会話はキーを省略する。分岐先はこの値から引く）。`handoffCleanup` は引き継ぎの確定後に残った履歴削除（片付け）が残っているか（省略 = false。真の間は開く要求が 409 になり、新しい引き継ぎも受け付けない）。`historyCleanup` は会話履歴のクリアの確定後に残った旧履歴の削除が未完了か（省略 = false。真の間は開く要求が 409 になり、クリアも 409。次に開いたときに削除から再試行する）。`hasRawLog` は生ログ（`session.jsonl`）がディスクにあるか（常に boolean）。設定 → ランタイム の診断タブは、まだ診断応答を取れていないときの出し分けにこの値を使い、応答が取れていれば `raw.available` を正とする。false のときだけダウンロードを押せなくし、理由を 1 行で出す（[diagnostics.md](diagnostics.md#取れないもの)）。

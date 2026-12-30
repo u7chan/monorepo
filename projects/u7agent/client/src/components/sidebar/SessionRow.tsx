@@ -1,3 +1,5 @@
+import { useElapsedMs } from "../../hooks/useElapsedMs";
+import { formatActivityClock, workingSince } from "../../lib/activity";
 import { agentIconOf } from "../../lib/agentIcon";
 import { cn } from "../../lib/cn";
 import { sessionExportBlockedReason } from "../../lib/conversationData";
@@ -26,6 +28,15 @@ const LABEL_TONE: Record<SidebarStatus["tone"], string> = {
   waiting: cn("border-warn/40 bg-warn/10 text-warn-text"),
   idle: "",
 };
+
+function WorkingClock({ since }: { since: number }) {
+  const elapsed = useElapsedMs(since);
+  return elapsed === undefined ? null : (
+    <span aria-hidden className="ml-1 tabular-nums">
+      {formatActivityClock(elapsed)}
+    </span>
+  );
+}
 
 /** 行の選択と ⋯ の操作は別の button にする (入れ子の interactive control を作らない) */
 export function SessionRow({
@@ -62,6 +73,7 @@ export function SessionRow({
   onOpenTitleSummary?: () => void;
 }) {
   const status = sidebarStatus(item.status, item.awaitingAnswer === true);
+  const since = workingSince(item);
   const time = messageTimeLabel(item.lastUsedAt);
   // kind から行の props を引く表。actions と同じ種別に狭め、表の無い kind を型で検出する
   const handlers: Record<SessionRowKind, (() => void) | undefined> = {
@@ -130,6 +142,7 @@ export function SessionRow({
                   title={status.label}
                 >
                   {status.label}
+                  {since !== undefined ? <WorkingClock since={since} /> : null}
                 </span>
               ) : null}
             </small>
