@@ -99,6 +99,8 @@ export async function operate(
     else await fillText(place, readable.text)
     return readable
   } catch (error) {
-    throw new OperationError(`${describeAction(readable)}操作で止まりました（${explain(error)}）`)
+    throw new OperationError(
+      `${describeAction(readable)}操作で止まりました（${explain(error, secrecy.mask)}）`,
+    )
   }
 }

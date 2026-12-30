@@ -31,6 +31,7 @@ import { validateIssue } from './mcp/token'
 import { inspectPage } from './pages/inspect'
 import { validatePage } from './pages/request'
 import { refuse } from './refusals'
+import { createMask } from './runs/secrets'
 import { testFlow, validateTest } from './runs/test-run'
 import type { Service } from './service'
 
@@ -114,7 +115,8 @@ export function createApi(service: Service) {
             )
             await send({ view })
           } catch (error) {
-            await send({ error: `ページを開けませんでした: ${explain(error)}` })
+            const mask = createMask([...values.values()])
+            await send({ error: `ページを開けませんでした: ${explain(error, mask)}` })
           }
         })
       } catch (error) {

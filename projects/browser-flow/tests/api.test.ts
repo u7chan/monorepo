@@ -16,6 +16,7 @@ import {
   registerPin,
   serve,
   serveDemoSite,
+  servePage,
   temporaryDir,
 } from './helpers'
 
@@ -712,6 +713,30 @@ describe('画面からの追加、編集、削除', () => {
     await expect(readView(response)).rejects.toThrow(
       'ページを開けませんでした: ページが 404 を返しました',
     )
+  })
+
+  it.each([
+    ['1 行の値', 'input', 'demo-user'],
+    ['改行で終わる値', 'textarea', 'demo-user\n'],
+    ['途中に改行のある値', 'textarea', 'demo-user\nsecond'],
+  ])('ページを開けなかった理由に出たシークレットを伏せて返す: %s', async (_, tag, value) => {
+    const page = servePage(`<label>ID <${tag} oninput="const { value } = this
+      document.createTreeWalker = () => { throw new Error('見本 ' + value) }"></${tag}></label>`)
+    await createCredentials(dataDir, createSecretKey(join(dataDir, 'keys'))).save('demo-mypage', {
+      origin: page.origin,
+      name: 'ID',
+      value,
+    })
+    const response = await send('POST', '/api/pages', {
+      id: 'demo-mypage',
+      url: page.origin,
+      actions: [fillSecret('ID')],
+    })
+    const body = await response.text()
+    await page.stop()
+    expect(body).toContain('ページを開けませんでした')
+    expect(body).toContain('見本 ***')
+    expect(body).not.toContain('demo-user')
   })
 
   it('写真は、全部の操作が終わる前に 1 枚ずつ届く', async () => {

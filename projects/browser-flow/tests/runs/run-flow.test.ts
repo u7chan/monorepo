@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'bun:test'
+import { afterEach, describe, expect, it, spyOn } from 'bun:test'
 import { openBrowser, openPage } from '../../src/server/browser'
 import { runFlow } from '../../src/server/runs/run-flow'
 import type { TakenShot } from '../../src/server/runs/shots'
@@ -732,6 +732,30 @@ describe('手順ごとの画面', () => {
     )
     const { shots } = await takeShots(origin, { 値: 'b' }, [fillSecret('ID')])
     expect(await colorsIn(shots.get(2)!, [{ x: 600, y: 50 }])).not.toEqual([[255, 0, 0]])
+  })
+
+  it.each([
+    ['1 行の値', 'input', 'demo-user'],
+    ['改行で終わる値', 'textarea', 'demo-user\n'],
+    ['途中に改行のある値', 'textarea', 'demo-user\nsecond'],
+  ])('画面を撮れなかった理由に出たシークレットを、ログでは伏せる: %s', async (_, tag, secret) => {
+    const { origin } = started(
+      servePage(`<label>ID <${tag} oninput="const { value } = this
+        document.createTreeWalker = () => { throw new Error('見本 ' + value) }"></${tag}></label>
+        <b>値</b>`),
+    )
+    const logged = spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const flow = flowWith(origin, { 値: 'b' }, [fillSecret('ID')])
+      const credentials = new Map([['ID', secret]])
+      const outcome = await runFlow(flow, { ...options, credentials, onShot: () => {} })
+      expect(outcome.status).toBe('succeeded')
+      const lines = logged.mock.calls.map((call) => Bun.inspect(call)).join('\n')
+      expect(lines).toContain('見本 ***')
+      expect(lines).not.toContain('demo-user')
+    } finally {
+      logged.mockRestore()
+    }
   })
 
   it('失敗したときは、止まった手順までの画面を残す', async () => {
