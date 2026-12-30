@@ -99,7 +99,14 @@ function placesByPage({ actions, fields, group }: PageFlow) {
   const last: PageAction = { kind: 'extract', fields, group }
   return [...actions, last].flatMap((action) => {
     if (action.kind === 'extract')
-      return action.fields.map(({ name, css }) => ({ name, group: action.group, css, page }))
+      return action.fields.flatMap(({ name, css, list }) =>
+        (list?.cells.length ? list.cells : [null]).map((cell) => ({
+          name,
+          group: action.group,
+          css: JSON.stringify([css, cell?.css]),
+          page,
+        })),
+      )
     page++
     return []
   })

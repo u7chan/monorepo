@@ -390,6 +390,51 @@ describe('手順を並び替える', () => {
     })
   })
 
+  describe('同じ枠の一覧から、ページごとに違う項目を読むとき', () => {
+    const listOf = (name: string, ...cells: string[]) => ({
+      name,
+      css: 'li',
+      list: { limit: null, cells: cells.map((css) => ({ name: css, css })) },
+    })
+
+    beforeEach(() => {
+      const flow = savedFlow()
+      flow.definition.actions = [
+        { kind: 'extract', fields: [listOf('A', '.name', '.price')] },
+        { kind: 'goto', url: 'https://example.com/b' },
+      ]
+      flow.definition.fields = [listOf('B', '.name', '.stock')]
+      openEditor(flow)
+    })
+
+    function swapAndRename() {
+      moveStep(2, 0)
+      moveStep(1, 2)
+      for (const index of [0, 2]) {
+        select(steps.value[index]!.id)
+        renamePick(0, `新しい名前 ${index}`)
+      }
+    }
+
+    it('入れ替えて両方の名前を変えても、確かめ直させる', () => {
+      swapAndRename()
+      expect(saveProblem()).toContain('確かめると')
+    })
+
+    it('入れ替えて名前を変え、項目を外しても、残りの項目を確かめ直させる', () => {
+      swapAndRename()
+      select(steps.value[0]!.id)
+      removeCell(0, 0)
+      expect(saveProblem()).toContain('確かめると')
+    })
+
+    it('動かさずに項目を外すだけなら、確かめずに保存できる', () => {
+      select('take')
+      removeCell(0, 0)
+      expect(saveProblem()).toBe('')
+    })
+  })
+
   it('値の取得どうしなら、確かめた写真と値を残す', async () => {
     const flow = savedFlow()
     flow.definition.actions.push({ kind: 'extract', fields: [{ name: '品名', css: 'h1' }] })
