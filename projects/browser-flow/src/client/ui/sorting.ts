@@ -3,6 +3,7 @@ import { batch } from 'hono/jsx/signal'
 export type Move = (to: number) => void
 
 const slideMs = 200
+const swirlMs = 320
 const edgeHeight = 80
 const scrollStep = 16
 
@@ -11,6 +12,10 @@ const itemsIn = (list: HTMLElement) => [
 ]
 
 const isSorting = (list: HTMLElement) => 'sorting' in list.dataset
+
+const separatorsIn = (list: HTMLElement) => [
+  ...list.querySelectorAll<HTMLElement>(':scope > :not([data-sortable])'),
+]
 
 const isReducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -25,6 +30,27 @@ function finishAnimations(list: HTMLElement) {
     if (Number.isFinite(animation.effect?.getComputedTiming().endTime)) animation.finish()
 }
 
+// 上端をそのまま測らない: 回り込んでいる途中は傾いていて、上端がずれる
+function topOf(item: HTMLElement) {
+  const { top, height } = item.getBoundingClientRect()
+  return top + (height - item.offsetHeight) / 2
+}
+
+const swirlOf = (list: HTMLElement, goesUp: boolean) => {
+  if (!('swirl' in list.dataset)) return 'none'
+  return goesUp ? 'translateX(12px) rotate(4deg)' : 'translateX(-12px) rotate(-4deg)'
+}
+
+function swirl(list: HTMLElement, item: HTMLElement, goesUp: boolean) {
+  const turned = swirlOf(list, goesUp)
+  if (turned === 'none' || isReducedMotion()) return
+  const { transform } = getComputedStyle(item)
+  item.animate(
+    { transform: [transform, turned, 'none'] },
+    { duration: swirlMs, easing: 'ease-in-out' },
+  )
+}
+
 function lookOf(item: HTMLElement) {
   const { boxShadow, borderColor } = getComputedStyle(item)
   return { boxShadow, borderColor }
@@ -35,14 +61,17 @@ type Slide = { list: HTMLElement; item: HTMLElement; to: number; move: Move; has
 function slide({ list, item, to, move, hasFocus = false }: Slide) {
   const before = itemsIn(list)
   const from = before.indexOf(item)
-  const tops = before.map((other) => other.getBoundingClientRect().top)
+  const tops = before.map(topOf)
+  const separatorTops = separatorsIn(list).map(topOf)
+  const turns = before.map((other) => getComputedStyle(other).transform)
   const grabbed = lookOf(item)
-  for (const other of before) other.style.translate = ''
+  for (const other of [...before, ...separatorsIn(list)]) other.style.translate = ''
   delete list.dataset.sorting
   delete item.dataset.dragging
   if (from >= 0 && from !== to) {
     batch(() => move(to))
     tops.splice(to, 0, ...tops.splice(from, 1))
+    turns.splice(to, 0, ...turns.splice(from, 1))
   }
   // 途中の動きを残さない: 開いた実行ログが高さ 0 から開き直し、行き先を測り間違える
   finishAnimations(list)
@@ -55,8 +84,9 @@ function slide({ list, item, to, move, hasFocus = false }: Slide) {
   }
   if (isReducedMotion() || after.length !== before.length) return
   after.forEach((other, index) => {
-    const distance = tops[index]! - other.getBoundingClientRect().top
-    if (!distance && other !== moved) return
+    const distance = tops[index]! - topOf(other)
+    const turn = turns[index]!
+    if (!distance && turn === 'none' && other !== moved) return
     const translate = [`0 ${distance}px`, '0 0']
     const { boxShadow, borderColor } = lookOf(other)
     const keyframes =
@@ -67,8 +97,20 @@ function slide({ list, item, to, move, hasFocus = false }: Slide) {
             boxShadow: [grabbed.boxShadow, boxShadow],
             borderColor: [grabbed.borderColor, borderColor],
           }
-        : { translate }
-    other.animate(keyframes, { duration: slideMs, easing: 'ease-out' })
+        : {
+            translate,
+            transform: hasFocus ? [turn, swirlOf(list, distance > 0), 'none'] : [turn, 'none'],
+          }
+    const duration = hasFocus && 'swirl' in list.dataset ? swirlMs : slideMs
+    other.animate(keyframes, { duration, easing: 'ease-out' })
+  })
+  separatorsIn(list).forEach((separator, index) => {
+    const distance = (separatorTops[index] ?? topOf(separator)) - topOf(separator)
+    if (distance)
+      separator.animate(
+        { translate: [`0 ${distance}px`, '0 0'] },
+        { duration: slideMs, easing: 'ease-out' },
+      )
   })
 }
 
@@ -76,11 +118,12 @@ function placeItems(list: HTMLElement, dragged: HTMLElement, viewportTop: number
   const items = itemsIn(list)
   const from = items.indexOf(dragged)
   const height = dragged.offsetHeight
-  const shift = height + Number.parseFloat(getComputedStyle(list).rowGap)
   const first = items[0]!
   const last = items.at(-1)!
+  const second = items[1] ?? first
+  const shift = height + second.offsetTop - first.offsetTop - first.offsetHeight
   const lowest = last.offsetTop + last.offsetHeight - height
-  const wanted = viewportTop - list.getBoundingClientRect().top
+  const wanted = viewportTop - list.getBoundingClientRect().top + list.scrollTop
   const top = Math.max(first.offsetTop, Math.min(wanted, lowest))
   let to = from
   items.forEach((item, index) => {
@@ -90,6 +133,14 @@ function placeItems(list: HTMLElement, dragged: HTMLElement, viewportTop: number
     const goesUp = index > from && top + height > middle
     if (goesDown) to--
     if (goesUp) to++
+    const isShifted = goesDown || goesUp
+    if (isShifted !== (item.style.translate !== ''))
+      swirl(list, item, isShifted ? goesUp : index < from)
+    const separator = index < from ? item.nextElementSibling : item.previousElementSibling
+    if (separator instanceof HTMLElement && !('sortable' in separator.dataset)) {
+      const difference = index < from ? height - item.offsetHeight : item.offsetHeight - height
+      separator.style.translate = isShifted ? `0 ${difference}px` : ''
+    }
     item.style.translate = goesDown ? `0 ${shift}px` : goesUp ? `0 ${-shift}px` : ''
   })
   dragged.style.translate = `0 ${top - dragged.offsetTop}px`
@@ -97,7 +148,7 @@ function placeItems(list: HTMLElement, dragged: HTMLElement, viewportTop: number
 }
 
 function scrollerOf(list: HTMLElement): HTMLElement | null {
-  for (let box = list.parentElement; box; box = box.parentElement)
+  for (let box: HTMLElement | null = list; box; box = box.parentElement)
     if (
       ['auto', 'scroll'].includes(getComputedStyle(box).overflowY) &&
       box.scrollHeight > box.clientHeight

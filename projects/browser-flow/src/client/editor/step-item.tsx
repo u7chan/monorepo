@@ -2,10 +2,11 @@ import type { Child } from 'hono/jsx'
 import { Fragment, useEffect, useRef } from 'hono/jsx/dom'
 import { Elapsed } from '../ui/elapsed'
 import { CloseIcon, CopyIcon, DoneIcon, KeyIcon, TrashIcon } from '../ui/icons'
+import { SortHandle } from '../ui/sort-handle'
 import { shortenUrl } from '../ui/shorten-url'
 import { useInitialFocus } from '../ui/use-initial-focus'
 import { checking, checkingSince, runningNumber, type Progress } from './check-store'
-import { markLoginEnd } from './step-edits-store'
+import { markLoginEnd, moveStep, sortableCount } from './step-edits-store'
 import { select, selected, type Selection } from './steps-store'
 
 export function LoginBadge({ index, isShown }: { index: number; isShown: boolean }) {
@@ -61,6 +62,7 @@ type ItemProps = {
   progress: Progress
   badge?: Child
   isNew?: boolean
+  at?: number
   onCopy?: () => void
   onRemove?: () => void
   children: Child
@@ -75,6 +77,7 @@ export function StepItem({
   progress,
   badge,
   isNew = false,
+  at,
   onCopy,
   onRemove,
   children,
@@ -89,7 +92,11 @@ export function StepItem({
     if (isRunning || (isFinished && isSelected)) head.current?.scrollIntoView({ block: 'nearest' })
   }, [isRunning, checking.value])
   return (
-    <li class="item" data-active={String(checking.value ? isRunning : isSelected)}>
+    <li
+      class="item"
+      data-sortable={at === undefined ? undefined : ''}
+      data-active={String(checking.value ? isRunning : isSelected)}
+    >
       <button
         type="button"
         class="head"
@@ -108,6 +115,15 @@ export function StepItem({
           {isRunning && <Elapsed since={checkingSince.value} />}
         </span>
       </button>
+      {at !== undefined && sortableCount() > 1 && (
+        <SortHandle
+          label={`手順 ${number}「${title}」`}
+          at={at}
+          count={sortableCount()}
+          disabled={checking.value}
+          move={(to) => moveStep(at, to)}
+        />
+      )}
       {onCopy && (
         <button
           type="button"

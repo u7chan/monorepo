@@ -9,6 +9,7 @@ import {
   markLoginEnd,
   setLoginRetry,
   copyStep,
+  moveStep,
   removeStep,
   removing,
   confirmRemoval,
@@ -302,6 +303,158 @@ describe('フローを新しく作る', () => {
     await check()
     expect(editorError.value).toBe('開けません')
     expect([steps.value.length, picks.value.length, shots.value.length]).toEqual([1, 1, 0])
+  })
+})
+
+describe('手順を並び替える', () => {
+  const kinds = () => steps.value.map(({ kind }) => kind)
+
+  it('順番を変えると、変えたところから確かめ直させ、選んでいる手順は変わらない', async () => {
+    openEditor(savedFlow())
+    await check()
+    const { id } = steps.value[0]!
+    select(id)
+    moveStep(0, 1)
+    expect(kinds()).toEqual(['click', 'fill'])
+    expect([selected.value, shots.value.length]).toEqual([id, 1])
+    expect(saveProblem()).toContain('確かめると')
+    await check()
+    expect(requests.at(-1)?.actions.map(({ kind }) => kind)).toEqual(['click', 'fill'])
+    expect(saveProblem()).toBe('')
+  })
+
+  it('元の順番に戻せば、確かめずに保存できる', () => {
+    openEditor(savedFlow())
+    moveStep(0, 1)
+    moveStep(1, 0)
+    expect(saveProblem()).toBe('')
+  })
+
+  it('最後の取得を前に動かすと、別のページを読むので確かめ直させる', () => {
+    openEditor(savedFlow())
+    select('take')
+    moveStep(2, 0)
+    expect(kinds()).toEqual(['extract', 'fill', 'click'])
+    expect([selected.value, lastPicks.value]).toEqual([steps.value[0]!.id, []])
+    expect(picks.value.map(({ name }) => name)).toEqual(['価格'])
+    expect(saveProblem()).toContain('確かめると')
+  })
+
+  describe('同じ場所を 2 つのページで読むとき', () => {
+    beforeEach(() => {
+      const flow = savedFlow()
+      flow.definition.actions = [
+        { kind: 'extract', fields: [{ name: '見出し A', css: 'h1' }] },
+        { kind: 'goto', url: 'https://example.com/b' },
+      ]
+      flow.definition.fields = [{ name: '見出し B', css: 'h1' }]
+      openEditor(flow)
+    })
+
+    it('取得を別のページへ動かすと確かめ直させ、戻せば保存できる', () => {
+      moveStep(2, 1)
+      expect(saveProblem()).toContain('確かめると')
+      moveStep(1, 2)
+      expect(saveProblem()).toBe('')
+    })
+
+    it('動かしたあとに名前を変えても、確かめ直させる', () => {
+      moveStep(2, 1)
+      select(steps.value[1]!.id)
+      renamePick(0, '別の名前')
+      expect(saveProblem()).toContain('確かめると')
+    })
+
+    it('2 つの取得を入れ替えても、確かめ直させる', () => {
+      moveStep(2, 0)
+      moveStep(1, 2)
+      expect(steps.value.map(({ picks }) => picks[0]?.name)).toEqual([
+        '見出し B',
+        undefined,
+        '見出し A',
+      ])
+      expect(saveProblem()).toContain('確かめると')
+    })
+
+    it('コピーした取得を別のページへ動かしても、確かめ直させる', () => {
+      copyStep('take')
+      renamePick(0, 'コピー')
+      moveStep(3, 0)
+      expect(saveProblem()).toContain('確かめると')
+    })
+
+    it('名前を変えるだけなら、確かめずに保存できる', () => {
+      select('take')
+      renamePick(0, '別の名前')
+      expect(saveProblem()).toBe('')
+    })
+  })
+
+  describe('同じ枠の一覧から、ページごとに違う項目を読むとき', () => {
+    const listOf = (name: string, ...cells: string[]) => ({
+      name,
+      css: 'li',
+      list: { limit: null, cells: cells.map((css) => ({ name: css, css })) },
+    })
+
+    beforeEach(() => {
+      const flow = savedFlow()
+      flow.definition.actions = [
+        { kind: 'extract', fields: [listOf('A', '.name', '.price')] },
+        { kind: 'goto', url: 'https://example.com/b' },
+      ]
+      flow.definition.fields = [listOf('B', '.name', '.stock')]
+      openEditor(flow)
+    })
+
+    function swapAndRename() {
+      moveStep(2, 0)
+      moveStep(1, 2)
+      for (const index of [0, 2]) {
+        select(steps.value[index]!.id)
+        renamePick(0, `新しい名前 ${index}`)
+      }
+    }
+
+    it('入れ替えて両方の名前を変えても、確かめ直させる', () => {
+      swapAndRename()
+      expect(saveProblem()).toContain('確かめると')
+    })
+
+    it('入れ替えて名前を変え、項目を外しても、残りの項目を確かめ直させる', () => {
+      swapAndRename()
+      select(steps.value[0]!.id)
+      removeCell(0, 0)
+      expect(saveProblem()).toContain('確かめると')
+    })
+
+    it('動かさずに項目を外すだけなら、確かめずに保存できる', () => {
+      select('take')
+      removeCell(0, 0)
+      expect(saveProblem()).toBe('')
+    })
+  })
+
+  it('値の取得どうしなら、確かめた写真と値を残す', async () => {
+    const flow = savedFlow()
+    flow.definition.actions.push({ kind: 'extract', fields: [{ name: '品名', css: 'h1' }] })
+    openEditor(flow)
+    await check()
+    moveStep(2, 3)
+    expect(editedFlow().actions.slice(2)).toMatchObject([
+      { fields: [{ name: '価格' }] },
+      { fields: [{ name: '品名' }] },
+    ])
+    expect([isConfirmed(), shots.value.length, saveProblem()]).toEqual([true, 5, ''])
+    expect(steps.value[2]!.picks[0]!.text).toBe('1円')
+  })
+
+  it('確かめている間は動かさない', async () => {
+    openEditor(savedFlow())
+    const running = check()
+    moveStep(0, 1)
+    expect(kinds()).toEqual(['fill', 'click'])
+    await running
   })
 })
 

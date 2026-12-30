@@ -33,7 +33,7 @@
   }
 
   @media (prefers-reduced-motion: no-preference) {
-    [data-sorting] > [data-sortable]:not([data-dragging]) {
+    [data-sorting] > :not([data-dragging]) {
       transition: translate 0.2s ease-out;
     }
   }

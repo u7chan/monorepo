@@ -94,15 +94,51 @@ export const draftContent = (): DraftContent => ({
 
 export const isSame = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
+function placesByPage({ actions, fields, group }: PageFlow) {
+  let page = 0
+  const last: PageAction = { kind: 'extract', fields, group }
+  return [...actions, last].flatMap((action) => {
+    if (action.kind === 'extract')
+      return action.fields.flatMap(({ name, css, list }) =>
+        (list?.cells.length ? list.cells : [null]).map((cell) => ({
+          name,
+          group: action.group,
+          css: JSON.stringify([css, cell?.css]),
+          page,
+        })),
+      )
+    page++
+    return []
+  })
+}
+
+type Place = ReturnType<typeof placesByPage>[number]
+
+function readsOtherPage(edited: PageFlow, saved: PageFlow): boolean {
+  const before = placesByPage(saved)
+  const after = placesByPage(edited)
+  return after.some((place) => {
+    const isHere = ({ css, page }: Place) => css === place.css && page === place.page
+    const known = before.filter(({ css }) => css === place.css)
+    if (known.every(isHere)) return false
+    const named = known.filter(({ name, group }) => name === place.name && group === place.group)
+    // 名前だけで比べない: 動かしたあとに名前を変えると、別のページを読むことに気づけない
+    const isAdded = after.filter(isHere).length > known.filter(isHere).length
+    return isAdded || (named.length > 0 && !named.some(isHere))
+  })
+}
+
 export function keepsSavedSteps(): boolean {
   const saved = editingFlow.value?.definition
-  const { url, actions } = editedFlow()
+  const edited = editedFlow()
+  const { url, actions } = edited
   const pageChanges = (all: PageAction[]) =>
     operationsOf(all).filter(({ kind }) => kind !== 'extract')
   return (
     !!saved &&
     actions.length === steps.value.length &&
-    isSame([url, pageChanges(actions)], [saved.url, pageChanges(saved.actions)])
+    isSame([url, pageChanges(actions)], [saved.url, pageChanges(saved.actions)]) &&
+    !readsOtherPage(edited, saved)
   )
 }
 
