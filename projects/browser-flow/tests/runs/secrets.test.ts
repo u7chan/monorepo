@@ -27,12 +27,22 @@ describe('createMask', () => {
   })
 
   it.each([
-    ['textarea', 'demo\nuser'],
-    ['1 行の入力欄', 'demo user'],
-    ['改行を消した欄', 'demouser'],
-  ])('改行を含むシークレットを、%sに出た形でも伏せる', (_, text) => {
-    expect(createMask(['demo\r\nuser\n'])(`[${text}]`)).toBe('[***]')
+    ['textarea', 'demo+\nuser'],
+    ['1 行の入力欄', 'demo+ user'],
+    ['改行を消した欄', 'demo+user'],
+  ])('改行を含むシークレットを、%sに出た形でも、その URL の形でも伏せる', (_, text) => {
+    const mask = createMask(['demo+\r\nuser\n'])
+    expect(mask(`[${text}]`)).toBe('[***]')
+    expect(mask(`[${encodeURIComponent(text)}]`)).toBe('[***]')
   })
+
+  it.each(['demouserX', 'demo userX', 'demo\nuserX'])(
+    '改行を含むシークレットと途中まで同じ、長いシークレットを残さず伏せる: %j',
+    (longer) => {
+      expect(createMask(['demo\r\nuser', longer])(longer)).toBe('***')
+      expect(createMask([longer, 'demo\r\nuser'])(longer)).toBe('***')
+    },
+  )
 
   it('長いシークレットを先に伏せ、関係のない文字は残す', () => {
     const mask = createMask(['1234', '1234-abc', ''])
