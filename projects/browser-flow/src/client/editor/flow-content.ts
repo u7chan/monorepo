@@ -94,21 +94,30 @@ export const draftContent = (): DraftContent => ({
 
 export const isSame = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
-function placesByPage({ actions, fields }: PageFlow) {
+function placesByPage({ actions, fields, group }: PageFlow) {
   let page = 0
-  const last: PageAction = { kind: 'extract', fields }
+  const last: PageAction = { kind: 'extract', fields, group }
   return [...actions, last].flatMap((action) => {
-    if (action.kind === 'extract') return action.fields.map(({ css }) => ({ css, page }))
+    if (action.kind === 'extract')
+      return action.fields.map(({ name, css }) => ({ name, group: action.group, css, page }))
     page++
     return []
   })
 }
 
+type Place = ReturnType<typeof placesByPage>[number]
+
 function readsOtherPage(edited: PageFlow, saved: PageFlow): boolean {
   const before = placesByPage(saved)
-  return placesByPage(edited).some(({ css, page }) => {
-    const same = before.filter((place) => place.css === css)
-    return same.length > 0 && same.every((place) => place.page !== page)
+  const after = placesByPage(edited)
+  return after.some((place) => {
+    const isHere = ({ css, page }: Place) => css === place.css && page === place.page
+    const known = before.filter(({ css }) => css === place.css)
+    if (known.every(isHere)) return false
+    const named = known.filter(({ name, group }) => name === place.name && group === place.group)
+    // 名前だけで比べない: 動かしたあとに名前を変えると、別のページを読むことに気づけない
+    const isAdded = after.filter(isHere).length > known.filter(isHere).length
+    return isAdded || (named.length > 0 && !named.some(isHere))
   })
 }
 

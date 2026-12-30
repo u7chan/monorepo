@@ -340,6 +340,56 @@ describe('手順を並び替える', () => {
     expect(saveProblem()).toContain('確かめると')
   })
 
+  describe('同じ場所を 2 つのページで読むとき', () => {
+    beforeEach(() => {
+      const flow = savedFlow()
+      flow.definition.actions = [
+        { kind: 'extract', fields: [{ name: '見出し A', css: 'h1' }] },
+        { kind: 'goto', url: 'https://example.com/b' },
+      ]
+      flow.definition.fields = [{ name: '見出し B', css: 'h1' }]
+      openEditor(flow)
+    })
+
+    it('取得を別のページへ動かすと確かめ直させ、戻せば保存できる', () => {
+      moveStep(2, 1)
+      expect(saveProblem()).toContain('確かめると')
+      moveStep(1, 2)
+      expect(saveProblem()).toBe('')
+    })
+
+    it('動かしたあとに名前を変えても、確かめ直させる', () => {
+      moveStep(2, 1)
+      select(steps.value[1]!.id)
+      renamePick(0, '別の名前')
+      expect(saveProblem()).toContain('確かめると')
+    })
+
+    it('2 つの取得を入れ替えても、確かめ直させる', () => {
+      moveStep(2, 0)
+      moveStep(1, 2)
+      expect(steps.value.map(({ picks }) => picks[0]?.name)).toEqual([
+        '見出し B',
+        undefined,
+        '見出し A',
+      ])
+      expect(saveProblem()).toContain('確かめると')
+    })
+
+    it('コピーした取得を別のページへ動かしても、確かめ直させる', () => {
+      copyStep('take')
+      renamePick(0, 'コピー')
+      moveStep(3, 0)
+      expect(saveProblem()).toContain('確かめると')
+    })
+
+    it('名前を変えるだけなら、確かめずに保存できる', () => {
+      select('take')
+      renamePick(0, '別の名前')
+      expect(saveProblem()).toBe('')
+    })
+  })
+
   it('値の取得どうしなら、確かめた写真と値を残す', async () => {
     const flow = savedFlow()
     flow.definition.actions.push({ kind: 'extract', fields: [{ name: '品名', css: 'h1' }] })
