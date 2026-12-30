@@ -583,17 +583,30 @@ describe('途中の取得', () => {
     expect([shownShot()?.image, isConfirmed()]).toEqual(['2', false])
   })
 
-  it('途中の取得を直後にコピーし、元の名前を変えずに編集できる', async () => {
+  it('途中の取得をコピーしても後続の写真と確認結果を保ち、名前を変えれば保存できる', () => {
     addStep(1, 'extract')
     pickText({ ...price, css: 'b' })
     renamePick(0, '途中')
     copyStep(steps.value[1]!.id)
     expect(selected.value).toBe(steps.value[2]!.id)
-    expect(picks.value).toEqual([{ name: '途中', css: 'b' }])
+    expect(picks.value[0]).toMatchObject({ name: '途中', css: 'b', text: '1円' })
+    expect(shots.value.map((item) => item?.image)).toEqual(['0', '1', '1', '1', '2'])
+    expect(stepProgress(3).tone).toBe('done')
+    expect(isConfirmed()).toBe(true)
+    expect(saveProblem()).toBe('値の名前が重なっています')
     renamePick(0, '途中 2')
     expect(steps.value[1]!.picks[0]!.name).toBe('途中')
-    await check()
     expect(saveProblem()).toBe('')
+  })
+
+  it('操作をコピーすると後続の取得は設定だけを残し、古い値を消す', () => {
+    addStep(1, 'extract')
+    pickText({ ...price, css: 'b' })
+    renamePick(0, '途中')
+    copyStep(steps.value[0]!.id)
+    expect(steps.value[2]!.picks).toEqual([{ name: '途中', css: 'b' }])
+    expect(stepProgress(2).text).toBe('未確認')
+    expect(isConfirmed()).toBe(false)
   })
 
   it('最後の取得をコピーでき、ログインの印は写さない', () => {

@@ -37,13 +37,19 @@ export function changeAddress(value: string) {
 }
 
 export function addStep(index: number, kind: Step['kind']) {
-  const step = newStep({ kind })
-  if (kind !== 'extract') keepShots(index, null)
-  else if (index < shots.value.length) {
+  insertStep(index, newStep({ kind }))
+}
+
+function insertStep(index: number, step: Step) {
+  let current = steps.value
+  if (!isMidway(step)) {
+    keepShots(index, null)
+    current = current.map((item, at) => (at >= index && isMidway(item) ? forgetTaken(item) : item))
+  } else if (index < shots.value.length) {
     const shot = shots.value[index]
     shots.value = shots.value.toSpliced(index, 0, shot ? { ...shot, chosen: null } : null)
   }
-  steps.value = steps.value.toSpliced(index, 0, step)
+  steps.value = current.toSpliced(index, 0, step)
   select(step.id)
 }
 
@@ -74,12 +80,10 @@ export function copyStep(target: Step['id'] | 'take') {
   const source = steps.value[index]
   if (!source) return
   // ログインの印は写さない: 印を付けられる手順は 1 つだけ
-  const { endsLogin: _, retriesLogin: __, id: ___, ...rest } = forgetTaken(source)
+  const { endsLogin: _, retriesLogin: __, id: ___, ...rest } = source
   const copy: Step = { ...newStep({ kind: rest.kind }), ...rest }
-  keepShots(index + 1, null)
-  steps.value = steps.value.toSpliced(index + 1, 0, copy)
   copied.value = copy.id
-  select(copy.id)
+  insertStep(index + 1, copy)
 }
 
 export const sortableCount = () => steps.value.length + (lastPicks.value.length ? 1 : 0)
