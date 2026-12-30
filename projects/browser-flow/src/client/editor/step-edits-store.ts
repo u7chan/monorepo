@@ -65,16 +65,19 @@ function moveLastTakeToSteps() {
 
 export function copyStep(target: Step['id'] | 'take') {
   if (checking.value) return
-  // 最後の取得の前に足さない: コピーした手順が末尾にならず、最後の取得のページも変わってしまう
-  moveLastTakeToSteps()
-  const source =
-    target === 'take' ? steps.value.at(-1) : steps.value.find(({ id }) => id === target)
+  if (target === 'take') {
+    if (!lastPicks.value.length) return
+    moveLastTakeToSteps()
+  }
+  const index =
+    target === 'take' ? steps.value.length - 1 : steps.value.findIndex(({ id }) => id === target)
+  const source = steps.value[index]
   if (!source) return
   // ログインの印は写さない: 印を付けられる手順は 1 つだけ
   const { endsLogin: _, retriesLogin: __, id: ___, ...rest } = forgetTaken(source)
   const copy: Step = { ...newStep({ kind: rest.kind }), ...rest }
-  keepShots(steps.value.length, null)
-  steps.value = [...steps.value, copy]
+  keepShots(index + 1, null)
+  steps.value = steps.value.toSpliced(index + 1, 0, copy)
   copied.value = copy.id
   select(copy.id)
 }
