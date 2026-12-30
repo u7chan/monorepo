@@ -35,9 +35,69 @@
       margin-right: -11px;
     }
 
-    .count {
+    .fold {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      min-height: var(--control-height);
+      padding: 0;
+      border: 0;
+      border-radius: var(--radius);
+      background: none;
+      color: var(--color-text);
+      font: inherit;
       font-size: 14px;
       font-weight: 600;
+      text-align: left;
+      cursor: pointer;
+
+      svg {
+        flex: none;
+        color: var(--color-muted);
+      }
+
+      &:hover svg {
+        color: var(--color-text);
+      }
+
+      &[aria-expanded='false'] svg {
+        rotate: -90deg;
+      }
+
+      @media (prefers-reduced-motion: no-preference) {
+        svg {
+          transition: rotate 0.2s ease-out;
+        }
+      }
+    }
+
+    .names {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      animation: var(--expand);
+    }
+
+    .body {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 8px;
+      animation: var(--expand);
+
+      &[data-folded='true'] {
+        height: 0;
+        margin-top: -8px;
+        overflow: clip;
+        visibility: hidden;
+        animation: none;
+
+        @media (prefers-reduced-motion: no-preference) {
+          transition:
+            height 0.2s ease-out,
+            margin-top 0.2s ease-out,
+            visibility 0.2s;
+        }
+      }
     }
 
     .sample mark {

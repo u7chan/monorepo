@@ -134,6 +134,10 @@ export function framedRows(): Box[] {
   return rows.filter(({ index }) => isKept({ css: pick.css, list }, index, texts))
 }
 
+export function toggleFolded(index: number) {
+  changePick(index, (pick) => ({ ...pick, folded: !pick.folded }))
+}
+
 function changeList(index: number, change: (list: PickedList) => PickedList) {
   changePick(index, (pick) =>
     pick.list ? { ...pick, list: change(pick.list), rows: undefined } : pick,
@@ -236,13 +240,16 @@ function pickInList(index: number, pick: Pick & ListPick, source: PageText) {
   if (!isInList(source, pick, shownTexts())) return
   const at = cellAt(source, pick, shownTexts())
   const cell = cellOf(source, pick.css)!
-  if (at >= 0) removeCell(index, at)
-  else
-    changeList(index, ({ cells, plain, ...list }) => ({
-      ...list,
-      cells: [...cells, { name: '', ...cell }],
-      ...(plain && !cells.length && { plain }),
-    }))
+  if (at >= 0) {
+    removeCell(index, at)
+    return
+  }
+  changeList(index, ({ cells, plain, ...list }) => ({
+    ...list,
+    cells: [...cells, { name: '', ...cell }],
+    ...(plain && !cells.length && { plain }),
+  }))
+  if (pick.folded) toggleFolded(index)
 }
 
 export function pickText(source: PageText) {

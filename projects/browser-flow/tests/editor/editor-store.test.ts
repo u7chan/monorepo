@@ -60,6 +60,7 @@ import {
   nextRange,
   resizeRange,
   setPlain,
+  toggleFolded,
   toggleMany,
   pickText,
   removeCell,
@@ -1394,6 +1395,28 @@ describe('一覧', () => {
     expect(taking.value).toEqual({ kind: 'cells', pick: 2 })
     movePick(0, 1)
     expect(taking.value).toEqual({ kind: 'cells', pick: 2 })
+  })
+
+  it('折りたたんだ状態は、並び替えても付いていき、フローには残さない', async () => {
+    await openList()
+    picks.value = [...picks.value, { name: 'x', css: 'x' }]
+    const saved = JSON.stringify([editedFlow(), currentEdit()])
+    toggleFolded(0)
+    expect(JSON.stringify([editedFlow(), currentEdit()])).toBe(saved)
+    movePick(0, 1)
+    expect(picks.value.map(({ folded }) => !!folded)).toEqual([false, true])
+    toggleFolded(1)
+    expect(picks.value[1]!.folded).toBe(false)
+  })
+
+  it('折りたたんだ一覧は、項目を足すと開き、外しても開かない', async () => {
+    await openList()
+    pickText(texts[5]!)
+    toggleFolded(0)
+    pickText(texts[5]!)
+    expect(picks.value[0]).toMatchObject({ folded: true, list: { cells: [{ css: 'a' }] } })
+    pickText(texts[5]!)
+    expect(picks.value[0]).toMatchObject({ folded: false, list: { cells: [{}, {}] } })
   })
 
   it('範囲を狭めても広げても、残せる項目は引き継ぐ', async () => {

@@ -66,6 +66,14 @@ export function BackIcon() {
   )
 }
 
+export function ChevronIcon() {
+  return (
+    <LineIcon>
+      <path d="m4 6 4 4 4-4" />
+    </LineIcon>
+  )
+}
+
 export function EyeIcon() {
   return (
     <LineIcon>
