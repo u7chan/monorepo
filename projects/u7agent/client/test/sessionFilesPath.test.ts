@@ -1,6 +1,5 @@
-// 作業フォルダ面の帯に出すパスの分割・絶対パス・⋯ の出し分け (純関数) と、その描画の公開状態 (SSR)。
-// 帯の段の分かれ方 (幅) は browser のレイアウトでしか決まらないため、必要幅の計算までを固定し、
-// 実際の折り返しは docs/testing.md の手動チェックで確認する。
+// 作業フォルダ帯のパス分割・絶対パス・⋯ の出し分けと SSR 公開状態。
+// 必要幅の計算までを固定し、実ブラウザの折り返しは docs/testing.md の手動確認で見る。
 import assert from "node:assert/strict";
 
 import { createElement } from "react";

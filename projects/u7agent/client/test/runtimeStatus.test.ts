@@ -1,8 +1,5 @@
-// サンドボックス未設定の 503 を「APIキー未設定」と誤表示しないための回帰テスト。
-//
-// 認証もサンドボックス未設定も 503 になり HTTP ステータスでは区別できない。
-// そのため本文の判定 (runtimeStatusForError) と health の sandboxConfigured
-// (runtimeStatusForHealth) から状態が決まることを検証する。
+// サンドボックス未設定の 503 を「API キー未設定」と誤表示しない回帰テスト。
+// HTTP ステータスでは区別できないため、本文判定と health.sandboxConfigured の分岐を固定する。
 import assert from "node:assert/strict";
 import test from "node:test";
 import {

@@ -1,8 +1,5 @@
-// 左バーのセッション行の状態表示の導出。
-//
-// 入力は BFF の SessionSummary の status と awaitingAnswer にして、live (実行中 / 圧縮中) /
-// waiting (回答待ち) / idle の別と表示ラベルを返す。queued は実行中へ畳み、終端と idle は無表示に
-// する。回答待ちは実行中より優先し、圧縮中だけが先に立つ (規則の正は docs/ui-layout.md)。
+// 左バーのセッション行の状態表示導出 (queued→実行中、終端・idle→無表示)。
+// 優先順は 圧縮中 > 回答待ち > 実行中 (規則の正は docs/ui-layout.md)。
 import assert from "node:assert/strict";
 import test from "node:test";
 import { sidebarStatus, type SidebarStatus } from "../src/lib/sidebarStatus";

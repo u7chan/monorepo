@@ -6,12 +6,13 @@ import test from "node:test";
 import { speechVoiceGroups, speechVoiceTag } from "../src/lib/speechVoices";
 
 test("google のモデルは女性 → 男性 → 名前順に並べ、未知の声は末尾のグループ無しへ回す", () => {
+  // 性別: Puck/Charon = 男性、Zephyr/Kore = 女性、Ghost = 未知
   const groups = speechVoiceGroups("google/gemini-3.8-flash-tts", [
-    "Puck", // 男性
-    "Zephyr", // 女性
-    "Ghost", // 未知
-    "Kore", // 女性
-    "Charon", // 男性
+    "Puck",
+    "Zephyr",
+    "Ghost",
+    "Kore",
+    "Charon",
   ]);
 
   assert.deepEqual(

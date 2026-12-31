@@ -1,8 +1,5 @@
-// 送信経路の回帰テスト。
-//
-// 送信先は ensureSession の戻り値で受ける。ensureSession は一覧取得を await するため、
-// その間にユーザーが別のチャットへ切り替えられる。切替後も入力とセッションを捨てず、
-// 表示 (バブル / 実行状態) は触らないことを検証する。
+// 送信経路の回帰テスト。ensureSession の await 中に別チャットへ切り替えても
+// 入力とセッションを捨てず、表示 (バブル / 実行状態) は触らないことを固定する。
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Dispatch } from "react";
@@ -1081,9 +1078,8 @@ function runningPayload(status: SessionPayload["status"]): SessionPayload {
 }
 
 test("取り消しの失敗理由は、直後に届く status / resync の活動文言に上書きされない", async () => {
-  // What: 404 / 409 の理由を activity に出すと、recover の resync とその後の status が
-  // 「実行中…」に戻して押した結果が消える (実際に再現した不具合)。理由は操作の結果 (notice) として
-  // 別に持ち、同じ会話の取り直しでは消えないことを固定する
+  // What: 404 / 409 の理由を activity に置くと recover の resync や status で消えるため、
+  // 操作結果 (notice) として別に持ち、同じ会話の取り直しでは消えないことを固定する
   for (const status of [404, 409] as const) {
     let state: ChatState = chatReducer(initialChatState, {
       type: "resync",

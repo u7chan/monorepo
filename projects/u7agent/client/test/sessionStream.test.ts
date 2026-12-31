@@ -1,7 +1,5 @@
-// SSE イベント適用の回帰テスト。
-//
-// イベントは chat 状態 (reducer) へ流し、lastSeq はイベント適用より先に進める。
-// 再接続は lastSeq を after= に使うため、逆順になると取りこぼし・重複が起きる。
+// SSE イベント適用の回帰テスト。lastSeq は再接続の after= に使うため、
+// 取りこぼし・重複を防ぐようイベント適用より先に進めることを固定する。
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Dispatch } from "react";

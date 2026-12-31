@@ -1,6 +1,5 @@
-// チャットから開くスキル面の外装。SSR では FileBrowser の行を出さないため、見るのはヘッダ /
-// root の表示 / 戻る導線 / 閉じる導線と、面のモードによる出し分けだけにする (行の操作は
-// fileRowMenu.test.ts とブラウザ受入)。SSR の描画だけを確認し、要求の適用は test/fileRefRequest.test.ts。
+// チャットから開くスキル面外装の SSR (ヘッダ・root 表示・戻る/閉じる・モード出し分け)。
+// 行操作は fileRowMenu.test.ts とブラウザ受入、要求適用は fileRefRequest.test.ts が担う。
 import assert from "node:assert/strict";
 
 import { createElement } from "react";

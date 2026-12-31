@@ -1,6 +1,5 @@
-// 設定 → 音声入力のプレイグラウンド（client/src/lib/voiceInput/playground.ts と
-// client/src/components/voice-input-settings/VoiceInputPlayground.tsx）。録音そのものは fake にし、
-// 表示の出し分け・計測値・終了の導線・保存しないことを固定する。
+// 設定 → 音声入力プレイグラウンドのテスト (録音は fake)。
+// 表示出し分け・計測値・終了導線・保存しないことを固定する。
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createElement } from "react";

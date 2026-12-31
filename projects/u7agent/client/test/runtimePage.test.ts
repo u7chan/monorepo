@@ -1,9 +1,5 @@
-// 設定 → ランタイムのタブ。client に DOM テスト基盤が無いため、react-dom/server の静的描画で
-// アクティブな面だけが出ること、タブ行の aria-selected と既定タブを固定する
-// (取得後の状態とコピー本文は lib/runtimeEnvironment の純関数テストが担う)。
-// 環境タブの取得後の行・コピーボタン・失敗表示は、Effect を実行しない静的描画でも確かめられるよう
-// 表示側 (`EnvironmentView`) を直接描いて固定する。実機のクリップボードとキーボード操作は GUI 受入で見る。
-// プロバイダー認証とカタログは出さない (設定 → モデルが持つ)。
+// 設定 → ランタイムタブの静的描画 (選択面のみ表示・aria-selected・既定タブ・EnvironmentView)。
+// 取得後状態とコピー本文は lib/runtimeEnvironment、認証とカタログは設定 → モデルが担う。
 
 import assert from "node:assert/strict";
 import { createElement } from "react";

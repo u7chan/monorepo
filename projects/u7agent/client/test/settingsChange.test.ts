@@ -1,8 +1,5 @@
-// 設定変更の応答適用の回帰テスト。
-//
-// PATCH /settings の応答や回復 GET を待っている間に、サイドバーで別の
-// セッションへ切り替えられる。遅延した応答が返っても、切替後のセッションの
-// 表示 (履歴 / Model / Effort / lastSeq / 活動表示) を上書きしないことを検証する。
+// 設定変更応答適用の回帰テスト。PATCH / 回復 GET 待ち中に別セッションへ切り替えても、
+// 遅延応答が切替後の表示 (履歴 / Model / Effort / lastSeq / 活動) を上書きしないことを固定する。
 import assert from "node:assert/strict";
 import test from "node:test";
 import {

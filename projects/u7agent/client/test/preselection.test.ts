@@ -1,6 +1,5 @@
-// 未作成チャットの Model / Effort の先行選択 (client/src/hooks/preselection.ts) の寿命。
-// 破棄の条件 (新しいチャット / 選択中エージェントの変更) と、作成の応答による消費が要求時の世代に
-// 閉じること (応答待ちに選び直した値を、遅れて届いた応答が消さない) を固定する。
+// 未作成チャット Model / Effort 先行選択の寿命 (破棄条件と要求世代による消費)。
+// 応答待ちに選び直した値を遅れた作成応答が消さないことを固定する。
 import assert from "node:assert/strict";
 import test from "node:test";
 import { applyChangedDraft, createPreselection, type PreselectionRequest } from "../src/hooks/preselection";

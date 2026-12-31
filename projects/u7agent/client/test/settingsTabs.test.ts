@@ -1,6 +1,5 @@
-// 設定のタブの表 (SETTINGS_TABS) と、それを引く URL ⇄ Route の関数。タブごとの一覧・並び・既定は
-// settingsNav.test.ts、具体的な URL の読み替えは route.test.ts が持つので、ここは表を引く関数の契約
-// (既定の省略・未知の畳み方・現在タブの取り出し・セクションとタブの対応) だけを固定する。
+// `SETTINGS_TABS` を引く URL ⇄ Route 関数の契約 (既定省略・未知の畳み方・現在タブ・対応)。
+// 一覧・並び・既定は settingsNav.test.ts、URL 読替は route.test.ts が担う。
 import assert from "node:assert/strict";
 import test from "node:test";
 import { CHAT_ROUTE, parseRoute, routePath, settingsTabOf, settingsTabRoute, type Route } from "../src/lib/route";

@@ -1,7 +1,5 @@
-// 自動再試行の状態復元と表示文言の回帰テスト。
-//
-// 残り時間はサーバー基準 (retryAt - serverNow) で出し、ブラウザ時計は受信後の経過にだけ使う。
-// 予定時刻を過ぎても次の message_start が来ないときは「開始待ち」へ切り替える。
+// 自動再試行の状態復元と表示文言。残り時間はサーバー基準 (retryAt - serverNow) で出し、
+// 予定時刻を過ぎても次の message_start が来なければ「開始待ち」へ切り替える。
 import assert from "node:assert/strict";
 import test from "node:test";
 import { initialChatState } from "../src/lib/chatState";
