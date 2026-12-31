@@ -1,7 +1,5 @@
-// 同時実行の入場制御 (server/src/browser/concurrency.ts) を検証する。
-// 契約: index ごとに 1 呼び出しだけが入場し実効上限を超えない / 終了済みの枠の引き継ぎは観測した世代名で
-// 条件付けられ、生存中の枠を消さない / 中断 (SIGKILL) のどの段階からも容量が既定まで戻る /
-// 分からない状態は消さずに容量として扱う (fail-closed)。
+// 同時実行入場制御の検証 (index ごと 1 呼び出し、観測世代名での引き継ぎ)。
+// SIGKILL からの容量回復と、不明状態を消さず容量扱い (fail-closed) にすることを固定する。
 
 import assert from "node:assert/strict";
 import { spawn, type ChildProcessByStdio } from "node:child_process";
@@ -83,9 +81,8 @@ interface SlotFsRequest {
 }
 
 /**
- * 呼び出し間の実行順序を決めるための fs ゲート (テスト専用)。`node:fs/promises` の該当操作を
- * テストが解放するまで実行前に止める。解放する順序だけで競合の順序が決まるため、実行順序は負荷や
- * スケジューラに依存しない。
+ * テスト専用の fs ゲート。該当操作を解放まで止めて競合順を決めることで、
+ * 実行順序が負荷やスケジューラに依存しないようにする。
  */
 class SlotFsGate {
   private requests: SlotFsRequest[] = [];
@@ -558,10 +555,8 @@ test("同じプロセス内で同時に入場しても上限を超えない", as
   });
 });
 
-// 空の index の回収 (rmdir) と新規取得 (mkdir → 枠ファイル作成) が交錯する順序を固定する。
-// 2 件が同じ index の枠ファイルを一意性確認の前に作り、双方が自分の枠を外した後に、その index を
-// 取り直せないと、空き枠を残したまま上限エラーで終わる呼び出しが出る。
-// 契約: 競合した 2 件のうち 1 件は入場する / 入場した呼び出しの枠だけが残る / 解放後に残骸が無い。
+// 空 index 回収 (rmdir) と新規取得が交錯しても 1 件は入場し、他方の残骸を残さない。
+// 双方が枠を外した後の取り直し漏れによる上限エラーを防ぐ。
 test("空の index の回収と新規取得が交錯しても、空き枠を取り逃さない", async () => {
   await withRoot(async (root) => {
     const dir = slotDirPath(slotsDir(root), 0);
@@ -650,9 +645,8 @@ test("空の index の回収と新規取得が交錯しても、空き枠を取�
   });
 });
 
-// 取得の途中で別の呼び出しが空の index を回収すると、readdir が ENOENT になる。これを「index の位置の
-// ファイル (旧形式) があり読めない」と同じ扱いにすると、空き枠を残したまま入場を諦める。
-// 契約: 消えた index は空きとして取り直し、入場する (消さずに残す対象は既存のファイルだけ)。
+// 取得途中で他呼び出しに回収された index (readdir ENOENT) を旧形式ファイル扱いせず空きとして取り直す
+// (消さずに残す対象は既存ファイルだけ)。
 test("取得の途中で index が消えても、旧形式のファイルと同じ扱いにせず取り直す", async () => {
   await withRoot(async (root) => {
     const dir = slotDirPath(slotsDir(root), 0);
@@ -691,9 +685,8 @@ test("取得の途中で index が消えても、旧形式のファイルと同�
   });
 });
 
-// 解放は空になった `<root>/slots` 自体を消す (実行後に置き場が空であることを probe が要求する)。
-// What: index 0 を生きた所有者が持つ状態で、その生存確認の間に `slots` が消えても、例外を投げずに
-// 空いている index へ入場する (親が消えている = その下に枠は無い)。
+// 解放は空の `<root>/slots` も消す (probe 要件)。
+// What: 生存確認中に `slots` が消えても例外にせず、空き index へ入場できることを固定する。
 test("入場の途中で slots が消えても、例外を投げずに空き index へ入場できる", async () => {
   await withRoot(async (root) => {
     const live = { pid: 1002, startedAtMs: STARTED_AT };
