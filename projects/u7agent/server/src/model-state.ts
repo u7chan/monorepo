@@ -35,7 +35,7 @@ export const MODEL_UNSET_MESSAGE =
 
 /**
  * 保存済みの実効モデル選択 (DB 正、`ModelSettingsService` が起動・保存時に反映)。
- * `allowedModels: undefined` は無制限、`defaultModel` / `defaultThinkingLevel` の undefined は未設定 (代用しない)。
+ * undefined は、`allowedModels` は無制限、`defaultModel` は未設定 (代用しない)、`defaultThinkingLevel` は `PI_THINKING` → medium。
  */
 export interface ModelSelection {
   allowedModels: ModelRef[] | undefined;

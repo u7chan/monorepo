@@ -99,7 +99,7 @@ export interface CostRequestOptions {
   lookup?: (host: string) => Promise<{ address: string; family: number }[]>;
   /**
    * 接続先検査の差替 (既定は `isGlobalAddress`、テストは loopback 用)。
-   * 本番差替は `PI_CONTENT_COST_ALLOW_PRIVATE` の opt-in のみ (保存時・取得時とも制限)。
+   * 本番差替は `PI_CONTENT_COST_ALLOW_PRIVATE` の opt-in のみ (検査は取得時。保存時は `costUrlError` が URL の形だけを見る)。
    */
   allowAddress?: (address: string) => boolean;
 }

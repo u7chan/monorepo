@@ -1,6 +1,6 @@
 /**
  * GUI 用の全履歴投影 (正は session.jsonl。位置と状態は entry 並びと `session.messages` 照合のみで導出)。
- * ページ切出後に文字列化 (マスク・切詰) を掛け、全履歴走査はツール結果索引と繰り上げ元だけ。
+ * item 列挙・ターン結末・ツール結果索引は全履歴を走査し、メッセージの文字列化 (マスク・切詰) は選んだページの範囲に絞る。
  */
 import { compactionsFromEntries } from "./compaction-view";
 import type { PiSessionEntryLike, PiSessionLike } from "./pi-runtime";
