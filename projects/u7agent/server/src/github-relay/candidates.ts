@@ -35,7 +35,7 @@ export interface GithubCandidateStoreOptions {
   /** リポジトリを使ってよいかの確認。取得と検査の前に呼び、例外で断る */
   authorizeRepository?: (repository: GithubRepository, signal?: AbortSignal) => Promise<void>;
   /** テストだけがローカルのリポジトリへ向ける */
-  remoteUrl?: (repository: GithubRepository) => string;
+  remoteUrl?: (repository: RepositoryRef) => string;
   now?: () => number;
 }
 
@@ -48,11 +48,15 @@ export interface CreateCandidateInput {
   signal?: AbortSignal | undefined;
 }
 
+type RepositoryRef = GithubCandidate["repository"];
+
 interface StoredCandidate {
   candidate: GithubCandidate;
   dir: string;
   baseDir: string;
   expiresAt: number;
+  /** 公開に使っている間は、期限切れでも消さない */
+  claimed: boolean;
 }
 
 export type GithubCandidateStore = Awaited<ReturnType<typeof createGithubCandidateStore>>;
@@ -91,7 +95,7 @@ export async function createGithubCandidateStore(options: GithubCandidateStoreOp
 
   const remove = async (id: string): Promise<boolean> => {
     const stored = candidates.get(id);
-    if (!stored) return false;
+    if (!stored || stored.claimed) return false;
     candidates.delete(id);
     await rm(stored.dir, { recursive: true, force: true });
     return true;
@@ -155,7 +159,7 @@ export async function createGithubCandidateStore(options: GithubCandidateStoreOp
   };
 
   /** 候補が参照中の base を壊したり太らせたりしないよう、`staging` に取得し、空きを確かめてから移す */
-  const fetchBase = async (repository: GithubRepository, base: string, staging: string, signal?: AbortSignal) => {
+  const fetchBase = async (repository: RepositoryRef, base: string, staging: string, signal?: AbortSignal) => {
     const baseDir = join(basesDir, `${repository.id}.git`);
     const basePacks = join(baseDir, "objects", "pack");
     const packs = await readdir(basePacks).catch(() => []);
@@ -317,13 +321,50 @@ export async function createGithubCandidateStore(options: GithubCandidateStoreOp
       expiresAt: new Date(expiresAt).toISOString(),
     };
     signal?.throwIfAborted();
-    candidates.set(id, { candidate, dir, baseDir, expiresAt });
+    candidates.set(id, { candidate, dir, baseDir, expiresAt, claimed: false });
     return { candidate, contents };
   };
 
   return {
     sweep,
     remove,
+    remoteUrl,
+
+    /** 公開のために取り出す。使い終えたら `release` で消す */
+    async claim(id: string): Promise<{ candidate: GithubCandidate; repo: string } | undefined> {
+      await sweep();
+      const stored = candidates.get(id);
+      if (!stored || stored.claimed) return undefined;
+      stored.claimed = true;
+      return { candidate: stored.candidate, repo: join(stored.dir, "repo.git") };
+    },
+
+    async release(id: string): Promise<void> {
+      const stored = candidates.get(id);
+      if (stored) stored.claimed = false;
+      await remove(id);
+    },
+
+    /** 検査したときの base が、今の base の履歴に残っているかを確かめる */
+    verifyBase({ repository, base }: Pick<GithubCandidate, "repository" | "base">): Promise<void> {
+      return lock.run(async () => {
+        const dir = join(candidatesDir, randomUUID());
+        try {
+          await mkdir(dir, { mode: 0o700 });
+          const { baseDir, baseOid } = await fetchBase(repository, base.name, join(dir, "base.git"));
+          const ancestor = await git({ repo: baseDir, args: ["merge-base", "--is-ancestor", base.oid, baseOid] });
+          if (ancestor.timedOut) throw gitFailure("履歴の照合", ancestor);
+          if (!ancestor.ok) {
+            throw new GithubRelayRejection(
+              "base_rewritten",
+              `${base.name} の履歴が書き換わっています。最新を取得し、コミットを作り直してください`,
+            );
+          }
+        } finally {
+          await rm(dir, { recursive: true, force: true });
+        }
+      });
+    },
 
     async get(id: string): Promise<GithubCandidate | undefined> {
       await sweep();

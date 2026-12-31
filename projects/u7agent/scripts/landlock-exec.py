@@ -26,6 +26,8 @@ EXIT_FAILURE = 125
 ENV_PREFIX = "U7AGENT_LANDLOCK_"
 
 FS_WRITE_FILE = 1 << 1
+FS_READ_FILE = 1 << 2
+FS_READ_DIR = 1 << 3
 FS_REMOVE_DIR = 1 << 4
 FS_REMOVE_FILE = 1 << 5
 FS_MAKE_CHAR = 1 << 6
@@ -93,14 +95,20 @@ def create_ruleset_version():
     return libc.syscall(SYS_CREATE_RULESET, 0, 0, CREATE_RULESET_VERSION)
 
 
-def handled_access(abi):
-    """ruleset が既定で拒否する権利。許可 root に無い書き込みをここで塞ぐ (read は扱わない)。"""
+def handled_access(abi, restrict_read):
+    """ruleset が既定で拒否する権利。許可 root に無い書き込みをここで塞ぐ (read は READ_ROOTS があるときだけ)。"""
     access = DIR_WRITE_ACCESS
+    if restrict_read:
+        access |= FS_READ_FILE | FS_READ_DIR
     if abi >= 2:
         access |= FS_REFER
     if abi >= 3:
         access |= FS_TRUNCATE
     return access
+
+
+def read_access(stats):
+    return FS_READ_FILE | (FS_READ_DIR if stat_module.S_ISDIR(stats.st_mode) else 0)
 
 
 def allowed_access(stats, abi):
@@ -123,7 +131,7 @@ def add_net_rule(ruleset_fd, port):
         fail("cannot allow port %d: %s" % (port, errno_message()))
 
 
-def add_rule(ruleset_fd, path, create, abi):
+def add_rule(ruleset_fd, path, create, abi, read=False, write=True):
     if create:
         # 無ければ作ってよいと宣言された root だけを mkdir する (要求由来のパスは作らない)
         try:
@@ -142,7 +150,8 @@ def add_rule(ruleset_fd, path, create, abi):
     except OSError as error:
         fail("cannot open %s: %s" % (path, error.strerror or error))
     try:
-        rule = PathBeneathAttr(allowed_access(stats, abi), path_fd)
+        access = (allowed_access(stats, abi) if write else 0) | (read_access(stats) if read else 0)
+        rule = PathBeneathAttr(access, path_fd)
         if libc.syscall(SYS_ADD_RULE, ruleset_fd, RULE_PATH_BENEATH, ctypes.byref(rule), 0) < 0:
             fail("cannot restrict %s: %s" % (path, errno_message()))
     finally:
@@ -201,6 +210,19 @@ def parse_rules(raw):
     return rules
 
 
+def parse_read_roots(raw):
+    """読み取りを許可するパス。未設定は None で、read を扱わない (後方互換)。"""
+    if raw is None:
+        return None
+    try:
+        roots = json.loads(raw)
+    except ValueError as error:
+        fail("%sREAD_ROOTS is not valid JSON: %s" % (ENV_PREFIX, error))
+    if not isinstance(roots, list) or not all(isinstance(root, str) for root in roots):
+        fail("%sREAD_ROOTS must be a JSON array of strings" % ENV_PREFIX)
+    return roots
+
+
 def read_min_abi():
     try:
         return int(os.environ.get(ENV_PREFIX + "MIN_ABI", str(MIN_ABI_DEFAULT)))
@@ -231,6 +253,7 @@ def main(argv):
     if not shell:
         fail("%sSHELL is not set" % ENV_PREFIX)
     rules = parse_rules(os.environ.get(ENV_PREFIX + "RULES", "[]"))
+    read_roots = parse_read_roots(os.environ.get(ENV_PREFIX + "READ_ROOTS"))
     net_ports = parse_net_ports(os.environ.get(ENV_PREFIX + "NET_PORTS"))
     min_abi = read_min_abi()
 
@@ -243,7 +266,7 @@ def main(argv):
         fail("landlock ABI %d cannot restrict the network (ABI %d or newer is required)" % (abi, NET_MIN_ABI))
 
     ruleset = RulesetAttr(
-        handled_access(abi),
+        handled_access(abi, read_roots is not None),
         NET_CONNECT_TCP if net_ports is not None else 0,
         0,
     )
@@ -251,7 +274,9 @@ def main(argv):
     if ruleset_fd < 0:
         fail("cannot create a landlock ruleset: %s" % errno_message())
     for rule in rules:
-        add_rule(ruleset_fd, rule["path"], rule.get("create") is True, abi)
+        add_rule(ruleset_fd, rule["path"], rule.get("create") is True, abi, read=read_roots is not None)
+    for root in read_roots or ():
+        add_rule(ruleset_fd, root, False, abi, read=True, write=False)
     for port in net_ports or ():
         add_net_rule(ruleset_fd, port)
 

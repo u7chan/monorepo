@@ -2,6 +2,7 @@
 const SECRET_PATTERNS: readonly (readonly [string, RegExp])[] = [
   ["秘密鍵", /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/],
   ["GitHub のトークン", /\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{40,})/],
+  ["GitHub のトークン", /\bghs_\d+_eyJ[A-Za-z0-9_-]{20,}/],
   ["GitLab のトークン", /\bglpat-[A-Za-z0-9_-]{20,}/],
   ["AWS のアクセスキー", /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/],
   ["Google の API キー", /\bAIza[0-9A-Za-z_-]{35}/],

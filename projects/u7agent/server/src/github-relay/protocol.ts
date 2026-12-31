@@ -31,6 +31,7 @@ export interface GithubRelayLimits {
   /** 同時に受け付ける要求。検査そのものは 1 件ずつ行う */
   pendingRequests: number;
   baseFetchMs: number;
+  pushMs: number;
   gitCommandMs: number;
   candidateTtlMs: number;
 }
@@ -49,6 +50,7 @@ export const GITHUB_RELAY_LIMITS: GithubRelayLimits = {
   candidates: 20,
   pendingRequests: 4,
   baseFetchMs: 5 * 60_000,
+  pushMs: 5 * 60_000,
   gitCommandMs: 60_000,
   candidateTtlMs: 60 * 60_000,
 };
@@ -92,6 +94,61 @@ export const GithubCandidateCreatedSchema = z.object({
 });
 
 export type GithubCandidateCreated = z.infer<typeof GithubCandidateCreatedSchema>;
+
+export const GithubRelayRepositorySchema = z.object({
+  id: z.number().int().positive(),
+  owner: z.string(),
+  repo: z.string(),
+  defaultBranch: z.string(),
+});
+
+export type GithubRelayRepository = z.infer<typeof GithubRelayRepositorySchema>;
+
+/** GitHub の上限 */
+const PULL_REQUEST_TITLE_LENGTH = 256;
+const PULL_REQUEST_BODY_LENGTH = 65_536;
+
+export const GithubPullRequestTextSchema = z.object({
+  title: z
+    .string()
+    .trim()
+    .min(1)
+    .max(PULL_REQUEST_TITLE_LENGTH)
+    .refine((value) => !/\p{Cc}/u.test(value)),
+  body: z.string().max(PULL_REQUEST_BODY_LENGTH),
+});
+
+export type GithubPullRequestText = z.infer<typeof GithubPullRequestTextSchema>;
+
+/**
+ * - `prepared`: 内容を固定した。GitHub へは何も書き込んでいない
+ * - `pushing` / `creating_pull_request`: 書き込みの途中
+ * - `pushed`: ブランチは公開済みで、PR がまだないか、作成できたかを確認できていない
+ * - `completed`: PR を作成した
+ * - `failed`: 何も公開されていない
+ * - `needs_check`: 公開されたかを判断できない
+ */
+export const GithubPublicationSchema = z.object({
+  /** 候補の ID と同じ。1 つの候補は 1 回だけ公開できる */
+  id: z.uuid(),
+  stage: z.enum(["prepared", "pushing", "pushed", "creating_pull_request", "completed", "failed", "needs_check"]),
+  repository: GithubCandidateSchema.shape.repository,
+  base: GithubCandidateSchema.shape.base,
+  commitOid: z.string(),
+  branch: z.string(),
+  title: z.string(),
+  body: z.string(),
+  pullRequest: z.object({ number: z.number().int().positive(), url: z.string() }).nullable(),
+  /** 完了していない理由と対処 */
+  error: z.string().nullable(),
+  /** 確認した内容のコミットが、GitHub のブランチにあることを一度でも確かめた。後でブランチが消えても戻さない */
+  published: z.boolean(),
+  /** GitHub への書き込みを始めた時刻 */
+  pushStartedAt: z.string().nullable(),
+  updatedAt: z.string(),
+});
+
+export type GithubPublication = z.infer<typeof GithubPublicationSchema>;
 
 /** 送った内容を直せば通る拒否。`message` は理由と対処で、エージェントへそのまま返す */
 export class GithubRelayRejection extends Error {

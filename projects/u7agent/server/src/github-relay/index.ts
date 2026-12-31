@@ -2,6 +2,7 @@
  * GitHub 中継の起動エントリ (BFF とは別コンテナ。同一イメージを command 差し替えで共用する)。
  * 環境変数は docs/github-relay.md を参照。
  */
+import { mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,9 +10,12 @@ import { serve } from "@hono/node-server";
 import { messageFor } from "../errors";
 import { probeLandlockStatus, landlockUnavailableMessage, resolveLandlockWrapper } from "../sandbox/landlock";
 import { createGithubCandidateStore } from "./candidates";
-import { createGitRunner } from "./git-runner";
+import { createGitRunner, GIT_SYSTEM_READ_ROOTS, restrictsReads } from "./git-runner";
+import { createGithubApp, GITHUB_APP_KEY_ENV, loadGithubAppCredentials } from "./github-app";
 import { resolveGithubRelayPort } from "./port";
 import { GITHUB_RELAY_LIMITS } from "./protocol";
+import { createGithubPublications } from "./publications";
+import { createGithubRemote } from "./remote";
 import { createGithubRelayService } from "./service";
 
 const SWEEP_INTERVAL_MS = 60_000;
@@ -19,21 +23,58 @@ const SWEEP_INTERVAL_MS = 60_000;
 async function main() {
   const port = resolveGithubRelayPort(process.env.GITHUB_RELAY_PORT);
   const hostname = process.env.GITHUB_RELAY_HOST || "0.0.0.0";
-  const landlock = await probeLandlockStatus(resolveLandlockWrapper());
+  const workDir = resolve(process.env.GITHUB_RELAY_DIR || join(homedir(), ".local", "share", "u7agent-github-relay"));
+  await mkdir(workDir, { recursive: true, mode: 0o700 });
+  const credentials = loadGithubAppCredentials(process.env, [...GIT_SYSTEM_READ_ROOTS, workDir]);
+  delete process.env[GITHUB_APP_KEY_ENV];
+  if (!credentials) console.warn("[u7agent-github-relay] GitHub App が未設定のため、候補の作成と公開はできません");
+  const landlockExec = resolveLandlockWrapper();
+  const landlock = await probeLandlockStatus(landlockExec);
   if (landlock.state !== "enabled") throw new Error(landlockUnavailableMessage(landlock));
+  if (!landlockExec || !(await restrictsReads(landlockExec))) {
+    throw new Error(
+      "Landlock のラッパーが読み取りの制限に対応していません。イメージを作り直すか、`pnpm dev` を実行してラッパーを更新してください",
+    );
+  }
 
   const git = createGitRunner({
+    landlockExec,
+    readable: [workDir],
     memoryBytes: GITHUB_RELAY_LIMITS.gitMemoryBytes,
     fileBytes: GITHUB_RELAY_LIMITS.basePackBytes,
     timeoutMs: GITHUB_RELAY_LIMITS.gitCommandMs,
   });
-  const workDir = resolve(process.env.GITHUB_RELAY_DIR || join(homedir(), ".local", "share", "u7agent-github-relay"));
-  const store = await createGithubCandidateStore({ workDir, git });
-  const app = createGithubRelayService({ token: process.env.PI_GITHUB_RELAY_TOKEN?.trim() ?? "", store });
+  const github = createGithubApp({ credentials });
+  const store = await createGithubCandidateStore({
+    workDir,
+    git,
+    authorizeRepository: (repository, signal) => github.requireRepository(repository, signal),
+  });
+  const publications = await createGithubPublications({
+    dir: join(workDir, "publications"),
+    store,
+    app: github,
+    remote: createGithubRemote({ git, workDir, timeoutMs: GITHUB_RELAY_LIMITS.pushMs }),
+  });
+  const app = createGithubRelayService({
+    token: process.env.PI_GITHUB_RELAY_TOKEN?.trim() ?? "",
+    store,
+    app: github,
+    publications,
+  });
   const server = serve({ fetch: app.fetch, port, hostname }, (info) => {
     console.log(`[u7agent-github-relay] http://${hostname}:${info.port}`);
   });
-  const sweeper = setInterval(() => void store.sweep().catch(() => {}), SWEEP_INTERVAL_MS);
+  const sweeper = setInterval(
+    () =>
+      void store
+        .sweep()
+        .then(() => publications.sweep())
+        .catch(() => {}),
+    SWEEP_INTERVAL_MS,
+  );
+
+  void publications.recover();
 
   const shutdown = () => {
     clearInterval(sweeper);

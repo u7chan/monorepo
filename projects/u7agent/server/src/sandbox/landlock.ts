@@ -72,6 +72,8 @@ export function landlockRulesEnv(input: {
   roots: readonly LandlockWriteRoot[];
   /** 許可する connect 先ポート。省略は 443 を含む既定集合 (旧来の挙動) */
   allowedPorts?: string;
+  /** 読み取りもこのパスと `roots` に限る。省略は読み取りを制限しない */
+  readRoots?: readonly string[];
 }): Record<string, string> {
   return {
     U7AGENT_LANDLOCK_SHELL: input.shell,
@@ -80,6 +82,7 @@ export function landlockRulesEnv(input: {
     ),
     U7AGENT_LANDLOCK_NET_PORTS: input.allowedPorts ?? LANDLOCK_ALLOWED_PORTS,
     U7AGENT_LANDLOCK_MIN_ABI: String(LANDLOCK_MIN_ABI),
+    ...(input.readRoots ? { U7AGENT_LANDLOCK_READ_ROOTS: JSON.stringify(input.readRoots) } : {}),
   };
 }
 

@@ -4,20 +4,37 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { Hono, type Context } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
-import { messageFor } from "../errors";
+import { readBodyText } from "../bounded-body";
 import type { GithubCandidateStore } from "./candidates";
+import type { GithubApp } from "./github-app";
 import { GITHUB_RELAY_TOKEN_MIN_LENGTH, GithubRelayRejection } from "./protocol";
+import { publicMessage, type GithubPublications } from "./publications";
+
+/** PR の本文の上限が、JSON のエスケープで膨らんでも収まる大きさ */
+const MAX_JSON_BYTES = 1024 * 1024;
+
+function parseObject(text: string): Record<string, unknown> {
+  try {
+    const value: unknown = JSON.parse(text);
+    return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
 
 function errorResponse(c: Context, error: unknown): Response {
   if (error instanceof GithubRelayRejection) return c.json({ error: error.message, code: error.code }, 422);
   const status = (error as { statusCode?: unknown }).statusCode;
-  if (typeof status === "number") return c.json({ error: messageFor(error) }, status as ContentfulStatusCode);
-  console.error(`[u7agent-github-relay] ${messageFor(error)}`);
-  return c.json({ error: "中継の処理に失敗しました" }, 500);
+  return c.json({ error: publicMessage(error) }, (typeof status === "number" ? status : 500) as ContentfulStatusCode);
 }
 
-export function createGithubRelayService(options: { token: string; store: GithubCandidateStore }): Hono {
-  const { token, store } = options;
+export function createGithubRelayService(options: {
+  token: string;
+  store: GithubCandidateStore;
+  app: Pick<GithubApp, "listRepositories">;
+  publications: GithubPublications;
+}): Hono {
+  const { token, store, publications } = options;
   if (token.trim().length < GITHUB_RELAY_TOKEN_MIN_LENGTH) {
     throw new Error(`PI_GITHUB_RELAY_TOKEN must be ${GITHUB_RELAY_TOKEN_MIN_LENGTH}+ chars`);
   }
@@ -58,6 +75,25 @@ export function createGithubRelayService(options: { token: string; store: Github
     await store.remove(c.req.param("id"));
     return c.body(null, 204);
   });
+
+  app.get("/v1/repositories", async (c) =>
+    c.json({ repositories: await options.app.listRepositories(c.req.raw.signal) }),
+  );
+
+  app.post("/v1/publications", async (c) => {
+    const text = await readBodyText(c.req.raw.body?.getReader(), MAX_JSON_BYTES);
+    if (text === undefined) return c.json({ error: "要求が大きすぎます" }, 413);
+    const { candidateId, title, body } = parseObject(text);
+    if (typeof candidateId !== "string") return c.json({ error: "候補の指定が不正です" }, 400);
+    return c.json(await publications.prepare(candidateId, { title, body }), 201);
+  });
+  // 書き込みを途中で止めないよう、以下の処理は要求の中断を伝えない
+  app.get("/v1/publications/:id", async (c) => c.json(await publications.get(c.req.param("id"))));
+  app.post("/v1/publications/:id/execute", async (c) => c.json(await publications.execute(c.req.param("id"))));
+  app.post("/v1/publications/:id/pull-request", async (c) =>
+    c.json(await publications.createPullRequest(c.req.param("id"))),
+  );
+  app.post("/v1/publications/:id/check", async (c) => c.json(await publications.check(c.req.param("id"))));
 
   app.notFound((c) => c.json({ error: "Not found" }, 404));
   app.onError((error, c) => errorResponse(c, error));

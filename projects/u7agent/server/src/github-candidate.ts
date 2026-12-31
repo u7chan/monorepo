@@ -11,6 +11,7 @@ import {
   ONE_COMMIT_HINT,
   type GithubCandidate,
   type GithubCandidateCreated,
+  type GithubPublication,
 } from "./github-relay/protocol";
 import type { SecretMasker } from "./redact";
 import type { SandboxToolClient } from "./sandbox/client";
@@ -48,6 +49,7 @@ const SANDBOX_REJECTIONS: Record<string, string> = {
   no_commit: "公開するコミットがありません。変更を commit してから呼んでください",
   merge_commit: `マージコミットは扱えません。${ONE_COMMIT_HINT}`,
   multiple_commits: `まだ GitHub にないコミットが複数あります。${ONE_COMMIT_HINT}`,
+  status_failed: "未コミットの変更を確認できませんでした。`git status` が成功する状態にしてから呼んでください",
   bundle_failed:
     "コミットを取り出せませんでした。`--filter` 付きで clone した場合は、`--filter` なしで clone し直してください",
   too_large: `コミットが大きすぎます（${GITHUB_RELAY_LIMITS.bundleBytes / 1024 ** 2} MiB まで）。PR を分けてください`,
@@ -80,7 +82,8 @@ set -- $(git rev-list --parents -n 1 HEAD 2>/dev/null)
 if [ $# -gt 2 ]; then reject merge_commit; fi
 if [ $# -lt 2 ]; then reject multiple_commits; fi
 say origin "$(git config --get remote.origin.url 2>/dev/null | base64 -w 0)"
-if [ -n "$(git status --porcelain 2>/dev/null | head -c 1)" ]; then say dirty 1; fi
+changes=$(git status --porcelain --untracked-files=normal --ignore-submodules=none 2>/dev/null) || reject status_failed
+if [ -n "$changes" ]; then say dirty 1; fi
 mkdir -- "$root/"${shellQuote(tempDir)} || reject bundle_failed
 file="$root/"${shellQuote(`${tempDir}/${BUNDLE_NAME}`)}
 git bundle create --quiet "$file" HEAD '^HEAD^' >/dev/null 2>&1 || reject bundle_failed
@@ -117,6 +120,24 @@ function containsRegisteredSecret({ candidate, contents }: GithubCandidateCreate
   // 複数行の値は差分の行頭記号や削除行で分断されるため、変更後の本文でも照合する
   const texts = [commit.message, diff, ...people, ...files.map((file) => file.path), ...contents];
   return texts.some((text) => [text, text.replaceAll("\r\n", "\n")].some((form) => masker.mask(form) !== form));
+}
+
+/** 候補に PR の題名と本文を加えて固定する。登録済みの秘密値は中継へ渡さず、ここで照合する */
+export async function prepareGithubPublication(input: {
+  relay: GithubRelayClient;
+  masker: SecretMasker;
+  candidateId: string;
+  title: string;
+  body: string;
+}): Promise<GithubPublication> {
+  const { relay, masker, candidateId, title, body } = input;
+  if ([title, body, body.replaceAll("\r\n", "\n")].some((text) => masker.mask(text) !== text)) {
+    throw new GithubRelayRejection(
+      "secret",
+      "u7agent に登録した秘密情報が、PR の題名か本文に含まれています。取り除いてください",
+    );
+  }
+  return relay.preparePublication({ candidateId, title, body });
 }
 
 export async function prepareGithubCandidate(input: PrepareGithubCandidateInput): Promise<PreparedGithubCandidate> {
