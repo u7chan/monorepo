@@ -12,6 +12,7 @@ import {
   SESSION_SKILL_UNAVAILABLE_NOTE,
   fetchSessionSkills,
   insertSkillCommand,
+  knownSkillOf,
   reduceSessionSkills,
   sessionSkillLocation,
   sessionSkillsView,
@@ -89,7 +90,7 @@ test("sessionSkillsView は名前・説明・同期元で絞り、一致なし�
 
 test("insertSkillCommand は書きかけの本文があっても、発動する先頭へ入れる", () => {
   const insert = (value: string, caret = value.length) => {
-    const result = insertSkillCommand(value, "writer", caret);
+    const result = insertSkillCommand(value, "writer", caret, (name) => name === "a" || name === "writer");
     return `${result.value.slice(0, result.caret)}|${result.value.slice(result.caret)}`;
   };
   assert.equal(insert(""), "/skill:writer |");
@@ -100,6 +101,17 @@ test("insertSkillCommand は書きかけの本文があっても、発動する�
   assert.equal(insert("/skill:a"), "/skill:a /skill:writer |");
   assert.equal(insert("本文 /skill:writer"), "/skill:writer 本文 /skill:writer|", "本文中の表記は発動しない");
   assert.equal(insert("/skill:writer 本文"), "/skill:writer 本文|", "同じスキルを重ねない");
+  assert.equal(insert("/skill:writer"), "/skill:writer |", "選び直した後の続きが名前に繋がらない");
+  assert.equal(insert("/skill:old 本文"), "/skill:writer /skill:old 本文|", "未知の名前の後ろでは展開されない");
+  assert.equal(insert("/skill:old /skill:writer 本文"), "/skill:writer /skill:old /skill:writer 本文|");
+  assert.equal(insert("/skill:a /skill:old 本文"), "/skill:a /skill:writer /skill:old 本文|");
+});
+
+test("knownSkillOf は一覧にある名前だけを認め、一覧が無い間は決めつけない", () => {
+  const ready = knownSkillOf({ status: "ready", skills: [sessionSkill({ name: "writer" })] });
+  assert.equal(ready("writer"), true);
+  assert.equal(ready("old"), false);
+  assert.equal(knownSkillOf({ status: "loading" })("old"), true);
 });
 
 test("skillCommandText は引数を続けて書けるよう末尾に空白を入れる", () => {

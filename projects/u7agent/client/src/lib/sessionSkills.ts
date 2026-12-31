@@ -118,23 +118,48 @@ export function skillCommandText(name: string): string {
   return `/skill:${name} `;
 }
 
-const LEADING_SKILL_COMMANDS = /^(?:\/skill:\S+(?:\s+|$))*/;
+/** 送信時に展開できる名前か。一覧が取れていない間は判定できないので、すべて展開できるものとして扱う */
+export type KnownSkill = (name: string) => boolean;
+
+export function knownSkillOf(state: SessionSkillsState): KnownSkill {
+  if (state.status !== "ready") return () => true;
+  const names = new Set(state.skills.map((skill) => skill.name));
+  return (name) => names.has(name);
+}
+
+/** 先頭に並ぶ `/skill:` のうち、BFF が展開する範囲 (最初の未知の名前の手前まで) を切り出す */
+export function splitLeadingSkillCommands(
+  text: string,
+  isKnown: KnownSkill,
+): { names: string[]; lead: string; rest: string } {
+  const names: string[] = [];
+  let rest = text;
+  for (;;) {
+    const match = /^\/skill:(\S+)(?:\s+|$)/.exec(rest);
+    const name = match?.[1];
+    if (!match || name === undefined || !isKnown(name)) break;
+    names.push(name);
+    rest = rest.slice(match[0].length);
+  }
+  return { names, lead: text.slice(0, text.length - rest.length), rest };
+}
 
 /**
- * 選んだスキルを本文へ足す。BFF は先頭に並ぶ `/skill:` しか展開しないため、カーソル位置ではなく
- * 先頭の並びの末尾へ入れる。`caret` は書きかけの位置を保つ (コマンドの並びより前には置かない)。
+ * 選んだスキルを本文へ足す。BFF は先頭に並ぶ `/skill:` を最初の未知の名前までしか展開しないため、
+ * カーソル位置ではなくその範囲の末尾へ入れる。`caret` は書きかけの位置を保つ (範囲より前には置かない)。
  */
-export function insertSkillCommand(value: string, name: string, caret: number): { value: string; caret: number } {
+export function insertSkillCommand(
+  value: string,
+  name: string,
+  caret: number,
+  isKnown: KnownSkill,
+): { value: string; caret: number } {
   const text = value.trimStart();
   const position = Math.max(0, caret - (value.length - text.length));
-  const lead = LEADING_SKILL_COMMANDS.exec(text)?.[0] ?? "";
-  const names = lead.split(/\s+/);
-  const command = skillCommandText(name);
-  if (names.includes(command.trim())) return { value: text, caret: Math.max(position, lead.length) };
+  const { names, lead, rest } = splitLeadingSkillCommands(text, isKnown);
   const head = lead === "" || /\s$/.test(lead) ? lead : `${lead} `;
-  const inserted = `${head}${command}`;
-  const body = text.slice(lead.length);
-  return { value: `${inserted}${body}`, caret: inserted.length + Math.max(0, position - lead.length) };
+  const inserted = names.includes(name) ? head : `${head}${skillCommandText(name)}`;
+  return { value: `${inserted}${rest}`, caret: inserted.length + Math.max(0, position - lead.length) };
 }
 
 /** location を表示用にする。root 配下は root 相対へ落とし、root の外の値はそのまま返す */

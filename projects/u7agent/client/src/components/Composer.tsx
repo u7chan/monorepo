@@ -25,7 +25,7 @@ import { composerDropKind, FILE_MENTION_MIME, insertFileMention, type ComposerDr
 import type { LayoutMode } from "../lib/layout";
 import type { QueuedSend } from "../lib/queueWait";
 import { runRetryBlockedReason, type RunErrorInfo } from "../lib/runRetry";
-import { insertSkillCommand } from "../lib/sessionSkills";
+import { insertSkillCommand, knownSkillOf } from "../lib/sessionSkills";
 import { shouldClearSuggestionOnBackspace } from "../lib/suggestion";
 import type { AgentDef, AgentSuggestion, ContextUsage, ModelRef, RunStatus, ThinkingLevel, ToolCall } from "../types";
 import type { VoiceInputComposerPhase } from "../lib/voiceInput/composer";
@@ -336,6 +336,7 @@ export function Composer({
       {
         value,
         suggestionPrompt: suggestion?.prompt ?? "",
+        isKnownSkill: knownSkillOf(skills),
         hasAttachment,
         runtimeReady,
         sending,
@@ -379,7 +380,12 @@ export function Composer({
   /** 一覧の選択はコマンドの挿入だけ。本文の展開は送信時に BFF が行う (docs/api-session-turns.md) */
   const selectSkill = (name: string) => {
     const body = valueRef.current;
-    const insertion = insertSkillCommand(body, name, inputRef.current?.selectionEnd ?? body.length);
+    const insertion = insertSkillCommand(
+      body,
+      name,
+      inputRef.current?.selectionEnd ?? body.length,
+      knownSkillOf(skills),
+    );
     applyValue(insertion.value);
     setSkillsOpen(false);
     // 書きかけの位置へカーソルを戻す (引数を続けて書けるようにする)

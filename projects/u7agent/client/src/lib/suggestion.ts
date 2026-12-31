@@ -1,6 +1,7 @@
 /** 定型プロンプトのマスタから選んだチップ。送信本文の組み立てと、外す操作の判定だけを持ち、
  * 文面の正はマスタ (設定 → 定型プロンプト) に残す。 */
 import { isImeComposing } from "./composerKeys";
+import { splitLeadingSkillCommands, type KnownSkill } from "./sessionSkills";
 
 /** チップを外すかの判定材料。keydown と textarea の選択範囲から読む分だけ */
 export type SuggestionKeyState = {
@@ -36,13 +37,16 @@ export function suggestionScopeChange(prev: SuggestionScope, next: SuggestionSco
 }
 
 /**
- * 送信本文を 1 通へ組み立てる。本文の前後の空白はここで落とし、本文が空なら prompt だけを送る。
- * 順序はチップと本文の見た目と同じ (prompt → 空行 → 本文) にして、順序の規約を持たない。
+ * 送信本文を 1 通へ組み立てる (prompt → 空行 → 本文)。本文が空なら prompt だけを送る。
+ * 本文の先頭のスキルは prompt より前へ出す (BFF は送信本文の先頭に並ぶ `/skill:` しか展開しない)。
  */
-export function suggestionSendText(prompt: string, text: string): string {
+export function suggestionSendText(prompt: string, text: string, isKnownSkill: KnownSkill): string {
   const body = text.trim();
   if (body === "") return prompt;
-  return prompt === "" ? body : `${prompt}\n\n${body}`;
+  if (prompt === "") return body;
+  const { names, rest } = splitLeadingSkillCommands(body, isKnownSkill);
+  const commands = names.map((name) => `/skill:${name} `).join("");
+  return `${commands}${prompt}${rest === "" ? "" : `\n\n${rest}`}`;
 }
 
 /**

@@ -8,6 +8,7 @@ import { submitComposer, type ComposerSubmitInput } from "../src/lib/composerSub
 const input = (overrides: Partial<ComposerSubmitInput> = {}): ComposerSubmitInput => ({
   value: "こんにちは",
   suggestionPrompt: "",
+  isKnownSkill: () => true,
   hasAttachment: false,
   runtimeReady: true,
   sending: false,
@@ -65,6 +66,12 @@ test("定型プロンプトは本文へ結合し、タイトル元は結合前�
   const run = handlers();
   assert.equal(submitComposer(input({ value: "表にして", suggestionPrompt: "次の表を作る" }), run.handlers), true);
   assert.deepEqual(run.sent, [{ text: "次の表を作る\n\n表にして", titleSource: "表にして" }]);
+});
+
+test("定型プロンプトと一緒でも、選んだスキルが送信本文の先頭に来る", () => {
+  const run = handlers();
+  submitComposer(input({ value: "/skill:writer 表にして", suggestionPrompt: "次の表を作る" }), run.handlers);
+  assert.equal(run.sent[0]?.text, "/skill:writer 次の表を作る\n\n表にして");
 });
 
 test("本文が空でも添付があれば送れる", () => {

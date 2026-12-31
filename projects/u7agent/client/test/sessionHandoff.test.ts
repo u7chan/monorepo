@@ -74,9 +74,12 @@ test("引き継ぎのチップはメモありで未消費のときだけ出る",
   // 送信本文への合成は定型プロンプトと同じ経路 (チップの文と入力した文が一緒に届く)
   const chip = handoffSuggestion(handoff);
   assert.ok(chip);
-  assert.equal(suggestionSendText(chip.prompt, ""), HANDOFF_CHIP_PROMPT);
   assert.equal(
-    suggestionSendText(chip.prompt, " 追加の用事 "),
+    suggestionSendText(chip.prompt, "", () => true),
+    HANDOFF_CHIP_PROMPT,
+  );
+  assert.equal(
+    suggestionSendText(chip.prompt, " 追加の用事 ", () => true),
     `${HANDOFF_CHIP_PROMPT}\n\n追加の用事`,
     "チップの文と本文の合成順が違う",
   );
