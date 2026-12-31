@@ -254,18 +254,23 @@ test(
   { skip: !CAN_RUN_BASH && SKIP_REASON },
   async (t) => {
     const names = ["PI_GITHUB_RELAY_TOKEN", "GITHUB_RELAY_APP_PRIVATE_KEY", "GITHUB_RELAY_APP_PRIVATE_KEY_FILE"];
-    for (const name of names) process.env[name] = `leaked-${name}`;
+    for (const name of names) process.env[name] = "dummy";
     t.after(() => names.forEach((name) => delete process.env[name]));
     const service = createSandboxService({ token: TOKEN, rootCwd: mkdtempSync(join(tmpdir(), "pi-sbx-env-")) });
     const response = await service.app.request("/v1/tools/bash/execute", {
       method: "POST",
       headers: authHeaders(),
-      body: JSON.stringify({ params: { command: "echo ready; env" } }),
+      // 失敗時の表示に無関係な環境変数を出さないよう、有無だけを出力する
+      body: JSON.stringify({
+        params: {
+          command: `echo ready; for n in ${names.join(" ")}; do [ -z "${"$"}{!n+x}" ] || echo "LEAKED $n"; done`,
+        },
+      }),
     });
     const result = (await readEvents(response)).find((event) => event.type === "result");
     const text = eventText((result as { payload: unknown }).payload);
     assert.match(text, /ready/);
-    assert.doesNotMatch(text, /leaked-/);
+    assert.doesNotMatch(text, /LEAKED/);
   },
 );
 

@@ -482,32 +482,40 @@ test("gives the relay the registered App again after a restart or a change", opt
 test("a slow sync cannot put a removed App back into the relay", async () => {
   let app: { appId: string; privateKey: string } | null = { appId: "1", privateKey: "old" };
   let held: string | null = null;
-  let release = () => {};
-  const blocked = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const signal = () => {
+    let resolve = () => {};
+    const promise = new Promise<void>((done) => {
+      resolve = done;
+    });
+    return { promise, resolve };
+  };
+  const [started, blocked] = [signal(), signal()];
+  const methods: string[] = [];
   let first = true;
   const relay = createGithubRelayClient({
     baseUrl: "http://relay.test",
     token: RELAY_TOKEN,
     app: () => app,
     fetchImpl: async (_url, init) => {
+      methods.push(init?.method ?? "GET");
       if (init?.method === "PUT") held = "stored";
       else if (init?.method === "DELETE") held = null;
       else if (first) {
         first = false;
-        await blocked;
+        started.resolve();
+        await blocked.promise;
       }
       return Response.json({ fingerprint: held });
     },
   });
   const slow = relay.syncApp();
+  await started.promise;
   app = null;
   const removal = relay.syncApp();
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  release();
+  blocked.resolve();
   await Promise.all([slow, removal]);
   assert.equal(held, null);
+  assert.deepEqual(methods, ["GET", "PUT", "GET", "DELETE"]);
 });
 
 test("reads the outcome of a push without trusting the exit code alone", () => {
