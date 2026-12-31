@@ -104,6 +104,23 @@ export const GithubRelayRepositorySchema = z.object({
 
 export type GithubRelayRepository = z.infer<typeof GithubRelayRepositorySchema>;
 
+/** BFF が登録した App。中継はメモリにだけ持つ */
+export const GithubRelayAppBodySchema = z.object({ appId: z.string().min(1), privateKey: z.string().min(1) });
+
+export const GithubRelayAppStateSchema = z.object({
+  /** `githubAppFingerprint` の値。未登録は null */
+  fingerprint: z.string().nullable(),
+});
+
+export const GithubRelayAppCheckSchema = z.object({
+  slug: z.string(),
+  repositories: z.array(GithubRelayRepositorySchema),
+  /** インストールや権限の問題。App 自体は認証できている */
+  problem: z.string().nullable(),
+});
+
+export type GithubRelayAppCheck = z.infer<typeof GithubRelayAppCheckSchema>;
+
 /** GitHub の上限 */
 const PULL_REQUEST_TITLE_LENGTH = 256;
 const PULL_REQUEST_BODY_LENGTH = 65_536;

@@ -21,6 +21,9 @@ import type {
   ContentTrialResponse,
   ContentTrialStartResponse,
   CreateContentTrialBody,
+  GithubAppCheckResponse,
+  GithubManifestResponse,
+  GithubSettingsResponse,
   GitSettingsMutationResponse,
   GitSettingsResponse,
   ModelCatalogRefreshResponse,
@@ -480,3 +483,29 @@ export const applyBackupRestore = (file: File, targets: readonly BackupTarget[])
   );
 
 export const resetDefinitions = () => read<BackupResetResult>(client.api.backup.reset.$post());
+
+/** 設定 → GitHub。秘密鍵と PIN は送るだけで、どの応答にも返らない */
+export const getGithubSettings = async (): Promise<GithubSettingsResponse> => {
+  const res = await ensureOk(client.api.settings.github.$get());
+  return res.json();
+};
+
+export const putGithubPin = (newPin: string, currentPin?: string) =>
+  read<GithubSettingsResponse>(
+    client.api.settings.github.pin.$put({ json: { newPin, ...(currentPin === undefined ? {} : { currentPin }) } }),
+  );
+
+export const putGithubApp = (pin: string, appId: string, privateKey: string) =>
+  read<GithubSettingsResponse>(client.api.settings.github.app.$put({ json: { pin, appId, privateKey } }));
+
+export const deleteGithubApp = (pin: string) =>
+  read<GithubSettingsResponse>(client.api.settings.github.app.delete.$post({ json: { pin } }));
+
+/** GitHub の作成画面へ送るフォームの中身を受け取る */
+export const startGithubManifest = (pin: string) =>
+  read<GithubManifestResponse>(client.api.settings.github.manifest.$post({ json: { pin } }));
+
+export const completeGithubManifest = (code: string, state: string) =>
+  read<GithubSettingsResponse>(client.api.settings.github.manifest.complete.$post({ json: { code, state } }));
+
+export const checkGithubApp = () => read<GithubAppCheckResponse>(client.api.settings.github.check.$post());

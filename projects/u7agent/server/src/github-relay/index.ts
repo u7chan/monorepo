@@ -2,7 +2,6 @@
  * GitHub 中継の起動エントリ (BFF とは別コンテナ。同一イメージを command 差し替えで共用する)。
  * 環境変数は docs/github-relay.md を参照。
  */
-import { mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,13 +9,13 @@ import { serve } from "@hono/node-server";
 import { messageFor } from "../errors";
 import { probeLandlockStatus, landlockUnavailableMessage, resolveLandlockWrapper } from "../sandbox/landlock";
 import { createGithubCandidateStore } from "./candidates";
-import { createGitRunner, GIT_SYSTEM_READ_ROOTS, restrictsReads } from "./git-runner";
-import { createGithubApp, GITHUB_APP_KEY_ENV, loadGithubAppCredentials } from "./github-app";
+import { createGitRunner, restrictsReads } from "./git-runner";
+import { createGithubApp } from "./github-app";
 import { resolveGithubRelayPort } from "./port";
 import { GITHUB_RELAY_LIMITS } from "./protocol";
 import { createGithubPublications } from "./publications";
 import { createGithubRemote } from "./remote";
-import { createGithubRelayService } from "./service";
+import { createGithubRelayService, type GithubAppCredentialStore } from "./service";
 
 const SWEEP_INTERVAL_MS = 60_000;
 
@@ -24,10 +23,6 @@ async function main() {
   const port = resolveGithubRelayPort(process.env.GITHUB_RELAY_PORT);
   const hostname = process.env.GITHUB_RELAY_HOST || "0.0.0.0";
   const workDir = resolve(process.env.GITHUB_RELAY_DIR || join(homedir(), ".local", "share", "u7agent-github-relay"));
-  await mkdir(workDir, { recursive: true, mode: 0o700 });
-  const credentials = loadGithubAppCredentials(process.env, [...GIT_SYSTEM_READ_ROOTS, workDir]);
-  delete process.env[GITHUB_APP_KEY_ENV];
-  if (!credentials) console.warn("[u7agent-github-relay] GitHub App が未設定のため、候補の作成と公開はできません");
   const landlockExec = resolveLandlockWrapper();
   const landlock = await probeLandlockStatus(landlockExec);
   if (landlock.state !== "enabled") throw new Error(landlockUnavailableMessage(landlock));
@@ -44,7 +39,8 @@ async function main() {
     fileBytes: GITHUB_RELAY_LIMITS.basePackBytes,
     timeoutMs: GITHUB_RELAY_LIMITS.gitCommandMs,
   });
-  const github = createGithubApp({ credentials });
+  const credentials: GithubAppCredentialStore = { current: undefined, fingerprint: null };
+  const github = createGithubApp({ credentials: () => credentials.current });
   const store = await createGithubCandidateStore({
     workDir,
     git,
@@ -60,6 +56,7 @@ async function main() {
     token: process.env.PI_GITHUB_RELAY_TOKEN?.trim() ?? "",
     store,
     app: github,
+    credentials,
     publications,
   });
   const server = serve({ fetch: app.fetch, port, hostname }, (info) => {
@@ -73,8 +70,6 @@ async function main() {
         .catch(() => {}),
     SWEEP_INTERVAL_MS,
   );
-
-  void publications.recover();
 
   const shutdown = () => {
     clearInterval(sweeper);

@@ -38,7 +38,18 @@ test("表はタブを持つセクションだけを持ち、既定は一覧の�
   // タブを持たないセクションは表に無い。タブを持つ画面にするときは表へ足す
   assert.deepEqual(
     SETTINGS_SECTIONS.filter((item) => !isSettingsTabSection(item.section)).map((item) => item.section),
-    ["spaces", "agents", "prompts", "skills", "web-search", "voice-input", "session-title", "notifications", "git"],
+    [
+      "spaces",
+      "agents",
+      "prompts",
+      "skills",
+      "web-search",
+      "voice-input",
+      "session-title",
+      "notifications",
+      "git",
+      "github",
+    ],
   );
 });
 

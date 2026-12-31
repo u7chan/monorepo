@@ -35,6 +35,7 @@ import { createGithubClient } from "./github-repository";
 import { createSessionRoutes } from "./routes/sessions";
 import { createWebSearchSettingsRoutes } from "./routes/web-search";
 import { createVoiceInputRoutes } from "./routes/voice-input";
+import { createGithubSettingsRoutes } from "./routes/github-settings";
 import { createTitleSummaryRoutes } from "./routes/title-summary";
 import { createGitSettingsRoutes } from "./routes/git-settings";
 import { createSecretScope } from "./secrets";
@@ -95,6 +96,10 @@ import {
   UpdateWebSearchKeyBodySchema,
   UpdateWebSearchProviderBodySchema,
   UpdateVoiceInputKeyBodySchema,
+  CompleteGithubManifestBodySchema,
+  GithubPinBodySchema,
+  PutGithubAppBodySchema,
+  SetGithubPinBodySchema,
   WebSearchTestBodySchema,
   UpdateProviderMemoBodySchema,
   UpdatePromptBodySchema,
@@ -182,6 +187,7 @@ export async function createBffApp(opts: CreateBffAppOptions = {}) {
     webSearchTest,
     voiceInputSettings,
     voiceInputSession,
+    githubSettings,
     titleSummarySettings,
     gitSettings,
     serve,
@@ -215,6 +221,7 @@ export async function createBffApp(opts: CreateBffAppOptions = {}) {
     webSearchTest,
     voiceInputSettings,
     voiceInputSession,
+    githubSettings,
     titleSummarySettings,
     gitSettings,
     serve,
@@ -313,6 +320,7 @@ function registerDomainRoutes<E extends Env, S extends Schema>(app: Hono<E, S>, 
     sharedContentExclusionsRoutes,
     webSearchSettingsRoutes,
     voiceInputRoutes,
+    githubSettingsRoutes,
     titleSummaryRoutes,
     gitSettingsRoutes,
     secretRoutes,
@@ -922,6 +930,43 @@ function registerDomainRoutes<E extends Env, S extends Schema>(app: Hono<E, S>, 
     )
     .delete("/api/settings/voice-input/key", sameOriginOnly, appDataMutation, voiceInputRoutes.deleteKey)
     .post("/api/settings/voice-input/test", sameOriginOnly, appData, voiceInputRoutes.test)
+    .get("/api/settings/github", appData, githubSettingsRoutes.get)
+    .put(
+      "/api/settings/github/pin",
+      sameOriginOnly,
+      appDataMutation,
+      jsonBodyValidator(SetGithubPinBodySchema, requestBodyValidationHook),
+      (c) => githubSettingsRoutes.setPin(c, c.req.valid("json")),
+    )
+    .put(
+      "/api/settings/github/app",
+      sameOriginOnly,
+      appDataMutation,
+      jsonBodyValidator(PutGithubAppBodySchema, requestBodyValidationHook),
+      (c) => githubSettingsRoutes.putApp(c, c.req.valid("json")),
+    )
+    .post(
+      "/api/settings/github/app/delete",
+      sameOriginOnly,
+      appDataMutation,
+      jsonBodyValidator(GithubPinBodySchema, requestBodyValidationHook),
+      (c) => githubSettingsRoutes.deleteApp(c, c.req.valid("json")),
+    )
+    .post(
+      "/api/settings/github/manifest",
+      sameOriginOnly,
+      appDataMutation,
+      jsonBodyValidator(GithubPinBodySchema, requestBodyValidationHook),
+      (c) => githubSettingsRoutes.startManifest(c, c.req.valid("json")),
+    )
+    .post(
+      "/api/settings/github/manifest/complete",
+      sameOriginOnly,
+      appDataMutation,
+      jsonBodyValidator(CompleteGithubManifestBodySchema, requestBodyValidationHook),
+      (c) => githubSettingsRoutes.completeManifest(c, c.req.valid("json")),
+    )
+    .post("/api/settings/github/check", sameOriginOnly, appData, githubSettingsRoutes.check)
     .get("/api/settings/git", appData, gitSettingsRoutes.list)
     .put(
       "/api/settings/git",
@@ -1005,6 +1050,7 @@ function createBffRoutes(context: Awaited<ReturnType<typeof createBffContext>>, 
     webSearchTest,
     voiceInputSettings,
     voiceInputSession,
+    githubSettings,
     titleSummarySettings,
     titleSummaryTest,
     gitSettings,
@@ -1098,6 +1144,7 @@ function createBffRoutes(context: Awaited<ReturnType<typeof createBffContext>>, 
   const webSearchSettingsRoutes = createWebSearchSettingsRoutes({ webSearchSettings, test: webSearchTest });
   // 音声入力はキーが write-only。中継は raw の SDP を受けるため raw 本文の段で登録する
   const voiceInputRoutes = createVoiceInputRoutes({ voiceInputSettings, voiceInputSession });
+  const githubSettingsRoutes = createGithubSettingsRoutes({ githubSettings });
   const titleSummaryRoutes = createTitleSummaryRoutes({ titleSummarySettings, test: titleSummaryTest });
   // Git の設定は全会話の commit identity を変えられるため、PUT / DELETE だけ same-origin 要求に絞る
   const gitSettingsRoutes = createGitSettingsRoutes({ gitSettings });
@@ -1149,6 +1196,7 @@ function createBffRoutes(context: Awaited<ReturnType<typeof createBffContext>>, 
     sharedContentExclusionsRoutes,
     webSearchSettingsRoutes,
     voiceInputRoutes,
+    githubSettingsRoutes,
     titleSummaryRoutes,
     gitSettingsRoutes,
     secretRoutes,

@@ -28,6 +28,8 @@ import { allowPrivateCostHost, createContentCostCatalog, type ContentCostOptions
 import { WebSearchSettingsService } from "./web-search-settings";
 import type { WebSearchTest } from "./web-search-test";
 import { VoiceInputSettingsService } from "./voice-input";
+import { createGithubRelayClientFromEnv } from "./github-relay/client";
+import { GithubSettingsService } from "./github-settings";
 import { VoiceInputSessionService, type VoiceInputSessionTiming } from "./voice-input-session";
 import { TitleSummarySettingsService } from "./title-summary-settings";
 import { GitSettingsService } from "./git-settings";
@@ -121,6 +123,8 @@ export type CreateBffAppOptions = {
   webSearchTestFetch?: typeof fetch;
   /** 音声入力の疎通確認と Realtime 中継用。省略時は globalThis.fetch */
   voiceInputFetch?: typeof fetch;
+  /** GitHub 中継への要求のテスト用。省略時は globalThis.fetch */
+  githubRelayFetch?: typeof fetch;
   /** Realtime 中継の段の期限（テストで縮める）。省略時は既定 */
   voiceInputSessionTiming?: VoiceInputSessionTiming;
   /** Cloudflare API のテスト用。省略時は globalThis.fetch */
@@ -256,6 +260,7 @@ export type BffContext = {
   webSearchSettings: WebSearchSettingsService;
   /** 音声入力の OpenAI Platform のキー (設定 → 音声入力)。行が無い = キー未設定で、トグルは持たない */
   voiceInputSettings: VoiceInputSettingsService;
+  githubSettings: GithubSettingsService;
   /** Realtime セッションの中継。キーの利用判定は voiceInputSettings と共有する */
   voiceInputSession: VoiceInputSessionService;
   /** 設定画面のテスト検索。実行環境を作れない起動 (pi なし) は null */
@@ -370,6 +375,7 @@ export async function createBffContext(opts: CreateBffAppOptions = {}): Promise<
     webSearchSettings: integration.webSearchSettings,
     webSearchTest: integration.webSearchTest,
     voiceInputSettings: integration.voiceInputSettings,
+    githubSettings: integration.githubSettings,
     voiceInputSession: integration.voiceInputSession,
     titleSummarySettings: integration.titleSummarySettings,
     titleSummaryTest: integration.titleSummaryTest,
@@ -624,6 +630,7 @@ type IntegrationStage = {
   webSearchSettings: WebSearchSettingsService;
   webSearchTest: WebSearchTest | null;
   voiceInputSettings: VoiceInputSettingsService;
+  githubSettings: GithubSettingsService;
   voiceInputSession: VoiceInputSessionService;
   titleSummarySettings: TitleSummarySettingsService;
   titleSummaryGenerate: TitleSummaryGenerate | null;
@@ -668,6 +675,22 @@ async function applyIntegrationSettings(input: {
     ...(opts.voiceInputFetch === undefined ? {} : { fetchImpl: opts.voiceInputFetch }),
     ...(opts.voiceInputSessionTiming === undefined ? {} : { timing: opts.voiceInputSessionTiming }),
   });
+  const githubRelay = createGithubRelayClientFromEnv(
+    process.env,
+    () => githubSettings.registration(),
+    opts.githubRelayFetch,
+  );
+  const githubSettings: GithubSettingsService = new GithubSettingsService({
+    db: appDb,
+    runtimeAvailable: runtime.available,
+    retainSecret: runtime.retainSecret,
+    cipher: keys.appCipher,
+    relay: githubRelay,
+    ...(opts.githubFetch === undefined ? {} : { fetchImpl: opts.githubFetch }),
+  });
+  await githubSettings.applyStored();
+  // 中継の起動を待たない。途中で終わった公開の照合は、中継が App を受け取ったときに始まる
+  void githubSettings.syncRelay();
   // テスト検索はツールと同じ runner と同じ設定の写しを使う (画面とチャットで結果が食い違わない)
   const webSearchTest = runtime.webSearchTest(() => webSearchSettings.runtime(), opts.webSearchTestFetch);
   // 会話タイトルの AI 要約はモデル / 定義を DB で持つ。生成は会話ストアが判定し、ここは設定と 1 回の呼び出しだけ。
@@ -703,6 +726,7 @@ async function applyIntegrationSettings(input: {
     webSearchSettings,
     webSearchTest,
     voiceInputSettings,
+    githubSettings,
     voiceInputSession,
     titleSummarySettings,
     titleSummaryGenerate,

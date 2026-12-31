@@ -15,6 +15,7 @@ import {
   FolderIcon,
   GaugeIcon,
   GitBranchIcon,
+  GitHubIcon,
   ImageIcon,
   KeyIcon,
   MicrophoneIcon,
@@ -42,6 +43,7 @@ const SECTION_ICONS: Record<SettingsSection, ReactNode> = {
   appearance: <ThemeIcon />,
   files: <FileIcon />,
   git: <GitBranchIcon />,
+  github: <GitHubIcon />,
   backup: <DownloadIcon />,
   runtime: <GaugeIcon />,
 };

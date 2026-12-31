@@ -173,6 +173,24 @@
 }
 ```
 
+## GitHub の設定
+
+設定 → GitHub（`/settings/github`）の App の登録と承認用の PIN を持つ。考え方は [github-relay.md](github-relay.md#登録)、サービスは `server/src/github-settings.ts` を正とする。
+
+| メソッド | パス | 説明 |
+| --- | --- | --- |
+| GET | `/api/settings/github` | 登録の状態。秘密鍵と PIN は返さず、復号も外部通信もしない |
+| PUT | `/api/settings/github/pin` | `{ newPin, currentPin? }`。2 回目以降は `currentPin` が要る |
+| PUT | `/api/settings/github/app` | `{ pin, appId, privateKey }`。作成済みの App を登録する |
+| POST | `/api/settings/github/app/delete` | `{ pin }`。登録を消す。GitHub 側の App は残る |
+| POST | `/api/settings/github/manifest` | `{ pin }`。GitHub へ送るフォームの `action` と `manifest` を返す |
+| POST | `/api/settings/github/manifest/complete` | `{ code, state }`。GitHub から戻った後の登録 |
+| POST | `/api/settings/github/check` | 中継を通して App の名前と使えるリポジトリを確かめる |
+
+- 変更系の応答は GET と同じ形。すべて `sameOriginOnlyGuard` を通す
+- PIN の失敗は `code` で分ける（`pin_unset` 409 / `pin_invalid` 403 / `pin_locked` 429）。保存できないときは 503 `state: "not_stored"`、GitHub か中継の失敗は 502 / 504
+- `problem` は、App は認証できたがインストールや権限が足りない場合の案内で、200 で返す
+
 ## 音声入力の設定
 
 設定 → 音声入力（`/settings/voice-input`）の OpenAI Platform のキーを持つ。**行が無い = キー未設定**で、有効 / 無効のトグルは持たない（キーが保存され、復号できるときだけ録音の入口を出す）。サービスは `server/src/voice-input.ts`、保存形式と AAD は [secrets.md](secrets.md#アプリ-db-に保存する-apiキーと-webhook-url) を正とする。

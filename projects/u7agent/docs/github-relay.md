@@ -6,7 +6,7 @@
 
 ## 分ける理由
 
-- 未信頼の git データの処理と、GitHub App の秘密鍵を、BFF と LLM 認証情報から離すため。BFF は子プロセスを起こさない
+- 未信頼の git データの処理を、BFF と LLM 認証情報から離すため。BFF は子プロセスを起こさない
 - サンドボックスに書き込みの資格情報を渡すと、`bash` から承認を通さずに push できる。サンドボックスは読み取りだけにし、公開する内容は必ず中継を通す
 
 ## 流れ
@@ -37,7 +37,7 @@
 ## git の実行
 
 - 環境を継承せず、設定ファイル・フック・資格情報ヘルパーを無効にする
-- サンドボックスと同じ Landlock ラッパーを通し、読み取り先をシステムのライブラリや証明書と作業ディレクトリに、書き込み先を対象のリポジトリに、通信を GitHub との送受信のときの 443 に限る。Landlock は中継本体の `/proc/<pid>/environ` も読めなくするため、環境変数で受け取った秘密値も git から届かない。ファイルで渡す App の秘密鍵も読み取り先に含めず、含まれる場所に置かれていたら起動しない。読み取りの制限に対応しない古いラッパーでも、起動時に試して止める。Landlock が使えなければ起動しない
+- サンドボックスと同じ Landlock ラッパーを通し、読み取り先をシステムのライブラリや証明書と作業ディレクトリに、書き込み先を対象のリポジトリに、通信を GitHub との送受信のときの 443 に限る。Landlock は中継本体の `/proc/<pid>/environ` も読めなくするため、環境変数で受け取った接続トークンも git から届かない。App の秘密鍵は中継のメモリにだけあり、ファイルにも環境変数にも置かない。読み取りの制限に対応しない古いラッパーでも、起動時に試して止める。Landlock が使えなければ起動しない
 - メモリ、ファイルサイズ、時間に上限を付け、検査は 1 件ずつ行う
 - 整合性の検査（`index-pack --strict`）は受け取ったオブジェクトにだけ行う。base は GitHub が配る履歴を信頼する。古い履歴には厳密な検査に通らないものがあり、対象にすると使えないリポジトリが出る
 
@@ -46,7 +46,30 @@
 - 非公開の App を 1 つ、自分のアカウントだけに入れて使う。webhook は使わない。権限は Contents と Pull requests の書き込みだけで、Workflows は付けない。使えるリポジトリは GitHub のインストール設定で選び、中継には許可リストを持たない
 - トークンは使うたびに発行し、保存しない。一覧には `metadata: read` だけ、照合には対象 1 リポジトリの `pull_requests: read` だけ、公開には対象 1 リポジトリの書き込みだけを付ける。App に余分な権限を付けても、発行するトークンには含めない
 - push のトークンは、git の引数ではなく環境変数で渡す。引数は他のプロセスから読める
-- GitHub の応答は、エラーの `message` だけを取り出して返す。App の未設定、鍵の誤り、未インストール、停止、権限不足、選ばれていないリポジトリは、別々の文言にする
+- GitHub の応答は、エラーの `message` だけを取り出して返す。App の未登録、鍵の誤り、未インストール、停止、権限不足、選ばれていないリポジトリは、別々の文言にする
+
+### 登録
+
+設定 → GitHub（`/settings/github`）で行う。実装は `server/src/github-settings.ts`。
+
+- [App Manifest](https://docs.github.com/en/apps/sharing-github-apps/registering-a-github-app-from-a-manifest) で作ると、権限を間違えず、秘密鍵を人が扱わずに済む。作成済みの App は手でも登録できる
+- GitHub から戻ったときの照合は、使い捨ての `state` で行う。秘密鍵と引き換える `code` は、読んだらすぐ URL から消す
+- App の紹介ページに出る URL は固定の値にし、配備先の URL を載せない。戻り先の URL だけは GitHub へ渡る
+- 秘密鍵は、ほかの API キーと同じ方式で BFF が暗号化して保存する（[secrets.md](secrets.md#アプリ-db-に保存する-apiキーと-webhook-url)）。中継だけに置く案は、中継に登録画面と永続化が要り、設定の場所も分かれるので採らなかった。BFF はもともと公開を指示できるため、増えるリスクは限られる
+- 中継は App をメモリにだけ持つ。BFF は中継を使う前に毎回、登録と中継の App が同じかをハッシュで比べ、違えば渡し直す。中継だけを再起動しても、登録し直さずに使える
+- 途中で終わった公開の照合は、中継が App を受け取ったときに始める
+
+### 承認用の PIN
+
+BFF の API にはログインが無い。サンドボックスから BFF に届く配備では、エージェントが App を差し替えたり、公開を自分で承認したりできてしまう。画面を操作している人だけが通れるよう、App の変更に PIN を求める。公開の承認でも同じ PIN を使う。
+
+- 最初の設定だけは PIN なしで受け付ける。エージェントを動かす前に設定する
+- 元に戻せない形で保存し、続けて間違えると一定時間受け付けない。間違いの回数はメモリにだけ持つ
+- 画面からは解除できない。解除できると、エージェントにも解除できる。忘れたときは、BFF のコンテナで次を実行して消し、画面で決め直す（App の登録は残る）
+
+```sh
+node -e 'new (require("node:sqlite").DatabaseSync)(process.argv[1]).exec("UPDATE github_settings SET pinHash = NULL, pinSalt = NULL")' "$PI_SESSION_STORE/u7agent.db"
+```
 
 ## 公開
 
@@ -87,6 +110,10 @@ GitHub へ書き込む前に段階をディスクへ同期する。段階の意�
 | POST | `/v1/candidates?owner=&repo=&base=` | 本文は git bundle。`base` を省略すると既定ブランチ |
 | GET | `/v1/candidates/:id` | 候補を返す。期限切れは 404 |
 | DELETE | `/v1/candidates/:id` | 候補を消す。無くても 204 |
+| GET | `/v1/app` | 登録中の App のハッシュ。未登録は `null` |
+| PUT | `/v1/app` | `{ appId, privateKey }`。App を受け取り、途中だった公開を照合する |
+| DELETE | `/v1/app` | App を忘れる |
+| GET | `/v1/app/check` | App の名前、使えるリポジトリ、足りない設定 |
 | GET | `/v1/repositories` | App で選ばれている公開リポジトリ |
 | POST | `/v1/publications` | `{ candidateId, title, body }`。公開の内容とブランチ名を固定する |
 | GET | `/v1/publications/:id` | 公開の記録 |
@@ -107,7 +134,5 @@ u7agent と同じイメージを `command: ["node", "--import", "tsx", "src/gith
 | `GITHUB_RELAY_PORT` | 中継 | 待受ポート（既定 9419）。サンドボックスの `bash` から接続できるポートを指定すると起動しない |
 | `GITHUB_RELAY_HOST` | 中継 | 待受アドレス（既定 `0.0.0.0`） |
 | `GITHUB_RELAY_DIR` | 中継 | 作業ディレクトリ（既定は `~/.local/share/u7agent-github-relay`）。配下の `bases` と `candidates` は起動時に消える。`publications` は公開の記録で、復旧に使うため永続化する（終わったものは 30 日で消える） |
-| `GITHUB_RELAY_APP_ID` | 中継 | GitHub App の App ID か Client ID |
-| `GITHUB_RELAY_APP_PRIVATE_KEY_FILE` | 中継 | 秘密鍵（PEM）のファイル。値で渡すなら `GITHUB_RELAY_APP_PRIVATE_KEY`（改行は `\n` でもよい）。BFF とサンドボックスには渡さない |
 
-App の設定が無くても起動するが、候補の作成と公開は 503 になる。鍵を読めなければ起動しない。
+App は設定画面から登録する。登録されるまでも起動するが、候補の作成と公開は 503 になる。

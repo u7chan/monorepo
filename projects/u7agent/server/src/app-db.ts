@@ -6,6 +6,8 @@
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { AppDbSchema, APP_DB_SCHEMA_VERSION } from "./app-db-schema";
+import type { StoredPin } from "./approval-pin";
+import type { GithubSettingsRow } from "./github-settings";
 import { SPACES_DIR_REL, spaceDirRel } from "./app-paths";
 import { jsonArrayColumn, jsonObject, optionalBlob, optionalNumber, optionalText, text, type Row } from "./db-values";
 import { httpError, messageFor } from "./http";
@@ -1949,6 +1951,65 @@ export class AppDb {
   /** 行を消して未設定へ戻す。未設定でも false を返すだけで失敗にはしない (復号不要) */
   deleteVoiceInputSettings(): boolean {
     return this.#secretQuery((db) => db.prepare("DELETE FROM voice_input_settings WHERE id = 1").run().changes > 0);
+  }
+
+  /** 行が無ければどちらも null。欠けた列を「未設定」と読み違えると PIN を決め直せるため、例外にする */
+  readGithubSettings(): GithubSettingsRow {
+    const row = this.#secretQuery(
+      (db) => db.prepare("SELECT * FROM github_settings WHERE id = 1").get() as Row | undefined,
+    );
+    if (!row) return { pin: null, app: null };
+    const [hash, salt] = [optionalBlob(row.pinHash), optionalBlob(row.pinSalt)];
+    const appId = optionalText(row.appId);
+    const secret = storedAppSecretOf(row, "github_settings");
+    if ((hash === null) !== (salt === null) || (appId === undefined) !== (secret === null)) {
+      throw new Error("github_settings row is incomplete");
+    }
+    return {
+      pin: hash && salt ? { hash, salt } : null,
+      app: appId !== undefined && secret ? { appId, slug: optionalText(row.appSlug) ?? null, secret } : null,
+    };
+  }
+
+  saveGithubPin({ hash, salt }: StoredPin): void {
+    this.#secretQuery((db) =>
+      db
+        .prepare(
+          `INSERT INTO github_settings (id, pinHash, pinSalt) VALUES (1, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET pinHash = excluded.pinHash, pinSalt = excluded.pinSalt`,
+        )
+        .run(hash, salt),
+    );
+  }
+
+  saveGithubApp({ appId, slug, secret }: NonNullable<GithubSettingsRow["app"]>): void {
+    this.#secretQuery((db) =>
+      db
+        .prepare(
+          `INSERT INTO github_settings (id, appId, appSlug, ciphertext, nonce, keyVersion) VALUES (1, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET appId = excluded.appId, appSlug = excluded.appSlug,
+             ciphertext = excluded.ciphertext, nonce = excluded.nonce, keyVersion = excluded.keyVersion`,
+        )
+        .run(appId, slug, secret.ciphertext, secret.nonce, secret.keyVersion),
+    );
+  }
+
+  saveGithubAppSlug(slug: string): void {
+    this.#secretQuery((db) =>
+      db.prepare("UPDATE github_settings SET appSlug = ? WHERE id = 1 AND appId IS NOT NULL").run(slug),
+    );
+  }
+
+  /** App の登録だけを消し、PIN は残す */
+  deleteGithubApp(): void {
+    this.#secretQuery((db) =>
+      db
+        .prepare(
+          `UPDATE github_settings SET appId = NULL, appSlug = NULL, ciphertext = NULL, nonce = NULL, keyVersion = NULL
+           WHERE id = 1`,
+        )
+        .run(),
+    );
   }
 
   /** 行が無い / 形が崩れているときは undefined（未取得として SDK カタログへ落とす。health の失敗にはしない） */
