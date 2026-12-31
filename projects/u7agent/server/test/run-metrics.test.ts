@@ -164,13 +164,18 @@ function scriptedSession(run: (session: ScriptedSession) => void): ScriptedSessi
   return session as unknown as ScriptedSession;
 }
 
-function createStore(session: PiSessionLike, notifications?: NotificationService | null): SessionStore {
+function createStore(
+  session: PiSessionLike,
+  notifications?: NotificationService | null,
+  runMetrics?: AppDb,
+): SessionStore {
   return new SessionStore({
     pi: { createSession: async () => ({ session }) } as unknown as PiRuntimeLike,
     catalog: createAgentCatalog(),
     masker: createSecretMasker([]),
     rootCwd: CWD,
     notifications: notifications ?? null,
+    runMetrics: runMetrics ?? null,
   });
 }
 
@@ -257,7 +262,7 @@ test("run_end / runOutcomes / 履歴 / 通知は同じ所要時間になり、�
   const db = AppDb.open({ storeDir: null });
   const notifications = new NotificationService({ db, fetchImpl: impl, cipher: testAppCipher() });
   notifications.save({ webhookUrl: WEBHOOK, enabled: true });
-  const store = createStore(session, notifications);
+  const store = createStore(session, notifications, db);
   try {
     const record = await store.create({ notify: true });
     const events: EventEntry[] = [];
@@ -285,6 +290,9 @@ test("run_end / runOutcomes / 履歴 / 通知は同じ所要時間になり、�
     assert.equal(runEnd.data.durationMs, 10_000, "回答待ちを引いた 10 秒");
     assert.equal(record.runOutcomes.get(runId)?.durationMs, runEnd.data.durationMs, "控えと run_end が同じ値");
     assert.equal(record.runOutcomes.get(runId)?.outcome, "completed");
+    const [saved] = db.loadRunMetrics(record.id);
+    assert.equal(saved.waitMs, 180_000, "回答待ちは差し引かずに別の値で保存する");
+    assert.equal((saved.endedAt ?? 0) - saved.startedAt, 190_000);
 
     const history = store.history(record, {});
     assert.ok(history.ok);

@@ -27,8 +27,8 @@ export interface HistoryClearPort {
   saveMeta(meta: SessionMeta): Promise<void>;
   /** 確定後: live な record を open から外し、未完了の保存を流す */
   releaseRecord(record: SessionRecord): Promise<void>;
-  /** 応答の実測行。履歴の削除に成功した後だけ消す */
-  deleteAssistantMetrics(id: string): void;
+  /** 応答と実行の実測行。履歴の削除に成功した後だけ消す */
+  deleteMetrics(id: string): void;
 }
 
 /** 確定に使う meta を組み立てる口。undefined は現世代で消すものが無い */
@@ -86,7 +86,7 @@ export async function cleanupHistoryClear(
   } catch {
     return true;
   }
-  port.deleteAssistantMetrics(input.id);
+  port.deleteMetrics(input.id);
   const cleared: SessionMeta = { ...input.meta };
   delete cleared.historyCleanup;
   try {

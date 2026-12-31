@@ -62,8 +62,8 @@ function fakePort(options: { current?: SessionMeta; saveError?: Error } = {}) {
       calls.push("releaseRecord");
       return Promise.resolve();
     },
-    deleteAssistantMetrics: () => {
-      calls.push("deleteAssistantMetrics");
+    deleteMetrics: () => {
+      calls.push("deleteMetrics");
     },
   };
   return { port, calls, saved };
@@ -201,7 +201,7 @@ test("片付けは履歴を消し、実測を消してから片付けの印を�
     });
     assert.equal(cleanupPending, false);
     assert.equal(existsSync(sessionJsonlPath(id, storeDir)), false);
-    assert.deepEqual(calls, ["releaseRecord", "deleteAssistantMetrics", "save"]);
+    assert.deepEqual(calls, ["releaseRecord", "deleteMetrics", "save"]);
     assert.equal(saved.at(-1)?.historyCleanup, undefined);
     assert.equal(saved.at(-1)?.historyGeneration, "g2");
   } finally {

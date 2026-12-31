@@ -143,6 +143,7 @@ test("クリアは履歴だけを消し、会話の行・設定・時刻・HANDO
       assert.equal((await bff.app.request(`/api/sessions/${id}/notify`, jsonPatch({ notify: true }))).status, 200);
       // 応答の実測は履歴と同じくクリアで消す (会話 id は残るため、消さないと孤児行になる)
       await waitFor(() => bff.appDb.loadAssistantMetrics(id).length === 1, 3000, "metrics row");
+      assert.equal(bff.appDb.loadRunMetrics(id).length, 1);
 
       const before = await payloadOf(bff, id);
       const beforeMeta = await readMeta(id, paths.store);
@@ -168,6 +169,7 @@ test("クリアは履歴だけを消し、会話の行・設定・時刻・HANDO
       assert.equal(existsSync(sessionJsonlPath(id, paths.store)), false);
       assert.equal(existsSync(sessionSendsPath(id, paths.store)), false);
       assert.deepEqual(bff.appDb.loadAssistantMetrics(id), []);
+      assert.deepEqual(bff.appDb.loadRunMetrics(id), []);
       assert.equal((await bff.app.request(`/api/sessions/${id}/raw`)).status, 404);
       const history = await jsonBody(bff.app.request(`/api/sessions/${id}/history`));
       assert.deepEqual(history.items, []);

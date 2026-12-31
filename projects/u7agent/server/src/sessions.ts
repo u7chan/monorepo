@@ -38,7 +38,7 @@ import {
   type ForkSessionFiles,
   type ForkSessionPort,
 } from "./fork-session";
-import type { AssistantMetricsRow, AssistantMetricsStore, CwdKeyStore } from "./app-db";
+import type { AssistantMetricsRow, AssistantMetricsStore, CwdKeyStore, RunMetricsStore } from "./app-db";
 import { busyError, httpError, messageFor, type HttpError } from "./errors";
 import { sandboxFailureStatus } from "./http";
 import { allowsNaturalInvocation, type AgentCatalog } from "./agents";
@@ -77,6 +77,7 @@ import { createSecretMasker, type SecretMasker } from "./redact";
 import { classifyRunError, composeRunError, retryWaitingText } from "./error-classify";
 import { computeMessageMetrics, createRunEventBridge, type RunSettlement } from "./run-events";
 import { runDurationMs } from "./run-metrics";
+import { askUserWaitTotalMs } from "./wait-total";
 import { withoutThinking } from "./live-thinking";
 import { KeyedSerialLock } from "./serial-lock";
 import type {
@@ -92,7 +93,7 @@ import type {
 } from "./session-record";
 import { historyTailOf, projectSessionPayload, projectSessionSummary } from "./session-payload";
 import { batchesSteering, sdkQueueLength, takenSendIdsOf } from "./session-steering";
-import { RunOutcomeSchema } from "./schema";
+import { RunOutcomeSchema, type RunOutcome } from "./schema";
 import {
   normalizeTitleText,
   TITLE_MAX,
@@ -304,6 +305,8 @@ export interface SessionStoreOptions {
    * 読み書きは best-effort で、失敗してもランとセッションの操作は止めない
    */
   assistantMetrics?: AssistantMetricsStore | null;
+  /** 実行の所要時間と結末の保存先。未指定時と失敗時の扱いは `assistantMetrics` と同じ */
+  runMetrics?: RunMetricsStore | null;
   /** BFF 側のワークスペース root (作業フォルダの絶対パス解決用) */
   rootCwd?: string;
   /** 完了通知の送信先。未指定なら通知しない (テスト・未設定のデプロイ) */
@@ -457,6 +460,8 @@ export class SessionStore {
   serveCommands: ServeCommandLookup | null;
   /** 応答メトリクスの保存先。null は保存も読み戻しもしない */
   assistantMetrics: AssistantMetricsStore | null;
+  /** 実行の所要時間と結末の保存先。null は保存も読み戻しもしない */
+  runMetrics: RunMetricsStore | null;
   rootCwd: string;
   /** ストア上のメタデータ。live な record の分も持つ */
   descriptors: Map<string, SessionMeta>;
@@ -518,6 +523,7 @@ export class SessionStore {
     cwdKeys,
     serveCommands,
     assistantMetrics,
+    runMetrics,
     rootCwd,
     notifications,
     writeSends,
@@ -538,6 +544,7 @@ export class SessionStore {
     this.cwdKeys = cwdKeys ?? null;
     this.serveCommands = serveCommands ?? null;
     this.assistantMetrics = assistantMetrics ?? null;
+    this.runMetrics = runMetrics ?? null;
     this.rootCwd = rootCwd ?? process.cwd();
     this.notifications = notifications ?? null;
     this.titleSummary = titleSummary ?? null;
@@ -1010,7 +1017,7 @@ export class SessionStore {
             : `会話履歴の片付けが残っています。旧履歴を削除できませんでした: ${messageFor(error)}`,
         );
       }
-      this.deleteAssistantMetrics(id);
+      this.deleteMetrics(id);
       current = { ...meta };
       delete current.handoffCleanup;
       delete current.historyCleanup;
@@ -1076,6 +1083,7 @@ export class SessionStore {
     if (current.titleRequest) record.titleRequest = current.titleRequest;
     // 実測は再起動・sweep でメモリから消えるため、DB に写した行を応答IDで引き当てる
     record.savedMetrics = this.loadSavedMetrics(id);
+    this.restoreRunOutcomes(record);
     // 送信対応は JSONL の entry へ写した注記を正とする (entry の存在が証跡なので、本文や時刻での
     // 推測をしない)。未送信の記録は、その注記に載っている送信だけを保存済みとして外す
     const sends = this.storeDir ? readSessionSends(this.storeDir, id) : emptySessionSends();
@@ -1215,13 +1223,55 @@ export class SessionStore {
     });
   }
 
+  /** 終了を記録できなかった実行は所要時間が決まらないため、結末を載せない */
+  private restoreRunOutcomes(record: SessionRecord): void {
+    try {
+      for (const row of this.runMetrics?.loadRunMetrics(record.id) ?? []) {
+        if (row.endedAt === null || row.waitMs === null || row.outcome === null) continue;
+        record.runInitialSends.set(row.runId, row.initialSendId);
+        record.runOutcomes.set(row.runId, {
+          durationMs: Math.max(0, row.endedAt - row.startedAt - row.waitMs),
+          outcome: row.outcome,
+        });
+      }
+    } catch (error) {
+      console.warn(`[u7agent] run metrics load failed: ${this.masker.mask(messageFor(error))}`);
+    }
+  }
+
+  private recordRunMetrics(
+    record: SessionRecord,
+    run: RunState,
+    sentAt: number,
+    end?: { endedAt: number; waitMs: number; outcome: RunOutcome },
+  ): void {
+    // `deleting` では止めない: 削除が途中で失敗すると会話は残り、終了だけが記録から欠ける
+    if (this.records.get(record.id) !== record) return;
+    try {
+      this.runMetrics?.recordRunMetrics({
+        sessionId: record.id,
+        runId: run.id,
+        initialSendId: run.initialSendId,
+        sentAt,
+        startedAt: run.startedAt,
+        endedAt: end?.endedAt ?? null,
+        waitMs: end?.waitMs ?? null,
+        outcome: end?.outcome ?? null,
+        copied: false,
+      });
+    } catch (error) {
+      console.warn(`[u7agent] run metrics save failed: ${this.masker.mask(messageFor(error))}`);
+    }
+  }
+
   /** 履歴の削除が成功した後にだけ呼ぶ。先に消すと、残った履歴から引けない行だけが消える */
-  private deleteAssistantMetrics(id: string): void {
+  private deleteMetrics(id: string): void {
     try {
       this.assistantMetrics?.deleteAssistantMetrics(id);
+      this.runMetrics?.deleteRunMetrics(id);
     } catch (error) {
       // 孤児行は残り得るが、セッションの削除を失敗にしない
-      console.warn(`[u7agent] assistant metrics delete failed: ${this.masker.mask(messageFor(error))}`);
+      console.warn(`[u7agent] metrics delete failed: ${this.masker.mask(messageFor(error))}`);
     }
   }
 
@@ -1942,7 +1992,7 @@ export class SessionStore {
     // 実行IDは開始前に振り、受理記録へ一緒に書く (未送信の記録を 2 回書かない)
     const runId = randomBytes(8).toString("hex");
     this.rememberUnsent(record, sendId, text, runId);
-    const run = this.startRun(record, text, sendId, runId);
+    const run = this.startRun(record, text, sendId, { runId });
     return { queued: false, queueDepth: 0, sendId, runId: run.id, ...this.consumeHandoff(record) };
   }
 
@@ -3285,7 +3335,7 @@ export class SessionStore {
         await this.deleteSessionFolders(folders);
       }
       if (this.storeDir) await removeSessionDir(this.storeDir, id);
-      this.deleteAssistantMetrics(id);
+      this.deleteMetrics(id);
       this.descriptors.delete(id);
       return true;
     } finally {
@@ -3543,7 +3593,7 @@ export class SessionStore {
         // dispose 後の書込みを drain してから消す (削除後に書き戻されて未送信が復活しないように)
         await this.recordWrites.drain(record);
       },
-      deleteAssistantMetrics: (sessionId) => this.deleteAssistantMetrics(sessionId),
+      deleteMetrics: (sessionId) => this.deleteMetrics(sessionId),
     };
   }
 
@@ -3677,7 +3727,7 @@ export class SessionStore {
         this.records.delete(id);
         await this.recordWrites.drain(record);
       },
-      deleteAssistantMetrics: (sessionId) => this.deleteAssistantMetrics(sessionId),
+      deleteMetrics: (sessionId) => this.deleteMetrics(sessionId),
     };
   }
 
@@ -3945,8 +3995,8 @@ export class SessionStore {
       requireParentWorkdir: (workdir) => this.requireForkSourceWorkdir(workdir),
       saveParent: (record) => this.persist(record),
       flushParent: (record) => this.flush(record),
-      copyAssistantMetrics: (fromId, toId) => this.copyAssistantMetrics(fromId, toId),
-      deleteAssistantMetrics: (sessionId) => this.deleteAssistantMetrics(sessionId),
+      copyMetrics: (fromId, toId, runIds) => this.copyMetrics(fromId, toId, runIds),
+      deleteMetrics: (sessionId) => this.deleteMetrics(sessionId),
       registerChild: (id, next) => {
         this.descriptors.set(id, next);
       },
@@ -3960,16 +4010,19 @@ export class SessionStore {
     };
   }
 
-  /** 応答の実測を子の session_id へ写す。派生データなので失敗しても分岐を止めない */
-  private copyAssistantMetrics(fromId: string, toId: string): void {
-    const store = this.assistantMetrics;
-    if (!store) return;
+  /** 応答と実行の実測を子の session_id へ写す。表示用の値なので失敗しても分岐を止めない */
+  private copyMetrics(fromId: string, toId: string, runIds: ReadonlySet<string>): void {
     try {
-      for (const row of store.loadAssistantMetrics(fromId)) {
-        store.recordAssistantMetrics({ ...row, sessionId: toId });
+      for (const row of this.assistantMetrics?.loadAssistantMetrics(fromId) ?? []) {
+        this.assistantMetrics?.recordAssistantMetrics({ ...row, sessionId: toId });
+      }
+      for (const row of this.runMetrics?.loadRunMetrics(fromId) ?? []) {
+        // 複製中に親で始まった実行は子の履歴に無い
+        if (row.endedAt !== null && runIds.has(row.runId))
+          this.runMetrics?.recordRunMetrics({ ...row, sessionId: toId, copied: true });
       }
     } catch (error) {
-      console.warn(`[u7agent] assistant metrics copy failed: ${this.masker.mask(messageFor(error))}`);
+      console.warn(`[u7agent] metrics copy failed: ${this.masker.mask(messageFor(error))}`);
     }
   }
 
@@ -4103,7 +4156,12 @@ export class SessionStore {
   }
 
   /** バックグラウンドランを開始する (呼び出し側はセッションが idle であることを保証する)。 */
-  startRun(record: SessionRecord, text: string, sendId: string, runId?: string): RunState {
+  startRun(
+    record: SessionRecord,
+    text: string,
+    sendId: string,
+    { runId, sentAt }: { runId?: string; sentAt?: number } = {},
+  ): RunState {
     // 配信は run を立てた後にする (先に配ると、受理した送信が「未送信」として届く)
     const redefined = this.applyModelDefinition(record);
     const { session } = record;
@@ -4122,6 +4180,8 @@ export class SessionStore {
     record.run = run;
     // 実行を開始した送信を控える (所要時間と結末はこの送信の item にだけ写す)
     record.runInitialSends.set(run.id, sendId);
+    const acceptedAt = sentAt ?? run.startedAt;
+    this.recordRunMetrics(record, run, acceptedAt);
     this.assignSendRun(record, sendId, run.id);
     record.tools = new Map();
     // 質問の待機も run と同じ寿命。前の run の tombstone (回答済み) を次の run へ持ち越さない
@@ -4167,6 +4227,11 @@ export class SessionStore {
       const durationMs = runDurationMs({ startedAt: run.startedAt, endedAt, tools: record.tools.values() });
       if (outcome.success) {
         record.runOutcomes.set(run.id, { durationMs, outcome: outcome.data });
+        this.recordRunMetrics(record, run, acceptedAt, {
+          endedAt,
+          waitMs: askUserWaitTotalMs(record.tools.values(), endedAt),
+          outcome: outcome.data,
+        });
       }
       // アクティブな再試行は終了で消す。累計は結果表示のため残す
       delete run.retry;
@@ -4374,7 +4439,7 @@ export class SessionStore {
     const next = record.queue.shift();
     if (next === undefined) return;
     record.lastUsedAt = Date.now();
-    this.startRun(record, next.text, next.sendId);
+    this.startRun(record, next.text, next.sendId, { sentAt: next.at });
   }
 
   emit<T extends SSEEventType>(record: SessionRecord, type: T, data: SSEEventData[T]): EventEntry {

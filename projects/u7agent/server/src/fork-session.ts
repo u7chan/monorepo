@@ -11,6 +11,7 @@ import type { AgentPayloadInfo, AssistantAgent } from "./schema";
 import type { SessionRecord } from "./session-record";
 import {
   ASSISTANT_AGENT_FIELD,
+  entrySendsFromJsonl,
   readSessionFile,
   removeSessionDir,
   sessionHeaderOf,
@@ -44,10 +45,10 @@ export interface ForkSessionPort {
   saveParent(record: SessionRecord): Promise<string | undefined>;
   /** 親の保存キューを流す */
   flushParent(record: SessionRecord): Promise<boolean>;
-  /** 応答の実測を子の session_id へ写す。派生データなので失敗しても分岐を止めない */
-  copyAssistantMetrics(fromId: string, toId: string): void;
+  /** 応答と実行の実測を子の session_id へ写す。`runIds` は子の履歴に含まれる実行。失敗しても分岐を止めない */
+  copyMetrics(fromId: string, toId: string, runIds: ReadonlySet<string>): void;
   /** 複製した実測行を消す (子の保存に失敗したときと、確定後の巻き戻し) */
-  deleteAssistantMetrics(id: string): void;
+  deleteMetrics(id: string): void;
   /** 確定点。子の descriptor を一覧へ入れる */
   registerChild(id: string, meta: SessionMeta): void;
   /** 巻き戻し。子の record / descriptor を外し、SDK セッションと購読を閉じる */
@@ -228,7 +229,7 @@ export interface ForkWriteInput {
 }
 
 /**
- * 子の store を書き、確定点を越える。実測の複製は派生データなので失敗しても分岐を止めない。
+ * 子の store を書き、確定点を越える。実測の複製は表示用なので失敗しても分岐を止めない。
  * 保存に失敗したときは複製した実測を消し、子を残さない。
  */
 export async function writeForkedSession(
@@ -236,8 +237,11 @@ export async function writeForkedSession(
   port: ForkSessionPort,
   input: ForkWriteInput,
 ): Promise<void> {
-  // 表示用の実測は派生データ。複製できなくても分岐は成功させる (SDK の記録値へ落ちる)
-  port.copyAssistantMetrics(input.parentId, input.id);
+  // 実測は表示用。複製できなくても分岐は成功させる
+  const runIds = new Set(
+    [...entrySendsFromJsonl(input.entries).values()].flatMap((send) => (send.runId === undefined ? [] : [send.runId])),
+  );
+  port.copyMetrics(input.parentId, input.id, runIds);
   try {
     await writeSessionDir(files.storeDir, input.id, {
       meta: input.meta,
@@ -245,7 +249,7 @@ export async function writeForkedSession(
       entries: input.entries,
     });
   } catch (error) {
-    port.deleteAssistantMetrics(input.id);
+    port.deleteMetrics(input.id);
     throw httpError(500, `セッションの保存に失敗しました: ${messageFor(error)}`);
   }
   port.registerChild(input.id, input.meta);
@@ -257,6 +261,6 @@ export async function writeForkedSession(
  */
 export async function discardForkedSession(files: ForkSessionFiles, port: ForkSessionPort, id: string): Promise<void> {
   port.releaseChild(id);
-  port.deleteAssistantMetrics(id);
+  port.deleteMetrics(id);
   await removeSessionDir(files.storeDir, id).catch(() => {});
 }

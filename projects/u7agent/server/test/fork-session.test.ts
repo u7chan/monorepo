@@ -88,10 +88,10 @@ function fakePort(options: { aborted?: boolean; onSave?: () => void; saveError?:
       calls.push("flush");
       return Promise.resolve(true);
     },
-    copyAssistantMetrics: (fromId, toId) => {
+    copyMetrics: (fromId, toId) => {
       calls.push(`copyMetrics:${fromId}->${toId}`);
     },
-    deleteAssistantMetrics: (id) => {
+    deleteMetrics: (id) => {
       calls.push(`deleteMetrics:${id}`);
     },
     registerChild: (id, next) => {

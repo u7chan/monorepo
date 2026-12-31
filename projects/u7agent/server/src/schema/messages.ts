@@ -245,7 +245,7 @@ export const HistoryMessageItemSchema = ChatMessageSchema.extend({
   runId: z.string().optional(),
   /**
    * この user メッセージを送信した run の所要時間 / 結末 (`run_end` と同じ定義で、キュー待ちを含まない)。
-   * run の記憶はメモリのみなので、再起動とアイドル sweep の後は載らない (結末のセグメントを出さない)
+   * アプリ DB に終了の記録が無い実行では載らない (結末のセグメントを出さない)
    */
   runDurationMs: z.number().optional(),
   runOutcome: RunOutcomeSchema.optional(),

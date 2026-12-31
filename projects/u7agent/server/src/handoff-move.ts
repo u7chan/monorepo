@@ -34,8 +34,8 @@ export interface HandoffMovePort {
   saveMeta(meta: SessionMeta): Promise<void>;
   /** 確定後の片付け。live な record を open から外し、未完了の保存を流す */
   releaseRecord(record: SessionRecord): Promise<void>;
-  /** 応答の実測行。履歴の削除に成功した後だけ消す */
-  deleteAssistantMetrics(id: string): void;
+  /** 応答と実行の実測行。履歴の削除に成功した後だけ消す */
+  deleteMetrics(id: string): void;
 }
 
 export interface HandoffMemoInput {
@@ -219,7 +219,7 @@ export async function applyHandoffMove(
     cleanupPending = true;
   }
   if (!cleanupPending) {
-    port.deleteAssistantMetrics(input.id);
+    port.deleteMetrics(input.id);
     const cleared: SessionMeta = { ...input.updated };
     delete cleared.handoffCleanup;
     try {

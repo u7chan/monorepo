@@ -188,7 +188,7 @@ export interface SessionRecord {
   entrySends: Map<string, { sendId: string; runId?: string }>;
   /**
    * 実行を開始した送信のID (run id -> sendId)。所要時間・結末を開始送信だけに写すために使う。
-   * `runOutcomes` と同じくメモリのみ・セッションの寿命
+   * `runOutcomes` と同じくアプリ DB から復元する
    */
   runInitialSends: Map<string, string>;
   /**
@@ -221,7 +221,7 @@ export interface SessionRecord {
   compactionMeta: Map<string, CompactionMeta>;
   /**
    * run id -> ラン全体の所要時間と終端の結末 (finish() で控える)。履歴の user item とライブのパブルへ
-   * 写す値の正で、`toolTimings` と同じくメモリのみ・セッションの寿命
+   * 写す値の正で、アプリ DB の `run_metrics` から復元する
    */
   runOutcomes: Map<string, { durationMs: number; outcome: RunOutcome }>;
   /** 設定変更中フラグ。非同期 setModel の間、送信と二重変更を 409 で拒否する */

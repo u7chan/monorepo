@@ -26,7 +26,7 @@ client・BFF・サンドボックスは同じイメージで配る（`Dockerfile
 | --- | --- | --- | --- |
 | 送信IDを持たない応答を、run id → 本文の順に突き合わせる縮退 | 新 client × 旧サーバー | 残す | 版以外でも通る（サーバー再起動・保存前に再起動した履歴・応答IDが片方にしか無い保存済みの履歴） |
 | 履歴 API の 404 で `payload.messages` の全量へ表示を戻す | 新 client × 旧サーバー | 残す | 版以外でも通る（セッション消滅） |
-| 開始時刻・所要時間を載せない応答（`tool_start.startedAt` / `run_end.durationMs`） | 新 client × 旧サーバー | 削除済み（#2730） | 版だけが理由。現行は常に載せる（一覧の `lastRunDurationMs` は `runOutcomes` がメモリのみなので、再起動後と未ロードの会話では載らず残す） |
+| 開始時刻・所要時間を載せない応答（`tool_start.startedAt` / `run_end.durationMs`） | 新 client × 旧サーバー | 削除済み（#2730） | 版だけが理由。現行は常に載せる（一覧の `lastRunDurationMs` は 直近の実行をメモリだけが持つので、再起動後と未ロードの会話では載らず残す） |
 | SSE の識別子の省略（`run_start.initialSendId` / `text`・`usage`・`assistant_end` の `assistantId` / `queued.sendId` / `queue_cleared.sendIds` / `assistant_end.model`） | 新 client × 旧サーバー | 削除済み（#2730） | 版だけが理由。現行は常に載せる（`model` の `null` は「生成元が不明」で、欠けではない。`tool_start.assistantId` は、その run で assistant の応答が始まる前にツールが始まったときだけ載らないので残す） |
 | payload と一覧の省略（`pendingSends` / `canHandoff` / `hasRawLog` / `networkAccess` / `notify` / `titleSummary` / `historyGeneration` / `pinned`） | 新 client × 旧サーバー | 削除済み（#2730） | 版だけが理由。現行は常に載せる（`pinned` は DTO も client も元から必須で、消したものは無い） |
 | `tool_end.endedAt` を載せないツール | 新 client × 旧サーバー | 残す | 版以外でも通る（開始を観測しなかったツール。run の外で始まった・取りこぼした） |

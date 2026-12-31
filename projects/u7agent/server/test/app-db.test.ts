@@ -10,6 +10,7 @@ import {
   AppDb,
   APP_DB_FILENAME,
   type AssistantMetricsRow,
+  type RunMetricsRow,
   type ContentSettingsRow,
   type ContentTrialRow,
   type CustomProviderRow,
@@ -3778,6 +3779,64 @@ test("assistant_metrics の失敗は status() を落とさず、呼び出し側�
     assert.deepEqual(unavailable.loadAssistantMetrics("0123456789"), []);
     unavailable.deleteAssistantMetrics("0123456789");
     assert.deepEqual(unavailable.status(), { path: null, ok: false, error: "boom" });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// --- 実行の記録 (run_metrics, v56 -> v57) ---
+
+function runMetricsRow(overrides: Partial<RunMetricsRow> = {}): RunMetricsRow {
+  return {
+    sessionId: "0123456789",
+    runId: "run-1",
+    initialSendId: "send-1",
+    sentAt: 1_000,
+    startedAt: 1_500,
+    endedAt: 9_000,
+    waitMs: 2_000,
+    outcome: "completed",
+    copied: false,
+    ...overrides,
+  };
+}
+
+test("実行の記録は同じ実行の行を終了時の値へ更新し、会話ごとに読み書きする", () => {
+  const db = AppDb.open({ storeDir: null });
+  db.recordRunMetrics(runMetricsRow({ endedAt: null, waitMs: null, outcome: null }));
+  db.recordRunMetrics(runMetricsRow());
+  db.recordRunMetrics(runMetricsRow({ sessionId: "other", copied: true }));
+  assert.deepEqual(db.loadRunMetrics("0123456789"), [runMetricsRow()]);
+
+  db.deleteRunMetrics("0123456789");
+  assert.deepEqual(db.loadRunMetrics("0123456789"), []);
+  assert.deepEqual(db.loadRunMetrics("other"), [runMetricsRow({ sessionId: "other", copied: true })]);
+  db.deleteConversationData({ selector: { kind: "all" }, deleteAllMetrics: true, spaceIds: [] });
+  assert.deepEqual(db.loadRunMetrics("other"), []);
+  db.close();
+});
+
+test("v56 の DB に run_metrics を足し、未知の版の作り直しでも行を残す", () => {
+  const dir = tempStoreDir();
+  try {
+    const first = AppDb.open({ storeDir: dir });
+    first.recordAssistantMetrics(metricsRow());
+    first.close();
+    const old = new DatabaseSync(join(dir, APP_DB_FILENAME));
+    old.exec("DROP TABLE run_metrics; PRAGMA user_version = 56");
+    old.close();
+
+    const migrated = AppDb.open({ storeDir: dir });
+    assert.equal(migrated.loadAssistantMetrics("0123456789").length, 1, "既存の行は消さない");
+    migrated.recordRunMetrics(runMetricsRow());
+    migrated.close();
+
+    const future = new DatabaseSync(join(dir, APP_DB_FILENAME));
+    future.exec("PRAGMA user_version = 999");
+    future.close();
+    const recreated = AppDb.open({ storeDir: dir });
+    assert.deepEqual(recreated.loadRunMetrics("0123456789"), [runMetricsRow()]);
+    recreated.close();
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

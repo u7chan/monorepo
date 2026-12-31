@@ -181,7 +181,7 @@ function sendIdsOf(
 /**
  * ターンの結末を、そのターンの最後の本文あり応答 item の id から引ける表にする。付与先をブランチ
  * 全体の descriptor 列で先に決める: 選択範囲だけで決めると、古いページの末尾で切れたターンの item に
- * も載ってしまう。run の結末を持たないターン (未終端 / 再起動後) と user entry を持たないターンは載せない。
+ * も載ってしまう。run の結末を持たないターン (未終端 / 記録なし) と user entry を持たないターンは載せない。
  */
 function turnEndsByLastAnswer(descriptors: ItemDescriptor[], record: SessionRecord): Map<string, TurnEnd> {
   const ends = new Map<string, TurnEnd>();
@@ -302,7 +302,7 @@ function projectItems({
           descriptor.legacyAgent)
         : undefined;
     // ランの所要時間と結末は開始送信だけが持つ (steering の送信へ複製しない)。値は finish() が控えた
-    // ものを run id で引き、再起動 / sweep で消えた分は載せない
+    // ものを run id で引き、記録の無い実行には載せない
     const outcome =
       send?.runId !== undefined && record.runInitialSends.get(send.runId) === send.sendId
         ? record.runOutcomes.get(send.runId)

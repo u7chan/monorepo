@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { allowsNaturalInvocation, createAgentCatalog } from "../src/agents";
-import { AppDb, type AssistantMetricsStore } from "../src/app-db";
+import { AppDb, type AssistantMetricsStore, type RunMetricsStore } from "../src/app-db";
 import { sessionUploadsRel } from "../src/app-paths";
 import { BUILTIN_SKILLS } from "../src/builtin-skills";
 import type { SandboxWorkspaceClient } from "../src/sandbox/client";
@@ -69,6 +69,7 @@ function createStore(
     workspace: SandboxWorkspaceClient;
     catalog?: ReturnType<typeof createAgentCatalog>;
     assistantMetrics?: AssistantMetricsStore | null;
+    runMetrics?: RunMetricsStore | null;
   },
 ): SessionStore {
   return new SessionStore({
@@ -78,6 +79,7 @@ function createStore(
     workspace: options.workspace,
     rootCwd: "/tmp/project",
     assistantMetrics: options.assistantMetrics ?? null,
+    runMetrics: options.runMetrics ?? null,
   });
 }
 
@@ -1686,6 +1688,121 @@ test("an old session without metrics rows opens as before", async () => {
     await store2.close();
   } finally {
     appDb.close();
+    await rm(storeDir, { recursive: true, force: true });
+  }
+});
+
+// --- 実行の所要時間と結末の復元 (アプリ DB) ---
+
+function historyItemsOf(store: SessionStore, record: SessionRecord) {
+  const history = store.history(record, {});
+  assert.ok(history.ok);
+  return history.page.items;
+}
+
+test("再起動後も Done の所要時間と結末を出し、会話の削除で行も消す", async () => {
+  const storeDir = await mkdtemp(join(tmpdir(), "u7agent-restore-runs-"));
+  const { workspace } = stubWorkspace();
+  const appDb = AppDb.open({ storeDir });
+  try {
+    const catalog = createAgentCatalog();
+    const store1 = createStore(storeDir, {
+      pi: createStubPi({ chunkDelayMs: 5 }),
+      workspace,
+      catalog,
+      runMetrics: appDb,
+    });
+    await store1.init();
+    const record = await store1.create();
+    store1.postMessage(record, "所要時間を残す");
+    const [running] = appDb.loadRunMetrics(record.id);
+    assert.equal(running.endedAt, null, "実行中は終了時刻を持たない");
+    assert.equal(running.outcome, null);
+    await waitFor(() => record.run?.status === "completed", 3000, "run completed");
+    await store1.flush(record);
+    const liveHistory = historyItemsOf(store1, record);
+    await store1.close();
+
+    const store2 = createStore(storeDir, { pi: createStubPi(), workspace, catalog, runMetrics: appDb });
+    await store2.init();
+    const restored = await store2.resolve(record.id);
+    assert.ok(restored);
+    const ends = (items: unknown[]) =>
+      items.map((item) => {
+        const { runDurationMs, runOutcome, turnEnd } = item as Record<string, unknown>;
+        return { runDurationMs, runOutcome, turnEnd };
+      });
+    const restoredHistory = historyItemsOf(store2, restored);
+    assert.deepEqual(ends(restoredHistory), ends(liveHistory), "再起動の前後で同じ値を出す");
+    assert.ok(ends(restoredHistory).some((item) => item.turnEnd !== undefined));
+
+    assert.equal(await store2.deleteSession(record.id), true);
+    assert.deepEqual(appDb.loadRunMetrics(record.id), []);
+    await store2.close();
+  } finally {
+    appDb.close();
+    await rm(storeDir, { recursive: true, force: true });
+  }
+});
+
+test("終了を記録できなかった実行には、再起動後に結末を出さない", async () => {
+  const storeDir = await mkdtemp(join(tmpdir(), "u7agent-restore-runs-interrupted-"));
+  const { workspace } = stubWorkspace();
+  const appDb = AppDb.open({ storeDir });
+  try {
+    const catalog = createAgentCatalog();
+    const store1 = createStore(storeDir, { pi: createStubPi(), workspace, catalog, runMetrics: appDb });
+    await store1.init();
+    const record = await store1.create();
+    store1.postMessage(record, "途中で落ちた実行");
+    await waitFor(() => record.run?.status === "completed", 3000, "run completed");
+    await store1.flush(record);
+    await store1.close();
+    const [row] = appDb.loadRunMetrics(record.id);
+    appDb.recordRunMetrics({ ...row, endedAt: null, waitMs: null, outcome: null });
+
+    const store2 = createStore(storeDir, { pi: createStubPi(), workspace, catalog, runMetrics: appDb });
+    await store2.init();
+    const restored = await store2.resolve(record.id);
+    assert.ok(restored);
+    const items = historyItemsOf(store2, restored);
+    assert.equal(items.length, 2);
+    for (const item of items) {
+      assert.equal(Object.hasOwn(item, "turnEnd"), false);
+      assert.equal(Object.hasOwn(item, "runDurationMs"), false);
+    }
+    await store2.close();
+  } finally {
+    appDb.close();
+    await rm(storeDir, { recursive: true, force: true });
+  }
+});
+
+test("実行の記録の保存と読み込みに失敗しても、実行と会話の表示を続ける", async () => {
+  const storeDir = await mkdtemp(join(tmpdir(), "u7agent-restore-runs-failure-"));
+  const { workspace } = stubWorkspace();
+  const fail = (): never => {
+    throw new Error("disk full");
+  };
+  const runMetrics: RunMetricsStore = { recordRunMetrics: fail, loadRunMetrics: fail, deleteRunMetrics: fail };
+  try {
+    const catalog = createAgentCatalog();
+    const store1 = createStore(storeDir, { pi: createStubPi(), workspace, catalog, runMetrics });
+    await store1.init();
+    const record = await store1.create();
+    store1.postMessage(record, "保存できない実行");
+    await waitFor(() => record.run?.status === "completed", 3000, "run completed");
+    await store1.flush(record);
+    await store1.close();
+
+    const store2 = createStore(storeDir, { pi: createStubPi(), workspace, catalog, runMetrics });
+    await store2.init();
+    const restored = await store2.resolve(record.id);
+    assert.ok(restored);
+    assert.equal(store2.payload(restored).messages.length, 2);
+    assert.equal(await store2.deleteSession(record.id), true);
+    await store2.close();
+  } finally {
     await rm(storeDir, { recursive: true, force: true });
   }
 });
