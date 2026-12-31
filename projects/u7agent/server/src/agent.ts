@@ -132,9 +132,8 @@ export interface CreateSessionInput {
   /** 共通スキル側の同じスイッチ */
   allowNaturalInvocationFile?: boolean;
   /**
-   * ツールの許可リスト。undefined = 全部 ON、`[]` = すべて OFF。実効はアプリ側の可否との積で、
-   * セッション作成時に確定する (復元は meta のスナップショットで、定義の編集を遡及させない)。
-   * 子 (investigation) は親の許可リストを読み取り専用の集合との積で引き継ぐ
+   * 許可リスト。undefined = 全部 ON、`[]` = 全部 OFF (実効はアプリ可否との積で作成時確定、復元はスナップショット優先)。
+   * 子 (investigation) は親の許可リストを読み取り専用集合との積で引き継ぐ。
    */
   toolNames?: string[];
   /** 子モード。読み取り専用ツールだけを公開し、常時有効群とスキル発見を落とす (既定 "chat") */
@@ -563,13 +562,11 @@ export async function createPiBff({ cwd = process.cwd() }: { cwd?: string } = {}
         sessionId ? { id: sessionId } : undefined,
         entries as Parameters<typeof SessionManager.inMemory>[2],
       ),
-      // web_search / 画像生成 / 音声生成 / serve / ask_user / investigate は BFF ローカルの customTool。
       // 登録名と enabled は sessionToolPlan が同じ判定から組む (片方だけ足すと食い違う)。
-      // 子モードでは常時有効群を一切足さない
+      // web_search・画像/音声生成・serve・ask_user・investigate は BFF ローカルで、子モードは常時有効群を足さない
       tools: sessionTools.names,
-      // 組込み定義を「サンドボックスの実行API を呼ぶリモート定義」で置き換え、BFF 上で作業コードを実行しない。
-      // web_search・画像生成・serve・ask_user・investigate は BFF ローカルの customTool として足す
-      // (サンドボックスには送らない)
+      // 組込み定義をリモート定義で置き換え BFF で作業コードを実行しない。
+      // web_search・画像生成・serve・ask_user・investigate は BFF ローカルの customTool (サンドボックスへ送らない)
       customTools: [
         ...createRemoteToolDefinitions({
           cwd: sessionCwd,

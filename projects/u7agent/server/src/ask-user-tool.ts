@@ -1,7 +1,6 @@
 /**
- * BFF ローカルの `ask_user` ツール。モデルが選択肢つきの質問を投げ、`execute()` は回答が届くまで待つ。
- * pause / resume の状態は持たず、待機の実体は SessionStore が持つ (`docs/ask-user.md`)。
- * 所有者はモデルに申告させず、定義の生成時に束縛した会話 id へ紐づける。
+ * BFF ローカルの `ask_user`。pause / resume は持たず待機の実体は SessionStore に置く (`docs/ask-user.md`)。
+ * 所有者はモデル申告にせず、定義生成時に束縛した会話 id へ紐づける。
  */
 import { Type, type Static } from "typebox";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";

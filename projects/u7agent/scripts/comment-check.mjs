@@ -11,7 +11,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 /** 対象ごとの実測値 ratchet。減らすのは自由で、増やすときは diff に出してレビューで合意する。 */
 const LONG_COMMENT_BUDGETS = {
   "client/src": 0,
-  "server/src": 410,
+  "server/src": 396,
 };
 
 /** prose として数えない行。参照ディレクティブと lint / format の制御は長さの対象外。 */

@@ -36,10 +36,8 @@ type AgentRecord = StoredAgent;
 type DefinitionInput = unknown;
 
 /**
- * 常に 1 体居る汎用アシスタント。DB の行にはせず、ユーザー定義が 0 件でもセッションを
- * 作れる保証をこの分離で持つ (ユーザー定義の一覧には現れず、削除も編集もできない)。
- * 既定のエージェントはスキルも定型プロンプトも割り当てず、共通 / 組み込みスキルは
- * 許可リスト未指定 = 全部 ON になる。閲覧ビューはその実効の一覧を読み取り専用で出す。
+ * DB に置かない汎用アシスタント (一覧・編集・削除の対象外で、定義 0 件でも会話を作れる保証)。
+ * スキル・定型プロンプト未割当のため、共通 / 組み込みスキルは未指定 = 全部 ON。
  */
 const BUILTIN_AGENT: AgentRecord = {
   id: BUILTIN_AGENT_ID,
@@ -140,9 +138,8 @@ function iconOf(value: unknown): string | undefined {
 }
 
 /**
- * 参照するマスタの `promptIds`。undefined / null は未指定 (= キー省略)、配列は順序を保って
- * 既存確認・重複・上限までカタログが検証する。`[]` は全解除で、キー省略と混同しない。
- * 形が違う値は 400 (黙って空にすると「解除した」と誤認される)。
+ * undefined / null は未指定 (キー省略)、`[]` は全解除 (順序・既存・重複・上限は normalize 側が検証)。
+ * 非配列は 400 (黙って空にすると全解除と誤認される)。
  */
 function promptIdsInput(value: unknown, normalize: (raw: unknown) => string[]): string[] | undefined {
   if (value === undefined || value === null) return undefined;
@@ -151,11 +148,8 @@ function promptIdsInput(value: unknown, normalize: (raw: unknown) => string[]): 
 }
 
 /**
- * 許可リスト (スキル / ツール) の正規化。`undefined` / `null` は未指定 (キー省略)、配列は
- * trim / 空除去 / 重複排除で正規化する。`[]` は「すべて OFF」なので未指定へ潰さず、非配列と上限超過は 400。
- * route の zod でも弾くが、catalog を直接使う経路で壊れた入力が `[]` = すべて OFF に化けないよう
- * ここでも fail-closed にする。上限は対象ごとに違う (スキル名はワークスペースの 1 セグメント名由来で、
- * ツール名に同じ根拠は無い) ため、kind は文言だけを分け、上限は引数で受ける。
+ * undefined / null は未指定、`[]` は全部 OFF (trim / 空除去 / 重複排除、非配列・上限超過は 400)。
+ * catalog 直呼び経路でも壊れた入力が `[]` に化けないよう fail-closed とし、根拠の違う上限は引数で受ける。
  */
 function allowlistOf(
   value: unknown,
@@ -257,9 +251,8 @@ function makeAgent(input: DefinitionInput, promptIds: string[], id: string = ran
 }
 
 /**
- * バックアップからの取り込み用。`makeAgent` の検証 (アイコン・モデル・許可リスト・上限) をそのまま使い、
- * `text()` の切り詰めで長すぎる値が黙って短く保存されるのを防ぐため、先に長さだけを見る。
- * 長さの上限は `makeAgent` が `text()` へ渡している値と同じで、ここでは保存形を作らない。
+ * 取り込み用。`makeAgent` の `text()` で超過分が黙って切り詰められるのを防ぐため、先に同じ上限で検査する。
+ * 他の検証は `makeAgent` に委ね、ここでは保存形を作らない。
  */
 export function importedAgent(input: unknown, promptIds: string[], id: string): AgentRecord {
   const record = input as { name?: unknown; description?: unknown; systemPrompt?: unknown } | null;
@@ -303,9 +296,8 @@ export interface CreateAgentCatalogOptions {
   /** GET /api/agents が返す同梱スキル。`AgentDef` の許可リストの対象外 */
   builtinSkills?: readonly BuiltinSkillInfo[];
   /**
-   * GET /api/agents が返すツールの一覧。アプリ側の実効 (キー / 実行時トグル / serve の有無) は
-   * 取得時点で変わるため、値ではなく都度の解決関数を受ける (設定の保存後にクライアントが取り直す)。
-   * 未指定は空 (`[]` は「ツールが無い」ではなく、一覧を取得できていない状態として画面が出す)
+   * GET /api/agents のツール一覧。実効 (キー / トグル / serve) が変わるため値でなく関数で受ける。
+   * 未指定は空 (`[]` は「ツールが無い」ではなく未取得として扱う)。
    */
   tools?: () => readonly ToolCatalogEntry[];
   /** アプリデータの DB。未指定はメモリ DB (カタログの単体テスト) */
