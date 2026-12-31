@@ -71,7 +71,10 @@ export function NetworkApprovalPicker({
           value === "auto" ? "text-warn" : "text-ink-faint",
         )}
       >
-        <GlobeIcon />
+        {/* 文字の字面は行の中央より下に寄るため、箱の中央揃えだけではアイコンが浮いて見える */}
+        <span className="shrink-0 translate-y-px [&>svg]:size-3">
+          <GlobeIcon />
+        </span>
         {/* 狭い幅ではモデル名の幅を残すため、既定の確認は文字を省く。自動は色だけに頼らず文字でも示す */}
         {singleColumn && value === "ask" ? null : (
           <span className="whitespace-nowrap">
