@@ -1,8 +1,6 @@
 /**
- * 会話 1 件を `conversation.md` と `meta.json` へ写す。SDK (pi) を起動せず、保存済みの entry 列だけから組み立てる
- * (モデル未設定でも動く)。現行ブランチは末尾から `parentId` を辿って再構成し、失敗試行 (`context_edit`) は
- * UI の履歴と同じ「除外」として注記する。マスクは session-projection.ts と同じ規則で、出力する文字列は
- * ツール出力 / 質問 / 回答 / 要約 / 未送信を含めすべてここで通す。
+ * 会話 1 件を `conversation.md` と `meta.json` へ写す (SDK 不要。失敗試行は「除外」注記)。
+ * マスクは session-projection.ts と同じ規則で、ツール出力・質問・回答・要約・未送信まで全文字列を通す。
  */
 import { splitAttachedFiles } from "../attachments";
 import { formatJstDateTime } from "../jst";
@@ -75,9 +73,8 @@ function isContextResetEntry(entry: SessionEntryLike | undefined): boolean {
 }
 
 /**
- * 末尾の entry から `parentId` を辿って現行ブランチ (古い→新しい) を作る。循環と欠けた親は打ち切る。
- * 文脈のリセットの境界は新しい root なので、境界で止めず、その直前の entry のブランチへ繋げる
- * (旧履歴を書き出しから落とさない)。
+ * 末尾から `parentId` を辿って現行ブランチ (古い→新しい) を作る (循環・親欠落で打ち切り)。
+ * 文脈のリセットは新 root のため、止めずに直前のブランチへ繋いで旧履歴を残す。
  */
 export function currentBranch(entries: readonly SessionEntryLike[]): SessionEntryLike[] {
   const byId = new Map<string, SessionEntryLike>();

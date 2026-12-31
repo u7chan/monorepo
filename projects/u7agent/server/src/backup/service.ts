@@ -1,7 +1,6 @@
 /**
- * バックアップの書き出し / 復元 / 全削除。外側の ZIP と差分はこのサービスが持ち、スキルの中身は
- * サンドボックスの既存の export / import へそのまま流す (docs/backup.md)。
- * 変更は DB が 1 トランザクション、スキルが別なので、スキルだけが失敗したときは partial を返す。
+ * バックアップの書き出し / 復元 / 全削除。スキルの中身はサンドボックスの既存経路へ流す (docs/backup.md)。
+ * DB (1 トランザクション) とスキルは別変更のため、スキルだけ失敗したら partial を返す。
  */
 import { createReadStream, createWriteStream } from "node:fs";
 import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -251,9 +250,8 @@ export function createBackupService(deps: BackupServiceDeps): BackupService {
 
     const currentAgents = deps.db.listAgents();
     const universe = promptUniverse(parsed);
-    // 一覧はスキルを置き換えるときの削除対象と、エージェントの許可リストの警告の両方で使う。
-    // 置き換えるときに取れないと「バックアップに無い既存スキル」を決められないため、
-    // 何も変更せずブロックする (一覧が取れないまま全置換を成功にしない)
+    // 一覧は置換時の削除対象と許可リスト警告の両方に使う。置換時に取れないと
+    // 既存スキルの削除対象を決められないため、何も変更せずブロックする
     const currentSkills =
       skillsSelected || agentsSelected ? await listCommonSkills(deps.workspace) : { names: [], error: null };
     const skillRun = skillsSelected && parsed.skillsZip ? await dryRunSkills(parsed.skillsZip) : null;

@@ -1,7 +1,6 @@
 /**
- * deny-all proxy。標準経路の本命の境界で、ブラウザのネットワーク層で非ループバックの通信を止める。
- * route は redirect 先で呼ばれないため、これが無いと link-local などへ抜けられる (docs/browser.md#外部到達の境界)。
- * ループバックは `--proxy-bypass-list` で明示的にバイパスさせるので、この proxy には到達しない。
+ * deny-all proxy (標準経路の本命境界。docs/browser.md#外部到達の境界)。
+ * route は redirect 先で呼ばれないためここで止め、ループバックは `--proxy-bypass-list` でバイパスさせる。
  */
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { Socket } from "node:net";
@@ -21,9 +20,8 @@ function refuseSocket(socket: Socket, onDeny: (target: string) => void, target: 
 }
 
 /**
- * 127.0.0.1 で待受する。`port` を省くと一時ポート (port 0) になる。サンドボックスでは
- * 呼び出しごとの予約レンジ (ports.ts) を渡す: Landlock は接続先ポートしか制限できないため、
- * 待受が許可ポートの外に出ると Chromium 自身の接続が EACCES で落ちる。
+ * 127.0.0.1 で待受する (`port` 省略時は一時ポート 0)。
+ * Landlock は接続先ポートしか制限できないため、サンドボックスでは予約レンジ (ports.ts) を渡す。
  */
 export async function startDenyAllProxy(
   options: { port?: number; onDeny?: (target: string) => void } = {},

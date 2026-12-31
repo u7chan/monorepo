@@ -1,7 +1,6 @@
 /**
- * 会話データの全削除。会話 (履歴) → 作業フォルダ・添付 (サンドボックス) → アプリデータ (SQLite) の順に進め、
- * 途中で失敗しても再実行で残りだけを回収できるようにする。消す範囲と消さない範囲は docs/conversations-data.md を正とする
- * (`.u7agent` の外の実ディレクトリ・共有コンテンツ・設定・API キーには触れない)。
+ * 会話データの全削除 (履歴 → サンドボックス → SQLite の順で、失敗後の再実行で残りを回収可能)。
+ * 範囲は docs/conversations-data.md を正とし、`.u7agent` 外・共有コンテンツ・設定・API キーには触れない。
  */
 import { SESSION_DIR_REL, SPACES_DIR_REL, UPLOADS_DIR_REL, spaceDirRel } from "../app-paths";
 import type { ConversationCwdSelector } from "../app-db";

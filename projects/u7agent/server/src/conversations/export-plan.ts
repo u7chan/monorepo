@@ -1,7 +1,6 @@
 /**
- * エクスポートの計画 (純関数)。どの会話をどのフォルダ構造で出し、どの実フォルダを何回だけ格納するかを決める。
- * 「単独所有」は今回のエクスポート対象内でその実パスを参照する会話が 1 件のみのこと。複数の会話が参照する実体
- * (fork の共有スクラッチ) は 1 回だけ格納し、リンクは `posix.relative` で結ぶ (docs/conversations-data.md)。
+ * エクスポートの計画 (純関数)。「単独所有」は対象内で参照会話が 1 件だけの実パス。
+ * 共有実体 (fork の共有スクラッチ) は 1 回だけ格納し、リンクは `posix.relative` で結ぶ (docs/conversations-data.md)。
  */
 import { posix } from "node:path";
 import type { Space } from "../schema";

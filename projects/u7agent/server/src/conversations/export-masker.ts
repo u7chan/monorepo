@@ -1,7 +1,6 @@
 /**
- * 会話のエクスポート用のマスカー。SDK (pi) が無くても (モデル未設定でも) 動くよう、保護する値を
- * 環境変数・稼働中のマスカーの現在値・DB の暗号化ストアから自前で集める。復号できない秘密が 1 つでもあれば、
- * 未マスクの出力を防ぐために 503 で断る (docs/conversations-data.md)。
+ * 会話エクスポート用のマスカー (SDK 不要で環境変数・稼働中値・DB 暗号文から収集)。
+ * 復号不能な秘密が 1 つでもあれば未マスク出力を防ぐため 503 で断る (docs/conversations-data.md)。
  */
 import { httpError } from "../http";
 import { createSecretMasker, MIN_SECRET_LENGTH, type SecretMasker } from "../redact";

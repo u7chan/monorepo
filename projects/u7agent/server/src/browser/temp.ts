@@ -1,7 +1,6 @@
 /**
- * 呼び出しごとの一時領域 (HOME / TMPDIR) と、終了済み呼び出しの回収。
- * 置き場の名前が所有者 (pid と起動時刻) を表すので、プロセスが残っているかを別プロセスからも判定できる。
- * 外側の abort は SIGKILL で finally が走らないため、回収は次の起動時の掃除に寄せる。
+ * 呼び出しごとの一時領域 (HOME / TMPDIR) と終了済み領域の回収。
+ * 名前が所有者 (pid・起動時刻) を表すため、SIGKILL で残った領域を次回起動時に別プロセスから回収できる。
  */
 import { mkdir, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";

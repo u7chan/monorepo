@@ -1,11 +1,6 @@
 /**
- * `--self-test` の本体。1 回の起動で次を確かめる。
- * - data: URL の DOM と PNG 生成
- * - ループバックの HTTP / WS の成功
- * - ループバック以外 (直接 / ループバックからの 302) の拒否
- * - `check` の分類 (HTTP 4xx・5xx / uncaught exception / 通信失敗 / アイコン警告 / 遷移の拒否 / timeout)
- * 302 は route が redirect 先で呼ばれない経路の検査に使う。route を外した状態でも拒否できることまで見る
- * (proxy と `<-loopback>` が実際の境界であるため)。PNG は呼び出しの一時領域へ出して消す。
+ * `--self-test` の本体。data: URL・ループバック HTTP/WS・外部直接/302 拒否 (route なしでも効くこと)・`check` 分類を 1 回で検証する。
+ * PNG は呼び出しの一時領域へ出して消す (docs/browser.md)。
  */
 import assert from "node:assert/strict";
 import { rm, writeFile } from "node:fs/promises";
@@ -57,10 +52,8 @@ async function evaluateWebSocket(page: Page, url: string, timeoutMs: number): Pr
 }
 
 /**
- * WebSocket を開いて echo を待つ。結果は "echoed" / "error" / "closed" / "timeout"。
- * 文字列で渡すのは、tsx の esbuild 変換が関数の名前保持のために注入するヘルパーが page 側に無いため。
- * 拒否された遷移の直後は Chromium が文書を差し替えている途中のことがあり、`evaluate` が「実行コンテキストが
- * 破棄された」で落ちる。判定は echo が返らないことなので、落ち着いてから 1 回だけ試し直す。
+ * WebSocket echo を待つ ("echoed" / "error" / "closed" / "timeout")。文字列渡しは esbuild の名前保持ヘルパー不在回避。
+ * 拒否遷移直後の文書差替で `evaluate` が破棄され得るため、その場合だけ 1 回再試行する。
  */
 export async function webSocketOutcome(page: Page, url: string, timeoutMs: number): Promise<string> {
   for (let attempt = 0; ; attempt += 1) {

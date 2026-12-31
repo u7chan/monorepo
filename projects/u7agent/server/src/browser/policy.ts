@@ -1,7 +1,6 @@
 /**
  * 標準経路の外部到達ポリシー (docs/browser.md#外部到達の境界)。
- * 通信を止めるのは proxy (proxy.ts) で、ここはその設定値と、エラーの意味を分かりやすくする 2 段目の route を持つ。
- * route は redirect 先では呼ばれないため、単独では境界にならない。
+ * 境界の本命は proxy (proxy.ts) で、route は redirect 先で呼ばれないためエラー説明用の 2 段目。
  */
 import type { BrowserContext, Route, WebSocketRoute } from "playwright-core";
 
