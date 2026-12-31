@@ -282,7 +282,7 @@ async function setup(t: TestContext, options: { enabled?: boolean; on?: boolean;
     await opened.bff.close();
     if (previousPolicy === undefined) delete process.env.PI_SANDBOX_NETWORK_POLICY;
     else process.env.PI_SANDBOX_NETWORK_POLICY = previousPolicy;
-    await rm(dir, { recursive: true, force: true });
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
   const call = async (method: string, path: string, body?: unknown, headers = { Origin: "http://localhost" }) => {
     const response = await opened.bff.app.request(path, {
