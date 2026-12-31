@@ -1,7 +1,6 @@
 /**
- * アプリデータ (エージェント / 設定) の SQLite ストア。
- * 置き場所・スキーマの作り直し・失敗時の扱いは docs/persistence.md を正とする。
- * スキル定義はこの DB ではなくファイル (`.agents/skills`) を正とする。
+ * アプリデータ (エージェント / 設定) の SQLite ストア (配置・作り直し・失敗扱いは docs/persistence.md)。
+ * スキル定義は DB ではなくファイル (`.agents/skills`) が正。
  */
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -103,12 +102,8 @@ export interface ModelSettingsRow {
 }
 
 /**
- * コンテンツ生成の保存行。**行が無い = 未設定**で、キー削除は行ごと消す。APIキーは AEAD の暗号文で、
- * 3 列がすべて NULL = キー未設定 (契約は docs/secrets.md / docs/image-generation.md)。
- * `enabled` はアプリ全体の有効 / 無効（既存行は ON）。OFF でも行は残すため、
- * キーと選択は消えない（削除は別操作）。
- * 音声の 2 列は nullable 列で、NULL は既定（モデル）と「宣言する先頭ボイス」
- * （voice）へフォールバックして読む。
+ * コンテンツ生成の設定行 (行なし = 未設定 / キー削除は行削除)。暗号文 3 列 NULL = キー未設定 (docs/secrets.md / docs/image-generation.md)。
+ * `enabled` OFF でも行を残すためキーと選択は消えず、音声 2 列 NULL は既定モデル / 先頭ボイスへフォールバックする。
  */
 export interface ContentSettingsRow {
   provider: string;
@@ -134,9 +129,8 @@ export interface ContentSettingsRow {
 export type ImageParameterDefaults = Record<string, ImageParameterValues>;
 
 /**
- * 画像の生成元の保存行。**行が無い = 既定（openrouter）**で、キー削除では消さない別テーブルに持つ。
- * OpenRouter のモデルは `content_settings.imageModel` が正のまま（同じ値を 2 箇所へ写さない）。
- * `codexParams` は将来の Codex 用パラメータの枠で、v1 の API / 画面は読み書きしない（値は保持する）。
+ * 画像の生成元 (行なし = 既定 `openrouter` / キー削除で消えない別テーブル)。OpenRouter のモデルは `content_settings.imageModel` が正。
+ * `codexParams` は将来の枠で v1 の API / 画面は読み書きしないが値は保持する。
  */
 export interface ImageSettingsRow {
   provider: string;
@@ -158,9 +152,8 @@ export interface ContentTrialArtifactRow {
 }
 
 /**
- * コンテンツ生成の試行ジョブの保存行。成果物を持たない段階 1 の行は `artifactState: none` と
- * `artifact: null` のまま残す。**行は履歴そのもの**なので、未知の版を開いたときの作り直しでも
- * 消さない (`DROP_TABLES` に入れない)。APIキーは保存しない（世代番号 `keyEpoch` だけを持つ）。
+ * 試行ジョブの保存行 (段階 1 は `artifactState: none` / `artifact: null`)。履歴のため `DROP_TABLES` 非対象。
+ * API キーは保存せず世代番号 `keyEpoch` のみを持つ。
  */
 export interface ContentTrialRow {
   id: string;
@@ -216,9 +209,8 @@ export interface PushSubscriptionRow extends StoredAppSecret {
 }
 
 /**
- * Web 検索の設定の保存行。**行が無い = 既定（無効 / Exa）**で、行があるときは enabled と provider が正。
- * 保存値は 0 / 1 のどちらかで、API では boolean に読み替える。provider は未知の値もそのまま返し、
- * 既定への畳み込みはサービス側で行う（docs/web-search.md）。
+ * Web 検索の設定行 (行なし = 無効 / Exa)。保存値 0/1 は API で boolean に読み替える。
+ * `provider` は未知の値もそのまま返し、既定への畳み込みはサービス側で行う (docs/web-search.md)。
  */
 export interface WebSearchSettingsRow {
   enabled: boolean;
@@ -226,16 +218,14 @@ export interface WebSearchSettingsRow {
 }
 
 /**
- * 音声入力のキーの保存行（id = 1）。**行が無い = キー未設定**で、列は AEAD の暗号文だけを持つ。
- * v1 はキーだけなので行の型を別にせず保存形をそのまま使う（列を足すときに行の型を作る）。
- * キーは OpenAI Platform のもので、コンテンツ生成（OpenRouter）とは共有しない。
+ * 音声入力キーの保存行 (id = 1 / 行なし = 未設定 / 暗号文列のみなので保存形を流用)。
+ * キーは OpenAI Platform 用で、コンテンツ生成 (OpenRouter) とは共有しない。
  */
 export type VoiceInputSettingsRow = StoredAppSecret;
 
 /**
- * 会話タイトルの AI 要約の保存行。**行が無い = 既定 (Off・モデル未選択・定義は既定文)**。
- * model は `provider/id` で、本会話のモデルとは独立に選ぶ。定義は編集可能な指示で、固定指示は
- * アプリ側の実装が持ち、この行では解除できない (docs/session-title.md)。
+ * 会話タイトル AI 要約の設定行 (行なし = Off・未選択・既定定義)。`model` は本会話と独立に選ぶ。
+ * 固定指示はアプリ実装が持ち、この行では解除できない (docs/session-title.md)。
  */
 export interface TitleSummarySettingsRow {
   enabled: boolean;
@@ -247,9 +237,8 @@ export interface TitleSummarySettingsRow {
 }
 
 /**
- * Git のグローバル identity の保存行。**行が無い = 未設定**で、両方揃って 1 行。
- * サンドボックスへは exec のたびにこの行を読み、未設定・読取失敗は useConfigOnly だけの config にする
- * (docs/sandbox.md#git-identity)。
+ * Git グローバル identity の保存行 (行なし = 未設定、両方揃って 1 行)。
+ * exec のたびに読み、未設定・読取失敗は useConfigOnly のみにする (docs/sandbox.md#git-identity)。
  */
 export interface GitSettingsRow {
   userName: string;
@@ -348,8 +337,8 @@ export interface StoredAgent extends Omit<AgentDef, "prompts"> {
 }
 
 /**
- * 定型プロンプトのマスタ 1 件。ラベルと本文には一意制約を付けず、同じ本文を別マスタとして持てる。
- * kind と ID はサーバーが決め、組み込みは起動時に定義へ同期される (docs/persistence.md)。
+ * 定型プロンプトのマスタ 1 件 (ラベルと本文に一意制約なし)。
+ * kind と ID はサーバーが決め、旧版の `builtin` 行は起動時に `removeBuiltinPrompts()` で撤去する (docs/persistence.md)。
  */
 export type PromptRow = PromptRef;
 
@@ -368,9 +357,8 @@ export interface ServeCommandRow {
 }
 
 /**
- * 作業フォルダ単位の環境変数。所有者は cwd で、`serve_commands` と同じキー空間。
- * 種別ごとに使う列が排他で、`variable` は plaintext、`secret` は ciphertext / nonce / keyVersion。
- * 暗号化の書式と、値の再取得を許さない契約は docs/secrets.md を正とする。
+ * 作業フォルダ単位の環境変数 (`serve_commands` と同じ cwd キー空間 / `variable` と `secret` で列が排他)。
+ * 暗号化書式と再取得禁止の契約は docs/secrets.md が正。
  */
 export interface SecretRow {
   secretId: string;
@@ -486,10 +474,8 @@ function providerMemoOf(row: Row): ProviderMemoRow | undefined {
 }
 
 /**
- * カスタムプロバイダーの行。暗号文の欠けた行は「未登録」と読み違えて上書きしないよう例外にする
- * (#secretQuery が値の断片を漏らさない固定文言へ置き換える)。
- * 一方で定義の妥当性はここで判定しない: 1 行の不正値 (contextWindow = 0 など) で一覧全体を止めると、
- * 正常な行の復元もその行の削除もできなくなる。行単位の検証はサービス側が degraded として扱う。
+ * 暗号文が欠けた行は「未登録」と誤認して上書きしないよう例外にする (#secretQuery が固定文言へ置換)。
+ * 1 行の不正定義で一覧全体を止めないよう、定義の検証はサービス側で degraded として行う。
  */
 function customProviderOf(row: Row): CustomProviderRow {
   const secret = storedAppSecretOf(row, "custom_providers");
@@ -537,9 +523,8 @@ function imageSettingsOf(row: Row): ImageSettingsRow | undefined {
 }
 
 /**
- * 試行ジョブの行。数値列は INTEGER で書いているため、手編集で NULL / 小数になっていたら保存値の破損として
- * 失敗させる (未設定と読み違えない)。終端時刻と所要時間だけは `running` / `interrupted` で NULL を許す。
- * 成果物の 3 列も `stored` のときだけ揃っていなければならない (半端な行を配信経路へ渡さない)。
+ * 必須列 (`startedAt` / `keyEpoch` など) の欠落は未設定と誤認せず破損として失敗させる (終端時刻・所要時間は NULL 可)。
+ * 半端な行を配信しないよう、`stored` の行は成果物 3 列 (パス・大きさ・形式) が揃っている必要がある。
  */
 function contentTrialOf(row: Row): ContentTrialRow {
   const id = optionalText(row.id);
@@ -882,9 +867,8 @@ function agentOf(row: Row): AgentDef {
 }
 
 /**
- * 許可リストの列。NULL = 未指定 (全可視 / 全部 ON) と `"[]"` = すべて OFF を区別する。
- * 行がある以上 NULL 以外は JSON 配列のはずなので、壊れた値は未指定へ黙って落とさず失敗させる
- * (model_settings.allowedModels と同じ形)。
+ * NULL = 未指定 (全部 ON) と `"[]"` = 全部 OFF を区別する。
+ * 壊れた非 NULL 値は未指定へ落とさず失敗させる (`model_settings.allowedModels` と同じ規約)。
  */
 function agentSkillNames(
   row: Row,
@@ -1093,9 +1077,8 @@ export class AppDb {
   }
 
   /**
-   * 稼働中の失敗も 503 に寄せる (成功したら解除する)。理由は health にも出る。
-   * `storedValueKey` を渡した読取は「壊れた保存値」として扱い、別テーブルの成功では消さない。
-   * 呼び出し側は理由 (例外文言) を写さず、操作の分類だけを返す (マスクと記録はここで済ませている)。
+   * 稼働中の失敗は 503 に寄せて health へ出す (成功で解除)。`storedValueKey` 指定分は別テーブル成功で消さない。
+   * 呼び出し側は例外文言を写さず操作の分類だけ返す (マスクと記録はここで済む)。
    */
   #query<T>(fn: (db: DatabaseSync) => T, storedValueKey?: string): T {
     const db = this.#handle();
@@ -1128,9 +1111,8 @@ export class AppDb {
   }
 
   /**
-   * 暗号文を読む / 書くクエリ専用の入口。`#query` がログ・health・503 へ値を渡す前に、
-   * 操作の分類だけを表す固定文言へ置き換える。SQLite のトリガーなどで `hex(NEW.ciphertext)` を
-   * 例外へ反射させても、値はここより外へ出ない。
+   * 暗号文クエリ専用。トリガー等で `hex(NEW.ciphertext)` が例外へ反射しても外へ出ないよう、
+   * `#query` に渡る前に操作分類の固定文言へ置き換える。
    */
   #secretQuery<T>(fn: (db: DatabaseSync) => T): T {
     return this.#query((db) => {
@@ -1143,9 +1125,8 @@ export class AppDb {
   }
 
   /**
-   * 応答メトリクス専用の入口。失敗しても `#error` を立てず、health / アプリデータ API を 503 に
-   * 巻き込まない: メタを保存できないことで会話を止めないため (#query の catch は 503 へ倒す)。
-   * 値は数値とモデル識別子だけなので、例外文言のマスクは `sanitizeError` に任せる。
+   * 応答メトリクス専用。メタ保存失敗で会話を止めないよう `#error` を立てず 503 にも倒さない。
+   * 値は数値とモデル識別子だけなので、例外文言のマスクは `#sanitizeError` に任せる。
    */
   #metricsQuery<T>(fn: (db: DatabaseSync) => T): T | undefined {
     try {
@@ -1299,9 +1280,8 @@ export class AppDb {
   }
 
   /**
-   * 登録と上書きで同じ (provider が主キー)。単一ステートメントなので自動コミットで確定し、
-   * ここが成功して返れば行は永続化されている (呼び出し側の not_stored 判定の根拠)。
-   * 値は暗号化済みの保存形だけを受け取り、`updatedAt` (epoch ms) は呼び出し側が渡す。
+   * 登録と上書き共通 (単一文の自動コミットで、成功して返れば永続化済み = not_stored 判定の根拠)。
+   * 暗号化済みの保存形のみを受け取り、`updatedAt` (epoch ms) は呼び出し側が渡す。
    */
   saveProviderCredential(provider: string, secret: StoredAppSecret, updatedAt: number): void {
     this.#secretQuery((db) =>
@@ -1370,9 +1350,8 @@ export class AppDb {
   }
 
   /**
-   * 作成と更新で同じ (provider が主キー)。単一ステートメントなので自動コミットで確定し、
-   * ここが成功して返れば行は永続化されている (呼び出し側の not_stored 判定の根拠)。
-   * 値は暗号化済みの保存形だけを受け取る (平文キーは書かない)。
+   * 作成と更新共通 (単一文の自動コミットで、成功して返れば永続化済み = not_stored 判定の根拠)。
+   * 暗号化済みの保存形のみを受け取り、平文キーは書かない。
    */
   saveCustomProvider(row: CustomProviderRow): void {
     this.#secretQuery((db) =>
@@ -1577,9 +1556,8 @@ export class AppDb {
   }
 
   /**
-   * 終端への更新。**`running` の行だけ**を対象にし、終端状態から別の状態へは進めない
-   * (完了直後のキャンセルや、遅れて届いた結果で状態を戻さない)。状態と成果物のメタデータを 1 文で書き、
-   * ファイルと行の片側だけが確定しないようにする。更新したかを返す。
+   * **`running` の行だけ**を終端へ更新し、終端からの逆行を防ぐ (遅延結果・直後キャンセル対策)。
+   * 片側だけの確定を避けるため状態と成果物メタを 1 文で書き、更新有無を返す。
    */
   finishContentTrial(input: {
     id: string;
@@ -1620,10 +1598,8 @@ export class AppDb {
   }
 
   /**
-   * 同じ入力（種別 / 生成元 / モデル / プロンプト / 音声のパラメーター / 画像のパラメーター）の保存済み成功。
-   * あれば provider を呼ばずにその結果を見せる (課金しない)。並びは新しい順の先頭 1 件で、
-   * `artifactState = 'stored'` だけを対象にする。音声の 3 列と `imageParams` は `IS` で比べ、
-   * NULL（未指定）同士も一致させる。
+   * 同一入力の最新 `artifactState = 'stored'` 成功行 (あれば provider 呼び出しと課金を省く)。
+   * 音声 3 列と `imageParams` は NULL 同士も一致させるため `IS` で比較する。
    */
   findReusableContentTrial(input: {
     kind: string;
@@ -2185,9 +2161,8 @@ export class AppDb {
   }
 
   /**
-   * スペースの行と、その根を cwd に持つ行 (serve_commands / secrets) を 1 トランザクションで消す。
-   * 前方一致は LIKE ではなく substr で行う (`%` / `_` を含む cwd で別の行を消さない)。戻り値は
-   * `spaces` 行を消せたか (= commit point)。
+   * スペース行とその根を cwd に持つ `serve_commands` / `secrets` を 1 Tx で消す (戻り値 = commit point)。
+   * `%` / `_` を含む cwd で誤削除しないよう前方一致は `LIKE` でなく `substr` を使う。
    */
   deleteSpace(id: string): boolean {
     const dir = `${spaceDirRel(id)}/`;
@@ -2273,9 +2248,8 @@ export class AppDb {
   }
 
   /**
-   * 作成と更新で同じ (id が主キー)。**sortOrder は挿入のときだけ振る** (更新で `DO UPDATE SET` へ
-   * 入れると、名前やアイコンの保存だけで位置が動く)。本体と参照の書き換えは 1 トランザクションで行い、
-   * 途中で失敗したら部分適用を残さない。
+   * 作成と更新共通。**sortOrder は挿入時のみ振る** (`DO UPDATE` に入れると保存だけで並びが動く)。
+   * 本体と参照の書き換えは部分適用を防ぐため 1 トランザクションで行う。
    */
   saveAgent(agent: StoredAgent): void {
     this.transaction(() => this.#saveAgent(agent));
@@ -2416,9 +2390,8 @@ export class AppDb {
   }
 
   /**
-   * バックアップの差分適用。同一行は呼び出し側が除き、ここは「削除するエージェント → プロンプトの
-   * upsert → エージェントの upsert → 削除するプロンプト → 並べ替え」の順で 1 トランザクションに閉じる。
-   * この順序でないと `agent_prompts.promptId` の ON DELETE RESTRICT に当たる (docs/backup.md)。
+   * バックアップ差分を 1 Tx で適用する (順序: エージェント削除 → プロンプト upsert → エージェント upsert → プロンプト削除 → 並替)。
+   * 順序を変えると `agent_prompts.promptId` の ON DELETE RESTRICT に当たる (docs/backup.md)。
    */
   applyDefinitions(batch: {
     deleteAgentIds: readonly string[];
