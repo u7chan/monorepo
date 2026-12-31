@@ -18,8 +18,8 @@ import {
   TITLE_MAX,
   titleApplyBlockedReason,
   titleOriginOf,
+  recognizedTitleSkillCount,
   titleRequestOf,
-  titleSkillCommandRecognized,
 } from "../src/session-title";
 
 test("通常の本文はそのままタイトルの元になる", () => {
@@ -55,45 +55,35 @@ test("複数スキルは展開できた数だけ参照を外し、残ったス�
   assert.equal(titleRequestOf("/skill:a /skill:b 本文", { recognizedSkillCount: 1 }), "/skill:b 本文");
 });
 
-test("タイトル用の文字列が送信本文そのもので、実際に展開できたときだけ参照として扱う", () => {
-  const expanded = '<skill name="serve" location="/x">\n本文\n</skill>\n\n固定の指示';
-  // 結合なし: 送信本文 = タイトル用の文字列。展開できたので参照として扱う
-  assert.equal(
-    titleSkillCommandRecognized({
-      titleSource: "/skill:serve 固定の指示",
-      sentText: "/skill:serve 固定の指示",
-      expandedText: expanded,
-    }),
-    true,
-  );
-  // 未展開 (未知のスキル) は参照として扱わない
-  assert.equal(
-    titleSkillCommandRecognized({
-      titleSource: "/skill:nonexistent-example 調査する",
-      sentText: "/skill:nonexistent-example 調査する",
-      expandedText: "/skill:nonexistent-example 調査する",
-    }),
-    false,
-  );
-  // 定型プロンプトを結合した別文字列の展開結果を、個別依頼の判定へ流用しない
-  assert.equal(
-    titleSkillCommandRecognized({
-      titleSource: "/skill:nonexistent-example 調査する",
-      sentText: "/skill:serve 固定の指示\n\n/skill:nonexistent-example 調査する",
-      expandedText: `${expanded}\n\n/skill:nonexistent-example 調査する`,
-    }),
-    false,
-  );
-  // 複数スキルを並べて展開できたときも参照として扱う
-  assert.equal(
-    titleSkillCommandRecognized({
-      titleSource: "/skill:a /skill:b 依頼",
-      sentText: "/skill:a /skill:b 依頼",
-      expandedText:
-        '<skill name="a" location="/a">\nA\n</skill>\n\n<skill name="b" location="/b">\nB\n</skill>\n\n依頼',
-    }),
-    true,
-  );
+test("タイトル用の文字列の /skill: は、送信で発動した名前が続く分だけを数える", () => {
+  const cases: [label: string, titleSource: string, sentText: string, expandedCount: number, expected: number][] = [
+    ["結合なし", "/skill:serve 依頼", "/skill:serve 依頼", 1, 1],
+    ["結合なし・複数", "/skill:a /skill:b 依頼", "/skill:a /skill:b 依頼", 2, 2],
+    ["結合なし・未知", "/skill:gone 依頼", "/skill:gone 依頼", 0, 0],
+    ["結合なし・途中から未知", "/skill:a /skill:gone 依頼", "/skill:a /skill:gone 依頼", 1, 1],
+    ["本文側だけ", "/skill:writer 短く", "/skill:writer 次の表を作る\n\n短く", 1, 1],
+    ["本文側がスキルだけ", "/skill:writer", "/skill:writer 次の表を作る", 1, 1],
+    ["両方", "/skill:writer 短く", "/skill:serve /skill:writer 固定\n\n短く", 2, 1],
+    ["両方が同名", "/skill:serve 短く", "/skill:serve /skill:serve 固定\n\n短く", 2, 1],
+    ["定型側がスキルだけ", "/skill:writer 短く", "/skill:serve /skill:writer\n\n短く", 2, 1],
+    ["本文側は未知", "/skill:gone 依頼", "/skill:serve 固定\n\n/skill:gone 依頼", 1, 0],
+    ["定型側がスキルだけで本文側は未知", "/skill:gone 依頼", "/skill:serve\n\n/skill:gone 依頼", 1, 0],
+    ["本文側の途中から未知", "/skill:a /skill:gone 依頼", "/skill:serve /skill:a 固定\n\n/skill:gone 依頼", 2, 1],
+    ["本文側が後ろに残っても同名が発動済み", "/skill:serve 依頼", "/skill:serve 固定\n\n/skill:serve 依頼", 1, 1],
+    ["間の未知で止まっても同名が発動済み", "/skill:serve 短く", "/skill:serve /skill:gone /skill:serve\n\n短く", 1, 1],
+    ["間の未知で止まり本文側は未発動", "/skill:a 短く", "/skill:serve /skill:gone /skill:a\n\n短く", 1, 0],
+    ["定型文の空行の後ろが同名", "/skill:serve", "/skill:serve 例\n\n/skill:serve", 1, 1],
+    ["定型文の空行の後ろが同名で依頼あり", "/skill:serve\n\n短く", "/skill:serve 例\n\n/skill:serve\n\n短く", 1, 1],
+    ["定型側の未知で本文側まで届かない", "/skill:a 依頼", "/skill:gone /skill:a 固定\n\n依頼", 0, 0],
+    ["定型文の末尾が同名", "/skill:serve 短く", "/skill:serve 例 /skill:serve\n\n短く", 1, 1],
+    ["定型側の未知の後ろが同名", "/skill:serve 短く", "/skill:serve /skill:gone /skill:serve 固定\n\n短く", 1, 1],
+    ["指定の間が改行", "/skill:a\n/skill:gone 依頼", "/skill:a 固定\n\n/skill:gone 依頼", 1, 1],
+    ["複数行の本文", "/skill:a 一行目\n\n二行目", "/skill:a 固定\n\n一行目\n\n二行目", 1, 1],
+    ["スキル指定なし", "依頼", "/skill:a 固定\n\n依頼", 1, 0],
+  ];
+  for (const [label, titleSource, sentText, expandedCount, expected] of cases) {
+    assert.equal(recognizedTitleSkillCount({ titleSource, sentText, expandedCount }), expected, label);
+  }
 });
 
 test("展開済みのスキルブロックは後ろの依頼本文をタイトルの元にする", () => {

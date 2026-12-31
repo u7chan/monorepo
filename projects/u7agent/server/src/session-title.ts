@@ -90,21 +90,17 @@ export function titleRequestOf(text: string, options: { recognizedSkillCount?: n
   return trimmed;
 }
 
-/**
- * タイトル用の文字列 (`titleSource`) の先頭 `/skill:` を、スキル参照として外してよいか。
- * 送信経路が展開するのは送信本文 (`text`) の先頭に連続する指定なので、タイトル用の文字列がその送信本文と
- * 同じで、かつ実際に展開できたときだけ参照として扱う。定型プロンプト側の展開結果を、別文字列である
- * 個別依頼の判定へ流用しない (未知の指定をタイトルだけ別の意味にしない)。
- */
-export function titleSkillCommandRecognized(input: {
+/** `titleSource` の先頭に並ぶ `/skill:` のうち、その送信で発動した数 (判定の規則は docs/session-title.md) */
+export function recognizedTitleSkillCount(input: {
   titleSource: string;
   sentText: string;
-  expandedText: string;
-}): boolean {
-  const sent = input.sentText.trim();
-  if (sent === "" || input.titleSource.trim() !== sent) return false;
-  if (input.expandedText === input.sentText) return false;
-  return parseSkillCommands(sent) !== undefined;
+  /** 送信本文の先頭から展開できた数 */
+  expandedCount: number;
+}): number {
+  const names = parseSkillCommands(input.titleSource.trim())?.names ?? [];
+  const expanded = new Set(parseSkillCommands(input.sentText)?.names.slice(0, input.expandedCount));
+  const firstUnexpanded = names.findIndex((name) => !expanded.has(name));
+  return firstUnexpanded < 0 ? names.length : firstUnexpanded;
 }
 
 /** タイトルとして保存する形。改行・連続空白を 1 行へ畳み、先頭 TITLE_MAX 文字に切る */
