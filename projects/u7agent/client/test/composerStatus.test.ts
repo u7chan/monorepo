@@ -738,3 +738,12 @@ test("描画: 文脈のリセットは圧縮の隣に別の名前で置き、押
   assert.ok(blocked.includes("disabled"));
   assert.ok(!blocked.includes("会話を圧縮"), "圧縮の入口が無くてもリセットは単独で出せる");
 });
+
+test("描画: singleColumn のゲージは割合だけを行に出し、内訳を押して開く面へ移す", () => {
+  const html = render({ activity: "", context, modelSlot: slot(), singleColumn: true });
+  const [row = "", panel = ""] = html.split('role="dialog"');
+  assert.ok(row.includes('aria-label="コンテキスト使用量（42%）"'));
+  assert.ok(!row.includes("Context") && !row.includes("272k"));
+  assert.ok(panel.includes("272k"));
+  assert.ok(render({ activity: "", context, modelSlot: slot() }).includes("272k"));
+});
