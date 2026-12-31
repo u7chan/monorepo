@@ -12,6 +12,7 @@ import { useComposerExpansion } from "../hooks/useComposerExpansion";
 import { useComposerVoiceDraft } from "../hooks/useComposerVoiceDraft";
 import { useLatestRef } from "../hooks/useLatestRef";
 import { useStopPromotionHold } from "../hooks/useStopPromotionHold";
+import { useUnknownSkillNotice } from "../hooks/useUnknownSkillNotice";
 import type { Attachment } from "../lib/attachments";
 import type { ComposerSettings } from "../lib/composerSettings";
 import type { SessionSkillsState } from "../hooks/useSessionSkills";
@@ -223,6 +224,13 @@ export function Composer({
     valueRef.current = next;
     setValue(next);
   }, []);
+  const unknownSkill = useUnknownSkillNotice({
+    value,
+    suggestionPrompt: suggestion?.prompt ?? "",
+    skills,
+    visible,
+    onReloadSkills,
+  });
   const hasDraft = value.trim() !== "";
   useEffect(() => onDraftChange?.(hasDraft), [hasDraft, onDraftChange]);
   const readBody = useCallback(() => valueRef.current, []);
@@ -535,8 +543,8 @@ export function Composer({
   );
   // モデルが使えない理由は、popover の開閉に関係なく入力欄の下へ残す。開いている間は popover の中にも
   // 同じ文言を出すが、footnote の行を消すとコンポーザーの高さが動く (docs/ui-layout.md)。状態行の warn 色は気付きだけを示す
-  const footnoteWarnings = [settings.modelWarning, settings.sendBlockedReason].filter((text): text is string =>
-    Boolean(text),
+  const footnoteWarnings = [settings.modelWarning, settings.sendBlockedReason, ...unknownSkill.notices].filter(
+    (text): text is string => Boolean(text),
   );
   // 音声の注記と会話の notice は同じ 1 行に並べる（状態行の下の行を増やすと composer の高さが動く）
   const shownNotice = [notice, voice.notice].filter((text): text is string => Boolean(text)).join(" / ") || undefined;
@@ -701,7 +709,10 @@ export function Composer({
                         : "max-h-45 min-h-6 py-1",
                   )}
                   enterKeyHint={singleColumn ? "enter" : "send"}
-                  onChange={(event) => applyValue(event.currentTarget.value)}
+                  onChange={(event) => {
+                    unknownSkill.noteTyping(event.currentTarget.selectionEnd);
+                    applyValue(event.currentTarget.value);
+                  }}
                   onKeyDown={handleKeyDown}
                 />
                 <button
