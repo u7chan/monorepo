@@ -1,8 +1,6 @@
 /**
- * 共通ファイルスキル (`<root>/.agents/skills`) の GUI 編集 API。一覧 (`GET /api/skills/files`) は
- * 既存の読み取り専用経路のまま (catalog のルート)、ここは編集内容・作成・保存・削除確認・削除と、
- * エクスポート / インポートを扱う。パス・版・スキルとしての検証はサンドボックス側で完結させ、
- * BFF は応答の形を検証してそのまま返す。
+ * 共通ファイルスキル (`<root>/.agents/skills`) の編集・入出力 API (一覧 `GET /api/skills/files` は catalog 側のまま)。
+ * パス・版・スキル検証はサンドボックスで完結させ、BFF は応答形を検証して返す。
  */
 import type { Context } from "hono";
 import { relaySandboxDownload, sandboxFailure, sandboxNotConfigured } from "../http";

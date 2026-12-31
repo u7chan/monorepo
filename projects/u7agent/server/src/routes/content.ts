@@ -13,10 +13,8 @@ import type {
 } from "../schema";
 
 /**
- * 設定 → コンテンツ生成の provider / model / APIキー / 有効無効 API。GET は純粋読取、
- * 変更系（PUT / DELETE）は 200 の応答に必ず `state: "applied"` を載せ、
- * DB に何も保存されなかったときだけ 503 `{ error, state: "not_stored" }` を返す。
- * 設定を変えない生成は試行（`POST /trials`）に一本化し、別の生成ルートを持たない。
+ * コンテンツ生成 API (GET は純粋読取、変更系は 200 で `state: "applied"`、DB 未保存時のみ 503 `state: "not_stored"`)。
+ * 設定を変えない生成は試行 (`POST /trials`) に一本化する。
  */
 export function createContentSettingsRoutes({
   contentSettings,
@@ -93,9 +91,8 @@ export function createContentSettingsRoutes({
     },
 
     /**
-     * 保存済みの成果物。trial id だけで引き、パスは受け取らない。保存時に確定した許可 MIME だけを返し、
-     * `nosniff` と `no-store` を付け、`?download=1` のときだけ添付にする。
-     * 音声のシークのため、raw 配信と同じ単一 `Range` の契約（200 / 206 / 416）に従う。
+     * 保存済み成果物を trial id のみで引く (パス非受理・許可 MIME・`nosniff` / `no-store`、`?download=1` のみ添付)。
+     * 音声シークのため単一 `Range` 契約 (200 / 206 / 416) に従う。
      */
     rawTrial: async (c: Context) => {
       const outcome = await contentTrials.raw(c.req.param("id") ?? "");
