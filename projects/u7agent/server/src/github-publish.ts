@@ -1,0 +1,125 @@
+/**
+ * 会話からの PR 作成のうち、画面から呼ぶ操作。可否の判定、PIN での承認、公開した後の確認とやり直しを持つ。
+ * 契約は docs/github-relay.md#会話からの利用 を正とする。
+ */
+import { httpError } from "./errors";
+import type { GithubCandidateSandbox } from "./github-candidate";
+import { maskPublicationState, publicationStateOf } from "./github-pull-request-card";
+import type { GithubPullRequestHost } from "./github-pull-request-tool";
+import type { GithubSettingsService } from "./github-settings";
+import type { GithubRelayClient } from "./github-relay/client";
+import type { GithubPublication } from "./github-relay/protocol";
+import { networkAccessMode } from "./network-access";
+import type { SecretMasker } from "./redact";
+import type { ApproveGithubPullRequestBody, GithubPublicationState, GithubRepositoriesResponse } from "./schema";
+import type { SessionRecord } from "./session-record";
+import type { SessionStore } from "./sessions";
+
+export interface GithubPublishOptions {
+  settings: GithubSettingsService;
+  store: SessionStore;
+  relay: GithubRelayClient | undefined;
+  sandbox: GithubCandidateSandbox | undefined;
+  gitIdentityConfigured: () => boolean;
+  masker: SecretMasker | undefined;
+  pollMs?: number | undefined;
+}
+
+export class GithubPublishService {
+  readonly #options: GithubPublishOptions;
+
+  constructor(options: GithubPublishOptions) {
+    this.#options = options;
+    options.settings.onRevoke(() => options.store.revokeGithubApprovals());
+  }
+
+  /** ツールの実体。中継・サンドボックス・マスカーのどれかが無い配備では undefined */
+  toolHost(): GithubPullRequestHost | undefined {
+    const { relay, sandbox, masker, settings, store, gitIdentityConfigured, pollMs } = this.#options;
+    if (!relay || !sandbox || !masker) return undefined;
+    return {
+      configured: () => networkAccessMode() !== "deny",
+      blockedReason: () => settings.publishBlockedReason(),
+      gitIdentityConfigured,
+      relay,
+      sandbox,
+      sessions: store.githubPullRequestSessions(),
+      masker,
+      ...(pollMs === undefined ? {} : { pollMs }),
+    };
+  }
+
+  /** 会話ごとの切替を出してよいか */
+  available(): boolean {
+    return this.toolHost()?.configured() === true && this.#options.settings.publishBlockedReason() === undefined;
+  }
+
+  async repositories(signal?: AbortSignal): Promise<GithubRepositoriesResponse> {
+    this.#requireAvailable();
+    const repositories = await this.#relay().repositories(signal);
+    return {
+      repositories: repositories.map(({ owner, repo, defaultBranch }) => ({ name: `${owner}/${repo}`, defaultBranch })),
+    };
+  }
+
+  async setEnabled(record: SessionRecord, enabled: boolean): Promise<void> {
+    if (enabled) this.#requireAvailable();
+    await this.#options.store.setGithubPublish(record, enabled);
+  }
+
+  async approve(
+    record: SessionRecord,
+    toolCallId: string,
+    { publicationId, pin }: ApproveGithubPullRequestBody,
+  ): Promise<void> {
+    const result = await this.#options.store.approvePullRequest(record, { toolCallId, publicationId }, () =>
+      this.#options.settings.requirePin(pin),
+    );
+    if (result === "answered") throw httpError(409, "この確認には回答済みです");
+    if (result === "missing") throw httpError(404, "承認待ちの内容がないか、無効になっています");
+  }
+
+  async state(id: string): Promise<GithubPublicationState> {
+    return this.#masked(await this.#relay().publication(id));
+  }
+
+  /** GitHub と照合する。書き込みはしないので PIN を求めない */
+  async check(id: string): Promise<GithubPublicationState> {
+    return this.#masked(await this.#relay().checkPublication(id));
+  }
+
+  /** ブランチだけが公開された状態から PR を作る。書き込むので、最初の承認と同じ条件を課す */
+  async retry(record: SessionRecord, id: string, pin: string): Promise<GithubPublicationState> {
+    const { githubGrant } = record;
+    // 照合の間に一度でもオフにされていれば、オンに戻っていても進めない
+    const requireOpen = () => {
+      this.#requireAvailable();
+      if (githubGrant === undefined || record.githubGrant !== githubGrant) {
+        throw httpError(409, "この会話では「GitHub への PR 作成」がオフです。オンにしてからやり直してください");
+      }
+    };
+    requireOpen();
+    if (!this.#options.store.ownsPublication(record, id)) {
+      throw httpError(409, "PR の作成は、承認を求めた元の会話からだけやり直せます");
+    }
+    await this.#options.settings.requirePin(pin);
+    requireOpen();
+    return this.#masked(await this.#relay().createPullRequest(id));
+  }
+
+  #relay(): GithubRelayClient {
+    if (!this.#options.relay) throw httpError(409, "GitHub 中継が設定されていません");
+    return this.#options.relay;
+  }
+
+  #requireAvailable(): void {
+    const reason = this.#options.settings.publishBlockedReason();
+    if (reason !== undefined) throw httpError(409, reason);
+    if (!this.available()) throw httpError(409, "この環境では、会話から PR を作れません");
+  }
+
+  #masked(publication: GithubPublication): GithubPublicationState {
+    const state = publicationStateOf(publication);
+    return this.#options.masker ? maskPublicationState(state, this.#options.masker) : state;
+  }
+}

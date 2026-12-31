@@ -6,6 +6,7 @@
  */
 import { splitAttachedFiles } from "../attachments";
 import { formatJstDateTime } from "../jst";
+import { githubPullRequestOf, type GithubPullRequestRecord } from "../github-pull-request-card";
 import { publishCardOf, type PublishCard } from "../publish-approval";
 import type { SecretMasker } from "../redact";
 import {
@@ -277,6 +278,26 @@ function renderPublish({ publish, answers }: PublishCard): string {
   return details("🌐 公開の承認", lines.join("\n"));
 }
 
+/** PR 作成の承認。差分は GitHub で読めるので書き出さない */
+function renderPullRequest({ pullRequest, answers }: GithubPullRequestRecord): string {
+  const { result } = pullRequest;
+  const approval = answers?.[0]?.approval;
+  const lines = [
+    `- **宛先:** ${pullRequest.repository} の \`${pullRequest.base}\``,
+    `- **ブランチ:** \`${pullRequest.branch}\``,
+    `- **題名:** ${pullRequest.title}`,
+    `- **内容:** ${pullRequest.files.length} ファイル`,
+    `- **回答:** ${approval === undefined ? "（回答なしで終了）" : approval ? "PR を作る" : "やめる"}`,
+  ];
+  if (result?.pullRequest) lines.push(`- **URL:** ${result.pullRequest.url}`);
+  if (result && result.stage !== "completed") {
+    lines.push(
+      `- **結果:** ${result.stage === "failed" ? "PR を作成できませんでした" : "PR の作成を確認できていません"}${result.error === null ? "" : `（${result.error}）`}`,
+    );
+  }
+  return details("🔀 PR 作成の承認", lines.join("\n"));
+}
+
 function renderToolCall(
   part: Record<string, unknown>,
   results: Map<string, Record<string, unknown>>,
@@ -292,6 +313,8 @@ function renderToolCall(
   }
   const publishCard = publishCardOf(name, result?.details, masker);
   if (publishCard) return renderPublish(publishCard);
+  const pullRequestCard = githubPullRequestOf(name, result?.details, masker);
+  if (pullRequestCard) return renderPullRequest(pullRequestCard);
   const skill = classifySkillRead(part.arguments, { cwd, toolName: name });
   if (skill) {
     const failed = result?.isError === true ? "（失敗）" : "";

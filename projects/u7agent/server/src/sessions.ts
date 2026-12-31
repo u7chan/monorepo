@@ -47,6 +47,12 @@ import type { InvestigateHost } from "./investigate-tool";
 import { validateAskUserAnswers, type AskUserHost } from "./ask-user-tool";
 import { PublishDenials } from "./publish-approval";
 import type { PublishApprovalSessions } from "./publish-static-content-tool";
+import type { GithubPullRequestDetails } from "./github-pull-request-card";
+import {
+  GITHUB_PULL_REQUEST_TOOL_NAME,
+  GithubApprovalEndedError,
+  type GithubPullRequestSessions,
+} from "./github-pull-request-tool";
 import {
   NetworkAccessApprovals,
   approvalOf,
@@ -649,6 +655,7 @@ export class SessionStore {
     thinkingLevel,
     notify,
     networkApproval,
+    githubPublish,
   }: CreateSessionOptions): Promise<SessionRecord> {
     const spaceId = spaceIdOf(requestedSpaceId);
     if (this.closing) throw httpError(503, "サーバーを終了しています");
@@ -698,6 +705,7 @@ export class SessionStore {
       createdAt: Date.now(),
       notify: notify === true,
       networkApproval: networkApproval ?? agent.networkApproval ?? "ask",
+      githubPublish: githubPublish === true,
     });
     this.records.set(record.id, record);
     // 作成中の定義の変更は走査に載らず、SDK は await 前の定義で作るため、公開の時点で当てる
@@ -723,6 +731,7 @@ export class SessionStore {
     createdAt,
     notify,
     networkApproval,
+    githubPublish = false,
     pinned = false,
   }: {
     spaceId?: string;
@@ -738,6 +747,7 @@ export class SessionStore {
     createdAt: number;
     notify: boolean;
     networkApproval: NetworkApproval;
+    githubPublish?: boolean;
     pinned?: boolean;
   }): SessionRecord {
     // 既存タイトルは手動として保護し (titleOriginOf)、新規は空タイトルから自動生成で始まる
@@ -757,6 +767,7 @@ export class SessionStore {
       ...(session.thinkingLevel ? { thinkingLevel: session.thinkingLevel } : {}),
       ...(notify ? { notify: true } : {}),
       ...(networkApproval === "auto" ? { networkApproval } : {}),
+      ...(githubPublish ? { githubPublish } : {}),
       ...(pinned ? { pinned: true } : {}),
       ...(titleAttempt ? { titleAttempt } : {}),
       ...(origin ? { titleOrigin: origin } : {}),
@@ -808,6 +819,7 @@ export class SessionStore {
       compacting: false,
       notify,
       networkApproval,
+      ...(githubPublish ? { githubGrant: {} } : {}),
       pinned,
     };
   }
@@ -1093,6 +1105,7 @@ export class SessionStore {
       createdAt: current.createdAt,
       notify: current.notify === true,
       networkApproval: current.networkApproval ?? "ask",
+      githubPublish: current.githubPublish === true,
       pinned: current.pinned === true,
     });
     record.lastUsedAt = current.lastUsedAt;
@@ -1346,6 +1359,46 @@ export class SessionStore {
       }
     }
     this.emitResync(record);
+  }
+
+  /** 「GitHub への PR 作成」の切替。オフは承認待ちを無効にし、保存に失敗してもオフのままにする */
+  async setGithubPublish(record: SessionRecord, enabled: boolean): Promise<void> {
+    this.assertRecordLive(record);
+    const opened = enabled && record.githubGrant === undefined;
+    if (opened) record.githubGrant = {};
+    if (!enabled) {
+      delete record.githubGrant;
+      this.endGithubApprovals(record, "off");
+    }
+    const failure = await this.persist(record, { jsonl: false });
+    if (failure !== undefined) {
+      if (opened) {
+        delete record.githubGrant;
+        this.endGithubApprovals(record, "off");
+        await this.persist(record, { jsonl: false });
+      }
+      this.emitResync(record);
+      throw httpError(500, `セッションの保存に失敗しました: ${this.masker.mask(failure)}`);
+    }
+    this.emitResync(record);
+  }
+
+  /** 設定で止めたか App が変わったとき、会話のオン / オフは保ったまま、承認待ちだけを無効にする */
+  revokeGithubApprovals(): void {
+    for (const record of this.records.values()) {
+      if (record.githubGrant === undefined) continue;
+      record.githubGrant = {};
+      this.endGithubApprovals(record, "off");
+    }
+  }
+
+  private endGithubApprovals(record: SessionRecord, reason: GithubApprovalEndedError["reason"], id?: string): void {
+    for (const [toolCallId, pending] of record.questions) {
+      if (pending.kind !== "github_pull_request" || pending.settled) continue;
+      if (id !== undefined && id !== toolCallId) continue;
+      record.questions.delete(toolCallId);
+      settleQuestion(pending, () => pending.reject(new GithubApprovalEndedError(reason)));
+    }
   }
 
   /** ランタイムが使えない間も更新できるよう、SDK セッションは開かない。 */
@@ -2634,13 +2687,13 @@ export class SessionStore {
     questions: AskUserQuestion[],
     signal: AbortSignal | undefined,
     kind: PendingQuestionKind = "ask_user",
-    publishSource?: string,
+    extra: Pick<PendingQuestion, "publishSource" | "github"> = {},
   ): Promise<AskUserAnswer[]> {
     return new Promise<AskUserAnswer[]>((resolve, reject) => {
       const pending: PendingQuestion = {
         questions: [...questions],
         kind,
-        ...(publishSource === undefined ? {} : { publishSource }),
+        ...extra,
         createdAt: Date.now(),
         resolve,
         reject,
@@ -2698,7 +2751,9 @@ export class SessionStore {
         if (host !== undefined) this.networkAccess.recordDenial(record.id, host, this.inputGeneration(record.id));
       }
     }
-    if (pending.kind === "publish_content") this.settlePublishQuestion(record, toolCallId, pending, ordered);
+    if (pending.kind === "publish_content" || pending.kind === "github_pull_request") {
+      this.settlePublishQuestion(record, toolCallId, pending, ordered);
+    }
     settleQuestion(pending, () => pending.resolve(ordered));
     // 承認の実効が変わったら、回答していないクライアントの表示も揃える。カードを出さない判断は
     // payload の networkAccess を読むため、古いままだと済んだ承認を聞き直す表示が残る
@@ -2731,7 +2786,9 @@ export class SessionStore {
   ): Promise<AskUserAnswer[]> {
     const record = this.records.get(sessionId);
     if (!record) throw new Error(`Session not found: ${sessionId}`);
-    const answered = this.askQuestion(record, toolCallId, [...questions], signal, "publish_content", sourcePath);
+    const answered = this.askQuestion(record, toolCallId, [...questions], signal, "publish_content", {
+      publishSource: sourcePath,
+    });
     if (record.questions.has(toolCallId)) {
       this.patchToolQuestion(record, toolCallId, {
         questions: [...questions],
@@ -2741,6 +2798,97 @@ export class SessionStore {
       this.emit(record, "status", { state: "question", text: "回答を待っています…" });
     }
     return answered;
+  }
+
+  /** `github_pull_request` ツールの実体のうち、会話のオン / オフと承認の待機 */
+  githubPullRequestSessions(): GithubPullRequestSessions {
+    return {
+      githubGrantOf: (sessionId) => this.records.get(sessionId)?.githubGrant,
+      publishBlockOf: (sessionId, source) => this.publishBlockOf(sessionId, source),
+      askPullRequest: (...args) => this.askPullRequest(...args),
+      updatePullRequest: (sessionId, toolCallId, pullRequest) => {
+        const record = this.records.get(sessionId);
+        if (record) this.patchToolQuestion(record, toolCallId, { pullRequest });
+      },
+    };
+  }
+
+  private async askPullRequest(
+    ...[sessionId, toolCallId, request, signal]: Parameters<GithubPullRequestSessions["askPullRequest"]>
+  ): Promise<AskUserAnswer[]> {
+    const { questions, pullRequest, diff, source, grant } = request;
+    const { expiresAt, publicationId } = pullRequest;
+    const record = this.records.get(sessionId);
+    if (!record) throw new Error(`Session not found: ${sessionId}`);
+    if (record.githubGrant !== grant) throw new GithubApprovalEndedError("off");
+    if (!this.isRunActive(sessionId)) throw new GithubApprovalEndedError("stopped");
+    const answered = this.askQuestion(record, toolCallId, [...questions], signal, "github_pull_request", {
+      publishSource: source,
+      github: { publicationId, diff, expiresAt },
+    });
+    if (record.questions.has(toolCallId)) {
+      this.patchToolQuestion(record, toolCallId, {
+        questions: [...questions],
+        pullRequest,
+        waitStartedAt: Date.now(),
+      });
+      this.emit(record, "status", { state: "question", text: "回答を待っています…" });
+    }
+    const timer = setTimeout(
+      () => this.endGithubApprovals(record, "expired", toolCallId),
+      Math.max(0, expiresAt - Date.now()),
+    );
+    timer.unref();
+    return answered.finally(() => clearTimeout(timer));
+  }
+
+  /** 承認待ちの全差分。大きいのでカードには載せない */
+  pullRequestDiff(record: SessionRecord, toolCallId: string, publicationId: string): string | undefined {
+    const pending = record.questions.get(toolCallId);
+    if (!pending || pending.settled || pending.github?.publicationId !== publicationId) return undefined;
+    return pending.github.diff;
+  }
+
+  /** この会話で承認を求めた公開か。分岐で複製された記録は、元の会話のものとして除く */
+  ownsPublication(record: SessionRecord, publicationId: string): boolean {
+    const entries = historyEntriesOf(record.session).map((entry) => entry.message);
+    return [...entries, ...record.session.messages].some((message) => {
+      const { details } = (message ?? {}) as { details?: GithubPullRequestDetails };
+      const card = details?.pullRequest;
+      return card?.publicationId === publicationId && card.sessionId === record.id;
+    });
+  }
+
+  /**
+   * PIN での承認。照合を待つ間に承認が無効になっていないかを確かめ直し、受理までを同期に行う。
+   * オフや停止と重なっても、先に成立したどちらか一方だけになる
+   */
+  async approvePullRequest(
+    record: SessionRecord,
+    { toolCallId, publicationId }: { toolCallId: string; publicationId: string },
+    verify: () => Promise<void>,
+  ): Promise<"ok" | "missing" | "answered"> {
+    const stateOf = (pending: PendingQuestion | undefined) => {
+      if (pending?.github?.publicationId !== publicationId) return "missing";
+      return pending.settled ? "answered" : "ok";
+    };
+    this.assertRecordLive(record);
+    const pending = record.questions.get(toolCallId);
+    const before = stateOf(pending);
+    if (pending === undefined || before !== "ok") return before;
+    await verify();
+    const current = record.questions.get(toolCallId);
+    if (current !== pending || !this.isRunActive(record.id)) return "missing";
+    if (stateOf(pending) !== "ok") return "answered";
+    if (pending.github !== undefined && pending.github.expiresAt <= Date.now()) {
+      this.endGithubApprovals(record, "expired", toolCallId);
+      return "missing";
+    }
+    record.lastUsedAt = Date.now();
+    const answers: AskUserAnswer[] = [{ index: 0, approval: true }];
+    this.settlePublishQuestion(record, toolCallId, pending, answers);
+    settleQuestion(pending, () => pending.resolve(answers));
+    return "ok";
   }
 
   /** 公開の承認の受理。拒否は公開元と入力の世代で記録し、ツールの戻り値や文言から決めない */
@@ -3087,7 +3235,12 @@ export class SessionStore {
         approved: this.networkAccess.isApproved(record.id),
         ...(networkAccessMode() === "ask" ? { approval: record.networkApproval } : {}),
       },
+      githubPublish: this.usesGithubTool(record) ? record.githubGrant !== undefined : undefined,
     });
+  }
+
+  private usesGithubTool({ agent }: SessionRecord): boolean {
+    return agent.toolNames === undefined || agent.toolNames.includes(GITHUB_PULL_REQUEST_TOOL_NAME);
   }
 
   compactionsOf(record: SessionRecord): CompactionInfo[] {

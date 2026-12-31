@@ -339,7 +339,7 @@ GUI で登録するスキル定義と `agents.skillIds` の割り当て（DB カ
 - 上限は 200 件 / 1 件 200 文字で、trim / 空文字の除去 / 重複排除は保存時に行い、非配列と上限超過は 400。上限はスキル名とは別の定数（ツール名はワークスペースの名前に縛られないため、同じ根拠を使い回さない）。
 - 実在しない名前も保存できる（一覧の入れ替えで保存値を書き換えない）。実行時は無視され、エージェント編集のツール欄は「見つかりません」として出す。
 - `request_network_access` は許可リストの対象外で、一覧にも載せない。`bash` を使える会話へ常に付く（[sandbox.md](sandbox.md#セッション単位の-egress-ポリシー承認)）。保存済みの `toolNames` に名前が残っていても無視する
-- **実効はアプリ側の可否との積**で、どちらかが OFF なら OFF。アプリ側には `PI_AGENT_TOOLS`（デプロイ側の上限）、コンテンツ生成のキーと有効 / 無効、Web 検索の実行時トグル、`serve` / `ask_user` / `publish_static_content` / `investigate` の実体の有無が入る。`available: false` の行はチェックが入っていても使えず、理由（`deploy_allowlist` / `app_disabled` / `no_key` / `no_auth`）を画面の行に出す。
+- **実効はアプリ側の可否との積**で、どちらかが OFF なら OFF。アプリ側には `PI_AGENT_TOOLS`（デプロイ側の上限）、コンテンツ生成のキーと有効 / 無効、Web 検索の実行時トグル、`serve` / `ask_user` / `publish_static_content` / `github_pull_request` / `investigate` の実体の有無が入る。`available: false` の行はチェックが入っていても使えず、理由（`deploy_allowlist` / `app_disabled` / `no_key` / `no_auth`）を画面の行に出す。
 - `generate_image` は**設定で選んだ生成元（`openrouter` / `codex`）の認証**で決まる。OpenRouter は APIキーの行が無い / 復号できないときが `no_key`、Codex はサインインが無いときが `no_auth` で、`content_settings` の行が無いことだけを理由に落とさない（Codex はキーを使わない。サインインの期限切れは公開し、更新は生成時に SDK へ委ねる）。設定のトグルが OFF なら provider によらず `app_disabled`。
 - `generate_speech` / `generate_bgm` は OpenRouter のキーが要るため、**キーの行が無いときだけ `no_key`**、行があって設定で OFF なら `app_disabled` になる（キーの再登録を促さない）。Codex のサインインだけでは開かない。
 - `generate_bgm` も画像・TTSと同じ共有キーのゲートを使うBFFローカルツール。`toolNames` の積を登録名・定義・カタログに揃え、調査子やremoteツールには公開しない（[bgm-generation.md](bgm-generation.md)）。

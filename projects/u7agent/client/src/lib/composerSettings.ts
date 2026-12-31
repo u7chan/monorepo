@@ -3,6 +3,7 @@ import { MODEL_UNSET_GUIDE } from "./modelSettings";
 import { pendingAskUserQuestionCount } from "./askUser";
 import { sessionBusy } from "./sessionBusy";
 import type { DraftSelection } from "../hooks/preselection";
+import { GITHUB_PULL_REQUEST_TOOL_NAME } from "server/wait-total";
 import type { AgentDef, Health, ModelOption, ModelRef, NetworkApproval, ThinkingLevel } from "../types";
 
 /** Effort の全段階 (使用モデルの候補を引けないときの表示に使う) */
@@ -72,6 +73,8 @@ export type ComposerSettings = {
   thinkingLevels: ThinkingLevel[];
   /** 会話の通信モード。環境の設定で固定されているときは省略し、切替を出さない */
   networkApproval?: NetworkApproval;
+  /** 「GitHub への PR 作成」。使えない環境とエージェントでは省略し、切替を出さない */
+  githubPublish?: boolean;
   modelWarning?: string;
   effortNotice?: string;
   /** 生成中・キュー待ち・設定変更通信中は選択を無効化する */
@@ -97,7 +100,7 @@ export type ComposerSettingsInput = {
     ChatState,
     "sessionModel" | "sessionThinkingLevel" | "supportsThinking" | "availableThinkingLevels" | "runStatus" | "runTools"
   > &
-    Partial<Pick<ChatState, "canResetContext" | "networkAccess">>;
+    Partial<Pick<ChatState, "canResetContext" | "networkAccess" | "githubPublish">>;
   sending: boolean;
   settingsChanging: boolean;
   stopVisible: boolean;
@@ -175,6 +178,14 @@ export function deriveComposerSettings(input: ComposerSettingsInput): ComposerSe
       : health?.networkPolicy === "ask"
         ? (preselection.networkApproval ?? selectedAgent?.networkApproval ?? "ask")
         : undefined,
+    githubPublish:
+      health?.githubPublishAvailable !== true
+        ? undefined
+        : inSession
+          ? chat.githubPublish
+          : (selectedAgent?.toolNames?.includes(GITHUB_PULL_REQUEST_TOOL_NAME) ?? true)
+            ? (preselection.githubPublish ?? false)
+            : undefined,
     modelWarning: model && !option ? `${model} は現在利用できません。別のモデルを選択してください。` : undefined,
     effortNotice: option ? undefined : "使用モデルに応じて補正されます",
     disabled: stopVisible || sending || settingsChanging,

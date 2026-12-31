@@ -146,6 +146,7 @@ export function applyToolAction(state: ChatState, action: ToolChatAction): ChatS
                   ...(action.endedAt !== undefined ? { endedAt: action.endedAt } : {}),
                   ...(action.answers ? { answers: action.answers } : {}),
                   ...(action.publish ? { publish: action.publish } : {}),
+                  ...(action.pullRequest ? { pullRequest: action.pullRequest } : {}),
                 },
               },
             };
@@ -165,6 +166,7 @@ export function applyToolAction(state: ChatState, action: ToolChatAction): ChatS
                       ...(action.endedAt !== undefined ? { endedAt: action.endedAt } : {}),
                       ...(action.answers ? { answers: action.answers } : {}),
                       ...(action.publish ? { publish: action.publish } : {}),
+                      ...(action.pullRequest ? { pullRequest: action.pullRequest } : {}),
                     }
                   : card,
               ),

@@ -44,6 +44,7 @@ import { AgentField } from "./composer/AgentField";
 import { AttachmentChips } from "./composer/AttachmentChips";
 import { ComposerStatus } from "./composer/ComposerStatus";
 import { ModelEffortPicker } from "./composer/ModelEffortControls";
+import { GithubPublishPicker } from "./composer/GithubPublishPicker";
 import { NetworkApprovalPicker } from "./composer/NetworkApprovalPicker";
 import { QueuedSends } from "./composer/QueuedSends";
 import { SkillPicker } from "./composer/SkillPicker";
@@ -133,6 +134,8 @@ export type ComposerProps = {
   onChangeThinkingLevel: (level: ThinkingLevel) => void;
   onChangeNetworkApproval: (value: NetworkApproval) => void;
   networkApprovalChanging?: boolean;
+  onChangeGithubPublish: (value: boolean) => void;
+  githubPublishChanging?: boolean;
   onChangeAgent: (agentId: string) => void;
 };
 
@@ -205,6 +208,8 @@ export function Composer({
   onChangeThinkingLevel,
   onChangeNetworkApproval,
   networkApprovalChanging = false,
+  onChangeGithubPublish,
+  githubPublishChanging = false,
   onChangeAgent,
   onCompact,
   onResetContext,
@@ -663,6 +668,15 @@ export function Composer({
                   disabled={networkApprovalChanging}
                   singleColumn={singleColumn}
                   onChange={onChangeNetworkApproval}
+                />
+              )
+            }
+            githubSlot={
+              settings.githubPublish === undefined ? undefined : (
+                <GithubPublishPicker
+                  value={settings.githubPublish}
+                  changing={githubPublishChanging}
+                  onChange={onChangeGithubPublish}
                 />
               )
             }

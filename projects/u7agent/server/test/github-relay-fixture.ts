@@ -312,6 +312,7 @@ export async function fixture(
     store,
     relayApp,
     relay,
+    sandbox,
     runner,
     hub,
     registered,

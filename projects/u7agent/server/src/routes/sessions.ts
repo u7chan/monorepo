@@ -33,6 +33,7 @@ import {
 } from "../schema";
 import type { SessionRecord, SessionStore } from "../sessions";
 import type { ServeService } from "../serve";
+import type { GithubPublishService } from "../github-publish";
 
 // sessions 側の上限とは別 (HTTP 層の契約)
 const MAX_MESSAGE_CHARS = 20_000;
@@ -81,8 +82,10 @@ export function createSessionRoutes({
   workspace,
   spaces,
   serve,
+  githubPublish,
 }: {
   store: SessionStore;
+  githubPublish: Pick<GithubPublishService, "available">;
   workspace: SandboxWorkspaceClient | null;
   spaces: SpaceStore;
   serve: ServeService;
@@ -136,6 +139,8 @@ export function createSessionRoutes({
         thinkingLevel: body.thinkingLevel,
         notify: body.notify,
         networkApproval: body.networkApproval,
+        // 使えない間に選んだ値を残すと、後で設定を有効にしたときに黙ってオンになる
+        githubPublish: body.githubPublish === true && githubPublish.available(),
       });
       return c.json(store.payload(record), 201);
     },

@@ -74,6 +74,8 @@ export interface SessionMeta {
   notify?: boolean;
   /** 会話の通信モード。自動のときだけ持ち、欠落 = 確認 */
   networkApproval?: "auto";
+  /** 「GitHub への PR 作成」。オンのときだけ持つ。分岐した会話へは引き継がない */
+  githubPublish?: true;
   /** サイドバーに固定するか (既定 false)。既存 meta では欠落するので optional のままにする */
   pinned?: boolean;
   /** 引き継ぎの記録。旧 meta は欠落 = 引き継ぎなし */
@@ -285,6 +287,7 @@ function parseMeta(value: unknown, id: string): SessionMeta | undefined {
     ...(typeof meta.notify === "boolean" ? { notify: meta.notify } : {}),
     // 既知の値だけを自動として読む (壊れた meta で通信を開かない)
     ...(meta.networkApproval === "auto" ? { networkApproval: "auto" as const } : {}),
+    ...(meta.githubPublish === true ? { githubPublish: true as const } : {}),
     // 欠落や不正値は未固定として扱い、既存データの読み込みを妨げない。
     ...(typeof meta.pinned === "boolean" ? { pinned: meta.pinned } : {}),
     // 引き継ぎの記録と片付けの印も同じ方針 (欠落 = 引き継ぎなし / 片付け不要)。

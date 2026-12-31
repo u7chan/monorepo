@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useEffectEvent, useReducer, useRef, useState } from "react";
+import { checkGithubPublication, getGithubPublication } from "../api/github";
+import { useCallback, useEffect, useEffectEvent, useReducer, useRef, useState, useMemo } from "react";
 import { getHealth } from "../api/runtime";
 import { useSpaceApi } from "../SpaceContext";
 import { attachmentRejection, attachmentsForSend, attachmentsForSession, type Attachment } from "../lib/attachments";
@@ -58,6 +59,9 @@ export type SendMessageOptions = {
 export function useU7Agent({ pendingSessionId }: UseU7AgentOptions = {}) {
   const {
     answerQuestion: answerQuestionApi,
+    approvePullRequest,
+    getPullRequestDiff,
+    retryPullRequest,
     approveNetworkAccess: approveNetworkAccessApi,
     cancelQueuedMessage: cancelQueuedApi,
     discardUnsentMessage: discardUnsentApi,
@@ -149,6 +153,8 @@ export function useU7Agent({ pendingSessionId }: UseU7AgentOptions = {}) {
     changeThinkingLevel,
     changeNetworkApproval,
     networkApprovalChanging,
+    changeGithubPublish,
+    githubPublishChanging,
     changeSessionAgent,
     compactSession,
     resetContext,
@@ -398,6 +404,21 @@ export function useU7Agent({ pendingSessionId }: UseU7AgentOptions = {}) {
     [resyncSession, sessionIdRef],
   );
 
+  /** PR 作成の承認カードから呼ぶ操作。開いている会話に束縛する */
+  const githubCard = useMemo(
+    () => ({
+      sessionId,
+      loadDiff: async (toolCallId: string, publicationId: string) =>
+        (await getPullRequestDiff(sessionId, toolCallId, publicationId)).diff,
+      approve: (toolCallId: string, publicationId: string, pin: string) =>
+        approvePullRequest(sessionId, toolCallId, { publicationId, pin }),
+      state: getGithubPublication,
+      check: checkGithubPublication,
+      retry: (publicationId: string, pin: string) => retryPullRequest(sessionId, publicationId, pin),
+    }),
+    [approvePullRequest, getPullRequestDiff, retryPullRequest, sessionId],
+  );
+
   /**
    * 会話の全削除の後に、会話の一覧を取り直し、開いていた会話が消えていれば表示を移す。
    * 一覧が取れなければ再選択は次の一覧 (ポーリング / SSE) に任せる。
@@ -551,6 +572,7 @@ export function useU7Agent({ pendingSessionId }: UseU7AgentOptions = {}) {
     discardUnsent,
     cancelQueued,
     answerQuestion,
+    githubCard,
     approveNetworkAccess,
     compactSession,
     resetContext,
@@ -565,6 +587,8 @@ export function useU7Agent({ pendingSessionId }: UseU7AgentOptions = {}) {
     changeThinkingLevel,
     changeNetworkApproval,
     networkApprovalChanging,
+    changeGithubPublish,
+    githubPublishChanging,
     changeSessionAgent,
   };
 }

@@ -141,6 +141,7 @@ export function applySessionEvent(entry: EventEntry, deps: SessionStreamDeps): v
         ...(entry.data.endedAt !== undefined ? { endedAt: entry.data.endedAt } : {}),
         ...(entry.data.answers ? { answers: entry.data.answers } : {}),
         ...(entry.data.publish ? { publish: entry.data.publish } : {}),
+        ...(entry.data.pullRequest ? { pullRequest: entry.data.pullRequest } : {}),
       });
       return;
     case "tool_question":

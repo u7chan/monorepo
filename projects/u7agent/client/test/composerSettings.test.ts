@@ -383,3 +383,17 @@ test("通信モードは会話の値、作成前の選択、エージェント�
     undefined,
   );
 });
+
+test("offers the GitHub switch only where a pull request can be made, and starts it off", () => {
+  const on = health({ githubPublishAvailable: true });
+  const value = (overrides: Partial<ComposerSettingsInput>) => deriveComposerSettings(input(overrides)).githubPublish;
+  assert.equal(value({}), undefined);
+  assert.equal(value({ health: on }), false);
+  assert.equal(value({ health: on, preselection: { githubPublish: true } }), true);
+  assert.equal(value({ health: on, selectedAgent: agent({ toolNames: ["bash"] }) }), undefined);
+  assert.equal(value({ health: on, selectedAgent: agent({ toolNames: ["github_pull_request"] }) }), false);
+  const { chat } = input();
+  const inSession = { health: on, sessionId: "s", preselection: { githubPublish: true } };
+  assert.equal(value({ ...inSession, chat: { ...chat, githubPublish: false } }), false);
+  assert.equal(value({ ...inSession, chat }), undefined);
+});

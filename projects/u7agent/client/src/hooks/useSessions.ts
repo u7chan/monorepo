@@ -27,7 +27,7 @@ import { sessionsInSpace } from "../lib/spaceSessions";
 import { createNotifyCarry, createNotifyToggleRunner } from "./notifyToggle";
 import { createPinnedToggleRunner } from "./pinnedToggle";
 import { createSessionCreation } from "./sessionCreation";
-import { applyChangedNetworkApproval, createPreselection } from "./preselection";
+import { applyChangedDraft, createPreselection } from "./preselection";
 import { applySessionEvent, recoverDecision } from "./sessionStream";
 import { createSessionHistory } from "./sessionHistory";
 import {
@@ -94,6 +94,7 @@ export function useSessions({
     clearSessionHistory: apiClearSessionHistory,
     updateSessionAgent,
     updateSessionNetworkApproval,
+    updateSessionGithubPublish,
     updateSessionNotify,
     updateSessionPinned,
     updateSessionSettings,
@@ -467,13 +468,15 @@ export function useSessions({
         ...carry.selection,
         notify: notify.value,
       });
-      // 応答待ちに選び直した通信モードは、最初の送信より前に反映する。失敗したら送信しない
-      const networkApproval = await applyChangedNetworkApproval(carry, (value) =>
-        updateSessionNetworkApproval(session.sessionId, value),
-      );
+      // 応答待ちに選び直した通信モードと PR 作成の切替は、最初の送信より前に反映する。失敗したら送信しない
+      const { networkApproval, githubPublish } = await applyChangedDraft(carry, {
+        networkApproval: (value) => updateSessionNetworkApproval(session.sessionId, value),
+        githubPublish: (value) => updateSessionGithubPublish(session.sessionId, value),
+      });
       if (networkApproval !== undefined) {
         session = { ...session, networkAccess: { ...session.networkAccess, approval: networkApproval } };
       }
+      if (githubPublish !== undefined) session = { ...session, githubPublish };
       // 先行選択は作成の成否に関わらず消費する。ただし世代が変わっていたら (別のチャットへ切り替えた /
       // この新規チャットで押し直した) いまの選択を消さない
       preselectionCarry.consume(carry.generation);
@@ -494,6 +497,7 @@ export function useSessions({
     refreshSessionsNow,
     sessionCreation,
     updateSessionNetworkApproval,
+    updateSessionGithubPublish,
   ]);
 
   const changeSessionSettings = useCallback(
@@ -566,6 +570,27 @@ export function useSessions({
       }
     },
     [dispatch, preselectionCarry, updateSessionNetworkApproval],
+  );
+
+  const [githubPublishChanging, setGithubPublishChanging] = useState(false);
+  /** 「GitHub への PR 作成」の切替。表示は resync の githubPublish に任せる */
+  const changeGithubPublish = useCallback(
+    async (githubPublish: boolean): Promise<void> => {
+      const id = sessionIdRef.current;
+      if (!id) {
+        preselectionCarry.update({ githubPublish });
+        return;
+      }
+      setGithubPublishChanging(true);
+      try {
+        await updateSessionGithubPublish(id, githubPublish);
+      } catch (error) {
+        if (sessionIdRef.current === id) dispatch({ type: "setActivity", text: messageFor(error) });
+      } finally {
+        setGithubPublishChanging(false);
+      }
+    },
+    [dispatch, preselectionCarry, updateSessionGithubPublish],
   );
 
   /** エージェントの交代。文脈が空の間だけサーバーが受け付け、履歴とモデル / Effort は変えない */
@@ -838,6 +863,8 @@ export function useSessions({
     changeThinkingLevel,
     changeNetworkApproval,
     networkApprovalChanging,
+    changeGithubPublish,
+    githubPublishChanging,
     changeSessionAgent,
     compactSession,
     resetContext,

@@ -138,7 +138,7 @@ export function SettingsScreen({
     case "git":
       return <GitSettingsPage {...page} />;
     case "github":
-      return <GithubSettingsPage {...page} />;
+      return <GithubSettingsPage {...page} onRefreshHealth={app.refreshHealth} />;
     case "backup":
       // 復元 / 全削除はカタログ (定義とマスタ) を変えるため、成功後に取り直す
       return (

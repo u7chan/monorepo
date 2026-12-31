@@ -11,6 +11,7 @@ import {
   RunOutcomeSchema,
   RunStatusSchema,
 } from "./common";
+import { GithubPullRequestCardSchema } from "./github";
 import { PublishApprovalSchema } from "./sharing";
 
 export const SkillLoadSchema = z.object({
@@ -46,6 +47,8 @@ export const ToolCallSchema = z.object({
   endedAt: z.number().optional(),
   /** 公開の承認カードの中身。`questions` と一緒に、内容を計算し終えた時点で載る */
   publish: PublishApprovalSchema.optional(),
+  /** PR 作成の承認カードの中身。載る時点は `publish` と同じ */
+  pullRequest: GithubPullRequestCardSchema.optional(),
   /**
    * 回答待ちの区間。実行の途中で待機に入るツールだけが持ち、所要時間からはこの区間だけを引く
    * (無いときは実行区間の全体が回答待ち)

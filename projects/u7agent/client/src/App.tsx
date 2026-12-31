@@ -636,8 +636,9 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
           target: { directory, defaultName: shareDialogTitle, ...(shareId === undefined ? {} : { shareId }) },
         }),
       shareBlocked: shareBlockedReason !== undefined,
+      github: app.githubCard,
     }),
-    [app.sessionId, openSettingsTab, shareBlockedReason, shareDialogTitle],
+    [app.githubCard, app.sessionId, openSettingsTab, shareBlockedReason, shareDialogTitle],
   );
 
   /**
@@ -957,6 +958,8 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
               onChangeThinkingLevel={app.changeThinkingLevel}
               onChangeNetworkApproval={app.changeNetworkApproval}
               networkApprovalChanging={app.networkApprovalChanging}
+              onChangeGithubPublish={app.changeGithubPublish}
+              githubPublishChanging={app.githubPublishChanging}
               onReloadSkills={app.revalidateSessionSkills}
               onChangeAgent={handleAgentChange}
               queuedSends={queuedSends}

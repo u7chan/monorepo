@@ -143,6 +143,7 @@ export function ComposerStatus({
   context,
   modelSlot,
   networkSlot,
+  githubSlot,
   onCompact,
   compactDisabled = false,
   compactDisabledReason,
@@ -179,6 +180,8 @@ export function ComposerStatus({
   modelSlot?: ReactNode;
   /** 通信モードの切替。環境で固定されているときは出さない */
   networkSlot?: ReactNode;
+  /** 「GitHub への PR 作成」の切替。使えない環境では出さない */
+  githubSlot?: ReactNode;
   /** 手動圧縮。セッションがあるときだけ渡す (未対応ランタイムはサーバーが 501 を返す) */
   onCompact?: () => void;
   compactDisabled?: boolean;
@@ -336,6 +339,7 @@ export function ComposerStatus({
         <div className="flex min-w-0 shrink items-center gap-2">
           {modelSlot}
           {networkSlot}
+          {githubSlot}
           {gauge ? (
             <span className={cn("shrink-0 font-sans text-2xs whitespace-nowrap tabular-nums", gaugeColor)}>
               Context

@@ -2204,6 +2204,12 @@
     }
   }
 
+  /* 大きな差分で、画面の外にある行の描画を省く */
+  .diff-chunk {
+    contain-intrinsic-size: auto 200rem;
+    content-visibility: auto;
+  }
+
   /* 折りたたみ (details/summary) の開閉マーカー (summary のブラウザ既定マーカーを置き換える) */
   .disclosure-summary {
     list-style: none;

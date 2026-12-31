@@ -10,6 +10,7 @@ import { INVESTIGATE_TOOL_NAME } from "./investigate-tool";
 import { createLiveThinking } from "./live-thinking";
 import type { PiSessionEventListener, PiSessionLike, PiSessionMessageLike } from "./pi-runtime";
 import { assistantModelLabel, contextUsageOf, lastAssistantMessage, parseUsage } from "./pi-runtime";
+import { githubPullRequestOf } from "./github-pull-request-card";
 import { publishCardOf } from "./publish-approval";
 import { createStreamingSecretMasker, type SecretMasker } from "./redact";
 import type { CompactionMeta } from "./session-record";
@@ -404,7 +405,9 @@ export function createRunEventBridge(deps: RunEventBridgeDeps): RunEventBridge {
           // 回答は toolResult の details から導出する。停止・中止は空配列で届き、「回答なしで終了」になる
           const details = (event.result as { details?: unknown } | null | undefined)?.details;
           const publishCard = publishCardOf(event.toolName ?? "", details, masker);
-          const answers = publishCard?.answers ?? askUserAnswersOf(event.toolName ?? "", details, masker);
+          const pullRequestCard = githubPullRequestOf(event.toolName ?? "", details, masker);
+          const answers =
+            publishCard?.answers ?? pullRequestCard?.answers ?? askUserAnswersOf(event.toolName ?? "", details, masker);
           if (tool) {
             tool.done = true;
             tool.isError = Boolean(event.isError);
@@ -412,6 +415,7 @@ export function createRunEventBridge(deps: RunEventBridgeDeps): RunEventBridge {
             if (startedAt !== undefined) tool.endedAt = endedAt;
             if (answers) tool.answers = answers;
             if (publishCard) tool.publish = publishCard.publish;
+            if (pullRequestCard) tool.pullRequest = pullRequestCard.pullRequest;
           }
           emit("tool_end", {
             id,
@@ -421,6 +425,7 @@ export function createRunEventBridge(deps: RunEventBridgeDeps): RunEventBridge {
             ...(startedAt === undefined ? {} : { endedAt }),
             ...(answers ? { answers } : {}),
             ...(publishCard ? { publish: publishCard.publish } : {}),
+            ...(pullRequestCard ? { pullRequest: pullRequestCard.pullRequest } : {}),
           });
           break;
         }

@@ -2,6 +2,7 @@
  * テスト共通の pi ランタイム / セッションスタブ。実 API は呼ばず、createAgentSession() のイベントフロー
  * (subscribe / prompt / abort / agent_settled) を模倣し、thinkingLevel の能力判定と補正は SDK 公開ヘルパーをそのまま使う。
  */
+import type { GithubPullRequestHost } from "../src/github-pull-request-tool";
 import { clampThinkingLevel, getSupportedThinkingLevels } from "@earendil-works/pi-ai";
 import type { Api, AuthInteraction, LoginOptions, Model as PiAiModel } from "@earendil-works/pi-ai";
 import type { PiBff } from "../src/agent";
@@ -1786,6 +1787,8 @@ export function createStubPi(options: StubPiOptions = {}) {
   const networkAccessHosts: NetworkAccessHost[] = [];
   // publish_static_content ツールの実体 (bootstrap が注入する)
   const publishHosts: PublishStaticContentHost[] = [];
+  // github_pull_request ツールの実体 (中継があるときだけ bootstrap が注入する)
+  const githubHosts: GithubPullRequestHost[] = [];
   // investigate ツールの実体 (bootstrap が注入する)。子は record に載らないので、記録するだけ
   const investigateHosts: InvestigateHost[] = [];
   // 環境変数 (作業環境 → 環境変数) の解決源。bootstrap が注入する
@@ -1829,6 +1832,7 @@ export function createStubPi(options: StubPiOptions = {}) {
         askUser: askUserHosts.length > 0,
         requestNetworkAccess: networkAccessHosts.length > 0,
         publishStaticContent: publishHosts.at(-1)?.configured === true,
+        githubPullRequest: githubHosts.at(-1)?.configured() === true,
         investigate: investigateHosts.length > 0,
       }),
     sessions,
@@ -1896,6 +1900,10 @@ export function createStubPi(options: StubPiOptions = {}) {
     publishHosts,
     setPublishStaticContent: (host: PublishStaticContentHost) => {
       publishHosts.push(host);
+    },
+    githubHosts,
+    setGithubPullRequest: (host: GithubPullRequestHost) => {
+      githubHosts.push(host);
     },
     investigateHosts,
     setInvestigate: (host: InvestigateHost) => {

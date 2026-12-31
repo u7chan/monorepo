@@ -656,6 +656,8 @@ export const GithubSettingsResponseSchema = z.object({
   app: z.object({ appId: z.string(), slug: z.string().nullable() }).nullable(),
   keyAvailable: z.boolean(),
   keyErrorMessage: z.string().nullable(),
+  /** 会話からの PR 作成を許すか。既定は false */
+  publishEnabled: z.boolean(),
 });
 export type GithubSettingsResponse = z.infer<typeof GithubSettingsResponseSchema>;
 export type GithubSettingsErrorCode = "pin_unset" | "pin_invalid" | "pin_locked";
@@ -672,6 +674,9 @@ export const SetGithubPinBodySchema = z.object({
 export type SetGithubPinBody = z.infer<typeof SetGithubPinBodySchema>;
 export const GithubPinBodySchema = z.object({ pin: GithubPinInputSchema });
 export type GithubPinBody = z.infer<typeof GithubPinBodySchema>;
+/** 有効にするときだけ PIN が要る。止めるのは誰でもよい */
+export const PutGithubPublishBodySchema = z.object({ enabled: z.boolean(), pin: GithubPinInputSchema.optional() });
+export type PutGithubPublishBody = z.infer<typeof PutGithubPublishBodySchema>;
 export const PutGithubAppBodySchema = z.object({
   pin: GithubPinInputSchema,
   appId: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/),

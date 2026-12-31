@@ -44,9 +44,13 @@
 - カードは専用のバブルを作らず、ほかのツールと同じ置き場所のまま描く（質問を持つカードは、本文の無い応答でも実行中から見える）。待機に入る前から普通のツールとして並んでいるため、途中で移すと、続く本文より後ろへ離れる
 - カードの中身は `details` と待機の記録の両方で、DTO に載せる前に mask する
 
+### PR 作成の承認（github_pull_request）
+
+待機とカードの配り方は上と同じ。違いは、承認に PIN が要ること、会話のオフと期限切れでも待機が終わること、回答の後も公開の段階を `tool_question` で配ること。契約は [github-relay.md](github-relay.md#会話からの利用) を正とする。
+
 ## 回答待ちと所要時間
 
-- 回答待ちの間、実行中インジケータの経過時間は増えない。経過時間は `now - run.startedAt - 回答待ちの実行区間の和(now)` で、値が動かない間は演出の拍も進まない。回答待ちとするのは `ask_user` と承認（`request_network_access`）の実行区間と、公開の承認（`publish_static_content`）の回答待ちの区間
+- 回答待ちの間、実行中インジケータの経過時間は増えない。経過時間は `now - run.startedAt - 回答待ちの実行区間の和(now)` で、値が動かない間は演出の拍も進まない。回答待ちとするのは `ask_user` と承認（`request_network_access`）の実行区間と、公開の承認（`publish_static_content` / `github_pull_request`）の回答待ちの区間
 - 区間は既存のツール計測（`ToolCall.startedAt` → `endedAt`、開いているものは評価時刻まで）だけを正とする。質問の登録 / settle には別の時刻を持たせない。**公開の承認だけは待機の区間（`waitStartedAt` → `waitEndedAt`）を別に持つ**（前後の成果物の取得と公開は BFF が動いている時間なので、引かない）。和集合で数えるため、1 つの assistant メッセージで 2 枚の質問が並行に待っても二重に引かない。`startedAt` の無いカード（開始を観測しなかった）は区間を作らず、従来どおり待機を含めて数える
 - 和集合の計算は `server/src/wait-total.ts` の 1 か所に置き、client は表示のため `server/wait-total` から import する（BFF の依存を client bundle へ入れないための入口）
 - BFF の確定値（`run_end.durationMs` / 履歴 item の `runDurationMs` と `turnEnd` / Discord 通知の所要時間）も同じ規則で、ランの作業時間になる。`finish()` は開いた区間を `endedAt` で閉じ、`tool_execution_end` が終端より後に届いても控えた値を書き換えない

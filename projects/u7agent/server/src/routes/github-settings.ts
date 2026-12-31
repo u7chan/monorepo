@@ -6,6 +6,7 @@ import type {
   GithubPinBody,
   GithubSettingsErrorCode,
   PutGithubAppBody,
+  PutGithubPublishBody,
   SetGithubPinBody,
 } from "../schema";
 
@@ -31,6 +32,8 @@ export function createGithubSettingsRoutes({ githubSettings }: { githubSettings:
     setPin: (c: Context, body: SetGithubPinBody) => respond(c, () => githubSettings.setPin(body)),
     putApp: (c: Context, body: PutGithubAppBody) => respond(c, () => githubSettings.putApp(body)),
     deleteApp: (c: Context, body: GithubPinBody) => respond(c, () => githubSettings.deleteApp(body.pin)),
+    setPublishEnabled: (c: Context, body: PutGithubPublishBody) =>
+      respond(c, () => githubSettings.setPublishEnabled(body)),
     startManifest: (c: Context, body: GithubPinBody) =>
       respond(c, () => {
         const origin = c.req.header("origin");

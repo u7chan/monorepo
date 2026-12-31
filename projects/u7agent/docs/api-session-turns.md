@@ -114,6 +114,19 @@ References are relative to /workspace/.agents/skills/reviewer.
 
 `publish_static_content`（[ask-user.md](ask-user.md#公開の承認publish_static_content)）のカードは、固定の `questions` と `answers`（`approval` だけ）に加えて `ToolCall.publish` を持つ。形の正は `server/src/schema/sharing.ts` の `PublishApprovalSchema`。
 
+`github_pull_request` のカードは、同じく固定の `questions` と `answers` に加えて `ToolCall.pullRequest` を持つ。形の正は `server/src/schema/github.ts`、振る舞いは [github-relay.md](github-relay.md#承認) を正とする。
+
+| メソッド | パス | 説明 |
+| --- | --- | --- |
+| GET | `/api/sessions/:id/github-approvals/:toolCallId/diff/:publicationId` | 承認待ちの全差分 `{ diff }`。待機が終わると 404 |
+| POST | `/api/sessions/:id/github-approvals/:toolCallId/approve` | `{ publicationId, pin }`。承認する。待機中の候補と違えば 404。「やめる」は回答の API へ `approval: false` を送る |
+| POST | `/api/sessions/:id/github-publications/:publicationId/pull-request` | `{ pin }`。PR の作成だけをやり直す。承認を求めた会話だけが受け付ける |
+| GET | `/api/github/publications/:publicationId` | 公開の状態。中継の記録を読むだけ |
+| POST | `/api/github/publications/:publicationId/check` | GitHub と照合する。書き込みはしない |
+| GET | `/api/github/repositories` | 使えるリポジトリ |
+
+PIN の失敗の `code` は [設定の API](api-settings.md#github-の設定) と同じ。
+
 - `publish` は公開元・対象（新規 / 更新）・件数とサイズ・層ごとの除外・危険ファイル・エージェントの説明で、承認の後の結末が決まると `result` が付く。`result.status` は `published` / `failed`（公開されていないと確かめられた失敗）/ `unconfirmed`（公開されている可能性がある）/ `changed` / `detached`。待機の前と、カードを出さずに断った呼び出しには載らない
 - `waitStartedAt` / `waitEndedAt` は回答待ちの区間で、`run.toolCalls` にだけ載る
 

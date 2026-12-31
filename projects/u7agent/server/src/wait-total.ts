@@ -5,6 +5,7 @@
 export const ASK_USER_TOOL_NAME = "ask_user";
 export const REQUEST_NETWORK_ACCESS_TOOL_NAME = "request_network_access";
 export const PUBLISH_STATIC_CONTENT_TOOL_NAME = "publish_static_content";
+export const GITHUB_PULL_REQUEST_TOOL_NAME = "github_pull_request";
 
 type ToolInterval = {
   name: string;

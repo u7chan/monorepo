@@ -28,6 +28,7 @@ import {
   UsageSchema,
 } from "./messages";
 import { ServeCommandSchema } from "./runtime";
+import { GithubPullRequestCardSchema } from "./github";
 import { PublishApprovalSchema } from "./sharing";
 
 /**
@@ -116,6 +117,8 @@ export const SessionPayloadSchema = z.object({
   handoff: SessionHandoffStateSchema.optional(),
   /** この会話の egress の実効状態 */
   networkAccess: SessionNetworkAccessSchema,
+  /** 「GitHub への PR 作成」のオン / オフ。エージェントがそのツールを使えない会話では省略する */
+  githubPublish: z.boolean().optional(),
   /** 分岐元の会話 id。分岐した会話だけが載せ、親のタイトルは一覧から引く */
   parentSessionId: z.string().optional(),
 });
@@ -298,6 +301,8 @@ export const CreateSessionBodySchema = z.object({
   notify: z.boolean().optional(),
   // 新規チャットで選んだ通信モード (未指定はエージェント定義 → 確認)
   networkApproval: NetworkApprovalSchema.optional(),
+  // 新規チャットで選んだ「GitHub への PR 作成」（未指定はオフ。エージェント定義には既定を持たせない）
+  githubPublish: z.boolean().optional(),
 });
 export type CreateSessionBody = z.infer<typeof CreateSessionBodySchema>;
 /** チャット設定変更。省略は現在値維持、null・空 body は 400 */
@@ -402,6 +407,7 @@ export const EventDataSchemas = {
     answers: z.array(AskUserAnswerSchema).optional(),
     /** 公開の承認カードの確定した中身 (結末を含む) */
     publish: PublishApprovalSchema.optional(),
+    pullRequest: GithubPullRequestCardSchema.optional(),
     /** BFF がイベントの到着時刻で測った終了時刻。`run.toolCalls[].endedAt` と同じ値 */
     endedAt: z.number().optional(),
   }),
@@ -411,6 +417,7 @@ export const EventDataSchemas = {
     questions: true,
     answers: true,
     publish: true,
+    pullRequest: true,
     waitStartedAt: true,
     waitEndedAt: true,
   }),
