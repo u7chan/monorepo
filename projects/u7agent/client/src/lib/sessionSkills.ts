@@ -9,9 +9,13 @@ import { skillSourceName } from "./skillSources";
 
 /** ピッカーのグループ名。GitHub 同期の行はリポジトリ名を見出しにする */
 export const SESSION_SKILL_GROUP_LABEL = {
+  recent: "最近使った",
   common: "共通",
   builtin: "組み込み",
 } as const;
+
+/** 「最近使った」に出す件数。singleColumn は 1 行が高く、増やすと通常の一覧が画面の外へ押し出される */
+export const MAX_SHOWN_RECENT_SKILLS = 3;
 
 export const SESSION_SKILL_LOADING_NOTE = "スキルを読み込んでいます…";
 export const SESSION_SKILL_EMPTY_NOTE = "使えるスキルはありません。";
@@ -182,15 +186,22 @@ export type SessionSkillGroup = {
 export type SessionSkillsView = { groups: SessionSkillGroup[]; total: number };
 
 /**
- * 検索とグループ分け。**表示だけ**を絞る (選択や送信の解決には使わない)。
- * 並びは共通 → GitHub 同期 (リポジトリ名順) → 組み込み。
+ * 検索とグループ分け。**表示だけ**を絞る (選択や送信の解決には使わない)。並びは最近使った (絞り込み中は
+ * 二重になるので出さず、`total` にも数えない) → 共通 → GitHub 同期 (リポジトリ名順) → 組み込み。
  */
-export function sessionSkillsView(skills: readonly SessionSkillInfo[], query: string): SessionSkillsView {
+export function sessionSkillsView(
+  skills: readonly SessionSkillInfo[],
+  query: string,
+  recentNames: readonly string[] = [],
+): SessionSkillsView {
   const visible = filterBySearch(
     skills.filter((skill) => !skill.shadowed),
     query,
     (skill) => [skill.name, skill.description, ...(skill.source ? [skillSourceName(skill.source)] : [])],
   );
+  const byName = new Map(visible.map((skill) => [skill.name, skill]));
+  const recent =
+    query.trim() === "" ? recentNames.flatMap((name) => byName.get(name) ?? []).slice(0, MAX_SHOWN_RECENT_SKILLS) : [];
   const common: SessionSkillInfo[] = [];
   const builtin: SessionSkillInfo[] = [];
   const bySource = new Map<number, SessionSkillGroup>();
@@ -211,6 +222,7 @@ export function sessionSkillsView(skills: readonly SessionSkillInfo[], query: st
   }
   const sources = [...bySource.values()].sort((a, b) => (a.label < b.label ? -1 : a.label > b.label ? 1 : 0));
   const groups: SessionSkillGroup[] = [
+    { key: "recent", label: SESSION_SKILL_GROUP_LABEL.recent, github: false, skills: recent },
     { key: "common", label: SESSION_SKILL_GROUP_LABEL.common, github: false, skills: common },
     ...sources,
     { key: "builtin", label: SESSION_SKILL_GROUP_LABEL.builtin, github: false, skills: builtin },

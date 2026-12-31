@@ -9,12 +9,14 @@ import { SkillPickerList, SkillSearchField } from "./SkillPickerList";
 /** singleColumn のスキル選択。全画面にする理由は docs/ui-layout.md */
 export function SkillPickerDialog({
   state,
+  recentSkills,
   rootCwd,
   onSelect,
   onReload,
   onClose,
 }: {
   state: SessionSkillsState;
+  recentSkills: readonly string[];
   rootCwd: string;
   onSelect: (name: string) => void;
   onReload: () => void;
@@ -24,7 +26,7 @@ export function SkillPickerDialog({
   const selectedRef = useRef<string | null>(null);
   const [query, setQuery] = useState("");
   const fit = useVisualViewportFit();
-  const view = state.status === "ready" ? sessionSkillsView(state.skills, query) : null;
+  const view = state.status === "ready" ? sessionSkillsView(state.skills, query, recentSkills) : null;
 
   // 閉じ切る前に挿入すると、dialog の焦点の復帰が入力欄から焦点を奪う
   const select = (name: string) => {

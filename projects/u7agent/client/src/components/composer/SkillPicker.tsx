@@ -12,6 +12,8 @@ import { SkillPickerList, SkillSearchField } from "./SkillPickerList";
 
 type PickerProps = {
   state: SessionSkillsState;
+  /** 最近使ったスキルの名前 (新しい順) */
+  recentSkills: readonly string[];
   /** ワークスペース root の絶対パス (health.cwd)。場所を root 相対で示すのに使う */
   rootCwd: string;
   open: boolean;
@@ -65,14 +67,14 @@ function SkillTrigger({
  * desktop のスキル一覧。行に置くと開閉でコンポーザーが伸びるため popover (top layer) に出し、
  * 開閉は native popover に任せる (常時 mount。位置は lib/skillPicker.ts。docs/ui-layout.md)。
  */
-function SkillPickerPopover({ state, rootCwd, open, onOpenChange, onSelect, onReload }: PickerProps) {
+function SkillPickerPopover({ state, recentSkills, rootCwd, open, onOpenChange, onSelect, onReload }: PickerProps) {
   const pickerId = useId();
   // 本文と検索欄の高さは size が測るので、要素はここで持つ (popover の開閉は hook が持つ)
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const searchRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [query, setQuery] = useState("");
-  const view = state.status === "ready" ? sessionSkillsView(state.skills, query) : null;
+  const view = state.status === "ready" ? sessionSkillsView(state.skills, query, recentSkills) : null;
 
   /**
    * 幅と高さの上限を先に確定させる (折り返しと内部スクロールが決まり rect が最終の大きさになる)。
@@ -162,7 +164,7 @@ function SkillPickerPopover({ state, rootCwd, open, onOpenChange, onSelect, onRe
 
 /** チャットのスキルピッカー。desktop は popover、singleColumn は全画面で開く (docs/ui-layout.md) */
 export function SkillPicker({ singleColumn, ...props }: PickerProps & { singleColumn: boolean }) {
-  const { state, rootCwd, open, onOpenChange, onSelect, onReload } = props;
+  const { state, recentSkills, rootCwd, open, onOpenChange, onSelect, onReload } = props;
   // 開いたまま幅の区分が変わると面が入れ替わる。もう一方の面を勝手に開かない
   const previousRef = useRef(singleColumn);
   useEffect(() => {
@@ -178,6 +180,7 @@ export function SkillPicker({ singleColumn, ...props }: PickerProps & { singleCo
       {open ? (
         <SkillPickerDialog
           state={state}
+          recentSkills={recentSkills}
           rootCwd={rootCwd}
           onSelect={onSelect}
           onReload={onReload}

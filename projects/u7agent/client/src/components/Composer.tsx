@@ -26,6 +26,7 @@ import { composerDropKind, FILE_MENTION_MIME, insertFileMention, type ComposerDr
 import type { LayoutMode } from "../lib/layout";
 import type { QueuedSend } from "../lib/queueWait";
 import { runRetryBlockedReason, type RunErrorInfo } from "../lib/runRetry";
+import { recentSkillsStore, usedSkillNames } from "../lib/recentSkills";
 import { insertSkillCommand, knownSkillOf } from "../lib/sessionSkills";
 import { shouldClearSuggestionOnBackspace } from "../lib/suggestion";
 import type { AgentDef, AgentSuggestion, ContextUsage, ModelRef, RunStatus, ThinkingLevel, ToolCall } from "../types";
@@ -207,6 +208,7 @@ export function Composer({
   const [value, setValue] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [skillsOpen, setSkillsOpen] = useState(false);
+  const [recentSkills, setRecentSkills] = useState(() => recentSkillsStore.read());
   const [dropKind, setDropKind] = useState<ComposerDropKind | null>(null);
   const expansion = useComposerExpansion({ inputRef, sending, visible, mode });
   const { expanded, expandedUi, dialogRef } = expansion;
@@ -333,7 +335,9 @@ export function Composer({
   const handleSkillsOpenChange = useCallback(
     (open: boolean) => {
       setSkillsOpen(open);
-      if (open) onReloadSkills();
+      if (!open) return;
+      setRecentSkills(recentSkillsStore.read());
+      onReloadSkills();
     },
     [onReloadSkills],
   );
@@ -361,7 +365,10 @@ export function Composer({
         },
         holdStopPromotion: sendHold.hold,
         clearSuggestion: onClearSuggestion,
-        send: onSend,
+        send: (text, titleSource) => {
+          onSend(text, titleSource);
+          setRecentSkills(recentSkillsStore.record(usedSkillNames(text, skills)));
+        },
       },
     );
     if (!sent) return;
@@ -742,6 +749,7 @@ export function Composer({
               />
               <SkillPicker
                 state={skills}
+                recentSkills={recentSkills}
                 rootCwd={rootCwd}
                 singleColumn={singleColumn}
                 open={skillsOpen}

@@ -94,6 +94,7 @@ test("popover は常時 mount し、トリガーと dialog の関係を属性で
     const closed = renderToStaticMarkup(
       createElement(SkillPicker, {
         state,
+        recentSkills: [],
         rootCwd: "/workspace",
         singleColumn: false,
         open: false,
@@ -130,6 +131,7 @@ test("popover は常時 mount し、トリガーと dialog の関係を属性で
     const markup = renderToStaticMarkup(
       createElement(SkillPicker, {
         state,
+        recentSkills: [],
         rootCwd: "/workspace",
         singleColumn: false,
         open: true,
@@ -159,6 +161,7 @@ test("popover は常時 mount し、トリガーと dialog の関係を属性で
           },
         ],
       },
+      recentSkills: [],
       rootCwd: "/workspace",
       singleColumn: false,
       open: true,
@@ -201,6 +204,7 @@ test("GitHub 同期のスキルも、リポジトリ名の見出しで最初か�
           },
         ],
       },
+      recentSkills: [],
       rootCwd: "/workspace",
       singleColumn: false,
       open: true,
@@ -243,6 +247,7 @@ test("使われない行は出さず、優先される行の注意書きだけ�
           },
         ],
       },
+      recentSkills: [],
       rootCwd: "/workspace",
       singleColumn: false,
       open: true,
@@ -276,6 +281,7 @@ test("singleColumn は開いたときだけ全画面の dialog を出し、焦�
             },
           ],
         },
+        recentSkills: [],
         rootCwd: "/workspace",
         singleColumn: true,
         open,

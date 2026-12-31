@@ -88,6 +88,21 @@ test("sessionSkillsView は名前・説明・同期元で絞り、一致なし�
   assert.equal(sessionSkillsView(skills, "   ").total, 2, "空白だけの検索は絞らない");
 });
 
+test("sessionSkillsView は最近使ったスキルを新しい順に先頭へ出し、元の見出しにも残す", () => {
+  const skills = ["a", "b", "c", "d"].map((name) => sessionSkill({ name }));
+  const groups = (recent: string[], query = "") =>
+    sessionSkillsView(skills, query, recent).groups.map((group) => [
+      group.label,
+      group.skills.map((skill) => skill.name),
+    ]);
+  const common = ["共通", ["a", "b", "c", "d"]];
+  assert.deepEqual(groups(["d", "gone", "b", "a", "c"]), [["最近使った", ["d", "b", "a"]], common]);
+  assert.equal(sessionSkillsView(skills, "", ["d"]).total, 4, "重ねて数えない");
+  assert.deepEqual(groups([]), [common], "履歴が無ければ見出しも出さない");
+  assert.deepEqual(groups(["gone"]), [common], "使えないスキルだけなら見出しも出さない");
+  assert.deepEqual(groups(["d"], "d"), [["共通", ["d"]]], "絞り込み中は二重に出さない");
+});
+
 test("insertSkillCommand は書きかけの本文があっても、発動する先頭へ入れる", () => {
   const insert = (value: string, caret = value.length) => {
     const result = insertSkillCommand(value, "writer", caret, (name) => name === "a" || name === "writer");
