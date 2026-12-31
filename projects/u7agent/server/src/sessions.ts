@@ -1325,13 +1325,17 @@ export class SessionStore {
       throw httpError(409, "この環境では通信モードを変更できません（PI_SANDBOX_NETWORK_POLICY で固定されています）");
     }
     const previous = record.networkApproval;
-    if (previous === networkApproval) return;
     record.networkApproval = networkApproval;
-    if (networkApproval === "ask") this.networkAccess.revoke(record.id);
+    // 同じ値でも保存は省かない (前回の保存に失敗していると、再起動で古いモードへ戻るため)
+    if (previous !== networkApproval && networkApproval === "ask") this.networkAccess.revoke(record.id);
     const failure = await this.persist(record, { jsonl: false });
     if (failure !== undefined) {
       // 保存できなくても確認へは倒したままにする (閉じる向きの変更を取り消さない)
-      if (networkApproval === "auto") record.networkApproval = previous;
+      if (networkApproval === "auto" && previous !== "auto") {
+        record.networkApproval = previous;
+        // 失敗した保存も一覧の射影へ自動を残すため、戻した値で書き直す
+        await this.persist(record, { jsonl: false });
+      }
       this.emitResync(record);
       throw httpError(500, `セッションの保存に失敗しました: ${this.masker.mask(failure)}`);
     }

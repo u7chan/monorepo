@@ -27,7 +27,7 @@ import { sessionsInSpace } from "../lib/spaceSessions";
 import { createNotifyCarry, createNotifyToggleRunner } from "./notifyToggle";
 import { createPinnedToggleRunner } from "./pinnedToggle";
 import { createSessionCreation } from "./sessionCreation";
-import { createPreselection } from "./preselection";
+import { applyChangedNetworkApproval, createPreselection } from "./preselection";
 import { applySessionEvent, recoverDecision } from "./sessionStream";
 import { createSessionHistory } from "./sessionHistory";
 import {
@@ -463,10 +463,17 @@ export function useSessions({
       // 新規チャットの通知トグルは作成要求の時点で読み切る (応答待ちの切替はこの作成に反映しない)
       const notify = notifyCarry.beginCreate();
       const carry = preselectionCarry.beginCreate();
-      const session = await createSession(agentId || undefined, {
+      let session = await createSession(agentId || undefined, {
         ...carry.selection,
         notify: notify.value,
       });
+      // 応答待ちに選び直した通信モードは、最初の送信より前に反映する。失敗したら送信しない
+      const networkApproval = await applyChangedNetworkApproval(carry, (value) =>
+        updateSessionNetworkApproval(session.sessionId, value),
+      );
+      if (networkApproval !== undefined) {
+        session = { ...session, networkAccess: { ...session.networkAccess, approval: networkApproval } };
+      }
       // 先行選択は作成の成否に関わらず消費する。ただし世代が変わっていたら (別のチャットへ切り替えた /
       // この新規チャットで押し直した) いまの選択を消さない
       preselectionCarry.consume(carry.generation);
@@ -486,6 +493,7 @@ export function useSessions({
     refreshHealth,
     refreshSessionsNow,
     sessionCreation,
+    updateSessionNetworkApproval,
   ]);
 
   const changeSessionSettings = useCallback(

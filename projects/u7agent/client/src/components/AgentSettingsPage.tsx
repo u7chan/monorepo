@@ -23,7 +23,7 @@ import { BuiltinAgentPanel } from "./agent-settings/BuiltinAgentPanel";
 import { AgentIcon } from "./AgentIcon";
 import { SelectMenu, type SelectMenuOption } from "./SelectMenu";
 import { SettingsDetailHeader } from "./SettingsDetailHeader";
-import type { CatalogResponse, ModelOption, ThinkingLevel } from "../types";
+import type { Health, CatalogResponse, ModelOption, ThinkingLevel } from "../types";
 
 export type AgentSettingsPageProps = SettingsPageProps & {
   catalog: CatalogResponse;
@@ -35,6 +35,7 @@ export type AgentSettingsPageProps = SettingsPageProps & {
   modelOptions: ModelOption[];
   defaultModel?: string;
   defaultThinkingLevel?: ThinkingLevel;
+  networkPolicy?: Health["networkPolicy"];
 };
 
 /** 並べ替えの失敗の文言。保存できなかった場合の共通の文に、取り直しだけの文を足す（client/src/lib/orderNote.ts） */
@@ -55,6 +56,7 @@ export function AgentSettingsPage({
   modelOptions,
   defaultModel,
   defaultThinkingLevel,
+  networkPolicy,
   singleColumn = false,
   onBack,
   onOpenNav,
@@ -165,6 +167,7 @@ export function AgentSettingsPage({
       modelOptions={modelOptions}
       defaultModel={defaultModel}
       defaultThinkingLevel={defaultThinkingLevel}
+      networkPolicy={networkPolicy}
       refreshCatalog={refreshCatalog}
       onSelectAgent={selectAgent}
       onNote={setNoteText}

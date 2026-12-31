@@ -99,6 +99,7 @@ export function SettingsScreen({
           modelOptions={app.health?.modelOptions ?? []}
           defaultModel={app.health?.model}
           defaultThinkingLevel={app.health?.defaultThinkingLevel}
+          networkPolicy={app.health?.networkPolicy}
         />
       );
     case "prompts":

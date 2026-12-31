@@ -1,7 +1,7 @@
 // egress ポリシーの契約: モード解決 / 承認のメモリ / 許可ポートの切り替え / 承認ツール / 投影 / 回答の往復。
 // 実ネットワークへは出ない (サンドボックスの Landlock は landlock-exec.py 側の検査で担保する)。
 import assert from "node:assert/strict";
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -911,4 +911,42 @@ test("接続の失敗だけをポリシーの遮断とみなし、ファイル�
   ]) {
     assert.equal(looksBlockedByPolicy(output), false, output);
   }
+});
+
+test("保存に失敗した通信モードは、同じ値の再送で保存し直して再起動後も残る", async () => {
+  await withPolicy("ask", async () => {
+    const storeDir = await mkdtemp(join(tmpdir(), "u7agent-network-retry-"));
+    const store = createStore({ storeDir });
+    await store.init();
+    const record = await store.create({ networkApproval: "auto" });
+    const dir = join(storeDir, record.id);
+    const breakStore = async () => {
+      await rename(dir, `${dir}.bak`);
+      await writeFile(dir, "");
+    };
+    const repairStore = async () => {
+      await rm(dir);
+      await rename(`${dir}.bak`, dir);
+    };
+    const reload = async () => {
+      const next = createStore({ storeDir });
+      await next.init();
+      assert.ok(await next.resolve(record.id));
+      return next.networkAccessHost().allows(record.id);
+    };
+
+    await breakStore();
+    await assert.rejects(store.setNetworkApproval(record, "ask"));
+    assert.equal(store.networkAccessHost().allows(record.id), false, "保存できなくても閉じる");
+    await repairStore();
+    await store.setNetworkApproval(record, "ask");
+    assert.equal(await reload(), false);
+
+    await breakStore();
+    await assert.rejects(store.setNetworkApproval(record, "auto"));
+    assert.equal(store.networkAccessHost().allows(record.id), false, "保存できない自動は開かない");
+    assert.equal(record.meta.networkApproval, undefined);
+    await repairStore();
+    assert.equal(await reload(), false);
+  });
 });

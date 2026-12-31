@@ -1,14 +1,26 @@
 import { NETWORK_APPROVAL_OPTIONS } from "../../lib/networkApproval";
-import type { NetworkApproval } from "../../types";
+import type { Health, NetworkApproval } from "../../types";
 import { SegmentedControl } from "../SegmentedControl";
 
 export function AgentNetworkApprovalField({
+  policy,
   value,
   onChange,
 }: {
+  /** 環境のポリシー。`ask` 以外は固定で、ここで選んでも効かない */
+  policy: Health["networkPolicy"];
   value: NetworkApproval;
   onChange: (value: NetworkApproval) => void;
 }) {
+  if (policy === undefined) return <p className="text-2xs text-ink-faint">環境の設定を確認しています…</p>;
+  if (policy !== "ask") {
+    return (
+      <p className="text-xs leading-relaxed text-ink-muted">
+        {policy === "allow" ? "常に許可" : "常に遮断"}
+        （環境の設定で固定されています。エージェントや会話では変更できません）
+      </p>
+    );
+  }
   return (
     <div className="grid gap-2">
       <SegmentedControl

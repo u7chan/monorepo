@@ -21,6 +21,7 @@ import type {
   CatalogResponse,
   CreateAgentBody,
   ModelOption,
+  Health,
   ModelRef,
   NetworkApproval,
   ThinkingLevel,
@@ -231,6 +232,7 @@ export function AgentEditorForm({
   modelOptions,
   defaultModel,
   defaultThinkingLevel,
+  networkPolicy,
   refreshCatalog,
   onSelectAgent,
   onNote,
@@ -250,6 +252,7 @@ export function AgentEditorForm({
   modelOptions: ModelOption[];
   defaultModel?: string;
   defaultThinkingLevel?: ThinkingLevel;
+  networkPolicy?: Health["networkPolicy"];
   refreshCatalog: () => Promise<CatalogResponse>;
   onSelectAgent: (agentId: string | null) => void;
   onNote: (text: string, error?: boolean) => void;
@@ -551,6 +554,7 @@ export function AgentEditorForm({
                   <section className="grid gap-2">
                     <h3 className="text-2xs font-semibold tracking-label text-ink-faint uppercase">外部通信</h3>
                     <AgentNetworkApprovalField
+                      policy={networkPolicy}
                       value={form.networkApproval}
                       onChange={(networkApproval) => setForm((prev) => ({ ...prev, networkApproval }))}
                     />
