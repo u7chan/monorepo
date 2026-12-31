@@ -1,6 +1,5 @@
-// scripts/install-landlock.mjs の契約を検証する。
-// dev の入口は python の実体を shebang に焼き込めない (空白で kernel が分割し、長さでも切り捨てられる) ため、
-// 生成した入口を実際に shell で実行し、本体・引数・stdout・終了コードがどう渡るかを観測する。
+// `scripts/install-landlock.mjs` の検証 (空白・長さ制約で shebang 焼込不可のため shell 経由)。
+// 本体・引数・stdout・終了コードの受け渡しを固定する。
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

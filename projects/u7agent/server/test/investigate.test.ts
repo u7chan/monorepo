@@ -1,6 +1,5 @@
-// investigate の契約: ツール（報告の切り詰め / details / isError / 打ち切り / mask）と runner（子の生成・
-// 並列と待ち行列・親 stop・進捗）、子の過程が親の会話ストアに残らないことを検証する。
-// 実モデルは呼ばず、スタブの pi セッションへイベントを流して確かめる。
+// `investigate` ツール・runner の契約検証 (スタブ pi セッション使用)。
+// 報告切詰・details・isError・打切・mask・並列/待ち行列・親ストア非残存を固定する。
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";

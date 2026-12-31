@@ -1,6 +1,5 @@
-// scripts/install-browser.mjs と scripts/install-browser-cli.mjs の契約を検証する。
-// 版の正本は playwright-core の browsers.json、入口は cwd を変えず特殊文字を含むパスでも壊れない、
-// の 2 点がずれると Dockerfile の probe (実ブラウザ起動) まで気付けないため、ここで固定する。
+// `install-browser.mjs` / `install-browser-cli.mjs` の検証。
+// 版の正本 (`browsers.json`) と cwd 非変更・特殊文字パス耐性を Dockerfile probe より前に固定する。
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

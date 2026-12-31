@@ -6,11 +6,8 @@ import test from "node:test";
 import { createSandboxService } from "../src/sandbox/service";
 import { SANDBOX_MAX_PREVIEW_BYTES } from "../src/sandbox/protocol";
 
-/**
- * GET /v1/files/stat。通常ファイルの実在だけを 200 で返し、不存在は 404、不正入力・root 外・
- * 通常ファイル以外は 400。本文を読まないため、テキストプレビュー固有の 400 (バイナリ / UTF-8 不正 /
- * 上限超過) は混ざらない。
- */
+// GET /v1/files/stat (通常ファイルのみ 200、不存在 404、不正/root 外/非通常ファイル 400)。
+// 本文を読まないためテキストプレビュー固有の 400 は混ざらない。
 test("stat は通常ファイルだけを 200 で返し、不存在と拒否を分ける", async () => {
   const root = await mkdtemp(join(tmpdir(), "stat-"));
   const outside = await mkdtemp(join(tmpdir(), "stat-outside-"));

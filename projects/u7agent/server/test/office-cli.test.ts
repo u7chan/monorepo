@@ -1,6 +1,5 @@
-// scripts/u7agent-office の契約を検証する。入口は実物を実行し、soffice / pdfinfo / pdftoppm だけを偽物に差し替えて、
-// stdout・出力ファイル・終了コード・同時実行を観測する (LibreOffice 本体は test ステージに無い)。
-// 実物の LibreOffice での描画・再計算は、イメージの自己診断 (--self-test) と受入で確かめる。
+// `scripts/u7agent-office` の検証 (実入口 + 偽 soffice/pdfinfo/pdftoppm で観測)。
+// 実 LibreOffice の描画・再計算はイメージの `--self-test` と受入で見る。
 
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";

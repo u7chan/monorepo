@@ -65,10 +65,10 @@ test("listenAddressScope は待受アドレスの 16 進を loopback / any / oth
   assert.equal(listenAddressScope("00000000"), "any");
   assert.equal(listenAddressScope("010200C0"), "other"); // 192.0.2.1
 
-  // IPv6 は 32 bit ごとに little-endian で並べた 32 桁
-  assert.equal(listenAddressScope("00000000000000000000000001000000"), "loopback"); // ::1
-  assert.equal(listenAddressScope("00000000000000000000000000000000"), "any"); // ::
-  assert.equal(listenAddressScope("0000000000000000FFFF0000010200C0"), "other"); // ::ffff:192.0.2.1
+  // IPv6 は 32 bit ごとに little-endian の 32 桁 (上から ::1 / :: / ::ffff:192.0.2.1)
+  assert.equal(listenAddressScope("00000000000000000000000001000000"), "loopback");
+  assert.equal(listenAddressScope("00000000000000000000000000000000"), "any");
+  assert.equal(listenAddressScope("0000000000000000FFFF0000010200C0"), "other");
 
   // v4-mapped は IPv4 へ正規化してから判定する
   assert.equal(listenAddressScope("0000000000000000FFFF00000100007F"), "loopback"); // ::ffff:127.0.0.1

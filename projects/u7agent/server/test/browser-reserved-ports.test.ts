@@ -1,6 +1,5 @@
-// ブラウザの待受を指定ポートへ固定できることを、Chromium を使わずに固定する。
-// サンドボックスでは Landlock が接続先ポートしか制限できないため、proxy / fixture / 閉じた検証用の
-// 3 つが呼び出しごとの予約レンジ内で待ち受ける必要がある (server/src/browser/ports.ts)。
+// 待受ポート固定の検証 (Chromium 非使用)。
+// Landlock は接続先ポートのみ制限するため、3 ポートを予約レンジ内で待ち受けられることを固定する。
 
 import assert from "node:assert/strict";
 import { createServer } from "node:http";

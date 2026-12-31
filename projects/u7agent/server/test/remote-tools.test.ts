@@ -1,6 +1,5 @@
-// createRemoteToolDefinitions がセッションの cwd をサンドボックスの実行要求へ載せることと、
-// 組み込みスキルの仮想パスを read だけ BFF 側で返すことの検証 (実サンドボックス・実 LLM なし)。
-// 共通 / プロジェクトのスキルは実ファイルなので、ここでは sandbox へ委譲されることも見る。
+// `createRemoteToolDefinitions` の cwd 付与と組み込みスキル仮想パス read の横取り検証。
+// 共通・プロジェクトスキルは実ファイルのため sandbox へ委譲されることも確認する。
 
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync } from "node:fs";

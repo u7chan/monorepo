@@ -1,7 +1,5 @@
-// shot / dom / check を実ブラウザ (playwright-core の同梱ブラウザ) で検証する。
-// 分類は実ブラウザの挙動 (proxy の 403・requestfailed の出方・遅延した例外) に依存するため、
-// ループバック fixture を入力にして分類ごとの項目と保存の契約をここで固定する。
-// ブラウザが無い環境では skip する (イメージの probe が同梱物を別途検査する)。
+// shot / dom / check の実ブラウザ検証 (loopback fixture で分類と保存契約を固定)。
+// ブラウザ不在環境では skip する (イメージ probe が同梱物を検査)。
 
 import assert from "node:assert/strict";
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";

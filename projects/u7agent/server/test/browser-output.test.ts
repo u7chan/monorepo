@@ -1,6 +1,5 @@
-// 成果物の保存 (server/src/browser/outputs.ts) を検証する。
-// 上書きしないこと・返すのが実際の cwd 相対パスであることは、エージェントが返り値をそのまま `read` と
-// Markdown に使う契約なので、候補名の進み方とバイト境界の切り詰めまでここで固定する。
+// 成果物保存 (`outputs.ts`) の検証。
+// エージェントが返り値を `read`・Markdown にそのまま使うため、非上書き・cwd 相対パス・バイト境界を固定する。
 
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
