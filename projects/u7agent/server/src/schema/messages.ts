@@ -1,6 +1,5 @@
 /**
- * 会話の中身の DTO (ツール呼び出し / run / usage / 履歴の項目)。DTO のフィールド名と optional の扱いは client と揃える。
- * 応答の契約は docs/api-sessions.md / docs/api-session-turns.md / docs/api-session-state.md を正とし、
+ * 会話内容の DTO (フィールド名と optional 扱いは client と揃える。契約は docs/api-sessions.md / api-session-turns.md / api-session-state.md)。
  * ここには型から読めない不変条件と Why not だけを書く。
  */
 import { z } from "zod";
@@ -71,9 +70,8 @@ export const RunErrorCodeSchema = z.enum([
 ]);
 export type RunErrorCode = z.infer<typeof RunErrorCodeSchema>;
 /**
- * 進行中の自動再試行。`waiting` は SDK の backoff 中 (retryAt まで)、`retrying` は次の
- * assistant の message_start を観測した後。`attempt` は連続失敗系列の番号で、ラン全体の回数は
- * `RunPayload.totalRetryCount` が持つ。
+ * 進行中の自動再試行 (`waiting` = backoff 中、`retrying` = 次 assistant の `message_start` 後)。
+ * `attempt` は連続失敗系列の番号で、ラン全体回数は `RunPayload.totalRetryCount` が持つ。
  */
 export const RunRetryStateSchema = z.object({
   phase: z.enum(["waiting", "retrying"]),
@@ -164,10 +162,8 @@ export type ContextUsage = z.infer<typeof ContextUsageSchema>;
 export const CompactionReasonSchema = z.enum(["manual", "threshold", "overflow"]);
 export type CompactionReason = z.infer<typeof CompactionReasonSchema>;
 /**
- * pi SDK の CompactionEntry をそのまま写せる形 (表示用の文字列へ潰さず、独自の連番 ID も振らない)。
- * reason と estimatedTokensAfter は entry に保存されないため、compaction_end を受けた時点の値を
- * 合成する。beforeMessageIndex は最新の 1 件だけが持つ (SDK は最新の compaction しか context に
- * 残さないため、以前の圧縮位置は messages から復元できない)。
+ * SDK の `CompactionEntry` をそのまま写す (`reason` / `estimatedTokensAfter` は未保存のため `compaction_end` から合成)。
+ * SDK は最新の compaction しか context に残さないため、`beforeMessageIndex` は最新 1 件のみ持つ。
  */
 export const CompactionInfoSchema = z.object({
   id: z.string(),
@@ -221,10 +217,8 @@ export const ChatMessageSchema = z.object({
 });
 export type ChatMessage = z.infer<typeof ChatMessageSchema>;
 /**
- * 履歴項目のコンテキスト状態。active = 現在の SDK context に生のまま残る、summarized = 最新の
- * compaction の要約へ置き換わった、excluded = context_edit などで context から外れた、
- * reset = 最新の文脈のリセットより前 (要約の有無によらず、モデルに渡らない)。
- * 生のコンテキストに無い 3 値は、要約・失敗試行・リセットを混同しないため別の値にする。
+ * 履歴項目のコンテキスト状態 (active = 生で残存、summarized = 最新 compaction 要約へ置換、excluded = context から除外、reset = 最新リセット前)。
+ * 要約・失敗試行・リセットを混同しないよう、非 active の 3 値を別にする。
  */
 export const HistoryContextStateSchema = z.enum(["active", "summarized", "excluded", "reset"]);
 export type HistoryContextState = z.infer<typeof HistoryContextStateSchema>;
@@ -287,10 +281,8 @@ export const HistoryItemSchema = z.discriminatedUnion("kind", [
 ]);
 export type HistoryItem = z.infer<typeof HistoryItemSchema>;
 /**
- * 202 で受理したが user entry としてまだ保存されていない送信。サーバー再起動でキューごと消えた分は
- * `unsent` として見せ、実行中 / キュー待ちの分は pending エコーのまま扱わせる (表示から消さない)。
- * `text` は表示用にマスク済み。`position` は `queued` の順位で、`unsentSends` の並び (受理順) を
- * 順位として数えさせないために載せる。
+ * 202 受理済みで user entry 未保存の送信 (再起動でキューから消えた分は `unsent`、実行 / 待機中は pending エコー)。
+ * `text` はマスク済み。`position` は受理順 (`unsentSends`) を順位と誤認させないための `queued` 順位。
  */
 export const PendingSendSchema = z.object({
   /** 受付ごとの送信ID。取消・再送・破棄・バブルとの対応はこの値で行う */
@@ -309,9 +301,8 @@ export const PendingSendSchema = z.object({
 });
 export type PendingSend = z.infer<typeof PendingSendSchema>;
 /**
- * カーソル型の履歴ページ。items は古い→新しい。
- * messageCount / summarizedMessageCount はページではなく、最新の文脈のリセット以降 (リセットが無ければ
- * 現行ブランチ全体) の値。リセットより前は件数に数えず、クライアントは位置で文脈外にする。
+ * カーソル型履歴ページ (items は古い→新しい)。
+ * `messageCount` / `summarizedMessageCount` はページ分ではなく最新リセット以降 (無ければブランチ全体) の値。
  */
 export const HistoryPageSchema = z.object({
   sessionId: z.string(),

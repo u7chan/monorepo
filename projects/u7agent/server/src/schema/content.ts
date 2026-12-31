@@ -148,9 +148,8 @@ export const ContentImageSettingsSchema = z.object({
 });
 export type ContentImageSettings = z.infer<typeof ContentImageSettingsSchema>;
 /**
- * GET /api/settings/content の `speech`。行があるときは `model` / `voice` を返し、`NULL` の既存列は
- * 既定モデルと「そのモデルが宣言する先頭ボイス」へフォールバックして返す（UI に「（未設定）」を出さない）。
- * `configured: false` のときは `model` が null で、`voice` は空文字になる。
+ * GET /api/settings/content の `speech`。NULL 列は既定モデルと宣言先頭ボイスへフォールバックする。
+ * `configured: false` のときは `model: null`、`voice: ""`。
  */
 export const ContentSpeechSettingsSchema = z.object({
   model: z.string().nullable(),
@@ -171,9 +170,8 @@ export const ContentBgmSettingsSchema = z.object({
 });
 export type ContentBgmSettings = z.infer<typeof ContentBgmSettingsSchema>;
 /**
- * GET /api/settings/content。`configured: false` のとき provider は null（行が無い = 未設定）。
- * APIキーは返さない。`enabled` はアプリ全体の有効 / 無効で、行が無いときは既定 (ON) を返す
- * （`configured` が false ならツールはどちらにせよ公開されない）。
+ * GET /api/settings/content。`configured: false` (行なし) のとき `provider` は null、API キーは返さない。
+ * `enabled` は行なしなら既定 true (`configured: false` で非公開になるのは OpenRouter のキーを使うツールだけで、Codex の画像は行を要らない)。
  */
 export const ContentSettingsResponseSchema = z.object({
   configured: z.boolean(),
@@ -200,9 +198,7 @@ export const ContentSettingsResponseSchema = z.object({
   image: ContentImageSettingsSchema,
   speech: ContentSpeechSettingsSchema,
   /**
-   * コストマスタの接続先と最後に取得できた時刻。画像・音声で共有するタブ非依存の設定。
-   * 未設定・OFF でも null にせず、`enabled: false` / `url: null` を返す
-   * （`prices` は全件空、`visible` は全件 true に投影する）。
+   * コストマスタ接続先と最終取得時刻 (タブ非依存)。未設定・OFF でも null にせず `enabled: false` / `url: null` を返す。
    */
   cost: z.object({
     enabled: z.boolean(),
@@ -244,12 +240,8 @@ export const ContentTrialArtifactSchema = z.object({
 });
 export type ContentTrialArtifact = z.infer<typeof ContentTrialArtifactSchema>;
 /**
- * 試行 1 件の要約。`prompt` と `instructions` は長いため一覧には載せず、選んだ行の全文は
- * `GET /api/settings/content/trials/:id` で取る（`promptPreview` は行に出す抜粋）。
- * `recorded: false` は「終端を DB へ記録できず、メモリの状態を返している」を表し、
- * この間の行は `running` のまま保存されている（docs/api-settings.md）。APIキーは載らない。
- * 音声の `voice` / `speed` は送信時のスナップショットで、画像と BGM の行は null。
- * `parameters` も送信時のスナップショットで、未指定（未指定のまま生成した行を含む）は null。
+ * 試行 1 件の要約 (長文の `prompt` / `instructions` は単体 GET で取得、API キー非掲載)。`recorded: false` は終端を DB 未記録のままメモリ状態で返していることを示す (docs/api-settings.md)。
+ * 音声の `voice` / `speed` は画像・BGM で null、`parameters` は未指定で null。
  */
 export const ContentTrialSummarySchema = z.object({
   id: z.string(),
@@ -296,10 +288,8 @@ export type ContentTrialResponse = z.infer<typeof ContentTrialResponseSchema>;
 export const ContentTrialStartResponseSchema = z.object({ trial: ContentTrialSchema, reused: z.boolean() });
 export type ContentTrialStartResponse = z.infer<typeof ContentTrialStartResponseSchema>;
 /**
- * GET /api/settings/content/trials。`keyEpoch` は現在の世代で、各行の `keyEpoch` と比べて
- * 旧キーの実績を証拠から外す。並びは新しい順（時間ベースの自動削除はしない）。
- * `artifactUsage` は `succeeded` かつ保存済みの件数とバイト数の合計で、画面の保存容量に出す。
- * `items` は要約で、`nextBefore`（不透明なカーソル）と `hasMore` で続きを取る。
+ * GET /api/settings/content/trials (新しい順・自動削除なし)。各行の `keyEpoch` と比較して旧キー実績を証拠から外す。
+ * `artifactUsage` は `succeeded` かつ保存済みの合計で、続きは `nextBefore` / `hasMore` で取る。
  */
 export const ContentTrialArtifactUsageSchema = z.object({ count: z.number(), bytes: z.number() });
 export type ContentTrialArtifactUsageValue = z.infer<typeof ContentTrialArtifactUsageSchema>;
@@ -324,11 +314,8 @@ export type ContentTrialListResponse = z.infer<typeof ContentTrialListResponseSc
 export const ContentTrialDeleteResponseSchema = z.object({ removed: z.number() });
 export type ContentTrialDeleteResponse = z.infer<typeof ContentTrialDeleteResponseSchema>;
 /**
- * POST /api/settings/content/trials。試行は画面の値で実行し、設定には反映しない。
- * 種別ごとに同時 1 本で、実行中は 409。`voice` / `instructions` / `speed` は音声のときだけ受け付け、
- * 音声の試行の入力スナップショットとして履歴に残る（同じ入力の再利用もこの 3 つで照合する）。
- * `parameters` は画像のときだけ受け付け、宣言との突き合わせは課金前に行う（同じ入力の再利用もこの値で照合する）。
- * BGM の `model` は固定で、それ以外は 400（設定画面は固定値を送る）。
+ * POST /api/settings/content/trials (設定には非反映・種別ごと同時 1 本で実行中は 409・BGM の `model` は固定以外 400)。
+ * 音声の `voice` / `instructions` / `speed` と画像の `parameters` (課金前に宣言照合) は再利用照合にも使う。
  */
 export const CreateContentTrialBodySchema = z.object({
   kind: ContentTrialKindSchema,
@@ -346,9 +333,8 @@ export const CreateContentTrialBodySchema = z.object({
 });
 export type CreateContentTrialBody = z.infer<typeof CreateContentTrialBodySchema>;
 /**
- * POST /api/settings/content/catalog/refresh。取得できなくても常に 200 で、その時点の
- * `ContentSettingsResponse` と同じ形を返す。失敗は系統ごとに `errors` へ分け、1 系統の失敗で
- * 他の結果を捨てない（一覧も前回値のまま返す）。
+ * POST /api/settings/content/catalog/refresh。取得失敗でも常に 200 で前回値を含む同形を返す。
+ * 1 系統の失敗で他を捨てないよう、失敗は系統別に `errors` へ分ける。
  */
 export const ContentCatalogRefreshErrorsSchema = z.object({
   image: z.string().optional(),
@@ -374,9 +360,8 @@ export const ContentMutationErrorSchema = z.object({
   state: z.literal("not_stored"),
 });
 /**
- * provider / model の変更。キーは保持したまま差し替える（行が無ければ 400）。
- * `parameters` は保存する生成パラメータの既定で、省略 = 据え置き / `{}` = そのモデルの既定を削除 /
- * 値あり = 置き換え。値はモデルの宣言と突き合わせ、宣言外は 400 にする（保存しない）。
+ * provider / model の変更 (キー保持・行なしは 400)。
+ * `parameters` は省略 = 据え置き / `{}` = 既定削除 / 値あり = 置換 (宣言外は 400)。
  */
 export const UpdateContentImageBodySchema = z.object({
   provider: z.string(),

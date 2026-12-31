@@ -18,9 +18,8 @@ export const ServeCommandSchema = z.object({
 });
 export type ServeCommand = z.infer<typeof ServeCommandSchema>;
 /**
- * 設定 → ランタイムの実行環境カードが使う状態。`connected` だけが情報を持ち、他は理由の分類だけを返す
- * (URL / トークン / 内部エラーは載せない)。`connected` は診断 API の正常応答だけで、
- * ツール実行の成功を保証しない。
+ * 実行環境カードの状態 (`connected` のみ詳細を持ち、他は URL / トークン / 内部エラーを含まない分類のみ)。
+ * `connected` は診断 API 正常応答の意で、ツール実行成功は保証しない。
  */
 export const RuntimeEnvironmentStateSchema = z.enum([
   "connected",
@@ -252,9 +251,8 @@ export const ServeTunnelStartBodySchema = z
   .strict();
 export type ServeTunnelStartBody = z.infer<typeof ServeTunnelStartBodySchema>;
 /**
- * 設定 → ランタイム のデバッグ一覧。行はレンジ走査で見付かった待受だけで、lease の無い行 (追跡外) は
- * `owner` / `command` / `startedAt` を null にする。`owner` は会話ストアに起動元が残っていて、待受ソケットが
- * lease と一致するときだけ載る (削除済み / 追跡外 / 待受の入れ替わりは null = 所有者不明)。
+ * デバッグ待受一覧 (レンジ走査の待受のみ、lease 無しは `owner` / `command` / `startedAt` が null)。
+ * `owner` は起動元がストアに残り待受ソケットが lease と一致するときだけ載る。
  */
 export const RuntimeDebugServeEntrySchema = z.object({
   port: z.number().int(),

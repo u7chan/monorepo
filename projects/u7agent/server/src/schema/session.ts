@@ -220,9 +220,8 @@ export const SessionPinnedResponseSchema = z.object({
 });
 export type SessionPinnedResponse = z.infer<typeof SessionPinnedResponseSchema>;
 /**
- * `PATCH /api/sessions/:id/title` の応答。notify と同じく live / 未ロードで同じ形にし、
- * SDK セッションを開かない未ロードでも返せるよう会話全文 (`messages`) は載せない。
- * `title` は正規化 (trim / 秘密のマスク / 上限) 後で、一覧の表示と一致する。
+ * `PATCH /api/sessions/:id/title` の応答 (live / 未ロード共通で SDK 非起動でも返せるよう全文は非掲載)。
+ * `title` は正規化 (trim / マスク / 上限) 後の値。
  */
 export const SessionTitleResponseSchema = z.object({
   sessionId: z.string(),
@@ -230,9 +229,8 @@ export const SessionTitleResponseSchema = z.object({
 });
 export type SessionTitleResponse = z.infer<typeof SessionTitleResponseSchema>;
 /**
- * `POST /api/sessions/:id/move` の応答。移動後も会話全文は返さず、一覧の更新に必要な最小だけを返す。
- * `spaceId` は移動先で、`title` は一覧と同じ正規化 (未設定は「無題のセッション」) 後の値。
- * `memo` は HANDOFF.md を書いた引き継ぎか、`cleanupPending` は履歴削除の片付けが残っているか。
+ * `POST /api/sessions/:id/move` の応答 (全文非掲載・`title` は一覧正規化後・`spaceId` は移動先)。
+ * `memo` は HANDOFF.md 有無、`cleanupPending` は確定後の履歴削除残有無。
  */
 export const SessionMoveResponseSchema = z.object({
   sessionId: z.string(),
@@ -243,10 +241,8 @@ export const SessionMoveResponseSchema = z.object({
 });
 export type SessionMoveResponse = z.infer<typeof SessionMoveResponseSchema>;
 /**
- * `POST /api/sessions/:id/history/clear` の応答。会話の行・URL・作業フォルダ・添付は変えず、履歴だけを
- * 空にする。`title` は一覧と同じ正規化 (自動 / AI タイトルは空へ戻るため「無題のセッション」) 後の値。
- * `changed: false` は現世代で消すものが無かった場合で、クライアントは自動再試行しない。
- * `cleanupPending` は確定後の削除が残っているか (残っている間は開けない)。
+ * `POST /api/sessions/:id/history/clear` の応答 (行・URL・作業フォルダ・添付は保持、`title` は一覧正規化後)。
+ * `changed: false` は現世代で削除対象なし (自動再試行しない)、`cleanupPending` が残る間は開けない。
  */
 export const SessionHistoryClearResponseSchema = z.object({
   sessionId: z.string(),
@@ -341,9 +337,8 @@ export type UpdateSessionPinnedBody = z.infer<typeof UpdateSessionPinnedBodySche
 export const UpdateSessionTitleBodySchema = z.object({ title: z.string() });
 export type UpdateSessionTitleBody = z.infer<typeof UpdateSessionTitleBodySchema>;
 /**
- * セッションの引き継ぎ (引っ越しの拡張)。要求元スペースは query (`sessionSpaceGuard` が照合する) で、
- * 本文は移動先・引き継ぎ先のエージェント・メモの有無を持つ。`agentId` の省略は現在のエージェントを維持し、
- * `memo` の省略は false (既存の「引っ越す」の意味を変えない)。
+ * セッション引き継ぎ body (要求元スペースは query で `sessionSpaceGuard` が照合)。
+ * `agentId` 省略は現在値維持、`memo` 省略は false (従来の引っ越し動作)。
  */
 export const MoveSessionBodySchema = z.object({
   spaceId: z.string().min(1),
@@ -524,9 +519,8 @@ export const DiagnosticsEventSchema = z.object({
 });
 export type DiagnosticsEvent = z.infer<typeof DiagnosticsEventSchema>;
 /**
- * `GET /api/sessions/:id/diagnostics` の応答。不具合の切り分け用に、サーバー側の観測を 1 回ぶんまとめる。
- * 本文 (メッセージ / 質問 / 回答) は載せず、件数と mask 済みの要約だけを持つ。上限で落とした件数は
- * `events.dropped` に残し、無言で切り詰めない。会話タイトルも本文の先頭を含み得るため載せない。
+ * `GET /api/sessions/:id/diagnostics` の応答 (本文やタイトルは載せず件数とマスク済み要約のみ)。
+ * 上限超過で落とした件数は無言切り詰めせず `events.dropped` に残す。
  */
 export const SessionDiagnosticsSchema = z.object({
   kind: z.literal("u7agent-session-diagnostics"),

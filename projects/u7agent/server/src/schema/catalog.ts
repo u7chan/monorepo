@@ -145,9 +145,8 @@ const agentBodyShape = {
   description: z.string().optional(),
   systemPrompt: z.string().optional(),
   /**
-   * 撤去済みの DB カタログ割り当て。**形は受けるが値は catalog が拒否する** (400)。
-   * ここで `z.never()` にすると「キーが存在すること」を route が説明できず、
-   * 別の理由の 400 と区別できない。
+   * 撤去済みの DB カタログ割り当て。**形は受けるが catalog が 400 で拒否する**。
+   * `z.never()` にするとキー存在を route が説明できず、別理由の 400 と区別できない。
    */
   skillIds: z.unknown().optional(),
   commonSkillNames: z.array(z.string().max(SKILL_NAME_MAX)).max(SKILL_NAMES_MAX).nullish(),
@@ -176,9 +175,8 @@ export type CreateAgentBody = z.infer<typeof CreateAgentBodySchema>;
 export const UpdateAgentBodySchema = z.object(agentBodyShape);
 export type UpdateAgentBody = z.infer<typeof UpdateAgentBodySchema>;
 /**
- * マスタの作成 / 更新。種別と ID はサーバーが決める。**形は受けるが catalog が拒否する** (400)
- * (`suggestions` と同じ理由で、route が「キーがある」ことを説明できる形にする)。
- * **作成は両項目が必須**で、省略・空文字は保存前に 400 にする (更新の「省略は保持」と混ぜない)。
+ * マスタの作成 / 更新。種別と ID はサーバー決定で、**形は受けるが catalog が 400 で拒否する** (`suggestions` と同じ理由)。
+ * **作成は両項目必須**で、省略・空文字は保存前に 400 (更新の「省略は保持」と混ぜない)。
  */
 const promptManagedKeys = {
   id: z.unknown().optional(),
