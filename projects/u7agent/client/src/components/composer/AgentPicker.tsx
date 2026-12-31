@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, useImperativeHandle, type Ref } from "react";
 import { AGENT_PICKER_MARGIN } from "../../lib/agentPicker";
 import { cn } from "../../lib/cn";
 import { useAgentPickerPopover } from "../../hooks/useAgentPickerPopover";
@@ -20,6 +20,7 @@ export function AgentPicker({
   onChangeAgent,
   tools,
   onOpenTools,
+  openToolsRef,
 }: {
   agents: AgentDef[];
   agentId: string;
@@ -28,6 +29,7 @@ export function AgentPicker({
   /** 選択中のエージェントで使えるツール。渡すと一覧の下に入口を出す */
   tools?: AgentToolsSource;
   onOpenTools?: () => void;
+  openToolsRef?: Ref<() => void>;
 }) {
   const pickerId = useId();
   const triggerId = `${pickerId}-trigger`;
@@ -48,6 +50,7 @@ export function AgentPicker({
 
   const toolsId = `${pickerId}-tools`;
   const toolsShell = useAgentToolsShell(onOpenTools, picker.triggerProps.ref);
+  useImperativeHandle(openToolsRef, () => toolsShell.open, [toolsShell.open]);
   const showTools = () => {
     // 先に閉じて焦点をトリガーへ戻す。ツールの面を閉じたとき、native の復帰先がトリガーになる
     picker.closeBySelection();

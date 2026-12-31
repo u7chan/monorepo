@@ -106,6 +106,8 @@ export type ComposerProps = {
   githubPublishAvailable?: boolean;
   /** 使えるツールの面を開いたとき。今の定義と可否を取り直す */
   onOpenAgentTools?: () => void;
+  /** 設定 → エージェントを開く (PR 作成のツールが外れているときの導線) */
+  onEditAgent?: () => void;
   mode: LayoutMode;
   /** 選択中 / 送信待ちの添付。アップロード中・失敗がある間は送信できない */
   attachments: Attachment[];
@@ -198,6 +200,7 @@ export function Composer({
   toolCatalog = NO_TOOLS,
   githubPublishAvailable = false,
   onOpenAgentTools,
+  onEditAgent,
   mode,
   attachments,
   suggestion,
@@ -235,6 +238,7 @@ export function Composer({
 }: ComposerProps) {
   const singleColumn = mode !== "desktop";
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const openAgentToolsRef = useRef<(() => void) | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [value, setValue] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -684,9 +688,12 @@ export function Composer({
               )
             }
             githubSlot={
-              settings.githubPublish === undefined ? undefined : (
+              settings.githubPublish === undefined && settings.githubPublishBlocked === undefined ? undefined : (
                 <GithubPublishPicker
-                  value={settings.githubPublish}
+                  value={settings.githubPublish ?? false}
+                  blocked={settings.githubPublishBlocked}
+                  onShowTools={() => openAgentToolsRef.current?.()}
+                  onEditAgent={onEditAgent}
                   changing={githubPublishChanging}
                   onChange={onChangeGithubPublish}
                 />
@@ -800,6 +807,7 @@ export function Composer({
                 githubPublishAvailable={githubPublishAvailable}
                 githubPublish={settings.githubPublish}
                 onOpenTools={onOpenAgentTools}
+                openToolsRef={openAgentToolsRef}
               />
               <SkillPicker
                 state={skills}

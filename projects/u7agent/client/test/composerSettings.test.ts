@@ -397,3 +397,29 @@ test("offers the GitHub switch only where a pull request can be made, and starts
   assert.equal(value({ ...inSession, chat: { ...chat, githubPublish: false } }), false);
   assert.equal(value({ ...inSession, chat }), undefined);
 });
+
+test("tells why the GitHub switch is missing when only the tool is off", () => {
+  const on = health({ githubPublishAvailable: true });
+  const value = (overrides: Partial<ComposerSettingsInput>) =>
+    deriveComposerSettings(input(overrides)).githubPublishBlocked;
+  const off = agent({ toolNames: ["bash"] });
+  const allowed = agent({ toolNames: ["github_pull_request"] });
+  assert.equal(value({ selectedAgent: off }), undefined, "環境で使えないときは理由も出さない");
+  assert.equal(value({ health: on, selectedAgent: allowed }), undefined);
+  assert.equal(value({ health: on, selectedAgent: off }), "agent");
+  const { chat } = input();
+  const inSession = (sessionAgent: AgentDef | undefined, overrides: Partial<ComposerSettingsInput["chat"]> = {}) =>
+    value({
+      health: on,
+      sessionId: "s",
+      // 会話の中で交代すると、選択中のエージェントは別のまま残る
+      selectedAgent: agent({ id: "other" }),
+      sessionAgent,
+      chat: { ...chat, sessionAgentId: off.id, ...overrides },
+    });
+  assert.equal(inSession(off, { githubPublish: false }), undefined, "切替のオフは、外れている扱いにしない");
+  assert.equal(inSession(off), "session-agent");
+  assert.equal(inSession(allowed), "session");
+  assert.equal(inSession(undefined), "session", "定義が一覧から消えた会話");
+  assert.equal(inSession(off, { sessionAgentId: undefined }), undefined, "会話の定義が届くまでは出さない");
+});

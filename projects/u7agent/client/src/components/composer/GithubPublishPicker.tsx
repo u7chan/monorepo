@@ -3,7 +3,8 @@ import { getGithubRepositories } from "../../api/github";
 import { usePopoverShell, type PopoverPlaceInput } from "../../hooks/usePopoverShell";
 import { cn } from "../../lib/cn";
 import { messageFor } from "../../lib/errors";
-import { GITHUB_PUBLISH_LABEL, GITHUB_PUBLISH_NOTE } from "../../lib/githubPullRequest";
+import type { GithubPublishBlocked } from "../../lib/composerSettings";
+import { GITHUB_PUBLISH_BLOCKED_NOTES, GITHUB_PUBLISH_LABEL, GITHUB_PUBLISH_NOTE } from "../../lib/githubPullRequest";
 import {
   POPOVER_MARGIN,
   popoverAvailableHeight,
@@ -18,16 +19,23 @@ import { GitHubIcon } from "../icons";
 
 const PICKER_WIDTH = 300;
 
-/** 会話ごとの「GitHub への PR 作成」。切り替えられるのは画面の利用者だけで、既定はオフ */
+/** 会話ごとの「GitHub への PR 作成」。切り替えられるのは画面の利用者だけで、既定はオフ。使えないときは理由を出す */
 export function GithubPublishPicker({
   value,
   changing,
   onChange,
+  blocked,
+  onShowTools,
+  onEditAgent,
 }: {
   value: boolean;
   /** 切替の通信中。二度押しを無視する */
   changing: boolean;
   onChange: (value: boolean) => void;
+  /** ツールが外れている理由。渡すと切替を出さず、理由と直し方を出す */
+  blocked?: GithubPublishBlocked;
+  onShowTools: () => void;
+  onEditAgent?: () => void;
 }) {
   const pickerId = useId();
 
@@ -49,12 +57,16 @@ export function GithubPublishPicker({
     };
   }, []);
 
-  const { triggerProps, popoverProps, containerProps, isOpen } = usePopoverShell(place, POPOVER_MARGIN, {
-    reposition: ({ place: placeNow }) => placeNow(),
-    exitOnBlur: ({ close: closeNow }) => closeNow(),
-    size,
-    openFocus: () => null,
-  });
+  const { triggerProps, popoverProps, containerProps, isOpen, closeBySelection } = usePopoverShell(
+    place,
+    POPOVER_MARGIN,
+    {
+      reposition: ({ place: placeNow }) => placeNow(),
+      exitOnBlur: ({ close: closeNow }) => closeNow(),
+      size,
+      openFocus: () => null,
+    },
+  );
   const { ref: triggerRef } = triggerProps;
   // 一覧の読み込みと切替で高さが変わる。上へ開いた面が入力欄を覆わないよう、置き直す
   useEffect(() => {
@@ -70,7 +82,8 @@ export function GithubPublishPicker({
     observer.observe(popover);
     return () => observer.disconnect();
   }, [isOpen, pickerId, place, triggerRef]);
-  const label = `${GITHUB_PUBLISH_LABEL}（${value ? "オン" : "オフ"}）`;
+  const label = `${GITHUB_PUBLISH_LABEL}（${blocked ? "使えません" : value ? "オン" : "オフ"}）`;
+  const noteId = `${pickerId}-note`;
 
   return (
     <div className="contents" {...containerProps}>
@@ -80,12 +93,13 @@ export function GithubPublishPicker({
         aria-haspopup="dialog"
         aria-controls={pickerId}
         aria-label={label}
+        aria-describedby={blocked ? noteId : undefined}
         title={label}
         popoverTarget={pickerId}
         popoverTargetAction="toggle"
         className={cn(
           "composer-model-trigger shrink-0 hover:text-accent-text focus-visible:text-accent-text",
-          value ? "text-accent-text" : "text-ink-faint",
+          blocked ? "text-ink-ghost opacity-60" : value ? "text-accent-text" : "text-ink-faint",
         )}
       >
         <span className="shrink-0 translate-y-px">
@@ -102,22 +116,48 @@ export function GithubPublishPicker({
         aria-label={GITHUB_PUBLISH_LABEL}
         className="popover-panel fixed inset-auto m-0 scrollbar-thin overflow-y-auto rounded-lg border border-line bg-panel p-3 shadow-panel"
       >
-        <div className="grid gap-2">
-          <div className="flex items-center justify-between gap-2">
-            <p className="m-0 text-xs text-ink singleColumn:text-sm">この会話の {GITHUB_PUBLISH_LABEL}</p>
-            <ToggleSwitch
-              checked={value}
-              label={value ? "オン" : "オフ"}
-              ariaLabel={GITHUB_PUBLISH_LABEL}
-              // 無効にするとフォーカスが外れ、結果を見せる前にポップオーバーが閉じる
-              onChange={(next) => {
-                if (!changing) onChange(next);
-              }}
-            />
+        {blocked ? (
+          <div className="grid gap-2 text-xs singleColumn:text-sm">
+            <p className="m-0 text-ink">{GITHUB_PUBLISH_LABEL}は使えません</p>
+            <p id={noteId} className="m-0 text-2xs leading-relaxed text-ink-muted singleColumn:text-xs">
+              {GITHUB_PUBLISH_BLOCKED_NOTES[blocked]}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {blocked !== "session" && onEditAgent ? (
+                <button type="button" className="btn-quiet text-xs" onClick={onEditAgent}>
+                  エージェントを編集
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className="btn-quiet text-xs"
+                onClick={() => {
+                  closeBySelection();
+                  onShowTools();
+                }}
+              >
+                使えるツールを見る
+              </button>
+            </div>
           </div>
-          <p className="m-0 text-2xs leading-relaxed text-ink-muted singleColumn:text-xs">{GITHUB_PUBLISH_NOTE}</p>
-          {isOpen && value ? <Repositories /> : null}
-        </div>
+        ) : (
+          <div className="grid gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <p className="m-0 text-xs text-ink singleColumn:text-sm">この会話の {GITHUB_PUBLISH_LABEL}</p>
+              <ToggleSwitch
+                checked={value}
+                label={value ? "オン" : "オフ"}
+                ariaLabel={GITHUB_PUBLISH_LABEL}
+                // 無効にするとフォーカスが外れ、結果を見せる前にポップオーバーが閉じる
+                onChange={(next) => {
+                  if (!changing) onChange(next);
+                }}
+              />
+            </div>
+            <p className="m-0 text-2xs leading-relaxed text-ink-muted singleColumn:text-xs">{GITHUB_PUBLISH_NOTE}</p>
+            {isOpen && value ? <Repositories /> : null}
+          </div>
+        )}
       </div>
     </div>
   );

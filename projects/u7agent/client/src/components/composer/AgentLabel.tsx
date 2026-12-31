@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, useImperativeHandle, type Ref } from "react";
 import { cn } from "../../lib/cn";
 import type { AgentDef } from "../../types";
 import { AgentIcon } from "../AgentIcon";
@@ -16,6 +16,7 @@ export function AgentLabel({
   singleColumn,
   tools,
   onOpenTools,
+  openToolsRef,
 }: {
   agents: AgentDef[];
   name: string;
@@ -23,9 +24,11 @@ export function AgentLabel({
   singleColumn: boolean;
   tools: AgentToolsSource;
   onOpenTools?: () => void;
+  openToolsRef?: Ref<() => void>;
 }) {
   const panelId = useId();
   const shell = useAgentToolsShell(onOpenTools);
+  useImperativeHandle(openToolsRef, () => shell.open, [shell.open]);
   const label = `${name}が使えるツールを見る`;
   return (
     <>

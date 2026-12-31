@@ -1,3 +1,4 @@
+import type { Ref } from "react";
 import type { AgentDef, ToolCatalogEntry } from "../../types";
 import { AgentLabel } from "./AgentLabel";
 import { AgentPicker } from "./AgentPicker";
@@ -22,6 +23,7 @@ export function AgentField({
   githubPublishAvailable,
   githubPublish,
   onOpenTools,
+  openToolsRef,
 }: {
   agents: AgentDef[];
   agentId: string;
@@ -36,6 +38,8 @@ export function AgentField({
   githubPublishAvailable: boolean;
   githubPublish: boolean | undefined;
   onOpenTools?: () => void;
+  /** 使えるツールの面を、別の操作 (PR 作成の理由) から開く */
+  openToolsRef?: Ref<() => void>;
 }) {
   // カタログから消えたエージェントはプルダウンで表現できないため、スナップショットのラベルを残す
   const pickable =
@@ -65,6 +69,7 @@ export function AgentField({
       singleColumn={singleColumn}
       tools={tools}
       onOpenTools={onOpenTools}
+      openToolsRef={openToolsRef}
     />
   ) : (
     <AgentPicker
@@ -74,6 +79,7 @@ export function AgentField({
       onChangeAgent={onChangeAgent}
       tools={agents.length > 0 ? tools : undefined}
       onOpenTools={onOpenTools}
+      openToolsRef={openToolsRef}
     />
   );
 }

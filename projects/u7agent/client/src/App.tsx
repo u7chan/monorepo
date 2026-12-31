@@ -560,6 +560,12 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
     onHandoffNote,
   });
 
+  // 編集画面は選択中のエージェントを開く。会話の中で交代した後は食い違うので、先に揃える
+  const editComposerAgent = () => {
+    const id = app.sessionId ? app.chat.sessionAgentId : undefined;
+    if (id !== undefined && app.agents.some((agent) => agent.id === id)) app.setAgentId(id);
+    openSettingsSection("agents");
+  };
   // 失敗しても手元の一覧で出せるので、知らせない
   const refreshAgentTools = useCallback(() => {
     void app.loadCatalog().catch(() => {});
@@ -948,6 +954,7 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
               toolCatalog={app.catalog.tools}
               githubPublishAvailable={app.health?.githubPublishAvailable === true}
               onOpenAgentTools={refreshAgentTools}
+              onEditAgent={editComposerAgent}
               mode={layout}
               attachments={app.attachments}
               suggestion={suggestionChip.active}
