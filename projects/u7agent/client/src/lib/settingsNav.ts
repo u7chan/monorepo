@@ -12,6 +12,7 @@ export type SettingsSection =
   | "skills"
   | "files"
   | "git"
+  | "github"
   | "backup"
   | "appearance"
   | "models"
@@ -60,6 +61,8 @@ export const SETTINGS_SECTIONS: { section: SettingsSection; label: string }[] = 
   // Git の identity はファイルと同じ「エージェントの作業環境」の設定。commit の前提なので、
   // 定義の持ち出し (バックアップ) より前に置く
   { section: "git", label: "Git" },
+  // commit の次の段（PR の作成）の設定なので、Git の隣に置く
+  { section: "github", label: "GitHub" },
   // 定義の持ち出しと復元は「ファイル」の隣に置く (対象はワークスペースではなくアプリの定義)。
   // 破壊的な全削除を持つため、編集を持つ設定の列には混ぜない
   { section: "backup", label: "バックアップ" },

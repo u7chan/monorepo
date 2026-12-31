@@ -11,7 +11,7 @@ import { DEFAULT_GIT_IDENTITY } from "./git-identity";
 import { AGENT_PROMPT_LIMIT, AGENT_UPLOADED_ICONS_MAX, PROMPT_LABEL_MAX, PROMPT_TEXT_MAX } from "./schema";
 
 /** テーブル定義を変えたら上げる。新規作成と加算移行はこの版へ揃え、未知の版は作り直す */
-export const APP_DB_SCHEMA_VERSION = 58;
+export const APP_DB_SCHEMA_VERSION = 59;
 
 // 既存 DB のテーブル再構築を避けるため旧 mention 列は残し、現行アプリからは参照しない。
 /**
@@ -349,6 +349,23 @@ CREATE TABLE IF NOT EXISTS voice_input_settings (
 );
 `;
 
+/**
+ * 設定 → GitHub の App の登録と承認用の PIN。片方だけを持てるよう、どちらの列も NULL を許す。
+ * PIN が消えると誰でも決め直せるので、`DROP_TABLES` に入れない。
+ */
+const GITHUB_SETTINGS_TABLE = `
+CREATE TABLE IF NOT EXISTS github_settings (
+  id         INTEGER PRIMARY KEY CHECK (id = 1),
+  pinHash    BLOB,
+  pinSalt    BLOB,
+  appId      TEXT,
+  appSlug    TEXT,
+  ciphertext BLOB,
+  nonce      BLOB,
+  keyVersion INTEGER
+);
+`;
+
 /** 応答 1 件分の実測を派生データとして持つ (docs/persistence.md) */
 const ASSISTANT_METRICS_TABLE = `
 CREATE TABLE IF NOT EXISTS assistant_metrics (
@@ -580,6 +597,7 @@ ${SERVE_COMMANDS_TABLE}
 ${WEB_SEARCH_SETTINGS_TABLE}
 ${WEB_SEARCH_PROVIDER_KEYS_TABLE}
 ${VOICE_INPUT_SETTINGS_TABLE}
+${GITHUB_SETTINGS_TABLE}
 ${TITLE_SUMMARY_SETTINGS_TABLE}
 ${GIT_SETTINGS_TABLE}
 ${SECRETS_TABLE}
@@ -620,7 +638,7 @@ DROP TABLE IF EXISTS title_summary_settings;
 DROP TABLE IF EXISTS git_settings;
 DROP TABLE IF EXISTS assistant_metrics;
 `;
-// secrets / shared_contents / cloudflare_settings / shared_content_settings / voice_input_settings は意図的に含めない
+// secrets / shared_contents / cloudflare_settings / shared_content_settings / voice_input_settings / github_settings は意図的に含めない
 // (docs/secrets.md / docs/static-sharing-design.md)。assistant_metrics は JSONL から引き直せる派生データなので
 // 含める (行が消えても、再起動後の表示が SDK 記録値の概算へ戻るだけ)。speech_formats も同じ派生データで、
 // 消えても形式違いの 400 が 1 往復増えるだけ。
@@ -977,6 +995,8 @@ export class AppDbSchema {
       this.#db.query((db) => db.exec(WEB_SEARCH_PROVIDER_KEYS_TABLE));
       // v48 -> v49: 音声入力のキー。行が無い = 未設定で、既存行は書き換えない
       this.#db.query((db) => db.exec(VOICE_INPUT_SETTINGS_TABLE));
+      // v58 -> v59: GitHub App の登録と承認用の PIN。行が無い = どちらも未設定
+      this.#db.query((db) => db.exec(GITHUB_SETTINGS_TABLE));
       this.#db.query((db) => db.exec(TITLE_SUMMARY_SETTINGS_TABLE));
       // v44 -> v45: Git のグローバル identity。v45 -> v46 で初期 identity を入れる
       this.#db.query((db) => db.exec(GIT_SETTINGS_TABLE));

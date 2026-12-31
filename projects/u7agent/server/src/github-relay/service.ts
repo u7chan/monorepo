@@ -5,10 +5,21 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { Hono, type Context } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { readBodyText } from "../bounded-body";
+import { githubAppFingerprint, parseGithubAppKey, type GithubAppCredentials } from "../github-app-key";
 import type { GithubCandidateStore } from "./candidates";
 import type { GithubApp } from "./github-app";
-import { GITHUB_RELAY_TOKEN_MIN_LENGTH, GithubRelayRejection } from "./protocol";
+import {
+  GITHUB_RELAY_TOKEN_MIN_LENGTH,
+  GithubRelayAppBodySchema,
+  GithubRelayRejection,
+  type GithubRelayAppCheck,
+} from "./protocol";
 import { publicMessage, type GithubPublications } from "./publications";
+
+export interface GithubAppCredentialStore {
+  current: GithubAppCredentials | undefined;
+  fingerprint: string | null;
+}
 
 /** PR の本文の上限が、JSON のエスケープで膨らんでも収まる大きさ */
 const MAX_JSON_BYTES = 1024 * 1024;
@@ -31,10 +42,11 @@ function errorResponse(c: Context, error: unknown): Response {
 export function createGithubRelayService(options: {
   token: string;
   store: GithubCandidateStore;
-  app: Pick<GithubApp, "listRepositories">;
+  app: Pick<GithubApp, "listRepositories" | "slug">;
+  credentials: GithubAppCredentialStore;
   publications: GithubPublications;
 }): Hono {
-  const { token, store, publications } = options;
+  const { token, store, publications, credentials } = options;
   if (token.trim().length < GITHUB_RELAY_TOKEN_MIN_LENGTH) {
     throw new Error(`PI_GITHUB_RELAY_TOKEN must be ${GITHUB_RELAY_TOKEN_MIN_LENGTH}+ chars`);
   }
@@ -74,6 +86,37 @@ export function createGithubRelayService(options: {
   app.delete("/v1/candidates/:id", async (c) => {
     await store.remove(c.req.param("id"));
     return c.body(null, 204);
+  });
+
+  app.get("/v1/app", (c) => c.json({ fingerprint: credentials.fingerprint }));
+
+  app.put("/v1/app", async (c) => {
+    const text = await readBodyText(c.req.raw.body?.getReader(), MAX_JSON_BYTES);
+    const parsed = GithubRelayAppBodySchema.safeParse(parseObject(text ?? ""));
+    const privateKey = parsed.success ? parseGithubAppKey(parsed.data.privateKey) : undefined;
+    if (!parsed.success || !privateKey) return c.json({ error: "GitHub App の登録内容が不正です" }, 400);
+    const { appId, privateKey: pem } = parsed.data;
+    credentials.current = { appId, privateKey };
+    credentials.fingerprint = githubAppFingerprint(appId, pem);
+    // 起動時には App が無く照合できないため、受け取ったときに行う
+    void publications.recover();
+    return c.json({ fingerprint: credentials.fingerprint });
+  });
+
+  app.delete("/v1/app", (c) => {
+    credentials.current = undefined;
+    credentials.fingerprint = null;
+    return c.body(null, 204);
+  });
+
+  app.get("/v1/app/check", async (c) => {
+    const { signal } = c.req.raw;
+    const slug = await options.app.slug(signal);
+    const result: GithubRelayAppCheck = await options.app.listRepositories(signal).then(
+      (repositories) => ({ slug, repositories, problem: null }),
+      (error: unknown) => ({ slug, repositories: [], problem: publicMessage(error) }),
+    );
+    return c.json(result);
   });
 
   app.get("/v1/repositories", async (c) =>

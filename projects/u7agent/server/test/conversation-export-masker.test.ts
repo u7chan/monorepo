@@ -25,6 +25,7 @@ function emptyReader(overrides: Partial<StoredSecretReader> = {}): StoredSecretR
     readContentSettings: () => undefined,
     listWebSearchProviderKeys: () => [],
     readVoiceInputSettings: () => undefined,
+    readGithubSettings: () => ({ pin: null, app: null }),
     getNotificationSettings: () => undefined,
     getPushKey: () => undefined,
     listPushSubscriptions: () => [],

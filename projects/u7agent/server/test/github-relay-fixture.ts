@@ -12,13 +12,13 @@ import { fileURLToPath } from "node:url";
 import { httpError } from "../src/errors";
 import { prepareGithubCandidate } from "../src/github-candidate";
 import { createGithubCandidateStore } from "../src/github-relay/candidates";
-import { createGithubRelayClient } from "../src/github-relay/client";
+import { createGithubRelayClient, type GithubAppSource } from "../src/github-relay/client";
 import { createGitRunner, type GitResult, type GitRun, type RunGit } from "../src/github-relay/git-runner";
 import { createGithubApp } from "../src/github-relay/github-app";
 import { GITHUB_RELAY_LIMITS, GithubRelayRejection, type GithubRelayLimits } from "../src/github-relay/protocol";
 import { createGithubPublications } from "../src/github-relay/publications";
 import { createGithubRemote } from "../src/github-relay/remote";
-import { createGithubRelayService } from "../src/github-relay/service";
+import { createGithubRelayService, type GithubAppCredentialStore } from "../src/github-relay/service";
 import { createSecretMasker } from "../src/redact";
 import { createSandboxToolClient } from "../src/sandbox/client";
 import { createSandboxService } from "../src/sandbox/service";
@@ -125,7 +125,7 @@ export function createFakeGithub(options: { upstream: string; defaultBranch: str
   };
 
   const respond = (request: string, query: URLSearchParams, token: string, json: Record<string, unknown>): Response => {
-    if (/ \/app\//.test(request)) {
+    if (/ \/app(?:\/|$)/.test(request)) {
       const [head, claims, signature] = token.split(".");
       const { iat, exp, iss } = JSON.parse(Buffer.from(claims!, "base64url").toString()) as Record<
         string,
@@ -138,6 +138,7 @@ export function createFakeGithub(options: { upstream: string; defaultBranch: str
         Number(iat) < seconds &&
         Number(exp) - seconds <= 600;
       if (!valid) return reply(401, { message: "A JSON web token could not be decoded" });
+      if (request === "GET /app") return reply(200, { slug: "test-app" });
       if (request === "GET /app/installations") return reply(200, hub.installations);
       const body = json as { permissions?: Record<string, string>; repository_ids?: number[] };
       if (body.repository_ids?.some((id) => !hub.repositories.some((item) => item.id === id))) {
@@ -223,7 +224,11 @@ export async function fixture(
     return onPush ? onPush(push) : push();
   };
   const hub = createFakeGithub({ upstream, defaultBranch, now: () => clock });
-  const app = createGithubApp({ credentials: hub.credentials, fetchImpl: hub.fetch, now: () => clock });
+  const pem = hub.credentials.privateKey.export({ type: "pkcs1", format: "pem" }).toString();
+  /** BFF に登録した App。中継へはクライアントが渡す */
+  const registered = { app: { appId: hub.credentials.appId, privateKey: pem } as ReturnType<GithubAppSource> };
+  const credentials: GithubAppCredentialStore = { current: undefined, fingerprint: null };
+  const app = createGithubApp({ credentials: () => credentials.current, fetchImpl: hub.fetch, now: () => clock });
   const store = await createGithubCandidateStore({
     workDir,
     git: relayGit,
@@ -251,10 +256,11 @@ export async function fixture(
       headRetryDelayMs: 1,
     });
   const publications = await openPublications();
-  const relayApp = createGithubRelayService({ token: RELAY_TOKEN, store, app, publications });
+  const relayApp = createGithubRelayService({ token: RELAY_TOKEN, store, app, credentials, publications });
   const relay = createGithubRelayClient({
     baseUrl: "http://relay.test",
     token: RELAY_TOKEN,
+    app: () => registered.app,
     fetchImpl: async (url, init) => relayApp.request(String(url), init),
   });
   const service = createSandboxService({
@@ -308,6 +314,8 @@ export async function fixture(
     relay,
     runner,
     hub,
+    registered,
+    credentials,
     pushes,
     publications,
     openPublications,

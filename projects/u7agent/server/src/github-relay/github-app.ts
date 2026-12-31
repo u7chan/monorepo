@@ -2,12 +2,11 @@
  * GitHub App の認証と、中継が使う GitHub REST API。トークンは保存せず、用途ごとに権限を絞って発行する。
  * 応答の本文やヘッダは、秘密値の写り込みを避けるため、選んだ文言以外をエラーに載せない。
  */
-import { createPrivateKey, sign, type KeyObject } from "node:crypto";
-import { readFileSync, realpathSync } from "node:fs";
-import { isAbsolute, relative } from "node:path";
+import { sign } from "node:crypto";
 import { z } from "zod";
 import { readCappedBody } from "../bounded-body";
 import { httpError } from "../errors";
+import type { GithubAppCredentials } from "../github-app-key";
 import { startRequestDeadline } from "../request-deadline";
 import { isGithubName } from "../skill-source";
 import type { GithubRelayRepository } from "./protocol";
@@ -21,15 +20,6 @@ const MAX_PAGES = 100;
 /** GitHub の上限は 10 分。時計のずれを見込んで短くする */
 const JWT_LIFETIME_SECONDS = 9 * 60;
 const JWT_BACKDATE_SECONDS = 60;
-
-export const GITHUB_APP_KEY_ENV = "GITHUB_RELAY_APP_PRIVATE_KEY";
-export const GITHUB_APP_KEY_FILE_ENV = "GITHUB_RELAY_APP_PRIVATE_KEY_FILE";
-
-export interface GithubAppCredentials {
-  /** App ID か Client ID */
-  appId: string;
-  privateKey: KeyObject;
-}
 
 type Permissions = Partial<Record<"contents" | "pull_requests" | "metadata", "read" | "write">>;
 
@@ -56,6 +46,8 @@ export class GithubRefusal extends Error {
 }
 
 export interface GithubApp {
+  /** App の URL 用の名前。インストールされていなくても取れる */
+  slug(signal?: AbortSignal): Promise<string>;
   /** App で選ばれている公開リポジトリ */
   listRepositories(signal?: AbortSignal): Promise<GithubRelayRepository[]>;
   /** App で選ばれた公開リポジトリで、確認したときの名前のままかを確かめる */
@@ -75,6 +67,8 @@ export interface GithubApp {
 }
 
 type RepositoryRef = { id: number; owner: string; repo: string };
+
+const GithubAppSlugSchema = z.object({ slug: z.string().regex(/^[A-Za-z0-9-]+$/) });
 
 const InstallationSchema = z.object({
   id: z.number().int().positive(),
@@ -105,60 +99,6 @@ const ErrorSchema = z.object({
   message: z.string().catch(""),
   errors: z.array(z.object({ message: z.string().catch("") }).catch({ message: "" })).catch([]),
 });
-
-function isExposed(path: string, roots: readonly string[]): boolean {
-  const resolve = (value: string): string | undefined => {
-    try {
-      return realpathSync(value);
-    } catch {
-      return undefined;
-    }
-  };
-  const target = resolve(path);
-  if (target === undefined) return false;
-  return roots.some((root) => {
-    const base = resolve(root);
-    if (base === undefined) return false;
-    const inside = relative(base, target);
-    return inside !== ".." && !inside.startsWith("../") && !isAbsolute(inside);
-  });
-}
-
-/** 未設定なら undefined。形の誤りは起動時に分かるよう例外にする */
-export function loadGithubAppCredentials(
-  env: NodeJS.ProcessEnv,
-  /** 未信頼のデータを扱う git が読める場所 */
-  exposedRoots: readonly string[] = [],
-): GithubAppCredentials | undefined {
-  const appId = env.GITHUB_RELAY_APP_ID?.trim();
-  const path = env[GITHUB_APP_KEY_FILE_ENV]?.trim();
-  let pem = env[GITHUB_APP_KEY_ENV]?.trim();
-  if (path && isExposed(path, exposedRoots)) {
-    throw new Error(
-      `${GITHUB_APP_KEY_FILE_ENV} は、中継の git から読める場所に置けません。/run/secrets などへ移してください`,
-    );
-  }
-  if (!pem && path) {
-    try {
-      pem = readFileSync(path, "utf8").trim();
-    } catch (error) {
-      throw new Error(`${GITHUB_APP_KEY_FILE_ENV} のファイルを読めません (${(error as NodeJS.ErrnoException).code})`);
-    }
-  }
-  if (!appId && !pem) return undefined;
-  if (!appId || !pem) throw new Error("GITHUB_RELAY_APP_ID と GitHub App の秘密鍵は、両方を設定してください");
-  let privateKey: KeyObject | undefined;
-  try {
-    // 1 行の環境変数で渡せるよう `\n` の表記も受け付ける
-    privateKey = createPrivateKey(pem.replaceAll("\\n", "\n"));
-  } catch {
-    // 元の例外は鍵の断片を含み得るので捨てる
-  }
-  if (privateKey?.asymmetricKeyType !== "rsa") {
-    throw new Error("GitHub App の秘密鍵を読めません。GitHub で発行した PEM をそのまま設定してください");
-  }
-  return { appId, privateKey };
-}
 
 function appToken({ appId, privateKey }: GithubAppCredentials, nowMs: number): string {
   const seconds = Math.floor(nowMs / 1000);
@@ -198,7 +138,8 @@ function refusal(action: string, response: Response, text: string): Error {
 }
 
 export function createGithubApp(options: {
-  credentials: GithubAppCredentials | undefined;
+  /** 未登録なら undefined。登録の変更は次の要求から効く */
+  credentials: () => GithubAppCredentials | undefined;
   fetchImpl?: typeof fetch;
   now?: () => number;
 }): GithubApp {
@@ -250,16 +191,18 @@ export function createGithubApp(options: {
   };
 
   const asApp = async (action: string, path: string, init?: Parameters<typeof request>[3]): Promise<unknown> => {
-    if (!options.credentials) {
-      throw httpError(503, "GitHub App が設定されていません。中継に App ID と秘密鍵を設定してください");
-    }
+    const credentials = options.credentials();
+    if (!credentials) throw httpError(503, "GitHub App が登録されていません。設定 → GitHub で登録してください");
     try {
-      return await request(action, path, appToken(options.credentials, now()), init);
+      return await request(action, path, appToken(credentials, now()), init);
     } catch (error) {
       // App ID が実在しないと、一覧の取得は 401 ではなく 404 になる
       const unknownApp = init?.method === undefined ? [401, 404] : [401];
       if (error instanceof GithubRefusal && unknownApp.includes(error.githubStatus)) {
-        throw httpError(502, "GitHub App の認証に失敗しました。中継の App ID、秘密鍵、時計を確認してください");
+        throw httpError(
+          502,
+          "GitHub App の認証に失敗しました。App ID と秘密鍵の組み合わせと、中継の時計を確認してください",
+        );
       }
       throw error;
     }
@@ -320,6 +263,10 @@ export function createGithubApp(options: {
   });
 
   return {
+    async slug(signal) {
+      return parse(GithubAppSlugSchema, await asApp("GitHub App の確認", "/app", { signal })).slug;
+    },
+
     async listRepositories(signal) {
       return (await installedRepositories(signal))
         .filter((item) => !item.private)

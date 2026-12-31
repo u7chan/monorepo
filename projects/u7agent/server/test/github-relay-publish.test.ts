@@ -2,17 +2,24 @@
 
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { prepareGithubPublication } from "../src/github-candidate";
 import type { GitResult } from "../src/github-relay/git-runner";
-import { createGithubApp, loadGithubAppCredentials } from "../src/github-relay/github-app";
+import { createGithubApp } from "../src/github-relay/github-app";
 import { GithubRelayRejection } from "../src/github-relay/protocol";
 import { classifyPush } from "../src/github-relay/remote";
 import { createSecretMasker } from "../src/redact";
-import { commit, createFakeGithub, fixture, git, options, REGISTERED_SECRET } from "./github-relay-fixture";
+import {
+  commit,
+  createFakeGithub,
+  fixture,
+  git,
+  options,
+  REGISTERED_SECRET,
+  RELAY_TOKEN,
+} from "./github-relay-fixture";
 
 type Fixture = Awaited<ReturnType<typeof fixture>>;
 
@@ -412,7 +419,7 @@ test("a stage is recorded before GitHub is written to", options, async (t) => {
 test("lists every page of public repositories with a token that cannot write", async () => {
   const hub = createFakeGithub({ upstream: "", defaultBranch: "main", now: Date.now });
   hub.repositories = Array.from({ length: 250 }, (_, index) => hub.repository(index + 1, `r${index}`, index === 5));
-  const app = createGithubApp({ credentials: hub.credentials, fetchImpl: hub.fetch });
+  const app = createGithubApp({ credentials: () => hub.credentials, fetchImpl: hub.fetch });
   const listed = await app.listRepositories();
   assert.equal(listed.length, 249);
   assert.ok(listed.every((item) => item.id !== 6));
@@ -425,10 +432,10 @@ test("lists every page of public repositories with a token that cannot write", a
 test("tells apart the ways the App can be misconfigured", async () => {
   const hub = createFakeGithub({ upstream: "", defaultBranch: "main", now: Date.now });
   const list = (credentials = hub.credentials as typeof hub.credentials | undefined) =>
-    createGithubApp({ credentials, fetchImpl: hub.fetch }).listRepositories();
+    createGithubApp({ credentials: () => credentials, fetchImpl: hub.fetch }).listRepositories();
   await assert.rejects(
-    createGithubApp({ credentials: undefined, fetchImpl: hub.fetch }).listRepositories(),
-    /設定されていません/,
+    createGithubApp({ credentials: () => undefined, fetchImpl: hub.fetch }).listRepositories(),
+    /登録されていません/,
   );
   const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   await assert.rejects(list({ appId: "12345", privateKey }), /認証に失敗/);
@@ -444,30 +451,31 @@ test("tells apart the ways the App can be misconfigured", async () => {
   await assert.rejects(list(), /権限が足りません/);
 });
 
-test("reads the App key from a variable or a file, and never echoes a broken one", (t) => {
-  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
-  const pem = privateKey.export({ type: "pkcs1", format: "pem" }).toString();
-  assert.equal(loadGithubAppCredentials({}), undefined);
-  for (const value of [pem, pem.replaceAll("\n", "\\n")]) {
-    const loaded = loadGithubAppCredentials({ GITHUB_RELAY_APP_ID: "1", GITHUB_RELAY_APP_PRIVATE_KEY: value });
-    assert.ok(loaded?.privateKey.equals(privateKey));
-  }
-  assert.throws(() => loadGithubAppCredentials({ GITHUB_RELAY_APP_ID: "1" }), /両方/);
-  assert.throws(
-    () => loadGithubAppCredentials({ GITHUB_RELAY_APP_ID: "1", GITHUB_RELAY_APP_PRIVATE_KEY: "broken-value" }),
-    (error: Error) => /読めません/.test(error.message) && !error.message.includes("broken-value"),
-  );
-  assert.throws(
-    () => loadGithubAppCredentials({ GITHUB_RELAY_APP_ID: "1", GITHUB_RELAY_APP_PRIVATE_KEY_FILE: "/missing" }),
-    /ENOENT/,
-  );
-  const dir = mkdtempSync(join(tmpdir(), "github-app-key-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const file = join(dir, "app.pem");
-  writeFileSync(file, pem);
-  const env = { GITHUB_RELAY_APP_ID: "1", GITHUB_RELAY_APP_PRIVATE_KEY_FILE: file };
-  assert.ok(loadGithubAppCredentials(env, ["/usr", "/missing"]));
-  assert.throws(() => loadGithubAppCredentials(env, [dir]), /git から読める場所/);
+test("gives the relay the registered App again after a restart or a change", options, async (t) => {
+  const f = await fixture(t);
+  const headers = { Authorization: `Bearer ${RELAY_TOKEN}` };
+  assert.equal((await f.relayApp.request("/v1/repositories", { headers })).status, 503);
+  assert.equal((await f.relay.repositories()).length, 1);
+  Object.assign(f.credentials, { current: undefined, fingerprint: null });
+  assert.deepEqual(await f.relay.checkApp(), {
+    slug: "test-app",
+    repositories: [{ id: 42, owner: "owner", repo: "repo", defaultBranch: "main" }],
+    problem: null,
+  });
+
+  f.hub.installations = [];
+  const check = await f.relay.checkApp();
+  assert.equal(check.slug, "test-app");
+  assert.match(check.problem!, /インストールされていません/);
+
+  f.registered.app = null;
+  await f.relay.syncApp();
+  assert.equal(f.credentials.current, undefined);
+  await assert.rejects(f.relay.repositories(), /登録されていません/);
+  const broken = { method: "PUT", headers, body: JSON.stringify({ appId: "1", privateKey: "broken-value" }) };
+  const response = await f.relayApp.request("/v1/app", broken);
+  assert.equal(response.status, 400);
+  assert.doesNotMatch(await response.text(), /broken-value/);
 });
 
 test("reads the outcome of a push without trusting the exit code alone", () => {

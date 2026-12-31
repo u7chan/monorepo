@@ -645,6 +645,58 @@ export const VoiceInputSessionFailureSchema = z.object({
   code: z.enum(PROVIDER_FAILURE_CODES).optional(),
 });
 export type VoiceInputSessionFailure = z.infer<typeof VoiceInputSessionFailureSchema>;
+/** 設定 → GitHub。秘密鍵と PIN は受け取るだけで、応答には載せない */
+export const GithubSettingsResponseSchema = z.object({
+  /** 中継の URL とトークンが BFF に設定されているか */
+  relayConfigured: z.boolean(),
+  /** 鍵を暗号化して保存できる起動か。false は登録が 503 */
+  registrable: z.boolean(),
+  pinSet: z.boolean(),
+  /** `slug` は GitHub の URL に使う名前。手入力の直後は、確認するまで null */
+  app: z.object({ appId: z.string(), slug: z.string().nullable() }).nullable(),
+  keyAvailable: z.boolean(),
+  keyErrorMessage: z.string().nullable(),
+});
+export type GithubSettingsResponse = z.infer<typeof GithubSettingsResponseSchema>;
+export type GithubSettingsErrorCode = "pin_unset" | "pin_invalid" | "pin_locked";
+
+export const GITHUB_PIN_MIN_LENGTH = 6;
+const GithubPinSchema = z.string().min(GITHUB_PIN_MIN_LENGTH).max(128);
+/** 照合に使う PIN。長さは設定するときだけ決まりを課す */
+const GithubPinInputSchema = z.string().min(1).max(128);
+export const SetGithubPinBodySchema = z.object({
+  /** 2 回目以降は必須 */
+  currentPin: GithubPinInputSchema.optional(),
+  newPin: GithubPinSchema,
+});
+export type SetGithubPinBody = z.infer<typeof SetGithubPinBodySchema>;
+export const GithubPinBodySchema = z.object({ pin: GithubPinInputSchema });
+export type GithubPinBody = z.infer<typeof GithubPinBodySchema>;
+export const PutGithubAppBodySchema = z.object({
+  pin: GithubPinInputSchema,
+  appId: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/),
+  privateKey: z
+    .string()
+    .min(1)
+    .max(16 * 1024),
+});
+export type PutGithubAppBody = z.infer<typeof PutGithubAppBodySchema>;
+export const CompleteGithubManifestBodySchema = z.object({
+  code: z.string().regex(/^[A-Za-z0-9_-]{1,256}$/),
+  state: z.string().min(1).max(128),
+});
+export type CompleteGithubManifestBody = z.infer<typeof CompleteGithubManifestBodySchema>;
+/** 画面は `manifest` を、`action` へ POST するフォームで送る */
+export const GithubManifestResponseSchema = z.object({ action: z.string(), manifest: z.string() });
+export type GithubManifestResponse = z.infer<typeof GithubManifestResponseSchema>;
+export const GithubAppCheckResponseSchema = z.object({
+  slug: z.string(),
+  /** App で選ばれている公開リポジトリ (`owner/repo`) */
+  repositories: z.array(z.string()),
+  /** インストールや権限の問題。App 自体は認証できている */
+  problem: z.string().nullable(),
+});
+export type GithubAppCheckResponse = z.infer<typeof GithubAppCheckResponseSchema>;
 /**
  * GET / PUT `/api/settings/session-title`。会話タイトルの AI 要約 (On/Off・要約モデル・Effort・定義) を持つ。
  * 行が無い = 既定 (Off・モデル未選択・Effort 未指定・既定の定義)。モデルは本会話のモデルと独立で、

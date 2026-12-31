@@ -2,15 +2,19 @@
 import { z } from "zod";
 import { readCappedBody } from "../bounded-body";
 import { httpError } from "../errors";
+import { githubAppFingerprint } from "../github-app-key";
 import { startRequestDeadline } from "../request-deadline";
 import {
   GithubCandidateCreatedSchema,
   GithubPublicationSchema,
+  GithubRelayAppCheckSchema,
+  GithubRelayAppStateSchema,
   GithubRelayRejection,
   GithubRelayRepositorySchema,
   type GithubCandidateCreated,
   type GithubPublication,
   type GithubPullRequestText,
+  type GithubRelayAppCheck,
   type GithubRelayRepository,
 } from "./protocol";
 
@@ -23,7 +27,14 @@ const REQUEST_TIMEOUT_MS = 15_000;
 /** 制御文字の多い本文は、JSON にすると数倍に膨らむ */
 const MAX_RESPONSE_BYTES = 64 * 1024 * 1024;
 
+/** BFF に登録された App。未登録なら null */
+export type GithubAppSource = () => { appId: string; privateKey: string } | null;
+
 export interface GithubRelayClient {
+  /** 登録された App を中継へ渡し、使えるかを GitHub で確かめる */
+  checkApp(signal?: AbortSignal): Promise<GithubRelayAppCheck>;
+  /** 登録された App と中継の App をそろえる。登録を消したときは中継からも消す */
+  syncApp(signal?: AbortSignal): Promise<void>;
   createCandidate(input: {
     owner: string;
     repo: string;
@@ -46,15 +57,22 @@ export interface GithubRelayClient {
 }
 
 /** 未設定なら undefined。GitHub 連携を使えない配備として扱う */
-export function createGithubRelayClientFromEnv(env: NodeJS.ProcessEnv): GithubRelayClient | undefined {
+export function createGithubRelayClientFromEnv(
+  env: NodeJS.ProcessEnv,
+  app: GithubAppSource,
+  fetchImpl?: typeof fetch,
+): GithubRelayClient | undefined {
   const baseUrl = env.PI_GITHUB_RELAY_URL?.trim();
   const token = env.PI_GITHUB_RELAY_TOKEN?.trim();
-  return baseUrl && token ? createGithubRelayClient({ baseUrl, token }) : undefined;
+  return baseUrl && token
+    ? createGithubRelayClient({ baseUrl, token, app, ...(fetchImpl ? { fetchImpl } : {}) })
+    : undefined;
 }
 
 export function createGithubRelayClient(options: {
   baseUrl: string;
   token: string;
+  app: GithubAppSource;
   fetchImpl?: typeof fetch;
 }): GithubRelayClient {
   const baseUrl = options.baseUrl.replace(/\/+$/, "");
@@ -94,12 +112,29 @@ export function createGithubRelayClient(options: {
   };
 
   const publication = async (id: string, action = "", timeoutMs = REQUEST_TIMEOUT_MS): Promise<GithubPublication> => {
+    if (action) await syncApp();
     const path = `/v1/publications/${encodeURIComponent(id)}${action}`;
     return parse(GithubPublicationSchema, await request(path, { method: action ? "POST" : "GET" }, timeoutMs));
   };
 
+  /** 中継は App をメモリにだけ持つので、再起動や登録の変更に毎回追いつかせる */
+  const syncApp = async (signal?: AbortSignal): Promise<void> => {
+    const app = options.app();
+    const desired = app ? githubAppFingerprint(app.appId, app.privateKey) : null;
+    const state = parse(GithubRelayAppStateSchema, await request("/v1/app", {}, REQUEST_TIMEOUT_MS, signal));
+    if (state.fingerprint === desired) return;
+    const init = app ? { method: "PUT", body: JSON.stringify(app) } : { method: "DELETE" };
+    await request("/v1/app", init, REQUEST_TIMEOUT_MS, signal);
+  };
+
   return {
+    syncApp,
+    async checkApp(signal) {
+      await syncApp(signal);
+      return parse(GithubRelayAppCheckSchema, await request("/v1/app/check", {}, GITHUB_TIMEOUT_MS, signal));
+    },
     async createCandidate({ owner, repo, base, bundle, signal }) {
+      await syncApp(signal);
       const query = new URLSearchParams({ owner, repo, ...(base === undefined ? {} : { base }) });
       const text = await request(
         `/v1/candidates?${query}`,
@@ -113,6 +148,7 @@ export function createGithubRelayClient(options: {
       await request(`/v1/candidates/${encodeURIComponent(id)}`, { method: "DELETE" }, REQUEST_TIMEOUT_MS);
     },
     async repositories(signal) {
+      await syncApp(signal);
       const text = await request("/v1/repositories", {}, GITHUB_TIMEOUT_MS, signal);
       return parse(z.object({ repositories: z.array(GithubRelayRepositorySchema) }), text).repositories;
     },

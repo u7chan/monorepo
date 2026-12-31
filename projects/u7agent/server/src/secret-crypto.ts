@@ -139,6 +139,7 @@ export type AppSecretScope =
   | "content_settings"
   | "web_search_provider_keys"
   | "voice_input_settings"
+  | "github_app"
   | "notification_settings"
   | "push_keys"
   | "push_subscriptions";

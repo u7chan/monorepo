@@ -15,6 +15,7 @@ import type {
   StoredAppSecret,
   VoiceInputSettingsRow,
 } from "./app-db";
+import { GITHUB_APP_SECRET_OWNER, GITHUB_APP_SECRET_SCOPE, type GithubSettingsRow } from "./github-settings";
 import { MIN_SECRET_LENGTH } from "./redact";
 import type { PushSubscriptionBody } from "./schema";
 import { PUSH_VAPID_OWNER, pushSubscriptionOwner } from "./web-push";
@@ -33,6 +34,7 @@ export interface StoredSecretReader {
   readContentSettings(): ContentSettingsRow | undefined;
   listWebSearchProviderKeys(): { provider: string; secret: StoredAppSecret }[];
   readVoiceInputSettings(): VoiceInputSettingsRow | undefined;
+  readGithubSettings(): GithubSettingsRow;
   getNotificationSettings(): NotificationSettingsRow | undefined;
   getPushKey(): PushKeyRow | undefined;
   listPushSubscriptions(): PushSubscriptionRow[];
@@ -107,6 +109,7 @@ export function decryptStoredSecrets(reader: StoredSecretReader, ciphers: Stored
   }
   for (const row of reader.listWebSearchProviderKeys()) app("web_search_provider_keys", row.provider, row.secret);
   app("voice_input_settings", VOICE_INPUT_OWNER, reader.readVoiceInputSettings());
+  app(GITHUB_APP_SECRET_SCOPE, GITHUB_APP_SECRET_OWNER, reader.readGithubSettings().app?.secret);
   app("notification_settings", NOTIFICATION_WEBHOOK_OWNER, reader.getNotificationSettings()?.webhook);
   app("push_keys", PUSH_VAPID_OWNER, reader.getPushKey());
   for (const row of reader.listPushSubscriptions()) {

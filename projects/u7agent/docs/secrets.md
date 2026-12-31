@@ -137,6 +137,7 @@ SDK はツール出力をいくつかの方法で切り詰める。キーが切�
 | `content_settings`（設定 → コンテンツ生成。画像 / 音声 / BGM で共有） | 同上（3 列 NULL = キー未設定） | `apiKey` |
 | `web_search_provider_keys`（設定 → Web 検索） | 同上 | provider id |
 | `voice_input_settings`（設定 → 音声入力。OpenAI Platform のキー） | 同上（1 行） | `apiKey` |
+| `github_settings`（設定 → GitHub の App の秘密鍵。PIN のハッシュと同じ行） | 同上（1 行。3 列 NULL = 未登録） | `privateKey`（用途は `github_app`） |
 | `notification_settings`（Discord Webhook URL） | `webhookCiphertext` / `webhookNonce` / `webhookKeyVersion` | `webhookUrl` |
 | `push_keys`（Web 通知の署名の秘密鍵。公開鍵は平文） | `ciphertext` / `nonce` / `keyVersion`（1 行） | `vapid` |
 | `push_subscriptions`（Web 通知の端末の endpoint と鍵） | 同上 | `subscription:<id>` |

@@ -362,6 +362,8 @@ export async function createGithubPublications(options: GithubPublicationsOption
     async recover(): Promise<void> {
       for (const id of unfinished.splice(0)) {
         await check(id).catch((error: unknown) => {
+          // 次に App を受け取ったときに、もう一度照合する
+          unfinished.push(id);
           console.warn(`[u7agent-github-relay] 公開の照合に失敗しました (${id}): ${messageFor(error)}`);
         });
       }

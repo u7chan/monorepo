@@ -247,6 +247,7 @@ test("routePath は正準形を返し、parseRoute と往復する", () => {
       "/settings/appearance",
       "/settings/files",
       "/settings/git",
+      "/settings/github",
       "/settings/backup",
       "/settings/runtime",
     ],

@@ -9,6 +9,7 @@ import { AppearancePage } from "./AppearancePage";
 import { BackupSettingsPage } from "./BackupSettingsPage";
 import { ContentSettingsPage } from "./ContentSettingsPage";
 import { FileTreePage } from "./FileTreePage";
+import { GithubSettingsPage } from "./GithubSettingsPage";
 import { GitSettingsPage } from "./GitSettingsPage";
 import { ModelSettingsPage } from "./ModelSettingsPage";
 import { NotificationSettingsPage } from "./NotificationSettingsPage";
@@ -136,6 +137,8 @@ export function SettingsScreen({
       );
     case "git":
       return <GitSettingsPage {...page} />;
+    case "github":
+      return <GithubSettingsPage {...page} />;
     case "backup":
       // 復元 / 全削除はカタログ (定義とマスタ) を変えるため、成功後に取り直す
       return (
