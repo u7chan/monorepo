@@ -184,7 +184,7 @@ export interface ServeRecord {
   startedAt: number;
   /**
    * 起動時の待受ソケット inode (昇順)。fd 走査なしでの同一性照合に使う。
-   * 未保持の古い記録だけは pid + 起動時刻で照合する。
+   * 未保持の古い記録は空配列として読み、一致とみなさない (pid や起動時刻では照合しない)。
    */
   inodes: number[];
   /** 起動のたびに変わる値 */
