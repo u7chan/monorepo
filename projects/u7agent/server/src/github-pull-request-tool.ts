@@ -1,6 +1,6 @@
 /**
  * BFF ローカルの `github_pull_request` ツール (1 コミットを承認後に PR 化、docs/github-relay.md#会話からの利用)。
- * モデルにはフォルダと文面のみ書かせ、宛先・差分・ブランチ名は中継が固定した値を使う。
+ * モデルが書くのはフォルダ・文面・取り込み先 (`base`、省略可) だけで、カードと公開には中継が固定した値を使う。
  */
 import { setTimeout as delay } from "node:timers/promises";
 import { Type, type Static } from "typebox";

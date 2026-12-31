@@ -201,7 +201,7 @@ export function validateAskUserQuestions(questions: readonly AskUserQuestion[]):
 
 /**
  * 回答検証 (各質問に 1 つ、`skipped` と `selected`/`text` の同時指定は 400、選択+自由記入は可)。
- * 承認待機 (`network_access`) のみ `approval` を持て、他項目とは排他。
+ * `approval` は `network_access` (`skipped` も可) と `publish_content` (必須) だけが持て、他項目とは排他。
  */
 export function validateAskUserAnswers(
   questions: readonly AskUserQuestion[],

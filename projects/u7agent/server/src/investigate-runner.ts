@@ -1,5 +1,5 @@
 /**
- * `investigate` の使い捨て子 runner (SessionStore 非登録、掃除は親 run signal のみ)。
+ * `investigate` の使い捨て子 runner (SessionStore 非登録、中断は親 run の停止とタイムアウトを合成した signal だけで受ける)。
  * 会話ごとの並列上限と待ち行列もここが持つ (`docs/subagent.md`)。
  */
 import type { InvestigateProgress, InvestigateRunResult } from "./investigate-tool";
