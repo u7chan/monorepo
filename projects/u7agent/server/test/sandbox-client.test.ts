@@ -223,9 +223,7 @@ test("rejects immediately when the signal is already aborted", async () => {
   assert.equal(calls.length, 0);
 });
 
-// ---------------------------------------------------------------------------
 // listFiles (GET /v1/files。JSON 経路)
-// ---------------------------------------------------------------------------
 
 test("listFiles sends the encoded path and auth header, and parses the JSON listing", async () => {
   const { calls, impl } = stubFetch(
@@ -339,9 +337,7 @@ test("listFiles relays sandbox 4xx messages and maps the rest to 502", async () 
   });
 });
 
-// ---------------------------------------------------------------------------
 // createDir (POST /v1/dirs。JSON 経路)
-// ---------------------------------------------------------------------------
 
 test("createDir posts the path and parses the created directory", async () => {
   const { calls, impl } = stubFetch(
@@ -409,13 +405,9 @@ test("createDir relays sandbox 4xx messages and maps the rest to 502", async () 
   });
 });
 
-// ---------------------------------------------------------------------------
 // rawFile (GET /v1/files/raw。ストリーム中継)
-// ---------------------------------------------------------------------------
 
-// ---------------------------------------------------------------------------
 // copyDirectory (POST /v1/dirs/copy。JSON 経路)
-// ---------------------------------------------------------------------------
 
 test("copyDirectory posts from and to and parses the copied path", async () => {
   const { calls, impl } = stubFetch(
@@ -542,9 +534,7 @@ test("rawFile keeps 416 as a response and relays other 4xx messages", async () =
   });
 });
 
-// ---------------------------------------------------------------------------
 // readImageInput (GET /v1/files/image-input。許可範囲付きの入力読取)
-// ---------------------------------------------------------------------------
 
 test("readImageInput sends path and every scope, and returns the received bytes", async () => {
   const { calls, impl } = stubFetch(
@@ -696,9 +686,7 @@ test("readImageInput keeps 413 for a declared overflow but returns 504 if a stre
   }
 });
 
-// ---------------------------------------------------------------------------
 // deleteDirectory (DELETE /v1/dirs。JSON 経路)
-// ---------------------------------------------------------------------------
 
 test("deleteDirectory sends DELETE with recursive=true and does not read the 204 body", async () => {
   // 本文が無い応答で response.json() を呼ぶと throw するため、resolve すること自体が本文を読まない証明になる
@@ -773,9 +761,7 @@ test("deleteDirectory relays sandbox 4xx messages and maps the rest to 502", asy
   });
 });
 
-// ---------------------------------------------------------------------------
 // renameEntry (POST /v1/files/rename。JSON 経路)
-// ---------------------------------------------------------------------------
 
 test("renameEntry posts the path and name and parses the new path", async () => {
   const { calls, impl } = stubFetch(
@@ -842,9 +828,7 @@ test("renameEntry relays the sandbox 409 conflict and maps the rest to 502", asy
   });
 });
 
-// ---------------------------------------------------------------------------
 // moveEntry (POST /v1/files/move。JSON 経路)
-// ---------------------------------------------------------------------------
 
 test("moveEntry posts from and to and parses the moved path", async () => {
   const { calls, impl } = stubFetch(
@@ -911,15 +895,10 @@ test("moveEntry relays the sandbox 409 conflict and maps the rest to 502", async
   });
 });
 
-// ---------------------------------------------------------------------------
 // downloadEntry / checkDownload (GET /v1/files/download[/check]。exclude は繰り返しの query)
-// ---------------------------------------------------------------------------
 
-/**
- * 除外名は「param なし = BFF 未指定（サンドボックスが既定を使う）」と「空値のみ = 除外なし」を
- * 区別する唯一の手段なので、組み立てた URL をここで固定する（サンドボックス側の受け取りは
- * sandbox-archive.test.ts が見る）。
- */
+// 「param なし = 未指定 (既定使用)」と「空値のみ = 除外なし」を区別するため URL 組立を固定する
+// (サンドボックス側の受領は sandbox-archive.test.ts が見る)
 test("downloadEntry / checkDownload は exclude を繰り返しで送り、空リストでも 1 つ送る", async () => {
   const download = stubFetch(
     () =>

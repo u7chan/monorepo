@@ -412,9 +412,7 @@ test("検証用の閾値ノブは未設定・不正値を既定値へ戻す", ()
   );
 });
 
-// ---------------------------------------------------------------------------
 // 手動圧縮 (POST /api/sessions/:id/compact の経路)
-// ---------------------------------------------------------------------------
 
 /** BFF からの手動圧縮に使う stub の挙動 */
 const withManual = (options: StubCompactionOptions): { stub: StubPiOptions } => ({
@@ -654,9 +652,8 @@ test("保存待ちの間は送信・設定変更・二重圧縮・stop が割り
 test("保存に失敗しても compaction と終端 resync を配り、同期 POST だけを 500 にする", async () => {
   const { store, record, storeDir } = await createPersistentFixture();
   await runTurn(store, record, "保存に失敗する会話");
-  // runTurn 最後の保存は fire-and-forget のため、meta.json を置き換える前に settle を待つ。
-  // 待たずに rm と mkdir の間へ rename が入ると `mkdir(recursive: true)` が EEXIST で落ちる
-  // (保存失敗そのものは compact の persist で作る)。
+  // runTurn 末尾の保存は fire-and-forget のため、rm/mkdir と rename の競合 (EEXIST) を防いで
+  // compact の persist 失敗だけを作るよう settle を待つ
   await store.flush(record);
   // meta.json をディレクトリへ置き換えて rename を失敗させる
   const metaPath = sessionMetaPath(record.id, storeDir);
@@ -778,9 +775,7 @@ test("圧縮中は sweep の対象外になる", async () => {
   await store.close();
 });
 
-// ---------------------------------------------------------------------------
 // GUI fixture の圧縮トリガー (本文キーワードの自動圧縮 / 呼び出しごとの手動圧縮)
-// ---------------------------------------------------------------------------
 
 test("本文キーワードの preflight 圧縮は、キーワードを含む送信だけ user message の手前で起きる", async () => {
   const { store, record } = await createFixture({ stub: { preflightCompaction: { prompt: "自動圧縮" } } });

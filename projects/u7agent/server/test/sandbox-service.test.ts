@@ -576,9 +576,7 @@ test("tool execution rejects a cwd outside the workspace or not a directory", as
   assert.equal((await executeTool(service.app, "ls", { params: {} })).status, 200);
 });
 
-// ---------------------------------------------------------------------------
 // write / edit の書き込み範囲 (セッションの作業ディレクトリ)
-// ---------------------------------------------------------------------------
 
 /** 未所属セッション相当の workdir (`.u7agent/sessions/<id>`) と root を作る */
 async function createScopeRoot(prefix: string): Promise<{ root: string; scratch: string }> {
@@ -1067,9 +1065,7 @@ test("grep tool reports missing ripgrep as an error event instead of hanging", a
   }
 });
 
-// ---------------------------------------------------------------------------
 // GET /v1/files (作業領域の一覧)
-// ---------------------------------------------------------------------------
 
 /** 一覧テスト用の小さなツリー (並び順・symlink・ドットファイル) */
 async function createListingRoot(prefix: string): Promise<string> {

@@ -200,9 +200,8 @@ export interface StubSessionOptions {
    */
   investigateProgress?: StubInvestigateProgress;
   /**
-   * 連続するツール呼び出し (ライブ表示の受入用)。速い順次と並列を実 SDK と同じ順序で流す。
-   * 本文 (reply) は最後の呼び出しの後に流す。
-   * 配列で渡すと prompt ごとに 1 つ選ぶ (最初に一致したものだけ流す)
+   * 連続ツール呼び出し受入用 (順次・並列を実 SDK 順で流し reply は最後)。
+   * 配列時は prompt に最初に一致したものだけ流す。
    */
   toolBurst?: StubToolBurst | StubToolBurst[];
   /**
@@ -453,10 +452,8 @@ export interface StubToolBurst {
 }
 
 /**
- * ツール 1 件につき本文を持たない assistant 応答を 1 通積むターンの再現。実 SDK のツールループ
- * (応答の message_end → ツール実行 → 次の応答) と同じ形になるため、ライブのツール履歴が 1 ターンに
- * 1 ヘッダーへまとまることの受入に使う。`toolBurst` は全呼び出しを 1 通の応答に載せるため、応答境界を
- * またぐ形 (ツールごとに assistant バブルが分かれる形) はこちらで作る
+ * ツール 1 件ごとに本文なし assistant 応答を積む再現 (`toolBurst` は全件 1 通のため応答境界を跨がない)。
+ * ライブのツール履歴が 1 ターンに 1 ヘッダーへまとまることの受入に使う。
  */
 export interface StubBodylessToolRounds {
   /** この語を本文に含む送信のときだけ流す */
@@ -1435,9 +1432,8 @@ export function createStubSession(options: StubSessionOptions = {}): StubSession
           }
         }
       } finally {
-        // user message を積む前の失敗 (認証エラー等) は agent が開始していないため settled を出さない。
-        // BFF は prompt() の reject で run を error として終端する。回数制限で失敗を抜けた試行は
-        // 通常どおり settled を出す (再送の検証で 1 回目の失敗だけを再現する)
+        // user 積込前失敗 (認証エラー等) は agent 未開始のため settled を出さず reject で error 終端する
+        // (回数制限抜けの試行は再送検証のため通常どおり settled を出す)
         if (!failedBeforeUser) session.emit({ type: "agent_settled" });
         session.isStreaming = false;
       }

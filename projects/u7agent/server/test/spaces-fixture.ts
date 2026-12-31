@@ -104,9 +104,7 @@ const pi = Object.assign(
       ],
       result: "結論: 索引は docs/README.md、契約は docs/subagent.md にあります",
     },
-    // 状態行のツール表示の受入用: 速い順次 + 並列の連続ツール呼び出し (本文に「連続ツール」で発動)
-    // ライブのツール履歴のターン集約の受入用: ツールごとに本文を持たない応答を 1 通積む
-    // (本文に「応答ごとツール」で発動。最後に本文を 1 通だけ流す)
+    // ライブのツール履歴ターン集約受入用: 「応答ごとツール」でツールごとに本文なし応答を 1 通ずつ積む
     bodylessToolRounds: {
       prompt: "応答ごとツール",
       calls: [
@@ -202,9 +200,8 @@ const pi = Object.assign(
         calls: [{ name: "bash", args: { command: "sleep 1" }, at: 0, endAt: 900 }],
         trailingOneShot: { afterMs: 100, name: "bash", args: { command: "echo fast-one-shot" } },
       },
-      // 生成バッジの受入用。実 API は呼ばず、generate_image / generate_speech が返す結果本文をそのまま流す
-      // (docs/image-generation.md / docs/speech-generation.md の「チャットのバッジ」)。本文に Markdown 画像を
-      // 置くので、モデル表示のキャプションの受入にも同じシナリオを使える
+      // 生成バッジ・モデルキャプション受入用 (実 API は呼ばず結果本文をそのまま流す。
+      // docs/image-generation.md / docs/speech-generation.md「チャットのバッジ」)
       {
         prompt: "画像バッジ",
         reply:
@@ -471,9 +468,8 @@ const pi = Object.assign(
     // ストリーミング Markdown の受入用: 本文に「長いMarkdown」を含めて送ると、コード・表・図を
     // 含む長い本文を 24 文字ずつ流す (表示の間引きと確定時の全文反映を実ブラウザーで見る)
     markdownStream: [{ prompt: "長いMarkdown", chunks: markdownStreamChunks, chunkDelayMs: 20 }],
-    // 実行中の thinking 末尾の受入用: 本文に「長い思考」を含めて送ると、本文より前に思考の delta を
-    // 14 回流す (合計 1200 code point 超)。8 件目の後に 2 秒の無音を空ける。ツール → 本文の順に
-    // phase が移るため、2 行領域が閉じずに text だけ消えることを見られる
+    // thinking 末尾受入用: 「長い思考」で 14 回 delta (8 件目の後に 2 秒無音)。
+    // ツール → 本文へ移るため、2 行領域が閉じずに text だけ消えることを確認できる
     liveThinking: [
       {
         prompt: "長い思考",

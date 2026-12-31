@@ -1,6 +1,5 @@
-// POST /v1/skills/import。実ファイルシステムを使い、listen せず app.request() で検証する。
-// ZIP は test/zip-fixtures.ts の自前ビルダで組み（writer の出力では作れない形式・壊れた値を含む）、
-// 構造不正・スキル個別の不正・plan / apply の分類・置換と巻き戻し・一時データの掃除を固定する。
+// POST /v1/skills/import (実 FS・app.request() で検証。ZIP は zip-fixtures.ts の自前ビルダ)。
+// 構造・スキル個別不正、plan/apply 分類、置換・巻戻し、一時データ掃除を固定する。
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -302,10 +301,8 @@ test("data descriptor なしの他ツール形式 (store / deflate / 日本語�
   const root = makeRoot("no-descriptor");
   const service = createService(root);
   try {
-    // 既存 writer は常に data descriptor を付ける。他ツールの形式 (bit 3 なし、
-    // ローカルヘッダに CRC / サイズを書く) も受ける。
-    // Python の zipfile は空ディレクトリを deflate て書く (size 0 / compressedSize 2) ため、
-    // その形式 (圧縮データ付きのディレクトリ) も展開して空と CRC 0 を確かめて受ける
+    // bit 3 なし (data descriptor なし) の他ツール形式や、Python zipfile の空ディレクトリ deflate
+    // (size 0 / compressedSize 2) も展開して空と CRC 0 を確認して受ける
     const emptyDeflate = deflateRawSync(Buffer.alloc(0));
     const zip = buildZip([
       { name: "alpha/" },
