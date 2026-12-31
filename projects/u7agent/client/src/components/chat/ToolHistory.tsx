@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import type { ToolCard } from "../../lib/chatTypes";
 import { cn } from "../../lib/cn";
 import { selectCopyTarget } from "../../lib/copyToClipboard";
@@ -159,6 +160,39 @@ function ToolCallRow({
   );
 }
 
+/** 展開した中身。件数と出力が多い会話で開くのが遅くなるため、一度開くまで DOM に載せない */
+export function ToolCallList({
+  cards,
+  listRef,
+  copiedId,
+  copyFailure,
+  singleColumn,
+  onCopyTool,
+}: {
+  cards: readonly ToolCard[];
+  listRef?: RefObject<HTMLOListElement | null>;
+  copiedId: string;
+  copyFailure: (id: string) => string | undefined;
+  singleColumn: boolean;
+  onCopyTool: (card: ToolCard) => void;
+}) {
+  return (
+    <ol ref={listRef} className="m-0 grid list-none gap-1.5 border-t border-line px-2 py-2">
+      {cards.map((card, index) => (
+        <ToolCallRow
+          key={card.id}
+          card={card}
+          index={index}
+          copied={copiedId === `tool_${card.id}`}
+          failure={copyFailure(`tool_${card.id}`)}
+          singleColumn={singleColumn}
+          onCopy={() => onCopyTool(card)}
+        />
+      ))}
+    </ol>
+  );
+}
+
 /**
  * ツール履歴。進行中のターンでは実行中のカードも「すべてコピー」も出さない (伸びている断片を
  * コピらせない)。コピーの枠は常に確保し、run_end でボタンが現れても高さ・幅が変わらないようにする。
@@ -192,6 +226,7 @@ export function ToolHistoryView({
   const shown = live ? completedToolCards(cards) : cards;
   const running = shown.some((card) => card.phase === "running");
   const listRef = useRef<HTMLOListElement>(null);
+  const [listMounted, setListMounted] = useState(false);
   // 並列実行の重なりを 1 回だけ数えた合計。区間が閉じたカードが揃わないときは出さない
   const totalMs = toolTimeTotalMs(shown);
   const modelChip = historyModelChip(generationBadgesOf(shown));
@@ -225,8 +260,14 @@ export function ToolHistoryView({
         "min-w-0 border-y border-line bg-soft/20 font-mono text-2xs text-ink-muted",
         hasResponse ? "mb-2.5" : "",
       )}
+      // ページ内検索など click を伴わない展開でも中身を出す
+      onToggle={(event) => event.currentTarget.open && setListMounted(true)}
     >
-      <summary className="disclosure-summary relative flex min-w-0 cursor-pointer items-center gap-2 px-2 py-2 transition-colors outline-none hover:bg-soft/40 focus-visible:ring-1 focus-visible:ring-focus focus-visible:ring-inset">
+      <summary
+        // toggle は開いた後に届くため、展開アニメーションの前に中身を用意する
+        onClick={() => setListMounted(true)}
+        className="disclosure-summary relative flex min-w-0 cursor-pointer items-center gap-2 px-2 py-2 transition-colors outline-none hover:bg-soft/40 focus-visible:ring-1 focus-visible:ring-focus focus-visible:ring-inset"
+      >
         <DisclosureChevronIcon />
         <span className="shrink-0 font-sans text-2xs text-ink-soft">ツール履歴</span>
         <span className="shrink-0 font-sans text-3xs text-ink-faint">{shown.length}件</span>
@@ -252,24 +293,25 @@ export function ToolHistoryView({
             copied={copiedAll}
             failure={failureAll}
             onClick={onCopyAll}
-            onSelect={() => selectCopyTarget(listRef.current)}
+            onSelect={() => {
+              // 未展開なら選択する対象がまだ無いので、先に描画を確定させる
+              flushSync(() => setListMounted(true));
+              selectCopyTarget(listRef.current);
+            }}
             label="ツール履歴をすべてコピー"
           />
         )}
       </summary>
-      <ol ref={listRef} className="m-0 grid list-none gap-1.5 border-t border-line px-2 py-2">
-        {shown.map((card, index) => (
-          <ToolCallRow
-            key={card.id}
-            card={card}
-            index={index}
-            copied={copiedId === `tool_${card.id}`}
-            failure={copyFailure(`tool_${card.id}`)}
-            singleColumn={singleColumn}
-            onCopy={() => onCopyTool(card)}
-          />
-        ))}
-      </ol>
+      {listMounted ? (
+        <ToolCallList
+          cards={shown}
+          listRef={listRef}
+          copiedId={copiedId}
+          copyFailure={copyFailure}
+          singleColumn={singleColumn}
+          onCopyTool={onCopyTool}
+        />
+      ) : null}
     </details>
   );
 }

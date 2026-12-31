@@ -198,7 +198,8 @@ export function estimateChatItemHeight(item: ChatRenderItem): number {
   // (収まる場合の推定はこの上限より小さいまま)
   const estimatedText = Math.min(bubble.text.length, 4000) * 0.55;
   const textHeight = bubble.role === "user" ? Math.min(estimatedText, USER_MESSAGE_CLAMP_PX) : estimatedText;
-  const toolHeight = bubble.tools.reduce((total, card) => total + 48 + Math.min(card.output.length, 600) * 0.35, 0);
+  // ツール履歴は閉じて始まるため、件数や出力の長さに依らず見出し 1 行ぶんで数える
+  const toolHeight = bubble.tools.length > 0 ? 48 : 0;
   // スキル読み込みと生成のバッジは同じ寸法で並ぶため、バッジ 1 件ぶんで数える
   const badges = generationBadgesOf(bubble.tools);
   const badgeCount = bubble.skillLoads.length + badges.length;

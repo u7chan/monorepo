@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ToolHistoryView } from "../src/components/chat/ToolHistory";
+import { completedToolCards } from "../src/lib/toolSummary";
+import { ToolCallList, ToolHistoryView } from "../src/components/chat/ToolHistory";
 import type { ToolCard } from "../src/lib/chatTypes";
 import {
   LIVE_PROGRESS_BODY_LINES,
@@ -271,6 +272,24 @@ function renderHistory(cards: ToolCard[], live: boolean): string {
   );
 }
 
+/** 見出しに続けて、利用者が開いたときに出る中身も読む */
+function renderOpenedHistory(cards: ToolCard[], live: boolean): string {
+  const list = createElement(ToolCallList, {
+    cards: live ? completedToolCards(cards) : cards,
+    copiedId: "",
+    copyFailure: () => undefined,
+    singleColumn: false,
+    onCopyTool: () => {},
+  });
+  return renderHistory(cards, live) + renderToStaticMarkup(list);
+}
+
+test("ツール履歴は開くまで引数と出力を DOM に載せない", () => {
+  const cards = [card("t1", "bash", "done", { output: "長い出力の本文" })];
+  assert.equal(renderHistory(cards, false).includes("長い出力の本文"), false);
+  assert.ok(renderOpenedHistory(cards, false).includes("長い出力の本文"));
+});
+
 test("ツール履歴の「すべてコピー」は進行中のターンでは出さず、完了で出す", () => {
   const cards = [card("t1", "bash", "done")];
   assert.equal(renderHistory(cards, true).includes("ツール履歴をすべてコピー"), false);
@@ -295,7 +314,7 @@ test("ツール履歴の行は実行時間を出し、見出しは重なりを�
     card("t1", "bash", "done", { startedAt: 0, endedAt: 1_000 }),
     card("t2", "grep", "done", { startedAt: 500, endedAt: 1_500 }),
   ];
-  const html = renderHistory(cards, false);
+  const html = renderOpenedHistory(cards, false);
   assert.ok(html.includes("1.0s"), "行ごとの実行時間が出る");
   assert.ok(html.includes("計 1.5s"), "重なった 1 秒を二重に数えない合計を出す");
 });
@@ -342,11 +361,11 @@ function webSearchChips(html: string): string[] {
 }
 
 test("ツール履歴は生成に使ったモデルをヘッダと行のチップに出し、畳んだままでも読める", () => {
-  const html = renderHistory([card("t1", "generate_image", "done", { output: IMAGE_OUTPUT })], false);
+  const html = renderOpenedHistory([card("t1", "generate_image", "done", { output: IMAGE_OUTPUT })], false);
   assert.deepEqual(chips(html), ["openai/gpt-image-2", "openai/gpt-image-2"], "ヘッダと行の両方に出す");
   assert.ok(html.includes('title="openai/gpt-image-2"'), "切れたときに読めるよう全文を title に残す");
 
-  const speech = renderHistory([card("t1", "generate_speech", "done", { output: SPEECH_OUTPUT })], false);
+  const speech = renderOpenedHistory([card("t1", "generate_speech", "done", { output: SPEECH_OUTPUT })], false);
   assert.deepEqual(chips(speech), ["google/gemini-3.8-flash-tts", "google/gemini-3.8-flash-tts"]);
   assert.equal(
     chips(speech).some((chip) => chip.includes("Kore")),
@@ -356,7 +375,7 @@ test("ツール履歴は生成に使ったモデルをヘッダと行のチッ�
 });
 
 test("ツール履歴のヘッダはモデルが混在したときに片方だけを見せない", () => {
-  const html = renderHistory(
+  const html = renderOpenedHistory(
     [
       card("t1", "generate_image", "done", { output: IMAGE_OUTPUT }),
       card("t2", "generate_image", "done", { output: IMAGE_OUTPUT.replace("openai/gpt-image-2", "x-ai/grok-image") }),
@@ -370,18 +389,18 @@ test("ツール履歴のヘッダはモデルが混在したときに片方だ�
 
 test("ツール履歴のチップは生成ツールの行だけに出し、モデル行や結果が無ければ出さない", () => {
   // 生成以外のツールはモデル行と同じ文言が結果にあってもチップを出さない
-  const other = renderHistory([card("t1", "bash", "done", { output: IMAGE_OUTPUT })], false);
+  const other = renderOpenedHistory([card("t1", "bash", "done", { output: IMAGE_OUTPUT })], false);
   assert.deepEqual(chips(other), []);
 
   // モデル行を書く前のセッション (旧サーバー) と、失敗したカード
-  const legacy = renderHistory(
+  const legacy = renderOpenedHistory(
     [card("t1", "generate_image", "done", { output: "画像を生成して保存しました: generated/legacy.png" })],
     false,
   );
   assert.deepEqual(chips(legacy), []);
 
   // 全行が同じモデルならヘッダのチップは 1 つに畳む
-  const same = renderHistory(
+  const same = renderOpenedHistory(
     [
       card("t1", "generate_image", "done", { output: IMAGE_OUTPUT }),
       card("t2", "generate_image", "done", { output: IMAGE_OUTPUT }),
@@ -389,7 +408,7 @@ test("ツール履歴のチップは生成ツールの行だけに出し、モ�
     false,
   );
   assert.deepEqual(chips(same), ["openai/gpt-image-2", "openai/gpt-image-2", "openai/gpt-image-2"]);
-  const failed = renderHistory(
+  const failed = renderOpenedHistory(
     [
       card("t1", "generate_image", "failed", {
         output: "画像生成が混雑しています（レート制限またはプロバイダー障害）",
@@ -400,7 +419,7 @@ test("ツール履歴のチップは生成ツールの行だけに出し、モ�
   assert.deepEqual(chips(failed), []);
 
   // 進行中のターンでは実行中のカードを出さないため、完了した生成の分だけが残る
-  const running = renderHistory(
+  const running = renderOpenedHistory(
     [card("t1", "generate_image", "done", { output: IMAGE_OUTPUT }), card("t2", "generate_image", "running")],
     true,
   );
@@ -408,12 +427,12 @@ test("ツール履歴のチップは生成ツールの行だけに出し、モ�
 });
 
 test("ツール履歴は検索プロバイダーを行とヘッダのチップに出し、畳んだままでも読める", () => {
-  const html = renderHistory([card("t1", "web_search", "done", { output: WEB_SEARCH_OUTPUT })], false);
+  const html = renderOpenedHistory([card("t1", "web_search", "done", { output: WEB_SEARCH_OUTPUT })], false);
   assert.deepEqual(webSearchChips(html), ["Exa", "Exa"], "ヘッダと行の両方に出す");
   assert.ok(html.includes('title="Exa"'), "切れたときに読めるよう全文を title に残す");
 
   // 失敗カードの本文にも provider 行が入るため、失敗でもチップを出す
-  const failed = renderHistory(
+  const failed = renderOpenedHistory(
     [
       card("t1", "web_search", "failed", {
         output: "現在日時: 2026-10-07 (Asia/Tokyo)\n検索プロバイダー: Tavily\n検索が混雑しています（レート制限）",
@@ -425,7 +444,7 @@ test("ツール履歴は検索プロバイダーを行とヘッダのチップ�
 });
 
 test("ツール履歴のヘッダは provider が混在したときに片方だけを見せない", () => {
-  const html = renderHistory(
+  const html = renderOpenedHistory(
     [
       card("t1", "web_search", "done", { output: WEB_SEARCH_OUTPUT }),
       card("t2", "web_search", "done", { output: WEB_SEARCH_OUTPUT.replace("Exa", "Tavily") }),
@@ -439,17 +458,17 @@ test("ツール履歴のヘッダは provider が混在したときに片方だ�
 
 test("provider のチップは web_search の行だけに出し、provider 行が無ければ出さない", () => {
   // 検索以外のツールは provider 行と同じ文言が結果にあってもチップを出さない
-  const other = renderHistory([card("t1", "bash", "done", { output: WEB_SEARCH_OUTPUT })], false);
+  const other = renderOpenedHistory([card("t1", "bash", "done", { output: WEB_SEARCH_OUTPUT })], false);
   assert.deepEqual(webSearchChips(other), []);
 
   // provider 行を書く前のセッション (旧サーバー) と、設定を読めずに失敗したカード
-  const legacy = renderHistory(
+  const legacy = renderOpenedHistory(
     [card("t1", "web_search", "done", { output: "現在日時: 2026-10-07 (Asia/Tokyo)\n出典:\n[1] T" })],
     false,
   );
   assert.deepEqual(webSearchChips(legacy), []);
 
-  const same = renderHistory(
+  const same = renderOpenedHistory(
     [
       card("t1", "web_search", "done", { output: WEB_SEARCH_OUTPUT }),
       card("t2", "web_search", "done", { output: WEB_SEARCH_OUTPUT }),
@@ -460,7 +479,7 @@ test("provider のチップは web_search の行だけに出し、provider 行�
 });
 
 test("生成モデルと provider のチップは同じターンに同居する", () => {
-  const html = renderHistory(
+  const html = renderOpenedHistory(
     [
       card("t1", "generate_image", "done", { output: IMAGE_OUTPUT }),
       card("t2", "web_search", "done", { output: WEB_SEARCH_OUTPUT }),

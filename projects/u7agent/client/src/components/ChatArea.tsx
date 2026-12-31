@@ -193,6 +193,8 @@ export function ChatArea({
     overscan: 8,
     useAnimationFrameWithResizeObserver: true,
   });
+  // 追従中に補正させると、見積りとの差で位置が減り、上へ戻す操作と誤認して追従が外れる
+  virtualizer.shouldAdjustScrollPositionOnItemSizeChange = follow ? () => false : undefined;
   const totalSize = virtualizer.getTotalSize();
 
   const loadOlderRef = useRef(onLoadOlder);

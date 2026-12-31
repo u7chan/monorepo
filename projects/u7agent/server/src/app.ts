@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { compress } from "hono/compress";
 import { HTTPException } from "hono/http-exception";
 import type { Env, MiddlewareHandler, Schema } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
@@ -243,6 +244,8 @@ export type AppType = Awaited<ReturnType<typeof createBffApp>>["app"];
 /** 0. 全 API の入口ガード。raw 本文のルートにも掛けるので最初に置く */
 function useEntryGuards<E extends Env, S extends Schema>(app: Hono<E, S>, routes: BffRoutes) {
   const { mutationOrigin, resetBlock, sessionSpace } = routes;
+  // SSE・部分応答・圧縮済みの形式は middleware 側が対象外にする
+  app.use("*", compress());
   // 全削除の実行中は、会話に触れる変更系を入口で断る (オリジンの検証より後、スペースの解決より前)
   return app.use("/api/*", mutationOrigin).use("/api/*", resetBlock).use("/api/sessions/*", sessionSpace);
 }
