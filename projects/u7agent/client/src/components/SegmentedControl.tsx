@@ -26,9 +26,11 @@ export function SegmentedControl<T extends string | number>({
           aria-pressed={value === item.value}
           onClick={() => onChange(item.value)}
           className={cn(
-            "rounded-md transition-colors",
-            size === "comfortable" ? "min-h-9 flex-1 px-3 text-xs singleColumn:min-h-11" : "px-2 py-0.5 text-3xs",
-            value === item.value ? "bg-raised font-medium text-ink-strong shadow-sm" : "text-ink-soft hover:text-ink",
+            "rounded-md border transition-colors motion-reduce:transition-none",
+            size === "comfortable" ? "min-h-9 flex-1 px-3 text-xs singleColumn:min-h-11" : "px-1.75 py-px text-3xs",
+            value === item.value
+              ? "border-focus bg-accent-wash font-medium text-ink-strong"
+              : "border-transparent text-ink-soft hover:text-ink",
           )}
         >
           {item.label}
