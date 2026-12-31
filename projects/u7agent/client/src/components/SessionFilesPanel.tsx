@@ -416,7 +416,7 @@ export function SessionFilesPanel({ resize, phase, ...props }: SessionFilesDeskt
       className={cn(
         // 列を容器の幅へ拘束する。auto のままだと 1 つの広い行が列を伸ばし、閉じる / 再読み込み /
         // サイズ / 時刻 が容器の外へ出て overflow-hidden で切れる (単一列 Grid の規則は docs/ui-layout.md)
-        "relative grid h-full min-h-0 grid-cols-1 overflow-hidden border-l border-line bg-panel",
+        "relative grid h-full min-h-0 grid-cols-1 overflow-hidden border-l border-line bg-panel p-safe-0",
         // タブバーの行は作業フォルダ面だけが持つ (残すと本文の行が auto になり、高さが容器を越える)
         skill ? "grid-rows-[auto_minmax(0,1fr)]" : "grid-rows-[auto_auto_minmax(0,1fr)]",
       )}
