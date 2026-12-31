@@ -4,12 +4,8 @@ import type { CreateSecretBody, ReorderSecretsBody, UpdateSecretBody } from "../
 import type { SecretScopeResolver, SecretService } from "../secrets";
 
 /**
- * 作業環境 → 環境変数 の API。要求元は会話 (sessionId) で、
- * cwd への解決はサーバー側だけが行う (client は cwd を送らない)。シークレットの値は返さず、
- * 変数の値は値の表示 / 変更フォーム用の詳細だけが返す。設計は docs/secrets.md を正とする。
- *
- * クエリの読み取りは handler の本体で `c.req.query("<name>")` を直に呼ぶ (client の hc が要求型を
- * 推論するため。ヘルパーへ渡すとキーが見えず、query を型として受け取れない)。
+ * 環境変数 API (client は `sessionId` のみ送り cwd はサーバー解決、secret 値は非返却、docs/secrets.md)。
+ * `hc` の型推論を通すため `c.req.query("<name>")` はヘルパーへ渡さず handler 本体に直書きする。
  */
 export function createSecretRoutes({ secrets, scope }: { secrets: SecretService; scope: SecretScopeResolver }) {
   const failure = (c: Context, error: unknown) => {

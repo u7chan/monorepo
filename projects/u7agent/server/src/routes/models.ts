@@ -11,10 +11,8 @@ import type {
 } from "../schema";
 
 /**
- * 設定 → モデルのプロバイダー認証・利用可能なモデルの API。
- * GET は純粋読取、変更系 (PUT / DELETE / resync) は 200 の応答に必ず `state` を載せ、
- * DB に何も保存されなかったときだけ 503 `{ error, state: "not_stored" }` を返す。
- * OAuth サインインはアプリ DB に何も書かないため `state` を持たず、GET と同じ形で現在の state を返す。
+ * モデル認証・利用可能モデル API (GET は純粋読取、変更系は 200 で `state`・DB 未保存時のみ 503 `state: "not_stored"`)。
+ * OAuth 操作は DB 非接触のため `state` を持たず GET と同形を返す。
  */
 export function createModelSettingsRoutes({
   modelSettings,
@@ -32,9 +30,8 @@ export function createModelSettingsRoutes({
     return c.json(modelSettings.settings(), 200);
   };
   /**
-   * 変更系の応答。DB に何も保存されなかったときだけ 503 `{ error, state: "not_stored" }` を返す。
-   * サービスは DB 確定前の失敗を戻り値で返すが、事前の DB 読取は httpError(503) を投げるため、
-   * ここで同じ形へ揃える (`app.ts` の共通 onError に `not_stored` の補完を期待しない)。
+   * 変更系応答。DB 未保存時のみ 503 `{ error, state: "not_stored" }` に揃える (事前の DB 読取は `httpError(503)` を投げる)。
+   * `app.ts` の共通 onError による `not_stored` 補完には期待しない。
    */
   const mutation = async (c: Context, run: () => Promise<MutationOutcome | CustomProviderOutcome>) => {
     let outcome: MutationOutcome | CustomProviderOutcome;

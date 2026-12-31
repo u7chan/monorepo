@@ -302,9 +302,8 @@ export function createFileRoutes({
       return c.json(parsed.data);
     },
     /**
-     * 通常ファイルの削除 (チャット右パネルのファイル一覧から誤アップロードを取り消す導線)。`recursive=true` のときだけ
-     * サンドボックスのディレクトリ削除 (`DELETE /v1/dirs`) へ委譲し、配下ごと消す。
-     * パス検証 (root 外 400 / 不存在 404 / 対象外 400 / symlink 400) と削除はサンドボックスが行う。
+     * 通常ファイル削除 (`recursive=true` のみ `DELETE /v1/dirs` へ委譲し配下ごと削除)。
+     * パス検証 (root 外 / 対象外 / symlink 400、不存在 404) と削除はサンドボックス側で行う。
      */
     remove: async (c: Context) => {
       if (!workspace) return sandboxNotConfigured(c);
@@ -320,9 +319,8 @@ export function createFileRoutes({
       }
     },
     /**
-     * 設定 → ファイル と作業環境（作業フォルダ）のドラッグ＆ドロップ。入力欄の添付とは別に、指定ディレクトリ (省略時は root) へ保存する。
-     * 本文は raw で流すため、このルートを app.ts の bodyGuard より先に登録する。保存名の検証・同名時の連番・
-     * 実際の書き込みはサンドボックスが行い、BFF は事前に分かる上限 (宣言された Content-Length) だけを止める。
+     * ファイルの D&D アップロード (添付とは別、本文 raw のため `app.ts` の `bodyGuard` より前に登録)。
+     * 保存名検証・同名連番・書込はサンドボックスが行い、BFF は宣言 `Content-Length` の上限だけ先に止める。
      */
     upload: async (c: Context) => {
       if (!workspace) return sandboxNotConfigured(c);
@@ -347,9 +345,8 @@ export function createFileRoutes({
       }
     },
     /**
-     * エントリのリネーム (設定 → ファイル のフォルダ行)。`path` は root 相対のエントリで、`name` は 1 セグメント。
-     * 検証 (root 外 400 / 不存在 404 / 形式 400 / symlink 400 / 同名 409) と改名はサンドボックスが行い、
-     * 応答の `{ path, name }` をそのまま返す。
+     * エントリ改名 (`path` は root 相対、`name` は 1 セグメント)。
+     * 検証 (root 外・形式・symlink 400 / 不存在 404 / 同名 409) と改名はサンドボックスが行う。
      */
     rename: async (c: Context, body: RenameFileBody) => {
       if (!workspace) return sandboxNotConfigured(c);

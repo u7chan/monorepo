@@ -253,10 +253,8 @@ export function createSessionRoutes({
     },
 
     /**
-     * 会話の引き継ぎ (引っ越しの拡張)。エージェントとスペースを選び直し、履歴は破棄され、
-     * 作業フォルダ / 添付 / cwd キーの行は移動先へ移る。同一スペースへの引き継ぎも許す。
-     * 移動先の検証はスペース側の規則 (未知は 404) に任せ、
-     * 要求元の照合は `sessionSpaceGuard` が済ませている。
+     * 会話の引き継ぎ (同一スペースも可。履歴破棄、別スペースなら作業フォルダ / 添付 / cwd キーも移動)。
+     * 要求元照合は `sessionSpaceGuard` 済みで、移動先の未知チェックは `spaces.require` に委ねる。
      */
     move: async (c: Context, body: MoveSessionBody) => {
       const result = await store.move(c.req.param("id") ?? "", spaces.require(body.spaceId), {
@@ -298,10 +296,8 @@ export function createSessionRoutes({
     },
 
     /**
-     * 会話の分岐。親の現在の末尾までのコンテキストを持つ別の会話を作り、子の payload を返す。
-     * 親の履歴・未送信・タイトル・ピン・通知は変えず、作業フォルダ / 添付は複製する。
-     * 要求元スペースの照合は `sessionSpaceGuard` が済ませているが、待機の後で親の所属を再確認する
-     * (待つ前の照合は引っ越し中の会話で古くなり得る)。
+     * 会話の分岐 (親の履歴等は維持し、子の payload を返す)。
+     * 引っ越し中の競合を避けるため、入口の `sessionSpaceGuard` だけでなく待機後にも親の所属を再確認する。
      */
     fork: async (c: Context, body: ForkSessionBody) => {
       const spaceId = spaces.require(c.req.query("spaceId"));
@@ -338,9 +334,8 @@ export function createSessionRoutes({
     },
 
     /**
-     * セッションで使えるスキル (共通 / 組み込み)。
-     * 本文は載せない (送信時に取り直す) ため、応答は一覧と優先順位の表示に使う。
-     * 発見に失敗したら 502 にする (組み込みだけを見せて「使えるスキルはありません」にしない)。
+     * セッションの利用可能スキル (本文非掲載で送信時に再取得)。
+     * 組み込みだけで「スキルなし」と誤認させないよう、発見失敗は 502 にする。
      */
     skills: async (c: Context) => {
       const record = await resolveRecord(c);
@@ -426,9 +421,8 @@ export function createSessionRoutes({
       const prompt = expanded.text;
       // タイトルの元は、定型プロンプトを結合する前の本文 (無ければ送信本文)
       const titleSource = body.titleSource ?? text;
-      // 実行 (またはキュー位置) は SessionStore がバックグラウンドで進めるため即座に返す。
-      // 注記は履歴とモデルへ渡すためここで合成し、title は注記と展開結果を除いた本文から作る。
-      // 保存先は作業フォルダの外にあるため、モデルへは絶対パスで知らせる
+      // 実行は SessionStore がバックグラウンドで進めるため即返す。
+      // 添付先は作業フォルダ外なので絶対パスで注記を合成し、タイトルは注記・展開前の本文から作る
       const message = composePrompt(
         prompt,
         attachments.map((path) => workspaceAbs(store.rootCwd, path)),
@@ -494,9 +488,8 @@ export function createSessionRoutes({
     },
 
     /**
-     * 待機中の 1 件だけの取り消し。実行中のターンは止めず、記録 (本文) も残して未送信へ落とす。
-     * SDK が実キューから取り出した後 / 実行中の開始送信は状態が変わっているため 409 で断る。
-     * 末尾の ID は送信ID。
+     * 待機中 1 件の取消 (実行中ターンは維持し未送信へ残す)。
+     * SDK 取出後 / 記録不能構成は 409、末尾 ID は送信 ID。
      */
     cancelQueued: async (c: Context) => {
       const record = await resolveRecord(c);
@@ -509,10 +502,8 @@ export function createSessionRoutes({
     },
 
     /**
-     * 選択時の即時アップロード。bodyGuard (既定 64 KiB 上限 / text 化) を通さないよう、app.ts では
-     * このルートを bodyGuard より先に登録する。保存先は所属スペースの添付置き場 (app-paths.ts の
-     * `sessionUploadsRel`。会話の作業フォルダには混ぜない)。旧形式の共有子は親の置き場を
-     * 共有するため、保存先は `store.uploadsOf` が決める。
+     * 即時アップロード (`bodyGuard` の 64 KiB / text 化を避けるため `app.ts` で先に登録)。
+     * 保存先は作業フォルダ外の添付置き場で、旧形式共有子の親参照も含め `store.uploadsOf` が決める。
      */
     uploadFile: async (c: Context) => {
       if (!workspace) return sandboxNotConfigured(c);
@@ -593,9 +584,8 @@ export function createSessionRoutes({
           stream.onAbort(() => requestCleanup());
           await stream.write(": connected\n\n");
           if (stream.aborted) return;
-          // dev の Vite プロキシは upstream が落ちても接続を閉じないため、クライアントは無音で切断を
-          // 検知する。コメント行 (`:`) は EventSource のイベントにならず見えないので可視イベントで送る。
-          // id を付けないので Last-Event-ID (差分再開のカーソル) は動かない
+          // dev の Vite プロキシは upstream 切断時も閉じないため、`:` コメントではなく可視 event で送る。
+          // Last-Event-ID カーソルを動かさないよう id は付けない
           const ping = () => stream.writeSSE({ event: "ping", data: "{}" });
           void ping();
           const unsubscribe = store.subscribe(

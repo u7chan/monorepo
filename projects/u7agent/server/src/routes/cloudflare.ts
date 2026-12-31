@@ -5,8 +5,7 @@ import { messageFor, statusCodeOf } from "../http";
 import type { UpdateCloudflareSettingsBody } from "../schema";
 
 /**
- * 設定 → 共有 → 接続 の Cloudflare 資格情報 API。GET はアカウント ID と登録状態だけを返し、
- * トークンは応答に載せない。変更系の 503 は `state: "not_stored"` を付ける (既存の設定 API と同じ)。
+ * Cloudflare 資格情報 API (GET はトークン非掲載、変更系 503 は `state: "not_stored"` 付き)。
  * 接続確認は状態を変えず、Cloudflare 側の失敗も 200 の結果として返す。
  */
 export function createCloudflareSettingsRoutes({

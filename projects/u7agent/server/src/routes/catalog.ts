@@ -66,10 +66,8 @@ export function createCatalogRoutes({
     },
 
     /**
-     * 共通スキル (`<root>/.agents/skills`) と組み込みスキルの一覧。同名は優先順位
-     * (user > builtin) で一意化済みで、影になったファイル側は shadowed、上書きされた組み込みは
-     * overridden に入る。旧 DB カタログの CRUD API は置かず、新しい API へも転送しない
-     * (利用者には通常の未対応 API として 404 になる)。
+     * 共通スキル (`<root>/.agents/skills`) と組み込みスキルの一覧 (`user > builtin` で一意化済み、影は `shadowed` / `overridden`)。
+     * 旧 DB カタログの CRUD API は置かず転送もしない (404)。
      */
     listFileSkills: async (c: Context) => {
       if (!workspace) return sandboxNotConfigured(c);

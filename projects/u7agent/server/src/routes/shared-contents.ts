@@ -14,10 +14,8 @@ import {
 import { SHARED_THUMBNAIL_MAX_BYTES, SHARED_THUMBNAIL_MIME } from "../shared-thumbnails";
 
 /**
- * 共有コンテンツの管理 API。作成・更新・再公開は 202 で受け付け、状態は GET で読む。
- * 停止は provider の結果を status で返すため 200、削除は本文なしの 204。
- * 失敗応答の `state: "not_stored"` は、この要求で行を保存しなかったときだけ付ける
- * (読み取りは何も保存しないので付けない)。
+ * 共有コンテンツ API (作成・更新・再公開 202、停止 200、削除 204)。
+ * `state: "not_stored"` はこの要求で行を保存しなかった失敗にだけ付ける (読取は非付与)。
  */
 export function createSharedContentRoutes({ sharedContents }: { sharedContents: SharedContentsService }) {
   return {

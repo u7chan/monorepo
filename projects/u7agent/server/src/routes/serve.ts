@@ -13,9 +13,8 @@ import type { ServeService } from "../serve";
 import type { ServeTunnelControl } from "../service-tunnel";
 
 /**
- * serve (サービス) の状態と起動・停止。閲覧中の会話 id を受け取り、作業ディレクトリは会話ストアから
- * 解決する (client は cwd を送らない。サーバーが唯一の解決点)。
- * 稼働判定の失敗 (プローブ / サンドボックス呼び出し) は 502 / 503 で返し、停止中へ丸めない。
+ * serve API (client は cwd を送らず会話 id からサーバーが解決する)。
+ * プローブ / サンドボックス失敗は停止中へ丸めず 502 / 503 で返す。
  */
 export function createServeRoutes({ serve, tunnel }: { serve: ServeService; tunnel: ServeTunnelControl }) {
   const failure = (c: Context, error: unknown) => {
