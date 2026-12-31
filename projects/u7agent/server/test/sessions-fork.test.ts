@@ -1,5 +1,5 @@
 // `POST /api/sessions/:id/fork` の検証 (実 FS スタブ)。
-// 親の末尾 entry・作業フォルダ・添付を複製した独立した子を作り、以後の変更・削除が相互に影響しないことを固定する。
+// 親の末尾までの履歴 (entry)・作業フォルダ・添付を複製した独立した子を作り、以後の変更・削除が相互に影響しないことを固定する。
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";

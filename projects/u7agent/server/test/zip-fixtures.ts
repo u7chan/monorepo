@@ -1,5 +1,5 @@
 /**
- * 取込テスト用 ZIP ビルダー (`zip.ts` が作れない data descriptor なし・暗号化・Zip64・symlink・破損 CRC 等を生成)。
+ * 取込テスト用 ZIP ビルダー (`zip.ts` が作れない data descriptor なし・暗号化フラグ・Zip64・symlink・破損 CRC 等を生成)。
  * reader が受理・拒否する形式をテスト側から固定する。
  */
 import { deflateRawSync } from "node:zlib";
