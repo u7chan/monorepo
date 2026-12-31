@@ -24,6 +24,7 @@ test("セッション中のエージェント名は選び直せず使えるツ�
     singleColumn: false,
     onChangeAgent: () => {},
     toolCatalog: tools,
+    githubPublishAvailable: false,
     githubPublish: undefined,
   };
   const inSession = renderToStaticMarkup(

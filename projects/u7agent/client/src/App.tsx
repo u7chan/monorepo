@@ -563,7 +563,8 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
   // 失敗しても手元の一覧で出せるので、知らせない
   const refreshAgentTools = useCallback(() => {
     void app.loadCatalog().catch(() => {});
-  }, [app.loadCatalog]);
+    void app.refreshHealth();
+  }, [app.loadCatalog, app.refreshHealth]);
   const refreshCatalog = useCallback(async () => {
     const catalog = await app.loadCatalog();
     void app.refreshSessions();
@@ -763,7 +764,9 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
 
   // 会話が無いときだけ「新しい会話」と言い切る (一覧が未取得でも sessionId は確定している)
   const barTitle = app.sessionId ? activeSession?.title || "無題のセッション" : "新しい会話";
-  const barAgentName = activeSession?.agentName || app.selectedAgent?.name;
+  // 一覧の名前は次の取得まで古いことがある (交代の直後など)。開いている会話の値を先に使う
+  const barAgentName =
+    (app.sessionId ? app.chat.sessionAgentName : undefined) || activeSession?.agentName || app.selectedAgent?.name;
   // 会話の AI 要約が終わった瞬間だけ、チャット上に 1 回だけ知らせる (常設のバッジは置かない)
   const { notice: sessionTitleNotice, dismiss: dismissSessionTitleNotice } = useSessionTitleNotice({
     sessionId: app.sessionId,
@@ -943,6 +946,7 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
               agentId={app.agentId}
               sessionAgent={composerAgent}
               toolCatalog={app.catalog.tools}
+              githubPublishAvailable={app.health?.githubPublishAvailable === true}
               onOpenAgentTools={refreshAgentTools}
               mode={layout}
               attachments={app.attachments}

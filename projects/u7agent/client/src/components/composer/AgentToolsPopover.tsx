@@ -1,5 +1,6 @@
 import { memo, useCallback, useRef, type RefObject } from "react";
 import { usePopoverShell, type PopoverPlaceInput, type PopoverShell } from "../../hooks/usePopoverShell";
+import { cn } from "../../lib/cn";
 import { agentToolsView, type AgentToolRow, type AgentToolsInput } from "../../lib/agentTools";
 import {
   POPOVER_MARGIN,
@@ -74,7 +75,7 @@ export function AgentToolsPopover({
   shell: AgentToolsShell;
   source: AgentToolsSource;
 }) {
-  const { tools, toolNames, current, githubPublish, title, agentName, loading } = source;
+  const { tools, toolNames, current, githubPublishAvailable, githubPublish, title, agentName, loading } = source;
   return (
     <div
       ref={shell.popoverProps.ref}
@@ -94,7 +95,13 @@ export function AgentToolsPopover({
         ) : tools.length === 0 ? (
           <p className="m-0 pt-1 text-2xs text-warn-text singleColumn:text-xs">ツールの一覧を取得できませんでした。</p>
         ) : (
-          <AgentTools tools={tools} toolNames={toolNames} current={current} githubPublish={githubPublish} />
+          <AgentTools
+            tools={tools}
+            toolNames={toolNames}
+            current={current}
+            githubPublishAvailable={githubPublishAvailable}
+            githubPublish={githubPublish}
+          />
         )}
       </div>
     </div>
@@ -105,16 +112,22 @@ export function AgentToolsPopover({
 const AgentTools = memo(function AgentTools(input: AgentToolsInput) {
   const view = agentToolsView(input);
   return (
-    <div className="grid gap-2.5 pt-1 text-2xs leading-4 text-ink-muted singleColumn:text-xs singleColumn:leading-5">
+    <div className="grid gap-2.5 text-2xs leading-4 text-ink-muted singleColumn:text-xs singleColumn:leading-5">
       <p className="m-0">{view.allowance}</p>
-      {view.notice ? <p className="m-0 text-warn-text">{view.notice}</p> : null}
+      {view.agentMissing ? <p className="m-0 text-warn-text">このエージェントは今の一覧にありません</p> : null}
+      {view.changedCount > 0 ? (
+        <div>
+          <p className="m-0 text-warn-text">開始後に設定が {view.changedCount} 件変わっています</p>
+          <p className="m-0">新しい会話から反映されます</p>
+        </div>
+      ) : null}
       <ToolRows label="使える" rows={view.usable} />
       <ToolRows label="使えない" rows={view.unusable} />
       {view.missing.length > 0 ? (
         <p className="m-0 break-words">今の一覧にないツール: {view.missing.join("、")}</p>
       ) : null}
       <p className="m-0 border-t border-line/60 pt-2 text-ink-faint">
-        使えない理由は、今のアプリの設定から出しています。設定を変えた直後は、開いている会話に反映されていないことがあります。
+        アプリの設定を変えた直後は、実際とずれることがあります
       </p>
     </div>
   );
@@ -129,19 +142,29 @@ function ToolRows({ label, rows }: { label: string; rows: AgentToolRow[] }) {
       <ul className="m-0 grid list-none gap-1.5 p-0">
         {rows.map((row) => (
           <li key={row.name} className="min-w-0">
-            <span className={row.usable ? "font-mono break-all text-ink" : "font-mono break-all text-ink-muted"}>
-              {row.name}
+            <span className="flex min-w-0 flex-wrap items-center gap-x-1.5">
+              <span className={cn("font-mono break-all", row.usable ? "text-ink" : "text-ink-muted")}>{row.name}</span>
+              {row.change ? <ChangeBadge change={row.change} /> : null}
             </span>
-            {row.allowed ? null : <span className="text-ink-faint"> オフ</span>}
             <span className="block">{row.description}</span>
-            {row.notes.map((note) => (
-              <span key={note} className="block text-warn-text">
-                {note}
-              </span>
-            ))}
+            {row.note ? <span className="block text-warn-text">{row.note}</span> : null}
           </li>
         ))}
       </ul>
     </section>
+  );
+}
+
+/** 色だけに頼らず、今の設定がどちらかを文字で示す */
+function ChangeBadge({ change }: { change: "on" | "off" }) {
+  return (
+    <span
+      className={cn(
+        "shrink-0 rounded border px-1.5 text-2xs leading-4",
+        change === "on" ? "border-accent/50 bg-accent-wash text-accent-text" : "border-warn/50 text-warn-text",
+      )}
+    >
+      {change === "on" ? "今はオン" : "今はオフ"}
+    </span>
   );
 }

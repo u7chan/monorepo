@@ -102,6 +102,8 @@ export type ComposerProps = {
   sessionAgent?: SessionAgent;
   /** ツールの一覧と、アプリ側の可否 (`GET /api/agents` の `tools`) */
   toolCatalog?: ToolCatalogEntry[];
+  /** 設定で「会話からの PR 作成」が使えるか (health の値) */
+  githubPublishAvailable?: boolean;
   /** 使えるツールの面を開いたとき。今の定義と可否を取り直す */
   onOpenAgentTools?: () => void;
   mode: LayoutMode;
@@ -194,6 +196,7 @@ export function Composer({
   agentId,
   sessionAgent,
   toolCatalog = NO_TOOLS,
+  githubPublishAvailable = false,
   onOpenAgentTools,
   mode,
   attachments,
@@ -794,6 +797,7 @@ export function Composer({
                 sessionAgent={sessionAgent}
                 onChangeAgent={onChangeAgent}
                 toolCatalog={toolCatalog}
+                githubPublishAvailable={githubPublishAvailable}
                 githubPublish={settings.githubPublish}
                 onOpenTools={onOpenAgentTools}
               />

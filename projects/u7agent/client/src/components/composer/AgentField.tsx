@@ -19,6 +19,7 @@ export function AgentField({
   sessionAgent,
   onChangeAgent,
   toolCatalog,
+  githubPublishAvailable,
   githubPublish,
   onOpenTools,
 }: {
@@ -32,6 +33,7 @@ export function AgentField({
   sessionAgent?: SessionAgent;
   onChangeAgent: (agentId: string) => void;
   toolCatalog: ToolCatalogEntry[];
+  githubPublishAvailable: boolean;
   githubPublish: boolean | undefined;
   onOpenTools?: () => void;
 }) {
@@ -43,6 +45,7 @@ export function AgentField({
   const definition = agents.find((agent) => agent.id === (sessionAgent?.id ?? agentId));
   const tools = {
     tools: toolCatalog,
+    githubPublishAvailable,
     githubPublish,
     ...(sessionAgent === undefined
       ? { title: "新しい会話で使えるツール", agentName: definition?.name ?? "", toolNames: definition?.toolNames }
