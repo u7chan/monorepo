@@ -12,6 +12,7 @@ import {
   type ChatRenderItem,
   unsentActionsOf,
 } from "../lib/chatItems";
+import { chatJumpStep, type ChatJumpRequest } from "../lib/chatJump";
 import { resolveScrollFollow, shouldLoadOlder } from "../lib/chatScroll";
 import { cn } from "../lib/cn";
 import { generationCaptionsOf, generationPreviewsOf } from "../lib/generationInfo";
@@ -34,6 +35,8 @@ export type ChatAreaProps = {
   compactions?: CompactionInfo[];
   /** 現在の有効コンテキストの先頭。要約済みが見えているときだけ境界ラベルを出す */
   activeContextStartId?: string | null;
+  /** この会話の最初の履歴ページが届いたか (履歴 API が無い場合も含む) */
+  historyReady?: boolean;
   /** 上方向の追加取得の状態 (hasMore / 取得中) */
   historyHasMore?: boolean;
   historyLoading?: boolean;
@@ -59,6 +62,10 @@ export type ChatAreaProps = {
   sessionId: string;
   /** 送信のたびに増える (reducer の localUser)。値そのものは表示に使わず、増加だけを追従の合図にする */
   sendSeq: number;
+  /** 分析画面などからの発言への移動。この会話宛てのときだけ動く */
+  jump?: ChatJumpRequest | null;
+  /** 移動を終えた (見つからずに諦めた場合も含む) */
+  onJumpSettled?: () => void;
   /** firstview の定型プロンプトの押下。送信はせず、選択を入力欄へ渡す */
   onSuggestion: (prompt: PromptRef) => void;
   /** 未送信メッセージの再送 (サーバーが保存済みの本文を使う) */
@@ -98,6 +105,7 @@ export function ChatArea({
   dividers = [],
   compactions = [],
   activeContextStartId = null,
+  historyReady = false,
   historyHasMore = false,
   historyLoading = false,
   prependSeq = 0,
@@ -113,6 +121,8 @@ export function ChatArea({
   rawUrl,
   sessionId,
   sendSeq,
+  jump = null,
+  onJumpSettled,
   onSuggestion,
   onResendUnsent,
   onDiscardUnsent,
@@ -143,6 +153,9 @@ export function ChatArea({
   const prevPrependSeqRef = useRef(prependSeq);
   /** 古いページの前置き前に測った位置。前置き後の高さ増加ぶんだけ scrollTop を戻す */
   const anchorRef = useRef<{ top: number; height: number } | null>(null);
+  const jumpRef = useRef<{ seq: number; requestedAt: number | null } | null>(null);
+  /** 移動先の発言。一度だけ面を光らせて場所を示す */
+  const [jumpedKey, setJumpedKey] = useState<string | null>(null);
   const { copiedId, copyMessage, copyFailure } = useMessageCopy();
   const items = useMemo(
     () => chatRenderItems({ bubbles, markers: dividers, compactions, activeContextStartId, liveTurn: answerable }),
@@ -282,6 +295,32 @@ export function ChatArea({
     prevSessionIdRef.current = sessionId;
     snapToBottom();
   }, [sessionId]);
+
+  // 会話の切替の追従 (上の Effect) より後に置き、切替と同時の移動でも最下部へ戻されないようにする
+  useEffect(() => {
+    if (!jump || jump.sessionId !== sessionId || !visible) return;
+    if (jumpRef.current?.seq !== jump.seq) jumpRef.current = { seq: jump.seq, requestedAt: null };
+    const step = chatJumpStep({
+      request: jump,
+      items,
+      historyReady,
+      hasMore: historyHasMore,
+      loading: historyLoading,
+      requestedAt: jumpRef.current.requestedAt,
+    });
+    if (step.kind === "wait") return;
+    if (step.kind === "load-older") {
+      jumpRef.current.requestedAt = items.length;
+      requestOlderHistory();
+      return;
+    }
+    if (step.kind === "scroll") {
+      setFollowBoth(false);
+      virtualizer.scrollToIndex(step.index, { align: "start" });
+      setJumpedKey(items[step.index].key);
+    }
+    onJumpSettled?.();
+  }, [jump, sessionId, visible, items, historyReady, historyHasMore, historyLoading]);
 
   // 設定ページから戻ったときに follow なら最新へ。外れていたときの読み位置は復元しない
   useEffect(() => {
@@ -427,7 +466,12 @@ export function ChatArea({
                   key={virtualItem.key}
                   data-index={virtualItem.index}
                   ref={virtualizer.measureElement}
-                  className={cn("virtual-item", singleColumn ? "pb-3.5" : "pb-5")}
+                  className={cn(
+                    "virtual-item",
+                    singleColumn ? "pb-3.5" : "pb-5",
+                    items[virtualItem.index].key === jumpedKey && "chat-jump-flash",
+                  )}
+                  onAnimationEnd={(event) => event.animationName === "chat-jump-flash" && setJumpedKey(null)}
                   style={{ "--virtual-start": `${virtualItem.start}px` } as CSSProperties}
                 >
                   {renderItem(items[virtualItem.index])}

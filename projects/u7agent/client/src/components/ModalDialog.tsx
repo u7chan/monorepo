@@ -9,13 +9,15 @@ import { cn } from "../lib/cn";
 export type ModalDialogHandle = { requestClose: () => void };
 
 /** 枠の形。幅・全画面・下端シートの別だけを殻が持ち、呼び出し側は中身の組み方を持つ */
-export type ModalDialogFrame = "narrow" | "wide" | "sheet" | "fullscreen" | "image";
+export type ModalDialogFrame = "narrow" | "wide" | "analysis" | "sheet" | "fullscreen" | "image";
 
 // 枠・色・余白は呼び出し側に書かせない (面ごとに少しずつ違う指定が生えるため)。layout は className で受ける
 const FRAME_CLASS: Record<ModalDialogFrame, string> = {
   narrow:
     "m-auto max-h-[min(88dvh,760px)] w-[min(420px,92vw)] overflow-hidden rounded-xl border border-line bg-panel p-0 text-ink shadow-panel",
   wide: "m-auto max-h-[min(88dvh,760px)] w-[min(560px,92vw)] overflow-hidden rounded-xl border border-line bg-panel p-0 text-ink shadow-panel",
+  analysis:
+    "m-auto h-[min(92dvh,900px)] max-h-none w-[min(880px,94vw)] max-w-none overflow-hidden rounded-xl border border-line bg-panel p-0 text-ink shadow-panel",
   // sheet は高さが中身で決まる (singleColumn の下からのシート)。本文を flex-1 で伸ばすと、
   // flex-basis: 0% を 0 と解釈するブラウザー (モバイル) で本文が padding だけに潰れて中身が切れる
   sheet:

@@ -133,6 +133,7 @@ export function NavSheet({ mode, onClose, ...sidebarProps }: NavSheetProps) {
           {...(sidebarProps.onOpenTitleSummary
             ? { onOpenTitleSummary: closeAfter(sidebarProps.onOpenTitleSummary) }
             : {})}
+          {...(sidebarProps.onOpenAnalytics ? { onOpenAnalytics: closeAfter(sidebarProps.onOpenAnalytics) } : {})}
           {...(sidebarProps.onExportSession ? { onExportSession: closeAfter(sidebarProps.onExportSession) } : {})}
           // ドロワーの入口から開いたときは、遷移と同時にドロワーを閉じる
           activity={

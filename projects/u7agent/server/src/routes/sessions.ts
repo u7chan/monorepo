@@ -169,6 +169,12 @@ export function createSessionRoutes({
       return c.json(result.page);
     },
 
+    analytics: async (c: Context) => {
+      const record = await resolveRecord(c);
+      if (!record) return c.json({ error: "Session not found" }, 404);
+      return c.json(store.analytics(record));
+    },
+
     updateSettings: async (c: Context, body: UpdateSessionSettingsBody) => {
       const record = await resolveRecord(c);
       if (!record) return c.json({ error: "Session not found" }, 404);

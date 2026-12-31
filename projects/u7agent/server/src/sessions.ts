@@ -38,7 +38,7 @@ import {
   type ForkSessionFiles,
   type ForkSessionPort,
 } from "./fork-session";
-import type { AssistantMetricsRow, AssistantMetricsStore, CwdKeyStore, RunMetricsStore } from "./app-db";
+import type { AssistantMetricsRow, AssistantMetricsStore, CwdKeyStore, RunMetricsRow, RunMetricsStore } from "./app-db";
 import { busyError, httpError, messageFor, type HttpError } from "./errors";
 import { sandboxFailureStatus } from "./http";
 import { allowsNaturalInvocation, type AgentCatalog } from "./agents";
@@ -58,6 +58,7 @@ import {
 import { stripAttachedFiles } from "./attachments";
 import { compactionsOf, recordCompactionOutcome } from "./compaction-view";
 import { projectSessionDiagnostics } from "./diagnostics";
+import { projectSessionAnalytics } from "./session-analytics";
 import { projectHistoryPage } from "./history-projection";
 import type { NotificationService } from "./notifications";
 import {
@@ -66,6 +67,7 @@ import {
   branchEntriesOf,
   contextUsageOf,
   discardAppendedEntry,
+  historyEntriesOf,
   parseUsage,
   type PiRuntimeLike,
   type PiSessionEntryLike,
@@ -163,6 +165,7 @@ import type {
   RunStatus,
   SessionCompactionResult,
   SessionContextResetResponse,
+  SessionAnalytics,
   SessionDiagnostics,
   SessionHistoryClearResponse,
   SessionMoveResponse,
@@ -3041,6 +3044,26 @@ export class SessionStore {
       masker: this.masker,
       cwd: workspaceAbs(this.rootCwd, record.workdir),
       ...options,
+    });
+  }
+
+  /** 会話 1 件の時間とトークンの分析。時間の記録を読めなくても、履歴から分かる分は返す */
+  analytics(record: SessionRecord): SessionAnalytics {
+    let runs: RunMetricsRow[] = [];
+    try {
+      runs = this.runMetrics?.loadRunMetrics(record.id) ?? [];
+    } catch (error) {
+      console.warn(`[u7agent] run metrics load failed: ${this.masker.mask(messageFor(error))}`);
+    }
+    return projectSessionAnalytics({
+      sessionId: record.id,
+      entries: historyEntriesOf(record.session),
+      runIdOf: (entry) =>
+        (record.userMessageSends.get(entry.message as object) ?? record.entrySends.get(String(entry.id)))?.runId,
+      runs,
+      activeRunId: record.run?.status === "running" ? record.run.id : undefined,
+      contextWindow: contextUsageOf(record.session)?.contextWindow,
+      masker: this.masker,
     });
   }
 

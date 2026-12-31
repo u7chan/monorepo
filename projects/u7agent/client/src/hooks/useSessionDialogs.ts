@@ -13,6 +13,8 @@ import {
 } from "../lib/sessionHandoff";
 import type { SessionHandoffRequest } from "../components/SessionHandoffDialog";
 import type { Route } from "../lib/route";
+import type { ChatJumpRequest } from "../lib/chatJump";
+import type { AnalyticsTurn } from "../lib/sessionAnalytics";
 import type { U7Agent } from "./useU7Agent";
 import type { SessionSummary } from "../types";
 
@@ -43,6 +45,9 @@ export type SessionExportTarget = {
   blockedNote: string;
 };
 
+/** 分析の対象。閉じるまで開いた時点の会話を見る */
+export type SessionAnalyticsTarget = { sessionId: string; title: string };
+
 export type UseSessionDialogsParams = {
   app: U7Agent;
   space: SpaceContextValue;
@@ -69,6 +74,14 @@ export type SessionDialogs = {
   exportTarget: SessionExportTarget | null;
   openExport: (sessionId: string) => void;
   closeExport: () => void;
+  analyticsTarget: SessionAnalyticsTarget | null;
+  openAnalytics: (sessionId: string) => void;
+  closeAnalytics: () => void;
+  /** 分析のターンから発言へ移る。画面を動かすのはダイアログが閉じ切ってから */
+  jumpToTurn: (turn: AnalyticsTurn) => void;
+  /** チャットが受け取る移動の要求 */
+  chatJump: ChatJumpRequest | null;
+  clearChatJump: () => void;
   handoffTarget: SessionHandoffTarget | null;
   openHandoff: (sessionId: string) => void;
   closeHandoff: () => void;
@@ -92,6 +105,9 @@ export function useSessionDialogs({
   const [forkTarget, setForkTarget] = useState<SessionForkTarget | null>(null);
   const [handoffTarget, setHandoffTarget] = useState<SessionHandoffTarget | null>(null);
   const [exportTarget, setExportTarget] = useState<SessionExportTarget | null>(null);
+  const [analyticsTarget, setAnalyticsTarget] = useState<SessionAnalyticsTarget | null>(null);
+  const [chatJump, setChatJump] = useState<ChatJumpRequest | null>(null);
+  const jumpSeqRef = useRef(0);
   // 操作に成功した後の画面移動。控えるのは操作の完了時で、実行するのは閉じる導線から
   const afterDialogCloseRef = useRef<(() => void) | null>(null);
   const runAfterClose = useCallback((close: () => void) => {
@@ -160,6 +176,38 @@ export function useSessionDialogs({
   );
   const closeExport = useCallback(() => setExportTarget(null), []);
 
+  const openAnalytics = useCallback(
+    (sessionId: string) => {
+      setAnalyticsTarget({ sessionId, title: sessions.find((item) => item.sessionId === sessionId)?.title ?? "" });
+    },
+    [sessions],
+  );
+  const closeAnalytics = useCallback(() => runAfterClose(() => setAnalyticsTarget(null)), [runAfterClose]);
+  const jumpToTurn = useCallback(
+    (turn: AnalyticsTurn) => {
+      const sessionId = analyticsTarget?.sessionId;
+      if (!sessionId) return;
+      afterDialogCloseRef.current = () => {
+        jumpSeqRef.current += 1;
+        setChatJump({
+          seq: jumpSeqRef.current,
+          sessionId,
+          entryId: turn.entryId,
+          ...(turn.runId === undefined ? {} : { runId: turn.runId }),
+        });
+        if (sessionId !== app.sessionId) void app.selectSession(sessionId);
+        if (view !== "chat") navigate({ view: "chat", sessionId });
+      };
+    },
+    [analyticsTarget, app, navigate, view],
+  );
+  const clearChatJump = useCallback(() => setChatJump(null), []);
+  // 移動を待つ間に別の会話へ移ったら捨てる (後で開き直したときに、古い要求で位置を動かさない)
+  const selectedId = app.sessionId;
+  useEffect(() => {
+    setChatJump((current) => (current && current.sessionId !== selectedId ? null : current));
+  }, [selectedId]);
+
   const openHandoff = useCallback(
     (sessionId: string) => {
       const item = sessions.find((entry) => entry.sessionId === sessionId);
@@ -223,6 +271,12 @@ export function useSessionDialogs({
     exportTarget,
     openExport,
     closeExport,
+    analyticsTarget,
+    openAnalytics,
+    closeAnalytics,
+    jumpToTurn,
+    chatJump,
+    clearChatJump,
     handoffTarget,
     openHandoff,
     closeHandoff,

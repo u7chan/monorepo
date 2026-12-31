@@ -15,6 +15,7 @@ import { SettingsScreen } from "./components/SettingsScreen";
 import type { SettingsPageProps } from "./components/SettingsPageLayout";
 import { Sidebar } from "./components/Sidebar";
 import { SessionFilesPanel, SessionFilesSheet } from "./components/SessionFilesPanel";
+import { SessionAnalyticsDialog } from "./components/SessionAnalyticsDialog";
 import { SessionExportDialog } from "./components/SessionExportDialog";
 import { SessionForkDialog } from "./components/SessionForkDialog";
 import { SessionForkLinks } from "./components/SessionForkLinks";
@@ -733,6 +734,7 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
     togglePinned: (sessionId: string) => app.togglePinned(sessionId),
     onOpenTitleSummary: dialogs.openTitleSummary,
     onExportSession: dialogs.openExport,
+    onOpenAnalytics: dialogs.openAnalytics,
     onOpenSettingsSection: openSettingsSection,
   };
 
@@ -870,6 +872,9 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
                   dividers={app.chat.dividers}
                   compactions={app.chat.compactions}
                   activeContextStartId={app.chat.history.activeContextStartId}
+                  historyReady={
+                    app.chat.sessionId === app.sessionId && (app.chat.history.supported || app.chat.history.unsupported)
+                  }
                   historyHasMore={app.chat.history.hasMore}
                   historyLoading={app.chat.history.loading}
                   prependSeq={app.chat.prependSeq}
@@ -884,6 +889,8 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
                   rawUrl={markdownImageRawUrl}
                   sessionId={app.sessionId}
                   sendSeq={app.chat.sendSeq}
+                  jump={dialogs.chatJump}
+                  onJumpSettled={dialogs.clearChatJump}
                   onSuggestion={suggestionChip.select}
                   onResendUnsent={handleResendUnsent}
                   onDiscardUnsent={handleDiscardUnsent}
@@ -1106,6 +1113,16 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
           blockedNote={dialogs.exportTarget.blockedNote}
           singleColumn={singleColumn}
           onClose={dialogs.closeExport}
+        />
+      ) : null}
+      {dialogs.analyticsTarget ? (
+        <SessionAnalyticsDialog
+          key={dialogs.analyticsTarget.sessionId}
+          title={dialogs.analyticsTarget.title}
+          load={() => space.api.getSessionAnalytics(dialogs.analyticsTarget?.sessionId ?? "")}
+          singleColumn={singleColumn}
+          onJump={dialogs.jumpToTurn}
+          onClose={dialogs.closeAnalytics}
         />
       ) : null}
       {dialogs.forkTarget ? (

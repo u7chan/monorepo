@@ -62,6 +62,8 @@ export type SidebarProps = Omit<
   togglePinned: (sessionId: string) => void;
   /** AI要約の状態 / 再要約を開く。未指定の呼び出し側は行メニューに項目を出さない */
   onOpenTitleSummary?: (sessionId: string) => void;
+  /** 会話の分析を開く。未指定の呼び出し側は行メニューに項目を出さない */
+  onOpenAnalytics?: (sessionId: string) => void;
   /** 会話のエクスポートを開く。未指定の呼び出し側は行メニューに項目を出さない */
   onExportSession?: (sessionId: string) => void;
   /** 実行状況 (全スペース横断) の入口。nav モードで「新しい会話」の直下に置く */
@@ -82,6 +84,7 @@ export function Sidebar({
   activity,
   onOpenSettingsSection,
   onOpenTitleSummary,
+  onOpenAnalytics,
   onExportSession,
   onClose,
   variant = "sidebar",
@@ -222,6 +225,7 @@ export function Sidebar({
                         {...(onExportSession ? { onExport: onExportSession } : {})}
                         {...(clearHistory ? { onClearHistory: clearHistory } : {})}
                         {...(onOpenTitleSummary ? { onOpenTitleSummary } : {})}
+                        {...(onOpenAnalytics ? { onOpenAnalytics } : {})}
                       />
                     )}
                   </div>

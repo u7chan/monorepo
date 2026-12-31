@@ -19,6 +19,7 @@ export function SessionList({
   onExport,
   onClearHistory,
   onOpenTitleSummary,
+  onOpenAnalytics,
 }: {
   sessions: SessionSummary[];
   agents: AgentDef[];
@@ -37,6 +38,8 @@ export function SessionList({
   onClearHistory?: (sessionId: string) => void;
   /** AI要約のダイアログ。未指定の呼び出し側は行メニューに項目を出さない */
   onOpenTitleSummary?: (sessionId: string) => void;
+  /** 会話の分析。未指定の一覧は項目を出さない */
+  onOpenAnalytics?: (sessionId: string) => void;
 }) {
   const { pinned, rest } = splitByPinned(sessions);
 
@@ -55,6 +58,7 @@ export function SessionList({
       {...(onExport ? { onExport: () => onExport(item.sessionId) } : {})}
       {...(onClearHistory ? { onClearHistory: () => onClearHistory(item.sessionId) } : {})}
       {...(onOpenTitleSummary ? { onOpenTitleSummary: () => onOpenTitleSummary(item.sessionId) } : {})}
+      {...(onOpenAnalytics ? { onOpenAnalytics: () => onOpenAnalytics(item.sessionId) } : {})}
     />
   );
 

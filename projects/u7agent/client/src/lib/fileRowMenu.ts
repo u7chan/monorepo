@@ -5,7 +5,7 @@
 import { isArchiveExcludedName } from "./archive";
 import type { RowMenuAction, RowMenuActionKind } from "./rowMenu";
 
-/** ファイルツリーが出せる種別 (new-chat / pin / move / handoff / clear-history / fork / export / title-summary / copy-session-id / open-files-settings / sync / unsync は行の外専用) */
+/** ファイルツリーが出せる種別 (new-chat / pin / move / handoff / clear-history / fork / export / analytics / title-summary / copy-session-id / open-files-settings / sync / unsync は行の外専用) */
 export type FileRowActionKind = Exclude<
   RowMenuActionKind,
   | "new-chat"
@@ -15,6 +15,7 @@ export type FileRowActionKind = Exclude<
   | "clear-history"
   | "fork"
   | "export"
+  | "analytics"
   | "title-summary"
   | "copy-session-id"
   | "open-files-settings"

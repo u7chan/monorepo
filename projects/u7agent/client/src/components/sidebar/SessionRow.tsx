@@ -52,6 +52,7 @@ export function SessionRow({
   onExport,
   onClearHistory,
   onOpenTitleSummary,
+  onOpenAnalytics,
 }: {
   item: SessionSummary;
   /** アイコンはカタログから live 解決する (定義を編集すると既存セッションの表示も変わる) */
@@ -71,6 +72,8 @@ export function SessionRow({
   onClearHistory?: () => void;
   /** AI要約のダイアログ。未指定の呼び出し側には項目を出さない */
   onOpenTitleSummary?: () => void;
+  /** 会話の分析。未指定の呼び出し側には項目を出さない */
+  onOpenAnalytics?: () => void;
 }) {
   const status = sidebarStatus(item.status, item.awaitingAnswer === true);
   const since = workingSince(item);
@@ -80,6 +83,7 @@ export function SessionRow({
     pin: onTogglePin,
     rename: onRename,
     "title-summary": onOpenTitleSummary,
+    analytics: onOpenAnalytics,
     handoff: onHandoff,
     fork: onFork,
     export: onExport,
@@ -169,6 +173,7 @@ export function SessionRow({
             ...(onClearHistory === undefined ? {} : { clearHistoryBlockedReason: historyClearBlockedReason(item) }),
             ...(item.titleSummary ? { titleSummary: item.titleSummary } : {}),
             canTitleSummary: onOpenTitleSummary !== undefined,
+            canAnalytics: onOpenAnalytics !== undefined,
           })}
           onSelect={(kind) => handlers[kind]?.()}
         />

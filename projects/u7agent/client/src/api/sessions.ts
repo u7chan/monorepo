@@ -15,6 +15,7 @@ import type {
   SecretRemovalResponse,
   SecretsListResponse,
   ServeStatus,
+  SessionAnalytics,
   SessionCompactionResult,
   SessionContextResetResponse,
   SessionDiagnostics,
@@ -155,6 +156,7 @@ export function createSpaceApi(spaceId: string) {
         }),
       ),
     getSessionSkills: (id: string) => read<SessionSkillsResponse>(session.skills.$get({ param: { id } })),
+    getSessionAnalytics: (id: string) => read<SessionAnalytics>(session.analytics.$get({ param: { id } })),
     /** 切り分け用のダンプ。本文は含まれず、mask 済みのイベント要約を返す */
     getSessionDiagnostics: (id: string) => read<SessionDiagnostics>(session.diagnostics.$get({ param: { id } })),
     /**
