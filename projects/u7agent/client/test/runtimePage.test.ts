@@ -1,4 +1,4 @@
-// 設定 → ランタイムタブの静的描画 (選択面のみ表示・aria-selected・既定タブ・EnvironmentView)。
+// 設定 → ランタイムタブの静的描画 (選択面のみ表示・aria-selected・既定タブ・EnvironmentView。実機のクリップボード・キー操作は GUI 受入)。
 // 取得後状態とコピー本文は lib/runtimeEnvironment、認証とカタログは設定 → モデルが担う。
 
 import assert from "node:assert/strict";
