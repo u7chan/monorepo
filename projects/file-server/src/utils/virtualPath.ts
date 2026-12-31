@@ -21,10 +21,7 @@ type ForbiddenResult = { kind: "forbidden" }
 type NotFoundResult = { kind: "notFound" }
 
 export type VirtualPathResult =
-  | SyntheticResult
-  | ResolvedResult
-  | ForbiddenResult
-  | NotFoundResult
+  SyntheticResult | ResolvedResult | ForbiddenResult | NotFoundResult
 
 export function splitVirtualPath(virtualPath: string): string[] {
   return virtualPath.split("/").filter(Boolean)

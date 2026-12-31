@@ -81,9 +81,7 @@ fileRoutes.get("/", async (c) => {
     // links to the full text/download instead.
     const preview = await readTextPreview(resolved.resolvedPath)
     const isEditing =
-      !forceTextView &&
-      !preview.truncated &&
-      c.req.query("edit") === "true"
+      !forceTextView && !preview.truncated && c.req.query("edit") === "true"
     // Why not for active content: `/file/raw` refuses HTML/SVG, and their
     // whole-file view is the existing Preview button.
     const fullTextUrl =

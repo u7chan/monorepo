@@ -1,10 +1,11 @@
 ---
+
 name: file-server-design
 description: >
-  Use this when working on UI or UX changes in the file-server project, especially for
-  buttons, action hierarchy, dialogs, empty states, and visual consistency across
-  Hono JSX + HTMX screens. It maps action roles to the shared style vocabulary and
-  defers to AGENTS.md for the visual invariants.
+Use this when working on UI or UX changes in the file-server project, especially for
+buttons, action hierarchy, dialogs, empty states, and visual consistency across
+Hono JSX + HTMX screens. It maps action roles to the shared style vocabulary and
+defers to AGENTS.md for the visual invariants.
 ---
 
 # File Server Design
@@ -39,10 +40,12 @@ and the file viewer.
 ## Input and Output
 
 **Input:**
+
 - A UI or UX change request in `projects/file-server`
 - Existing Hono JSX components and HTML-based tests
 
 **Output:**
+
 - Consistent role decisions for the changed UI
 - Updated components and tests that follow the shared style vocabulary
 
@@ -58,6 +61,7 @@ each role.
 ### Step 2: Map Actions to Roles
 
 For each changed control, decide whether it is:
+
 - `primary`
 - `secondary`
 - `danger`
@@ -83,6 +87,7 @@ See "Empty States" in the reference for the current copy and the drop-zone varia
 ### Step 5: Protect Non-Visual Behavior
 
 Do not break:
+
 - HTMX targets, swaps, and push-url behavior
 - file/path validation rules
 - auth scope behavior

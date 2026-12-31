@@ -192,13 +192,13 @@ When `AUTH_DIR` is set, `createApp()` also creates `AUTH_DIR/users.json` plus `A
 
 All browse/API requests use a virtual path that maps to one of two scopes:
 
-| Virtual path | Auth disabled | Auth enabled (user) | Auth enabled (admin) |
-|---|---|---|---|
-| `` (root) | synthetic `[public, private]` | synthetic `[public, private]` | synthetic `[public, private]` |
-| `public/...` | resolved → `UPLOAD_DIR/public/...` | resolved → `UPLOAD_DIR/public/...` | resolved → `UPLOAD_DIR/public/...` |
-| `private` | resolved → `UPLOAD_DIR/private/` | synthetic `[<username>]` | resolved → `UPLOAD_DIR/private/` |
-| `private/<username>/...` | resolved | allowed only for own username | allowed for any username |
-| `private/<other-user>/...` | resolved | 403 Forbidden | allowed |
+| Virtual path               | Auth disabled                      | Auth enabled (user)                | Auth enabled (admin)               |
+| -------------------------- | ---------------------------------- | ---------------------------------- | ---------------------------------- |
+| `` (root)                  | synthetic `[public, private]`      | synthetic `[public, private]`      | synthetic `[public, private]`      |
+| `public/...`               | resolved → `UPLOAD_DIR/public/...` | resolved → `UPLOAD_DIR/public/...` | resolved → `UPLOAD_DIR/public/...` |
+| `private`                  | resolved → `UPLOAD_DIR/private/`   | synthetic `[<username>]`           | resolved → `UPLOAD_DIR/private/`   |
+| `private/<username>/...`   | resolved                           | allowed only for own username      | allowed for any username           |
+| `private/<other-user>/...` | resolved                           | 403 Forbidden                      | allowed                            |
 
 ## Public Route
 
@@ -212,10 +212,10 @@ All browse/API requests use a virtual path that maps to one of two scopes:
 
 ## File Viewer Behavior for HTML/SVG
 
-| Scope | Source view | Rendered view button | Download button |
-|---|---|---|---|
-| `public/` | ✓ | ✓ (opens `/public/...` in new tab) | ✓ |
-| `private/` | ✓ | ✓ (opens sandboxed `/file/preview/...` in new tab) | ✓ |
+| Scope      | Source view | Rendered view button                               | Download button |
+| ---------- | ----------- | -------------------------------------------------- | --------------- |
+| `public/`  | ✓           | ✓ (opens `/public/...` in new tab)                 | ✓               |
+| `private/` | ✓           | ✓ (opens sandboxed `/file/preview/...` in new tab) | ✓               |
 
 - HTML/XHTML/SVG files are always shown as source (text) in the viewer, regardless of scope.
 - The rendered view button opens a new tab. `public/` files are served for real at `/public/...`; private files go through `GET /file/preview/...`, which adds a sandbox CSP because private content must not run with the app origin.
@@ -223,10 +223,10 @@ All browse/API requests use a virtual path that maps to one of two scopes:
 
 ## File Viewer Behavior for Markdown
 
-| Scope | Source view / edit | Preview button | Download button |
-|---|---|---|---|
-| `public/` | ✓ | ✓ (opens `/file/preview/...` in new tab) | ✓ |
-| `private/` | ✓ | ✓ (opens `/file/preview/...` in new tab) | ✓ |
+| Scope      | Source view / edit | Preview button                           | Download button |
+| ---------- | ------------------ | ---------------------------------------- | --------------- |
+| `public/`  | ✓                  | ✓ (opens `/file/preview/...` in new tab) | ✓               |
+| `private/` | ✓                  | ✓ (opens `/file/preview/...` in new tab) | ✓               |
 
 - Markdown is detected by `text/markdown` / `text/x-markdown` or the extensions `.md`, `.markdown`, `.mdown`, `.mkd`, `.mkdn`. The viewer keeps the text source (and Edit), so the preview is an addition, not a replacement.
 - Both scopes use `/file/preview/...` (subject to the normal route authorization), unlike HTML where `public/` is served at `/public/...`.
@@ -254,29 +254,29 @@ clients before the modal paints. The limits live in
 Behavior above the limit:
 
 - `GET /file` reads through `readTextPreview()` and renders a notice with the
-total size. Edit and Copy are hidden, and `?edit=true` falls back to the
-read-only view, because saving would write the excerpt back over the file.
+  total size. Edit and Copy are hidden, and `?edit=true` falls back to the
+  read-only view, because saving would write the excerpt back over the file.
 - `readTextPreview()` reads at most `MAX_INLINE_TEXT_BYTES + 1` bytes and decides
-from that read, not from an earlier `stat()`. Do not reintroduce a size check
-followed by an unbounded `readFile()`: the file can be replaced in between.
-`POST /api/update` renders its htmx response through the same helper.
+  from that read, not from an earlier `stat()`. Do not reintroduce a size check
+  followed by an unbounded `readFile()`: the file can be replaced in between.
+  `POST /api/update` renders its htmx response through the same helper.
 - Non-active text and Markdown additionally get an "Open full text" link to
-`/file/raw?as=text`. `as=text` forces `text/plain; charset=utf-8`, because
-`.mdown` / `.mkdn` otherwise resolve to `application/octet-stream`, which
-Chromium downloads instead of displaying. Active content (HTML/XHTML/SVG) has no
-such link; `/file/raw` refuses it even with `as=text`, and its whole-file view is
-the existing Preview/public URL button.
+  `/file/raw?as=text`. `as=text` forces `text/plain; charset=utf-8`, because
+  `.mdown` / `.mkdn` otherwise resolve to `application/octet-stream`, which
+  Chromium downloads instead of displaying. Active content (HTML/XHTML/SVG) has no
+  such link; `/file/raw` refuses it even with `as=text`, and its whole-file view is
+  the existing Preview/public URL button.
 - `GET /file/preview/*` applies the same limit to Markdown. An oversized file is
-not parsed and its head is shown as plain source with a download link, since a
-truncated excerpt can end in the middle of a construct.
+  not parsed and its head is shown as plain source with a download link, since a
+  truncated excerpt can end in the middle of a construct.
 - `GET /file/raw`, `/file/preview/*` and `/file/download` stay buffered. Do not
-switch them to a web stream: Bun sends that as chunked and drops the explicit
-`Content-Length`, and a file-descriptor stream stays open when Hono discards the
-body of a HEAD response. Buffering also gives each response a consistent
-snapshot when the file is overwritten while it is being served.
+  switch them to a web stream: Bun sends that as chunked and drops the explicit
+  `Content-Length`, and a file-descriptor stream stays open when Hono discards the
+  body of a HEAD response. Buffering also gives each response a consistent
+  snapshot when the file is overwritten while it is being served.
 - `readTextPreview()` decodes with `ignoreBOM: true`. The editor posts its
-content back on save, so a stripped leading U+FEFF would remove the file's
-UTF-8 BOM.
+  content back on save, so a stripped leading U+FEFF would remove the file's
+  UTF-8 BOM.
 
 Image/video/PDF previews already delegate rendering to the browser and are not
 truncated.
@@ -303,6 +303,7 @@ Users have a `sessionVersion` counter stored in `users.json`. It is embedded in 
 ### User Management GUI
 
 `GET /admin/users` — accessible to admin-role users only. Provides:
+
 - Create user (username, password, role)
 - Change role (non-master-admin users)
 - Reset password (other users)
@@ -321,6 +322,7 @@ mv UPLOAD_DIR/<username> UPLOAD_DIR/private/<username>
 ```
 
 API paths also change:
+
 - Old: `GET /api/` → user's root files
 - New: `GET /api/private/<username>/` → user's files
 - Old: `GET /api/` (admin) → all user dirs

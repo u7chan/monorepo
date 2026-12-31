@@ -25,9 +25,7 @@ export interface TextPreview {
  * whole new body. This reads at most `MAX_INLINE_TEXT_BYTES + 1` bytes, so the
  * decision comes from the bytes actually read.
  */
-export async function readTextPreview(
-  filePath: string,
-): Promise<TextPreview> {
+export async function readTextPreview(filePath: string): Promise<TextPreview> {
   const handle = await open(filePath, "r")
   try {
     const { size } = await handle.stat()
