@@ -1,6 +1,5 @@
-// GET / POST /v1/files/handoff。実ファイルシステムを使い、listen せず app.request() で検証する。
-// 引き継ぎメモの上限・UTF-8・バイナリの判定、先頭追記、既存の中身の保持、本文ハッシュによる冪等化、
-// 同一実パスへの並行追記がどちらも残ることを固定する。
+// GET / POST /v1/files/handoff (実 FS・app.request() 検証)。
+// 上限・UTF-8/バイナリ判定・先頭追記・既存保持・ハッシュ冪等化・並行追記を固定する。
 
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";

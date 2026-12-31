@@ -1,7 +1,4 @@
-// ラン失敗の分類・サニタイズの回帰テスト。
-//
-// 実機の TPM 429 とクォータ / 認証 / コンテキスト超過の優先順位、未分類の unknown、
-// 公開文言に上流の原文 (組織IDなど) が混ざらないことを固定する。
+// ラン失敗の分類・サニタイズの回帰テスト (優先順位・unknown・上流原文の非露出)。
 import assert from "node:assert/strict";
 import test from "node:test";
 import { AUTH_REQUIRED_MESSAGE } from "../src/model-state";

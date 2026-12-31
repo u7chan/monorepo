@@ -1,6 +1,5 @@
-// WebSocket の到達判定 (server/src/browser/self-test.ts) の再試行の契約を検証する。
-// 拒否された遷移の直後に Chromium が文書を差し替えると `evaluate` が「実行コンテキストが破棄された」で
-// 落ちるため、その失敗だけを 1 回試し直す。他の失敗はそのまま返す (拒否の判定を甘くしない)。
+// WebSocket 到達判定の再試行契約。
+// 拒否遷移直後のコンテキスト破棄のみ 1 回再試行し、他の失敗はそのまま返す。
 
 import assert from "node:assert/strict";
 import test from "node:test";

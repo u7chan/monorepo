@@ -1,6 +1,5 @@
-// SDK の getContextUsage() は compaction entry の usage を無条件に読むため、usage を持たない
-// 旧 / 手作り JSONL では例外になる。context は補助情報なので、BFF は失敗をキー省略へ縮退させて
-// セッションを開けるようにする (500 にしない)。
+// 旧/手作り JSONL で compaction entry に usage が無く `getContextUsage()` が例外になっても、
+// BFF は 500 にせずキー省略へ縮退させてセッションを開けることを固定する。
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createAgentCatalog } from "../src/agents";

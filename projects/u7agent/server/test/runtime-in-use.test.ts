@@ -1,6 +1,5 @@
-// GET /api/runtime/in-use の契約。設定 → ランタイム の環境タブが 1 回で読む集約で、
-// 状態の写像・空文字（指定なし）の null 正規化・カタログや資格情報を載せないこと・DB 不通の 503 を固定する。
-// 実 API は呼ばず、stub pi とアプリ DB で検証する。
+// `GET /api/runtime/in-use` の契約 (状態写像・空文字 null 化・カタログ/資格情報非露出・DB 不通 503)。
+// 実 API は呼ばず stub pi とアプリ DB で検証する。
 
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";

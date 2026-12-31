@@ -1,7 +1,5 @@
-// 同梱先の既定 (server/src/browser/environment.ts) と、その設定が Playwright の読み込み前に効くこと
-// (server/src/browser/session.ts の import 順序) を検証する。
-// Playwright はモジュールの読み込み時に PLAYWRIGHT_BROWSERS_PATH から registry の位置を確定するため、
-// import した後で環境変数を入れても遅い。
+// 同梱先の既定と、Playwright 読込前に `PLAYWRIGHT_BROWSERS_PATH` が確定する import 順序の検証
+// (import 後に設定しても遅い)。
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

@@ -1,6 +1,5 @@
-// GET /api/files/download と /api/files/download/check。サンドボックスはスタブを注入し、listen せず app.request() で検証する。
-// 本文は JSON に載せずストリーム中継し、`Content-Disposition`（日本語名）はそのまま通す。
-// 除外名は設定ストアの実効値を、`exclude` query の繰り返しとしてサンドボックスへ渡す。
+// GET /api/files/download[/check] の検証 (ストリーム中継と `Content-Disposition` 透過)。
+// 設定ストアの実効除外名を `exclude` query 繰り返しでサンドボックスへ渡すことを固定する。
 
 import assert from "node:assert/strict";
 import test from "node:test";

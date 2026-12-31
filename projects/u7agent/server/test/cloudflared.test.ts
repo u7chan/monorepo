@@ -1,6 +1,5 @@
-// 一時共有の起動基盤 (server/src/cloudflared.ts) の解決と起動の契約を検証する。
-// 実プロセス・実ネットワークは使わない。偽の spawn と、子のメトリクス (loopback) の偽サーバーで動かす。
-// 孤児の掃除は cloudflared-sweep.test.ts、/proc の観測は cloudflared-proc.test.ts で扱う。
+// `cloudflared.ts` の解決・起動契約 (偽 spawn と偽メトリクスサーバー)。
+// 孤児掃除は cloudflared-sweep.test.ts、`/proc` 観測は cloudflared-proc.test.ts が担う。
 
 import assert from "node:assert/strict";
 import { chmod, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";

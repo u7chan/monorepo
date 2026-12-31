@@ -1,10 +1,5 @@
-// `run` の契約を実ブラウザで検証する。スクリプト (作業領域の .mjs = 任意コード) が受け取れるのは
-// ラッパーが作った page / context の引数だけで、ドライバの解決とブラウザの起動はラッパー側にある。
-// 対話 (クリック / 入力 / 待機) と外部到達の既定は、スクリプトが書いたファイルではなく
-// セッションの page / context から読める観測結果でも確かめる。
-// CLI を実プロセスで走らせる検査 (終了コード・期限超過・SIGKILL 後の回収) も、置き場 (/tmp) と
-// 同時実行の枠を他のファイルと共有していて順序が要るため、このファイルに置いて直列に走らせる。
-// ブラウザが無い環境では skip する (イメージの probe が同梱物を別途検査する)。
+// `run` の実ブラウザ検証 (ドライバ解決・起動はラッパー側で page/context のみ渡す。ブラウザ不在時は skip)。
+// `/tmp` と同時実行枠を共有する CLI 実プロセス検査も順序制御のためここへ直列に置く。
 
 import "../src/browser/environment";
 import assert from "node:assert/strict";
@@ -330,9 +325,8 @@ export default async function ({ page, context }) {
 });
 
 /**
- * 期限付きのセッションでスクリプトを 1 回実行し、打ち切りと回収まで確かめる。
- * テスト自身のプロセスで動かすため、スクリプトはハンドル (タイマー) を持たない待機にする
- * (タイマーを掴む場合の打ち切りは CLI の検査で見る)。
+ * 期限付きセッションで打ち切りと回収を検証する (自プロセス実行のためハンドルなしの待機を使う)。
+ * タイマーを掴む場合の打ち切りは CLI 検査で見る。
  */
 async function runUntilDeadline(script: string): Promise<RunOutcome> {
   const session = await openBrowserSession({ deadlineMs: 2000, log: () => {} });

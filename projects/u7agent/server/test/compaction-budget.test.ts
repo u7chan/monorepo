@@ -1,8 +1,5 @@
-// 実 SDK (@earendil-works/pi-coding-agent) とローカル OpenAI 互換モックで、要約生成リクエストの出力枠を固定する。
-//
-// 固定するのは (a) 出力枠がモデルの maxTokens になること、(b) reserveTokens を変えても出力枠は変わらないこと、
-// (c) 窓の残量が少なければ maxTokens より小さくなること、(d) 出力枠が上限に達する規模の会話でも要約が完了すること。
-// 実 API は呼ばない。
+// 実 SDK + ローカルモックで要約生成の出力枠を検証する (実 API 非使用)。
+// maxTokens 一致・reserveTokens 非影響・窓残量での縮小・上限到達時の完了を固定する。
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { createServer, type Server } from "node:http";

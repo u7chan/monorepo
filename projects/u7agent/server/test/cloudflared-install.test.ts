@@ -1,6 +1,5 @@
-// scripts/install-cloudflared.mjs の契約を検証する。実ネットワークも実プロセスも使わず、fetch・sha256 の表・
-// バージョン確認を差し替える。取得した実体の sha256 を固定値と照合することが信頼の境界なので、不一致のとき
-// 何も配置しないことを主に見る。
+// `scripts/install-cloudflared.mjs` の検証 (fetch・sha256・版確認を差替)。
+// 信頼境界の sha256 不一致時に何も配置しないことを主に確認する。
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
