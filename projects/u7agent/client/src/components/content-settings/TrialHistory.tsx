@@ -118,9 +118,7 @@ export function TrialHistoryPanel({
   loading: boolean;
   /** 一覧の取得に失敗し、表示できる行が無い */
   failed: boolean;
-  /** 読み込み済みの件数 */
   loaded: number;
-  /** 絞り込み後の件数 */
   filtered: number;
   /** 絞り込みが効いているか（件数が同じでも、絞り込み中なら `n / m` で出す） */
   filtering: boolean;

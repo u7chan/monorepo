@@ -13,9 +13,7 @@ export interface ServeState {
   status: ServeStatus | null;
   /** 取得に失敗した。リンクも操作も出さない */
   failed: boolean;
-  /** 起動の確認待ち */
   starting: boolean;
-  /** 直前の操作の失敗理由 */
   error: string | undefined;
   /** 起動の後にバー直下へ出す「開く」1 行。出すかは lib/servedApp の表示条件が決める */
   row: ServeRowState;

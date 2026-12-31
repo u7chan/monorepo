@@ -40,7 +40,6 @@ interface DownloadTarget {
   /** 保存名の元。ファイルはその名前、ZIP はフォルダ名（`.zip` は応答で付ける） */
   name: string;
   target: string;
-  /** file のサイズ */
   size: number;
 }
 

@@ -49,9 +49,7 @@ export interface ContentTrialsState {
   newResults: readonly ContentSubsection[];
   /** 実行中の試行があるか（ポーリングの要否） */
   running: boolean;
-  /** 続きのページがあるか */
   hasMore: boolean;
-  /** 追加読み込みの実行中 */
   loadingMore: boolean;
   /** 選択中の試行の全文。未選択 / 取得中は null */
   detail: ContentTrial | null;

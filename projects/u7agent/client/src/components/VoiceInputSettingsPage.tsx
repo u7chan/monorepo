@@ -5,7 +5,6 @@ import { SettingsPlaceholder } from "./SettingsPlaceholder";
 import { TabToolbar } from "./TabToolbar";
 import { VoiceInputSettingsTab } from "./voice-input-settings/VoiceInputSettingsTab";
 
-/** 設定 → 音声入力 */
 export function VoiceInputSettingsPage({
   singleColumn,
   onBack,

@@ -66,7 +66,6 @@ export function runtimeCommandRows(commands: readonly SandboxRuntimeCommand[]): 
 // 以下は画面の行とコピー本文。行ビルダーと文言を画面側と共有しないと、片方だけ直したときに
 // コピーした内容が画面と食い違う (貼った先の AI には、その食い違いに気づく手段がない)。
 
-/** セクション見出し */
 export const RUNTIME_SECTION_TITLES = {
   connection: "接続状態",
   models: "利用中のモデル",

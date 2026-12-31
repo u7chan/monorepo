@@ -20,7 +20,6 @@ export const RUNTIME_PROBE_PATH_DIRS = [
   "/bin",
 ] as const;
 
-/** 1 コマンドの期限 */
 export const RUNTIME_PROBE_PER_COMMAND_TIMEOUT_MS = 1000;
 /** 診断全体の期限 (同時実行の待ち合わせを含む) */
 export const RUNTIME_PROBE_TOTAL_TIMEOUT_MS = 5000;

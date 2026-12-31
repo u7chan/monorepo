@@ -5,7 +5,6 @@ import { SettingsPlaceholder } from "./SettingsPlaceholder";
 import { TabToolbar } from "./TabToolbar";
 import { GitSettingsTab } from "./git-settings/GitSettingsTab";
 
-/** 設定 → Git */
 export function GitSettingsPage({ singleColumn, onBack, onOpenNav }: SettingsPageProps) {
   const gitSettings = useGitSettings();
   return (

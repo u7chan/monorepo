@@ -37,7 +37,6 @@ export type VoiceInputSettingsTabProps = {
   saving: VoiceInputSavingAction | null;
   onSaveKey: (apiKey: string) => Promise<boolean>;
   onDeleteKey: () => Promise<boolean>;
-  /** 疎通確認の実行中 */
   testing: boolean;
   /** 直近の疎通確認。設定が変わると消える */
   testOutcome: VoiceInputTestResponse | null;

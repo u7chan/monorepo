@@ -36,7 +36,6 @@ export type WebSearchSettingsTabProps = {
   onSelectProvider: (provider: WebSearchProviderId) => Promise<boolean>;
   onSaveKey: (provider: WebSearchProviderId, apiKey: string) => Promise<boolean>;
   onDeleteKey: (provider: WebSearchProviderId) => Promise<boolean>;
-  /** テスト検索の実行中 */
   testing: boolean;
   /** 直近のテスト検索。設定が変わると消える */
   testOutcome: WebSearchTestOutcome | null;

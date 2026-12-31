@@ -9,9 +9,7 @@ import { ExternalLinkIcon, RunSpinnerIcon, StopIcon } from "./icons";
  */
 export type ActivityServiceRowProps = {
   view: ActivityServiceView;
-  /** 停止の確認待ち */
   stopping: boolean;
-  /** 直前の操作の失敗理由 */
   error?: string;
   /** モバイルヘッダの帯 (641–900px と singleColumn)。操作のタップ領域を 44px 以上にする */
   compact?: boolean;

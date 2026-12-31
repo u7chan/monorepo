@@ -3,7 +3,7 @@
  * モデル (座標・順序まで一致) を作る純関数で、解釈できない入力は ok: false (呼び出し側がソース表示)。
  */
 
-/* ===== 上限 (1 フレームの作業量を固定する) ===== */
+/* 1 フレームの作業量を固定する上限 */
 
 /** フェンス本文の文字数 */
 export const DIAGRAM_MAX_LENGTH = 20000;
@@ -21,8 +21,6 @@ export const DIAGRAM_MAX_EDGES = 120;
 export const DIAGRAM_MAX_PARTICIPANTS = 20;
 /** sequenceDiagram のメッセージ数 (Note を含む) */
 export const DIAGRAM_MAX_MESSAGES = 60;
-
-/* ===== モデル ===== */
 
 export type DiagramKind = "flowchart" | "sequence";
 
@@ -81,8 +79,6 @@ export type DiagramModel = {
 };
 
 export type DiagramParseResult = { ok: true; model: DiagramModel } | { ok: false };
-
-/* ===== 解析 (flowchart) ===== */
 
 /** 解析直後のノード。折り返し行 (lines) は形状が確定したあとの最終パスで決まる */
 type ParsedNode = { id: string; label: string; shape: DiagramShape | null };
@@ -182,8 +178,6 @@ function parseFlowLine(line: string): { nodes: ParsedNode[]; edges: FlowEdge[] }
   return { nodes, edges };
 }
 
-/* ===== 解析 (sequenceDiagram) ===== */
-
 type SeqMessage = { kind: "message"; from: string; to: string; text: string; dashed: boolean };
 type SeqNote = { kind: "note"; from: string; to: string; text: string };
 type SeqElement = SeqMessage | SeqNote;
@@ -191,8 +185,6 @@ type SeqElement = SeqMessage | SeqNote;
 const PARTICIPANT_RE = /^participant\s+([A-Za-z0-9_]+)(?:\s+as\s+(.+))?$/i;
 const MESSAGE_RE = /^([A-Za-z0-9_]+)\s*(-->>|->>)\s*([A-Za-z0-9_]+)\s*:\s*(.+)$/;
 const NOTE_RE = /^note\s+over\s+([A-Za-z0-9_]+)(?:\s*,\s*([A-Za-z0-9_]+))?\s*:\s*(.+)$/i;
-
-/* ===== 文字幅の見積もり ===== */
 
 /** ノード / 参加者ラベルの文字サイズ。CSS (.md-diagram-label) と揃える */
 const FONT_SIZE = 11.5;
@@ -272,8 +264,6 @@ function wrapLabel(label: string, maxWidth: number): string[] {
   if (current !== "") lines.push(current);
   return lines.length === 0 ? [label] : lines;
 }
-
-/* ===== レイアウトの寸法 ===== */
 
 /** 内容の外側に空ける余白 */
 const MARGIN = 16;
@@ -356,8 +346,6 @@ function nodeSize(node: FlowNode): { w: number; h: number } {
   }
 }
 
-/* ===== ランク割り当て ===== */
-
 /**
  * 閉路を作るエッジ (後退エッジ) を探す。逆向きのエッジをそのままランク計算に使うと
  * ランクが際限なく伸びるため、DFS で取り除いてから最長路を取る。
@@ -416,8 +404,6 @@ function assignRanks(nodeIds: string[], edges: FlowEdge[], back: boolean[]): Map
   }
   return rank;
 }
-
-/* ===== レイアウト ===== */
 
 type Placed = { node: FlowNode; box: DiagramBox; rank: number };
 
@@ -654,8 +640,6 @@ function labelPosition(points: DiagramPoint[], label: string | null): LabelPlace
   if (bend.y === next.y) return { x: (bend.x + next.x) / 2, y: bend.y - LABEL_OFFSET, anchor: "middle" };
   return { x: bend.x + LABEL_OFFSET, y: (bend.y + next.y) / 2 + 3.5, anchor: "start" };
 }
-
-/* ===== エッジラベルの配置 ===== */
 
 /** ラベル 1 行の実寸の矩形。行の高さは文字サイズの見積もりから決める */
 function labelRect(label: string, at: LabelPlacement): Rect {
@@ -967,8 +951,6 @@ function normalize(model: Omit<DiagramModel, "width" | "height">): DiagramModel 
     })),
   };
 }
-
-/* ===== 入口 ===== */
 
 /**
  * フェンス本文を図のモデルへ写す。`flowchart TD/TB/LR` (`graph` も同じ) と
