@@ -60,9 +60,8 @@ export type PreviewSkillSourceBody = z.infer<typeof PreviewSkillSourceBodySchema
 export const ApplySkillSourceBodySchema = z.object({ token: z.string().min(1) });
 export type ApplySkillSourceBody = z.infer<typeof ApplySkillSourceBodySchema>;
 /**
- * ファイルスキル (`.agents/skills`) 1 件。catalog のスキル定義と違って読み取り専用で、編集・削除・
- * エージェント割り当ての対象外 (docs/api-catalog.md)。同名は優先順位で一意化され、
- * shadowed に影になった側が入る。
+ * ファイルスキル (`.agents/skills`) 1 件 (エージェント割り当て対象外、docs/api-catalog.md)。
+ * 同名は優先順位で一意化し、負けた側を `shadowed` に入れる。
  */
 export const FileSkillShadowedSchema = z.object({
   /** サンドボックス絶対パス (realpath) */
@@ -201,9 +200,8 @@ export const SaveFileSkillBodySchema = z.object({
 });
 export type SaveFileSkillBody = z.infer<typeof SaveFileSkillBodySchema>;
 /**
- * セッションで使えるスキル 1 件 (GET /api/sessions/:id/skills)。設定の FileSkillInfo と違い、
- * 本文は持たない (送信時に取り直す)。
- * 優先順位は user > builtin で、負けた行は shadowed / shadowedBy で示す。
+ * セッションで使えるスキル 1 件 (`FileSkillInfo` と異なり本文は持たず送信時に再取得)。
+ * 優先順位は `user > builtin` で、負けた行は `shadowed` / `shadowedBy` に示す。
  */
 export const SessionSkillInfoSchema = z.object({
   name: z.string(),

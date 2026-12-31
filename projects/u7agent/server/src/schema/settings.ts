@@ -32,9 +32,8 @@ export const PushStatusSchema = z.object({
 });
 export type PushStatus = z.infer<typeof PushStatusSchema>;
 /**
- * GET / PUT `/api/notifications` の応答。`enabled` から `lastResult` までは Discord、`push` は Web 通知の状態。保存済み URL もその断片も返さない (write-only)。
- * `configured` は暗号文の有無、`webhookAvailable` は復号できて送信に使えるかで、`webhookEvaluated` は
- * 「復号を試したか」を表す (未評価を誤鍵・破損と断定しない)。
+ * GET / PUT `/api/notifications` (保存済み URL は write-only で断片も非返却)。
+ * `configured` は暗号文有無、`webhookAvailable` は復号可否、`webhookEvaluated` は復号試行済み (未評価を破損と断定しない)。
  */
 export const NotificationsResponseSchema = z.object({
   enabled: z.boolean(),
@@ -198,9 +197,8 @@ export const ProviderAuthSettingSchema = z.object({
   canSetApiKey: z.boolean(),
   supportsOAuth: z.boolean(),
   /**
-   * この画面でサインインを完了できる provider か。SDK の OAuth flow が求める対話は静的な metadata に
-   * 現れないため、サーバーの許可リストで判定する。**任意**で、クライアントは未指定を「サインインできない」
-   * として扱う (fail-closed)。OAuth を持つかどうか (`supportsOAuth`) とは別。
+   * 対話要件が静的 metadata に現れないためサーバー許可リストで判定する (`supportsOAuth` とは別)。
+   * 任意項目で、未指定はクライアントが fail-closed (サインイン不可) で扱う。
    */
   canSignInHere: z.boolean().optional(),
   /**
@@ -221,9 +219,8 @@ export const ProviderAuthSettingSchema = z.object({
   /** 現在のカタログに provider が無い (DB 行にしか無い) */
   orphan: z.boolean(),
   /**
-   * 設定 → モデルで作ったカスタムプロバイダー。通常のプロバイダー一覧からは除外し、
-   * 専用セクションと「モデルを選ぶ」タブの候補だけが使う。**このプロセスで register した id だけ**に付け、
-   * built-in / `models.json` と衝突して登録できなかった行の runtime entry には付けない。未指定は false。
+   * カスタムプロバイダー印 (**このプロセスで register した id だけ**に付け、衝突して登録不能な entry には付けない)。
+   * 通常一覧から除外し専用セクションと「モデルを選ぶ」候補だけが使う (未指定は false)。
    */
   custom: z.boolean().optional(),
   /**
@@ -435,10 +432,8 @@ export const CloudflareConnectionFailureSchema = z.enum([
 ]);
 export type CloudflareConnectionFailure = z.infer<typeof CloudflareConnectionFailureSchema>;
 /**
- * POST /api/settings/cloudflare/check。保存済みの資格情報で Cloudflare へ届くかを確かめた結果で、
- * 失敗も 200 で返す。成功は `failure === null` かつ `subdomain` が非空、失敗は `subdomain === null`
- * かつ `message` が非 null。`httpStatus` は Cloudflare が返した 400 以上の status だけで、
- * タイムアウト / 通信不能 / 空の subdomain は null。トークンと応答本文は載せない。
+ * POST /api/settings/cloudflare/check (失敗も 200、トークン・応答本文は非掲載)。成功は `failure: null` & 非空 `subdomain`、失敗は `subdomain: null` & 非 null `message`。
+ * `httpStatus` は Cloudflare の 400 以上だけで、タイムアウト / 通信不能 / 空 subdomain は null。
  */
 export const CloudflareConnectionCheckResponseSchema = z.object({
   checkedAt: z.number(),
@@ -581,10 +576,8 @@ export const WebSearchMutationErrorSchema = z.object({
 });
 export type WebSearchMutationError = z.infer<typeof WebSearchMutationErrorSchema>;
 /**
- * GET / PUT / DELETE `/api/settings/voice-input`。設定 → 音声入力の OpenAI Platform のキーを持つ。
- * 行が無い = キー未設定で、有効 / 無効のトグルは持たない（キーが使えるときだけマイクを出す）。
- * v1 は行がキーだけなので `configured`（行の有無）と `keyStored`（暗号文の有無）は同じ値になる。
- * 両者を分けて返すのは、保存はあるが復号できない状態を「未設定」と同じ見た目にしないため。
+ * GET / PUT / DELETE `/api/settings/voice-input` (行なし = キー未設定、有効トグルなし)。
+ * v1 では `configured` と `keyStored` は同値だが、復号不能を未設定に見せないため分けて返す。
  */
 export const VoiceInputSettingsResponseSchema = z.object({
   configured: z.boolean(),
@@ -621,9 +614,8 @@ export const UpdateVoiceInputKeyBodySchema = z.object({
 });
 export type UpdateVoiceInputKeyBody = z.infer<typeof UpdateVoiceInputKeyBodySchema>;
 /**
- * POST `/api/settings/voice-input/test`。短命キーの発行だけを確かめ、**上流の確認失敗だけ**を
- * 200 の `ok: false` で返す（未登録 / キー利用不可 / DB 障害は HTTP エラー）。
- * `code` は provider 呼び出しの共通分類で、`message` は音声入力向けの固定文言。
+ * POST `/api/settings/voice-input/test` (短命キー発行確認)。**上流確認失敗だけ** 200 `ok: false` で返し、未登録 / キー不可 / DB 障害は HTTP エラー。
+ * `code` は共通分類、`message` は音声入力向けの固定文言。
  */
 export const VoiceInputTestFailureSchema = z.object({
   ok: z.literal(false),
@@ -703,9 +695,8 @@ export const GithubAppCheckResponseSchema = z.object({
 });
 export type GithubAppCheckResponse = z.infer<typeof GithubAppCheckResponseSchema>;
 /**
- * GET / PUT `/api/settings/session-title`。会話タイトルの AI 要約 (On/Off・要約モデル・Effort・定義) を持つ。
- * 行が無い = 既定 (Off・モデル未選択・Effort 未指定・既定の定義)。モデルは本会話のモデルと独立で、
- * `provider/id` で表す。Effort はモデルが対応する段階だけを保存できる。
+ * GET / PUT `/api/settings/session-title` (行なし = Off・未選択・Effort 未指定・既定定義)。
+ * `model` は本会話と独立の `provider/id` で、Effort はモデル対応段階のみ保存可。
  */
 export const TitleSummaryModelChoiceSchema = z.object({
   provider: z.string(),
@@ -733,9 +724,8 @@ export const TitleSummarySettingsResponseSchema = z.object({
 });
 export type TitleSummarySettingsResponse = z.infer<typeof TitleSummarySettingsResponseSchema>;
 /**
- * 4 項目をまとめて保存する。省略した項目は保存値を保つ (Off から On への切替でモデルを消さない)。
- * thinkingLevel は null で未指定へ戻せる。モデルを変えて Effort を省略した場合、新しいモデルが
- * 対応しない保存値は未指定へ戻す。
+ * 省略項目は保存値を保持し、`thinkingLevel: null` で未指定へ戻せる。
+ * モデル変更時に Effort を省略して新モデル非対応なら未指定へ戻す。
  */
 export const UpdateTitleSummaryBodySchema = z.object({
   enabled: z.boolean(),

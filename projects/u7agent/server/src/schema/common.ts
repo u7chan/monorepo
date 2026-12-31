@@ -87,17 +87,13 @@ export const ModelRefSchema = z.object({
 });
 export type ModelRef = z.infer<typeof ModelRefSchema>;
 /**
- * スキル許可リスト (`commonSkillNames` / `builtinSkillNames`) の上限。配列全体は body の
- * 64 KiB でも押さえられるが、中身を正規化する防御線としてここにも置く。1 件の長さはワークスペースの
- * 1 セグメント名の上限 (`sandbox/protocol.ts` の `SANDBOX_MAX_ENTRY_NAME_LENGTH`) と揃える
- * (値は import せず複製。揃え方は `FilePreviewSchema` と同じ)。
+ * スキル許可リストの上限 (配列全体の 64 KiB 制限に加えて中身を正規化する防御線)。
+ * 1 件の長さは `sandbox/protocol.ts` の `SANDBOX_MAX_ENTRY_NAME_LENGTH` と揃える (import せず複製)。
  */
 export const SKILL_NAMES_MAX = 200;
 export const SKILL_NAME_MAX = 200;
 /**
- * ツール許可リストの上限。スキル名の上限 (`SKILL_NAME_MAX`) はワークスペースの 1 セグメント名を
- * 根拠にしているが、ツール名に同じ根拠は無い (SDK 組込みとアプリの定義が決める) ため別に持つ。
- * どちらも名前の保存を弾くための防御線で、値そのものに意味は無い。
+ * ツール許可リストの上限。スキル名と根拠 (1 セグメント名) が異なるため別に持つ防御線で、値自体に意味はない。
  */
 export const TOOL_NAMES_MAX = 200;
 export const TOOL_NAME_MAX = 200;
@@ -133,10 +129,8 @@ export const AskUserQuestionSchema = z.object({
 });
 export type AskUserQuestion = z.infer<typeof AskUserQuestionSchema>;
 /**
- * 質問への回答。`index` は questions の添字で、質問文の文字列では引かない (同じ質問文が 2 つあると壊れる)。
- * `skipped` は質問ごとの「回答しない」で、`selected` / `text` とは排他 (両方指定は 400)。
- * `approval` は承認を求めるツール (`request_network_access`) の回答だけで受け付け、他の項目とも排他。
- * `false` は「拒否」で、`undefined` (未回答) と区別する。
+ * 質問への回答 (`index` は重複質問でも壊れないよう questions の添字)。`skipped` は `selected` / `text` と排他 (併用は 400)。
+ * `approval` は承認ツール専用かつ他項目と排他で、`false` (拒否) を `undefined` (未回答) と区別する。
  */
 export const AskUserAnswerSchema = z.object({
   index: z.number().int().min(0),
