@@ -639,7 +639,7 @@ test("拒否された write は workdir 外の親ディレクトリも作らな�
   assert.equal(existsSync(join(root, ".u7agent", "outside")), false);
 });
 
-test("SDK の特殊なパス形 (絶対 / ~ / file:// / @) も作業ディレクトリの外なら拒否する", async () => {
+test("SDK の特殊なパス形 (絶対 / ~ / file://) も作業ディレクトリの外なら拒否する", async () => {
   const { root, scratch } = await createScopeRoot("pi-sbx-write-forms-");
   const service = createSandboxService({ token: TOKEN, rootCwd: root });
 
@@ -648,7 +648,6 @@ test("SDK の特殊なパス形 (絶対 / ~ / file:// / @) も作業ディレク
     "/etc/u7agent-scope-test",
     "~/u7agent-scope-test",
     "file:///etc/u7agent-scope-test",
-    `@${join(root, "cafe.html")}`,
   ]) {
     const denied = await executeTool(service.app, "write", { params: { path: requested, content: "x" }, cwd: scratch });
     assert.equal(denied.status, 200, requested);
@@ -657,6 +656,20 @@ test("SDK の特殊なパス形 (絶対 / ~ / file:// / @) も作業ディレク
     assert.match(error.message, /Cannot write or edit outside/, requested);
   }
   assert.equal(existsSync(join(root, "cafe.html")), false);
+});
+
+test("write は先頭の @ をパスの一部として作業ディレクトリ内に書き込む", async () => {
+  const { root, scratch } = await createScopeRoot("pi-sbx-write-at-");
+  const service = createSandboxService({ token: TOKEN, rootCwd: root });
+  const outside = join(root, "cafe.html");
+  const path = `@${outside}`;
+
+  const result = await executeTool(service.app, "write", { params: { path, content: "x" }, cwd: scratch });
+
+  assert.equal(result.status, 200);
+  assert.equal(errorEvent(result.events), undefined);
+  assert.equal(existsSync(outside), false);
+  assert.equal(await readFile(join(root, scratch, path), "utf8"), "x");
 });
 
 test("edit のポリシー拒否は実在しないパスでも文言を保つ", async () => {
