@@ -1,9 +1,6 @@
 /**
- * セッション診断 (`GET /api/sessions/:id/diagnostics`) の投影。SessionRecord を読み取り専用の入力とし、
- * mask 済みのイベント列を上限へ収める計算だけを持つ (HTTP は routes/sessions.ts、契約は schema.ts)。
- *
- * 上限は件数とバイトの 2 段。どちらも落とした件数を応答に残し、無言の切り詰めをしない
- * (何が欠けたか分からないダンプは切り分けの役に立たない)。
+ * セッション診断 (`GET /api/sessions/:id/diagnostics`) の投影 (HTTP は routes/sessions.ts、契約は schema.ts)。
+ * 件数・バイトの 2 段上限とも落とした件数を応答に残し、無言の切り詰めをしない。
  */
 import type { SecretMasker } from "./redact";
 import { titleSummaryOf, type SessionTitleSummary } from "./session-title";
@@ -70,9 +67,8 @@ function clipValue(value: unknown, depth: number): Clipped {
 type DataOf<T extends SSEEventType> = SSEEventData[T];
 
 /**
- * イベントの `data` を診断用の要約へ落とす。SSE の mask 規則 (`emit` 時点の `[REDACTED]`) は変えず、
- * 本文 (プロンプト / 差分テキスト / 質問 / 回答 / ツール出力 / 進捗 / 圧縮の要約 / resync の messages と
- * pendingSends の本文) を件数と文字数へ置き換える。診断 JSON が本文を含まない契約の実装点。
+ * イベント `data` を診断要約へ落とす (emit 時点の `[REDACTED]` は維持し、本文を件数・文字数へ置換)。
+ * 診断 JSON が本文を含まない契約の実装点。
  */
 export function summarizeEventData<T extends SSEEventType>(type: T, data: DataOf<T>): unknown {
   switch (type) {
@@ -270,9 +266,8 @@ export type DiagnosticsInput = {
 };
 
 /**
- * 診断ダンプの投影。マスクは渡された生値へ掛ける (`payload` と同じ規約で、エージェント名とエラー文言が
- * 対象)。イベントの `data` は emit 時点でマスク済み + `summarizeEventData` の要約を通し、タイトルは
- * 本文の先頭を含み得るため載せない (診断 JSON が本文を含まない契約の一部)。
+ * 診断ダンプの投影 (生値へマスクを掛け、イベント `data` はマスク済 + `summarizeEventData` 要約を通す)。
+ * 本文先頭を含み得るタイトルは載せない (診断 JSON が本文を含まない契約)。
  */
 export function projectSessionDiagnostics({
   input,

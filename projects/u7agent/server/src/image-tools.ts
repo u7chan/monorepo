@@ -1,7 +1,6 @@
 /**
- * BFF ローカルの `generate_image` ツール。サンドボックス実行のリモート定義とは別の層で、
- * `PI_AGENT_TOOLS`（サンドボックスの allowlist）の影響を受けない。
- * 有効化はセッション作成時に固定し、execute は毎回現在の settings を読む（docs/image-generation.md）。
+ * BFF ローカルの `generate_image` ツール (`PI_AGENT_TOOLS` allowlist の影響外)。
+ * 有効化はセッション作成時に固定し、execute は毎回現在の settings を読む (docs/image-generation.md)。
  */
 import { Type, type Static } from "typebox";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
@@ -233,9 +232,8 @@ function explicitImageParameters(params: GenerateImageParams): ImageParameterVal
 }
 
 /**
- * 引数の値と、保存済みの既定をキー単位で合成する（明示引数 > 既定）。既定はモデルの宣言に収まるキー
- * だけを残し、宣言が読めないモデルでは 1 つも使わない。既定を勝手に送ると、要求と実際の生成が
- * 食い違ったまま履歴に残る。
+ * 引数と保存済み既定をキー単位で合成 (明示引数 > 既定)。
+ * 既定はモデル宣言内のキーのみ残し、宣言が読めない場合は要求との食い違いを防ぐため使わない。
  */
 function mergedImageParameters(
   declared: ImageParameterDeclarations | undefined,
@@ -464,11 +462,8 @@ export function createImageToolDefinitions(options: ImageToolDefinitionOptions):
       });
       // 同名はサンドボックスが `-1` を付けて退避するため、実際に保存された名前を返す
       const path = joinCwdRelativePath(dir, uploaded.name);
-      // 使用モデルを結果本文へ残す。投影 (toolResultSummary) は先頭 900 文字で切るため、
-      // 長い path でもモデルが欠けないよう先頭の行に置く。会話履歴は session.jsonl の toolResult を正とするため、
-      // ここに載せた行が (ライブ / 復元後の両方で) ツール履歴の出力として見える (docs/image-generation.md)
-      // Codex は画像モデルを知らないので、ルーティングモデルを出さずに固定の表示名と生成元を書く。
-      // パラメータ行は 3 行目（index 2）に固定し、未指定でも行を出す（`generationInfo.ts` の読み取り位置を動かさない）
+      // 投影の先頭 900 文字切り詰めでモデルが欠けないよう先頭行に置く (session.jsonl が履歴の正、docs/image-generation.md)。
+      // Codex は固定表示名を使い、パラメータ行は `generationInfo.ts` 読取位置に合わせて 3 行目 (index 2) 固定
       const parameterLine = imageParameterLine(parameters);
       const header =
         settings.provider === "codex"

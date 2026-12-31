@@ -1,8 +1,6 @@
 /**
- * 設定 → 音声入力のサービス。OpenAI Platform のキーをアプリ DB の `voice_input_settings`（id = 1）へ
- * AEAD で保存し、復号結果はメモリだけに持つ。録音と文字起こしは音声入力セッション
- * (`voice-input-session.ts`) と client が担い、ここはキーの保存・疎通確認・状態の公開だけを担う。
- * 契約は docs/api-settings.md / docs/secrets.md を正とする。
+ * 設定 → 音声入力サービス (`voice_input_settings` id=1 へ AEAD 保存、復号値はメモリのみ)。
+ * 録音・中継は `voice-input-session.ts` と client 担当 (docs/api-settings.md / docs/secrets.md)。
  */
 import {
   APP_SECRET_NOT_STORED_MESSAGE,
@@ -317,9 +315,8 @@ export class VoiceInputSettingsService {
 }
 
 /**
- * 発行された短命キーの形だけを見る。`session.type` が文字起こしで、`value` が `ek_` に
- * base64url の文字だけを続けた形で、入力の APIキーがそのまま返っていないことを確かめる
- * （キーの再露出を成功と扱わない）。疎通確認と Realtime 中継で同じ検査を使い、片方だけ緩めない。
+ * 発行された短命キーの形式検証 (`session.type === "transcription"`、`ek_<base64url>`、入力 API キーそのままを拒否)。
+ * 疎通確認と Realtime 中継で同じ検査を使い、片方だけ緩めない。
  */
 export function clientSecretValueOf(body: unknown, apiKey: string): string | null {
   if (typeof body !== "object" || body === null) return null;
