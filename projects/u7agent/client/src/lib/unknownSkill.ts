@@ -5,6 +5,7 @@ import { splitLeadingSkillCommands, type KnownSkill, type SessionSkillsState } f
 export const SKILL_TYPING_SETTLE_MS = 600;
 
 const MAX_SHOWN_NAME_CHARS = 40;
+const MAX_SHOWN_BLOCKED = 3;
 
 /** 発動しない指定。`blocked` は後ろに並び、`unknown` で展開が打ち切られるために発動しない名前 */
 export type UnknownSkill = { unknown: string; blocked: string[] };
@@ -57,6 +58,9 @@ function quoted(name: string): string {
 
 export function unknownSkillText({ unknown, blocked }: UnknownSkill, source: "body" | "suggestion"): string {
   const subject = `${source === "suggestion" ? "定型プロンプトの" : ""}${quoted(unknown)}`;
-  const effect = blocked.length > 0 ? `後ろの${blocked.map(quoted).join("")}も発動しません` : "発動しません";
+  const shown = blocked.slice(0, MAX_SHOWN_BLOCKED).map(quoted).join("");
+  const hidden = blocked.length - MAX_SHOWN_BLOCKED;
+  const effect =
+    blocked.length > 0 ? `後ろの${shown}${hidden > 0 ? `ほか${hidden}件` : ""}も発動しません` : "発動しません";
   return `${subject}はこのエージェントで使えないスキルのため、${effect}`;
 }

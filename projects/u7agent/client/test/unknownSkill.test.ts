@@ -71,3 +71,12 @@ test("文言: 未知の名前・巻き添えの名前・定型プロンプト由
   assert.ok(!unknownSkillText({ unknown: "old", blocked: [] }, "body").includes("定型プロンプト"));
   assert.ok(unknownSkillText({ unknown: "あ".repeat(500), blocked: [] }, "body").length < 100, "長い名前は省略する");
 });
+
+test("文言: 巻き添えの名前が多いときは件数にまとめ、長さを抑える", () => {
+  const names = Array.from({ length: 100 }, (_, index) => `skill-${index}`);
+  const text = unknownSkillText({ unknown: "old", blocked: names }, "body");
+  assert.ok(text.includes("「skill-0」"));
+  assert.ok(text.includes("ほか97件"), text);
+  assert.ok(text.length < 120, text);
+  assert.ok(!unknownSkillText({ unknown: "old", blocked: names.slice(0, 3) }, "body").includes("ほか"));
+});
