@@ -160,7 +160,7 @@ function ToolCallRow({
   );
 }
 
-/** 展開した中身。件数と出力が多い会話で開くのが遅くなるため、一度開くまで DOM に載せない */
+/** 展開した中身 (docs/frontend.md#全履歴のタイムラインと仮想スクロール) */
 export function ToolCallList({
   cards,
   listRef,

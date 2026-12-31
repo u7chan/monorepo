@@ -87,6 +87,22 @@ async function checkChatOpen(page) {
     await json(route, history);
   });
 
+  await page.addInitScript(() => {
+    window.EventSource = class extends EventTarget {
+      static CONNECTING = 0;
+      static OPEN = 1;
+      static CLOSED = 2;
+      readyState = 1;
+      constructor() {
+        super();
+        window.__openCheckSource = this;
+      }
+      close() {
+        this.readyState = 2;
+      }
+    };
+  });
+
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(new URL(`/s/${sessionId}`, page.url()).href);
   await page.waitForFunction(() => {
@@ -105,5 +121,38 @@ async function checkChatOpen(page) {
   const tools = page.locator("details", { hasText: "ツール履歴" }).last();
   await tools.locator("summary").first().click();
   await tools.locator("ol > li").nth(19).waitFor({ state: "attached" });
-  return { ...opened, toolRowsAfterOpen: await tools.locator("ol > li").count() };
+  const toolRowsAfterOpen = await tools.locator("ol > li").count();
+
+  // 完了と実行中が混在するターンでは完了行だけを出し、停止後は終わらなかった行も出す。
+  let seq = 1;
+  const emit = (type, data) =>
+    page.evaluate(
+      ([type, data, seq]) =>
+        window.__openCheckSource.dispatchEvent(
+          new MessageEvent(type, { data: JSON.stringify(data), lastEventId: `open-check-generation:${seq}` }),
+        ),
+      [type, data, seq++],
+    );
+  const runId = "open-check-run";
+  const assistantId = `${runId}:1`;
+  const tool = (id) => ({ id, assistantId, name: "bash", args: `echo ${id}`, startedAt: Date.now() });
+  await emit("run_start", { runId, prompt: "混在の確認", startedAt: Date.now() });
+  await emit("tool_start", tool("live-done"));
+  await emit("tool_end", { ...tool("live-done"), isError: false, output: "done", endedAt: Date.now() });
+  await emit("tool_start", tool("live-running"));
+  const live = page.locator("details", { hasText: "live-done" }).first();
+  await live.locator("summary").first().click();
+  const rows = live.locator("ol > li");
+  await rows.first().waitFor({ state: "visible" });
+  const liveRows = await rows.allInnerTexts();
+  if (liveRows.length !== 1 || !liveRows[0].includes("live-done")) {
+    throw new Error(`実行中のターンの行: ${JSON.stringify(liveRows)}`);
+  }
+  await emit("run_end", { runId, status: "stopped", queueDepth: 0, messageCount: messages.length + 1 });
+  await rows.nth(1).waitFor({ state: "visible" });
+  const stoppedRows = await rows.allInnerTexts();
+  if (stoppedRows.length !== 2 || !stoppedRows[1].includes("live-running")) {
+    throw new Error(`停止後の行: ${JSON.stringify(stoppedRows)}`);
+  }
+  return { ...opened, toolRowsAfterOpen, liveRows: liveRows.length, stoppedRows: stoppedRows.length };
 }
