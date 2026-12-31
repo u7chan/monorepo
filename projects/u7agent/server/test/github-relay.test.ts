@@ -3,12 +3,13 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { httpError } from "../src/errors";
 import { parseGithubRemote } from "../src/github-candidate";
-import { createGitRunner } from "../src/github-relay/git-runner";
+import { createGitRunner, restrictsReads } from "../src/github-relay/git-runner";
 import { resolveGithubRelayPort } from "../src/github-relay/port";
 import { GITHUB_RELAY_LIMITS, type GithubRelayLimits } from "../src/github-relay/protocol";
 import { detectSecretContent } from "../src/github-relay/secret-content";
@@ -380,6 +381,17 @@ test(
     assert.equal(existsSync(target), false);
   },
 );
+
+test("a wrapper that ignores the read restriction is detected", options, async (t) => {
+  assert.equal(await restrictsReads(LANDLOCK), true);
+  const dir = mkdtempSync(join(tmpdir(), "github-relay-wrapper-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  // 古いラッパーと同じく、設定を無視して残りの制限だけをかける
+  const outdated = join(dir, "u7agent-landlock");
+  writeFileSync(outdated, `#!/bin/sh\nunset U7AGENT_LANDLOCK_READ_ROOTS\nexec ${LANDLOCK} "$@"\n`, { mode: 0o755 });
+  assert.equal(await restrictsReads(outdated), false);
+  assert.equal(await restrictsReads(join(dir, "missing")), false);
+});
 
 test("the relay port is never one that the sandbox bash can reach", () => {
   assert.equal(resolveGithubRelayPort(undefined), 9419);

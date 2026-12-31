@@ -10,7 +10,7 @@ import { serve } from "@hono/node-server";
 import { messageFor } from "../errors";
 import { probeLandlockStatus, landlockUnavailableMessage, resolveLandlockWrapper } from "../sandbox/landlock";
 import { createGithubCandidateStore } from "./candidates";
-import { createGitRunner, GIT_SYSTEM_READ_ROOTS } from "./git-runner";
+import { createGitRunner, GIT_SYSTEM_READ_ROOTS, restrictsReads } from "./git-runner";
 import { createGithubApp, GITHUB_APP_KEY_ENV, loadGithubAppCredentials } from "./github-app";
 import { resolveGithubRelayPort } from "./port";
 import { GITHUB_RELAY_LIMITS } from "./protocol";
@@ -28,10 +28,17 @@ async function main() {
   const credentials = loadGithubAppCredentials(process.env, [...GIT_SYSTEM_READ_ROOTS, workDir]);
   delete process.env[GITHUB_APP_KEY_ENV];
   if (!credentials) console.warn("[u7agent-github-relay] GitHub App が未設定のため、候補の作成と公開はできません");
-  const landlock = await probeLandlockStatus(resolveLandlockWrapper());
+  const landlockExec = resolveLandlockWrapper();
+  const landlock = await probeLandlockStatus(landlockExec);
   if (landlock.state !== "enabled") throw new Error(landlockUnavailableMessage(landlock));
+  if (!landlockExec || !(await restrictsReads(landlockExec))) {
+    throw new Error(
+      "Landlock のラッパーが読み取りの制限に対応していません。イメージを作り直すか、`pnpm dev` を実行してラッパーを更新してください",
+    );
+  }
 
   const git = createGitRunner({
+    landlockExec,
     readable: [workDir],
     memoryBytes: GITHUB_RELAY_LIMITS.gitMemoryBytes,
     fileBytes: GITHUB_RELAY_LIMITS.basePackBytes,

@@ -2,10 +2,10 @@
  * 中継の git 実行。未信頼のオブジェクトを読むため、環境を継承せず、Landlock で読み書きの範囲と通信先を絞る。
  * 親の `/proc/<pid>/environ` も鍵のファイルも読めないので、中継が持つ秘密値はここから届かない。
  */
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import type { Readable } from "node:stream";
 import { httpError } from "../errors";
-import { landlockRulesEnv, resolveLandlockWrapper } from "../sandbox/landlock";
+import { LANDLOCK_PROBE_TIMEOUT_MS, landlockRulesEnv, resolveLandlockWrapper } from "../sandbox/landlock";
 import {
   killProcessTree,
   resolveTrustedExecutable,
@@ -88,6 +88,31 @@ const FIXED_CONFIG = [
 
 // メモリとファイルサイズの上限を付けてから git に置き換わる
 const LIMITED_EXEC = 'ulimit -c 0 && ulimit -v "$1" && ulimit -f "$2" && shift 2 && exec "$@"';
+
+/** どの環境にもあり、誰でも読めて、`GIT_SYSTEM_READ_ROOTS` に含まれないファイル */
+const READ_PROBE_PATH = "/etc/passwd";
+
+/** 読み取りの制限に対応しない古いラッパーは設定を黙って無視するため、実際に読めないことを確かめる */
+export function restrictsReads(landlockExec: string): Promise<boolean> {
+  const shell = resolveTrustedExecutable("bash", RUNTIME_PROBE_PATH_DIRS);
+  if (!shell) return Promise.resolve(false);
+  const script = 'echo ready; read -r _ < "$1" && echo leaked; exit 0';
+  return new Promise((resolve) => {
+    execFile(
+      landlockExec,
+      ["--norc", "-c", script, "probe", READ_PROBE_PATH],
+      {
+        cwd: "/",
+        timeout: LANDLOCK_PROBE_TIMEOUT_MS,
+        env: {
+          ...runtimeProbeEnv(RUNTIME_PROBE_PATH_DIRS),
+          ...landlockRulesEnv({ shell, roots: [], readRoots: GIT_SYSTEM_READ_ROOTS, allowedPorts: "" }),
+        },
+      },
+      (error, stdout) => resolve(!error && stdout === "ready\n"),
+    );
+  });
+}
 
 /** 引数は他のプロセスから読めるため、環境変数で渡す */
 function githubAuthEnv(token: string): NodeJS.ProcessEnv {
