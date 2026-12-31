@@ -398,6 +398,8 @@ test("定型プロンプトと併用した本文側のスキルは、展開さ�
         { prompt: "次の表を作る", body: "/skill:serve 短く", title: "短く" },
         { prompt: "次の表を作る", body: "/skill:serve", title: "serve" },
         { prompt: "/skill:serve 固定の指示", body: "/skill:serve 短く", title: "短く" },
+        { prompt: "例 /skill:serve", body: "/skill:serve 短く", title: "短く" },
+        { prompt: "/skill:nonexistent-example /skill:serve 固定", body: "/skill:serve 短く", title: "短く" },
         {
           prompt: "次の表を作る",
           body: "/skill:serve /skill:nonexistent-example 短く",

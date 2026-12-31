@@ -90,12 +90,7 @@ export function titleRequestOf(text: string, options: { recognizedSkillCount?: n
   return trimmed;
 }
 
-/**
- * タイトル用の文字列 (`titleSource`) の先頭に並ぶ `/skill:` のうち、送信で実際に展開された数。
- * client は定型プロンプトを結合するとき、本文側の指定を送信本文の先頭へ移す。そこで送信本文に残った続きから
- * 移された指定の範囲を割り出し、その位置が展開された範囲に入る分だけを数える。
- * 名前だけで照合しないのは、定型プロンプト側の同名の展開を、展開されていない本文側の指定へ流用してしまうため。
- */
+/** `titleSource` の先頭に並ぶ `/skill:` のうち、送信で展開された数 (判定の規則は docs/session-title.md) */
 export function recognizedTitleSkillCount(input: {
   titleSource: string;
   sentText: string;
@@ -105,23 +100,17 @@ export function recognizedTitleSkillCount(input: {
   const title = parseSkillCommands(input.titleSource.trim());
   const sent = parseSkillCommands(input.sentText.trim());
   if (!title || !sent) return 0;
-  const sentArgs = collapseWhitespace(sent.args);
-  const restAfter = (count: number) =>
-    collapseWhitespace([...title.names.slice(count).map((name) => SKILL_COMMAND_PREFIX + name), title.args].join(" "));
+  const remainsInSent = (rest: string) => rest === "" || sent.args === rest || sent.args.endsWith(`\n\n${rest}`);
   let moved = 0;
-  while (moved < title.names.length && !sentArgs.endsWith(restAfter(moved))) moved += 1;
-  if (moved === 0 || !sentArgs.endsWith(restAfter(moved))) return 0;
-  // 同じ並びが複数あるときは後ろを採る (定型プロンプト側の指定が先に並ぶ)
-  for (let start = sent.names.length - moved; start >= 0; start -= 1) {
-    if (title.names.slice(0, moved).every((name, index) => sent.names[start + index] === name)) {
-      return Math.min(moved, Math.max(0, input.expandedCount - start));
-    }
+  let rest = input.titleSource.trim();
+  while (!remainsInSent(rest)) {
+    if (moved === title.names.length) return 0;
+    rest = rest.replace(/^\S+\s*/, "");
+    moved += 1;
   }
-  return 0;
-}
-
-function collapseWhitespace(text: string): string {
-  return text.replace(/\s+/g, " ").trim();
+  const names = title.names.slice(0, moved);
+  const start = sent.names.findIndex((_, index) => names.every((name, offset) => sent.names[index + offset] === name));
+  return start < 0 ? 0 : Math.min(moved, Math.max(0, input.expandedCount - start));
 }
 
 /** タイトルとして保存する形。改行・連続空白を 1 行へ畳み、先頭 TITLE_MAX 文字に切る */

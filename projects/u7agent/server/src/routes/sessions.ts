@@ -418,10 +418,7 @@ export function createSessionRoutes({
         prompt,
         attachments.map((path) => workspaceAbs(store.rootCwd, path)),
       );
-      // 展開後の本文でタイトルを作ると `<skill …>` が並ぶので、ユーザーが打った本文を使う。
-      // 定型プロンプトの結合前の本文が届いていれば、それを優先する (タイトルから固定文を除く)。
-      // スキル参照は、その本文の指定が実際に展開されたときだけ外す (未知の `/skill:` は残し、
-      // 定型プロンプト側のスキルの展開結果を流用しない)
+      // タイトルは展開前の本文から作る (展開後だと `<skill …>` が混ざる)。規則は docs/session-title.md
       const postOptions = {
         titleSource,
         recognizedSkillCount: recognizedTitleSkillCount({
