@@ -1,7 +1,6 @@
 /**
- * 定型プロンプトのマスタのカタログ。保存はアプリデータの SQLite (app-db.ts) で、
- * エージェントからの参照は `promptIds` の順序付き配列として持つ (docs/api-catalog.md)。
- * マスタはアプリ共通で、エージェントやスペースに所有させない。
+ * アプリ共通の定型プロンプトマスタ (SQLite 保存、エージェントからは `promptIds` 順序付き参照)。
+ * エージェントやスペースに所有させない (docs/api-catalog.md)。
  */
 import { randomUUID } from "node:crypto";
 import type { AppDb, PromptRow } from "./app-db";

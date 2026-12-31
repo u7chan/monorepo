@@ -1,7 +1,6 @@
 /**
- * 会話タイトルの AI 要約を 1 回だけ実行する補助呼び出し。会話の SDK セッションへメッセージを足さず、
- * 要約モデルへの独立した短いリクエストとして送る (ツール無し・入出力の上限つき)。
- * いつ・何回呼ぶかは会話ストアが決め、ここは 1 回の生成と結果の検証だけを持つ。
+ * 会話タイトル AI 要約の単発補助呼び出し (SDK セッション非汚染、ツールなし・入出力上限付き)。
+ * 呼出頻度と時期は会話ストアが決め、ここは 1 回の生成と検証のみ担う。
  */
 import { randomUUID } from "node:crypto";
 import type { Api, AssistantMessage, Context, Model as PiAiModel } from "@earendil-works/pi-ai";

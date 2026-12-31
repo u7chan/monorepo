@@ -1,7 +1,6 @@
 /**
- * BFF ローカルの `generate_speech` ツール。サンドボックス実行のリモート定義とは別の層で、
- * `PI_AGENT_TOOLS`（サンドボックスの allowlist）の影響を受けない。
- * 有効化はセッション作成時に固定し、execute は毎回現在の settings を読む（docs/speech-generation.md）。
+ * BFF ローカルの `generate_speech` ツール (`PI_AGENT_TOOLS` allowlist の影響外)。
+ * 有効化はセッション作成時に固定し、execute は毎回現在の settings を読む (docs/speech-generation.md)。
  */
 import { Type, type Static } from "typebox";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";

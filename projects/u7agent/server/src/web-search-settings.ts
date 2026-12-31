@@ -1,7 +1,6 @@
 /**
- * 設定 → Web 検索のサービス。アプリ DB の 1 行を正として有効 / 無効と既定 provider を持ち、
- * provider ごとの APIキーは別テーブルへ 1 行 1 provider で持つ。写しは実行中のセッションが読む PiBff へ
- * ロックの内側で渡す。契約は docs/web-search.md を正とする。
+ * 設定 → Web 検索サービス (DB 1 行を正、provider 別 API キーは別表、ロック内で PiBff へ反映)。
+ * 契約は docs/web-search.md を正とする。
  */
 import {
   APP_SECRET_NOT_STORED_MESSAGE,

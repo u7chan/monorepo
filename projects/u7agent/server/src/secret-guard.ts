@@ -21,9 +21,8 @@ const SUPPLEMENTAL_PROVIDER_ENV_KEYS: Record<string, readonly string[]> = {
 };
 
 /**
- * 各プロバイダーの認証用環境変数のうち設定されている値を保護対象として返す (重複は除く)。
- * MIN_SECRET_LENGTH 未満は自動解決された値にだけ適用し、PI_SECRET_ENV_VARS の明示指定は長さに関係なく保護する。
- * models.json 等の独自プロバイダーは findEnvKeys が解決できないため、その場合は明示指定で追加する。
+ * 認証用環境変数の設定値を保護対象として返す (`MIN_SECRET_LENGTH` 未満の除外は自動解決分のみ、明示指定は長さ不問)。
+ * models.json 等の独自プロバイダーは `findEnvKeys` 非対応のため `PI_SECRET_ENV_VARS` で追加する。
  */
 export function collectSecretValues(
   providers: readonly { id: string }[],

@@ -1,7 +1,6 @@
 /**
- * 共有物のサムネイル。クライアントが canvas で 16:10 に描き直した PNG を受け取るが、
- * 「クライアントが送ったバイト」を信用せずここで構造まで検証する（デコーダの依存は足さない）。
- * 実体は会話ストア / DB の兄弟 (`<storeDir>/shared-thumbnails`) に置き、DB にはメタだけを持つ。
+ * 共有物のサムネイル (`<storeDir>/shared-thumbnails` 保存、DB はメタのみ)。
+ * クライアント送信の PNG バイトは信用せず、デコーダ依存なしで構造まで検証する。
  */
 import { randomBytes } from "node:crypto";
 import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";

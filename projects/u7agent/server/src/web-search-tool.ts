@@ -1,8 +1,6 @@
 /**
- * BFF ローカルの `web_search` ツール。既定の provider（アプリ DB を正とする）を 1 回だけ呼び、
- * 上位 5 件を現在日時行 + 検索プロバイダー行 + 出典一覧 + 抜粋へ整形する。サンドボックスの
- * allowlist (`PI_AGENT_TOOLS`) の外にあり、上流の応答本文と失敗理由はモデル・ログ・UI へ出さない
- * (docs/web-search.md)。
+ * BFF ローカルの `web_search` ツール (既定 provider を 1 回呼び上位 5 件を整形、`PI_AGENT_TOOLS` 外)。
+ * 上流の応答本文と失敗理由はモデル・ログ・UI へ出さない (docs/web-search.md)。
  */
 import { Type, type Static } from "typebox";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";

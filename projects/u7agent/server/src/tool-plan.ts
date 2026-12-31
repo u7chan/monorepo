@@ -62,11 +62,8 @@ export interface SessionToolPlan {
 }
 
 /**
- * セッションへ公開するツールの実効。エージェント定義の許可リスト (undefined = 全部 ON、`[]` = すべて OFF) と
- * アプリ側の実効 (レジストリの可否) の積をここ 1 箇所で取り、`tools` の名前と customTools の enabled へ
- * 同じ結果を渡す。作業ツールはレジストリで引かない: `PI_AGENT_TOOLS` の設定ミスは
- * `createRemoteToolDefinitions` の `UnknownRemoteToolError` で検出する既存の規則を残すため (積でしか効かない)。
- * 子は作業ツールだけを引き継ぎ、アプリのツールは公開しない。
+ * 公開ツールの実効 (許可リスト `undefined`=全部 ON/`[]`=全部 OFF とアプリ可否の積。子は作業ツールのみ)。
+ * `PI_AGENT_TOOLS` の設定ミス検出 (`UnknownRemoteToolError`) を残すため作業ツールはレジストリで引かない。
  */
 export function sessionToolPlan(input: {
   base: readonly string[];

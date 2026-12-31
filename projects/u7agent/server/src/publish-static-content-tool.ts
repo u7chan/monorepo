@@ -1,7 +1,6 @@
 /**
- * BFF ローカルの `publish_static_content` ツール。会話の成果物を、ユーザーの承認を得て Cloudflare へ公開する。
- * モデルには対象と提案だけを書かせ、公開する内容の確定・承認の要否・資格情報は BFF 側に閉じる
- * (docs/static-sharing-design.md#エージェントからの公開)。
+ * 成果物をユーザー承認後に Cloudflare へ公開する `publish_static_content` ツール。
+ * モデルは対象と提案のみ指定し、内容確定・承認要否・資格情報は BFF 側に閉じる (docs/static-sharing-design.md#エージェントからの公開)。
  */
 import { Type, type Static } from "typebox";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";

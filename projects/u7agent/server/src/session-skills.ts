@@ -1,12 +1,6 @@
 /**
- * セッションで使えるスキルの一覧と `/skill:` の展開。SDK の `_expandSkillCommand` は BFF プロセスの
- * `readFileSync` で本文を読むため、Docker (BFF に作業領域が無い) ではファイル / 組み込みの
- * どちらも展開できない。そこで**アプリ側**で本文を取り直してから `prompt()` へ渡す。
- *
- * 一覧と展開は同じ解決 (user > builtin) を共有する。名前だけで選ぶため、
- * 同名の下位スコープは展開対象にならず、一覧では shadowed / shadowedBy として見せる。
- * 本文の取得元はスコープごとに違う (ファイル = サンドボックスの preview、組み込み = registry)。
- * スキルの現行定義はファイルと組み込みだけであり、本文は送信時点のものを読む。
+ * スキル一覧と `/skill:` 展開 (Docker では SDK の `readFileSync` が使えないためアプリ側で本文を再取得して渡す)。
+ * 一覧と展開は同じ `user > builtin` 解決を共有し、本文は送信時点のものを読む (ファイルは preview、組み込みは registry)。
  */
 import { stripFrontmatter } from "@earendil-works/pi-coding-agent";
 import { dirname } from "node:path";

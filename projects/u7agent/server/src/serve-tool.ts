@@ -1,7 +1,6 @@
 /**
- * BFF ローカルの `serve` ツール。サンドボックスへ送るリモート定義とは別の層で、
- * 起動・停止の実処理は GUI と同じ `ServeService` を共有する (docs/sandbox.md)。
- * 所有者はモデルに申告させず、ツール定義の生成時に渡した会話 id へ束縛する。
+ * BFF ローカルの `serve` ツール (実処理は GUI と同じ `ServeService`、docs/sandbox.md)。
+ * 所有者はモデル申告に任せず、ツール定義生成時の会話 id へ束縛する。
  */
 import { Type, type Static } from "typebox";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
