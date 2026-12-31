@@ -358,6 +358,18 @@ test("rejects content that cannot be confirmed or must not be published", option
   await f.rejects("invalid_commit");
 });
 
+test("accepts moved and restored files whose contents already exist in the base", options, async (t) => {
+  const f = await fixture(t);
+  const text = Array.from({ length: 200 }, (_, index) => `line ${index}\n`).join("");
+  commit(f.upstream, { "deep/er/long.txt": text });
+  commit(f.upstream, { "deep/er/long.txt": "replaced\n" });
+  const repo = f.clone();
+  mkdirSync(join(repo, "moved"));
+  git(repo, "mv", "dir/b.txt", "moved/b.txt");
+  const oid = commit(repo, { "deep/er/long.txt": text, "copy.txt": "one\ntwo\n" });
+  assert.equal((await f.prepare()).candidate.commit.oid, oid);
+});
+
 test("attributes in the commit cannot hide a change from the diff", options, async (t) => {
   const f = await fixture(t);
   commit(f.clone(), { ".gitattributes": "*.txt -diff\n", "a.txt": "one\nhidden?\n" });
@@ -463,9 +475,20 @@ test("rejects unauthenticated requests and malformed bundles", options, async (t
   const valid = bundle("HEAD", "^HEAD^");
   const broken = Buffer.from(valid);
   broken[broken.length - 30]! ^= 0xff;
+  // 差分に出ないオブジェクトを pack に忍ばせた bundle
+  const extra = execFileSync("git", ["hash-object", "-w", "--stdin"], {
+    cwd: repo,
+    input: "hidden\n",
+    encoding: "utf8",
+  });
+  const objects = git(repo, "rev-list", "--objects", "--no-object-names", "HEAD", "^HEAD^");
+  const packed = execFileSync("git", ["pack-objects", "-q", "--stdout"], { cwd: repo, input: `${objects}\n${extra}` });
+  const smuggled = Buffer.concat([valid.subarray(0, valid.indexOf("\n\n") + 2), packed]);
   for (const [body, code] of [
     ["not a bundle", "invalid_bundle"],
     [bundle("HEAD", "v1", "^HEAD^"), "invalid_bundle"],
+    [bundle("v1", "^HEAD^"), "invalid_bundle"],
+    [smuggled, "invalid_objects"],
     [bundle("HEAD"), "not_one_commit"],
     [broken, "invalid_objects"],
   ] as const) {

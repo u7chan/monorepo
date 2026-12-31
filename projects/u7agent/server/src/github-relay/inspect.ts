@@ -20,8 +20,12 @@ const LFS_ATTRIBUTE = /^\s*[^#\s].*\bfilter=lfs\b/;
 export interface InspectInput {
   git: RunGit;
   repo: string;
+  /** base のキャッシュ */
+  baseRepo: string;
   commit: string;
   parent: string;
+  /** bundle で受け取った全オブジェクト */
+  received: readonly string[];
   limits: GithubRelayLimits;
   signal?: AbortSignal | undefined;
 }
@@ -206,6 +210,19 @@ function blobOids(changes: readonly RawChange[]): string[] {
   return [...new Set(oids)];
 }
 
+/** git は base にあるオブジェクトを余分に入れることがある。base にもないものは、確認されないまま残るので断る */
+async function rejectUnneeded(input: InspectInput, needed: ReadonlySet<string>, run: RunNamed): Promise<void> {
+  const extra = input.received.filter((oid) => !needed.has(oid));
+  if (extra.length === 0) return;
+  const known = await run("余分なオブジェクトの確認", ["cat-file", "--batch-check=%(objectname)"], {
+    repo: input.baseRepo,
+    stdin: Buffer.from(`${extra.join("\n")}\n`),
+  });
+  if (/ missing$/m.test(known.stdout.toString("latin1"))) {
+    throw new GithubRelayRejection("invalid_objects", "コミットに含まれないオブジェクトが bundle に入っています");
+  }
+}
+
 /** 中身を読む前に、展開後のサイズを合計する */
 async function checkExpandedSize(input: InspectInput, changes: readonly RawChange[], run: RunNamed): Promise<void> {
   const { limits } = input;
@@ -216,8 +233,10 @@ async function checkExpandedSize(input: InspectInput, changes: readonly RawChang
     input.commit,
     `^${input.parent}`,
   ]);
-  const oids = new Set([...reachable.stdout.toString("latin1").trim().split("\n"), ...blobOids(changes)]);
-  if (reachable.overflow || oids.size > limits.objects + limits.files) throw tooLarge("オブジェクトの数");
+  const needed = new Set(reachable.stdout.toString("latin1").trim().split("\n"));
+  if (!reachable.overflow) await rejectUnneeded(input, needed, run);
+  const oids = new Set([...needed, ...input.received, ...blobOids(changes)]);
+  if (reachable.overflow || oids.size > limits.objects + limits.files * 2) throw tooLarge("オブジェクトの数");
   const sizes = await run("オブジェクトのサイズ確認", ["cat-file", "--batch-check=%(objectsize)"], {
     stdin: Buffer.from(`${[...oids].join("\n")}\n`),
   });

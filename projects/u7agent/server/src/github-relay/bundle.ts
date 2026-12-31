@@ -35,11 +35,12 @@ export async function readBundleHeader(path: string): Promise<BundleHeader> {
   const prerequisites: string[] = [];
   const refs: string[] = [];
   for (const line of lines) {
-    const match = /^(-?)([0-9a-f]{40})(?: |$)/.exec(line);
+    const match = /^(-?)([0-9a-f]{40})(?: (.*))?$/.exec(line);
     if (!match) throw invalid("ヘッダが不正です");
+    if (!match[1] && match[3] !== "HEAD") throw invalid("ref は HEAD だけにしてください");
     (match[1] ? prerequisites : refs).push(match[2]!);
   }
-  if (refs.length !== 1) throw invalid("ref は 1 本だけにしてください");
+  if (refs.length !== 1) throw invalid("ref は HEAD の 1 本だけにしてください");
   if (prerequisites.length !== 1) {
     throw new GithubRelayRejection("not_one_commit", `コミットの親が 1 つに決まりません。${ONE_COMMIT_HINT}`);
   }

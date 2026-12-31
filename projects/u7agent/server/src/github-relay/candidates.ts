@@ -4,7 +4,7 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
-import { mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -213,6 +213,29 @@ export async function createGithubCandidateStore(options: GithubCandidateStoreOp
     return { baseDir, baseOid };
   };
 
+  /** 受け取ったオブジェクト。`--fix-thin` が base から補ったものは pack の末尾に付くので、位置で除く */
+  const listReceivedObjects = async (repo: string, count: number, signal?: AbortSignal): Promise<string[]> => {
+    const packDir = join(repo, "objects", "pack");
+    const index = (await readdir(packDir)).find((name) => name.endsWith(".idx"));
+    if (!index) throw new GithubRelayRejection("invalid_objects", "コミットに必要なオブジェクトが足りません");
+    const listed = await git({
+      repo,
+      args: ["show-index"],
+      stdin: await readFile(join(packDir, index)),
+      maxOutputBytes: 8 * 1024 * 1024,
+      signal,
+    });
+    if (!listed.ok) throw gitFailure("受け取ったオブジェクトの一覧", listed);
+    return listed.stdout
+      .toString("latin1")
+      .trim()
+      .split("\n")
+      .map((line) => line.split(" "))
+      .sort((a, b) => Number(a[0]) - Number(b[0]))
+      .slice(0, count)
+      .map((entry) => entry[1]!);
+  };
+
   const build = async (
     input: CreateCandidateInput,
     id: string,
@@ -266,9 +289,12 @@ export async function createGithubCandidateStore(options: GithubCandidateStoreOp
     }
     await rm(bundlePath, { force: true });
 
+    const received = await listReceivedObjects(repo, header.objects, signal);
     const { contents, ...inspected } = await inspectCommit({
       git,
       repo,
+      baseRepo: baseDir,
+      received,
       commit: header.commit,
       parent: header.parent,
       limits,
