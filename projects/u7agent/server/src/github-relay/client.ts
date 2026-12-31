@@ -1,11 +1,24 @@
 /** BFF から GitHub 中継を呼ぶクライアント。拒否の理由と対処は、文言を変えずに呼び出し側へ返す。 */
+import { z } from "zod";
 import { readCappedBody } from "../bounded-body";
 import { httpError } from "../errors";
 import { startRequestDeadline } from "../request-deadline";
-import { GithubCandidateCreatedSchema, GithubRelayRejection, type GithubCandidateCreated } from "./protocol";
+import {
+  GithubCandidateCreatedSchema,
+  GithubPublicationSchema,
+  GithubRelayRejection,
+  GithubRelayRepositorySchema,
+  type GithubCandidateCreated,
+  type GithubPublication,
+  type GithubPullRequestText,
+  type GithubRelayRepository,
+} from "./protocol";
 
 /** 検査の待ち行列と base の取得を含む、1 件の期限 */
 const CREATE_TIMEOUT_MS = 15 * 60_000;
+/** base の取得、push、GitHub API の呼び出しを含む。切れても中継の処理は続くので、`publication` で結果を確かめる */
+const PUBLISH_TIMEOUT_MS = 30 * 60_000;
+const GITHUB_TIMEOUT_MS = 2 * 60_000;
 const REQUEST_TIMEOUT_MS = 15_000;
 /** 制御文字の多い本文は、JSON にすると数倍に膨らむ */
 const MAX_RESPONSE_BYTES = 64 * 1024 * 1024;
@@ -19,6 +32,17 @@ export interface GithubRelayClient {
     signal?: AbortSignal | undefined;
   }): Promise<GithubCandidateCreated>;
   deleteCandidate(id: string): Promise<void>;
+  /** GitHub App で選ばれている公開リポジトリ */
+  repositories(signal?: AbortSignal): Promise<GithubRelayRepository[]>;
+  /** 候補に PR の題名と本文を加えて固定する。書き込みはしない */
+  preparePublication(input: { candidateId: string } & GithubPullRequestText): Promise<GithubPublication>;
+  publication(id: string): Promise<GithubPublication>;
+  /** ユーザーが承認した後にだけ呼ぶ */
+  executePublication(id: string): Promise<GithubPublication>;
+  /** PR の作成だけをやり直す */
+  createPullRequest(id: string): Promise<GithubPublication>;
+  /** GitHub の状態と照合する。書き込みはしない */
+  checkPublication(id: string): Promise<GithubPublication>;
 }
 
 /** 未設定なら undefined。GitHub 連携を使えない配備として扱う */
@@ -63,6 +87,17 @@ export function createGithubRelayClient(options: {
     }
   };
 
+  const parse = <T>(schema: z.ZodType<T>, text: string): T => {
+    const parsed = schema.safeParse(parseJson(text));
+    if (!parsed.success) throw httpError(502, "GitHub 中継の応答が不正です");
+    return parsed.data;
+  };
+
+  const publication = async (id: string, action = "", timeoutMs = REQUEST_TIMEOUT_MS): Promise<GithubPublication> => {
+    const path = `/v1/publications/${encodeURIComponent(id)}${action}`;
+    return parse(GithubPublicationSchema, await request(path, { method: action ? "POST" : "GET" }, timeoutMs));
+  };
+
   return {
     async createCandidate({ owner, repo, base, bundle, signal }) {
       const query = new URLSearchParams({ owner, repo, ...(base === undefined ? {} : { base }) });
@@ -72,13 +107,23 @@ export function createGithubRelayClient(options: {
         CREATE_TIMEOUT_MS,
         signal,
       );
-      const parsed = GithubCandidateCreatedSchema.safeParse(parseJson(text));
-      if (!parsed.success) throw httpError(502, "GitHub 中継の応答が不正です");
-      return parsed.data;
+      return parse(GithubCandidateCreatedSchema, text);
     },
     async deleteCandidate(id) {
       await request(`/v1/candidates/${encodeURIComponent(id)}`, { method: "DELETE" }, REQUEST_TIMEOUT_MS);
     },
+    async repositories(signal) {
+      const text = await request("/v1/repositories", {}, GITHUB_TIMEOUT_MS, signal);
+      return parse(z.object({ repositories: z.array(GithubRelayRepositorySchema) }), text).repositories;
+    },
+    async preparePublication(input) {
+      const init = { method: "POST", body: JSON.stringify(input) };
+      return parse(GithubPublicationSchema, await request("/v1/publications", init, REQUEST_TIMEOUT_MS));
+    },
+    publication: (id) => publication(id),
+    executePublication: (id) => publication(id, "/execute", PUBLISH_TIMEOUT_MS),
+    createPullRequest: (id) => publication(id, "/pull-request", PUBLISH_TIMEOUT_MS),
+    checkPublication: (id) => publication(id, "/check", GITHUB_TIMEOUT_MS),
   };
 }
 

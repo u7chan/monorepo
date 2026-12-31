@@ -1,196 +1,28 @@
-// 会話のコミットが候補になるまでを、実物の git・サンドボックスサービス・中継・Landlock で通す。
-// GitHub だけをローカルの bare リポジトリに置き換え、listen も外部接続もしない。
-// git か Landlock の無い環境では skip する (CI の test イメージには両方ある)。
+// 会話のコミットが候補になるまでを通す。git か Landlock の無い環境では skip する (CI の test イメージには両方ある)。
 
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { execFileSync, spawnSync } from "node:child_process";
-import {
-  chmodSync,
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import test, { after, type TestContext } from "node:test";
-import { fileURLToPath } from "node:url";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import test from "node:test";
 import { httpError } from "../src/errors";
-import { parseGithubRemote, prepareGithubCandidate } from "../src/github-candidate";
-import { createGithubCandidateStore } from "../src/github-relay/candidates";
-import { createGithubRelayClient } from "../src/github-relay/client";
+import { parseGithubRemote } from "../src/github-candidate";
 import { createGitRunner } from "../src/github-relay/git-runner";
 import { resolveGithubRelayPort } from "../src/github-relay/port";
-import { GITHUB_RELAY_LIMITS, GithubRelayRejection, type GithubRelayLimits } from "../src/github-relay/protocol";
+import { GITHUB_RELAY_LIMITS, type GithubRelayLimits } from "../src/github-relay/protocol";
 import { detectSecretContent } from "../src/github-relay/secret-content";
-import { createGithubRelayService } from "../src/github-relay/service";
-import { createSecretMasker } from "../src/redact";
-import { createSandboxToolClient } from "../src/sandbox/client";
-import { createSandboxService } from "../src/sandbox/service";
-
-const TOOLS = mkdtempSync(join(tmpdir(), "github-relay-tools-"));
-after(() => rmSync(TOOLS, { recursive: true, force: true }));
-// 配布イメージと同じく実行権を付けて使う (リポジトリのファイルには付いていない)
-const LANDLOCK = join(TOOLS, "u7agent-landlock");
-copyFileSync(fileURLToPath(new URL("../../scripts/landlock-exec.py", import.meta.url)), LANDLOCK);
-chmodSync(LANDLOCK, 0o755);
-const TOKEN = "test-token-0123456789abcdef";
-const RELAY_TOKEN = "relay-token-0123456789abcdef";
-const REGISTERED_SECRET = "registered-secret-value";
-const available =
-  spawnSync("git", ["--version"]).status === 0 &&
-  Number(spawnSync(LANDLOCK, ["--abi"], { encoding: "utf8" }).stdout) >= 4;
-const options = { skip: available ? false : "git and Landlock are required" };
-
-const GIT_ENV = {
-  ...process.env,
-  GIT_CONFIG_GLOBAL: "/dev/null",
-  GIT_CONFIG_NOSYSTEM: "1",
-  GIT_AUTHOR_NAME: "Author",
-  GIT_AUTHOR_EMAIL: "author@example.com",
-  GIT_COMMITTER_NAME: "Committer",
-  GIT_COMMITTER_EMAIL: "committer@example.com",
-};
-
-function git(cwd: string, ...args: string[]): string {
-  return execFileSync("git", ["-c", "protocol.file.allow=always", ...args], {
-    cwd,
-    env: GIT_ENV,
-    encoding: "utf8",
-    stdio: "pipe",
-  }).trim();
-}
-
-function write(root: string, files: Record<string, string | Buffer>): void {
-  for (const [path, content] of Object.entries(files)) {
-    mkdirSync(dirname(join(root, path)), { recursive: true });
-    writeFileSync(join(root, path), content);
-  }
-}
-
-function commit(repo: string, files: Record<string, string | Buffer>, message = "change"): string {
-  write(repo, files);
-  git(repo, "add", "-A", "-f");
-  git(repo, "commit", "-q", "-m", message);
-  return git(repo, "rev-parse", "HEAD");
-}
-
-interface FixtureOptions {
-  defaultBranch?: string;
-  limits?: Partial<GithubRelayLimits>;
-  authorize?: () => Promise<void>;
-}
-
-async function fixture(t: TestContext, { defaultBranch = "main", limits, authorize }: FixtureOptions = {}) {
-  const root = mkdtempSync(join(tmpdir(), "github-relay-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const upstream = join(root, "upstream");
-  const workspace = join(root, "workspace");
-  const chat = join(workspace, "chat");
-  const workDir = join(root, "relay");
-  mkdirSync(upstream);
-  mkdirSync(chat, { recursive: true });
-  git(upstream, "init", "-q", "-b", defaultBranch);
-  git(upstream, "config", "uploadpack.allowFilter", "true");
-  commit(upstream, { "a.txt": "one\ntwo\n", "old.txt": "old\n", "logo.bin": Buffer.from([0, 1, 2]) }, "first");
-  commit(upstream, { "dir/b.txt": "b\n" }, "second");
-
-  let clock = Date.now();
-  const runner = createGitRunner({
-    landlockExec: LANDLOCK,
-    allowProtocol: "file",
-    memoryBytes: GITHUB_RELAY_LIMITS.gitMemoryBytes,
-    fileBytes: GITHUB_RELAY_LIMITS.basePackBytes,
-    timeoutMs: 30_000,
-  });
-  const store = await createGithubCandidateStore({
-    workDir,
-    git: runner,
-    github: {
-      repository: async (owner, repo) => {
-        if (repo !== "repo") throw httpError(404, "公開リポジトリが見つかりません");
-        return { id: 42, owner, repo, defaultBranch };
-      },
-      headCommit: () => assert.fail("unused"),
-      archive: () => assert.fail("unused"),
-    },
-    ...(limits ? { limits } : {}),
-    ...(authorize ? { authorizeRepository: authorize } : {}),
-    remoteUrl: () => `file://${upstream}`,
-    now: () => clock,
-  });
-  const relayApp = createGithubRelayService({ token: RELAY_TOKEN, store });
-  const relay = createGithubRelayClient({
-    baseUrl: "http://relay.test",
-    token: RELAY_TOKEN,
-    fetchImpl: async (url, init) => relayApp.request(String(url), init),
-  });
-  const service = createSandboxService({
-    token: TOKEN,
-    rootCwd: workspace,
-    homeDir: join(root, "home"),
-    resolveLandlockExec: () => LANDLOCK,
-  });
-  t.after(() => service.close());
-  const sandbox = createSandboxToolClient({
-    baseUrl: "http://sandbox.test",
-    token: TOKEN,
-    fetchImpl: async (url, init) => service.app.request(String(url), init),
-  });
-
-  const clone = (name = "repo", ...args: string[]): string => {
-    git(chat, "clone", "-q", ...args, `file://${upstream}`, name);
-    const repo = join(chat, name);
-    git(repo, "remote", "set-url", "origin", "https://github.com/owner/repo.git");
-    return repo;
-  };
-  const prepare = (directory = "repo", base?: string) =>
-    prepareGithubCandidate({
-      sandbox,
-      relay,
-      masker: createSecretMasker([REGISTERED_SECRET, "multi-line-1\nmulti-line-2"]),
-      cwd: "chat",
-      directory,
-      base,
-    });
-  const rejects = async (code: string, directory?: string, base?: string): Promise<string> => {
-    let message = "";
-    await assert.rejects(prepare(directory, base), (error: unknown) => {
-      assert.ok(error instanceof GithubRelayRejection, String(error));
-      assert.equal(error.code, code, error.message);
-      message = error.message;
-      return true;
-    });
-    assert.deepEqual(leftovers(), [], "サンドボックスに bundle を残さない");
-    return message;
-  };
-  const leftovers = () => readdirSync(chat).filter((name) => name.startsWith(".u7agent"));
-  const storedCandidates = () => readdirSync(join(workDir, "candidates"));
-  const candidateRepo = (id: string) => join(workDir, "candidates", id, "repo.git");
-  return {
-    root,
-    upstream,
-    chat,
-    store,
-    relayApp,
-    relay,
-    runner,
-    clone,
-    prepare,
-    rejects,
-    leftovers,
-    storedCandidates,
-    candidateRepo,
-    advance: (ms: number) => {
-      clock += ms;
-    },
-  };
-}
+import {
+  commit,
+  fixture,
+  git,
+  GIT_ENV,
+  LANDLOCK,
+  options,
+  REGISTERED_SECRET,
+  RELAY_TOKEN,
+  write,
+} from "./github-relay-fixture";
 
 test("turns a commit into a candidate with the same OID and everything that will be published", options, async (t) => {
   const f = await fixture(t);
@@ -562,6 +394,7 @@ test("recognizes GitHub remotes and secrets without matching ordinary text", () 
 
   for (const text of [
     "-----BEGIN OPENSSH PRIVATE KEY-----",
+    `ghs_12345_eyJ${"aB3-".repeat(10)}`,
     `AKIA${"A1".repeat(8)}`,
     `sk-ant-api03-${"aB3_".repeat(10)}`,
     "https://user:long-password@example.com/",

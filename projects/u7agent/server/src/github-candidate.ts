@@ -11,6 +11,7 @@ import {
   ONE_COMMIT_HINT,
   type GithubCandidate,
   type GithubCandidateCreated,
+  type GithubPublication,
 } from "./github-relay/protocol";
 import type { SecretMasker } from "./redact";
 import type { SandboxToolClient } from "./sandbox/client";
@@ -117,6 +118,24 @@ function containsRegisteredSecret({ candidate, contents }: GithubCandidateCreate
   // 複数行の値は差分の行頭記号や削除行で分断されるため、変更後の本文でも照合する
   const texts = [commit.message, diff, ...people, ...files.map((file) => file.path), ...contents];
   return texts.some((text) => [text, text.replaceAll("\r\n", "\n")].some((form) => masker.mask(form) !== form));
+}
+
+/** 候補に PR の題名と本文を加えて固定する。登録済みの秘密値は中継へ渡さず、ここで照合する */
+export async function prepareGithubPublication(input: {
+  relay: GithubRelayClient;
+  masker: SecretMasker;
+  candidateId: string;
+  title: string;
+  body: string;
+}): Promise<GithubPublication> {
+  const { relay, masker, candidateId, title, body } = input;
+  if ([title, body, body.replaceAll("\r\n", "\n")].some((text) => masker.mask(text) !== text)) {
+    throw new GithubRelayRejection(
+      "secret",
+      "u7agent に登録した秘密情報が、PR の題名か本文に含まれています。取り除いてください",
+    );
+  }
+  return relay.preparePublication({ candidateId, title, body });
 }
 
 export async function prepareGithubCandidate(input: PrepareGithubCandidateInput): Promise<PreparedGithubCandidate> {

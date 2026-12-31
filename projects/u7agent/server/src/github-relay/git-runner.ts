@@ -33,6 +33,8 @@ export interface GitRun {
   writable?: string;
   /** 443 だけを開く。省略は通信なし */
   network?: boolean;
+  /** github.com への認証に使う installation access token */
+  token?: string;
   stdin?: Buffer | Readable;
   maxOutputBytes?: number;
   timeoutMs?: number;
@@ -63,6 +65,16 @@ const FIXED_CONFIG = [
 
 // メモリとファイルサイズの上限を付けてから git に置き換わる
 const LIMITED_EXEC = 'ulimit -c 0 && ulimit -v "$1" && ulimit -f "$2" && shift 2 && exec "$@"';
+
+/** 引数は他のプロセスから読めるため、環境変数で渡す */
+function githubAuthEnv(token: string): NodeJS.ProcessEnv {
+  const basic = Buffer.from(`x-access-token:${token}`).toString("base64");
+  return {
+    GIT_CONFIG_COUNT: "1",
+    GIT_CONFIG_KEY_0: "http.https://github.com/.extraHeader",
+    GIT_CONFIG_VALUE_0: `Authorization: Basic ${basic}`,
+  };
+}
 
 export function createGitRunner(options: GitRunnerOptions): RunGit {
   const gitPath = options.gitPath ?? resolveTrustedExecutable("git", RUNTIME_PROBE_PATH_DIRS);
@@ -102,6 +114,7 @@ export function createGitRunner(options: GitRunnerOptions): RunGit {
             GIT_NO_REPLACE_OBJECTS: "1",
             GIT_TERMINAL_PROMPT: "0",
             GIT_ALLOW_PROTOCOL: options.allowProtocol ?? "https",
+            ...(run.token === undefined ? {} : githubAuthEnv(run.token)),
             ...landlockRulesEnv({
               shell,
               roots: [{ path: "/dev/null" }, ...(run.writable ? [{ path: run.writable }] : [])],

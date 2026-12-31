@@ -10,8 +10,11 @@ import { messageFor } from "../errors";
 import { probeLandlockStatus, landlockUnavailableMessage, resolveLandlockWrapper } from "../sandbox/landlock";
 import { createGithubCandidateStore } from "./candidates";
 import { createGitRunner } from "./git-runner";
+import { createGithubApp, GITHUB_APP_KEY_ENV, loadGithubAppCredentials } from "./github-app";
 import { resolveGithubRelayPort } from "./port";
 import { GITHUB_RELAY_LIMITS } from "./protocol";
+import { createGithubPublications } from "./publications";
+import { createGithubRemote } from "./remote";
 import { createGithubRelayService } from "./service";
 
 const SWEEP_INTERVAL_MS = 60_000;
@@ -19,6 +22,9 @@ const SWEEP_INTERVAL_MS = 60_000;
 async function main() {
   const port = resolveGithubRelayPort(process.env.GITHUB_RELAY_PORT);
   const hostname = process.env.GITHUB_RELAY_HOST || "0.0.0.0";
+  const credentials = loadGithubAppCredentials(process.env);
+  delete process.env[GITHUB_APP_KEY_ENV];
+  if (!credentials) console.warn("[u7agent-github-relay] GitHub App が未設定のため、候補の作成と公開はできません");
   const landlock = await probeLandlockStatus(resolveLandlockWrapper());
   if (landlock.state !== "enabled") throw new Error(landlockUnavailableMessage(landlock));
 
@@ -28,12 +34,37 @@ async function main() {
     timeoutMs: GITHUB_RELAY_LIMITS.gitCommandMs,
   });
   const workDir = resolve(process.env.GITHUB_RELAY_DIR || join(homedir(), ".local", "share", "u7agent-github-relay"));
-  const store = await createGithubCandidateStore({ workDir, git });
-  const app = createGithubRelayService({ token: process.env.PI_GITHUB_RELAY_TOKEN?.trim() ?? "", store });
+  const github = createGithubApp({ credentials });
+  const store = await createGithubCandidateStore({
+    workDir,
+    git,
+    authorizeRepository: (repository, signal) => github.requireRepository(repository, signal),
+  });
+  const publications = await createGithubPublications({
+    dir: join(workDir, "publications"),
+    store,
+    app: github,
+    remote: createGithubRemote({ git, workDir, timeoutMs: GITHUB_RELAY_LIMITS.pushMs }),
+  });
+  const app = createGithubRelayService({
+    token: process.env.PI_GITHUB_RELAY_TOKEN?.trim() ?? "",
+    store,
+    app: github,
+    publications,
+  });
   const server = serve({ fetch: app.fetch, port, hostname }, (info) => {
     console.log(`[u7agent-github-relay] http://${hostname}:${info.port}`);
   });
-  const sweeper = setInterval(() => void store.sweep().catch(() => {}), SWEEP_INTERVAL_MS);
+  const sweeper = setInterval(
+    () =>
+      void store
+        .sweep()
+        .then(() => publications.sweep())
+        .catch(() => {}),
+    SWEEP_INTERVAL_MS,
+  );
+
+  void publications.recover();
 
   const shutdown = () => {
     clearInterval(sweeper);
