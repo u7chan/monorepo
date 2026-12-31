@@ -4,12 +4,20 @@
  */
 import type { GithubPublicationState, GithubPullRequestCard } from "../types";
 import { createRequestGate } from "../hooks/requestGate";
+import type { GithubPublishBlocked } from "./composerSettings";
 import type { ToolCard } from "./chatTypes";
 import type { PublishTone } from "./publishApproval";
 
 export const GITHUB_PUBLISH_LABEL = "GitHub への PR 作成";
 export const GITHUB_PUBLISH_NOTE =
   "オンにすると、エージェントが PR を提案できます。公開の前に毎回カードを出し、内容の確認と PIN の入力を求めます。通信モードが Auto でも省きません。";
+export const GITHUB_PUBLISH_BLOCKED_NOTES: Record<GithubPublishBlocked, string> = {
+  agent: "このエージェントでは github_pull_request がオフです。エージェントの編集の「ツール」でオンにすると使えます。",
+  session:
+    "この会話は、github_pull_request がオフのときに始まりました。オンのエージェントで新しい会話を始めると使えます。",
+  "session-agent":
+    "このエージェントでは github_pull_request がオフです。エージェントの編集の「ツール」でオンにすると、新しい会話から使えます。",
+};
 export const PULL_REQUEST_PUBLIC_NOTE =
   "「PR を作る」を押した時点で、この内容は GitHub に公開され、誰でも読めるようになります。始めた後は取り消せません。";
 export const PULL_REQUEST_UNCOMMITTED_NOTE =

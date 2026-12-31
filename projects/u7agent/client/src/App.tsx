@@ -948,6 +948,7 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
               toolCatalog={app.catalog.tools}
               githubPublishAvailable={app.health?.githubPublishAvailable === true}
               onOpenAgentTools={refreshAgentTools}
+              onEditAgent={() => openSettingsSection("agents")}
               mode={layout}
               attachments={app.attachments}
               suggestion={suggestionChip.active}
