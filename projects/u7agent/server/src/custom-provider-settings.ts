@@ -1,9 +1,6 @@
 /**
- * 設定 → モデルのカスタムプロバイダー (定義・SDK 登録・未反映の記録・削除待ちの tombstone)。
- * アプリ DB の `custom_providers` を希望状態の正として先に確定し、SDK の runtime overlay へ写す。
- * 写しに失敗しても DB は戻さず degraded として記録し、再同期 / 次回変更 / 再起動で収束させる。
- * 変更の直列化はキー変更と同じロック、未反映の印は同じ表を ModelSettingsService と共有する。
- * 契約と残存リスクは docs/model-settings.md を正とする。
+ * カスタムプロバイダー管理 (`custom_providers` を正に確定し SDK overlay へ反映。失敗時は degraded で収束、docs/model-settings.md)。
+ * 変更の直列化ロックと未反映の記録表は ModelSettingsService と共有する。
  */
 import type { CustomProviderRow } from "./app-db";
 import {
@@ -120,9 +117,7 @@ export class CustomProviderSettings {
   }
 
   /**
-   * 起動時のカスタム provider の適用。復号 → retainSecret → 検証 → register → key 適用の順を守る。
-   * 復号 / 検証に失敗した行は register せず degraded として残し (平文へフォールバックしない)、
-   * キーの適用に失敗しても register 済みの ID は外さない (定義は使え、再同期でキーだけ戻せる)。
+   * 起動時適用: 復号 → retainSecret → 検証 → register → key 適用の順 (復号/検証失敗は register せず degraded、key 失敗でも register 済は残す)。
    * 戻り値は `provider_credentials` の行を抑えるべき id の集合。
    */
   async applyStored(): Promise<Set<string>> {
@@ -298,9 +293,8 @@ export class CustomProviderSettings {
   }
 
   /**
-   * カスタムプロバイダーの `/models` を 1 回だけ叩いて、接続の分類と選べるモデル ID を返す。
-   * 状態を変えないのでミューテーションロックを取らず、DB も書かない。master key 未設定 / 復号失敗は
-   * 保存を変えないので 503 で閉じる。保存済みキーは応答に載せない。
+   * `/models` を 1 回叩いて接続分類とモデル ID を返す (非変更なのでロック・DB 書込なし、キーは応答に載せない)。
+   * master key 未設定 / 復号失敗は 503 で閉じる。
    */
   async probe(input: { provider?: string; baseUrl: string; apiKey?: string }): Promise<CustomProviderProbeResponse> {
     const typed =
@@ -332,9 +326,8 @@ export class CustomProviderSettings {
   }
 
   /**
-   * 再同期のうち、カスタム provider の DB 行 / 削除待ち tombstone を対象にする部分。
-   * どちらでもないときは undefined を返し、呼び出し側が通常の `provider_credentials` の手順へ進む
-   * (行と tombstone が同じ id に併存する異常状態では行を優先する)。
+   * 再同期のうち DB 行 / tombstone を扱う部分 (両方ある異常状態では行を優先)。
+   * どちらでもなければ undefined を返し、呼び出し側が通常の `provider_credentials` へ進む。
    */
   async resync(provider: string): Promise<CustomProviderOutcome | undefined> {
     if (!this.port.runtime) return notStored(CUSTOM_PROVIDER_RUNTIME_UNAVAILABLE_MESSAGE);
@@ -406,10 +399,8 @@ export class CustomProviderSettings {
   }
 
   /**
-   * カスタムプロバイダーの変更応答。一覧を組めないときも変更は確定しているため、
-   * `applied` / `applied_unsynced` を保って GET と同じ形で返し、次の GET に追随させる。
-   * `known` はこの操作で確定した行で、一覧を読めないときも応答から落とさない
-   * (空配列を返すとクライアントが一覧を置き換え、編集・削除・再同期の導線が消える)。
+   * 変更応答。一覧取得失敗時も変更確定の `applied` / `applied_unsynced` を保ち `known` の行を落とさない
+   * (空配列でクライアントの一覧を置き換えて編集・削除・再同期導線を消さないため)。
    */
   #customOutcome(synced: boolean, known?: CustomProviderRow): CustomProviderOutcome {
     return this.#settledResponse(synced ? "applied" : "applied_unsynced", known);
@@ -481,9 +472,8 @@ export class CustomProviderSettings {
   }
 
   /**
-   * 定義を SDK へ写してキーまで適用する。所有境界 (このプロセスで register した ID だけを触る) を通し、
-   * built-in / models.json と同じ id には register もキー適用もしない。
-   * `row` / `apiKey` を渡すと保存済みの暗号文を復号し直さずにその値を使う。
+   * 定義とキーを SDK へ適用する (このプロセスで register した ID のみ操作し、built-in / models.json には触らない)。
+   * `row` / `apiKey` を渡すと保存済み暗号文を再復号しない。
    */
   async #applyCustomDefinition(
     definition: CustomProviderDefinition,

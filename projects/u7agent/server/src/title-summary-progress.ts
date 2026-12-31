@@ -1,8 +1,6 @@
 /**
- * 会話タイトルの AI 要約の進行 (自動 / 手動の受付、見送りの判定、順番待ち、適用、使用量の記録、取消)。
- * 会話のランとは独立した状態機械なので、SessionStore のライフサイクルとは分けてこの 1 か所に閉じる。
- * record (titleOrigin / titleAttempt / titleTask) の所有は会話ストアに残し、「まだ現役か」「保存」
- * 「resync の配信」「マスク」だけを port から受け取る。
+ * 会話タイトル AI 要約の進行 (ランとは独立した状態機械)。
+ * record (`titleOrigin` / `titleAttempt` / `titleTask`) は会話ストアが所有し、現役確認・保存・resync・マスクは port 経由。
  */
 import { randomBytes } from "node:crypto";
 import { httpError, messageFor } from "./errors";
@@ -78,10 +76,8 @@ export class TitleSummaryProgress {
   }
 
   /**
-   * 判定点 (初めて本文を伴う正常完了が得られたランの直後) で AI 要約を 1 回だけ予約する。
-   * Off・モデル不在・手動改名・依頼本文なしでも判定を残し、後続のターンや設定変更で再走査しない。
-   * 予約は外部呼び出しより先に保存し、保存できないときは生成を始めない (再起動・複数タブ・
-   * クラッシュで重複実行しないための前提)。
+   * 初回本文付き完了ラン直後に AI 要約を 1 回だけ予約 (Off・モデル不在・手動改名・依頼なしでも判定を残し再走査しない)。
+   * 重複実行防止のため予約は外部呼出より先に保存し、保存失敗なら生成を始めない。
    */
   async summarize(record: SessionRecord, run: RunState, assistantText: string | undefined): Promise<void> {
     const host = this.port.host();
@@ -133,9 +129,8 @@ export class TitleSummaryProgress {
   }
 
   /**
-   * 会話メニューからの明示的な再要約。1 会話 1 回の自動要約とは別に、利用者の操作で何度でも実行できる。
-   * 生成を待ってから現在のタイトルと試行を返す (呼び出し側は失敗理由をそのまま画面へ出せる)。
-   * 実行中・圧縮中・別の要約の実行中は受け付けない。
+   * メニューからの明示的な再要約 (自動 1 回とは別に何度でも可)。生成を待って結果を返す。
+   * 実行中・圧縮中・別要約の実行中は受け付けない。
    */
   async summarizeManually(record: SessionRecord): Promise<{ title: string; titleSummary: SessionTitleSummary }> {
     this.port.assertLive(record);
@@ -213,9 +208,8 @@ export class TitleSummaryProgress {
   }
 
   /**
-   * 予約の保存 → 設定の再確認 → 順番待ち → 生成 → 適用。自動 / 手動の違いは入力と shouldStart だけ。
-   * 予約 (pending) と終端 (done / failed / skipped) の両方で resync を配り、一覧と開いている画面の
-   * 状態表示を診断を開かなくても追従させる。
+   * 予約保存 → 設定再確認 → 順番待ち → 生成 → 適用 (自動 / 手動の違いは入力と `shouldStart` のみ)。
+   * 予約 (`pending`) と終端の両方で resync を配り、一覧と開いている画面を追従させる。
    */
   private async runTitleSummary(
     record: SessionRecord,

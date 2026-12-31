@@ -1,9 +1,6 @@
 /**
- * 設定 → コンテンツ生成の試行ジョブ。画面の寿命に縛られず、リクエストの `AbortSignal` にも結び付けない
- * （明示キャンセルとプロセスの close だけが中断する）。状態はメモリのレジストリとアプリ DB の
- * `content_trials` の両方で持ち、再起動でレジストリを失った `running` は `interrupted` に倒す。
- * 成果物はアプリデータ領域の `<storeDir>/trials` に `<trialId>.<ext>` で置き、行にはメタデータだけを持つ
- * （契約は docs/api-settings.md）。
+ * コンテンツ生成の試行ジョブ (画面・リクエスト `AbortSignal` から独立。明示取消と close のみ中断、docs/api-settings.md)。
+ * レジストリと `content_trials` の二重管理で再起動時は `running` → `interrupted`。成果物は `<storeDir>/trials/<trialId>.<ext>`。
  */
 import {
   CONTENT_TRIAL_ARTIFACT_STATES,
@@ -422,9 +419,8 @@ export class ContentTrialsService {
   }
 
   /**
-   * 起動時の再照合。レジストリは空なので、`running` の行はすべて前のプロセスの取り残しとして
-   * `interrupted` に倒す（再開はしない）。倒した後に置き場を照合し、`succeeded` 以外の行にひも付く
-   * 中途ファイルと、行の無いファイルを消す。
+   * 起動時の再照合。レジストリは空なので `running` はすべて `interrupted` に倒す (再開しない)。
+   * 続けて置き場を照合し、`succeeded` 以外や行の無いファイルを消す。
    */
   async applyStored(): Promise<void> {
     try {
@@ -557,10 +553,8 @@ export class ContentTrialsService {
     }
     if (snapshot.apiKey === null) return { status: 503, error: CONTENT_TRIAL_KEY_UNAVAILABLE_MESSAGE };
 
-    // 同じ入力の保存済み成功があれば provider を呼ばない（課金しない。新しい成功としても記録しない）。
-    // 音声は本文に加えてモデル・ボイス・演技指示・話速も、画像は生成パラメータも一致するときだけ再利用する。
-    // `force` は保存済み結果を無視し、結果カードの「別のテイク」だけが使う。
-    // 世代の読み取りは再利用の判定と枠を取る前に済ませ、DB 障害は 503 にして共有枠を漏らさない
+    // 同入力の保存済み成功があれば課金・再記録せず再利用 (音声は条件全部、画像は生成パラメータ一致時。`force` は無視)。
+    // 世代読取は再利用判定・枠確保前に行い、DB 障害を 503 にして共有枠を漏らさない
     let keyEpoch: number;
     try {
       keyEpoch = this.#db.readContentKeyEpoch();
@@ -807,9 +801,8 @@ export class ContentTrialsService {
   }
 
   /**
-   * 置き場の再照合。**`succeeded` + `stored` の行のファイルだけを残し**、それ以外の行にひも付くファイルと
-   * 行の無いファイルを消す。実行中レジストリに居る trial のファイルは、保存直後で終端の DB 更新がまだでも
-   * 消さない（一覧の取得が正常な保存を壊さない）。消した件数を返す。
+   * 置き場の再照合。`succeeded` + `stored` の行のファイルだけを残し、他と孤児を消す (削除件数を返す)。
+   * 実行中レジストリに居る trial のファイルは終端 DB 更新前でも消さない。
    */
   async reconcileArtifacts(): Promise<number> {
     const store = this.#artifacts;
@@ -1371,9 +1364,8 @@ function storageFailure(reason: StorageFailureReason): TerminalDecision {
 }
 
 /**
- * 種別ごとの入力スナップショット。音声は本文に加えてボイス・演技指示・話速を、画像は生成パラメータを
- * 課金前に受け取り、空の音声パラメーターは null（送らない）へ寄せる（BGM はプロンプトだけ）。
- * 画像のパラメータは宣言との突き合わせが要るため、ここでは種別の受理だけを見る。
+ * 課金前の入力スナップショット (音声は条件付きで空値を null 化、BGM はプロンプトのみ)。
+ * 画像パラメータの宣言照合は別で行うため、ここでは種別の受理だけを見る。
  */
 function trialParametersOf(
   kind: ContentTrialKind,

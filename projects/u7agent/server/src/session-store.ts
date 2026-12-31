@@ -385,9 +385,8 @@ export interface EntrySendIds {
 }
 
 /**
- * BFF 専用の未送信記録。受理済みでまだ user entry になっていない送信を残し、再起動後に
- * 「未送信」として見せる。entry と送信の対応は JSONL の entry 自身へ写す (SEND_ID_FIELD /
- * RUN_ID_FIELD) ため、このファイルの書込みだけ失敗しても対応は失われない。
+ * 受理済み未 entry 化の未送信記録 (再起動後の表示用)。
+ * entry との対応の正は JSONL 側 (`SEND_ID_FIELD` / `RUN_ID_FIELD`) のため、書込失敗でも対応は失われない。
  */
 export interface SessionSends {
   unsent: UnsentSend[];
@@ -460,9 +459,8 @@ export function writeSessionSends(storeDir: string, id: string, sends: SessionSe
 }
 
 /**
- * JSONL の user message entry に写した送信IDと実行ID (entry id -> 対応) を集める。対応の正はここで、
- * sends.json の書込みだけ失敗しても再起動後に対応を失わない。entry の存在は JSONL が証明する。
- * 旧保存データ (`u7agentRunId` だけ) は同じ値を送信IDにも補完する。
+ * JSONL の user entry から送信ID・実行IDの対応 (正) を集める (`sends.json` 失敗でも保持)。
+ * 旧データ (`u7agentRunId` のみ) は送信IDへも同じ値を補完する。
  */
 export function entrySendsFromJsonl(entries: SessionEntryLike[]): Map<string, EntrySendIds> {
   const sends = new Map<string, EntrySendIds>();
@@ -519,9 +517,8 @@ function isSystemSections(value: unknown): boolean {
 }
 
 /**
- * system message の toolsAdded。SDK は要素をそのまま Map に入れ (getCurrentTools)、
- * 宣言を比べるときに parameters を JSON に通す (toToolDeclaration)。
- * parameters が無い宣言は、同じ名前の宣言が重なった時点で SyntaxError になる。
+ * system message の `toolsAdded`。SDK が同名宣言の比較で `parameters` を JSON 化するため、
+ * `parameters` 欠落の宣言があると SyntaxError になる。
  */
 function isToolDeclarations(value: unknown): boolean {
   if (value === undefined) return true;
@@ -756,10 +753,8 @@ export async function removeStoreRemnant(storeDir: string, name: string): Promis
 }
 
 /**
- * 会話履歴 (session.jsonl / sends.json) だけを消し、meta.json は残す。スペースの引っ越しは
- * 履歴を破棄するが会話そのものは残すため、フォルダごと消す removeSessionDir は使わない。
- * 無いファイルは成功として扱う (削除の再実行を冪等にする)。確定前の書換えが残した一時ファイルも
- * 旧データを含むため、履歴と同じく一緒に消す。
+ * `session.jsonl` / `sends.json` と確定前の一時ファイルのみを消し `meta.json` は残す (スペース引っ越し用)。
+ * 無いファイルは成功扱いにして再実行を冪等にする。
  */
 export async function removeSessionHistory(storeDir: string, id: string): Promise<void> {
   const dir = sessionDirPath(storeDir, id);

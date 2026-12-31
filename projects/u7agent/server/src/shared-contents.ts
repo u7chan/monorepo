@@ -96,9 +96,8 @@ export const SHARED_CONTENT_NO_INDEX_HTML = "公開するディレクトリに i
 export const SHARED_CONTENT_NOT_DIRECTORY = "公開するディレクトリではありません";
 export const SHARED_CONTENT_BUSY = "公開処理中です。完了してから操作してください";
 /**
- * 実行中の会話の公開を断る理由。受付時の ZIP は live なディレクトリを読むため、実行中は
- * 「index.html は新版・資産は旧版」のような半端なスナップショットが外部公開 URL に載り得る
- * (停止・再公開・削除は成果物を読まないので、実行中も通す)。
+ * 実行中の公開を断る理由。live 読取の ZIP で新版/旧版が混ざり得るため
+ * (成果物を読まない停止・再公開・削除は実行中も通す)。
  */
 export const SHARED_CONTENT_RUNNING = "会話の実行中は公開できません。実行が終わってから共有してください";
 /** エージェントの公開で、呼び出した会話だけを例外にしたときの理由 */
@@ -414,9 +413,8 @@ export class SharedContentsService {
   }
 
   /**
-   * サムネイルの差し替え。公開状態を見ない（公開中でも差し替えられる）。
-   * 版は単調増加にし、版ごとに別のファイルへ書く。行の更新に失敗したら追加した版だけを消すので、
-   * 以前の画像は残る（未保存が確定した失敗で既存を保持する）。
+   * サムネイル差替 (公開中でも可)。版は単調増加で別ファイルに書き、
+   * 行更新に失敗したら追加版だけを消して既存画像を残す。
    */
   async setThumbnail(id: string, bytes: Uint8Array): Promise<SharedContentThumbnail> {
     return this.#mutateThumbnail(id, async () => {
@@ -1325,10 +1323,8 @@ export class SharedContentsService {
   }
 
   /**
-   * 停止の失敗。結果不明なら subdomain を照会し、確定できなければ publishing + lastError に留める。
-   * script の不在が確定したときは、外部公開物が無いので公開実績に応じた終端状態へ収束させる。
-   * どの分岐も行を保存してから失敗するので、502 の生成は `stop` の 1 箇所に寄せる
-   * (保存できなかったときは `#persistState` が未保存の 503 を投げる)。
+   * 停止失敗の処理。結果不明なら subdomain を照会し、確定不能なら `publishing` + `lastError` に留める (script 不在は終端収束)。
+   * 全分岐で保存してから失敗するため 502 生成は `stop` に寄せる (未保存時は `#persistState` が 503)。
    */
   async #settleStopFailure(
     row: SharedContentRow,
@@ -1549,9 +1545,8 @@ export class SharedContentsService {
   }
 
   /**
-   * 実行中の会話の公開を断る。作業フォルダを書き換えている最中の ZIP は半端なスナップショットになり得て、
-   * 公開は取り消しの効かない外部公開なので、受付で止める (`stop` / `resume` / `remove` / `rename` は通す)。
-   * 見るのは公開元の会話だけでなく、同じ cwd を使う会話全体 (旧形式の分岐は cwd を共有する)。
+   * 同じ cwd を使う会話全体 (旧形式分岐は cwd 共有) が実行中なら公開を拒否する。
+   * 外部公開は取消不能なため半端な ZIP を防ぐ (`stop` / `resume` / `remove` / `rename` は通す)。
    */
   #assertWorkdirIdle(workdir: string): void {
     if (this.#sessions.busyInWorkdir(workdir)) throw httpError(409, SHARED_CONTENT_RUNNING);
