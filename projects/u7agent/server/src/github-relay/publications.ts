@@ -28,6 +28,8 @@ const HEAD_RETRY_DELAY_MS = 2000;
 
 const NOTHING_PUBLISHED = "公開されたブランチはありません。もう一度公開するには、PR の作成を最初からやり直してください";
 const UNCONFIRMED = "ブランチを公開できたかを確認できていません。時間をおいて確認し直してください";
+const UNPROVEN =
+  "確認した内容と同じコミットのブランチが GitHub にありますが、この操作で作られたと断定できません。GitHub で確かめ、問題なければ PR の作成を続けてください";
 const BRANCH_ONLY = "ブランチは公開済みですが、PR を作成できていません。PR の作成だけをやり直せます";
 
 export interface GithubPublicationsOptions {
@@ -46,6 +48,15 @@ export function publicMessage(error: unknown): string {
   if (typeof (error as { statusCode?: unknown }).statusCode === "number") return messageFor(error);
   console.error(`[u7agent-github-relay] ${messageFor(error)}`);
   return "中継の処理に失敗しました";
+}
+
+/** 同じブランチから別の取り込み先への PR もあり得るので、確認した内容と一致するものを優先する */
+function pickPullRequest(record: GithubPublication, found: readonly PullRequest[]): PullRequest | undefined {
+  return found.find((item) => matches(record, item)) ?? found[0];
+}
+
+function matches(record: GithubPublication, found: PullRequest): boolean {
+  return found.headOid === record.commitOid && found.base === record.base.name;
 }
 
 function isSettled({ stage }: GithubPublication): boolean {
@@ -134,7 +145,7 @@ export async function createGithubPublications(options: GithubPublicationsOption
 
   const finish = (record: GithubPublication, found: PullRequest): Promise<GithubPublication> => {
     const pullRequest = { number: found.number, url: found.url };
-    if (found.headOid === record.commitOid && found.base === record.base.name) {
+    if (matches(record, found)) {
       return update(record, { stage: "completed", pullRequest, error: null });
     }
     return update(record, {
@@ -150,6 +161,15 @@ export async function createGithubPublications(options: GithubPublicationsOption
       error: "公開したブランチの内容が、確認した内容と違います。GitHub で確かめてください",
     });
 
+  const branchMissing = (record: GithubPublication) => {
+    const startedAt = Date.parse(record.pushStartedAt ?? record.updatedAt);
+    const settled = record.stage === "pushed" || startedAt <= now() - PUSH_SETTLE_MS;
+    return update(
+      record,
+      settled ? { stage: "failed", error: NOTHING_PUBLISHED } : { stage: "needs_check", error: UNCONFIRMED },
+    );
+  };
+
   /** ブランチを公開した後の処理。何度呼んでも PR は 1 つしかできない */
   const openPullRequest = async (record: GithubPublication): Promise<GithubPublication> => {
     const { repository, base, branch, title, body } = record;
@@ -158,13 +178,15 @@ export async function createGithubPublications(options: GithubPublicationsOption
       await app.requireRepository(repository);
       await store.verifyBase(record);
       token = await app.repositoryToken(repository.id, PUBLISH_PERMISSIONS);
-      const [existing] = await app.findPullRequests({ token, repository, branch });
+      const existing = pickPullRequest(record, await app.findPullRequests({ token, repository, branch }));
       if (existing) return await finish(record, existing);
       const head = await remoteHead(record);
-      if (head === undefined) return await update(record, { stage: "failed", error: NOTHING_PUBLISHED });
+      if (head === undefined) return await branchMissing(record);
       if (head !== record.commitOid) return await branchChanged(record);
     } catch (error) {
-      return update(record, { stage: "pushed", error: `${BRANCH_ONLY}（${publicMessage(error)}）` });
+      // 要確認のまま失敗したら、ブランチを自分のものとは決めない
+      const notice = record.stage === "needs_check" ? "PR の作成を続けられませんでした" : BRANCH_ONLY;
+      return update(record, { error: `${notice}（${publicMessage(error)}）` });
     }
 
     const writing = await update(record, { stage: "creating_pull_request", error: null });
@@ -175,7 +197,7 @@ export async function createGithubPublications(options: GithubPublicationsOption
       const reason = publicMessage(error);
       if (!(error instanceof GithubRefusal)) {
         // 応答だけを失った場合は、作成済みの PR が見つかる
-        created = (await app.findPullRequests({ token, repository, branch }).catch(() => []))[0];
+        created = pickPullRequest(record, await app.findPullRequests({ token, repository, branch }).catch(() => []));
       }
       if (!created) return update(writing, { stage: "pushed", error: `${BRANCH_ONLY}（${reason}）` });
     }
@@ -204,7 +226,7 @@ export async function createGithubPublications(options: GithubPublicationsOption
     for (let attempt = 0; attempt < HEAD_ATTEMPTS; attempt += 1) {
       if (attempt > 0) await delay(options.headRetryDelayMs ?? HEAD_RETRY_DELAY_MS);
       const head = await remoteHead(writing).catch(() => undefined);
-      if (head === commitOid) return update(writing, { stage: "pushed" });
+      if (head === commitOid) return update(writing, { stage: "needs_check", error: UNPROVEN });
       if (head !== undefined) return branchChanged(writing);
     }
     return save(interrupted(writing));
@@ -227,17 +249,14 @@ export async function createGithubPublications(options: GithubPublicationsOption
   const reconcile = async (record: GithubPublication): Promise<GithubPublication> => {
     const { repository, branch } = record;
     const token = await app.repositoryToken(repository.id, { pull_requests: "read" });
-    const [existing] = await app.findPullRequests({ token, repository, branch });
+    const existing = pickPullRequest(record, await app.findPullRequests({ token, repository, branch }));
     if (existing) return finish(record, existing);
     const head = await remoteHead(record);
-    if (head === record.commitOid) return update(record, { stage: "pushed", error: BRANCH_ONLY });
-    if (head !== undefined) return branchChanged(record);
-    const wasPublished = record.stage === "pushed";
-    const startedAt = Date.parse(record.pushStartedAt ?? record.updatedAt);
-    if (wasPublished || startedAt <= now() - PUSH_SETTLE_MS) {
-      return update(record, { stage: "failed", error: NOTHING_PUBLISHED });
+    if (head === record.commitOid) {
+      return update(record, { error: record.stage === "pushed" ? BRANCH_ONLY : UNPROVEN });
     }
-    return update(record, { stage: "needs_check", error: UNCONFIRMED });
+    if (head !== undefined) return branchChanged(record);
+    return branchMissing(record);
   };
 
   const check = (id: string): Promise<GithubPublication> =>
@@ -312,12 +331,13 @@ export async function createGithubPublications(options: GithubPublicationsOption
       });
     },
 
-    /** ブランチだけが公開された状態から、PR の作成をやり直す */
+    /** ブランチだけが公開された状態から PR の作成をやり直す。要確認からは、利用者が確かめた後にだけ呼ぶ */
     createPullRequest(id: string): Promise<GithubPublication> {
       return locks.run(id, async () => {
         const record = await find(id);
         if (record.stage === "completed") return record;
-        if (record.stage !== "pushed") throw httpError(409, "PR の作成だけをやり直せる状態ではありません");
+        if (record.stage !== "pushed" && record.stage !== "needs_check")
+          throw httpError(409, "PR の作成だけをやり直せる状態ではありません");
         return settle(id, () => openPullRequest(record));
       });
     },

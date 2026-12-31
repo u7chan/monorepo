@@ -2,7 +2,8 @@
 
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { prepareGithubPublication } from "../src/github-candidate";
@@ -173,13 +174,8 @@ test("never takes over an existing branch, even one with the same commit", optio
   }
 });
 
-test("finishes when only the response of the push or of the pull request is lost", options, async (t) => {
-  const { f, id } = await proposed(t, {
-    onPush: async (run) => {
-      await run();
-      return LOST;
-    },
-  });
+test("finishes when only the response of the pull request is lost", options, async (t) => {
+  const { f, id } = await proposed(t);
   f.hub.intercept = (request, handle) => {
     if (request !== CREATE_PR) return undefined;
     handle();
@@ -190,17 +186,55 @@ test("finishes when only the response of the push or of the pull request is lost
   assert.equal(f.hub.pulls.length, 1);
 });
 
+test("a lost push response needs a person, even if the branch has the same commit", options, async (t) => {
+  const { f, id } = await proposed(t, {
+    onPush: async (run) => {
+      await run();
+      return LOST;
+    },
+  });
+  for (const result of [await f.relay.executePublication(id), await f.relay.checkPublication(id)]) {
+    assert.equal(result.stage, "needs_check");
+    assert.match(result.error!, /断定できません/);
+  }
+  assert.equal(f.hub.pulls.length, 0);
+
+  f.hub.installations[0]!.suspended_at = "2026-01-01T00:00:00Z";
+  assert.equal((await f.relay.createPullRequest(id)).stage, "needs_check");
+  f.hub.installations[0]!.suspended_at = null;
+  assert.equal((await f.relay.createPullRequest(id)).stage, "completed");
+  assert.equal(f.hub.pulls.length, 1);
+});
+
+test("prefers the pull request that matches the confirmed base", options, async (t) => {
+  const { f, id } = await proposed(t);
+  f.hub.intercept = (request) => (request === CREATE_PR ? new Response("{}", { status: 422 }) : undefined);
+  const { branch, commitOid } = await f.relay.executePublication(id);
+  f.hub.intercept = undefined;
+  const pull = (number: number, base: string) => ({
+    number,
+    html_url: `https://github.com/owner/repo/pull/${number}`,
+    state: "open" as const,
+    head: { ref: branch, sha: commitOid, repo: { id: 42 } },
+    base: { ref: base },
+  });
+  f.hub.pulls.push(pull(1, "release"), pull(2, "main"));
+  const result = await f.relay.checkPublication(id);
+  assert.equal(result.stage, "completed");
+  assert.equal(result.pullRequest?.number, 2);
+});
+
 test("does not guess after a push whose result is unknown", options, async (t) => {
   const { f, oid, publication, id } = await proposed(t, { onPush: async () => LOST });
   assert.equal((await f.relay.executePublication(id)).stage, "needs_check");
   assert.equal((await f.relay.checkPublication(id)).stage, "needs_check");
-  await assert.rejects(f.relay.createPullRequest(id), /状態ではありません/);
+  assert.equal((await f.relay.createPullRequest(id)).stage, "needs_check");
   assert.equal(f.hub.pulls.length, 0);
 
   // 遅れて成立した push を、照合で見つける
   git(f.upstream, "fetch", "-q", join(f.chat, "repo"), "HEAD");
   git(f.upstream, "branch", publication.branch, oid);
-  assert.equal((await f.relay.checkPublication(id)).stage, "pushed");
+  assert.equal((await f.relay.checkPublication(id)).stage, "needs_check");
   assert.equal((await f.relay.createPullRequest(id)).stage, "completed");
 
   const other = await proposed(t, { onPush: async () => LOST });
@@ -275,9 +309,8 @@ test("recovers from a restart at each stage without writing", options, async (t)
   }
 
   f.hub.pulls.length = 0;
-  for (const stage of ["pushing", "creating_pull_request"]) {
-    assert.equal((await restart(stage)).after.stage, "pushed");
-  }
+  assert.equal((await restart("pushing")).after.stage, "needs_check");
+  assert.equal((await restart("creating_pull_request")).after.stage, "pushed");
   assert.equal(f.hub.pulls.length, 0);
   assert.equal((await (await restart("pushing")).reopened.createPullRequest(id)).stage, "completed");
 
@@ -342,7 +375,7 @@ test("tells apart the ways the App can be misconfigured", async () => {
   await assert.rejects(list(), /権限が足りません/);
 });
 
-test("reads the App key from a variable or a file, and never echoes a broken one", () => {
+test("reads the App key from a variable or a file, and never echoes a broken one", (t) => {
   const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const pem = privateKey.export({ type: "pkcs1", format: "pem" }).toString();
   assert.equal(loadGithubAppCredentials({}), undefined);
@@ -359,6 +392,13 @@ test("reads the App key from a variable or a file, and never echoes a broken one
     () => loadGithubAppCredentials({ GITHUB_RELAY_APP_ID: "1", GITHUB_RELAY_APP_PRIVATE_KEY_FILE: "/missing" }),
     /ENOENT/,
   );
+  const dir = mkdtempSync(join(tmpdir(), "github-app-key-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, "app.pem");
+  writeFileSync(file, pem);
+  const env = { GITHUB_RELAY_APP_ID: "1", GITHUB_RELAY_APP_PRIVATE_KEY_FILE: file };
+  assert.ok(loadGithubAppCredentials(env, ["/usr", "/missing"]));
+  assert.throws(() => loadGithubAppCredentials(env, [dir]), /git から読める場所/);
 });
 
 test("reads the outcome of a push without trusting the exit code alone", () => {

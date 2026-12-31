@@ -3,7 +3,8 @@
  * 応答の本文やヘッダは、秘密値の写り込みを避けるため、選んだ文言以外をエラーに載せない。
  */
 import { createPrivateKey, sign, type KeyObject } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
+import { isAbsolute, relative } from "node:path";
 import { z } from "zod";
 import { readCappedBody } from "../bounded-body";
 import { httpError } from "../errors";
@@ -105,11 +106,38 @@ const ErrorSchema = z.object({
   errors: z.array(z.object({ message: z.string().catch("") }).catch({ message: "" })).catch([]),
 });
 
+function isExposed(path: string, roots: readonly string[]): boolean {
+  const resolve = (value: string): string | undefined => {
+    try {
+      return realpathSync(value);
+    } catch {
+      return undefined;
+    }
+  };
+  const target = resolve(path);
+  if (target === undefined) return false;
+  return roots.some((root) => {
+    const base = resolve(root);
+    if (base === undefined) return false;
+    const inside = relative(base, target);
+    return inside !== ".." && !inside.startsWith("../") && !isAbsolute(inside);
+  });
+}
+
 /** 未設定なら undefined。形の誤りは起動時に分かるよう例外にする */
-export function loadGithubAppCredentials(env: NodeJS.ProcessEnv): GithubAppCredentials | undefined {
+export function loadGithubAppCredentials(
+  env: NodeJS.ProcessEnv,
+  /** 未信頼のデータを扱う git が読める場所 */
+  exposedRoots: readonly string[] = [],
+): GithubAppCredentials | undefined {
   const appId = env.GITHUB_RELAY_APP_ID?.trim();
   const path = env[GITHUB_APP_KEY_FILE_ENV]?.trim();
   let pem = env[GITHUB_APP_KEY_ENV]?.trim();
+  if (path && isExposed(path, exposedRoots)) {
+    throw new Error(
+      `${GITHUB_APP_KEY_FILE_ENV} は、中継の git から読める場所に置けません。/run/secrets などへ移してください`,
+    );
+  }
   if (!pem && path) {
     try {
       pem = readFileSync(path, "utf8").trim();

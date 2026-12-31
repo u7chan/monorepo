@@ -96,6 +96,7 @@ pi SDK (BFF)                       sandbox service (別プロセス / 別コン�
 - `BIND_TCP` は扱わない。ローカルサーバーの listen を壊さないため
 - UDP は対象外。DNS は UDP で通り、TCP の DNS（fallback）は許可外なので拒否される
 - ラッパーへは `U7AGENT_LANDLOCK_NET_PORTS` で渡す。**未設定は net を扱わない**（ラッパーを単独で呼ぶ経路との互換）、**空文字は扱うが許可 0 件**（すべての connect を拒否）、**不正値は fail-closed**（exec しない）。サンドボックス service は exec のたびに必ず値を注入する
+- `U7AGENT_LANDLOCK_READ_ROOTS` を渡すと、読み取りもそのパスと書き込みの許可 root に限る。使うのは [GitHub 中継](github-relay.md#git-の実行)の git だけで、未設定のエージェントの bash では読み取りを制限しない
 - 許可ポートを組み立てるのは BFF ではなくサンドボックス service（`server/src/sandbox/landlock.ts` の `landlockRulesEnv`）
 - 同梱ブラウザは deny-all proxy と fixture を `listen(0)` ではなく呼び出しごとの予約ポート（`18100-18199`）で待ち受ける（`server/src/browser/ports.ts`）。待受がレンジの外に出ると、Chromium 自身の loopback 接続が `EACCES` になる
 - エージェントには `appendSystemPrompt` で「ローカルサーバーは 8080 か 18000-18099 を使う」と伝える

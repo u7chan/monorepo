@@ -39,7 +39,7 @@ export interface GithubRelayClient {
   publication(id: string): Promise<GithubPublication>;
   /** ユーザーが承認した後にだけ呼ぶ */
   executePublication(id: string): Promise<GithubPublication>;
-  /** PR の作成だけをやり直す */
+  /** PR の作成だけをやり直す。`needs_check` では、ユーザーがブランチを確かめた後にだけ呼ぶ */
   createPullRequest(id: string): Promise<GithubPublication>;
   /** GitHub の状態と照合する。書き込みはしない */
   checkPublication(id: string): Promise<GithubPublication>;

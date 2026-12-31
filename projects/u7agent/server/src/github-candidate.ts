@@ -49,6 +49,7 @@ const SANDBOX_REJECTIONS: Record<string, string> = {
   no_commit: "公開するコミットがありません。変更を commit してから呼んでください",
   merge_commit: `マージコミットは扱えません。${ONE_COMMIT_HINT}`,
   multiple_commits: `まだ GitHub にないコミットが複数あります。${ONE_COMMIT_HINT}`,
+  status_failed: "未コミットの変更を確認できませんでした。`git status` が成功する状態にしてから呼んでください",
   bundle_failed:
     "コミットを取り出せませんでした。`--filter` 付きで clone した場合は、`--filter` なしで clone し直してください",
   too_large: `コミットが大きすぎます（${GITHUB_RELAY_LIMITS.bundleBytes / 1024 ** 2} MiB まで）。PR を分けてください`,
@@ -81,7 +82,8 @@ set -- $(git rev-list --parents -n 1 HEAD 2>/dev/null)
 if [ $# -gt 2 ]; then reject merge_commit; fi
 if [ $# -lt 2 ]; then reject multiple_commits; fi
 say origin "$(git config --get remote.origin.url 2>/dev/null | base64 -w 0)"
-if [ -n "$(git status --porcelain 2>/dev/null | head -c 1)" ]; then say dirty 1; fi
+changes=$(git status --porcelain --untracked-files=normal --ignore-submodules=none 2>/dev/null) || reject status_failed
+if [ -n "$changes" ]; then say dirty 1; fi
 mkdir -- "$root/"${shellQuote(tempDir)} || reject bundle_failed
 file="$root/"${shellQuote(`${tempDir}/${BUNDLE_NAME}`)}
 git bundle create --quiet "$file" HEAD '^HEAD^' >/dev/null 2>&1 || reject bundle_failed

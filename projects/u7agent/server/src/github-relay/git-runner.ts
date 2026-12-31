@@ -1,6 +1,6 @@
 /**
- * 中継の git 実行。未信頼のオブジェクトを読むため、環境を継承せず、Landlock で書き込み先と通信先を絞る。
- * Landlock は親の `/proc/<pid>/environ` も読めなくするので、中継が持つ秘密値はここから届かない。
+ * 中継の git 実行。未信頼のオブジェクトを読むため、環境を継承せず、Landlock で読み書きの範囲と通信先を絞る。
+ * 親の `/proc/<pid>/environ` も鍵のファイルも読めないので、中継が持つ秘密値はここから届かない。
  */
 import { spawn } from "node:child_process";
 import type { Readable } from "node:stream";
@@ -16,7 +16,30 @@ import {
 const STDERR_LIMIT = 8 * 1024;
 const DEFAULT_OUTPUT_LIMIT = 1024 * 1024;
 
+/** git の実行、名前解決、TLS に要るものだけを挙げる。`/etc` や `/run` の全体は秘密値を含み得る */
+export const GIT_SYSTEM_READ_ROOTS: readonly string[] = [
+  "/usr",
+  "/bin",
+  "/sbin",
+  "/lib",
+  "/lib64",
+  "/dev/null",
+  "/dev/urandom",
+  "/etc/ld.so.cache",
+  "/etc/ssl",
+  "/etc/pki",
+  "/etc/ca-certificates",
+  "/etc/resolv.conf",
+  "/etc/hosts",
+  "/etc/host.conf",
+  "/etc/nsswitch.conf",
+  "/etc/gai.conf",
+  "/etc/services",
+];
+
 export interface GitRunnerOptions {
+  /** システムのファイルのほかに読んでよい場所 */
+  readable: readonly string[];
   gitPath?: string | undefined;
   landlockExec?: string | undefined;
   /** テストだけが `file` を渡す */
@@ -91,6 +114,8 @@ export function createGitRunner(options: GitRunnerOptions): RunGit {
       const child = spawn(
         landlockExec,
         [
+          // 標準入力がソケットだと、bash は -c でも /etc/bash.bashrc を読む
+          "--norc",
           "-c",
           LIMITED_EXEC,
           "git",
@@ -118,6 +143,7 @@ export function createGitRunner(options: GitRunnerOptions): RunGit {
             ...landlockRulesEnv({
               shell,
               roots: [{ path: "/dev/null" }, ...(run.writable ? [{ path: run.writable }] : [])],
+              readRoots: [...GIT_SYSTEM_READ_ROOTS, ...options.readable],
               allowedPorts: run.network ? "443" : "",
             }),
           },

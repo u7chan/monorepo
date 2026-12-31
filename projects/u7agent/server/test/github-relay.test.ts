@@ -57,6 +57,18 @@ test("turns a commit into a candidate with the same OID and everything that will
   assert.deepEqual(f.leftovers(), []);
 });
 
+test("reports untracked files even when the repository hides them, and never guesses", options, async (t) => {
+  const f = await fixture(t);
+  const repo = f.clone();
+  commit(repo, { "a.txt": "changed\n" });
+  git(repo, "config", "status.showUntrackedFiles", "no");
+  assert.equal((await f.prepare()).uncommittedChanges, false);
+  write(repo, { "new.txt": "untracked\n" });
+  assert.equal((await f.prepare()).uncommittedChanges, true);
+  writeFileSync(join(repo, ".git", "index"), "broken");
+  await f.rejects("status_failed");
+});
+
 test("accepts partial and shallow clones", options, async (t) => {
   const f = await fixture(t);
   for (const [name, args] of [
@@ -341,13 +353,16 @@ test(
   async (t) => {
     const f = await fixture(t);
     const target = join(f.root, "escaped");
+    const keyFile = join(f.root, "app.pem");
+    writeFileSync(keyFile, "dummy-key");
     const wrapper = join(f.root, "probe.sh");
     writeFileSync(
       wrapper,
-      `#!/bin/sh\ncat /proc/${process.pid}/environ >/dev/null 2>&1 && echo environ\n(echo x > ${target}) 2>/dev/null && echo wrote\nenv\n`,
+      `#!/bin/sh\ncat /proc/${process.pid}/environ >/dev/null 2>&1 && echo environ\n(echo x > ${target}) 2>/dev/null && echo wrote\ncat ${keyFile} 2>/dev/null\nls ${f.root} 2>/dev/null\nenv\n`,
       { mode: 0o755 },
     );
     const probe = createGitRunner({
+      readable: [wrapper],
       gitPath: wrapper,
       landlockExec: LANDLOCK,
       memoryBytes: GITHUB_RELAY_LIMITS.gitMemoryBytes,
@@ -361,6 +376,7 @@ test(
     assert.match(output, /^GIT_CONFIG_GLOBAL=\/dev\/null$/m);
     assert.doesNotMatch(output, /^environ$|^wrote$/m);
     assert.ok(!output.includes(RELAY_TOKEN));
+    assert.doesNotMatch(output, /dummy-key|app\.pem/);
     assert.equal(existsSync(target), false);
   },
 );

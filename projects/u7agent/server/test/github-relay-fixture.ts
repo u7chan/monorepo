@@ -207,6 +207,7 @@ export async function fixture(
 
   let clock = Date.now();
   const runner = createGitRunner({
+    readable: [workDir, upstream],
     landlockExec: LANDLOCK,
     allowProtocol: "file",
     memoryBytes: GITHUB_RELAY_LIMITS.gitMemoryBytes,
