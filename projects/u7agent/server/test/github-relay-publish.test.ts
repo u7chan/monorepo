@@ -310,7 +310,11 @@ test("recovers from a restart at each stage without writing", options, async (t)
 
   f.hub.pulls.length = 0;
   assert.equal((await restart("pushing")).after.stage, "needs_check");
-  assert.equal((await restart("creating_pull_request")).after.stage, "pushed");
+  for (const stage of ["pushed", "creating_pull_request"]) {
+    const { after } = await restart(stage);
+    assert.equal(after.stage, "pushed");
+    assert.match(after.error!, /PR の作成だけをやり直せます/);
+  }
   assert.equal(f.hub.pulls.length, 0);
   assert.equal((await (await restart("pushing")).reopened.createPullRequest(id)).stage, "completed");
 

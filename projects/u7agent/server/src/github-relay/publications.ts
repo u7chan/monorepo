@@ -68,7 +68,9 @@ function interrupted(record: GithubPublication): GithubPublication {
   if (record.stage === "pushing") {
     return { ...record, stage: "needs_check", error: UNCONFIRMED };
   }
-  if (record.stage === "creating_pull_request") return { ...record, stage: "pushed", error: BRANCH_ONLY };
+  if (record.stage === "creating_pull_request" || (record.stage === "pushed" && record.error === null)) {
+    return { ...record, stage: "pushed", error: BRANCH_ONLY };
+  }
   return record;
 }
 
