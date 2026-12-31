@@ -553,7 +553,7 @@ export class ContentTrialsService {
     }
     if (snapshot.apiKey === null) return { status: 503, error: CONTENT_TRIAL_KEY_UNAVAILABLE_MESSAGE };
 
-    // 同入力の保存済み成功があれば課金・再記録せず再利用 (音声は条件全部、画像は生成パラメータ一致時。`force` は無視)。
+    // 同入力の保存済み成功があれば課金・再記録せず再利用 (音声は条件全部、画像は生成パラメータも一致時。`force` 指定時は再利用せず生成する)。
     // 世代読取は再利用判定・枠確保前に行い、DB 障害を 503 にして共有枠を漏らさない
     let keyEpoch: number;
     try {
@@ -1364,7 +1364,7 @@ function storageFailure(reason: StorageFailureReason): TerminalDecision {
 }
 
 /**
- * 課金前の入力スナップショット (音声は条件付きで空値を null 化、BGM はプロンプトのみ)。
+ * 課金前の入力スナップショット (音声はボイス・演技指示・話速も受け取り、空なら null = 送らない。BGM はプロンプトのみ)。
  * 画像パラメータの宣言照合は別で行うため、ここでは種別の受理だけを見る。
  */
 function trialParametersOf(
