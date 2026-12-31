@@ -1,9 +1,6 @@
 /**
- * bash の子プロセスの外向き TCP を、セッション単位の承認で制御する。モードは env で選び、承認は BFF の
- * メモリだけに置く (DB へ保存せず、会話をまたがない)。契約は docs/sandbox.md を正とする。
- *
- * 既定を `allow` にするのは後方互換のため。`ask` を既定にすると、承認の UI を持たない経路 (API 直叩き・
- * 旧クライアント) で `bash` の HTTPS が黙って止まる。
+ * bash の外向き TCP をセッション単位のメモリ承認で制御 (DB 非保存、docs/sandbox.md)。
+ * 承認 UI の無い経路で HTTPS が黙って止まらないよう、互換性のため既定は `allow`。
  */
 import type { AskUserAnswer, NetworkAccessMode, NetworkApproval } from "./schema";
 

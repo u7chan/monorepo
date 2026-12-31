@@ -63,9 +63,8 @@ export function createLiveThinking(deps: LiveThinkingDeps): LiveThinking {
   let deliveredAt: number | undefined;
   let cancelScheduled: (() => void) | undefined;
   /**
-   * masker が失敗したブロック。失敗した streaming masker は保留境界を失っているため、残りを
-   * 新しい masker で処理すると分割された秘密値の先頭が平文で出る。次の明示的な境界 (clear) まで
-   * このブロックの delta は一切配信しない
+   * masker 失敗ブロック。新 masker へ切り替えると分割された秘密値の先頭が平文で出るため、
+   * 次の `clear` までこのブロックの delta は一切配信しない。
    */
   let failed = false;
 

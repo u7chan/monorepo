@@ -1,7 +1,6 @@
 /**
- * client と BFF が同じイメージから配られたかを見分ける版の識別子 (docs/architecture.md の「版の互換の範囲」)。
- * 既定はビルド時に決まる version + コミットの短縮 SHA で、検証用の fixture は `U7AGENT_BUILD_ID` で差し替える。
- * 空文字は「識別子が無い」で、client は版ずれの案内を出さない。
+ * client / BFF 同一イメージ判定用の識別子 (既定は version + 短縮 SHA、`U7AGENT_BUILD_ID` で差替可)。
+ * 空文字は識別子なし扱いで client は版ずれ案内を出さない (docs/architecture.md「版の互換の範囲」)。
  */
 import { readFileSync } from "node:fs";
 

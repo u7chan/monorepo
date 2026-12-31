@@ -1,7 +1,6 @@
 /**
- * `investigate` の子 runner。子は使い捨ての pi セッションで 1 ショットだけ走らせ、SessionStore には
- * 載せない (record / JSONL / SSE / 購読を持たず、掃除は親 run の signal にだけ寄せる)。
- * 会話ごとの並列上限と待ち行列の在庫もここが持つ (`docs/subagent.md`)。
+ * `investigate` の使い捨て子 runner (SessionStore 非登録、掃除は親 run signal のみ)。
+ * 会話ごとの並列上限と待ち行列もここが持つ (`docs/subagent.md`)。
  */
 import type { InvestigateProgress, InvestigateRunResult } from "./investigate-tool";
 import type { PiSessionEventListener, PiSessionLike } from "./pi-runtime";

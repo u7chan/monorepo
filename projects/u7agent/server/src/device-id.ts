@@ -1,7 +1,6 @@
 /**
- * OAuth サインイン (SIWC) が Pi へ渡す installation 固有の UUID。SDK はログインのたびに同じ
- * `urn:uuid:<id>` を agent host ID として送る契約なので、`auth.json` と同じ agent dir 配下へ保存して
- * プロセスを再起動しても同じ値を返す。値は秘密情報ではないが、他人と共有される ID なので 0600 で置く。
+ * OAuth サインイン (SIWC) 用の installation 固有 UUID (`auth.json` と同じ agent dir に永続化)。
+ * 秘密ではないが他人と共有される ID のため 0600 で置く。
  */
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";

@@ -1,7 +1,6 @@
 /**
- * サービス (serve) オリジンのポート。BFF の 3 本目のリスナーが待受 (`PI_SERVICE_LISTEN_PORT`) で受け、
- * `PI_SANDBOX_URL` のホストの 8080 へ転送する。ブラウザから見た値は別の env `PI_PREVIEW_PORT` で、
- * 公開する配備では、公開ポートを後者に載せる。
+ * serve オリジンのポート (BFF 3 本目リスナーが `PI_SERVICE_LISTEN_PORT` で受け `PI_SANDBOX_URL:8080` へ転送)。
+ * 公開配備でブラウザから見た公開ポートは別の env `PI_PREVIEW_PORT` で渡す。
  */
 export const DEFAULT_SERVICE_LISTEN_PORT = 4319;
 

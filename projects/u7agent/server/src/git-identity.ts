@@ -1,7 +1,6 @@
 /**
- * Git の identity (`user.name` / `user.email`) の値の規則と、サンドボックスへ書く INI の組み立て。
- * BFF の設定 API とサンドボックスの実体が同じ表を使うため、依存を持たないこのモジュールへ置く。
- * 設計は docs/sandbox.md の「Git identity」を正とする。
+ * Git identity (`user.name` / `user.email`) の規則と INI 組立 (docs/sandbox.md「Git identity」)。
+ * BFF 設定 API とサンドボックスで共用するため依存なしに置く。
  */
 
 /** `user.name` の上限 (文字数)。git は長さを制限しないが、UI と INI の行を有限に保つ */

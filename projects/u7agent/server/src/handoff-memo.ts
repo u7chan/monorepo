@@ -1,7 +1,6 @@
 /**
- * 引き継ぎメモ (HANDOFF.md へ先頭追記する 1 節) の組み立て。材料は保存済みの会話 (JSONL の entry) だけで、
- * ライブの SDK セッションの messages は使わない (再起動の前後で同じメモになる)。全文を mask してから
- * 長さで切る (境界をまたぐ秘密値を残さない)。
+ * HANDOFF.md 先頭追記用の節組立 (材料は保存済み JSONL のみで再起動前後で同一)。
+ * 境界をまたぐ秘密値を残さないよう、全文をマスクしてから長さで切る。
  */
 import { createHash } from "node:crypto";
 import { formatJstDateTime, JST_TIME_ZONE } from "./jst";

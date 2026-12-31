@@ -1,7 +1,6 @@
 /**
- * BFF ローカルの `github_pull_request` ツール。会話の 1 コミットを、ユーザーの承認を得て PR にする。
- * モデルにはフォルダと PR の文面だけを書かせ、宛先・差分・ブランチ名は中継が固定した値を使う
- * (docs/github-relay.md#会話からの利用)。
+ * BFF ローカルの `github_pull_request` ツール (1 コミットを承認後に PR 化、docs/github-relay.md#会話からの利用)。
+ * モデルにはフォルダと文面のみ書かせ、宛先・差分・ブランチ名は中継が固定した値を使う。
  */
 import { setTimeout as delay } from "node:timers/promises";
 import { Type, type Static } from "typebox";

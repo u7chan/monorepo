@@ -1,7 +1,6 @@
 /**
- * 設定 → Git のグローバル identity。アプリ DB の 1 行だけを正とし、値の規則と INI の組み立ては
- * git-identity.ts を正とする。保存は自分のロックで直列化し、サンドボックスへは exec のたびに渡す
- * (保存は「次の bash から反映」で、既存の実行には遡及しない)。
+ * 設定 → Git グローバル identity (DB 1 行を正、規則は git-identity.ts)。
+ * 保存は自ロックで直列化し、exec のたび渡すため次の bash から反映 (既存実行には遡及しない)。
  */
 import type { GitSettingsRow } from "./app-db";
 import { httpError } from "./http";
