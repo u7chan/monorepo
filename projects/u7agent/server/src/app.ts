@@ -99,6 +99,7 @@ import {
   UpdateVoiceInputKeyBodySchema,
   ApproveGithubPullRequestBodySchema,
   CompleteGithubManifestBodySchema,
+  DeclineGithubPullRequestBodySchema,
   GithubPinBodySchema,
   PutGithubAppBodySchema,
   PutGithubPublishBodySchema,
@@ -519,13 +520,20 @@ function registerDomainRoutes<E extends Env, S extends Schema>(app: Hono<E, S>, 
       (c) => githubPublishRoutes.setEnabled(c, c.req.valid("json")),
     )
     .get("/api/sessions/:id/github-approvals/:toolCallId/diff/:publicationId", appData, githubPublishRoutes.diff)
-    // 承認だけは回答 API と分け、PIN を受ける
+    // 回答 API とは分け、待機中の候補の ID を受ける。承認には PIN も要る
     .post(
       "/api/sessions/:id/github-approvals/:toolCallId/approve",
       sameOriginOnly,
       appDataMutation,
       jsonBodyValidator(ApproveGithubPullRequestBodySchema, requestBodyValidationHook),
       (c) => githubPublishRoutes.approve(c, c.req.valid("json")),
+    )
+    .post(
+      "/api/sessions/:id/github-approvals/:toolCallId/decline",
+      sameOriginOnly,
+      appDataMutation,
+      jsonBodyValidator(DeclineGithubPullRequestBodySchema, requestBodyValidationHook),
+      (c) => githubPublishRoutes.decline(c, c.req.valid("json")),
     )
     .post(
       "/api/sessions/:id/github-publications/:publicationId/pull-request",

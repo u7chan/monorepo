@@ -228,7 +228,6 @@ export function MessageView({
               key={card.id}
               card={card}
               answerable={answerable === true && onAnswerQuestion !== undefined}
-              onAnswer={onAnswerQuestion ?? rejectAnswer}
               singleColumn={singleColumn}
               {...(publishActions?.github === undefined ? {} : { github: publishActions.github })}
             />

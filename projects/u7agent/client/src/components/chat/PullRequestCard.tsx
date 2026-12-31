@@ -4,6 +4,7 @@ import { isPendingAskUserCard } from "../../lib/askUser";
 import { cn } from "../../lib/cn";
 import { messageFor } from "../../lib/errors";
 import {
+  createPublicationUpdates,
   diffLineKinds,
   fileChangeLabel,
   isUnsettledPublication,
@@ -18,16 +19,15 @@ import {
 } from "../../lib/githubPullRequest";
 import type { PublishTone } from "../../lib/publishApproval";
 import { visibleLine, visibleName, visibleText } from "../../lib/visibleName";
-import type { AskUserAnswer, GithubPublicationState, GithubPullRequestCard } from "../../types";
+import type { GithubPublicationState, GithubPullRequestCard } from "../../types";
 import { DisclosureChevronIcon, ExternalLinkIcon, GitHubIcon, WarningIcon } from "../icons";
-
-type AnswerResult = { ok: true } | { ok: false; error: string };
 
 /** 開いている会話に束縛した GitHub の操作。失敗は例外で返す */
 export type GithubCardActions = {
   sessionId: string;
   loadDiff: (toolCallId: string, publicationId: string) => Promise<string>;
   approve: (toolCallId: string, publicationId: string, pin: string) => Promise<unknown>;
+  decline: (toolCallId: string, publicationId: string) => Promise<unknown>;
   state: (publicationId: string) => Promise<GithubPublicationState>;
   check: (publicationId: string) => Promise<GithubPublicationState>;
   retry: (publicationId: string, pin: string) => Promise<GithubPublicationState>;
@@ -38,7 +38,6 @@ type Props = {
   /** 実行中の run に属するカードだけ回答できる */
   answerable: boolean;
   singleColumn: boolean;
-  onAnswer: (toolCallId: string, answers: AskUserAnswer[]) => Promise<AnswerResult>;
   github?: GithubCardActions;
 };
 
@@ -50,7 +49,7 @@ const TONE: Record<PublishTone, string> = {
 };
 
 /** エージェントが求めた PR 作成の承認。中継が固定した内容だけを出し、承認には PIN を求める */
-export function PullRequestApprovalCard({ card, answerable, singleColumn, onAnswer, github }: Props) {
+export function PullRequestApprovalCard({ card, answerable, singleColumn, github }: Props) {
   const { pullRequest } = card;
   if (pullRequest === undefined) return null;
   return answerable && isPendingAskUserCard(card) ? (
@@ -58,7 +57,6 @@ export function PullRequestApprovalCard({ card, answerable, singleColumn, onAnsw
       card={card}
       pullRequest={pullRequest}
       singleColumn={singleColumn}
-      onAnswer={onAnswer}
       {...(github === undefined ? {} : { github })}
     />
   ) : (
@@ -70,7 +68,6 @@ function Waiting({
   card,
   pullRequest,
   singleColumn,
-  onAnswer,
   github,
 }: Omit<Props, "answerable"> & { pullRequest: GithubPullRequestCard }) {
   const [pin, setPin] = useState("");
@@ -93,11 +90,9 @@ function Waiting({
     setPin("");
     setSending(false);
   };
-  const decline = () =>
-    send(async () => {
-      const result = await onAnswer(card.id, [{ index: 0, approval: false }]);
-      if (!result.ok) throw new Error(result.error);
-    });
+  const decline = () => {
+    if (github !== undefined) void send(() => github.decline(card.id, pullRequest.publicationId));
+  };
 
   return (
     <section
@@ -148,8 +143,8 @@ function Waiting({
           </span>
           <button
             type="button"
-            disabled={busy}
-            onClick={() => void decline()}
+            disabled={busy || github === undefined}
+            onClick={decline}
             className="btn-quiet px-3 singleColumn:min-h-11"
           >
             やめる
@@ -177,6 +172,7 @@ function PullRequestRecordView({
   github?: GithubCardActions;
 }) {
   const [latest, setLatest] = useState<GithubPublicationState>();
+  const [updates] = useState(() => createPublicationUpdates(setLatest));
   const [pin, setPin] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -193,15 +189,15 @@ function PullRequestRecordView({
   useEffect(() => {
     if (!stale || refreshed.current) return;
     refreshed.current = true;
-    github.state(publicationId).then(setLatest, () => {});
-  }, [github, publicationId, stale]);
+    void updates.refresh(() => github.state(publicationId));
+  }, [github, publicationId, stale, updates]);
 
   const run = async (action: () => Promise<GithubPublicationState>): Promise<void> => {
     if (busy) return;
     setBusy(true);
     setError(undefined);
     try {
-      setLatest(await action());
+      await updates.run(action);
     } catch (reason) {
       setError(messageFor(reason));
     }

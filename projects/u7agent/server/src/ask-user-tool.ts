@@ -210,6 +210,8 @@ export function validateAskUserAnswers(
   answers: readonly AskUserAnswer[],
   kind: PendingQuestionKind = "ask_user",
 ): string | undefined {
+  // 候補の ID を受けないこの経路では、どの候補への回答かを確かめられない
+  if (kind === "github_pull_request") return "a pull request must be answered through its approval API";
   if (answers.length !== questions.length) return "answers must cover every question";
   const seen = new Set<number>();
   for (const answer of answers) {
@@ -218,11 +220,6 @@ export function validateAskUserAnswers(
     seen.add(answer.index);
     const selected = (answer.selected ?? []).filter((value) => value.trim() !== "");
     const text = (answer.text ?? "").trim();
-    if (kind === "github_pull_request") {
-      // PIN を受けないこの経路では、断ることしかできない
-      if (answer.approval !== false) return "approving a pull request requires the PIN";
-      continue;
-    }
     if (kind === "publish_content") {
       // 公開の可否は真偽だけで受ける (「回答しない」も、文言からの推定も認めない)
       if (answer.approval === undefined) return `answers[${answer.index}] needs approval`;

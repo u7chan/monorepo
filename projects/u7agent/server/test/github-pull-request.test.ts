@@ -335,6 +335,11 @@ async function setup(t: TestContext, options: { enabled?: boolean; on?: boolean;
       }),
     diff: (card: ToolCall) =>
       call("GET", `${session}/github-approvals/${card.id}/diff/${card.pullRequest!.publicationId}`),
+    decline: (card: ToolCall) =>
+      call("POST", `${session}/github-approvals/${card.id}/decline`, {
+        publicationId: card.pullRequest!.publicationId,
+      }),
+    /** 質問への回答の API */
     answer: (card: ToolCall, approval: boolean) =>
       call("POST", `${session}/questions/${card.id}/answer`, { answers: [{ index: 0, approval }] }),
     settled: async () => {
@@ -438,8 +443,9 @@ test("refuses approval without the right PIN, and never writes the PIN down", as
   const h = await setup(t);
   await h.send(CREATE);
   const card = await h.card();
-  const bypass = await h.answer(card, true);
-  assert.equal(bypass.status, 400, "回答の API では承認できない");
+  for (const approval of [true, false]) {
+    assert.equal((await h.answer(card, approval)).status, 400, "候補を指定しない回答は受け付けない");
+  }
   const wrong = await h.approve(card, "wrong-pin-value");
   assert.deepEqual([wrong.status, wrong.body.code], [403, "pin_invalid"]);
   const foreign = await h.call(
@@ -464,7 +470,7 @@ test("an old card cannot approve another candidate that reuses its call id", asy
   const h = await setup(t);
   await h.send(CREATE);
   const old = await h.card();
-  await h.answer(old, false);
+  assert.equal((await h.decline(old)).status, 200);
   await h.settled();
   h.agent.reuseCallIds();
   h.relay.message = "feat: something else\n";
@@ -473,6 +479,7 @@ test("an old card cannot approve another candidate that reuses its call id", asy
   assert.equal(current.id, old.id);
   assert.equal((await h.approve(old)).status, 404);
   assert.equal((await h.diff(old)).status, 404);
+  assert.equal((await h.decline(old)).status, 404, "古いカードの「やめる」で、別の候補を断らない");
   assert.deepEqual(h.relay.writes, []);
   assert.equal((await h.approve(current)).status, 200);
   await h.settled();
@@ -492,7 +499,7 @@ test("uses an approval only once", async (t) => {
 test("publishes nothing after the user declines, and waits for a new instruction", async (t) => {
   const h = await setup(t);
   await h.send(CREATE, CREATE);
-  assert.equal((await h.answer(await h.card(), false)).status, 200);
+  assert.equal((await h.decline(await h.card())).status, 200);
   assert.match((await h.settled()).text, /ユーザーが断りました/);
   assert.match(h.agent.results[0]!.text, /やめました/);
   assert.equal(h.relay.publications.size, 0, "候補も残さない");

@@ -11,7 +11,12 @@ import type { GithubRelayClient } from "./github-relay/client";
 import type { GithubPublication } from "./github-relay/protocol";
 import { networkAccessMode } from "./network-access";
 import type { SecretMasker } from "./redact";
-import type { ApproveGithubPullRequestBody, GithubPublicationState, GithubRepositoriesResponse } from "./schema";
+import type {
+  ApproveGithubPullRequestBody,
+  DeclineGithubPullRequestBody,
+  GithubPublicationState,
+  GithubRepositoriesResponse,
+} from "./schema";
 import type { SessionRecord } from "./session-record";
 import type { SessionStore } from "./sessions";
 
@@ -23,6 +28,11 @@ export interface GithubPublishOptions {
   gitIdentityConfigured: () => boolean;
   masker: SecretMasker | undefined;
   pollMs?: number | undefined;
+}
+
+function requireAnswered(result: "ok" | "missing" | "answered"): void {
+  if (result === "answered") throw httpError(409, "この確認には回答済みです");
+  if (result === "missing") throw httpError(404, "承認待ちの内容がないか、無効になっています");
 }
 
 export class GithubPublishService {
@@ -75,8 +85,11 @@ export class GithubPublishService {
     const result = await this.#options.store.approvePullRequest(record, { toolCallId, publicationId }, () =>
       this.#options.settings.requirePin(pin),
     );
-    if (result === "answered") throw httpError(409, "この確認には回答済みです");
-    if (result === "missing") throw httpError(404, "承認待ちの内容がないか、無効になっています");
+    requireAnswered(result);
+  }
+
+  decline(record: SessionRecord, toolCallId: string, { publicationId }: DeclineGithubPullRequestBody): void {
+    requireAnswered(this.#options.store.declinePullRequest(record, { toolCallId, publicationId }));
   }
 
   async state(id: string): Promise<GithubPublicationState> {

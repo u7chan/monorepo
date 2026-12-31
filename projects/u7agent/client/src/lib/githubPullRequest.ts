@@ -3,6 +3,7 @@
  * （契約は docs/github-relay.md#会話からの利用）。
  */
 import type { GithubPublicationState, GithubPullRequestCard } from "../types";
+import { createRequestGate } from "../hooks/requestGate";
 import type { ToolCard } from "./chatTypes";
 import type { PublishTone } from "./publishApproval";
 
@@ -62,6 +63,24 @@ export function pullRequestRecordOf(
 /** 記録に残る結果が途中のもの。中継へ確かめ直すと進んでいることがある */
 export function isUnsettledPublication(state: GithubPublicationState | undefined): boolean {
   return state !== undefined && state.stage !== "completed" && state.stage !== "failed";
+}
+
+/**
+ * カードの状態の取り直し。表示したときの自動取得より後に操作を始めたら、遅れて届いた自動取得の応答は
+ * 使わない（作成済みの表示が古い状態へ戻るため）
+ */
+export function createPublicationUpdates(apply: (state: GithubPublicationState) => void) {
+  const begin = createRequestGate();
+  const update = async (load: () => Promise<GithubPublicationState>): Promise<void> => {
+    const isLatest = begin();
+    const state = await load();
+    if (isLatest()) apply(state);
+  };
+  return {
+    /** 自動取得。失敗しても、残っている状態のまま見せる */
+    refresh: (load: () => Promise<GithubPublicationState>) => update(load).catch(() => {}),
+    run: update,
+  };
 }
 
 export function pullRequestBranchUrl({ repository, branch }: GithubPullRequestCard): string {
