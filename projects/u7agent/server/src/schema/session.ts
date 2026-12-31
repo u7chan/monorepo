@@ -7,6 +7,7 @@ import {
   ModelRefSchema,
   RunStatusSchema,
   SessionTitleSummarySchema,
+  NetworkApprovalSchema,
   ThinkingLevelSchema,
 } from "./common";
 import {
@@ -295,6 +296,8 @@ export const CreateSessionBodySchema = z.object({
   thinkingLevel: ThinkingLevelSchema.optional(),
   // 新規チャットで選んだ通知トグルを、作成されるセッションへ引き継ぐ (未指定は false)
   notify: z.boolean().optional(),
+  // 新規チャットで選んだ通信モード (未指定はエージェント定義 → 確認)
+  networkApproval: NetworkApprovalSchema.optional(),
 });
 export type CreateSessionBody = z.infer<typeof CreateSessionBodySchema>;
 /** チャット設定変更。省略は現在値維持、null・空 body は 400 */
@@ -315,6 +318,14 @@ export type UpdateSessionAgentBody = z.infer<typeof UpdateSessionAgentBodySchema
  */
 export const UpdateSessionNotifyBodySchema = z.object({ notify: z.boolean() });
 export type UpdateSessionNotifyBody = z.infer<typeof UpdateSessionNotifyBodySchema>;
+/** 会話の通信モード。通知と同じく SDK に触れず、実行中でも切り替えられる。 */
+export const UpdateSessionNetworkApprovalBodySchema = z.object({ networkApproval: NetworkApprovalSchema });
+export type UpdateSessionNetworkApprovalBody = z.infer<typeof UpdateSessionNetworkApprovalBodySchema>;
+export const SessionNetworkApprovalResponseSchema = z.object({
+  sessionId: z.string(),
+  networkApproval: NetworkApprovalSchema,
+});
+export type SessionNetworkApprovalResponse = z.infer<typeof SessionNetworkApprovalResponseSchema>;
 /** 会話ごとのサイドバー固定。SDK に触れず busy 中も更新できる。 */
 export const UpdateSessionPinnedBodySchema = z.object({ pinned: z.boolean() });
 export type UpdateSessionPinnedBody = z.infer<typeof UpdateSessionPinnedBodySchema>;

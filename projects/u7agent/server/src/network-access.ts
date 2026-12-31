@@ -5,7 +5,7 @@
  * 既定を `allow` にするのは後方互換のため。`ask` を既定にすると、承認の UI を持たない経路 (API 直叩き・
  * 旧クライアント) で `bash` の HTTPS が黙って止まる。
  */
-import type { AskUserAnswer, NetworkAccessMode } from "./schema";
+import type { AskUserAnswer, NetworkAccessMode, NetworkApproval } from "./schema";
 
 export type { NetworkAccessMode } from "./schema";
 
@@ -18,6 +18,33 @@ export const NETWORK_ACCESS_MODE_ENV = "PI_SANDBOX_NETWORK_POLICY";
 export function networkAccessMode(raw: string | undefined = process.env[NETWORK_ACCESS_MODE_ENV]): NetworkAccessMode {
   const value = raw?.trim().toLowerCase();
   return value === "ask" || value === "deny" ? value : "allow";
+}
+
+/** 会話の実効モード。会話の通信モードは環境が `ask` のときだけ効き、運用者の `allow` / `deny` を上書きしない */
+export function effectiveNetworkMode(
+  approval: NetworkApproval | undefined,
+  mode: NetworkAccessMode = networkAccessMode(),
+): NetworkAccessMode {
+  return mode === "ask" && approval === "auto" ? "allow" : mode;
+}
+
+/** 接続の失敗を示す出力。ファイルの EACCES と区別するため、接続と分かる形だけを拾う */
+const CONNECT_FAILURE =
+  /Failed to connect to \S+ port 443|connect EACCES|syscall connect\b|(?:urlopen error|new connection:|tcp connect error)[^\n]*Permission denied/i;
+
+/** 443 を閉じて実行した bash の出力が、ポリシーによる接続の失敗に見えるか */
+export function looksBlockedByPolicy(output: string): boolean {
+  return CONNECT_FAILURE.test(output);
+}
+
+/** 失敗した bash の結果へ足す案内。回線の問題と読まれると、モデルが承認を求めずに諦める */
+export function networkBlockedHint(mode: NetworkAccessMode, canRequest: boolean): string {
+  const cause =
+    "[u7agent] Outbound HTTPS (443) is closed by this conversation's network policy, not by a network outage.";
+  if (mode === "deny") return `${cause} This environment never opens it, so continue without network access.`;
+  return canRequest
+    ? `${cause} If you still need the host, call \`request_network_access\` and retry the command after the user allows it.`
+    : `${cause} You cannot request access here; report the blocked host to the caller.`;
 }
 
 /**

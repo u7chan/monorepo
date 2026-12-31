@@ -142,6 +142,7 @@ export function ComposerStatus({
   queueDepth = 0,
   context,
   modelSlot,
+  networkSlot,
   onCompact,
   compactDisabled = false,
   compactDisabledReason,
@@ -176,6 +177,8 @@ export function ComposerStatus({
   context?: ContextUsage;
   /** モデル / Effort の入口 (ModelEffortPicker)。モデルが未解決でも行を残し、無いときだけ行を出さない */
   modelSlot?: ReactNode;
+  /** 通信モードの切替。環境で固定されているときは出さない */
+  networkSlot?: ReactNode;
   /** 手動圧縮。セッションがあるときだけ渡す (未対応ランタイムはサーバーが 501 を返す) */
   onCompact?: () => void;
   compactDisabled?: boolean;
@@ -332,6 +335,7 @@ export function ComposerStatus({
         ) : null}
         <div className="flex min-w-0 shrink items-center gap-2">
           {modelSlot}
+          {networkSlot}
           {gauge ? (
             <span className={cn("shrink-0 font-sans text-2xs whitespace-nowrap tabular-nums", gaugeColor)}>
               Context

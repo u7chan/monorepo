@@ -103,6 +103,7 @@ import {
   SubmitOAuthLoginSelectBodySchema,
   UpdateSecretBodySchema,
   UpdateSessionAgentBodySchema,
+  UpdateSessionNetworkApprovalBodySchema,
   UpdateSessionNotifyBodySchema,
   UpdateSessionPinnedBodySchema,
   UpdateSessionSettingsBodySchema,
@@ -484,6 +485,15 @@ function registerDomainRoutes<E extends Env, S extends Schema>(app: Hono<E, S>, 
         result.success ? undefined : c.json({ error: "notify is required" }, 400),
       ),
       (c) => sessionRoutes.updateNotify(c, c.req.valid("json")),
+    )
+    // 通信モードも実行中に切り替えられる (次の exec から効く)
+    .patch(
+      "/api/sessions/:id/network-approval",
+      appData,
+      zValidator("json", UpdateSessionNetworkApprovalBodySchema, (result, c) =>
+        result.success ? undefined : c.json({ error: "networkApproval must be ask or auto" }, 400),
+      ),
+      (c) => sessionRoutes.updateNetworkApproval(c, c.req.valid("json")),
     )
     // ピン留めは SDK に触れないため、実行中・未ロードでも meta.json だけを更新できる
     .patch(

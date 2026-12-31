@@ -17,6 +17,9 @@ export type TitleOrigin = z.infer<typeof TitleOriginSchema>;
 export const TitleAttemptStateSchema = z.enum(["pending", "done", "failed", "skipped"]);
 export type TitleAttemptState = z.infer<typeof TitleAttemptStateSchema>;
 /** AI 要約を実行しなかった理由。画面の文言は client 側で写す */
+/** 会話の通信モード。`ask` は未承認の間 443 を閉じて確認し、`auto` は確認せずに開く (docs/sandbox.md) */
+export const NetworkApprovalSchema = z.enum(["ask", "auto"]);
+export type NetworkApproval = z.infer<typeof NetworkApprovalSchema>;
 export const TitleSkipReasonSchema = z.enum([
   "disabled",
   "model-unset",

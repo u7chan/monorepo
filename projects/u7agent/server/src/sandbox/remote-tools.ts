@@ -12,6 +12,7 @@ import {
   createWriteToolDefinition,
   type ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
+import { looksBlockedByPolicy } from "../network-access";
 import type { SandboxToolClient } from "./client";
 import { builtinSkillEnabled, builtinSkillForRequestedPath, formatBuiltinSkillBody } from "../builtin-skills";
 import { wrapToolDefinitionWithSecretMasker } from "../secret-guard";
@@ -80,6 +81,8 @@ export interface RemoteToolDefinitionOptions {
    * (旧 BFF と同じく従来の許可ポート)。
    */
   networkAccessForExec?: () => boolean;
+  /** 443 を閉じて実行した bash が接続に失敗したとき、結果の末尾へ足す案内 */
+  networkBlockedHint?: () => string;
 }
 
 /** 戻り値は customTools として SDK へ渡す。すべて秘密マスクで包む。 */
@@ -126,7 +129,9 @@ export function createRemoteToolDefinitions(options: RemoteToolDefinitionOptions
             const gitConfig = name === "bash" && gitConfigForExec ? gitConfigForExec() : undefined;
             // egress ポリシーも exec のたびに解決する (承認は同じ会話の途中で変わる)
             const networkAccess = name === "bash" ? options.networkAccessForExec?.() : undefined;
-            const result = await client.execute(name, {
+            const hintFor = (output: string): string | undefined =>
+              networkAccess === false && looksBlockedByPolicy(output) ? options.networkBlockedHint?.() : undefined;
+            const execution = client.execute(name, {
               toolCallId,
               params,
               cwd: sandboxCwd || undefined,
@@ -136,9 +141,18 @@ export function createRemoteToolDefinitions(options: RemoteToolDefinitionOptions
               signal,
               onUpdate: onUpdate as ((partial: { content: unknown; details?: unknown }) => void) | undefined,
             });
-            return { content: result.content, details: result.details } as Awaited<
-              ReturnType<AnyToolDefinition["execute"]>
-            >;
+            const result = await execution.catch((error: unknown) => {
+              // 非 0 終了の bash は出力を message に載せて throw する
+              const hint = error instanceof Error ? hintFor(error.message) : undefined;
+              if (hint === undefined) throw error;
+              throw new Error(`${(error as Error).message}\n\n${hint}`, { cause: error });
+            });
+            const hint = hintFor(JSON.stringify(result.content));
+            const content =
+              hint !== undefined && Array.isArray(result.content)
+                ? [...result.content, { type: "text", text: hint }]
+                : result.content;
+            return { content, details: result.details } as Awaited<ReturnType<AnyToolDefinition["execute"]>>;
           },
         } satisfies AnyToolDefinition,
         masker,

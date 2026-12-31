@@ -28,12 +28,22 @@ import type { QueuedSend } from "../lib/queueWait";
 import { runRetryBlockedReason, type RunErrorInfo } from "../lib/runRetry";
 import { insertSkillCommand, knownSkillOf } from "../lib/sessionSkills";
 import { shouldClearSuggestionOnBackspace } from "../lib/suggestion";
-import type { AgentDef, AgentSuggestion, ContextUsage, ModelRef, RunStatus, ThinkingLevel, ToolCall } from "../types";
+import type {
+  AgentDef,
+  AgentSuggestion,
+  ContextUsage,
+  ModelRef,
+  NetworkApproval,
+  RunStatus,
+  ThinkingLevel,
+  ToolCall,
+} from "../types";
 import type { VoiceInputComposerPhase } from "../lib/voiceInput/composer";
 import { AgentField } from "./composer/AgentField";
 import { AttachmentChips } from "./composer/AttachmentChips";
 import { ComposerStatus } from "./composer/ComposerStatus";
 import { ModelEffortPicker } from "./composer/ModelEffortControls";
+import { NetworkApprovalPicker } from "./composer/NetworkApprovalPicker";
 import { QueuedSends } from "./composer/QueuedSends";
 import { SkillPicker } from "./composer/SkillPicker";
 import { SuggestionChip } from "./composer/SuggestionChip";
@@ -120,6 +130,8 @@ export type ComposerProps = {
   onClearSuggestion: () => void;
   onChangeModel: (model: ModelRef) => void;
   onChangeThinkingLevel: (level: ThinkingLevel) => void;
+  onChangeNetworkApproval: (value: NetworkApproval) => void;
+  networkApprovalChanging?: boolean;
   onChangeAgent: (agentId: string) => void;
 };
 
@@ -190,6 +202,8 @@ export function Composer({
   onClearSuggestion,
   onChangeModel,
   onChangeThinkingLevel,
+  onChangeNetworkApproval,
+  networkApprovalChanging = false,
   onChangeAgent,
   onCompact,
   onResetContext,
@@ -634,6 +648,16 @@ export function Composer({
                 onChangeModel={onChangeModel}
                 onChangeThinkingLevel={onChangeThinkingLevel}
               />
+            }
+            networkSlot={
+              settings.networkApproval === undefined ? undefined : (
+                <NetworkApprovalPicker
+                  value={settings.networkApproval}
+                  disabled={networkApprovalChanging}
+                  singleColumn={singleColumn}
+                  onChange={onChangeNetworkApproval}
+                />
+              )
             }
             onCompact={onCompact}
             compactDisabled={settings.compactDisabled}

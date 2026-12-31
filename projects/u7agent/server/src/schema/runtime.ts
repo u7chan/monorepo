@@ -7,6 +7,7 @@ import type {
 } from "../sandbox/protocol";
 import { z } from "zod";
 import { ThinkingLevelSchema } from "./common";
+import { NetworkAccessModeSchema } from "./messages";
 import { ModelOptionSchema, RuntimeVersionsSchema } from "./settings";
 
 /** 作業ディレクトリ単位の serve 成功実績。一覧の会話と稼働記録の両方がこの形で cwd とコマンドを持つ */
@@ -94,6 +95,8 @@ export const HealthSchema = z.object({
   defaultModelError: z.string().optional(),
   /** 保存された既定モデルが無い状態。候補があっても新規会話はモデル未指定では作れない */
   defaultModelUnset: z.boolean().optional(),
+  /** 環境の egress ポリシー。会話の通信モードを選べるのは `ask` のときだけ */
+  networkPolicy: NetworkAccessModeSchema.optional(),
   tools: z.array(z.string()).optional(),
   availabilityError: z.string().optional(),
   sandboxConfigured: z.boolean().optional(),

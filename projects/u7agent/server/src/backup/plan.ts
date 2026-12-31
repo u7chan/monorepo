@@ -23,6 +23,7 @@ import {
 } from "../schema";
 import type { SandboxSkillImportPlanEntry, SandboxSkillsImportPlan } from "../sandbox/protocol";
 import { parseGithubSkillRef } from "../skill-source";
+import { REQUEST_NETWORK_ACCESS_TOOL_NAME } from "../wait-total";
 
 /** プレビューに並べる行の上限。超過分は件数だけを counts で示す */
 export const BACKUP_PLAN_ITEMS_MAX = 50;
@@ -124,7 +125,12 @@ export function normalizeBackupAgent(entry: BackupAgent, context: AgentNormalize
     }
   }
   missing(entry.builtinSkillNames, context.knownBuiltinSkills, "builtin_skill_not_found");
-  missing(entry.toolNames, context.knownTools, "tool_not_found");
+  // 承認ツールは許可リストの対象から外れたが、以前のバックアップには名前が残っている
+  missing(
+    entry.toolNames?.filter((name) => name !== REQUEST_NETWORK_ACCESS_TOOL_NAME),
+    context.knownTools,
+    "tool_not_found",
+  );
 
   // 長さの検証はここで済ませる (`importedAgent` が makeAgent の検証をそのまま使う)
   const agent = importedAgent({ ...entry, model }, promptIds, entry.id);
@@ -140,6 +146,7 @@ export function agentKey(agent: StoredAgent): string {
     agent.icon ?? null,
     agent.model ? [agent.model.provider, agent.model.id] : null,
     agent.thinkingLevel ?? null,
+    agent.networkApproval ?? null,
     agent.commonSkillNames ?? null,
     agent.builtinSkillNames ?? null,
     agent.allowNaturalInvocationBuiltin === false,

@@ -2393,6 +2393,7 @@ test("migrates a v16 db additively and keeps NULL and [] of the skill allowlists
         // v36 -> v37 で 1 本の allowNaturalInvocation をスコープ別の 2 列へ分け、旧列は落とす
         "allowNaturalInvocationBuiltin",
         "allowNaturalInvocationFile",
+        "networkApproval",
         "sortOrder",
       ],
     );
@@ -4880,6 +4881,26 @@ test("the v51 -> v52 migration imports existing uploaded agent icons into agent_
     assert.equal(Number(check.prepare("PRAGMA user_version").get()?.user_version), APP_DB_SCHEMA_VERSION);
     assert.ok(tableNames(check).includes("agent_icons"));
     check.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("v57 の DB に通信モードの列を足し、既存のエージェントは確認のまま読む", () => {
+  const dir = tempStoreDir();
+  try {
+    const first = AppDb.open({ storeDir: dir });
+    first.saveAgent({ id: "a1", name: "a", description: "", systemPrompt: "" });
+    first.close();
+    const old = new DatabaseSync(join(dir, APP_DB_FILENAME));
+    old.exec("ALTER TABLE agents DROP COLUMN networkApproval; PRAGMA user_version = 57");
+    old.close();
+
+    const migrated = AppDb.open({ storeDir: dir });
+    assert.equal(migrated.getAgent("a1")?.networkApproval, undefined);
+    migrated.saveAgent({ id: "a1", name: "a", description: "", systemPrompt: "", networkApproval: "auto" });
+    assert.equal(migrated.getAgent("a1")?.networkApproval, "auto");
+    migrated.close();
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

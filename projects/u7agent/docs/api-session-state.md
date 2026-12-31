@@ -82,6 +82,21 @@ GET /api/sessions/:id/history?limit=50&before=<itemId>
 - 実行中・送信待ちキューあり・圧縮中・SDK が非 idle・別の設定変更中のときは 409（値は変わらない）。変更中は同セッションへの送信も 409 になり、変更完了後に解除される。
 - 変更は `resync` イベントで購読中のクライアントへ同期する。
 
+## `PATCH /api/sessions/:id/network-approval`
+
+会話の通信モードを変える（[sandbox.md](sandbox.md#セッション単位の-egress-ポリシー承認)）。実行中でも受け付け、次の exec から効く。
+
+```json
+// request
+{ "networkApproval": "auto" }
+// response (200)
+{ "sessionId": "0123456789", "networkApproval": "auto" }
+```
+
+- `ask` / `auto` 以外は 400。環境のポリシーが `ask` でなければ 409
+- 画面の表示は応答ではなく、続けて配る `resync` の `networkAccess` で揃える
+- 新規チャットは `POST /api/sessions` の optional `networkApproval` で渡す。省略はエージェント定義の値
+
 ## `PATCH /api/sessions/:id/agent`
 
 同じ会話のままエージェントを交代する。文脈が空のときだけ受け付ける。

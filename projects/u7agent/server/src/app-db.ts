@@ -868,6 +868,8 @@ function agentOf(row: Row): AgentDef {
   if (icon) agent.icon = icon;
   if (model) agent.model = model;
   if (thinkingLevel) agent.thinkingLevel = thinkingLevel as AgentDef["thinkingLevel"];
+  // 既知の値だけを自動として読む (壊れた値で通信を開かない)
+  if (row.networkApproval === "auto") agent.networkApproval = "auto";
   if (commonSkillNames) agent.commonSkillNames = commonSkillNames;
   if (builtinSkillNames) agent.builtinSkillNames = builtinSkillNames;
   if (toolNames) agent.toolNames = toolNames;
@@ -2210,15 +2212,16 @@ export class AppDb {
   #saveAgent(agent: StoredAgent): void {
     this.#query((db) => {
       db.prepare(
-        `INSERT INTO agents (id, name, description, systemPrompt, icon, model, thinkingLevel, commonSkillNames, builtinSkillNames, toolNames, allowNaturalInvocationBuiltin, allowNaturalInvocationFile, sortOrder)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(sortOrder), 0) + 1 FROM agents))
+        `INSERT INTO agents (id, name, description, systemPrompt, icon, model, thinkingLevel, commonSkillNames, builtinSkillNames, toolNames, allowNaturalInvocationBuiltin, allowNaturalInvocationFile, networkApproval, sortOrder)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(sortOrder), 0) + 1 FROM agents))
          ON CONFLICT(id) DO UPDATE SET name = excluded.name, description = excluded.description,
            systemPrompt = excluded.systemPrompt, icon = excluded.icon, model = excluded.model,
            thinkingLevel = excluded.thinkingLevel,
            commonSkillNames = excluded.commonSkillNames, builtinSkillNames = excluded.builtinSkillNames,
            toolNames = excluded.toolNames,
            allowNaturalInvocationBuiltin = excluded.allowNaturalInvocationBuiltin,
-           allowNaturalInvocationFile = excluded.allowNaturalInvocationFile`,
+           allowNaturalInvocationFile = excluded.allowNaturalInvocationFile,
+           networkApproval = excluded.networkApproval`,
       ).run(
         agent.id,
         agent.name,
@@ -2234,6 +2237,7 @@ export class AppDb {
         // false だけ 0 を書き、true / 未指定は NULL (既定) へ寄せる。2 列は独立
         agent.allowNaturalInvocationBuiltin === false ? 0 : null,
         agent.allowNaturalInvocationFile === false ? 0 : null,
+        agent.networkApproval ?? null,
       );
       // 参照は丸ごと差し替える。position は並びそのもので、重複・上限は DB の制約でも守る
       db.prepare("DELETE FROM agent_prompts WHERE agentId = ?").run(agent.id);

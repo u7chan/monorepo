@@ -16,6 +16,7 @@ import {
   createRequestNetworkAccessToolDefinitions,
   type NetworkAccessHost,
 } from "./request-network-access-tool";
+import { networkBlockedHint } from "./network-access";
 import {
   PUBLISH_STATIC_CONTENT_TOOL_NAME,
   createPublishStaticContentToolDefinitions,
@@ -576,8 +577,14 @@ export async function createPiBff({ cwd = process.cwd() }: { cwd?: string } = {}
             ? {
                 networkAccessForExec: () => {
                   const id = sdkSessionId.value;
-                  return id !== undefined && hosts.networkAccess?.allows(id) === true;
+                  // 自動は会話の設定なので調査の子にも効かせる (承認は親のものを継承しない)
+                  return id !== undefined && hosts.networkAccess?.allows(id, ownerSessionId) === true;
                 },
+                networkBlockedHint: () =>
+                  networkBlockedHint(
+                    hosts.networkAccess?.mode(ownerSessionId ?? sdkSessionId.value) ?? "deny",
+                    appTool(REQUEST_NETWORK_ACCESS_TOOL_NAME),
+                  ),
               }
             : {}),
         }),

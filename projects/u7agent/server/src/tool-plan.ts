@@ -46,7 +46,6 @@ const APP_TOOL_NAMES = [
   BGM_TOOL_NAME,
   SERVE_TOOL_NAME,
   ASK_USER_TOOL_NAME,
-  REQUEST_NETWORK_ACCESS_TOOL_NAME,
   PUBLISH_STATIC_CONTENT_TOOL_NAME,
   INVESTIGATE_TOOL_NAME,
 ] as const;
@@ -82,6 +81,10 @@ export function sessionToolPlan(input: {
   const open = (name: string) => allowed(name) && available.has(name);
   const enabled = new Set<string>(APP_TOOL_NAMES.filter(open));
   const sandbox = input.base.filter(allowed);
+  // 承認を求める手段だけが外れると、443 が閉じたまま開けない会話になる。許可リストではなく bash の有無で決める
+  if (input.availability.requestNetworkAccess && sandbox.includes("bash")) {
+    enabled.add(REQUEST_NETWORK_ACCESS_TOOL_NAME);
+  }
   if (input.investigation) return { sandbox, names: sandbox, enabled: new Set() };
   return {
     sandbox,

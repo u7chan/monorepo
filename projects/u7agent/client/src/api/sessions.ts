@@ -21,6 +21,8 @@ import type {
   SessionDiagnostics,
   SessionHistoryClearResponse,
   SessionMoveResponse,
+  NetworkApproval,
+  SessionNetworkApprovalResponse,
   SessionNotifyResponse,
   SessionPinnedResponse,
   SessionPayload,
@@ -38,7 +40,10 @@ export type SessionOverrides = {
   thinkingLevel?: ThinkingLevel;
 };
 
-export type CreateSessionOverrides = SessionOverrides & { notify?: boolean };
+export type CreateSessionOverrides = SessionOverrides & {
+  notify?: boolean;
+  networkApproval?: NetworkApproval;
+};
 
 export type SessionFileUpload = {
   sessionId: string;
@@ -112,6 +117,11 @@ export function createSpaceApi(spaceId: string) {
       read<SessionPayload>(session.agent.$patch({ param: { id }, json: { agentId } })),
     updateSessionNotify: (id: string, notify: boolean) =>
       read<SessionNotifyResponse>(session.notify.$patch({ param: { id }, json: { notify } })),
+    // 実効の状態は resync の networkAccess が配る。応答は保存の成否だけに使う
+    updateSessionNetworkApproval: (id: string, networkApproval: NetworkApproval) =>
+      read<SessionNetworkApprovalResponse>(
+        session["network-approval"].$patch({ param: { id }, json: { networkApproval } }),
+      ),
     updateSessionPinned: (id: string, pinned: boolean) =>
       read<SessionPinnedResponse>(session.pin.$patch({ param: { id }, json: { pinned } })),
     updateSessionTitle: (id: string, title: string) =>

@@ -19,6 +19,9 @@ test("選んだモデル / Effort を保持し、変更が無ければ同じ参�
 
   preselection.update({ thinkingLevel: "high" });
   assert.deepEqual(preselection.snapshot(), { model: model("a"), thinkingLevel: "high" }, "フィールド単位で重ねる");
+
+  preselection.update({ networkApproval: "auto" });
+  assert.equal(preselection.beginCreate().selection.networkApproval, "auto");
 });
 
 test("作成の要求へ載せる値を読み、同じ世代の応答で消費する", () => {

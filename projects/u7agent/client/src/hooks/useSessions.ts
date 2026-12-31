@@ -17,6 +17,7 @@ import type {
   SessionMoveResponse,
   SessionPayload,
   SessionSummary,
+  NetworkApproval,
   ThinkingLevel,
 } from "../types";
 import type { ChatAction } from "../lib/chatState";
@@ -92,6 +93,7 @@ export function useSessions({
     forkSession: apiForkSession,
     clearSessionHistory: apiClearSessionHistory,
     updateSessionAgent,
+    updateSessionNetworkApproval,
     updateSessionNotify,
     updateSessionPinned,
     updateSessionSettings,
@@ -537,6 +539,27 @@ export function useSessions({
     [changeSessionSettings],
   );
 
+  const [networkApprovalChanging, setNetworkApprovalChanging] = useState(false);
+  /** 通信モードの切替。実行中も送れるよう設定変更とは分け、表示は resync の networkAccess に任せる */
+  const changeNetworkApproval = useCallback(
+    async (networkApproval: NetworkApproval): Promise<void> => {
+      const id = sessionIdRef.current;
+      if (!id) {
+        preselectionCarry.update({ networkApproval });
+        return;
+      }
+      setNetworkApprovalChanging(true);
+      try {
+        await updateSessionNetworkApproval(id, networkApproval);
+      } catch (error) {
+        if (sessionIdRef.current === id) dispatch({ type: "setActivity", text: messageFor(error) });
+      } finally {
+        setNetworkApprovalChanging(false);
+      }
+    },
+    [dispatch, preselectionCarry, updateSessionNetworkApproval],
+  );
+
   /** エージェントの交代。文脈が空の間だけサーバーが受け付け、履歴とモデル / Effort は変えない */
   const changeSessionAgent = useCallback(
     async (agentId: string): Promise<void> => {
@@ -805,6 +828,8 @@ export function useSessions({
     changeSessionSettings,
     changeModel,
     changeThinkingLevel,
+    changeNetworkApproval,
+    networkApprovalChanging,
     changeSessionAgent,
     compactSession,
     resetContext,

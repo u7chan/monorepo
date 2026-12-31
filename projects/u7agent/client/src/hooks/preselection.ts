@@ -2,25 +2,29 @@
  * 未作成チャットの Model / Effort の先行選択。値と世代を組で読ませるために factory にする
  * (React の state だけでは、作成の応答待ちに選び直されたかを判定できない)。
  */
+import type { NetworkApproval } from "../types";
 import type { SettingsSelection } from "./settingsChange";
 
-export type PreselectionRequest = { selection: SettingsSelection; generation: number };
+/** 通信モードは作成済みの会話では別の API で変えるため、設定変更の選択とは型を分ける */
+export type DraftSelection = SettingsSelection & { networkApproval?: NetworkApproval };
+
+export type PreselectionRequest = { selection: DraftSelection; generation: number };
 
 export type Preselection = {
   subscribe: (listener: () => void) => () => void;
-  snapshot: () => SettingsSelection;
-  update: (selection: SettingsSelection) => void;
+  snapshot: () => DraftSelection;
+  update: (selection: DraftSelection) => void;
   beginCreate: () => PreselectionRequest;
   consume: (generation: number) => void;
   reset: () => void;
   syncAgent: (agentId: string) => void;
 };
 
-const isEmpty = (selection: SettingsSelection): boolean =>
-  selection.model === undefined && selection.thinkingLevel === undefined;
+const isEmpty = (selection: DraftSelection): boolean =>
+  selection.model === undefined && selection.thinkingLevel === undefined && selection.networkApproval === undefined;
 
 export function createPreselection(): Preselection {
-  let selection: SettingsSelection = {};
+  let selection: DraftSelection = {};
   let generation = 0;
   let agentId = "";
   let agentKnown = false;
@@ -41,9 +45,15 @@ export function createPreselection(): Preselection {
       };
     },
     snapshot: () => selection,
-    update(next: SettingsSelection): void {
+    update(next: DraftSelection): void {
       const merged = { ...selection, ...next };
-      if (merged.model === selection.model && merged.thinkingLevel === selection.thinkingLevel) return;
+      if (
+        merged.model === selection.model &&
+        merged.thinkingLevel === selection.thinkingLevel &&
+        merged.networkApproval === selection.networkApproval
+      ) {
+        return;
+      }
       selection = merged;
       generation += 1;
       emit();

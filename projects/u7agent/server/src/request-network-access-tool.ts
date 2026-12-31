@@ -83,9 +83,9 @@ export function deriveNetworkAccessQuestions(raw: unknown): AskUserQuestion[] | 
 
 export interface NetworkAccessHost {
   /** このセッションが 443 を開いてよいか。exec のたびに解決する */
-  allows(sessionId: string): boolean;
-  /** 現在のモード。`allow` は質問せずに許可、`deny` は承認しても開かない */
-  mode(): NetworkAccessMode;
+  allows(sessionId: string, ownerSessionId?: string): boolean;
+  /** 会話の実効モード。`allow` (自動を含む) は質問せずに許可、`deny` は承認しても開かない */
+  mode(sessionId: string | undefined): NetworkAccessMode;
   /** この会話がすでに承認済みか (停止・削除・sweep で戻る) */
   isApproved(sessionId: string): boolean;
   /** この接続先が、新しいユーザー入力を待つ拒否の状態か。世代の比較は SessionStore が持つ */
@@ -160,7 +160,7 @@ export function networkAccessOutcome(input: {
 }
 
 const OUTCOME_TEXT: Record<Exclude<NetworkAccessOutcome["kind"], "ask">, string> = {
-  "always-allow": "この環境では外向き通信は常に許可されています。承認は不要です。",
+  "always-allow": "この会話では外向き通信は承認なしで許可されています。同じ操作をもう一度実行してください。",
   "always-deny": "この環境では外向き通信は拒否されています。承認しても開きません。",
   "already-approved": "この会話では外向き通信が許可済みです。同じ操作をもう一度実行してください。",
   "no-session": "会話を特定できないため、この通信は許可できません。",
@@ -206,7 +206,7 @@ export function createRequestNetworkAccessToolDefinitions(options: {
       const questions = networkAccessQuestions(params.reason ?? "", params.host);
       const sessionId = options.sessionId();
       const outcome = networkAccessOutcome({
-        mode: options.host.mode(),
+        mode: options.host.mode(sessionId),
         sessionId,
         // ホストはカードに出る値 (正規化済み) を正とし、拒否の記録と突き合わせる
         host: questions[0]?.host,

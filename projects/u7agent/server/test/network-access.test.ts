@@ -7,7 +7,12 @@ import { join } from "node:path";
 import test from "node:test";
 import { createAgentCatalog } from "../src/agents";
 import { validateAskUserAnswers } from "../src/ask-user-tool";
-import { NetworkAccessApprovals, networkAccessMode } from "../src/network-access";
+import {
+  NetworkAccessApprovals,
+  effectiveNetworkMode,
+  looksBlockedByPolicy,
+  networkAccessMode,
+} from "../src/network-access";
 import {
   REQUEST_NETWORK_ACCESS_TOOL_NAME,
   createRequestNetworkAccessToolDefinitions,
@@ -217,7 +222,7 @@ test("拒否済みカードからの許可は承認を立て、押したホス�
     );
     // 承認済みが拒否の抑止より先に効く (同じ会話で別ホストを聞き直さない)
     assert.equal(store.showsNetworkAccessCard(record.id, { reason: "r", host: "other.example" }), false);
-    assert.deepEqual(store.payload(record).networkAccess, { mode: "ask", approved: true });
+    assert.deepEqual(store.payload(record).networkAccess, { mode: "ask", approved: true, approval: "ask" });
   } finally {
     if (previous === undefined) delete process.env.PI_SANDBOX_NETWORK_POLICY;
     else process.env.PI_SANDBOX_NETWORK_POLICY = previous;
@@ -265,14 +270,22 @@ test("承認の変更 (回答・停止) は resync で配り、押したカー�
     await pending;
     const approved = events.filter((entry) => entry.type === "resync")[0];
     assert.ok(approved, "承認の受理で resync を配る");
-    assert.deepEqual((approved.data as { networkAccess?: unknown }).networkAccess, { mode: "ask", approved: true });
+    assert.deepEqual((approved.data as { networkAccess?: unknown }).networkAccess, {
+      mode: "ask",
+      approved: true,
+      approval: "ask",
+    });
 
     // 停止で承認を失効したら、押したカードを「許可済み」のままにしない
     events.length = 0;
     await store.stop(record);
     const revoked = events.filter((entry) => entry.type === "resync")[0];
     assert.ok(revoked, "承認が変わった停止で resync を配る");
-    assert.deepEqual((revoked.data as { networkAccess?: unknown }).networkAccess, { mode: "ask", approved: false });
+    assert.deepEqual((revoked.data as { networkAccess?: unknown }).networkAccess, {
+      mode: "ask",
+      approved: false,
+      approval: "ask",
+    });
   } finally {
     if (previous === undefined) delete process.env.PI_SANDBOX_NETWORK_POLICY;
     else process.env.PI_SANDBOX_NETWORK_POLICY = previous;
@@ -313,7 +326,7 @@ test("allow と deny では質問せず、ask だけがホストへ委譲する"
     isError?: boolean;
   };
   assert.equal(allowHost.calls, 0);
-  assert.match(allowResult.content[0]?.text ?? "", /常に許可/);
+  assert.match(allowResult.content[0]?.text ?? "", /承認なしで許可/);
   assert.equal(allowResult.isError, undefined);
 
   const denyHost = createHost({ mode: "deny" });
@@ -432,7 +445,7 @@ test("承認は回答の受理時に記録し、拒否・停止・削除で未�
   const store = createStore();
   const record = await store.create();
   const host = store.networkAccessHost();
-  assert.equal(host.mode(), "allow");
+  assert.equal(host.mode(record.id), "allow");
 
   // 承認ツールの待機を開き、approval: true で承認される
   const questions = networkAccessQuestions("r");
@@ -474,7 +487,7 @@ test("別セッションの承認は混ざらず、承認の無いセッショ�
     const first = await store.create();
     const second = await store.create();
     const host = store.networkAccessHost();
-    assert.equal(host.mode(), "ask");
+    assert.equal(host.mode(first.id), "ask");
 
     store.networkAccess.approve(first.id);
     assert.equal(host.allows(first.id), true);
@@ -782,5 +795,120 @@ test("永続化なしでも SDK のセッション id は record.id と一致し
   } finally {
     if (previous === undefined) delete process.env.PI_SANDBOX_NETWORK_POLICY;
     else process.env.PI_SANDBOX_NETWORK_POLICY = previous;
+  }
+});
+
+async function withPolicy(value: string, run: () => Promise<void>): Promise<void> {
+  const previous = process.env.PI_SANDBOX_NETWORK_POLICY;
+  process.env.PI_SANDBOX_NETWORK_POLICY = value;
+  try {
+    await run();
+  } finally {
+    if (previous === undefined) delete process.env.PI_SANDBOX_NETWORK_POLICY;
+    else process.env.PI_SANDBOX_NETWORK_POLICY = previous;
+  }
+}
+
+test("会話の自動は環境が ask のときだけ効き、運用者の allow / deny を上書きしない", () => {
+  assert.equal(effectiveNetworkMode("auto", "ask"), "allow");
+  assert.equal(effectiveNetworkMode("ask", "ask"), "ask");
+  assert.equal(effectiveNetworkMode(undefined, "ask"), "ask");
+  assert.equal(effectiveNetworkMode("auto", "deny"), "deny");
+  assert.equal(effectiveNetworkMode("ask", "allow"), "allow");
+});
+
+test("自動の会話は承認なしで開き、調査の子にも効くが、別の会話には効かない", async () => {
+  await withPolicy("ask", async () => {
+    const store = createStore();
+    const auto = await store.create({ networkApproval: "auto" });
+    const other = await store.create();
+    const host = store.networkAccessHost();
+    assert.equal(host.allows(auto.id), true);
+    assert.equal(host.allows("child", auto.id), true);
+    assert.equal(host.allows("child", other.id), false);
+    assert.equal(host.allows(other.id), false);
+    assert.equal(store.showsNetworkAccessCard(auto.id, { reason: "r", host: "example.com" }), false);
+    assert.deepEqual(store.payload(auto).networkAccess, { mode: "ask", approved: false, approval: "auto" });
+  });
+});
+
+test("自動へ変えると待機中の承認が進み、確認へ戻すと以前の承認も失効する", async () => {
+  await withPolicy("ask", async () => {
+    const store = createStore();
+    const record = await store.create();
+    const host = store.networkAccessHost();
+    const pending = host.ask(record.id, "call-1", networkAccessQuestions("r", "example.com"), undefined);
+    await store.setNetworkApproval(record, "auto");
+    assert.deepEqual(await pending, [{ index: 0, approval: true }]);
+    assert.equal(host.allows(record.id), true);
+
+    await store.setNetworkApproval(record, "ask");
+    assert.equal(host.allows(record.id), false);
+    assert.equal(store.showsNetworkAccessCard(record.id, { reason: "r", host: "example.com" }), true);
+  });
+});
+
+test("自動へ変えても公開の承認は待ち続ける", async () => {
+  await withPolicy("ask", async () => {
+    const store = createStore();
+    const record = await store.create();
+    const questions = networkAccessQuestions("r");
+    void store.askQuestion(record, "publish", questions, undefined, "publish_content", "dist").catch(() => {});
+    await store.setNetworkApproval(record, "auto");
+    assert.equal(record.questions.get("publish")?.settled, false);
+  });
+});
+
+test("環境で固定されているときは通信モードを変えられず、payload にも載せない", async () => {
+  await withPolicy("deny", async () => {
+    const store = createStore();
+    const record = await store.create({ networkApproval: "auto" });
+    assert.equal(store.networkAccessHost().allows(record.id), false);
+    assert.equal(store.payload(record).networkAccess.approval, undefined);
+    await assert.rejects(
+      store.setNetworkApproval(record, "ask"),
+      (error: { statusCode?: number; status?: number }) => (error.statusCode ?? error.status) === 409,
+    );
+  });
+});
+
+test("通信モードは保存され、開き直した会話でも残る", async () => {
+  await withPolicy("ask", async () => {
+    const storeDir = await mkdtemp(join(tmpdir(), "u7agent-network-mode-"));
+    const first = createStore({ storeDir });
+    await first.init();
+    const record = await first.create();
+    await first.setNetworkApproval(record, "auto");
+
+    const second = createStore({ storeDir });
+    await second.init();
+    const restored = await second.resolve(record.id);
+    assert.ok(restored);
+    assert.equal(second.networkAccessHost().allows(record.id), true);
+    await second.setNetworkApproval(restored, "ask");
+
+    const third = createStore({ storeDir });
+    await third.init();
+    assert.ok(await third.resolve(record.id));
+    assert.equal(third.networkAccessHost().allows(record.id), false);
+  });
+});
+
+test("接続の失敗だけをポリシーの遮断とみなし、ファイルの EACCES は拾わない", () => {
+  for (const output of [
+    "curl: (7) Failed to connect to github.com port 443 after 7 ms: Could not connect to server",
+    "Error: connect EACCES 192.0.2.1:443",
+    "npm error code EACCES\nnpm error syscall connect",
+    "<urlopen error [Errno 13] Permission denied>",
+  ]) {
+    assert.equal(looksBlockedByPolicy(output), true, output);
+  }
+  for (const output of [
+    "bash: /etc/x: Permission denied",
+    "EACCES: permission denied, open '/etc/x'",
+    "curl: (6) Could not resolve host: example.com",
+    "curl: (7) Failed to connect to 127.0.0.1 port 8080 after 0 ms: Could not connect to server",
+  ]) {
+    assert.equal(looksBlockedByPolicy(output), false, output);
   }
 });

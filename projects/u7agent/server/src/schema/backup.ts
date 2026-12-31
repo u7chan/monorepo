@@ -1,6 +1,6 @@
 /** バックアップ (書き出し / 復元 / 全削除) の DTO。DTO のフィールド名と optional の扱いは client と揃える。 */
 import { z } from "zod";
-import { ModelRefSchema, ThinkingLevelSchema } from "./common";
+import { ModelRefSchema, NetworkApprovalSchema, ThinkingLevelSchema } from "./common";
 
 /**
  * バックアップ ZIP の形式。`app` / `schema` が違うものは移行せず 400 にする (docs/backup.md)。
@@ -44,6 +44,7 @@ export const BackupAgentSchema = z
     icon: z.string().optional(),
     model: ModelRefSchema.optional(),
     thinkingLevel: ThinkingLevelSchema.optional(),
+    networkApproval: NetworkApprovalSchema.optional(),
     commonSkillNames: z.array(z.string()).optional(),
     builtinSkillNames: z.array(z.string()).optional(),
     allowNaturalInvocationBuiltin: z.boolean().optional(),

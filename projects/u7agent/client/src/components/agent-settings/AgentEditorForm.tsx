@@ -22,6 +22,7 @@ import type {
   CreateAgentBody,
   ModelOption,
   ModelRef,
+  NetworkApproval,
   ThinkingLevel,
   ToolGroup,
   UploadedAgentIcon,
@@ -32,6 +33,7 @@ import { CheckIcon, CloseIcon, TrashIcon } from "../icons";
 import { SettingsNoteRow } from "../SettingsNoteRow";
 import { SettingsTabs } from "../SettingsTabs";
 import { AgentModelEffortFields } from "./AgentModelEffortFields";
+import { AgentNetworkApprovalField } from "./AgentNetworkApprovalField";
 import { SkillSelector } from "./SkillSelector";
 import { PromptSelector } from "./PromptSelector";
 import { ToolSelector } from "./ToolSelector";
@@ -67,6 +69,8 @@ export type AgentForm = {
   /** null は保存時に「指定解除」として送る */
   model: ModelRef | null;
   thinkingLevel: ThinkingLevel | null;
+  /** 新しい会話の通信モード */
+  networkApproval: NetworkApproval;
   /** 参照するマスタの ID (並び = 表示順)。ラベル・本文の編集は独立した画面が持つ */
   promptIds: string[];
 };
@@ -87,6 +91,7 @@ export function agentFormOf(agent: AgentDef | undefined, options?: { defaultIcon
     icon: agent ? (agent.icon ?? null) : (options?.defaultIcon ?? null),
     model: agent?.model ? { ...agent.model } : null,
     thinkingLevel: agent?.thinkingLevel ?? null,
+    networkApproval: agent?.networkApproval ?? "ask",
     // catalog の配列を直接編集しないよう、コピーして持つ
     promptIds: agent?.prompts?.map((prompt) => prompt.id) ?? [],
   };
@@ -134,6 +139,7 @@ export function agentPayloadOf(form: AgentForm): CreateAgentBody {
     icon: form.icon,
     model: form.model,
     thinkingLevel: form.thinkingLevel,
+    networkApproval: form.networkApproval,
     promptIds: form.promptIds,
   };
 }
@@ -539,6 +545,14 @@ export function AgentEditorForm({
                       defaultThinkingLevel={defaultThinkingLevel}
                       onChangeModel={(model) => setForm((prev) => ({ ...prev, model }))}
                       onChangeThinkingLevel={(thinkingLevel) => setForm((prev) => ({ ...prev, thinkingLevel }))}
+                    />
+                  </section>
+                  <hr className="border-line" />
+                  <section className="grid gap-2">
+                    <h3 className="text-2xs font-semibold tracking-label text-ink-faint uppercase">外部通信</h3>
+                    <AgentNetworkApprovalField
+                      value={form.networkApproval}
+                      onChange={(networkApproval) => setForm((prev) => ({ ...prev, networkApproval }))}
                     />
                   </section>
                   <hr className="border-line" />

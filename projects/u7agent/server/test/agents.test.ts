@@ -907,3 +907,12 @@ test("stores, deduplicates, enforces limit, and deletes uploaded agent icons ind
   // 上限到達時でも既存画像の再登録は重複としてそのまま返る
   assert.equal(catalog.saveUploadedIcon(second).created, false);
 });
+
+test("通信モードは自動だけを保存し、確認と null で既定へ戻す", () => {
+  const catalog = createAgentCatalog();
+  const agent = catalog.createAgent({ name: "a", networkApproval: "auto" });
+  assert.equal(agent.networkApproval, "auto");
+  assert.equal(catalog.updateAgent(agent.id, { name: "b" })?.networkApproval, "auto", "省略は保持");
+  assert.equal(catalog.updateAgent(agent.id, { networkApproval: "ask" })?.networkApproval, undefined);
+  assert.throws(() => catalog.createAgent({ name: "a", networkApproval: "always" }), /network approval/);
+});

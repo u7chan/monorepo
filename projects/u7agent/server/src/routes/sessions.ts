@@ -25,6 +25,7 @@ import {
   type MoveSessionBody,
   type PostMessageBody,
   type UpdateSessionAgentBody,
+  type UpdateSessionNetworkApprovalBody,
   type UpdateSessionNotifyBody,
   type UpdateSessionPinnedBody,
   type UpdateSessionSettingsBody,
@@ -134,6 +135,7 @@ export function createSessionRoutes({
         model: body.model,
         thinkingLevel: body.thinkingLevel,
         notify: body.notify,
+        networkApproval: body.networkApproval,
       });
       return c.json(store.payload(record), 201);
     },
@@ -207,6 +209,14 @@ export function createSessionRoutes({
       const result = await store.setNotify(c.req.param("id") ?? "", body.notify);
       if (!result) return c.json({ error: "Session not found" }, 404);
       return c.json(result);
+    },
+
+    /** 通信モード。busy でも成功し、実効の状態は resync の `networkAccess` が配る */
+    updateNetworkApproval: async (c: Context, body: UpdateSessionNetworkApprovalBody) => {
+      const record = await resolveRecord(c);
+      if (!record) return c.json({ error: "Session not found" }, 404);
+      await store.setNetworkApproval(record, body.networkApproval);
+      return c.json({ sessionId: record.id, networkApproval: record.networkApproval });
     },
 
     /** ピン留め。live / 未ロード共通で busy でも成功し、保存に失敗したときは 500 を返す。 */

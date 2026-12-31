@@ -823,6 +823,13 @@ test("拒否の記録は「許可に変更」を出し、押した後は再実�
     /許可に変更/,
   );
   assert.doesNotMatch(
+    renderApproval(denied, {
+      networkAccess: { mode: "ask", approved: false, approval: "auto" },
+      onApproveNetworkAccess: approve,
+    }),
+    /許可に変更/,
+  );
+  assert.doesNotMatch(
     renderApproval(approvalCard("call-2", "done", [{ index: 0, approval: true }]), {
       networkAccess: { mode: "ask", approved: false },
       onApproveNetworkAccess: approve,

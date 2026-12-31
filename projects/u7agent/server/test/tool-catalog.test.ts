@@ -40,7 +40,6 @@ const APP_TOOL_NAMES = [
   BGM_TOOL_NAME,
   SERVE_TOOL_NAME,
   ASK_USER_TOOL_NAME,
-  REQUEST_NETWORK_ACCESS_TOOL_NAME,
   PUBLISH_STATIC_CONTENT_TOOL_NAME,
   INVESTIGATE_TOOL_NAME,
 ];
@@ -67,7 +66,7 @@ function entry(name: string, availability: ToolAvailability = OPEN) {
 /** 意図的に全 OFF にした組み合わせは、アプリ側の理由コードとして出る */
 test("レジストリは作業ツールとアプリのツールを種別つきで並べる", () => {
   const catalog = toolCatalog(OPEN);
-  assert.equal(catalog.length, 16);
+  assert.equal(catalog.length, 15);
   assert.deepEqual(
     catalog.filter((tool) => tool.group === "sandbox").map((tool) => tool.name),
     ALL_SANDBOX_TOOLS,
@@ -154,7 +153,6 @@ test("アプリのツールはキー・認証・実行時トグル・実体の�
     [WEB_SEARCH_TOOL_NAME, { webSearch: false }],
     [SERVE_TOOL_NAME, { serve: false }],
     [ASK_USER_TOOL_NAME, { askUser: false }],
-    [REQUEST_NETWORK_ACCESS_TOOL_NAME, { requestNetworkAccess: false }],
     [PUBLISH_STATIC_CONTENT_TOOL_NAME, { publishStaticContent: false }],
     [INVESTIGATE_TOOL_NAME, { investigate: false }],
   ] as const) {
@@ -169,7 +167,7 @@ test("sessionToolPlan は許可リストの積を取り、tools と enabled が�
   const all = sessionToolPlan({ base: ALL_SANDBOX_TOOLS, availability: OPEN, investigation: false });
   assert.deepEqual(all.names, [...ALL_SANDBOX_TOOLS, ...REGISTERED_APP_NAMES]);
   // `enabled` は customTools 用の対象 (アプリのツール) だけを持ち、`names` のアプリ分と一致する
-  assert.deepEqual([...all.enabled], APP_TOOL_NAMES);
+  assert.deepEqual([...all.enabled].toSorted(), REGISTERED_APP_NAMES.toSorted());
 
   // 未指定 = 全部 ON、`[]` = すべて OFF。どちらも「アプリ側の実効」を上限とする
   const off = sessionToolPlan({ base: ALL_SANDBOX_TOOLS, toolNames: [], availability: OPEN, investigation: false });
@@ -182,8 +180,8 @@ test("sessionToolPlan は許可リストの積を取り、tools と enabled が�
     availability: OPEN,
     investigation: false,
   });
-  assert.deepEqual(readOnly.names, ["read", "bash"]);
-  assert.deepEqual([...readOnly.enabled], []);
+  assert.deepEqual(readOnly.names, ["read", "bash", REQUEST_NETWORK_ACCESS_TOOL_NAME]);
+  assert.deepEqual([...readOnly.enabled], [REQUEST_NETWORK_ACCESS_TOOL_NAME]);
 
   const sandboxOnly = sessionToolPlan({
     base: ALL_SANDBOX_TOOLS,
@@ -191,8 +189,8 @@ test("sessionToolPlan は許可リストの積を取り、tools と enabled が�
     availability: OPEN,
     investigation: false,
   });
-  assert.deepEqual(sandboxOnly.names, ["read", "bash", SERVE_TOOL_NAME]);
-  assert.deepEqual([...sandboxOnly.enabled], [SERVE_TOOL_NAME]);
+  assert.deepEqual(sandboxOnly.names, ["read", "bash", SERVE_TOOL_NAME, REQUEST_NETWORK_ACCESS_TOOL_NAME]);
+  assert.deepEqual([...sandboxOnly.enabled], [SERVE_TOOL_NAME, REQUEST_NETWORK_ACCESS_TOOL_NAME]);
 
   // アプリ側が止めているツールは許可リストに入れても公開しない (安全側)
   const appOff = sessionToolPlan({
@@ -268,4 +266,17 @@ test("子セッションは作業ツールだけを引き継ぎ、親の許可�
     investigation: true,
   });
   assert.deepEqual(open.names, ["read", "grep", "find", "ls", "bash"]);
+});
+
+test("承認ツールは許可リストでは外せず、bash を使える会話にだけ付く", () => {
+  const plan = (toolNames: string[] | undefined, investigation = false) =>
+    sessionToolPlan({ base: ALL_SANDBOX_TOOLS, toolNames, availability: OPEN, investigation }).names;
+  assert.deepEqual(plan(["bash"]), ["bash", REQUEST_NETWORK_ACCESS_TOOL_NAME]);
+  assert.deepEqual(plan(["read"]), ["read"]);
+  assert.deepEqual(plan(["read", REQUEST_NETWORK_ACCESS_TOOL_NAME]), ["read"]);
+  assert.equal(plan(undefined, true).includes(REQUEST_NETWORK_ACCESS_TOOL_NAME), false);
+  assert.equal(
+    toolCatalog(OPEN).some((tool) => tool.name === REQUEST_NETWORK_ACCESS_TOOL_NAME),
+    false,
+  );
 });
