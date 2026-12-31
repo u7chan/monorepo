@@ -18,7 +18,7 @@ function GenerationBadge({ info }: { info: GenerationInfo }) {
       className="flex min-w-0 items-center gap-1.5 rounded-lg border border-line/70 bg-soft/20 px-2 py-0.5"
     >
       {info.kind === "image" ? <ImageKindIcon /> : <SpeechKindIcon />}
-      <span className="shrink-0 font-sans text-3xs tracking-wide text-ink-faint">{KIND_LABEL[info.kind]}</span>
+      <span className="shrink-0 font-sans text-3xs text-ink-faint">{KIND_LABEL[info.kind]}</span>
       <span title={info.model} className="min-w-0 truncate text-accent-text">
         {info.model}
       </span>

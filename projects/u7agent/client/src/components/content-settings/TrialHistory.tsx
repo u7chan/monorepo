@@ -148,7 +148,7 @@ export function TrialHistoryPanel({
   return (
     <div className="grid min-w-0 gap-1">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="text-2xs font-semibold tracking-label text-ink-faint uppercase">
+        <div className="text-2xs font-semibold text-ink-soft">
           {loading || failed ? "履歴" : `履歴（${filtering ? `${filtered} / ${loaded}` : loaded} 件）`}
         </div>
         <div className="flex flex-wrap items-center gap-2">

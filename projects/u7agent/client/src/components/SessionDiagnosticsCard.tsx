@@ -132,7 +132,7 @@ export function SessionDiagnosticsCard({
 
   return (
     <section className="grid gap-2 rounded-lg border border-line bg-soft p-3">
-      <h3 className="text-2xs font-semibold tracking-label text-ink-faint uppercase">{DIAGNOSTICS_TITLE}</h3>
+      <h3 className="text-2xs font-semibold text-ink-soft">{DIAGNOSTICS_TITLE}</h3>
       <p className="text-xs leading-relaxed text-ink-muted">{DIAGNOSTICS_DESCRIPTION}</p>
 
       <div className="grid gap-2 sm:grid-cols-2">

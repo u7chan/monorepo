@@ -382,7 +382,7 @@ export function AgentEditorForm({
               {tab === "basic" ? (
                 <div className="grid gap-3">
                   <section className="grid gap-2">
-                    <h3 className="text-2xs font-semibold tracking-label text-ink-faint uppercase">プロフィール</h3>
+                    <h3 className="text-2xs font-semibold text-ink-soft">プロフィール</h3>
                     <div className="grid gap-2 @2xl:grid-cols-2">
                       <label className="grid gap-1 text-1xs text-ink-soft">
                         名前
@@ -539,7 +539,7 @@ export function AgentEditorForm({
                   </section>
                   <hr className="border-line" />
                   <section className="grid gap-2">
-                    <h3 className="text-2xs font-semibold tracking-label text-ink-faint uppercase">モデル</h3>
+                    <h3 className="text-2xs font-semibold text-ink-soft">モデル</h3>
                     <AgentModelEffortFields
                       model={form.model}
                       thinkingLevel={form.thinkingLevel}
@@ -552,7 +552,7 @@ export function AgentEditorForm({
                   </section>
                   <hr className="border-line" />
                   <section className="grid gap-2">
-                    <h3 className="text-2xs font-semibold tracking-label text-ink-faint uppercase">外部通信</h3>
+                    <h3 className="text-2xs font-semibold text-ink-soft">外部通信</h3>
                     <AgentNetworkApprovalField
                       policy={networkPolicy}
                       value={form.networkApproval}
@@ -561,7 +561,7 @@ export function AgentEditorForm({
                   </section>
                   <hr className="border-line" />
                   <section className="grid gap-2">
-                    <h3 className="text-2xs font-semibold tracking-label text-ink-faint uppercase">役割 / 基本指示</h3>
+                    <h3 className="text-2xs font-semibold text-ink-soft">役割 / 基本指示</h3>
                     <textarea
                       className="field min-h-36 text-xs leading-relaxed"
                       rows={6}

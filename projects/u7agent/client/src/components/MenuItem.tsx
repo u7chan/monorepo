@@ -15,7 +15,7 @@ export type MenuItemProps = {
    */
   descriptionKind?: RowMenuDescriptionKind;
   /**
-   * 選択の表現。nav = ページの選択 (塗り)、list = 一覧の項目 (淡い塗り)、choice = 択一 (枠 + チェック)、
+   * 選択の表現。nav = ページの選択 (無彩色の塗り)、list = 一覧の項目 (淡い塗り)、choice = 択一 (枠 + チェック)、
    * add = 追加 (破線)。choice だけ枠とチェックを持つのは、淡い塗りだけでは押せる行か分からないため。
    */
   variant?: "nav" | "list" | "choice" | "add";
@@ -23,8 +23,7 @@ export type MenuItemProps = {
   /** nav は "page"、一覧の選択は "true" */
   current?: "page" | "true";
   /**
-   * 右端の印。今のところ通知の失敗 (⚠) 専用なので、色は警告の意味を持つ warn に固定する
-   * (選択中の行では塗りの上で読める on-accent へ切り替える)。
+   * 右端の印。今のところ通知の失敗 (⚠) 専用なので、色は警告の意味を持つ warn に固定する。
    */
   trailing?: ReactNode;
   /** 右端の短い状態。面にはせず、読み上げはラベルの後に続ける */
@@ -42,7 +41,7 @@ export type MenuItemProps = {
 
 const TONE = {
   add: "border border-dashed border-line text-ink-soft hover:border-accent/50 hover:bg-hover hover:text-accent-text",
-  "nav-active": "bg-accent text-on-accent",
+  "nav-active": "bg-ink/8 font-medium text-ink-strong",
   "list-active": "bg-accent-wash text-accent-text",
   choice: "border border-line text-ink hover:border-accent/50 hover:bg-hover",
   "choice-active": "border border-accent/60 bg-accent-wash text-accent-text",
@@ -53,7 +52,7 @@ const TONE = {
 
 const ICON_TONE = {
   add: "text-accent-text",
-  "nav-active": "text-on-accent",
+  "nav-active": "text-accent-text",
   "list-active": "text-accent-text",
   choice: "text-ink-soft",
   "choice-active": "text-accent-text",
@@ -88,8 +87,6 @@ export function MenuItem({
 }: MenuItemProps) {
   const active = selected && variant !== "add";
   const tone = disabled ? "disabled" : active ? (`${variant}-active` as const) : danger ? "danger" : IDLE_TONE[variant];
-  // midnight / daylight は --c-focus と --c-accent が同値。選択中の nav 行だけ on-accent で描く
-  const focusOutline = tone === "nav-active" ? "focus-visible:outline-on-accent" : "focus-visible:outline-focus";
   // 2 行の行では行の中央ではなく 1 行目に合わせる (ラベルと説明の境目に浮かないようにする)。singleColumn で
   // 補足を隠したときは 1 行の行に戻るので、中央寄せへ戻す (説明を隠す条件と同じ CSS で切り替える)
   const slotAlign =
@@ -107,8 +104,7 @@ export function MenuItem({
       className={cn(
         // 既定の outline はスクロール枠の縁で切れる。内側へ寄せた outline なら行の端まで見え、
         // タッチでプログラム的に焦点が移ったときの既定の輪郭も出さない (選択の塗りは残る)
-        "flex min-h-7.5 w-full min-w-0 items-center gap-1.5 rounded-lg px-2 py-1 text-left transition-colors outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid singleColumn:min-h-11",
-        focusOutline,
+        "flex min-h-8 w-full min-w-0 items-center gap-2 rounded-lg px-2.5 py-1 text-left transition-colors outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus focus-visible:outline-solid singleColumn:min-h-11",
         TONE[tone],
       )}
     >
@@ -126,7 +122,7 @@ export function MenuItem({
               // 淡い塗りの上では ink-muted が 3 台まで落ちるため、説明文は 1 段濃い ink-soft にする
               "truncate text-2xs leading-4 singleColumn:text-xs singleColumn:leading-5",
               descriptionKind === "note" && "singleColumn:hidden",
-              tone === "nav-active" ? "text-on-accent/75" : "text-ink-soft",
+              "text-ink-soft",
             )}
           >
             {description}
@@ -161,7 +157,7 @@ export function MenuItem({
             "grid size-4 shrink-0 place-items-center singleColumn:size-5",
             // アイコンの箱と同じく、2 行の行では 1 行目に合わせる
             slotAlign,
-            tone === "nav-active" ? "text-on-accent" : "text-warn",
+            "text-warn",
           )}
         >
           {trailing}

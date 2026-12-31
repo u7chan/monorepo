@@ -16,8 +16,8 @@ export function SettingsNoteRow({
     <div
       aria-live="polite"
       className={cn(
-        "border-t border-line text-1xs break-words",
-        inset ? "px-4 py-2.5" : "px-5 py-2.5",
+        "border-t border-line text-2xs break-words",
+        inset ? "px-4 py-2.5" : "px-6 py-2.5",
         note.error ? "text-danger-text" : "text-ink-muted",
       )}
     >

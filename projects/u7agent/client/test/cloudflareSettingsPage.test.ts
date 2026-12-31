@@ -171,7 +171,7 @@ function actionTag(html: string, label: string): string {
 test("描画: 接続タブと Cloudflare カードを出し、登録済みアカウントと write-only のトークン欄を表示する", () => {
   const html = render(cloudflare());
   assert.match(html, />接続</);
-  assert.match(html, /CLOUDFLARE/);
+  assert.match(html, />Cloudflare<\/h3>/);
   assert.match(html, /登録済み/);
   assert.ok(html.includes(`value="${ACCOUNT}"`), "保存済みアカウント ID を表示する");
   assert.match(html, /type="password"/);

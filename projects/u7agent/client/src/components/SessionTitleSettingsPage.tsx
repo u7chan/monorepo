@@ -41,7 +41,6 @@ export function SessionTitleSettingsView({
   } = sessionTitleSettings;
   return (
     <SettingsPageLayout
-      eyebrow="SESSION TITLE"
       title="会話タイトル"
       caption="依頼本文から作るタイトルを、AI要約で 1 回だけ整えます。"
       toolbar={

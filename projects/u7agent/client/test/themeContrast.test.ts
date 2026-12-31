@@ -148,8 +148,7 @@ test("小さい文字の文字用トークンは、通常面 / hover 面 / 淡�
   }
 });
 
-// ユーザーの吹き出し・アバターは bg-accent-bright、送信ボタンや選択行は bg-accent に on-accent の
-// 文字を載せる。どちらの面も 13px 以下の文字が乗るため、両方を検査する (bright 側は見落としやすい)。
+// 送信ボタンなどの主操作は bg-accent に on-accent の文字を載せ、hover ではさらに明るくなる。どちらの面も 13px 以下の文字が乗るため、両方を検査する (bright 側は見落としやすい)。
 test("on-accent の文字は accent / accent-bright のどちらの面でも 4.5:1 以上", () => {
   for (const theme of parseThemes(css)) {
     for (const surface of ["accent", "accent-bright"]) {

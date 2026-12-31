@@ -31,7 +31,7 @@ export function RuntimeDebugServiceCard({
       className="grid gap-2 rounded-lg border border-line bg-soft p-3"
       aria-label="デバッグ用（エージェント内部）"
     >
-      <h3 className="text-2xs font-semibold tracking-label text-ink-faint uppercase">デバッグ用（エージェント内部）</h3>
+      <h3 className="text-2xs font-semibold text-ink-soft">デバッグ用（エージェント内部）</h3>
       {loading ? (
         <p role="status" className="text-xs text-ink-muted">
           デバッグ用サーバーの状態を取得しています。

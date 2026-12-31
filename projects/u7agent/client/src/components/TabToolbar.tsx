@@ -21,7 +21,7 @@ export function TabToolbar({ context, actions, stack = false, contextMinWidth, c
   return (
     <div
       className={cn(
-        "flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-line px-4 py-2",
+        "flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 px-4 py-2",
         stack && "singleColumn:flex-col singleColumn:items-stretch singleColumn:gap-y-2",
         className,
       )}

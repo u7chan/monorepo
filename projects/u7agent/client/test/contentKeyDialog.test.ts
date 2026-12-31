@@ -35,7 +35,6 @@ const removeButton = (html: string): string =>
 
 test("ヘッダーは X だけで閉じ、フッターは左に削除、右にキャンセルと主ボタンを並べる", () => {
   const html = render();
-  assert.ok(html.includes("CONTENT"));
   assert.ok(html.includes("コンテンツ生成のAPIキー"));
   const closeTag = html.match(/<button[^>]*aria-label="閉じる"[^>]*>/)?.[0] ?? "";
   assert.ok(closeTag.includes('title="閉じる"'));

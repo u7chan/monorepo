@@ -22,7 +22,6 @@ export function GitSettingsView({
   const { settings, note, saving, reloading, reload, save, clear } = gitSettings;
   return (
     <SettingsPageLayout
-      eyebrow="GIT"
       title="Git"
       caption="エージェントが commit するときの名前とメールアドレスを設定します。"
       toolbar={

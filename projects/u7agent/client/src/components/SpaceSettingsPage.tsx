@@ -120,7 +120,6 @@ export function SpaceSettingsPage({
 
   return (
     <SettingsPageLayout
-      eyebrow="SPACES"
       title="会話スペース"
       caption="選択はこのブラウザーに保存されます。"
       singleColumn={singleColumn}
@@ -134,7 +133,7 @@ export function SpaceSettingsPage({
             <p>追加の会話スペースは会話専用です。</p>
           </CollapsibleNotice>
           <section className="grid gap-2 rounded-lg border border-line bg-soft p-3">
-            <h3 className="text-2xs font-semibold tracking-label text-ink-faint uppercase">新しい会話スペース</h3>
+            <h3 className="text-2xs font-semibold text-ink-soft">新しい会話スペース</h3>
             <form
               className="flex flex-wrap items-center gap-2"
               onSubmit={(event) => {
@@ -170,7 +169,7 @@ export function SpaceSettingsPage({
             ) : null}
           </section>
           <section className="grid gap-2 rounded-lg border border-line bg-soft p-3">
-            <h3 className="flex items-baseline gap-1.5 text-2xs font-semibold tracking-label text-ink-faint uppercase">
+            <h3 className="flex items-baseline gap-1.5 text-2xs font-semibold text-ink-soft">
               会話スペース一覧
               <span className="font-normal">{space.spaces.length}</span>
             </h3>

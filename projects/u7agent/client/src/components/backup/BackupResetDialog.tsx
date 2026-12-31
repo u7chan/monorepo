@@ -45,7 +45,6 @@ export function BackupResetDialog({ flow, check, singleColumn = false, onApply, 
 
   return (
     <WorkDialog
-      eyebrow="BACKUP"
       title={BACKUP_RESET_DIALOG_TITLE}
       busy={busy}
       onClose={onClose}

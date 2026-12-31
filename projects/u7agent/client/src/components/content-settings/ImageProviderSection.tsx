@@ -42,9 +42,7 @@ export function ImageProviderSection({
   return (
     <section className="grid gap-2 rounded-lg border border-line bg-raised px-3 py-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <h3 className="text-2xs font-semibold tracking-label text-ink-faint uppercase">
-          {CONTENT_IMAGE_PROVIDER_HEADING}
-        </h3>
+        <h3 className="text-2xs font-semibold text-ink-soft">{CONTENT_IMAGE_PROVIDER_HEADING}</h3>
         <ProviderBadgeTag badge={imageAuthBadge(settings.image.auth)} />
         <span className="text-2xs text-ink-ghost">{contentImageProviderLabel(current)}</span>
       </div>

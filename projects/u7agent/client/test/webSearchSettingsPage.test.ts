@@ -76,7 +76,6 @@ function render(settings: WebSearchSettings): string {
 
 test("ページは Web 検索の見出しと実行時トグルの状態を出し、モデルのタブ行を持たない", () => {
   const html = render(webSearchSettings());
-  assert.ok(html.includes("WEB SEARCH"), "eyebrow は WEB SEARCH");
   assert.equal(html.includes('role="tablist"'), false, "ルートのセクションなのでタブ行は出さない");
   assert.ok(html.includes('role="switch"'), "有効 / 無効のスイッチを出す");
   assert.ok(html.includes("mcp.exa.ai"), "送信先のホストを出す");

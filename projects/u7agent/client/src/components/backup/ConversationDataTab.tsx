@@ -89,11 +89,7 @@ function SectionCard({ tone, heading, children }: { tone: "plain" | "danger"; he
     <section
       className={`grid gap-2 rounded-lg border p-3 ${danger ? "border-danger/40 bg-danger/5" : "border-line bg-soft"}`}
     >
-      <h3
-        className={`text-2xs font-semibold tracking-widest uppercase ${danger ? "text-danger-text" : "text-ink-faint"}`}
-      >
-        {heading}
-      </h3>
+      <h3 className={`text-2xs font-semibold ${danger ? "text-danger-text" : "text-ink-faint"}`}>{heading}</h3>
       {children}
     </section>
   );

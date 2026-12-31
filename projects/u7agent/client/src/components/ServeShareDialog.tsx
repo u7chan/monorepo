@@ -177,7 +177,7 @@ export function ServeShareDialog({ tunnel, candidate, onClose }: ServeShareDialo
               <>
                 <TargetList rows={serveTunnelTargetRows(confirmed.target)} />
                 <div className="grid gap-1">
-                  <span className="text-2xs font-semibold tracking-widest text-ink-faint uppercase">共有の期限</span>
+                  <span className="text-2xs font-semibold text-ink-soft">共有の期限</span>
                   <SegmentedControl
                     ariaLabel="共有の期限"
                     size="comfortable"

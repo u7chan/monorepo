@@ -449,7 +449,7 @@ function Param({
 }) {
   return (
     <div className={cn("min-w-0 bg-raised px-2 py-1.5", className)}>
-      <dt className={cn("text-3xs tracking-label text-ink-ghost", rawLabel ? null : "uppercase")}>{label}</dt>
+      <dt className={cn("text-3xs text-ink-ghost", rawLabel ? null : "uppercase")}>{label}</dt>
       <dd className="mt-0.5 text-2xs break-words text-ink">{value}</dd>
     </div>
   );

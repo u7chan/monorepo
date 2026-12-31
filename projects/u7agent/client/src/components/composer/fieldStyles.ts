@@ -5,7 +5,7 @@ import { cn } from "../../lib/cn";
 /** popover では 2 行を縦に積む。名前の幅を固定し、名前の長さで select の左端がずれないようにする */
 export const fieldLabelClass = cn("flex min-w-0 items-center gap-2 text-2xs text-ink-faint singleColumn:text-1xs");
 
-export const fieldNameClass = cn("w-12 shrink-0 tracking-wide uppercase");
+export const fieldNameClass = cn("w-12 shrink-0");
 
 /**
  * コンポーザーのエージェント欄の外枠と箱。選べるプルダウン (`AgentPicker`) とセッション中のラベル
@@ -15,11 +15,14 @@ export const agentFrameClass = (singleColumn: boolean): string =>
   cn("relative inline-flex min-w-0 items-center", singleColumn ? "min-w-0 flex-1" : "max-w-50 min-w-0");
 
 export const agentBoxClass = (singleColumn: boolean): string =>
-  cn("field grid w-full py-1 pr-8 pl-6.5 text-left", singleColumn ? "text-md" : "text-1xs");
+  cn(
+    "field grid w-full border-transparent bg-transparent py-1 pr-8 pl-6.5 text-left hover:bg-ink/6",
+    singleColumn ? "text-1sm" : "text-xs",
+  );
 
 /**
  * セッション中のラベルは選び直せないので、箱の寸法だけ借りて枠と塗りは出さない (入力欄の見た目にしない)。
  * `border-0` で消すと 2px 縮んで最初の送信で行が動くため透明な色で消し、文字色は `text-ink` から落とす。
  */
 export const agentLabelBoxClass = (singleColumn: boolean): string =>
-  cn(agentBoxClass(singleColumn), "border-transparent bg-transparent text-ink-soft");
+  cn(agentBoxClass(singleColumn), "text-ink-soft hover:bg-transparent");

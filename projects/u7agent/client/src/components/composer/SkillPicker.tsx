@@ -49,13 +49,13 @@ function SkillTrigger({
       title={title}
       disabled={state.status === "unavailable"}
       className={cn(
-        "grid shrink-0 cursor-pointer place-items-center rounded-full border transition-colors disabled:cursor-not-allowed disabled:opacity-45",
-        singleColumn ? "size-9" : "size-7",
+        "grid shrink-0 cursor-pointer place-items-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-45",
+        singleColumn ? "size-9" : "size-8",
         notice?.warn
-          ? "border-warn/50 text-warn"
+          ? "text-warn hover:bg-ink/6"
           : open
-            ? "border-accent/50 bg-accent-wash text-accent-text"
-            : "border-line bg-raised text-ink-faint hover:text-ink-soft",
+            ? "bg-accent-wash text-accent-text"
+            : "text-ink-muted hover:bg-ink/6 hover:text-ink",
       )}
     >
       <SkillListIcon />

@@ -266,7 +266,6 @@ export function PromptSettingsPage({
 
   return (
     <SettingsPageLayout
-      eyebrow="PROMPTS"
       title="定型プロンプト"
       caption="空の会話に出す定型文を、エージェントから独立したマスタとして管理します。"
       toolbar={

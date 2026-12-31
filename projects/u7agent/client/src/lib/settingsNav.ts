@@ -24,6 +24,14 @@ export type SettingsSection =
   | "notifications"
   | "spaces";
 
+/** ナビの小見出し。並びは SETTINGS_SECTIONS が持ち、ここは「この項目から始まる区切り」だけを示す */
+export const SETTINGS_GROUP_HEADINGS: Partial<Record<SettingsSection, string>> = {
+  spaces: "会話とエージェント",
+  models: "モデルと外部サービス",
+  sharing: "共有と表示",
+  files: "作業環境とデータ",
+};
+
 export const SETTINGS_SECTIONS: { section: SettingsSection; label: string }[] = [
   // 会話を組み立てる設定 (エージェント / スキル / モデル / コンテンツ生成 / Web 検索) を先、
   // アプリ全体と見るだけの設定を後に置く

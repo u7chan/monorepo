@@ -11,7 +11,7 @@ export function TrialRunSection({ description, children }: { description: string
   return (
     <section className="grid min-w-0 gap-2 border-t border-line pt-3">
       <div className="grid gap-0.5">
-        <h3 className="text-2xs font-semibold tracking-label text-ink-faint uppercase">設定に反映しない試行</h3>
+        <h3 className="text-2xs font-semibold text-ink-soft">設定に反映しない試行</h3>
         <p className="text-2xs leading-relaxed text-ink-muted">{description}</p>
       </div>
       {children}

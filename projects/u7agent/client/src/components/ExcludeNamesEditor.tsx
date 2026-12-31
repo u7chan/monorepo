@@ -61,13 +61,13 @@ export function ExcludeNamesEditor({
             {hint}
 
             <section className="grid gap-2 rounded-lg border border-line bg-soft p-3">
-              <h3 className="text-2xs font-semibold tracking-label text-ink-faint uppercase">除外の規則</h3>
+              <h3 className="text-2xs font-semibold text-ink-soft">除外の規則</h3>
               {rules}
             </section>
 
             <section className="grid gap-2 rounded-lg border border-line bg-soft p-3">
               <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-                <h3 className="flex min-w-0 flex-wrap items-center gap-1.5 text-2xs font-semibold tracking-label text-ink-faint uppercase">
+                <h3 className="flex min-w-0 flex-wrap items-center gap-1.5 text-2xs font-semibold text-ink-soft">
                   除外する名前
                   {dirty ? (
                     <span className="rounded border border-danger/50 px-1.5 py-0.5 text-2xs font-normal tracking-normal text-danger-text normal-case">

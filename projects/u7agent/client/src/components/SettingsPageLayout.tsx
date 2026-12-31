@@ -10,7 +10,6 @@ export type SettingsPageProps = {
 };
 
 export type SettingsPageLayoutProps = SettingsPageProps & {
-  eyebrow: string;
   title: string;
   caption?: ReactNode;
   /** 本文の上に置くタブ行 (role="tablist")。無いページでは行ごと出さない */
@@ -20,7 +19,7 @@ export type SettingsPageLayoutProps = SettingsPageProps & {
   /** aria-live で読み上げる */
   note?: { text: string; error: boolean };
   /**
-   * ページの eyebrow / タイトル / 説明を落として、戻る / ☰ の操作行だけにする。singleColumn で
+   * ページのタイトル / 説明を落として、戻る / ☰ の操作行だけにする。singleColumn で
    * 詳細を開いている間など、内容に高さを譲るときに使う (設定の外へ出る導線は落とさない)
    */
   collapseHeader?: boolean;
@@ -32,7 +31,6 @@ export type SettingsPageLayoutProps = SettingsPageProps & {
  * 各ページの hook が持ち、この外装と `*View` は描画だけを行う (facade の 3 つは例外)。
  */
 export function SettingsPageLayout({
-  eyebrow,
   title,
   caption,
   tabs,
@@ -62,9 +60,11 @@ export function SettingsPageLayout({
           ラベルが縦に数文字へ潰れる */}
       <header
         className={cn(
-          "grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center border-b border-line",
+          "grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center",
+          // 下にタブか帯が続くページは、そちらが区切りを持つ (線を重ねない)
+          !tabs && !toolbar && "border-b border-line",
           hasNavButton && "gap-x-2.5",
-          collapseHeader ? "px-4 py-2" : singleColumn ? "px-4 pt-3.5 pb-3" : "px-5 pt-4 pb-3.5",
+          collapseHeader ? "px-4 py-2" : singleColumn ? "px-4 pt-3.5 pb-3" : "px-6 pt-6 pb-3",
         )}
       >
         {/* singleColumn は SingleColumnBar の代わりに、狭い desktop は左バーが overlay になるため、
@@ -80,8 +80,7 @@ export function SettingsPageLayout({
           <div className="min-w-0 flex-1">
             {collapseHeader ? null : (
               <>
-                <div className="text-2xs font-semibold tracking-label text-ink-ghost uppercase">{eyebrow}</div>
-                <h2 className="text-lg font-semibold text-ink-strong">{title}</h2>
+                <h2 className="text-xl font-semibold text-ink-strong">{title}</h2>
               </>
             )}
           </div>
@@ -97,7 +96,14 @@ export function SettingsPageLayout({
         {/* singleColumn は説明を次の行へ出して全幅で読ませる。☰ / 戻る と横に並べると説明の幅が
             ボタンに削られ、同じ長さの文でも画面ごとに折り返しが変わる */}
         {collapseHeader || !caption ? null : (
-          <div className={cn("min-w-0", singleColumn ? "col-span-full" : "col-start-2")}>{caption}</div>
+          <div
+            className={cn(
+              "mt-1 min-w-0 text-xs leading-relaxed text-ink-muted",
+              singleColumn ? "col-span-full" : "col-start-2",
+            )}
+          >
+            {caption}
+          </div>
         )}
       </header>
 

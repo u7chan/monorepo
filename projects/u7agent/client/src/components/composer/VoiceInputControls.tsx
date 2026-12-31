@@ -19,7 +19,7 @@ export function VoiceInputStartButton({ singleColumn, onClick }: { singleColumn:
       title={`音声入力を開始（最大 ${VOICE_INPUT_MAX_SECONDS} 秒）`}
       onClick={onClick}
       className={cn(
-        "grid shrink-0 cursor-pointer place-items-center rounded-full border border-line text-ink-soft transition-colors hover:border-accent/50 hover:text-accent-text",
+        "grid shrink-0 cursor-pointer place-items-center rounded-full text-ink-muted transition-colors hover:bg-ink/6 hover:text-ink",
         singleColumn ? "size-9" : "size-8",
       )}
     >

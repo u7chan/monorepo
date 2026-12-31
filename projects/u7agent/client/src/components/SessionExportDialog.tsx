@@ -72,7 +72,6 @@ export function SessionExportDialog({
 
   return (
     <WorkDialog
-      eyebrow="EXPORT"
       title={SESSION_EXPORT_DIALOG_TITLE}
       busy={false}
       onClose={onClose}

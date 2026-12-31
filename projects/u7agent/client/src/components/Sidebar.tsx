@@ -157,7 +157,7 @@ export function Sidebar({
             type="button"
             onClick={onClose}
             aria-label="ナビゲーションを閉じる"
-            className="grid size-8 shrink-0 place-items-center rounded-lg border border-line text-ink-soft transition-colors hover:border-accent/50 hover:text-accent-text"
+            className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-soft transition-colors hover:bg-hover hover:text-ink"
           >
             <CloseIcon />
           </button>
@@ -176,12 +176,10 @@ export function Sidebar({
           <button
             type="button"
             onClick={() => newChat()}
-            className="flex min-h-10 w-full items-center justify-center gap-1.5 rounded-lg border border-line bg-raised text-xs font-medium text-ink transition-colors hover:border-accent/50 hover:text-accent-text"
+            className="flex min-h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-accent-wash text-xs font-semibold text-accent-text transition-colors hover:bg-accent/20"
           >
             {/* 文字の「＋」は端末のフォントで字形と大きさが変わるため、他の追加ボタンと同じ PlusIcon で描く */}
-            <span className="text-accent-text">
-              <PlusIcon />
-            </span>
+            <PlusIcon />
             <span>新しい会話</span>
           </button>
 
@@ -201,14 +199,12 @@ export function Sidebar({
                   className="sidebar-category-toggle flex min-h-8.5 min-w-0 shrink-0 grow basis-auto items-center gap-2 rounded-md px-2.5 text-left outline-none focus-visible:ring-1 focus-visible:ring-focus focus-visible:ring-inset"
                 >
                   <DisclosureChevronIcon />
-                  <span className="shrink-0 text-2xs font-semibold tracking-widest text-ink-faint uppercase">
-                    Chats
-                  </span>
+                  <span className="shrink-0 text-2xs font-semibold text-ink-soft">Chats</span>
                 </button>
               </div>
               <div id="sidebar-unassigned-content" className="tree-fold" data-open={chatsOpen} inert={!chatsOpen}>
                 <div>
-                  <div className="sidebar-category-content mt-2 grid gap-2">
+                  <div className="sidebar-category-content mt-1 grid gap-2">
                     {sorted.length === 0 ? (
                       <div className="rounded-lg px-1 py-1 text-1xs text-ink-faint">会話はまだありません</div>
                     ) : (

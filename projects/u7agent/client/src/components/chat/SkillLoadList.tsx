@@ -41,19 +41,19 @@ function SkillBadgeItem({ badge, singleColumn }: { badge: SkillBadge; singleColu
         className={cn("grid gap-1.5 border-t border-line/70 py-2 pr-2 text-ink-muted", singleColumn ? "pl-3" : "pl-6")}
       >
         <div className="grid min-w-0 gap-0.5">
-          <span className="font-sans text-3xs tracking-wide text-ink-faint uppercase">パス</span>
+          <span className="font-sans text-3xs text-ink-faint">パス</span>
           <code className="break-words whitespace-pre-wrap">{load.path}</code>
         </div>
         {range ? (
           <div className="grid min-w-0 gap-0.5">
-            <span className="font-sans text-3xs tracking-wide text-ink-faint uppercase">行範囲</span>
+            <span className="font-sans text-3xs text-ink-faint">行範囲</span>
             <code>{range.slice(1)}</code>
           </div>
         ) : null}
         {badge.state === "running" ? <div className="text-accent-text">読み込み中…</div> : null}
         {reason ? (
           <div className="grid min-w-0 gap-0.5">
-            <span className="font-sans text-3xs tracking-wide text-ink-faint uppercase">失敗理由</span>
+            <span className="font-sans text-3xs text-ink-faint">失敗理由</span>
             <code className="break-words whitespace-pre-wrap">{reason}</code>
           </div>
         ) : null}

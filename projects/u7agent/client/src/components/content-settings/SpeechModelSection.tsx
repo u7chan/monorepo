@@ -79,7 +79,7 @@ export function SpeechModelSection({
 
   return (
     <section className="grid gap-1.5 border-t border-line pt-3">
-      <h3 className="text-2xs font-semibold tracking-label text-ink-faint uppercase">保存される設定</h3>
+      <h3 className="text-2xs font-semibold text-ink-soft">保存される設定</h3>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <SelectField
           wrapperClassName="min-w-0 flex-1"

@@ -303,9 +303,7 @@ function AskUserForm({
           </span>
         ) : null}
         <div className="grid min-w-0 flex-1 gap-0.5">
-          {question.header ? (
-            <span className="font-sans text-3xs tracking-wide text-ink-faint uppercase">{question.header}</span>
-          ) : null}
+          {question.header ? <span className="font-sans text-3xs text-ink-faint">{question.header}</span> : null}
           <p className={cn("m-0 text-1sm break-words text-ink", approval ? "font-semibold" : "font-medium")}>
             {approvalQuestion?.title ?? question.question}
           </p>

@@ -57,7 +57,6 @@ export function WebSearchSettingsView({
   };
   return (
     <SettingsPageLayout
-      eyebrow="WEB SEARCH"
       title="Web 検索"
       caption="検索プロバイダーとAPIキーを設定します。"
       toolbar={

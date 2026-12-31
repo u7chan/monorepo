@@ -16,7 +16,7 @@ function RuntimeShareSection({ tunnel, canShare }: { tunnel: ServeTunnelEntry; c
   const unavailable = view.phase === "unavailable";
   return (
     <div role="group" aria-label="一時共有" className="grid gap-2 border-t border-line pt-2">
-      <h4 className="text-2xs font-semibold tracking-label text-ink-faint uppercase">一時共有</h4>
+      <h4 className="text-2xs font-semibold text-ink-soft">一時共有</h4>
       {tunnel.notice === null ? null : (
         <ServeTunnelNoticeLine notice={tunnel.notice} onDismiss={tunnel.onDismissNotice} />
       )}
@@ -91,7 +91,7 @@ export function RuntimeServiceCard({
   const canShare = !failed && !stopping && state.starting === null && runtimeShareCandidate(status) !== null;
   return (
     <section className="grid gap-2 rounded-lg border border-line bg-soft p-3" aria-label="公開中のサービス">
-      <h3 className="text-2xs font-semibold tracking-label text-ink-faint uppercase">公開中のサービス</h3>
+      <h3 className="text-2xs font-semibold text-ink-soft">公開中のサービス</h3>
       {loading ? (
         <p role="status" className="text-xs text-ink-muted">
           サービスの状態を取得しています。

@@ -161,7 +161,6 @@ export function ContentSettingsView({
   return (
     <>
       <SettingsPageLayout
-        eyebrow="CONTENT"
         title="コンテンツ生成"
         caption={
           contentSubsection === "history"
@@ -176,7 +175,7 @@ export function ContentSettingsView({
               context={
                 settings === null ? undefined : (
                   <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
-                    <span className="text-2xs font-semibold tracking-label text-ink-faint uppercase">アプリ全体</span>
+                    <span className="text-2xs font-semibold text-ink-soft">アプリ全体</span>
                     {/* 行が無い（未設定）間は保存先が無く、サーバーも 400 を返すため出さない */}
                     {settings.configured ? (
                       <>

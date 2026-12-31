@@ -41,7 +41,7 @@ export function DefinitionList({
   return (
     <aside className="flex min-h-0 min-w-0 flex-col wide:border-r wide:border-line">
       {title ? (
-        <div className="flex shrink-0 items-baseline gap-1.5 border-b border-line px-3 py-2 text-2xs font-semibold tracking-widest text-ink-faint uppercase">
+        <div className="flex shrink-0 items-baseline gap-1.5 px-4 pt-3 pb-1 text-2xs font-semibold text-ink-soft">
           <span>{title}</span>
           {count === undefined ? null : <span className="font-normal">{count}</span>}
         </div>

@@ -13,9 +13,7 @@ export function NotificationCard({
   return (
     <section className="grid gap-2 rounded-lg border border-line bg-soft p-3">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <h3 className="flex min-w-0 items-center gap-1.5 text-2xs font-semibold tracking-label text-ink-faint uppercase">
-          {title}
-        </h3>
+        <h3 className="flex min-w-0 items-center gap-1.5 text-2xs font-semibold text-ink-soft">{title}</h3>
         {action}
       </div>
       {children}

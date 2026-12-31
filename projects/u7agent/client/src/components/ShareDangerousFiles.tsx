@@ -129,7 +129,7 @@ function rowStateLabel(row: ShareDangerousRow): string {
 function Section({ children }: { children: ReactNode }) {
   return (
     <section aria-label="危険なファイル" className="grid gap-1.5 rounded-lg border border-line bg-soft px-3 py-2.5">
-      <h3 className="text-2xs font-semibold tracking-widest text-ink-faint uppercase">危険なファイル</h3>
+      <h3 className="text-2xs font-semibold text-ink-soft">危険なファイル</h3>
       <p className="text-1xs break-words text-ink-muted">{SHARE_DANGEROUS_NOTE}</p>
       {children}
     </section>

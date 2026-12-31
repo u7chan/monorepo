@@ -132,7 +132,7 @@ function ToolCallRow({
             <div ref={bodyRef} className="grid min-w-0 flex-1 gap-1.5">
               {card.args ? (
                 <div className="grid min-w-0 gap-0.5">
-                  <span className="font-sans text-3xs tracking-wide text-ink-faint uppercase">引数</span>
+                  <span className="font-sans text-3xs text-ink-faint">引数</span>
                   {/* min-w-0 が無いと Grid item の min-width: auto が残り、break-words では折り返さずにカードの外へ広がる */}
                   <code className="min-w-0 break-words whitespace-pre-wrap">{card.args}</code>
                 </div>
@@ -141,7 +141,7 @@ function ToolCallRow({
                 <div className="text-accent-text">実行中…</div>
               ) : card.output ? (
                 <div className="grid min-w-0 gap-0.5">
-                  <span className="font-sans text-3xs tracking-wide text-ink-faint uppercase">出力</span>
+                  <span className="font-sans text-3xs text-ink-faint">出力</span>
                   <pre className="m-0 min-w-0 font-mono break-words whitespace-pre-wrap">{card.output}</pre>
                 </div>
               ) : null}

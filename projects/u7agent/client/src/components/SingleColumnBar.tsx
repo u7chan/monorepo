@@ -66,7 +66,7 @@ export function SingleColumnBar({
 
   return (
     <header className="bleed-safe-top grid min-w-0 grid-cols-1 border-b border-line bg-panel/85">
-      <div className={cn("flex min-w-0 items-center gap-2.5 px-3", landscape ? "py-0.5" : "py-2")}>
+      <div className={cn("flex min-w-0 items-center gap-1 px-2", landscape ? "py-0.5" : "py-2")}>
         <button type="button" onClick={onOpenNav} aria-label="ナビゲーションを開く" className="icon-button">
           <MenuIcon />
         </button>
@@ -77,7 +77,7 @@ export function SingleColumnBar({
           // ボタンを viewport 内に残す (shrink-0 だと名前の分だけ右へ押し出す)
           <span className="max-w-1/2 min-w-0 shrink truncate text-1xs text-ink-faint">{scopeLine}</span>
         ) : null}
-        <div className={cn("min-w-0 flex-1", landscape ? null : "text-right")}>
+        <div className={cn("min-w-0 flex-1", null)}>
           {landscape ? null : <div className="truncate text-1xs text-ink-faint">{scopeLine}</div>}
           <div className="truncate text-sm font-medium text-ink-strong">{title}</div>
         </div>
@@ -88,7 +88,7 @@ export function SingleColumnBar({
           onClick={notify.onToggle}
           aria-label={notifyLabel}
           title={notifyLabel}
-          className={cn("icon-button", notify.on && notify.deliverable && "border-accent/50 text-accent-text")}
+          className={cn("icon-button", notify.on && notify.deliverable && "bg-accent-wash text-accent-text")}
         >
           <NotifyBell ringing={notify.on} ring={notify.ring} />
         </button>
@@ -99,7 +99,7 @@ export function SingleColumnBar({
             aria-label="作業環境"
             title="作業環境"
             aria-expanded={sessionFiles.open}
-            className={cn("icon-button", sessionFiles.open && "border-accent/50 text-accent-text")}
+            className={cn("icon-button", sessionFiles.open && "bg-accent-wash text-accent-text")}
           >
             <FolderIcon />
           </button>

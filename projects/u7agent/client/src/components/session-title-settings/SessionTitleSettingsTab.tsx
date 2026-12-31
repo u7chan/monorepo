@@ -109,7 +109,7 @@ export function SessionTitleSettingsTab({
         >
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <div className="min-w-0 flex-1">
-              <div className="text-2xs font-semibold tracking-label text-ink-faint uppercase">AI要約</div>
+              <div className="text-2xs font-semibold text-ink-soft">AI要約</div>
               <p className="mt-0.5 text-xs text-ink">
                 依頼本文から作ったタイトルを、初回の正常完了後に 1 回だけ AI で整えます。
               </p>
@@ -138,7 +138,7 @@ export function SessionTitleSettingsTab({
 
         <div className="grid gap-3 wide:grid-cols-2">
           <section className="grid gap-1.5">
-            <div className="text-2xs font-semibold tracking-label text-ink-faint uppercase">要約モデル</div>
+            <div className="text-2xs font-semibold text-ink-soft">要約モデル</div>
             <SelectMenu
               label="要約モデル"
               value={modelValue}
@@ -163,7 +163,7 @@ export function SessionTitleSettingsTab({
           </section>
 
           <section className="grid gap-1.5">
-            <div className="text-2xs font-semibold tracking-label text-ink-faint uppercase">Effort</div>
+            <div className="text-2xs font-semibold text-ink-soft">Effort</div>
             <SelectMenu
               label="Effort"
               value={effortValue}
@@ -186,7 +186,7 @@ export function SessionTitleSettingsTab({
         </div>
 
         <section className="grid gap-1.5">
-          <div className="text-2xs font-semibold tracking-label text-ink-faint uppercase">要約の定義</div>
+          <div className="text-2xs font-semibold text-ink-soft">要約の定義</div>
           <p className="text-2xs leading-relaxed text-ink-muted">
             言語・長さ・重視する情報・文体を指定できます。ツール禁止・出力の検証・秘密値のマスクはこの定義では解除できません。
           </p>
@@ -229,7 +229,7 @@ export function SessionTitleSettingsTab({
         <section className="grid gap-2 border-t border-line pt-3.5">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <div className="min-w-0 flex-1">
-              <div className="text-2xs font-semibold tracking-label text-ink-faint uppercase">動作確認</div>
+              <div className="text-2xs font-semibold text-ink-soft">動作確認</div>
               <p className="mt-0.5 text-xs text-ink">
                 保存済みのモデル / Effort / 定義で 1 回だけ生成します。会話にもタイトルにも保存しません。
               </p>

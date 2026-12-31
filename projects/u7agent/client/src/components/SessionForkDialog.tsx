@@ -62,7 +62,6 @@ export function SessionForkDialog({
 
   return (
     <WorkDialog
-      eyebrow="FORK"
       title={text.title}
       busy={busy}
       handleRef={shellRef}
@@ -75,7 +74,7 @@ export function SessionForkDialog({
     >
       {text.subject ? (
         <div className="grid gap-0.5">
-          <span className="text-2xs font-semibold tracking-widest text-ink-faint uppercase">{text.subject.label}</span>
+          <span className="text-2xs font-semibold text-ink-soft">{text.subject.label}</span>
           <span className="line-clamp-2 min-w-0 break-words text-ink-strong" title={text.subject.value}>
             {text.subject.value}
           </span>

@@ -98,7 +98,6 @@ export function SkillSourceDialog({
 
   return (
     <WorkDialog
-      eyebrow="SKILLS"
       title={target?.kind === "sync" ? SKILL_SOURCE_SYNC_TITLE : SKILL_SOURCE_DIALOG_TITLE}
       busy={busy}
       handleRef={handleRef}
@@ -138,7 +137,7 @@ export function SkillSourceDialog({
 
       {choosing && !zip ? (
         <div className="grid gap-1.5">
-          <label htmlFor="skill-source-url" className="text-2xs font-semibold tracking-widest text-ink-faint uppercase">
+          <label htmlFor="skill-source-url" className="text-2xs font-semibold text-ink-soft">
             {SKILL_SOURCE_URL_LABEL}
           </label>
           <input

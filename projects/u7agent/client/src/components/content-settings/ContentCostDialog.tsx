@@ -48,7 +48,6 @@ export function ContentCostDialog({ settings, busy, singleColumn = false, onSave
 
   return (
     <WorkDialog
-      eyebrow="CONTENT"
       title="コスト表示"
       busy={dialogBusy}
       handleRef={shellRef}
@@ -76,7 +75,7 @@ export function ContentCostDialog({ settings, busy, singleColumn = false, onSave
         />
       </div>
       <div className="grid gap-1.5">
-        <label htmlFor={inputId} className="text-2xs font-semibold tracking-widest text-ink-faint uppercase">
+        <label htmlFor={inputId} className="text-2xs font-semibold text-ink-soft">
           コストマスタのURL
         </label>
         <input

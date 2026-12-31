@@ -124,9 +124,6 @@ function SessionFilesContent({
         )}
       >
         <div className="min-w-0 flex-1">
-          {singleColumn ? (
-            <div className="text-2xs font-semibold tracking-label text-ink-ghost uppercase">WORK ENVIRONMENT</div>
-          ) : null}
           <h2 className={cn("truncate font-semibold text-ink-strong", singleColumn ? "text-md" : "text-xs")}>
             作業環境
           </h2>
@@ -331,9 +328,6 @@ export function SkillFilesContent({
         )}
       >
         <div className="min-w-0 flex-1">
-          {singleColumn ? (
-            <div className="text-2xs font-semibold tracking-label text-ink-ghost uppercase">SKILL</div>
-          ) : null}
           <h2 className={cn("truncate font-semibold text-ink-strong", singleColumn ? "text-md" : "text-xs")}>スキル</h2>
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-1">

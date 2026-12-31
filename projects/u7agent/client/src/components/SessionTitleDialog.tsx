@@ -148,7 +148,7 @@ export function SessionTitleDialog({
 
       <div className="grid min-h-0 scrollbar-thin content-start gap-3 overflow-y-auto px-4 py-3.5 text-xs">
         <div className="grid gap-1">
-          <span className="text-2xs font-semibold tracking-label text-ink-faint uppercase">現在のタイトル</span>
+          <span className="text-2xs font-semibold text-ink-soft">現在のタイトル</span>
           <div className="rounded-lg border border-line bg-raised px-3 py-2 text-sm break-words text-ink-strong">
             {currentTitle || "無題のセッション"}
           </div>

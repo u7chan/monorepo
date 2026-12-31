@@ -136,7 +136,6 @@ export function ModelSettingsView({
 
   return (
     <SettingsPageLayout
-      eyebrow="MODELS"
       title="モデル"
       caption="使うモデルと、プロバイダーごとのAPIキーを設定します。"
       toolbar={

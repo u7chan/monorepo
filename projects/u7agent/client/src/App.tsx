@@ -835,6 +835,7 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
                 />
               ) : (
                 <Topbar
+                  title={app.sessionId ? barTitle : undefined}
                   serve={serveProps}
                   runtimeStatus={app.runtimeStatus}
                   notify={notifyToggle}

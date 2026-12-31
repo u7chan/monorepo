@@ -153,7 +153,7 @@ export function ModelsTab({
         <div className="mx-auto grid max-w-3xl gap-5">
           <section className="grid gap-2">
             <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-              <h3 className="text-2xs font-semibold tracking-label text-ink-faint uppercase">既定の設定</h3>
+              <h3 className="text-2xs font-semibold text-ink-soft">既定の設定</h3>
               {catalog ? <span className="text-2xs text-ink-muted">{counts.available} モデルが利用可能</span> : null}
             </div>
             <div className="grid gap-2 wide:grid-cols-5">
@@ -234,7 +234,7 @@ export function ModelsTab({
 
           <section className="grid gap-2">
             <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-line pb-1.5">
-              <h3 className="text-2xs font-semibold tracking-label text-ink-faint uppercase">モデル候補</h3>
+              <h3 className="text-2xs font-semibold text-ink-soft">モデル候補</h3>
               {catalog ? (
                 <span className="text-2xs text-ink-muted">
                   認証済みの provider {authenticatedProviders}
@@ -331,7 +331,7 @@ export function ModelsTab({
           ) : null}
 
           <section className="grid gap-1.5">
-            <h3 className="text-2xs font-semibold tracking-label text-ink-faint uppercase">保存について</h3>
+            <h3 className="text-2xs font-semibold text-ink-soft">保存について</h3>
             <p className="text-2xs leading-relaxed text-ink-muted">
               登録したキーは暗号化してアプリのデータベース（SQLite）へ保存され、「プロバイダー」タブからのみ変更できます。保存したキーは再表示しません。master
               key（U7AGENT_SECRET_MASTER_KEY）が未設定の間は、保存済みのキーを使えません。保存しても開いている会話のモデルは切り替わりません。

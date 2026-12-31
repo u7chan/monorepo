@@ -29,7 +29,6 @@ export function NotificationSettingsPage({
 
   return (
     <SettingsPageLayout
-      eyebrow="NOTIFICATIONS"
       title="通知"
       caption={
         <>

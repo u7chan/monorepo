@@ -160,9 +160,7 @@ export function OAuthSignInSection({
 
   return (
     <section className="grid gap-1.5">
-      {heading ? (
-        <div className="text-2xs font-semibold tracking-label text-ink-faint uppercase">OAuth サインイン</div>
-      ) : null}
+      {heading ? <div className="text-2xs font-semibold text-ink-soft">OAuth サインイン</div> : null}
       {!view.canSignIn ? (
         <p className="text-2xs leading-relaxed text-ink-muted">{view.unsupportedNotice}</p>
       ) : running ? (

@@ -4,7 +4,7 @@ import { LogoStarIcon } from "../icons";
 export function SidebarBrand({ spaceName }: { spaceName?: string }) {
   return (
     <span className="flex min-w-0 flex-1 items-center gap-2.5">
-      <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-accent/25 bg-accent-wash text-accent-strong">
+      <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-accent-wash text-accent-strong">
         <LogoStarIcon />
       </span>
       <span className="grid min-w-0 flex-1">

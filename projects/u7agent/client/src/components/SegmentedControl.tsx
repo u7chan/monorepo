@@ -18,11 +18,7 @@ export function SegmentedControl<T extends string | number>({
   size?: "compact" | "comfortable";
 }) {
   return (
-    <div
-      role="group"
-      aria-label={ariaLabel}
-      className="flex shrink-0 items-center gap-0.5 rounded-lg border border-line p-0.5"
-    >
+    <div role="group" aria-label={ariaLabel} className="flex shrink-0 items-center gap-0.5 rounded-lg bg-ink/6 p-0.5">
       {items.map((item) => (
         <button
           key={item.value}
@@ -32,7 +28,7 @@ export function SegmentedControl<T extends string | number>({
           className={cn(
             "rounded-md transition-colors",
             size === "comfortable" ? "min-h-9 flex-1 px-3 text-xs singleColumn:min-h-11" : "px-2 py-0.5 text-3xs",
-            value === item.value ? "bg-accent-wash text-accent-text" : "text-ink-soft hover:bg-hover hover:text-ink",
+            value === item.value ? "bg-raised font-medium text-ink-strong shadow-sm" : "text-ink-soft hover:text-ink",
           )}
         >
           {item.label}

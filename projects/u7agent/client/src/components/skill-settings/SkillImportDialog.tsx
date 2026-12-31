@@ -74,7 +74,6 @@ export function SkillImportDialog({
 
   return (
     <WorkDialog
-      eyebrow="SKILLS"
       title={SKILL_IMPORT_DIALOG_TITLE}
       busy={busy}
       onClose={onClose}
@@ -97,9 +96,7 @@ export function SkillImportDialog({
       singleColumn={singleColumn}
     >
       <div className="grid gap-0.5">
-        <span className="text-2xs font-semibold tracking-widest text-ink-faint uppercase">
-          {SKILL_IMPORT_FILE_LABEL}
-        </span>
+        <span className="text-2xs font-semibold text-ink-soft">{SKILL_IMPORT_FILE_LABEL}</span>
         <span className="min-w-0 truncate text-ink-strong" title={flow.fileName}>
           {flow.fileName}
         </span>
@@ -115,9 +112,7 @@ export function SkillImportDialog({
       {plan ? (
         <div className="grid gap-1">
           <div className="flex min-w-0 items-center justify-between gap-2">
-            <h3 className="text-2xs font-semibold tracking-widest text-ink-faint uppercase">
-              {SKILL_IMPORT_PLAN_HEADING}
-            </h3>
+            <h3 className="text-2xs font-semibold text-ink-soft">{SKILL_IMPORT_PLAN_HEADING}</h3>
             {conflictNames.length > 0 ? (
               <label className="flex shrink-0 items-center gap-1.5 text-2xs text-ink-soft">
                 <input
@@ -222,7 +217,7 @@ function SkillImportResult({ result }: { result: SandboxSkillsImportApply }) {
 function SkillImportResultGroup({ title, count, children }: { title: string; count: number; children: ReactNode }) {
   return (
     <div className="grid gap-1">
-      <h3 className="text-2xs font-semibold tracking-widest text-ink-faint uppercase">
+      <h3 className="text-2xs font-semibold text-ink-soft">
         {title} {count}
       </h3>
       {children}

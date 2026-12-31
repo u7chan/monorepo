@@ -127,7 +127,7 @@ export function ImageModelSection({
   return (
     <section className="grid gap-1.5 border-t border-line pt-3">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <h3 className="text-2xs font-semibold tracking-label text-ink-faint uppercase">保存される設定</h3>
+        <h3 className="text-2xs font-semibold text-ink-soft">保存される設定</h3>
         {dirty ? <span className="text-2xs text-warn">未保存</span> : null}
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
