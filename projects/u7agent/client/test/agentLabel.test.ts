@@ -3,7 +3,6 @@ import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AgentField } from "../src/components/composer/AgentField";
-import { AgentLabel } from "../src/components/composer/AgentLabel";
 import type { AgentDef } from "../src/types";
 
 const agents: AgentDef[] = ["ずんだもん", "コードレビュー", "汎用アシスタント"].map((name, i) => ({
@@ -13,30 +12,38 @@ const agents: AgentDef[] = ["ずんだもん", "コードレビュー", "汎用�
   systemPrompt: "",
 }));
 
-test("セッション中のエージェント名は読み取り専用で、未作成チャットでは選択できる", () => {
-  const label = renderToStaticMarkup(
-    createElement(AgentLabel, {
-      agents,
-      name: "保存時の名前",
-      icon: undefined,
-      singleColumn: false,
-    }),
-  );
-  assert.ok(label.includes("保存時の名前"));
-  for (const interactive of ["<button", "popover=", "aria-haspopup", "role=", "tabindex"]) {
-    assert.ok(!label.includes(interactive), interactive);
-  }
-  const props = { agents, agentId: "1", singleColumn: false, onChangeAgent: () => {} };
+const tools = [
+  { name: "read", description: "読む", group: "sandbox" as const, available: true },
+  { name: "bash", description: "実行する", group: "sandbox" as const, available: true },
+];
+
+test("セッション中のエージェント名は選び直せず使えるツールを出し、未作成チャットでは選択できる", () => {
+  const props = {
+    agents,
+    agentId: "1",
+    singleColumn: false,
+    onChangeAgent: () => {},
+    toolCatalog: tools,
+    githubPublish: undefined,
+  };
   const inSession = renderToStaticMarkup(
     createElement(AgentField, {
       ...props,
-      sessionAgent: { id: "1", name: "保存時の名前" },
+      sessionAgent: { id: "1", name: "保存時の名前", toolNames: ["read"] },
     }),
   );
   assert.ok(inSession.includes("保存時の名前"));
-  // 見出しの「エージェント」は出さない
-  assert.ok(!inSession.includes("エージェント"));
   assert.ok(!inSession.includes('aria-haspopup="listbox"'));
+  assert.ok(inSession.includes('aria-haspopup="dialog"'));
+  // 定義は絞っていないが、会話の値で出す
+  assert.ok(inSession.includes('aria-label="使える（1）"'));
+  assert.ok(inSession.includes('aria-label="使えない（1）"'));
+  // 会話の定義が届く前は、絞っていない会話に見せない
+  const loading = renderToStaticMarkup(
+    createElement(AgentField, { ...props, sessionAgent: { id: "", name: "保存時の名前" } }),
+  );
+  assert.ok(loading.includes("読み込んでいます"));
+  assert.ok(!loading.includes("使える（"));
   const newChat = renderToStaticMarkup(createElement(AgentField, props));
   assert.ok(newChat.includes('aria-haspopup="listbox"'));
   // 文脈が空のセッションは未作成チャットと同じプルダウンに戻す

@@ -1081,6 +1081,7 @@ export function applyHistoryAction(state: ChatState, action: HistoryChatAction):
         sessionThinkingLevel: payload.thinkingLevel,
         sessionAgentId: payload.agent?.id,
         sessionAgentName: payload.agent?.name,
+        sessionAgentToolNames: payload.agent?.toolNames,
         // 引き継ぎの状態も payload だけを正とする (引き継ぎが無ければキーが無い)
         handoff: payload.handoff,
         // egress の承認状態も payload だけを正とする

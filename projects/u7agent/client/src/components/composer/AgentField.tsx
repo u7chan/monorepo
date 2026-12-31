@@ -1,6 +1,16 @@
-import type { AgentDef } from "../../types";
+import type { AgentDef, ToolCatalogEntry } from "../../types";
 import { AgentLabel } from "./AgentLabel";
 import { AgentPicker } from "./AgentPicker";
+
+export type SessionAgent = {
+  /** 空文字は、会話の定義がまだ届いていないこと */
+  id: string;
+  name: string;
+  icon?: string;
+  settable?: boolean;
+  /** 作成時の許可リスト。undefined は絞っていない */
+  toolNames?: string[];
+};
 
 export function AgentField({
   agents,
@@ -8,6 +18,9 @@ export function AgentField({
   singleColumn,
   sessionAgent,
   onChangeAgent,
+  toolCatalog,
+  githubPublish,
+  onOpenTools,
 }: {
   agents: AgentDef[];
   agentId: string;
@@ -16,22 +29,48 @@ export function AgentField({
    * セッションを開いているときの表示 (作成時のスナップショット)。文脈が空の間は `settable` にして、
    * 未作成チャットと同じプルダウンで選び直せるようにする
    */
-  sessionAgent?: { id: string; name: string; icon?: string; settable?: boolean };
+  sessionAgent?: SessionAgent;
   onChangeAgent: (agentId: string) => void;
+  toolCatalog: ToolCatalogEntry[];
+  githubPublish: boolean | undefined;
+  onOpenTools?: () => void;
 }) {
   // カタログから消えたエージェントはプルダウンで表現できないため、スナップショットのラベルを残す
   const pickable =
     sessionAgent !== undefined &&
     sessionAgent.settable === true &&
     agents.some((agent) => agent.id === sessionAgent.id);
+  const definition = agents.find((agent) => agent.id === (sessionAgent?.id ?? agentId));
+  const tools = {
+    tools: toolCatalog,
+    githubPublish,
+    ...(sessionAgent === undefined
+      ? { title: "新しい会話で使えるツール", agentName: definition?.name ?? "", toolNames: definition?.toolNames }
+      : {
+          title: "この会話で使えるツール",
+          agentName: sessionAgent.name,
+          toolNames: sessionAgent.toolNames,
+          current: definition ?? null,
+          loading: sessionAgent.id === "",
+        }),
+  };
   return sessionAgent !== undefined && !pickable ? (
-    <AgentLabel agents={agents} name={sessionAgent.name} icon={sessionAgent.icon} singleColumn={singleColumn} />
+    <AgentLabel
+      agents={agents}
+      name={sessionAgent.name}
+      icon={sessionAgent.icon}
+      singleColumn={singleColumn}
+      tools={tools}
+      onOpenTools={onOpenTools}
+    />
   ) : (
     <AgentPicker
       agents={agents}
       agentId={sessionAgent?.id ?? agentId}
       singleColumn={singleColumn}
       onChangeAgent={onChangeAgent}
+      tools={agents.length > 0 ? tools : undefined}
+      onOpenTools={onOpenTools}
     />
   );
 }

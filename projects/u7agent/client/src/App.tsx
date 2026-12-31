@@ -560,6 +560,10 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
     onHandoffNote,
   });
 
+  // 失敗しても手元の一覧で出せるので、知らせない
+  const refreshAgentTools = useCallback(() => {
+    void app.loadCatalog().catch(() => {});
+  }, [app.loadCatalog]);
   const refreshCatalog = useCallback(async () => {
     const catalog = await app.loadCatalog();
     void app.refreshSessions();
@@ -776,6 +780,7 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
         name: barAgentName ?? "",
         icon: chatAgentIcon,
         settable: app.chat.agentSettable,
+        toolNames: app.chat.sessionAgentToolNames,
       }
     : undefined;
 
@@ -937,6 +942,8 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
               agents={app.agents}
               agentId={app.agentId}
               sessionAgent={composerAgent}
+              toolCatalog={app.catalog.tools}
+              onOpenAgentTools={refreshAgentTools}
               mode={layout}
               attachments={app.attachments}
               suggestion={suggestionChip.active}
