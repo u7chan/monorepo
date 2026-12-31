@@ -2433,6 +2433,7 @@
 
   /* popover の計測・開閉の理由は docs/ui-layout.md が正。 */
   .popover-panel {
+    outline: none;
     opacity: 0;
     transform: translateY(4px);
     transition:

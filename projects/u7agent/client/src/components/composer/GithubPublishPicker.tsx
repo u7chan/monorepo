@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useState } from "react";
 import { getGithubRepositories } from "../../api/github";
 import { usePopoverShell, type PopoverPlaceInput } from "../../hooks/usePopoverShell";
 import { cn } from "../../lib/cn";
+import { useMessageCopy } from "../../hooks/useMessageCopy";
 import { messageFor } from "../../lib/errors";
 import type { GithubPublishBlocked } from "../../lib/composerSettings";
 import { GITHUB_PUBLISH_BLOCKED_NOTES, GITHUB_PUBLISH_LABEL, GITHUB_PUBLISH_NOTE } from "../../lib/githubPullRequest";
@@ -15,7 +16,7 @@ import {
 } from "../../lib/popoverPlacement";
 import type { GithubRepositoriesResponse } from "../../types";
 import { ToggleSwitch } from "../ToggleSwitch";
-import { GitHubIcon } from "../icons";
+import { CheckIcon, CopyIcon, GitHubIcon, RunSpinnerIcon } from "../icons";
 
 const PICKER_WIDTH = 300;
 
@@ -168,6 +169,7 @@ type Loaded = GithubRepositoriesResponse["repositories"] | { error: string } | u
 /** 開くたびに取り直す。使えるリポジトリは GitHub の画面で変わる */
 function Repositories() {
   const [loaded, setLoaded] = useState<Loaded>();
+  const { copiedId, copyMessage, copyFailure } = useMessageCopy();
   useEffect(() => {
     let active = true;
     getGithubRepositories().then(
@@ -178,29 +180,70 @@ function Repositories() {
       active = false;
     };
   }, []);
+  const repositories = Array.isArray(loaded) ? loaded : [];
+  const failed = repositories.find(({ name }) => copyFailure(name) !== undefined)?.name;
   return (
-    <div
-      role="status"
-      className="animate-rise border-t border-line/60 pt-2 text-2xs text-ink-muted singleColumn:text-xs"
-    >
-      {loaded === undefined ? (
-        "使えるリポジトリを確かめています…"
-      ) : "error" in loaded ? (
-        <span className="break-words text-danger-text">{loaded.error}</span>
-      ) : loaded.length === 0 ? (
-        "使えるリポジトリがありません。設定 → GitHub（/settings/github）の「リポジトリを選ぶ」から選んでください。"
-      ) : (
-        <>
-          <p className="m-0">使えるリポジトリ</p>
-          <ul className="m-0 grid list-none gap-0.5 p-0 pt-1 font-mono text-ink">
-            {loaded.map(({ name }) => (
-              <li key={name} className="break-all">
-                {name}
+    <div className="relative animate-rise border-t border-line/60 pt-2 text-2xs text-ink-muted singleColumn:text-xs">
+      <div role="status">
+        {loaded === undefined ? (
+          <span className="flex items-center gap-1.5">
+            <RunSpinnerIcon />
+            使えるリポジトリを確かめています…
+          </span>
+        ) : "error" in loaded ? (
+          <span className="break-words text-danger-text">{loaded.error}</span>
+        ) : loaded.length === 0 ? (
+          "使えるリポジトリがありません。設定 → GitHub（/settings/github）の「リポジトリを選ぶ」から選んでください。"
+        ) : (
+          `使えるリポジトリ（${loaded.length}）`
+        )}
+      </div>
+      {/* 一覧とは別の領域にする。同じ領域に置くと、結果が変わるたびに一覧全体が読み直される */}
+      <span role="status" className="sr-only">
+        {failed
+          ? `${failed} をコピーできませんでした: ${copyFailure(failed)}`
+          : copiedId && `${copiedId} をコピーしました`}
+      </span>
+      {repositories.length > 0 ? (
+        <ul className="m-0 grid list-none gap-0.5 p-0 pt-1 font-mono text-ink">
+          {repositories.map(({ name }) => {
+            const copied = copiedId === name;
+            const failure = copyFailure(name);
+            const label = `${name} をコピー`;
+            return (
+              <li key={name}>
+                <span className="flex items-center gap-1">
+                  <span className="min-w-0 flex-1 break-all select-text">{name}</span>
+                  <button
+                    type="button"
+                    aria-label={label}
+                    title={copied ? "コピーしました" : label}
+                    onClick={() => void copyMessage(name, name)}
+                    className={cn(
+                      "grid size-7 shrink-0 cursor-pointer place-items-center rounded-md transition-colors hover:bg-hover hover:text-ink motion-reduce:transition-none singleColumn:size-11",
+                      copied ? "text-accent-text" : "text-ink-soft",
+                    )}
+                  >
+                    <span key={String(copied)} className="animate-rise">
+                      {copied ? <CheckIcon /> : <CopyIcon />}
+                    </span>
+                  </button>
+                </span>
+                {failure === undefined ? null : (
+                  <span ref={revealFailure} className="block font-sans break-words text-danger-text">
+                    コピーできませんでした: {failure}
+                  </span>
+                )}
               </li>
-            ))}
-          </ul>
-        </>
-      )}
+            );
+          })}
+        </ul>
+      ) : null}
     </div>
   );
+}
+
+/** 一覧の下端の行では、理由が面の外へ伸びて見えない */
+function revealFailure(element: HTMLElement | null): void {
+  element?.scrollIntoView({ block: "nearest" });
 }

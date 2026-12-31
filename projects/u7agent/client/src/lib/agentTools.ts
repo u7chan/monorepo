@@ -1,7 +1,7 @@
 /** 会話 (または新しい会話) で使えるツールの見せ方。会話は作成時の許可リストで動き、今の定義とは別に扱う。 */
 import type { ToolCatalogEntry } from "../types";
 import { isNameAllowed, missingNames } from "./agentAllowlist";
-import { unavailableToolReason } from "./tools";
+import { TOOL_GROUP_LABELS, groupTools, unavailableToolReason } from "./tools";
 import { GITHUB_PULL_REQUEST_TOOL_NAME } from "server/wait-total";
 
 export type AgentToolRow = {
@@ -13,9 +13,11 @@ export type AgentToolRow = {
   note?: string;
 };
 
+export type AgentToolGroup = { label: string; usableCount: number; rows: AgentToolRow[] };
+
 export type AgentToolsView = {
-  usable: AgentToolRow[];
-  unusable: AgentToolRow[];
+  /** 設定のツール欄と同じ区分と並び */
+  groups: AgentToolGroup[];
   /** 保存した名前のうち、今の一覧に無いもの */
   missing: string[];
   /** エージェントの許可の範囲。絞っていない / すべてオフ / 一部だけを区別する */
@@ -44,16 +46,13 @@ function allowanceOf(toolNames: string[] | undefined): string {
   return toolNames.length === 0 ? "エージェントで全部オフ" : "エージェントで選んだものだけ";
 }
 
-/** 変わった行を先に出す。一覧が長く、下に埋もれると気づけない */
-const changedFirst = (rows: AgentToolRow[]) => [
-  ...rows.filter((row) => row.change !== undefined),
-  ...rows.filter((row) => row.change === undefined),
-];
+/** 変わった行、使える行、使えない行の順。一覧が長く、変わった行が下に埋もれると気づけない */
+const rowRank = (row: AgentToolRow) => (row.change !== undefined ? 0 : row.usable ? 1 : 2);
 
 export function agentToolsView(input: AgentToolsInput): AgentToolsView {
   const { tools, toolNames, current, githubPublishAvailable, githubPublish } = input;
   const names = tools.map((tool) => tool.name);
-  const rows = tools.map((tool): AgentToolRow => {
+  const rowOf = (tool: ToolCatalogEntry): AgentToolRow => {
     const allowed = isNameAllowed(toolNames, names, tool.name);
     const allowedNow = current ? isNameAllowed(current.toolNames, names, tool.name) : allowed;
     const isGithub = tool.name === GITHUB_PULL_REQUEST_TOOL_NAME;
@@ -75,13 +74,20 @@ export function agentToolsView(input: AgentToolsInput): AgentToolsView {
       ...(allowed === allowedNow ? {} : { change: allowedNow ? "on" : "off" }),
       ...(note === undefined ? {} : { note }),
     };
+  };
+  const groups = groupTools(tools).map((entry) => {
+    const rows = entry.tools.map(rowOf).sort((a, b) => rowRank(a) - rowRank(b));
+    return {
+      label: TOOL_GROUP_LABELS[entry.group],
+      usableCount: rows.filter((row) => row.usable).length,
+      rows,
+    };
   });
   return {
-    usable: changedFirst(rows.filter((row) => row.usable)),
-    unusable: changedFirst(rows.filter((row) => !row.usable)),
+    groups,
     missing: missingNames(toolNames, names),
     allowance: allowanceOf(toolNames),
-    changedCount: rows.filter((row) => row.change !== undefined).length,
+    changedCount: groups.flatMap(({ rows }) => rows).filter((row) => row.change !== undefined).length,
     agentMissing: current === null,
   };
 }

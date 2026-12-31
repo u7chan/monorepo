@@ -1,7 +1,7 @@
 import { memo, useCallback, useRef, type RefObject } from "react";
 import { usePopoverShell, type PopoverPlaceInput, type PopoverShell } from "../../hooks/usePopoverShell";
 import { cn } from "../../lib/cn";
-import { agentToolsView, type AgentToolRow, type AgentToolsInput } from "../../lib/agentTools";
+import { agentToolsView, type AgentToolGroup, type AgentToolsInput } from "../../lib/agentTools";
 import {
   POPOVER_MARGIN,
   popoverAvailableHeight,
@@ -11,9 +11,9 @@ import {
   popoverWidth,
 } from "../../lib/popoverPlacement";
 
-const PANEL_WIDTH = 340;
+const PANEL_WIDTH = 460;
 /** 会話を隠しきらない高さ。続きは中でスクロールする */
-const PANEL_MAX_HEIGHT = 520;
+const PANEL_MAX_HEIGHT = 680;
 
 export type AgentToolsSource = AgentToolsInput & {
   /** 会話の内容か、これから始める会話の内容か */
@@ -121,8 +121,9 @@ const AgentTools = memo(function AgentTools(input: AgentToolsInput) {
           <p className="m-0">新しい会話から反映されます</p>
         </div>
       ) : null}
-      <ToolRows label="使える" rows={view.usable} />
-      <ToolRows label="使えない" rows={view.unusable} />
+      {view.groups.map((group) => (
+        <ToolRows key={group.label} {...group} />
+      ))}
       {view.missing.length > 0 ? (
         <p className="m-0 break-words">今の一覧にないツール: {view.missing.join("、")}</p>
       ) : null}
@@ -133,17 +134,23 @@ const AgentTools = memo(function AgentTools(input: AgentToolsInput) {
   );
 });
 
-function ToolRows({ label, rows }: { label: string; rows: AgentToolRow[] }) {
-  if (rows.length === 0) return null;
-  const heading = `${label}（${rows.length}）`;
+function ToolRows({ label, usableCount, rows }: AgentToolGroup) {
   return (
-    <section aria-label={heading} className="grid gap-1">
-      <h3 className="m-0 text-2xs font-semibold text-ink-soft singleColumn:text-xs">{heading}</h3>
+    <section aria-label={label} className="grid gap-1.5 border-t border-line/60 pt-2.5">
+      <div className="flex items-baseline gap-2">
+        <h3 className="m-0 text-2xs font-semibold text-ink-soft singleColumn:text-xs">{label}</h3>
+        <span>
+          使える {usableCount} / 全 {rows.length}
+        </span>
+      </div>
       <ul className="m-0 grid list-none gap-1.5 p-0">
         {rows.map((row) => (
           <li key={row.name} className="min-w-0">
             <span className="flex min-w-0 flex-wrap items-center gap-x-1.5">
               <span className={cn("font-mono break-all", row.usable ? "text-ink" : "text-ink-muted")}>{row.name}</span>
+              {row.usable ? null : (
+                <span className="shrink-0 rounded border border-line px-1.5 text-2xs leading-4">使えない</span>
+              )}
               {row.change ? <ChangeBadge change={row.change} /> : null}
             </span>
             <span className="block">{row.description}</span>

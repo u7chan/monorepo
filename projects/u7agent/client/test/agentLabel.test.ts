@@ -37,14 +37,13 @@ test("セッション中のエージェント名は選び直せず使えるツ�
   assert.ok(!inSession.includes('aria-haspopup="listbox"'));
   assert.ok(inSession.includes('aria-haspopup="dialog"'));
   // 定義は絞っていないが、会話の値で出す
-  assert.ok(inSession.includes('aria-label="使える（1）"'));
-  assert.ok(inSession.includes('aria-label="使えない（1）"'));
+  assert.ok(inSession.replaceAll("<!-- -->", "").includes("使える 1 / 全 2"));
   // 会話の定義が届く前は、絞っていない会話に見せない
   const loading = renderToStaticMarkup(
     createElement(AgentField, { ...props, sessionAgent: { id: "", name: "保存時の名前" } }),
   );
   assert.ok(loading.includes("読み込んでいます"));
-  assert.ok(!loading.includes("使える（"));
+  assert.ok(!loading.includes("/ 全 "));
   const newChat = renderToStaticMarkup(createElement(AgentField, props));
   assert.ok(newChat.includes('aria-haspopup="listbox"'));
   // 文脈が空のセッションは未作成チャットと同じプルダウンに戻す
