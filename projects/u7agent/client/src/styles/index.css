@@ -1103,6 +1103,18 @@
     max(--spacing(--value(integer)), var(--safe-bottom)) max(--spacing(--value(integer)), var(--safe-left));
 }
 
+@utility px-safe-* {
+  padding-inline: max(--spacing(--value(integer)), var(--safe-left)) max(--spacing(--value(integer)), var(--safe-right));
+}
+@utility py-safe-* {
+  padding-block: max(--spacing(--value(integer)), var(--safe-top)) max(--spacing(--value(integer)), var(--safe-bottom));
+}
+/* p-safe-* を持つ面の先頭の帯。背景だけを画面の端まで伸ばし、中身は安全領域に残す */
+@utility bleed-safe-top {
+  margin: calc(-1 * var(--safe-top)) calc(-1 * var(--safe-right)) 0 calc(-1 * var(--safe-left));
+  padding: var(--safe-top) var(--safe-right) 0 var(--safe-left);
+}
+
 /* ベース */
 @layer base {
   html,

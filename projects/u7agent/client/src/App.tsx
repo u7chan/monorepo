@@ -793,7 +793,7 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
       // 左バーの列幅。ドラッグ中は同じ変数を直接書き換える (hooks/useSidebarWidth)
       style={{ "--sidebar-width": `${sidebarWidth.width}px` } as CSSProperties}
       className={cn(
-        "grid h-dvh min-h-0 bg-base p-safe-0 text-ink",
+        "grid h-dvh min-h-0 bg-base text-ink",
         sidebarDocked ? "grid-cols-[var(--sidebar-width)_minmax(0,1fr)] grid-rows-1" : "grid-cols-1 grid-rows-1",
       )}
     >
@@ -816,7 +816,7 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
             // 丸ごと inert にする (でなければ、非表示のチャットの中の操作要素が Tab で拾われる)
             inert={mainView !== "chat"}
             className={cn(
-              "chat-view col-start-1 row-start-1 grid min-h-0 min-w-0 grid-cols-1 overflow-hidden",
+              "chat-view col-start-1 row-start-1 grid min-h-0 min-w-0 grid-cols-1 overflow-hidden p-safe-0",
               emptyPortrait ? "chat-empty-portrait" : "grid-rows-[auto_minmax(0,1fr)_auto]",
             )}
           >
@@ -968,7 +968,7 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
               ref={settingsViewRef}
               data-closing={settingsPhase === "closing"}
               inert={settingsPhase === "closing"}
-              className="settings-view col-start-1 row-start-1 grid min-h-0 min-w-0 grid-cols-1"
+              className="settings-view col-start-1 row-start-1 grid min-h-0 min-w-0 grid-cols-1 p-safe-0"
             >
               <SettingsScreen
                 section={settingsSection}
@@ -997,7 +997,7 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
               ref={activityViewRef}
               data-closing={activityPhase === "closing"}
               inert={activityPhase === "closing"}
-              className="activity-view col-start-1 row-start-1 grid min-h-0 min-w-0 grid-cols-1"
+              className="activity-view col-start-1 row-start-1 grid min-h-0 min-w-0 grid-cols-1 p-safe-0"
             >
               <ActivityPage
                 sessions={app.sessions}
