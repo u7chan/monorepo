@@ -12,6 +12,8 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const LONG_COMMENT_BUDGETS = {
   "client/src": 0,
   "server/src": 0,
+  "client/test": 54,
+  "server/test": 84,
 };
 
 /** prose として数えない行。参照ディレクティブと lint / format の制御は長さの対象外。 */
