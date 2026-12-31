@@ -1,8 +1,6 @@
 /**
- * 会話の引き継ぎ (moveSession) のうち、ファイルと保存の手順 (実行と巻き戻し) を持つ。どの失敗でどこまで
- * 戻すかをこの 1 module で追えるようにし、SessionStore には予約・確定・配信の順序だけを残す。
- * 競合の予約 (lifecycle / pendingMoves / deleting / closing) と record / descriptor の所有は会話ストアに
- * 残す (docs/architecture.md の「所有者は 1 つに保つ」)。ここからは port 越しにだけそれらへ触る。
+ * `moveSession` のファイル・保存手順と巻戻し (予約・確定・配信順は SessionStore)。
+ * 競合予約と状態所有は会話ストアに残し、ここからは port 経由のみで触る (docs/architecture.md「所有者は 1 つに保つ」)。
  */
 import { dirname, posix } from "node:path";
 import type { CwdKeyStore } from "./app-db";

@@ -1,7 +1,6 @@
 /**
- * BFF ローカルの `investigate` ツール。読み取り専用の子セッションへ調査を 1 回委譲し、親の context には
- * 報告だけを返す。子の生成・並列・打ち切りは host (SessionStore 側の runner) が持ち、ここは契約と整形を持つ
- * (`docs/subagent.md`)。
+ * 読み取り専用の子セッションへ調査を 1 回委譲する `investigate` ツール (親には報告のみ返す)。
+ * 子の生成・並列は host 側が持ち、ここは契約・整形と、タイムアウトを親 run の signal へ合成する処理を持つ (`docs/subagent.md`)。
  */
 import { Type, type Static } from "typebox";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";

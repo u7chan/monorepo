@@ -1,8 +1,6 @@
 /**
- * 設定 → モデルの「カスタムプロバイダー」の型・入力検証・保存行との変換。
- * 定義と暗号化した APIキーはアプリ DB (`custom_providers`) に保存し、この module は暗号文を扱わない
- * (暗号化 / 復号は AppSecretCipher とサービス側の責務)。
- * 1 provider = 1 model、API は openai-completions 固定。契約と残存リスクは docs/model-settings.md を正とする。
+ * カスタムプロバイダーの型・検証・行変換 (暗号化は AppSecretCipher 側)。
+ * 1 provider = 1 model、API は openai-completions 固定 (docs/model-settings.md)。
  */
 import type { CustomProviderRow, StoredAppSecret } from "./app-db";
 import { httpError } from "./http";

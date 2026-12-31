@@ -1,8 +1,6 @@
 /**
- * チャットの添付ファイル。本文へ画像を混ぜず (マルチモーダル注入はしない)、作業フォルダに
- * ファイルを混ぜないよう、保存先は所属スペースの添付置き場 (app-paths.ts の
- * `sessionUploadsRel`) へ固定する。モデルへは会話の cwd からでも開けるよう、注記で絶対パスを知らせる。
- * 組み立てと検証はここだけに置く。
+ * チャット添付 (マルチモーダル注入なし、作業フォルダと分離して `sessionUploadsRel` へ保存)。
+ * モデルへは会話 cwd からでも開けるよう注記で絶対パスを知らせる。
  */
 import { httpError } from "./http";
 import { normalizeWorkspacePath } from "./workspace-cwd";

@@ -457,9 +457,8 @@ export async function readProcessReading(pid: number): Promise<ProcessReading> {
 }
 
 /**
- * メトリクスの待受が、起動した子自身のものか。別のプロセスが先にポートを取ると、その応答を子のものと取り違えるため。
- * `/proc/net/tcp` の IPv4 loopback の LISTEN の inode が子の fd にあるかで見る (cmdline から誰でもポートを読める)。
- * 同じアドレスとポートの LISTEN が 2 つ以上あると、繋ぎ先がどちらか決められないので採らない。
+ * メトリクス待受が子自身のものか `/proc/net/tcp` の LISTEN inode で確認する (他プロセス取り違え防止)。
+ * 同アドレス・ポートに LISTEN が 2 つ以上ある場合は繋ぎ先が決められないため採らない。
  */
 export async function loopbackListenerOwner(pid: number, port: number, procRoot = "/proc"): Promise<ListenerOwner> {
   const wanted = `0100007F:${port.toString(16).toUpperCase().padStart(4, "0")}`;

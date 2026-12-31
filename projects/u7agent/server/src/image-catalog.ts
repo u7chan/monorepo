@@ -207,9 +207,8 @@ function endpointUrlsOf(entry: ImageCatalogEntry): string[] {
 }
 
 /**
- * endpoint 一覧の応答から endpoint の配列を読む。live の実応答は `{ id, endpoints: [...] }` で `data` を持たない。
- * 旧い応答形（`data: [...]`）だけを受けていた頃の経路も残すため、`endpoints` が無いときだけ `data` を見る。
- * どちらも配列でない / 空のときは undefined（＝契約外）として扱う。
+ * endpoint 一覧から配列を読む (live は `{ id, endpoints: [...] }`、旧形 `{ data: [...] }` は `endpoints` 不在時のみ)。
+ * 非配列または空のときは undefined (契約外)。
  */
 function endpointListOf(body: object): unknown[] | undefined {
   const endpoints = (body as { endpoints?: unknown }).endpoints;

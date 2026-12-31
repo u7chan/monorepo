@@ -1,7 +1,6 @@
 /**
- * コンテンツ生成の語彙 (zod の enum を作るための値)。schema モジュールはここから読む。
- * ここへ値を集めているのは、schema が content-cost / content-trial-artifacts / content-trials を
- * (型だけでなく値として) 参照すると、モジュール初期化の時点で循環の相手を読むことになるため。
+ * コンテンツ生成の語彙 (zod enum 用)。
+ * schema が `content-cost` / `content-trial-artifacts` / `content-trials` を値参照して循環するのを避けるため分離。
  */
 import { PROVIDER_FAILURE_CODES } from "./provider-failure";
 import { SPEECH_TEXT_MAX_LENGTH } from "./speech";

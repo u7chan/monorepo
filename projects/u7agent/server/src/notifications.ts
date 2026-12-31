@@ -1,7 +1,6 @@
 /**
- * 会話の通知。文面を組み立てて Discord の Incoming Webhook と Web 通知 (web-push.ts) へ独立に送る。
- * Discord の設定の読み書き・宛先検証・送信・直近結果・専用マスクもここへ閉じる。
- * 送信は fire-and-forget で、SessionStore.finish() を待たせない (失敗してもランは完了させる)。
+ * 会話通知 (Discord Webhook と Web 通知へ独立送信。Discord 設定・検証・専用マスクも集約)。
+ * 失敗してもランを完了させるよう fire-and-forget で `SessionStore.finish()` を待たせない。
  */
 import type { AppDb, NotificationSettingsRow, StoredAppSecret } from "./app-db";
 import {

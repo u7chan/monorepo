@@ -1,10 +1,6 @@
 /**
- * Codex（ChatGPT の画像生成ツール）で 1 枚生成するアダプタ。認証は `openai-codex` の OAuth を
- * そのまま使い、アプリ DB には触らない（docs/image-generation.md）。
- *
- * 応答は SSE で、画像は `image_generation_call` の item の `result`（base64）にだけ入る。画像モデルは
- * 応答に含まれないため、ルーティング用の chat モデルを画像モデルとして返さない（未知として扱う）。
- * 期限・上限は OpenRouter と条件が違う（5 分 / 32 MiB）ので、この module に閉じて持つ。
+ * Codex 画像生成アダプタ (`openai-codex` OAuth を流用、DB 非参照。docs/image-generation.md)。
+ * SSE の `image_generation_call.result` のみ返し chat モデル名は流用しない (期限・上限は 5 分 / 32 MiB)。
  */
 import type { Api, Model } from "@earendil-works/pi-ai";
 import { builtinModels } from "@earendil-works/pi-ai/providers/all";

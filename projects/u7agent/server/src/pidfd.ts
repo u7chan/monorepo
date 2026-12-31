@@ -1,7 +1,6 @@
 /**
- * 照合したプロセスへ、pid の再利用を跨がずに signal を送る。
- * 数値の pid は照合と送信の間に別のプロセスを指し得るので、Linux の pidfd を掴んでから送る。
- * 掴めない環境 (Linux 以外、node:ffi の無いビルド) では参照を返さず、呼び出し側は送らない。
+ * pid 再利用を跨がず signal を送るため、照合後に Linux の pidfd を掴んで送る。
+ * 非 Linux や `node:ffi` 不在時は参照を返さず、呼び出し側は送らない。
  */
 import { closeSync } from "node:fs";
 import { constants } from "node:os";

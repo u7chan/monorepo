@@ -1,7 +1,6 @@
 /**
- * `generate_image` の参照画像（`input_images`）のパス解決と検証。モデル引数の文字列だけを信頼せず、
- * BFF が決めた許可範囲（セッション cwd と、この会話の添付置き場）の中だけを指せるようにする。
- * 出力側の `parseToolPath()` は絶対パスを拒むため流用しない（docs/image-generation.md）。
+ * `input_images` のパス解決と検証 (cwd と会話の添付置き場内のみ許可、docs/image-generation.md)。
+ * 出力側の `parseToolPath()` は絶対パスを拒むため流用しない。
  */
 import { relative, resolve, sep } from "node:path";
 import {
