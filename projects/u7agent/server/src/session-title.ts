@@ -1,8 +1,6 @@
 /**
- * 会話タイトルの入力抽出・正規化・AI要約の入力組み立てと、要約を見送る / 適用しない判断。
- * 会話ストア (sessions.ts) と AI要約の応答の検証が同じ規則を使うよう、純関数だけをここへ置く。
- * 設定の保存と API は title-summary-settings.ts / routes/title-summary.ts、進行 (予約・順番待ち・取消) は
- * title-summary-progress.ts が持つ。
+ * 会話タイトルの抽出・正規化・要約入力組立・見送り判定 (純関数。保存は title-summary-settings.ts、進行は title-summary-progress.ts)。
+ * sessions.ts と応答検証が同じ規則を使うようここへ集約する。
  */
 import type { SecretMasker } from "./redact";
 import { modelLabel } from "./model-ref";
@@ -44,9 +42,8 @@ export const TITLE_OUTPUT_MAX_CHARS = 200;
 export const TITLE_ATTEMPT_ERROR_MAX = 300;
 
 /**
- * 展開済みスキルブロック (`<skill name="…" location="…">…</skill>`)。形式の正は
- * session-skills.ts で、ここは先頭に並ぶブロックを剥がす。client/src/lib/skillBlock.ts と同じ形だが、
- * client は表示専用で BFF からは読めないため、もう一方の正として同じ正規表現を持つ。
+ * 展開済みスキルブロック (形式の正は session-skills.ts)。
+ * client/src/lib/skillBlock.ts は表示専用で BFF から読めないため、同じ正規表現を持つ。
  */
 const LEADING_SKILL_BLOCK =
   /^<skill name="([^"]+)" location="[^"]+">\n(?:References are relative to [^\n]+\.\n\n)?[\s\S]*?\n<\/skill>(?:\n\n|$)/;
@@ -65,13 +62,8 @@ function leadingSkillBlocks(text: string): { names: string[]; rest: string } | u
 }
 
 /**
- * タイトルの元にする依頼本文。定型プロンプト (suggestion) は呼び出し側が結合前に落として渡す。
- * 先頭に連続するスキル参照だけを外し、認識できないタグやコードフェンスは本文として残す
- * (任意の XML 風タグを一律に削ると、依頼そのものが消える)。
- *
- * `recognizedSkillCount` は送信経路が `/skill:` を実際に展開できた数。構文だけで外すと、
- * 未知のスキル指定を含む本文と保存メッセージはそのままなのにタイトルだけ別の意味になるため、
- * 展開できた指定に限って参照として扱う。
+ * タイトル用の依頼本文 (suggestion は呼出側が結合前に除く)。先頭の連続スキル参照だけ外し、未知タグ等は残す。
+ * `recognizedSkillCount` は展開済みの `/skill:` 数で、構文だけで未知スキル指定を落とさないために使う。
  */
 export function titleRequestOf(text: string, options: { recognizedSkillCount?: number } = {}): string {
   const trimmed = text.trim();

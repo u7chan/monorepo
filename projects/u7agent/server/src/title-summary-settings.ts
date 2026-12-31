@@ -1,7 +1,6 @@
 /**
- * 設定 → 会話タイトル (AI 要約) のサービス。アプリ DB の 1 行を正として On/Off・要約モデル・
- * Effort・定義を持ち、予約時の値と世代を会話ストアへ渡す。保存は自分のロックで直列化し、
- * 起動時の適用も同じロックを通す (web-search-settings.ts と同じ契約)。方針は docs/session-title.md を正とする。
+ * 設定 → 会話タイトル (AI 要約) のサービス (DB 1 行を正とし、予約時の値と世代を渡す。docs/session-title.md)。
+ * 保存と起動時適用は自ロックで直列化する (web-search-settings.ts と同じ契約)。
  */
 import type { TitleSummarySettingsRow } from "./app-db";
 import { parseModelRef } from "./model-ref";
@@ -129,9 +128,8 @@ export class TitleSummarySettingsService {
   }
 
   /**
-   * 4 項目の保存。省略した項目は保存値を保つ (Off から On へ戻したときにモデルを選び直させない)。
-   * Effort は選択中のモデルが対応する段階だけを保存する。モデルを変えて Effort を省略したときは、
-   * 新しいモデルが対応しない保存値を未指定へ戻す (未指定は実行時に最小段階へフォールバックする)。
+   * 省略項目は保存値を保持する。Effort は選択中モデルの対応段階のみ保存し、
+   * モデル変更で Effort 省略時だけ非対応の保存値を未指定 (実行時に最小段階) へ戻す。
    */
   async put(body: UpdateTitleSummaryBody): Promise<TitleSummaryMutationOutcome> {
     return this.#lock.run(async () => {
@@ -148,9 +146,8 @@ export class TitleSummarySettingsService {
       if (body.model) {
         if (!selected) return { status: 400, error: TITLE_SUMMARY_MODEL_UNAVAILABLE_MESSAGE };
       }
-      // 明示された Effort は必ず検証する。モデルを変えて Effort を省略したときだけ、新しいモデルが
-      // 対応しない保存値を未指定へ戻す。モデルも Effort も変えない更新 (Off など) では、モデル候補の
-      // 消失や能力変更で保存値が一時的に使えなくても、保存値を保持して更新を通す。
+      // 明示された Effort は必ず検証し、モデル変更 + Effort 省略時のみ非対応値を未指定へ戻す
+      // (モデルも Effort も不変の更新では、候補消失等があっても保存値を保持して通す)
       let thinkingLevel = current.thinkingLevel;
       if (body.thinkingLevel !== undefined) {
         thinkingLevel = parseThinkingLevel(body.thinkingLevel) ?? null;

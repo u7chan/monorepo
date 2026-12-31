@@ -1,9 +1,6 @@
 /**
- * 設定 → モデル (プロバイダーAPIキー・メモ・利用可能なモデル・カタログ) のサービス。
- * アプリ DB を希望状態の正として先に確定し、SDK の runtime overlay へ写す。写しに失敗しても DB は戻さず、
- * degraded (保存済み・未反映) として記録して resync / 次回変更 / 再起動で収束させる (補償ロールバックは持たない)。
- * カスタムプロバイダーの手順は custom-provider-settings.ts、応答 DTO の組み立ては model-settings-response.ts。
- * 契約と残存リスクは docs/model-settings.md を正とする。
+ * 設定 → モデルのサービス。DB を正として先に確定し SDK overlay へ写す (失敗時も DB は戻さず degraded で収束、docs/model-settings.md)。
+ * カスタムプロバイダーは custom-provider-settings.ts、応答 DTO は model-settings-response.ts。
  */
 import type {
   CustomProviderRow,
@@ -322,11 +319,8 @@ export class ModelSettingsService {
   }
 
   /**
-   * 起動時の適用。ロック 1 回・全行の SDK 適用後に refresh 1 回。
-   * 順序はカスタム provider → モデルの選択 → provider_credentials で、選択より先にカスタム provider を
-   * カタログへ載せる (許可リストの行が未登録 provider として落ちないようにする)。
-   * 3 つの読取は独立に扱い、片方が失敗しても他方の適用と最後の再計算を行う。読めなかったときは
-   * 空 DB として黙って続行しない (警告だけ出し、設定 API は 503 のまま)。
+   * 起動時適用 (ロック 1 回・最後に refresh 1 回)。カスタム provider → モデル選択 → provider_credentials の順 (許可リスト落ち防止)。
+   * 3 読取は独立に扱い、片方の失敗でも他方と再計算は続行する (空 DB 扱いせず警告し設定 API は 503)。
    */
   async applyStored(): Promise<void> {
     await this.#lock.run(async () => {
@@ -600,9 +594,8 @@ export class ModelSettingsService {
   }
 
   /**
-   * degraded の回復。DB の希望状態を SDK へ再適用するだけで、冪等。
-   * カスタム provider は DB 行 → 削除待ち tombstone → 通常の provider_credentials の順で対象を決める
-   * (行と tombstone が同じ id に併存する異常状態では行を優先する)。
+   * degraded の回復 (DB の希望状態を SDK へ冪等に再適用)。
+   * 対象はカスタム DB 行 → 削除待ち tombstone → 通常 provider_credentials の順 (併存時は行を優先)。
    */
   async resync(provider: string): Promise<MutationOutcome> {
     return this.#lock.run(async () => {
@@ -641,9 +634,8 @@ export class ModelSettingsService {
   }
 
   /**
-   * DB の希望状態 (provider_credentials の行) を SDK へ写し直す。OAuth のサインアウトは SDK が
-   * auth.json の資格情報と一緒に同じ provider の runtime overlay も消すため、公開 state の再計算前にここで戻す。
-   * 行が無ければ何もしない。読取の失敗・反映の失敗は例外を出さず、既存の未反映 (degraded = apply) として残す。
+   * OAuth サインアウトで消された runtime overlay へ DB の希望状態を戻す (公開 state 再計算前)。
+   * 行なしは何もせず、読取・反映失敗は例外を出さず degraded (`apply`) に残す。
    */
   async reapplyStoredKey(provider: string): Promise<void> {
     await this.#lock.run(async () => {

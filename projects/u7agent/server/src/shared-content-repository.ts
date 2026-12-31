@@ -1,7 +1,6 @@
 /**
- * 共有コンテンツ (`shared_contents` / `shared_content_settings`) の読み書きと、行から DTO への写し。
- * 接続・トランザクション・エラーの扱い (503 / 文言のマスク / 保存値エラー) は `AppDb` が持ち、
- * ここは同じ接続を借りて SQL だけを扱う (docs/persistence.md)。サムネイルの実体は行ではなくファイル。
+ * 共有コンテンツ (`shared_contents` / `shared_content_settings`) の SQL 読み書き (docs/persistence.md)。
+ * 接続・トランザクション・エラー処理は `AppDb` に委ね、サムネイル実体はファイル管理。
  */
 import type { DatabaseSync } from "node:sqlite";
 import { jsonArrayColumn, optionalNumber, optionalText, text, type Row } from "./db-values";
@@ -40,9 +39,8 @@ export interface SharedContentThumbnailRow {
 }
 
 /**
- * Cloudflare へ公開した静的成果物の記録。管理操作の主語は u7agent 側の id で、provider 固有の識別子は
- * remoteId に閉じる。sourcePath はワークスペース root 相対で、作業フォルダが消えても行は残す
- * (docs/static-sharing-design.md#共有物のライフサイクル)。
+ * Cloudflare 公開成果物の記録 (操作主語は u7agent の id、provider 識別子は `remoteId` に閉じる)。
+ * `sourcePath` は root 相対で、作業フォルダ削除後も残す (docs/static-sharing-design.md#共有物のライフサイクル)。
  */
 export interface SharedContentRow {
   id: string;
@@ -254,9 +252,8 @@ export class SharedContentRepository {
     this.db.query((db) => db.prepare("UPDATE shared_contents SET name = ? WHERE id = ?").run(name, id));
   }
   /**
-   * サムネイルのメタだけを差し替える (`null` で未設定)。`updatedAt` は触らない:
-   * 一覧の「更新」は公開ライフサイクルの時刻で、画像の差し替えで動くと成果物が変わったと誤読される。
-   * 行が既に無ければ false を返し、呼び出し側が競合として扱えるようにする。
+   * サムネイルのメタのみ差替 (`null` で未設定。`updatedAt` は公開時刻なので触らない)。
+   * 行が無ければ競合判定できるよう false を返す。
    */
   updateSharedContentThumbnail(id: string, thumbnail: SharedContentThumbnailRow | null): boolean {
     // 解除でも版 (`thumbnailUpdatedAt`) は残す。次に保存するときの起点が消えると、同じ版が
