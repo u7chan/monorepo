@@ -66,18 +66,8 @@ export function effortChoices(levels: ThinkingLevel[], current?: string): Thinki
  */
 export type GithubPublishBlocked = "agent" | "session" | "session-agent";
 
-function githubPublishBlockedOf(input: {
-  inSession: boolean;
-  sessionAgentId: string | undefined;
-  selectedAgent: AgentDef | undefined;
-  agentAllowsGithub: boolean;
-}): GithubPublishBlocked | undefined {
-  if (!input.inSession) return "agent";
-  // 会話の定義が届くまでは、外れているのか分からない
-  if (input.sessionAgentId === undefined) return undefined;
-  const definitionBlocks = input.selectedAgent?.id === input.sessionAgentId && !input.agentAllowsGithub;
-  return definitionBlocks ? "session-agent" : "session";
-}
+const allowsGithub = (agent: AgentDef | undefined): boolean =>
+  agent?.toolNames?.includes(GITHUB_PULL_REQUEST_TOOL_NAME) ?? true;
 
 /** 入力欄付近の Model / Effort ピッカーに渡す状態 */
 export type ComposerSettings = {
@@ -115,6 +105,8 @@ export type ComposerSettings = {
 export type ComposerSettingsInput = {
   health: Health | null;
   selectedAgent?: AgentDef;
+  /** 会話のエージェントの今の定義。交代すると `selectedAgent` と食い違う。一覧に無ければ省略 */
+  sessionAgent?: AgentDef;
   sessionId: string;
   preselection: DraftSelection;
   chat: Pick<
@@ -155,7 +147,8 @@ const modelLabel = (ref?: ModelRef): string | undefined => (ref ? `${ref.provide
  * 与えられた入力だけから決まる。
  */
 export function deriveComposerSettings(input: ComposerSettingsInput): ComposerSettings {
-  const { health, selectedAgent, sessionId, preselection, chat, sending, settingsChanging, stopVisible } = input;
+  const { health, selectedAgent, sessionAgent, sessionId, preselection, chat, sending, settingsChanging, stopVisible } =
+    input;
   const modelOptions = health?.modelOptions ?? [];
   const findOption = (label?: string): ModelOption | undefined =>
     label ? modelOptions.find((option) => `${option.provider}/${option.id}` === label) : undefined;
@@ -183,15 +176,22 @@ export function deriveComposerSettings(input: ComposerSettingsInput): ComposerSe
 
   // 回答待ちの質問がある間は、回答を本文へ打たずカードへ入れてもらう (待機キューに積まれる事故を防ぐ)。
   // 送信の遮断は composerSettings が 1 箇所で担い、Composer は理由を footnote に出すだけにする
-  const agentAllowsGithub = selectedAgent?.toolNames?.includes(GITHUB_PULL_REQUEST_TOOL_NAME) ?? true;
   const githubPublish =
     health?.githubPublishAvailable !== true
       ? undefined
       : inSession
         ? chat.githubPublish
-        : agentAllowsGithub
+        : allowsGithub(selectedAgent)
           ? (preselection.githubPublish ?? false)
           : undefined;
+
+  const githubPublishBlocked = ((): GithubPublishBlocked | undefined => {
+    if (health?.githubPublishAvailable !== true || githubPublish !== undefined) return undefined;
+    if (!inSession) return "agent";
+    // 会話の定義が届くまでは、外れているのか分からない
+    if (chat.sessionAgentId === undefined) return undefined;
+    return allowsGithub(sessionAgent) ? "session" : "session-agent";
+  })();
 
   const pendingQuestions = pendingAskUserQuestionCount(chat.runTools, chat.runStatus);
 
@@ -210,10 +210,7 @@ export function deriveComposerSettings(input: ComposerSettingsInput): ComposerSe
         ? (preselection.networkApproval ?? selectedAgent?.networkApproval ?? "ask")
         : undefined,
     githubPublish,
-    githubPublishBlocked:
-      health?.githubPublishAvailable !== true || githubPublish !== undefined
-        ? undefined
-        : githubPublishBlockedOf({ inSession, sessionAgentId: chat.sessionAgentId, selectedAgent, agentAllowsGithub }),
+    githubPublishBlocked,
     modelWarning: model && !option ? `${model} は現在利用できません。別のモデルを選択してください。` : undefined,
     effortNotice: option ? undefined : "使用モデルに応じて補正されます",
     disabled: stopVisible || sending || settingsChanging,

@@ -500,6 +500,7 @@ export function useU7Agent({ pendingSessionId }: UseU7AgentOptions = {}) {
   const composerSettings = deriveComposerSettings({
     health,
     selectedAgent,
+    sessionAgent: agents.find((agent) => agent.id === chat.sessionAgentId),
     sessionId,
     preselection,
     chat,
