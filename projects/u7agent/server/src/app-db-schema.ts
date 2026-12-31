@@ -1,7 +1,6 @@
 /**
- * アプリデータ (`u7agent.db`) のテーブル定義と移行。接続・トランザクションの境界・エラーの扱い
- * (503 / 文言のマスク / 保存値エラー) は `AppDb` が持ち、ここは同じ接続を借りて DDL と移行の SQL だけを
- * 扱う (docs/persistence.md)。
+ * `u7agent.db` のテーブル定義と移行 (DDL と移行 SQL のみ、docs/persistence.md)。
+ * 接続・トランザクション境界・エラー扱い (503 / 文言マスク / 保存値エラー) は `AppDb` が持つ。
  */
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
@@ -67,9 +66,8 @@ CREATE TABLE IF NOT EXISTS archive_settings (
 `;
 
 /**
- * GUI から登録したプロバイダー API キーを 1 行 1 プロバイダーで持つ。値は AEAD の暗号文
- * (`ciphertext` / `nonce` / `keyVersion`) だけで、平文の列は持たない。
- * 値は必ずバインドして渡す (SQL 文字列へ埋め込まない)。
+ * プロバイダー API キー (1 行 1 provider)。値は AEAD 暗号文のみで平文列を持たない。
+ * SQL 文字列へ埋め込まず必ずバインドして渡す。
  */
 const PROVIDER_CREDENTIALS_TABLE = `
 CREATE TABLE IF NOT EXISTS provider_credentials (
@@ -106,12 +104,8 @@ CREATE TABLE IF NOT EXISTS provider_memos (
 `;
 
 /**
- * 設定 → モデルで作ったカスタムプロバイダーを 1 行 1 provider で持つ。
- * 定義と APIキーの暗号文を同じ行に置き、**行が無い = 未登録** (削除は行ごと消す)。
- * モデルは 1 provider = 1 model の現行仕様に合わせて列で持つ (JSON の配列にはしない)。
- * `reasoningMode` が NULL = 推論の指定なし。`reasoningLevels` は段階指定のときだけのカンマ区切り。
- * `provider_credentials` と同じくアプリ所有なので `DROP_TABLES` に入れるが、
- * 加算移行では他テーブルの行を消さずに `CREATE TABLE IF NOT EXISTS` だけで合流させる。
+ * カスタムプロバイダー (1 行 1 provider / 1 model、行なし = 未登録)。定義と暗号文を同居し、`reasoningMode` NULL = 指定なし (`reasoningLevels` は段階指定時のみ)。
+ * `DROP_TABLES` 対象だが、加算移行では他テーブルの行を消さずに `CREATE TABLE IF NOT EXISTS` で合流させる。
  */
 const CUSTOM_PROVIDERS_TABLE = `
 CREATE TABLE IF NOT EXISTS custom_providers (
@@ -130,11 +124,8 @@ CREATE TABLE IF NOT EXISTS custom_providers (
 `;
 
 /**
- * コンテンツ生成の設定を 1 行だけ持ち、**行が無い = 未設定**（キー削除は行ごと消す）。
- * provider_credentials とは別管理にし、プロバイダー登録キーを生成へ流用しない（docs/image-generation.md）。
- * APIキーは AEAD の暗号文だけを持ち、3 列 NULL = キー未設定。
- * 音声の `speechModel` / `speechVoice` が NULL なら既定へフォールバックする（docs/speech-generation.md）。
- * 画像の生成パラメータの既定は NULL = 既定なし（空 map とは区別して読む）。
+ * コンテンツ生成の設定 (1 行 / 行なし = 未設定)。キー流用を防ぐため `provider_credentials` と分離 (docs/image-generation.md)。
+ * 暗号文 3 列 NULL = キー未設定、`speechModel`/`speechVoice` NULL = 既定 (docs/speech-generation.md)、`imageParams` NULL = 既定なし (空 map と区別)。
  */
 const CONTENT_SETTINGS_TABLE = `
 CREATE TABLE IF NOT EXISTS content_settings (
@@ -152,16 +143,8 @@ CREATE TABLE IF NOT EXISTS content_settings (
 `;
 
 /**
- * 設定 → コンテンツ生成の試行ジョブのメタデータ。
- * 行は履歴そのもので、時間ベースの自動削除はしない。`state` の終端値は不変で、`running` からしか
- * 終端へは進まない (docs/api-settings.md)。APIキーは列に持たず、`keyEpoch` だけを残す。
- * 成果物の実体は `<storeDir>/trials` に置き、この表には名前・大きさ・形式・寸法だけを持つ。
- * 容量は `succeeded` かつ `artifactState = 'stored'` の `artifactBytes` を合計して出す (走査しない)。
- * 音声の入力スナップショットは `voice` / `instructions` / `speed` に持ち、同じ入力の再利用もこの 3 列で照合する
- * (画像の行は 3 列とも NULL)。
- * 生成元は `provider` で、NULL の既存行は openrouter として読む。
- * **`DROP_TABLES` に入れない**: 古いビルドへ戻したとき (recreate) はこのテーブルを知らないので放置され、
- * 新ビルドへ戻すと migrate() の `CREATE TABLE IF NOT EXISTS` がそのまま合流させる。
+ * 試行ジョブ履歴 (自動削除なし / `state` 終端は不変で `running` からのみ遷移: docs/api-settings.md)。キーは持たず `keyEpoch` のみ。
+ * 実体は `<storeDir>/trials` (容量は `succeeded` & `stored` の合計)、音声照合は 3 列 (画像は NULL)、`provider` NULL = openrouter、`DROP_TABLES` 非対象 (migrate で合流)。
  */
 const CONTENT_TRIALS_TABLE = `
 CREATE TABLE IF NOT EXISTS content_trials (
@@ -193,9 +176,8 @@ CREATE INDEX IF NOT EXISTS content_trials_started ON content_trials (startedAt);
 `;
 
 /**
- * コンテンツ生成のAPIキーの世代。`content_settings` の行はキー削除で
- * 消えるため、世代は消えない専用の 1 行に持つ（行が無い = 0 世代）。`content_trials` と同じく
- * `DROP_TABLES` に入れない（世代が戻ると、旧キーの実績が現在のキーの証拠に見えてしまう）。
+ * コンテンツ生成 API キーの世代 (行なし = 0)。`content_settings` はキー削除で行ごと消えるため分離する。
+ * 世代が戻ると旧キー実績が現在の証拠に見えるため `DROP_TABLES` 非対象。
  */
 const CONTENT_KEY_EPOCH_TABLE = `
 CREATE TABLE IF NOT EXISTS content_key_epoch (
@@ -229,9 +211,8 @@ CREATE TABLE IF NOT EXISTS speech_catalog (
 `;
 
 /**
- * コストマスタの接続先を 1 行だけ持ち、**行が無い = 未設定**。
- * `content_settings` に足さない理由は、キー削除が行ごと消すテーブルへ、キーと独立の運用設定を
- * 同居させないため。**`DROP_TABLES` に入れる**: 失ってはいけない値を持たず、戻すと未設定になるだけ。
+ * コストマスタの接続先 (1 行 / 行なし = 未設定)。キー削除で行が消える `content_settings` と分離する。
+ * 失ってはいけない値を持たず戻すと未設定になるだけなので `DROP_TABLES` 対象。
  */
 const CONTENT_COST_SETTINGS_TABLE = `
 CREATE TABLE IF NOT EXISTS content_cost_settings (
@@ -256,9 +237,8 @@ CREATE TABLE IF NOT EXISTS content_cost_catalog (
 `;
 
 /**
- * モデルごとの応答形式 (mp3 / pcm) の学習結果を 1 行 1 モデルで持つ。
- * **行が無い = 未学習** (mp3 から試す)。一覧 API が宣言しない形式を生成の 400 と応答から学ぶ派生データ
- * なので、読めない行は未学習として読み、health を落とさない (docs/speech-generation.md)。
+ * モデルごとの応答形式 (mp3 / pcm) の学習結果 (1 行 1 model / 行なし = 未学習で mp3 から試行)。
+ * 400 と応答から学ぶ派生データなので、読めない行は未学習として扱い health を落とさない (docs/speech-generation.md)。
  */
 const SPEECH_FORMATS_TABLE = `
 CREATE TABLE IF NOT EXISTS speech_formats (
@@ -281,12 +261,8 @@ CREATE TABLE IF NOT EXISTS serve_commands (
 `;
 
 /**
- * 作業フォルダ (cwd) 単位の環境変数で、`serve_commands` と同じキー空間。
- *
- * **このテーブルは列追加だけの加算移行を恒久ルールとする** (削除・リネーム・作り直しをしない)。
- * 秘密が消える移行は、たとえ古い版へ戻す経路でも許さない。`DROP_TABLES` にも入れない:
- * 古いビルドへ戻したとき (recreate) はこのテーブルを知らないので放置され、新ビルドへ戻すと
- * migrate() の `CREATE TABLE IF NOT EXISTS` がそのまま合流させる。
+ * 作業フォルダ単位の環境変数 (`serve_commands` と同じキー空間)。**列追加だけの加算移行が恒久ルール** (削除・改名・作り直し禁止)。
+ * 秘密を失う移行を許さないため `DROP_TABLES` 非対象 (recreate で放置され、migrate の `IF NOT EXISTS` で合流)。
  */
 const SECRETS_TABLE = `
 CREATE TABLE IF NOT EXISTS secrets (
@@ -306,9 +282,8 @@ CREATE TABLE IF NOT EXISTS secrets (
 `;
 
 /**
- * `web_search` の有効 / 無効と既定 provider を 1 行だけ持ち、
- * **行が無い = 既定（無効 / exa）**。コンテンツ生成（`content_settings`）と並ぶツール公開の状態で、
- * 行があるときは `enabled` と `provider` が正（docs/web-search.md）。
+ * `web_search` の有効 / 無効と既定 provider (1 行 / 行なし = 無効・exa)。
+ * 行があるときは `enabled` と `provider` が正 (docs/web-search.md)。
  */
 const WEB_SEARCH_SETTINGS_TABLE = `
 CREATE TABLE IF NOT EXISTS web_search_settings (
@@ -319,10 +294,8 @@ CREATE TABLE IF NOT EXISTS web_search_settings (
 `;
 
 /**
- * provider ごとの APIキーを 1 行 1 provider で持ち、
- * **行が無い = キー未設定**（削除は行ごと消す）。できれば 1 列にまとめたくない理由は、
- * キー付きの provider が増えたときに「このキーはどの provider のものか」を列が表せないため。
- * 値は AEAD の暗号文 (`ciphertext` / `nonce` / `keyVersion`) だけで、平文の列は持たない。
+ * provider ごとの API キー (1 行 1 provider / 行なし = 未設定、AEAD 暗号文のみ・平文列なし)。
+ * provider が増えた際にキーの所有者を区別できるよう 1 列にまとめない。
  */
 const WEB_SEARCH_PROVIDER_KEYS_TABLE = `
 CREATE TABLE IF NOT EXISTS web_search_provider_keys (
@@ -334,11 +307,8 @@ CREATE TABLE IF NOT EXISTS web_search_provider_keys (
 `;
 
 /**
- * 設定 → 音声入力の OpenAI Platform のキーを 1 行だけ持ち、
- * **行が無い = キー未設定**（削除は行ごと消す）。コンテンツ生成の `content_settings` と同居させないのは、
- * キー削除や照合の規則（音声の値にキーを混ぜない等）へ無関係な制約を持ち込まないため。
- * **`DROP_TABLES` に入れない**: キーを失う経路を増やさない (`secrets` と同じ扱い)。古いビルドへ戻したときの
- * recreate はこのテーブルを知らないので放置され、新ビルドの migrate() が合流させる。
+ * 音声入力の OpenAI Platform キー (1 行 / 行なし = 未設定)。キー削除や照合規則を混ぜないよう `content_settings` と分離する。
+ * キーを失う経路を増やさないため `DROP_TABLES` 非対象 (`secrets` と同じく recreate で放置→migrate で合流)。
  */
 const VOICE_INPUT_SETTINGS_TABLE = `
 CREATE TABLE IF NOT EXISTS voice_input_settings (
@@ -440,12 +410,8 @@ const SPACES_TABLE = `CREATE TABLE IF NOT EXISTS spaces (
 );`;
 
 /**
- * Cloudflare へ公開した静的成果物を 1 行 1 共有物で持つ。
- *
- * **このテーブルは削除・リネームをしない加算移行の対象で、`DROP_TABLES` に入れない**: 行が消えると
- * Cloudflare 側に公開物が残ったまま追跡・停止・削除できなくなる。`secrets` と同じ理由で、古いビルドへ
- * 戻したとき (recreate) は放置され、新ビルドで `CREATE TABLE IF NOT EXISTS` が合流させる。
- * providerAccount は公開先のアカウントで、資格情報を入れ替えても既存行の追跡先を変えないために持つ。
+ * Cloudflare の公開物 (1 行 1 共有物)。削除・改名なしの加算移行とし `DROP_TABLES` 非対象 (消えると追跡・停止・削除不能、migrate で合流)。
+ * `providerAccount` は資格情報入替後も既存行の追跡先を変えないため保持する。
  */
 const SHARED_CONTENTS_TABLE = `
 CREATE TABLE IF NOT EXISTS shared_contents (
@@ -491,12 +457,8 @@ CREATE TABLE IF NOT EXISTS cloudflare_settings (
 `;
 
 /**
- * 共有の除外名は JSON 配列テキストで、**行が無い = 未設定**（実効値は既定）。
- * 明示空（`[]`）と区別するため、既定へ戻すときは行ごと消す。
- *
- * **`DROP_TABLES` に入れない**: 行が消えると利用者の除外が既定へ戻り、次の更新で公開範囲が意図せず変わる
- * （`shared_contents` と同じ扱い。古いビルドへ戻したとき (recreate) は放置され、新ビルドで
- * `CREATE TABLE IF NOT EXISTS` が合流させる）。
+ * 共有の除外名 (JSON 配列 / 行なし = 未設定で既定値)。明示空 `[]` と区別するため既定戻しは行削除。
+ * 行が消えると除外が既定へ戻り公開範囲が変わり得るため `DROP_TABLES` 非対象 (`shared_contents` と同様に合流)。
  */
 const SHARED_CONTENT_SETTINGS_TABLE = `
 CREATE TABLE IF NOT EXISTS shared_content_settings (
@@ -506,10 +468,8 @@ CREATE TABLE IF NOT EXISTS shared_content_settings (
 `;
 
 /**
- * 定型プロンプトのマスタ。`kind` は `builtin` / `custom` で、組み込み行は起動時に
- * `builtin-catalog.ts` の定義へ同期される。本文とラベルには一意制約を付けない
- * (同じ本文の別マスタをまとめない)。`sortOrder` は自作の表示順で、組み込みは NULL のまま
- * 一覧の先頭へ固定する。
+ * 定型プロンプトのマスタ (`kind` は `builtin` / `custom`、旧版の `builtin` は起動時に `removeBuiltinPrompts()` で撤去)。
+ * 本文・ラベルに一意制約は付けない。`sortOrder` は自作の表示順で、組み込みは NULL のまま先頭固定。
  */
 const PROMPTS_TABLE = `CREATE TABLE IF NOT EXISTS prompts (
   id TEXT PRIMARY KEY,
@@ -520,10 +480,8 @@ const PROMPTS_TABLE = `CREATE TABLE IF NOT EXISTS prompts (
 );`;
 
 /**
- * エージェントからマスタへの順序付き参照。`ON DELETE RESTRICT` で使用中の削除を
- * DB でも防ぎ、`ON DELETE CASCADE` でエージェント削除時は紐づけだけを消す（マスタは残す）。
- * 上限 (1..6) と重複禁止も DB 側の制約で守る。`INTEGER` 宣言だけでは SQLite が REAL (1.5) を
- * そのまま受けるため、型まで CHECK で縛る (位置は 1..6 の整数だけ)。
+ * エージェント→マスタの順序付き参照 (`RESTRICT` で使用中削除を防止、`CASCADE` で紐づけのみ削除)。
+ * SQLite の `INTEGER` 宣言だけでは REAL を受けるため、位置 1..6 の整数型を CHECK で縛る (重複禁止)。
  */
 const AGENT_PROMPTS_TABLE = `CREATE TABLE IF NOT EXISTS agent_prompts (
   agentId TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
@@ -544,10 +502,8 @@ const AGENT_ICONS_TABLE = `CREATE TABLE IF NOT EXISTS agent_icons (
 );`;
 
 /**
- * 画像の生成元（openrouter / codex）を 1 行だけ持ち、**行が無い = 既定**。
- * `content_settings` の行と分ける理由は、OpenRouter キーの削除（行ごと消す）で Codex の選択まで
- * 消えないようにするため。**`DROP_TABLES` に入れる**: 失ってはいけない値を持たない設定の写しで、
- * 戻すと既定 (openrouter) へ戻るだけ。
+ * 画像の生成元 (1 行 / 行なし = 既定)。OpenRouter キー削除 (`content_settings` 行削除) で Codex 選択が消えないよう分離。
+ * 失ってはいけない値を持たないため `DROP_TABLES` 対象 (戻すと openrouter)。
  */
 const IMAGE_SETTINGS_TABLE = `
 CREATE TABLE IF NOT EXISTS image_settings (
@@ -639,11 +595,8 @@ DROP TABLE IF EXISTS title_summary_settings;
 DROP TABLE IF EXISTS git_settings;
 DROP TABLE IF EXISTS assistant_metrics;
 `;
-// secrets / shared_contents / cloudflare_settings / shared_content_settings / voice_input_settings / github_settings は意図的に含めない
-// (docs/secrets.md / docs/static-sharing-design.md)。assistant_metrics は JSONL から引き直せる派生データなので
-// 含める (行が消えても、再起動後の表示が SDK 記録値の概算へ戻るだけ)。speech_formats も同じ派生データで、
-// 消えても形式違いの 400 が 1 往復増えるだけ。
-// 列追加も migrate() にだけ足し、既存行を書き換える移行はしない。
+// content_trials / content_key_epoch / secrets / voice_input_settings / github_settings / run_metrics / spaces / shared_contents / cloudflare_settings / shared_content_settings は非対象 (docs/secrets.md / docs/static-sharing-design.md)。
+// assistant_metrics (JSONL から再構築可) と speech_formats (形式違い 400 が 1 往復増えるだけ) は派生データなので含む。列追加は migrate() のみで既存行を書き換えない。
 
 /** 接続の入口。`AppDb` が持つ 1 本の接続・トランザクション・秘密値の境界を借りる */
 export interface AppDbSchemaDb {
@@ -664,9 +617,8 @@ export class AppDbSchema {
   }
 
   /**
-   * 加算移行の列追加。SQLite に `ADD COLUMN IF NOT EXISTS` は無く PRAGMA はパラメータ化できないため、
-   * テーブル名・列名・定義はコード側の定数だけを渡す。存在確認は毎回 PRAGMA を引く
-   * (結果をキャッシュすると、同じ列名を別テーブルへ足すときに壊れる)。
+   * SQLite に `ADD COLUMN IF NOT EXISTS` が無く PRAGMA はパラメータ化不可のため、定数だけを渡す。
+   * 同名列を別テーブルへ足すときに壊れるため、キャッシュせず毎回 PRAGMA を引く。
    */
   #addColumnIfMissing(table: string, column: string, definition: string): void {
     this.#db.query((db) => {
@@ -731,10 +683,8 @@ export class AppDbSchema {
   }
 
   /**
-   * v30 -> v31 の移行。既存の平文 APIキー / Webhook URL は移行せずに破棄し、暗号文の列だけを持つ形へ揃える。
-   * 判定は user_version ではなく **平文列の有無** で行う: 後続のスキーマ変更で移行が再実行されても、
-   * 暗号化済みの値を消さない。改ざん・破損した値の断片が例外文言へ写っても外へ出さないよう、
-   * 値に触る文はすべて `secretQuery` の境界の内側で実行する。
+   * v30 -> v31: 平文キー / Webhook URL を破棄し暗号文列だけにする。再実行で暗号化済みを消さないよう判定は**平文列の有無**。
+   * 例外文言へ値の断片が漏れないよう、値に触る文はすべて `secretQuery` 境界内で実行する。
    */
   #migrateAppSecrets(): void {
     this.#db.secretQuery((db) => {
@@ -772,9 +722,8 @@ export class AppDbSchema {
   }
 
   /**
-   * v34 -> v35 の移行。旧定義の `agent_prompts` は `INTEGER` 宣言だけで REAL の位置を受け付けたため、
-   * 整数型の CHECK を持つテーブルへ組み替える。行は保持し、範囲外の値が混ざっていたときだけ
-   * 黙って捨てずに失敗させる (旧 API は整数しか書かないため、見つかれば手編集された行)。
+   * v34 -> v35: 旧 `INTEGER` 宣言は REAL を受け付けたため整数 CHECK 付きへ組み替える。
+   * 行は保持し、範囲外の値があれば手編集として黙って捨てず失敗させる。
    */
   #tightenAgentPrompts(): void {
     this.#db.query((db) => {
@@ -802,9 +751,8 @@ export class AppDbSchema {
   }
 
   /**
-   * v33 -> v34 の移行。既存の `agents.suggestions` の各項目を独立した自作マスタと紐づけへ変換し、
-   * 内容と表示順を保持する。同文でも既存項目同士・組み込みとは統合しない。変換後にだけ旧列を外し、
-   * 不正な保存値は黙って捨てずに例外にしてトランザクションごと巻き戻す (既存の DB 障害の扱いに合流)。
+   * v33 -> v34: `agents.suggestions` を独立の自作マスタと紐づけへ変換 (同文でも統合しない、変換後のみ旧列削除)。
+   * 不正な保存値は黙って捨てず、例外でトランザクションごと巻き戻す。
    */
   #migrateAgentSuggestions(): void {
     this.#db.query((db) => {
@@ -840,9 +788,8 @@ export class AppDbSchema {
   }
 
   /**
-   * v29 -> v30 で足した 1 本の自然文発火フラグを、スコープ別の 2 列へ移す (v36 -> v37)。
-   * 移行元の値は「両方 OFF」の意図なので、`0` だけを両列の `0` にコピーし、旧列は同じトランザクションで落とす。
-   * 古い版には旧列が無いので、無い場合は何もしない (全部既定 = ON になる)。
+   * v36 -> v37: v29 -> v30 の 1 本フラグのうち `0` だけ両列の `0` に写し、同一トランザクションで旧列削除。
+   * 旧列が無い版では何もしない (全部既定 ON)。
    */
   #migrateNaturalInvocationByScope(): void {
     this.#db.query((db) => {
@@ -936,12 +883,8 @@ export class AppDbSchema {
   }
 
   /**
-   * 古い版からの移行。足りないテーブルと列を足し、その後に撤去対象だけを消す。
-   * 改名 (v14 -> v15) だけが例外で、CREATE TABLE IF NOT EXISTS より先に RENAME を通す。
-   * 削除 (v22 -> v23 の `skills` / `agents.skillIds`) は**既存の加算更新を通した後**に行い、
-   * user_version の更新まで同じトランザクションに入れる (途中で失敗したら 1 つも残さない)。
-   * スキル定義はファイルへ移行せず、退避・専用バックアップテーブルも作らない (docs/persistence.md)。
-   * `fromVersion` は「v46 未満からの移行か」の判定にだけ使い、他の加算はすべての古い版に同じく当てる。
+   * 改名 (v14 -> v15) は `CREATE TABLE IF NOT EXISTS` より先、削除 (v22 -> v23) は加算更新後に同一 Tx で実行 (スキルは退避なし: docs/persistence.md)。
+   * `fromVersion` は `v46` 未満 (初期 Git identity) と `v52` 未満 (`#migrateAgentUploadedIcons`) にのみ使う。
    */
   migrate(fromVersion: number): void {
     this.#db.query((db) => db.exec("BEGIN"));
