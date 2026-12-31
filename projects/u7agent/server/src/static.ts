@@ -22,14 +22,12 @@ const CONTENT_TYPES: Record<string, string> = {
   ".webmanifest": "application/manifest+json",
 };
 
-// エージェントのアイコンはアップロード画像の data URL と同梱プリセットの同一オリジン画像を <img> で描くため、
-// img-src だけ data: を許す (script-src は 'self' のまま)。
-// 音声は同 origin の raw ルート (試行の成果物 / ファイルプレビュー) だけを鳴らすため、media-src は 'self' に閉じる
+// アップロード画像 data URL 表示のため img-src だけ data: を許可 (script-src は 'self')。
+// 音声は同 origin の raw ルートのみのため media-src は 'self' に閉じる
 const staticCsp = (filePreviewPort: number, filePreviewOrigin?: string) =>
   "default-src 'self'; img-src 'self' data:; media-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; " +
-  // プレビュー先が未取得の間の同一オリジン フレームと、別オリジン (プレビュー リスナー) のフレームを許可する。
-  // 'self' を落とすと frame-src が default-src にフォールバックしなくなり、その間のプレビューが拒否される
-  // (公開オリジンが設定されている場合も 'self' は同じ理由で残す)
+  // 'self' を落とすと frame-src が default-src にフォールバックせず、
+  // プレビュー先未取得の間の同一オリジン フレームが拒否される (公開オリジン設定時も同じ)
   `frame-src 'self' ${filePreviewOrigin ?? `http://*:${filePreviewPort}`}`;
 
 /** SPA フォールバックの対象外にする prefix。`/api` と `/assets` そのものも含める (`/apix` とは区別する) */
@@ -70,8 +68,7 @@ function clientBuildMissingResponse(filePreviewPort: number, filePreviewOrigin?:
 
 /**
  * 静的ファイル → SPA フォールバック → null (404) の順に解決する。
- * 未知の画面 URL も 200 と index.html で返すため、HTML が返ることはパスの存在確認にならない (soft 404)。
- * 配信できなければ null を返す (呼び出し元が 404 にする)。
+ * 未知 URL も 200 + index.html になるため、HTML 応答はパス存在確認にならない (soft 404)。
  */
 async function serveClientAsset(
   pathname: string,

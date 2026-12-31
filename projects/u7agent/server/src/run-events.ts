@@ -1,8 +1,6 @@
 /**
- * ラン 1 回ぶんの pi イベント → SSE イベント変換。ストリーミング中の一時状態 (差分の保留・
- * 応答時間・送信メッセージの観測) だけをここが持ち、run / queue / subscriber のライフサイクルは
- * SessionStore に残す。SDK はメッセージを保存するときに所要時間を記録するが完了時刻は持たないため、
- * 応答時間はイベントの到着時刻で測る。
+ * ラン 1 回ぶんの pi イベント → SSE 変換 (run / queue / subscriber 寿命は SessionStore)。
+ * SDK がメッセージ完了時刻を持たないため、応答時間はイベント到着時刻で測る。
  */
 import { recordCompactionOutcome } from "./compaction-view";
 import { classifyRunError, type RunErrorClassification } from "./error-classify";
@@ -173,10 +171,8 @@ export function createRunEventBridge(deps: RunEventBridgeDeps): RunEventBridge {
     emit("status", { state, text });
   };
   /**
-   * thinking ブロックの開始 (明示的な境界)。phase を thinking へ戻し、block を閉じ直す。
-   * 本文の後に同じ応答で thinking が再開する経路 (commentary → reasoning) と、`thinking_start` を
-   * 配らないプロバイダの最初の delta の両方から呼ぶ。本文へ戻ったときにもう一度「書き出し」を
-   * 知らせられるよう `writingNotified` も戻す
+   * thinking 開始 (本文後の再開と `thinking_start` 非配信プロバイダの初回 delta 両方から呼ぶ)。
+   * 本文復帰時にもう一度「書き出し」を通知できるよう `writingNotified` も戻す。
    */
   const beginThinking = (): void => {
     const entering = phase.state !== "thinking";
@@ -342,9 +338,8 @@ export function createRunEventBridge(deps: RunEventBridgeDeps): RunEventBridge {
                 assistantId: currentAssistantId,
               });
             }
-            // usage を先に配ってから閉じる (usage は開いている応答へ付く)。model は応答の生成元を
-            // 表すため、usage / metrics を報告しないプロバイダでもここで配る。role は assistant と
-            // 確認済みなので undefined にはならず、null (生成元が不明) だけを返し得る
+            // usage を開いている応答へ先に配ってから閉じる。model は usage 不明のプロバイダでもここで配る
+            // (role が assistant 確定なので undefined にはならず、生成元不明の null のみ返し得る)
             const model = assistantModelLabel(event.message) ?? null;
             emit("assistant_end", { assistantId: currentAssistantId, model });
             assistantStartedAt = undefined;
@@ -470,9 +465,8 @@ export function createRunEventBridge(deps: RunEventBridgeDeps): RunEventBridge {
           break;
         }
         case "entry_appended":
-          // auto_retry_start は SDK が失敗メッセージを投影から外す (context_edit) 前に届き、
-          // entry_appended の時点でも session.messages はまだ古い。microtask で 1 拍置いて、
-          // 投影が更新された後にだけ resync を配る (失敗試行の表示を取り消す)。
+          // auto_retry_start や entry_appended の時点では session.messages がまだ古いため、
+          // microtask で 1 拍置き、投影更新後にだけ resync (失敗試行の取消) を配る
           if (event.entry?.type === "context_edit") {
             queueMicrotask(() => {
               if (finished) return;

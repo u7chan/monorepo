@@ -207,9 +207,8 @@ export type CreateBffAppOptions = {
   /** 一時共有の制御。未指定は実体を組む (テストで差し替える) */
   serveTunnel?: ServeTunnelControl;
   /**
-   * 会話データ (エクスポート・全削除) が、サンドボックスの機能 (`no-follow-parents-v1`) の有無を確かめる口。
-   * 未指定なら env から生成したサンドボックスクライアントを再利用する (workspace を差し替えたテストでは
-   * null = `.u7agent` を読み書きする操作は 503)。
+   * サンドボックスの `no-follow-parents-v1` 機能確認口。未指定は env 由来のクライアントを再利用し、
+   * null (workspace 差替テスト等) では `.u7agent` 読み書き操作が 503 になる。
    */
   capabilitySandbox?: SandboxCapabilityClient | null;
   /** プローブ先のホスト。未指定は PI_SANDBOX_URL のホスト (同一ホストのサンドボックス) */
@@ -544,10 +543,8 @@ async function applyModelSettings(input: {
       `[u7agent] ${ignoredEnvironmentVariables.join(", ")} は無視されます。設定 → モデル で設定し、デプロイ設定からは削除してください`,
     );
   }
-  // OAuth サインインは資格情報を Pi の auth.json へ委ね、進行状態だけをメモリに持つ。
-  // キー変更とは別のロックで直列化する (進行中のサインインは分単位で待つため、キーの保存を塞がない)
-  // サインアウトは SDK が auth.json の資格情報と一緒に runtime overlay も消すため、DB に残るキーの
-  // 希望状態を写し直す係を渡す。実体 (ModelSettingsService) はこの後で作るので、束縛だけを遅らせる
+  // OAuth 進行状態はメモリ管理で、キー保存を塞がないよう別ロックで直列化する。
+  // サインアウトは SDK が runtime overlay も消すため、後で作る ModelSettingsService の再適用を遅延束縛で渡す
   let reapplyStoredKey: (provider: string) => Promise<void> = async () => {};
   const oauthLogin = new OAuthLoginService({
     runtime: runtime.oauthLogin(),
@@ -588,9 +585,8 @@ async function applyContentSettings(input: {
   runtime: BffRuntime;
 }): Promise<ContentStage> {
   const { opts, appDb, storeDir, appCipher, runtime } = input;
-  // コンテンツ生成は provider キーとは独立した 1 行で、行の有無を PiBff のツール公開へ写す。
-  // 書込は自分のロックで直列化し、applyStored() も同じロックを通す（model-settings と同じ順序）。
-  // モデル一覧は live を正とし、取得できないときは前回の成功（アプリ DB）→ SDK 同梱へ落ちる。
+  // コンテンツ生成は provider キーとは独立行で、書込と applyStored() は自ロックで直列化する。
+  // モデル一覧は live 正で、失敗時は DB の前回成功 → SDK 同梱へ落ちる
   const imageCatalog = createImageCatalog({ store: appDb, fetchImpl: opts.imageCatalogFetch });
   // 音声モデルは SDK にカタログが無いため、取得できないときは前回の成功（アプリ DB）→ 同梱の既定 1 件へ落ちる。
   // 取得は画像と同じくキーを見ない（一覧 API は認証不要）
@@ -793,9 +789,8 @@ async function openConversation(input: {
   const { opts, cwd, appDb, storeDir, appCipher, runtime, titleSummarySettings, titleSummaryGenerate } = input;
   // ストアの準備 (init) に失敗したら、この段の戻り値の状態も 503 側へ倒す
   let { sessionStore, sessionStoreError } = input;
-  // 組み込みスキルはサンドボックスに依らず起動時に読み込み済みなので、カタログの応答へそのまま載せる。
-  // ツールの一覧はアプリ側の実効 (キー / 実行時トグル / serve host / 環境変数) を取得時に写すため、
-  // 値ではなく pi の解決関数を渡す (runtime が無いときは空 = クライアントが「取得できていない」と出す)
+  // ツール一覧はアプリ側の実効値を取得時に写すため、値ではなく解決関数を渡す
+  // (runtime なしでは空になり、クライアントは「取得できていない」と出す)
   const prompts = createPromptCatalog({ db: appDb });
   const catalog = createAgentCatalog({
     builtinSkills: BUILTIN_SKILLS.map((skill) => ({

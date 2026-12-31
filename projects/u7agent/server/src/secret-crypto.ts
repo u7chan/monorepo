@@ -1,7 +1,6 @@
 /**
- * シークレット行の保存時暗号化 (AES-256-GCM)。master key はアプリ DB と別経路 (ホストの環境変数 /
- * 鍵ファイル) から受け取り、DB には鍵そのものを保存しない。保存形式・鍵の書式・失敗時の契約は
- * docs/secrets.md を正とする。
+ * シークレット行の AES-256-GCM 保存時暗号化。master key は別経路 (env / 鍵ファイル) で受け取り DB には置かない。
+ * 保存形式・鍵書式・失敗契約は docs/secrets.md を正とする。
  */
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -53,9 +52,8 @@ export interface MasterKeyRing {
 }
 
 /**
- * master key の書式: `<版>:<base64 の 32 バイト鍵>` をカンマまたは空白区切りで並べる (例 `1:AAAA...`)。
- * 複数の版を書くと、読み出しは版ごとに選び、新しい保存は最大の版を使う (rotation 前提の形だけ用意する)。
- * 壊れた宣言は起動時の設定ミスなので、黙って落とさず SecretKeyError にする。
+ * `<版>:<base64 の 32 バイト鍵>` をカンマ・空白区切りで並べる (復号は版一致、暗号化は最大版)。
+ * 壊れた宣言は黙って落とさず SecretKeyError にする。
  */
 export function parseMasterKeys(raw: string): MasterKeyRing {
   const keys = new Map<number, Buffer>();
@@ -129,9 +127,8 @@ function additionalData(kind: SecretKind, name: string): Buffer {
 }
 
 /**
- * アプリ DB のキー / Webhook の用途。値はテーブル (内容が同じでも用途の違う `content_settings` など) を
- * 表し、AAD の 2 要素目になる。保存済みの値を復号できなくなるため変更できない。
- * `voice_input_settings` は OpenAI Platform のキーで、生成用の `content_settings` と取り違えないよう別にする。
+ * アプリ DB の秘密用途 (AAD の 2 要素目のため、変更すると保存済みの値を復号できなくなる)。
+ * `voice_input_settings` は OpenAI Platform キーで、生成用の `content_settings` と分ける。
  */
 export type AppSecretScope =
   | "provider_credentials"
@@ -224,9 +221,8 @@ export function createSecretCipher(ring: MasterKeyRing): SecretCipher {
 }
 
 /**
- * アプリ DB の APIキー / Webhook URL 用の AEAD。用途 (テーブル) と所有者を AAD に含め、
- * 環境変数シークレットの暗号文を APIキーとして復号するような取り違えを検出する。
- * カスタムプロバイダーなど後から足すテーブルも、scope を増やして同じ形で保存する。
+ * アプリ DB のキー / Webhook 用 AEAD。用途と所有者を AAD に含め、環境変数シークレット暗号文との取り違えを検出する。
+ * 追加テーブルも scope を増やして同じ形式で保存する。
  */
 export interface AppSecretCipher {
   encrypt(scope: AppSecretScope, owner: string, plaintext: string): EncryptedSecret;

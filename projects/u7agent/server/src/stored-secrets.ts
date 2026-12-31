@@ -1,7 +1,6 @@
 /**
- * アプリ DB に暗号化して保存した値 (各種 API キー・通知 Webhook・Cloudflare のトークン・環境変数のシークレット) を、
- * SDK (pi) に依存せずにすべて復号して集める。会話のエクスポートが未マスクの値を出さないための入力で、
- * 起動時にマスカーへ登録する経路も同じ関数を使う。AAD の (用途, 所有者) は各サービスと一致させる (docs/secrets.md)。
+ * DB に暗号化保存した秘密を SDK 非依存で全復号する (エクスポート・起動時マスカー登録で共用)。
+ * AAD の (用途, 所有者) は各サービスと一致させる (docs/secrets.md)。
  */
 import type {
   CloudflareSettingsRow,
@@ -68,9 +67,8 @@ function pushSubscriptionSecrets(plaintext: string): string[] {
 }
 
 /**
- * 保存済みの暗号文を全件復号する。1 件の失敗で止めず、復号できなかった件数だけを返す
- * (呼び出し側が「一部でも復号できないなら出力しない」か「できる分だけ登録する」かを決める)。
- * DB を読めない (行の破損など) ときは例外のまま上へ出す。値が欠けたまま「秘密なし」とは扱わない。
+ * 保存済み暗号文を全復号する (1 件の失敗で止めず、復号不能件数だけ返す)。
+ * DB 読取エラー等は例外のまま投げ、秘密なし扱いにはしない。
  */
 export function decryptStoredSecrets(reader: StoredSecretReader, ciphers: StoredSecretCiphers): StoredSecretValues {
   const values: string[] = [];
@@ -144,9 +142,8 @@ export function decryptStoredSecrets(reader: StoredSecretReader, ciphers: Stored
 }
 
 /**
- * 起動時に、まだマスカーへ登録されていない保存済みの秘密を登録する。環境変数のシークレット・Cloudflare のトークン・
- * Web 通知の端末は、使うまで復号しないため、ここで登録しないと再起動直後の出力から漏れる。他の値は各サービスが起動時に登録済みなので、
- * ここで登録し直さない (順序と件数を変えない)。復号できない値は登録できないので、件数だけを返す。
+ * 使用時まで復号されない秘密 (env シークレット / Cloudflare / Push 端末) を起動時にマスカーへ登録する。
+ * 各サービスが登録済みの値は重複登録せず、復号不能分は件数だけ返す。
  */
 export function retainStoredSecrets(
   reader: StoredSecretReader,
