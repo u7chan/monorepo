@@ -217,9 +217,8 @@ async function extractImportGroups(input: {
 }
 
 /**
- * フォルダ下の通常ファイルの相対パス → SHA-256。symlink / 特殊ファイルがあるときと、
- * エントリ数 / 合計サイズが既存の上限 (export の walk と同じ値) を超えるときは undefined を返す
- * (同一とは言えない。上限付きで読むのは、共通スキル gate を握ったまま巨大なフォルダを読まないため)。
+ * 通常ファイルの相対パス → SHA-256。symlink / 特殊ファイル存在時や export 上限超過時は `undefined` を返す。
+ * 上限付きなのは共通スキル gate を握ったまま巨大フォルダを読まないため。
  */
 export async function folderFileDigests(
   folder: string,
@@ -275,10 +274,8 @@ async function resolvesInsideSkills(input: { rootCwd: string; target: string }):
 }
 
 /**
- * bundle のスキル名に対する既存の置換対象を、共通スキルの CRUD と同じ規則で解決する
- * (realpath で置き場の内側、`SKILL.md` が symlink のスキルは置換しない)。
- * 既存の同名が置き場の外へ解決する symlink でも、そのスキルを置換対象にしないだけで、
- * bundle の他のスキル (new を含む) の取り込みは止めない。
+ * 既存の置換対象を CRUD と同規則で解決する (realpath が置き場内側、`SKILL.md` が symlink のスキルは非置換)。
+ * 置き場外 symlink の既存同名があっても、それを置換しないだけで他のスキルの取り込みは止めない。
  */
 async function resolveImportTarget(input: {
   rootCwd: string;

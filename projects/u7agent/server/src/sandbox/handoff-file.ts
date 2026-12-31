@@ -8,11 +8,8 @@ import { SANDBOX_MAX_HANDOFF_BYTES, type SandboxHandoffRollback, type SandboxHan
 import { readBoundedText } from "./workspace-files";
 
 /**
- * 引き継ぎメモの実パスを求める。親ディレクトリを realpath で検証し、最終要素は lstat で見て
- * symlink と通常ファイル以外を拒む (realpath で実体に解決すると root 外を読めてしまう)。
- * `existing` は最終要素が実在するか (読取りの 404 と書込みの新規作成の判定に使う)。
- * 不存在として扱うのは ENOENT だけで、権限エラーなどの lstat 失敗は呼び出し側へ伝播させ、
- * 下準備で「読み取れない」として拒否させる (読み取り不能を空の本文や新規作成として扱わない)。
+ * 引き継ぎメモの実パス (親を realpath 検証し最終要素は lstat で symlink / 非通常ファイルを拒否)。
+ * 不存在扱いは `ENOENT` のみで、権限エラー等は空本文や新規作成と誤認しないよう伝播させる。
  */
 async function resolveHandoffPath(rootCwd: string, requested: string): Promise<{ target: string; existing: boolean }> {
   const name = workspaceEntryName(requested);

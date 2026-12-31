@@ -1,7 +1,6 @@
 /**
- * ダウンロードの事前走査（walk）と ZIP の組み立て。除外（ベース名の完全一致・全階層）と symlink の除外、
- * 上限の検査を 1 つの走査に閉じ、事前チェック（check）と本文送出（download）で同じ結果を使う。
- * ヘッダを送る前にここで例外にすることで、上限超過を「切れた zip」ではなく 413 で返せる。
+ * ダウンロード事前走査 (walk) と ZIP 組立。ベース名完全一致・symlink 除外・上限検査を 1 走査に閉じ、`check` と `download` で共有する。
+ * ヘッダ送信前にここで例外にすることで、上限超過を切れた zip ではなく 413 で返す。
  */
 import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";

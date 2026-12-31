@@ -1,9 +1,6 @@
 /**
- * ストリーミング ZIP ライタ。外部ライブラリも `zip` バイナリも使わない（info-zip は dev / CI の test stage に無く、
- * エントリ名のエンコーディングがロケール依存のため日本語名を保証できない）。
- * サイズを事前に確定できないため data descriptor（general purpose bit 3）で書い、
- * 名前は UTF-8 で書いて bit 11 を立てる。Zip64 は書かない。事前の上限検査は呼び出し側 (archive.ts など) が持ち、
- * ここは送出中にも Zip64 の境界 (件数・バイト数) と呼び出し側が渡した上限を数えて、越えたら送出を打ち切る。
+ * ストリーミング ZIP ライタ (test stage 不在・日本語名のロケール依存を避け `zip` や外部依存を使わず、bit 3 data descriptor と bit 11 UTF-8 で書く)。
+ * Zip64 非対応のため、事前検査に加えて送出中も Zip64 境界と呼び出し側の上限を数えて打ち切る。
  */
 import { createReadStream } from "node:fs";
 import { Readable, Transform } from "node:stream";
@@ -251,9 +248,8 @@ function statBytes(stats: { size: number; crc: number }, onChunk?: (added: numbe
 }
 
 /**
- * エントリを順に書く。ファイルは `createReadStream` から流し、deflate のときだけ `createDeflateRaw` を通す。
- * 例外（読み取り失敗・切断）では途中まで書いたストリームを閉じ、ブラウザに壊れた zip として失敗させる
- * （Content-Length を確定できないため、切れた zip は異常終了として扱う）。
+ * エントリを順に書く (deflate のみ `createDeflateRaw` 経由)。
+ * `Content-Length` 未確定のため、読取失敗・切断時は途中ストリームを閉じて異常終了させる。
  */
 async function* writeZip(
   entries: Iterable<ZipEntry> | AsyncIterable<ZipEntry>,

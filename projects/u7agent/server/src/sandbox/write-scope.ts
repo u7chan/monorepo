@@ -3,8 +3,7 @@ import { isInsideRoot } from "../path-strings";
 import { deepestExistingReal, realpathNative } from "./fs-path";
 
 /**
- * write / edit が書ける範囲 (ファイルツールのポリシー)。許可 root は実行 cwd (realpath)・要求 cwd の
- * lexical 形 (root / 登録ディレクトリが symlink でも system prompt に出た絶対パスを通す)・共通スキル置き場の 3 つ。
+ * `write` / `edit` の書込許可範囲 (実行 cwd の realpath・要求 cwd の lexical 形・共通スキル置き場の 3 つ)。
  * bash 側の強制は Landlock が担い、ここはモデルの取り違えを防ぐ。
  */
 export interface WriteScope {
@@ -33,11 +32,8 @@ async function resolveWriteRoots(scope: WriteScope): Promise<WriteRoot[]> {
 }
 
 /**
- * 許可 root の実パスと比較する。候補が実在すれば realpath(candidate) を、未作成なら最寄りの実在祖先の
- * realpath を使う。最終要素が壊れた symlink の候補は解決できないため拒否し、root 内を指す symlink は通す。
- *
- * 許可 root は呼び出しごとに解決し直す (結果をキャッシュしない)。未作成の root を最寄りの実在祖先の実パスで
- * 固定すると、root が後から symlink に置き換わったときに root 外の実パスを内側と誤認する。
+ * 実在なら realpath、未作成なら最寄り実在祖先の realpath で許可 root と比較する (壊れた symlink は拒否、root 内 symlink は許可)。
+ * root が後から symlink 化された際に誤認しないよう、許可 root はキャッシュせず毎回解決し直す。
  */
 export async function isWritablePath(candidate: string, scope: WriteScope): Promise<boolean> {
   const target = resolve(candidate);
@@ -56,9 +52,8 @@ export async function isWritablePath(candidate: string, scope: WriteScope): Prom
 }
 
 /**
- * 拒否の文言。許可場所 (実行 cwd と共通スキル) と cwd 相対の再試行例を含める。
- * code は付けない (SDK の edit が access の失敗を `Error code: …` に置き換えて文言が消えるため)。
- * 例は候補のパスから作らない: write は最初に親ディレクトリの mkdir が走るため、ファイル名が届かない。
+ * 拒否文言 (SDK の `edit` が `Error code: …` へ置換して文言が消えるため `code` は付けない)。
+ * `write` は先に親を mkdir してファイル名が届かないため、例は候補パスから作らない。
  */
 export function writeScopeError(candidate: string, cwd: string, skillsDir: string): Error {
   return new Error(

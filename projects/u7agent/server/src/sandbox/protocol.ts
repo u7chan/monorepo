@@ -1,7 +1,6 @@
 /**
- * BFF ⇄ サンドボックスのツール実行 API のワイヤ形式。応答の契約は docs/sandbox-api.md / docs/sandbox-api-files.md /
- * docs/sandbox-api-skills.md / docs/sandbox-api-runtime.md を正とし、ここには型から読めない不変条件と Why not だけを書く。
- * BFF 側 client とサンドボックス側 service の両方が import するため、pi SDK の型には依存せず payload を unknown で受ける。
+ * BFF ⇄ サンドボックス API のワイヤ形式 (契約は docs/sandbox-api*.md)。
+ * 両側が import するため pi SDK の型には依存せず payload を `unknown` で受ける。
  */
 import { fileExtension } from "../path-strings";
 import type { DangerousFile } from "../shared-content-detection";
@@ -58,9 +57,8 @@ export interface SandboxExecuteRequestBody {
   cwd?: string;
   writeScope?: SandboxWriteScopeEntry[];
   /**
-   * この実行の子プロセスへ足す環境変数 (作業フォルダの変数 / serve 起動時の変数 + シークレット)。
-   * 名前は isInjectableEnvName() を通るものだけを受け付け、値は子プロセスの env にだけ置く
-   * (params やコマンド文字列には入れない)。
+   * 子プロセスへ足す環境変数 (名前は `isInjectableEnvName()` 通過のみ)。
+   * `params` やコマンド文字列へ入れず子プロセスの env にだけ置く。
    */
   env?: Record<string, string>;
   /**
@@ -146,9 +144,8 @@ export const SANDBOX_GIT_CONFIG_CAPABILITY = "git-config-v1";
 export const SANDBOX_EGRESS_POLICY_CAPABILITY = "egress-policy-v1";
 
 /**
- * `noFollowParents` query を受け付ける capability 名。`.u7agent` 配下の削除・ダウンロードが、親セグメントの
- * symlink を辿らないことをサンドボックスが保証する。旧 sandbox は query を無視して親の symlink を辿るため、
- * BFF はこの capability が無いサンドボックスへ `.u7agent` 配下の削除・ダウンロードを送らない (fail-closed)。
+ * `noFollowParents` query 対応の capability 名。`.u7agent` 配下での親 symlink 追跡を防ぐため、
+ * 非対応の旧 sandbox へは削除・ダウンロードを送らない (fail-closed)。
  */
 export const SANDBOX_NO_FOLLOW_PARENTS_CAPABILITY = "no-follow-parents-v1";
 
@@ -194,9 +191,8 @@ export interface SandboxGitConfigStatus {
 }
 
 /**
- * 待受ソケットを持つプロセス。serve の所有者照合に使う。
- * bash 実行は Landlock の ptrace 制限で他ドメインの `/proc/<pid>/fd` を読めないため、
- * この観測は制限の外にいる service 本体が行う (GET /v1/procs/listeners)。
+ * 待受ソケットを持つプロセス (serve 所有者照合用)。
+ * Landlock の ptrace 制限で bash から `/proc/<pid>/fd` が読めないため service 本体が観測する (`GET /v1/procs/listeners`)。
  */
 export interface SandboxListenerProcess {
   pid: number;
@@ -391,9 +387,8 @@ export interface SandboxGitInfo {
 }
 
 /**
- * GET /v1/skills の 1 件。走査規則 (hidden / node_modules / ignore ファイル / frontmatter 検証) は
- * SDK の loadSkillsFromDir に委譲し、ここでは SKILL.md だけを返す。
- * path は realpath (= root 内の絶対パス) で、symlink を解決した実体を指す (read 時の内容と一致させる)。
+ * `GET /v1/skills` の 1 件 (走査規則は SDK の `loadSkillsFromDir` 委譲、`SKILL.md` のみ)。
+ * read 時の内容と一致させるため `path` は symlink 解決後の realpath (root 内絶対パス)。
  */
 export interface SandboxSkillEntry {
   name: string;

@@ -1,7 +1,6 @@
 /**
- * サンドボックスのパス検証と、作業ディレクトリの前提。ルート境界の規則 (symlink を辿った実パスで判定する、
- * 要求パスの `..` を字句的に畳まない、書き込み許可 root を毎回引き直す) をここ 1 箇所に集める。
- * service.ts と SDK に依存しない。
+ * パス検証と作業ディレクトリの前提 (`service.ts` / SDK 非依存)。
+ * ルート境界規則 (realpath 判定・`..` を字句畳みしない・書込許可 root を毎回解決) をここ 1 箇所に集める。
  */
 import { realpath as realpathCallback } from "node:fs";
 import { lstat, mkdir, stat } from "node:fs/promises";
@@ -11,9 +10,8 @@ import { messageFor, pathError } from "../errors";
 import { isInsideRoot } from "../path-strings";
 
 /**
- * カーネルと同じ解決順 (symlink を辿ってから `..` を適用する) で実パスを返す。
- * 解決前に `..` を path.resolve で字句的に畳んではならない (例: root/linkOutside -> outside/nested で
- * root/linkOutside/.. は outside)。非 native の fs.realpath / fs.realpathSync も同じ字句畳みをするため native を使う。
+ * カーネルと同じ解決順 (symlink を辿ってから `..`) で実パスを返す。
+ * `path.resolve` や非 native `fs.realpath` は解決前に `..` を字句畳みしてルート外を許すため native を使う。
  */
 export function realpathNative(target: string): Promise<string> {
   return new Promise((resolvePath, rejectPath) => {
@@ -119,9 +117,8 @@ export interface CommonSkillTarget {
 }
 
 /**
- * 共通スキルの SKILL.md (root 相対) を検証して解決する。workspace root 内であることに加え、root 相対の形
- * (`.agents/skills/<name>/SKILL.md`) と、最寄りの実在祖先の実パスの両方で共通スキル置き場の内側であることを
- * 要求する。置き場そのもの (`<skills>/SKILL.md`) は専用フォルダを特定できないので扱わない。
+ * 共通スキル `SKILL.md` を検証して解決する (`.agents/skills/<name>/SKILL.md` 形式と実在祖先の実パスの両方が置き場内側)。
+ * 置き場直下の `<skills>/SKILL.md` は専用フォルダを特定できないため扱わない。
  */
 export async function resolveCommonSkillTarget(input: {
   rootCwd: string;
@@ -256,10 +253,8 @@ function strictRelativeSegments(requested: string): string[] {
 }
 
 /**
- * root 配下の親ディレクトリ (最終要素を除く) に symlink が 1 つでもあれば 400 にする。
- * 通常の解決は親の symlink を root 内に限って辿る契約だが、`.u7agent` 配下は差し替えられるとプロジェクトの
- * 実ディレクトリへ削除・ダウンロードが波及するため、呼び出し側 (BFF) が指定したときだけ厳格にする。
- * 実在しない祖先はここでは断らず、後続の解決が 404 を返す。
+ * 親ディレクトリ (最終要素除く) に symlink があれば 400 にする (`.u7agent` 配下から実ディレクトリへ波及するのを防ぐため BFF 指定時のみ厳格)。
+ * 実在しない祖先はここでは断らず後続解決が 404 を返す。
  */
 async function assertNoSymlinkParents(rootCwd: string, segments: readonly string[]): Promise<void> {
   let current = resolve(rootCwd);

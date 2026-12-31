@@ -1,11 +1,6 @@
 /**
- * SDK の loadSkillsFromDir を専用スレッドで走らせ、期限で打ち切るラッパー。
- * loadSkillsFromDir は子ディレクトリの symlink を辿るため、同じ実体へ複数の経路で到達する形
- * (自己参照する symlink が 2 本あるなど) では走査回数が指数的に増え、同期実行ではプロセスを塞ぐ。
- * 走査規則 (hidden / node_modules / ignore ファイル / 再帰 / frontmatter 検証) を二重実装しないため、
- * 規則は SDK のままにして実行だけを隔離し、期限切れは呼び出し側が「発見できなかった」として扱う。
- * worker はプロセスで 1 つを使い回す (起動と SDK の import に数百 ms 掛かるため)。期限切れや異常終了では
- * worker を捨て、次の要求で作り直す (docs/sandbox-api-skills.md)。
+ * SDK の `loadSkillsFromDir` を別スレッドで期限付き実行する (symlink 構造による指数的走査でプロセスを塞ぐのを防ぐ)。
+ * 起動と SDK import が重いため worker を 1 つ再利用し、期限切れ・異常終了時は破棄して作り直す (docs/sandbox-api-skills.md)。
  */
 import type { LoadSkillsResult } from "@earendil-works/pi-coding-agent";
 import { Worker } from "node:worker_threads";

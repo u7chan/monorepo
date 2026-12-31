@@ -1,7 +1,6 @@
 /**
- * サンドボックス ツール実行サービス (HTTP)。SDK の作業用ツールをこのプロセスのローカル実装で実行し、結果を NDJSON で返す。
- * LLM 認証情報をこのプロセスの環境へ入れないことはデプロイ側の前提。
- * /v1/* は未認証を 401 で拒否し、/healthz だけは Compose healthcheck 用に無認証で開ける。
+ * サンドボックス HTTP サービス (SDK 作業ツールを実行し NDJSON で返す。LLM 認証情報を持たないのが前提)。
+ * `/v1/*` は未認証 401、Compose healthcheck 用の `/healthz` だけ無認証。
  */
 import { createHash, timingSafeEqual } from "node:crypto";
 import { dirname, join } from "node:path";

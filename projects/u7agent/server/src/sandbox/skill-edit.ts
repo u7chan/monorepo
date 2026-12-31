@@ -1,7 +1,6 @@
 /**
- * 共通スキル (SKILL.md) の決定的なテキスト編集。frontmatter の境界と description の値の source range
- * だけを差し替え、YAML 全体は再生成しない。境界と改行の正規化は SDK の parseFrontmatter と同じ規則に
- * 合わせ、スキルとしての意味の検証はサンドボックス側の SDK 走査へ委ねる (docs/sandbox-api-skills.md)。
+ * 共通スキル (`SKILL.md`) のテキスト編集 (frontmatter 境界と description の range のみ差し替え YAML 全体は再生成しない)。
+ * 境界 / 改行は SDK の `parseFrontmatter` に揃え、意味検証はサンドボックス側の SDK 走査へ委ねる (docs/sandbox-api-skills.md)。
  */
 import { createHash } from "node:crypto";
 import { isMap, isScalar, parseDocument, type Document, type Pair, type YAMLMap } from "yaml";
@@ -200,9 +199,8 @@ export function inspectSkillText(text: string): SkillTextInfo {
 }
 
 /**
- * 本文は閉じ行の直後から始まるため、生の本文の先頭には閉じ行を終わらせた改行が 1 つ入る。読み出しでは
- * これを 1 つだけ落とし、書き出しでは必ず付け直す (両方で同じ境界の規則を使い、GUI が本文の先頭空行を
- * 消して保存しても `---` と本文を癒着させない)。本文の中の改行と前後の空白はそのまま扱う。
+ * 閉じ行直後の改行を 1 つだけ落とし、書出時に必ず付け直す (`---` と本文の癒着防止)。
+ * 本文内部の改行と前後の空白はそのまま保持する。
  */
 function stripBodyBoundary(body: string): string {
   return body.startsWith("\n") ? body.slice(1) : body;

@@ -273,9 +273,8 @@ export interface SandboxToolClient extends SandboxRuntimeDiagnostics {
   uploadFile(input: SandboxUploadInput): Promise<SandboxFileUpload>;
   rawFile(path: string, options?: SandboxRawFileOptions): Promise<SandboxRawFile>;
   /**
-   * 画像生成の参照画像を読む。`path` は root 相対、`scope` は BFF が決めた root 相対の許可範囲で、
-   * サンドボックスは実パスが範囲内のときだけ返す。形式は BFF が実バイトから判定するため、
-   * ここは上限付きで本文を読み切るだけ（206 や途中切断を完成画像として返さない）。
+   * 参照画像を読む (実パスが BFF 指定の `scope` 内のときのみ返却)。
+   * 形式判定は BFF が実バイトで行うため、206 や途中切断を通さず上限付きで本文を読み切る。
    */
   readImageInput(path: string, scope: readonly string[], signal?: AbortSignal | undefined): Promise<Uint8Array>;
   /** 通常ファイルは生配信、ディレクトリは ZIP。保存名と `Content-Disposition` はサンドボックスが決める */

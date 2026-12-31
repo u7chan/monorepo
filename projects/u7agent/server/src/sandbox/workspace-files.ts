@@ -241,9 +241,8 @@ export async function copyWorkspaceDirectory(rootCwd: string, from: string, to: 
 }
 
 /**
- * root 相対の要求パスを解決して一覧を返す。root 内外は「`..` の有無」ではなく realpath で解決した実パスで判定するため、
- * root 外にある symlink (`../link-in` など) から root 内へ解決する要求も 200 になる。
- * エラー文言は SDK の ls ツールに寄せる (BFF はサンドボックスの文言をそのままクライアントへ返す)。
+ * root 相対パスを解決して一覧を返す (`..` 有無でなく realpath で判定するため、root 外 symlink から root 内へ解決すれば 200)。
+ * BFF が文言をそのまま返すためエラー文言は SDK の `ls` に寄せる。
  */
 export async function listWorkspaceDirectory(rootCwd: string, requested: string): Promise<SandboxFileListing> {
   const { root, target } = await resolveWorkspaceDirectory(rootCwd, requested);

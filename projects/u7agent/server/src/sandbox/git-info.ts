@@ -1,8 +1,6 @@
 /**
- * 作業フォルダが属する repo のブランチ (GET /v1/files/git)。読み取り専用で、実行は実行環境の診断
- * (runtime-info) と同じ経路に限る: 信頼ディレクトリで解決した実体 + 固定引数 (shell 無し) +
- * process.env を継承しない最小環境。repo の外 / git が無い / 期限内に答えない場合は branch: null を
- * 返し、その理由は UI に出さない (ブランチは一覧の表示を止める情報ではない)。
+ * 作業フォルダの repo ブランチ (`GET /v1/files/git`)。信頼パス・固定引数 (shell 無し)・最小環境で実行する。
+ * 一覧表示を止めないよう repo 外 / git 不在 / 期限切れは理由を出さず `branch: null` を返す。
  */
 import { spawn } from "node:child_process";
 import type { SandboxGitInfo } from "./protocol";
@@ -88,9 +86,8 @@ function firstLine(output: string): string | null {
 }
 
 /**
- * HEAD が指すブランチ名。detached HEAD は指すブランチが無いため短縮 SHA を返す。
- * `symbolic-ref` は初回コミット前の repo でもブランチ名を返し、`rev-parse --short` は
- * detached HEAD でだけ成功する (1 回目の失敗が detached か repo の外かは区別しない)。
+ * HEAD のブランチ名 (detached HEAD は短縮 SHA)。
+ * `symbolic-ref` は初回コミット前でも返し、`rev-parse --short` は detached でのみ成功する (1 回目失敗の理由は区別しない)。
  */
 export async function readWorkspaceGitInfo(directory: string, options: GitInfoOptions = {}): Promise<SandboxGitInfo> {
   const pathDirs = options.pathDirs ?? RUNTIME_PROBE_PATH_DIRS;

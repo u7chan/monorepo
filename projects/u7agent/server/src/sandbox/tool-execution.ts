@@ -247,9 +247,8 @@ export function createToolExecution(
   const startupGitPrepare = queueGitPrepare(null, fixedLandlockRoots).catch(() => undefined);
 
   /**
-   * cwd ごとのツール定義。パス解決の起点が定義に焼き込まれるため、実行 cwd ごとに生成して再利用する。
-   * key は realpath 解決済みの絶対パス (symlink 経由の別名で重複生成しない) と要求 cwd の lexical 形の組。
-   * lexical 形は同じ実行 cwd へ解決する別名でも許可 root が変わるため、key から落とせない。
+   * cwd ごとのツール定義キャッシュ (キーは realpath 解決済み絶対パスと lexical 形の組)。
+   * 同じ実パスへ解決する別名でも許可 root が変わるため、lexical 形をキーから落とせない。
    */
   const registries = new Map<string, Map<string, AnyToolDefinition>>();
   const registryFor = (cwd: string, scope: WriteScope): Map<string, AnyToolDefinition> => {

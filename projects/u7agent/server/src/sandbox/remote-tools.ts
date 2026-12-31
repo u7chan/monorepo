@@ -108,9 +108,8 @@ export function createRemoteToolDefinitions(options: RemoteToolDefinitionOptions
           executionMode: local.executionMode,
           prepareArguments: local.prepareArguments,
           execute: async (toolCallId, params, signal, onUpdate, _ctx) => {
-            // 組み込みスキルはワークスペースに実体が無い仮想パスなので、read だけは BFF が本文を返す。
-            // サンドボックスへ送らない (ls / grep / find / bash からは見えない)。共通スキルは
-            // 実ファイルなので、ここでは横取りせず通常の read としてサンドボックスへ委ねる
+            // 組み込みスキルは仮想パスで実体が無いため read のみ BFF が本文を返す (サンドボックスからは不可視)。
+            // 共通スキルは実ファイルなので通常どおりサンドボックスへ委ねる
             if (name === "read") {
               const requested = (params as { path?: unknown } | undefined)?.path;
               const page = params as { offset?: number; limit?: number };
@@ -120,9 +119,8 @@ export function createRemoteToolDefinitions(options: RemoteToolDefinitionOptions
                 return { content: [{ type: "text", text }] } as Awaited<ReturnType<AnyToolDefinition["execute"]>>;
               }
             }
-            // BFF 側の実ファイルシステム (ctx の cwd) は渡さず、サンドボックス側だけをパス解決の源にする。
-            // セッションの cwd は rootCwd 相対で渡し、サンドボックス側で root 配下の実パスへ解決させる。
-            // 環境変数 (作業フォルダの「変数」) は子プロセスを起こす bash にだけ足す。
+            // BFF 側の cwd は渡さず rootCwd 相対でサンドボックス側へ解決させる。
+            // 環境変数 (「変数」) は子プロセスを起こす bash にだけ足す
             const env = name === "bash" ? envForCwd?.(sandboxCwd) : undefined;
             // gitConfig は常に付ける (未設定も null で伝え、useConfigOnly を効かせる)。
             // 付けないと旧 BFF と同じ「何もしない」になり、未設定の端末で仮 identity が復活する

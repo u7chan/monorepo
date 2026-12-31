@@ -1,7 +1,6 @@
 /**
- * bash の子プロセスへ適用する Landlock の補助。許可 root と権利を環境変数でラッパー (`u7agent-landlock`) へ渡し、
- * ラッパーが PR_SET_NO_NEW_PRIVS → landlock_restrict_self → exec する。ここはラッパーの解決と診断だけを担う。
- * ラッパーの同梱先と権利セットの設計は docs/sandbox.md を正とする。
+ * bash 子プロセス用 Landlock の補助 (許可 root と権利を env で `u7agent-landlock` へ渡し制限させる。ここは解決と診断のみ)。
+ * 同梱先と権利セットの設計は docs/sandbox.md が正。
  */
 import { spawn } from "node:child_process";
 import { homedir } from "node:os";
@@ -21,9 +20,8 @@ export const LANDLOCK_WRAPPER_NAME = "u7agent-landlock";
 export const LANDLOCK_MIN_ABI = 4;
 
 /**
- * bash の子プロセスが connect してよいポート。443 は npm / PyPI / GitHub などの HTTPS、8080 は `serve`、
- * 18000-18099 は `serve` の debug、18100-18199 は同梱ブラウザの待受 (browser/limits.ts と揃える)。
- * 80 は許可しない (クラウドメタデータも同時に塞ぐ)。
+ * bash 子プロセスの connect 許可ポート (443=HTTPS、8080=serve、18000-18099=debug serve、18100-18199=同梱ブラウザ)。
+ * クラウドメタデータも塞ぐため 80 は許可しない。
  */
 export const LANDLOCK_ALLOWED_PORTS = [
   "443",
