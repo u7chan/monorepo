@@ -121,6 +121,7 @@ test("creates an App through GitHub and registers it without anyone copying the 
     app: null,
     keyAvailable: false,
     keyErrorMessage: null,
+    publishEnabled: false,
   });
   await f.call("PUT", "/pin", { newPin: PIN });
 

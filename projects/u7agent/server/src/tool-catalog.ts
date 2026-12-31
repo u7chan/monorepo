@@ -28,6 +28,8 @@ export interface ToolAvailability {
   requestNetworkAccess: boolean;
   /** 静的成果物の公開を求められるか (サンドボックスの設定の有無。Cloudflare の資格情報は見ない) */
   publishStaticContent: boolean;
+  /** GitHub へ PR を作れるか (中継とサンドボックスの設定と通信ポリシー。設定画面のオン / オフは見ない) */
+  githubPullRequest: boolean;
   investigate: boolean;
 }
 
@@ -83,6 +85,12 @@ const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     description: "静的な成果物を、ユーザーの承認を得て Cloudflare へ公開・更新する",
     group: "app",
     gate: "publishStaticContent",
+  },
+  {
+    name: "github_pull_request",
+    description: "会話で作った変更を、ユーザーの承認を得て GitHub の PR にする",
+    group: "app",
+    gate: "githubPullRequest",
   },
   { name: "investigate", description: "調査を子エージェントへ委譲する", group: "app", gate: "investigate" },
 ];

@@ -97,6 +97,8 @@ export const HealthSchema = z.object({
   defaultModelUnset: z.boolean().optional(),
   /** 環境の egress ポリシー。会話の通信モードを選べるのは `ask` のときだけ */
   networkPolicy: NetworkAccessModeSchema.optional(),
+  /** 会話から PR を作れる状態か。false の間は、会話ごとの切替を出さない */
+  githubPublishAvailable: z.boolean().optional(),
   tools: z.array(z.string()).optional(),
   availabilityError: z.string().optional(),
   sandboxConfigured: z.boolean().optional(),

@@ -7,6 +7,7 @@ import test from "node:test";
 import { hostToolDefinitions, investigationTools, sessionToolPlan, type SessionToolPlan } from "../src/tool-plan";
 import { ASK_USER_TOOL_NAME } from "../src/wait-total";
 import { IMAGE_TOOL_NAME } from "../src/image-tools";
+import { GITHUB_PULL_REQUEST_TOOL_NAME } from "../src/wait-total";
 import { INVESTIGATE_TOOL_NAME } from "../src/investigate-tool";
 import { REQUEST_NETWORK_ACCESS_TOOL_NAME } from "../src/request-network-access-tool";
 import { PUBLISH_STATIC_CONTENT_TOOL_NAME } from "../src/publish-static-content-tool";
@@ -29,6 +30,7 @@ const OPEN: ToolAvailability = {
   askUser: true,
   requestNetworkAccess: true,
   publishStaticContent: true,
+  githubPullRequest: true,
   investigate: true,
 };
 
@@ -41,6 +43,7 @@ const APP_TOOL_NAMES = [
   SERVE_TOOL_NAME,
   ASK_USER_TOOL_NAME,
   PUBLISH_STATIC_CONTENT_TOOL_NAME,
+  GITHUB_PULL_REQUEST_TOOL_NAME,
   INVESTIGATE_TOOL_NAME,
 ];
 
@@ -54,6 +57,7 @@ const REGISTERED_APP_NAMES = [
   ASK_USER_TOOL_NAME,
   REQUEST_NETWORK_ACCESS_TOOL_NAME,
   PUBLISH_STATIC_CONTENT_TOOL_NAME,
+  GITHUB_PULL_REQUEST_TOOL_NAME,
   INVESTIGATE_TOOL_NAME,
 ];
 
@@ -66,7 +70,7 @@ function entry(name: string, availability: ToolAvailability = OPEN) {
 /** 意図的に全 OFF にした組み合わせは、アプリ側の理由コードとして出る */
 test("レジストリは作業ツールとアプリのツールを種別つきで並べる", () => {
   const catalog = toolCatalog(OPEN);
-  assert.equal(catalog.length, 15);
+  assert.equal(catalog.length, 16);
   assert.deepEqual(
     catalog.filter((tool) => tool.group === "sandbox").map((tool) => tool.name),
     ALL_SANDBOX_TOOLS,
@@ -154,6 +158,7 @@ test("アプリのツールはキー・認証・実行時トグル・実体の�
     [SERVE_TOOL_NAME, { serve: false }],
     [ASK_USER_TOOL_NAME, { askUser: false }],
     [PUBLISH_STATIC_CONTENT_TOOL_NAME, { publishStaticContent: false }],
+    [GITHUB_PULL_REQUEST_TOOL_NAME, { githubPullRequest: false }],
     [INVESTIGATE_TOOL_NAME, { investigate: false }],
   ] as const) {
     const tool = entry(name, { ...OPEN, ...patch });

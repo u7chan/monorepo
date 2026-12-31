@@ -9,6 +9,7 @@ import type {
   ContextUsage,
   HistoryPage,
   MessageMetrics,
+  GithubPullRequestCard,
   PublishApproval,
   RunErrorCode,
   RunRetryState,
@@ -110,6 +111,8 @@ export type ChatState = {
    * 判定に使い、payload を受ける前は undefined (救済の導線を出さない)。
    */
   networkAccess?: SessionNetworkAccess;
+  /** 「GitHub への PR 作成」。エージェントがツールを使えない会話では undefined */
+  githubPublish?: boolean;
   supportsThinking: boolean;
   availableThinkingLevels: ThinkingLevel[];
   context?: ContextUsage;
@@ -187,7 +190,10 @@ export type ChatState = {
 };
 
 /** 待機の開始では質問とカードの中身、終了では回答と終わりの時刻だけが載る */
-type ToolQuestionPatch = Pick<ToolCall, "id" | "questions" | "answers" | "publish" | "waitStartedAt" | "waitEndedAt">;
+type ToolQuestionPatch = Pick<
+  ToolCall,
+  "id" | "questions" | "answers" | "publish" | "pullRequest" | "waitStartedAt" | "waitEndedAt"
+>;
 
 export type ChatAction =
   | { type: "newChat" }
@@ -246,6 +252,7 @@ export type ChatAction =
       endedAt?: number;
       answers?: AskUserAnswer[];
       publish?: PublishApproval;
+      pullRequest?: GithubPullRequestCard;
     }
   /** 実行の途中で回答待ちに入る / 抜けるツールの差分 (SSE `tool_question`) */
   | ({ type: "toolQuestion" } & ToolQuestionPatch)
@@ -342,6 +349,7 @@ export const initialChatState: ChatState = {
   sessionAgentName: undefined,
   // payload を受ける前は undefined。承認の救済は出さない
   networkAccess: undefined,
+  githubPublish: undefined,
   supportsThinking: false,
   availableThinkingLevels: [],
   context: undefined,

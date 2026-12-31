@@ -80,6 +80,8 @@ export class SessionRecordWrites {
     else delete meta.notify;
     if (record.networkApproval === "auto") meta.networkApproval = "auto";
     else delete meta.networkApproval;
+    if (record.githubGrant) meta.githubPublish = true;
+    else delete meta.githubPublish;
     if (record.pinned) meta.pinned = true;
     else delete meta.pinned;
     meta.titleOrigin = record.titleOrigin;

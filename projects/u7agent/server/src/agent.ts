@@ -1,5 +1,10 @@
 /** pi ランタイムと SDK セッションのファクトリ。認証はあえて pi の通常の解決 (auth.json / OAuth / プロバイダー環境変数) に委ねる。 */
 import {
+  GITHUB_PULL_REQUEST_TOOL_NAME,
+  createGithubPullRequestToolDefinitions,
+  type GithubPullRequestHost,
+} from "./github-pull-request-tool";
+import {
   createAgentSession,
   getAgentDir,
   ModelRuntime,
@@ -251,6 +256,8 @@ export interface PiBff {
    * publish_static_content ツールの実体を注入する。公開の実処理は共有のサービス、承認の待機は SessionStore が持つ
    */
   setPublishStaticContent(host: PublishStaticContentHost): void;
+  /** github_pull_request ツールの実体を注入する。中継と設定は bootstrap、承認の待機は SessionStore が持つ */
+  setGithubPullRequest(host: GithubPullRequestHost): void;
   /**
    * investigate ツールの実体を注入する。子の生成と並列の所有は SessionStore 側の runner が持ち、
    * ツールはここの investigate を await する
@@ -283,6 +290,8 @@ interface PiBffHosts {
   networkAccess: NetworkAccessHost | null;
   /** 静的成果物の公開。未注入なら公開ツールを出さない */
   publishStaticContent: PublishStaticContentHost | null;
+  /** GitHub への PR 作成。未注入ならツールを出さない */
+  githubPullRequest: GithubPullRequestHost | null;
   /** 作業環境の変数の解決源。未注入なら env 無しで実行する */
   sessionEnv: SessionEnvSource | null;
   /** Git identity。未注入なら gitConfig を送らない */
@@ -336,6 +345,7 @@ export async function createPiBff({ cwd = process.cwd() }: { cwd?: string } = {}
     investigate: null,
     networkAccess: null,
     publishStaticContent: null,
+    githubPullRequest: null,
     sessionEnv: null,
     gitIdentity: null,
     speechFormatStore: null,
@@ -419,6 +429,7 @@ export async function createPiBff({ cwd = process.cwd() }: { cwd?: string } = {}
       askUser: hosts.askUser !== null,
       requestNetworkAccess: hosts.networkAccess !== null,
       publishStaticContent: hosts.publishStaticContent?.configured === true,
+      githubPullRequest: hosts.githubPullRequest?.configured() === true,
       investigate: hosts.investigate !== null,
     };
   }
@@ -672,6 +683,14 @@ export async function createPiBff({ cwd = process.cwd() }: { cwd?: string } = {}
                   host,
                 }),
               ),
+              ...hostToolDefinitions(hosts.githubPullRequest, (host) =>
+                createGithubPullRequestToolDefinitions({
+                  enabled: appTool(GITHUB_PULL_REQUEST_TOOL_NAME),
+                  sessionId: ownerSessionId ?? sessionId,
+                  cwd: relativeCwd,
+                  host,
+                }),
+              ),
               ...hostToolDefinitions(hosts.investigate, (host) =>
                 createInvestigateToolDefinitions({
                   enabled: appTool(INVESTIGATE_TOOL_NAME),
@@ -762,6 +781,9 @@ export async function createPiBff({ cwd = process.cwd() }: { cwd?: string } = {}
     },
     setPublishStaticContent(host) {
       hosts.publishStaticContent = host;
+    },
+    setGithubPullRequest(host) {
+      hosts.githubPullRequest = host;
     },
     setInvestigate(host) {
       hosts.investigate = host;

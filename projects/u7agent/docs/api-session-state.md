@@ -97,6 +97,23 @@ GET /api/sessions/:id/history?limit=50&before=<itemId>
 - 画面の表示は応答ではなく、続けて配る `resync` の `networkAccess` で揃える
 - 新規チャットは `POST /api/sessions` の optional `networkApproval` で渡す。省略はエージェント定義の値
 
+## `PATCH /api/sessions/:id/github-publish`
+
+「GitHub への PR 作成」の切替。実行中でも切り替えられる。使える条件と承認の失効は [github-relay.md](github-relay.md#会話からの利用) を正とする。
+
+```json
+{ "enabled": true }
+```
+
+```json
+{ "sessionId": "0123456789", "githubPublish": true }
+```
+
+- 使える状態でないときにオンにすると 409。オフはいつでも受け付け、承認待ちのカードを無効にする
+- ブラウザの同一オリジンの要求だけを受け付ける（認証ではない）
+- 画面の表示は、続けて配る `resync` の `githubPublish` で揃える
+- 新規チャットは `POST /api/sessions` の optional `githubPublish` で渡す。省略と、使えない状態での `true` はオフ
+
 ## `PATCH /api/sessions/:id/agent`
 
 同じ会話のままエージェントを交代する。文脈が空のときだけ受け付ける。

@@ -5,6 +5,7 @@ import {
   GITHUB_NOT_REGISTRABLE_NOTE,
   GITHUB_PIN_MIN_LENGTH,
   GITHUB_RELAY_MISSING_NOTE,
+  githubPublishBlocked,
   githubInstallUrl,
   githubStatusBadge,
   newPinProblem,
@@ -241,6 +242,50 @@ function Connection({ settings, github }: Props) {
   );
 }
 
+/** 全会話に効く元栓。有効にするときだけ PIN を求め、止めるのはすぐできる */
+function PublishSwitch({ settings, github }: Props) {
+  const [pin, setPin] = useState("");
+  const blocked = githubPublishBlocked(settings);
+  const busy = github.saving !== null;
+  const enable = async () => {
+    if (await github.setPublish(true, pin)) setPin("");
+  };
+  return (
+    <>
+      <p className="text-2xs leading-relaxed text-ink-muted">
+        有効にすると、会話の入力欄の上に「GitHub への PR 作成」の切替が出ます。会話ごとの既定はオフで、公開の前には毎回
+        PIN を求めます。u7agent の API には、サンドボックスから届かない配備で使ってください。
+      </p>
+      {settings.publishEnabled ? (
+        <button
+          type="button"
+          className="btn-quiet justify-self-start text-xs"
+          disabled={busy}
+          onClick={() => void github.setPublish(false)}
+        >
+          止める
+        </button>
+      ) : blocked ? (
+        <p className="text-xs text-ink">{blocked}</p>
+      ) : (
+        <form
+          className="grid gap-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void enable();
+          }}
+        >
+          <PinField label="承認用の PIN" value={pin} onChange={setPin} />
+          <button type="submit" className="btn-primary justify-self-start text-xs" disabled={busy || pin === ""}>
+            <CheckIcon />
+            有効にする
+          </button>
+        </form>
+      )}
+    </>
+  );
+}
+
 export function GithubSettingsTab({ settings, github }: Props) {
   const badge = githubStatusBadge(settings);
   const { app } = settings;
@@ -296,6 +341,17 @@ export function GithubSettingsTab({ settings, github }: Props) {
           ) : (
             <PinForm settings={settings} github={github} />
           )}
+        </Section>
+
+        <Section
+          title="会話からの PR 作成"
+          badge={
+            <MetaChip tone={settings.publishEnabled ? "ok" : "muted"}>
+              {settings.publishEnabled ? "有効" : "無効"}
+            </MetaChip>
+          }
+        >
+          <PublishSwitch settings={settings} github={github} />
         </Section>
       </div>
     </div>

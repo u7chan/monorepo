@@ -508,4 +508,10 @@ export const startGithubManifest = (pin: string) =>
 export const completeGithubManifest = (code: string, state: string) =>
   read<GithubSettingsResponse>(client.api.settings.github.manifest.complete.$post({ json: { code, state } }));
 
+/** 有効にするときだけ PIN を送る */
+export const putGithubPublish = (enabled: boolean, pin?: string) =>
+  read<GithubSettingsResponse>(
+    client.api.settings.github.publish.$put({ json: { enabled, ...(pin === undefined ? {} : { pin }) } }),
+  );
+
 export const checkGithubApp = () => read<GithubAppCheckResponse>(client.api.settings.github.check.$post());

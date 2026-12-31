@@ -39,6 +39,7 @@ export function createHealthRoutes({
   filePreviewOrigin,
   serviceOrigin,
   buildId,
+  githubPublishAvailable = () => false,
 }: {
   pi: PiBff | null;
   initError: string | undefined;
@@ -55,6 +56,8 @@ export function createHealthRoutes({
   serviceOrigin?: string;
   /** 版の識別子。空文字は識別子なしで、client は版ずれの案内を出さない */
   buildId: string;
+  /** 会話から PR を作れる状態か (設定画面のオン / オフを含む) */
+  githubPublishAvailable?: () => boolean;
 }) {
   return {
     health: (c: Context) => {
@@ -87,6 +90,7 @@ export function createHealthRoutes({
         defaultModelError: pi?.defaultModelError,
         defaultModelUnset: pi?.defaultModelUnset ?? false,
         networkPolicy: networkAccessMode(),
+        githubPublishAvailable: githubPublishAvailable(),
         tools: pi?.tools || [],
         availabilityError: pi?.availabilityError,
         sandboxConfigured: pi?.sandboxConfigured ?? false,

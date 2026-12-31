@@ -11,6 +11,7 @@ import {
   deriveNetworkAccessQuestions,
   notAskedNetworkAccess,
 } from "./request-network-access-tool";
+import { githubPullRequestOf } from "./github-pull-request-card";
 import { publishCardOf } from "./publish-approval";
 import { SKILL_FILE_NAME } from "./builtin-skills";
 import type { PiSessionLike } from "./pi-runtime";
@@ -460,6 +461,7 @@ function toolCallsOf(
       ...(questions ? { questions } : {}),
       ...(answers ? { answers } : {}),
       ...publishCard,
+      ...githubPullRequestOf(call.name, result.details, masker),
     });
   }
   return calls;

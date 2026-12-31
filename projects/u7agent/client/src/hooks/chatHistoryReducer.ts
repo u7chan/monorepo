@@ -1085,6 +1085,7 @@ export function applyHistoryAction(state: ChatState, action: HistoryChatAction):
         handoff: payload.handoff,
         // egress の承認状態も payload だけを正とする
         networkAccess: payload.networkAccess,
+        githubPublish: payload.githubPublish,
         supportsThinking: payload.supportsThinking ?? false,
         availableThinkingLevels: payload.availableThinkingLevels ?? [],
         context: payload.context,

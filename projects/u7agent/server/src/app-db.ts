@@ -1958,7 +1958,7 @@ export class AppDb {
     const row = this.#secretQuery(
       (db) => db.prepare("SELECT * FROM github_settings WHERE id = 1").get() as Row | undefined,
     );
-    if (!row) return { pin: null, app: null };
+    if (!row) return { pin: null, app: null, publishEnabled: false };
     const [hash, salt] = [optionalBlob(row.pinHash), optionalBlob(row.pinSalt)];
     const appId = optionalText(row.appId);
     const secret = storedAppSecretOf(row, "github_settings");
@@ -1968,7 +1968,19 @@ export class AppDb {
     return {
       pin: hash && salt ? { hash, salt } : null,
       app: appId !== undefined && secret ? { appId, slug: optionalText(row.appSlug) ?? null, secret } : null,
+      publishEnabled: row.publishEnabled === 1,
     };
+  }
+
+  saveGithubPublishEnabled(enabled: boolean): void {
+    this.#secretQuery((db) =>
+      db
+        .prepare(
+          `INSERT INTO github_settings (id, publishEnabled) VALUES (1, ?)
+           ON CONFLICT(id) DO UPDATE SET publishEnabled = excluded.publishEnabled`,
+        )
+        .run(enabled ? 1 : 0),
+    );
   }
 
   saveGithubPin({ hash, salt }: StoredPin): void {

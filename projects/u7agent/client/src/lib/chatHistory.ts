@@ -50,6 +50,7 @@ export function toolCardOf(call: ToolCall): ToolCard {
     ...(call.questions ? { questions: call.questions } : {}),
     ...(call.answers ? { answers: call.answers } : {}),
     ...(call.publish ? { publish: call.publish } : {}),
+    ...(call.pullRequest ? { pullRequest: call.pullRequest } : {}),
   };
 }
 

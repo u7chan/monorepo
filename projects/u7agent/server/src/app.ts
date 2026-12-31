@@ -36,6 +36,7 @@ import { createSessionRoutes } from "./routes/sessions";
 import { createWebSearchSettingsRoutes } from "./routes/web-search";
 import { createVoiceInputRoutes } from "./routes/voice-input";
 import { createGithubSettingsRoutes } from "./routes/github-settings";
+import { createGithubPublishRoutes } from "./routes/github-publish";
 import { createTitleSummaryRoutes } from "./routes/title-summary";
 import { createGitSettingsRoutes } from "./routes/git-settings";
 import { createSecretScope } from "./secrets";
@@ -99,6 +100,7 @@ import {
   CompleteGithubManifestBodySchema,
   GithubPinBodySchema,
   PutGithubAppBodySchema,
+  PutGithubPublishBodySchema,
   SetGithubPinBodySchema,
   WebSearchTestBodySchema,
   UpdateProviderMemoBodySchema,
@@ -108,6 +110,7 @@ import {
   SubmitOAuthLoginSelectBodySchema,
   UpdateSecretBodySchema,
   UpdateSessionAgentBodySchema,
+  UpdateSessionGithubPublishBodySchema,
   UpdateSessionNetworkApprovalBodySchema,
   UpdateSessionNotifyBodySchema,
   UpdateSessionPinnedBodySchema,
@@ -188,6 +191,7 @@ export async function createBffApp(opts: CreateBffAppOptions = {}) {
     voiceInputSettings,
     voiceInputSession,
     githubSettings,
+    githubPublish,
     titleSummarySettings,
     gitSettings,
     serve,
@@ -222,6 +226,7 @@ export async function createBffApp(opts: CreateBffAppOptions = {}) {
     voiceInputSettings,
     voiceInputSession,
     githubSettings,
+    githubPublish,
     titleSummarySettings,
     gitSettings,
     serve,
@@ -321,6 +326,7 @@ function registerDomainRoutes<E extends Env, S extends Schema>(app: Hono<E, S>, 
     webSearchSettingsRoutes,
     voiceInputRoutes,
     githubSettingsRoutes,
+    githubPublishRoutes,
     titleSummaryRoutes,
     gitSettingsRoutes,
     secretRoutes,
@@ -503,6 +509,33 @@ function registerDomainRoutes<E extends Env, S extends Schema>(app: Hono<E, S>, 
       ),
       (c) => sessionRoutes.updateNetworkApproval(c, c.req.valid("json")),
     )
+    // 「GitHub への PR 作成」。オフにすると承認待ちも無効になる
+    .patch(
+      "/api/sessions/:id/github-publish",
+      sameOriginOnly,
+      appDataMutation,
+      jsonBodyValidator(UpdateSessionGithubPublishBodySchema, requestBodyValidationHook),
+      (c) => githubPublishRoutes.setEnabled(c, c.req.valid("json")),
+    )
+    .get("/api/sessions/:id/github-approvals/:toolCallId/diff", appData, githubPublishRoutes.diff)
+    // 承認だけは回答 API と分け、PIN を受ける
+    .post(
+      "/api/sessions/:id/github-approvals/:toolCallId/approve",
+      sameOriginOnly,
+      appDataMutation,
+      jsonBodyValidator(GithubPinBodySchema, requestBodyValidationHook),
+      (c) => githubPublishRoutes.approve(c, c.req.valid("json")),
+    )
+    .post(
+      "/api/sessions/:id/github-publications/:publicationId/pull-request",
+      sameOriginOnly,
+      appDataMutation,
+      jsonBodyValidator(GithubPinBodySchema, requestBodyValidationHook),
+      (c) => githubPublishRoutes.retry(c, c.req.valid("json")),
+    )
+    .get("/api/github/repositories", appData, githubPublishRoutes.repositories)
+    .get("/api/github/publications/:publicationId", appData, githubPublishRoutes.state)
+    .post("/api/github/publications/:publicationId/check", sameOriginOnly, appData, githubPublishRoutes.check)
     // ピン留めは SDK に触れないため、実行中・未ロードでも meta.json だけを更新できる
     .patch(
       "/api/sessions/:id/pin",
@@ -966,6 +999,13 @@ function registerDomainRoutes<E extends Env, S extends Schema>(app: Hono<E, S>, 
       jsonBodyValidator(CompleteGithubManifestBodySchema, requestBodyValidationHook),
       (c) => githubSettingsRoutes.completeManifest(c, c.req.valid("json")),
     )
+    .put(
+      "/api/settings/github/publish",
+      sameOriginOnly,
+      appDataMutation,
+      jsonBodyValidator(PutGithubPublishBodySchema, requestBodyValidationHook),
+      (c) => githubSettingsRoutes.setPublishEnabled(c, c.req.valid("json")),
+    )
     .post("/api/settings/github/check", sameOriginOnly, appData, githubSettingsRoutes.check)
     .get("/api/settings/git", appData, gitSettingsRoutes.list)
     .put(
@@ -1051,6 +1091,7 @@ function createBffRoutes(context: Awaited<ReturnType<typeof createBffContext>>, 
     voiceInputSettings,
     voiceInputSession,
     githubSettings,
+    githubPublish,
     titleSummarySettings,
     titleSummaryTest,
     gitSettings,
@@ -1095,6 +1136,7 @@ function createBffRoutes(context: Awaited<ReturnType<typeof createBffContext>>, 
     ...(filePreviewOrigin === undefined ? {} : { filePreviewOrigin }),
     ...(serviceOrigin === undefined ? {} : { serviceOrigin }),
     buildId,
+    githubPublishAvailable: () => githubPublish.available(),
   });
   const runtimeRoutes = createRuntimeRoutes({
     pi,
@@ -1129,7 +1171,7 @@ function createBffRoutes(context: Awaited<ReturnType<typeof createBffContext>>, 
   });
   const conversationRoutes = createConversationRoutes({ exporter: conversationData.exporter, resetter, spaces });
   const resetBlock = resetBlockGuard(conversationData.lock);
-  const sessionRoutes = createSessionRoutes({ store, workspace, spaces, serve });
+  const sessionRoutes = createSessionRoutes({ store, workspace, spaces, serve, githubPublish });
   const notificationRoutes = createNotificationRoutes({ notifications });
   const archiveRoutes = createArchiveRoutes({ archiveSettings });
   const modelSettingsRoutes = createModelSettingsRoutes({
@@ -1145,6 +1187,7 @@ function createBffRoutes(context: Awaited<ReturnType<typeof createBffContext>>, 
   // 音声入力はキーが write-only。中継は raw の SDP を受けるため raw 本文の段で登録する
   const voiceInputRoutes = createVoiceInputRoutes({ voiceInputSettings, voiceInputSession });
   const githubSettingsRoutes = createGithubSettingsRoutes({ githubSettings });
+  const githubPublishRoutes = createGithubPublishRoutes({ githubPublish, store });
   const titleSummaryRoutes = createTitleSummaryRoutes({ titleSummarySettings, test: titleSummaryTest });
   // Git の設定は全会話の commit identity を変えられるため、PUT / DELETE だけ same-origin 要求に絞る
   const gitSettingsRoutes = createGitSettingsRoutes({ gitSettings });
@@ -1197,6 +1240,7 @@ function createBffRoutes(context: Awaited<ReturnType<typeof createBffContext>>, 
     webSearchSettingsRoutes,
     voiceInputRoutes,
     githubSettingsRoutes,
+    githubPublishRoutes,
     titleSummaryRoutes,
     gitSettingsRoutes,
     secretRoutes,

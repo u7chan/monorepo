@@ -54,6 +54,7 @@ const props: ComposerProps = {
   onChangeModel: () => {},
   onChangeThinkingLevel: () => {},
   onChangeNetworkApproval: () => {},
+  onChangeGithubPublish: () => {},
   onChangeAgent: () => {},
 };
 

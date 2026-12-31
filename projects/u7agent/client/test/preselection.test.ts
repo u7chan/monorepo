@@ -3,7 +3,7 @@
 // 閉じること (応答待ちに選び直した値を、遅れて届いた応答が消さない) を固定する。
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyChangedNetworkApproval, createPreselection } from "../src/hooks/preselection";
+import { applyChangedGithubPublish, applyChangedNetworkApproval, createPreselection } from "../src/hooks/preselection";
 
 const model = (id: string) => ({ provider: "p", id });
 
@@ -107,4 +107,17 @@ test("別のチャットへ移っても移る前の通信モードの選び直�
   preselection.reset();
   preselection.update({ networkApproval: "auto" });
   assert.equal(request.changedNetworkApproval(), "ask");
+});
+
+test("作成の応答待ちに切り替えた PR 作成のオン / オフを反映し、次の新しいチャットへ持ち越さない", async () => {
+  const preselection = createPreselection();
+  preselection.update({ githubPublish: true });
+  const request = preselection.beginCreate();
+  assert.equal(request.selection.githubPublish, true);
+  preselection.update({ githubPublish: false });
+  const applied: boolean[] = [];
+  await applyChangedGithubPublish(request, async (value) => applied.push(value));
+  assert.deepEqual(applied, [false]);
+  preselection.reset();
+  assert.equal(preselection.snapshot().githubPublish, undefined);
 });

@@ -6,6 +6,7 @@ import {
   getGithubSettings,
   putGithubApp,
   putGithubPin,
+  putGithubPublish,
   startGithubManifest,
 } from "../api/settings";
 import { messageFor } from "../lib/errors";
@@ -13,6 +14,8 @@ import {
   GITHUB_APP_DELETED_NOTE,
   GITHUB_APP_SAVED_NOTE,
   GITHUB_PIN_SAVED_NOTE,
+  GITHUB_PUBLISH_DISABLED_NOTE,
+  GITHUB_PUBLISH_ENABLED_NOTE,
   GITHUB_SETTINGS_LOAD_ERROR,
   GITHUB_SETTINGS_NOTE,
   manifestReturn,
@@ -21,7 +24,7 @@ import type { GithubAppCheckResponse, GithubSettingsResponse } from "../types";
 import { createRequestGate } from "./requestGate";
 import { useSettingsResource } from "./useSettingsResource";
 
-export type GithubSettingsAction = "pin" | "app" | "delete" | "create";
+export type GithubSettingsAction = "pin" | "app" | "delete" | "create" | "publish";
 
 /** 応答の CSP に触れず、この画面ごと GitHub の作成画面へ移る */
 function submitManifest(action: string, manifest: string): void {
@@ -79,6 +82,14 @@ export function useGithubSettings() {
     [runMutation],
   );
 
+  const setPublish = useCallback(
+    (enabled: boolean, pin?: string) =>
+      runMutation("publish", enabled ? GITHUB_PUBLISH_ENABLED_NOTE : GITHUB_PUBLISH_DISABLED_NOTE, () =>
+        putGithubPublish(enabled, pin),
+      ),
+    [runMutation],
+  );
+
   const createApp = useCallback(
     async (pin: string): Promise<void> => {
       setSaving("create");
@@ -120,6 +131,7 @@ export function useGithubSettings() {
     savePin,
     saveApp,
     removeApp,
+    setPublish,
     createApp,
     checking,
     checked,

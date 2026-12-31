@@ -1,7 +1,7 @@
 // ライブで積む応答カードと、ツールカードの持ち主を決める規則。履歴 / 実行 / ツールの各群が共有する。
 import { rebuildToolBubbleIds, toolCardOf } from "../lib/chatHistory";
 import { hasVisibleText } from "../lib/chatText";
-import { isPendingAskUser } from "../lib/askUser";
+import { isPendingAskUser, hasPublishFacts } from "../lib/askUser";
 import { isToolHostBubble } from "../lib/chatTypes";
 import type { Bubble, ToolCard } from "../lib/chatTypes";
 import { skillLoadIdsOf } from "../lib/skillLoad";
@@ -246,6 +246,9 @@ function mergeToolCards(first: readonly ToolCard[], second: readonly ToolCard[])
           ...(existing.questions === undefined && card.questions !== undefined ? { questions: card.questions } : {}),
           ...(existing.answers === undefined && card.answers !== undefined ? { answers: card.answers } : {}),
           ...(existing.publish === undefined && card.publish !== undefined ? { publish: card.publish } : {}),
+          ...(existing.pullRequest === undefined && card.pullRequest !== undefined
+            ? { pullRequest: card.pullRequest }
+            : {}),
         };
   }
   return merged;
@@ -434,7 +437,7 @@ export function attachRunToolCards(state: ChatState, focus: boolean): ChatState 
       (bubble) => bubble.role === "assistant" && bubble.assistantId === call.assistantId,
     );
     if (owned) continue;
-    if (isPendingAskUser(call) && call.publish === undefined) {
+    if (isPendingAskUser(call) && !hasPublishFacts(call)) {
       // 回答待ちの ask_user は本文も結果も無く履歴 item にならない。応答メタ (時刻 / usage) と
       // 応答IDを持つ空のカードを合成し、回答できる状態を再接続でも保つ
       state = appendOwnedAssistant(state, call.assistantId).state;

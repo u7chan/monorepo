@@ -91,13 +91,15 @@ export interface QueuedSend {
  * ask_user の待機 1 件。settle 済みも map に残し (tools と同じ寿命)、同じ toolCallId への
  * 2 回目の回答を「回答済み」= 409 にする。掃除は次の run の startRun が行う。
  */
-/** 回答待ちの種別。承認の 2 種 (`network_access` / `publish_content`) の回答だけが `approval` を持てる */
-export type PendingQuestionKind = "ask_user" | "network_access" | "publish_content";
+/** 回答待ちの種別。承認の種別 (`ask_user` 以外) の回答だけが `approval` を持てる */
+export type PendingQuestionKind = "ask_user" | "network_access" | "publish_content" | "github_pull_request";
 
 export interface PendingQuestion {
   questions: AskUserQuestion[];
-  /** `publish_content` の公開元 (正規化済み)。拒否の記録のキーにする */
+  /** 公開元 (正規化済み) か、PR の宛先のリポジトリ。拒否の記録のキーにする */
   publishSource?: string;
+  /** `github_pull_request` の差分と期限。画面が開いたときにだけ渡す */
+  github?: { diff: string; expiresAt: number };
   /**
    * この待機が期待する回答の種別。承認だけが `approval` を受け付け、`ask_user` 側に
    * `approval` が来たら 400 にする (モデルのラベルや受信した answer から種別を推定しない)。
@@ -259,6 +261,11 @@ export interface SessionRecord {
   notify: boolean;
   /** 会話の通信モード。正は meta.networkApproval (欠落 = 確認) */
   networkApproval: NetworkApproval;
+  /**
+   * 「GitHub への PR 作成」がオンの間だけ持つ。オフを挟んだら別の値になり、前の承認を使えない。
+   * 正は meta.githubPublish
+   */
+  githubGrant?: object;
   /** サイドバーに固定するか。meta の欠落は false として復元する */
   pinned: boolean;
 }
@@ -272,6 +279,8 @@ export interface CreateSessionOptions {
   notify?: boolean;
   /** 新規チャットで選んだ通信モード (未指定はエージェント定義 → 確認) */
   networkApproval?: NetworkApproval;
+  /** 新規チャットで選んだ「GitHub への PR 作成」(未指定はオフ) */
+  githubPublish?: boolean;
 }
 
 /** 一覧用の軽量な記述子。SDK セッションを開かずに meta から作る */

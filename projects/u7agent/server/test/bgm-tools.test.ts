@@ -77,6 +77,7 @@ test("公開はcontentゲートとtoolNamesの積で固定し、調査子とremo
     askUser: false,
     requestNetworkAccess: false,
     publishStaticContent: false,
+    githubPullRequest: false,
     investigate: false,
   };
   for (const configured of [false, true]) {

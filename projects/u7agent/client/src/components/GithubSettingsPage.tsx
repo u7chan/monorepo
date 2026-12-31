@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useGithubSettings } from "../hooks/useGithubSettings";
 import { ReloadButton } from "./ReloadButton";
 import { SettingsPageLayout, type SettingsPageProps } from "./SettingsPageLayout";
@@ -6,9 +7,19 @@ import { TabToolbar } from "./TabToolbar";
 import { GithubSettingsTab } from "./github-settings/GithubSettingsTab";
 
 /** 設定 → GitHub */
-export function GithubSettingsPage({ singleColumn, onBack, onOpenNav }: SettingsPageProps) {
+export function GithubSettingsPage({
+  singleColumn,
+  onBack,
+  onOpenNav,
+  onRefreshHealth,
+}: SettingsPageProps & { onRefreshHealth: () => void }) {
   const github = useGithubSettings();
   const { settings, note, reloading, reload } = github;
+  // 会話の切替を出すかは health が持つ。設定が変わったら取り直し、画面の再読み込みを求めない
+  const usable = settings === null ? undefined : `${settings.publishEnabled}:${settings.app?.appId}:${settings.pinSet}`;
+  useEffect(() => {
+    if (usable !== undefined) onRefreshHealth();
+  }, [onRefreshHealth, usable]);
   return (
     <SettingsPageLayout
       title="GitHub"

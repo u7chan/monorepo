@@ -44,6 +44,7 @@ const ConversionSchema = z.object({
 export interface GithubSettingsRow {
   pin: StoredPin | null;
   app: { appId: string; slug: string | null; secret: StoredAppSecret } | null;
+  publishEnabled: boolean;
 }
 
 export interface GithubSettingsDb {
@@ -52,6 +53,7 @@ export interface GithubSettingsDb {
   saveGithubApp(app: { appId: string; slug: string | null; secret: StoredAppSecret }): void;
   saveGithubAppSlug(slug: string): void;
   deleteGithubApp(): void;
+  saveGithubPublishEnabled(enabled: boolean): void;
 }
 
 export interface GithubSettingsOptions {
@@ -79,6 +81,7 @@ export class GithubSettingsService {
   #pendingManifest: { state: string; expiresAt: number } | undefined;
   #app: GithubAppRegistration | null = null;
   #keyState: AppSecretState = appSecretUnevaluated();
+  #onRevoke: () => void = () => {};
 
   constructor(options: GithubSettingsOptions) {
     this.#options = options;
@@ -87,7 +90,7 @@ export class GithubSettingsService {
   }
 
   settings(): GithubSettingsResponse {
-    const { pin, app } = this.#options.db.readGithubSettings();
+    const { pin, app, publishEnabled } = this.#options.db.readGithubSettings();
     return {
       relayConfigured: this.#options.relay !== undefined,
       registrable: this.#registrable(),
@@ -95,6 +98,7 @@ export class GithubSettingsService {
       app: app ? { appId: app.appId, slug: app.slug } : null,
       keyAvailable: app !== null && this.#keyState.keyAvailable,
       keyErrorMessage: app ? this.#keyState.keyErrorMessage : null,
+      publishEnabled,
     };
   }
 
@@ -144,6 +148,35 @@ export class GithubSettingsService {
     });
   }
 
+  /** 止めたときと、App が変わったときに呼ぶ。会話の承認待ちを無効にするために使う */
+  onRevoke(listener: () => void): void {
+    this.#onRevoke = listener;
+  }
+
+  /** 会話から PR を作れない理由。DB を読めないときも作らせない */
+  publishBlockedReason(): string | undefined {
+    const setup = "設定 → GitHub（/settings/github）";
+    if (!this.#options.relay) return "GitHub 中継が設定されていないため、この環境では PR を作れません";
+    let row: GithubSettingsRow;
+    try {
+      row = this.#options.db.readGithubSettings();
+    } catch {
+      return "GitHub の設定を読めないため、PR を作れません";
+    }
+    if (!this.#app || !row.pin) return `${setup} で、GitHub App の登録と承認用の PIN の設定が済んでいません`;
+    return row.publishEnabled ? undefined : `${setup} で、会話からの PR 作成が無効になっています`;
+  }
+
+  /** 有効にするときだけ PIN を確かめる。止める向きは待たせない */
+  setPublishEnabled(input: { enabled: boolean; pin?: string | undefined }): Promise<GithubSettingsResponse> {
+    return this.#lock.run(async () => {
+      if (input.enabled) await this.#verifyPin(input.pin ?? "");
+      this.#store(input.enabled, (value) => this.#options.db.saveGithubPublishEnabled(value));
+      if (!input.enabled) this.#onRevoke();
+      return this.settings();
+    });
+  }
+
   /** 承認の直前に呼ぶ */
   requirePin(pin: string): Promise<void> {
     return this.#lock.run(() => this.#verifyPin(pin));
@@ -166,6 +199,7 @@ export class GithubSettingsService {
       this.#app = null;
       this.#keyState = appSecretNotStored();
       this.#pendingManifest = undefined;
+      this.#onRevoke();
       await this.syncRelay();
       return this.settings();
     });
@@ -244,6 +278,7 @@ export class GithubSettingsService {
     this.#app = app;
     this.#keyState = appSecretAvailable();
     this.#pendingManifest = undefined;
+    this.#onRevoke();
   }
 
   #store<T>(value: T, save: (value: T) => void): void {

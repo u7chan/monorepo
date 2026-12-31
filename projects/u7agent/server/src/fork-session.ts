@@ -207,6 +207,7 @@ export function forkedSessionMeta(current: SessionMeta, input: ForkedSessionInpu
     ...(thinkingLevel ? { thinkingLevel } : {}),
     // モデル / Effort と同じく会話の実効値を引き継ぐ (承認の記録はメモリだけなので引き継がない)
     ...(current.networkApproval ? { networkApproval: current.networkApproval } : {}),
+    // 「GitHub への PR 作成」は引き継がない (分岐した会話はオフから始める)
     titleOrigin: input.parent.titleOrigin ?? titleOriginOf(current),
     // 親に試行が無ければ子も未試行 (一度も正常完了していないなら子の最初の完了で 1 回だけ要約され得る)。
     // pending は子だけ interrupted に終端化し、親の meta / titleTask は変えない

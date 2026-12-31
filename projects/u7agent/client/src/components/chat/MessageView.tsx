@@ -9,7 +9,7 @@ import { selectCopyTarget } from "../../lib/copyToClipboard";
 import { MESSAGE_MEASURE_CLASS } from "../../lib/messageColumn";
 import { messageFullTimeLabel, messageTimeLabel } from "../../lib/messageTime";
 import { skillCommandForm, splitSkillBlocks } from "../../lib/skillBlock";
-import { isApprovalCard } from "../../lib/askUser";
+import { hasPublishFacts, isApprovalCard } from "../../lib/askUser";
 import { nonSkillToolCards, type SkillBadge } from "../../lib/skillLoad";
 import type { GenerationBadge, GenerationInfo } from "../../lib/generationInfo";
 import { messageMetaLine, messageMetaTitle } from "../../lib/usageFormat";
@@ -19,6 +19,7 @@ import { AgentIcon } from "../AgentIcon";
 import { PencilIcon } from "../icons";
 import { MarkdownCaptionProvider } from "../markdown/MarkdownImageRefs";
 import { AskUserCard } from "./AskUserCard";
+import { PullRequestApprovalCard, type GithubCardActions } from "./PullRequestCard";
 import { PublishApprovalCard, type PublishApprovalCardProps } from "./PublishApprovalCard";
 import { AttachedFiles } from "./AttachedFiles";
 import { CopyButton } from "./CopyButton";
@@ -33,7 +34,7 @@ import { UserMessageBody } from "./UserMessageBody";
 export type PublishCardActions = Pick<
   PublishApprovalCardProps,
   "onOpenExclusions" | "onOpenShareDialog" | "shareBlocked"
->;
+> & { github?: GithubCardActions };
 
 /** onAnswer 未接続のバブル (履歴の復元など) に渡すフォールバック。カード側の answerable も false になる */
 const rejectAnswer = async (): Promise<{ ok: false; error: string }> => ({ ok: false, error: "回答を送信できません" });
@@ -153,7 +154,7 @@ export function MessageView({
   networkAccess?: SessionNetworkAccess;
   /** 拒否済みの承認カードを、モデルを介さずに許可へ変える */
   onApproveNetworkAccess?: (host: string) => Promise<{ ok: true } | { ok: false; error: string }>;
-  /** 公開の承認カードから移る先 (除外の設定 / 共有ダイアログ) */
+  /** 公開の承認カードから移る先 (除外の設定 / 共有ダイアログ) と、PR 作成の操作 */
   publishActions?: PublishCardActions;
   /** 登場アニメーション。仮想スクロールで再マウントする履歴 item では再生しない (既定 true) */
   animate?: boolean;
@@ -178,7 +179,7 @@ export function MessageView({
   const toolCards = nonSkillToolCards(bubble.tools);
   const questionCards = isUser ? [] : bubble.tools.filter((card) => card.questions?.length);
   // 承認カードは判断の材料としてツール履歴の直後に置き、本文の下へは回さない (docs/ask-user.md#ui)
-  const approvalCards = questionCards.filter((card) => isApprovalCard(card) || card.publish !== undefined);
+  const approvalCards = questionCards.filter((card) => isApprovalCard(card) || hasPublishFacts(card));
   const questionCardsAfterBody = questionCards.filter((card) => !approvalCards.includes(card));
   const ringRef = useRef<HTMLDivElement>(null);
   // コピーに失敗したときに選択状態にする本文 (添付の注記とスキルブロックを除く)
@@ -222,7 +223,16 @@ export function MessageView({
     cards.length === 0 ? null : (
       <div className={cn("grid", singleColumn ? "mt-2 gap-2" : "mt-2.5 gap-2.5")}>
         {cards.map((card) =>
-          card.publish !== undefined ? (
+          card.pullRequest !== undefined ? (
+            <PullRequestApprovalCard
+              key={card.id}
+              card={card}
+              answerable={answerable === true && onAnswerQuestion !== undefined}
+              onAnswer={onAnswerQuestion ?? rejectAnswer}
+              singleColumn={singleColumn}
+              {...(publishActions?.github === undefined ? {} : { github: publishActions.github })}
+            />
+          ) : card.publish !== undefined ? (
             <PublishApprovalCard
               key={card.id}
               card={card}

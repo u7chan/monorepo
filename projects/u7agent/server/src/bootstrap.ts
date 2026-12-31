@@ -28,7 +28,9 @@ import { allowPrivateCostHost, createContentCostCatalog, type ContentCostOptions
 import { WebSearchSettingsService } from "./web-search-settings";
 import type { WebSearchTest } from "./web-search-test";
 import { VoiceInputSettingsService } from "./voice-input";
-import { createGithubRelayClientFromEnv } from "./github-relay/client";
+import { createGithubRelayClientFromEnv, type GithubRelayClient } from "./github-relay/client";
+import type { GithubCandidateSandbox } from "./github-candidate";
+import { GithubPublishService } from "./github-publish";
 import { GithubSettingsService } from "./github-settings";
 import { VoiceInputSessionService, type VoiceInputSessionTiming } from "./voice-input-session";
 import { TitleSummarySettingsService } from "./title-summary-settings";
@@ -125,6 +127,10 @@ export type CreateBffAppOptions = {
   voiceInputFetch?: typeof fetch;
   /** GitHub 中継への要求のテスト用。省略時は globalThis.fetch */
   githubRelayFetch?: typeof fetch;
+  /** PR にするコミットを取り出すサンドボックス。省略時は env から作ったもの */
+  githubSandbox?: GithubCandidateSandbox;
+  /** PR 作成の進み具合を確かめる間隔 (ms)。テスト用 */
+  githubPollMs?: number;
   /** Realtime 中継の段の期限（テストで縮める）。省略時は既定 */
   voiceInputSessionTiming?: VoiceInputSessionTiming;
   /** Cloudflare API のテスト用。省略時は globalThis.fetch */
@@ -261,6 +267,7 @@ export type BffContext = {
   /** 音声入力の OpenAI Platform のキー (設定 → 音声入力)。行が無い = キー未設定で、トグルは持たない */
   voiceInputSettings: VoiceInputSettingsService;
   githubSettings: GithubSettingsService;
+  githubPublish: GithubPublishService;
   /** Realtime セッションの中継。キーの利用判定は voiceInputSettings と共有する */
   voiceInputSession: VoiceInputSessionService;
   /** 設定画面のテスト検索。実行環境を作れない起動 (pi なし) は null */
@@ -344,6 +351,17 @@ export async function createBffContext(opts: CreateBffAppOptions = {}): Promise<
     secrets: integration.secrets,
     cloudflareSettings: integration.cloudflareSettings,
   });
+  const githubPublish = new GithubPublishService({
+    settings: integration.githubSettings,
+    store: conversation.store,
+    relay: integration.githubRelay,
+    sandbox: opts.githubSandbox ?? conversation.sandboxClient,
+    gitIdentityConfigured: () => integration.gitSettings.identityForExec() !== null,
+    masker: runtime.masker,
+    pollMs: opts.githubPollMs,
+  });
+  const githubHost = githubPublish.toolHost();
+  if (githubHost) runtime.setGithubPullRequest(githubHost);
   const conversationData = createConversationData({
     appDb: storage.appDb,
     keys,
@@ -376,6 +394,7 @@ export async function createBffContext(opts: CreateBffAppOptions = {}): Promise<
     webSearchTest: integration.webSearchTest,
     voiceInputSettings: integration.voiceInputSettings,
     githubSettings: integration.githubSettings,
+    githubPublish,
     voiceInputSession: integration.voiceInputSession,
     titleSummarySettings: integration.titleSummarySettings,
     titleSummaryTest: integration.titleSummaryTest,
@@ -631,6 +650,8 @@ type IntegrationStage = {
   webSearchTest: WebSearchTest | null;
   voiceInputSettings: VoiceInputSettingsService;
   githubSettings: GithubSettingsService;
+  /** 未設定の配備では undefined */
+  githubRelay: GithubRelayClient | undefined;
   voiceInputSession: VoiceInputSessionService;
   titleSummarySettings: TitleSummarySettingsService;
   titleSummaryGenerate: TitleSummaryGenerate | null;
@@ -727,6 +748,7 @@ async function applyIntegrationSettings(input: {
     webSearchTest,
     voiceInputSettings,
     githubSettings,
+    githubRelay,
     voiceInputSession,
     titleSummarySettings,
     titleSummaryGenerate,

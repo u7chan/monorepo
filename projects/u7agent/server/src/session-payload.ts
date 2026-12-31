@@ -93,6 +93,7 @@ export function projectSessionPayload({
   masker,
   rootCwd,
   networkAccess,
+  githubPublish,
 }: {
   record: SessionRecord;
   status: RunStatus;
@@ -102,6 +103,8 @@ export function projectSessionPayload({
   rootCwd: string;
   /** この会話の egress の実効状態。承認は BFF のメモリだけにあり、exec のたびに同じ値を読む */
   networkAccess: SessionNetworkAccess;
+  /** 「GitHub への PR 作成」。エージェントがツールを使えない会話では undefined */
+  githubPublish: boolean | undefined;
 }): SessionPayload {
   const { session } = record;
   const availableThinkingLevels = (session.getAvailableThinkingLevels() ??
@@ -204,6 +207,7 @@ export function projectSessionPayload({
     canResetContext: session.messages.length > 0,
     agentSettable: session.messages.length === 0,
     networkAccess,
+    ...(githubPublish === undefined ? {} : { githubPublish }),
   };
 }
 

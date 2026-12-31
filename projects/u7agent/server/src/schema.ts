@@ -14,6 +14,7 @@ export * from "./schema/secrets";
 export * from "./schema/catalog";
 export * from "./schema/content";
 export * from "./schema/sharing";
+export * from "./schema/github";
 export * from "./schema/settings";
 export * from "./schema/runtime";
 export * from "./schema/session";

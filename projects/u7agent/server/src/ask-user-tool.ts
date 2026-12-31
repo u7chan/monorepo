@@ -218,6 +218,11 @@ export function validateAskUserAnswers(
     seen.add(answer.index);
     const selected = (answer.selected ?? []).filter((value) => value.trim() !== "");
     const text = (answer.text ?? "").trim();
+    if (kind === "github_pull_request") {
+      // PIN を受けないこの経路では、断ることしかできない
+      if (answer.approval !== false) return "approving a pull request requires the PIN";
+      continue;
+    }
     if (kind === "publish_content") {
       // 公開の可否は真偽だけで受ける (「回答しない」も、文言からの推定も認めない)
       if (answer.approval === undefined) return `answers[${answer.index}] needs approval`;

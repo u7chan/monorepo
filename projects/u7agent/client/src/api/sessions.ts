@@ -21,7 +21,10 @@ import type {
   SessionDiagnostics,
   SessionHistoryClearResponse,
   SessionMoveResponse,
+  GithubDiffResponse,
+  GithubPublicationState,
   NetworkApproval,
+  SessionGithubPublishResponse,
   SessionNetworkApprovalResponse,
   SessionNotifyResponse,
   SessionPinnedResponse,
@@ -43,6 +46,7 @@ export type SessionOverrides = {
 export type CreateSessionOverrides = SessionOverrides & {
   notify?: boolean;
   networkApproval?: NetworkApproval;
+  githubPublish?: boolean;
 };
 
 export type SessionFileUpload = {
@@ -121,6 +125,22 @@ export function createSpaceApi(spaceId: string) {
     updateSessionNetworkApproval: (id: string, networkApproval: NetworkApproval) =>
       read<SessionNetworkApprovalResponse>(
         session["network-approval"].$patch({ param: { id }, json: { networkApproval } }),
+      ),
+    // 実効の状態は resync の githubPublish が配る
+    updateSessionGithubPublish: (id: string, enabled: boolean) =>
+      read<SessionGithubPublishResponse>(session["github-publish"].$patch({ param: { id }, json: { enabled } })),
+    getPullRequestDiff: (id: string, toolCallId: string) =>
+      read<GithubDiffResponse>(session["github-approvals"][":toolCallId"].diff.$get({ param: { id, toolCallId } })),
+    approvePullRequest: (id: string, toolCallId: string, pin: string) =>
+      read<unknown>(
+        session["github-approvals"][":toolCallId"].approve.$post({ param: { id, toolCallId }, json: { pin } }),
+      ),
+    retryPullRequest: (id: string, publicationId: string, pin: string) =>
+      read<GithubPublicationState>(
+        session["github-publications"][":publicationId"]["pull-request"].$post({
+          param: { id, publicationId },
+          json: { pin },
+        }),
       ),
     updateSessionPinned: (id: string, pinned: boolean) =>
       read<SessionPinnedResponse>(session.pin.$patch({ param: { id }, json: { pinned } })),

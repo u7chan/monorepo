@@ -4,11 +4,14 @@ import type { GithubSettingsResponse } from "../types";
 export const GITHUB_PIN_MIN_LENGTH = 6;
 export const GITHUB_INSTALLATIONS_URL = "https://github.com/settings/installations";
 
-export const GITHUB_SETTINGS_NOTE = "GitHub App は、会話から PR を作るために使います。会話からの利用は準備中です。";
+export const GITHUB_SETTINGS_NOTE = "GitHub App は、会話から PR を作るために使います。";
 export const GITHUB_SETTINGS_LOAD_ERROR = "GitHub の設定を読み込めませんでした。";
 export const GITHUB_PIN_SAVED_NOTE = "承認用の PIN を設定しました。";
 export const GITHUB_APP_SAVED_NOTE = "GitHub App を登録しました。使うリポジトリを選んでください。";
 export const GITHUB_APP_DELETED_NOTE = "GitHub App の登録を消しました。GitHub 側の App は残っています。";
+export const GITHUB_PUBLISH_ENABLED_NOTE =
+  "会話からの PR 作成を有効にしました。会話ごとに、入力欄の上のボタンでオンにします。";
+export const GITHUB_PUBLISH_DISABLED_NOTE = "会話からの PR 作成を止めました。承認待ちのカードも無効になりました。";
 export const GITHUB_RELAY_MISSING_NOTE =
   "GitHub 中継が設定されていません。登録はできますが、接続の確認と PR の作成には中継の配備が要ります。";
 export const GITHUB_NOT_REGISTRABLE_NOTE =
@@ -36,6 +39,13 @@ export function newPinProblem(pin: string, repeated: string): string | undefined
 export function githubStatusBadge(settings: GithubSettingsResponse): { label: string; tone: "ok" | "warn" | "muted" } {
   if (!settings.app) return { label: "未登録", tone: "muted" };
   return settings.keyAvailable ? { label: "登録済み", tone: "ok" } : { label: "鍵を利用できません", tone: "warn" };
+}
+
+/** 有効にできない理由。サーバーは使う直前にも確かめる */
+export function githubPublishBlocked(settings: GithubSettingsResponse): string | undefined {
+  if (!settings.relayConfigured) return "GitHub 中継の配備が要ります。";
+  if (!settings.app || !settings.keyAvailable) return "先に GitHub App を登録してください。";
+  return settings.pinSet ? undefined : "先に承認用の PIN を設定してください。";
 }
 
 /**

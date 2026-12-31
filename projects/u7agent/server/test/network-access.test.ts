@@ -853,7 +853,9 @@ test("自動へ変えても公開の承認は待ち続ける", async () => {
     const store = createStore();
     const record = await store.create();
     const questions = networkAccessQuestions("r");
-    void store.askQuestion(record, "publish", questions, undefined, "publish_content", "dist").catch(() => {});
+    void store
+      .askQuestion(record, "publish", questions, undefined, "publish_content", { publishSource: "dist" })
+      .catch(() => {});
     await store.setNetworkApproval(record, "auto");
     assert.equal(record.questions.get("publish")?.settled, false);
   });
