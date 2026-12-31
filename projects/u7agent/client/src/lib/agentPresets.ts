@@ -1,4 +1,4 @@
-/** `public/` に置くとハッシュが付かず毎回取り直しになる。`.webp` の import は Node のテストで読めない */
+/** `.webp` の import は Node のテストで読めない */
 function presetIconUrl(id: string): string {
   return new URL(`../assets/agent-icons/${id}.webp`, import.meta.url).href;
 }
