@@ -1,6 +1,5 @@
-// サイドバー下部のデプロイ済みビルド表示。client に DOM テスト基盤が無いため react-dom/server の
-// 静的描画で、health が返したときだけコミットハッシュを出す契約を固定する
-// (ローカル開発では COMMIT_HASH が無いので、値の無い行を出さないことを見る)。
+// サイドバー下部のデプロイ済みビルド表示の静的描画。
+// health が返した時だけコミットハッシュを出し、COMMIT_HASH 不在時は空行を出さない。
 import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";

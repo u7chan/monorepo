@@ -1,8 +1,5 @@
-// テーマの文字色が「小さい文字」の受入条件 (4.5:1) を満たすことを、通常面だけでなく hover 面・
-// 選択面 (accent-wash)・状態ラベルの淡い面 (warn / accent の 10%) でも固定する。
-// サイドバーの選択行は panel に accent-wash、さらにバッジの 10% を重ねた二重合成になるため、
-// その実効背景も同じ計算で検査する。
-// 色は CSS のテーマトークンを入力にした計算で検査する (見た目の調整ではなく、読みやすさの契約)。
+// CSS テーマトークンから文字コントラスト (4.5:1) を検査 (通常/hover/accent-wash/warn・accent 10%)。
+// サイドバー選択行は panel + accent-wash + バッジ 10% の二重合成背景で計算する。
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

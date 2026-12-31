@@ -1,6 +1,5 @@
-// What: サムネイルの切り抜き計算（16:10・原寸を超えない出力・倍率の上限・キーボード操作・版付き URL・
-// 一覧の版を巻き戻さない差し替え・ドロップで使う 1 枚の選び方）を固定する。
-// canvas と File のデコードは DOM 依存なのでここでは扱わない。
+// What: サムネイル切り抜き計算 (16:10・原寸上限・倍率上限・キーボード・版付き URL・版巻戻し防止・ドロップ選定)。
+// canvas と File デコードは DOM 依存のため対象外。
 import assert from "node:assert/strict";
 import test from "node:test";
 import {

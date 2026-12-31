@@ -19,9 +19,8 @@ test("canApplyServeAction は発行時と同じ会話選択のときだけ適用
 });
 
 test("保留中の start 応答は、A → B → A と切り替えたあとの状態を上書きしない", () => {
-  // フックと同じ規則 (発行時の選択を捕捉し、応答の適用前に照合する) を並べたシミュレーション。
-  // 会話 id だけの照合だと、同じ A に戻っているため古い start 応答が適用され、
-  // 「サービスを開く」が復活してしまう (その間に B が公開先を置き換えていれば B のアプリを開く)
+  // 発行時の選択を捕捉し適用前に照合するシミュレーション (会話 id だけでは
+  // A → B → A の復帰時に古い start 応答が適用され、B の公開先を開く導線が復活する)
   let selection = 1;
   let status: ServeStatus | null = null;
   const issued = { sessionId: "A", generation: selection };

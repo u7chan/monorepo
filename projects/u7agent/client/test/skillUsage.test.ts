@@ -1,6 +1,5 @@
-// スキルの「使用中エージェント数」。エージェントごとに許可リストを適用した後の実効集合を数え、
-// 同名の共通 / 組み込みは共通を優先する (server/src/file-skills.ts の解決と同じ)。
-// 一覧の `overridden` だけで一律 0 にすると「共通を外して組み込みを使う」反例を取り違える。
+// スキルの使用中エージェント数 (許可リスト適用後の実効集合、同名は共通優先で file-skills.ts と同規則)。
+// `overridden` 一律 0 扱いによる「共通を外して組み込みを使う」反例の取り違えを防ぐ。
 import assert from "node:assert/strict";
 import test from "node:test";
 import { effectiveSkills, skillUsageByPath, skillUsageCount } from "../src/lib/skillUsage";

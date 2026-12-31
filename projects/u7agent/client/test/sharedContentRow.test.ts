@@ -1,6 +1,5 @@
-// 管理一覧の共有物の行の描画。client に DOM テスト基盤が無いため、react-dom/server の静的描画で
-// URL・コピー・メタ情報・操作の出し分けを固定する（停止中の URL は公開実績がある行だけ。
-// 行は状態ごとの主操作 1 つだけを持ち、更新 / QR / 停止 / 名前の変更 / 削除は ⋯ に集める）。
+// 管理一覧の共有物行の静的描画 (URL・コピー・メタ・状態別主操作 1 つと ⋯ メニュー)。
+// 停止中の URL は公開実績がある行だけに出すことを固定する。
 import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";

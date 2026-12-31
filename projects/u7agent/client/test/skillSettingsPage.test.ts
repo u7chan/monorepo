@@ -1,6 +1,5 @@
-// 設定 → スキル（/settings/skills）の一覧面の描画契約。追加行を出してよい条件、固定フッターの操作、
-// 詳細との切り替えがページ内の view state であること (dialog を被せない) を固定する。
-// 追加行が取得状態から切り離されると、一覧が 503 / 502 のときも押せて、入力のあとに保存だけが失敗する。
+// 設定 → スキル一覧面の描画契約 (追加行の表示条件・固定フッター・dialog を被せない詳細切替)。
+// 取得状態と切り離すと 503/502 でも押せて保存時のみ失敗するのを防ぐ。
 import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";

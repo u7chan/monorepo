@@ -1,6 +1,5 @@
-// スキル読み込みバッジの整形・状態・ライブ / 履歴 / resync の統合と、ツール履歴からの除外の回帰テスト。
-// バッジの表記は pi ネイティブの formatReadLineRange() に合わせる (offset 省略は 1 行目、
-// limit 省略は最終行まで)。
+// スキル読み込みバッジの整形・状態・ライブ/履歴/resync 統合とツール履歴除外の回帰テスト。
+// 表記は pi ネイティブの `formatReadLineRange()` (offset 省略=1 行目、limit 省略=最終行) に揃える。
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createElement } from "react";
