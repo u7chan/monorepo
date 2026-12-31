@@ -171,7 +171,7 @@ export const ContentBgmSettingsSchema = z.object({
 export type ContentBgmSettings = z.infer<typeof ContentBgmSettingsSchema>;
 /**
  * GET /api/settings/content。`configured: false` (行なし) のとき `provider` は null、API キーは返さない。
- * `enabled` は行なしなら既定 true (`configured: false` ならツールは公開されない)。
+ * `enabled` は行なしなら既定 true (`configured: false` で非公開になるのは OpenRouter のキーを使うツールだけで、Codex の画像は行を要らない)。
  */
 export const ContentSettingsResponseSchema = z.object({
   configured: z.boolean(),

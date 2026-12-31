@@ -60,7 +60,7 @@ export type PreviewSkillSourceBody = z.infer<typeof PreviewSkillSourceBodySchema
 export const ApplySkillSourceBodySchema = z.object({ token: z.string().min(1) });
 export type ApplySkillSourceBody = z.infer<typeof ApplySkillSourceBodySchema>;
 /**
- * ファイルスキル (`.agents/skills`) 1 件 (エージェント割り当て対象外、docs/api-catalog.md)。
+ * スキル 1 件 (共通の `.agents/skills` と組み込み。エージェント別の可否は許可リストで絞る、docs/api-catalog.md)。
  * 同名は優先順位で一意化し、負けた側を `shadowed` に入れる。
  */
 export const FileSkillShadowedSchema = z.object({
