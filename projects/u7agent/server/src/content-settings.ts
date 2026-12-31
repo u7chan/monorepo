@@ -1,8 +1,6 @@
 /**
- * 設定 → コンテンツ生成のサービス。アプリ DB の `content_settings`（id = 1 の 1 行）を
- * 希望状態の正とし、行の有無と `enabled` を PiBff のツール公開 state へロックの内側で写す。
- * SDK への認証反映が無いため degraded は持たず、変更系の応答は常に `applied` になる。
- * 契約は docs/image-generation.md / docs/speech-generation.md を正とする。
+ * 設定 → コンテンツ生成のサービス。`content_settings` (id = 1) を正としロック内でツール公開 state へ写す。
+ * degraded は無く変更応答は常に `applied` (docs/image-generation.md / docs/speech-generation.md)。
  */
 import {
   APP_SECRET_NOT_STORED_MESSAGE,
@@ -164,10 +162,8 @@ export class ContentSettingsService {
   }
 
   /**
-   * 応答と実行時の両方で使う値へ落とす。同じ行の APIキーと一致・包含する値と、マスカーが値を変える値は
-   * 未設定として扱う。`pi: null`（ランタイムなしで起動したとき）はマスカーが identity になり、保存値だけでは
-   * 安全と判定できないため、同梱の照合を実行時のマスカーの状態に依存させない。マスク済みの文字列もそのまま
-   * 使わない。保存値そのものは消さない。
+   * 同じ行の API キーと一致・包含する値やマスカーで変化する値は未設定扱い (保存値は消さない)。
+   * `pi: null` 時はマスカーが identity になるため、同梱の照合は実行時マスカー状態に依存させない。
    */
   #usableSpeechValue(value: string | null, apiKey: string | null): string | null {
     if (value === null || value === "") return null;
@@ -503,9 +499,8 @@ export class ContentSettingsService {
   }
 
   /**
-   * provider / model の変更。キーは保持し、行が無ければ 400（キー登録が先）。
-   * `parameters` は省略 = 据え置き / `{}` = そのモデルの既定を削除 / 値あり = 置き換えで、
-   * 宣言外の値は 400（保存しない）。`models` はこの操作では変えない。
+   * provider / model の変更 (キーと `models` は保持、行なしは 400)。
+   * `parameters` は省略 = 据え置き / `{}` = そのモデルの既定削除 / 値あり = 置換 (宣言外は 400)。
    */
   async putSelection(input: {
     provider: string;
@@ -561,9 +556,8 @@ export class ContentSettingsService {
   }
 
   /**
-   * 音声モデル / 話者の変更。キーと provider、画像モデルは保持し、行が無ければ 400（キー登録が先）。
-   * カタログに `default` しか無いとき（live に一度も成功していない）は照合しない: 同じ選択の再保存まで
-   * 400 にすると、使えていた選択を別の入り口からやり直せなくなる。
+   * 音声モデル / 話者の変更 (キー・provider・画像モデルは保持、行なしは 400)。
+   * カタログに `default` しか無い (live 未成功) ときは照合しない (既存選択の再保存まで 400 にしないため)。
    */
   async putSpeechSelection(input: { model: string; voice: string }): Promise<ContentMutationOutcome> {
     return this.#updateExisting((existing) => {
@@ -757,9 +751,8 @@ export class ContentSettingsService {
   }
 
   /**
-   * DB 書込が確定した後の応答。値を知っている側から組み、read の成否に依存させない
-   * （書込成功後の読取失敗を not_stored と誤伝しない）。カタログはメモリ上の現在値を載せる。
-   * `row` が undefined のときは削除後（未設定）の応答になる。
+   * DB 書込確定後の応答。read 失敗を `not_stored` と誤伝しないよう既知値から組む (カタログはメモリ現在値)。
+   * `row` が undefined のときは削除後 (未設定) の応答になる。
    */
   #applied(row: ContentSettingsRow | undefined): ContentMutationResponse {
     const catalog = this.#catalog.snapshot();

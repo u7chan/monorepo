@@ -1,8 +1,6 @@
 /**
- * サービス (serve) オリジンのプロキシ。3 本目のリスナーが受け、`PI_SANDBOX_URL` のホストの
- * 8080 (固定) へ転送する。公開枠は全会話で共有の 1 本で URL をアプリごとに分けられないため、
- * 置き換えの後に前のアプリの本文がブラウザ キャッシュから再利用されないよう、ここでヘッダを
- * 正規化する (設計は docs/sandbox.md の serve の節を正とする)。
+ * serve オリジンのプロキシ (`PI_SANDBOX_URL` の 8080 固定へ転送、docs/sandbox.md)。
+ * 共有 URL で前のアプリの本文キャッシュが再利用されないようヘッダを正規化する。
  */
 import { request as httpRequest, STATUS_CODES } from "node:http";
 import type { ClientRequest, IncomingMessage } from "node:http";
@@ -13,9 +11,8 @@ import { Hono } from "hono";
 import { SERVE_LISTEN_PORT } from "./preview-port";
 
 /**
- * 上流へ渡さない / ブラウザへ返さないホップバイホップ ヘッダ。これらは 1 本の接続のための値で、
- * 転送すると Content-Length や chunked の整合が壊れる。`Expect` も上流の 100-continue 待ちで
- * 止まりうるため落とす (Node のクライアントが面倒を見る)。
+ * 転送しないホップバイホップ ヘッダ (Content-Length / chunked の整合破壊を防止)。
+ * `Expect` も 100-continue 待ち停止を避けるため落とす (Node 側が処理する)。
  */
 const HOP_BY_HOP = new Set([
   "connection",
@@ -31,11 +28,8 @@ const HOP_BY_HOP = new Set([
 ]);
 
 /**
- * GET / HEAD だけ落とす再検証ヘッダ。no-store を付けても、ブラウザが持っている古い本文の
- * バリデータ (`If-None-Match` / `If-Modified-Since`) を上流へ通すと、置き換え先の `Last-Modified`
- * が置き換え元以下・同一のときに 304 が成立し、前の本文が再利用されてしまう。`Last-Modified` は
- * URL をまたいで比較できない値なので、再検証には賭けない。書き込みメソッドの `If-None-Match: *`
- * などは前提条件 (不成立なら 412) なので消さずに透過させる。
+ * GET / HEAD で落とす再検証ヘッダ (別アプリの `Last-Modified` で 304 になり旧本文が再利用されるのを防ぐ)。
+ * 書込メソッドの `If-None-Match: *` 等は前提条件 (412) のため透過させる。
  */
 const REVALIDATION_HEADERS = new Set(["if-none-match", "if-modified-since"]);
 
@@ -51,9 +45,8 @@ interface ServiceUpstreamOptions {
 
 export interface ServiceProxyOptions extends ServiceUpstreamOptions {
   /**
-   * ブラウザから見たサービスのオリジン (env `PI_PREVIEW_ORIGIN`)。TLS 終端の後ろではリクエスト自身の
-   * origin が `http://<host>` になるため、`Location` の書き換え先をこちらへ寄せる。未指定はリクエスト自身の origin。
-   * 関数はゲートのように、起動後にしかオリジンが決まらない呼び出し側が使う
+   * ブラウザから見たオリジン (`PI_PREVIEW_ORIGIN`、未指定はリクエスト origin)。TLS 終端配下で `Location` の書換えに使う。
+   * 関数は起動後にオリジンが決まる呼び出し側向け。
    */
   serviceOrigin?: string | (() => string | undefined);
 }

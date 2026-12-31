@@ -1,7 +1,6 @@
 /**
- * pi SDK の型が BFF の用途に合わない箇所を埋める互換層。SDK のイベント・SessionEntry・
- * AgentSession のうち BFF が使う分だけを写し、スタブや復元した古い履歴でも動くよう欠けたフィールドを許す。
- * SDK 自体は同じイメージに入るため、型どおりの形を返す前提でよい。
+ * pi SDK の型互換層 (スタブや復元した古い履歴で動くよう欠落フィールドを許容)。
+ * SDK は同一イメージのため型どおり返す前提でよい。
  */
 import type { AgentDef, ContextUsage, ModelRef, ThinkingLevel, Usage } from "./schema";
 import type { PromptSnapshot } from "./session-store";
@@ -116,9 +115,8 @@ export interface PiSessionLike {
     hasQueuedMessages?(): boolean;
   };
   /**
-   * 実行中の追加入力。SDK が現在の応答とそのツールの完了後、次のモデル呼び出し前へ渡す。
-   * idle ではランを開始しないため、BFF は実行中だけ渡す。拡張の入力ハンドラを await してから
-   * 実キューへ積むため、BFF は受付を直列化する。スタブでは欠けてもよい
+   * 実行中の追加入力 (idle ではラン開始しないため実行中のみ渡す)。
+   * 拡張の入力ハンドラを await してキューへ積むため、BFF は受付を直列化する。スタブでは欠落可。
    */
   steer?(text: string): Promise<"queued" | "handled">;
   /** SDK が保持する未注入の入力を捨てる。実キューを消す (取消・停止で使う) */
@@ -201,9 +199,8 @@ export interface PiRuntimeLike {
 }
 
 /**
- * 文脈のリセットの境界として、SDK の entry 列へ書く `custom` entry の識別子。SDK は `custom` entry を
- * モデルの入力に使わず、`resetLeaf()` の後の最初の追記が新しい root になるため、この entry が
- * 「境界以降だけが SDK の現行ブランチ」になる起点を兼ねる。
+ * 文脈リセット境界の `custom` entry 識別子 (SDK はモデル入力に使わない)。
+ * `resetLeaf()` 後の初追記が新 root になるため、現行ブランチの起点を兼ねる。
  */
 export const CONTEXT_RESET_CUSTOM_TYPE = "u7agent:context-reset";
 /** 送信の取り消しで、巻き戻した枝の末尾に置く `custom` entry の識別子 */
@@ -223,9 +220,8 @@ export function branchEntriesOf(session: PiSessionLike): PiSessionEntryLike[] {
 }
 
 /**
- * 全履歴の entry 列 (リセットの境界をまたいで、古い順)。境界ごとに、その直前の leaf だったブランチを
- * 前に繋げる。リセットが無い会話では現行ブランチと同じで、境界の直前の leaf は常に file 順で
- * 1 つ前の entry である (BFF は leaf にしか追記しないため)。
+ * リセット境界をまたいだ全履歴 (古い順)。
+ * BFF は leaf にしか追記しないため、境界直前の leaf は常に file 順で 1 つ前の entry。
  */
 export function historyEntriesOf(session: PiSessionLike): PiSessionEntryLike[] {
   const manager = session.sessionManager;
@@ -253,9 +249,8 @@ export function historyEntriesOf(session: PiSessionLike): PiSessionEntryLike[] {
 }
 
 /**
- * 追記した直後の末尾 entry を取り除き、leaf を戻す。公開 API に entry を消す手段は無く、`branch()` で戻すだけだと
- * 残った境界が保存の後に末尾の entry として leaf へ戻り、再起動で文脈が空になるため、内部の並びから外す。
- * 内部の形が変わって外せないときは false を返し、呼び出し側が境界を残す (固定版の実 SDK のテストが拾う)。
+ * 公開 API に削除手段が無く `branch()` だけだと境界が末尾 leaf へ戻って再起動で文脈が空になるため、内部並びから外す。
+ * 内部構造が変わって外せないときは false を返す (固定版 SDK テストが検出)。
  */
 export function discardAppendedEntry(
   manager: NonNullable<PiSessionLike["sessionManager"]>,
