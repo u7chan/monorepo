@@ -10,6 +10,9 @@ import {
   type SuggestionKeyState,
   type SuggestionScope,
 } from "../src/lib/suggestion";
+import { knownSkillOf } from "../src/lib/sessionSkills";
+
+const known = (name: string) => name !== "old";
 
 const backspace = (overrides: Partial<SuggestionKeyState> = {}): SuggestionKeyState => ({
   key: "Backspace",
@@ -28,19 +31,50 @@ const scope = (overrides: Partial<SuggestionScope> = {}): SuggestionScope => ({
 });
 
 test("本文の組み立て: 本文が空なら prompt だけを送る", () => {
-  assert.equal(suggestionSendText("壁打ちを手伝って。", ""), "壁打ちを手伝って。");
-  assert.equal(suggestionSendText("壁打ちを手伝って。", "   \n "), "壁打ちを手伝って。");
+  assert.equal(suggestionSendText("壁打ちを手伝って。", "", known), "壁打ちを手伝って。");
+  assert.equal(suggestionSendText("壁打ちを手伝って。", "   \n ", known), "壁打ちを手伝って。");
 });
 
 test("本文の組み立て: 本文があれば prompt の後ろに空行を挟んで足す", () => {
   assert.equal(
-    suggestionSendText("壁打ちを手伝って。", "テーマは猫のゲーム"),
+    suggestionSendText("壁打ちを手伝って。", "テーマは猫のゲーム", known),
     "壁打ちを手伝って。\n\nテーマは猫のゲーム",
   );
 });
 
 test("本文の組み立て: 本文の前後の空白は落とし、途中の改行は残す", () => {
-  assert.equal(suggestionSendText("prompt", "  1 行目\n2 行目  "), "prompt\n\n1 行目\n2 行目");
+  assert.equal(suggestionSendText("prompt", "  1 行目\n2 行目  ", known), "prompt\n\n1 行目\n2 行目");
+});
+
+test("本文の組み立て: 本文の先頭のスキルは、発動するよう prompt より前へ出す", () => {
+  assert.equal(suggestionSendText("prompt", "/skill:writer 本文", known), "/skill:writer prompt\n\n本文");
+  assert.equal(suggestionSendText("prompt", "/skill:a /skill:writer", known), "/skill:a /skill:writer prompt");
+  assert.equal(
+    suggestionSendText("/skill:serve 固定", "/skill:writer 本文", known),
+    "/skill:serve /skill:writer 固定\n\n本文",
+    "prompt 側のスキルも続けて発動する",
+  );
+  assert.equal(
+    suggestionSendText("/skill:serve 固定", "/skill:old 本文", known),
+    "/skill:serve 固定\n\n/skill:old 本文",
+    "未知の名前を前へ出して prompt 側の発動を止めない",
+  );
+  assert.equal(suggestionSendText("/skill:serve", "/skill:writer 本文", known), "/skill:serve /skill:writer\n\n本文");
+  assert.equal(
+    suggestionSendText("/skill:old 固定", "/skill:writer 本文", known),
+    "/skill:writer /skill:old 固定\n\n本文",
+    "prompt 側の未知の名前で、選んだスキルの発動を止めない",
+  );
+});
+
+test("本文の組み立て: 一覧の読み込み中と取得失敗でも、prompt 側のスキルの発動を止めない", () => {
+  for (const state of [{ status: "loading" }, { status: "error", message: "503" }] as const) {
+    assert.equal(
+      suggestionSendText("/skill:serve 固定", "/skill:old 本文", knownSkillOf(state)),
+      "/skill:serve /skill:old 固定\n\n本文",
+      state.status,
+    );
+  }
 });
 
 test("タイトル用の本文: チップを結合する前の入力を trim して返す", () => {
@@ -51,8 +85,8 @@ test("タイトル用の本文: チップを結合する前の入力を trim し
 });
 
 test("本文の組み立て: prompt が空なら本文だけを送る (行頭に空行を作らない)", () => {
-  assert.equal(suggestionSendText("", "本文"), "本文");
-  assert.equal(suggestionSendText("", "  "), "");
+  assert.equal(suggestionSendText("", "本文", known), "本文");
+  assert.equal(suggestionSendText("", "  ", known), "");
 });
 
 test("範囲: 未作成チャットの添付が会話を暗黙に作っただけではチップを残す", () => {

@@ -5,7 +5,6 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
   SKILL_PICKER_MAX_HEIGHT,
-  SKILL_PICKER_MAX_HEIGHT_SINGLE_COLUMN,
   SKILL_PICKER_WIDTH,
   skillPickerLayout,
   skillPickerLeft,
@@ -29,30 +28,25 @@ test("skillPickerWidth は viewport が狭いときだけ余白を残して縮�
 
 test("skillPickerLayout はコンポーザーの上に開き、上限をそちら側の空きに合わせる", () => {
   // desktop: 入力欄の上に十分な空きがある → 上に開き、上限は 420px (viewport の 60%)
-  assert.deepEqual(skillPickerLayout({ top: 700, bottom: 728 }, DESKTOP, false), {
+  assert.deepEqual(skillPickerLayout({ top: 700, bottom: 728 }, DESKTOP), {
     above: true,
     maxHeight: SKILL_PICKER_MAX_HEIGHT,
-  });
-  // singleColumn: 上限が 320px に下がる (入力欄とメッセージを覆いすぎない)
-  assert.deepEqual(skillPickerLayout({ top: 700, bottom: 736 }, SINGLE_COLUMN, true), {
-    above: true,
-    maxHeight: SKILL_PICKER_MAX_HEIGHT_SINGLE_COLUMN,
   });
 });
 
 test("skillPickerLayout は上に入らないときだけ下へ倒し、空きで高さを詰める", () => {
   // 画面の上端近くの欄 (ツールバーなど) では下へ倒す
-  assert.deepEqual(skillPickerLayout({ top: 10, bottom: 38 }, DESKTOP, false), {
+  assert.deepEqual(skillPickerLayout({ top: 10, bottom: 38 }, DESKTOP), {
     above: false,
     maxHeight: SKILL_PICKER_MAX_HEIGHT,
   });
   // どちらも 160px 未満しか無いときは広い方 (上の 88px) を選び、そこに合わせて縮める
-  assert.deepEqual(skillPickerLayout({ top: 100, bottom: 128 }, { width: 390, height: 200 }, true), {
+  assert.deepEqual(skillPickerLayout({ top: 100, bottom: 128 }, { width: 390, height: 200 }), {
     above: true,
     maxHeight: 88,
   });
   // 空きが 0 でも負にしない (高さ 0 の枠を出し、viewport の外へは出さない)
-  assert.equal(skillPickerLayout({ top: 10, bottom: 14 }, { width: 390, height: 20 }, false).maxHeight, 0);
+  assert.equal(skillPickerLayout({ top: 10, bottom: 14 }, { width: 390, height: 20 }).maxHeight, 0);
 });
 
 test("skillPickerLeft は欄の左端にそろえ、右端ではみ出す分だけ左へ寄せる", () => {
@@ -121,9 +115,7 @@ test("popover は常時 mount し、トリガーと dialog の関係を属性で
       hasList ? "選択の行が出ていない" : "一覧が無いのに選択の行を出している",
     );
     if (hasList) {
-      assert.ok(closed.includes("/skill:writer"), "行に挿入するコマンドが出ていない");
       assert.ok(closed.includes(".agents/skills/writer/SKILL.md"), "置き場が title に無い");
-      assert.ok(closed.includes("本文は送信時に読み直します"), "本文の注記が出ていない");
       assert.ok(closed.includes('aria-label="スキルを絞り込む"'), "絞り込みの入力欄が出ていない");
       assert.ok(closed.includes('placeholder="スキルを絞り込む"'), "絞り込みの案内が出ていない");
     } else {
@@ -178,7 +170,7 @@ test("popover は常時 mount し、トリガーと dialog の関係を属性で
   assert.ok(!ok.includes("再取得"), "一覧が出ているのに再取得を常設している");
 });
 
-test("GitHub 同期は既定で畳み、リポジトリ数と件数だけを出す", () => {
+test("GitHub 同期のスキルも、リポジトリ名の見出しで最初から選べる", () => {
   const markup = renderToStaticMarkup(
     createElement(SkillPicker, {
       state: {
@@ -217,14 +209,8 @@ test("GitHub 同期は既定で畳み、リポジトリ数と件数だけを出�
       onReload: () => {},
     }),
   );
-  // 同期元の行は畳んだ中にあり、見出しにはリポジトリ数と件数だけを出す
-  assert.ok(markup.includes("GitHub 同期"), "GitHub 同期の見出しが無い");
-  assert.ok(markup.includes("1 リポジトリ"), "リポジトリ数が無い");
-  assert.ok(!markup.includes("/skill:html-slides"), "畳んだ同期元の行を出している");
-  assert.ok(!markup.includes("u7chan/html-slides"), "畳んだ同期元の名前を出している");
-  // 手元の共通スキルは同じ一覧に残る
-  assert.ok(markup.includes("/skill:local-skill"), "手元のスキルが出ていない");
-  assert.ok(markup.includes("共通"), "共通グループが無い");
+  assert.ok(markup.includes("html-slides（u7chan/html-slides）を /skill: として入力"), "同期元の行が選べない");
+  assert.ok(markup.includes("local-skill（共通）を /skill: として入力"), "手元のスキルが出ていない");
 });
 
 test("使われない行は出さず、優先される行の注意書きだけを残す", () => {
@@ -265,7 +251,46 @@ test("使われない行は出さず、優先される行の注意書きだけ�
       onReload: () => {},
     }),
   );
-  assert.equal(markup.split("/skill:pdf").length - 1, 1, "使われない同名の行を出している");
+  assert.equal(markup.split("を /skill: として入力").length - 1, 1, "使われない同名の行を出している");
   assert.ok(markup.includes("同名のスキルは読み込まれません"), "優先される行の注意書きが無い");
   assert.ok(!markup.includes("組み込み）を /skill: として入力"), "影になった組み込みの行を出している");
+});
+
+test("singleColumn は開いたときだけ全画面の dialog を出し、焦点が先に入る位置に閉じるを置く", () => {
+  const render = (open: boolean) =>
+    renderToStaticMarkup(
+      createElement(SkillPicker, {
+        state: {
+          status: "ready",
+          skills: [
+            {
+              name: "peerjs-room-multiplayer",
+              description: "P2P",
+              scope: "user",
+              location: "/workspace/.agents/skills/peerjs-room-multiplayer/SKILL.md",
+              relativePath: ".agents/skills/peerjs-room-multiplayer/SKILL.md",
+              disableModelInvocation: true,
+              shadowed: false,
+              shadowedBy: null,
+              shadows: [],
+            },
+          ],
+        },
+        rootCwd: "/workspace",
+        singleColumn: true,
+        open,
+        onOpenChange: () => {},
+        onSelect: () => {},
+        onReload: () => {},
+      }),
+    );
+  assert.ok(!render(false).includes("<dialog"), "閉じているのに dialog を出している");
+  const opened = render(true);
+  assert.ok(opened.includes('aria-label="スキルを選択"'), "全画面の dialog が無い");
+  assert.ok(!opened.includes("popover="), "singleColumn で popover も出している");
+  assert.ok(opened.includes("peerjs-room-multiplayer（共通）を /skill: として入力"), "選択の行が無い");
+  assert.ok(
+    opened.indexOf('aria-label="閉じる"') < opened.indexOf('type="search"'),
+    "検索欄へ先に焦点が入り、ソフトキーボードが開く",
+  );
 });

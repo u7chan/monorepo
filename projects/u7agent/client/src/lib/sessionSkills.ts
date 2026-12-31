@@ -7,10 +7,9 @@ import { messageFor } from "./errors";
 import { filterBySearch } from "./settingsSearch";
 import { skillSourceName } from "./skillSources";
 
-/** ピッカーのグループ名。共通は同期元を持つ行だけを GitHub 同期として分ける */
+/** ピッカーのグループ名。GitHub 同期の行はリポジトリ名を見出しにする */
 export const SESSION_SKILL_GROUP_LABEL = {
   common: "共通",
-  github: "GitHub 同期",
   builtin: "組み込み",
 } as const;
 
@@ -22,14 +21,9 @@ export const SESSION_SKILL_ERROR_PREFIX = "スキルを取得できませんで�
 /** 取得先がまだ判明していないときだけ出す (その間はボタンを押せない)。セッションの有無とは別 */
 export const SESSION_SKILL_UNAVAILABLE_NOTE =
   "スキル一覧を取得できる状態ではありません（起動処理の完了後に使えます）。";
-/** ファイルスキルは一覧のたびに探索し直し、本文は送信時に読み直す */
-export const SESSION_SKILL_BODY_NOTE = "本文は送信時に読み直します（ファイルスキルは一覧のたびに探索し直します）。";
 /** 再取得だけが失敗したときの 1 行。持っている一覧は残すので、空 / 失敗とは別の文言にする */
 export const SESSION_SKILL_RELOAD_ERROR_PREFIX = "一覧を更新できませんでした";
-export const SESSION_SKILL_DISABLED_NOTE = "モデルからは呼ばれません（手動でのみ実行できます）";
 export const SESSION_SKILL_SHADOWED_NOTE = "同名のスキルが優先されます（この行は使われません）";
-
-export const sessionSkillRepoCountLabel = (count: number): string => `${count} リポジトリ`;
 
 /**
  * 一覧の状態。`unavailable` は取得先がまだ判明していないときだけで、その間はボタンを押せない。
@@ -124,6 +118,50 @@ export function skillCommandText(name: string): string {
   return `/skill:${name} `;
 }
 
+/** 送信時に展開できる名前か。一覧が取れていない間は判定できないので、すべて展開できるものとして扱う */
+export type KnownSkill = (name: string) => boolean;
+
+export function knownSkillOf(state: SessionSkillsState): KnownSkill {
+  if (state.status !== "ready") return () => true;
+  const names = new Set(state.skills.map((skill) => skill.name));
+  return (name) => names.has(name);
+}
+
+/** 先頭に並ぶ `/skill:` のうち、BFF が展開する範囲 (最初の未知の名前の手前まで) を切り出す */
+export function splitLeadingSkillCommands(
+  text: string,
+  isKnown: KnownSkill,
+): { names: string[]; lead: string; rest: string } {
+  const names: string[] = [];
+  let rest = text;
+  for (;;) {
+    const match = /^\/skill:(\S+)(?:\s+|$)/.exec(rest);
+    const name = match?.[1];
+    if (!match || name === undefined || !isKnown(name)) break;
+    names.push(name);
+    rest = rest.slice(match[0].length);
+  }
+  return { names, lead: text.slice(0, text.length - rest.length), rest };
+}
+
+/**
+ * 選んだスキルを本文へ足す。BFF は先頭に並ぶ `/skill:` を最初の未知の名前までしか展開しないため、
+ * カーソル位置ではなくその範囲の末尾へ入れる。`caret` は書きかけの位置を保つ (範囲より前には置かない)。
+ */
+export function insertSkillCommand(
+  value: string,
+  name: string,
+  caret: number,
+  isKnown: KnownSkill,
+): { value: string; caret: number } {
+  const text = value.trimStart();
+  const position = Math.max(0, caret - (value.length - text.length));
+  const { names, lead, rest } = splitLeadingSkillCommands(text, isKnown);
+  const head = lead === "" || /\s$/.test(lead) ? lead : `${lead} `;
+  const inserted = names.includes(name) ? head : `${head}${skillCommandText(name)}`;
+  return { value: `${inserted}${rest}`, caret: inserted.length + Math.max(0, position - lead.length) };
+}
+
 /** location を表示用にする。root 配下は root 相対へ落とし、root の外の値はそのまま返す */
 export function skillLocationLabel(rootCwd: string, location: string): string {
   const normalized = location.replace(/\\/g, "/");
@@ -132,25 +170,20 @@ export function skillLocationLabel(rootCwd: string, location: string): string {
   return normalized;
 }
 
-/** GitHub 同期のリポジトリ 1 つ分。検索で同期元名 (owner/repo) にも当てる */
-export type SessionSkillSourceGroup = {
-  repoId: number;
+/** ピッカーの見出し 1 つ分。`github` はリポジトリ単位 */
+export type SessionSkillGroup = {
+  key: string;
   label: string;
+  github: boolean;
   skills: SessionSkillInfo[];
 };
 
-/** ピッカーに出す表示用の一覧。使われない行 (shadowed) は落とし、共通を手動と同期元に分ける */
-export type SessionSkillsView = {
-  common: SessionSkillInfo[];
-  sources: SessionSkillSourceGroup[];
-  builtin: SessionSkillInfo[];
-  githubCount: number;
-  total: number;
-};
+/** ピッカーに出す表示用の一覧。使われない行 (shadowed) と空の見出しは落とす */
+export type SessionSkillsView = { groups: SessionSkillGroup[]; total: number };
 
 /**
  * 検索とグループ分け。**表示だけ**を絞る (選択や送信の解決には使わない)。
- * GitHub 同期はリポジトリ単位にまとめ、見出しの順を安定させるため名前順に並べる。
+ * 並びは共通 → GitHub 同期 (リポジトリ名順) → 組み込み。
  */
 export function sessionSkillsView(skills: readonly SessionSkillInfo[], query: string): SessionSkillsView {
   const visible = filterBySearch(
@@ -160,28 +193,29 @@ export function sessionSkillsView(skills: readonly SessionSkillInfo[], query: st
   );
   const common: SessionSkillInfo[] = [];
   const builtin: SessionSkillInfo[] = [];
-  const bySource = new Map<number, SessionSkillSourceGroup>();
+  const bySource = new Map<number, SessionSkillGroup>();
   for (const skill of visible) {
     if (skill.scope === "builtin") builtin.push(skill);
     else if (skill.source) {
-      const group = bySource.get(skill.source.repoId);
+      const { repoId } = skill.source;
+      const group = bySource.get(repoId);
       if (group) group.skills.push(skill);
       else
-        bySource.set(skill.source.repoId, {
-          repoId: skill.source.repoId,
+        bySource.set(repoId, {
+          key: `github:${repoId}`,
           label: skillSourceName(skill.source),
+          github: true,
           skills: [skill],
         });
     } else common.push(skill);
   }
   const sources = [...bySource.values()].sort((a, b) => (a.label < b.label ? -1 : a.label > b.label ? 1 : 0));
-  return {
-    common,
-    sources,
-    builtin,
-    githubCount: sources.reduce((count, group) => count + group.skills.length, 0),
-    total: visible.length,
-  };
+  const groups: SessionSkillGroup[] = [
+    { key: "common", label: SESSION_SKILL_GROUP_LABEL.common, github: false, skills: common },
+    ...sources,
+    { key: "builtin", label: SESSION_SKILL_GROUP_LABEL.builtin, github: false, skills: builtin },
+  ];
+  return { groups: groups.filter((group) => group.skills.length > 0), total: visible.length };
 }
 
 /**

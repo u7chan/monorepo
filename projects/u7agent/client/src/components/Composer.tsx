@@ -25,7 +25,7 @@ import { composerDropKind, FILE_MENTION_MIME, insertFileMention, type ComposerDr
 import type { LayoutMode } from "../lib/layout";
 import type { QueuedSend } from "../lib/queueWait";
 import { runRetryBlockedReason, type RunErrorInfo } from "../lib/runRetry";
-import { skillCommandText } from "../lib/sessionSkills";
+import { insertSkillCommand, knownSkillOf } from "../lib/sessionSkills";
 import { shouldClearSuggestionOnBackspace } from "../lib/suggestion";
 import type { AgentDef, AgentSuggestion, ContextUsage, ModelRef, RunStatus, ThinkingLevel, ToolCall } from "../types";
 import type { VoiceInputComposerPhase } from "../lib/voiceInput/composer";
@@ -336,6 +336,7 @@ export function Composer({
       {
         value,
         suggestionPrompt: suggestion?.prompt ?? "",
+        isKnownSkill: knownSkillOf(skills),
         hasAttachment,
         runtimeReady,
         sending,
@@ -377,20 +378,22 @@ export function Composer({
   };
 
   /** 一覧の選択はコマンドの挿入だけ。本文の展開は送信時に BFF が行う (docs/api-session-turns.md) */
-  const insertSkillCommand = (name: string) => {
-    const el = inputRef.current;
-    const text = skillCommandText(name);
-    const start = el?.selectionStart ?? value.length;
-    const end = el?.selectionEnd ?? value.length;
-    applyValue(`${value.slice(0, start)}${text}${value.slice(end)}`);
+  const selectSkill = (name: string) => {
+    const body = valueRef.current;
+    const insertion = insertSkillCommand(
+      body,
+      name,
+      inputRef.current?.selectionEnd ?? body.length,
+      knownSkillOf(skills),
+    );
+    applyValue(insertion.value);
     setSkillsOpen(false);
-    // 挿入した後ろへカーソルを戻す (引数を続けて書けるようにする)
+    // 書きかけの位置へカーソルを戻す (引数を続けて書けるようにする)
     requestAnimationFrame(() => {
       const target = inputRef.current;
       if (!target) return;
       target.focus();
-      const position = start + text.length;
-      target.setSelectionRange(position, position);
+      target.setSelectionRange(insertion.caret, insertion.caret);
     });
   };
 
@@ -732,7 +735,7 @@ export function Composer({
                 singleColumn={singleColumn}
                 open={skillsOpen}
                 onOpenChange={handleSkillsOpenChange}
-                onSelect={insertSkillCommand}
+                onSelect={selectSkill}
                 onReload={onReloadSkills}
               />
               {/* 添付はスキルと同じ大きさで並べ、本文の幅を削らないよう操作の行に置く */}

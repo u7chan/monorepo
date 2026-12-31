@@ -1,5 +1,5 @@
 /**
- * チャットのスキルポップアップの共通部。幅・高さの上限だけを持ち、位置の計算は native popover 共通の
+ * チャットのスキルポップアップ (desktop) の寸法。幅・高さの上限だけを持ち、位置の計算は native popover 共通の
  * `lib/popoverPlacement.ts` に任せる (Model / Effort も同じ計算を使う)。
  */
 
@@ -14,12 +14,10 @@ import {
 
 /** 幅の上限 (px)。説明を持つ行を並べるため、⋯ メニュー / エージェント選択より広く取る */
 export const SKILL_PICKER_WIDTH = 340;
-/** 高さの上限。singleColumn は入力欄とメッセージを覆いすぎないよう低く抑える */
+/** 高さの上限 */
 export const SKILL_PICKER_MAX_HEIGHT = 420;
-export const SKILL_PICKER_MAX_HEIGHT_SINGLE_COLUMN = 320;
 /** viewport の高さに対する上限の比。端末の高さが小さいときはこちらが効く */
 export const SKILL_PICKER_HEIGHT_RATIO = 0.6;
-export const SKILL_PICKER_HEIGHT_RATIO_SINGLE_COLUMN = 0.48;
 
 export type SkillPickerRect = PopoverAnchor;
 
@@ -35,12 +33,8 @@ export function skillPickerWidth(viewportWidth: number): number {
 export function skillPickerLayout(
   anchor: SkillPickerRect,
   viewport: { width: number; height: number },
-  singleColumn: boolean,
 ): { above: boolean; maxHeight: number } {
-  const cap = Math.min(
-    singleColumn ? SKILL_PICKER_MAX_HEIGHT_SINGLE_COLUMN : SKILL_PICKER_MAX_HEIGHT,
-    viewport.height * (singleColumn ? SKILL_PICKER_HEIGHT_RATIO_SINGLE_COLUMN : SKILL_PICKER_HEIGHT_RATIO),
-  );
+  const cap = Math.min(SKILL_PICKER_MAX_HEIGHT, viewport.height * SKILL_PICKER_HEIGHT_RATIO);
   const above = popoverOpensAbove(anchor, viewport.height);
   return { above, maxHeight: Math.min(cap, popoverAvailableHeight(anchor, viewport.height, above)) };
 }

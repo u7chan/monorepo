@@ -367,7 +367,7 @@ test("定型プロンプト側のスキル展開を、個別依頼の未知の /
       // 定型プロンプト `/skill:serve 固定の指示` と個別依頼を実 client の結合関数でまとめる
       const prompt = "/skill:serve 固定の指示";
       const body = "/skill:nonexistent-example 調査する";
-      const text = suggestionSendText(prompt, body);
+      const text = suggestionSendText(prompt, body, (name) => name === "serve");
       assert.ok(text.startsWith("/skill:serve"), text);
 
       const created = await jsonBody(bff.app.request("/api/sessions", jsonPost({})));
