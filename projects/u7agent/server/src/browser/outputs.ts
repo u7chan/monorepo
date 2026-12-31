@@ -83,9 +83,8 @@ const LINE_TRUNCATION_NOTICE = "... 出力の上限に達したため残りを�
 const LINE_TRUNCATION_MARKER = "...";
 
 /**
- * 本文の行と `tail` (要約行) を上限バイト数へ収め、**末尾の改行を含む実際の出力**を返す。
- * 戻り値のバイト数は maxBytes 以下になるので、呼び出し元は改行を足さない。
- * `tail` は結論なので必ず残し (単体で超えるときは先頭を残して切る)、本文と省略の通知は入るときだけ積む。
+ * 本文と要約行 `tail` を maxBytes 以内 (末尾改行含む) に収めて返す。呼び出し元は改行を足さない。
+ * 結論の `tail` は必ず残し (単体で超える場合は先頭から切る)、本文と省略通知は入る分だけ積む。
  */
 export function capLines(lines: readonly string[], tail: string, maxBytes: number): string {
   const render = (entries: readonly string[]): string => [...entries, tail, ""].join("\n");

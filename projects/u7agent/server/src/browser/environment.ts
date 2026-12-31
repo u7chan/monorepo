@@ -1,7 +1,6 @@
 /**
- * ブラウザの同梱先を決める。Playwright はモジュールの読み込み時に `PLAYWRIGHT_BROWSERS_PATH` から
- * registry の位置を確定するため、`playwright-core` を import する前に既定を環境変数へ入れておく必要がある
- * (session.ts の import 順序が実行時に効く)。明示された値は上書きしない (dev のキャッシュと検証用の差し替え)。
+ * ブラウザの同梱先を決める。Playwright は読込時に `PLAYWRIGHT_BROWSERS_PATH` を確定するため、
+ * `playwright-core` の import より前に既定値を入れる必要がある (明示された値は上書きしない)。
  */
 
 export const DEFAULT_BROWSERS_PATH = "/ms-playwright";

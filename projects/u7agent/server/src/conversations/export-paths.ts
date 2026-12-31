@@ -1,7 +1,6 @@
 /**
- * エクスポート ZIP のパス名の規則。人が展開して読む前提なので、制御文字・禁止文字・Windows の予約名・
- * 255 バイトのセグメント長を避け、衝突しないよう末尾へ ID を付ける。Markdown のリンクは `posix.relative` で
- * 1 箇所から解決し、URL としてパーセントエンコードする。
+ * エクスポート ZIP のパス名規則。制御文字・禁止文字・Windows 予約名・255 バイト長を避け、衝突回避は末尾 ID で行う。
+ * Markdown のリンクは `posix.relative` で 1 箇所から解決し、URL としてパーセントエンコードする。
  */
 import { posix } from "node:path";
 import { formatJstDateTime } from "../jst";

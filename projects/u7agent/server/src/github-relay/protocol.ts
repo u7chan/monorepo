@@ -138,12 +138,8 @@ export const GithubPullRequestTextSchema = z.object({
 export type GithubPullRequestText = z.infer<typeof GithubPullRequestTextSchema>;
 
 /**
- * - `prepared`: 内容を固定した。GitHub へは何も書き込んでいない
- * - `pushing` / `creating_pull_request`: 書き込みの途中
- * - `pushed`: ブランチは公開済みで、PR がまだないか、作成できたかを確認できていない
- * - `completed`: PR を作成した
- * - `failed`: 何も公開されていない
- * - `needs_check`: 公開されたかを判断できない
+ * 公開状態: `prepared` (未書込) / `pushing`・`creating_pull_request` (書込中) / `pushed` (ブランチ公開済、PR 未確認)
+ * / `completed` (PR 作成済) / `failed` (何も未公開) / `needs_check` (公開可否が不明)。
  */
 export const GithubPublicationSchema = z.object({
   /** 候補の ID と同じ。1 つの候補は 1 回だけ公開できる */

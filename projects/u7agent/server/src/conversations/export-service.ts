@@ -1,7 +1,6 @@
 /**
- * 会話と、会話に紐づく作業フォルダ・添付を 1 つの ZIP へ書き出す (一方向。取り込みはしない)。
- * サンドボックスの download を 1 フォルダずつ一時ファイルへ受け、その中身を外側の ZIP へ流し直す
- * (全体をメモリにも一時領域にも溜めない)。契約と非ゴールは docs/conversations-data.md を正とする。
+ * 会話・作業フォルダ・添付を単一 ZIP へ書き出す (一方向、docs/conversations-data.md)。
+ * download を 1 フォルダずつ一時ファイル経由で流し直し、全体をメモリや一時領域へ溜めない。
  */
 import { createWriteStream } from "node:fs";
 import { chmod, mkdtemp, rm } from "node:fs/promises";

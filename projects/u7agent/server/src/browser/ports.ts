@@ -1,12 +1,6 @@
 /**
- * 1 呼び出しが待ち受けるポート。同時実行の枠 (index) から決める。
- *
- * レンジ内を空き探索すると、閉じた検証用ポート (`reserveClosedPort` が bind して閉じたポート) を
- * 直後に fixture が取り直し、`ERR_CONNECTION_REFUSED` を期待する検査が別の結果に化ける。
- * 枠ごとに固定の 3 ポートを割り当てて、探索そのものを無くす。
- *
- * 枠はプロセスをまたいで排他される (concurrency.ts) ため、同じブロックを 2 つの呼び出しが
- * 同時に使うことはない。範囲外へは出さず、埋まっていれば失敗させる (レンジ外のポートを使わない)。
+ * 同時実行枠 (index) ごとの固定 3 ポート。空き探索だと閉じた検証用ポートを fixture が取り直してしまう。
+ * 枠はプロセス間で排他され (concurrency.ts)、範囲外へは出さず埋まっていれば失敗させる。
  */
 import { BROWSER_PORT_RANGE_END, BROWSER_PORT_RANGE_START, PORTS_PER_CALL } from "./limits";
 

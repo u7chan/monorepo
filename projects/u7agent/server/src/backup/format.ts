@@ -1,7 +1,6 @@
 /**
- * バックアップ ZIP の形式 (manifest / prompts / agents / skills.zip) の読み書きと検証。
- * 外側の ZIP だけをここで解釈し、`skills.zip` の中身はサンドボックスの既存の取り込み経路へ渡す
- * (BFF がスキルの構造を解釈し直さない)。理由は docs/backup.md を参照する。
+ * バックアップ ZIP の読み書きと検証。外側だけを解釈し、`skills.zip` の中身は
+ * サンドボックス既存の取り込み経路へ渡す (BFF はスキル構造を解釈しない。docs/backup.md)。
  */
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -142,9 +141,8 @@ export interface ReadBackupOptions {
 }
 
 /**
- * 受信した ZIP を読み、manifest と各 JSON、`skills.zip` を展開する。形式の検証 (署名・CRC・サイズ) は
- * `readZipArchive` / `extractZipEntry` に任せ、ここはバンドルの契約 (エントリの一致・スキーマ・件数・ID)
- * だけを見る。
+ * 受信した ZIP を展開する。形式検証 (署名・CRC・サイズ) は `readZipArchive` / `extractZipEntry` に任せ、
+ * ここはバンドルの契約 (エントリの一致・スキーマ・件数・ID) だけを見る。
  */
 export async function readBackup(path: string, options: ReadBackupOptions): Promise<ParsedBackup> {
   const archive = await readZipArchive(path, { maxBytes: BACKUP_MAX_BYTES, maxEntries: BACKUP_MAX_ENTRIES });

@@ -162,10 +162,8 @@ function originOf(server: Server): string {
 }
 
 /**
- * 一度 bind してから閉じた loopback のポート。接続が必ず失敗する宛先を作る (requestfailed の検査用)。
- *
- * `port` を渡すとそのポートを使う。サンドボックスでは呼び出しごとに予約されたポートを渡し、
- * 同じ呼び出しの fixture がそのポートを掴まないようにする (ports.ts)。省略時は port 0。
+ * 一度 bind して閉じた loopback ポート (requestfailed 検査用)。
+ * サンドボックスでは fixture が奪わないよう予約ポートを渡し (ports.ts)、省略時は port 0 を使う。
  */
 export async function reserveClosedPort(port = 0): Promise<number> {
   const server = createServer();

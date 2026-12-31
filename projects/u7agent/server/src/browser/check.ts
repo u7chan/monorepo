@@ -1,9 +1,6 @@
 /**
- * `check` の本体。遷移の前から購読し、console.error / uncaught exception / HTTP 4xx・5xx /
- * requestfailed / 遷移そのものの失敗を**別分類**で集める。`goto` は 404 / 500 で throw しないため、
- * load の成功をアプリの検証成功と同一視しない (失敗が 1 件でもあれば検証失敗として返す)。
- * 収集は件数・文字数・出力バイト数の上限で止める (無制限にすると会話のコンテキストを食う)。
- * 詳細を捨てた後も失敗 / 警告は数え続け、収集が完走していない (期限切れ) 場合はレポートを返さない。
+ * `check` の本体。遷移前から購読し `console.error` / 例外 / HTTP 4xx・5xx / `requestfailed` / 遷移失敗を別分類で集める (`goto` は 404・500 で throw しない)。
+ * 上限で詳細を捨てた後も件数は数え続け、収集が期限切れで未完走ならレポートを返さない。
  */
 import type { ConsoleMessage, Page, Request, Response } from "playwright-core";
 import { EXIT_OK, EXIT_VALIDATION_FAILED } from "./exit-codes";

@@ -1,6 +1,5 @@
 /**
- * バックアップの差分計算と正規化 (純粋関数)。plan と apply が同じ関数を通ることで、
- * モデルのフォールバックや `promptIds` の除去を「毎回の更新」に見せない (docs/backup.md)。
+ * バックアップの差分計算と正規化 (純粋関数)。plan と apply で共通化し、フォールバック等を毎回の更新に見せない (docs/backup.md)。
  * 日本語の文言は `client/src/lib/backup.ts` が持ち、ここはコードと値だけを返す。
  */
 import { randomUUID } from "node:crypto";
@@ -346,9 +345,8 @@ export interface UploadedIconsPlan {
 }
 
 /**
- * アップロード済みアイコンのストック差分。
- * 新形式バックアップ (`backup !== undefined`) は全置換同期、旧形式 (`undefined`) は既存ストックを残しつつ
- * 復元エージェントが持つ未登録のアップロード画像を上限まで補完する。
+ * アップロード済みアイコンのストック差分。新形式 (`backup !== undefined`) は全置換同期、
+ * 旧形式 (`undefined`) は既存を残しつつ復元エージェントの未登録画像を上限まで補完する。
  */
 export function planUploadedIcons(input: {
   current: readonly UploadedAgentIconRow[];

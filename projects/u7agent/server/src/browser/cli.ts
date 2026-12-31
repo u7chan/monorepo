@@ -1,7 +1,6 @@
 /**
- * u7agent-browser の入口。サンドボックスの bash から単発で呼ばれ、実装は同じディレクトリへ置く。
- * 呼び出し元の cwd が成果物の保存先の基準になるため、このプロセスと入口のシェルは chdir しない。
- * 終了コードは exit-codes.ts の 3 値に固定する (呼び出し元が検証失敗と起動失敗を区別できるようにする)。
+ * u7agent-browser の入口。cwd が成果物の保存基準になるため、このプロセスと入口シェルは chdir しない。
+ * 終了コードは exit-codes.ts の 3 値に固定し、検証失敗と起動失敗を呼び出し元が区別できるようにする。
  */
 import { parseArgs, USAGE, type CliOptions } from "./args";
 import { checkExitCode, formatCheckReport, runCheck } from "./check";
@@ -43,9 +42,8 @@ async function withSession(
 }
 
 /**
- * 期限超過での終了。スクリプトは任意コードなので、ブラウザを閉じてもタイマーなどを掴んだまま動き続け得る
- * (`process.exitCode` を立てるだけではプロセスが残る)。回収 (shutdown は冪等で、close はその完了を待つ) は
- * 済んでいるため、ここでプロセスを終える。
+ * 期限超過での終了。任意コードはタイマー等で動き続け得るため `process.exitCode` だけでは終わらない。
+ * shutdown の回収完了を `session.close()` で待ってから `process.exit` で終える。
  */
 async function interruptRun(session: BrowserSession, deadlineMs: number): Promise<never> {
   log(`期限 (${deadlineMs} ms) を超えました`);

@@ -1,9 +1,6 @@
 /**
- * `run` の本体。作業領域の `.mjs` (任意コード) を import し、既定 export の関数へラッパーが作った
- * page / context を渡す。ドライバはこの module 側で解決するため、スクリプトは bare import では
- * playwright-core を解決できず、受け取れるのは引数だけになる (`chromium.launch()` は開かない)。
- * 起動と終了は shot / dom / check と同じ session に乗せ、呼び出しごとの single-shot 契約を変えない。
- * 期限は読み込みと実行の両方を覆い、超過したら回収の完了を待って打ち切る。
+ * `run` の本体。作業領域の `.mjs` を import し、既定 export へ page / context を渡す (single-shot 契約は他と同じ)。
+ * スクリプトは bare import で playwright-core を解決できず、期限は読込と実行の両方を覆う。
  */
 import { stat } from "node:fs/promises";
 import { extname, resolve } from "node:path";
