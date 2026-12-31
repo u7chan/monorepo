@@ -171,8 +171,8 @@ export function composeFileSkills(
 }
 
 /**
- * セッション作成・復元時の発見 (共通・GitHub 同期を組み込みより優先)。
- * 走査できない dir は落として続行し、組み込みはサンドボックス失敗時でも常に注入する。
+ * セッションのスキル発見 (共通・GitHub 同期を組み込みより優先)。既定では走査できない dir を落として続行し、組み込みは残す。
+ * `strict` では置き場の不在 (404) 以外の失敗を投げる。
  */
 export async function discoverSessionFileSkills(
   client: SkillScanClient,
