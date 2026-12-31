@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useElapsedMs } from "../../hooks/useElapsedMs";
 import { pendingAskUserQuestionCount } from "../../lib/askUser";
 import { RESUMED_RUN_ACTIVITY } from "../../lib/chatActivity";
@@ -26,6 +26,7 @@ import { contextGauge } from "../../lib/usageFormat";
 import type { ContextUsage, RunStatus, ToolCall } from "../../types";
 import { CompactIcon, ResetContextIcon, RunSpinnerIcon } from "../icons";
 import { ReloadButton } from "../ReloadButton";
+import { ContextGauge } from "./ContextGauge";
 
 /**
  * 状態行のツール文言を短い間隔で間引く。新規ツールは id を観測してから間隔を空け、
@@ -190,7 +191,7 @@ export function ComposerStatus({
   /** 文脈のリセット。履歴は残したまま、以降の会話をモデルへ渡さなくする。圧縮の隣に置く */
   onResetContext?: () => void;
   resetContextDisabled?: boolean;
-  /** 幅の狭いレイアウト。再実行カードのボタンを全幅にする */
+  /** 幅の狭いレイアウト。再実行カードのボタンを全幅にし、ゲージを短くする */
   singleColumn?: boolean;
   /** 実行中ツールの表示条件と、エラー時の再実行カードの条件 (`runStatus === "error"`) に使う */
   runStatus?: RunStatus;
@@ -248,8 +249,6 @@ export function ComposerStatus({
     !showRetry
   )
     return null;
-  const gaugeColor =
-    gauge?.level === "danger" ? "text-danger-text" : gauge?.level === "warn" ? "text-warn" : "text-ink-faint";
   // 押せない理由は状態行の下に 1 行で出す (押せない間の説明を hover だけに閉じると、タッチ端末で読めない)
   const compactBlocked = onCompact !== undefined && compactDisabled && compactDisabledReason !== undefined;
   const retryBlocked = showRetry && retryDisabled && retryDisabledReason !== undefined;
@@ -340,28 +339,7 @@ export function ComposerStatus({
           {modelSlot}
           {networkSlot}
           {githubSlot}
-          {gauge ? (
-            <span className={cn("shrink-0 font-sans text-2xs whitespace-nowrap tabular-nums", gaugeColor)}>
-              Context
-              <span
-                role="progressbar"
-                aria-label="コンテキスト使用量"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={gauge.fill === null ? undefined : Math.round(gauge.fill * 100)}
-                className="mx-1 inline-block h-1.25 w-10 overflow-hidden rounded-full bg-line-strong align-middle"
-              >
-                {gauge.fill === null || gauge.fill <= 0 ? null : (
-                  // 極小の百分率でも「空」と見分けが付くように最小幅を持たせる
-                  <span
-                    className="block h-full w-(--gauge-fill) min-w-0.5 rounded-full bg-current"
-                    style={{ "--gauge-fill": `${gauge.fill * 100}%` } as CSSProperties}
-                  />
-                )}
-              </span>{" "}
-              {gauge.percent} <span className="text-ink-ghost">{gauge.detail}</span>
-            </span>
-          ) : null}
+          {gauge ? <ContextGauge gauge={gauge} singleColumn={singleColumn} /> : null}
           {onCompact === undefined ? null : (
             <button
               type="button"

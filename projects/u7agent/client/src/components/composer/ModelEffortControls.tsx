@@ -105,7 +105,10 @@ export function ModelEffortPicker({
         )}
       >
         <span className="min-w-0 truncate">{label}</span>
-        {settings.effortLabel ? <span className="shrink-0">{`- ${settings.effortLabel}`}</span> : null}
+        {/* 狭い機種ではモデル名が消えるので譲る。Effort は開いた面とボタンの名前に残る */}
+        {settings.effortLabel ? (
+          <span className="shrink-0 max-[380px]:hidden">{`- ${settings.effortLabel}`}</span>
+        ) : null}
         {unavailable ? null : <ChevronDownIcon />}
       </button>
 
