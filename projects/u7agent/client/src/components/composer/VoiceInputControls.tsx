@@ -3,7 +3,7 @@ import { VOICE_INPUT_MAX_SECONDS } from "../../lib/voiceInput/session";
 import { CloseIcon, MicrophoneIcon, RunSpinnerIcon } from "../icons";
 
 /**
- * 入力欄の行に出す音声の操作。待機中はマイク、操作中は主スロットを占有する 3 種類（取消 / 録音停止 ● /
+ * 入力欄の下段に出す音声の操作。待機中はマイク、操作中は主スロットを占有する 3 種類（取消 / 録音停止 ● /
  * 確定待ち）を出す。大きさは送信・停止と同じ円に揃え、押す位置が入れ替わっても寸法を動かさない。
  */
 

@@ -653,10 +653,72 @@ export function Composer({
                   ),
             )}
           >
-            {/* 拡大のボタンが右上に浮く分、1 行目の右端を空けておく (見出しのチップと重ねない) */}
+            {/* 拡大のボタンが右上に浮く分、本文とチップの右端を空けておく */}
             <div
-              className={cn("flex flex-wrap items-center pr-9", singleColumn ? "gap-2" : "gap-x-3 gap-y-1.5 px-0.5")}
+              className={cn(
+                "flex min-w-0 flex-col pr-9",
+                singleColumn ? "gap-1.5" : "gap-2",
+                expandedUi && "min-h-0 flex-1",
+              )}
             >
+              <AttachmentChips
+                attachments={attachments}
+                rootCwd={rootCwd}
+                singleColumn={singleColumn}
+                onRemove={onRemoveAttachment}
+              />
+              {editChip ?? (singleColumn ? suggestionChip : null)}
+              <div
+                className={cn("flex items-start", singleColumn ? "gap-2" : "gap-2.5", expandedUi && "min-h-0 flex-1")}
+              >
+                {singleColumn || editChip ? null : suggestionChip}
+                <textarea
+                  ref={inputRef}
+                  rows={1}
+                  value={value}
+                  placeholder={
+                    suggestion !== null
+                      ? "続きを入力…"
+                      : runtimeReady
+                        ? singleColumn
+                          ? "メッセージを入力…"
+                          : "メッセージを入力… (Enterで送信 / Shift+Enterで改行)"
+                        : "APIキーを設定すると送信できます"
+                  }
+                  className={cn(
+                    // min-w-0 が無いと cols 既定値の intrinsic 幅 (textarea の自動最小サイズ) が下限になり、
+                    // 狭い viewport で入力欄が縮まずに送信 / 添付ボタンを画面外へ押し出す
+                    "min-w-0 flex-1 resize-none scrollbar-thin bg-transparent px-0.5 leading-normal text-ink outline-none placeholder:text-ink-ghost",
+                    // 拡大中は行の高さまで伸ばす (上限は面が持つ。text-md は singleColumn の拡大で focus しても
+                    // iOS Safari にズームさせないために残す)
+                    expandedUi
+                      ? cn("self-stretch", singleColumn ? "py-1.5 text-md" : "py-1")
+                      : singleColumn
+                        ? "max-h-30 min-h-9 py-1.5 text-md"
+                        : "max-h-45 min-h-6 py-1",
+                  )}
+                  enterKeyHint={singleColumn ? "enter" : "send"}
+                  onChange={(event) => applyValue(event.currentTarget.value)}
+                  onKeyDown={handleKeyDown}
+                />
+                <button
+                  type="button"
+                  aria-label={expanded ? "入力欄を元の大きさに戻す" : "入力欄を拡大"}
+                  aria-expanded={expanded}
+                  title={expanded ? "入力欄を元の大きさに戻す" : "入力欄を拡大"}
+                  onClick={expansion.toggle}
+                  className={cn(
+                    "absolute top-1 right-1 grid cursor-pointer place-items-center rounded-md text-ink-ghost transition-colors hover:text-accent-text",
+                    singleColumn ? "size-8" : "size-7",
+                  )}
+                >
+                  {expanded ? <CollapseIcon /> : <ExpandIcon />}
+                </button>
+              </div>
+            </div>
+            {/* 操作は本文の下の 1 行へまとめる。マイクは録音・接続・確定待ちの間は隠し、その間の主スロットを
+                音声の操作が占有する (docs/ui-layout.md) */}
+            <div className={cn("flex min-w-0 items-center", singleColumn ? "gap-1.5" : "gap-2.5")}>
               <AgentField
                 agents={agents}
                 agentId={agentId}
@@ -673,7 +735,7 @@ export function Composer({
                 onSelect={insertSkillCommand}
                 onReload={onReloadSkills}
               />
-              {/* 添付はスキルと同じ大きさで並べ、右上の拡大ボタンと重ねない（1 行目の右端は pr-9 で空ける） */}
+              {/* 添付はスキルと同じ大きさで並べ、本文の幅を削らないよう操作の行に置く */}
               <input
                 ref={fileRef}
                 type="file"
@@ -700,76 +762,24 @@ export function Composer({
               >
                 <ClipIcon />
               </button>
-            </div>
-            <AttachmentChips
-              attachments={attachments}
-              rootCwd={rootCwd}
-              singleColumn={singleColumn}
-              onRemove={onRemoveAttachment}
-            />
-            {editChip ?? (singleColumn ? suggestionChip : null)}
-            <div className={cn("flex items-end", singleColumn ? "gap-2" : "gap-2.5", expandedUi && "min-h-0 flex-1")}>
-              {singleColumn || editChip ? null : suggestionChip}
-              <textarea
-                ref={inputRef}
-                rows={1}
-                value={value}
-                placeholder={
-                  suggestion !== null
-                    ? "続きを入力…"
-                    : runtimeReady
-                      ? singleColumn
-                        ? "メッセージを入力…"
-                        : "メッセージを入力… (Enterで送信 / Shift+Enterで改行)"
-                      : "APIキーを設定すると送信できます"
-                }
-                className={cn(
-                  // min-w-0 が無いと cols 既定値の intrinsic 幅 (textarea の自動最小サイズ) が下限になり、
-                  // 狭い viewport で入力欄が縮まずに送信 / 添付ボタンを画面外へ押し出す
-                  "min-w-0 flex-1 resize-none scrollbar-thin bg-transparent px-0.5 leading-normal text-ink outline-none placeholder:text-ink-ghost",
-                  // 拡大中は行の高さまで伸ばす (上限は面が持つ。text-md は singleColumn の拡大で focus しても
-                  // iOS Safari にズームさせないために残す)
-                  expandedUi
-                    ? cn("self-stretch", singleColumn ? "py-1.5 text-md" : "py-1")
-                    : singleColumn
-                      ? "max-h-30 min-h-9 py-1.5 text-md"
-                      : "max-h-45 min-h-6 py-1",
+              <div className={cn("ml-auto flex shrink-0 items-center", singleColumn ? "gap-1.5" : "gap-2.5")}>
+                {showMicrophone ? <VoiceInputStartButton singleColumn={singleColumn} onClick={voice.start} /> : null}
+                {composerSecondaryStop(action) && stopVisible ? stopButton : null}
+                {stopPrimary ? (
+                  stopButton
+                ) : action === "voiceCancel" ? (
+                  <VoiceInputCancelButton singleColumn={singleColumn} onClick={voice.cancel} />
+                ) : action === "voiceStop" ? (
+                  <VoiceInputStopButton singleColumn={singleColumn} remaining={voice.remaining} onClick={voice.stop} />
+                ) : action === "voiceFinalizing" ? (
+                  <VoiceInputFinalizingButton singleColumn={singleColumn} />
+                ) : (
+                  sendButton
                 )}
-                enterKeyHint={singleColumn ? "enter" : "send"}
-                onChange={(event) => applyValue(event.currentTarget.value)}
-                onKeyDown={handleKeyDown}
-              />
-              <button
-                type="button"
-                aria-label={expanded ? "入力欄を元の大きさに戻す" : "入力欄を拡大"}
-                aria-expanded={expanded}
-                title={expanded ? "入力欄を元の大きさに戻す" : "入力欄を拡大"}
-                onClick={expansion.toggle}
-                className={cn(
-                  "absolute top-1 right-1 grid cursor-pointer place-items-center rounded-md text-ink-ghost transition-colors hover:text-accent-text",
-                  singleColumn ? "size-8" : "size-7",
-                )}
-              >
-                {expanded ? <CollapseIcon /> : <ExpandIcon />}
-              </button>
-              {/* 入力欄の行は [textarea] [マイク] [主ボタン]。マイクは録音・接続・確定待ちの間は隠し、
-                  その間の主スロットを音声の操作が占有する (docs/ui-layout.md) */}
-              {showMicrophone ? <VoiceInputStartButton singleColumn={singleColumn} onClick={voice.start} /> : null}
-              {composerSecondaryStop(action) && stopVisible ? stopButton : null}
-              {stopPrimary ? (
-                stopButton
-              ) : action === "voiceCancel" ? (
-                <VoiceInputCancelButton singleColumn={singleColumn} onClick={voice.cancel} />
-              ) : action === "voiceStop" ? (
-                <VoiceInputStopButton singleColumn={singleColumn} remaining={voice.remaining} onClick={voice.stop} />
-              ) : action === "voiceFinalizing" ? (
-                <VoiceInputFinalizingButton singleColumn={singleColumn} />
-              ) : (
-                sendButton
-              )}
+              </div>
             </div>
           </form>
-          {/* footnote は警告の理由だけを持ち、停止の導線は入力欄の行にある */}
+          {/* footnote は警告の理由だけを持ち、停止の導線は操作の行にある */}
           {singleColumn ? (
             footnoteWarnings.length > 0 ? (
               <div className="px-1 pt-1.5 text-2xs text-ink-ghost">
