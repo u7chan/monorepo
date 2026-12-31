@@ -83,8 +83,12 @@ export function maskPublicationState(state: GithubPublicationState, masker: Secr
   return { ...state, error: state.error === null ? null : masker.mask(state.error) };
 }
 
-/** 承認の後の記録。`prepared` は、中継が受け取ってから書き始めるまでの間だけ見える */
+const NOT_STARTED =
+  "公開が始まったかを確認できていません。時間をおいて、もう一度状態を確かめてください。始まらないまま期限が切れれば、公開されません";
+
+/** 承認の後の記録。`prepared` のままなら、公開の指示が中継に届いたかが分からない */
 export function publicationStateOf(publication: GithubPublication): GithubPublicationState {
   const { stage, pullRequest, error, published } = publication;
-  return { stage: stage === "prepared" ? "pushing" : stage, pullRequest, error, published };
+  if (stage === "prepared") return { stage: "needs_check", pullRequest, error: NOT_STARTED, published };
+  return { stage, pullRequest, error, published };
 }

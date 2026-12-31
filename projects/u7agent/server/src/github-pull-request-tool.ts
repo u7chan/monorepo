@@ -215,7 +215,10 @@ async function publishApproved(
       const next = await Promise.race([finished, stopped, delay(pollMs, "tick" as const)]);
       if (next === "stopped") return { state, detached: true };
       if (next !== "tick") return { state: next, detached: false };
-      const current = await relay.publication(id).then(publicationStateOf, () => state);
+      const publication = await relay.publication(id).catch(() => undefined);
+      // 指示を送った直後は、中継が書き始めるまで `prepared` のまま見える
+      if (publication === undefined || publication.stage === "prepared") continue;
+      const current = publicationStateOf(publication);
       if (current.stage !== state.stage) onProgress(current);
       state = current;
     }

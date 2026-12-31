@@ -674,6 +674,12 @@ test("gives up without claiming anything when the relay cannot cancel", async (t
   const { text } = await h.settled();
   assert.match(text, /確認できていません/);
   assert.doesNotMatch(text, /何も公開していません/);
+  // 終わったカードは、表示したときに状態を取り直す
+  const path = `/api/github/publications/${card.pullRequest!.publicationId}`;
+  for (const refreshed of [await h.call("GET", path), await h.call("POST", `${path}/check`)]) {
+    assert.equal(refreshed.body.stage, "needs_check", "始まっていないものを公開中と見せない");
+    assert.match(String(refreshed.body.error), /確認できていません/);
+  }
 });
 
 test("opens a pull request from a real clone through the real relay", gitOptions, async (t) => {
