@@ -30,7 +30,6 @@ export type ServedAppProps = {
   failed: boolean;
   /** 起動の確認待ち (期限つきプローブが終わるまでの遷移状態) */
   starting: boolean;
-  /** 直前の操作の失敗理由 */
   error?: string;
   /** 起動の後にバー直下へ出す「開く」1 行のエピソード (desktop は出さない) */
   row: ServeRowState;

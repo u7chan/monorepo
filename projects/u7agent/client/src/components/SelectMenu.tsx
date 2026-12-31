@@ -22,7 +22,6 @@ export type SelectMenuOption<TValue extends string = string> = {
   group?: string;
   /** グループの識別子。同名の見出しを別グループにする (省略時は group) */
   groupKey?: string;
-  /** 選べない行 */
   disabled?: boolean;
 };
 

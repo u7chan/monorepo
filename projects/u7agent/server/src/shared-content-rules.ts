@@ -44,7 +44,6 @@ export const SHARED_CONTENT_EXCLUDE_MAX_NAMES = ARCHIVE_EXCLUDE_MAX_NAMES;
 /** 不正な名前の理由。件数と合わせて設定 API の 400 と画面のエラーに出す */
 export const SHARED_CONTENT_EXCLUDE_NAME_ERROR = "除外名に使えない名前があります";
 
-/** 件数上限の理由 */
 export const SHARED_CONTENT_EXCLUDE_COUNT_ERROR = `除外名は ${SHARED_CONTENT_EXCLUDE_MAX_NAMES} 件までです`;
 
 /**

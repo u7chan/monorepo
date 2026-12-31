@@ -155,7 +155,6 @@ export function withCommonSkillToggled(
   return { ...form, commonSkillNames: toggleAllowed(form.commonSkillNames, name, checked, visibleNames) };
 }
 
-/** 組み込みスキルの切替 */
 export function withBuiltinSkillToggled(
   form: AgentForm,
   name: string,
@@ -165,7 +164,6 @@ export function withBuiltinSkillToggled(
   return { ...form, builtinSkillNames: toggleAllowed(form.builtinSkillNames, name, checked, visibleNames) };
 }
 
-/** ツールの切替 */
 export function withToolToggled(form: AgentForm, name: string, checked: boolean, visibleNames: string[]): AgentForm {
   return { ...form, toolNames: toggleAllowed(form.toolNames, name, checked, visibleNames) };
 }

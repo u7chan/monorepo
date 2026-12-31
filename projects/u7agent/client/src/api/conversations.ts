@@ -10,7 +10,6 @@ import type {
   ConversationResetResult,
 } from "../types";
 
-/** 一括エクスポートの範囲 */
 export type ConversationExportScope = { kind: "all" } | { kind: "space"; spaceId: string };
 
 /** 含めるカテゴリ。サーバーの既定 (添付・作業フォルダ ON) と同じ値を画面の初期値にする */

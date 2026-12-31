@@ -5,7 +5,6 @@ import { SettingsPlaceholder } from "./SettingsPlaceholder";
 import { TabToolbar } from "./TabToolbar";
 import { WebSearchSettingsTab } from "./web-search-settings/WebSearchSettingsTab";
 
-/** 設定 → Web 検索 */
 export function WebSearchSettingsPage({
   singleColumn,
   refreshCatalog,

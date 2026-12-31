@@ -44,7 +44,6 @@ export function PromptList({
   onReorder: (ids: string[]) => void;
   /** 移動があったときの確定 */
   onCommitOrder: () => void;
-  /** 取り消し */
   onCancelOrder: () => void;
   /** 保存中は新しいドラッグを開始させない */
   reorderDisabled?: boolean;

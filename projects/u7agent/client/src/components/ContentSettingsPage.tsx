@@ -29,7 +29,6 @@ export type ContentSettingsPageProps = SettingsPageProps & {
   onSelectContentSubsection: (subsection: ContentSubsection) => void;
 };
 
-/** 設定 → コンテンツ生成 */
 export function ContentSettingsPage({
   contentSubsection,
   onSelectContentSubsection,

@@ -5,7 +5,6 @@ import { SettingsPlaceholder } from "./SettingsPlaceholder";
 import { TabToolbar } from "./TabToolbar";
 import { SessionTitleSettingsTab } from "./session-title-settings/SessionTitleSettingsTab";
 
-/** 設定 → 会話タイトル */
 export function SessionTitleSettingsPage({ singleColumn, onBack, onOpenNav }: SettingsPageProps) {
   const sessionTitleSettings = useSessionTitleSettings();
   return (

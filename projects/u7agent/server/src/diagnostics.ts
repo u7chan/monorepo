@@ -15,7 +15,6 @@ import type {
   SSEEventType,
 } from "./schema";
 
-/** 返すイベントの件数上限 */
 export const DIAGNOSTICS_EVENT_LIMIT = 500;
 /** 応答全体のバイト上限。超えたら古い方から落とす */
 export const DIAGNOSTICS_RESPONSE_MAX_BYTES = 512 * 1024;

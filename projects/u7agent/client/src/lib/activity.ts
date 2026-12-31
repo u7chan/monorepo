@@ -23,7 +23,6 @@ export type ActivityRow = {
   status: SessionSummary["status"];
   /** 経過時間の起点。queued と時刻欠落では undefined (数字を出さない) */
   since?: number;
-  /** 終了行の終了時刻 */
   finishedAt?: number;
   /** 終了行の所要時間 (runOutcomes にあるときだけ) */
   durationMs?: number;

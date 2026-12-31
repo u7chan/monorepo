@@ -6,7 +6,6 @@ import { SettingsPlaceholder } from "./SettingsPlaceholder";
 import { TabToolbar } from "./TabToolbar";
 import { GithubSettingsTab } from "./github-settings/GithubSettingsTab";
 
-/** 設定 → GitHub */
 export function GithubSettingsPage({
   singleColumn,
   onBack,

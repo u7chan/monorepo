@@ -14,7 +14,6 @@ import {
 
 /** 幅の上限 (px)。説明を持つ行を並べるため、⋯ メニュー / エージェント選択より広く取る */
 export const SKILL_PICKER_WIDTH = 560;
-/** 高さの上限 */
 export const SKILL_PICKER_MAX_HEIGHT = 640;
 /** viewport の高さに対する上限の比。端末の高さが小さいときはこちらが効く */
 export const SKILL_PICKER_HEIGHT_RATIO = 0.75;

@@ -73,7 +73,6 @@ export type ContentSettingsTabProps = {
   trials: readonly ContentTrialSummary[] | null;
   /** 選択中の試行の全文（取得中は null） */
   trialDetail: ContentTrial | null;
-  /** 続きのページがあるか */
   trialHasMore: boolean;
   trialLoadingMore: boolean;
   /** 選択行を画面へ知らせる（全文の取得は画面が行う） */
