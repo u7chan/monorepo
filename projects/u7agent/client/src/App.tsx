@@ -791,7 +791,7 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
       // 左バーの列幅。ドラッグ中は同じ変数を直接書き換える (hooks/useSidebarWidth)
       style={{ "--sidebar-width": `${sidebarWidth.width}px` } as CSSProperties}
       className={cn(
-        "grid h-dvh min-h-0 bg-base text-ink",
+        "grid h-dvh min-h-0 bg-base p-safe-0 text-ink",
         sidebarDocked ? "grid-cols-[var(--sidebar-width)_minmax(0,1fr)] grid-rows-1" : "grid-cols-1 grid-rows-1",
       )}
     >

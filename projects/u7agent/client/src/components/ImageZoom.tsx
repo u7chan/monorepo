@@ -104,7 +104,7 @@ export function ZoomableImage({
                 type="button"
                 aria-label="閉じる"
                 onClick={() => shellRef.current?.requestClose()}
-                className="icon-button absolute top-3 right-3"
+                className="icon-button absolute top-(--image-close-top) right-(--image-close-right)"
               >
                 <CloseIcon />
               </button>

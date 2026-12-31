@@ -490,7 +490,7 @@ export function SessionFilesSheet({ returnFocus, phase, dialogRef, ...props }: S
       inert={phase === "closing"}
       className={cn(
         // 列を viewport の幅へ拘束する (理由は SessionFilesPanel の aside と同じ)
-        "files-sheet m-0 grid h-dvh max-h-none w-screen max-w-none grid-cols-1 overflow-hidden rounded-none border-0 bg-panel p-0 text-ink",
+        "files-sheet m-0 grid h-dvh max-h-none w-screen max-w-none grid-cols-1 overflow-hidden rounded-none border-0 bg-panel p-safe-0 text-ink",
         props.mode.kind === "skill" ? "grid-rows-[auto_minmax(0,1fr)]" : "grid-rows-[auto_auto_minmax(0,1fr)]",
       )}
     >

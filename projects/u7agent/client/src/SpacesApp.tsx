@@ -157,7 +157,7 @@ export function SpacesApp() {
   const api = useMemo(() => createSpaceApi(selected?.id ?? DEFAULT_SPACE_ID), [selected?.id]);
   if (loading || error || selection.error || !selected) {
     return (
-      <main className="grid min-h-dvh content-start gap-4 bg-base p-6 text-ink">
+      <main className="grid min-h-dvh content-start gap-4 bg-base p-safe-6 text-ink">
         <h1 className="text-lg font-semibold">会話スペースを選択</h1>
         <p role="status">
           {loading

@@ -578,9 +578,9 @@ export function Composer({
         className={cn(
           "composer-dialog text-ink",
           expandedUi
-            ? "m-0 grid h-dvh max-h-none w-screen max-w-none place-items-center border-0 bg-transparent p-4"
+            ? "m-0 grid h-dvh max-h-none w-screen max-w-none place-items-center border-0 bg-transparent p-safe-4"
             : singleColumn
-              ? "px-3 pb-[max(8px,env(safe-area-inset-bottom))]"
+              ? "px-3 pb-(--composer-bottom)"
               : "mx-auto max-w-220 px-6 pb-5 wide:px-8",
         )}
       >

@@ -210,7 +210,7 @@ export function SkillDetailPanel({
         onKeyDown={(event) => {
           if (event.key === "Escape") event.stopPropagation();
         }}
-        className="viewer-dialog m-0 flex h-dvh max-h-none w-screen max-w-none flex-col border-0 bg-soft p-3 focus:outline-none"
+        className="viewer-dialog m-0 flex h-dvh max-h-none w-screen max-w-none flex-col border-0 bg-soft p-safe-3 focus:outline-none"
       >
         {panel}
       </dialog>,
