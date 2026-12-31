@@ -11,7 +11,7 @@ import { isValidEntryName } from "../sandbox/protocol";
 import { SandboxRequestError, type SandboxWorkspaceClient } from "../sandbox/client";
 import { allowsNaturalInvocation } from "../agents";
 import { expandSkillCommands, listSessionSkills, type SessionSkillsInput } from "../session-skills";
-import { titleSkillCommandRecognized } from "../session-title";
+import { recognizedTitleSkillCount } from "../session-title";
 import { resolveAgentSkills } from "../sessions";
 import type { SpaceStore } from "../spaces";
 import {
@@ -420,16 +420,15 @@ export function createSessionRoutes({
       );
       // 展開後の本文でタイトルを作ると `<skill …>` が並ぶので、ユーザーが打った本文を使う。
       // 定型プロンプトの結合前の本文が届いていれば、それを優先する (タイトルから固定文を除く)。
-      // スキル参照は、タイトル用の文字列そのものが実際に展開されたときだけ外す (未知の `/skill:` や、
-      // 定型プロンプト側の別スキルの展開結果を流用しない)
-      const skillCommandRecognized = titleSkillCommandRecognized({
-        titleSource,
-        sentText: text,
-        expandedText: prompt,
-      });
+      // スキル参照は、その本文の指定が実際に展開されたときだけ外す (未知の `/skill:` は残し、
+      // 定型プロンプト側のスキルの展開結果を流用しない)
       const postOptions = {
-        titleSource: titleSource,
-        recognizedSkillCount: skillCommandRecognized ? expanded.count : 0,
+        titleSource,
+        recognizedSkillCount: recognizedTitleSkillCount({
+          titleSource,
+          sentText: text,
+          expandedCount: expanded.count,
+        }),
         expectAgentGeneration: agentGeneration,
       };
       const result =

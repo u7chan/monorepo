@@ -390,6 +390,35 @@ test("定型プロンプト側のスキル展開を、個別依頼の未知の /
   });
 });
 
+test("定型プロンプトと併用した本文側のスキルは、展開された分だけタイトルから外す", async () => {
+  await withStoreDir(async (dir) => {
+    const bff = await openBff(dir, createControlledGenerator().generate);
+    try {
+      const cases = [
+        { prompt: "次の表を作る", body: "/skill:serve 短く", title: "短く" },
+        { prompt: "次の表を作る", body: "/skill:serve", title: "serve" },
+        { prompt: "/skill:serve 固定の指示", body: "/skill:serve 短く", title: "短く" },
+        {
+          prompt: "次の表を作る",
+          body: "/skill:serve /skill:nonexistent-example 短く",
+          title: "/skill:nonexistent-example 短く",
+        },
+      ];
+      for (const { prompt, body, title } of cases) {
+        const text = suggestionSendText(prompt, body, (name) => name === "serve");
+        const { sessionId } = await jsonBody(bff.app.request("/api/sessions", jsonPost({})));
+        const res = await bff.app.request(`/api/sessions/${sessionId}/messages`, jsonPost({ text, titleSource: body }));
+        assert.equal(res.status, 202);
+        const payload = await jsonBody(bff.app.request(`/api/sessions/${sessionId}`));
+        assert.equal(payload.title, title, text);
+        assert.match(payload.messages[0].text as string, /^<skill name="serve"/);
+      }
+    } finally {
+      await bff.close();
+    }
+  });
+});
+
 test("AI で更新したタイトルは再起動後の一覧・payload でも一致する", async () => {
   await withStoreDir(async (dir) => {
     const generator = createControlledGenerator();
