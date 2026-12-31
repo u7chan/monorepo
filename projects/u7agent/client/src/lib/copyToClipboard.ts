@@ -148,12 +148,12 @@ function browserClipboardDeps(): ClipboardDeps {
 }
 
 /**
- * 一時要素を付ける先。modal dialog の外は inert で、focus() しても実 selection が無いまま
- * execCommand が true を返す (空をコピーしたのに成功になる)。開いている dialog の中へ入れる。
+ * 開いている dialog / popover の中へ付ける。dialog の外は inert で、実 selection が無いまま execCommand が
+ * true を返す (空をコピーしたのに成功になる)。popover は、外へフォーカスが出ると閉じる。
  */
 function clipboardHost(): HTMLElement {
   const active = document.activeElement;
-  const fromActive = active instanceof Element ? active.closest("dialog[open]") : null;
+  const fromActive = active instanceof Element ? active.closest("dialog[open], [popover]") : null;
   if (fromActive instanceof HTMLElement) return fromActive;
   // 最前面は top layer へ最後に載った dialog で、DOM 順の最後と一致する
   const dialogs = document.querySelectorAll<HTMLDialogElement>("dialog[open]");
@@ -185,6 +185,14 @@ function placeAtViewportOrigin(element: HTMLElement): void {
   element.tabIndex = -1;
 }
 
+/** popover の中で焦点を持ったまま消すと、焦点が外へ出た扱いになり popover が閉じる。先に面へ移す */
+function removeTarget(element: HTMLElement): void {
+  if (document.activeElement === element) {
+    element.closest<HTMLElement>("[popover]")?.focus({ preventScroll: true });
+  }
+  element.remove();
+}
+
 function createTextAreaTarget(strategy: CopyStrategy, text: string): ClipboardTarget {
   const textarea = document.createElement("textarea");
   textarea.value = text;
@@ -206,7 +214,7 @@ function createTextAreaTarget(strategy: CopyStrategy, text: string): ClipboardTa
       textarea.setSelectionRange(0, textarea.value.length);
       return textarea.value.slice(textarea.selectionStart ?? 0, textarea.selectionEnd ?? 0);
     },
-    remove: () => textarea.remove(),
+    remove: () => removeTarget(textarea),
   };
 }
 
@@ -233,7 +241,7 @@ function createContentEditableTarget(text: string): ClipboardTarget {
       selection.addRange(range);
       return selection.toString();
     },
-    remove: () => div.remove(),
+    remove: () => removeTarget(div),
   };
 }
 

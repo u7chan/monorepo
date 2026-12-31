@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useState } from "react";
 import { getGithubRepositories } from "../../api/github";
 import { usePopoverShell, type PopoverPlaceInput } from "../../hooks/usePopoverShell";
 import { cn } from "../../lib/cn";
+import { useMessageCopy } from "../../hooks/useMessageCopy";
 import { messageFor } from "../../lib/errors";
 import type { GithubPublishBlocked } from "../../lib/composerSettings";
 import { GITHUB_PUBLISH_BLOCKED_NOTES, GITHUB_PUBLISH_LABEL, GITHUB_PUBLISH_NOTE } from "../../lib/githubPullRequest";
@@ -15,7 +16,7 @@ import {
 } from "../../lib/popoverPlacement";
 import type { GithubRepositoriesResponse } from "../../types";
 import { ToggleSwitch } from "../ToggleSwitch";
-import { GitHubIcon } from "../icons";
+import { CheckIcon, CopyIcon, GitHubIcon, RunSpinnerIcon } from "../icons";
 
 const PICKER_WIDTH = 300;
 
@@ -168,6 +169,7 @@ type Loaded = GithubRepositoriesResponse["repositories"] | { error: string } | u
 /** 開くたびに取り直す。使えるリポジトリは GitHub の画面で変わる */
 function Repositories() {
   const [loaded, setLoaded] = useState<Loaded>();
+  const { copiedId, copyMessage, copyFailure } = useMessageCopy();
   useEffect(() => {
     let active = true;
     getGithubRepositories().then(
@@ -184,7 +186,10 @@ function Repositories() {
       className="animate-rise border-t border-line/60 pt-2 text-2xs text-ink-muted singleColumn:text-xs"
     >
       {loaded === undefined ? (
-        "使えるリポジトリを確かめています…"
+        <span className="flex items-center gap-1.5">
+          <RunSpinnerIcon />
+          使えるリポジトリを確かめています…
+        </span>
       ) : "error" in loaded ? (
         <span className="break-words text-danger-text">{loaded.error}</span>
       ) : loaded.length === 0 ? (
@@ -193,11 +198,37 @@ function Repositories() {
         <>
           <p className="m-0">使えるリポジトリ</p>
           <ul className="m-0 grid list-none gap-0.5 p-0 pt-1 font-mono text-ink">
-            {loaded.map(({ name }) => (
-              <li key={name} className="break-all">
-                {name}
-              </li>
-            ))}
+            {loaded.map(({ name }) => {
+              const copied = copiedId === name;
+              const failure = copyFailure(name);
+              const label = copied ? "コピーしました" : `${name} をコピー`;
+              return (
+                <li key={name}>
+                  <span className="flex items-center gap-1">
+                    <span className="min-w-0 flex-1 break-all select-text">{name}</span>
+                    <button
+                      type="button"
+                      aria-label={label}
+                      title={label}
+                      onClick={() => void copyMessage(name, name)}
+                      className={cn(
+                        "grid size-7 shrink-0 cursor-pointer place-items-center rounded-md transition-colors hover:bg-hover hover:text-ink motion-reduce:transition-none singleColumn:size-11",
+                        copied ? "text-accent-text" : "text-ink-soft",
+                      )}
+                    >
+                      <span key={String(copied)} className="animate-rise">
+                        {copied ? <CheckIcon /> : <CopyIcon />}
+                      </span>
+                    </button>
+                  </span>
+                  {failure === undefined ? null : (
+                    <span className="block font-sans break-words text-danger-text">
+                      コピーできませんでした: {failure}
+                    </span>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </>
       )}

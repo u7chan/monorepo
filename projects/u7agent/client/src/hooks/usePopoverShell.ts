@@ -95,6 +95,11 @@ export type PopoverShell = {
   popoverProps: {
     ref: (element: HTMLElement | null) => void;
     /**
+     * 面の中を押したときの焦点の受け皿。iOS / macOS の WebKit は押したボタンへ焦点を移さないので、無いと
+     * 焦点が body へ抜け、`exitOnBlur` が click の前に閉じて押した項目が効かない
+     */
+    tabIndex: -1;
+    /**
      * ↑↓ / Home / End で項目を移り、Escape を App へ通さない。`ref` と一緒に popover へ付ける
      * (トリガーを包む要素へ付ける画面は下の `containerProps` を使う)
      */
@@ -369,7 +374,7 @@ export function usePopoverShell(place: PopoverPlace, margin: number, options: Po
       onPointerUp: releaseTrigger,
       onPointerCancel: releaseTrigger,
     },
-    popoverProps: { ref: attachPopover, onKeyDown },
+    popoverProps: { ref: attachPopover, tabIndex: -1, onKeyDown },
     exitProps: { onBlur },
     containerProps: { onKeyDown: onContainerKeyDown, onBlur },
     itemRef,

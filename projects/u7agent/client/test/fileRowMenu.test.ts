@@ -270,7 +270,7 @@ test("描画: ⋯ は aria-haspopup / aria-expanded を持ち、本体は role=m
 
   // 項目は role=menuitem / tabIndex=-1 (Tab で外へ出る) で、並びは パスをコピー → ダウンロード → リネーム → 削除
   assert.equal((html.match(/role="menuitem"/g) ?? []).length, 4, "項目数が違う");
-  assert.equal((html.match(/tabindex="-1"/g) ?? []).length, 4, "項目が Tab の対象になっている");
+  assert.equal((html.match(/role="menuitem" tabindex="-1"/g) ?? []).length, 4, "項目が Tab の対象になっている");
   const copy = html.indexOf("パスをコピー");
   const download = html.indexOf("ZIP でダウンロード");
   const rename = html.indexOf("名前を変更");
