@@ -580,9 +580,8 @@ test("normalizes the run error at the settlement callers, including falsy thrown
   const store = new SessionStore({ pi: createStubPi(), catalog });
   const record = await store.create();
 
-  // 正規化は例外を受け取った境界で行い、status の判定も分類後の結果で決める。
-  // 空メッセージの Error / throw "" はエラー無し、throw された falsy な値は unknown としてエラーになる。
-  // 上流の原文は公開せず、分類コードごとの定型日本語に置換する。
+  // 例外境界で正規化し分類後の結果で status を決める (空メッセージ Error / "" はエラーなし、他 falsy は unknown)。
+  // 上流原文は公開せず、分類コードごとの定型日本語へ置換する
   const unknown = "実行に失敗しました。原因を特定できませんでした。接続と設定を確認して、もう一度実行してください";
   const cases: Array<{ thrown: unknown; status: "completed" | "error"; error?: string }> = [
     { thrown: new Error(), status: "completed" },

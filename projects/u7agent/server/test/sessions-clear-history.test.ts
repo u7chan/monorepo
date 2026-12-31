@@ -1,9 +1,5 @@
-// 会話履歴のクリア (POST /api/sessions/:id/history/clear) を検証する。
-//   - 同じ ID / URL のままメッセージ・圧縮要約・未送信・生ログだけを消し、会話の行と作業フォルダ /
-//     HANDOFF.md / 設定 / 時刻は残す
-//   - 確認時点の履歴世代が古い / busy / 片付け中は 409 にし、二重要求で誤って消さない
-//   - 未ロードでも削除のために SDK セッションや作業フォルダを作らず、JSONL の設定記録を復元して保存する
-//   - 確定後の片付けに失敗したら 200 + cleanupPending で返し、次に開いたときに削除から再試行する
+// 履歴クリア (同 ID で履歴・要約・未送信・生ログのみ消し作業フォルダ・HANDOFF.md・設定は保持、旧世代/busy/片付け中は 409)。
+// 未ロードで SDK/作業フォルダを作らず、片付け失敗時は `cleanupPending` で次回開時に再試行する。
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";

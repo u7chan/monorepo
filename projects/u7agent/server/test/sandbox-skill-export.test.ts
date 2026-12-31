@@ -1,6 +1,5 @@
-// GET /v1/skills/export と /v1/skills/export/check。実ファイルシステムを使い、listen せず app.request() で検証する。
-// ZIP の検証は test/zip-reader.ts の自前パーサ（unzip はホストにも CI にも無い）。
-// 対象は `.agents/skills` 固定で、除外は `.git` 固定 + symlink 除外。利用者の除外設定 (exclude query) は使わない。
+// GET /v1/skills/export[/check] (実 FS・app.request()、ZIP は `test/zip-reader.ts` で検証)。
+// 対象は `.agents/skills`・除外は `.git` + symlink 固定 (exclude query 非使用)。
 
 import assert from "node:assert/strict";
 import { mkdtempSync, symlinkSync } from "node:fs";

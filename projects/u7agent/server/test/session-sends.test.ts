@@ -394,9 +394,8 @@ test("close 中は run 終了の遅延 pump でキューを進めない (未送�
     const queued = store.postMessage(record, "待機する本文");
     assert.equal(queued.queued, true, "実行中の送信はキューへ積まれる");
 
-    // close は closing を立ててから abort / flush する。run 終了時に予約される遅延 pump (QUEUE_DELAY_MS) は
-    // その間に届き得るので、close 中はキューを進めない (進めるとキュー中の送信が実行され、user entry の
-    // 保存で未送信から消えて再起動後に残らない)
+    // close 中に遅延 pump (QUEUE_DELAY_MS) が走るとキュー送信が entry 化されて未送信から消えるため、
+    // closing 後はキューを進めないことを検証する
     store.closing = true;
     await waitFor(() => store.statusOf(record) !== "running", 3000, "first run settled");
     // 遅延 pump の窓 (QUEUE_DELAY_MS = 200ms) を過ごしたあと、保存の完了を待ってから一覧を断言する

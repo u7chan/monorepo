@@ -1,8 +1,5 @@
-// 依存 SDK (@earendil-works/pi-coding-agent / pi-ai) の実体を使った再試行の回帰テスト。
-//
-// 実キー・実クォータには依存せず、ローカルの OpenAI 互換モックへ 429 の TPM エラーを返して、
-// 再試行対象の判定・イベント順・失敗試行の投影からの除外・backoff の値を固定する。
-// (BFF の変換は sessions-retry.test.ts。ここは SDK 側の契約だけを見る)
+// 実 SDK とローカル 429 モックによる再試行契約の回帰テスト (再試行判定・イベント順・失敗試行除外・backoff)。
+// BFF 側の変換は sessions-retry.test.ts が担う。
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import { mkdtempSync } from "node:fs";

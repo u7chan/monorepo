@@ -37,9 +37,8 @@ async function pathExists(path: string): Promise<boolean> {
 }
 
 /**
- * 実ファイルシステムを workspace root にして、サンドボックスの move の 404 / 409 と、引き継ぎメモの
- * 読み書き (上限・冪等化) を再現するスタブ。`failures` / `handoffFailures` へ入れた操作だけを失敗させ、
- * ロールバックのテストに使う。
+ * 実 FS を workspace root にし、move の 404/409 と引き継ぎメモ読書きを再現するスタブ。
+ * `failures` / `handoffFailures` に入れた操作のみ失敗させてロールバックを検証する。
  */
 function createFsSandbox(root: string) {
   const abs = (path: string) => (path ? join(root, path) : root);

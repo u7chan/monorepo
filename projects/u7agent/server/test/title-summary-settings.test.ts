@@ -1,9 +1,5 @@
-// 設定 → 会話タイトル (GET / PUT /api/settings/session-title) を検証する。
-//   - 行が無い = 既定 (Off・モデル未選択・既定の定義)
-//   - On 保存には利用可能なモデルが要り、未選択・不明なモデルは 400
-//   - 空白だけ・上限超過の定義は 400、定義は既定文へ戻せる
-//   - Off に戻してもモデルと定義を保持し、再起動後も同じ値が読める
-//   - 本会話のモデル設定とは独立している (モデルはタイトル専用の保存値)
+// 設定 → 会話タイトル (`GET/PUT /api/settings/session-title`)。行なし=既定、On には有効モデル必須、空白/上限超過定義は 400。
+// Off 戻し・再起動後もモデルと定義を保持し、本会話モデル設定とは独立であることを固定する。
 
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";

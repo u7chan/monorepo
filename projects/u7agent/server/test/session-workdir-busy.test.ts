@@ -1,6 +1,5 @@
-// 同じ作業フォルダを使う会話の busy 判定。共有の受付はこの判定だけで「書き換え途中の成果物を
-// 公開しない」を決めるため、record.workdir の一致と isBusy の対応を store の実物で固定する
-// (service のテストは fake を注入するので、ここが壊れても気づけない)。
+// 同 workdir の busy 判定を store 実物で検証 (service テストは fake 注入のため)。
+// 共有受付はこの判定だけで書換途中の成果物公開を止める。
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";

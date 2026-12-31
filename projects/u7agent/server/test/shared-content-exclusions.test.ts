@@ -1,6 +1,5 @@
-// 共有の除外名の設定 (server/src/shared-content-exclusions.ts) と、その HTTP 契約
-// (GET / PUT / DELETE /api/settings/shared-content-exclusions)。検証・既定へ戻す・壊れた JSON の 503 と、
-// 対象ディレクトリ自身の名前を落とす実効値の解決を固定する。
+// 共有除外名設定の HTTP 契約 (`GET / PUT / DELETE /api/settings/shared-content-exclusions`)。
+// 検証・既定復元・破損 JSON の 503・対象 dir 自身を落とす実効値解決を固定する。
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";

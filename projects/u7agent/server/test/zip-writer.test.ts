@@ -1,6 +1,5 @@
-// server/src/sandbox/zip.ts（ストリーミング ZIP ライタ）。`unzip` はホストにも CI にも無いため、
-// test/zip-reader.ts の自前パーサで中央ディレクトリ・ローカルヘッダ・data descriptor を検証する。
-// 実ファイルを読むので、一時ディレクトリに作って createZipStream へ渡す。
+// ストリーミング ZIP ライタ (`server/src/sandbox/zip.ts`) の検証 (`unzip` 不在のため `test/zip-reader.ts` を使用)。
+// 実ファイル読込のため一時ディレクトリへ作って `createZipStream` へ渡す。
 
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";

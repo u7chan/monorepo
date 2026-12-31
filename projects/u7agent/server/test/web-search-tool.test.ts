@@ -1,6 +1,5 @@
-// web_search ツールの共通契約（引数・整形・上限・timeout / abort・provider 選択・失敗の写し）。
-// provider ごとの request / response は web-search-providers.test.ts が持つ。実 API は呼ばず、
-// fetchImpl のスタブで検証する。
+// `web_search` 共通契約 (引数・整形・上限・timeout/abort・provider 選択・失敗写像、fetchImpl スタブ使用)。
+// provider 別 req/res は web-search-providers.test.ts が担う。
 import assert from "node:assert/strict";
 import test from "node:test";
 import { validateToolArguments } from "@earendil-works/pi-ai";

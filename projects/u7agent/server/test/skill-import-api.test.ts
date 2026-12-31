@@ -1,6 +1,5 @@
-// スキルの持ち出し / 取り込み API (BFF)。偽のサンドボックスクライアントで、raw 中継 (bodyGuard を通らないこと)、
-// content-length の事前 413、query の素通し、応答スキーマ検証、失敗の写像、503 だけを見る。
-// パス・版・ZIP の検証はサンドボックス側の契約なのでここでは扱わない。
+// スキル持出/取込 BFF API (偽クライアントで raw 中継・事前 413・query 透過・スキーマ検証・503 を確認)。
+// パス・版・ZIP 検証はサンドボックス側の契約のため対象外。
 
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";

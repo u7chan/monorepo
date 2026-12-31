@@ -1,8 +1,5 @@
-// 会話タイトルの変更 (PATCH /api/sessions/:id/title) を検証する。
-//   - live / 未ロードのどちらでも meta.json へ書き、応答の title を一覧・payload と一致させる
-//   - 空・空白だけは 400、未知の id は 404
-//   - 自動タイトルより優先する (後から送ったメッセージで上書きされない)
-//   - 既知の秘密値は自動タイトルと同じくマスクしてから保存する
+// `PATCH /api/sessions/:id/title` (live/未ロードとも meta.json 書込、空/空白は 400、未知 id は 404)。
+// 自動タイトルより優先し、既知秘密値はマスクしてから保存することを固定する。
 
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";

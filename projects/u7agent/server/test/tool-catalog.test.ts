@@ -1,6 +1,5 @@
-// ツールのレジストリ (tool-catalog.ts) と、セッションへ公開する集合 / 定義 (tool-plan.ts の sessionToolPlan と
-// hostToolDefinitions) の検証。
-// 実サンドボックス・実 SDK は使わない。
+// `tool-catalog.ts` と `tool-plan.ts` (`sessionToolPlan` / `hostToolDefinitions`) の検証
+// (実サンドボックス・実 SDK は使わない)。
 
 import assert from "node:assert/strict";
 import test from "node:test";

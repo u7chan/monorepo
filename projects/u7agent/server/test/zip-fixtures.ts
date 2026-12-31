@@ -1,7 +1,6 @@
 /**
- * 取り込みテスト用の ZIP 組み立て。`server/src/sandbox/zip.ts` の writer では作れない形式
- * (data descriptor なし・暗号化フラグ・Zip64・symlink の外部属性・壊れた CRC / サイズ) を意図的に作り、
- * src の reader が受け付ける / 断る形式をテスト側から固定する。
+ * 取込テスト用 ZIP ビルダー (`zip.ts` が作れない data descriptor なし・暗号化フラグ・Zip64・symlink・破損 CRC 等を生成)。
+ * reader が受理・拒否する形式をテスト側から固定する。
  */
 import { deflateRawSync } from "node:zlib";
 import { crc32 } from "../src/sandbox/zip";
