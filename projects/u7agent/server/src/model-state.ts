@@ -34,9 +34,8 @@ export const MODEL_UNSET_MESSAGE =
   "使用するモデルが未設定です。設定 → モデル で既定モデルを選ぶか、モデルを指定してから送信してください。";
 
 /**
- * 設定 → モデル から保存された実効選択。allowedModels の undefined は制限なし、
- * defaultModel / defaultThinkingLevel の undefined は「未設定」で、候補の先頭や medium では代用しない。
- * 保存の正はアプリ DB で、この値は `ModelSettingsService` が起動時と保存のたびに写す。
+ * 保存済みの実効モデル選択 (DB 正、`ModelSettingsService` が起動・保存時に反映)。
+ * `allowedModels: undefined` は無制限、`defaultModel` / `defaultThinkingLevel` の undefined は未設定 (代用しない)。
  */
 export interface ModelSelection {
   allowedModels: ModelRef[] | undefined;
@@ -78,9 +77,8 @@ export function filterModelsByWhitelist(models: PiAiModel<Api>[], whitelist: Mod
 }
 
 /**
- * 保存された選択 (既定モデル・許可リスト・Effort) の世代。再計算は開始時の世代を控え、
- * 完了時に世代が変わっていれば結果を捨てる。別の再計算が進行中でも、選択が変わっていなければ
- * その結果は適用してよい (進行中の後発に先発の成功を握らせない)。
+ * 保存選択 (既定モデル・許可リスト・Effort) の世代。
+ * 再計算完了時に世代が変わっていれば結果を捨てる (未変更なら進行中後発と重なっても適用可)。
  */
 export function createSelectionVersion(): {
   current: () => number;

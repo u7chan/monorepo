@@ -20,10 +20,8 @@ function latestCompactionIndex(entries: PiSessionEntryLike[]): number {
 }
 
 /**
- * 最新の compaction で context に残った古い側の表示メッセージ数 = 区切りを置く messages の index。
- * messages は agent state 由来なので、entry だけで数えると overflow 回復で agent state から
- * 外れたメッセージの分だけずれる。位置は messages 側を数え、entry は「compaction より手前か」
- * の判定にだけ使う。
+ * 最新 compaction で context に残った古い側の表示メッセージ数 (区切り index)。
+ * overflow 回復で落ちた分がずれるため、位置は messages 側で数え entry は手前判定のみに使う。
  */
 function keptMessageCount(
   messages: PiSessionLike["messages"],
@@ -99,11 +97,8 @@ export function compactionsOf(record: SessionRecord, masker: SecretMasker, cwd: 
 }
 
 /**
- * compaction_end の reason / result を最新 entry へ紐づけ、更新後の履歴を返す。
- * SDK は entry を積んで session.messages を組み替えてからこのイベントを出すため、
- * 最新 entry とこの result を同じイベントで紐づけられる。
- * result 無し / aborted / errorMessage ありは何も記録せず undefined を返す
- * (圧縮されていないのに履歴から消えたように見せない)。
+ * compaction_end の結果を最新 entry へ紐づけ更新履歴を返す (SDK は entry・messages 更新後に発火)。
+ * result なし・aborted・errorMessage ありは記録せず undefined を返す。
  */
 export function recordCompactionOutcome({
   session,

@@ -1,7 +1,6 @@
 /**
- * 設定 → 共有 → 接続 の「接続を確認」。保存済みの資格情報が Cloudflare へ届くかを、公開の受付が
- * 最初に呼ぶのと同じ subdomain GET 1 本で確かめる。結果は保存せず、失敗も 200 で返す。
- * 契約は docs/static-sharing-api.md を正とする。
+ * 設定 → 共有 → 接続 の「接続を確認」(公開受付と同じ subdomain GET 1 本で確認)。
+ * 結果は保存せず失敗も 200 で返す (docs/static-sharing-api.md)。
  */
 import {
   CloudflareApiError,
@@ -21,9 +20,8 @@ import type { CloudflareConnectionCheckResponse, CloudflareConnectionFailure } f
 export type CloudflareConnectionFailureKind = CloudflareFailureKind | "no_subdomain";
 
 /**
- * 接続確認専用の固定文言。公開向けの `CloudflareApiError.message` は 404 が「対象の Worker」、
- * `invalid` が「公開要求」になり、接続の切り分けに使えないため流用しない。
- * キーは schema の `CloudflareConnectionFailure` が正（kind を足したら schema も足す）。
+ * 接続確認専用の固定文言 (`CloudflareApiError.message` は公開向け表現のため流用しない)。
+ * キーは schema の `CloudflareConnectionFailure` が正 (kind 追加時は schema も追加)。
  */
 const FAILURE_MESSAGES = {
   unauthorized: "Cloudflare の API トークンが拒否されました。トークンが有効か確認してください",

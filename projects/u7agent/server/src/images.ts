@@ -1,9 +1,6 @@
 /**
- * 画像生成の薄い関数。provider の選択と失敗の分類をこの 1 箇所へ閉じ、
- * 将来 OpenAI を足すときは models の差し替えで済ませる（docs/image-generation.md）。
- *
- * 送信先は OpenRouter の画像専用 API（`POST {baseUrl}/images`）。カタログは SDK をひな形に使うが、
- * 要求本文と失敗の分類は自前で組む（SDK の画像 API 名と送信先は版で変わるため、名前に依存しない）。
+ * 画像生成ラッパー (`POST {baseUrl}/images`、provider 選択と失敗分類を集約。docs/image-generation.md)。
+ * SDK の画像 API 名と送信先は版で変わるため、カタログだけ SDK をひな形にし要求本文と分類は自前。
  */
 import type { ImageApi, ImageModel } from "@earendil-works/pi-ai";
 import { builtinModels } from "@earendil-works/pi-ai/providers/all";
@@ -36,9 +33,8 @@ export type ImageGenerationResult =
   | { ok: false; code: ImageFailureCode; message: string };
 
 /**
- * 参照画像入力の宣言。live 一覧の `architecture.input_modalities` と
- * `supported_parameters.input_references`、`endpoints`（endpoint 一覧の URL）から読み、
- * 無い項目は「不明」として残す（`server/src/image-catalog.ts` が課金前に判定する）。
+ * 参照画像入力の宣言 (live 一覧の `architecture.input_modalities` / `supported_parameters.input_references` / `endpoints`)。
+ * 欠落項目は不明扱いとし、課金前判定は `server/src/image-catalog.ts` が担う。
  */
 export interface ImageInputDeclaration {
   /** 入力モダリティ。`image` を含むときだけ画像入力を宣言している */
