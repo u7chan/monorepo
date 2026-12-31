@@ -206,6 +206,47 @@ test("a lost push response needs a person, even if the branch has the same commi
   assert.equal(f.hub.pulls.length, 1);
 });
 
+test("finds a pull request after a restart when its response and the lookup were both lost", options, async (t) => {
+  const { f, id } = await proposed(t);
+  let created = false;
+  f.hub.intercept = (request, handle) => {
+    if (request === CREATE_PR) {
+      handle();
+      created = true;
+    }
+    return created ? lostConnection() : undefined;
+  };
+  const lost = await f.relay.executePublication(id);
+  assert.equal(lost.stage, "pushed");
+  assert.match(lost.error!, /作成できたかを確認できていません/);
+
+  f.hub.intercept = undefined;
+  const reopened = await f.openPublications();
+  await reopened.recover();
+  const found = await reopened.get(id);
+  assert.equal(found.stage, "completed");
+  assert.equal(found.pullRequest?.number, 1);
+  assert.equal(f.hub.pulls.length, 1);
+});
+
+test("a branch deleted after the push is never reported as unpublished", options, async (t) => {
+  const { f, publication, id } = await proposed(t);
+  f.hub.intercept = (request) => (request === CREATE_PR ? new Response("{}", { status: 422 }) : undefined);
+  assert.equal((await f.relay.executePublication(id)).stage, "pushed");
+  f.hub.intercept = undefined;
+  git(f.upstream, "branch", "-D", publication.branch);
+  f.advance(60 * 60_000);
+  for (const result of [
+    await f.relay.createPullRequest(id),
+    await f.relay.checkPublication(id),
+    await f.relay.checkPublication(id),
+  ]) {
+    assert.equal(result.stage, "needs_check");
+    assert.match(result.error!, /すでに公開されています/);
+  }
+  assert.equal(f.hub.pulls.length, 0);
+});
+
 test("prefers the pull request that matches the confirmed base", options, async (t) => {
   const { f, id } = await proposed(t);
   f.hub.intercept = (request) => (request === CREATE_PR ? new Response("{}", { status: 422 }) : undefined);
@@ -290,7 +331,7 @@ test("recovers from a restart at each stage without writing", options, async (t)
   const path = join(f.root, "relay", "publications", `${id}.json`);
   const [pull] = f.hub.pulls;
   const restart = async (stage: string) => {
-    writeFileSync(path, JSON.stringify({ ...done, stage, pullRequest: null }));
+    writeFileSync(path, JSON.stringify({ ...done, stage, published: stage !== "pushing", pullRequest: null }));
     const reopened = await f.openPublications();
     const before = await reopened.get(id);
     await reopened.recover();
@@ -321,7 +362,12 @@ test("recovers from a restart at each stage without writing", options, async (t)
   f.hub.pulls.length = 0;
   git(f.upstream, "branch", "-D", publication.branch);
   assert.equal((await restart("pushing")).after.stage, "needs_check");
-  assert.equal((await restart("creating_pull_request")).after.stage, "failed");
+  const gone = await restart("creating_pull_request");
+  assert.equal(gone.after.stage, "needs_check");
+  assert.match(gone.after.error!, /すでに公開されています/);
+  f.advance(60 * 60_000);
+  assert.equal((await gone.reopened.check(id)).stage, "needs_check");
+  assert.equal((await gone.reopened.createPullRequest(id)).stage, "needs_check");
   assert.equal(f.pushes.length, 1);
 });
 

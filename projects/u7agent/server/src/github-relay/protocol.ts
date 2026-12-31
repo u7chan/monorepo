@@ -123,7 +123,7 @@ export type GithubPullRequestText = z.infer<typeof GithubPullRequestTextSchema>;
 /**
  * - `prepared`: 内容を固定した。GitHub へは何も書き込んでいない
  * - `pushing` / `creating_pull_request`: 書き込みの途中
- * - `pushed`: ブランチは公開済みで、PR がまだない
+ * - `pushed`: ブランチは公開済みで、PR がまだないか、作成できたかを確認できていない
  * - `completed`: PR を作成した
  * - `failed`: 何も公開されていない
  * - `needs_check`: 公開されたかを判断できない
@@ -141,6 +141,8 @@ export const GithubPublicationSchema = z.object({
   pullRequest: z.object({ number: z.number().int().positive(), url: z.string() }).nullable(),
   /** 完了していない理由と対処 */
   error: z.string().nullable(),
+  /** 確認した内容のコミットが、GitHub のブランチにあることを一度でも確かめた。後でブランチが消えても戻さない */
+  published: z.boolean(),
   /** GitHub への書き込みを始めた時刻 */
   pushStartedAt: z.string().nullable(),
   updatedAt: z.string(),

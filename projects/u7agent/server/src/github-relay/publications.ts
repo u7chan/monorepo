@@ -30,6 +30,10 @@ const NOTHING_PUBLISHED = "公開されたブランチはありません。も�
 const UNCONFIRMED = "ブランチを公開できたかを確認できていません。時間をおいて確認し直してください";
 const UNPROVEN =
   "確認した内容と同じコミットのブランチが GitHub にありますが、この操作で作られたと断定できません。GitHub で確かめ、問題なければ PR の作成を続けてください";
+const BRANCH_GONE =
+  "一度公開したブランチが GitHub に見つかりません。削除された可能性がありますが、コミットの内容はすでに公開されています。GitHub で確かめてください";
+const PULL_REQUEST_UNCONFIRMED =
+  "ブランチは公開済みですが、PR を作成できたかを確認できていません。確認し直すか、PR の作成をやり直してください（作成済みなら重複しません）";
 const BRANCH_ONLY = "ブランチは公開済みですが、PR を作成できていません。PR の作成だけをやり直せます";
 
 export interface GithubPublicationsOptions {
@@ -68,9 +72,10 @@ function interrupted(record: GithubPublication): GithubPublication {
   if (record.stage === "pushing") {
     return { ...record, stage: "needs_check", error: UNCONFIRMED };
   }
-  if (record.stage === "creating_pull_request" || (record.stage === "pushed" && record.error === null)) {
-    return { ...record, stage: "pushed", error: BRANCH_ONLY };
+  if (record.stage === "creating_pull_request") {
+    return { ...record, stage: "pushed", error: PULL_REQUEST_UNCONFIRMED };
   }
+  if (record.stage === "pushed" && record.error === null) return { ...record, error: BRANCH_ONLY };
   return record;
 }
 
@@ -117,9 +122,8 @@ export async function createGithubPublications(options: GithubPublicationsOption
         console.error(`[u7agent-github-relay] 公開の記録を読めません: ${name}`);
         continue;
       }
-      const resumed = interrupted(record);
-      records.set(record.id, resumed);
-      if (resumed !== record) unfinished.push(record.id);
+      records.set(record.id, interrupted(record));
+      if (!isSettled(record)) unfinished.push(record.id);
     }
     return unfinished;
   };
@@ -147,11 +151,13 @@ export async function createGithubPublications(options: GithubPublicationsOption
 
   const finish = (record: GithubPublication, found: PullRequest): Promise<GithubPublication> => {
     const pullRequest = { number: found.number, url: found.url };
+    const published = record.published || found.headOid === record.commitOid;
     if (matches(record, found)) {
-      return update(record, { stage: "completed", pullRequest, error: null });
+      return update(record, { stage: "completed", published, pullRequest, error: null });
     }
     return update(record, {
       stage: "needs_check",
+      published,
       pullRequest,
       error: "PR はありますが、コミットか取り込み先が確認した内容と違います。GitHub で確かめてください",
     });
@@ -164,8 +170,9 @@ export async function createGithubPublications(options: GithubPublicationsOption
     });
 
   const branchMissing = (record: GithubPublication) => {
+    if (record.published) return update(record, { stage: "needs_check", error: BRANCH_GONE });
     const startedAt = Date.parse(record.pushStartedAt ?? record.updatedAt);
-    const settled = record.stage === "pushed" || startedAt <= now() - PUSH_SETTLE_MS;
+    const settled = startedAt <= now() - PUSH_SETTLE_MS;
     return update(
       record,
       settled ? { stage: "failed", error: NOTHING_PUBLISHED } : { stage: "needs_check", error: UNCONFIRMED },
@@ -191,17 +198,19 @@ export async function createGithubPublications(options: GithubPublicationsOption
       return update(record, { error: `${notice}（${publicMessage(error)}）` });
     }
 
-    const writing = await update(record, { stage: "creating_pull_request", error: null });
+    const writing = await update(record, { stage: "creating_pull_request", published: true, error: null });
     let created: PullRequest | undefined;
+    let notice = BRANCH_ONLY;
     try {
       created = await app.createPullRequest({ token, repository, branch, base: base.name, title, body });
     } catch (error) {
       const reason = publicMessage(error);
       if (!(error instanceof GithubRefusal)) {
-        // 応答だけを失った場合は、作成済みの PR が見つかる
+        // 応答だけを失った場合は、作成済みの PR が見つかる。見つからなくても、作成されていないとは言えない
+        notice = PULL_REQUEST_UNCONFIRMED;
         created = pickPullRequest(record, await app.findPullRequests({ token, repository, branch }).catch(() => []));
       }
-      if (!created) return update(writing, { stage: "pushed", error: `${BRANCH_ONLY}（${reason}）` });
+      if (!created) return update(writing, { stage: "pushed", error: `${notice}（${reason}）` });
     }
     return finish(writing, created);
   };
@@ -224,11 +233,11 @@ export async function createGithubPublications(options: GithubPublicationsOption
 
     const outcome = await remote.push({ url, repo, oid: commitOid, branch, token });
     if (outcome.state === "rejected") return update(writing, { stage: "failed", error: outcome.reason });
-    if (outcome.state === "created") return update(writing, { stage: "pushed" });
+    if (outcome.state === "created") return update(writing, { stage: "pushed", published: true });
     for (let attempt = 0; attempt < HEAD_ATTEMPTS; attempt += 1) {
       if (attempt > 0) await delay(options.headRetryDelayMs ?? HEAD_RETRY_DELAY_MS);
       const head = await remoteHead(writing).catch(() => undefined);
-      if (head === commitOid) return update(writing, { stage: "needs_check", error: UNPROVEN });
+      if (head === commitOid) return update(writing, { stage: "needs_check", published: true, error: UNPROVEN });
       if (head !== undefined) return branchChanged(writing);
     }
     return save(interrupted(writing));
@@ -255,7 +264,7 @@ export async function createGithubPublications(options: GithubPublicationsOption
     if (existing) return finish(record, existing);
     const head = await remoteHead(record);
     if (head === record.commitOid) {
-      return update(record, { error: record.stage === "pushed" ? BRANCH_ONLY : UNPROVEN });
+      return update(record, { published: true, error: record.stage === "pushed" ? BRANCH_ONLY : UNPROVEN });
     }
     if (head !== undefined) return branchChanged(record);
     return branchMissing(record);
@@ -306,6 +315,7 @@ export async function createGithubPublications(options: GithubPublicationsOption
         body,
         pullRequest: null,
         error: null,
+        published: false,
         pushStartedAt: null,
         updatedAt: new Date(now()).toISOString(),
       };
@@ -344,7 +354,7 @@ export async function createGithubPublications(options: GithubPublicationsOption
       });
     },
 
-    /** 前回の終了で途中になった公開を照合する。GitHub へは書き込まない */
+    /** 終わっていない公開を照合する。GitHub へは書き込まない */
     async recover(): Promise<void> {
       for (const id of unfinished.splice(0)) {
         await check(id).catch((error: unknown) => {
