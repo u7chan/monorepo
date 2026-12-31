@@ -85,15 +85,17 @@ test("描画: 音声が待機なら主ボタンの出し分けは従来どおり
   assert.equal(at(html, "送信"), -1, "押せる操作が停止だけなら ↑ を残さない");
 });
 
-test("描画: 添付はスキルの右へ移し、入力欄の行から外す", () => {
-  // What: 入力欄の行を [textarea] [マイク] [主ボタン] に保ち、添付を右上の拡大ボタンと重ねない
+test("描画: 添付はスキルの右に置き、操作は本文の後にまとめる", () => {
+  // What: 本文 → スキル → 添付 → マイク → 送信 の順に並ぶ (読み上げと Tab の順も同じ)
   const html = render({ voiceInputAvailable: true, suggestion });
   const skill = at(html, "スキル一覧");
   const attach = at(html, "ファイルを添付");
   const textarea = html.indexOf("<textarea");
   assert.ok(skill >= 0 && attach >= 0, "スキルと添付を出す");
   assert.ok(skill < attach, "添付をスキルの右へ置く");
-  assert.ok(attach < textarea, "添付を入力欄の行より上へ置く");
+  assert.ok(textarea >= 0 && textarea < skill, "操作を本文の後に置く");
+  const microphone = at(html, "音声入力を開始");
+  assert.ok(attach < microphone && microphone < at(html, "送信"), "マイクと送信を行の右端に置く");
 });
 
 test("描画: 録音の操作は音声が待機の間は出さない", () => {
