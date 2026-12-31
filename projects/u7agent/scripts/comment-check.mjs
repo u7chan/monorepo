@@ -8,11 +8,11 @@ import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-/** 対象。フロントエンドの実測値から始め、server は掃除が済んだ時点で足す。 */
-const scanTargets = ["client/src"];
-
-/** 現在の実測値の ratchet。減らすのは自由で、増やすときは diff に出してレビューで合意する。 */
-const LONG_COMMENT_BUDGET = 0;
+/** 対象ごとの実測値 ratchet。減らすのは自由で、増やすときは diff に出してレビューで合意する。 */
+const LONG_COMMENT_BUDGETS = {
+  "client/src": 0,
+  "server/src": 410,
+};
 
 /** prose として数えない行。参照ディレクティブと lint / format の制御は長さの対象外。 */
 const directivePattern = /^\/\/\s*(?:oxlint|eslint|@ts-|prettier-|#region|#endregion)/;
@@ -343,9 +343,11 @@ function collect(target) {
 
 function main() {
   const list = process.argv.includes("--list");
-  const found = [];
+  const allFound = [];
+  const results = [];
   const errors = [];
-  for (const target of scanTargets) {
+  for (const [target, budget] of Object.entries(LONG_COMMENT_BUDGETS)) {
+    const found = [];
     for (const file of collect(join(root, target))) {
       const shown = relative(root, file);
       const text = readFileSync(file, "utf8");
@@ -361,36 +363,44 @@ function main() {
         if (isOverLong(comment)) found.push({ file: shown, ...comment });
       }
     }
+    found.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
+    allFound.push(...found);
+    const lines = found.reduce((sum, comment) => sum + comment.lines, 0);
+    results.push({ target, count: found.length, lines, budget });
   }
-  found.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
 
-  const lines = found.reduce((sum, comment) => sum + comment.lines, 0);
-  const summary = `2 行超のコメント ${found.length} 件 / ${lines} 行、予算 ${LONG_COMMENT_BUDGET} 件`;
-  const tighten = `予算を ${found.length} に下げられる (現在 ${LONG_COMMENT_BUDGET})`;
+  const exceeded = results.some((result) => result.count > result.budget);
+  const summaries = results.map(
+    (result) => `${result.target}: 2 行超のコメント ${result.count} 件 / ${result.lines} 行、予算 ${result.budget} 件`,
+  );
 
   if (errors.length > 0) {
     console.error(errors.join("\n"));
   }
 
   if (list) {
-    for (const comment of found) {
+    for (const comment of allFound) {
       const preview = comment.text.length > 70 ? `${comment.text.slice(0, 70)}…` : comment.text;
       console.log(
         `${comment.file}:${comment.line}-${comment.endLine} (${comment.lines} 行, ${comment.chars} 字) ${preview}`,
       );
     }
-    console.error(`comment check: ${summary}`);
-    if (found.length > LONG_COMMENT_BUDGET || errors.length > 0) process.exit(1);
+    for (const summary of summaries) console.error(`comment check: ${summary}`);
+    if (exceeded || errors.length > 0) process.exit(1);
     return;
   }
 
-  if (found.length > LONG_COMMENT_BUDGET || errors.length > 0) {
-    console.error(`comment check: ${summary}`);
+  if (exceeded || errors.length > 0) {
+    for (const summary of summaries) console.error(`comment check: ${summary}`);
     console.error("足したコメントを 1〜2 行に縮めるか docs/ へ理由を移す。全件は --list、予算を上げるなら diff に出す");
     process.exit(1);
   }
-  console.log(`comment check: ok (${summary})`);
-  if (found.length < LONG_COMMENT_BUDGET) console.error(`comment check: ${tighten}`);
+  for (const summary of summaries) console.log(`comment check: ok (${summary})`);
+  for (const result of results) {
+    if (result.count < result.budget) {
+      console.error(`comment check: ${result.target}: 予算を ${result.count} に下げられる (現在 ${result.budget})`);
+    }
+  }
 }
 
 export { commentsOf, inlineDocComments, isOverLong, jsxTextComments };
