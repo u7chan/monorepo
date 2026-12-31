@@ -15,6 +15,7 @@ import {
   SKILL_NAMES_MAX,
   TOOL_NAME_MAX,
   TOOL_NAMES_MAX,
+  NetworkApprovalSchema,
   ThinkingLevelSchema,
 } from "./schema";
 import type {
@@ -22,6 +23,7 @@ import type {
   BuiltinSkillInfo,
   CatalogResponse,
   ModelRef,
+  NetworkApproval,
   PromptRef,
   ThinkingLevel,
   ToolCatalogEntry,
@@ -75,6 +77,7 @@ function publicAgent(agent: AgentRecord, resolvePrompts: (ids: readonly string[]
   if (agent.icon) result.icon = agent.icon;
   if (agent.model) result.model = { ...agent.model };
   if (agent.thinkingLevel) result.thinkingLevel = agent.thinkingLevel;
+  if (agent.networkApproval) result.networkApproval = agent.networkApproval;
   // 参照先のラベル・本文を解決して載せる。表示の同一性は id で持ち、同じ本文の別マスタをまとめない
   const prompts = agent.promptIds?.length ? resolvePrompts(agent.promptIds) : [];
   if (prompts.length) result.prompts = prompts;
@@ -121,6 +124,14 @@ function thinkingLevelOf(value: unknown): ThinkingLevel | undefined {
   if (value === undefined || value === null) return undefined;
   const parsed = ThinkingLevelSchema.safeParse(typeof value === "string" ? value.trim() : value);
   if (!parsed.success) throw invalid(`Unknown thinking level: ${String(value)}`);
+  return parsed.data;
+}
+
+/** undefined / null は未指定 (= 確認)、未知の値は 400。 */
+function networkApprovalOf(value: unknown): NetworkApproval | undefined {
+  if (value === undefined || value === null) return undefined;
+  const parsed = NetworkApprovalSchema.safeParse(value);
+  if (!parsed.success) throw invalid(`Unknown network approval: ${String(value)}`);
   return parsed.data;
 }
 
@@ -198,6 +209,7 @@ function makeAgent(input: DefinitionInput, promptIds: string[], id: string = ran
     icon?: unknown;
     model?: unknown;
     thinkingLevel?: unknown;
+    networkApproval?: unknown;
     suggestions?: unknown;
     skillIds?: unknown;
   } | null;
@@ -222,6 +234,7 @@ function makeAgent(input: DefinitionInput, promptIds: string[], id: string = ran
   const icon = iconOf(record?.icon);
   const model = modelRef(record?.model);
   const thinkingLevel = thinkingLevelOf(record?.thinkingLevel);
+  const networkApproval = networkApprovalOf(record?.networkApproval);
   const commonSkillNames = allowlistOf(record?.commonSkillNames, "Common skill", SKILL_LIMITS);
   const builtinSkillNames = allowlistOf(record?.builtinSkillNames, "Builtin skill", SKILL_LIMITS);
   const allowNaturalInvocationBuiltin = naturalInvocationOf(record?.allowNaturalInvocationBuiltin, "Builtin");
@@ -231,6 +244,8 @@ function makeAgent(input: DefinitionInput, promptIds: string[], id: string = ran
   if (icon) agent.icon = icon;
   if (model) agent.model = model;
   if (thinkingLevel) agent.thinkingLevel = thinkingLevel;
+  // 確認は既定なので保存せず、自動のときだけ持つ
+  if (networkApproval === "auto") agent.networkApproval = networkApproval;
   // `[]` は「すべて OFF」なので真偽で落とさない (未指定のときだけキーを省略する)
   if (commonSkillNames) agent.commonSkillNames = commonSkillNames;
   if (builtinSkillNames) agent.builtinSkillNames = builtinSkillNames;

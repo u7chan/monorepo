@@ -2,8 +2,8 @@ import type { ChatState } from "./chatState";
 import { MODEL_UNSET_GUIDE } from "./modelSettings";
 import { pendingAskUserQuestionCount } from "./askUser";
 import { sessionBusy } from "./sessionBusy";
-import type { SettingsSelection } from "../hooks/settingsChange";
-import type { AgentDef, Health, ModelOption, ModelRef, ThinkingLevel } from "../types";
+import type { DraftSelection } from "../hooks/preselection";
+import type { AgentDef, Health, ModelOption, ModelRef, NetworkApproval, ThinkingLevel } from "../types";
 
 /** Effort の全段階 (使用モデルの候補を引けないときの表示に使う) */
 export const ALL_THINKING_LEVELS: ThinkingLevel[] = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
@@ -70,6 +70,8 @@ export type ComposerSettings = {
   thinkingLevel?: string;
   supportsThinking: boolean;
   thinkingLevels: ThinkingLevel[];
+  /** 会話の通信モード。環境の設定で固定されているときは省略し、切替を出さない */
+  networkApproval?: NetworkApproval;
   modelWarning?: string;
   effortNotice?: string;
   /** 生成中・キュー待ち・設定変更通信中は選択を無効化する */
@@ -90,12 +92,12 @@ export type ComposerSettingsInput = {
   health: Health | null;
   selectedAgent?: AgentDef;
   sessionId: string;
-  preselection: SettingsSelection;
+  preselection: DraftSelection;
   chat: Pick<
     ChatState,
     "sessionModel" | "sessionThinkingLevel" | "supportsThinking" | "availableThinkingLevels" | "runStatus" | "runTools"
   > &
-    Partial<Pick<ChatState, "canResetContext">>;
+    Partial<Pick<ChatState, "canResetContext" | "networkAccess">>;
   sending: boolean;
   settingsChanging: boolean;
   stopVisible: boolean;
@@ -168,6 +170,11 @@ export function deriveComposerSettings(input: ComposerSettingsInput): ComposerSe
     thinkingLevel,
     supportsThinking,
     thinkingLevels: inSession ? chat.availableThinkingLevels : pendingLevels,
+    networkApproval: inSession
+      ? chat.networkAccess?.approval
+      : health?.networkPolicy === "ask"
+        ? (preselection.networkApproval ?? selectedAgent?.networkApproval ?? "ask")
+        : undefined,
     modelWarning: model && !option ? `${model} は現在利用できません。別のモデルを選択してください。` : undefined,
     effortNotice: option ? undefined : "使用モデルに応じて補正されます",
     disabled: stopVisible || sending || settingsChanging,

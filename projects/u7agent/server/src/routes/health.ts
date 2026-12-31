@@ -5,6 +5,7 @@ import { AUTH_REQUIRED_MESSAGE, runtimeVersionInfo } from "../model-state";
 import { resolveArchiveExcludeNames } from "../archive-rules";
 import type { AppDbStatus } from "../app-db";
 import { formatModelRef } from "../model-ref";
+import { networkAccessMode } from "../network-access";
 
 function modelLabel(model: unknown): string | undefined {
   if (!model || typeof model !== "object") return undefined;
@@ -85,6 +86,7 @@ export function createHealthRoutes({
         defaultThinkingLevel: pi?.defaultThinkingLevel ?? "medium",
         defaultModelError: pi?.defaultModelError,
         defaultModelUnset: pi?.defaultModelUnset ?? false,
+        networkPolicy: networkAccessMode(),
         tools: pi?.tools || [],
         availabilityError: pi?.availabilityError,
         sandboxConfigured: pi?.sandboxConfigured ?? false,

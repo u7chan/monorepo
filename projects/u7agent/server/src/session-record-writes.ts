@@ -78,6 +78,8 @@ export class SessionRecordWrites {
     // record.meta の古い値を残さない (Off へ戻した会話が再起動で On に戻らないように)
     if (record.notify) meta.notify = true;
     else delete meta.notify;
+    if (record.networkApproval === "auto") meta.networkApproval = "auto";
+    else delete meta.networkApproval;
     if (record.pinned) meta.pinned = true;
     else delete meta.pinned;
     meta.titleOrigin = record.titleOrigin;

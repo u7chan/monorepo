@@ -9,6 +9,7 @@ import {
   SKILL_NAME_MAX,
   TOOL_NAMES_MAX,
   TOOL_NAME_MAX,
+  NetworkApprovalSchema,
   ThinkingLevelSchema,
 } from "./common";
 
@@ -90,6 +91,8 @@ export const AgentDefSchema = z.object({
   icon: z.string().optional(),
   model: ModelRefSchema.optional(),
   thinkingLevel: ThinkingLevelSchema.optional(),
+  /** 新しい会話の通信モード。省略は確認 (`ask`) */
+  networkApproval: NetworkApprovalSchema.optional(),
   prompts: z.array(PromptRefSchema).optional(),
 });
 export type AgentDef = z.infer<typeof AgentDefSchema>;
@@ -160,6 +163,7 @@ const agentBodyShape = {
   icon: z.string().nullish(),
   model: ModelRefSchema.nullish(),
   thinkingLevel: ThinkingLevelSchema.nullish(),
+  networkApproval: NetworkApprovalSchema.nullish(),
   promptIds: z.array(z.string().max(PROMPT_ID_MAX)).max(AGENT_PROMPT_LIMIT).nullish(),
   /**
    * 撤去済みの直接書き込み。**形は受けるが値は catalog が拒否する** (400)。

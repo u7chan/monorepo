@@ -11,7 +11,7 @@ import { DEFAULT_GIT_IDENTITY } from "./git-identity";
 import { AGENT_PROMPT_LIMIT, AGENT_UPLOADED_ICONS_MAX, PROMPT_LABEL_MAX, PROMPT_TEXT_MAX } from "./schema";
 
 /** テーブル定義を変えたら上げる。新規作成と加算移行はこの版へ揃え、未知の版は作り直す */
-export const APP_DB_SCHEMA_VERSION = 57;
+export const APP_DB_SCHEMA_VERSION = 58;
 
 // 既存 DB のテーブル再構築を避けるため旧 mention 列は残し、現行アプリからは参照しない。
 /**
@@ -553,6 +553,7 @@ CREATE TABLE agents (
   toolNames TEXT,
   allowNaturalInvocationBuiltin INTEGER,
   allowNaturalInvocationFile INTEGER,
+  networkApproval TEXT,
   sortOrder INTEGER
 );
 ${PROMPTS_TABLE}
@@ -1026,6 +1027,8 @@ export class AppDbSchema {
         this.#addColumnIfMissing("agents", "allowNaturalInvocationBuiltin", "INTEGER");
         this.#addColumnIfMissing("agents", "allowNaturalInvocationFile", "INTEGER");
       }
+      // v57 -> v58: 新しい会話の通信モード。既存行は NULL = 確認として読む
+      if (this.#tableExists("agents")) this.#addColumnIfMissing("agents", "networkApproval", "TEXT");
       // v20 以前に無い列 (表示順)。既存行は NULL のままで、listAgents の rowid タイブレークが
       // そのまま作成順になる (移行で既存行を書き換えない)
       if (this.#tableExists("agents")) this.#addColumnIfMissing("agents", "sortOrder", "INTEGER");

@@ -149,6 +149,7 @@ function recordOf(sessionManager: NonNullable<PiSessionLike["sessionManager"]>):
     rewinding: false,
     compacting: false,
     notify: false,
+    networkApproval: "ask",
     pinned: false,
   };
 }

@@ -4,7 +4,13 @@
  * ここには型から読めない不変条件と Why not だけを書く。
  */
 import { z } from "zod";
-import { AskUserAnswerSchema, AskUserQuestionSchema, RunOutcomeSchema, RunStatusSchema } from "./common";
+import {
+  AskUserAnswerSchema,
+  AskUserQuestionSchema,
+  NetworkApprovalSchema,
+  RunOutcomeSchema,
+  RunStatusSchema,
+} from "./common";
 import { PublishApprovalSchema } from "./sharing";
 
 export const SkillLoadSchema = z.object({
@@ -335,5 +341,7 @@ export type NetworkAccessMode = z.infer<typeof NetworkAccessModeSchema>;
 export const SessionNetworkAccessSchema = z.object({
   mode: NetworkAccessModeSchema,
   approved: z.boolean(),
+  /** 会話の通信モード。環境が `ask` のときだけ選べるため、それ以外では省略する */
+  approval: NetworkApprovalSchema.optional(),
 });
 export type SessionNetworkAccess = z.infer<typeof SessionNetworkAccessSchema>;

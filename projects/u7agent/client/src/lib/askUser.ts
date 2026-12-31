@@ -41,7 +41,7 @@ function deniedApprovalOf(card: ToolCard): AskUserAnswer | undefined {
  * 承認がまだ立っていないときだけ出す (押した後は payload の承認状態で消える)
  */
 export function isRescuableApproval(card: ToolCard, networkAccess: SessionNetworkAccess | undefined): boolean {
-  if (networkAccess?.mode !== "ask" || networkAccess.approved) return false;
+  if (networkAccess?.mode !== "ask" || networkAccess.approved || networkAccess.approval === "auto") return false;
   return deniedApprovalOf(card) !== undefined && card.questions?.[0]?.host !== undefined;
 }
 

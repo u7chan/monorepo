@@ -154,7 +154,7 @@ References are relative to /workspace/.agents/skills/reviewer.
 
 - `host` はカードに出た接続先をそのまま渡す。BFF が正規化し、空・不正な表記は 400。拒否の記録は会話とホストの組で持つため、押したホストの記録だけを消す
 - 承認は会話単位（443 全体）。`PI_SANDBOX_NETWORK_POLICY=deny` は 409 で、`allow` は既に開いているため状態を変えずに 200 を返す。拒否の記録が無くても承認できる（記録はメモリのみで、再起動後は消えるため）
-- 承認の実効状態は `GET /api/sessions/:id` の `networkAccess` に載る。拒否済みカードの「許可に変更」は、これが `{ mode: "ask", approved: false }` のときだけ出る
+- 承認の実効状態は `GET /api/sessions/:id` の `networkAccess` に載る。拒否済みカードの「許可に変更」は、これが `mode: "ask"` / `approved: false` で、通信モードが自動でないときだけ出る
 - 失敗済みの exec は自動で再実行されない。押した後の再実行はクライアントの操作に任せる
 - 認可・CSRF は回答 API と同じ（新しい権限は足さない）
 

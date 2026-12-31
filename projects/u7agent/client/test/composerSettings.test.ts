@@ -355,3 +355,31 @@ test("文脈のリセットは実効 busy・通信中に加え、モデルに渡
     "内容が無い (サーバーが押せないと判定した) ときは押せない",
   );
 });
+
+test("通信モードは会話の値、作成前の選択、エージェントの初期値の順で決まり、固定の環境では出さない", () => {
+  const ask = health({ networkPolicy: "ask" });
+  const auto = agent({ networkApproval: "auto" });
+  const chat = input().chat;
+  assert.equal(deriveComposerSettings(input({ health: ask })).networkApproval, "ask");
+  assert.equal(deriveComposerSettings(input({ health: ask, selectedAgent: auto })).networkApproval, "auto");
+  assert.equal(
+    deriveComposerSettings(input({ health: ask, selectedAgent: auto, preselection: { networkApproval: "ask" } }))
+      .networkApproval,
+    "ask",
+  );
+  assert.equal(
+    deriveComposerSettings(
+      input({
+        health: ask,
+        sessionId: "s-1",
+        selectedAgent: auto,
+        chat: { ...chat, networkAccess: { mode: "ask", approved: false, approval: "ask" } },
+      }),
+    ).networkApproval,
+    "ask",
+  );
+  assert.equal(
+    deriveComposerSettings(input({ health: health({ networkPolicy: "deny" }), selectedAgent: auto })).networkApproval,
+    undefined,
+  );
+});

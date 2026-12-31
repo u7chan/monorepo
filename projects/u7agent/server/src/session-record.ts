@@ -3,6 +3,7 @@
  * projection はこの型を読み取り専用の入力として受け取る。
  */
 import type {
+  NetworkApproval,
   AgentPayloadInfo,
   AskUserAnswer,
   AskUserQuestion,
@@ -256,6 +257,8 @@ export interface SessionRecord {
   compactionTask?: Promise<unknown>;
   /** 完了を Discord へ送るか。正は meta.notify (live な record はここを更新して永続化する) */
   notify: boolean;
+  /** 会話の通信モード。正は meta.networkApproval (欠落 = 確認) */
+  networkApproval: NetworkApproval;
   /** サイドバーに固定するか。meta の欠落は false として復元する */
   pinned: boolean;
 }
@@ -267,6 +270,8 @@ export interface CreateSessionOptions {
   thinkingLevel?: ThinkingLevel;
   /** 新規チャットで選んだ通知トグル (未指定は false) */
   notify?: boolean;
+  /** 新規チャットで選んだ通信モード (未指定はエージェント定義 → 確認) */
+  networkApproval?: NetworkApproval;
 }
 
 /** 一覧用の軽量な記述子。SDK セッションを開かずに meta から作る */

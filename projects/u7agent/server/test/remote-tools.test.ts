@@ -377,3 +377,39 @@ test("解決源が未注入なら gitConfig を送らない (従来挙動)", asy
   await bash.execute("call-1", { command: "true" }, undefined, undefined, { cwd: ROOT } as never);
   assert.deepEqual(calls, [{ tool: "bash" }]);
 });
+
+test("443 を閉じた bash が接続に失敗したときだけ、成功・失敗どちらの結果にも案内を足す", async () => {
+  const failure = "curl: (7) Failed to connect to example.com port 443 after 7 ms: Could not connect to server";
+  let open = false;
+  const run = async (output: string, fails: boolean): Promise<string> => {
+    const client = {
+      execute: async () => {
+        if (fails) throw new Error(output);
+        return { content: [{ type: "text", text: output }] };
+      },
+    } as unknown as SandboxToolClient;
+    const [bash] = createRemoteToolDefinitions({
+      cwd: ROOT,
+      rootCwd: ROOT,
+      sandboxCwd: "",
+      client,
+      masker: createSecretMasker([]),
+      tools: ["bash"],
+      networkAccessForExec: () => open,
+      networkBlockedHint: () => "HINT",
+    });
+    assert.ok(bash);
+    try {
+      const result = await bash.execute("c", { command: "x" }, undefined, undefined, { cwd: ROOT } as never);
+      return result.content.map((item) => (item.type === "text" ? item.text : "")).join("\n");
+    } catch (error) {
+      return (error as Error).message;
+    }
+  };
+  for (const fails of [false, true]) {
+    assert.match(await run(failure, fails), /Failed to connect[^]*HINT/);
+    assert.doesNotMatch(await run("exit 1", fails), /HINT/);
+  }
+  open = true;
+  assert.doesNotMatch(await run(failure, true), /HINT/, "開いているときの失敗は本物の接続エラー");
+});

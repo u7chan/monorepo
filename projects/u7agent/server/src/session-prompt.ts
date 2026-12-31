@@ -39,7 +39,7 @@ export function appendSystemPrompt(
     builtinSkillEnabled(name, options.builtinSkillNames) && options.allowNaturalInvocationBuiltin !== false;
   const serveSkillClause = builtinSkillVisible("serve") ? " and follow the bundled `serve` skill" : "";
   const networkAccessClause = options.requestNetworkAccess
-    ? "\nOutbound HTTPS (443) may be denied by this conversation's network policy. When a connection fails with a permission error (`EACCES`) or curl reports it could not connect and you still need that host, call `request_network_access` with the host and a short reason, and retry the same command only after the user allows it. A denial blocks that host until the user sends a new instruction; if the user denies it, stop and say so."
+    ? "\nOutbound HTTPS (443) may be denied by this conversation's network policy. When a connection fails with a permission error (`EACCES`) or curl reports it could not connect, treat it as the policy rather than an outage, and if you still need that host, call `request_network_access` with the host and a short reason, and retry the same command only after the user allows it. A denial blocks that host until the user sends a new instruction; if the user denies it, stop and say so."
     : "";
   const investigateClause = options.investigate
     ? "\nFor read-heavy exploration (many files, cross-file searches, call chains, git history), prefer the `investigate` tool over searching yourself, and use its report instead of repeating the same searches."

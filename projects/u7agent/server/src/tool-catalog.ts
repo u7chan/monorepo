@@ -24,7 +24,7 @@ export interface ToolAvailability {
   webSearch: boolean;
   serve: boolean;
   askUser: boolean;
-  /** bash の外向き TCP 443 の承認を求められるか (BFF がホストを注入しているか) */
+  /** bash の外向き TCP 443 の承認を求められるか。許可リストでは外せないため一覧には載せない (docs/sandbox.md) */
   requestNetworkAccess: boolean;
   /** 静的成果物の公開を求められるか (サンドボックスの設定の有無。Cloudflare の資格情報は見ない) */
   publishStaticContent: boolean;
@@ -32,7 +32,10 @@ export interface ToolAvailability {
 }
 
 /** アプリ側の可否を引くキー。作業ツールは `sandboxTools` の一覧で決まるため持たない */
-type AppGate = Exclude<keyof ToolAvailability, "sandboxTools" | "contentGenerationConfigured" | "imageGeneration">;
+type AppGate = Exclude<
+  keyof ToolAvailability,
+  "sandboxTools" | "contentGenerationConfigured" | "imageGeneration" | "requestNetworkAccess"
+>;
 
 interface ToolRegistryEntry {
   name: string;
@@ -75,12 +78,6 @@ const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     gate: "serve",
   },
   { name: "ask_user", description: "選択肢つきの質問をユーザーへ出す", group: "app", gate: "askUser" },
-  {
-    name: "request_network_access",
-    description: "bash の外向き HTTPS をこの会話で許可するようユーザーへ求める",
-    group: "app",
-    gate: "requestNetworkAccess",
-  },
   {
     name: "publish_static_content",
     description: "静的な成果物を、ユーザーの承認を得て Cloudflare へ公開・更新する",

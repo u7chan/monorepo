@@ -147,6 +147,8 @@ export function useU7Agent({ pendingSessionId }: UseU7AgentOptions = {}) {
     restoreSession,
     changeModel,
     changeThinkingLevel,
+    changeNetworkApproval,
+    networkApprovalChanging,
     changeSessionAgent,
     compactSession,
     resetContext,
@@ -561,6 +563,8 @@ export function useU7Agent({ pendingSessionId }: UseU7AgentOptions = {}) {
     resyncConversations,
     changeModel,
     changeThinkingLevel,
+    changeNetworkApproval,
+    networkApprovalChanging,
     changeSessionAgent,
   };
 }

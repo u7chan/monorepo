@@ -1393,3 +1393,33 @@ test("未ロードの親の作業フォルダが無ければ、復元の mkdir �
     }
   });
 });
+
+test("分岐した子は親の通信モードを引き継ぎ、以後の変更は互いに影響しない", async () => {
+  const previous = process.env.PI_SANDBOX_NETWORK_POLICY;
+  process.env.PI_SANDBOX_NETWORK_POLICY = "ask";
+  try {
+    await withPaths(async (paths) => {
+      const { bff } = await openBff(paths);
+      const change = (id: string, networkApproval: string) =>
+        bff.app.request(`/api/sessions/${id}/network-approval`, jsonPatch({ networkApproval }));
+      const approvalOf = async (id: string) =>
+        (await jsonBody(bff.app.request(`/api/sessions/${id}`))).networkAccess.approval;
+      try {
+        const { sessionId: id } = await createSession(bff, { networkApproval: "auto" });
+        await sendText(bff, id, "質問");
+        const child = (await (await fork(bff, id)).json()) as { sessionId: string };
+        assert.equal(await approvalOf(child.sessionId), "auto");
+
+        assert.equal((await change(id, "always")).status, 400);
+        assert.equal((await change(id, "ask")).status, 200);
+        assert.equal(await approvalOf(id), "ask");
+        assert.equal(await approvalOf(child.sessionId), "auto");
+      } finally {
+        await bff.close();
+      }
+    });
+  } finally {
+    if (previous === undefined) delete process.env.PI_SANDBOX_NETWORK_POLICY;
+    else process.env.PI_SANDBOX_NETWORK_POLICY = previous;
+  }
+});

@@ -53,6 +53,7 @@ const props: ComposerProps = {
   onClearSuggestion: () => {},
   onChangeModel: () => {},
   onChangeThinkingLevel: () => {},
+  onChangeNetworkApproval: () => {},
   onChangeAgent: () => {},
 };
 

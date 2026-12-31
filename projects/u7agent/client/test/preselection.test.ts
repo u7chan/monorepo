@@ -3,7 +3,7 @@
 // 閉じること (応答待ちに選び直した値を、遅れて届いた応答が消さない) を固定する。
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createPreselection } from "../src/hooks/preselection";
+import { applyChangedNetworkApproval, createPreselection } from "../src/hooks/preselection";
 
 const model = (id: string) => ({ provider: "p", id });
 
@@ -19,6 +19,9 @@ test("選んだモデル / Effort を保持し、変更が無ければ同じ参�
 
   preselection.update({ thinkingLevel: "high" });
   assert.deepEqual(preselection.snapshot(), { model: model("a"), thinkingLevel: "high" }, "フィールド単位で重ねる");
+
+  preselection.update({ networkApproval: "auto" });
+  assert.equal(preselection.beginCreate().selection.networkApproval, "auto");
 });
 
 test("作成の要求へ載せる値を読み、同じ世代の応答で消費する", () => {
@@ -77,4 +80,31 @@ test("エージェントの変更で捨てた後、進行中の作成の応答�
   preselection.update({ model: model("b") });
   preselection.consume(request.generation);
   assert.deepEqual(preselection.snapshot(), { model: model("b") });
+});
+
+test("作成の応答待ちに選び直した通信モードを、反映中の変更も含めて作成した会話へ当てる", async () => {
+  const preselection = createPreselection();
+  preselection.update({ networkApproval: "auto" });
+  const request = preselection.beginCreate();
+  const applied: string[] = [];
+  const apply = async (value: string) => {
+    applied.push(value);
+    if (applied.length === 1) preselection.update({ networkApproval: "auto" });
+  };
+  assert.equal(await applyChangedNetworkApproval(request, apply), undefined, "選び直しが無ければ送らない");
+
+  preselection.update({ networkApproval: "ask" });
+  assert.equal(await applyChangedNetworkApproval(request, apply), "auto");
+  assert.deepEqual(applied, ["ask", "auto"]);
+  await assert.rejects(applyChangedNetworkApproval(request, () => Promise.reject(new Error("offline"))));
+});
+
+test("別のチャットへ移っても移る前の通信モードの選び直しは残り、移った後の選択は混ざらない", () => {
+  const preselection = createPreselection();
+  preselection.update({ networkApproval: "auto" });
+  const request = preselection.beginCreate();
+  preselection.update({ networkApproval: "ask" });
+  preselection.reset();
+  preselection.update({ networkApproval: "auto" });
+  assert.equal(request.changedNetworkApproval(), "ask");
 });

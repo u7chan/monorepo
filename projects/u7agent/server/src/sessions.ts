@@ -47,7 +47,13 @@ import type { InvestigateHost } from "./investigate-tool";
 import { validateAskUserAnswers, type AskUserHost } from "./ask-user-tool";
 import { PublishDenials } from "./publish-approval";
 import type { PublishApprovalSessions } from "./publish-static-content-tool";
-import { NetworkAccessApprovals, approvalOf, networkAccessMode, type NetworkAccessMode } from "./network-access";
+import {
+  NetworkAccessApprovals,
+  approvalOf,
+  effectiveNetworkMode,
+  networkAccessMode,
+  type NetworkAccessMode,
+} from "./network-access";
 import {
   REQUEST_NETWORK_ACCESS_TOOL_NAME,
   deriveNetworkAccessQuestions,
@@ -169,6 +175,7 @@ import type {
   SessionDiagnostics,
   SessionHistoryClearResponse,
   SessionMoveResponse,
+  NetworkApproval,
   SessionNotifyResponse,
   SessionPinnedResponse,
   SessionPayload,
@@ -641,6 +648,7 @@ export class SessionStore {
     model,
     thinkingLevel,
     notify,
+    networkApproval,
   }: CreateSessionOptions): Promise<SessionRecord> {
     const spaceId = spaceIdOf(requestedSpaceId);
     if (this.closing) throw httpError(503, "サーバーを終了しています");
@@ -689,6 +697,7 @@ export class SessionStore {
       title: "",
       createdAt: Date.now(),
       notify: notify === true,
+      networkApproval: networkApproval ?? agent.networkApproval ?? "ask",
     });
     this.records.set(record.id, record);
     // 作成中の定義の変更は走査に載らず、SDK は await 前の定義で作るため、公開の時点で当てる
@@ -713,6 +722,7 @@ export class SessionStore {
     titleAttempt,
     createdAt,
     notify,
+    networkApproval,
     pinned = false,
   }: {
     spaceId?: string;
@@ -727,6 +737,7 @@ export class SessionStore {
     titleAttempt?: TitleAttempt;
     createdAt: number;
     notify: boolean;
+    networkApproval: NetworkApproval;
     pinned?: boolean;
   }): SessionRecord {
     // 既存タイトルは手動として保護し (titleOriginOf)、新規は空タイトルから自動生成で始まる
@@ -745,6 +756,7 @@ export class SessionStore {
       ...(modelLabel(session.model) ? { model: modelLabel(session.model) } : {}),
       ...(session.thinkingLevel ? { thinkingLevel: session.thinkingLevel } : {}),
       ...(notify ? { notify: true } : {}),
+      ...(networkApproval === "auto" ? { networkApproval } : {}),
       ...(pinned ? { pinned: true } : {}),
       ...(titleAttempt ? { titleAttempt } : {}),
       ...(origin ? { titleOrigin: origin } : {}),
@@ -795,6 +807,7 @@ export class SessionStore {
       rewinding: false,
       compacting: false,
       notify,
+      networkApproval,
       pinned,
     };
   }
@@ -1079,6 +1092,7 @@ export class SessionStore {
       ...(current.titleAttempt ? { titleAttempt: current.titleAttempt } : {}),
       createdAt: current.createdAt,
       notify: current.notify === true,
+      networkApproval: current.networkApproval ?? "ask",
       pinned: current.pinned === true,
     });
     record.lastUsedAt = current.lastUsedAt;
@@ -1299,6 +1313,39 @@ export class SessionStore {
       },
       { sessionId: id, notify },
     );
+  }
+
+  /**
+   * 会話の通信モード。実行中でも切り替えられ、次の exec から効く。確認へ戻したら以前の承認も捨て、
+   * 自動へ変えたら待機中の承認カードも許可として進める。
+   */
+  async setNetworkApproval(record: SessionRecord, networkApproval: NetworkApproval): Promise<void> {
+    this.assertRecordLive(record);
+    if (networkAccessMode() !== "ask") {
+      throw httpError(409, "この環境では通信モードを変更できません（PI_SANDBOX_NETWORK_POLICY で固定されています）");
+    }
+    const previous = record.networkApproval;
+    record.networkApproval = networkApproval;
+    // 同じ値でも保存は省かない (前回の保存に失敗していると、再起動で古いモードへ戻るため)
+    if (previous !== networkApproval && networkApproval === "ask") this.networkAccess.revoke(record.id);
+    const failure = await this.persist(record, { jsonl: false });
+    if (failure !== undefined) {
+      // 保存できなくても確認へは倒したままにする (閉じる向きの変更を取り消さない)
+      if (networkApproval === "auto" && previous !== "auto") {
+        record.networkApproval = previous;
+        // 失敗した保存も一覧の射影へ自動を残すため、戻した値で書き直す
+        await this.persist(record, { jsonl: false });
+      }
+      this.emitResync(record);
+      throw httpError(500, `セッションの保存に失敗しました: ${this.masker.mask(failure)}`);
+    }
+    if (record.networkApproval === "auto") {
+      for (const [toolCallId, pending] of record.questions) {
+        if (pending.kind !== "network_access" || pending.settled) continue;
+        this.answerQuestion(record, toolCallId, [{ index: 0, approval: true }]);
+      }
+    }
+    this.emitResync(record);
   }
 
   /** ランタイムが使えない間も更新できるよう、SDK セッションは開かない。 */
@@ -2310,13 +2357,18 @@ export class SessionStore {
   showsNetworkAccessCard(sessionId: string, args: unknown): boolean {
     return (
       networkAccessOutcome({
-        mode: networkAccessMode(),
+        mode: this.networkModeOf(sessionId),
         sessionId,
         host: deriveNetworkAccessQuestions(args)?.[0]?.host,
         approved: this.networkAccess.isApproved(sessionId),
         isDenied: (id, host) => this.networkAccess.isDenied(id, host, this.inputGeneration(id)),
       }).kind === "ask"
     );
+  }
+
+  /** 会話の実効モード。会話を引けないときは環境の値のまま (自動とみなさない) */
+  private networkModeOf(sessionId: string | undefined): NetworkAccessMode {
+    return effectiveNetworkMode(sessionId === undefined ? undefined : this.records.get(sessionId)?.networkApproval);
   }
 
   /** 拒否の抑止を解く世代 (user メッセージの注入回数)。record より長く持ち、削除で捨てる */
@@ -2509,8 +2561,9 @@ export class SessionStore {
    */
   networkAccessHost(): NetworkAccessHost {
     return {
-      allows: (sessionId) => this.networkAccess.allows(sessionId),
-      mode: () => networkAccessMode(),
+      allows: (sessionId, ownerSessionId) =>
+        this.networkAccess.allows(sessionId, this.networkModeOf(ownerSessionId ?? sessionId)),
+      mode: (sessionId) => this.networkModeOf(sessionId),
       isApproved: (sessionId) => this.networkAccess.isApproved(sessionId),
       isDenied: (sessionId, host) => {
         // record を引けないときは抑止しない。拒否の記録は record と同じ寿命でしか意味を持たず、
@@ -3029,7 +3082,11 @@ export class SessionStore {
       cwd: this.cwdOf(record),
       masker: this.masker,
       rootCwd: this.rootCwd,
-      networkAccess: { mode: networkAccessMode(), approved: this.networkAccess.isApproved(record.id) },
+      networkAccess: {
+        mode: networkAccessMode(),
+        approved: this.networkAccess.isApproved(record.id),
+        ...(networkAccessMode() === "ask" ? { approval: record.networkApproval } : {}),
+      },
     });
   }
 

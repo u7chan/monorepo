@@ -600,6 +600,7 @@ export function createBackupService(deps: BackupServiceDeps): BackupService {
       ...(agent.icon ? { icon: agent.icon } : {}),
       ...(agent.model ? { model: agent.model } : {}),
       ...(agent.thinkingLevel ? { thinkingLevel: agent.thinkingLevel } : {}),
+      ...(agent.networkApproval ? { networkApproval: agent.networkApproval } : {}),
       ...(agent.commonSkillNames ? { commonSkillNames: [...agent.commonSkillNames] } : {}),
       ...(agent.builtinSkillNames ? { builtinSkillNames: [...agent.builtinSkillNames] } : {}),
       ...(agent.allowNaturalInvocationBuiltin === false ? { allowNaturalInvocationBuiltin: false } : {}),
