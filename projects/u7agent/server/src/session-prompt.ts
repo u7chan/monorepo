@@ -12,7 +12,7 @@ import { SPEECH_GENERATION_PROMPT_LINES } from "./speech-tools";
 
 /**
  * セッション共通の追加プロンプト (cwd 依存のため `promptSnapshot` に含めず毎回評価)。
- * 各機能の案内はツールを公開したセッションだけに載せる。
+ * 画像 / 音声 / BGM 生成・外部通信の承認・調査の案内は、ツールを公開したセッションだけに載せる。
  */
 export function appendSystemPrompt(
   rootCwd: string,

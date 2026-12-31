@@ -62,7 +62,7 @@ export interface SessionToolPlan {
 }
 
 /**
- * 公開ツールの実効 (許可リスト `undefined`=全部 ON/`[]`=全部 OFF とアプリ可否の積。子は作業ツールのみ)。
+ * 公開ツールの実効 (許可リスト `undefined`=全部 ON/`[]`=全部 OFF とアプリ可否の積。`request_network_access` だけは `bash` の有無で決め、子は作業ツールのみ)。
  * `PI_AGENT_TOOLS` の設定ミス検出 (`UnknownRemoteToolError`) を残すため作業ツールはレジストリで引かない。
  */
 export function sessionToolPlan(input: {

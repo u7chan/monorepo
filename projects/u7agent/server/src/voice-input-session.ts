@@ -1,6 +1,6 @@
 /**
- * 音声入力 Realtime セッション中継 (offer SDP で短命キー発行し answer を透過返却、docs/api-settings.md)。
- * `ek_`・SDP・キーは応答 / ログ / 診断へ出さない。
+ * 音声入力 Realtime セッション中継 (保存済みキーで短命キーを発行し、offer SDP を Calls へ渡して answer を返す。docs/api-settings.md)。
+ * 成功時の answer SDP 以外は、`ek_`・SDP・キーを応答 / ログ / 診断へ出さない。
  */
 import { readBodyText } from "./bounded-body";
 import {
