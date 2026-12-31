@@ -879,6 +879,7 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
               ) : null}
               <VersionMismatchBanner visible={app.versionMismatch} onReload={() => window.location.reload()} />
             </div>
+            {emptyPortrait ? <div aria-hidden="true" className="min-h-0" /> : null}
             <FileRefProvider rootCwd={app.health?.cwd ?? ""} cwd={app.cwd} onOpen={openFileRef} files={workFolderFiles}>
               <MarkdownImageProvider rootCwd={app.health?.cwd ?? ""} cwd={app.cwd} rawUrl={markdownImageRawUrl}>
                 <ChatArea
@@ -983,7 +984,6 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
               queuedSends={queuedSends}
               onCancelQueued={app.cancelQueued}
             />
-            {emptyPortrait ? <div aria-hidden="true" className="min-h-0" /> : null}
           </div>
           {settingsPhase !== "closed" ? (
             // 設定ページはチャットと同じマスに重ねる。退場 phase の間は mount を保ち (inert で操作と読み上げから

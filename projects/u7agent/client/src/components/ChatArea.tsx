@@ -419,14 +419,7 @@ export function ChatArea({
           singleColumn ? "px-3 pb-4" : "px-6 pb-6 wide:px-8",
         )}
       >
-        <div
-          ref={contentRef}
-          className={cn(
-            "mx-auto w-full min-w-0",
-            singleColumn ? null : "max-w-220",
-            centerEmpty && items.length === 0 ? "flex min-h-full flex-col justify-end" : null,
-          )}
-        >
+        <div ref={contentRef} className={cn("mx-auto w-full min-w-0", singleColumn ? null : "max-w-220")}>
           {items.length === 0 ? (
             <div
               className={cn(
