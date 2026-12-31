@@ -219,6 +219,13 @@ test("finds a pull request after a restart when its response and the lookup were
   const lost = await f.relay.executePublication(id);
   assert.equal(lost.stage, "pushed");
   assert.match(lost.error!, /作成できたかを確認できていません/);
+  // 復旧の前にやり直しても、未作成とは断定しない
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const retried = await f.relay.createPullRequest(id);
+    assert.equal(retried.stage, "pushed");
+    assert.match(retried.error!, /ブランチは公開済みです。PR の作成を続けられませんでした/);
+    assert.doesNotMatch(retried.error!, /作成できていません/);
+  }
 
   f.hub.intercept = undefined;
   const reopened = await f.openPublications();
@@ -226,6 +233,18 @@ test("finds a pull request after a restart when its response and the lookup were
   const found = await reopened.get(id);
   assert.equal(found.stage, "completed");
   assert.equal(found.pullRequest?.number, 1);
+  assert.equal(f.hub.pulls.length, 1);
+});
+
+test("adopts a pull request that appeared just before the retry", options, async (t) => {
+  const { f, id } = await proposed(t);
+  f.hub.intercept = (request, handle) => {
+    if (request !== CREATE_PR) return undefined;
+    handle();
+    return handle();
+  };
+  const result = await f.relay.executePublication(id);
+  assert.equal(result.stage, "completed", result.error ?? "");
   assert.equal(f.hub.pulls.length, 1);
 });
 

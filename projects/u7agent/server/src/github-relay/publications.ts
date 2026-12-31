@@ -34,6 +34,7 @@ const BRANCH_GONE =
   "一度公開したブランチが GitHub に見つかりません。削除された可能性がありますが、コミットの内容はすでに公開されています。GitHub で確かめてください";
 const PULL_REQUEST_UNCONFIRMED =
   "ブランチは公開済みですが、PR を作成できたかを確認できていません。確認し直すか、PR の作成をやり直してください（作成済みなら重複しません）";
+const RETRY_FAILED = "PR の作成を続けられませんでした。時間をおいてやり直してください";
 const BRANCH_ONLY = "ブランチは公開済みですが、PR を作成できていません。PR の作成だけをやり直せます";
 
 export interface GithubPublicationsOptions {
@@ -193,8 +194,9 @@ export async function createGithubPublications(options: GithubPublicationsOption
       if (head === undefined) return await branchMissing(record);
       if (head !== record.commitOid) return await branchChanged(record);
     } catch (error) {
-      // 要確認のまま失敗したら、ブランチを自分のものとは決めない
-      const notice = record.stage === "needs_check" ? "PR の作成を続けられませんでした" : BRANCH_ONLY;
+      // 断定できるのは push の直後だけ。やり直しでは、前回の PR が作成済みかもしれない
+      const retry = record.stage === "needs_check" ? RETRY_FAILED : `ブランチは公開済みです。${RETRY_FAILED}`;
+      const notice = record.stage === "pushed" && record.error === null ? BRANCH_ONLY : retry;
       return update(record, { error: `${notice}（${publicMessage(error)}）` });
     }
 
@@ -205,10 +207,12 @@ export async function createGithubPublications(options: GithubPublicationsOption
       created = await app.createPullRequest({ token, repository, branch, base: base.name, title, body });
     } catch (error) {
       const reason = publicMessage(error);
-      if (!(error instanceof GithubRefusal)) {
-        // 応答だけを失った場合は、作成済みの PR が見つかる。見つからなくても、作成されていないとは言えない
-        notice = PULL_REQUEST_UNCONFIRMED;
-        created = pickPullRequest(record, await app.findPullRequests({ token, repository, branch }).catch(() => []));
+      const refused = error instanceof GithubRefusal;
+      // 応答を失った場合と、すでに PR があると断られた場合 (422) は、作成済みの PR が見つかり得る
+      if (!refused || error.githubStatus === 422) {
+        const found = await app.findPullRequests({ token, repository, branch }).catch(() => undefined);
+        created = pickPullRequest(record, found ?? []);
+        if (!refused || !found) notice = PULL_REQUEST_UNCONFIRMED;
       }
       if (!created) return update(writing, { stage: "pushed", error: `${notice}（${reason}）` });
     }
