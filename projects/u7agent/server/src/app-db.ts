@@ -16,7 +16,7 @@ import {
   type ImageParameterDeclarations,
 } from "./images";
 import type { SecretKind } from "./secret-crypto";
-import { ImageParameterValuesSchema } from "./schema";
+import { ImageParameterValuesSchema, RunOutcomeSchema, type RunOutcome } from "./schema";
 import type {
   AgentDef,
   ImageParameterValues,
@@ -440,6 +440,26 @@ export type AssistantMetricsStore = Pick<
   "recordAssistantMetrics" | "loadAssistantMetrics" | "deleteAssistantMetrics"
 >;
 
+/** 実行 1 回分の実測。JSONL には残らないため、この行が正になる (docs/persistence.md) */
+export interface RunMetricsRow {
+  sessionId: string;
+  runId: string;
+  /** 実行を開始した送信。追加入力の送信は含まない */
+  initialSendId: string;
+  /** 送信の受付時刻 (epoch ms)。`startedAt` との差がキュー待ち */
+  sentAt: number;
+  startedAt: number;
+  /** null は実行中か、終了を記録できなかった実行 */
+  endedAt: number | null;
+  /** `startedAt` から `endedAt` までに含まれる回答待ちの合計 */
+  waitMs: number | null;
+  outcome: RunOutcome | null;
+  /** 分岐元から写した行。会話を横断した集計で二重に数えないために持つ */
+  copied: boolean;
+}
+
+export type RunMetricsStore = Pick<AppDb, "recordRunMetrics" | "loadRunMetrics" | "deleteRunMetrics">;
+
 export interface OpenAppDbOptions {
   /** 会話ストアと同じディレクトリ。null ならメモリ DB (テスト) */
   storeDir: string | null;
@@ -782,6 +802,20 @@ function assistantMetricsOf(row: Row): AssistantMetricsRow {
   };
 }
 
+function runMetricsOf(row: Row): RunMetricsRow {
+  return {
+    sessionId: text(row.session_id),
+    runId: text(row.run_id),
+    initialSendId: text(row.initial_send_id),
+    sentAt: Number(row.sent_at),
+    startedAt: Number(row.started_at),
+    endedAt: optionalNumber(row.ended_at),
+    waitMs: optionalNumber(row.wait_ms),
+    outcome: RunOutcomeSchema.safeParse(row.outcome).data ?? null,
+    copied: Number(row.copied) === 1,
+  };
+}
+
 /** 未知の種別は秘密側へ寄せる (復号できない行を平文として扱わない) */
 function secretOf(row: Row): SecretRow {
   return {
@@ -1113,7 +1147,7 @@ export class AppDb {
     try {
       return fn(this.#handle());
     } catch (error) {
-      console.warn(`[u7agent] app db assistant metrics failed: ${this.#sanitizeError(messageFor(error))}`);
+      console.warn(`[u7agent] app db metrics failed: ${this.#sanitizeError(messageFor(error))}`);
       return undefined;
     }
   }
@@ -2114,7 +2148,10 @@ export class AppDb {
       const variables = this.#query((db) =>
         Number(db.prepare(`DELETE FROM secrets WHERE ${sql}`).run(...args).changes),
       );
-      if (input.deleteAllMetrics) this.#query((db) => db.prepare("DELETE FROM assistant_metrics").run());
+      if (input.deleteAllMetrics) {
+        this.#query((db) => db.prepare("DELETE FROM assistant_metrics").run());
+        this.#query((db) => db.prepare("DELETE FROM run_metrics").run());
+      }
       let spaces = 0;
       for (const id of input.spaceIds) {
         spaces += this.#query((db) => Number(db.prepare("DELETE FROM spaces WHERE id = ?").run(id).changes));
@@ -2559,6 +2596,47 @@ export class AppDb {
   /** セッションの行をまとめて消す。失敗しても孤児行が残るだけで、セッションの削除は成功させる */
   deleteAssistantMetrics(sessionId: string): void {
     this.#metricsQuery((db) => db.prepare("DELETE FROM assistant_metrics WHERE session_id = ?").run(sessionId));
+  }
+
+  /** 開始時と終了時に同じキーで書く。`recordAssistantMetrics` と同じく best-effort */
+  recordRunMetrics(row: RunMetricsRow): void {
+    this.#metricsQuery((db) =>
+      db
+        .prepare(
+          `INSERT INTO run_metrics
+             (session_id, run_id, initial_send_id, sent_at, started_at, ended_at, wait_ms, outcome, copied)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(session_id, run_id) DO UPDATE SET initial_send_id = excluded.initial_send_id,
+             sent_at = excluded.sent_at, started_at = excluded.started_at, ended_at = excluded.ended_at,
+             wait_ms = excluded.wait_ms, outcome = excluded.outcome, copied = excluded.copied`,
+        )
+        .run(
+          row.sessionId,
+          row.runId,
+          row.initialSendId,
+          row.sentAt,
+          row.startedAt,
+          row.endedAt,
+          row.waitMs,
+          row.outcome,
+          row.copied ? 1 : 0,
+        ),
+    );
+  }
+
+  /** 読めないときは空で返す。行は開始順 */
+  loadRunMetrics(sessionId: string): RunMetricsRow[] {
+    const rows = this.#metricsQuery(
+      (db) =>
+        db
+          .prepare("SELECT * FROM run_metrics WHERE session_id = ? ORDER BY started_at, run_id")
+          .all(sessionId) as Row[],
+    );
+    return rows?.map(runMetricsOf) ?? [];
+  }
+
+  deleteRunMetrics(sessionId: string): void {
+    this.#metricsQuery((db) => db.prepare("DELETE FROM run_metrics WHERE session_id = ?").run(sessionId));
   }
 
   /**

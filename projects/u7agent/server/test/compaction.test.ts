@@ -7,6 +7,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { compactionSettingsFromEnv, parseCompactionTokenKnob } from "../src/session-settings";
 import { createAgentCatalog } from "../src/agents";
+import { AppDb, type RunMetricsStore } from "../src/app-db";
 import { createSecretMasker, REDACTED } from "../src/redact";
 import type { SandboxWorkspaceClient } from "../src/sandbox/client";
 import { SessionStore } from "../src/sessions";
@@ -31,10 +32,17 @@ async function runTurn(
 }
 
 /** 1 セッションだけ作った store (テストごとに独立させる) */
-async function createFixture(options: { masker?: ReturnType<typeof createSecretMasker>; stub?: StubPiOptions } = {}) {
+async function createFixture(
+  options: { masker?: ReturnType<typeof createSecretMasker>; stub?: StubPiOptions; runMetrics?: RunMetricsStore } = {},
+) {
   const catalog = createAgentCatalog();
   const pi = createStubPi({ chunkDelayMs: CHUNK_DELAY_MS, ...options.stub });
-  const store = new SessionStore({ pi, catalog, ...(options.masker ? { masker: options.masker } : {}) });
+  const store = new SessionStore({
+    pi,
+    catalog,
+    runMetrics: options.runMetrics,
+    ...(options.masker ? { masker: options.masker } : {}),
+  });
   const record = await store.create();
   return { store, record, session: pi.sessions[0] as StubSession };
 }
@@ -569,7 +577,8 @@ test("圧縮中の二重 POST と設定変更は 409 になり、実行中の圧
 });
 
 test("圧縮中の送信は送信IDで queued になり、終端処理の後に 1 回だけ pump する", async () => {
-  const { store, record } = await createFixture(withManual({ delayMs: 50 }));
+  const db = AppDb.open({ storeDir: null });
+  const { store, record } = await createFixture({ ...withManual({ delayMs: 50 }), runMetrics: db });
   const events = collect(store, record);
 
   const compacting = store.compact(record);
@@ -593,6 +602,9 @@ test("圧縮中の送信は送信IDで queued になり、終端処理の後に 
   const runStarts = events.filter((entry) => entry.type === "run_start");
   assert.equal(runStarts.length, 1, "pump は 1 回だけ");
   assert.equal(runStarts[0].data.initialSendId, queued.sendId, "応答で返した送信IDが開始送信になる");
+  const [saved] = db.loadRunMetrics(record.id);
+  assert.equal(saved.initialSendId, queued.sendId);
+  assert.ok(saved.startedAt > saved.sentAt, "キュー待ちは送信から開始までの差として残る");
 
   await store.close();
 });

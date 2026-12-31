@@ -271,6 +271,13 @@ test("分岐は親の末尾までの履歴と圧縮を複製し、再起動後�
         bff.appDb.loadAssistantMetrics(child.sessionId).map((row: { assistantId: string }) => row.assistantId),
         bff.appDb.loadAssistantMetrics(id).map((row: { assistantId: string }) => row.assistantId),
       );
+      const parentRuns = bff.appDb.loadRunMetrics(id);
+      assert.ok(parentRuns.length > 0);
+      assert.deepEqual(
+        bff.appDb.loadRunMetrics(child.sessionId),
+        parentRuns.map((row) => ({ ...row, sessionId: child.sessionId, copied: true })),
+        "実行の記録は写しと分かる形で複製する",
+      );
     } finally {
       await bff.close();
     }

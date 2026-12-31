@@ -818,6 +818,7 @@ async function openConversation(input: {
     cwdKeys: appDb,
     serveCommands: appDb,
     assistantMetrics: appDb,
+    runMetrics: appDb,
     rootCwd: cwd,
     notifications,
     titleSummary: titleSummaryGenerate ? titleSummaryHost(titleSummarySettings, titleSummaryGenerate) : null,

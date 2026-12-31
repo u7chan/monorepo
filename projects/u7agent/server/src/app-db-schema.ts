@@ -11,7 +11,7 @@ import { DEFAULT_GIT_IDENTITY } from "./git-identity";
 import { AGENT_PROMPT_LIMIT, AGENT_UPLOADED_ICONS_MAX, PROMPT_LABEL_MAX, PROMPT_TEXT_MAX } from "./schema";
 
 /** テーブル定義を変えたら上げる。新規作成と加算移行はこの版へ揃え、未知の版は作り直す */
-export const APP_DB_SCHEMA_VERSION = 56;
+export const APP_DB_SCHEMA_VERSION = 57;
 
 // 既存 DB のテーブル再構築を避けるため旧 mention 列は残し、現行アプリからは参照しない。
 /**
@@ -373,6 +373,25 @@ CREATE INDEX IF NOT EXISTS assistant_metrics_at ON assistant_metrics (at);
 `;
 
 /**
+ * 実行 1 回分の時刻・回答待ち・結末。`ended_at` が NULL の行は、実行中か途中で BFF が落ちた実行。
+ * JSONL から引き直せないため `DROP_TABLES` に入れない。
+ */
+const RUN_METRICS_TABLE = `
+CREATE TABLE IF NOT EXISTS run_metrics (
+  session_id      TEXT NOT NULL,
+  run_id          TEXT NOT NULL,
+  initial_send_id TEXT NOT NULL,
+  sent_at         INTEGER NOT NULL,
+  started_at      INTEGER NOT NULL,
+  ended_at        INTEGER,
+  wait_ms         INTEGER,
+  outcome         TEXT,
+  copied          INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (session_id, run_id)
+);
+`;
+
+/**
  * 会話タイトルの AI 要約の設定を 1 行だけ持つ。
  * **行が無い = 既定 (Off / モデル未選択 / 既定の定義)**。本会話のモデルや compaction の要約とは別の設定。
  */
@@ -567,7 +586,8 @@ ${SHARED_CONTENTS_TABLE}
 ${CLOUDFLARE_SETTINGS_TABLE}
 ${SHARED_CONTENT_SETTINGS_TABLE}
 ${SPACES_TABLE}
-${ASSISTANT_METRICS_TABLE}`;
+${ASSISTANT_METRICS_TABLE}
+${RUN_METRICS_TABLE}`;
 
 /** アプリ所有のテーブルだけを落とす (同じ DB に足した別機能のテーブルを巻き込まない) */
 const DROP_TABLES = `
@@ -968,6 +988,8 @@ export class AppDbSchema {
       this.#db.query((db) => db.exec(SHARED_CONTENT_SETTINGS_TABLE));
       this.#db.query((db) => db.exec(SPACES_TABLE));
       this.#db.query((db) => db.exec(ASSISTANT_METRICS_TABLE));
+      // v56 -> v57: 実行ごとの所要時間と結末。導入前の実行は行を持たない
+      this.#db.query((db) => db.exec(RUN_METRICS_TABLE));
       // v33 -> v34: 定型プロンプトのマスタと、エージェントからの参照
       this.#db.query((db) => db.exec(PROMPTS_TABLE));
       this.#db.query((db) => db.exec(AGENT_PROMPTS_TABLE));
