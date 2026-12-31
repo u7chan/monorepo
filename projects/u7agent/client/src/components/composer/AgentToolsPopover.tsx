@@ -1,0 +1,170 @@
+import { memo, useCallback, useRef, type RefObject } from "react";
+import { usePopoverShell, type PopoverPlaceInput, type PopoverShell } from "../../hooks/usePopoverShell";
+import { cn } from "../../lib/cn";
+import { agentToolsView, type AgentToolRow, type AgentToolsInput } from "../../lib/agentTools";
+import {
+  POPOVER_MARGIN,
+  popoverAvailableHeight,
+  popoverLeft,
+  popoverOpensAbove,
+  popoverTop,
+  popoverWidth,
+} from "../../lib/popoverPlacement";
+
+const PANEL_WIDTH = 340;
+/** 会話を隠しきらない高さ。続きは中でスクロールする */
+const PANEL_MAX_HEIGHT = 520;
+
+export type AgentToolsSource = AgentToolsInput & {
+  /** 会話の内容か、これから始める会話の内容か */
+  title: string;
+  agentName: string;
+  /** 会話の定義がまだ届いていない */
+  loading?: boolean;
+};
+
+export type AgentToolsShell = PopoverShell & { bodyRef: RefObject<HTMLDivElement | null> };
+
+/** `anchorRef` は、別のポップオーバー (エージェントの選択) が持つトリガーから開くときに渡す */
+export function useAgentToolsShell(
+  onOpen: (() => void) | undefined,
+  anchorRef?: RefObject<HTMLElement | null>,
+): AgentToolsShell {
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const size = useCallback(
+    ({ popover, trigger, viewport }: PopoverPlaceInput) => {
+      const anchor = (anchorRef?.current ?? trigger)?.getBoundingClientRect();
+      if (!anchor) return;
+      const above = popoverOpensAbove(anchor, viewport.height);
+      popover.style.width = `${popoverWidth(PANEL_WIDTH, viewport.width)}px`;
+      popover.style.maxHeight = `${Math.min(PANEL_MAX_HEIGHT, popoverAvailableHeight(anchor, viewport.height, above))}px`;
+    },
+    [anchorRef],
+  );
+  const place = useCallback(
+    ({ popover, trigger, viewport }: PopoverPlaceInput) => {
+      const anchor = (anchorRef?.current ?? trigger)?.getBoundingClientRect();
+      if (!anchor) return null;
+      const above = popoverOpensAbove(anchor, viewport.height);
+      return {
+        left: popoverLeft(anchor, popoverWidth(PANEL_WIDTH, viewport.width), viewport.width),
+        top: popoverTop(anchor, popover.getBoundingClientRect().height, above, viewport.height),
+      };
+    },
+    [anchorRef],
+  );
+  const shell = usePopoverShell(place, POPOVER_MARGIN, {
+    reposition: ({ place: placeNow }) => placeNow(),
+    exitOnBlur: ({ close }) => close(),
+    size,
+    openFocus: () => bodyRef.current,
+    onOpenChange: (open) => {
+      if (open) onOpen?.();
+    },
+  });
+  return { ...shell, bodyRef };
+}
+
+/** 見るだけの面。ツールの設定はエージェントの編集画面だけが変える */
+export function AgentToolsPopover({
+  id,
+  shell,
+  source,
+}: {
+  id: string;
+  shell: AgentToolsShell;
+  source: AgentToolsSource;
+}) {
+  const { tools, toolNames, current, githubPublishAvailable, githubPublish, title, agentName, loading } = source;
+  return (
+    <div
+      ref={shell.popoverProps.ref}
+      {...shell.exitProps}
+      // popoverProps の onKeyDown は矢印キーを項目の移動に使う。ここは項目が無く、スクロールに残す
+      onKeyDown={shell.containerProps.onKeyDown}
+      id={id}
+      popover="auto"
+      role="dialog"
+      aria-label={`${title}（${agentName}）`}
+      className="popover-panel fixed inset-auto m-0 flex-col overflow-hidden rounded-lg border border-line bg-panel text-left shadow-panel open:flex"
+    >
+      <div ref={shell.bodyRef} tabIndex={-1} className="min-h-0 scrollbar-thin overflow-y-auto p-3 outline-none">
+        <p className="m-0 text-xs font-semibold text-ink-strong singleColumn:text-sm">{title}</p>
+        {loading ? (
+          <p className="m-0 pt-1 text-2xs text-ink-muted singleColumn:text-xs">読み込んでいます…</p>
+        ) : tools.length === 0 ? (
+          <p className="m-0 pt-1 text-2xs text-warn-text singleColumn:text-xs">ツールの一覧を取得できませんでした。</p>
+        ) : (
+          <AgentTools
+            tools={tools}
+            toolNames={toolNames}
+            current={current}
+            githubPublishAvailable={githubPublishAvailable}
+            githubPublish={githubPublish}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+// 入力のたびに親が描画される。閉じている間も DOM に残る面なので、中身が同じなら作り直さない
+const AgentTools = memo(function AgentTools(input: AgentToolsInput) {
+  const view = agentToolsView(input);
+  return (
+    <div className="grid gap-2.5 text-2xs leading-4 text-ink-muted singleColumn:text-xs singleColumn:leading-5">
+      <p className="m-0">{view.allowance}</p>
+      {view.agentMissing ? <p className="m-0 text-warn-text">このエージェントは今の一覧にありません</p> : null}
+      {view.changedCount > 0 ? (
+        <div>
+          <p className="m-0 text-warn-text">開始後に設定が {view.changedCount} 件変わっています</p>
+          <p className="m-0">新しい会話から反映されます</p>
+        </div>
+      ) : null}
+      <ToolRows label="使える" rows={view.usable} />
+      <ToolRows label="使えない" rows={view.unusable} />
+      {view.missing.length > 0 ? (
+        <p className="m-0 break-words">今の一覧にないツール: {view.missing.join("、")}</p>
+      ) : null}
+      <p className="m-0 border-t border-line/60 pt-2 text-ink-faint">
+        アプリの設定を変えた直後は、実際とずれることがあります
+      </p>
+    </div>
+  );
+});
+
+function ToolRows({ label, rows }: { label: string; rows: AgentToolRow[] }) {
+  if (rows.length === 0) return null;
+  const heading = `${label}（${rows.length}）`;
+  return (
+    <section aria-label={heading} className="grid gap-1">
+      <h3 className="m-0 text-2xs font-semibold text-ink-soft singleColumn:text-xs">{heading}</h3>
+      <ul className="m-0 grid list-none gap-1.5 p-0">
+        {rows.map((row) => (
+          <li key={row.name} className="min-w-0">
+            <span className="flex min-w-0 flex-wrap items-center gap-x-1.5">
+              <span className={cn("font-mono break-all", row.usable ? "text-ink" : "text-ink-muted")}>{row.name}</span>
+              {row.change ? <ChangeBadge change={row.change} /> : null}
+            </span>
+            <span className="block">{row.description}</span>
+            {row.note ? <span className="block text-warn-text">{row.note}</span> : null}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** 色だけに頼らず、今の設定がどちらかを文字で示す */
+function ChangeBadge({ change }: { change: "on" | "off" }) {
+  return (
+    <span
+      className={cn(
+        "shrink-0 rounded border px-1.5 text-2xs leading-4",
+        change === "on" ? "border-accent/50 bg-accent-wash text-accent-text" : "border-warn/50 text-warn-text",
+      )}
+    >
+      {change === "on" ? "今はオン" : "今はオフ"}
+    </span>
+  );
+}

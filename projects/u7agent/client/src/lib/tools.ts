@@ -14,21 +14,26 @@ export const TOOL_GROUP_LABELS: Record<ToolGroup, string> = {
 };
 
 /**
- * アプリ側で使えない理由の文言。チェックを入れても使えないことを必ず含める (行は出したままにする)。
+ * アプリ側で使えない理由の文言。編集画面と会話の表示で共有する。
  * 理由にコードを返すのは API、文言を持つのはクライアント、という分担のクライアント側。
  */
-const UNAVAILABLE_NOTES: Record<ToolUnavailableReason, string> = {
-  deploy_allowlist: "この構成では無効です（PI_AGENT_TOOLS）。チェックしても使えません",
-  app_disabled: "アプリ側で無効です。チェックしても使えません",
-  no_key: "キーが未設定です。チェックしても使えません",
-  no_auth:
-    "認証が未設定です（Codex は設定 → モデルの「OpenAI Codex」からサインインが必要です）。チェックしても使えません",
+const UNAVAILABLE_REASONS: Record<ToolUnavailableReason, string> = {
+  deploy_allowlist: "この構成では無効です（PI_AGENT_TOOLS）",
+  app_disabled: "アプリ側で無効です",
+  no_key: "キーが未設定です",
+  no_auth: "認証が未設定です（Codex は設定 → モデルの「OpenAI Codex」からサインインが必要です）",
 };
 
 /** サーバーが理由コードを増やしても画面を壊さないよう、未知の値は汎用の文言へ落とす */
-export function unavailableToolNote(reason: string | undefined): string | undefined {
+export function unavailableToolReason(reason: string | undefined): string | undefined {
   if (!reason) return undefined;
-  return UNAVAILABLE_NOTES[reason as ToolUnavailableReason] ?? "いまは使えません。チェックしても使えません";
+  return UNAVAILABLE_REASONS[reason as ToolUnavailableReason] ?? "いまは使えません";
+}
+
+/** 編集画面の行に出す文言。行は出したままにするので、チェックを入れても使えないことを必ず含める */
+export function unavailableToolNote(reason: string | undefined): string | undefined {
+  const text = unavailableToolReason(reason);
+  return text === undefined ? undefined : `${text}。チェックしても使えません`;
 }
 
 /**

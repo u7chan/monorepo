@@ -101,6 +101,8 @@ export type ChatState = {
   /** セッション作成時のエージェントのスナップショット (定義を編集しても既存セッションの表示は変わらない) */
   sessionAgentId?: string;
   sessionAgentName?: string;
+  /** 作成時のツールの許可リスト。undefined は絞っていない (会話の定義が届いたかは sessionAgentId で見る) */
+  sessionAgentToolNames?: string[];
   /**
    * 直前の引き継ぎの状態 (payload の handoff)。チップ (HANDOFF.md を参照) の表示条件を
    * 会話の状態から導出するために持ち、クライアントのメモリだけで持たない。
@@ -347,6 +349,7 @@ export const initialChatState: ChatState = {
   sessionThinkingLevel: undefined,
   sessionAgentId: undefined,
   sessionAgentName: undefined,
+  sessionAgentToolNames: undefined,
   // payload を受ける前は undefined。承認の救済は出さない
   networkAccess: undefined,
   githubPublish: undefined,

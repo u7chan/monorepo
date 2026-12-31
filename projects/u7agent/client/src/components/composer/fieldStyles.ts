@@ -21,8 +21,8 @@ export const agentBoxClass = (singleColumn: boolean): string =>
   );
 
 /**
- * セッション中のラベルは選び直せないので、箱の寸法だけ借りて枠と塗りは出さない (入力欄の見た目にしない)。
+ * セッション中のラベルは選び直せないので、箱の寸法だけ借りて枠は出さない (入力欄の見た目にしない)。
  * `border-0` で消すと 2px 縮んで最初の送信で行が動くため透明な色で消し、文字色は `text-ink` から落とす。
  */
 export const agentLabelBoxClass = (singleColumn: boolean): string =>
-  cn(agentBoxClass(singleColumn), "text-ink-soft hover:bg-transparent");
+  cn(agentBoxClass(singleColumn), "text-ink-soft transition-colors hover:text-ink");

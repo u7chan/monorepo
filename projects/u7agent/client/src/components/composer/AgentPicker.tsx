@@ -6,6 +6,7 @@ import { usePopoverShell } from "../../hooks/usePopoverShell";
 import type { AgentDef } from "../../types";
 import { AgentIcon } from "../AgentIcon";
 import { MenuItem } from "../MenuItem";
+import { AgentToolsPopover, useAgentToolsShell, type AgentToolsSource } from "./AgentToolsPopover";
 import { agentBoxClass, agentFrameClass } from "./fieldStyles";
 
 /**
@@ -17,11 +18,16 @@ export function AgentPicker({
   agentId,
   singleColumn,
   onChangeAgent,
+  tools,
+  onOpenTools,
 }: {
   agents: AgentDef[];
   agentId: string;
   singleColumn: boolean;
   onChangeAgent: (agentId: string) => void;
+  /** 選択中のエージェントで使えるツール。渡すと一覧の下に入口を出す */
+  tools?: AgentToolsSource;
+  onOpenTools?: () => void;
 }) {
   const pickerId = useId();
   const triggerId = `${pickerId}-trigger`;
@@ -39,6 +45,14 @@ export function AgentPicker({
     openOnArrowKeys: true,
     openFocus: (items) => items[Math.min(Math.max(selectedIndex, 0), items.length - 1)] ?? null,
   });
+
+  const toolsId = `${pickerId}-tools`;
+  const toolsShell = useAgentToolsShell(onOpenTools, picker.triggerProps.ref);
+  const showTools = () => {
+    // 先に閉じて焦点をトリガーへ戻す。ツールの面を閉じたとき、native の復帰先がトリガーになる
+    picker.closeBySelection();
+    toolsShell.open();
+  };
 
   const selectAgent = (next: string) => {
     if (next !== agentId) onChangeAgent(next);
@@ -95,11 +109,9 @@ export function AgentPicker({
         {...picker.exitProps}
         id={pickerId}
         popover="auto"
-        role="listbox"
-        aria-labelledby={triggerId}
         className="popover-panel fixed inset-auto m-0 w-max overflow-visible rounded-lg border border-line bg-panel p-1 shadow-panel singleColumn:p-2"
       >
-        <div ref={listRef} className="scrollbar-thin overflow-y-auto">
+        <div ref={listRef} role="listbox" aria-labelledby={triggerId} className="scrollbar-thin overflow-y-auto">
           {agents.map((agent, index) => (
             <MenuItem
               key={agent.id}
@@ -113,7 +125,17 @@ export function AgentPicker({
             />
           ))}
         </div>
+        {tools ? (
+          <div className="mt-1 border-t border-line/60 pt-1">
+            <MenuItem
+              ref={picker.itemRef(agents.length)}
+              label={`${tools.agentName}が使えるツールを見る`}
+              onClick={showTools}
+            />
+          </div>
+        ) : null}
       </div>
+      {tools ? <AgentToolsPopover id={toolsId} shell={toolsShell} source={tools} /> : null}
     </>
   );
 }

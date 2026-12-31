@@ -38,9 +38,10 @@ import type {
   RunStatus,
   ThinkingLevel,
   ToolCall,
+  ToolCatalogEntry,
 } from "../types";
 import type { VoiceInputComposerPhase } from "../lib/voiceInput/composer";
-import { AgentField } from "./composer/AgentField";
+import { AgentField, type SessionAgent } from "./composer/AgentField";
 import { AttachmentChips } from "./composer/AttachmentChips";
 import { ComposerStatus } from "./composer/ComposerStatus";
 import { ModelEffortPicker } from "./composer/ModelEffortControls";
@@ -57,6 +58,8 @@ import {
 } from "./composer/VoiceInputControls";
 import { useConfirm } from "./ConfirmProvider";
 import { ArrowUpIcon, CloseIcon, CollapseIcon, ExpandIcon, PencilIcon, StopIcon } from "./icons";
+
+const NO_TOOLS: ToolCatalogEntry[] = [];
 
 export type ComposerProps = {
   activity: string;
@@ -94,9 +97,15 @@ export type ComposerProps = {
   agentId: string;
   /**
    * セッションを開いているときのエージェント表示 (作成時のスナップショット)。`settable` の間だけ
-   * 選べるプルダウンにし、それ以外は読み取り専用のラベルにする
+   * 選べるプルダウンにし、それ以外は使えるツールを見るだけのラベルにする
    */
-  sessionAgent?: { id: string; name: string; icon?: string; settable?: boolean };
+  sessionAgent?: SessionAgent;
+  /** ツールの一覧と、アプリ側の可否 (`GET /api/agents` の `tools`) */
+  toolCatalog?: ToolCatalogEntry[];
+  /** 設定で「会話からの PR 作成」が使えるか (health の値) */
+  githubPublishAvailable?: boolean;
+  /** 使えるツールの面を開いたとき。今の定義と可否を取り直す */
+  onOpenAgentTools?: () => void;
   mode: LayoutMode;
   /** 選択中 / 送信待ちの添付。アップロード中・失敗がある間は送信できない */
   attachments: Attachment[];
@@ -186,6 +195,9 @@ export function Composer({
   agents,
   agentId,
   sessionAgent,
+  toolCatalog = NO_TOOLS,
+  githubPublishAvailable = false,
+  onOpenAgentTools,
   mode,
   attachments,
   suggestion,
@@ -784,6 +796,10 @@ export function Composer({
                 singleColumn={singleColumn}
                 sessionAgent={sessionAgent}
                 onChangeAgent={onChangeAgent}
+                toolCatalog={toolCatalog}
+                githubPublishAvailable={githubPublishAvailable}
+                githubPublish={settings.githubPublish}
+                onOpenTools={onOpenAgentTools}
               />
               <SkillPicker
                 state={skills}
