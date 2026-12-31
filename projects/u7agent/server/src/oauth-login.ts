@@ -1,9 +1,6 @@
 /**
- * 設定 → モデルの OAuth サインイン (Sign in with ChatGPT)。
- *
- * SDK の公開 API (`ModelRuntime.login(provider, "oauth", interaction, { getDeviceId, agentName })` / `logout`)
- * だけを使い、資格情報の保存・更新は Pi の `auth.json` に委ねる (アプリ DB は触らない)。進行中の状態だけを
- * メモリに持ち、完了・失敗・キャンセルで公開 state を 1 回再計算する。契約は docs/model-settings.md を正とする。
+ * OAuth サインイン (`ModelRuntime.login` / `logout` のみ使用、資格情報は Pi の `auth.json` 委譲で DB 非接触)。
+ * 進行状態のみメモリ保持し、完了・失敗・キャンセルで公開 state を 1 回再計算する (docs/model-settings.md)。
  */
 import type { AuthEvent, AuthInteraction, AuthPrompt } from "@earendil-works/pi-ai";
 import { httpError, messageFor } from "./http";
@@ -59,10 +56,8 @@ const PROGRESS_MESSAGES: readonly (readonly [RegExp, string])[] = [
 const UNSUPPORTED_PROMPT_MARKER = "u7agent:unsupported-auth-prompt";
 
 /**
- * この画面でサインインを完了できる provider の許可リスト。flow が求める対話は静的な metadata に現れず、
- * 開始するまで分からないため id で許可する (fail-closed)。`select` は汎用に扱うが、`text` / `secret` を
- * 求める flow は対象外。SDK が OAuth の provider を足しても自動では増えないので、見直しが要る
- * (docs/model-settings.md#oauth-サインイン)。
+ * この画面で完了できる provider 許可リスト (対話種別は開始まで不明なため fail-closed で id 許可)。
+ * `text` / `secret` 要求は対象外。SDK 追加時も自動では増えないので見直す (docs/model-settings.md#oauth-サインイン)。
  */
 const SIGN_IN_SUPPORTED_PROVIDERS: readonly string[] = [
   "openai",
@@ -74,9 +69,8 @@ const SIGN_IN_SUPPORTED_PROVIDERS: readonly string[] = [
 ];
 
 /**
- * この画面 (設定 → モデル → プロバイダー) でサインインを完了できるか。OAuth を持たない provider と許可リストに
- * 無い provider は false で、画面はサインインの操作を出さない。開始 (`start()`) の対象判定は `supportsOAuth`
- * だけで行い、この判定は表示にしか使わない。
+ * この画面でサインインを完了できるか (表示専用)。OAuth 非対応 / 許可リスト外は false で操作を出さない。
+ * 開始 (`start()`) の対象判定は `supportsOAuth` のみで行う。
  */
 export function canSignInHere(provider: string, supportsOAuth: boolean): boolean {
   return supportsOAuth && SIGN_IN_SUPPORTED_PROVIDERS.includes(provider);
@@ -164,9 +158,8 @@ export interface OAuthLoginOptions {
   /** 公開 state の再計算。完了・失敗・キャンセルで 1 回だけ呼ぶ。例外を出さない契約 */
   refresh: () => Promise<void>;
   /**
-   * サインアウトの直後に呼ぶ。SDK の logout は auth.json の資格情報だけでなく、同じ provider の
-   * runtime API キー overlay も消すため、アプリ DB に残るキーの希望状態をここで写し直す。
-   * 反映の失敗は呼び出し側が既存の未反映 (degraded) として記録し、例外を出さない契約。
+   * サインアウト直後に呼ぶ。SDK の logout が同じ provider の runtime overlay も消すため DB 残存キーを写し直す。
+   * 反映失敗は呼び出し側が `degraded` に記録し、例外を出さない契約。
    */
   reapplyStoredKey?: (provider: string) => Promise<void>;
   /** ログへ出す前の文言境界 (可変マスカー) */
@@ -200,9 +193,8 @@ interface PendingPrompt {
 }
 
 /**
- * 1 provider 分の進行状態と SDK との対話。SDK は同じ `interaction` を通じて認可 URL を通知し、方式の選択
- * (`select`) と、コールバックが届かない場合の `manual_code` の貼り付けを待つ。貼り付けは SDK が
- * コールバックと競争させるため、応答しないまま待ち続けてよい (中断のときだけ signal で閉じる)。
+ * 1 provider 分の進行状態と SDK 対話 (`select` とコールバック未着時の `manual_code` 貼り付けを `interaction` で待機)。
+ * 貼り付けはコールバックと競争するため、中断 signal が来るまで応答せず待ち続けてよい。
  */
 class OAuthLoginSession {
   readonly provider: string;
@@ -345,9 +337,8 @@ class OAuthLoginSession {
   }
 
   /**
-   * SDK の login が成功で返ったあと、公開 state の再計算を待つ間の状態へ移す。認可 URL と貼り付け欄は
-   * 進行中の値なので先に落とし、成功の公開 (settle) は再計算の後へ回す。クライアントは成功を観測すると
-   * health / カタログの取り直しを止めるため、先に公開すると再計算前の候補が残る。
+   * login 成功後に公開 state の再計算を待つ状態へ移す (認可 URL と貼り付け欄は先に落とす)。
+   * クライアントが成功観測で再取得を止めるため、成功の公開は再計算の後へ回す。
    */
   holdSuccess(): void {
     if (this.status !== "running") return;
@@ -448,9 +439,8 @@ export class OAuthLoginService {
   }
 
   /**
-   * サインインの開始。SDK の login は応答を待たずにバックグラウンドで走らせ、完了・失敗・キャンセルで
-   * 公開 state を 1 回再計算する。最初の表示 (認可 URL / select) だけは発行まで短く待って応答へ載せる
-   * (届かなければ次の GET が拾う)。
+   * login をバックグラウンドで走らせ、終端で公開 state を 1 回再計算する。
+   * 初回表示 (認可 URL / select) だけ短く待って応答へ載せ、届かなければ次の GET が拾う。
    */
   async start(provider: string): Promise<OAuthLoginOutcome> {
     const session = await this.#lock.run(async () => {
@@ -554,9 +544,8 @@ export class OAuthLoginService {
   }
 
   /**
-   * SDK の login をバックグラウンドで走らせ、終端で公開 state を再計算する。成功は再計算が終わってから
-   * 公開する (クライアントは成功を終端として health / カタログの取り直しを 1 回で終えるため、先に
-   * 公開すると再計算前の候補が残る)。再計算を待つ間も認可 URL と貼り付け欄は落としておく。
+   * login をバックグラウンド実行し終端で公開 state を再計算する。再計算待ちの間も進行中表示は落としておく。
+   * クライアントが再計算前の候補で再取得を終えないよう、成功の公開は再計算完了後に行う。
    */
   async #run(provider: string, session: OAuthLoginSession): Promise<void> {
     const runtime = this.#runtime;

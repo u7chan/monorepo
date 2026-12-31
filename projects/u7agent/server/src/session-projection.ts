@@ -57,9 +57,7 @@ function cwdPrefix(cwd: string): string {
 }
 
 /**
- * 構造化されたパスの値用: 値全体が 1 つのパスなので、前置きの一致だけで判定できる。
- * cwd 自身は `.`、cwd 配下は `./` 付きの cwd 相対、cwd の外はそのまま (`<cwd>+backup` のような
- * 接頭辞が同じだけの別のパスを含む)。
+ * 構造化されたパス値用: cwd 自身は `.`、配下は `./` 付き相対、外 (`<cwd>+backup` 含む) はそのまま返す。
  */
 export function cwdRelativePath(path: string, cwd: string): string {
   const base = cwdPrefix(cwd);
@@ -75,9 +73,7 @@ export function toolArgsSummary(args: unknown, masker: SecretMasker, cwd: string
   if (typeof record.command === "string") {
     return `$ ${truncate(masker.mask(record.command), ARGS_TEXT_MAX)}`;
   }
-  // 畳むのはツール契約で値がパスと決まっている引数だけにする。本文 (command / output / JSON) の
-  // `<cwd>/…` に見える語はパスとは限らず (grep の検索語、case / [ ] の照合語)、`./…` へ書き換えると
-  // コピーしたコマンドの挙動が変わる。
+  // 畳むのは契約上パスと決まる引数のみ。本文の `<cwd>/…` (grep 検索語等) を書き換えるとコマンド挙動が変わる
   const path = record.path || record.file_path || record.filePath;
   if (typeof path === "string") return cwdRelativePath(masker.mask(path), cwd);
   try {
@@ -159,10 +155,8 @@ function carriesToolCard(
 }
 
 /**
- * 表示 item になるメッセージの集合。本文の無い assistant は原則として item にしないが、ツールの
- * 繰り上げ先が無いときは item にする: item にしないと、JSONL に残る確定済みのツール (停止・中断した
- * 実行を含む) が履歴と再読み込みで表示から消える。判定をここ 1 か所に置き、item の列挙と件数が
- * 食い違わないようにする。
+ * 表示 item の集合。繰り上げ先が無いと確定済みツール (停止・中断含む) が履歴で消えるため、本文なし assistant も item にする。
+ * item 列挙と件数を揃えるため判定はここ 1 箇所に置く。
  */
 export function displayableMessageSet(messages: PiSessionLike["messages"], { cwd }: { cwd: string }): Set<object> {
   const settled = new Set<string>();
@@ -170,9 +164,8 @@ export function displayableMessageSet(messages: PiSessionLike["messages"], { cwd
     if (message.role === "toolResult" && typeof message.toolCallId === "string") settled.add(message.toolCallId);
   }
   const displayable = new Set<object>();
-  // ターン (= user の次から次の user まで) で、まだ繰り上げ先の無い結果付きツールの応答。
-  // 同じターンに本文の応答が現れたら全件をそこへ繰り上げる。現れなければ最後の応答だけを
-  // item にし、それ以前の応答のツールも同ターンの繰り上げで 1 つの item にまとめる
+  // 同一ターンで繰り上げ先未定の結果付きツール応答。本文応答が出たら全件繰り上げ、
+  // 無ければ最後の応答だけを item にして以前の応答のツールもそこへまとめる
   let owners: PiSessionLike["messages"] = [];
   const closeTurn = (): void => {
     const lastOwner = owners.at(-1);
@@ -219,10 +212,8 @@ function resolveMessageMetrics(
 }
 
 /**
- * payload.messages に入らない assistant 応答の時刻 / usage / 応答時間。クライアントは未回答の ask_user
- * カードのために空の assistant バブルを合成するので、元の応答の値だけを `assistantId` で引き当てられる
- * ようにする (run の開始時刻や再読み込み時刻で代用しない)。`owners` には合成しうる応答の ID (= 表示
- * item を持たないツールカードの所有者) を渡す。
+ * `payload.messages` 外の assistant 応答のメタ。未回答 ask_user 用の空バブル合成で元応答の値を `assistantId` で引く (開始・再読込時刻で代用しない)。
+ * `owners` は合成しうる応答の ID (表示 item を持たないツールカードの所有者)。
  */
 export function unprojectedAssistantMeta(
   messages: PiSessionLike["messages"],
@@ -302,10 +293,8 @@ export function messageProjectionContext(
 }
 
 /**
- * [from, to) を履歴順に投影する。from より手前の繰り上げ元は見えないため、呼び出し側は
- * ターンの先頭 (直前の user) まで from を戻す。1 件も表示しないメッセージの tools / skillLoads は
- * 同ターン内の次の表示メッセージへ繰り上げる (件数と表示集合を変えないため)。繰り上げ先が
- * ターン内に無い応答は `displayableMessageSet` が item にするので、そこで受ける。
+ * `[from, to)` を投影する。手前の繰り上げ元は見えないため呼び出し側は直前の user まで `from` を戻す。
+ * 非表示メッセージの tools / skillLoads は同ターンの次の表示メッセージへ繰り上げる (繰り上げ先が無ければ `displayableMessageSet` が item 化)。
  */
 export function projectMessagesRange(
   messages: PiSessionLike["messages"],
@@ -543,9 +532,8 @@ interface SkillReadRef {
 }
 
 /**
- * 過去に実行されたカタログスキルの仮想パス (`.u7agent/agent-skills/<segment>/SKILL.md`) を表示名へ戻す。
- * カタログは撤去済みで、**この変換は履歴表示のためだけ**に残す (旧本文を実行可能にする互換ではない)。
- * 対象外・壊れた percent encoding は undefined を返し、呼び出し側は通常のディレクトリ名を使う。
+ * 撤去済みカタログスキルの仮想パス (`.u7agent/agent-skills/<segment>/SKILL.md`) を**履歴表示のためだけ**に表示名へ戻す (実行互換ではない)。
+ * 対象外・壊れた percent encoding は undefined (呼び出し側はディレクトリ名を使用)。
  */
 function legacyCatalogSkillName(path: string): string | undefined {
   const [appDir, skillsDir, segment, fileName] = path.split(/[\\/]/).slice(-4);
@@ -560,11 +548,8 @@ function legacyCatalogSkillName(path: string): string | undefined {
 }
 
 /**
- * read の引数がスキル読み込みかどうかを、ツール名・パスの解決・basename だけで判定する。pi の
- * `getCompactReadClassification()` のうち skill の分だけを持ち、対応するのは絶対 / 相対 / `.` / `..`
- * のみ (`~` 展開・`@` 接頭辞・`file://`・Unicode スペース正規化は非対応)。
- * ツール名の条件をここに置くのは、ライブと履歴のどちらか片方だけが read 以外を通す事故を防ぐため。
- * マスクは呼び出し側の後段で行う: 秘密値に `/` が混ざると basename 判定が壊れ得るため。
+ * `read` の引数がスキル読込かを判定 (絶対 / 相対 / `.` / `..` のみ、`~`・`@`・`file://`・Unicode 空白正規化は非対応)。
+ * ライブと履歴の食い違い防止でツール名もここで検査し、秘密値の `/` で壊れないようマスクは呼び出し側後段で行う。
  */
 export function classifySkillRead(
   args: unknown,

@@ -1,7 +1,6 @@
 /**
- * serve (UI 上の呼称は「サービス」) の状態と起動・停止。公開枠は全会話で共有の 1 本で、
- * 誰が動かしているかはサンドボックスの作業領域 (`<appdir>/serve/state.json`) の記録と
- * 「いま待受しているプロセス」の照合で決める。設計は docs/sandbox.md の serve の節を正とする。
+ * serve (「サービス」) の状態と起動・停止。公開枠は全会話で共有 1 本 (`<appdir>/serve/state.json` と待受プロセス照合)。
+ * 設計は docs/sandbox.md の serve 節が正。
  */
 import { randomBytes, createHash } from "node:crypto";
 import { createConnection } from "node:net";
@@ -184,9 +183,8 @@ export interface ServeRecord {
   pid: number;
   startedAt: number;
   /**
-   * 起動時に特定した「いま待受しているプロセス」の待受ソケット inode (昇順)。
-   * プロセスの同一性の照合はこれで行う (fd 走査を伴う PID の特定を待たずに判定できる)。
-   * この項目を持たない古い記録だけは pid + 起動時刻で照合する。
+   * 起動時の待受ソケット inode (昇順)。fd 走査なしでの同一性照合に使う。
+   * 未保持の古い記録だけは pid + 起動時刻で照合する。
    */
   inodes: number[];
   /** 起動のたびに変わる値 */
@@ -225,9 +223,8 @@ export interface ServeCommandStore {
 export type ServeProbe = () => Promise<boolean>;
 
 /**
- * TCP 接続に渡すホスト。URL の `hostname` は IPv6 リテラルを角括弧付きで返す (`[::1]`) が、
- * `net.connect` は角括弧を名前解決の対象にするため `getaddrinfo ENOTFOUND [::1]` になる。
- * ソケットへは外して渡す (URL 表記では逆に角括弧が必要)。
+ * TCP 接続に渡すホスト (IPv6 リテラルの角括弧は外す)。
+ * URL の `hostname` は `[::1]` を返すが、`net.connect` は角括弧を名前解決して失敗する。
  */
 export function tcpHost(host: string): string {
   const text = host.trim();
@@ -235,9 +232,8 @@ export function tcpHost(host: string): string {
 }
 
 /**
- * プローブ先のホスト。BFF とサンドボックスは別コンテナ / 別プロセスなので、`PI_SANDBOX_URL` の
- * ホストへ serve listen ポートで繋ぐ (ツール API のポートとは別)。解決できなければ undefined。
- * 返す値はソケットへ直接渡せる形 (IPv6 リテラルの角括弧は外す)。
+ * プローブ先ホスト (`PI_SANDBOX_URL` のホストへ serve ポートで接続する。ツール API とは別ポート)。
+ * 解決不可なら undefined。ソケット直渡しできるよう IPv6 の角括弧は外す。
  */
 export function sandboxHostFromUrl(value: string | undefined): string | undefined {
   const text = value?.trim();
@@ -338,9 +334,8 @@ function encode(value: string): string {
 }
 
 /**
- * 稼働記録を 1 行で読む。待受ソケットと PID の観測は service 本体 (`GET /v1/procs/listeners`) が行う:
- * bash 実行は Landlock の ptrace 制限で他ドメインの `/proc/<pid>/fd` を読めないため。
- * 重い fd 走査は `scan` のときだけ走らせ、状態表示は `/proc/net/tcp` の inode と記録の照合だけで分類する。
+ * 稼働記録を 1 行で読む。Landlock 制限で bash が `/proc/<pid>/fd` を読めないため、待受と PID は service 本体 (`GET /v1/procs/listeners`) が観測する。
+ * 重い fd 走査は `scan` 時だけ実行し、状態表示は `/proc/net/tcp` の inode と記録の照合で分類する。
  */
 function recordScript(): string {
   return `node --input-type=commonjs -e '${[
@@ -352,9 +347,8 @@ function recordScript(): string {
 }
 
 /**
- * バックグラウンド起動。ログは指定されたパスへ出し、起動した PID を返す。
- * 作業ディレクトリも base64 で渡す (shell へ値を直接埋め込まない。パス中の `$` やバッククォートを評価させない)。
- * デバッグ用 serve はポートを持ち、起動コマンドは `--port $U7AGENT_DEBUG_PORT` のように参照する。
+ * バックグラウンド起動 (`$` やバッククォート評価を避けるため作業ディレクトリも base64 渡し)。
+ * ログは指定パスへ出し起動 PID を返す (デバッグ用は `--port $U7AGENT_DEBUG_PORT` 参照可)。
  */
 function launchScript(input: { workdir: string; command: string; log: string; port?: number }): string {
   return `set -u
@@ -663,9 +657,8 @@ export class ServeService {
   }
 
   /**
-   * デバッグ用 serve の起動。公開枠とは別のロックの内側で、レンジ内の「lease が無く、待受も無い」
-   * 最小ポートを採番し、127.0.0.1 のループバック待受を確認してから lease を置く。
-   * 同じ会話の再起動は前のプロセスの停止と解放を確認してからでないと始めない (二重起動を作らない)。
+   * デバッグ用 serve の起動 (公開枠と別ロック内で「lease 無し・待受無し」最小ポートを採番し、127.0.0.1 待受確認後に lease 記録)。
+   * 二重起動を防ぐため、再起動は前プロセスの停止・解放を確認してから始める。
    */
   async debugStart(sessionId: string, input: { command?: string } = {}): Promise<DebugServeHandle> {
     const view = this.#view(sessionId);
@@ -780,9 +773,8 @@ export class ServeService {
   }
 
   /**
-   * 置き換えの再照合に使う不透明な値。起動世代と「いま待受しているソケット」の同一性 (listen inode) を
-   * 合わせて持つため、記録を残したまま生の bash で入れ替わった場合も確認が通らない。
-   * 到達不可 (置き換える対象が無い) は null。
+   * 置き換え再照合用の不透明トークン (到達不可は null)。
+   * 記録を残したままの入れ替えも弾けるよう、起動世代と listen inode を合わせてハッシュ化する。
    */
   #confirmationToken(observation: ServeObservation): string | null {
     if (!observation.reachable) return null;
@@ -800,11 +792,8 @@ export class ServeService {
   }
 
   /**
-   * 稼働判定は常にプローブ。記録は表示と操作権限のためだけに使い、到達可の根拠にはしない
-   * (コンテナ再作成後に記録が残っていても「稼働中」と嘘をつかないため)。
-   *
-   * `scanPids` は待受 PID の特定 (service 本体での `/proc/<pid>/fd` 走査) を伴う。状態表示では不要なので
-   * 既定は false で、停止対象の決定と起動の照合をするときだけ true にする。
+   * 稼働判定は常にプローブ (記録は表示と操作権限のみで、コンテナ再作成後の残骸を稼働中と見せない)。
+   * `scanPids` は `/proc/<pid>/fd` 走査を伴うため既定 false とし、停止対象決定・起動照合だけ true にする。
    */
   async #observe(options: { fresh?: boolean; scanPids?: boolean } = {}): Promise<ServeObservation> {
     // サンドボックス未設定は「状態を取得できない」なので、プローブより先に 503 で止める
@@ -842,9 +831,8 @@ export class ServeService {
   }
 
   /**
-   * 記録と「いま待受しているプロセス」の照合。記録があるだけでは所有者とみなさない。
-   * 根拠は待受ソケットの inode (fd 走査を伴う PID の特定を待たずに判定でき、状態表示と操作で同じ結果になる)。
-   * inode を持たない記録 (この項目より前の版が書いたもの) は一致とみなさない。
+   * 記録と待受プロセスの照合 (根拠は fd 走査不要の待受 inode で、状態表示と操作で一致させる)。
+   * inode を持たない旧版の記録は一致とみなさない。
    */
   #matches(observation: ServeObservation): boolean {
     const { record, listenInodes } = observation;
@@ -1135,10 +1123,8 @@ export class ServeService {
   }
 
   /**
-   * サンドボックスの bash 実行。作業領域の読み書きも起動・停止もこの 1 経路に集める。
-   * `scope` はこの実行が書き込める root 相対の範囲 (必須)。要求 cwd (`cwd: ""` = root) からは導出しない。
-   * `env` はこの実行の子プロセスへ足す環境変数で、起動 (launch) だけが渡す。値はコマンド文字列へ
-   * 埋めず、リクエストの別フィールドとして送る (base64 化もしない)。
+   * bash 実行の単一経路 (`scope` は必須の root 相対書込範囲で、要求 cwd からは導出しない)。
+   * `env` は起動時だけ別フィールドで送る (コマンド文字列へ埋めず base64 化もしない)。
    */
   async #run(script: string, scope: readonly SandboxWriteScopeEntry[], env?: Record<string, string>): Promise<string> {
     const sandbox = this.#requireSandbox();
