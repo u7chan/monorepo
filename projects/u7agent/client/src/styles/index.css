@@ -1297,10 +1297,12 @@
     opacity: 0;
   }
 
-  /* 全画面 dialog の中身をキーボードを除いた可視領域へ収める。dvh はキーボードで縮まない */
+  /* 全画面 dialog の中身を、可視領域 (キーボードを除く) と安全領域の重なりへ収める。dvh はキーボードで縮まない */
   .viewport-fit {
-    height: var(--fit-height, 100%);
-    transform: translateY(var(--fit-top, 0px));
+    --fit-start: max(var(--fit-top, 0px), var(--safe-top));
+    --fit-end: min(var(--fit-top, 0px) + var(--fit-height, 100dvh), 100dvh - var(--safe-bottom));
+    height: calc(var(--fit-end) - var(--fit-start));
+    transform: translateY(calc(var(--fit-start) - var(--safe-top)));
   }
   @keyframes modal-in {
     from {
