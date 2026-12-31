@@ -523,8 +523,8 @@ function imageSettingsOf(row: Row): ImageSettingsRow | undefined {
 }
 
 /**
- * 数値列の手編集 (NULL / 小数) は未設定と誤認せず破損として失敗させる (終端時刻・所要時間のみ `running` / `interrupted` で NULL 可)。
- * 半端な行を配信しないよう、成果物 3 列は `stored` のときだけ揃っている必要がある。
+ * 必須列 (`startedAt` / `keyEpoch` など) の欠落は未設定と誤認せず破損として失敗させる (終端時刻・所要時間は NULL 可)。
+ * 半端な行を配信しないよう、`stored` の行は成果物 3 列 (パス・大きさ・形式) が揃っている必要がある。
  */
 function contentTrialOf(row: Row): ContentTrialRow {
   const id = optionalText(row.id);
