@@ -320,3 +320,15 @@ test("planUploadedIcons は新形式で全置換同期し、旧形式は既存�
   assert.equal(legacy.upserts.length, 1);
   assert.equal(legacy.upserts[0]?.dataUrl, icon3);
 });
+
+test("通信モードの違いは更新になり、旧バックアップの承認ツールの名前では警告しない", () => {
+  const auto = agent("a", { networkApproval: "auto" });
+  const plan = planAgents({ current: [agent("a")], normalized: [{ agent: auto, warnings: [] }] });
+  assert.equal(plan.plan.counts.updated, 1);
+
+  const old = normalizeBackupAgent(
+    { id: "a", name: "A", description: "", systemPrompt: "", toolNames: ["bash", "request_network_access"] },
+    { promptUniverse: new Set(), model: () => "unknown", knownTools: new Set(["bash"]) },
+  );
+  assert.deepEqual(old.warnings, []);
+});
