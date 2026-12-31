@@ -50,8 +50,8 @@ importers:
         version: link:../server
     devDependencies:
       '@fontsource-variable/noto-sans-jp':
-        specifier: 5.3.2
-        version: 5.3.2
+        specifier: 6.0.2
+        version: 6.0.2
       '@tailwindcss/vite':
         specifier: ^4.3.5
         version: 4.3.5(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.18)(yaml@2.9.1))
@@ -446,8 +446,8 @@ packages:
     resolution: {integrity: sha512-IkO+/KEUvwbVpiURZg+P7zF74z5Jxe0UgJxVni+RtoHQ6IZieXaO02kmadomap/q+l6bc/jdPGGqTjhuZnuz1Q==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=24}
 
-  '@fontsource-variable/noto-sans-jp@5.3.2':
-    resolution: {integrity: sha512-cTSTDvPrhRmsn1Ks55chkQ364Tem6a0MVrFhgscMPf62CP6+vK27s3mLSZMyB0hwte7HafZ+g1EBtltPZGaJIA==}
+  '@fontsource-variable/noto-sans-jp@6.0.2':
+    resolution: {integrity: sha512-gj8BYxBwHW6qFS2d/by3GiGHrnPaC0W+gFGweLNqoFb/TBHnNPkhCr3n4W+I8rK+KyVx6JGrqMKSIZMw3pNA/w==}
 
   '@google/genai@3.6.1':
     resolution: {integrity: sha512-DQIkZkl+VoZc+RUSaJ41vRuywjQDpP0t/oUf5/ddQhNW6JsPjVULW2EgHmuJ1mrr6ACtrmUdPlqtNXF1yfKySg==}
@@ -2614,7 +2614,7 @@ snapshots:
       levn: 0.4.1
     optional: true
 
-  '@fontsource-variable/noto-sans-jp@5.3.2': {}
+  '@fontsource-variable/noto-sans-jp@6.0.2': {}
 
   '@google/genai@3.6.1':
     dependencies:
