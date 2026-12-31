@@ -1,8 +1,6 @@
 /**
- * アプリが管理する global gitconfig。`~/.config/u7agent/gitconfig` を固定パスで原子的に書き、
- * bash の子プロセスへは `GIT_CONFIG_GLOBAL` と `GIT_CONFIG_NOSYSTEM=1` でだけ見せる。
- * 置き場所をワークスペースと Landlock の write root の外に固定するのは、エージェントから書き換えられない
- * ようにするため。設計は docs/sandbox.md の「Git identity」を正とする。
+ * アプリ管理の global gitconfig (`~/.config/u7agent/gitconfig` を原子的に書き `GIT_CONFIG_GLOBAL` / `NOSYSTEM=1` でのみ公開)。
+ * エージェントから改竄されないようワークスペースと Landlock write root の外に固定する (docs/sandbox.md)。
  */
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";

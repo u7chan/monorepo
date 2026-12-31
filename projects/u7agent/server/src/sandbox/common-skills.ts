@@ -77,12 +77,8 @@ export async function planSkillsExport(
 }
 
 /**
- * root 相対のディレクトリ配下のスキルを発見する。走査規則 (hidden・node_modules のスキップ、ignore ファイル、
- * 再帰、frontmatter 検証) は SDK の loadSkillsFromDir に委譲し、返すのは SKILL.md だけにする
- * (SDK は直下の非 SKILL.md も読むが、`.agents/skills` の規約とずれるため落とす)。
- * SDK は子ディレクトリと SKILL.md の symlink を辿るため、realpath が root 外になるものは除外する。
- * 応答の path は realpath に揃え、同じ実体へ解決する重複 (symlink 経由・循環リンク) は 1 件に畳む。
- * 走査は別スレッドで実行し、循環 symlink による指数的増殖では期限で打ち切る (skills-scan.ts)。
+ * スキル発見 (走査規則は SDK の `loadSkillsFromDir` に委譲し、`SKILL.md` のみ・realpath が root 内・重複は 1 件化)。
+ * 循環 symlink の指数的増殖を期限で打ち切るため別スレッドで実行する (`skills-scan.ts`)。
  */
 export async function listWorkspaceSkills(
   rootCwd: string,
@@ -319,9 +315,8 @@ interface SkillFolderScan {
 }
 
 /**
- * フォルダ全体の決定的なダイジェスト。相対パスをソートし、エントリ種別・通常ファイルの内容ハッシュ・
- * symlink のリンク文字列を含める (隠しファイルも付随ファイルも除外しない)。参照先は辿らない。
- * 上限を超える / 読めないエントリがあるときは、変更前に拒否する。
+ * フォルダ全体の決定的ダイジェスト (隠し・付随含む全相対パスをソート、種別・内容ハッシュ・symlink 文字列を含め参照先は辿らない)。
+ * 上限超過や読取不能があれば変更前に拒否する。
  */
 async function scanSkillFolder(folder: string, limits: ArchiveLimits): Promise<SkillFolderScan> {
   const lines: string[] = [];

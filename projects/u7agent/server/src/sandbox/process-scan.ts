@@ -1,7 +1,6 @@
 /**
- * 待受ソケットと所有プロセスの観測。serve の所有者照合 (起動の確認と停止対象の特定) に使う。
- * bash 実行は Landlock の ptrace 制限で他ドメインの `/proc/<pid>/fd` を読めない (自分の子孫は読める) ため、
- * この走査だけは制限の外にいる service 本体で行う。設計は docs/sandbox.md の serve の節を正とする。
+ * 待受ソケットと所有プロセスの観測 (serve 所有者照合用、docs/sandbox.md)。
+ * bash は Landlock の ptrace 制限で他ドメインの `/proc/<pid>/fd` を読めないため service 本体で行う。
  */
 import { readFile, readdir, readlink } from "node:fs/promises";
 import { processStartedAtMsOrUnknown, statFieldsOrUnknown } from "../proc-stat";

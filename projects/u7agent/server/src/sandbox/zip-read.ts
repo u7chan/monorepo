@@ -1,8 +1,6 @@
 /**
- * 取り込み用の ZIP リーダ。外部ライブラリも `unzip` バイナリも使わない (dev / CI の test stage に無く、
- * エントリ名のエンコーディングもロケール依存)。中央ディレクトリを起点に読み、store / deflate だけを扱う。
- * 形式の検証 (署名・暗号化・Zip64・未対応圧縮・CRC・サイズ・切り詰め) はここに閉じ、
- * パスやスキルとしての妥当性は呼び出し側 (service) が判定する。
+ * 取り込み用 ZIP リーダ (test stage 不在・ロケール依存を避けるため `unzip` も外部依存も使わない)。
+ * 中央ディレクトリ起点で store / deflate のみ検証し、パスやスキル妥当性は呼び出し側が判定する。
  */
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
@@ -402,9 +400,8 @@ export interface ExtractZipEntryInput {
 }
 
 /**
- * 1 エントリを展開して `target` へ書く (ディレクトリは `target` をフォルダとして作る)。
- * ローカルヘッダと data descriptor の一致、展開結果のサイズ / CRC の一致まで確認し、
- * 不一致は壊れたアーカイブとして 400 にする。アーカイブの open / 読みの失敗は固定文言の 500 にする。
+ * 1 エントリを `target` へ展開 (ディレクトリはフォルダ作成)。ヘッダ / data descriptor / サイズ / CRC 不一致は 400。
+ * アーカイブの open / 読込失敗は固定文言の 500 にする。
  */
 export async function extractZipEntry(input: ExtractZipEntryInput): Promise<ZipExtractedEntry> {
   const handle = await open(input.archive, "r").catch((error: unknown) => rethrowArchiveIoFailure(error));
@@ -497,9 +494,8 @@ async function extractZipEntryWith(handle: FileHandle, input: ExtractZipEntryInp
 }
 
 /**
- * 1 エントリの展開結果を、ファイルへ出さずにストリームで返す (外側の ZIP へ再パックする用途)。
- * ヘッダの検証は最初の読み出しの前に済ませ、サイズと CRC-32 は最後のチャンクの後で確かめて、
- * 不一致ならストリームを失敗させる (壊れたエントリを正常終了として渡さない)。ディレクトリには使わない。
+ * 1 エントリをファイルへ出さずストリームで返す (再パック用・ディレクトリ不可)。
+ * ヘッダ検証は初回読出前に済ませ、サイズと CRC-32 不一致時は最終チャンク後にストリームを失敗させる。
  */
 export function openZipEntryStream(input: { archive: string; entry: ZipReadEntry; dataLimit: number }): Readable {
   const { entry } = input;
