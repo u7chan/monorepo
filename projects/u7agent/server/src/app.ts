@@ -763,7 +763,7 @@ function registerDomainRoutes<E extends Env, S extends Schema>(app: Hono<E, S>, 
     // pi.dev への外向き通信だけで DB に触れないため appData のゲートは通さず、
     // `:provider` より先に置いて静的パスがパラメータへ食われないようにする
     .post("/api/settings/models/catalog/refresh", modelSettingsRoutes.catalogRefresh)
-    // appDataMutation を通さないため、DB 未準備の 503 はハンドラが返す (`state: "not_stored"` なし)。
+    // appDataMutation を通さず、DB 確定前の失敗はハンドラが 503 `state: "not_stored"` で返す (DB を先に確定する)。
     // `models/:provider/...` と同階層だと既存 provider の API と衝突するため別名前空間に置く
     .post(
       "/api/settings/custom-providers",
