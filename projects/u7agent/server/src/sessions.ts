@@ -2213,8 +2213,8 @@ export class SessionStore {
   }
 
   /**
-   * 引き継ぎ後の初回受理で消費済みにして meta へ即時保存し resync を配る (未送信の破棄では戻さない)。
-   * 進行中の保存 Promise は記録単位で後続受理と共有し、失敗時のみ印を外して次の受理でやり直す。
+   * 引き継ぎ後の初回受理で消費済みにして meta へ即時保存し resync を配る (未送信の破棄でも保存失敗でも戻さない)。
+   * 進行中の保存は後続の受理も共有して待ち、失敗したら次の受理で保存だけをやり直す (未保存のまま 202 を返さない)。
    */
   private consumeHandoff(record: SessionRecord): { handoffSaving?: Promise<string | undefined> } {
     const handoff = record.meta.handoff;
