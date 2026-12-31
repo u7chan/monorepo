@@ -12,6 +12,7 @@ export type SessionRowKind =
   | "pin"
   | "rename"
   | "title-summary"
+  | "analytics"
   | "handoff"
   | "fork"
   | "export"
@@ -41,6 +42,8 @@ export type SessionRowMenuOptions = {
   titleSummary?: SessionTitleSummary;
   /** AI要約のダイアログを開けるか。false の呼び出し側は項目を出さない */
   canTitleSummary?: boolean;
+  /** 分析の受け取りがあるか (未指定 = 項目を出さない)。見るだけなので実行中でも止めない */
+  canAnalytics?: boolean;
 };
 
 /**
@@ -60,6 +63,7 @@ export function sessionRowActions(options: SessionRowMenuOptions = {}): RowMenuA
     clearHistoryBlockedReason = "",
     titleSummary,
     canTitleSummary = false,
+    canAnalytics = false,
   } = options;
   const titleStatus = sessionTitleStatusOf(titleSummary);
   const titleSummaryAction: RowMenuAction<SessionRowKind>[] = canTitleSummary
@@ -68,6 +72,16 @@ export function sessionRowActions(options: SessionRowMenuOptions = {}): RowMenuA
           kind: "title-summary",
           label: "AI要約",
           status: { text: titleStatus.text, tone: titleStatus.tone },
+          descriptionKind: "note",
+        },
+      ]
+    : [];
+  const analytics: RowMenuAction<SessionRowKind>[] = canAnalytics
+    ? [
+        {
+          kind: "analytics",
+          label: "会話を分析",
+          description: "ターンごとの時間とトークンの推移を見ます",
           descriptionKind: "note",
         },
       ]
@@ -122,6 +136,7 @@ export function sessionRowActions(options: SessionRowMenuOptions = {}): RowMenuA
     { kind: "pin", label: pinned ? "ピン留めを解除" : "ピン留め" },
     { kind: "rename", label: "名前を変更" },
     ...titleSummaryAction,
+    ...analytics,
     ...handoff,
     ...fork,
     ...exportAction,

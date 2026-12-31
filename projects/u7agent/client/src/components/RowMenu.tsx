@@ -12,6 +12,7 @@ import { cn } from "../lib/cn";
 import { visibleClips } from "../lib/popoverAnchor";
 import { MenuItem } from "./MenuItem";
 import {
+  ChartIcon,
   CheckIcon,
   CopyIcon,
   DownloadIcon,
@@ -45,6 +46,7 @@ const ACTION_ICONS: Record<RowMenuActionKind, ReactNode> = {
   "clear-history": <EraserIcon />,
   fork: <GitBranchIcon />,
   export: <DownloadIcon small />,
+  analytics: <ChartIcon />,
   delete: <TrashIcon />,
   "new-chat": <PlusIcon />,
   sync: <RefreshIcon />,

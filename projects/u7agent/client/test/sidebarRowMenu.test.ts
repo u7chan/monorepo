@@ -279,3 +279,13 @@ test("AI要約の項目は状態の文字を添え、操作を渡した行だけ
   assert.ok(disabled.includes("無効"), "Off の状態が無効にならない");
   assert.ok(!renderSessionRow({ titleSummary: done }).includes("AI要約"), "操作を渡していないのに項目が出る");
 });
+
+test("分析は受け取りがある行だけに出し、実行中でも止めない", () => {
+  assert.equal(
+    sessionRowActions({}).some((action) => action.kind === "analytics"),
+    false,
+  );
+  const analytics = sessionRowActions({ canAnalytics: true }).find((action) => action.kind === "analytics");
+  assert.equal(analytics?.label, "会話を分析");
+  assert.notEqual(analytics?.disabled, true);
+});

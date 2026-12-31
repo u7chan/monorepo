@@ -582,3 +582,49 @@ export const SessionDiagnosticsSchema = z.object({
   raw: z.object({ available: z.boolean(), bytes: z.number().optional() }),
 });
 export type SessionDiagnostics = z.infer<typeof SessionDiagnosticsSchema>;
+/** ターンの状態。`interrupted` は終了を記録できずに途切れた実行、`unrecorded` は時間の記録を持たない旧履歴 */
+export const AnalyticsTurnStateSchema = z.enum([
+  "completed",
+  "stopped",
+  "error",
+  "running",
+  "interrupted",
+  "unrecorded",
+]);
+export type AnalyticsTurnState = z.infer<typeof AnalyticsTurnStateSchema>;
+/** 1 ターン = 実行 1 回。旧履歴は user メッセージごとに区切る */
+export const AnalyticsTurnSchema = z.object({
+  /** ターンを開いた履歴 entry の id (発言への移動に使う) */
+  entryId: z.string(),
+  runId: z.string().optional(),
+  /** 依頼文の先頭 (マスク済み・1 行)。本文が無いターンは空 */
+  label: z.string(),
+  at: z.number().optional(),
+  state: AnalyticsTurnStateSchema,
+  /** 終わった実行だけが持つ。`durationMs` は回答待ちとキュー待ちを含まない */
+  timing: z.object({ durationMs: z.number(), waitMs: z.number(), queueMs: z.number() }).optional(),
+  responses: z.number(),
+  /** 4 区分は重ならない (`input` はキャッシュを使わなかった入力) */
+  tokens: z.object({ input: z.number(), output: z.number(), cacheRead: z.number(), cacheWrite: z.number() }),
+  /** 料金表の無いモデルの応答は 0 として足す */
+  costUsd: z.number(),
+  models: z.array(z.string()),
+});
+export type AnalyticsTurn = z.infer<typeof AnalyticsTurnSchema>;
+/** 応答 1 件でモデルへ渡した量。`turn` は `turns` の index */
+export const AnalyticsContextPointSchema = z.object({ turn: z.number(), tokens: z.number() });
+export type AnalyticsContextPoint = z.infer<typeof AnalyticsContextPointSchema>;
+/** 圧縮・リセットの位置。`beforePoint` は `context` の何番目の手前か */
+export const AnalyticsMarkSchema = z.object({ kind: z.enum(["compaction", "reset"]), beforePoint: z.number() });
+export type AnalyticsMark = z.infer<typeof AnalyticsMarkSchema>;
+export const SessionAnalyticsSchema = z.object({
+  sessionId: z.string(),
+  /** 現在のモデルの上限。過去の応答のモデルとは違うことがある */
+  contextWindow: z.number().optional(),
+  turns: z.array(AnalyticsTurnSchema),
+  context: z.array(AnalyticsContextPointSchema),
+  marks: z.array(AnalyticsMarkSchema),
+  /** 記録はあるが、送り直しなどで現在の履歴に無い実行の数 (集計に含めない) */
+  omittedRuns: z.number(),
+});
+export type SessionAnalytics = z.infer<typeof SessionAnalyticsSchema>;

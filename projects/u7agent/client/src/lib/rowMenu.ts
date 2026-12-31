@@ -19,6 +19,7 @@ export type RowMenuActionKind =
   | "clear-history"
   | "fork"
   | "export"
+  | "analytics"
   | "delete"
   | "new-chat"
   | "sync"

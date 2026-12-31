@@ -144,6 +144,11 @@
   --color-danger: var(--c-danger);
   --color-danger-text: var(--c-danger-text);
   --color-backdrop: var(--c-backdrop);
+  /* グラフの系列色。並び順と 2 組の値で色覚・コントラストを検証しているので、1 色だけ差し替えない */
+  --color-viz-1: light-dark(#257de0, #338ced);
+  --color-viz-2: light-dark(#f47230, #e76624);
+  --color-viz-3: light-dark(#00b894, #00a888);
+  --color-viz-4: light-dark(#f2a600, #d28e05);
   /* ダーク系だけ半径を 24px まで縮める。半径を残して濃さだけ落とす案は採らない: ぼかしの
    * 裾が長いままで、1/255 の段が入力欄の角丸に沿った等高線として残る */
   --shadow-panel: var(--c-shadow-panel);
@@ -1382,6 +1387,19 @@
   .virtual-item {
     @apply absolute inset-x-0 top-0;
     transform: translateY(var(--virtual-start));
+  }
+  /* 発言へ移動した先を 1 回だけ示す (色だけで、位置は動かさない) */
+  .chat-jump-flash {
+    @apply rounded-lg;
+    animation: chat-jump-flash 1600ms ease-out;
+  }
+  @keyframes chat-jump-flash {
+    from {
+      background-color: var(--c-accent-wash);
+    }
+    to {
+      background-color: transparent;
+    }
   }
 
   /* 「最新のメッセージへ移動」ボタンの出入り (下からふわっと出て、下へふわっと消える)。退場の終わりを
