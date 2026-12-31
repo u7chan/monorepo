@@ -89,6 +89,10 @@ const NOT_STARTED =
 /** 承認の後の記録。`prepared` のままなら、公開の指示が中継に届いたかが分からない */
 export function publicationStateOf(publication: GithubPublication): GithubPublicationState {
   const { stage, pullRequest, error, published } = publication;
-  if (stage === "prepared") return { stage: "needs_check", pullRequest, error: NOT_STARTED, published };
-  return { stage, pullRequest, error, published };
+  if (stage === "prepared") {
+    return { stage: "needs_check", pullRequest, error: NOT_STARTED, published, retryable: false };
+  }
+  // すでに PR があるときは、GitHub で確かめてもらう
+  const retryable = (stage === "pushed" || stage === "needs_check") && pullRequest === null;
+  return { stage, pullRequest, error, published, retryable };
 }

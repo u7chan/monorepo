@@ -4,7 +4,6 @@ import { isPendingAskUserCard } from "../../lib/askUser";
 import { cn } from "../../lib/cn";
 import { messageFor } from "../../lib/errors";
 import {
-  canRetryPullRequest,
   diffLineKinds,
   fileChangeLabel,
   isUnsettledPublication,
@@ -186,7 +185,7 @@ function PullRequestRecordView({
   const record = pullRequestRecordOf(card, pullRequest, state);
   const { publicationId } = pullRequest;
   // 分岐で複製されたカードからは、サーバーもやり直しを受け付けない
-  const retryable = canRetryPullRequest(state) && pullRequest.sessionId === github?.sessionId;
+  const retryable = state?.retryable === true && pullRequest.sessionId === github?.sessionId;
 
   // 会話に残るのはツールが終わった時点の状態。停止の後に進んだ分は、表示したときに 1 回だけ確かめる
   const refreshed = useRef(false);

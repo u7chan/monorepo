@@ -170,7 +170,7 @@ async function confirmPublication(
       // 未公開と言えるのは、公開の記録が無いときだけ
       if ((error as { statusCode?: unknown }).statusCode === 404) {
         const message = `${reason}。GitHub へは何も公開していません`;
-        return { stage: "failed", pullRequest: null, error: message, published: false };
+        return { stage: "failed", pullRequest: null, error: message, published: false, retryable: false };
       }
       failures += 1;
       continue;
@@ -187,7 +187,7 @@ async function confirmPublication(
     failures = cancelled ? 0 : failures + 1;
   }
   const message = `${reason}。中継に届かず、公開できたかを確認できていません`;
-  return { stage: "needs_check", pullRequest: null, error: message, published: false };
+  return { stage: "needs_check", pullRequest: null, error: message, published: false, retryable: false };
 }
 
 /** 承認された内容を公開する。始めたら取り消せず、停止しても中継の処理は続く */
@@ -199,7 +199,13 @@ async function publishApproved(
 ): Promise<{ state: GithubPublicationState; detached: boolean }> {
   const { relay, masker } = host;
   const pollMs = host.pollMs ?? POLL_MS;
-  let state: GithubPublicationState = { stage: "pushing", pullRequest: null, error: null, published: false };
+  let state: GithubPublicationState = {
+    stage: "pushing",
+    pullRequest: null,
+    error: null,
+    published: false,
+    retryable: false,
+  };
   let detach = (): void => {};
   const stopped = new Promise<"stopped">((resolve) => {
     detach = () => resolve("stopped");

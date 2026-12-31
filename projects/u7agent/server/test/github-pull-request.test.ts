@@ -600,7 +600,14 @@ test("retries only the pull request from the card, with the PIN and the switch o
   const result = await h.settled();
   assert.equal(result.isError, true);
   assert.match(result.text, /カード/);
-  const id = (await h.record()).pullRequest!.publicationId;
+  const { publicationId: id, result: pushed } = (await h.record()).pullRequest!;
+  assert.equal(pushed?.retryable, true);
+  const unclear = h.relay.publications.get(id)!;
+  h.relay.publications.set(id, { ...unclear, stage: "needs_check" });
+  assert.equal((await h.call("GET", `/api/github/publications/${id}`)).body.retryable, true);
+  h.relay.publications.set(id, { ...unclear, stage: "needs_check", pullRequest: PULL_REQUEST });
+  assert.equal((await h.call("GET", `/api/github/publications/${id}`)).body.retryable, false);
+  h.relay.publications.set(id, unclear);
   const retry = (pin: string) =>
     h.call("POST", `/api/sessions/${h.sessionId}/github-publications/${id}/pull-request`, { pin });
   assert.equal((await retry("wrong")).status, 403);
@@ -679,6 +686,7 @@ test("gives up without claiming anything when the relay cannot cancel", async (t
   for (const refreshed of [await h.call("GET", path), await h.call("POST", `${path}/check`)]) {
     assert.equal(refreshed.body.stage, "needs_check", "始まっていないものを公開中と見せない");
     assert.match(String(refreshed.body.error), /確認できていません/);
+    assert.equal(refreshed.body.retryable, false, "中継が断るやり直しを勧めない");
   }
 });
 

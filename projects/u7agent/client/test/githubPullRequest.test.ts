@@ -8,13 +8,7 @@ import { chatReducer } from "../src/hooks/chatReducer";
 import { isOpenQuestionCard, pendingAskUserQuestionCount } from "../src/lib/askUser";
 import { initialChatState, type ChatState } from "../src/lib/chatState";
 import type { ToolCard } from "../src/lib/chatTypes";
-import {
-  canRetryPullRequest,
-  diffLineKinds,
-  fileChangeLabel,
-  pullRequestRecordOf,
-  splitDiff,
-} from "../src/lib/githubPullRequest";
+import { diffLineKinds, fileChangeLabel, pullRequestRecordOf, splitDiff } from "../src/lib/githubPullRequest";
 import { visibleText } from "../src/lib/visibleName";
 import type { GithubPublicationState, GithubPullRequestCard } from "../src/types";
 
@@ -78,6 +72,7 @@ const state = (overrides: Partial<GithubPublicationState>): GithubPublicationSta
   pullRequest: null,
   error: null,
   published: true,
+  retryable: false,
   ...overrides,
 });
 const APPROVED = [{ index: 0, approval: true }];
@@ -127,7 +122,7 @@ test("never claims that nothing was published unless that is known", () => {
 });
 
 test("lets the user continue only a publication that has no pull request yet", () => {
-  const pushed = state({ stage: "pushed", error: "PR を作成できていません" });
+  const pushed = state({ stage: "pushed", error: "PR を作成できていません", retryable: true });
   const html = render(cardOf({ phase: "failed", answers: APPROVED, pullRequest: pullRequest({ result: pushed }) }));
   assert.match(html, /PR の作成を続ける/);
   const copied = pullRequest({ sessionId: "parent", result: pushed });
@@ -137,10 +132,12 @@ test("lets the user continue only a publication that has no pull request yet", (
     "分岐で複製されたカードからは続けられない",
   );
   assert.match(html, /tree\/u7agent\/0123456789abcdef/);
-  assert.equal(canRetryPullRequest(state({ stage: "needs_check" })), true);
-  assert.equal(canRetryPullRequest(state({ stage: "needs_check", pullRequest: { number: 1, url: "u" } })), false);
-  assert.equal(canRetryPullRequest(state({ stage: "failed" })), false);
-  assert.equal(canRetryPullRequest(state({ stage: "completed" })), false);
+  const unstarted = state({ stage: "needs_check", error: "確認できていません", published: false });
+  const waiting = render(
+    cardOf({ phase: "failed", answers: APPROVED, pullRequest: pullRequest({ result: unstarted }) }),
+  );
+  assert.match(waiting, /状態を確かめる/);
+  assert.doesNotMatch(waiting, /PR の作成を続ける|type="password"/, "中継が断る操作は出さない");
   assert.doesNotMatch(
     render(cardOf({ answers: APPROVED, pullRequest: pullRequest({ result: state({ stage: "pushing" }) }) })),
     /状態を確かめる/,

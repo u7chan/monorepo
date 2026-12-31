@@ -64,11 +64,6 @@ export function isUnsettledPublication(state: GithubPublicationState | undefined
   return state !== undefined && state.stage !== "completed" && state.stage !== "failed";
 }
 
-/** PR の作成だけをやり直せるか。すでに PR があるときは、GitHub で確かめてもらう */
-export function canRetryPullRequest(state: GithubPublicationState | undefined): boolean {
-  return (state?.stage === "pushed" || state?.stage === "needs_check") && state.pullRequest === null;
-}
-
 export function pullRequestBranchUrl({ repository, branch }: GithubPullRequestCard): string {
   return `https://github.com/${repository}/tree/${branch}`;
 }

@@ -14,6 +14,8 @@ export const GithubPublicationStateSchema = z.object({
   error: z.string().nullable(),
   /** 確認した内容のコミットが、GitHub にあることを確かめた */
   published: z.boolean(),
+  /** 中継が PR の作成だけのやり直しを受け付けるか */
+  retryable: z.boolean(),
 });
 export type GithubPublicationState = z.infer<typeof GithubPublicationStateSchema>;
 
