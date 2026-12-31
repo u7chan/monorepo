@@ -166,11 +166,11 @@
             "paths": [
               {
                 "name": "node:child_process",
-                "message": "BFF は子プロセスを起こさない。例外は server/src/sandbox/ と server/src/cloudflared.ts だけ (docs/service-tunnel.md)"
+                "message": "BFF は子プロセスを起こさない。例外は server/src/sandbox/、server/src/github-relay/git-runner.ts、server/src/cloudflared.ts だけ (docs/service-tunnel.md)"
               },
               {
                 "name": "child_process",
-                "message": "BFF は子プロセスを起こさない。例外は server/src/sandbox/ と server/src/cloudflared.ts だけ (docs/service-tunnel.md)"
+                "message": "BFF は子プロセスを起こさない。例外は server/src/sandbox/、server/src/github-relay/git-runner.ts、server/src/cloudflared.ts だけ (docs/service-tunnel.md)"
               }
             ]
           }
@@ -180,6 +180,7 @@
     {
       "files": [
         "server/src/sandbox/**/*.{ts,tsx}",
+        "server/src/github-relay/git-runner.ts",
         "server/src/cloudflared.ts"
       ],
       "rules": {

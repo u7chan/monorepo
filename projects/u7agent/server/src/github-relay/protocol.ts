@@ -1,0 +1,110 @@
+/**
+ * BFF と GitHub 中継の契約。中継の役割と検査の理由は docs/github-relay.md を正とする。
+ */
+import { z } from "zod";
+
+export const GITHUB_RELAY_DEFAULT_PORT = 9419;
+export const GITHUB_RELAY_TOKEN_MIN_LENGTH = 16;
+
+const MIB = 1024 * 1024;
+
+export interface GithubRelayLimits {
+  /** 受け取る bundle のサイズ */
+  bundleBytes: number;
+  /** bundle に入れてよいオブジェクト数 */
+  objects: number;
+  /** コミットで増えるオブジェクトと、変更前後のファイルの、展開後の合計サイズ */
+  expandedBytes: number;
+  files: number;
+  /** 変更前後のファイルの合計行数。中継本体が行に分ける前に確かめる */
+  lines: number;
+  /** BFF へ渡す、変更後のファイル本文の合計 */
+  contentBytes: number;
+  diffBytes: number;
+  /** base の 1 回の取得で書けるファイルサイズ */
+  basePackBytes: number;
+  /** 全リポジトリの base のキャッシュの合計 */
+  baseCacheBytes: number;
+  /** git 1 プロセスの仮想メモリ */
+  gitMemoryBytes: number;
+  candidates: number;
+  /** 同時に受け付ける要求。検査そのものは 1 件ずつ行う */
+  pendingRequests: number;
+  baseFetchMs: number;
+  gitCommandMs: number;
+  candidateTtlMs: number;
+}
+
+export const GITHUB_RELAY_LIMITS: GithubRelayLimits = {
+  bundleBytes: 20 * MIB,
+  objects: 10_000,
+  expandedBytes: 50 * MIB,
+  files: 300,
+  lines: 500_000,
+  contentBytes: 8 * MIB,
+  diffBytes: MIB,
+  basePackBytes: 1024 * MIB,
+  baseCacheBytes: 2048 * MIB,
+  gitMemoryBytes: 2048 * MIB,
+  candidates: 20,
+  pendingRequests: 4,
+  baseFetchMs: 5 * 60_000,
+  gitCommandMs: 60_000,
+  candidateTtlMs: 60 * 60_000,
+};
+
+const PersonSchema = z.object({ name: z.string(), email: z.string(), date: z.string() });
+
+export const GithubCandidateSchema = z.object({
+  id: z.uuid(),
+  repository: z.object({ id: z.number().int().positive(), owner: z.string(), repo: z.string() }),
+  /** `oid` は検査したときの base の先頭 */
+  base: z.object({ name: z.string(), oid: z.string() }),
+  commit: z.object({
+    oid: z.string(),
+    parentOid: z.string(),
+    message: z.string(),
+    author: PersonSchema,
+    committer: PersonSchema,
+  }),
+  files: z.array(
+    z.object({
+      path: z.string(),
+      status: z.enum(["added", "modified", "deleted"]),
+      /** git のファイルモード。無い側は `000000` */
+      oldMode: z.string(),
+      newMode: z.string(),
+      additions: z.number().int(),
+      deletions: z.number().int(),
+    }),
+  ),
+  diff: z.string(),
+  expiresAt: z.string(),
+});
+
+export type GithubCandidate = z.infer<typeof GithubCandidateSchema>;
+export type GithubCandidateFile = GithubCandidate["files"][number];
+
+/** 作成の応答。`contents` は変更後の全ファイルの本文で、BFF が登録済みの秘密値と照合するためだけに使う */
+export const GithubCandidateCreatedSchema = z.object({
+  candidate: GithubCandidateSchema,
+  contents: z.array(z.string()),
+});
+
+export type GithubCandidateCreated = z.infer<typeof GithubCandidateCreatedSchema>;
+
+/** 送った内容を直せば通る拒否。`message` は理由と対処で、エージェントへそのまま返す */
+export class GithubRelayRejection extends Error {
+  readonly statusCode = 422;
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = "GithubRelayRejection";
+  }
+}
+
+export const ONE_COMMIT_HINT =
+  "1 つの PR は 1 コミットに限ります。取り込み先の最新を `git fetch origin <base>` で取得し、" +
+  "`git rebase origin/<base>` のあと `git reset --soft origin/<base>` と `git commit` で 1 つにまとめてください";

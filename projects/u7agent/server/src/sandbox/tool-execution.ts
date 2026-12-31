@@ -132,6 +132,7 @@ export function createToolExecution(
       // ラッパーの制御変数は injected より後に置き、子から再注入させない
       const env: NodeJS.ProcessEnv = { ...context.env, ...injected, ...landlock };
       delete env.PI_SANDBOX_TOKEN;
+      delete env.PI_GITHUB_RELAY_TOKEN;
       delete env[SECRET_MASTER_KEY_ENV];
       delete env[SECRET_MASTER_KEY_FILE_ENV];
       return { ...context, env };

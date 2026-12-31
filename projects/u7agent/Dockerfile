@@ -60,7 +60,8 @@ RUN node scripts/install-browser.mjs /ms-playwright
 FROM browser AS test-base
 # Landlock ラッパー (scripts/landlock-exec.py) は python3 で動く。テストの skip に頼らず、
 # ビルド時の probe (下の RUN) でラッパーの同梱とカーネルの対応可否を検査する。
-RUN apt-get update && apt-get install -y --no-install-recommends python3 \
+# git が無いと、git を使うテスト (GitHub 中継の検査など) がすべて skip になる。
+RUN apt-get update && apt-get install -y --no-install-recommends python3 git \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=fd /usr/local/bin/fd /usr/local/bin/fd
 # server のテストがルートの scripts/ を読む (dependencies は client/ と server/ しか持たない)
