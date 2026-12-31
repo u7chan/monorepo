@@ -1,7 +1,6 @@
 /**
- * ダウンロード ZIP の除外規則。ワークスペース全体をそのまま配ると再生成できるものと依存が大半を占めるため、
- * **ベース名の完全一致・全階層**で落とす（パス指定や glob は持たない。判定は 1 箇所に閉じる）。
- * 実効値は設定ストア（`archive-settings.ts`）が 1 つに決め、health・download / check・walk が同じ値を使う。
+ * ダウンロード ZIP の除外規則。パス / glob は持たず**ベース名の完全一致・全階層**で落とす。
+ * 実効値は `archive-settings.ts` が一意に決め、health・download / check・walk で共有する。
  */
 import { ARCHIVE_EXCLUDE_MAX_NAMES, isValidEntryName, SANDBOX_MAX_ENTRY_NAME_LENGTH } from "./sandbox/protocol";
 

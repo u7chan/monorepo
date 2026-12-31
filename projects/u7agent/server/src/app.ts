@@ -132,9 +132,8 @@ export * from "./schema";
 export type { CreateBffAppOptions };
 
 /**
- * アプリデータ (SQLite) を読む API の入口。開けていないときは 503 にして、空のカタログへ
- * 黙って落とさない (会話ストアの storeError と同じ規約)。変更系のルートでは、何も変わっていないことを
- * 応答契約 (`{ error, state: "not_stored" }`) でも示す。
+ * アプリ DB が開けないときは空に落とさず 503 を返す (会話ストアの storeError と同じ規約)。
+ * `notStored` の変更系ルートは未変更を示す `{ error, state: "not_stored" }` で返す。
  */
 function appDataGuard(appDb: AppDb, { notStored = false }: { notStored?: boolean } = {}): MiddlewareHandler {
   return async (c, next) => {
@@ -764,10 +763,8 @@ function registerDomainRoutes<E extends Env, S extends Schema>(app: Hono<E, S>, 
     // pi.dev への外向き通信だけで DB に触れないため appData のゲートは通さず、
     // `:provider` より先に置いて静的パスがパラメータへ食われないようにする
     .post("/api/settings/models/catalog/refresh", modelSettingsRoutes.catalogRefresh)
-    // カスタムプロバイダー。アプリ DB を先に確定し、DB を読めないときの 503 はハンドラが返す
-    // (appDataMutation を通さないので `state: "not_stored"` は付かない)。
-    // `models/:provider/...` と同じ深さに param ルートを並べると、provider id がパス接頭辞と
-    // 同じ既存 provider の API を食うため、別の名前空間に置く
+    // appDataMutation を通さないため、DB 未準備の 503 はハンドラが返す (`state: "not_stored"` なし)。
+    // `models/:provider/...` と同階層だと既存 provider の API と衝突するため別名前空間に置く
     .post(
       "/api/settings/custom-providers",
       jsonBodyValidator(CreateCustomProviderBodySchema, requestBodyValidationHook),
