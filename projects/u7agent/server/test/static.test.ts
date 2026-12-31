@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
+import { gunzipSync } from "node:zlib";
 import { createBffApp } from "../src/app";
 
 const INDEX_HTML = "<html><body>index</body></html>";
@@ -203,5 +204,27 @@ test("missing client build answers 503 for page URLs too", async () => {
 
     // 拡張子ありはビルドが無くても index.html を返さない
     await assertNotFound(await request("/nope.txt", { headers: { Accept: BROWSER_ACCEPT } }), "/nope.txt");
+  });
+});
+
+test("対応する要求には JS と API の応答を gzip で返し、本文は変えない", async () => {
+  const script = `console.log("${"u7agent".repeat(1_000)}");`;
+  await withDist({ "index.html": INDEX_HTML, "assets/app.js": script }, async (request) => {
+    const gzip = { headers: { "Accept-Encoding": "gzip, br" } };
+    const asset = await request("/assets/app.js", gzip);
+    assert.equal(asset.headers.get("content-encoding"), "gzip");
+    assert.match(asset.headers.get("vary") ?? "", /accept-encoding/i, "圧縮の有無を中間のキャッシュで混ぜない");
+    assert.equal(asset.headers.get("cache-control"), "public, max-age=31536000, immutable");
+    const bytes = Buffer.from(await asset.arrayBuffer());
+    assert.ok(bytes.byteLength < script.length);
+    assert.equal(gunzipSync(bytes).toString(), script);
+
+    const api = await request("/api/health", gzip);
+    assert.equal(api.headers.get("content-encoding"), "gzip");
+    assert.equal(typeof JSON.parse(gunzipSync(Buffer.from(await api.arrayBuffer())).toString()), "object");
+
+    const plain = await request("/assets/app.js");
+    assert.equal(plain.headers.get("content-encoding"), null, "対応を名乗らない要求には圧縮しない");
+    assert.equal(await plain.text(), script);
   });
 });

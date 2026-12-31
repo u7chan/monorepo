@@ -193,6 +193,8 @@ export function ChatArea({
     overscan: 8,
     useAnimationFrameWithResizeObserver: true,
   });
+  // docs/frontend.md#全履歴のタイムラインと仮想スクロール
+  virtualizer.shouldAdjustScrollPositionOnItemSizeChange = follow ? () => false : undefined;
   const totalSize = virtualizer.getTotalSize();
 
   const loadOlderRef = useRef(onLoadOlder);
