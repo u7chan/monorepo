@@ -75,11 +75,9 @@ export function NetworkApprovalPicker({
         <span className="shrink-0 translate-y-px [&>svg]:size-3">
           <GlobeIcon />
         </span>
-        {/* 狭い幅ではモデル名の幅を残すため、既定の確認は文字を省く。自動は色だけに頼らず文字でも示す */}
+        {/* 狭い幅ではモデル名の幅を残すため、既定の Ask は文字を省く。Auto は色だけに頼らず文字でも示す */}
         {singleColumn && value === "ask" ? null : (
-          <span className="whitespace-nowrap">
-            {singleColumn ? networkApprovalLabel(value) : `通信: ${networkApprovalLabel(value)}`}
-          </span>
+          <span className="whitespace-nowrap">{networkApprovalLabel(value)}</span>
         )}
       </button>
       <div

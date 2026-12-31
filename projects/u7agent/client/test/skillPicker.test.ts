@@ -21,13 +21,14 @@ const SINGLE_COLUMN = { width: 390, height: 844 };
 
 test("skillPickerWidth は viewport が狭いときだけ余白を残して縮める", () => {
   assert.equal(skillPickerWidth(DESKTOP.width), SKILL_PICKER_WIDTH);
-  assert.equal(skillPickerWidth(390), SKILL_PICKER_WIDTH, "余白 8px を残しても収まる幅はそのまま");
+  assert.equal(skillPickerWidth(SKILL_PICKER_WIDTH + 16), SKILL_PICKER_WIDTH, "余白 8px を残しても収まる幅はそのまま");
+  assert.equal(skillPickerWidth(390), 374);
   assert.equal(skillPickerWidth(300), 284);
   assert.equal(skillPickerWidth(12), 0, "余白すら取れない幅でも負にしない");
 });
 
 test("skillPickerLayout はコンポーザーの上に開き、上限をそちら側の空きに合わせる", () => {
-  // desktop: 入力欄の上に十分な空きがある → 上に開き、上限は 420px (viewport の 60%)
+  // desktop: 入力欄の上に十分な空きがある → 上に開き、高さの上限まで使う
   assert.deepEqual(skillPickerLayout({ top: 700, bottom: 728 }, DESKTOP), {
     above: true,
     maxHeight: SKILL_PICKER_MAX_HEIGHT,
@@ -57,7 +58,7 @@ test("skillPickerLeft は欄の左端にそろえ、右端ではみ出す分だ�
   );
   assert.equal(skillPickerLeft({ left: 0 }, SKILL_PICKER_WIDTH, DESKTOP.width), 8, "左端は余白の内側へ clamp する");
   // singleColumn では幅いっぱい近くになるため、余白の左端へ寄る
-  assert.equal(skillPickerLeft({ left: 340 }, skillPickerWidth(SINGLE_COLUMN.width), SINGLE_COLUMN.width), 42);
+  assert.equal(skillPickerLeft({ left: 340 }, skillPickerWidth(SINGLE_COLUMN.width), SINGLE_COLUMN.width), 8);
 });
 
 test("skillPickerTop は上に開くとき欄の上端から高さぶん戻し、viewport の内側へ clamp する", () => {
