@@ -709,7 +709,6 @@ export function ThemeIcon() {
   );
 }
 
-/** ランタイム設定。 */
 export function ChartIcon() {
   return (
     <svg
@@ -727,6 +726,7 @@ export function ChartIcon() {
   );
 }
 
+/** ランタイム設定。 */
 export function GaugeIcon() {
   return (
     <svg

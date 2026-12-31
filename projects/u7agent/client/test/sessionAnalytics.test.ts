@@ -12,6 +12,7 @@ import {
   tokenTicks,
   visibleLimit,
   type AnalyticsTurn,
+  contextRows,
 } from "../src/lib/sessionAnalytics";
 import type { SessionAnalytics } from "../src/types";
 
@@ -94,4 +95,27 @@ test("計測できないターンがあれば、合計の範囲と含めない�
 
 test("ターンが無い会話では、空の合計ではなく案内を出す", () => {
   assert.match(render({}), /まだターンがありません/);
+});
+
+test("応答ごとの文脈の値と圧縮・リセットの位置を、ターンごとに時系列で読める", () => {
+  const context = [
+    { turn: 0, tokens: 100 },
+    { turn: 0, tokens: 200 },
+    { turn: 2, tokens: 50 },
+  ];
+  const marks = [
+    { kind: "compaction" as const, beforePoint: 1 },
+    { kind: "reset" as const, beforePoint: 2 },
+    { kind: "compaction" as const, beforePoint: 3 },
+  ];
+  assert.deepEqual(contextRows({ context, marks }), [
+    {
+      turn: 0,
+      steps: [{ kind: "response", tokens: 100 }, "compaction", { kind: "response", tokens: 200 }],
+    },
+    { turn: 2, steps: ["reset", { kind: "response", tokens: 50 }, "compaction"] },
+  ]);
+  assert.deepEqual(contextRows({ context: [], marks: [{ kind: "reset", beforePoint: 0 }] }), [
+    { turn: undefined, steps: ["reset"] },
+  ]);
 });

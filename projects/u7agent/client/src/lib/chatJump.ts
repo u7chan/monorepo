@@ -9,12 +9,19 @@ export type ChatJumpStep =
   | { kind: "wait" }
   | { kind: "give-up" };
 
-/** 移動先の描画 index。送信直後のバブルは entry の id をまだ持たないため、実行 ID でも探す */
+/**
+ * 移動先の描画 index。送信直後のバブルは entry の id をまだ持たないため、実行 ID でも探す。
+ * id を持つ別の発言 (同じ実行への追加発言) では代用しない。目的の発言が未読込のまま移動が終わる。
+ */
 function jumpIndex(items: readonly ChatRenderItem[], { entryId, runId }: ChatJumpRequest): number {
   const byEntry = items.findIndex((item) => item.kind === "message" && item.bubble.entryId === entryId);
   if (byEntry >= 0 || runId === undefined) return byEntry;
   return items.findIndex(
-    (item) => item.kind === "message" && item.bubble.role === "user" && item.bubble.runId === runId,
+    (item) =>
+      item.kind === "message" &&
+      item.bubble.role === "user" &&
+      item.bubble.entryId === undefined &&
+      item.bubble.runId === runId,
   );
 }
 

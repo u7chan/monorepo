@@ -3,11 +3,19 @@ import { cn } from "../lib/cn";
 import { formatElapsed } from "../lib/elapsed";
 import { messageFor } from "../lib/errors";
 import { messageTimeLabel } from "../lib/messageTime";
-import { analyticsTotals, TOKEN_KINDS, TURN_STATE_LABEL, turnTitle, type AnalyticsTurn } from "../lib/sessionAnalytics";
+import {
+  analyticsTotals,
+  CONTEXT_MARK_LABEL,
+  contextRows,
+  TOKEN_KINDS,
+  TURN_STATE_LABEL,
+  turnTitle,
+  type AnalyticsTurn,
+} from "../lib/sessionAnalytics";
 import { formatCost, formatTokens } from "../lib/usageFormat";
 import type { SessionAnalytics } from "../types";
 import { TokenSwatch, TurnCharts } from "./analytics/TurnCharts";
-import { ChevronLeftIcon, CloseIcon } from "./icons";
+import { ChevronLeftIcon, CloseIcon, DisclosureChevronIcon } from "./icons";
 import { ModalDialog, type ModalDialogHandle } from "./ModalDialog";
 import { ReloadButton } from "./ReloadButton";
 
@@ -179,6 +187,50 @@ function TurnTable({
   );
 }
 
+/** 折れ線の値と境界の文字版。応答が多いと長くなるため、既定で畳む */
+function ContextDetails({ data }: { data: SessionAnalytics }) {
+  const rows = contextRows(data);
+  if (rows.length === 0) return null;
+  return (
+    <details className="overflow-hidden rounded-lg border border-line text-1xs">
+      <summary className="disclosure-summary flex cursor-pointer items-center gap-1.5 px-3 py-2 font-semibold text-ink-strong transition-colors outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-focus focus-visible:ring-inset singleColumn:min-h-11">
+        <DisclosureChevronIcon />
+        応答ごとの文脈の大きさ
+      </summary>
+      <table className="w-full border-collapse tabular-nums">
+        <thead>
+          <tr className="text-2xs text-ink-soft">
+            <th scope="col" className="w-14 px-3 py-1 text-left font-medium">
+              ターン
+            </th>
+            <th scope="col" className="py-1 pr-3 text-left font-medium">
+              応答順の値
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(({ turn, steps }, row) => (
+            <tr key={row} className="border-t border-line align-top">
+              <th scope="row" className="px-3 py-1.5 text-left font-normal text-ink-soft">
+                {turn === undefined ? "—" : turn + 1}
+              </th>
+              <td className="py-1.5 pr-3">
+                <ol className="flex flex-wrap gap-x-3 gap-y-0.5 text-ink">
+                  {steps.map((step, index) => (
+                    <li key={index} className={typeof step === "string" ? "font-semibold text-ink-strong" : undefined}>
+                      {typeof step === "string" ? CONTEXT_MARK_LABEL[step] : formatTokens(step.tokens)}
+                    </li>
+                  ))}
+                </ol>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </details>
+  );
+}
+
 export function SessionAnalyticsView({
   data,
   onJump,
@@ -230,6 +282,7 @@ export function SessionAnalyticsView({
       />
       <TurnCharts data={data} active={active} onHover={setHovered} onSelect={setSelected} />
       <TurnTable turns={turns} selected={current} onJump={(index) => onJump(turns[index])} />
+      <ContextDetails data={data} />
       <ul className="grid list-disc gap-0.5 pl-4 text-2xs leading-relaxed text-ink-soft">
         <li>作業時間は、実行の開始から終了までです。回答待ちとキュー待ちは含みません。</li>
         <li>

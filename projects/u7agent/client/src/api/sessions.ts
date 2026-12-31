@@ -156,8 +156,8 @@ export function createSpaceApi(spaceId: string) {
         }),
       ),
     getSessionSkills: (id: string) => read<SessionSkillsResponse>(session.skills.$get({ param: { id } })),
-    /** 切り分け用のダンプ。本文は含まれず、mask 済みのイベント要約を返す */
     getSessionAnalytics: (id: string) => read<SessionAnalytics>(session.analytics.$get({ param: { id } })),
+    /** 切り分け用のダンプ。本文は含まれず、mask 済みのイベント要約を返す */
     getSessionDiagnostics: (id: string) => read<SessionDiagnostics>(session.diagnostics.$get({ param: { id } })),
     /**
      * 生ログ (session.jsonl。mask 前)。未保存の会話は 404 なので、本文を読む前に status を確かめる。

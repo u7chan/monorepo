@@ -138,6 +138,31 @@ export function markX(beforePoint: number, xs: readonly number[], width: number)
   return after === undefined ? 1 : Math.max(1, after - 6);
 }
 
+export const CONTEXT_MARK_LABEL: Record<SessionAnalytics["marks"][number]["kind"], string> = {
+  compaction: "圧縮",
+  reset: "リセット",
+};
+
+export type ContextStep = { kind: "response"; tokens: number } | SessionAnalytics["marks"][number]["kind"];
+/** `turn` は 0 始まり。応答が 1 件も無い会話の境界だけは属するターンが無い */
+export type ContextRow = { turn: number | undefined; steps: ContextStep[] };
+
+/** グラフの点と境界の線を、ターンごとに時系列で並べ直す。境界は次の応答の行に、最後の境界は最後の行に入る */
+export function contextRows({ context, marks }: Pick<SessionAnalytics, "context" | "marks">): ContextRow[] {
+  const rows: ContextRow[] = [];
+  const push = (turn: number | undefined, step: ContextStep) => {
+    const last = rows.at(-1);
+    if (last && last.turn === turn) last.steps.push(step);
+    else rows.push({ turn, steps: [step] });
+  };
+  for (let index = 0; index <= context.length; index += 1) {
+    const turn = (context[index] ?? context.at(-1))?.turn;
+    for (const mark of marks) if (mark.beforePoint === index) push(turn, mark.kind);
+    if (index < context.length) push(turn, { kind: "response", tokens: context[index].tokens });
+  }
+  return rows;
+}
+
 /** x 軸に番号を出す間隔。番号どうしが重ならない 1 / 5 / 10 … の刻みにする */
 export function turnLabelStep(band: number): number {
   const needed = 26 / band;

@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { cn } from "../../lib/cn";
 import {
+  CONTEXT_MARK_LABEL,
   contextPointXs,
   durationTickLabel,
   durationTicks,
@@ -367,7 +368,7 @@ export function TurnCharts({
                     textAnchor={nearEnd ? "end" : "start"}
                     className="fill-ink-soft text-2xs"
                   >
-                    {mark.kind === "compaction" ? "圧縮" : "リセット"}
+                    {CONTEXT_MARK_LABEL[mark.kind]}
                   </text>
                 </g>
               );

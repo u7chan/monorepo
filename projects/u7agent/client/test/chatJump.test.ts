@@ -26,6 +26,11 @@ test("未読込の発言へは履歴を遡り、取得中は待つ", () => {
   assert.equal(chatJumpStep({ ...base, items, hasMore: true, loading: true }).kind, "wait");
 });
 
+test("同じ実行の追加発言だけが読み込まれているときは、そこで止まらず履歴を遡る", () => {
+  const items = [item({ entryId: "e2", runId: "r1" })];
+  assert.equal(chatJumpStep({ ...base, items, hasMore: true }).kind, "load-older");
+});
+
 test("会話を切り替えた直後は、最初の履歴ページが届くまで諦めずに待つ", () => {
   const items = [item({ entryId: "e9" })];
   assert.equal(chatJumpStep({ ...base, items, historyReady: false }).kind, "wait");
