@@ -1,7 +1,6 @@
 /**
- * 設定 → モデルのカスタムプロバイダー「モデル一覧から選ぶ」の probe。
- * `GET {baseUrl}/models` を 1 回だけ叩き、接続できない理由と、選べるモデル ID を返す。
- * 結果は保存せず、失敗も 200 の分類として返す契約 (docs/model-settings.md)。
+ * カスタムプロバイダー「モデル一覧から選ぶ」の `GET {baseUrl}/models` 単発 probe (docs/model-settings.md)。
+ * 結果は保存せず、失敗も 200 の分類として返す。
  */
 import { declaredBodyTooLarge, readBodyText } from "./bounded-body";
 import { isCustomProviderModelId, normalizeCustomProviderBaseUrl } from "./custom-providers";
@@ -56,9 +55,8 @@ async function discardBody(response: Response): Promise<void> {
 }
 
 /**
- * `data[].id` だけを取り出す。`data` が配列でなければ形式不明 (null)。
- * 要素が object でない / id が string でないものは捨て、登録と同じ境界を通った ID だけを
- * 重複除去して昇順に並べる (選んだ ID が必ず保存検証を通る)。
+ * `data[].id` だけを抽出し重複除去・昇順で返す (`data` が非配列なら null)。
+ * 不正要素は捨て、登録時と同じ検証境界を通った ID だけを残す。
  */
 function modelIdsOf(body: unknown): { ids: string[]; truncated: boolean } | null {
   if (!body || typeof body !== "object") return null;

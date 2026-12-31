@@ -1,10 +1,8 @@
 import type { Context } from "hono";
 
 /**
- * 変更系 API の Origin / Fetch Metadata 検査。`appOrigin` はブラウザから見た公開オリジンで、TLS 終端の
- * 後ろではリクエスト自身の origin (`http://<host>`) とブラウザの Origin (`https://<host>`) がずれる。
- * 設定済みでもリクエスト自身の origin を許可し続けるのは、移行期間に直通ポート経由の HTTP 操作を
- * 壊さないため。`X-Forwarded-*` から許可オリジンを増やさないのは現行と同じ。
+ * 変更系 API の Origin / Fetch Metadata 検査 (`X-Forwarded-*` から許可オリジンは増やさない)。
+ * TLS 終端配下でも移行期の直通ポート操作を壊さないよう、`appOrigin` 設定後も自身 origin を許す。
  */
 export function mutationOriginGuard(appOrigin?: string) {
   return async (c: Context, next: () => Promise<void>) => {
@@ -25,10 +23,8 @@ export function mutationOriginGuard(appOrigin?: string) {
 }
 
 /**
- * Git の設定 API 専用の厳格な検査。上の mutationOriginGuard はヘッダの無い直接クライアントを許可するが、
- * この設定は全会話の commit identity を変えられるため、ブラウザの same-origin 要求だけを通す。
- * サンドボックスから BFF へ到達できる配備では直接のバイパスになるので、認証の代わりではないが
- * defense-in-depth として置く (docs/sandbox.md#git-identity)。
+ * Git 設定 API 専用の same-origin 限定検査 (全会話の commit identity に影響するためヘッダなしも拒否)。
+ * 認証の代替ではなく defense-in-depth (`docs/sandbox.md#git-identity`)。
  */
 export function sameOriginOnlyGuard(appOrigin?: string) {
   return async (c: Context, next: () => Promise<void>) => {

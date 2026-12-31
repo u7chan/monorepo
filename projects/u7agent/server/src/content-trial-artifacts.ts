@@ -1,7 +1,6 @@
 /**
- * 試行の成果物の置き場。セッションストア / アプリ DB の兄弟 (`<storeDir>/trials`) に
- * `<trialId>.<ext>` だけを置き、`generated/` にも DB の BLOB にも置かない。
- * ファイル名は trial id から作り、外から来たパスは fs へ渡さない（契約は docs/api-settings.md）。
+ * 試行成果物の置き場 (`<storeDir>/trials/<trialId>.<ext>`、`generated/` や DB BLOB には置かない。docs/api-settings.md)。
+ * ファイル名は trial id から生成し、外部入力のパスは fs へ渡さない。
  */
 import { existsSync } from "node:fs";
 import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
@@ -96,9 +95,8 @@ export type TrialImagePreparation =
 const BASE64_PATTERN = /^[A-Za-z0-9+/=\s]*$/;
 
 /**
- * 生成応答を保存できる形へ整える。宣言 MIME と実バイトの両方が許可リストに載っていることを確かめ、
- * 実バイトの形式を正にする（宣言だけを信じると、`nosniff` でも宣言と実体のずれたファイルを配信する）。
- * 保存の前にここで止めるため、拒否した応答は 1 バイトもディスクへ書かない。
+ * 宣言 MIME と実バイトの両方を許可リストで検証し、実バイトの形式を正にする (`nosniff` 下での不整合防止)。
+ * 保存前に止めるため、拒否した応答はディスクへ書かない。
  */
 export function prepareTrialImageArtifact(image: { mimeType: string; data: string }): TrialImagePreparation {
   if (saveableImageFormat(image.mimeType) === undefined) return { ok: false, reason: "unsupported_format" };

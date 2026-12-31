@@ -32,9 +32,8 @@ export const RESERVED_ENV_NAMES: readonly string[] = [
 export const PUBLIC_ENV_PREFIXES: readonly string[] = ["VITE_", "NEXT_PUBLIC_", "REACT_APP_", "PUBLIC_"];
 
 /**
- * Git の identity / config を差し替える名前。アプリは `GIT_CONFIG_GLOBAL` と `GIT_CONFIG_NOSYSTEM` を
- * この 2 つだけ注入し、残りはサンドボックスが gitConfig 付きの実行から落とす (docs/sandbox.md)。
- * `EMAIL` は `useConfigOnly=true` の下で commit できないことを実測済みなので予約しない。
+ * Git identity / config 用の予約名 (アプリ注入は `GIT_CONFIG_GLOBAL` と `GIT_CONFIG_NOSYSTEM` のみ、docs/sandbox.md)。
+ * `EMAIL` は `useConfigOnly=true` で commit 不能と実測済みのため予約しない。
  */
 export const GIT_IDENTITY_ENV_NAMES: readonly string[] = [
   "GIT_CONFIG",
@@ -70,9 +69,8 @@ export function isReservedEnvName(name: string): boolean {
 }
 
 /**
- * Git の identity を差し替える予約名か。登録の拒否と、gitConfig 付き実行からの剥がしの両方で使う。
- * isInjectableEnvName には含めない: 旧 BFF が送る既存行を 400 にせず、gitConfig の無い実行では従来どおり
- * 子プロセスへ渡すため (予約の対象は新規登録だけ)。
+ * Git identity 予約名判定 (新規登録拒否と `gitConfig` 付き実行からの除去に使用)。
+ * 旧 BFF の既存行を 400 にしない・`gitConfig` なし実行で従来どおり渡すため `isInjectableEnvName` には含めない。
  */
 export function isGitIdentityEnvName(name: string): boolean {
   return GIT_IDENTITY_ENV_NAMES.includes(name) || GIT_IDENTITY_ENV_PREFIXES.some((prefix) => name.startsWith(prefix));

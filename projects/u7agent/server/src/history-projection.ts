@@ -1,10 +1,6 @@
 /**
- * GUI 用の全履歴投影。保存の正は session.jsonl の entry 列のままで、SDK の実行コンテキスト
- * (session.messages) と表示用の履歴を分ける。位置と状態は entry の並びと session.messages の
- * 照合だけで導出し、「最新の compaction より古い = summarized」のような配列 index 依存の判定はしない。
- *
- * ページの切り出しは entry の並びで行い、文字列化 (マスク・切り詰め) は選んだ範囲だけに掛ける。
- * ツール結果の索引と繰り上げ元の走査だけは全履歴を参照する (どちらも文字列を作らない軽い走査)。
+ * GUI 用の全履歴投影 (正は session.jsonl。位置と状態は entry 並びと `session.messages` 照合のみで導出)。
+ * item 列挙・ターン結末・ツール結果索引は全履歴を走査し、メッセージの文字列化 (マスク・切詰) は選んだページの範囲に絞る。
  */
 import { compactionsFromEntries } from "./compaction-view";
 import type { PiSessionEntryLike, PiSessionLike } from "./pi-runtime";
@@ -179,9 +175,8 @@ function sendIdsOf(
 }
 
 /**
- * ターンの結末を、そのターンの最後の本文あり応答 item の id から引ける表にする。付与先をブランチ
- * 全体の descriptor 列で先に決める: 選択範囲だけで決めると、古いページの末尾で切れたターンの item に
- * も載ってしまう。run の結末を持たないターン (未終端 / 記録なし) と user entry を持たないターンは載せない。
+ * ターンの結末を末尾の本文あり応答 item id へ紐づける (ページ境界での誤付与を防ぐため全 descriptor 列で先に決める)。
+ * run 結末を持たないターンと user entry を持たないターンは載せない。
  */
 function turnEndsByLastAnswer(descriptors: ItemDescriptor[], record: SessionRecord): Map<string, TurnEnd> {
   const ends = new Map<string, TurnEnd>();

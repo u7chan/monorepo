@@ -1,15 +1,13 @@
 /**
- * コンテンツ生成の有効 / 無効。画像・音声・BGM の 3 ツールは同じ 1 つのトグルを見るため、
- * ツール定義のモジュールではなくここに文言と実行時の判定を置く（docs/image-generation.md）。
- * 設定 API も `disabledMessage` として同じ文言を返し、画面とモデルへ返る文が食い違わないようにする。
+ * コンテンツ生成 3 ツール共通の有効 / 無効文言と判定 (docs/image-generation.md)。
+ * 設定 API の `disabledMessage` も同じ文言を返し、画面とモデルの表示を揃える。
  */
 export const CONTENT_DISABLED_MESSAGE =
   "コンテンツ生成は無効化されています。有効にするには 設定 → コンテンツ生成 を開いてください。";
 
 /**
- * 実行時の課金前チェックで止めるべきか。**設定のトグルが OFF のときだけ true** にする。
- * キーの行が無い（未設定・削除後）は false にして `readSettings()` のキー無効エラーへ落とす:
- * ここで止めると「無効化されています」と案内し、キーの再登録を促せなくなる。
+ * 課金前チェックで止めるか (設定トグルが OFF のときだけ true)。
+ * キー行なし (未設定・削除後) は false にし、キー再登録を促せるよう `readSettings()` のキー無効エラーへ落とす。
  */
 export function contentGenerationDisabled(config: { disabled: boolean } | undefined): boolean {
   return config?.disabled === true;

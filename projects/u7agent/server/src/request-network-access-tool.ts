@@ -1,10 +1,6 @@
 /**
- * BFF ローカルの `request_network_access` ツール。bash の外向き TCP 443 がポリシーで塞がれているとき、
- * モデルがユーザーへ承認を求める。質問文と選択肢は BFF が固定し、モデルには接続先 (`host`) と説明文 (`reason`)
- * だけを書かせる。
- *
- * 承認の記録は SessionStore が回答の受理時に行う。ここは「聞いて、回答をそのまま details へ写す」だけで、
- * ツールの戻り値から承認を確定しない (`docs/sandbox.md`)。
+ * 外向き TCP 443 承認ツール (質問文・選択肢は BFF 固定、モデルは `host` と `reason` のみ指定)。
+ * 承認記録は回答受理時に SessionStore が行い、ここは戻り値から確定しない (`docs/sandbox.md`)。
  */
 import { Type, type Static } from "typebox";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
@@ -51,9 +47,8 @@ export function normalizeNetworkAccessHost(raw: string): string {
 }
 
 /**
- * `host` と `reason` から固定 1 問を組み立てる。ライブ (`run-events`)、payload、履歴 (`session-projection`) の
- * 3 経路が同じ関数を通る (片方だけ別の組み立てをしない)。質問文は承認カードが
- * `"\n\n"` で見出しと説明に割る (docs/ask-user.md)。
+ * `host` / `reason` から固定 1 問を組む (`run-events`・payload・`session-projection` の 3 経路で共用)。
+ * 承認カードは `"\n\n"` で見出しと説明に割る (docs/ask-user.md)。
  */
 export function networkAccessQuestions(reason: string, host?: string): AskUserQuestion[] {
   const detail = reason.trim().slice(0, ASK_USER_QUESTION_MAX);

@@ -1,7 +1,6 @@
 /**
- * コストマスタ（`projects/cost-master`）の取得・検証・保持。価格と「一覧に出す / 出さない」の判断は
- * マスタが持ち、ここは読んで写すだけ。価格は選択の指標で、保存・試行・生成の判定には使わない。
- * 契約の正は docs/content-cost.md。
+ * コストマスタ (`projects/cost-master`) の取得・検証・保持 (docs/content-cost.md)。
+ * 価格は選択の指標で、保存・試行・生成の判定には使わない。
  */
 import { lookup as resolveHostname } from "node:dns/promises";
 import { request as httpRequest } from "node:http";
@@ -99,9 +98,8 @@ export interface CostRequestOptions {
   /** テストで差し替える DNS。既定は `dns/promises` の lookup（全 IP） */
   lookup?: (host: string) => Promise<{ address: string; family: number }[]>;
   /**
-   * 接続先の検査の差し替え。既定は `isGlobalAddress`。本番で差し替えるのは
-   * `PI_CONTENT_COST_ALLOW_PRIVATE` の opt-in のときだけ（`allowPrivateHosts` 経由）で、
-   * 保存時と取得時の両方で接続先を制限する点は変えない。テストはループバックのサーバーへ繋ぐのに使う。
+   * 接続先検査の差替 (既定は `isGlobalAddress`、テストは loopback 用)。
+   * 本番差替は `PI_CONTENT_COST_ALLOW_PRIVATE` の opt-in のみ (検査は取得時。保存時は `costUrlError` が URL の形だけを見る)。
    */
   allowAddress?: (address: string) => boolean;
 }
