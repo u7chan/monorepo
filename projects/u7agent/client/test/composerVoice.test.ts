@@ -1,4 +1,4 @@
-// 入力欄の音声の操作の描画契約。マイクを出す条件と、行の中での並び（[textarea] [マイク] [主ボタン]）を
+// 入力欄の音声の操作の描画契約。マイクを出す条件と、並び順（本文 → マイク → 主ボタン）を
 // react-dom/server で固定する。録音中の主スロットの入れ替えは録音の状態機械に依存するため、
 // 出し分けは client/test/composerAction.test.ts と client/test/voiceInputComposer.test.ts で固定する。
 import assert from "node:assert/strict";
@@ -55,15 +55,15 @@ const render = (overrides: Partial<ComposerProps> = {}): string =>
 
 const at = (html: string, label: string): number => html.indexOf(`aria-label="${label}"`);
 
-test("描画: マイクは入力欄の行にだけ出し、textarea と主ボタンの間へ置く", () => {
-  // What: 主ボタンの位置を動かさず、録音を始める導線を入力欄の隣に 1 つだけ置く
+test("描画: マイクは本文の後、主ボタンの前に置く", () => {
+  // What: 主ボタンの位置を動かさず、録音を始める導線を主ボタンの手前に置く
   const html = render({ voiceInputAvailable: true });
   const textarea = html.indexOf("<textarea");
   const mic = at(html, "音声入力を開始");
   const send = at(html, "送信");
   assert.ok(mic >= 0, "使えるときはマイクを出す");
-  assert.ok(textarea < mic, "入力欄の後ろに置く");
-  assert.ok(mic < send, "主ボタンの左に置く");
+  assert.ok(textarea < mic, "本文の後に置く");
+  assert.ok(mic < send, "主ボタンの前に置く");
   assert.ok(html.includes("最大 120 秒"), "録音の上限を押す前に読める");
 });
 
