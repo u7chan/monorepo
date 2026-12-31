@@ -55,7 +55,7 @@ test("複数スキルは展開できた数だけ参照を外し、残ったス�
   assert.equal(titleRequestOf("/skill:a /skill:b 本文", { recognizedSkillCount: 1 }), "/skill:b 本文");
 });
 
-test("タイトル用の文字列の /skill: は、送信で展開された分だけを数える", () => {
+test("タイトル用の文字列の /skill: は、送信で発動した名前が続く分だけを数える", () => {
   const cases: [label: string, titleSource: string, sentText: string, expandedCount: number, expected: number][] = [
     ["結合なし", "/skill:serve 依頼", "/skill:serve 依頼", 1, 1],
     ["結合なし・複数", "/skill:a /skill:b 依頼", "/skill:a /skill:b 依頼", 2, 2],
@@ -69,13 +69,16 @@ test("タイトル用の文字列の /skill: は、送信で展開された分�
     ["本文側は未知", "/skill:gone 依頼", "/skill:serve 固定\n\n/skill:gone 依頼", 1, 0],
     ["定型側がスキルだけで本文側は未知", "/skill:gone 依頼", "/skill:serve\n\n/skill:gone 依頼", 1, 0],
     ["本文側の途中から未知", "/skill:a /skill:gone 依頼", "/skill:serve /skill:a 固定\n\n/skill:gone 依頼", 2, 1],
-    ["同名でも本文側は未展開", "/skill:serve 依頼", "/skill:serve 固定\n\n/skill:serve 依頼", 1, 0],
+    ["本文側が後ろに残っても同名が発動済み", "/skill:serve 依頼", "/skill:serve 固定\n\n/skill:serve 依頼", 1, 1],
+    ["間の未知で止まっても同名が発動済み", "/skill:serve 短く", "/skill:serve /skill:gone /skill:serve\n\n短く", 1, 1],
+    ["間の未知で止まり本文側は未発動", "/skill:a 短く", "/skill:serve /skill:gone /skill:a\n\n短く", 1, 0],
+    ["定型文の空行の後ろが同名", "/skill:serve", "/skill:serve 例\n\n/skill:serve", 1, 1],
+    ["定型文の空行の後ろが同名で依頼あり", "/skill:serve\n\n短く", "/skill:serve 例\n\n/skill:serve\n\n短く", 1, 1],
     ["定型側の未知で本文側まで届かない", "/skill:a 依頼", "/skill:gone /skill:a 固定\n\n依頼", 0, 0],
     ["定型文の末尾が同名", "/skill:serve 短く", "/skill:serve 例 /skill:serve\n\n短く", 1, 1],
     ["定型側の未知の後ろが同名", "/skill:serve 短く", "/skill:serve /skill:gone /skill:serve 固定\n\n短く", 1, 1],
     ["指定の間が改行", "/skill:a\n/skill:gone 依頼", "/skill:a 固定\n\n/skill:gone 依頼", 1, 1],
     ["複数行の本文", "/skill:a 一行目\n\n二行目", "/skill:a 固定\n\n一行目\n\n二行目", 1, 1],
-    ["送信本文と無関係", "/skill:a 別の文", "/skill:a 依頼", 1, 0],
     ["スキル指定なし", "依頼", "/skill:a 固定\n\n依頼", 1, 0],
   ];
   for (const [label, titleSource, sentText, expandedCount, expected] of cases) {

@@ -90,27 +90,17 @@ export function titleRequestOf(text: string, options: { recognizedSkillCount?: n
   return trimmed;
 }
 
-/** `titleSource` の先頭に並ぶ `/skill:` のうち、送信で展開された数 (判定の規則は docs/session-title.md) */
+/** `titleSource` の先頭に並ぶ `/skill:` のうち、その送信で発動した数 (判定の規則は docs/session-title.md) */
 export function recognizedTitleSkillCount(input: {
   titleSource: string;
   sentText: string;
   /** 送信本文の先頭から展開できた数 */
   expandedCount: number;
 }): number {
-  const title = parseSkillCommands(input.titleSource.trim());
-  const sent = parseSkillCommands(input.sentText.trim());
-  if (!title || !sent) return 0;
-  const remainsInSent = (rest: string) => rest === "" || sent.args === rest || sent.args.endsWith(`\n\n${rest}`);
-  let moved = 0;
-  let rest = input.titleSource.trim();
-  while (!remainsInSent(rest)) {
-    if (moved === title.names.length) return 0;
-    rest = rest.replace(/^\S+\s*/, "");
-    moved += 1;
-  }
-  const names = title.names.slice(0, moved);
-  const start = sent.names.findIndex((_, index) => names.every((name, offset) => sent.names[index + offset] === name));
-  return start < 0 ? 0 : Math.min(moved, Math.max(0, input.expandedCount - start));
+  const names = parseSkillCommands(input.titleSource.trim())?.names ?? [];
+  const expanded = new Set(parseSkillCommands(input.sentText)?.names.slice(0, input.expandedCount));
+  const firstUnexpanded = names.findIndex((name) => !expanded.has(name));
+  return firstUnexpanded < 0 ? names.length : firstUnexpanded;
 }
 
 /** タイトルとして保存する形。改行・連続空白を 1 行へ畳み、先頭 TITLE_MAX 文字に切る */
