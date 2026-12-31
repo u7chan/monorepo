@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { GithubPinBodySchema } from "./settings";
 
 const GithubPersonSchema = z.object({ name: z.string(), email: z.string() });
 
@@ -22,6 +23,8 @@ export type GithubPublicationState = z.infer<typeof GithubPublicationStateSchema
  */
 export const GithubPullRequestCardSchema = z.object({
   publicationId: z.uuid(),
+  /** 承認を求めた会話。分岐で複製されたカードと区別する */
+  sessionId: z.string(),
   /** `owner/repo` */
   repository: z.string(),
   base: z.string(),
@@ -54,6 +57,10 @@ export const GithubPullRequestCardSchema = z.object({
   ended: z.enum(["off", "expired", "stopped"]).optional(),
 });
 export type GithubPullRequestCard = z.infer<typeof GithubPullRequestCardSchema>;
+
+/** 承認する候補も指定する。古いカードの要求で、入れ替わった別の候補を承認させない */
+export const ApproveGithubPullRequestBodySchema = GithubPinBodySchema.extend({ publicationId: z.uuid() });
+export type ApproveGithubPullRequestBody = z.infer<typeof ApproveGithubPullRequestBodySchema>;
 
 export const GithubDiffResponseSchema = z.object({ diff: z.string() });
 export type GithubDiffResponse = z.infer<typeof GithubDiffResponseSchema>;

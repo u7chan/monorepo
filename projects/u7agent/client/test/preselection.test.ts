@@ -3,7 +3,13 @@
 // 閉じること (応答待ちに選び直した値を、遅れて届いた応答が消さない) を固定する。
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyChangedGithubPublish, applyChangedNetworkApproval, createPreselection } from "../src/hooks/preselection";
+import { applyChangedDraft, createPreselection, type PreselectionRequest } from "../src/hooks/preselection";
+
+/** 通信モードだけを見る */
+const changedNetwork = async (
+  request: PreselectionRequest,
+  networkApproval: (value: "ask" | "auto") => Promise<unknown>,
+) => (await applyChangedDraft(request, { networkApproval, githubPublish: async () => {} })).networkApproval;
 
 const model = (id: string) => ({ provider: "p", id });
 
@@ -91,12 +97,12 @@ test("作成の応答待ちに選び直した通信モードを、反映中の�
     applied.push(value);
     if (applied.length === 1) preselection.update({ networkApproval: "auto" });
   };
-  assert.equal(await applyChangedNetworkApproval(request, apply), undefined, "選び直しが無ければ送らない");
+  assert.equal(await changedNetwork(request, apply), undefined, "選び直しが無ければ送らない");
 
   preselection.update({ networkApproval: "ask" });
-  assert.equal(await applyChangedNetworkApproval(request, apply), "auto");
+  assert.equal(await changedNetwork(request, apply), "auto");
   assert.deepEqual(applied, ["ask", "auto"]);
-  await assert.rejects(applyChangedNetworkApproval(request, () => Promise.reject(new Error("offline"))));
+  await assert.rejects(changedNetwork(request, () => Promise.reject(new Error("offline"))));
 });
 
 test("別のチャットへ移っても移る前の通信モードの選び直しは残り、移った後の選択は混ざらない", () => {
@@ -116,8 +122,31 @@ test("作成の応答待ちに切り替えた PR 作成のオン / オフを反�
   assert.equal(request.selection.githubPublish, true);
   preselection.update({ githubPublish: false });
   const applied: boolean[] = [];
-  await applyChangedGithubPublish(request, async (value) => applied.push(value));
+  await applyChangedDraft(request, {
+    networkApproval: async () => assert.fail("変えていない設定は送らない"),
+    githubPublish: async (value) => applied.push(value),
+  });
   assert.deepEqual(applied, [false]);
   preselection.reset();
   assert.equal(preselection.snapshot().githubPublish, undefined);
+});
+
+test("片方の設定を反映している間に変えたもう片方も、最初の送信より前に反映する", async () => {
+  const preselection = createPreselection();
+  preselection.update({ networkApproval: "auto" });
+  const request = preselection.beginCreate();
+  preselection.update({ githubPublish: true });
+  const sent: unknown[] = [];
+  const applied = await applyChangedDraft(request, {
+    networkApproval: async (value) => {
+      sent.push(value);
+      if (sent.length === 2) preselection.update({ githubPublish: false });
+    },
+    githubPublish: async (value) => {
+      sent.push(value);
+      if (sent.length === 1) preselection.update({ networkApproval: "ask" });
+    },
+  });
+  assert.deepEqual(sent, [true, "ask", false]);
+  assert.deepEqual(applied, { networkApproval: "ask", githubPublish: false });
 });

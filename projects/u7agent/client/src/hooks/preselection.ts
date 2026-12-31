@@ -106,24 +106,30 @@ export function createPreselection(): Preselection {
   };
 }
 
-/** 応答待ちの選び直しを作成済みの会話へ反映し、反映した値を返す。反映中の選び直しも拾う */
-async function applyChanged<T>(
-  read: () => T | undefined,
-  apply: (value: T) => Promise<unknown>,
-): Promise<T | undefined> {
-  let applied: T | undefined;
-  for (let next = read(); next !== applied; next = read()) {
-    if (next === undefined) break;
-    await apply(next);
-    applied = next;
-  }
-  return applied;
-}
+/** 応答待ちに選び直した設定 */
+export type ChangedDraft = Pick<DraftSelection, "networkApproval" | "githubPublish">;
 
-export const applyChangedNetworkApproval = (
+/**
+ * 応答待ちの選び直しを作成済みの会話へ反映し、反映した値を返す。片方を反映している間にもう片方が
+ * 変わることもあるので、どちらも最新の値になるまで見直す
+ */
+export async function applyChangedDraft(
   request: PreselectionRequest,
-  apply: (value: NetworkApproval) => Promise<unknown>,
-) => applyChanged(request.changedNetworkApproval, apply);
-
-export const applyChangedGithubPublish = (request: PreselectionRequest, apply: (value: boolean) => Promise<unknown>) =>
-  applyChanged(request.changedGithubPublish, apply);
+  apply: {
+    networkApproval: (value: NetworkApproval) => Promise<unknown>;
+    githubPublish: (value: boolean) => Promise<unknown>;
+  },
+): Promise<ChangedDraft> {
+  const applied: ChangedDraft = {};
+  while (true) {
+    const networkApproval = request.changedNetworkApproval();
+    const githubPublish = request.changedGithubPublish();
+    if (networkApproval !== undefined && networkApproval !== applied.networkApproval) {
+      await apply.networkApproval(networkApproval);
+      applied.networkApproval = networkApproval;
+    } else if (githubPublish !== undefined && githubPublish !== applied.githubPublish) {
+      await apply.githubPublish(githubPublish);
+      applied.githubPublish = githubPublish;
+    } else return applied;
+  }
+}

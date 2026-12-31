@@ -27,7 +27,7 @@ import { sessionsInSpace } from "../lib/spaceSessions";
 import { createNotifyCarry, createNotifyToggleRunner } from "./notifyToggle";
 import { createPinnedToggleRunner } from "./pinnedToggle";
 import { createSessionCreation } from "./sessionCreation";
-import { applyChangedGithubPublish, applyChangedNetworkApproval, createPreselection } from "./preselection";
+import { applyChangedDraft, createPreselection } from "./preselection";
 import { applySessionEvent, recoverDecision } from "./sessionStream";
 import { createSessionHistory } from "./sessionHistory";
 import {
@@ -468,16 +468,14 @@ export function useSessions({
         ...carry.selection,
         notify: notify.value,
       });
-      // 応答待ちに選び直した通信モードは、最初の送信より前に反映する。失敗したら送信しない
-      const networkApproval = await applyChangedNetworkApproval(carry, (value) =>
-        updateSessionNetworkApproval(session.sessionId, value),
-      );
+      // 応答待ちに選び直した通信モードと PR 作成の切替は、最初の送信より前に反映する。失敗したら送信しない
+      const { networkApproval, githubPublish } = await applyChangedDraft(carry, {
+        networkApproval: (value) => updateSessionNetworkApproval(session.sessionId, value),
+        githubPublish: (value) => updateSessionGithubPublish(session.sessionId, value),
+      });
       if (networkApproval !== undefined) {
         session = { ...session, networkAccess: { ...session.networkAccess, approval: networkApproval } };
       }
-      const githubPublish = await applyChangedGithubPublish(carry, (value) =>
-        updateSessionGithubPublish(session.sessionId, value),
-      );
       if (githubPublish !== undefined) session = { ...session, githubPublish };
       // 先行選択は作成の成否に関わらず消費する。ただし世代が変わっていたら (別のチャットへ切り替えた /
       // この新規チャットで押し直した) いまの選択を消さない

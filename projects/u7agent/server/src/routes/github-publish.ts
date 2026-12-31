@@ -2,7 +2,12 @@ import type { Context } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { GithubPublishService } from "../github-publish";
 import { messageFor, statusCodeOf } from "../http";
-import type { GithubPinBody, GithubSettingsErrorCode, UpdateSessionGithubPublishBody } from "../schema";
+import type {
+  ApproveGithubPullRequestBody,
+  GithubPinBody,
+  GithubSettingsErrorCode,
+  UpdateSessionGithubPublishBody,
+} from "../schema";
 import type { SessionRecord } from "../session-record";
 import type { SessionStore } from "../sessions";
 
@@ -43,12 +48,12 @@ export function createGithubPublishRoutes({
       }),
     diff: async (c: Context) => {
       const record = await store.resolve(c.req.param("id") ?? "");
-      const diff = record && store.pullRequestDiff(record, c.req.param("toolCallId") ?? "");
+      const diff = record && store.pullRequestDiff(record, c.req.param("toolCallId") ?? "", publicationId(c));
       return diff === undefined ? c.json({ error: "承認待ちの差分がありません" }, 404) : c.json({ diff }, 200);
     },
-    approve: (c: Context, { pin }: GithubPinBody) =>
+    approve: (c: Context, body: ApproveGithubPullRequestBody) =>
       withRecord(c, async (record) => {
-        await githubPublish.approve(record, c.req.param("toolCallId") ?? "", pin);
+        await githubPublish.approve(record, c.req.param("toolCallId") ?? "", body);
         return { ok: true };
       }),
     state: (c: Context) => respond(c, () => githubPublish.state(publicationId(c))),

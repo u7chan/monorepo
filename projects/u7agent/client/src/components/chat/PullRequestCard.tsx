@@ -26,8 +26,9 @@ type AnswerResult = { ok: true } | { ok: false; error: string };
 
 /** 開いている会話に束縛した GitHub の操作。失敗は例外で返す */
 export type GithubCardActions = {
-  loadDiff: (toolCallId: string) => Promise<string>;
-  approve: (toolCallId: string, pin: string) => Promise<unknown>;
+  sessionId: string;
+  loadDiff: (toolCallId: string, publicationId: string) => Promise<string>;
+  approve: (toolCallId: string, publicationId: string, pin: string) => Promise<unknown>;
   state: (publicationId: string) => Promise<GithubPublicationState>;
   check: (publicationId: string) => Promise<GithubPublicationState>;
   retry: (publicationId: string, pin: string) => Promise<GithubPublicationState>;
@@ -121,14 +122,15 @@ function Waiting({
         <Facts pullRequest={pullRequest} />
         <ChangedFiles
           pullRequest={pullRequest}
-          {...(github === undefined ? {} : { loadDiff: () => github.loadDiff(card.id) })}
+          {...(github === undefined ? {} : { loadDiff: () => github.loadDiff(card.id, pullRequest.publicationId) })}
         />
       </div>
       <form
         className={cn("grid min-w-0 gap-2.5 border-t border-line/60", padding)}
         onSubmit={(event) => {
           event.preventDefault();
-          if (github !== undefined && pin !== "") void send(() => github.approve(card.id, pin));
+          if (github !== undefined && pin !== "")
+            void send(() => github.approve(card.id, pullRequest.publicationId, pin));
         }}
       >
         <p className="text-1xs break-words text-warn">{PULL_REQUEST_PUBLIC_NOTE}</p>
@@ -183,6 +185,8 @@ function PullRequestRecordView({
   const state = running ? pullRequest.result : (latest ?? pullRequest.result);
   const record = pullRequestRecordOf(card, pullRequest, state);
   const { publicationId } = pullRequest;
+  // 分岐で複製されたカードからは、サーバーもやり直しを受け付けない
+  const retryable = canRetryPullRequest(state) && pullRequest.sessionId === github?.sessionId;
 
   // 会話に残るのはツールが終わった時点の状態。停止の後に進んだ分は、表示したときに 1 回だけ確かめる
   const refreshed = useRef(false);
@@ -236,7 +240,7 @@ function PullRequestRecordView({
             if (pin !== "") void run(() => github.retry(publicationId, pin));
           }}
         >
-          {canRetryPullRequest(state) ? <PinInput value={pin} disabled={busy} onChange={setPin} /> : null}
+          {retryable ? <PinInput value={pin} disabled={busy} onChange={setPin} /> : null}
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
@@ -246,7 +250,7 @@ function PullRequestRecordView({
             >
               状態を確かめる
             </button>
-            {canRetryPullRequest(state) ? (
+            {retryable ? (
               <button type="submit" disabled={busy || pin === ""} className="btn-primary px-2.5 singleColumn:min-h-11">
                 PR の作成を続ける
               </button>

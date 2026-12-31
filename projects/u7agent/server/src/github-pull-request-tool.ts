@@ -163,18 +163,28 @@ async function confirmPublication(
   pollMs: number,
 ): Promise<GithubPublicationState> {
   for (let failures = 0; failures < UNREACHABLE_LIMIT; await delay(pollMs)) {
+    let publication: GithubPublication;
     try {
-      const publication = await relay.publication(id);
-      failures = 0;
-      if (publication.stage === "prepared") await relay.deleteCandidate(id);
-      else if (!inProgress(publication)) return publicationStateOf(publication);
+      publication = await relay.publication(id);
     } catch (error) {
+      // 未公開と言えるのは、公開の記録が無いときだけ
       if ((error as { statusCode?: unknown }).statusCode === 404) {
         const message = `${reason}。GitHub へは何も公開していません`;
         return { stage: "failed", pullRequest: null, error: message, published: false };
       }
       failures += 1;
+      continue;
     }
+    if (publication.stage !== "prepared") {
+      if (!inProgress(publication)) return publicationStateOf(publication);
+      failures = 0;
+      continue;
+    }
+    const cancelled = await relay.deleteCandidate(id).then(
+      () => true,
+      () => false,
+    );
+    failures = cancelled ? 0 : failures + 1;
   }
   const message = `${reason}。中継に届かず、公開できたかを確認できていません`;
   return { stage: "needs_check", pullRequest: null, error: message, published: false };
@@ -257,6 +267,7 @@ export function createGithubPullRequestToolDefinitions(options: {
       let card = maskPullRequestCard(
         {
           publicationId: publication.id,
+          sessionId,
           repository,
           base: publication.base.name,
           defaultBranch: selected.defaultBranch,

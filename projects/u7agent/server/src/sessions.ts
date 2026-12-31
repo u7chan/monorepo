@@ -47,6 +47,7 @@ import type { InvestigateHost } from "./investigate-tool";
 import { validateAskUserAnswers, type AskUserHost } from "./ask-user-tool";
 import { PublishDenials } from "./publish-approval";
 import type { PublishApprovalSessions } from "./publish-static-content-tool";
+import type { GithubPullRequestDetails } from "./github-pull-request-card";
 import {
   GITHUB_PULL_REQUEST_TOOL_NAME,
   GithubApprovalEndedError,
@@ -2816,14 +2817,14 @@ export class SessionStore {
     ...[sessionId, toolCallId, request, signal]: Parameters<GithubPullRequestSessions["askPullRequest"]>
   ): Promise<AskUserAnswer[]> {
     const { questions, pullRequest, diff, source, grant } = request;
-    const { expiresAt } = pullRequest;
+    const { expiresAt, publicationId } = pullRequest;
     const record = this.records.get(sessionId);
     if (!record) throw new Error(`Session not found: ${sessionId}`);
     if (record.githubGrant !== grant) throw new GithubApprovalEndedError("off");
     if (!this.isRunActive(sessionId)) throw new GithubApprovalEndedError("stopped");
     const answered = this.askQuestion(record, toolCallId, [...questions], signal, "github_pull_request", {
       publishSource: source,
-      github: { diff, expiresAt },
+      github: { publicationId, diff, expiresAt },
     });
     if (record.questions.has(toolCallId)) {
       this.patchToolQuestion(record, toolCallId, {
@@ -2842,9 +2843,20 @@ export class SessionStore {
   }
 
   /** 承認待ちの全差分。大きいのでカードには載せない */
-  pullRequestDiff(record: SessionRecord, toolCallId: string): string | undefined {
+  pullRequestDiff(record: SessionRecord, toolCallId: string, publicationId: string): string | undefined {
     const pending = record.questions.get(toolCallId);
-    return pending && !pending.settled ? pending.github?.diff : undefined;
+    if (!pending || pending.settled || pending.github?.publicationId !== publicationId) return undefined;
+    return pending.github.diff;
+  }
+
+  /** この会話で承認を求めた公開か。分岐で複製された記録は、元の会話のものとして除く */
+  ownsPublication(record: SessionRecord, publicationId: string): boolean {
+    const entries = historyEntriesOf(record.session).map((entry) => entry.message);
+    return [...entries, ...record.session.messages].some((message) => {
+      const { details } = (message ?? {}) as { details?: GithubPullRequestDetails };
+      const card = details?.pullRequest;
+      return card?.publicationId === publicationId && card.sessionId === record.id;
+    });
   }
 
   /**
@@ -2853,11 +2865,11 @@ export class SessionStore {
    */
   async approvePullRequest(
     record: SessionRecord,
-    toolCallId: string,
+    { toolCallId, publicationId }: { toolCallId: string; publicationId: string },
     verify: () => Promise<void>,
   ): Promise<"ok" | "missing" | "answered"> {
     const stateOf = (pending: PendingQuestion | undefined) => {
-      if (pending?.github === undefined) return "missing";
+      if (pending?.github?.publicationId !== publicationId) return "missing";
       return pending.settled ? "answered" : "ok";
     };
     this.assertRecordLive(record);

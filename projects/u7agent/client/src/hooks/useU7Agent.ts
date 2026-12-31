@@ -407,8 +407,11 @@ export function useU7Agent({ pendingSessionId }: UseU7AgentOptions = {}) {
   /** PR 作成の承認カードから呼ぶ操作。開いている会話に束縛する */
   const githubCard = useMemo(
     () => ({
-      loadDiff: async (toolCallId: string) => (await getPullRequestDiff(sessionId, toolCallId)).diff,
-      approve: (toolCallId: string, pin: string) => approvePullRequest(sessionId, toolCallId, pin),
+      sessionId,
+      loadDiff: async (toolCallId: string, publicationId: string) =>
+        (await getPullRequestDiff(sessionId, toolCallId, publicationId)).diff,
+      approve: (toolCallId: string, publicationId: string, pin: string) =>
+        approvePullRequest(sessionId, toolCallId, { publicationId, pin }),
       state: getGithubPublication,
       check: checkGithubPublication,
       retry: (publicationId: string, pin: string) => retryPullRequest(sessionId, publicationId, pin),

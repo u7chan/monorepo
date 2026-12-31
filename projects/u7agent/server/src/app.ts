@@ -97,6 +97,7 @@ import {
   UpdateWebSearchKeyBodySchema,
   UpdateWebSearchProviderBodySchema,
   UpdateVoiceInputKeyBodySchema,
+  ApproveGithubPullRequestBodySchema,
   CompleteGithubManifestBodySchema,
   GithubPinBodySchema,
   PutGithubAppBodySchema,
@@ -517,13 +518,13 @@ function registerDomainRoutes<E extends Env, S extends Schema>(app: Hono<E, S>, 
       jsonBodyValidator(UpdateSessionGithubPublishBodySchema, requestBodyValidationHook),
       (c) => githubPublishRoutes.setEnabled(c, c.req.valid("json")),
     )
-    .get("/api/sessions/:id/github-approvals/:toolCallId/diff", appData, githubPublishRoutes.diff)
+    .get("/api/sessions/:id/github-approvals/:toolCallId/diff/:publicationId", appData, githubPublishRoutes.diff)
     // 承認だけは回答 API と分け、PIN を受ける
     .post(
       "/api/sessions/:id/github-approvals/:toolCallId/approve",
       sameOriginOnly,
       appDataMutation,
-      jsonBodyValidator(GithubPinBodySchema, requestBodyValidationHook),
+      jsonBodyValidator(ApproveGithubPullRequestBodySchema, requestBodyValidationHook),
       (c) => githubPublishRoutes.approve(c, c.req.valid("json")),
     )
     .post(

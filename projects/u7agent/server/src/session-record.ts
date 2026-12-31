@@ -99,7 +99,7 @@ export interface PendingQuestion {
   /** 公開元 (正規化済み) か、PR の宛先のリポジトリ。拒否の記録のキーにする */
   publishSource?: string;
   /** `github_pull_request` の差分と期限。画面が開いたときにだけ渡す */
-  github?: { diff: string; expiresAt: number };
+  github?: { publicationId: string; diff: string; expiresAt: number };
   /**
    * この待機が期待する回答の種別。承認だけが `approval` を受け付け、`ask_user` 側に
    * `approval` が来たら 400 にする (モデルのラベルや受信した answer から種別を推定しない)。

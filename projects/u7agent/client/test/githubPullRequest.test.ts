@@ -32,6 +32,7 @@ const file = {
 } as const;
 const pullRequest = (overrides: Partial<GithubPullRequestCard> = {}): GithubPullRequestCard => ({
   publicationId: "00000000-0000-4000-8000-000000000001",
+  sessionId: "s1",
   repository: "owner/repo",
   base: "main",
   defaultBranch: "main",
@@ -55,6 +56,7 @@ const cardOf = (overrides: Partial<ToolCard> = {}): ToolCard => ({
   ...overrides,
 });
 const github: GithubCardActions = {
+  sessionId: "s1",
   loadDiff: async () => "",
   approve: async () => undefined,
   state: () => Promise.reject(new Error("unused")),
@@ -128,6 +130,12 @@ test("lets the user continue only a publication that has no pull request yet", (
   const pushed = state({ stage: "pushed", error: "PR を作成できていません" });
   const html = render(cardOf({ phase: "failed", answers: APPROVED, pullRequest: pullRequest({ result: pushed }) }));
   assert.match(html, /PR の作成を続ける/);
+  const copied = pullRequest({ sessionId: "parent", result: pushed });
+  assert.doesNotMatch(
+    render(cardOf({ phase: "failed", answers: APPROVED, pullRequest: copied })),
+    /PR の作成を続ける/,
+    "分岐で複製されたカードからは続けられない",
+  );
   assert.match(html, /tree\/u7agent\/0123456789abcdef/);
   assert.equal(canRetryPullRequest(state({ stage: "needs_check" })), true);
   assert.equal(canRetryPullRequest(state({ stage: "needs_check", pullRequest: { number: 1, url: "u" } })), false);

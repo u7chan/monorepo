@@ -62,6 +62,10 @@ class ToolSession {
     return () => this.#listeners.delete(listener);
   };
   abort = async () => this.#controller.abort();
+  /** プロバイダーが、次の実行で同じ ID を使う */
+  reuseCallIds(): void {
+    this.#seq = 0;
+  }
   #emit(event: PiSessionEvent): void {
     for (const listener of this.#listeners) listener(event);
   }
@@ -324,7 +328,13 @@ async function setup(t: TestContext, options: { enabled?: boolean; on?: boolean;
       assert.ok(found, "回答待ちのカードが payload に載る");
       return found;
     },
-    approve: (card: ToolCall, pin = PIN) => call("POST", `${session}/github-approvals/${card.id}/approve`, { pin }),
+    approve: (card: ToolCall, pin = PIN) =>
+      call("POST", `${session}/github-approvals/${card.id}/approve`, {
+        pin,
+        publicationId: card.pullRequest!.publicationId,
+      }),
+    diff: (card: ToolCall) =>
+      call("GET", `${session}/github-approvals/${card.id}/diff/${card.pullRequest!.publicationId}`),
     answer: (card: ToolCall, approval: boolean) =>
       call("POST", `${session}/questions/${card.id}/answer`, { answers: [{ index: 0, approval }] }),
     settled: async () => {
@@ -357,7 +367,7 @@ test("shows exactly what will be published, and opens the PR after the PIN", asy
   assert.equal(shown.uncommittedChanges, true);
   assert.deepEqual([shown.title, shown.body], ["Fix the bug", "details"]);
   assert.ok(!("diff" in shown), "差分は別に取得する");
-  const diff = await h.call("GET", `/api/sessions/${h.sessionId}/github-approvals/${card.id}/diff`);
+  const diff = await h.diff(card);
   assert.match(String(diff.body.diff), /\+ONE/);
   assert.deepEqual(h.relay.writes, [], "承認の前は GitHub へ書き込まない");
 
@@ -435,7 +445,7 @@ test("refuses approval without the right PIN, and never writes the PIN down", as
   const foreign = await h.call(
     "POST",
     `/api/sessions/${h.sessionId}/github-approvals/${card.id}/approve`,
-    { pin: PIN },
+    { pin: PIN, publicationId: card.pullRequest!.publicationId },
     { Origin: "http://evil.example" },
   );
   assert.equal(foreign.status, 403);
@@ -448,6 +458,24 @@ test("refuses approval without the right PIN, and never writes the PIN down", as
   const saved = (await Promise.all(logs.map((name) => readFile(join(h.dir, "store", name), "utf8")))).join("\n");
   assert.ok(logs.length > 0);
   assert.ok(!saved.includes(PIN));
+});
+
+test("an old card cannot approve another candidate that reuses its call id", async (t) => {
+  const h = await setup(t);
+  await h.send(CREATE);
+  const old = await h.card();
+  await h.answer(old, false);
+  await h.settled();
+  h.agent.reuseCallIds();
+  h.relay.message = "feat: something else\n";
+  await h.send(CREATE);
+  const current = await h.card();
+  assert.equal(current.id, old.id);
+  assert.equal((await h.approve(old)).status, 404);
+  assert.equal((await h.diff(old)).status, 404);
+  assert.deepEqual(h.relay.writes, []);
+  assert.equal((await h.approve(current)).status, 200);
+  await h.settled();
 });
 
 test("uses an approval only once", async (t) => {
@@ -579,6 +607,14 @@ test("retries only the pull request from the card, with the PIN and the switch o
   await h.toggle(false);
   assert.equal((await retry(PIN)).status, 409);
   await h.toggle(true);
+  const other = await createSessionAt(h.bff.store, "projects/app");
+  await h.toggle(true, other.id);
+  const foreign = `/api/sessions/${other.id}/github-publications/${id}/pull-request`;
+  assert.equal((await h.call("POST", foreign, { pin: PIN })).status, 409, "別の会話からは続けられない");
+  const racing = retry(PIN);
+  await h.toggle(false);
+  await h.toggle(true);
+  assert.equal((await racing).status, 409, "照合の間のオフを見落とさない");
   assert.deepEqual(h.relay.writes, ["execute"]);
   const retried = await retry(PIN);
   assert.deepEqual([retried.status, retried.body.stage], [200, "completed"]);
@@ -621,6 +657,23 @@ test("cancels a publication the relay never started", async (t) => {
   await h.approve(card);
   assert.match((await h.settled()).text, /何も公開していません/);
   assert.equal(h.relay.publications.size, 0, "後から始まらないように取り消す");
+});
+
+test("gives up without claiming anything when the relay cannot cancel", async (t) => {
+  const h = await setup(t);
+  await h.send(CREATE);
+  const card = await h.card();
+  const { relay } = h.pi.githubHosts.at(-1)!;
+  relay.executePublication = async () => {
+    throw Object.assign(new Error("GitHub 中継に接続できませんでした"), { statusCode: 502 });
+  };
+  relay.deleteCandidate = async () => {
+    throw Object.assign(new Error("Not found"), { statusCode: 404 });
+  };
+  await h.approve(card);
+  const { text } = await h.settled();
+  assert.match(text, /確認できていません/);
+  assert.doesNotMatch(text, /何も公開していません/);
 });
 
 test("opens a pull request from a real clone through the real relay", gitOptions, async (t) => {

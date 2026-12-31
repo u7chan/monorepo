@@ -11,7 +11,7 @@ import type { GithubRelayClient } from "./github-relay/client";
 import type { GithubPublication } from "./github-relay/protocol";
 import { networkAccessMode } from "./network-access";
 import type { SecretMasker } from "./redact";
-import type { GithubPublicationState, GithubRepositoriesResponse } from "./schema";
+import type { ApproveGithubPullRequestBody, GithubPublicationState, GithubRepositoriesResponse } from "./schema";
 import type { SessionRecord } from "./session-record";
 import type { SessionStore } from "./sessions";
 
@@ -67,8 +67,12 @@ export class GithubPublishService {
     await this.#options.store.setGithubPublish(record, enabled);
   }
 
-  async approve(record: SessionRecord, toolCallId: string, pin: string): Promise<void> {
-    const result = await this.#options.store.approvePullRequest(record, toolCallId, () =>
+  async approve(
+    record: SessionRecord,
+    toolCallId: string,
+    { publicationId, pin }: ApproveGithubPullRequestBody,
+  ): Promise<void> {
+    const result = await this.#options.store.approvePullRequest(record, { toolCallId, publicationId }, () =>
       this.#options.settings.requirePin(pin),
     );
     if (result === "answered") throw httpError(409, "この確認には回答済みです");
@@ -86,13 +90,18 @@ export class GithubPublishService {
 
   /** ブランチだけが公開された状態から PR を作る。書き込むので、最初の承認と同じ条件を課す */
   async retry(record: SessionRecord, id: string, pin: string): Promise<GithubPublicationState> {
+    const { githubGrant } = record;
+    // 照合の間に一度でもオフにされていれば、オンに戻っていても進めない
     const requireOpen = () => {
       this.#requireAvailable();
-      if (record.githubGrant === undefined) {
+      if (githubGrant === undefined || record.githubGrant !== githubGrant) {
         throw httpError(409, "この会話では「GitHub への PR 作成」がオフです。オンにしてからやり直してください");
       }
     };
     requireOpen();
+    if (!this.#options.store.ownsPublication(record, id)) {
+      throw httpError(409, "PR の作成は、承認を求めた元の会話からだけやり直せます");
+    }
     await this.#options.settings.requirePin(pin);
     requireOpen();
     return this.#masked(await this.#relay().createPullRequest(id));
