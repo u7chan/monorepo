@@ -1245,8 +1245,8 @@ export class SessionStore {
     sentAt: number,
     end?: { endedAt: number; waitMs: number; outcome: RunOutcome },
   ): void {
-    // 削除済みの会話へ書き戻さない (行だけが孤児として残る)
-    if (this.deleting.has(record.id) || this.records.get(record.id) !== record) return;
+    // `deleting` では止めない: 削除が途中で失敗すると会話は残り、終了だけが記録から欠ける
+    if (this.records.get(record.id) !== record) return;
     try {
       this.runMetrics?.recordRunMetrics({
         sessionId: record.id,
@@ -3995,7 +3995,7 @@ export class SessionStore {
       requireParentWorkdir: (workdir) => this.requireForkSourceWorkdir(workdir),
       saveParent: (record) => this.persist(record),
       flushParent: (record) => this.flush(record),
-      copyMetrics: (fromId, toId) => this.copyMetrics(fromId, toId),
+      copyMetrics: (fromId, toId, runIds) => this.copyMetrics(fromId, toId, runIds),
       deleteMetrics: (sessionId) => this.deleteMetrics(sessionId),
       registerChild: (id, next) => {
         this.descriptors.set(id, next);
@@ -4011,14 +4011,15 @@ export class SessionStore {
   }
 
   /** 応答と実行の実測を子の session_id へ写す。表示用の値なので失敗しても分岐を止めない */
-  private copyMetrics(fromId: string, toId: string): void {
+  private copyMetrics(fromId: string, toId: string, runIds: ReadonlySet<string>): void {
     try {
       for (const row of this.assistantMetrics?.loadAssistantMetrics(fromId) ?? []) {
         this.assistantMetrics?.recordAssistantMetrics({ ...row, sessionId: toId });
       }
       for (const row of this.runMetrics?.loadRunMetrics(fromId) ?? []) {
-        // 親で続いている実行は子では終わらないため、確定した行だけを写す
-        if (row.endedAt !== null) this.runMetrics?.recordRunMetrics({ ...row, sessionId: toId, copied: true });
+        // 複製中に親で始まった実行は子の履歴に無い
+        if (row.endedAt !== null && runIds.has(row.runId))
+          this.runMetrics?.recordRunMetrics({ ...row, sessionId: toId, copied: true });
       }
     } catch (error) {
       console.warn(`[u7agent] metrics copy failed: ${this.masker.mask(messageFor(error))}`);

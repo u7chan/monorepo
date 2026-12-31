@@ -11,6 +11,7 @@ import type { AgentPayloadInfo, AssistantAgent } from "./schema";
 import type { SessionRecord } from "./session-record";
 import {
   ASSISTANT_AGENT_FIELD,
+  entrySendsFromJsonl,
   readSessionFile,
   removeSessionDir,
   sessionHeaderOf,
@@ -44,8 +45,8 @@ export interface ForkSessionPort {
   saveParent(record: SessionRecord): Promise<string | undefined>;
   /** 親の保存キューを流す */
   flushParent(record: SessionRecord): Promise<boolean>;
-  /** 応答と実行の実測を子の session_id へ写す。表示用の値なので失敗しても分岐を止めない */
-  copyMetrics(fromId: string, toId: string): void;
+  /** 応答と実行の実測を子の session_id へ写す。`runIds` は子の履歴に含まれる実行。失敗しても分岐を止めない */
+  copyMetrics(fromId: string, toId: string, runIds: ReadonlySet<string>): void;
   /** 複製した実測行を消す (子の保存に失敗したときと、確定後の巻き戻し) */
   deleteMetrics(id: string): void;
   /** 確定点。子の descriptor を一覧へ入れる */
@@ -237,7 +238,10 @@ export async function writeForkedSession(
   input: ForkWriteInput,
 ): Promise<void> {
   // 実測は表示用。複製できなくても分岐は成功させる
-  port.copyMetrics(input.parentId, input.id);
+  const runIds = new Set(
+    [...entrySendsFromJsonl(input.entries).values()].flatMap((send) => (send.runId === undefined ? [] : [send.runId])),
+  );
+  port.copyMetrics(input.parentId, input.id, runIds);
   try {
     await writeSessionDir(files.storeDir, input.id, {
       meta: input.meta,

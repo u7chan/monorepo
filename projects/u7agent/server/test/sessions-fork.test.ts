@@ -377,6 +377,41 @@ test("スキル展開待ちの送信は境界の後に親へ残り、子には�
   });
 });
 
+test("フォルダの複製中に親で終わった実行は、子の実行の記録に入らない", async () => {
+  await withPaths(async (paths) => {
+    const { copy } = createFsSandbox(paths.root);
+    let duringCopy: () => Promise<void> = async () => {};
+    const copySandbox: SandboxCopyClient = {
+      ...copy,
+      copyDirectory: async (...args) => {
+        await duringCopy();
+        return copy.copyDirectory(...args);
+      },
+    };
+    const { bff } = await openBff(paths, { copySandbox });
+    try {
+      const id = (await createSession(bff)).sessionId as string;
+      await sendText(bff, id, "境界より前の質問");
+      const record = bff.store.get(id)!;
+      const before = bff.appDb.loadRunMetrics(id).map((row) => row.runId);
+      duringCopy = async () => {
+        duringCopy = async () => {};
+        bff.store.postMessage(record, "複製中の質問");
+        await waitFor(() => bff.store.statusOf(record) === "completed", 5000, "run during copy");
+      };
+      const child = await bff.store.fork(record);
+
+      assert.equal(bff.appDb.loadRunMetrics(id).length, 2, "複製中の実行が親で終わっている");
+      assert.deepEqual(
+        bff.appDb.loadRunMetrics(child.id).map((row) => row.runId),
+        before,
+      );
+    } finally {
+      await bff.close();
+    }
+  });
+});
+
 test("分岐の status: busy / 片付け中 / 未知 agent / スペース不一致 / 保存失敗", async () => {
   await withPaths(async (paths) => {
     const pi = createStubPi({ chunkDelayMs: 400 });
@@ -1139,6 +1174,29 @@ test("作業フォルダの削除途中で失敗したら会話とフォルダ�
       assert.equal(existsSync(join(paths.store, id)), false);
     } finally {
       await second.bff.close();
+    }
+  });
+});
+
+test("実行中の会話の削除に失敗しても、中断した実行の終了を記録する", async () => {
+  await withPaths(async (paths) => {
+    const { workspace } = createFsSandbox(paths.root);
+    workspace.deleteDirectory = async () => {
+      throw new SandboxRequestError("削除に失敗しました", 500);
+    };
+    const { bff } = await openBff(paths, { workspace, pi: createStubPi({ chunkDelayMs: 400 }) });
+    try {
+      const id = (await createSession(bff)).sessionId as string;
+      const record = bff.store.get(id)!;
+      bff.store.postMessage(record, "削除で中断される実行");
+      await assert.rejects(bff.store.deleteSession(id, { deleteFiles: true }), /削除に失敗しました/);
+      await waitFor(() => record.run?.endedAt !== undefined, 5000, "run ended");
+
+      const [row] = bff.appDb.loadRunMetrics(id);
+      assert.equal(row.endedAt, record.run?.endedAt);
+      assert.equal(row.outcome, record.run?.status);
+    } finally {
+      await bff.close();
     }
   });
 });
