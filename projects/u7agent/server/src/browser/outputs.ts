@@ -84,7 +84,7 @@ const LINE_TRUNCATION_MARKER = "...";
 
 /**
  * 本文と要約行 `tail` を maxBytes 以内 (末尾改行含む) に収めて返す。呼び出し元は改行を足さない。
- * 結論の `tail` は必ず残し (単体で超える場合は先頭から切る)、本文と省略通知は入る分だけ積む。
+ * 結論の `tail` は必ず残し (単体で超える場合は先頭を残して末尾を切る)、本文と省略通知は入る分だけ積む。
  */
 export function capLines(lines: readonly string[], tail: string, maxBytes: number): string {
   const render = (entries: readonly string[]): string => [...entries, tail, ""].join("\n");
