@@ -1,6 +1,5 @@
-// 共通スキル編集の制御ロジック (状態遷移・下書きの保持・取消) を DOM なしで固定する。
-// 遅い応答の無効化は requestGate 側 (useFileSkills が使う) の既存テストが担うので、ここでは
-// 「どの状態でどの操作を許すか」「競合しても下書きを残すか」を確かめる。
+// 共通スキル編集の状態遷移・下書き保持・取消を DOM なしで検証する
+// (遅い応答の無効化は requestGate 側の既存テストが担う)。
 import assert from "node:assert/strict";
 import test from "node:test";
 import {

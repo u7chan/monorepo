@@ -1,9 +1,5 @@
-// ライブのツール履歴をターン単位にまとめる回帰テスト。
-//
-// 確定履歴の投影は本文を持たない応答のツールを「同ターンの次の表示可能な本文 item」へ繰り上げる。
-// ライブも同じ境界でまとめないと、ストリーム中はツールごとに assistant バブルとヘッダーが並び、
-// 終了後に 1 ヘッダーへ入れ替わる (位置・件数・プレビューが動く)。ここでは reducer の turn host と、
-// ライブ中 / 確定後でヘッダーが 1 つ・同件数・同内容になることを固定する。
+// ライブのツール履歴を確定履歴と同じターン単位 (次の表示可能な本文 item) へまとめる回帰テスト。
+// ストリーム中と終了後でヘッダーの位置・件数・内容が一致することを固定する。
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createElement } from "react";
@@ -598,9 +594,8 @@ test("ツールだけの応答がターン途中でも、確定履歴どおり�
 });
 
 test("本文を持たない host は、初回の履歴照合で前ターンの空本文 item に吸収されない", () => {
-  // What: 履歴取得前に「r1 の本文なし tool a 完了 → runEnd → r2 開始 → 本文なし tool b 実行中」と進み、
-  // [user(r1), assistant(r1:1, text="", tools=[a]), user(r2)] のページを適用しても、b が r1:1 の
-  // item へ混ざらない (空文字の一致だけで別ターンへ対応付けない)
+  // What: r1 本文なし tool a 完了 → r2 本文なし tool b 実行中で [r1, r1:1(text=""), r2] を適用しても、
+  // b が空文字一致だけで前ターンの r1:1 へ混ざらないことを固定する
   let state = startRun();
   state = bodylessTool(state, 1, { id: "work-a" });
   state = chatReducer(state, { runId: "run-1", type: "runEnd", durationMs: 1_000, status: "completed", queueDepth: 0 });
@@ -957,9 +952,8 @@ test("本文 item を引き取った host の ask_user は、その item に残�
 });
 
 test("2回目の resync でページを組み直しても、本文 item を引き取った host は run_end まで live のまま", () => {
-  // What: tool 完了 → text(C) → assistantEnd(C) → C 自身のツール (実行中) → resyncHistory (C に entryId) →
-  // 2回目の実行中スナップショット + 履歴適用 → C の tool 完了 → text(D) と進んでも、C は run_end まで
-  // host (live) のまま。run_end の前に C のコピーも実行中の行も出さず、run_end で同じバブルのまま確定する
+  // What: C 自身の tool 実行中に resyncHistory → 2 回目スナップショット適用 → tool 完了 → text(D) でも
+  // C が run_end まで live のままでコピーも実行中行も出さないことを固定する
   let state = startRun();
   state = bodylessTool(state, 1, { id: "work-a" });
   state = chatReducer(state, { type: "text", delta: "C", at: 60, assistantId: "run-1:2" });
@@ -1120,9 +1114,8 @@ test("2回目の resync でページを組み直しても、本文 item を引�
 });
 
 test("run が変わった resync では、前ターンの完了済み host を live に戻さない", () => {
-  // What: r1 で host C を採用して履歴 item になった後、切断中に r1 が終わり r2 が始まる (run_start の
-  // リプレイなし)。`resync(status=running, run.id=r2)` と最新履歴を適用しても、r1 の C は host なし /
-  // live=false でコピーが出る。同じ resync の後、r2 の host は従来どおり live のまま扱える
+  // What: 切断中に r1 が終わり r2 が始まった後の `resync(run.id=r2)` で、r1 の完了済み host C を
+  // live に戻さず r2 の host のみ live のまま扱えることを固定する
   let state = startRun();
   state = bodylessTool(state, 1, { id: "work-a" });
   state = chatReducer(state, { type: "text", delta: "C", at: 60, assistantId: "run-1:2" });

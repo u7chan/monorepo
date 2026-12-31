@@ -12,7 +12,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const LONG_COMMENT_BUDGETS = {
   "client/src": 0,
   "server/src": 0,
-  "client/test": 54,
+  "client/test": 27,
   "server/test": 84,
 };
 

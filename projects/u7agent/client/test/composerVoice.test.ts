@@ -1,6 +1,5 @@
-// 入力欄の音声の操作の描画契約。マイクを出す条件と、並び順（本文 → マイク → 主ボタン）を
-// react-dom/server で固定する。録音中の主スロットの入れ替えは録音の状態機械に依存するため、
-// 出し分けは client/test/composerAction.test.ts と client/test/voiceInputComposer.test.ts で固定する。
+// 入力欄の音声操作の描画契約 (マイク表示条件と並び順: 本文 → マイク → 主ボタン)。
+// 録音中の主スロット入替は composerAction.test.ts / voiceInputComposer.test.ts が担う。
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createElement } from "react";

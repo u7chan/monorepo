@@ -1,7 +1,5 @@
-// Model / Effort の切り替え (client/src/components/composer/ModelEffortControls.tsx) の描画。
-// 入力欄の上の状態行のモデル名 / Effort がトリガーになること、入力欄の行に select を戻さず popover を
-// 常時 mount すること、開閉・注意文・無効の公開属性を react-dom/server で固定する
-// (ネイティブ popover の実際の開閉はブラウザ受入で確認する)。
+// Model / Effort 切替の静的描画 (状態行トリガー・popover 常時 mount・公開属性)。
+// ネイティブ popover の実開閉はブラウザ受入で確認する。
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createElement } from "react";

@@ -1,7 +1,5 @@
-// コンテンツ生成タブの初期描画。client に DOM テスト基盤が無いため、react-dom/server の静的描画で
-// 未設定 / 設定済み / runtime 不可の出し分けと、タブで選んだ面だけを描くこと・保存済みキーを
-// 表示しないことを固定する (タブ行と警告ドットは画面が持つため contentSettingsPage.test.ts が見る)。
-// 入力の後始末・選択肢・PUT の本文・確認文は lib/contentSettings の純関数テストが担う。
+// コンテンツ生成タブの静的描画 (未設定・設定済み・runtime 不可・選択面・キー非表示)。
+// タブ行と警告ドットは contentSettingsPage.test.ts、入力/PUT/確認文は lib 純関数テストが担う。
 
 import assert from "node:assert/strict";
 import { createElement } from "react";
@@ -798,9 +796,8 @@ test("画像と音声の履歴は互いの面に出さない", () => {
   assert.equal(speech.includes("a cat on a sofa"), false, "画像の履歴は音声タブに混ぜない");
 });
 
-// --- 試行ジョブ（画像の生成パラメータ） ---
-// 入力から要求への変換（宣言外の値の除去・seed の検証）と、履歴から下書きへの復元は
-// lib/contentTrials の純関数テスト（contentTrials.test.ts）が見る。ここは描画の出し分けだけを固定する。
+// 試行ジョブ（画像の生成パラメータ）の描画出し分け。
+// 要求変換と下書き復元は contentTrials.test.ts が担う。
 
 /** 宣言を持つ画像モデル。入力欄・チップ・履歴の行を出す条件を作る */
 const DECLARING_MODELS: ContentImageSettings["models"] = [

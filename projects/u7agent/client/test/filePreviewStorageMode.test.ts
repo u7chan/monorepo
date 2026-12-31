@@ -117,9 +117,8 @@ test("HTML は HTTP 文書として取得し、srcdoc や blob / data URL で埋
   }
 });
 
-// 閉じている間も dialog は DOM に居る (開くたびに作り直すと iframe が文書を取り直す)。
-// 全画面の見た目 (viewer-in / viewer-out の付与) は CSS の [open] に依存して SSR では観測できないため、
-// 自動テストでは固定せず手動の受入で確認する
+// 閉じていても dialog を DOM に残す (毎回作り直すと iframe が再読込する)。
+// CSS `[open]` 依存の全画面表示は SSR で観測できないため手動受入で確認する
 test("閉じている間も dialog は居る (開くまで modal にしない)", () => {
   const html = renderPreview();
   assert.match(html, /aria-label="全画面で開く"/, "全画面のボタンが出ていない");

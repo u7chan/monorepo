@@ -1,8 +1,5 @@
-// メッセージ時刻の表示整形。
-//
-// 表記は ja-JP 固定でブラウザの locale に依存させない。テストは timeZone と「今日」の
-// 基準時刻を固定して、タイムゾーンや実行時刻に左右されない期待値で検証する。
-// ファイル行は日付に時刻を添える規則だけがメッセージと違う (fileTimeLabel)。
+// メッセージ時刻の表示整形 (ja-JP 固定)。実行環境非依存のため timeZone と「今日」を固定する
+// (ファイル行の日付+時刻規則は fileTimeLabel)。
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fileTimeLabel, messageFullTimeLabel, messageTimeLabel } from "../src/lib/messageTime";

@@ -1,6 +1,5 @@
-// 設定 → コンテンツ生成のページ描画。client に DOM テスト基盤が無いため、react-dom/server の静的描画で
-// タブ行の出し分け（取得前 / 未設定 / 設定済み）、選んだ面の URL との対応、この画面だけの再読み込みを
-// 固定する (本文の詳細は contentSettingsTab.test.ts)。
+// 設定 → コンテンツ生成ページの静的描画 (タブ行出し分け・URL 対応・再読み込み)。
+// 本文の詳細は contentSettingsTab.test.ts が担う。
 
 import assert from "node:assert/strict";
 import { createElement } from "react";

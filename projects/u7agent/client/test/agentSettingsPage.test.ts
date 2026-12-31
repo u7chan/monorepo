@@ -1,7 +1,5 @@
-// 設定 → エージェント（/settings/agents）の並べ替えの保存と反映。DOM を組まずに、
-// ページが使う flow（client/src/lib/reorderFlow.ts）と共有カタログの取得の世代（client/src/lib/catalogStore.ts）、
-// フォーム初期化の判定（agentFormKey）だけを固定する。ここが崩れると、取消が保存を送る / 遅れて届いた取得が
-// 確定した並びを巻き戻す / 並べ替えで入力中の下書きが消える、のいずれかが起きる。
+// 設定 → エージェント並べ替えの flow・catalogStore 世代・agentFormKey の単体テスト (DOM なし)。
+// 取消時の誤送信・遅い取得による巻戻し・並べ替え中の下書き消失を防ぐ。
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { ReorderNoteKind, ReorderState } from "../src/lib/reorderFlow";

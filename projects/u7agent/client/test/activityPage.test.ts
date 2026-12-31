@@ -1,6 +1,5 @@
-// 実行状況ページの描画。DOM テスト基盤を持たないため react-dom/server の静的描画で、全スペースの件数・
-// スペースバッジ・状態ラベル・経過時間・行のリンク・空状態・取得失敗の警告・上部のサービス行と
-// 行の操作だけを検査する (class 名や CSS 値は検査しない)。
+// 実行状況ページの静的描画 (react-dom/server)。件数・バッジ・状態・経過時間・リンク・空/失敗・サービス行を検査する
+// (class 名や CSS 値は検査しない)。
 import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";

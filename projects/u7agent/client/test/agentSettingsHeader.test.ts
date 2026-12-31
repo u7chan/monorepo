@@ -1,6 +1,5 @@
-// 設定 → エージェント（/settings/agents）の詳細ヘッダの描画契約。一覧を並べて見せている間は
-// 切り替えが行でできるのでピッカーを出さず、現在名だけを見出しにする（同じ切り替えを 2 つ持たせない）。
-// ピッカーが戻ると、一覧の行とピッカーのどちらでも対象が変わり、ヘッダの幅も名前に食われる。
+// 設定 → エージェント詳細ヘッダの描画契約。一覧表示中は行で切替可能なためピッカーを出さず現在名のみにする
+// (二重の切替 UI と幅の圧迫を防ぐ)。
 import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
