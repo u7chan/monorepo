@@ -1,11 +1,6 @@
 /**
- * 音声生成の薄い関数。provider の選択と失敗の分類をこの 1 箇所へ閉じる（docs/speech-generation.md）。
- *
- * pi-ai に TTS の実装が無い（`ModelTypeMap` は chat / image / classifier のみ）ため、画像と同じく
- * 要求を自前で組む。送信先は OpenRouter の音声専用 API（`POST {baseUrl}/audio/speech`）で、
- * 応答は JSON ではなく生バイト。`response_format` はモデルごとに mp3 / pcm のどちらかしか通らず、
- * API はどちらかを宣言しないため、mp3 を優先して送り、形式違いを示す 400 から使い分けを学習する。
- * ツール（`speech-tools.ts`）と設定画面の試行の両方がこの生成器を通る。
+ * 音声生成ラッパー (`POST {baseUrl}/audio/speech`、pi-ai に TTS が無いため自前。docs/speech-generation.md)。
+ * `response_format` はモデル依存のため mp3 優先で送り、400 から mp3/pcm を学習する (ツールと試行で共用)。
  */
 import { messageFor } from "./errors";
 import { startRequestDeadline } from "./request-deadline";

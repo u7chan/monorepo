@@ -11,9 +11,8 @@ import type { PromptSnapshot } from "./session-store";
 import { SPEECH_GENERATION_PROMPT_LINES } from "./speech-tools";
 
 /**
- * セッション共通の追加プロンプト。作業ディレクトリの意味とファイル / スキルの置き場はセッションの cwd で
- * 変わるため rootCwd を受けて組み立てる (promptSnapshot に含めず、作成・復元のたびに評価する)。
- * 画像 / 音声生成の案内はツールを公開したセッションだけが受け取る (無効時に存在しないツールを案内しない)。
+ * セッション共通の追加プロンプト (cwd 依存のため `promptSnapshot` に含めず毎回評価)。
+ * 画像 / 音声 / BGM 生成・外部通信の承認・調査の案内は、ツールを公開したセッションだけに載せる。
  */
 export function appendSystemPrompt(
   rootCwd: string,

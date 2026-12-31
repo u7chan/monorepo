@@ -1,7 +1,6 @@
 /**
- * 音声入力の Realtime セッションの中継。ブラウザの offer SDP を受け、保存済みのキーで短命キーを発行し、
- * OpenAI の Calls へ SDP を渡して answer をそのまま返す。`ek_`・SDP・キーは応答 / ログ / 診断に出さない。
- * 契約は docs/api-settings.md を正とする。
+ * 音声入力 Realtime セッション中継 (保存済みキーで短命キーを発行し、offer SDP を Calls へ渡して answer を返す。docs/api-settings.md)。
+ * 成功時の answer SDP 以外は、`ek_`・SDP・キーを応答 / ログ / 診断へ出さない。
  */
 import { readBodyText } from "./bounded-body";
 import {

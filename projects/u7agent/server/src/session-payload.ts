@@ -160,9 +160,8 @@ export function projectSessionPayload({
     // retryAt との差でクライアントが残り時間を出す基準時刻 (ブラウザ時計と比較しない)
     serverNow: Date.now(),
     queueDepth: record.queue.length,
-    // 受理済みでまだ entry になっていない送信を状態付きで配る (`unsent` は「未送信」の表示へ、
-    // `queued` / `steering` / `running` は pending エコーのまま扱う)。本文は表示用にマスクし、
-    // 再送は送信IDだけを送ってもらう (マスク済みの本文を送り直させない)
+    // 受理済み未 entry 化の送信 (`unsent` は未送信表示、他は pending エコー)。
+    // マスク済み本文を再送させないよう、再送は送信 ID だけを送ってもらう
     pendingSends: pendingSendsOf(record, masker),
     ...(record.compactionStartedAt !== undefined ? { compactionStartedAt: record.compactionStartedAt } : {}),
     notify: record.notify,

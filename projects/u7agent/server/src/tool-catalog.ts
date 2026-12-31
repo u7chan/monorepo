@@ -1,11 +1,6 @@
 /**
- * ツールのレジストリ。名前・説明・種別 (作業 / アプリ) をここ 1 箇所に置き、`GET /api/agents` の応答と
- * 画面の行を同じ定義から組む。モデルへ渡す description / promptGuidelines は各ツール定義
- * (sandbox/remote-tools.ts と *-tool.ts) が正で、ここは利用者に見せる説明だけを持つ。
- *
- * 作業ツールはサンドボックスが提供する一覧 (remote-tools.ts の REMOTE_TOOL_NAMES) と名前を揃える。
- * powershell のようなプラットフォーム差は扱わない (サンドボックスは提供せず、PI_AGENT_TOOLS の設定ミスは
- * createRemoteToolDefinitions が UnknownRemoteToolError で検出する既存の規則を残す)。
+ * ツールレジストリ (利用者向け説明の正。モデル向け description は `remote-tools.ts` / `*-tool.ts` が正)。
+ * 作業ツール名は `REMOTE_TOOL_NAMES` に揃え、`PI_AGENT_TOOLS` 設定ミス検出は `createRemoteToolDefinitions` に残す。
  */
 import type { ImageToolAvailability } from "./images";
 import type { ToolCatalogEntry, ToolGroup } from "./schema";

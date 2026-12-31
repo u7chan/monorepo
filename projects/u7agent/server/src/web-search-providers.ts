@@ -1,8 +1,6 @@
 /**
- * `web_search` の provider adapter。endpoint・request / response の形式・失敗の分類だけを持ち、
- * モデルへ公開する契約（引数 `query`・出典の整形・上限・timeout / abort）は web-search-tool.ts が持つ。
- * provider の失敗は HTTP 200 で返る Exa があるため、種類（kind）までここで確定させ、固定文言への写しは
- * 共通側に任せる（docs/web-search.md）。
+ * `web_search` の provider adapter (公開契約・整形・上限・timeout は `web-search-tool.ts`)。
+ * Exa は HTTP 200 で失敗を返すため、ここで failure `kind` まで確定させる (docs/web-search.md)。
  */
 
 export const WEB_SEARCH_PROVIDER_IDS = ["exa", "tavily"] as const;

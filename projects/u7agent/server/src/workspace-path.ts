@@ -16,9 +16,8 @@ function segmentsOf(value: string): string[] {
 }
 
 /**
- * `path` を cwd 相対の dir / name へ分ける。拒否規則は write / edit と同じ思想で、
- * `..` / 絶対パス / バックスラッシュ / 空の name（末尾 `/` を含む）を拒む。
- * root 相対への前置きは `rootRelativeDir` だけが行う。
+ * `path` を cwd 相対の dir / name へ分ける (`..`・絶対パス・バックスラッシュ・末尾 `/` 含む空 name を拒否)。
+ * root 相対への前置きは `rootRelativeDir` のみが行う。
  */
 export function parseToolPath(rawPath: string): ToolPathTarget {
   if (rawPath.trim() === "") throw new Error("path が空です");

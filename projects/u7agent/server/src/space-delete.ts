@@ -1,7 +1,6 @@
 /**
- * 追加スペースの削除。会話 → 作業フォルダ (サンドボックス) → DB の順に進め、`spaces` 行の削除を
- * commit point にする (途中で失敗しても行が残るので再試行できる)。契約は docs/api.md のスペースの節、
- * 消える範囲は docs/persistence.md のスペースの節を正とする。
+ * 追加スペース削除 (会話 → 作業フォルダ → DB、`spaces` 行削除を commit point にして途中失敗後も再試行可能)。
+ * 契約は docs/api.md、削除範囲は docs/persistence.md のスペース節を正とする。
  */
 import { spaceDirRel } from "./app-paths";
 import type { AppDb } from "./app-db";
