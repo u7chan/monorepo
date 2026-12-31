@@ -17,6 +17,17 @@ export function parseGithubAppKey(pem: string): KeyObject | undefined {
   }
 }
 
+/** 貼り付けや環境変数での書き方の違いをそろえる。末尾の改行は持たない */
+export function normalizeGithubAppKey(pem: string): string {
+  return pem.replaceAll("\\n", "\n").replaceAll("\r\n", "\n").trim();
+}
+
+/** 出力で伏せる形。マスカーは完全一致なので、改行の書き方ごとに登録する */
+export function githubAppKeyForms(pem: string): string[] {
+  const normalized = normalizeGithubAppKey(pem);
+  return ["\n", "\r\n", "\\n"].map((newline) => normalized.replaceAll("\n", newline));
+}
+
 /** 中継が持つ App が、登録した内容と同じかを、鍵を送り返さずに比べるための値 */
 export function githubAppFingerprint(appId: string, pem: string): string {
   return createHash("sha256").update(`${appId}\n${pem}`).digest("hex");

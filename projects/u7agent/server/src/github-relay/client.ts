@@ -4,6 +4,7 @@ import { readCappedBody } from "../bounded-body";
 import { httpError } from "../errors";
 import { githubAppFingerprint } from "../github-app-key";
 import { startRequestDeadline } from "../request-deadline";
+import { SerialLock } from "../serial-lock";
 import {
   GithubCandidateCreatedSchema,
   GithubPublicationSchema,
@@ -118,7 +119,11 @@ export function createGithubRelayClient(options: {
   };
 
   /** 中継は App をメモリにだけ持つので、再起動や登録の変更に毎回追いつかせる */
-  const syncApp = async (signal?: AbortSignal): Promise<void> => {
+  const syncLock = new SerialLock();
+  // 並行させると、先に読んだ古い登録が後から中継へ書き戻される
+  const syncApp = (signal?: AbortSignal): Promise<void> => syncLock.run(() => syncOnce(signal));
+  const syncOnce = async (signal?: AbortSignal): Promise<void> => {
+    signal?.throwIfAborted();
     const app = options.app();
     const desired = app ? githubAppFingerprint(app.appId, app.privateKey) : null;
     const state = parse(GithubRelayAppStateSchema, await request("/v1/app", {}, REQUEST_TIMEOUT_MS, signal));

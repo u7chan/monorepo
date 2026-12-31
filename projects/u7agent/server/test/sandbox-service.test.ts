@@ -250,6 +250,26 @@ test("cancels a running execution via the cancel endpoint", { skip: !CAN_RUN_BAS
 });
 
 test(
+  "sandbox bash does not inherit GitHub relay secrets left in a shared environment",
+  { skip: !CAN_RUN_BASH && SKIP_REASON },
+  async (t) => {
+    const names = ["PI_GITHUB_RELAY_TOKEN", "GITHUB_RELAY_APP_PRIVATE_KEY", "GITHUB_RELAY_APP_PRIVATE_KEY_FILE"];
+    for (const name of names) process.env[name] = `leaked-${name}`;
+    t.after(() => names.forEach((name) => delete process.env[name]));
+    const service = createSandboxService({ token: TOKEN, rootCwd: mkdtempSync(join(tmpdir(), "pi-sbx-env-")) });
+    const response = await service.app.request("/v1/tools/bash/execute", {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({ params: { command: "echo ready; env" } }),
+    });
+    const result = (await readEvents(response)).find((event) => event.type === "result");
+    const text = eventText((result as { payload: unknown }).payload);
+    assert.match(text, /ready/);
+    assert.doesNotMatch(text, /leaked-/);
+  },
+);
+
+test(
   "sandbox bash does not expose the shared token or session env to child processes",
   { skip: !CAN_RUN_BASH && SKIP_REASON },
   async () => {

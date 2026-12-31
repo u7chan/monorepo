@@ -10,7 +10,9 @@ import { APP_DB_FILENAME } from "../src/app-db";
 import { createPinVerifier, hashPin } from "../src/approval-pin";
 import { githubAppFingerprint } from "../src/github-app-key";
 import type { GithubSettingsResponse } from "../src/schema";
-import { SECRET_MASTER_KEY_ENV } from "../src/secret-crypto";
+import { createSecretMasker } from "../src/redact";
+import { createAppSecretCipher, parseMasterKeys, SECRET_MASTER_KEY_ENV } from "../src/secret-crypto";
+import { decryptStoredSecrets } from "../src/stored-secrets";
 import { TEST_MASTER_KEY } from "./app-secret-fixture";
 import { asPiBff, createStubPi } from "./stub-pi";
 
@@ -18,7 +20,7 @@ process.env[SECRET_MASTER_KEY_ENV] = TEST_MASTER_KEY;
 
 const PIN = "correct horse";
 const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
-const PEM = privateKey.export({ type: "pkcs1", format: "pem" }).toString();
+const PEM = privateKey.export({ type: "pkcs1", format: "pem" }).toString().trim();
 const PEM_LINE = PEM.split("\n")[3]!;
 
 /** 中継の代役。受け取った App と、要求の一覧だけを持つ */
@@ -57,11 +59,12 @@ async function openSettings(t: TestContext, options: { relay?: boolean; dir?: st
   }
   const relay = fakeRelay();
   const conversions: string[] = [];
-  let conversion = () => Response.json({ id: 99, slug: "my-app", pem: PEM, client_secret: "unused-secret" });
+  let conversion = () => Response.json({ id: 99, slug: "my-app", pem: `${PEM}\n`, client_secret: "unused-secret" });
+  const pi = createStubPi();
   const bff = await createBffApp({
     cwd: "/tmp/project",
     sessionStoreDir: dir,
-    pi: asPiBff(createStubPi()),
+    pi: asPiBff(pi),
     workspace: null,
     imageCatalogFetch: async () => Response.json({ data: [] }),
     speechCatalogFetch: async () => Response.json({ data: [] }),
@@ -87,6 +90,8 @@ async function openSettings(t: TestContext, options: { relay?: boolean; dir?: st
   };
   return {
     dir,
+    pi,
+    appDb: bff.appDb,
     relay,
     conversions,
     call,
@@ -138,6 +143,36 @@ test("creates an App through GitHub and registers it without anyone copying the 
   assert.deepEqual(f.conversions, ["https://api.github.com/app-manifests/abc/conversions"]);
   assert.deepEqual(f.relay.app, { appId: "99", privateKey: PEM });
   assert.equal((await f.call("POST", "/manifest/complete", { code: "abc", state })).status, 409);
+});
+
+test("changing the PIN or the registration cancels an App creation in progress", async (t) => {
+  const f = await withApp(t);
+  const changes: [string, string, unknown][] = [
+    ["PUT", "/pin", { currentPin: PIN, newPin: PIN }],
+    ["PUT", "/app", { ...app, pin: PIN }],
+    ["POST", "/app/delete", { pin: PIN }],
+  ];
+  for (const [method, path, body] of changes) {
+    const { action } = (await f.call("POST", "/manifest", { pin: PIN })).body as { action: string };
+    assert.equal((await f.call(method, path, body)).status, 200);
+    const state = new URL(action).searchParams.get("state");
+    assert.equal((await f.call("POST", "/manifest/complete", { code: "abc", state })).status, 409, path);
+  }
+  assert.deepEqual(f.conversions, []);
+});
+
+test("masks the key in output however its lines are broken", async (t) => {
+  const f = await withApp(t);
+  const reopened = await openSettings(t, { dir: f.dir });
+  const cipher = createAppSecretCipher(parseMasterKeys(TEST_MASTER_KEY));
+  const exported = decryptStoredSecrets(f.appDb, { app: cipher, secret: null }).values;
+  for (const secrets of [f.pi.retainedSecrets, reopened.pi.retainedSecrets, exported]) {
+    const masker = createSecretMasker(secrets);
+    for (const newline of ["\n", "\r\n", "\\n"]) {
+      const output = masker.mask(`before ${PEM.replaceAll("\n", newline)} after`);
+      assert.equal(output, "before [REDACTED] after");
+    }
+  }
 });
 
 test("explains what to do when GitHub created the App but its key was lost", async (t) => {

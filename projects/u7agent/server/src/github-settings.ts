@@ -16,7 +16,7 @@ import {
 import { createPinVerifier, hashPin, type StoredPin } from "./approval-pin";
 import { readCappedBody } from "./bounded-body";
 import { httpError } from "./errors";
-import { parseGithubAppKey } from "./github-app-key";
+import { githubAppKeyForms, normalizeGithubAppKey, parseGithubAppKey } from "./github-app-key";
 import type { GithubRelayClient } from "./github-relay/client";
 import { startRequestDeadline } from "./request-deadline";
 import type { GithubAppCheckResponse, GithubManifestResponse, GithubSettingsResponse } from "./schema";
@@ -75,7 +75,7 @@ export class GithubSettingsService {
   readonly #verifyPin: (pin: string) => Promise<void>;
   readonly #now: () => number;
   readonly #lock = new SerialLock();
-  /** 作成の途中の `state` と期限。最後に始めた 1 件だけを受け付ける */
+  /** 作成の途中の `state` と期限。最後に始めた 1 件だけを受け付け、PIN か登録が変わったら捨てる */
   #pendingManifest: { state: string; expiresAt: number } | undefined;
   #app: GithubAppRegistration | null = null;
   #keyState: AppSecretState = appSecretUnevaluated();
@@ -120,7 +120,7 @@ export class GithubSettingsService {
         scope: GITHUB_APP_SECRET_SCOPE,
         owner: GITHUB_APP_SECRET_OWNER,
         secret: app?.secret ?? null,
-        retain: retainSecret,
+        retain: (value) => githubAppKeyForms(value).forEach(retainSecret),
       });
       this.#keyState = state;
       this.#app = app && value !== null ? { appId: app.appId, privateKey: value } : null;
@@ -139,6 +139,7 @@ export class GithubSettingsService {
     return this.#lock.run(async () => {
       if (this.#options.db.readGithubSettings().pin) await this.#verifyPin(input.currentPin ?? "");
       this.#store(await hashPin(input.newPin), (pin) => this.#options.db.saveGithubPin(pin));
+      this.#pendingManifest = undefined;
       return this.settings();
     });
   }
@@ -152,8 +153,7 @@ export class GithubSettingsService {
     return this.#lock.run(async () => {
       await this.#verifyPin(input.pin);
       this.#requireRegistrable();
-      const pem = `${input.privateKey.replaceAll("\\n", "\n").replaceAll("\r\n", "\n").trim()}\n`;
-      this.#register({ appId: input.appId, privateKey: pem }, null);
+      this.#register({ appId: input.appId, privateKey: input.privateKey }, null);
       await this.syncRelay();
       return this.settings();
     });
@@ -165,6 +165,7 @@ export class GithubSettingsService {
       this.#store(undefined, () => this.#options.db.deleteGithubApp());
       this.#app = null;
       this.#keyState = appSecretNotStored();
+      this.#pendingManifest = undefined;
       await this.syncRelay();
       return this.settings();
     });
@@ -231,16 +232,18 @@ export class GithubSettingsService {
     if (!this.#options.cipher) throw httpError(503, APP_SECRET_NOT_STORED_MESSAGE);
   }
 
-  #register(app: GithubAppRegistration, slug: string | null): void {
+  #register(input: GithubAppRegistration, slug: string | null): void {
+    const app = { appId: input.appId, privateKey: normalizeGithubAppKey(input.privateKey) };
     if (!parseGithubAppKey(app.privateKey)) {
       throw httpError(400, "秘密鍵を読めません。GitHub で発行した PEM を、BEGIN から END の行まで貼り付けてください");
     }
-    this.#options.retainSecret(app.privateKey);
+    githubAppKeyForms(app.privateKey).forEach(this.#options.retainSecret);
     this.#requireRegistrable();
     const secret = this.#options.cipher!.encrypt(GITHUB_APP_SECRET_SCOPE, GITHUB_APP_SECRET_OWNER, app.privateKey);
     this.#store({ appId: app.appId, slug, secret }, (value) => this.#options.db.saveGithubApp(value));
     this.#app = app;
     this.#keyState = appSecretAvailable();
+    this.#pendingManifest = undefined;
   }
 
   #store<T>(value: T, save: (value: T) => void): void {

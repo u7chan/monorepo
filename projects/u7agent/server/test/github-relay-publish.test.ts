@@ -7,6 +7,7 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { prepareGithubPublication } from "../src/github-candidate";
 import type { GitResult } from "../src/github-relay/git-runner";
+import { createGithubRelayClient } from "../src/github-relay/client";
 import { createGithubApp } from "../src/github-relay/github-app";
 import { GithubRelayRejection } from "../src/github-relay/protocol";
 import { classifyPush } from "../src/github-relay/remote";
@@ -476,6 +477,37 @@ test("gives the relay the registered App again after a restart or a change", opt
   const response = await f.relayApp.request("/v1/app", broken);
   assert.equal(response.status, 400);
   assert.doesNotMatch(await response.text(), /broken-value/);
+});
+
+test("a slow sync cannot put a removed App back into the relay", async () => {
+  let app: { appId: string; privateKey: string } | null = { appId: "1", privateKey: "old" };
+  let held: string | null = null;
+  let release = () => {};
+  const blocked = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let first = true;
+  const relay = createGithubRelayClient({
+    baseUrl: "http://relay.test",
+    token: RELAY_TOKEN,
+    app: () => app,
+    fetchImpl: async (_url, init) => {
+      if (init?.method === "PUT") held = "stored";
+      else if (init?.method === "DELETE") held = null;
+      else if (first) {
+        first = false;
+        await blocked;
+      }
+      return Response.json({ fingerprint: held });
+    },
+  });
+  const slow = relay.syncApp();
+  app = null;
+  const removal = relay.syncApp();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  release();
+  await Promise.all([slow, removal]);
+  assert.equal(held, null);
 });
 
 test("reads the outcome of a push without trusting the exit code alone", () => {

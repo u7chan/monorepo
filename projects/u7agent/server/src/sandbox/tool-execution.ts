@@ -133,6 +133,9 @@ export function createToolExecution(
       const env: NodeJS.ProcessEnv = { ...context.env, ...injected, ...landlock };
       delete env.PI_SANDBOX_TOKEN;
       delete env.PI_GITHUB_RELAY_TOKEN;
+      // 廃止した設定。共通の環境に残っていても、秘密鍵を子へ渡さない
+      delete env.GITHUB_RELAY_APP_PRIVATE_KEY;
+      delete env.GITHUB_RELAY_APP_PRIVATE_KEY_FILE;
       delete env[SECRET_MASTER_KEY_ENV];
       delete env[SECRET_MASTER_KEY_FILE_ENV];
       return { ...context, env };

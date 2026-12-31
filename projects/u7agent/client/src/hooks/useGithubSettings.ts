@@ -18,6 +18,7 @@ import {
   manifestReturn,
 } from "../lib/githubSettings";
 import type { GithubAppCheckResponse, GithubSettingsResponse } from "../types";
+import { createRequestGate } from "./requestGate";
 import { useSettingsResource } from "./useSettingsResource";
 
 export type GithubSettingsAction = "pin" | "app" | "delete" | "create";
@@ -40,8 +41,13 @@ function submitManifest(action: string, manifest: string): void {
 export function useGithubSettings() {
   const [checking, setChecking] = useState(false);
   const [checked, setChecked] = useState<GithubAppCheckResponse | null>(null);
-  // 登録が変わったら、前の App で確かめた結果は出さない
-  const clearChecked = useCallback(() => setChecked(null), []);
+  const [beginCheck] = useState(createRequestGate);
+  // 登録が変わったら、前の App で確かめた結果も、確かめている途中の応答も使わない
+  const clearChecked = useCallback(() => {
+    beginCheck();
+    setChecked(null);
+    setChecking(false);
+  }, [beginCheck]);
   const { settings, note, saving, reloading, reload, runMutation, setNote, setSaving, setSettings } =
     useSettingsResource<GithubSettingsResponse, GithubSettingsAction>({
       defaultNote: GITHUB_SETTINGS_NOTE,
@@ -88,19 +94,22 @@ export function useGithubSettings() {
   );
 
   const check = useCallback(async (): Promise<void> => {
+    const canApply = beginCheck();
     setChecking(true);
     try {
       const result = await checkGithubApp();
+      if (!canApply()) return;
       setChecked(result);
       setSettings((current) => (current?.app ? { ...current, app: { ...current.app, slug: result.slug } } : current));
       setNote({ text: GITHUB_SETTINGS_NOTE, error: false });
     } catch (error) {
+      if (!canApply()) return;
       setChecked(null);
       setNote({ text: messageFor(error), error: true });
     } finally {
-      setChecking(false);
+      if (canApply()) setChecking(false);
     }
-  }, [setNote, setSettings]);
+  }, [beginCheck, setNote, setSettings]);
 
   return {
     settings,
