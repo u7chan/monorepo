@@ -19,10 +19,10 @@ const FRAME_CLASS: Record<ModalDialogFrame, string> = {
   // sheet は高さが中身で決まる (singleColumn の下からのシート)。本文を flex-1 で伸ばすと、
   // flex-basis: 0% を 0 と解釈するブラウザー (モバイル) で本文が padding だけに潰れて中身が切れる
   sheet:
-    "m-auto max-h-[min(88dvh,760px)] w-[min(560px,92vw)] overflow-hidden rounded-xl border border-line bg-panel p-0 text-ink shadow-panel singleColumn:m-0 singleColumn:mt-auto singleColumn:w-screen singleColumn:max-w-none singleColumn:rounded-b-none",
-  fullscreen: "m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden border-0 bg-panel p-0 text-ink",
+    "m-auto max-h-[min(88dvh,760px)] w-[min(560px,92vw)] overflow-hidden rounded-xl border border-line bg-panel p-0 text-ink shadow-panel singleColumn:m-0 singleColumn:mt-auto singleColumn:w-screen singleColumn:max-w-none singleColumn:rounded-b-none singleColumn:pr-(--safe-right) singleColumn:pb-(--safe-bottom) singleColumn:pl-(--safe-left)",
+  fullscreen: "m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden border-0 bg-panel p-safe-0 text-ink",
   image:
-    "m-0 flex h-dvh max-h-none w-screen max-w-none items-center justify-center border-0 bg-transparent p-0 text-ink",
+    "m-0 flex h-dvh max-h-none w-screen max-w-none items-center justify-center border-0 bg-transparent p-safe-0 text-ink",
 };
 
 export type ModalDialogProps = {

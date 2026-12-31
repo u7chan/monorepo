@@ -271,4 +271,4 @@ docked の左バーの幅は右端のハンドルで選べる。幅の正は `cl
 
 - Android Chrome はソフトキーボード表示で `window.innerHeight` が縮むため、desktop 表示中でも一時的に landscape へ切り替わることがある（キーボードを閉じれば戻る。タッチ入力の送信はキーボードを閉じる）。**高さの判定に `visualViewport` は使っていない**
 - 幅が足りないタブレットは portrait になり、左バーはドロワーへ退避する
-- iOS Safari の safe-area は `Composer` の下余白で扱う。`viewport-fit=cover` は指定していない
+- 画面は端末の角丸・ノッチ・ホームバーの下まで広がるため、操作できる中身は safe-area の内側に置く。通常の画面は App の外枠が余白を確保し、入力欄は外枠と重ねて余白を取らない。top layer の全画面の面は外枠の余白を受けないので、面ごとに確保する

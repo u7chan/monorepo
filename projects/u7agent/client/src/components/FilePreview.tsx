@@ -478,7 +478,7 @@ export function FilePreview({
       className={cn(
         "file-preview-dialog viewer-dialog",
         fullscreenVisible &&
-          "m-0 flex h-dvh max-h-none w-screen max-w-none flex-col border-0 bg-panel p-0 focus:outline-none",
+          "m-0 flex h-dvh max-h-none w-screen max-w-none flex-col border-0 bg-panel p-safe-0 focus:outline-none",
       )}
     >
       {preview}

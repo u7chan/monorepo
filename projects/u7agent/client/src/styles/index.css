@@ -35,7 +35,7 @@
   /* 待機中の送信の一覧 (QueuedSends) の上限。低い viewport では、状態行・入力欄・見出しと余裕の分
    * (24rem) を引いた高さまで詰める。1.25rem の下限は 1 行を必ず見せるための床で、これを下回る高さでは
    * 状態行・入力欄を残す側を優先する (行を詰めると `取り消し` に届かない)。 */
-  --queued-sends-max-height: max(1.25rem, min(35dvh, calc(100dvh - 24rem)));
+  --queued-sends-max-height: max(1.25rem, min(35dvh, calc(100dvh - 24rem - var(--safe-bottom))));
 
   /* uppercase の小見出し (eyebrow) の字間。tracking-widest (0.1em) より広く取る */
   --tracking-label: 0.14em;
@@ -1080,6 +1080,24 @@
   initial-value: 0deg;
 }
 
+/* 端末の角丸・ノッチ・ホームバーを避ける幅。env() は viewport-fit=cover のときだけ値を持つ */
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --composer-bottom: max(0px, calc(8px - var(--safe-bottom)));
+  --nav-sheet-width: calc(min(320px, 86vw) + var(--safe-left));
+  --image-close-top: max(--spacing(3), var(--safe-top));
+  --image-close-right: max(--spacing(3), var(--safe-right));
+}
+
+/* 画面の端まで広がる面の余白。数値は safe-area が無い端末での余白 (p-safe-4 = p-4 相当) */
+@utility p-safe-* {
+  padding: max(--spacing(--value(integer)), var(--safe-top)) max(--spacing(--value(integer)), var(--safe-right))
+    max(--spacing(--value(integer)), var(--safe-bottom)) max(--spacing(--value(integer)), var(--safe-left));
+}
+
 /* ベース */
 @layer base {
   html,
@@ -1279,10 +1297,12 @@
     opacity: 0;
   }
 
-  /* 全画面 dialog の中身をキーボードを除いた可視領域へ収める。dvh はキーボードで縮まない */
+  /* 全画面 dialog の中身を、可視領域 (キーボードを除く) と安全領域の重なりへ収める。dvh はキーボードで縮まない */
   .viewport-fit {
-    height: var(--fit-height, 100%);
-    transform: translateY(var(--fit-top, 0px));
+    --fit-start: max(var(--fit-top, 0px), var(--safe-top));
+    --fit-end: min(var(--fit-top, 0px) + var(--fit-height, 100dvh), 100dvh - var(--safe-bottom));
+    height: calc(var(--fit-end) - var(--fit-start));
+    transform: translateY(calc(var(--fit-start) - var(--safe-top)));
   }
   @keyframes modal-in {
     from {

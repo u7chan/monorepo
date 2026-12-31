@@ -113,7 +113,7 @@ export function NavSheet({ mode, onClose, ...sidebarProps }: NavSheetProps) {
       <div
         ref={panelRef}
         className={cn(
-          "flex h-full w-[min(320px,86vw)] flex-col border-r border-line bg-panel shadow-panel",
+          "flex h-full w-(--nav-sheet-width) flex-col border-r border-line bg-panel pt-(--safe-top) pb-(--safe-bottom) pl-(--safe-left) shadow-panel",
           closing ? "animate-drawer-out" : "animate-drawer",
         )}
       >
