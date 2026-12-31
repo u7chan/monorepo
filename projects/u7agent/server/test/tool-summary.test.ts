@@ -1,7 +1,5 @@
-// ツール履歴の表示文字列。畳むのはツール契約で値がパスと決まっている引数 (path / file_path / filePath)
-// だけで、本文 (command / output / JSON) は書き換えない。本文の `<cwd>/…` に見える語はパスとは限らず
-// (grep の検索語、case / [ ] の照合語)、書き換えるとコピーしたコマンドの挙動が変わるため。
-// 表示文字列はコピーにもそのまま使われるので、畳む条件とマスクとの順序がそのまま値の正しさになる。
+// ツール履歴の表示文字列。コピー時の挙動変更を防ぐため、畳むのはパス契約の引数 (`path`/`file_path`/`filePath`) のみで本文は触らない。
+// 表示文字列がコピーにも使われるため、畳み条件とマスク順序を固定する。
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createSecretMasker, REDACTED } from "../src/redact";

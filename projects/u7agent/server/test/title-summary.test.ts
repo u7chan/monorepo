@@ -1,7 +1,5 @@
-// 会話タイトルの AI 要約 1 回分の生成 (マスク・中止の伝播・出力検証・usage) を検証する。
-//   - 送信直前に、編集可能な定義を含む入力全体の既知の秘密値をマスクする
-//   - 取消の AbortSignal をモデル呼び出しまで渡す
-//   - 出力が不正 / 上限で打ち切られたら採用しないが、取得できた usage は返す
+// AI タイトル要約 1 回分の生成 (送信前マスク・AbortSignal 伝播・出力検証・usage 返却)。
+// 不正・打切出力は採用せず、取得できた usage は返すことを固定する。
 
 import assert from "node:assert/strict";
 import test from "node:test";

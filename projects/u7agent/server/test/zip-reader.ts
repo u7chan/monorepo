@@ -1,7 +1,6 @@
 /**
- * テスト用の最小 ZIP パーサ。`unzip` は dev ホストにも CI の test stage にも無いため、
- * 中央ディレクトリを読んでローカルヘッダ・data descriptor・本文（inflateRaw）を突き合わせる。
- * CRC は Node 同梱の `zlib.crc32` と比べる。ステージングの検証だけを担い、`server/src/sandbox/zip.ts` の代わりにはならない。
+ * テスト用の最小 ZIP パーサ (`unzip` 不在環境のため、中央ディレクトリ・ローカルヘッダ・data descriptor・CRC を検証)。
+ * 検証専用で `server/src/sandbox/zip.ts` の代替ではない。
  */
 import assert from "node:assert/strict";
 import { crc32 as nodeCrc32, inflateRawSync } from "node:zlib";

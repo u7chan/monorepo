@@ -1,7 +1,5 @@
-// BFF 側の再試行状態の回帰テスト。
-//
-// SDK 実体のイベント順 (sdk-retry.test.ts) を前提に、run.retry / totalRetryCount / resync /
-// run_end の契約をスタブで固定する。実キーは使わない。
+// BFF 側再試行状態の回帰テスト (SDK イベント順は sdk-retry.test.ts 前提、実キー非使用)。
+// `run.retry` / `totalRetryCount` / `resync` / `run_end` の契約を固定する。
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createAgentCatalog } from "../src/agents";

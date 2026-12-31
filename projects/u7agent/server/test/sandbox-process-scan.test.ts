@@ -70,9 +70,9 @@ test("listenAddressScope は待受アドレスの 16 進を loopback / any / oth
   assert.equal(listenAddressScope("00000000000000000000000000000000"), "any");
   assert.equal(listenAddressScope("0000000000000000FFFF0000010200C0"), "other");
 
-  // v4-mapped は IPv4 へ正規化してから判定する
-  assert.equal(listenAddressScope("0000000000000000FFFF00000100007F"), "loopback"); // ::ffff:127.0.0.1
-  assert.equal(listenAddressScope("0000000000000000FFFF000000000000"), "any"); // ::ffff:0.0.0.0
+  // v4-mapped は IPv4 へ正規化してから判定する (上から ::ffff:127.0.0.1 / ::ffff:0.0.0.0)
+  assert.equal(listenAddressScope("0000000000000000FFFF00000100007F"), "loopback");
+  assert.equal(listenAddressScope("0000000000000000FFFF000000000000"), "any");
 
   assert.equal(listenAddressScope("0100007"), "other", "解釈できない桁数は安全側に倒す");
   assert.equal(listenAddressScope("0100007G"), "other", "解釈できない文字は安全側に倒す");

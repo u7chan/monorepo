@@ -1,7 +1,6 @@
 /**
- * serve のテスト用スタブ。サンドボックスへ送る bash スクリプトを解釈し、作業領域の状態
- * (記録 / 待受 PID) をポートキーで仮想的に持つ。公開枠とデバッグ枠を同時に表現できる。
- * 実スクリプトの文言を変えたらここも追随させる。
+ * serve テスト用スタブ (bash スクリプトを解釈し公開・デバッグ枠をポートキーで仮想管理)。
+ * 実スクリプトの文言変更時はここも追随させる。
  */
 import type { ServeCommandRow } from "../src/app-db";
 import { SERVE_LISTEN_PORT } from "../src/preview-port";

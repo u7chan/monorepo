@@ -1,6 +1,5 @@
-// 会話の分岐 (POST /api/sessions/:id/fork)。親の末尾までの entry と作業フォルダ / 添付を複製した
-// 独立した子を作り、以後の変更・削除が互いに影響しないことを検証する。
-// サンドボックスは実ファイルシステムのスタブ。
+// `POST /api/sessions/:id/fork` の検証 (実 FS スタブ)。
+// 親の末尾 entry・作業フォルダ・添付を複製した独立した子を作り、以後の変更・削除が相互に影響しないことを固定する。
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";

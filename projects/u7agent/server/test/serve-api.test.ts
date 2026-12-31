@@ -1,7 +1,5 @@
-// serve (サービス) の HTTP 契約とツール配線。サンドボックスはスクリプトを解釈するスタブへ差し替える。
-//   - 状態 / 起動 / 停止の応答が ServeStatusSchema を満たす
-//   - 403 (他会話の所有者) / 409 (照合不一致) / 400 / 404 / 502 / 503 の分岐
-//   - serve ツールは BFF ローカルの customTool として登録され、サンドボックスへは送られない
+// serve の HTTP 契約 (ServeStatusSchema・403/409/400/404/502/503 分岐) とツール配線。
+// serve ツールは BFF ローカル customTool として登録され、サンドボックスへは送られない。
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";

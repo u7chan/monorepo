@@ -347,9 +347,8 @@ test("aborting mid-stream does not leak the key through held-back chunks", async
 });
 
 test("args and output truncated at their limits are masked before truncation", async () => {
-  // ARGS_TEXT_MAX (260) / SUMMARY_TEXT_MAX (900) の境界にキーが跨るケース。
-  // 先に切り詰めると末尾が欠けてキーの大部分がそのまま残るため、
-  // マスクを先に掛ける必要がある。
+  // ARGS_TEXT_MAX (260) / SUMMARY_TEXT_MAX (900) 境界跨ぎのキーが
+  // 先行切り詰めで残らないよう、マスクを先に掛けることを検証する
   const command = "b".repeat(240) + KEY;
   const outputText = "x".repeat(885) + KEY;
   const session = createScriptedSession(async (s) => {
