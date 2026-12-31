@@ -73,7 +73,7 @@ export function BuiltinAgentPanel({
         <div className="@container">
           <div className="mx-auto grid max-w-3xl content-start gap-3">
             <section className="grid gap-2">
-              <h3 className="text-2xs font-semibold tracking-label text-ink-faint uppercase">プロフィール</h3>
+              <h3 className="text-2xs font-semibold text-ink-soft">プロフィール</h3>
               <div className="flex items-start gap-3">
                 <AgentIcon icon={agent.icon} variant="preview" />
                 <dl className="grid min-w-0 flex-1 gap-2 @2xl:grid-cols-2">
@@ -91,7 +91,7 @@ export function BuiltinAgentPanel({
             <hr className="border-line" />
             <section className="grid gap-2">
               <div className="flex items-baseline justify-between gap-2">
-                <h3 className="text-2xs font-semibold tracking-label text-ink-faint uppercase">スキル</h3>
+                <h3 className="text-2xs font-semibold text-ink-soft">スキル</h3>
                 <span className="shrink-0 text-2xs text-ink-faint">{BUILTIN_PANEL_SKILLS_READONLY_LABEL}</span>
               </div>
               <div className="grid gap-2 rounded-lg border border-line bg-soft px-2.5 py-2">
@@ -162,7 +162,7 @@ export function BuiltinAgentPanel({
             <hr className="border-line" />
             <section className="grid gap-2">
               <div className="flex items-baseline justify-between gap-2">
-                <h3 className="text-2xs font-semibold tracking-label text-ink-faint uppercase">ツール</h3>
+                <h3 className="text-2xs font-semibold text-ink-soft">ツール</h3>
                 <span className="shrink-0 text-2xs text-ink-faint">{BUILTIN_PANEL_TOOLS_READONLY_LABEL}</span>
               </div>
               <div className="grid gap-2 rounded-lg border border-line bg-soft px-2.5 py-2">
@@ -194,7 +194,7 @@ export function BuiltinAgentPanel({
             <hr className="border-line" />
             <section className="grid gap-2">
               <div className="flex items-baseline justify-between gap-2">
-                <h3 className="text-2xs font-semibold tracking-label text-ink-faint uppercase">定型プロンプト</h3>
+                <h3 className="text-2xs font-semibold text-ink-soft">定型プロンプト</h3>
                 <span className="shrink-0 text-2xs text-ink-faint">{BUILTIN_PANEL_PROMPTS_READONLY_LABEL}</span>
               </div>
               <div className="grid gap-1 rounded-lg border border-line bg-soft px-2.5 py-2">

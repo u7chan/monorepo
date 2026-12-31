@@ -57,7 +57,7 @@ export function GitSettingsTab({ settings, saving, onSave, onClear }: GitSetting
       <div className="mx-auto grid max-w-3xl gap-3">
         <section className="grid gap-3 rounded-lg border border-line bg-soft p-3">
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-            <h3 className="text-2xs font-semibold tracking-label text-ink-faint uppercase">GIT IDENTITY</h3>
+            <h3 className="text-2xs font-semibold text-ink-soft">Git identity</h3>
             <span
               className={cn(
                 "shrink-0 rounded-full border px-2 py-0.5 text-2xs",

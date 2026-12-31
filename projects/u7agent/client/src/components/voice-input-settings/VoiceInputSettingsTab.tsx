@@ -98,7 +98,7 @@ export function VoiceInputSettingsTab({
           )}
         >
           <div className="min-w-0">
-            <div className="text-2xs font-semibold tracking-label text-ink-faint uppercase">OPENAI API キー</div>
+            <div className="text-2xs font-semibold text-ink-soft">OPENAI API キー</div>
             <p className="mt-0.5 text-xs text-ink">
               {settings.keyAvailable
                 ? "保存済みのキーを使えます。"
@@ -133,7 +133,7 @@ export function VoiceInputSettingsTab({
         {/* 固定モデルは読取専用。何を使うかと公式ページを同じ行に置く */}
         <section className="grid gap-2 rounded-lg border border-line bg-soft p-3">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <div className="text-2xs font-semibold tracking-label text-ink-faint uppercase">モデル</div>
+            <div className="text-2xs font-semibold text-ink-soft">モデル</div>
             <code className="text-xs text-ink-strong">{settings.model}</code>
             <a
               className="link-quiet inline-flex items-center gap-1 text-2xs"
@@ -152,7 +152,7 @@ export function VoiceInputSettingsTab({
         <section className="grid gap-2 rounded-lg border border-line bg-soft p-3">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <div className="min-w-0 flex-1">
-              <div className="text-2xs font-semibold tracking-label text-ink-faint uppercase">疎通確認</div>
+              <div className="text-2xs font-semibold text-ink-soft">疎通確認</div>
               <p className="mt-0.5 text-xs text-ink">キーが OpenAI に受け付けられるかを、課金なしで確かめます。</p>
             </div>
             <button type="button" className="btn-primary" disabled={!canTest} onClick={onTest}>

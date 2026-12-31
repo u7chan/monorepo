@@ -87,9 +87,8 @@ function actionTag(html: string, label: string): string {
   return button.slice(0, button.indexOf(">") + 1);
 }
 
-test("描画: 既定はファイルツリーのタブで、ヘッダは ファイル / FILES を出す", () => {
+test("描画: 既定はファイルツリーのタブで、ヘッダはファイルの見出しを出す", () => {
   const html = render();
-  assert.ok(html.includes("FILES"), "eyebrow が無い");
   assert.ok(html.includes(">ファイル<"), "タイトルが無い");
   assert.deepEqual(tabs(html), [
     ["ファイルツリー", true],

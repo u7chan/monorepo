@@ -81,7 +81,6 @@ export function ContentKeyDialog({
 
   return (
     <WorkDialog
-      eyebrow="CONTENT"
       title="コンテンツ生成のAPIキー"
       busy={dialogBusy}
       handleRef={shellRef}
@@ -119,7 +118,7 @@ export function ContentKeyDialog({
         </p>
       )}
       <div className="grid gap-1.5">
-        <label htmlFor={inputId} className="text-2xs font-semibold tracking-widest text-ink-faint uppercase">
+        <label htmlFor={inputId} className="text-2xs font-semibold text-ink-soft">
           APIキー
         </label>
         <input

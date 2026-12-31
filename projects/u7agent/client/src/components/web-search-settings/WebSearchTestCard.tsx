@@ -50,7 +50,7 @@ export function WebSearchTestCard({ settings, busy, testing, outcome, unsavedKey
   return (
     <section className="grid gap-2.5 border-t border-line pt-3.5">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-2xs font-semibold tracking-label text-ink-soft uppercase">テスト検索</span>
+        <span className="text-2xs font-semibold text-ink-soft">テスト検索</span>
       </div>
       <p className="text-2xs leading-relaxed text-ink-muted">
         保存済みの設定で 1 回だけ検索し、モデルへ返る本文をそのまま出します。会話・履歴・設定には何も残しません。

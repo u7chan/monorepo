@@ -82,9 +82,7 @@ export function ConfirmDialog({ request, onConfirm, onCancel }: ConfirmDialogPro
         <div className="grid min-h-0 content-start gap-2.5 overflow-y-auto px-4 py-3.5 text-xs leading-relaxed">
           {request.subject ? (
             <div className="grid gap-0.5">
-              <span className="text-2xs font-semibold tracking-widest text-ink-faint uppercase">
-                {request.subject.label}
-              </span>
+              <span className="text-2xs font-semibold text-ink-soft">{request.subject.label}</span>
               <span className="line-clamp-2 min-w-0 break-words text-ink-strong" title={request.subject.value}>
                 {request.subject.value}
               </span>
@@ -112,9 +110,7 @@ export function ConfirmDialog({ request, onConfirm, onCancel }: ConfirmDialogPro
 
           {request.kind === "confirm" && request.code ? (
             <div className="grid gap-0.5">
-              <span className="text-2xs font-semibold tracking-widest text-ink-faint uppercase">
-                {request.code.label}
-              </span>
+              <span className="text-2xs font-semibold text-ink-soft">{request.code.label}</span>
               <code className="block truncate rounded-md border border-line bg-soft px-2 py-1.5 text-2xs text-ink-soft">
                 {request.code.value}
               </code>
@@ -141,7 +137,7 @@ export function ConfirmDialog({ request, onConfirm, onCancel }: ConfirmDialogPro
 
           {request.kind === "prompt" ? (
             <div className="grid gap-1">
-              <label htmlFor={inputId} className="text-2xs font-semibold tracking-widest text-ink-faint uppercase">
+              <label htmlFor={inputId} className="text-2xs font-semibold text-ink-soft">
                 {request.label}
               </label>
               <input

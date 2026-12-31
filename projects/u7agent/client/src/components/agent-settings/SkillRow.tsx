@@ -69,7 +69,7 @@ export function SkillGroup({
 }) {
   return (
     <div className={cn("grid gap-1", divider && "border-t border-line pt-2")}>
-      <div className="flex items-baseline justify-between gap-2 text-2xs font-semibold tracking-label text-ink-faint uppercase">
+      <div className="flex items-baseline justify-between gap-2 text-2xs font-semibold text-ink-soft">
         <span className="flex min-w-0 items-baseline gap-1.5">
           <span className="truncate">{label}</span>
           <span className="shrink-0 font-normal">{countText}</span>

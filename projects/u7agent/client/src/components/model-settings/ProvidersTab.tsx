@@ -209,9 +209,7 @@ export function ProvidersTab({
             <div className="min-h-0 flex-1 scrollbar-thin overflow-x-hidden overflow-y-auto p-2">
               {/* 専用セクションの注意は、定義の有無・選択中の provider・検索語に依存させず常時出す */}
               <div className="grid gap-0.5 pb-2">
-                <div className="px-1.5 pt-2 pb-0.5 text-3xs tracking-label text-ink-ghost uppercase">
-                  {CUSTOM_PROVIDER_SECTION_TITLE}
-                </div>
+                <div className="px-1.5 pt-2 pb-0.5 text-3xs text-ink-ghost">{CUSTOM_PROVIDER_SECTION_TITLE}</div>
                 <CustomProviderSectionNotes />
                 {customMatched.map((provider) => (
                   <ProviderRow
@@ -255,9 +253,7 @@ export function ProvidersTab({
                 sections.map((section) =>
                   section.providers.length === 0 ? null : (
                     <div key={section.label} className="grid gap-0.5">
-                      <div className="px-1.5 pt-2 pb-0.5 text-3xs tracking-label text-ink-ghost uppercase">
-                        {section.label}
-                      </div>
+                      <div className="px-1.5 pt-2 pb-0.5 text-3xs text-ink-ghost">{section.label}</div>
                       {section.providers.map((provider) => (
                         <ProviderRow
                           key={provider.provider}

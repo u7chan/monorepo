@@ -56,7 +56,6 @@ export function ConversationResetDialog({
 
   return (
     <WorkDialog
-      eyebrow="CONVERSATIONS"
       title={CONVERSATION_RESET_DIALOG_TITLE}
       busy={busy}
       onClose={onClose}

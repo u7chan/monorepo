@@ -125,7 +125,7 @@ export function TrialResultViewport({
 
       <div className="grid gap-1">
         <div className="flex items-center gap-2">
-          <span className="text-2xs font-semibold text-ink-faint">
+          <span className="text-2xs font-semibold text-ink-soft">
             送った{sentNoun}
             {promptComplete ? null : "（抜粋）"}
           </span>

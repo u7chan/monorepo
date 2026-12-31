@@ -83,9 +83,7 @@ export function ApiKeySection({
         </p>
       ) : (
         <div className="grid gap-1.5">
-          {heading ? (
-            <div className="text-2xs font-semibold tracking-label text-ink-faint uppercase">APIキー</div>
-          ) : null}
+          {heading ? <div className="text-2xs font-semibold text-ink-soft">APIキー</div> : null}
           <div className="flex flex-wrap items-center gap-2">
             {provider.canSetApiKey ? (
               <form

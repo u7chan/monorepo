@@ -171,7 +171,6 @@ test("コスト設定の入口は価格を出す面だけに出し、モーダ�
 
 test("設定済みでは画像・TTS・BGM・履歴のタブを出し、既定は画像生成", () => {
   const html = render(contentSettings());
-  assert.ok(html.includes("CONTENT"), "eyebrow は CONTENT");
   assert.ok(html.includes("コンテンツ生成"), "セクション名を見出しに出す");
   assert.ok(html.includes('role="tablist"'), "タブ行を出す");
   assert.ok(html.includes('aria-label="コンテンツ生成の設定"'), "タブ行のラベルを渡す");

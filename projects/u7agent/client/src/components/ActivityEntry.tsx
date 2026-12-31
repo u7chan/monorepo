@@ -32,23 +32,21 @@ export function ActivityEntry({ active, count, stale, compact = false, onOpen }:
       aria-label={entryLabel({ count, stale })}
       title={entryLabel({ count, stale })}
       className={cn(
-        "flex min-h-10 w-full min-w-0 items-center gap-2.5 rounded-lg border px-2.5 py-1.5 text-left transition-colors",
+        "flex min-h-10 w-full min-w-0 items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left transition-colors",
         compact && "min-h-11",
-        active
-          ? "border-accent/50 bg-accent-wash text-accent-text"
-          : "border-line bg-raised text-ink hover:border-accent/50 hover:text-accent-text",
+        active ? "bg-accent-wash text-accent-text" : "text-ink hover:bg-hover",
       )}
     >
       <span className="shrink-0">
         <ActivityIcon />
       </span>
-      <span className="grid min-w-0 flex-1">
-        <span className="truncate text-xs font-medium">実行状況</span>
-        <span className="truncate text-1xs text-ink-soft">すべてのスペース</span>
+      <span className="flex min-w-0 flex-1 items-baseline gap-2">
+        <span className="shrink-0 text-xs font-medium">実行状況</span>
+        <span className="truncate text-3xs text-ink-muted">すべてのスペース</span>
       </span>
       <span
         aria-hidden="true"
-        className="inline-flex shrink-0 items-center gap-1 rounded-full border border-line px-1.5 text-1xs text-ink-soft tabular-nums"
+        className="inline-flex shrink-0 items-center gap-1 rounded-full bg-ink/6 px-1.5 text-2xs text-ink-soft tabular-nums"
       >
         {stale ? <span className="text-warn-text">!</span> : null}
         {count ?? "—"}
@@ -81,8 +79,8 @@ export function ActivityEntryButton({
         "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-1xs transition-colors",
         compact && "min-h-11",
         active
-          ? "border-accent/50 text-accent-text"
-          : "border-line text-ink-soft hover:border-accent/50 hover:text-accent-text",
+          ? "border-transparent bg-accent-wash text-accent-text"
+          : "border-transparent text-ink-soft hover:bg-ink/6 hover:text-ink",
       )}
     >
       <ActivityIcon />

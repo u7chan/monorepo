@@ -140,7 +140,6 @@ export function ActivityPage({
             </button>
           ) : null}
           <div className="min-w-0 flex-1">
-            <div className="text-1xs font-semibold tracking-label text-ink-soft uppercase">Activity</div>
             <h1 className="truncate text-xl font-semibold text-ink-strong">実行状況</h1>
             <div className="truncate text-1xs text-ink-soft">すべてのスペース</div>
           </div>

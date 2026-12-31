@@ -201,7 +201,6 @@ export function ShareContentDialogView({
     >
       <header className="flex shrink-0 items-start justify-between gap-3 border-b border-line px-4 py-3.5">
         <div className="min-w-0">
-          <div className="text-2xs font-semibold tracking-label text-ink-ghost uppercase">SHARE</div>
           <h2 className="text-md font-semibold text-ink-strong">共有</h2>
         </div>
         <button
@@ -244,9 +243,7 @@ export function ShareContentDialogView({
         <div className="min-h-0 flex-1 scrollbar-thin overflow-y-auto px-4 py-3.5 text-xs leading-relaxed">
           <div hidden={activeTab !== "publish"} className="grid content-start gap-3.5">
             <div className="grid gap-0.5">
-              <span className="text-2xs font-semibold tracking-widest text-ink-faint uppercase">
-                公開するディレクトリ
-              </span>
+              <span className="text-2xs font-semibold text-ink-soft">公開するディレクトリ</span>
               {/* 長いパスでも横に溢れないよう、折り返しは code の break-all に任せる */}
               <code className="block min-w-0 rounded-md border border-line bg-soft px-2 py-1.5 text-2xs break-all text-ink-soft">
                 {target.directory}
@@ -267,7 +264,7 @@ export function ShareContentDialogView({
                 ) : null}
                 {primary.kind === "create" ? (
                   <label className="grid gap-1">
-                    <span className="text-2xs font-semibold tracking-widest text-ink-faint uppercase">表示名</span>
+                    <span className="text-2xs font-semibold text-ink-soft">表示名</span>
                     <input
                       type="text"
                       value={name}
@@ -341,7 +338,7 @@ export function ShareContentDialogView({
             {/* 受付した 1 件は「公開」タブの結果に出す。他に何も無いときは空の見出しを残さない */}
             {listed.length === 0 && active !== undefined && !share.failed ? null : (
               <section className="grid gap-2">
-                <h3 className="text-2xs font-semibold tracking-widest text-ink-faint uppercase">この会話の共有物</h3>
+                <h3 className="text-2xs font-semibold text-ink-soft">この会話の共有物</h3>
                 {share.loading ? (
                   <p className="text-ink-muted">
                     <LoadingMark />
@@ -421,7 +418,7 @@ export function ShareContentDialogView({
 function ShareUpdateTarget({ item }: { item: SharedContentResponse }) {
   return (
     <section aria-label="更新する共有物" className="grid gap-1.5 rounded-lg border border-line bg-soft px-3 py-2.5">
-      <h3 className="text-2xs font-semibold tracking-widest text-ink-faint uppercase">更新する共有物</h3>
+      <h3 className="text-2xs font-semibold text-ink-soft">更新する共有物</h3>
       <p className="break-words text-ink-soft">{item.name}</p>
       <p className="break-words text-ink-soft">{shareUpdateNote(item)}</p>
       {/* 受付時に確定した URL。未デプロイ / failed でも、記録がある限り更新先として見せる */}
@@ -460,7 +457,7 @@ function ShareExtraExcludes({
   return (
     <section aria-label="この公開物の除外" className="grid gap-1.5 rounded-lg border border-line bg-soft px-3 py-2.5">
       <div className="flex items-baseline justify-between gap-2">
-        <h3 className="text-2xs font-semibold tracking-widest text-ink-faint uppercase">この公開物の除外</h3>
+        <h3 className="text-2xs font-semibold text-ink-soft">この公開物の除外</h3>
         {names === null ? null : (
           <span className="shrink-0 text-1xs text-ink-muted tabular-nums">
             {names.length} / {SHARE_EXTRA_MAX_NAMES}
@@ -545,7 +542,7 @@ function SharePreview({ state }: { state: SharePreviewState }) {
   const summary = preview === null ? null : sharePreviewSummary(preview);
   return (
     <section aria-label="公開される内容" className="grid gap-1.5 rounded-lg border border-line bg-soft px-3 py-2.5">
-      <h3 className="text-2xs font-semibold tracking-widest text-ink-faint uppercase">公開される内容</h3>
+      <h3 className="text-2xs font-semibold text-ink-soft">公開される内容</h3>
       {state.status === "loading" ? (
         <p className="flex items-center gap-1.5 text-ink-muted">
           <RunSpinnerIcon />

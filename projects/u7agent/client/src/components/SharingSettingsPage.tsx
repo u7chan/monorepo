@@ -166,7 +166,6 @@ export function SharingSettingsView({
   );
   return (
     <SettingsPageLayout
-      eyebrow="SHARING"
       title="共有"
       caption={
         exclusionsTab ? (

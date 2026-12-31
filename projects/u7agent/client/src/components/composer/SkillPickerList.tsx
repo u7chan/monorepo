@@ -153,7 +153,7 @@ export function SkillPickerList({
       </p>
       {view?.groups.map((group) => (
         <section key={group.key} aria-label={group.label} className="min-w-0">
-          <div className="sticky top-0 z-1 flex items-center gap-1 bg-panel px-2 pt-2 pb-1 text-3xs tracking-wide text-ink-faint singleColumn:text-1xs">
+          <div className="sticky top-0 z-1 flex items-center gap-1 bg-panel px-2 pt-2 pb-1 text-3xs text-ink-faint singleColumn:text-1xs">
             {group.github ? <GitHubIcon /> : null}
             <span className="min-w-0 truncate">{group.label}</span>
             <span className="ml-auto shrink-0 text-ink-ghost tabular-nums">{group.skills.length} 件</span>

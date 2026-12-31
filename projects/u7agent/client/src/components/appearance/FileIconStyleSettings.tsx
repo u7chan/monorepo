@@ -41,7 +41,7 @@ export function FileIconStyleSettings() {
 
   return (
     <section className="grid gap-2 rounded-lg border border-line bg-soft px-3 py-3">
-      <div className="text-2xs font-semibold tracking-label text-ink-faint uppercase">ファイルツリーのアイコン</div>
+      <div className="text-2xs font-semibold text-ink-soft">ファイルツリーのアイコン</div>
       <div role="radiogroup" aria-label="ファイルツリーのアイコン" className="grid gap-2 wide:grid-cols-3">
         {FILE_ICON_STYLES.map((item) => {
           const selected = style === item.id;

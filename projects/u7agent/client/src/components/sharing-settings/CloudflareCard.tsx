@@ -90,7 +90,7 @@ export function CloudflareCard({
   return (
     <section className="grid gap-3 rounded-lg border border-line bg-soft p-3">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <h3 className="text-2xs font-semibold tracking-label text-ink-faint uppercase">CLOUDFLARE</h3>
+        <h3 className="text-2xs font-semibold text-ink-soft">Cloudflare</h3>
         <span className="text-2xs text-ink-muted">{settings.configured ? "登録済み" : "未登録"}</span>
       </div>
 

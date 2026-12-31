@@ -72,7 +72,7 @@ export function UserMessageBody({ text }: { text: string }) {
           aria-expanded={expanded}
           aria-controls={bodyId}
           onClick={toggle}
-          className="mt-1 inline-flex min-h-6 items-center gap-1 rounded-md px-1.5 font-sans text-2xs font-medium text-on-accent/75 transition-colors outline-none hover:bg-on-accent/10 hover:text-on-accent focus-visible:ring-1 focus-visible:ring-on-accent"
+          className="mt-1 inline-flex min-h-6 items-center gap-1 rounded-md px-1.5 font-sans text-2xs font-medium text-ink-soft transition-colors outline-none hover:bg-ink/8 hover:text-ink focus-visible:ring-1 focus-visible:ring-focus"
         >
           <CollapseChevronIcon />
           {expanded ? "折りたたむ" : "続きを表示"}

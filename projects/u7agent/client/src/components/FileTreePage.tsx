@@ -91,7 +91,6 @@ export function FileTreePage({
 
   return (
     <SettingsPageLayout
-      eyebrow="FILES"
       title="ファイル"
       // ツリーの root は常にワークスペース root ("/") で、面を選ぶ情報にならないため caption を出さない
       caption={
@@ -121,7 +120,7 @@ export function FileTreePage({
           aria-label="ファイルの設定"
           className={cn(
             "flex min-w-0 shrink-0 gap-1 overflow-x-auto border-b border-line",
-            singleColumn ? "px-2" : "px-4",
+            singleColumn ? "px-2" : "px-3",
           )}
         >
           {FILES_SUBSECTIONS.map((item) => (
@@ -134,7 +133,7 @@ export function FileTreePage({
               onClick={() => onSelectFilesSubsection(item.subsection)}
               className={cn(
                 "tab-item shrink-0 whitespace-nowrap",
-                singleColumn && "px-1.5",
+                singleColumn && "px-2",
                 filesSubsection === item.subsection && "tab-item-active",
               )}
             >

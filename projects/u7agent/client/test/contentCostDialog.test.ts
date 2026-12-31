@@ -50,7 +50,6 @@ function render(
 
 test("ヘッダーは X だけで閉じ、フッターはキャンセルの右に保存を置く", () => {
   const html = render();
-  assert.ok(html.includes("CONTENT"));
   assert.ok(html.includes("コスト表示"));
   const closeTag = html.match(/<button[^>]*aria-label="閉じる"[^>]*>/)?.[0] ?? "";
   assert.ok(closeTag.includes('title="閉じる"'));

@@ -26,7 +26,6 @@ function renderTopbar(nav?: { onOpen: () => void }): string {
 function renderSettingsHeader(options: { onOpenNav?: () => void; singleColumn?: boolean } = {}): string {
   return renderToStaticMarkup(
     createElement(SettingsPageLayout, {
-      eyebrow: "SETTINGS",
       title: "エージェント",
       onBack: () => {},
       onOpenNav: options.onOpenNav,
@@ -63,7 +62,6 @@ test("「アプリに戻る」は singleColumn だけヘッダ右端 (☰ の右
 test("詳細を開いている間はページの見出しと説明を落とし、操作行だけにする", () => {
   const html = renderToStaticMarkup(
     createElement(SettingsPageLayout, {
-      eyebrow: "SETTINGS",
       title: "エージェント",
       caption: "会話の役割と、割り当てるスキルとツールを定義します。",
       onBack: () => {},

@@ -20,25 +20,23 @@
    * もう片方も変える (docs-check では検出できない) */
   --breakpoint-wide: 900px;
 
-  /* 小さい UI テキスト。Tailwind 既定の段 (xs=12px / sm=14px / base=16px) だけでは足りず、
-   * この UI はその下の 3 段 (11 / 10 / 9px) と 13px も使うので、下行き (1xs / 2xs / 3xs) と
-   * 上行き (1sm) を足す。名前は既定の段と同じ t-shirt 記法で、数字が大きいほど小さい。
+  /* UI テキストの段。和文の細かい字は 11px を下限にし、補足 (2xs) でも 12px を保つ。xs / sm は
+   * Tailwind の既定を 1px 上げて上書きし、間の段 (1xs / 1sm) と下の段 (2xs / 3xs) を足す。
    * 16px は text-base が使えない (--color-base という色トークンが text-base を取り、
    * フォントサイズではなく色になる) ため md を当てる。
    * 値はフォントサイズだけを持たせる (line-height は足さない)。行間は使う側が leading-* で決める。 */
-  --text-3xs: 9px;
-  --text-2xs: 10px;
-  --text-1xs: 11px;
-  --text-1sm: 13px;
+  --text-3xs: 11px;
+  --text-2xs: 12px;
+  --text-1xs: 12.5px;
+  --text-xs: 13px;
+  --text-1sm: 14px;
+  --text-sm: 15px;
   --text-md: 16px;
 
   /* 待機中の送信の一覧 (QueuedSends) の上限。低い viewport では、状態行・入力欄・見出しと余裕の分
    * (24rem) を引いた高さまで詰める。1.25rem の下限は 1 行を必ず見せるための床で、これを下回る高さでは
    * 状態行・入力欄を残す側を優先する (行を詰めると `取り消し` に届かない)。 */
   --queued-sends-max-height: max(1.25rem, min(35dvh, calc(100dvh - 24rem - var(--safe-bottom))));
-
-  /* uppercase の小見出し (eyebrow) の字間。tracking-widest (0.1em) より広く取る */
-  --tracking-label: 0.14em;
 
   /* メッセージ出現用 (旧 @keyframes rise 相当) */
   --animate-rise: rise 180ms ease-out;
@@ -163,19 +161,19 @@
 :root,
 [data-theme="midnight"] {
   color-scheme: dark;
-  --c-base: #0d1016;
-  --c-panel: #11151d;
-  --c-raised: #171c26;
-  --c-soft: #1a1f2a;
-  --c-hover: #212735;
-  --c-line: #272e3b;
-  --c-line-strong: #343c4c;
+  --c-base: #101319;
+  --c-panel: #151920;
+  --c-raised: #1a1f28;
+  --c-soft: #1c212b;
+  --c-hover: #252b37;
+  --c-line: #282e3a;
+  --c-line-strong: #3a4252;
   --c-ink: #e9edf5;
   --c-ink-strong: #f5f1ff;
   --c-ink-soft: #b2bac9;
-  --c-ink-muted: #778092;
-  --c-ink-faint: #687285;
-  --c-ink-ghost: #535d6e;
+  --c-ink-muted: #8d96a8;
+  --c-ink-faint: #7d879a;
+  --c-ink-ghost: #647083;
   --c-accent: #a78bfa;
   --c-accent-strong: #8b5cf6;
   --c-accent-bright: #c4b5fd;
@@ -189,7 +187,6 @@
   --c-warn-text: #f4b46b;
   --c-danger: #ee778b;
   --c-danger-text: #ee9aaa;
-  --c-glow: rgba(112, 79, 182, 0.12);
   --c-backdrop: rgba(4, 6, 10, 0.78);
   --c-shadow-panel: 0 10px 24px rgba(0, 0, 0, 0.22);
 
@@ -206,19 +203,19 @@
 /* デイライト: 明るいブルーグレー×インディゴヴァイオレット */
 [data-theme="daylight"] {
   color-scheme: light;
-  --c-base: #eef0f6;
-  --c-panel: #f8f9fc;
+  --c-base: #fcfcfd;
+  --c-panel: #f4f5f8;
   --c-raised: #ffffff;
-  --c-soft: #f1f3f8;
-  --c-hover: #e8ebf2;
-  --c-line: #d8dde7;
-  --c-line-strong: #c2c9d6;
-  --c-ink: #414b60;
+  --c-soft: #f4f5f8;
+  --c-hover: #eaecf2;
+  --c-line: #e3e6ed;
+  --c-line-strong: #cbd1dc;
+  --c-ink: #303848;
   --c-ink-strong: #1a2130;
-  --c-ink-soft: #5a6475;
-  --c-ink-muted: #6f7890;
-  --c-ink-faint: #8a93a6;
-  --c-ink-ghost: #a5adbd;
+  --c-ink-soft: #525c6e;
+  --c-ink-muted: #667085;
+  --c-ink-faint: #737c90;
+  --c-ink-ghost: #959eaf;
   --c-accent: #6d4ae0;
   --c-accent-strong: #5b34c9;
   --c-accent-bright: #7443e8;
@@ -233,9 +230,8 @@
   --c-warn-text: #8a5100;
   --c-danger: #d6455f;
   --c-danger-text: #bb2d48;
-  --c-glow: rgba(139, 92, 246, 0.09);
   --c-backdrop: rgba(15, 18, 28, 0.45);
-  --c-shadow-panel: 0 24px 70px rgba(23, 28, 45, 0.12);
+  --c-shadow-panel: 0 8px 28px rgba(23, 28, 45, 0.1);
 
   /* シンタックスハイライト (.tok-*)。key 紫 / str 緑 / num 橙 / com 灰 / fn 青 / type 桃 / op 灰青 */
   --c-syn-key: #7c3aed;
@@ -277,7 +273,6 @@
   --c-warn-text: #e39866;
   --c-danger: #e07a6a;
   --c-danger-text: #eda094;
-  --c-glow: rgba(224, 164, 88, 0.1);
   --c-backdrop: rgba(12, 9, 6, 0.78);
   --c-shadow-panel: 0 10px 24px rgba(0, 0, 0, 0.22);
 
@@ -320,7 +315,6 @@
   --c-warn-text: #d9b163;
   --c-danger: #e2777c;
   --c-danger-text: #eb9fa2;
-  --c-glow: rgba(111, 206, 143, 0.1);
   --c-backdrop: rgba(3, 8, 5, 0.78);
   --c-shadow-panel: 0 10px 24px rgba(0, 0, 0, 0.22);
 
@@ -364,9 +358,8 @@
   --c-warn-text: #89540b;
   --c-danger: #d24d61;
   --c-danger-text: #b93348;
-  --c-glow: rgba(232, 162, 186, 0.14);
   --c-backdrop: rgba(43, 20, 30, 0.45);
-  --c-shadow-panel: 0 24px 70px rgba(88, 45, 60, 0.12);
+  --c-shadow-panel: 0 8px 28px rgba(88, 45, 60, 0.1);
 
   /* シンタックスハイライト (.tok-*)。key 紫 / str 緑 / num 橙 / com 灰 / fn 青 / type 桃 / op 灰青 */
   --c-syn-key: #8b3fbf;
@@ -408,9 +401,8 @@
   --c-warn-text: #8a5300;
   --c-danger: #d4495f;
   --c-danger-text: #b72f47;
-  --c-glow: rgba(99, 198, 238, 0.18);
   --c-backdrop: rgba(12, 32, 45, 0.42);
-  --c-shadow-panel: 0 24px 70px rgba(18, 55, 80, 0.12);
+  --c-shadow-panel: 0 8px 28px rgba(18, 55, 80, 0.1);
 
   /* シンタックスハイライト (.tok-*)。key 紫 / str 緑 / num 橙 / com 灰 / fn 青 / type 桃 / op 灰青 */
   --c-syn-key: #6b3fbf;
@@ -452,7 +444,6 @@
   --c-warn-text: #fab387;
   --c-danger: #f38ba8;
   --c-danger-text: #f7a8bf;
-  --c-glow: rgba(203, 166, 247, 0.1);
   --c-backdrop: rgba(17, 17, 27, 0.78);
   --c-shadow-panel: 0 10px 24px rgba(0, 0, 0, 0.22);
 
@@ -497,7 +488,6 @@
   --c-warn-text: #e5c890;
   --c-danger: #e78284;
   --c-danger-text: #f0a4a6;
-  --c-glow: rgba(202, 158, 230, 0.1);
   --c-backdrop: rgba(35, 38, 52, 0.78);
   --c-shadow-panel: 0 10px 24px rgba(0, 0, 0, 0.22);
 
@@ -542,7 +532,6 @@
   --c-warn-text: #ebcc8d;
   --c-danger: #bf616a;
   --c-danger-text: #e8b0b4;
-  --c-glow: rgba(136, 192, 208, 0.1);
   --c-backdrop: rgba(22, 26, 33, 0.78);
   --c-shadow-panel: 0 10px 24px rgba(0, 0, 0, 0.22);
 
@@ -586,7 +575,6 @@
   --c-warn-text: #e0af68;
   --c-danger: #f7768e;
   --c-danger-text: #ff9aad;
-  --c-glow: rgba(122, 162, 247, 0.12);
   --c-backdrop: rgba(13, 14, 22, 0.78);
   --c-shadow-panel: 0 10px 24px rgba(0, 0, 0, 0.22);
 
@@ -630,7 +618,6 @@
   --c-warn-text: #dca663;
   --c-danger: #e46876;
   --c-danger-text: #f28c98;
-  --c-glow: rgba(126, 156, 216, 0.1);
   --c-backdrop: rgba(16, 16, 23, 0.78);
   --c-shadow-panel: 0 10px 24px rgba(0, 0, 0, 0.22);
 
@@ -674,7 +661,6 @@
   --c-warn-text: #fabd2f;
   --c-danger: #fb4934;
   --c-danger-text: #ff7b6a;
-  --c-glow: rgba(254, 128, 25, 0.1);
   --c-backdrop: rgba(16, 16, 16, 0.78);
   --c-shadow-panel: 0 10px 24px rgba(0, 0, 0, 0.22);
 
@@ -719,7 +705,6 @@
   --c-warn-text: #e2c894;
   --c-danger: #e67e80;
   --c-danger-text: #f0a0a1;
-  --c-glow: rgba(167, 192, 128, 0.1);
   --c-backdrop: rgba(27, 32, 35, 0.78);
   --c-shadow-panel: 0 10px 24px rgba(0, 0, 0, 0.22);
 
@@ -764,7 +749,6 @@
   --c-warn-text: #ffbc73;
   --c-danger: #ff5555;
   --c-danger-text: #ff9c9c;
-  --c-glow: rgba(189, 147, 249, 0.12);
   --c-backdrop: rgba(15, 16, 22, 0.78);
   --c-shadow-panel: 0 10px 24px rgba(0, 0, 0, 0.22);
 
@@ -810,9 +794,8 @@
   --c-warn-text: #895800;
   --c-danger: #d20f39;
   --c-danger-text: #b81336;
-  --c-glow: rgba(136, 57, 239, 0.09);
   --c-backdrop: rgba(30, 30, 46, 0.42);
-  --c-shadow-panel: 0 24px 70px rgba(56, 49, 74, 0.12);
+  --c-shadow-panel: 0 8px 28px rgba(56, 49, 74, 0.1);
 
   /* シンタックスハイライト (.tok-*)。key 紫 / str 緑 / num 橙 / com 灰 / fn 青 / type 桃 / op 灰青 */
   --c-syn-key: #7229d4;
@@ -855,9 +838,8 @@
   --c-warn-text: #7e5100;
   --c-danger: #9d0006;
   --c-danger-text: #9d0006;
-  --c-glow: rgba(175, 58, 3, 0.1);
   --c-backdrop: rgba(60, 56, 54, 0.42);
-  --c-shadow-panel: 0 24px 70px rgba(90, 70, 40, 0.12);
+  --c-shadow-panel: 0 8px 28px rgba(90, 70, 40, 0.1);
 
   /* シンタックスハイライト (.tok-*)。key 紫 / str 緑 / num 橙 / com 灰 / fn 青 / type 桃 / op 灰青 */
   --c-syn-key: #9d0006;
@@ -901,9 +883,8 @@
   --c-warn-text: #8a590c;
   --c-danger: #b4637a;
   --c-danger-text: #a14f67;
-  --c-glow: rgba(127, 103, 152, 0.14);
   --c-backdrop: rgba(87, 82, 121, 0.4);
-  --c-shadow-panel: 0 24px 70px rgba(122, 100, 110, 0.12);
+  --c-shadow-panel: 0 8px 28px rgba(122, 100, 110, 0.1);
 
   /* シンタックスハイライト (.tok-*)。key 紫 / str 緑 / num 橙 / com 灰 / fn 青 / type 桃 / op 灰青 */
   --c-syn-key: #7a6494;
@@ -946,9 +927,8 @@
   --c-warn-text: #845f00;
   --c-danger: #f85552;
   --c-danger-text: #bc2f2c;
-  --c-glow: rgba(141, 161, 1, 0.12);
   --c-backdrop: rgba(92, 106, 114, 0.42);
-  --c-shadow-panel: 0 24px 70px rgba(80, 90, 50, 0.12);
+  --c-shadow-panel: 0 8px 28px rgba(80, 90, 50, 0.1);
 
   /* シンタックスハイライト (.tok-*)。key 紫 / str 緑 / num 橙 / com 灰 / fn 青 / type 桃 / op 灰青 */
   --c-syn-key: #9b3f89;
@@ -991,9 +971,8 @@
   --c-warn-text: #825800;
   --c-danger: #e45649;
   --c-danger-text: #b9372b;
-  --c-glow: rgba(44, 104, 234, 0.09);
   --c-backdrop: rgba(40, 42, 48, 0.42);
-  --c-shadow-panel: 0 24px 70px rgba(30, 32, 40, 0.12);
+  --c-shadow-panel: 0 8px 28px rgba(30, 32, 40, 0.1);
 
   /* シンタックスハイライト (.tok-*)。key 紫 / str 緑 / num 橙 / com 灰 / fn 青 / type 桃 / op 灰青 */
   --c-syn-key: #a626a4;
@@ -1037,9 +1016,8 @@
   --c-warn-text: #755800;
   --c-danger: #dc322f;
   --c-danger-text: #b72724;
-  --c-glow: rgba(31, 118, 178, 0.09);
   --c-backdrop: rgba(0, 43, 54, 0.4);
-  --c-shadow-panel: 0 24px 70px rgba(88, 110, 117, 0.12);
+  --c-shadow-panel: 0 8px 28px rgba(88, 110, 117, 0.1);
 
   /* シンタックスハイライト (.tok-*)。key 紫 / str 緑 / num 橙 / com 灰 / fn 青 / type 桃 / op 灰青 */
   --c-syn-key: #859900;
@@ -1127,11 +1105,11 @@
   body {
     margin: 0;
     font-family: var(--font-sans);
-    font-size: 14px;
-    /* 和文 UI は 9〜14px と小さく、括弧・句読点の全角アキが目立つため既定で詰める */
+    font-size: 15px;
+    /* 和文 UI は文字が小さく、括弧・句読点の全角アキが目立つため既定で詰める */
     font-feature-settings: "palt" 1;
     color: var(--c-ink);
-    background: radial-gradient(circle at 74% 5%, var(--c-glow), transparent 27rem), var(--c-base);
+    background: var(--c-base);
     overscroll-behavior: none;
   }
 
@@ -1164,8 +1142,9 @@
   }
 
   /* アイコン + ラベルの副次ボタン (全画面 dialog のヘッダ操作など) */
+  /* 面は ink の淡い重ねにする。どの面 (base / panel / raised) に置いても沈まず、枠線を足さずに済む */
   .btn-quiet {
-    @apply inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-line px-3 text-xs text-ink-soft transition-colors hover:border-accent/50 hover:text-accent-text disabled:cursor-not-allowed disabled:opacity-45;
+    @apply inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-transparent bg-ink/6 px-3 text-xs text-ink-soft transition-colors hover:bg-ink/10 hover:text-ink disabled:cursor-not-allowed disabled:opacity-45;
   }
 
   /* 見出し行の補助リンク。文字は小さくてもタップ領域は 36px 確保する */
@@ -1175,7 +1154,7 @@
 
   /* アイコンだけのボタン (singleColumn バーなど)。選択中の状態は呼び出し側の utilities で上書きする */
   .icon-button {
-    @apply grid size-9 shrink-0 place-items-center rounded-lg border border-line bg-raised text-ink-soft transition-colors hover:border-accent/50 hover:text-accent-text;
+    @apply grid size-9 shrink-0 place-items-center rounded-lg border border-transparent text-ink-soft transition-colors hover:bg-ink/6 hover:text-ink;
   }
 
   /* 状態行 (min-h-5.25 = 21px) に収まる小さいアイコンボタン。36px の .icon-button は行を崩す */
@@ -1346,10 +1325,36 @@
 
   /* タブ行 (role="tablist") の 1 項目。選択中は下線で示す (設定 → モデルなどが共有する) */
   .tab-item {
-    @apply min-h-10 rounded-t-lg border-b-2 border-transparent px-3.5 text-xs font-semibold text-ink-soft transition-colors hover:text-ink;
+    @apply relative min-h-10 px-3 text-xs font-medium text-ink-muted transition-colors hover:text-ink;
+  }
+  .tab-item::after {
+    content: "";
+    @apply absolute inset-x-2 bottom-0 h-0.5 rounded-full;
+    background: var(--c-focus);
+    opacity: 0;
+    transform: scaleX(0.4);
+    transition:
+      transform 180ms ease-out,
+      opacity 180ms ease-out;
   }
   .tab-item-active {
-    @apply border-focus text-accent-text;
+    @apply text-ink-strong;
+  }
+  .tab-item-active::after {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+  /* 強制配色では背景の塗りが落ちるため、選択中の下線をシステム色で描き直す */
+  @media (forced-colors: active) {
+    .tab-item::after {
+      background: Highlight;
+      forced-color-adjust: none;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .tab-item::after {
+      transition: none;
+    }
   }
 
   /* 有効 / 無効のトグルスイッチ (ToggleSwitch)。状態で見た目が変わるため、utilities ではなく
@@ -1478,31 +1483,18 @@
   }
   .dot-ok {
     background: var(--c-ok);
-    box-shadow:
-      0 0 0 4px color-mix(in srgb, var(--c-ok) 12%, transparent),
-      0 0 12px color-mix(in srgb, var(--c-ok) 65%, transparent);
   }
   .dot-warn {
     background: var(--c-warn);
-    box-shadow:
-      0 0 0 4px color-mix(in srgb, var(--c-warn) 12%, transparent),
-      0 0 10px color-mix(in srgb, var(--c-warn) 55%, transparent);
   }
   .dot-danger {
     background: var(--c-danger);
-    box-shadow:
-      0 0 0 4px color-mix(in srgb, var(--c-danger) 12%, transparent),
-      0 0 10px color-mix(in srgb, var(--c-danger) 55%, transparent);
   }
   .dot-accent {
     background: var(--c-accent);
-    box-shadow:
-      0 0 0 4px color-mix(in srgb, var(--c-accent) 12%, transparent),
-      0 0 10px color-mix(in srgb, var(--c-accent) 70%, transparent);
   }
   .dot-idle {
     background: var(--c-ink-ghost);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--c-ink-ghost) 15%, transparent);
   }
 
   /* 動いている会話のカードの外周を回る光。状態はラベルが示す装飾なので、動きを減らす設定では静止した枠にする */
@@ -2408,14 +2400,14 @@
   .user-message-clamp-open {
     max-block-size: var(--user-message-height, none);
   }
-  /* 切り取った行の終わりをバブルの面 (bg-accent-bright) へ溶かす */
+  /* 切り取った行の終わりをバブルの面へ溶かす */
   .user-message-fade {
     position: absolute;
     inset-inline: 0;
     bottom: 0;
     height: 3rem;
     pointer-events: none;
-    background: linear-gradient(to bottom, transparent, var(--c-accent-bright));
+    background: linear-gradient(to bottom, transparent, var(--c-hover));
     transition: opacity 160ms ease;
   }
   /* 開閉の印。開いた状態は button の aria-expanded を見る (details の回転とは別) */
@@ -2709,14 +2701,14 @@
   }
 
   /* ===== Markdown 本文 (client/src/components/markdown) =====
-   * 本文は 13px / 行間 1.75 で、見出しとコードだけ周囲より濃くする。
+   * 本文は 15px / 行間 1.75 で、見出しとコードだけ周囲より濃くする。
    * インライン style は使わない (本番 CSP は style-src 'self')。 */
 
   .md {
     isolation: isolate;
-    font-size: 13px;
+    font-size: 15px;
     line-height: 1.75;
-    color: var(--c-ink-soft);
+    color: var(--c-ink);
     word-break: break-word;
   }
   /* 先頭 / 末尾の余白はバブル側の余白に任せる */
@@ -2734,24 +2726,22 @@
     line-height: 1.4;
   }
   .md h1 {
-    font-size: 18px;
-    margin: 18px 0 8px;
+    font-size: 20px;
+    margin: 24px 0 10px;
   }
   .md h2 {
-    font-size: 15px;
-    margin: 16px 0 6px;
-    padding-bottom: 4px;
-    border-bottom: 1px solid var(--c-line);
+    font-size: 17px;
+    margin: 22px 0 8px;
   }
   .md h3 {
-    font-size: 13.5px;
-    margin: 14px 0 4px;
+    font-size: 15.5px;
+    margin: 18px 0 6px;
   }
   .md h4,
   .md h5,
   .md h6 {
-    font-size: 13px;
-    margin: 12px 0 4px;
+    font-size: 15px;
+    margin: 14px 0 4px;
     color: var(--c-ink);
   }
   .md p {
@@ -2980,7 +2970,7 @@
   }
   .md-table {
     border-collapse: collapse;
-    font-size: 12px;
+    font-size: 13px;
   }
   .md-table th,
   .md-table td {
@@ -3019,31 +3009,25 @@
     padding: 2px 6px 2px 10px;
     border-bottom: 1px solid var(--c-line);
     background: var(--c-soft);
-    font-size: 9px;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
+    font-size: 11px;
     color: var(--c-ink-faint);
   }
   .md-code-lang {
     font-weight: 600;
   }
   .md-code-lines {
-    letter-spacing: 0;
-    text-transform: none;
     color: var(--c-ink-ghost);
   }
   .md-code-grow {
     flex: 1;
   }
   .md-code-state {
-    letter-spacing: 0;
-    text-transform: none;
   }
   /* コードフェンスの本文。行番号は本文と同じ行送りの別列にするため、文字サイズと行送りは
    * 両者が継承するこの箱に置く (番号側で上書きすると 1 対 1 が崩れる) */
   .md-code-body {
     overflow-x: auto;
-    font-size: 12px;
+    font-size: 13px;
     line-height: 1.6;
     color: var(--c-ink);
   }
@@ -3128,7 +3112,7 @@
    * 行番号は行ごとの要素ではなく 1 つのテキストノードなので、行数分の DOM を積まない。 */
   .file-code {
     overflow: auto;
-    font-size: 12px;
+    font-size: 13px;
     line-height: 1.6;
     color: var(--c-ink);
   }
@@ -3341,9 +3325,7 @@
     padding: 2px 6px 2px 10px;
     border-bottom: 1px solid var(--c-line);
     background: var(--c-soft);
-    font-size: 9px;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
+    font-size: 11px;
     color: var(--c-ink-faint);
   }
   .md-diagram-kind {

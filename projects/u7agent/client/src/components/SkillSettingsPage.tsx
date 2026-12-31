@@ -584,7 +584,6 @@ export function SkillSettingsPage({
   return (
     <>
       <SettingsPageLayout
-        eyebrow="SKILLS"
         title="スキル"
         caption="会話で使う手順書のライブラリ。共通スキルはファイル、組み込みはアプリ同梱です。"
         singleColumn={singleColumn}

@@ -22,7 +22,7 @@ export function ThemePreview({ themeId }: { themeId: ThemeId }) {
       <div className="flex">
         {/* 左バー: 状態ドットと選択行で、テーマの差し色と面の重なりを見せる */}
         <div className="flex w-21 shrink-0 flex-col gap-0.5 border-r border-line bg-panel px-1 py-1.5">
-          <span className="px-1 text-3xs tracking-label text-ink-ghost uppercase">Sessions</span>
+          <span className="px-1 text-3xs text-ink-ghost">Sessions</span>
           <span className="flex items-center gap-1 rounded-sm bg-accent-wash px-1 py-0.5 text-3xs text-ink">
             <span className="size-1 rounded-full bg-accent" />
             テーマ追加
@@ -42,7 +42,7 @@ export function ThemePreview({ themeId }: { themeId: ThemeId }) {
         </div>
         {/* 会話: 吹き出し・本文・コード・状態ラベル・入力欄 */}
         <div className="flex min-w-0 flex-1 flex-col gap-1 px-1.5 py-1.5">
-          <span className="ml-auto rounded-md rounded-br-sm bg-accent-bright px-1.5 py-0.5 text-3xs text-on-accent">
+          <span className="ml-auto rounded-md rounded-br-sm bg-hover px-1.5 py-0.5 text-3xs text-ink-strong">
             配色を見てます
           </span>
           <span className="text-3xs text-ink-soft">テーマを 1 つ足しました。</span>

@@ -18,7 +18,7 @@ export function BgmModelSection({
 }) {
   return (
     <section className="grid min-w-0 gap-1.5 border-t border-line pt-3">
-      <h3 className="text-2xs font-semibold tracking-label text-ink-faint uppercase">保存される設定</h3>
+      <h3 className="text-2xs font-semibold text-ink-soft">保存される設定</h3>
       <label className="grid min-w-0 gap-1.5 text-2xs text-ink-muted">
         固定モデル（変更不可）
         <input

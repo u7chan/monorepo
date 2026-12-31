@@ -63,13 +63,10 @@ export function SessionList({
   );
 
   return (
-    <div className="grid gap-1">
+    <div className="grid gap-0.5">
       {/* 見出しは装飾。ピン留め中かどうかは行の読み上げ名 (role="img" の「ピン留め中」) が伝える */}
       {pinned.length > 0 ? (
-        <div
-          className="mt-0.5 flex items-center gap-1.5 px-1.5 text-3xs font-semibold tracking-label text-ink-faint uppercase"
-          aria-hidden
-        >
+        <div className="mt-0.5 flex items-center gap-1.5 px-1.5 text-3xs font-semibold text-ink-soft" aria-hidden>
           ピン留め
         </div>
       ) : null}

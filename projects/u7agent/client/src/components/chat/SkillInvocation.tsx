@@ -24,7 +24,7 @@ export function SkillInvocation({
       )}
     >
       <div className="flex min-w-0 items-baseline gap-2">
-        <span className="shrink-0 font-sans text-3xs tracking-wide text-accent-text uppercase">スキル</span>
+        <span className="shrink-0 font-sans text-3xs text-accent-text">スキル</span>
         <span className="min-w-0 truncate font-medium text-ink-strong">{block.name}</span>
         <span className="ml-auto min-w-0 truncate font-sans text-3xs text-ink-faint" title={block.location}>
           {skillLocationLabel(rootCwd, block.location)}

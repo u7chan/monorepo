@@ -21,7 +21,6 @@ export function AppearancePage({
 }: AppearancePageProps) {
   return (
     <SettingsPageLayout
-      eyebrow="APPEARANCE"
       title="外観"
       caption="選んだ設定はこのブラウザーに保存されます。"
       singleColumn={singleColumn}
@@ -44,7 +43,7 @@ export function AppearancePage({
           ) : (
             <>
               <section className="grid gap-2 rounded-lg border border-line bg-soft px-3 py-3">
-                <div className="text-2xs font-semibold tracking-label text-ink-faint uppercase">テーマ</div>
+                <div className="text-2xs font-semibold text-ink-soft">テーマ</div>
                 <ThemeSwitcher singleColumn={singleColumn} />
                 <p className="text-2xs leading-relaxed text-ink-ghost">
                   「システムに従う」を選ぶと OS
@@ -52,7 +51,7 @@ export function AppearancePage({
                 </p>
               </section>
               <section className="grid gap-2 rounded-lg border border-line bg-soft px-3 py-3">
-                <div className="text-2xs font-semibold tracking-label text-ink-faint uppercase">プレビュー</div>
+                <div className="text-2xs font-semibold text-ink-soft">プレビュー</div>
                 <p className="text-2xs leading-relaxed text-ink-ghost">
                   各テーマの配色を縮小した画面で並べています。押すとすぐに切り替わります。
                 </p>

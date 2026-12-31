@@ -156,9 +156,7 @@ export function EnvironmentView({
       <div className="min-h-0 min-w-0 scrollbar-thin overflow-x-hidden overflow-y-auto px-4 py-4">
         <div className="mx-auto grid max-w-4xl gap-3">
           <section className="grid gap-2 rounded-lg border border-line bg-soft p-3">
-            <h3 className="text-2xs font-semibold tracking-label text-ink-faint uppercase">
-              {RUNTIME_SECTION_TITLES.connection}
-            </h3>
+            <h3 className="text-2xs font-semibold text-ink-soft">{RUNTIME_SECTION_TITLES.connection}</h3>
             {healthFailed ? (
               <p role="alert" className="text-2xs text-danger-text">
                 {HEALTH_RELOAD_FAILED_MESSAGE}
@@ -175,9 +173,7 @@ export function EnvironmentView({
           </section>
 
           <section className="grid gap-2 rounded-lg border border-line bg-soft p-3">
-            <h3 className="text-2xs font-semibold tracking-label text-ink-faint uppercase">
-              {RUNTIME_SECTION_TITLES.models}
-            </h3>
+            <h3 className="text-2xs font-semibold text-ink-soft">{RUNTIME_SECTION_TITLES.models}</h3>
             {inUse.status === "loading" ? (
               <p role="status" className="text-xs text-ink-muted">
                 {RUNTIME_MODELS_LOADING}
@@ -193,9 +189,7 @@ export function EnvironmentView({
           </section>
 
           <section className="grid gap-2 rounded-lg border border-line bg-soft p-3">
-            <h3 className="text-2xs font-semibold tracking-label text-ink-faint uppercase">
-              {RUNTIME_SECTION_TITLES.integrations}
-            </h3>
+            <h3 className="text-2xs font-semibold text-ink-soft">{RUNTIME_SECTION_TITLES.integrations}</h3>
             {inUse.status === "loading" ? (
               <p role="status" className="text-xs text-ink-muted">
                 {RUNTIME_INTEGRATIONS_LOADING}
@@ -208,9 +202,7 @@ export function EnvironmentView({
           </section>
 
           <section className="grid gap-2 rounded-lg border border-line bg-soft p-3">
-            <h3 className="text-2xs font-semibold tracking-label text-ink-faint uppercase">
-              {RUNTIME_SECTION_TITLES.environment}
-            </h3>
+            <h3 className="text-2xs font-semibold text-ink-soft">{RUNTIME_SECTION_TITLES.environment}</h3>
             {environment.status === "loading" ? (
               <p role="status" className="text-xs text-ink-muted">
                 {RUNTIME_ENVIRONMENT_LOADING}
@@ -232,9 +224,7 @@ export function EnvironmentView({
           </section>
 
           <section className="grid gap-2 rounded-lg border border-line bg-soft p-3">
-            <h3 className="text-2xs font-semibold tracking-label text-ink-faint uppercase">
-              {RUNTIME_SECTION_TITLES.commands}
-            </h3>
+            <h3 className="text-2xs font-semibold text-ink-soft">{RUNTIME_SECTION_TITLES.commands}</h3>
             {environment.status === "loading" ? (
               <p role="status" className="text-xs text-ink-muted">
                 {RUNTIME_COMMANDS_LOADING}

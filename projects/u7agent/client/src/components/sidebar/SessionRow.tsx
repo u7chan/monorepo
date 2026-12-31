@@ -96,7 +96,7 @@ export function SessionRow({
       <div
         className={cn(
           "group relative flex min-h-10.5 items-center gap-1 rounded-lg border pr-1.5 transition-colors singleColumn:min-h-11",
-          active ? "border-accent/35 bg-accent-wash" : "border-transparent bg-soft hover:bg-hover",
+          active ? "border-transparent bg-accent-wash" : "border-transparent hover:bg-hover",
           status.tone === "live" ? "session-live" : "",
           status.tone === "live" && active ? "session-live-active" : "",
           status.tone === "waiting" ? "session-waiting" : "",
@@ -117,7 +117,9 @@ export function SessionRow({
                   <PinIcon small />
                 </span>
               ) : null}
-              <strong className="truncate text-xs text-ink">{item.title || "無題のセッション"}</strong>
+              <strong className={cn("truncate text-xs font-medium", active ? "text-ink-strong" : "text-ink")}>
+                {item.title || "無題のセッション"}
+              </strong>
               {/* 分岐はタイトルを継承するため、一覧でも親と子を見分けられるようにする (行き来はチャット上部の
                   リンクが担う。ここは「分岐した会話」であることだけを示す) */}
               {item.parentSessionId ? (
@@ -126,10 +128,10 @@ export function SessionRow({
                 </span>
               ) : null}
             </span>
-            {/* 選択行は accent-wash を重ねた面になるため、10px のメタは ink-soft まで上げる
+            {/* 選択行は accent-wash を重ねた面になるため、小さいメタは ink-soft まで上げる
                 (非選択の ink-muted はそのままにし、一覧の情報階層を変えない) */}
             <small
-              className={cn("flex min-w-0 items-center gap-1 text-2xs", active ? "text-ink-soft" : "text-ink-muted")}
+              className={cn("flex min-w-0 items-center gap-1 text-3xs", active ? "text-ink-soft" : "text-ink-muted")}
             >
               {/* 日時を truncate の外に置く (長いエージェント名で切れるのは名前だけにする) */}
               {time ? <span className="min-w-8 shrink-0 tabular-nums">{time}</span> : null}

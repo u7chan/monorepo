@@ -12,7 +12,6 @@ export type WorkDialogNote = {
 
 export type WorkDialogProps = {
   /** ヘッダー左上の小さい英字 (面の種類) */
-  eyebrow: string;
   /** 見出し。読み上げ名 (`aria-label`) も兼ねる */
   title: string;
   /** 実行中。ヘッダーの X / キャンセル / Escape を止める (docs/testing.md の「実行中は閉じない」) */
@@ -66,7 +65,6 @@ const BODY_CLASS = {
 } as const;
 
 export function WorkDialog({
-  eyebrow,
   title,
   busy,
   onClose,
@@ -126,7 +124,6 @@ export function WorkDialog({
     >
       <header className="flex shrink-0 items-start justify-between gap-3 border-b border-line px-4 py-3.5">
         <div className="min-w-0">
-          <div className="text-2xs font-semibold tracking-label text-ink-ghost uppercase">{eyebrow}</div>
           <h2 className="text-md font-semibold text-ink-strong">{title}</h2>
         </div>
         <button

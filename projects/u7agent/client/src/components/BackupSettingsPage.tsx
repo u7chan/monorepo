@@ -167,7 +167,6 @@ export function BackupSettingsPage({
   return (
     <>
       <SettingsPageLayout
-        eyebrow="BACKUP"
         title={BACKUP_PAGE_TITLE}
         caption={
           conversations
@@ -199,9 +198,7 @@ export function BackupSettingsPage({
           ) : (
             <>
               <section className="grid gap-2 rounded-lg border border-line bg-soft p-3">
-                <h3 className="text-2xs font-semibold tracking-widest text-ink-faint uppercase">
-                  {BACKUP_EXPORT_HEADING}
-                </h3>
+                <h3 className="text-2xs font-semibold text-ink-soft">{BACKUP_EXPORT_HEADING}</h3>
                 <p className="text-2xs leading-relaxed break-words text-ink-muted">
                   選んだ対象を 1 つの ZIP にまとめます。会話・設定・API キーは含まれません。
                 </p>
@@ -223,9 +220,7 @@ export function BackupSettingsPage({
               </section>
 
               <section className="grid gap-2 rounded-lg border border-line bg-soft p-3">
-                <h3 className="text-2xs font-semibold tracking-widest text-ink-faint uppercase">
-                  {BACKUP_RESTORE_HEADING}
-                </h3>
+                <h3 className="text-2xs font-semibold text-ink-soft">{BACKUP_RESTORE_HEADING}</h3>
                 <p className="text-2xs leading-relaxed break-words text-ink-muted">{BACKUP_WILL_REPLACE_NOTE}</p>
                 <label className="btn-quiet w-fit cursor-pointer singleColumn:min-h-11">
                   バックアップを選ぶ
@@ -236,9 +231,7 @@ export function BackupSettingsPage({
               </section>
 
               <section className="grid gap-2 rounded-lg border border-danger/40 bg-danger/5 p-3">
-                <h3 className="text-2xs font-semibold tracking-widest text-danger-text uppercase">
-                  {BACKUP_RESET_HEADING}
-                </h3>
+                <h3 className="text-2xs font-semibold text-danger-text">{BACKUP_RESET_HEADING}</h3>
                 <p className="text-2xs leading-relaxed break-words text-ink-muted">
                   ユーザー定義のエージェント、自作の定型プロンプト、共通スキルを削除します。元に戻せません。
                 </p>

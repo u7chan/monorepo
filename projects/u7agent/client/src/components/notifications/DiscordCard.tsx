@@ -36,7 +36,7 @@ export function DiscordCard({
       title={
         <>
           <DiscordIcon />
-          <span>DISCORD</span>
+          <span>Discord</span>
         </>
       }
       action={<ToggleSwitch checked={enabled} label={enabled ? "有効" : "無効"} onChange={onChangeEnabled} />}

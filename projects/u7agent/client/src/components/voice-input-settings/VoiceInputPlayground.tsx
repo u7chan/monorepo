@@ -49,7 +49,7 @@ export function VoiceInputPlayground({
     <section className="grid gap-2 rounded-lg border border-line bg-soft p-3">
       <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
         <div className="min-w-0 flex-1">
-          <div className="text-2xs font-semibold tracking-label text-ink-faint uppercase">プレイグラウンド</div>
+          <div className="text-2xs font-semibold text-ink-soft">プレイグラウンド</div>
           <p className="mt-0.5 text-xs text-ink">実際に話して、途中表示と確定テキストを確かめます。</p>
         </div>
         <button

@@ -108,7 +108,7 @@ export function WebSearchSettingsTab({
         >
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <div className="min-w-0 flex-1">
-              <div className="text-2xs font-semibold tracking-label text-ink-faint uppercase">有効 / 無効</div>
+              <div className="text-2xs font-semibold text-ink-soft">有効 / 無効</div>
               <p className="mt-0.5 text-xs text-ink">アプリ全体の検索を止めます。</p>
             </div>
             <ToggleSwitch
@@ -133,7 +133,7 @@ export function WebSearchSettingsTab({
 
         {/* provider を選んだ時点で既定が変わる (選んでから別のボタンを探させない)。下の 1 枚がその設定に入れ替わる */}
         <section className="grid gap-1.5">
-          <div className="text-2xs font-semibold tracking-label text-ink-faint uppercase">既定の検索プロバイダー</div>
+          <div className="text-2xs font-semibold text-ink-soft">既定の検索プロバイダー</div>
           <SelectMenu
             label="既定の検索プロバイダー"
             value={provider}

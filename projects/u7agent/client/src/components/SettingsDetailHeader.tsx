@@ -40,7 +40,7 @@ export function SettingsDetailHeader({
           onClick={back.onClick}
           aria-label={back.label}
           title={back.label}
-          className="grid size-11 shrink-0 place-items-center rounded-lg border border-line bg-raised text-ink-soft transition-colors hover:border-accent/50 hover:text-accent-text"
+          className="grid size-11 shrink-0 place-items-center rounded-lg text-ink-soft transition-colors hover:bg-hover hover:text-ink"
         >
           <ArrowLeftIcon />
         </button>

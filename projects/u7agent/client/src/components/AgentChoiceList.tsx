@@ -20,7 +20,7 @@ export type AgentChoiceListProps = {
 export function AgentChoiceList({ label, agents, agentId, onSelect, children }: AgentChoiceListProps) {
   return (
     <div className="grid gap-1.5">
-      <span className="text-2xs font-semibold tracking-widest text-ink-faint uppercase">{label}</span>
+      <span className="text-2xs font-semibold text-ink-soft">{label}</span>
       <div className="grid gap-1">
         {agents.map((agent) => (
           <MenuItem

@@ -231,7 +231,6 @@ export function AgentSettingsPage({
 
   return (
     <SettingsPageLayout
-      eyebrow="AGENTS"
       title="エージェント"
       caption="会話の役割と、割り当てるスキルとツールを定義します。"
       singleColumn={singleColumn}

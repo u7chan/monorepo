@@ -63,7 +63,6 @@ export function BackupRestoreDialog({
 
   return (
     <WorkDialog
-      eyebrow="BACKUP"
       title={BACKUP_RESTORE_DIALOG_TITLE}
       busy={busy}
       handleRef={handleRef}
@@ -80,7 +79,7 @@ export function BackupRestoreDialog({
       singleColumn={singleColumn}
     >
       <div className="grid gap-0.5">
-        <span className="text-2xs font-semibold tracking-widest text-ink-faint uppercase">FILE</span>
+        <span className="text-2xs font-semibold text-ink-soft">FILE</span>
         <span className="min-w-0 truncate text-ink-strong" title={flow.fileName}>
           {flow.fileName}
         </span>
@@ -119,7 +118,7 @@ export function BackupRestoreDialog({
 
           {backupWarningTexts(plan.plans.flatMap((item) => item.warnings)).length > 0 ? (
             <div className="grid gap-1">
-              <h3 className="text-2xs font-semibold tracking-widest text-ink-faint uppercase">警告</h3>
+              <h3 className="text-2xs font-semibold text-ink-soft">警告</h3>
               <ul className="grid gap-0.5 text-2xs leading-4 break-words text-warn">
                 {backupWarningTexts(plan.plans.flatMap((item) => item.warnings)).map((text) => (
                   <li key={text}>{text}</li>
@@ -130,7 +129,7 @@ export function BackupRestoreDialog({
 
           {removed.length > 0 ? (
             <div className="grid gap-1">
-              <h3 className="text-2xs font-semibold tracking-widest text-ink-faint uppercase">削除される定義</h3>
+              <h3 className="text-2xs font-semibold text-ink-soft">削除される定義</h3>
               <ul className="grid gap-0.5 text-2xs leading-4 break-words text-ink-soft">
                 {removed.map((name) => (
                   <li key={name}>{name}</li>

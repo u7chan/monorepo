@@ -40,7 +40,7 @@ export function PromptSelector({
   return (
     <div className="grid gap-2 rounded-lg border border-line bg-soft px-2.5 py-2">
       <div className="flex items-baseline gap-1.5 text-2xs text-ink-faint">
-        <span className="font-semibold tracking-label uppercase">{AGENT_PROMPT_SELECT_HEADING}</span>
+        <span className="font-semibold">{AGENT_PROMPT_SELECT_HEADING}</span>
         <span className="font-normal">
           {promptIds.length} / {AGENT_PROMPT_LIMIT}
         </span>

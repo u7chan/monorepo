@@ -37,7 +37,7 @@ export function StoredApiKeySection({
 }: StoredApiKeySectionProps) {
   return (
     <section className="grid gap-1.5">
-      <div className="text-2xs font-semibold tracking-label text-ink-faint uppercase">APIキー</div>
+      <div className="text-2xs font-semibold text-ink-soft">APIキー</div>
       <div className="flex flex-wrap items-center gap-2">
         <form
           className="flex min-w-0 flex-1 flex-wrap items-center gap-2"

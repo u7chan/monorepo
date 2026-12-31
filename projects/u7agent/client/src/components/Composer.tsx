@@ -543,7 +543,7 @@ export function Composer({
           ? "送信済みメッセージを送り直します"
           : stopVisible && !settings.sendBlockedReason
             ? "実行中のため、待機キューに積んでから送信します"
-            : undefined
+            : "送信後もブラウザを閉じても処理は続きます"
       }
       disabled={
         !runtimeReady ||
@@ -689,9 +689,9 @@ export function Composer({
                 : cn(
                     // 単一列 Grid の auto 列は、行の中身の intrinsic 幅 (欄と textarea) で form の外まで
                     // 伸びる。minmax(0, 1fr) で form 幅に拘束する (docs/ui-layout.md)
-                    "grid grid-cols-1 rounded-xl border bg-panel/90 shadow-panel",
+                    "grid grid-cols-1 rounded-2xl border bg-raised shadow-panel transition-colors focus-within:border-focus/60",
                     dropKind !== null ? "border-accent" : "border-line-strong",
-                    singleColumn ? "gap-1.5 p-2" : "gap-2 p-2.5",
+                    singleColumn ? "gap-1.5 p-2" : "gap-2 p-3",
                   ),
             )}
           >
@@ -763,7 +763,7 @@ export function Composer({
             </div>
             {/* 操作は本文の下の 1 行へまとめる。マイクは録音・接続・確定待ちの間は隠し、その間の主スロットを
                 音声の操作が占有する (docs/ui-layout.md) */}
-            <div className={cn("flex min-w-0 items-center", singleColumn ? "gap-1.5" : "gap-2.5")}>
+            <div className={cn("flex min-w-0 items-center", singleColumn ? "gap-1" : "gap-1.5")}>
               <AgentField
                 agents={agents}
                 agentId={agentId}
@@ -802,8 +802,8 @@ export function Composer({
                 title="ファイルを添付（最大10件、100 MiBまで）"
                 onClick={() => fileRef.current?.click()}
                 className={cn(
-                  "grid shrink-0 cursor-pointer place-items-center rounded-full border border-line bg-raised text-ink-faint transition-colors hover:text-ink-soft",
-                  singleColumn ? "size-9" : "size-7",
+                  "grid shrink-0 cursor-pointer place-items-center rounded-full text-ink-muted transition-colors hover:bg-ink/6 hover:text-ink",
+                  singleColumn ? "size-9" : "size-8",
                 )}
               >
                 <ClipIcon />
@@ -826,22 +826,9 @@ export function Composer({
             </div>
           </form>
           {/* footnote は警告の理由だけを持ち、停止の導線は操作の行にある */}
-          {singleColumn ? (
-            footnoteWarnings.length > 0 ? (
-              <div className="px-1 pt-1.5 text-2xs text-ink-ghost">
-                <span className="break-words text-warn">{footnoteWarnings.join(" / ")}</span>
-              </div>
-            ) : null
-          ) : (
-            <div className="px-1 pt-2 text-2xs text-ink-ghost">
-              <span className="break-words">
-                送信後もブラウザを閉じても処理は続きます
-                {footnoteWarnings.length > 0 ? (
-                  <span className="ml-1 text-warn">{footnoteWarnings.join(" / ")}</span>
-                ) : null}
-              </span>
-            </div>
-          )}
+          {footnoteWarnings.length > 0 ? (
+            <div className="px-1 pt-1.5 text-2xs break-words text-warn-text">{footnoteWarnings.join(" / ")}</div>
+          ) : null}
         </div>
       </dialog>
     </footer>

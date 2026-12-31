@@ -40,7 +40,7 @@ export function SettingsTabs<T extends string>({
     <div
       role="tablist"
       aria-label={ariaLabel}
-      className={cn("flex min-w-0 shrink-0 gap-1 overflow-x-auto border-b border-line", compact ? "px-2" : "px-4")}
+      className={cn("flex min-w-0 shrink-0 gap-1 overflow-x-auto border-b border-line", compact ? "px-2" : "px-3")}
     >
       {items.map((item) => (
         <button
@@ -54,7 +54,7 @@ export function SettingsTabs<T extends string>({
           className={cn(
             "tab-item shrink-0 whitespace-nowrap",
             (item.mark || item.accentMark) && "flex items-center gap-1.5",
-            compact && "px-1.5",
+            compact && "px-2",
             active === item.subsection && "tab-item-active",
           )}
         >

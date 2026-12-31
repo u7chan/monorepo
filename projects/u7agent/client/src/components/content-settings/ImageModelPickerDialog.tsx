@@ -170,9 +170,7 @@ export function ImageModelPickerDialog<TSort extends string>({
           {groups.map((section) => (
             <div key={section.key ?? ""} role="group" aria-label={section.label}>
               {section.label ? (
-                <span className="block px-2 pt-2 pb-1 text-2xs tracking-label text-ink-ghost uppercase">
-                  {section.label}
-                </span>
+                <span className="block px-2 pt-2 pb-1 text-2xs text-ink-ghost">{section.label}</span>
               ) : null}
               {section.items.map((option) => {
                 const selected = option.value === value;

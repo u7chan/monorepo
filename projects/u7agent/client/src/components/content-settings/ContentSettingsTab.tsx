@@ -343,7 +343,7 @@ export function ContentSettingsTab({
                 <GearIcon />
               </span>
               <span className="grid min-w-0 flex-1 gap-0.5">
-                <span className="text-2xs font-semibold tracking-label text-ink-faint uppercase">設定</span>
+                <span className="text-2xs font-semibold text-ink-soft">設定</span>
                 <span className="truncate text-xs text-ink" title={settingsSummary}>
                   {settingsSummary}
                 </span>

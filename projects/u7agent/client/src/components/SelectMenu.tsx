@@ -230,7 +230,7 @@ export function SelectMenu<TValue extends string = string>({
           {groups.map((section) => (
             <div key={section.key ?? ""} role="group" aria-label={section.label}>
               {section.label ? (
-                <span className="block px-2 pt-1.5 pb-0.5 text-3xs tracking-label text-ink-ghost uppercase singleColumn:text-2xs">
+                <span className="block px-2 pt-1.5 pb-0.5 text-3xs text-ink-ghost singleColumn:text-2xs">
                   {section.label}
                 </span>
               ) : null}

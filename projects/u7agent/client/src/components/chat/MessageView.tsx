@@ -260,7 +260,7 @@ export function MessageView({
         <div
           ref={ringRef}
           className={cn(
-            "relative order-2 grid shrink-0 place-items-center rounded-lg bg-accent-bright font-bold text-on-accent",
+            "relative order-2 grid shrink-0 place-items-center rounded-lg bg-accent-wash font-bold text-accent-text",
             singleColumn ? "size-5.5 text-3xs" : "size-6.5 text-2xs",
             // リングは絶対配置の擬似要素で描き、待機に入る / 抜ける瞬間に行の幅を動かさない
             queueStarted ? "queue-ring-start" : "",
@@ -362,7 +362,7 @@ export function MessageView({
                 // user は打った文字がそのまま見えることを優先し、Markdown として解釈しない
                 <div
                   ref={bodyRef}
-                  className="rounded-2xl rounded-tr-md bg-accent-bright px-3.5 py-2.5 text-1sm leading-relaxed text-on-accent"
+                  className="rounded-2xl rounded-tr-md bg-hover px-4 py-2.5 text-sm leading-relaxed text-ink-strong"
                 >
                   <UserMessageBody text={bodyText} />
                 </div>

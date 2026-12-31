@@ -47,7 +47,7 @@ export function PromptDetail({
 
   const usage = (
     <section className="grid gap-1.5">
-      <h3 className="text-2xs font-semibold tracking-label text-ink-faint uppercase">使用先</h3>
+      <h3 className="text-2xs font-semibold text-ink-soft">使用先</h3>
       {prompt === undefined || prompt.usedBy.length === 0 ? (
         <p className="text-2xs leading-4 text-ink-faint">使用しているエージェントはありません。</p>
       ) : (
@@ -77,11 +77,11 @@ export function PromptDetail({
               {builtin ? (
                 <div className="grid gap-2 rounded-lg border border-line bg-soft px-2.5 py-2">
                   <div className="grid gap-0.5">
-                    <span className="text-2xs font-semibold tracking-widest text-ink-faint uppercase">ラベル</span>
+                    <span className="text-2xs font-semibold text-ink-soft">ラベル</span>
                     <span className="text-xs break-words text-ink-strong">{prompt?.label}</span>
                   </div>
                   <div className="grid gap-0.5">
-                    <span className="text-2xs font-semibold tracking-widest text-ink-faint uppercase">プロンプト</span>
+                    <span className="text-2xs font-semibold text-ink-soft">プロンプト</span>
                     <span className="text-xs leading-relaxed break-words whitespace-pre-wrap text-ink-soft">
                       {prompt?.prompt}
                     </span>

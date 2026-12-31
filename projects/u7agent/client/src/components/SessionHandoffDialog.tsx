@@ -83,7 +83,6 @@ export function SessionHandoffDialog({
 
   return (
     <WorkDialog
-      eyebrow="HANDOFF"
       title={text.title}
       busy={busy}
       handleRef={shellRef}
@@ -96,7 +95,7 @@ export function SessionHandoffDialog({
     >
       {text.subject ? (
         <div className="grid gap-0.5">
-          <span className="text-2xs font-semibold tracking-widest text-ink-faint uppercase">{text.subject.label}</span>
+          <span className="text-2xs font-semibold text-ink-soft">{text.subject.label}</span>
           <span className="line-clamp-2 min-w-0 break-words text-ink-strong" title={text.subject.value}>
             {text.subject.value}
           </span>
@@ -120,7 +119,7 @@ export function SessionHandoffDialog({
       />
 
       <div className="grid gap-1.5">
-        <span className="text-2xs font-semibold tracking-widest text-ink-faint uppercase">{text.spaceLabel}</span>
+        <span className="text-2xs font-semibold text-ink-soft">{text.spaceLabel}</span>
         <div className="grid gap-1">
           {spaces.map((space) => (
             <MenuItem

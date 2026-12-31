@@ -22,7 +22,7 @@ export function ThemeGallery() {
     <div className="grid gap-3">
       {GROUPS.map((group) => (
         <section key={group.appearance} className="grid gap-2">
-          <h3 className="text-3xs font-semibold tracking-label text-ink-faint uppercase">{group.label}</h3>
+          <h3 className="text-3xs font-semibold text-ink-soft">{group.label}</h3>
           <div className="grid gap-2 wide:grid-cols-2">
             {themes
               .filter((theme) => theme.appearance === group.appearance)

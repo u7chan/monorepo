@@ -272,7 +272,7 @@ export function SkillDetailPanel({
                 aria-expanded={descriptionOpen}
                 aria-controls={descriptionId}
                 onClick={() => setDescriptionOpen((open) => !open)}
-                className="tree-fold-toggle flex cursor-pointer items-center gap-1.5 justify-self-start rounded-md text-2xs font-semibold tracking-label text-ink-faint uppercase transition-colors outline-none hover:text-ink-soft focus-visible:ring-2 focus-visible:ring-focus"
+                className="tree-fold-toggle flex cursor-pointer items-center gap-1.5 justify-self-start rounded-md text-2xs font-semibold text-ink-soft transition-colors outline-none hover:text-ink-soft focus-visible:ring-2 focus-visible:ring-focus"
               >
                 <DisclosureChevronIcon />
                 説明
@@ -285,7 +285,7 @@ export function SkillDetailPanel({
             </section>
           ) : (
             <section className="grid gap-1">
-              <h3 className="text-2xs font-semibold tracking-label text-ink-faint uppercase">説明</h3>
+              <h3 className="text-2xs font-semibold text-ink-soft">説明</h3>
               <p className="text-1xs leading-relaxed break-words text-ink-soft">{description}</p>
             </section>
           )}

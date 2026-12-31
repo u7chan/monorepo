@@ -60,7 +60,7 @@ export function SpaceSwitcher({
         popover="auto"
         className="popover-panel fixed inset-auto m-0 w-min overflow-hidden rounded-lg border border-line bg-panel shadow-panel"
       >
-        <div aria-hidden="true" className="px-3 pt-2.5 pb-1 text-2xs font-semibold text-ink-faint">
+        <div aria-hidden="true" className="px-3 pt-2.5 pb-1 text-2xs font-semibold text-ink-soft">
           会話スペース
         </div>
         <div

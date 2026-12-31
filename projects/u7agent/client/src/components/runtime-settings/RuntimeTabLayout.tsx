@@ -25,7 +25,6 @@ export function RuntimeTabLayout({
 }: RuntimeTabProps & { actions?: ReactNode; children: ReactNode }) {
   return (
     <SettingsPageLayout
-      eyebrow="RUNTIME"
       title="ランタイム"
       caption="接続状態と実行環境を診断し、公開中のサービスを確認・停止できます。"
       toolbar={actions ? <TabToolbar actions={actions} /> : undefined}
