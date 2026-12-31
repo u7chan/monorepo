@@ -1,7 +1,6 @@
 /**
- * 共有（Cloudflare への静的公開）の除外規則。アーカイブ設定とは別の既定を持ち、**ベース名の完全一致・全階層**で落とす
- * （パス指定や glob は持たない。判定は 1 箇所に閉じる）。実効値は設定ストア（`shared-content-exclusions.ts`）が決め、
- * プレビューと公開が同じ値を使う。
+ * Cloudflare 静的公開の除外規則 (アーカイブとは別既定、ベース名完全一致・全階層で glob なし)。
+ * 実効値は `shared-content-exclusions.ts` が決め、プレビューと公開で共用する。
  */
 import { posix } from "node:path";
 import { ARCHIVE_EXCLUDE_MAX_NAMES, isValidEntryName, SANDBOX_MAX_ENTRY_NAME_LENGTH } from "./sandbox/protocol";
@@ -80,10 +79,8 @@ export function resolveSharedContentExcludeNames(overrides?: readonly string[] |
 }
 
 /**
- * 1 回の要求に使う実効値。対象ディレクトリのベース名と一致する名前だけを落とす。
- * 落とさないと `dist` を除外した状態で `dist/` を共有できず（サンドボックスは対象ディレクトリ名が除外名と
- * 一致すると 400）、設定と操作が自己矛盾する。副作用として、対象の直下以外にある同名ディレクトリも解禁される
- * （名前は全階層一致で、対象のベース名だけを見るため）。
+ * 対象ディレクトリのベース名に一致する除外名だけを落とす (`dist/` を共有しようとして 400 になる自己矛盾の回避)。
+ * ベース名判定のため、配下の同名ディレクトリも解禁される副作用がある。
  */
 export function effectiveSharedContentExcludeNames(sourcePath: string, names: readonly string[]): string[] {
   const folder = posix.basename(sourcePath);

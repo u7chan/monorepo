@@ -1,6 +1,5 @@
 /**
- * 設定 → モデルの応答 DTO の組み立て。GET と変更系は同じ形を返すため、DB の生きた行とランタイムの
- * 現在値だけから 1 か所で作る (ここは読むだけで、DB / SDK / サービスの状態を変えない)。
+ * 設定 → モデルの応答 DTO 組立 (GET / 変更系で共通、副作用なし)。
  * 契約は docs/model-settings.md の「応答契約」を正とする。
  */
 import type { CustomProviderRow, ProviderCredentialRow, ProviderMemoRow } from "./app-db";
@@ -81,11 +80,8 @@ export interface ModelSettingsResponseInput {
 }
 
 /**
- * GET / 変更系の応答 DTO。rows は DB の生きた行で、`managed` はこの行の有無だけで決める。
- * memos は provider に紐づく人間用メモで、行がある provider は credential / カタログに無くても
- * orphan として出す (managed は false のままで、バッジは既存の「カタログ外」に落ちる)。
- * 同じ id の `provider_credentials` / `provider_memos` は DB に残っていても DTO へ混ぜない
- * (カスタム側が正で、通常行の `managed` / メモを持たせると同じ id の管理状態が二重になる)。
+ * GET / 変更系応答 DTO (`managed` は DB 生行の有無で判定、メモ単独は orphan として `managed: false` で出す)。
+ * 同 id の `provider_credentials` / `provider_memos` はカスタム側が正のため混ぜない。
  */
 export function composeModelSettingsResponse(input: ModelSettingsResponseInput): ModelsSettingsResponse {
   const customRowIds = new Set(input.customRows.map((row) => row.provider));
@@ -224,9 +220,8 @@ export function composeModelSettingsResponse(input: ModelSettingsResponseInput):
       ),
     );
   }
-  // 削除に失敗した overlay は DB 行が無く、カタログからも消えていることがある。行が無くても再同期の導線を残す。
-  // カスタム行と削除待ち tombstone は `customProviders[]` だけに出す: runtime に実体が無い行をここで足すと、
-  // 通常一覧に同じ id の幽霊行が出る (built-in / models.json と衝突して未登録の行も同じ)。
+  // 削除失敗の overlay は DB 行・カタログに無くても再同期導線を残す。
+  // カスタム行と tombstone は幽霊行防止のため `customProviders[]` だけに出す
   for (const provider of input.degraded.keys()) {
     if (customRowIds.has(provider) || input.tombstones.has(provider)) continue;
     if (providers.has(provider)) continue;

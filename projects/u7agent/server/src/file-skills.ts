@@ -1,8 +1,6 @@
 /**
- * ファイルスキル (`.agents/skills`) と組み込みスキルの発見と合成。BFF は作業領域をマウントしないため
- * ファイルの走査はサンドボックスへ委譲し、ここではスコープを優先順位で一意化して SDK の Skill にする。
- * 本文は持たず、モデルには filePath を read させる (本文は read 時点のファイル内容。docs/persistence.md)。
- * 組み込みだけは実ファイルが無いため、仮想パスと本文を registry から受け取る (builtin-skills.ts)。
+ * `.agents/skills` と組み込みスキルの発見・合成 (走査はサンドボックスへ委譲、本文は read 時点。docs/persistence.md)。
+ * 組み込みは実ファイルが無いため仮想パスと本文を builtin-skills.ts から受け取る。
  */
 import { createSyntheticSourceInfo, type Skill } from "@earendil-works/pi-coding-agent";
 import { isAbsolute, dirname, relative, resolve, sep } from "node:path";
@@ -102,10 +100,8 @@ export interface ComposeFileSkillsOptions {
 }
 
 /**
- * sources を優先順位の順に走査し、同じ実体 (path) と同名 (name) を先勝ちで一意化する。
- * ファイルの改名・削除・マージはせず、落ちた側を応答の shadowed に記録するだけにする。
- * ただし組み込みは一覧の別グループとして常に見せる必要があるため、上書きされた場合も行を残し
- * `overridden` を立てる (注入はしない)。ファイルスキル同士の重複は警告にまとめる。
+ * sources を優先順に走査し同一 path・同名 name を先勝ちで一意化 (落ちた側は `shadowed` に記録)。
+ * 組み込みは一覧表示用に上書き時も `overridden` で行を残す (注入はしない)。
  */
 export function composeFileSkills(
   sources: FileSkillSource[],
@@ -175,9 +171,8 @@ export function composeFileSkills(
 }
 
 /**
- * セッション作成 / 復元時の発見。共通 (`<root>/.agents/skills`) と GitHub 同期を組み込みより優先して合成する。
- * 走査できない dir は落として続行し、セッション作成は止めない (サンドボックス未設定の 503 は呼び出し側の
- * 既存判定が担う)。組み込みはサンドボックスに依らないので、発見に失敗しても常に注入する。
+ * セッション作成・復元時の発見 (共通・GitHub 同期を組み込みより優先)。
+ * 走査できない dir は落として続行し、組み込みはサンドボックス失敗時でも常に注入する。
  */
 export async function discoverSessionFileSkills(
   client: SkillScanClient,

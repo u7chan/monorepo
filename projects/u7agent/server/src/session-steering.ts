@@ -10,9 +10,8 @@ export function batchesSteering(record: SessionRecord): boolean {
 }
 
 /**
- * SDK の実キューに未注入で残る件数。`"all"` では BFF が渡した steering のうち末尾側の未注入分。
- * 公開 API が無い実装は 0 として扱い、渡した分を「取り出し済み」に倒す (取り消せないものを
- * 取り消せるように見せない)。
+ * SDK 実キューに未注入で残る件数 (`"all"` では末尾側)。
+ * 公開 API 不在時は 0 に倒し、取り消せない送信を取り消せるように見せない。
  */
 export function sdkQueueLength(record: SessionRecord): number {
   try {
@@ -23,10 +22,8 @@ export function sdkQueueLength(record: SessionRecord): number {
 }
 
 /**
- * SDK がドレインしてもう取り消せない送信ID。実キューは BFF の受付順の末尾側に残るため、
- * `handedOff` かつ `steered` の件数から実キューの件数を引いた先頭分が taken になる。
- * 一括ドレインを持たない SDK では全件ドレインの前提が成り立たないため、空を返して呼び出し側に
- * 実キュー件数での判定を任せる。
+ * SDK ドレイン済みで取消不能な送信 ID (`handedOff && steered` から実キュー件数を引いた先頭分)。
+ * 一括ドレイン非対応の SDK では前提が成り立たないため空を返し、実キュー件数判定へ委ねる。
  */
 export function takenSendIdsOf(record: SessionRecord): Set<string> {
   if (!batchesSteering(record)) return new Set();

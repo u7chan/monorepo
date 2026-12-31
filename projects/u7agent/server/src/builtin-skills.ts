@@ -1,9 +1,6 @@
 /**
- * アプリに同梱する組み込みスキル (skill-creator など) の registry。
- * 本文の正本は `server/src/builtin-skills/<name>/SKILL.md` で、起動時に SDK の `loadSkillsFromDir` で
- * 読み込んで frontmatter を検証する (走査規則や検証を二重実装しない)。
- * ワークスペースへは materialize せず、モデルには仮想パス (`<root>/.u7agent/builtin-skills/...`) を
- * `read` させる。実ファイルが無いため、その要求は BFF が横取りしてこの本文を返す (sandbox/remote-tools.ts)。
+ * 組み込みスキル registry (正本は `server/src/builtin-skills/<name>/SKILL.md`、起動時に SDK の `loadSkillsFromDir` で検証)。
+ * ワークスペースへ実体を作らず、仮想パス (`<root>/.u7agent/builtin-skills/...`) の `read` を横取りして返す (sandbox/remote-tools.ts)。
  */
 import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, loadSkillsFromDir, truncateHead } from "@earendil-works/pi-coding-agent";
 import { readFileSync } from "node:fs";
@@ -96,9 +93,8 @@ export function loadBuiltinSkills(
 }
 
 /**
- * read ツールは 2000 行 / 51200 bytes で切り詰めるが、仮想パスの本文は formatBuiltinSkillBody が整形するため
- * 同じ切り詰めを実装していない。切り詰めが起きる本文を同梱すると全文が context へ入るので、同梱時に弾いて
- * 分割を促す。判定は SDK の truncateHead (read と同じ実装・同じ既定値) に任せ、行数の数え方まで合わせる。
+ * 仮想パス本文は `formatBuiltinSkillBody` が整形して read の切り詰め (2000 行 / 51200 bytes) を通らないため、
+ * 同梱時に SDK の `truncateHead` で超過を弾いて分割を促す。
  */
 export function assertBuiltinSkillBodyFits(body: string, name = "builtin"): void {
   const { truncated, totalLines, totalBytes } = truncateHead(body);
@@ -151,10 +147,8 @@ export function builtinSkillEntries(rootCwd: string): Array<{
 }
 
 /**
- * read が要求したパスを組み込みスキルへ解決する。対象外は undefined (呼び出し側はサンドボックスへ委譲)。
- * 仮想パスはワークスペース root 配下にしか無いので、絶対パスは root からの相対で照合し、相対パスは
- * セッション cwd と root の両方を起点に試す (`..` で root へ上がる形も、`.u7agent/...` の root 相対も受ける)。
- * 実在確認はしない (仮想パスなので FS に触れず、既知の name だけを対象にする)。
+ * read の要求パスを組み込みスキルへ解決する (対象外は undefined でサンドボックスへ委譲。FS には触れない)。
+ * 絶対パスは root 相対で、相対パスは cwd と root の両方を起点に試す。
  */
 export function builtinSkillForRequestedPath(
   requestedPath: unknown,

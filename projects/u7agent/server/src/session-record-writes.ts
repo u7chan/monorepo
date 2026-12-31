@@ -1,7 +1,6 @@
 /**
- * 会話レコードの保存経路 (meta / JSONL / 送信対応記録)。書込みの順序と失敗時の扱いが仕様なので、
- * SessionStore の状態遷移とは分けてこの 1 つの協調オブジェクトに閉じる。
- * 保存先と「その record がまだ現役か」だけを SessionStore から受け取り、private は公開しない。
+ * 会話レコードの保存経路 (meta / JSONL / 送信対応)。書込順と失敗時処理が仕様のため 1 オブジェクトに閉じる。
+ * SessionStore から受け取るのは保存先と現役判定のみ。
  */
 import { workspaceAbs } from "./app-paths";
 import { messageFor } from "./errors";
@@ -221,9 +220,8 @@ export class SessionRecordWrites {
   }
 
   /**
-   * 送信対応記録の保存。失敗しても会話の実行 / 保存は止めず、dirty を残して次の persist / flush で
-   * やり直す (メモリだけ進めてディスクが古いままだと、再起動後に保存済みの送信を未送信として
-   * 再実行できてしまう)。
+   * 送信対応記録の保存。失敗しても実行・保存は止めず `dirty` を残して次回再試行する
+   * (ディスクが古いままだと再起動後に保存済み送信を再実行できてしまうため)。
    */
   writeSends(record: SessionRecord): boolean {
     const storeDir = this.port.storeDir();
@@ -242,9 +240,8 @@ export class SessionRecordWrites {
   }
 
   /**
-   * 渡された entry スナップショットのうち、JSONL へ書けた user entry の送信対応を控え、保存済みに
-   * なった分を「未送信」から外す。`persist` が writer へ渡したのと同じ配列を渡す (await 中に SDK が
-   * 追記した entry を保存済みにしないため)。
+   * JSONL へ書けた user entry の送信対応を控え「未送信」から外す。
+   * await 中の SDK 追記を保存済み扱いしないよう、`persist` が writer へ渡した同じ配列を使う。
    */
   private syncSendMap(record: SessionRecord, entries: SessionEntryLike[]): void {
     if (!record.writer || !this.port.storeDir()) return;

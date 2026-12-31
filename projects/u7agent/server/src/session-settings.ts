@@ -11,9 +11,8 @@ import type { SecretMasker } from "./redact";
 import { createSecretRedactionExtension } from "./secret-guard";
 
 /**
- * SDK 1.4.0 で要約の出力枠はモデルの出力上限 (context 残量で切り詰められる) へ移り、この値は自動圧縮の
- * 閾値だけを決める。65,536 は出力枠を確保するために上げた名残で、閾値としては窓の余裕を大きく取る。
- * 下げる (= 圧縮を遅らせる) 変更は発火条件の再検証が要るので、SDK 更新とは分けて扱う。
+ * SDK 1.4.0 以降は自動圧縮の閾値のみを決める (65,536 は出力枠確保時の名残)。
+ * 圧縮を遅らせる引き下げは発火条件の再検証が要るため、SDK 更新とは分ける。
  */
 const DEFAULT_COMPACTION_RESERVE_TOKENS = 65_536;
 /** SDK の compaction の既定値 (SettingsManager と同じ) */
@@ -42,9 +41,8 @@ export function compactionSettingsFromEnv(env: NodeJS.ProcessEnv = process.env):
 }
 
 /**
- * SDK が受付済みの steering を次のモデル判断の前にまとめて注入するモード。1 件ずつ渡す既定では、
- * 入力のたびにモデル判断が走る。セッション作成時の in-memory 設定でだけ指定し、ユーザーの
- * pi 設定ファイルには書き込まない (設定 UI にも出さない)
+ * 受付済み steering を次モデル判断前にまとめて注入するモード (1 件ずつだと都度判断が走る)。
+ * in-memory 設定のみで指定し、ユーザーの pi 設定ファイルや UI には出さない。
  */
 export const SESSION_STEERING_MODE = "all" as const;
 
@@ -52,10 +50,8 @@ export const SESSION_STEERING_MODE = "all" as const;
 type SessionCompactionSettings = NonNullable<Parameters<typeof SettingsManager.inMemory>[0]>["compaction"];
 
 /**
- * セッション 1 件分の in-memory 設定。SDK の設定ファイルを読ませず、値の出所をここへ寄せる。
- * retry は BFF の budget と揃え、steering は `SESSION_STEERING_MODE` を正とする。
- * cacheWarming は既定に任せない: SDK 1.5.1 の既定 `"idle"` は実行と実行のあいだにも
- * プロバイダーへ課金対象のリクエストを送るため、利用者が起こしていない通信を作らない
+ * セッション 1 件分の in-memory 設定 (SDK 設定ファイルは読ませない)。
+ * `cacheWarming: "off"` を明示しないと SDK 1.5.1 既定 `"idle"` が待機中に課金通信を送る。
  */
 export function createSessionSettings(
   compaction: SessionCompactionSettings,
