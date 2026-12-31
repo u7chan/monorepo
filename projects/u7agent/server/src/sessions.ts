@@ -19,13 +19,8 @@ function pullRequestQuestionState(
 }
 
 /**
- * セッションのライフサイクル。ラン (prompt() 1 回) は HTTP リクエストから切り離して
- * バックグラウンドで走り、イベントは単調増加の seq 付きでログされるため購読者は途中参加・再接続できる。
- *
- * 会話の永続化は session-store に委譲する。ここでは「このプロセスで live な record」と
- * 「ストア上の descriptor (meta)」をまとめて扱い、id ごとの load / evict / delete を直列化する。
- * pi イベント変換と DTO 組み立ては run-events / session-projection / compaction-view / session-payload の
- * 純関数・アダプタへ出す。
+ * セッションのライフサイクル (ランは HTTP から切り離して実行し、単調増加 seq で途中参加・再接続可)。永続化は session-store へ委譲し、id ごとの load / evict / delete を直列化する。
+ * pi イベント変換と DTO 組立は run-events / session-projection / compaction-view / session-payload へ分離する。
  */
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -405,9 +400,8 @@ function lastEntryId(entries: SessionEntryLike[]): string | undefined {
 }
 
 /**
- * セッション作成時に固定するエージェントのスナップショット (表示用情報 + プロンプトスナップショット)。
- * 作成と、セッション未確定のプレビュー (GET /api/skills/session) で同じ索引を組むため共有する。
- * 未知の id は 400。スキルの現行定義はファイル側で、ここには割り当てを固定しない。
+ * 作成時に固定するエージェントのスナップショット (作成と `GET /api/skills/session` プレビューで索引を共有)。
+ * 未知の id は 400。スキルの現行定義はファイル側が正で、ここには割り当てを固定しない。
  */
 export function resolveAgentSkills(
   catalog: AgentCatalog,
@@ -840,9 +834,8 @@ export class SessionStore {
   }
 
   /**
-   * 会話の配置 (root 相対) を決める唯一の入口。作業フォルダは共有の持ち主 (`workdirOwner`。省略 = 自分) の
-   * スクラッチ。添付も同じ持ち主 (`uploadsOwner`) を辿る。
-   * 旧形式の分岐だけが親の id を持ち、現在の分岐は自分の id のスクラッチを使う。
+   * 会話の配置 (root 相対) を決める唯一の入口。作業フォルダ / 添付は各 owner (省略 = 自分) の置き場を辿る。
+   * 旧形式の分岐のみ親 id を持ち、現行の分岐は自分のスクラッチを使う。
    */
   private placementOf(meta: { id: string; spaceId?: string; workdirOwner?: string; uploadsOwner?: string }): {
     workdir: string;
@@ -939,9 +932,8 @@ export class SessionStore {
   }
 
   /**
-   * 分岐の前に親の作業フォルダの存在を確かめる。未ロードの会話は復元 (`load`) が会話のスクラッチを
-   * mkdir するため、解決より先にここで検査しないと「フォルダが無い」を空フォルダの作成で隠す。
-   * 未知の id は何もしない (404 は解決する側が返す)。
+   * 未ロード会話の `load` がスクラッチを `mkdir` して欠落を隠すため、解決より先に親フォルダの存在を検査する。
+   * 未知の id は何もしない (404 は解決側が返す)。
    */
   async requireForkWorkdir(id: string): Promise<void> {
     const meta = this.records.get(id)?.meta ?? this.descriptors.get(id);
@@ -2012,10 +2004,8 @@ export class SessionStore {
   }
 
   /**
-   * 実行中なら追加入力としてBFFの配送キューへ積み、それ以外は即座にランを始める。`titleSource` は
-   * 一覧のタイトルの元本文で、省略時は text。定型プロンプトの結合前の本文が渡され、`/skill:` の
-   * 展開結果は長いため、展開前のユーザー入力からタイトルを作るために使う。`sendId` は未送信メッセージの
-   * 再送で、受理済みの送信IDを引き継ぐ。
+   * 実行中なら配送キューへ積み、それ以外は即座にランを開始する (`sendId` は再送時の受理 ID 引き継ぎ)。
+   * `titleSource` は省略時 text。定型文結合前・`/skill:` 展開前の入力からタイトルを作るために渡す。
    */
   postMessage(
     record: SessionRecord,
@@ -2109,9 +2099,8 @@ export class SessionStore {
   }
 
   /**
-   * 未送信メッセージの再送。保存済みの生の本文を使い、同じ送信IDで実行し直す (受理の記録は
-   * そのまま。user entry が保存された時点で `syncSendMap` が消す)。二重の再送は待機 / 実行 /
-   * 注入済みの送信IDを見て弾く。見つからない送信IDは undefined (既に保存済みか破棄済み)。
+   * 未送信の再送。保存済みの生本文を同じ送信 ID で実行し直す (user entry 保存時に `syncSendMap` が削除)。
+   * 待機 / 実行 / 注入済みなら重ねず、既に保存済み・破棄済みなら undefined を返す。
    */
   resend(record: SessionRecord, sendId: string): PostMessageResultInternal | undefined {
     const send = record.unsentSends.find((item) => item.sendId === sendId);
@@ -2137,9 +2126,8 @@ export class SessionStore {
   }
 
   /**
-   * 未送信メッセージの破棄。"missing" は記録が無い (再送済み / 別タブで破棄済み)、"running" は
-   * 配送中 / 実行中 / 注入済みで消せないことを表す。破棄は購読者へ resync で配る (別タブの
-   * 未送信バブルを消すため)。
+   * 未送信の破棄 (`"missing"` = 記録なし、`"running"` = 配送中 / 実行中 / 注入済みで削除不可)。
+   * 別タブの未送信バブルを消すため resync を配る。
    */
   discardUnsent(record: SessionRecord, sendId: string): "ok" | "missing" | "running" {
     this.assertRecordLive(record);
@@ -2154,10 +2142,8 @@ export class SessionStore {
   }
 
   /**
-   * 待機中の 1 件だけを配送から外して未送信へ戻す。実行中のターンは止めず、他の入力も破棄しない。
-   * BFF が持つ分はそのまま外し、SDK へ渡した分は一括ドレインでしか捨てられないため、`taken` の
-   * 判定から `clearQueue()` までを同期で行い、残りは以降に渡し直す。取り出されていれば 409。
-   * 記録を残せない構成では取消の事後条件 (未送信として見える) を満たせないため、配送を触らない。
+   * 待機中 1 件だけを配送から外して未送信へ戻す (実行中ターン・他入力は維持)。記録不能構成では事後条件を満たせず触らない。
+   * SDK 配送分は一括ドレインしか無いため `taken` 判定〜`clearQueue()` を同期で行い、残りは後で渡し直す (取出済なら `"running"`)。
    */
   async cancelQueued(record: SessionRecord, sendId: string): Promise<"ok" | "running" | "unstorable" | "missing"> {
     this.assertRecordLive(record);
@@ -2227,11 +2213,8 @@ export class SessionStore {
   }
 
   /**
-   * 引き継ぎ後に最初に受理した送信で「消費済み」を立てる。未送信の破棄では戻さず、その場で meta へ
-   * 保存する (BFF の再起動後も同じ判定になる)。購読者へは resync を配り、チップをその場で消す。
-   *
-   * 保存は「立てたがまだ載っていない」間を記録ごとに共有する。進行中の保存を後続の受理 (別タブ /
-   * 再送) も待ち、失敗したら記録を外して次の受理でやり直す (未保存のまま 202 を返さない)。
+   * 引き継ぎ後の初回受理で消費済みにして meta へ即時保存し resync を配る (未送信の破棄では戻さない)。
+   * 進行中の保存 Promise は記録単位で後続受理と共有し、失敗時のみ印を外して次の受理でやり直す。
    */
   private consumeHandoff(record: SessionRecord): { handoffSaving?: Promise<string | undefined> } {
     const handoff = record.meta.handoff;
@@ -2334,10 +2317,8 @@ export class SessionStore {
   }
 
   /**
-   * 追加入力を SDK の steering へ渡す。`"all"` の SDK は受付済みの待機をまとめて渡し、次のモデル
-   * 判断の前に全件注入させる。`steer()` は拡張の入力ハンドラを await してから実キューへ積むため、
-   * 受付はこの直列チェーンにだけ載せ、各段の直前で運行と待機を再確認する。
-   * idle のあいだは `steer()` だけではランが始まらずキューに置き去りになるため、実行中に限り渡す。
+   * 追加入力を SDK steering へ渡す (`"all"` はまとめて渡し、idle 中は置き去りになるため実行中のみ)。
+   * `steer()` は入力ハンドラを await して積むため直列チェーンに載せ、各段の直前で運行と待機を再確認する。
    */
   private deliverSteering(record: SessionRecord): void {
     if (record.stopping || record.compacting || record.cancelling > 0) return;
@@ -2439,10 +2420,8 @@ export class SessionStore {
   }
 
   /**
-   * user メッセージの注入を観測し、送信IDと実行IDを対応付ける。SDK は実キューから取り出した順に
-   * user を渡すため、開始送信の次に届く user は控えている `handedOff` の先頭で、本文一致に依存せず
-   * 対応が取れる。取り出しの印は実キュー件数から導出するため、ここでは立てない。
-   * ディスク保存を待たず resync を配り、次の assistant の delta より先に新しい user を見せる。
+   * user 注入を観測し送信 ID と実行 ID を対応付ける (開始送信の次は `handedOff` 先頭で、本文一致に依存せず対応)。
+   * 取出印は実キュー件数から導出する。保存待ちにせず resync を配り、次の assistant delta より先に新しい user を見せる。
    */
   private noteUserInjected(record: SessionRecord, run: RunState, message: object): void {
     // 拒否の抑止を解く世代。対応の取れない user でも「モデルへ入った新しい入力」なので数える
@@ -2531,9 +2510,8 @@ export class SessionStore {
   }
 
   /**
-   * 実行中のランを中断し、未配信の入力を未送信として回収する。新規の送信は先に止め、SDK の受付処理
-   * (steer) と取消の完了を待ってから実キューを捨て、abort の完了後に積み残しを再確認する。停止後は
-   * 自動配送しない (回収した入力は手動の再送 / 破棄に任せる)。
+   * 実行中ランを中断し未配信入力を未送信へ回収する (停止後は自動配送せず手動の再送 / 破棄に任せる)。
+   * 新規送信を先に止め、steer 受付と取消の完了待ち後に実キューを捨て、abort 完了後に積み残しを再確認する。
    */
   async stop(record: SessionRecord): Promise<{ ok: true; status: RunStatus }> {
     this.assertRecordLive(record);
@@ -2641,9 +2619,8 @@ export class SessionStore {
   }
 
   /**
-   * 拒否済みの承認カードから、モデルを介さずに許可へ変える。モデルが再要求しないと救済できない
-   * 状態を、ユーザーの直接の判断で開くための経路 (docs/sandbox.md)。承認は会話単位なので 443 全体が開き、
-   * 押したカードのホストの拒否記録だけを消す (ほかのホストの記録は残す)。
+   * 拒否済み承認カードからモデルを介さず許可する救済経路 (docs/sandbox.md)。
+   * 承認は会話単位で 443 全体が開き、拒否記録は押したカードのホスト分だけ消す。
    */
   approveDeniedNetworkAccess(
     record: SessionRecord,
@@ -3340,9 +3317,8 @@ export class SessionStore {
   }
 
   /**
-   * 生ログ (`session.jsonl`) の実体。**SDK を開かない** (壊れた JSONL でも取れることを優先する)。
-   * 未永続化・履歴の破棄後は `missing`、会話自体が無い id は `unknown` で、経路はどちらも 404 にする。
-   * サイズは既存のセッションファイルと同じく上限を設けず、読む側 (HTTP) がストリームで返す。
+   * 生ログ (`session.jsonl`) の実体。破損 JSONL でも取れるよう **SDK を開かない** (上限なし・HTTP がストリーム返却)。
+   * 未永続化 / 破棄後は `missing`、会話自体が無ければ `unknown` (経路はどちらも 404)。
    */
   async rawLogOfId(
     id: string,
@@ -3499,11 +3475,8 @@ export class SessionStore {
   }
 
   /**
-   * 同じ作業フォルダを使う live の会話に実行中 (実行 / キュー待ち / 圧縮) のものがあるか。
-   * 旧形式の分岐は親の scratch を共有するため、自分の会話が idle でも相手が成果物を書き換えている
-   * ことがある。それ以外は会話ごとの scratch なので、自分の会話以外と一致しない。
-   * live でない会話に run は無い (SDK セッションは開かない)。
-   * `exceptSessionId` は、自分の実行中に公開を求めるツールが、呼び出し元だけを数えないために渡す。
+   * 同じ作業フォルダを使う live 会話が実行 / キュー待ち / 圧縮中か (旧形式の分岐のみ親 scratch を共有、SDK は開かない)。
+   * `exceptSessionId` は自分の実行中に公開を求めるツールが呼び出し元だけを除外するために渡す。
    */
   busyInWorkdir(workdir: string, exceptSessionId?: string): boolean {
     for (const record of this.records.values()) {
@@ -3529,9 +3502,8 @@ export class SessionStore {
   }
 
   /**
-   * セッションを削除する。SDK を開かずに消せる (モデル未認証・JSONL 破損でも可)。既定では作業フォルダを
-   * 残し、`deleteFiles` のときだけセッション専用の作業フォルダと添付も消す。`expectSpaceId` は削除の
-   * 直前の所属で、`move` などの待機の後で再確認する。不一致なら削除せず false を返す。
+   * セッション削除 (未認証・破損 JSONL でも消せるよう SDK を開かない)。`deleteFiles` 時だけ専用フォルダ・添付も消す。
+   * `expectSpaceId` は `move` 等の待機後に再確認し、不一致なら削除せず false を返す。
    */
   async deleteSession(
     id: string,
@@ -3614,9 +3586,8 @@ export class SessionStore {
   }
 
   /**
-   * 会話を引き継ぐ (引っ越しの拡張)。会話の行・タイトル・ピン・通知・作成時刻は保ち、履歴だけを新しくする。
-   * 同一スペースでも引き継げ、別スペースなら作業フォルダ / 添付 / cwd キーの行を移動先へ移す。メモ
-   * (HANDOFF.md) は確定より前に書き、確定後の履歴削除が失敗したときだけ success のまま `cleanupPending` を返す。
+   * 会話の引き継ぎ (行・タイトル・ピン・通知・作成時刻は維持し履歴だけ刷新。別スペースなら作業フォルダ / 添付 / cwd キーも移動)。
+   * HANDOFF.md は確定前に書き、確定後の履歴削除失敗時だけ success のまま `cleanupPending` を返す。
    */
   move(
     id: string,
@@ -3705,9 +3676,8 @@ export class SessionStore {
   }
 
   /**
-   * 対象スペースへ向かう受理済みの引っ越しが終わる (完了 / ロールバック) まで待つ。claim だけでは
-   * 止まらないため、作業フォルダを運んだまま対象の根を消すと、移動元の会話のファイルも失う。
-   * 同じ会話に複数が重なっていても操作単位で待つ。戻り値は待った件数。
+   * 対象スペースへ向かう受理済み引っ越しが終わるまで操作単位で待つ (claim だけでは根削除で移動元ファイルが消える)。
+   * 戻り値は待った件数。
    */
   async waitForMovesInto(spaceId: string): Promise<number> {
     const pending = [...this.pendingMoves].filter((move) => move.spaceId === spaceId).map((move) => move.settled);
@@ -3739,8 +3709,7 @@ export class SessionStore {
     const placement = this.placementOf(meta);
     const fromWorkdir = live?.workdir ?? placement.workdir;
     const fromUploads = placement.uploads;
-    // 同じ作業フォルダ / 添付を共有している会話があるなら別スペースへ運ばない。運ぶと共有相手の
-    // owner が指すパスが消え、次に開いたときに空のフォルダを作って「ファイルが消えた」ように見える。
+    // 共有相手の owner 先を消して空フォルダを作らないよう、共有中の会話は別スペースへ運ばない。
     // 子自身 (owner が自分でない) も、共有相手が既に消えていても同じ理由で断る
     if (moving && (this.workdirOwnerOf(meta) !== id || this.sharesPlacement(id, fromWorkdir, fromUploads))) {
       throw httpError(409, SHARED_PLACEMENT_MESSAGE);
@@ -3770,9 +3739,8 @@ export class SessionStore {
     if (current.handoffCleanup) throw httpError(409, HANDOFF_CLEANUP_PENDING_MESSAGE);
     if (current.historyCleanup) throw httpError(409, HISTORY_CLEANUP_PENDING_MESSAGE);
 
-    // 引き継ぎ先のエージェント。「指定なし」は保存済みのスナップショットを維持する (現在のエージェントが
-    // カタログから消えていても引き継げる)。「指定あり」は現在と同じ id でも新規作成と同じ経路で解決し直し、
-    // 定義の更新を反映し、未知・削除済みの id は 400 にする (UI の「現在」は id を省略する)
+    // 引き継ぎ先エージェント。省略時は保存済みスナップショットを維持 (削除済みでも引き継ぎ可)。
+    // 指定時は同 id でも解決し直して定義更新を反映し、未知 / 削除済みは 400 (UI の「現在」は省略する)
     const resolved = options.agentId === undefined ? undefined : resolveAgentSkills(this.catalog, options.agentId);
     const agentId = resolved?.agentInfo.id ?? current.agentId;
     const agentInfo = resolved?.agentInfo ?? current.agent;
@@ -3860,10 +3828,8 @@ export class SessionStore {
   }
 
   /**
-   * 会話履歴だけを破棄し、同じ ID / URL のまま空の履歴から再開できるようにする (スペース移動の
-   * 引き継ぎとは別)。会話の行・所属・作業フォルダ / 添付・HANDOFF.md は残し、メッセージ・圧縮要約・
-   * 未送信・生ログ・応答の実測だけを消す。SDK を開くのは live な会話だけで、未ロードは JSONL の
-   * 設定記録だけを読む。`expectHistoryGeneration` は確認時点の履歴世代で、変わっていれば 409。
+   * 履歴だけを破棄し同 ID / URL で空履歴から再開する (行・所属・作業フォルダ / 添付・HANDOFF.md は保持)。
+   * 未ロードは SDK を開かず JSONL 設定記録のみ読む。`expectHistoryGeneration` 不一致は 409。
    */
   clearHistory(
     id: string,
@@ -4087,9 +4053,8 @@ export class SessionStore {
   }
 
   /**
-   * 会話を分岐する。親の解決済み record を受け取り、この関数の先頭 (最初の await より前) で末尾 entry を
-   * 境界として固定する。子は境界までの entry を複製した独立した会話で、以後の追記・要約・マージはしない。
-   * 親の meta / 履歴 / 未送信 / タイトル / ピン / 通知は変えない。
+   * 会話を分岐する。`forkUntracked` の先頭 (最初の await 前) で末尾 entry を境界として固定し、そこまでを複製する。
+   * 子は独立した会話で、親の meta / 履歴 / 未送信 / タイトル / ピン / 通知は変えない。
    */
   fork(parent: SessionRecord, options: { agentId?: string } = {}): Promise<SessionRecord> {
     return this.track(() => this.forkUntracked(parent, options));
@@ -4167,9 +4132,8 @@ export class SessionStore {
 
     const childId = generateSessionId(storeDir);
     const now = Date.now();
-    // タイトルと履歴の保存値は、上の保存列を待った**後**の最新状態から読む。persist は parent.meta を
-    // 別オブジェクトへ差し替え、AI 要約の予約は record.titleAttempt を先に更新するため、先頭で
-    // 捕まえた meta から複製すると親が pending でも子が未試行になる (子で二重に要約し直す)
+    // persist が parent.meta を差し替え AI 要約予約が titleAttempt を先行更新するため、保存列待ち後の最新値を読む。
+    // 先頭で捕まえた meta を複製すると、親が pending でも子が未試行になって二重に要約し直す
     const current = parent.meta;
     const source = this.placementOf(current);
     const childWorkdir = this.scratchOf(childId, spaceId);
@@ -4643,9 +4607,8 @@ export class SessionStore {
   }
 
   /**
-   * 完了通知。送信は fire-and-forget で、失敗してもランとその記録に影響させない。
-   * 送るかどうかは finish 時点の値で決め、本文はこのランで確定したものだけを使う
-   * (履歴を遡ると、assistant を生成しなかったランで前の応答を再送してしまう)。
+   * 完了通知 (fire-and-forget で失敗してもラン記録へ影響させない)。送信可否は finish 時点で決める。
+   * 前の応答を再送しないよう、本文はこのランで確定したものだけを使う。
    */
   private notifyCompleted(record: SessionRecord, run: RunState, body: string | undefined, durationMs: number): void {
     if (!this.notifications || run.status !== "completed" || !record.notify) return;
