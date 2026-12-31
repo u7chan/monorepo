@@ -4,6 +4,7 @@ import type { GithubPublishService } from "../github-publish";
 import { messageFor, statusCodeOf } from "../http";
 import type {
   ApproveGithubPullRequestBody,
+  DeclineGithubPullRequestBody,
   GithubPinBody,
   GithubSettingsErrorCode,
   UpdateSessionGithubPublishBody,
@@ -54,6 +55,11 @@ export function createGithubPublishRoutes({
     approve: (c: Context, body: ApproveGithubPullRequestBody) =>
       withRecord(c, async (record) => {
         await githubPublish.approve(record, c.req.param("toolCallId") ?? "", body);
+        return { ok: true };
+      }),
+    decline: (c: Context, body: DeclineGithubPullRequestBody) =>
+      withRecord(c, async (record) => {
+        githubPublish.decline(record, c.req.param("toolCallId") ?? "", body);
         return { ok: true };
       }),
     state: (c: Context) => respond(c, () => githubPublish.state(publicationId(c))),

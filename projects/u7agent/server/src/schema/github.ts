@@ -60,7 +60,9 @@ export const GithubPullRequestCardSchema = z.object({
 });
 export type GithubPullRequestCard = z.infer<typeof GithubPullRequestCardSchema>;
 
-/** 承認する候補も指定する。古いカードの要求で、入れ替わった別の候補を承認させない */
+/** 回答する候補も指定する。古いカードの要求を、入れ替わった別の候補への回答にしない */
+export const DeclineGithubPullRequestBodySchema = z.object({ publicationId: z.uuid() });
+export type DeclineGithubPullRequestBody = z.infer<typeof DeclineGithubPullRequestBodySchema>;
 export const ApproveGithubPullRequestBodySchema = GithubPinBodySchema.extend({ publicationId: z.uuid() });
 export type ApproveGithubPullRequestBody = z.infer<typeof ApproveGithubPullRequestBodySchema>;
 

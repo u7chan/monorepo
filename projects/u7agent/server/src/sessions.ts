@@ -9,6 +9,15 @@ function settleQuestion(pending: PendingQuestion, finish: () => void): void {
   finish();
 }
 
+/** 待機中の候補への回答か。ツールの呼び出しの ID は別の実行で重なり得る */
+function pullRequestQuestionState(
+  pending: PendingQuestion | undefined,
+  publicationId: string,
+): "ok" | "missing" | "answered" {
+  if (pending?.github?.publicationId !== publicationId) return "missing";
+  return pending.settled ? "answered" : "ok";
+}
+
 /**
  * セッションのライフサイクル。ラン (prompt() 1 回) は HTTP リクエストから切り離して
  * バックグラウンドで走り、イベントは単調増加の seq 付きでログされるため購読者は途中参加・再接続できる。
@@ -2751,9 +2760,7 @@ export class SessionStore {
         if (host !== undefined) this.networkAccess.recordDenial(record.id, host, this.inputGeneration(record.id));
       }
     }
-    if (pending.kind === "publish_content" || pending.kind === "github_pull_request") {
-      this.settlePublishQuestion(record, toolCallId, pending, ordered);
-    }
+    if (pending.kind === "publish_content") this.settlePublishQuestion(record, toolCallId, pending, ordered);
     settleQuestion(pending, () => pending.resolve(ordered));
     // 承認の実効が変わったら、回答していないクライアントの表示も揃える。カードを出さない判断は
     // payload の networkAccess を読むため、古いままだと済んだ承認を聞き直す表示が残る
@@ -2868,27 +2875,44 @@ export class SessionStore {
     { toolCallId, publicationId }: { toolCallId: string; publicationId: string },
     verify: () => Promise<void>,
   ): Promise<"ok" | "missing" | "answered"> {
-    const stateOf = (pending: PendingQuestion | undefined) => {
-      if (pending?.github?.publicationId !== publicationId) return "missing";
-      return pending.settled ? "answered" : "ok";
-    };
     this.assertRecordLive(record);
     const pending = record.questions.get(toolCallId);
-    const before = stateOf(pending);
+    const before = pullRequestQuestionState(pending, publicationId);
     if (pending === undefined || before !== "ok") return before;
     await verify();
     const current = record.questions.get(toolCallId);
     if (current !== pending || !this.isRunActive(record.id)) return "missing";
-    if (stateOf(pending) !== "ok") return "answered";
+    if (pullRequestQuestionState(pending, publicationId) !== "ok") return "answered";
     if (pending.github !== undefined && pending.github.expiresAt <= Date.now()) {
       this.endGithubApprovals(record, "expired", toolCallId);
       return "missing";
     }
+    this.answerPullRequest(record, toolCallId, pending, true);
+    return "ok";
+  }
+
+  /** 「やめる」。PIN は求めないが、承認と同じく待機中の候補への回答だけを受ける */
+  declinePullRequest(
+    record: SessionRecord,
+    { toolCallId, publicationId }: { toolCallId: string; publicationId: string },
+  ): "ok" | "missing" | "answered" {
+    this.assertRecordLive(record);
+    const pending = record.questions.get(toolCallId);
+    const state = pullRequestQuestionState(pending, publicationId);
+    if (pending && state === "ok") this.answerPullRequest(record, toolCallId, pending, false);
+    return state;
+  }
+
+  private answerPullRequest(
+    record: SessionRecord,
+    toolCallId: string,
+    pending: PendingQuestion,
+    approval: boolean,
+  ): void {
     record.lastUsedAt = Date.now();
-    const answers: AskUserAnswer[] = [{ index: 0, approval: true }];
+    const answers: AskUserAnswer[] = [{ index: 0, approval }];
     this.settlePublishQuestion(record, toolCallId, pending, answers);
     settleQuestion(pending, () => pending.resolve(answers));
-    return "ok";
   }
 
   /** 公開の承認の受理。拒否は公開元と入力の世代で記録し、ツールの戻り値や文言から決めない */

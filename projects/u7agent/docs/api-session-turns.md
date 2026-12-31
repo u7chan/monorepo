@@ -119,7 +119,8 @@ References are relative to /workspace/.agents/skills/reviewer.
 | メソッド | パス | 説明 |
 | --- | --- | --- |
 | GET | `/api/sessions/:id/github-approvals/:toolCallId/diff/:publicationId` | 承認待ちの全差分 `{ diff }`。待機が終わると 404 |
-| POST | `/api/sessions/:id/github-approvals/:toolCallId/approve` | `{ publicationId, pin }`。承認する。待機中の候補と違えば 404。「やめる」は回答の API へ `approval: false` を送る |
+| POST | `/api/sessions/:id/github-approvals/:toolCallId/approve` | `{ publicationId, pin }`。承認する。待機中の候補と違えば 404 |
+| POST | `/api/sessions/:id/github-approvals/:toolCallId/decline` | `{ publicationId }`。「やめる」。待機中の候補と違えば 404 |
 | POST | `/api/sessions/:id/github-publications/:publicationId/pull-request` | `{ pin }`。PR の作成だけをやり直す。承認を求めた会話だけが受け付ける |
 | GET | `/api/github/publications/:publicationId` | 公開の状態。中継の記録を読むだけ |
 | POST | `/api/github/publications/:publicationId/check` | GitHub と照合する。書き込みはしない |

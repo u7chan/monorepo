@@ -46,7 +46,7 @@
 
 ### PR 作成の承認（github_pull_request）
 
-待機とカードの配り方は上と同じ。違いは、承認に PIN が要ること、会話のオフと期限切れでも待機が終わること、回答の後も公開の段階を `tool_question` で配ること。契約は [github-relay.md](github-relay.md#会話からの利用) を正とする。
+待機とカードの配り方は上と同じ。違いは、回答を専用の API で受けて承認に PIN が要ること、会話のオフと期限切れでも待機が終わること、回答の後も公開の段階を `tool_question` で配ること。契約は [github-relay.md](github-relay.md#会話からの利用) を正とする。
 
 ## 回答待ちと所要時間
 

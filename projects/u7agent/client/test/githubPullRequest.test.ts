@@ -8,7 +8,13 @@ import { chatReducer } from "../src/hooks/chatReducer";
 import { isOpenQuestionCard, pendingAskUserQuestionCount } from "../src/lib/askUser";
 import { initialChatState, type ChatState } from "../src/lib/chatState";
 import type { ToolCard } from "../src/lib/chatTypes";
-import { diffLineKinds, fileChangeLabel, pullRequestRecordOf, splitDiff } from "../src/lib/githubPullRequest";
+import {
+  createPublicationUpdates,
+  diffLineKinds,
+  fileChangeLabel,
+  pullRequestRecordOf,
+  splitDiff,
+} from "../src/lib/githubPullRequest";
 import { visibleText } from "../src/lib/visibleName";
 import type { GithubPublicationState, GithubPullRequestCard } from "../src/types";
 
@@ -53,6 +59,7 @@ const github: GithubCardActions = {
   sessionId: "s1",
   loadDiff: async () => "",
   approve: async () => undefined,
+  decline: async () => undefined,
   state: () => Promise.reject(new Error("unused")),
   check: () => Promise.reject(new Error("unused")),
   retry: () => Promise.reject(new Error("unused")),
@@ -63,7 +70,6 @@ const render = (card: ToolCard, answerable = true): string =>
       card,
       answerable,
       singleColumn: false,
-      onAnswer: async () => ({ ok: true as const }),
       github,
     }),
   );
@@ -198,4 +204,21 @@ test("makes invisible changes visible", () => {
     fileChangeLabel({ ...file, status: "added", oldMode: "000000", newMode: "120000" }),
     "追加・シンボリックリンク",
   );
+});
+
+test("a late automatic refresh does not undo what the user just learned", async () => {
+  const completed = state({ stage: "completed", pullRequest: { number: 1, url: "u" } });
+  const shown: GithubPublicationState[] = [];
+  const updates = createPublicationUpdates((next) => shown.push(next));
+  let answer = (_next: GithubPublicationState): void => {};
+  const refreshing = updates.refresh(() => new Promise((resolve) => (answer = resolve)));
+  await updates.run(async () => completed);
+  answer(state({ stage: "pushed", error: "PR を作成できていません", retryable: true }));
+  await refreshing;
+  assert.deepEqual(shown, [completed]);
+
+  await updates.refresh(() => Promise.reject(new Error("offline")));
+  await assert.rejects(updates.run(() => Promise.reject(new Error("offline"))));
+  await updates.refresh(async () => completed);
+  assert.deepEqual(shown, [completed, completed]);
 });

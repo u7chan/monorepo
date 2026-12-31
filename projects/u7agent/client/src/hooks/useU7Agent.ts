@@ -60,6 +60,7 @@ export function useU7Agent({ pendingSessionId }: UseU7AgentOptions = {}) {
   const {
     answerQuestion: answerQuestionApi,
     approvePullRequest,
+    declinePullRequest,
     getPullRequestDiff,
     retryPullRequest,
     approveNetworkAccess: approveNetworkAccessApi,
@@ -412,11 +413,12 @@ export function useU7Agent({ pendingSessionId }: UseU7AgentOptions = {}) {
         (await getPullRequestDiff(sessionId, toolCallId, publicationId)).diff,
       approve: (toolCallId: string, publicationId: string, pin: string) =>
         approvePullRequest(sessionId, toolCallId, { publicationId, pin }),
+      decline: (toolCallId: string, publicationId: string) => declinePullRequest(sessionId, toolCallId, publicationId),
       state: getGithubPublication,
       check: checkGithubPublication,
       retry: (publicationId: string, pin: string) => retryPullRequest(sessionId, publicationId, pin),
     }),
-    [approvePullRequest, getPullRequestDiff, retryPullRequest, sessionId],
+    [approvePullRequest, declinePullRequest, getPullRequestDiff, retryPullRequest, sessionId],
   );
 
   /**
