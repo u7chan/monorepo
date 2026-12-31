@@ -10,10 +10,10 @@ test("最下部の判定はしきい値 48px ちょうどまで追従する", ()
   // 高さ 800 の容器に内容 2000 を入れた状態 (最下部は scrollTop = 1200)
   const at = (scrollTop: number) => ({ scrollTop, scrollHeight: 2000, clientHeight: 800 });
 
-  assert.equal(isAtBottom(at(1200)), true); // ちょうど最下部
-  assert.equal(isAtBottom(at(1200 - CHAT_FOLLOW_THRESHOLD)), true); // しきい値ちょうど
-  assert.equal(isAtBottom(at(1200 - CHAT_FOLLOW_THRESHOLD - 0.5)), false); // 端数で 1 つ外
-  assert.equal(isAtBottom(at(0)), false); // 上端
+  assert.equal(isAtBottom(at(1200)), true);
+  assert.equal(isAtBottom(at(1200 - CHAT_FOLLOW_THRESHOLD)), true);
+  assert.equal(isAtBottom(at(1200 - CHAT_FOLLOW_THRESHOLD - 0.5)), false);
+  assert.equal(isAtBottom(at(0)), false);
 });
 
 test("内容が収まっている / 空のときは最下部とみなす", () => {

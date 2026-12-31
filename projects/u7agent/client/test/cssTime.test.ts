@@ -1,6 +1,5 @@
-// ドロワーの退場アニメの長さを CSS から読む保険タイマー (NavSheet) が使う時間値の読み方を固定する。
-// computed の `animation-duration` はカンマ区切りのリストになり得るので、先頭だけを読むと実際に動いて
-// いる長い値を取りこぼす (docs/ui-layout.md#サイドバー)。
+// NavSheet 退場アニメの保険タイマーが使う CSS 時間値の読み方。
+// カンマ区切り `animation-duration` で先頭だけ読むと長い値を取りこぼす (docs/ui-layout.md#サイドバー)。
 import assert from "node:assert/strict";
 import test from "node:test";
 import { maxDurationMs } from "../src/lib/cssTime";

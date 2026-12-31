@@ -1,6 +1,5 @@
-// コピー結果の適用可否 (本番の controller)。会話の切替 (所有部品の remount / 所有者の変更) と
-// unmount (invalidate) をまたいで、deferred なクリップボード Promise の古い成否が表示へ適用されない
-// ことを固定する。useMessageCopy はこの controller をそのまま使い、React へは snapshot を写すだけ。
+// コピー結果 controller の適用可否テスト (useMessageCopy はこの snapshot を写すだけ)。
+// 会話切替や unmount を跨いだ古いクリップボード Promise 成否が反映されないことを固定する。
 import assert from "node:assert/strict";
 
 import test from "node:test";

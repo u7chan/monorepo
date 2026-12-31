@@ -1,6 +1,5 @@
-// 設定の出力枠 (OutputPanel) の描画契約。全画面の読み面 (fill) では、ヘッダの操作と本文の
-// スクロール領域を分ける。ヘッダまで流れると、閉じるボタンと表示切替が本文と一緒に消えて、
-// Escape の無い実機では閉じる手段が見えなくなる。
+// OutputPanel の描画契約。全画面 (fill) ではヘッダと本文スクロールを分け、
+// Escape の無い実機で閉じる手段と表示切替が本文と一緒に流れないようにする。
 import assert from "node:assert/strict";
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";

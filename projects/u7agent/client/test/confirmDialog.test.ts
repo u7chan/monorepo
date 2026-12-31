@@ -1,7 +1,5 @@
-// 共通の確認ダイアログ。文言は各 lib の純関数、見た目はここ (静的描画) で固定する。
-// 開閉・焦点・Escape はブラウザで確認する (docs/testing.md の GUI の最小受入)。
-// ネイティブ呼び出しの禁止は .oxlintrc.json の no-restricted-globals / no-restricted-properties が
-// 構文で見る (文字列・コメント中の紛らわしい記述を誤検出しない)。
+// 共通の確認ダイアログの静的描画テスト (開閉・焦点・Escape はブラウザ確認、docs/testing.md)。
+// ネイティブ呼び出し禁止は .oxlintrc.json の構文ルールが見る。
 import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";

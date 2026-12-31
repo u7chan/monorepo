@@ -1,6 +1,5 @@
-// 設定の一覧の並べ替えの下書きと保存中の状態（client/src/lib/orderDraft.ts）。DOM も api も読み込まない
-// 純関数だけを固定する。ここが崩れると、取消が保存を送る / 保存中のドラッグが下書きを差し替える /
-// 結果不明の下書きを捨てたときに保存中の印まで落ちる、のいずれかが起きる。
+// 並べ替えの下書き・保存中状態の純関数テスト (DOM/api 非依存)。
+// 取消時の誤送信・保存中ドラッグの上書き・結果不明破棄時の印消失を防ぐ。
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createOrderDraft, type OrderDraftState } from "../src/lib/orderDraft";

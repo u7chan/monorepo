@@ -1,6 +1,5 @@
-// 画像プレビューのパス行に出すメタ表記 (寸法とサイズ)。寸法は `<img>` の読み込み後に、サイズはツリーの行から
-// 来るため、片方だけ分かることがある。どちらも無いときは null にして行ごと出さない契約が崩れると、
-// 「undefined × undefined」や空の行がパス行に出る。値の丸めは formatBytes (添付のチップと同じ) が正。
+// 画像プレビューのパス行メタ (寸法・サイズ、丸めは formatBytes が正)。
+// 取得時期が異なるため片方のみ対応し、両方欠落時は null で行ごと出さない。
 import assert from "node:assert/strict";
 import test from "node:test";
 import { imageMetaLabel } from "../src/lib/imageMeta";

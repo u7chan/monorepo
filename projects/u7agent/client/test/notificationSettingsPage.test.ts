@@ -1,6 +1,5 @@
-// 設定 → 通知のページ描画。client に DOM テスト基盤が無いため、react-dom/server の静的描画で
-// ヘッダ直下の帯に常設する再読み込みと、未保存の変更がある間だけ無効にして理由を出すことを固定する
-// (カードの文言と下書きの規則は notifications.test.ts が担う)。
+// 設定 → 通知ページの静的描画 (再読み込み帯の常設と未保存変更中の無効化理由)。
+// カード文言と下書き規則は notifications.test.ts が担う。
 
 import assert from "node:assert/strict";
 

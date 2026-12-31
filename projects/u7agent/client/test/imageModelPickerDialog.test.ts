@@ -1,6 +1,5 @@
-// 全画面ピッカーの初期描画。client に DOM テスト基盤が無いため react-dom/server の静的描画で、
-// 開いた直後の状態（検索欄が無い = ソフトキーボードが出ない・選択状態・価格・長い名前）を固定する。
-// 絞り込みと検索語の判定は lib/selectMenu の純関数テストが担う。
+// 全画面ピッカーの静的描画 (開いた直後の検索欄なし・選択状態・価格・長名)。
+// 絞り込みと検索語判定は lib/selectMenu の純関数テストが担う。
 
 import assert from "node:assert/strict";
 import { createElement } from "react";

@@ -1,8 +1,5 @@
-// 履歴の同期 (新規チャット / 再同期 / 履歴ページの取り込み) の回帰テスト。
-//
-// セッションは最初の送信時に作られるため、エージェント切替や「新しい会話」は chat state を
-// 初期値へ戻すだけになる。前の会話の実効モデル・バブル・実行状態が残らないこと、bubble id
-// (nextId) をセッション跨ぎで再利用しないこと、resync が取得済みの履歴を保つことも固定する。
+// 履歴同期の回帰テスト。初回送信で session が作られるため切替・新規時は state を初期化し、
+// 前会話の状態残存・nextId の再利用を防ぎつつ resync が取得済み履歴を保つことを固定する。
 import assert from "node:assert/strict";
 import test from "node:test";
 import { initialChatState } from "../src/lib/chatState";
