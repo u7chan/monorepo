@@ -10,7 +10,7 @@ Quick Tunnel の実体は別バイナリの `cloudflared` で、BFF が起動・
 
 ## 契約
 
-- **BFF が子プロセスを起こす唯一の例外**: BFF は子プロセスを起こさない（[AGENTS.md](../AGENTS.md#構成)）。例外は `cloudflared` の起動 1 本だけで、資格情報を使わないこと、別プロセスで BFF のメモリと env から切り離せること、引数と向き先が固定であることが理由。lint が `server/src/` の `child_process` の import を、`server/src/sandbox/` と `server/src/cloudflared.ts` だけに限る。ただし `createRequire` 経由の読み込みは検出しないので、lint は柵であって境界ではない
+- **BFF が子プロセスを起こす唯一の例外**: BFF は子プロセスを起こさない（[AGENTS.md](../AGENTS.md#構成)）。例外は `cloudflared` の起動 1 本だけで、資格情報を使わないこと、別プロセスで BFF のメモリと env から切り離せること、引数と向き先が固定であることが理由。lint が `server/src/` の `child_process` の import を、`server/src/sandbox/`、`server/src/cloudflared.ts`、BFF とは別プロセスで動く [GitHub 中継](github-relay.md)の `server/src/github-relay/git-runner.ts` だけに限る。ただし `createRequire` 経由の読み込みは検出しないので、lint は柵であって境界ではない
 - **資格情報を渡さない**: 子の env は許可リストで、BFF の env は継承しない（LLM のキー・master key・サンドボックスとの共有トークンを子へ渡さない）。`HOME` と作業ディレクトリは起動ごとに作る専用のディレクトリで、stdin は閉じる
 - **`PATH` を探さない**: 使うバイナリは `PI_CLOUDFLARED_PATH`、イメージの固定の置き場、dev の固定の置き場の順。`PI_CLOUDFLARED_PATH` を指定したときはそれだけを見て、使えなくても別の候補へ落とさない（意図しないバイナリを黙って使わない）。どの候補も実体を `realpath` で解決し、通常ファイルで実行できることを確かめる
 - **エージェントが書ける場所のバイナリと置き場は使わない**: 実体が Landlock の固定の書き込み先（`/tmp`・ホーム配下のキャッシュなど）、ワークスペースの root、共通スキルの root（`<workspace>/.agents/skills`）のいずれかの配下なら、`PI_CLOUDFLARED_PATH` で指されても使わない。エージェントがバイナリを差し替えると、BFF がそれをサンドボックスの外で起動することになるため。symlink で外から入れても、実体で判定する

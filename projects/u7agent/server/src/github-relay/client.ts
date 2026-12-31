@@ -1,0 +1,99 @@
+/** BFF から GitHub 中継を呼ぶクライアント。拒否の理由と対処は、文言を変えずに呼び出し側へ返す。 */
+import { readCappedBody } from "../bounded-body";
+import { httpError } from "../errors";
+import { startRequestDeadline } from "../request-deadline";
+import { GithubCandidateCreatedSchema, GithubRelayRejection, type GithubCandidateCreated } from "./protocol";
+
+/** 検査の待ち行列と base の取得を含む、1 件の期限 */
+const CREATE_TIMEOUT_MS = 15 * 60_000;
+const REQUEST_TIMEOUT_MS = 15_000;
+/** 制御文字の多い本文は、JSON にすると数倍に膨らむ */
+const MAX_RESPONSE_BYTES = 64 * 1024 * 1024;
+
+export interface GithubRelayClient {
+  createCandidate(input: {
+    owner: string;
+    repo: string;
+    base?: string | undefined;
+    bundle: ReadableStream<Uint8Array>;
+    signal?: AbortSignal | undefined;
+  }): Promise<GithubCandidateCreated>;
+  deleteCandidate(id: string): Promise<void>;
+}
+
+/** 未設定なら undefined。GitHub 連携を使えない配備として扱う */
+export function createGithubRelayClientFromEnv(env: NodeJS.ProcessEnv): GithubRelayClient | undefined {
+  const baseUrl = env.PI_GITHUB_RELAY_URL?.trim();
+  const token = env.PI_GITHUB_RELAY_TOKEN?.trim();
+  return baseUrl && token ? createGithubRelayClient({ baseUrl, token }) : undefined;
+}
+
+export function createGithubRelayClient(options: {
+  baseUrl: string;
+  token: string;
+  fetchImpl?: typeof fetch;
+}): GithubRelayClient {
+  const baseUrl = options.baseUrl.replace(/\/+$/, "");
+  const fetchImpl = options.fetchImpl ?? fetch;
+
+  const request = async (
+    path: string,
+    init: RequestInit & { duplex?: "half" },
+    timeoutMs: number,
+    signal?: AbortSignal,
+  ): Promise<string> => {
+    const deadline = startRequestDeadline(timeoutMs, signal);
+    try {
+      const response = await fetchImpl(`${baseUrl}${path}`, {
+        ...init,
+        redirect: "error",
+        headers: { Authorization: `Bearer ${options.token}` },
+        signal: deadline.signal,
+      });
+      const text = await readCappedBody(response, MAX_RESPONSE_BYTES);
+      if (text === undefined) throw httpError(502, "GitHub 中継の応答が大きすぎます");
+      if (!response.ok) throw responseError(response.status, text);
+      return text;
+    } catch (error) {
+      if (deadline.timedOut) throw httpError(504, "GitHub 中継の処理が時間内に終わりませんでした");
+      if (deadline.aborted || error instanceof GithubRelayRejection || "statusCode" in (error as object)) throw error;
+      throw httpError(502, "GitHub 中継に接続できませんでした");
+    } finally {
+      deadline.clear();
+    }
+  };
+
+  return {
+    async createCandidate({ owner, repo, base, bundle, signal }) {
+      const query = new URLSearchParams({ owner, repo, ...(base === undefined ? {} : { base }) });
+      const text = await request(
+        `/v1/candidates?${query}`,
+        { method: "POST", body: bundle, duplex: "half" },
+        CREATE_TIMEOUT_MS,
+        signal,
+      );
+      const parsed = GithubCandidateCreatedSchema.safeParse(parseJson(text));
+      if (!parsed.success) throw httpError(502, "GitHub 中継の応答が不正です");
+      return parsed.data;
+    },
+    async deleteCandidate(id) {
+      await request(`/v1/candidates/${encodeURIComponent(id)}`, { method: "DELETE" }, REQUEST_TIMEOUT_MS);
+    },
+  };
+}
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+function responseError(status: number, text: string): Error {
+  const { error, code } = (parseJson(text) ?? {}) as { error?: unknown; code?: unknown };
+  if (status === 401)
+    return httpError(502, "GitHub 中継の認証に失敗しました (PI_GITHUB_RELAY_TOKEN を確認してください)");
+  const message = typeof error === "string" ? error : `GitHub 中継が失敗しました (HTTP ${status})`;
+  return typeof code === "string" ? new GithubRelayRejection(code, message) : httpError(status, message);
+}
