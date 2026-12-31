@@ -11,9 +11,9 @@ import {
   SESSION_SKILL_SHADOWED_NOTE,
   SESSION_SKILL_UNAVAILABLE_NOTE,
   fetchSessionSkills,
+  insertSkillCommand,
   reduceSessionSkills,
   sessionSkillLocation,
-  sessionSkillRepoCountLabel,
   sessionSkillsView,
   sessionSkillsNotice,
   sessionSkillsSource,
@@ -56,35 +56,17 @@ test("sessionSkillsView は使われない行を落とし、共通を手動と�
     "",
   );
   assert.deepEqual(
-    view.common.map((skill) => skill.name),
-    ["common"],
-  );
-  assert.deepEqual(
-    view.builtin.map((skill) => skill.name),
-    ["builtin"],
-    "shadowed は出さない",
-  );
-  assert.deepEqual(
-    view.sources.map((group) => [group.label, group.skills.map((skill) => skill.name)]),
+    view.groups.map((group) => [group.label, group.github, group.skills.map((skill) => skill.name)]),
     [
-      ["acme/shared", ["other"]],
-      ["u7chan/skills", ["synced"]],
+      ["共通", false, ["common"]],
+      ["acme/shared", true, ["other"]],
+      ["u7chan/skills", true, ["synced"]],
+      ["組み込み", false, ["builtin"]],
     ],
-    "同期元の見出しは名前順",
+    "同期元は名前順で、shadowed は出さない",
   );
-  assert.deepEqual(
-    view.sources.map((group) => group.repoId),
-    [1, 2],
-  );
-  assert.equal(view.githubCount, 2);
   assert.equal(view.total, 4);
-  assert.deepEqual(sessionSkillsView([], ""), {
-    common: [],
-    sources: [],
-    builtin: [],
-    githubCount: 0,
-    total: 0,
-  });
+  assert.deepEqual(sessionSkillsView([], ""), { groups: [], total: 0 }, "空の見出しは出さない");
 });
 
 test("sessionSkillsView は名前・説明・同期元で絞り、一致なしを 0 件にする", () => {
@@ -96,21 +78,28 @@ test("sessionSkillsView は名前・説明・同期元で絞り、一致なし�
       source: { repoId: 7, owner: "u7chan", repo: "skills" },
     }),
   ];
-  assert.deepEqual(
-    sessionSkillsView(skills, "WRITER").common.map((skill) => skill.name),
-    ["writer"],
-  );
-  assert.deepEqual(
-    sessionSkillsView(skills, "文章").common.map((skill) => skill.name),
-    ["writer"],
-  );
-  assert.deepEqual(
-    sessionSkillsView(skills, "u7chan/skills").sources[0]?.skills.map((skill) => skill.name),
-    ["synced"],
-  );
+  const names = (query: string) =>
+    sessionSkillsView(skills, query).groups.flatMap((group) => group.skills.map((skill) => skill.name));
+  assert.deepEqual(names("WRITER"), ["writer"]);
+  assert.deepEqual(names("文章"), ["writer"]);
+  assert.deepEqual(names("u7chan/skills"), ["synced"]);
   assert.equal(sessionSkillsView(skills, "missing").total, 0);
   assert.equal(sessionSkillsView(skills, "   ").total, 2, "空白だけの検索は絞らない");
-  assert.equal(sessionSkillRepoCountLabel(2), "2 リポジトリ");
+});
+
+test("insertSkillCommand は書きかけの本文があっても、発動する先頭へ入れる", () => {
+  const insert = (value: string, caret = value.length) => {
+    const result = insertSkillCommand(value, "writer", caret);
+    return `${result.value.slice(0, result.caret)}|${result.value.slice(result.caret)}`;
+  };
+  assert.equal(insert(""), "/skill:writer |");
+  assert.equal(insert("3 行で書いて"), "/skill:writer 3 行で書いて|");
+  assert.equal(insert("3 行で書いて", 3), "/skill:writer 3 行|で書いて", "書きかけの位置を保つ");
+  assert.equal(insert("  \n本文"), "/skill:writer 本文|", "先頭の空白は発動を妨げるので落とす");
+  assert.equal(insert("/skill:a 本文", 2), "/skill:a /skill:writer |本文", "選んだ順に並べる");
+  assert.equal(insert("/skill:a"), "/skill:a /skill:writer |");
+  assert.equal(insert("本文 /skill:writer"), "/skill:writer 本文 /skill:writer|", "本文中の表記は発動しない");
+  assert.equal(insert("/skill:writer 本文"), "/skill:writer 本文|", "同じスキルを重ねない");
 });
 
 test("skillCommandText は引数を続けて書けるよう末尾に空白を入れる", () => {
