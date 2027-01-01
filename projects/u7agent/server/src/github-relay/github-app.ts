@@ -58,7 +58,25 @@ export class GithubRefusal extends Error {
   }
 }
 
+interface RequestOptions {
+  method?: string;
+  json?: unknown;
+  signal?: AbortSignal | undefined;
+  /** 404 のときに返す文言 */
+  notFound?: string;
+}
+
 export interface GithubApp {
+  /** REST の呼び出し。中継の中で、用途を固定した読み取りを組み立てるために使う */
+  request(action: string, path: string, token: string, init?: RequestOptions): Promise<unknown>;
+  /** GraphQL の `data`。一部でも失敗していればエラーにする */
+  graphql(
+    action: string,
+    query: string,
+    variables: Record<string, unknown>,
+    token: string,
+    signal?: AbortSignal,
+  ): Promise<unknown>;
   /** App の URL 用の名前。インストールされていなくても取れる */
   slug(signal?: AbortSignal): Promise<string>;
   /** App で選ばれている公開リポジトリ */
@@ -121,6 +139,20 @@ const PullRequestDetailSchema = PullRequestSchema.extend({
   base: z.object({ ref: z.string(), repo: z.object({ default_branch: z.string().min(1) }) }),
 });
 
+const GraphqlSchema = z.object({
+  data: z.unknown(),
+  errors: z
+    .array(
+      z.object({
+        type: z
+          .string()
+          .regex(/^[A-Z_]+$/)
+          .catch("UNKNOWN"),
+      }),
+    )
+    .default([]),
+});
+
 const ErrorSchema = z.object({
   message: z.string().catch(""),
   errors: z.array(z.object({ message: z.string().catch("") }).catch({ message: "" })).catch([]),
@@ -172,12 +204,7 @@ export function createGithubApp(options: {
   const fetchImpl = options.fetchImpl ?? fetch;
   const now = options.now ?? Date.now;
 
-  const request = async (
-    action: string,
-    path: string,
-    token: string,
-    init: { method?: string; json?: unknown; signal?: AbortSignal | undefined } = {},
-  ): Promise<unknown> => {
+  const request = async (action: string, path: string, token: string, init: RequestOptions = {}): Promise<unknown> => {
     const deadline = startRequestDeadline(API_TIMEOUT_MS, init.signal);
     let response: Response;
     let text: string | undefined;
@@ -206,8 +233,23 @@ export function createGithubApp(options: {
       deadline.clear();
     }
     if (text === undefined) throw httpError(502, `${action}の応答が大きすぎます`);
+    if (response.status === 404 && init.notFound !== undefined) throw httpError(404, init.notFound);
     if (!response.ok) throw refusal(action, response, text);
     return parseJson(text);
+  };
+
+  const graphql: GithubApp["graphql"] = async (action, query, variables, token, signal) => {
+    const json = { query, variables };
+    const parsed = GraphqlSchema.safeParse(await request(action, "/graphql", token, { method: "POST", json, signal }));
+    if (!parsed.success) throw httpError(502, "GitHub の応答が不正です");
+    const { data, errors } = parsed.data;
+    if (errors.length === 0) return data;
+    // GraphQL は、権限不足や利用制限も HTTP 200 で返す
+    if (errors.some(({ type }) => type === "RATE_LIMITED")) {
+      throw httpError(429, "GitHub の利用制限に達しました。時間をおいて試してください");
+    }
+    const types = [...new Set(errors.map(({ type }) => type))].join(", ");
+    throw httpError(502, `${action}を GitHub が断りました（GraphQL: ${types}）`);
   };
 
   const parse = <T>(schema: z.ZodType<T>, value: unknown): T => {
@@ -292,6 +334,8 @@ export function createGithubApp(options: {
     parse(GithubAppSlugSchema, await asApp("GitHub App の確認", "/app", { signal })).slug;
 
   return {
+    request,
+    graphql,
     slug,
 
     async listRepositories(signal) {
@@ -334,12 +378,8 @@ export function createGithubApp(options: {
 
     async getPullRequest({ token, repository, number, signal }) {
       const path = `/repos/${repository.owner}/${repository.repo}/pulls/${number}`;
-      const found = await request("PR の確認", path, token, { signal }).catch((error: unknown) => {
-        if (error instanceof GithubRefusal && error.githubStatus === 404) {
-          throw httpError(404, `PR #${number} が ${repository.owner}/${repository.repo} にありません`);
-        }
-        throw error;
-      });
+      const notFound = `PR #${number} が ${repository.owner}/${repository.repo} にありません`;
+      const found = await request("PR の確認", path, token, { signal, notFound });
       const raw = parse(PullRequestDetailSchema, found);
       const bot = `${await slug(signal)}[bot]`.toLowerCase();
       return {

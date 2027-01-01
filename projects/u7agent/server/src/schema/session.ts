@@ -117,7 +117,7 @@ export const SessionPayloadSchema = z.object({
   handoff: SessionHandoffStateSchema.optional(),
   /** この会話の egress の実効状態 */
   networkAccess: SessionNetworkAccessSchema,
-  /** 「GitHub への PR 作成」のオン / オフ。エージェントがそのツールを使えない会話では省略する */
+  /** 「GitHub 連携」のオン / オフ。エージェントがそのツールを使えない会話では省略する */
   githubPublish: z.boolean().optional(),
   /** 分岐元の会話 id。分岐した会話だけが載せ、親のタイトルは一覧から引く */
   parentSessionId: z.string().optional(),
@@ -297,7 +297,7 @@ export const CreateSessionBodySchema = z.object({
   notify: z.boolean().optional(),
   // 新規チャットで選んだ通信モード (未指定はエージェント定義 → 確認)
   networkApproval: NetworkApprovalSchema.optional(),
-  // 新規チャットで選んだ「GitHub への PR 作成」（未指定はオフ。エージェント定義には既定を持たせない）
+  // 新規チャットで選んだ「GitHub 連携」（未指定はオフ。エージェント定義には既定を持たせない）
   githubPublish: z.boolean().optional(),
 });
 export type CreateSessionBody = z.infer<typeof CreateSessionBodySchema>;

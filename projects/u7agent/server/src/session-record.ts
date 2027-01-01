@@ -260,7 +260,7 @@ export interface SessionRecord {
   /** 会話の通信モード。正は meta.networkApproval (欠落 = 確認) */
   networkApproval: NetworkApproval;
   /**
-   * 「GitHub への PR 作成」がオンの間だけ持つ。オフを挟んだら別の値になり、前の承認を使えない。
+   * 「GitHub 連携」がオンの間だけ持つ。オフを挟んだら別の値になり、前の承認を使えない。
    * 正は meta.githubPublish
    */
   githubGrant?: object;
@@ -277,7 +277,7 @@ export interface CreateSessionOptions {
   notify?: boolean;
   /** 新規チャットで選んだ通信モード (未指定はエージェント定義 → 確認) */
   networkApproval?: NetworkApproval;
-  /** 新規チャットで選んだ「GitHub への PR 作成」(未指定はオフ) */
+  /** 新規チャットで選んだ「GitHub 連携」(未指定はオフ) */
   githubPublish?: boolean;
 }
 

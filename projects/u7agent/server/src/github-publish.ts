@@ -108,7 +108,7 @@ export class GithubPublishService {
     const requireOpen = () => {
       this.#requireAvailable();
       if (githubGrant === undefined || record.githubGrant !== githubGrant) {
-        throw httpError(409, "この会話では「GitHub への PR 作成」がオフです。オンにしてからやり直してください");
+        throw httpError(409, "この会話では「GitHub 連携」がオフです。オンにしてからやり直してください");
       }
     };
     requireOpen();
@@ -128,7 +128,7 @@ export class GithubPublishService {
   #requireAvailable(): void {
     const reason = this.#options.settings.publishBlockedReason();
     if (reason !== undefined) throw httpError(409, reason);
-    if (!this.available()) throw httpError(409, "この環境では、会話から PR を作れません");
+    if (!this.available()) throw httpError(409, "この環境では、会話から GitHub を使えません");
   }
 
   #masked(publication: GithubPublication): GithubPublicationState {

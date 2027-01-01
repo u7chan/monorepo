@@ -253,8 +253,8 @@ function PublishSwitch({ settings, github }: Props) {
   return (
     <>
       <p className="text-2xs leading-relaxed text-ink-muted">
-        有効にすると、会話の入力欄の上に「GitHub への PR 作成」の切替が出ます。会話ごとの既定はオフで、公開の前には毎回
-        PIN を求めます。u7agent の API には、サンドボックスから届かない配備で使ってください。
+        有効にすると、会話の入力欄の上に「GitHub 連携」の切替が出ます。会話ごとの既定はオフで、公開の前には毎回 PIN
+        を求めます。u7agent の API には、サンドボックスから届かない配備で使ってください。
       </p>
       {settings.publishEnabled ? (
         <button
@@ -344,7 +344,7 @@ export function GithubSettingsTab({ settings, github }: Props) {
         </Section>
 
         <Section
-          title="会話からの PR 作成"
+          title="会話からの GitHub 利用"
           badge={
             <MetaChip tone={settings.publishEnabled ? "ok" : "muted"}>
               {settings.publishEnabled ? "有効" : "無効"}

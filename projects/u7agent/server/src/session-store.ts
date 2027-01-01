@@ -19,6 +19,7 @@ import {
 import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { CURRENT_SESSION_VERSION, getAgentDir } from "@earendil-works/pi-coding-agent";
+import { restoredGithubPublish } from "./agent-snapshot";
 import { SESSION_DIR_REL, assertSessionId, isSessionId, sessionWorkdirRel } from "./app-paths";
 import { messageFor } from "./errors";
 import {
@@ -74,8 +75,8 @@ export interface SessionMeta {
   notify?: boolean;
   /** 会話の通信モード。自動のときだけ持ち、欠落 = 確認 */
   networkApproval?: "auto";
-  /** 「GitHub への PR 作成」。オンのときだけ持つ。分岐した会話へは引き継がない */
-  githubPublish?: true;
+  /** 「GitHub 連携」がオンのときだけ持つ、許可したときに使えた GitHub のツール。分岐した会話へは引き継がない */
+  githubPublish?: string[];
   /** サイドバーに固定するか (既定 false)。既存 meta では欠落するので optional のままにする */
   pinned?: boolean;
   /** 引き継ぎの記録。旧 meta は欠落 = 引き継ぎなし */
@@ -265,6 +266,7 @@ function parseMeta(value: unknown, id: string): SessionMeta | undefined {
   // 開き直して再保存してもカタログ専用キーを書き戻さない (docs/api-sessions.md)
   if (!prompt || typeof prompt.agent !== "string") return undefined;
   const handoff = parseHandoff(meta.handoff);
+  const githubPublish = restoredGithubPublish(meta.githubPublish, agent);
   const titleAttempt = parseTitleAttempt(meta.titleAttempt);
   // 共有の持ち主は省略 = 自分。10 hex 以外は壊れた meta として一覧から除外し、自分の id へは
   // フォールバックしない (別の会話のフォルダを勝手に指さない)
@@ -287,7 +289,7 @@ function parseMeta(value: unknown, id: string): SessionMeta | undefined {
     ...(typeof meta.notify === "boolean" ? { notify: meta.notify } : {}),
     // 既知の値だけを自動として読む (壊れた meta で通信を開かない)
     ...(meta.networkApproval === "auto" ? { networkApproval: "auto" as const } : {}),
-    ...(meta.githubPublish === true ? { githubPublish: true as const } : {}),
+    ...(githubPublish ? { githubPublish } : {}),
     // 欠落や不正値は未固定として扱い、既存データの読み込みを妨げない。
     ...(typeof meta.pinned === "boolean" ? { pinned: meta.pinned } : {}),
     // 引き継ぎの記録と片付けの印も同じ方針 (欠落 = 引き継ぎなし / 片付け不要)。

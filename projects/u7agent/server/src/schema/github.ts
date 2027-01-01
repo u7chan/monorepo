@@ -76,7 +76,7 @@ export const GithubRepositoriesResponseSchema = z.object({
 });
 export type GithubRepositoriesResponse = z.infer<typeof GithubRepositoriesResponseSchema>;
 
-/** 会話ごとの「GitHub への PR 作成」。通信モードと同じく、実行中でも切り替えられる */
+/** 会話ごとの「GitHub 連携」。通信モードと同じく、実行中でも切り替えられる */
 export const UpdateSessionGithubPublishBodySchema = z.object({ enabled: z.boolean() });
 export type UpdateSessionGithubPublishBody = z.infer<typeof UpdateSessionGithubPublishBodySchema>;
 export const SessionGithubPublishResponseSchema = z.object({ sessionId: z.string(), githubPublish: z.boolean() });

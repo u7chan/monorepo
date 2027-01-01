@@ -2,7 +2,7 @@
  * `clearHistory` のファイル・保存手順と巻戻し (予約・確定・配信順は SessionStore)。
  * 競合予約と状態所有は会話ストアに残し、ここからは port 経由のみで触る (docs/architecture.md「所有者は 1 つに保つ」)。
  */
-import { keepsGithubPublish } from "./agent-snapshot";
+import { githubToolsOf, keepsGithubPublish } from "./agent-snapshot";
 import type { SessionRecord } from "./session-record";
 import { titleOriginOf } from "./session-title";
 import { removeSessionHistory, type SessionMeta } from "./session-store";
@@ -126,5 +126,6 @@ export function clearedSessionMeta(
   delete updated.titleRequestStale;
   delete updated.titleAttempt;
   if (!keepsGithubPublish(current.agent, updated.agent)) delete updated.githubPublish;
+  else if (updated.githubPublish) updated.githubPublish = githubToolsOf(updated.agent);
   return updated;
 }

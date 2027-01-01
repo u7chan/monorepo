@@ -153,18 +153,18 @@ export class GithubSettingsService {
     this.#onRevoke = listener;
   }
 
-  /** 会話から PR を作れない理由。DB を読めないときも作らせない */
+  /** 会話から GitHub を使えない理由。DB を読めないときも使わせない */
   publishBlockedReason(): string | undefined {
     const setup = "設定 → GitHub（/settings/github）";
-    if (!this.#options.relay) return "GitHub 中継が設定されていないため、この環境では PR を作れません";
+    if (!this.#options.relay) return "GitHub 中継が設定されていないため、この環境では GitHub を使えません";
     let row: GithubSettingsRow;
     try {
       row = this.#options.db.readGithubSettings();
     } catch {
-      return "GitHub の設定を読めないため、PR を作れません";
+      return "GitHub の設定を読めないため、GitHub を使えません";
     }
     if (!this.#app || !row.pin) return `${setup} で、GitHub App の登録と承認用の PIN の設定が済んでいません`;
-    return row.publishEnabled ? undefined : `${setup} で、会話からの PR 作成が無効になっています`;
+    return row.publishEnabled ? undefined : `${setup} で、会話からの GitHub 利用が無効になっています`;
   }
 
   /** 有効にするときだけ PIN を確かめる。止める向きは待たせない */

@@ -15,6 +15,7 @@ import { resolveGithubRelayPort } from "./port";
 import { GITHUB_RELAY_LIMITS } from "./protocol";
 import { createGithubPublications } from "./publications";
 import { resolvePushTarget } from "./push-target";
+import { createGithubReader } from "./reader";
 import { createGithubRemote } from "./remote";
 import { createGithubRelayService, type GithubAppCredentialStore } from "./service";
 
@@ -60,6 +61,7 @@ async function main() {
     app: github,
     credentials,
     publications,
+    reader: createGithubReader(github),
   });
   const server = serve({ fetch: app.fetch, port, hostname }, (info) => {
     console.log(`[u7agent-github-relay] http://${hostname}:${info.port}`);

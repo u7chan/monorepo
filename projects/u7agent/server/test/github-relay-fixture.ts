@@ -18,6 +18,7 @@ import { createGithubApp } from "../src/github-relay/github-app";
 import { GITHUB_RELAY_LIMITS, GithubRelayRejection, type GithubRelayLimits } from "../src/github-relay/protocol";
 import { createGithubPublications } from "../src/github-relay/publications";
 import { resolvePushTarget } from "../src/github-relay/push-target";
+import { createGithubReader } from "../src/github-relay/reader";
 import { createGithubRemote } from "../src/github-relay/remote";
 import { createGithubRelayService, type GithubAppCredentialStore } from "../src/github-relay/service";
 import { createSecretMasker } from "../src/redact";
@@ -269,7 +270,14 @@ export async function fixture(
       headRetryDelayMs: 1,
     });
   const publications = await openPublications();
-  const relayApp = createGithubRelayService({ token: RELAY_TOKEN, store, app, credentials, publications });
+  const relayApp = createGithubRelayService({
+    token: RELAY_TOKEN,
+    store,
+    app,
+    credentials,
+    publications,
+    reader: createGithubReader(app),
+  });
   const relay = createGithubRelayClient({
     baseUrl: "http://relay.test",
     token: RELAY_TOKEN,

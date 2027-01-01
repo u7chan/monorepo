@@ -13,7 +13,7 @@ export type PreselectionRequest = {
   generation: number;
   /** 作成の応答待ちに選び直された通信モード。別のチャットへ移った後の選択は含めない */
   changedNetworkApproval: () => NetworkApproval | undefined;
-  /** 同じく、選び直された「GitHub への PR 作成」 */
+  /** 同じく、選び直された「GitHub 連携」 */
   changedGithubPublish: () => boolean | undefined;
 };
 

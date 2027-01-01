@@ -2,7 +2,7 @@
 import type { ToolCatalogEntry } from "../types";
 import { isNameAllowed, missingNames } from "./agentAllowlist";
 import { TOOL_GROUP_LABELS, groupTools, unavailableToolReason } from "./tools";
-import { GITHUB_PULL_REQUEST_TOOL_NAME } from "server/wait-total";
+import { GITHUB_TOOL_NAMES } from "server/wait-total";
 
 export type AgentToolRow = {
   name: string;
@@ -32,9 +32,9 @@ export type AgentToolsInput = {
   toolNames: string[] | undefined;
   /** 会話のときだけ渡す、今のエージェント定義。null は定義が一覧に無いこと (削除など) */
   current?: { toolNames?: string[] | undefined } | null;
-  /** 設定で「会話からの PR 作成」が使えるか。ツール一覧の `available` はこの設定を見ない */
+  /** 設定で「会話からの GitHub 利用」が使えるか。ツール一覧の `available` はこの設定を見ない */
   githubPublishAvailable: boolean;
-  /** 会話の「GitHub への PR 作成」。undefined は切替が無いこと */
+  /** 会話の「GitHub 連携」。undefined は切替が無いこと */
   githubPublish: boolean | undefined;
 };
 
@@ -55,7 +55,7 @@ export function agentToolsView(input: AgentToolsInput): AgentToolsView {
   const rowOf = (tool: ToolCatalogEntry): AgentToolRow => {
     const allowed = isNameAllowed(toolNames, names, tool.name);
     const allowedNow = current ? isNameAllowed(current.toolNames, names, tool.name) : allowed;
-    const isGithub = tool.name === GITHUB_PULL_REQUEST_TOOL_NAME;
+    const isGithub = GITHUB_TOOL_NAMES.includes(tool.name);
     const blocked = !tool.available
       ? unavailableToolReason(tool.reason ?? "unknown")
       : isGithub && !githubPublishAvailable

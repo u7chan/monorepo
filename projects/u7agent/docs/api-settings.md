@@ -185,7 +185,7 @@
 | POST | `/api/settings/github/app/delete` | `{ pin }`。登録を消す。GitHub 側の App は残る |
 | POST | `/api/settings/github/manifest` | `{ pin }`。GitHub へ送るフォームの `action` と `manifest` を返す |
 | POST | `/api/settings/github/manifest/complete` | `{ code, state }`。GitHub から戻った後の登録 |
-| PUT | `/api/settings/github/publish` | `{ enabled, pin? }`。会話からの PR 作成の有効 / 無効。`pin` は有効にするときだけ要る |
+| PUT | `/api/settings/github/publish` | `{ enabled, pin? }`。会話からの GitHub 利用の有効 / 無効。`pin` は有効にするときだけ要る |
 | POST | `/api/settings/github/check` | 中継を通して App の名前と使えるリポジトリを確かめる |
 
 - 変更系の応答は GET と同じ形。すべて `sameOriginOnlyGuard` を通す

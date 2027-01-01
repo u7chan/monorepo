@@ -648,7 +648,7 @@ export const GithubSettingsResponseSchema = z.object({
   app: z.object({ appId: z.string(), slug: z.string().nullable() }).nullable(),
   keyAvailable: z.boolean(),
   keyErrorMessage: z.string().nullable(),
-  /** 会話からの PR 作成を許すか。既定は false */
+  /** 会話からの GitHub 利用を許すか。既定は false */
   publishEnabled: z.boolean(),
 });
 export type GithubSettingsResponse = z.infer<typeof GithubSettingsResponseSchema>;

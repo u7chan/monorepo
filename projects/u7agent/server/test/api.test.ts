@@ -1219,6 +1219,7 @@ test("GET /api/agents はアプリ側の可否つきでツールの一覧を返�
         ["ask_user", "app", true, undefined],
         ["publish_static_content", "app", false, "app_disabled"],
         ["github_pull_request", "app", false, "app_disabled"],
+        ["github_read", "app", false, "app_disabled"],
         ["investigate", "app", true, undefined],
       ],
     );
