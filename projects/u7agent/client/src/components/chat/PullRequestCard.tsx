@@ -10,6 +10,7 @@ import {
   isUnsettledPublication,
   PULL_REQUEST_PUBLIC_NOTE,
   PULL_REQUEST_UNCOMMITTED_NOTE,
+  PUSH_DIFF_NOTE,
   PUSH_PUBLIC_NOTE,
   pullRequestBaseNote,
   pullRequestBranchUrl,
@@ -396,6 +397,7 @@ function ChangedFiles({
 
   return (
     <div className="grid min-w-0 gap-1.5 text-1xs">
+      {pullRequest.target ? <p className="text-ink-muted">{PUSH_DIFF_NOTE}</p> : null}
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
         <p className="text-ink-faint">
           変更ファイル {files.length} 件 <Counts additions={additions} deletions={deletions} />

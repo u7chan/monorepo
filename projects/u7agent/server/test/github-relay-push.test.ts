@@ -86,6 +86,9 @@ test("accepts only an open pull request that the App opened from its own branch"
     Object.assign(pull!, structuredClone(original), change);
     await f.rejects(code, "repo", undefined, 1);
   }
+  Object.assign(pull!, structuredClone(original));
+  f.hub.repositories[0]!.default_branch = original.head.ref;
+  assert.match(await f.rejects("pull_request_not_owned", "repo", undefined, 1), /既定のブランチ/);
   await assert.rejects(f.prepare("repo", undefined, 2), /PR #2 が owner\/repo にありません/);
   assert.equal(f.pushes.length, 1);
 });
@@ -107,9 +110,15 @@ test("accepts only one commit on top of the current head", options, async (t) =>
 });
 
 test("writes nothing when the pull request changed while waiting for approval", options, async (t) => {
-  for (const change of ["moved", "closed", "moved while pushing"]) {
+  const reasons = {
+    moved: /PR のブランチが変わりました/,
+    closed: /開いていません/,
+    "became the default branch": /既定のブランチ/,
+    "moved while pushing": /PR のブランチが変わりました/,
+  };
+  for (const [change, reason] of Object.entries(reasons)) {
     let during = () => {};
-    const { f, head, propose, interfere } = await opened(t, (run) => {
+    const { f, branch, head, propose, interfere } = await opened(t, (run) => {
       during();
       return run();
     });
@@ -117,11 +126,13 @@ test("writes nothing when the pull request changed while waiting for approval", 
     let expected = head();
     if (change === "moved") expected = interfere();
     else if (change === "closed") f.hub.pulls[0]!.state = "closed";
+    else if (change === "became the default branch") f.hub.repositories[0]!.default_branch = branch;
     else during = () => void (expected = interfere());
     const result = await f.relay.executePublication(id);
     assert.equal(result.stage, "failed", change);
     assert.equal(result.published, false);
-    assert.match(result.error!, change === "closed" ? /開いていません/ : /PR のブランチが変わりました/);
+    assert.match(result.error!, reason);
+    assert.equal(f.pushes.length, change === "moved while pushing" ? 2 : 1, change);
     assert.equal(head(), expected, "他者のコミットを消さない");
   }
 });

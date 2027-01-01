@@ -132,6 +132,8 @@ test("names the pull request a commit is added to, and never offers to create on
   const html = render(cardOf({ pullRequest: pullRequest({ target, body: "", base: "develop" }) }));
   assert.match(html, /PR #7/);
   assert.match(html, /PR に追加/);
+  assert.match(html, /今回追加する 1 コミットの差分だけ/);
+  assert.doesNotMatch(render(cardOf({ pullRequest: pullRequest() })), /1 コミットの差分だけ/);
   assert.doesNotMatch(html, /PR を作る|PR の本文|既定のブランチ/);
 
   const label = (result: GithubPublicationState) =>

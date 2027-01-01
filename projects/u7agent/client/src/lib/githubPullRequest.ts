@@ -35,6 +35,7 @@ export const PULL_REQUEST_PUBLIC_NOTE =
   "「PR を作る」を押した時点で、この内容は GitHub に公開され、誰でも読めるようになります。始めた後は取り消せません。";
 export const PUSH_PUBLIC_NOTE =
   "「PR に追加」を押した時点で、このコミットは GitHub に公開され、誰でも読めるようになります。始めた後は取り消せません。";
+export const PUSH_DIFF_NOTE = "今回追加する 1 コミットの差分だけです。PR 全体の差分ではありません。";
 export const PULL_REQUEST_UNCOMMITTED_NOTE =
   "作業フォルダに、このコミットに含まれない変更が残っています（コミットされていないファイルがあります）。";
 

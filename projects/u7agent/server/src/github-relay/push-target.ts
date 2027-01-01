@@ -27,5 +27,11 @@ export async function resolvePushTarget(
     );
   }
   const { url, title, base, branch, headOid } = found;
+  if (branch === found.defaultBranch) {
+    throw new GithubRelayRejection(
+      "pull_request_not_owned",
+      `PR #${number} のブランチは既定のブランチになっているため、コミットを追加できません`,
+    );
+  }
   return { target: { number, url, title, base }, branch, headOid };
 }

@@ -34,6 +34,8 @@ export interface PullRequestDetail extends PullRequest {
   headRepositoryId: number | null;
   /** App が作った PR か */
   ownedByApp: boolean;
+  /** PR を受けるリポジトリの、今の既定ブランチ */
+  defaultBranch: string;
 }
 
 export interface PullRequest {
@@ -116,6 +118,7 @@ const PullRequestDetailSchema = PullRequestSchema.extend({
   title: z.string(),
   state: z.string(),
   user: z.object({ login: z.string(), type: z.string() }).nullable(),
+  base: z.object({ ref: z.string(), repo: z.object({ default_branch: z.string().min(1) }) }),
 });
 
 const ErrorSchema = z.object({
@@ -346,6 +349,7 @@ export function createGithubApp(options: {
         branch: raw.head.ref,
         headRepositoryId: raw.head.repo?.id ?? null,
         ownedByApp: raw.user?.type === "Bot" && raw.user.login.toLowerCase() === bot,
+        defaultBranch: raw.base.repo.default_branch,
       };
     },
 

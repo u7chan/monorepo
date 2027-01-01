@@ -167,7 +167,9 @@ export function createFakeGithub(options: { upstream: string; defaultBranch: str
     const single = /^GET \/repos\/owner\/repo\/pulls\/(\d+)$/.exec(request);
     if (single) {
       const pull = hub.pulls.find((item) => item.number === Number(single[1]));
-      return pull ? reply(200, pull) : reply(404, { message: "Not Found" });
+      if (!pull) return reply(404, { message: "Not Found" });
+      const { default_branch } = hub.repositories.find((item) => item.id === 42)!;
+      return reply(200, { ...pull, base: { ...pull.base, repo: { default_branch } } });
     }
     assert.equal(request, "POST /repos/owner/repo/pulls");
     assert.equal(grant.permissions.pull_requests, "write");
