@@ -3,6 +3,7 @@ import { cn } from "../../lib/cn";
 import { POPOVER_GAP, popoverLeft } from "../../lib/popoverPlacement";
 import { skillPickerLayout, skillPickerWidth } from "../../lib/skillPicker";
 import type { SlashItem, SlashMenu as SlashMenuModel } from "../../lib/slashMenu";
+import { GitHubIcon } from "../icons";
 
 export function slashOptionId(listId: string, key: string): string {
   return `${listId}-${key}`;
@@ -71,6 +72,8 @@ export function SlashMenu({
     else document.getElementById(slashOptionId(listId, activeKey))?.scrollIntoView({ block: "nearest" });
   }, [activeKey, first, listId, open]);
 
+  const firstSkillIndex = shown?.sections.findIndex((section) => section.kind === "skills") ?? -1;
+
   return (
     <div
       ref={panelRef}
@@ -78,7 +81,7 @@ export function SlashMenu({
       // 押しても入力欄からフォーカスを奪わない (奪うと blur で閉じ、選べない)
       onPointerDown={(event) => event.preventDefault()}
       onMouseDown={(event) => event.preventDefault()}
-      className="popover-panel fixed inset-auto m-0 scrollbar-thin overflow-y-auto rounded-lg border border-line bg-panel p-1 shadow-panel"
+      className="popover-panel fixed inset-auto m-0 scroll-pt-7 scrollbar-thin overflow-y-auto rounded-lg border border-line bg-panel px-1 pb-1 shadow-panel"
     >
       <div id={listId} role="listbox" aria-label="コマンドとスキルの候補">
         {shown?.sections.map((section, index) => (
@@ -86,11 +89,28 @@ export function SlashMenu({
             key={section.key}
             role="group"
             aria-label={section.label}
-            className={cn(index > 0 && "mt-1 border-t border-line pt-1")}
+            className={cn(index > 0 && "mt-1 border-t border-line")}
           >
-            <div aria-hidden className="px-2.5 pt-1 pb-0.5 text-2xs text-ink-soft">
-              {section.label}
+            <div
+              aria-hidden
+              className="sticky top-0 z-1 flex items-center gap-1 bg-panel px-2.5 pt-1.5 pb-1 text-3xs leading-4 text-ink-faint"
+            >
+              {section.github ? <GitHubIcon /> : null}
+              <span className="min-w-0 truncate">{section.label}</span>
+              {section.kind === "skills" && section.items.length > 0 ? (
+                <span className="ml-auto shrink-0 text-ink-ghost tabular-nums">{section.items.length} 件</span>
+              ) : null}
             </div>
+            {index === firstSkillIndex && shown.notice ? (
+              <p
+                className={cn(
+                  "px-2.5 py-1 text-2xs break-words",
+                  shown.notice.warn ? "text-warn-text" : "text-ink-soft",
+                )}
+              >
+                {shown.notice.text}
+              </p>
+            ) : null}
             {section.items.map((item) => (
               <SlashRow
                 key={item.key}
@@ -101,16 +121,6 @@ export function SlashMenu({
                 onChoose={onChoose}
               />
             ))}
-            {section.key === "skills" && shown.notice ? (
-              <p
-                className={cn(
-                  "px-2.5 py-1 text-2xs break-words",
-                  shown.notice.warn ? "text-warn-text" : "text-ink-soft",
-                )}
-              >
-                {shown.notice.text}
-              </p>
-            ) : null}
           </div>
         ))}
       </div>
