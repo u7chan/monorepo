@@ -308,52 +308,22 @@ const chatWith = (runStatus: RunStatus): ComposerSettingsInput["chat"] => ({
   canResetContext: true,
 });
 
-test("手動圧縮は実効 busy (running / queued / compacting) と通信中に押せない", () => {
-  assert.equal(deriveComposerSettings(input({ chat: chatWith("idle") })).compactDisabled, false, "idle は押せる");
-
-  for (const status of ["running", "queued", "compacting"] as const) {
-    const settings = deriveComposerSettings(input({ chat: chatWith(status) }));
-    assert.equal(settings.compactDisabled, true, `${status} は押せない`);
-    assert.ok(settings.compactDisabledReason, `${status} は理由を出す`);
-  }
-  // statusOf は idle 相当でも completed / stopped / error を返すため、idle と同じ扱いにする
+test("会話への操作は実効 busy と通信中に理由を出し、終端の状態では止めない", () => {
   for (const status of ["idle", "completed", "stopped", "error"] as const) {
-    const settings = deriveComposerSettings(input({ chat: chatWith(status) }));
-    assert.equal(settings.compactDisabled, false, `${status} は押せる`);
-    assert.equal(settings.compactDisabledReason, undefined);
+    assert.equal(deriveComposerSettings(input({ chat: chatWith(status) })).busyReason, undefined, status);
   }
-
-  assert.equal(deriveComposerSettings(input({ sending: true })).compactDisabled, true);
-  assert.equal(deriveComposerSettings(input({ settingsChanging: true })).compactDisabled, true);
-  assert.equal(deriveComposerSettings(input({ chat: chatWith("compacting") })).compactDisabledReason, "圧縮中");
-  assert.equal(deriveComposerSettings(input({ chat: chatWith("running") })).compactDisabledReason, "実行中");
+  const reasonOf = (overrides: Parameters<typeof input>[0]) => deriveComposerSettings(input(overrides)).busyReason;
+  assert.equal(reasonOf({ chat: chatWith("running") }), "実行中のため使えません");
+  assert.equal(reasonOf({ chat: chatWith("queued") }), "実行中のため使えません");
+  assert.equal(reasonOf({ chat: chatWith("compacting") }), "圧縮中のため使えません");
+  assert.equal(reasonOf({ sending: true }), "送信中のため使えません");
+  assert.equal(reasonOf({ settingsChanging: true }), "設定の変更中のため使えません");
 });
 
-test("文脈が空のときも圧縮は押せない (押しても必ず断られるため)", () => {
-  // 内容が無ければ SDK の compact() は必ず Nothing to compact で 400 になる (確認だけ出て失敗する)
+test("コンテキストが空かは、サーバーが判定した可否に従う", () => {
+  assert.equal(deriveComposerSettings(input({ chat: chatWith("idle") })).contextEmpty, false);
   const empty = { ...chatWith("idle"), canResetContext: false };
-  const settings = deriveComposerSettings(input({ chat: empty }));
-  assert.equal(settings.compactDisabled, true);
-  // 入力するまで続く状態なので、理由の行は出さずにボタンだけ無効にする (隣のリセットと同じ扱い)
-  assert.equal(settings.compactDisabledReason, undefined);
-});
-
-test("文脈のリセットは実効 busy・通信中に加え、モデルに渡る内容が無いときも押せない", () => {
-  assert.equal(deriveComposerSettings(input({ chat: chatWith("idle") })).resetContextDisabled, false);
-  assert.equal(deriveComposerSettings(input({ chat: chatWith("completed") })).resetContextDisabled, false);
-  for (const status of ["running", "queued", "compacting"] as const) {
-    assert.equal(deriveComposerSettings(input({ chat: chatWith(status) })).resetContextDisabled, true, status);
-  }
-  assert.equal(deriveComposerSettings(input({ chat: chatWith("idle"), sending: true })).resetContextDisabled, true);
-  assert.equal(
-    deriveComposerSettings(input({ chat: chatWith("idle"), settingsChanging: true })).resetContextDisabled,
-    true,
-  );
-  assert.equal(
-    deriveComposerSettings(input({ chat: { ...chatWith("idle"), canResetContext: false } })).resetContextDisabled,
-    true,
-    "内容が無い (サーバーが押せないと判定した) ときは押せない",
-  );
+  assert.equal(deriveComposerSettings(input({ chat: empty })).contextEmpty, true);
 });
 
 test("通信モードは会話の値、作成前の選択、エージェントの初期値の順で決まり、固定の環境では出さない", () => {

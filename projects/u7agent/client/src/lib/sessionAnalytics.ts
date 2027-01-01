@@ -140,7 +140,7 @@ export function markX(beforePoint: number, xs: readonly number[], width: number)
 
 export const CONTEXT_MARK_LABEL: Record<SessionAnalytics["marks"][number]["kind"], string> = {
   compaction: "圧縮",
-  reset: "リセット",
+  reset: "クリア",
 };
 
 export type ContextStep = { kind: "response"; tokens: number } | SessionAnalytics["marks"][number]["kind"];

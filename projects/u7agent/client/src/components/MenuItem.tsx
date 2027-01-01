@@ -14,6 +14,8 @@ export type MenuItemProps = {
    * 未指定は `disclosure` に倒すため、新しく足した項目の説明が勝手に消えることはない。
    */
   descriptionKind?: RowMenuDescriptionKind;
+  /** 2 行目を省略せず折り返す (幅を固定した面で、押せない理由を最後まで読ませる) */
+  wrapDescription?: boolean;
   /**
    * 選択の表現。nav = ページの選択 (無彩色の塗り)、list = 一覧の項目 (淡い塗り)、choice = 択一 (枠 + チェック)、
    * add = 追加 (破線)。choice だけ枠とチェックを持つのは、淡い塗りだけでは押せる行か分からないため。
@@ -76,6 +78,7 @@ export function MenuItem({
   selected = false,
   current,
   descriptionKind = "disclosure",
+  wrapDescription = false,
   status,
   trailing,
   danger = false,
@@ -120,7 +123,8 @@ export function MenuItem({
           <span
             className={cn(
               // 淡い塗りの上では ink-muted が 3 台まで落ちるため、説明文は 1 段濃い ink-soft にする
-              "truncate text-2xs leading-4 singleColumn:text-xs singleColumn:leading-5",
+              "text-2xs leading-4 singleColumn:text-xs singleColumn:leading-5",
+              wrapDescription ? "break-words" : "truncate",
               descriptionKind === "note" && "singleColumn:hidden",
               "text-ink-soft",
             )}

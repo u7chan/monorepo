@@ -19,6 +19,7 @@ import type { SessionSkillsState } from "../hooks/useSessionSkills";
 import { pastedImageFiles } from "../lib/clipboardImages";
 import { cn } from "../lib/cn";
 import { composerAction, composerPrimaryStop, composerSecondaryStop } from "../lib/composerAction";
+import { composerMenuSections, type ComposerMenuKind } from "../lib/composerMenu";
 import { composerFocusAfterSend, hasCoarsePointer } from "../lib/composerFocus";
 import { shouldSubmitOnEnter } from "../lib/composerKeys";
 import { submitComposer } from "../lib/composerSubmit";
@@ -43,6 +44,7 @@ import type {
 import type { VoiceInputComposerPhase } from "../lib/voiceInput/composer";
 import { AgentField, type SessionAgent } from "./composer/AgentField";
 import { AttachmentChips } from "./composer/AttachmentChips";
+import { ComposerMenu } from "./composer/ComposerMenu";
 import { ComposerStatus } from "./composer/ComposerStatus";
 import { ModelEffortPicker } from "./composer/ModelEffortControls";
 import { GithubPublishPicker } from "./composer/GithubPublishPicker";
@@ -82,9 +84,12 @@ export type ComposerProps = {
   onCancelQueued?: (runId: string) => Promise<void>;
   context?: ContextUsage;
   settings: ComposerSettings;
-  /** 手動圧縮。セッションがあるときだけ渡す (未作成チャットでは導線を出さない) */
+  /** 手動圧縮。会話への操作はセッションがあるときだけ渡す (未作成チャットでは導線を出さない) */
   onCompact?: () => void;
   onResetContext?: () => void;
+  onClearHistory?: () => void;
+  /** 履歴のクリアを止める理由 (片付け待ちなど)。空なら実行できる */
+  clearHistoryBlockedReason?: string;
   /** ランがエラーで終わったか (再実行カードの表示条件) */
   runStatus?: RunStatus;
   /** 最後に失敗したランの分類コードと、BFF が合成した文言 */
@@ -165,23 +170,6 @@ function caretOffsetAt(textarea: HTMLTextAreaElement, x: number, y: number): num
   return Math.min(Math.max(position.offset, 0), textarea.value.length);
 }
 
-function ClipIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.6"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="size-4"
-    >
-      <path d="M9.9 4.3 5.2 9a2.1 2.1 0 0 0 3 3l4.4-4.4a3.4 3.4 0 0 0-4.8-4.8L3.4 7.2a4.7 4.7 0 0 0 0 6.7" />
-    </svg>
-  );
-}
-
 export function Composer({
   activity,
   activityState,
@@ -228,6 +216,8 @@ export function Composer({
   onChangeAgent,
   onCompact,
   onResetContext,
+  onClearHistory,
+  clearHistoryBlockedReason,
   onRetry,
   runStatus,
   runError,
@@ -240,6 +230,7 @@ export function Composer({
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const openAgentToolsRef = useRef<(() => void) | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const menuAnchorRef = useRef<HTMLSpanElement | null>(null);
   const [value, setValue] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [skillsOpen, setSkillsOpen] = useState(false);
@@ -425,6 +416,17 @@ export function Composer({
     if (images.length === 0) return;
     event.preventDefault();
     pickFiles(images);
+  };
+
+  const selectMenu = (kind: ComposerMenuKind) => {
+    const handlers: Record<ComposerMenuKind, (() => void) | undefined> = {
+      attach: () => fileRef.current?.click(),
+      skills: () => handleSkillsOpenChange(true),
+      compact: onCompact,
+      "reset-context": onResetContext,
+      "clear-history": onClearHistory,
+    };
+    handlers[kind]?.();
   };
 
   /** 一覧の選択はコマンドの挿入だけ。本文の展開は送信時に BFF が行う (docs/api-session-turns.md) */
@@ -699,11 +701,6 @@ export function Composer({
                 />
               )
             }
-            onCompact={onCompact}
-            compactDisabled={settings.compactDisabled}
-            compactDisabledReason={settings.compactDisabledReason}
-            onResetContext={onResetContext}
-            resetContextDisabled={settings.resetContextDisabled}
             singleColumn={singleColumn}
             runStatus={runStatus}
             runError={runError}
@@ -809,17 +806,6 @@ export function Composer({
                 onOpenTools={onOpenAgentTools}
                 openToolsRef={openAgentToolsRef}
               />
-              <SkillPicker
-                state={skills}
-                recentSkills={recentSkills}
-                rootCwd={rootCwd}
-                singleColumn={singleColumn}
-                open={skillsOpen}
-                onOpenChange={handleSkillsOpenChange}
-                onSelect={selectSkill}
-                onReload={onReloadSkills}
-              />
-              {/* 添付はスキルと同じ大きさで並べ、本文の幅を削らないよう操作の行に置く */}
               <input
                 ref={fileRef}
                 type="file"
@@ -834,19 +820,29 @@ export function Composer({
                   pickFiles(files);
                 }}
               />
-              <button
-                type="button"
-                aria-label="ファイルを添付"
-                title="ファイルを添付（最大10件、100 MiBまで）"
-                onClick={() => fileRef.current?.click()}
-                className={cn(
-                  "grid shrink-0 cursor-pointer place-items-center rounded-full text-ink-muted transition-colors hover:bg-ink/6 hover:text-ink",
-                  singleColumn ? "size-9" : "size-8",
-                )}
-              >
-                <ClipIcon />
-              </button>
               <div className={cn("ml-auto flex shrink-0 items-center", singleColumn ? "gap-1.5" : "gap-2.5")}>
+                <ComposerMenu
+                  sections={composerMenuSections({
+                    skills,
+                    inSession: onCompact !== undefined,
+                    settings,
+                    clearHistoryBlockedReason,
+                  })}
+                  singleColumn={singleColumn}
+                  anchorRef={menuAnchorRef}
+                  onSelect={selectMenu}
+                />
+                <SkillPicker
+                  state={skills}
+                  recentSkills={recentSkills}
+                  rootCwd={rootCwd}
+                  singleColumn={singleColumn}
+                  anchorRef={menuAnchorRef}
+                  open={skillsOpen}
+                  onOpenChange={handleSkillsOpenChange}
+                  onSelect={selectSkill}
+                  onReload={onReloadSkills}
+                />
                 {showMicrophone ? <VoiceInputStartButton singleColumn={singleColumn} onClick={voice.start} /> : null}
                 {composerSecondaryStop(action) && stopVisible ? stopButton : null}
                 {stopPrimary ? (

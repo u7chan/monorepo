@@ -28,7 +28,6 @@ const settings: ComposerSettings = {
   thinkingLevels: ["off", "low", "medium", "high"],
   disabled: false,
   changing: false,
-  compactDisabled: false,
 };
 
 /** モデルが未解決のチャット (候補 0 件・既定も無い) */

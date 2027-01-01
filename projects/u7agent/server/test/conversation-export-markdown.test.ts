@@ -226,8 +226,8 @@ test("文脈のリセットをまたいで旧履歴を残し、境界と注記�
   );
   const { markdown, messageCount } = render(entries);
   assert.equal(messageCount, 3);
-  assert.ok(markdown.indexOf("旧の質問") < markdown.indexOf("ここで文脈をリセットしました"));
-  assert.ok(markdown.indexOf("ここで文脈をリセットしました") < markdown.indexOf("新しい質問"));
+  assert.ok(markdown.indexOf("旧の質問") < markdown.indexOf("ここでコンテキストをクリアしました"));
+  assert.ok(markdown.indexOf("ここでコンテキストをクリアしました") < markdown.indexOf("新しい質問"));
   assert.equal(markdown.match(/モデルには渡されていません/g)?.length, 2, "境界より前の発言だけに注記する");
 });
 

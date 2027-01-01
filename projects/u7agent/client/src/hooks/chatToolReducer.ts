@@ -213,7 +213,7 @@ export function applyToolAction(state: ChatState, action: ToolChatAction): ChatS
         // 区切りの位置は次の resync の履歴ページが正。取り込み済みの履歴がある間は
         // beforeMessageIndex (payload.messages の index) では位置が合わないため触らない
         dividers: state.history.supported || holdsFetchedHistory(state) ? state.dividers : legacyMarkers(compactions),
-        activity: `会話を圧縮しました（${action.count}回目）`,
+        activity: `コンテキストを圧縮しました（${action.count}回目）`,
         // 圧縮の通知は状態ではなく 1 回きりのお知らせなので、活動ラベルの演出は外す
         activityState: undefined,
       };

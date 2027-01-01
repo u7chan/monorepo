@@ -49,6 +49,7 @@ import { cn } from "./lib/cn";
 import { chatActionUnlessVoiceInput, type VoiceInputComposerPhase } from "./lib/voiceInput/composer";
 import { compactConfirmRequest } from "./lib/compaction";
 import { resetContextConfirmRequest } from "./lib/contextReset";
+import { historyClearBlockedReason } from "./lib/sessionHistoryClear";
 import { confirmTargetUnchanged } from "./lib/confirmDialog";
 import { fileRefRequestForSession } from "./lib/fileRefRequest";
 import type { FileRefTarget } from "./lib/fileRef";
@@ -967,6 +968,14 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
               onStop={handleStop}
               onCompact={app.sessionId ? handleCompact : undefined}
               onResetContext={app.sessionId ? handleResetContext : undefined}
+              onClearHistory={app.sessionId ? () => void app.clearHistory(app.sessionId) : undefined}
+              clearHistoryBlockedReason={historyClearBlockedReason({
+                ...activeSession,
+                // 一覧の状態は次の取得まで古いことがある。開いている会話の値で判定する
+                status: app.chat.runStatus,
+                queueDepth: app.chat.queueDepth,
+                awaitingAnswer: false,
+              })}
               runStatus={app.chat.runStatus}
               runError={app.chat.runError}
               onRetry={handleRetry}

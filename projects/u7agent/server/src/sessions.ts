@@ -256,7 +256,7 @@ function compactionFailure(error: unknown): CompactionFailure {
     return { error: httpError(400, text), text };
   }
   if (message === COMPACTION_ALREADY) {
-    const text = "会話はすでに圧縮されています";
+    const text = "コンテキストはすでに圧縮されています";
     return { error: httpError(409, text), text };
   }
   // aborted された SDK は "Compaction cancelled" を投げる。ユーザーの stop と extension の
@@ -265,7 +265,7 @@ function compactionFailure(error: unknown): CompactionFailure {
     const text = "圧縮を中止しました";
     return { error: httpError(409, text), text };
   }
-  return { error: httpError(500, "会話の圧縮に失敗しました"), text: "会話の圧縮に失敗しました" };
+  return { error: httpError(500, "コンテキストの圧縮に失敗しました"), text: "コンテキストの圧縮に失敗しました" };
 }
 
 /**
@@ -1606,7 +1606,7 @@ export class SessionStore {
     if (session.messages.length > 0) {
       throw httpError(
         409,
-        "文脈が残っているためエージェントを交代できません。文脈をリセットしてからやり直してください",
+        "コンテキストが残っているためエージェントを交代できません。コンテキストをクリアしてからやり直してください",
       );
     }
     // 変更不要でも、上の拒否条件は同じように返す (no-op で busy / 文脈ありを迂回させない)。
@@ -1848,7 +1848,7 @@ export class SessionStore {
     }
     // スキル展開の待ちなど、リセットの予約より前に入った操作も、保存の確定を追い越さない
     if (record.resettingContext && !allowResetting) {
-      throw httpError(409, "文脈をリセットしています。完了してから、もう一度お試しください");
+      throw httpError(409, "コンテキストをクリアしています。完了してから、もう一度お試しください");
     }
     if (record.rewinding && !allowRewinding) {
       throw httpError(409, "送信を送り直しています。完了してから、もう一度お試しください");
@@ -3000,7 +3000,7 @@ export class SessionStore {
         const reason = this.masker.mask(saveError);
         saveFailure = {
           error: httpError(500, `セッションの保存に失敗しました: ${reason}`),
-          text: `会話を圧縮しましたが、保存に失敗しました: ${reason}`,
+          text: `コンテキストを圧縮しましたが、保存に失敗しました: ${reason}`,
         };
       } else {
         savedCount = this.compactionsOf(record).length;
@@ -3008,7 +3008,7 @@ export class SessionStore {
     } catch (error) {
       sdkFailure = compactionFailure(error);
       if (sdkFailure.error.statusCode === 500) {
-        console.warn(`[u7agent] 会話の圧縮に失敗しました (${record.id}): ${messageFor(error)}`);
+        console.warn(`[u7agent] コンテキストの圧縮に失敗しました (${record.id}): ${messageFor(error)}`);
       }
     } finally {
       unsubscribe();
@@ -3022,7 +3022,7 @@ export class SessionStore {
       this.emitResync(record);
       this.emit(record, "status", {
         state: "compacting",
-        text: failure ? failure.text : `会話を圧縮しました（${savedCount}回目）`,
+        text: failure ? failure.text : `コンテキストを圧縮しました（${savedCount}回目）`,
       });
       // 終端処理の後に 1 回だけ pump する (圧縮中は pump が止まっている)
       if (record.queue.length > 0) this.pump(record);
@@ -3048,7 +3048,7 @@ export class SessionStore {
     this.assertRecordLive(record);
     const manager = record.session.sessionManager;
     if (!manager?.resetLeaf || !manager.appendCustomEntry || !record.session.refreshContext) {
-      throw httpError(501, "このランタイムは文脈のリセットに対応していません");
+      throw httpError(501, "このランタイムはコンテキストのクリアに対応していません");
     }
     // 先行の load / 引っ越し / メタ更新を待ってから予約する (クリアと同じ lifecycle)
     const operation = (async () => {
@@ -3091,13 +3091,16 @@ export class SessionStore {
       record.stopping ||
       awaiting
     ) {
-      throw httpError(409, "実行中・回答待ち・キュー待ち・圧縮中・設定変更中・停止処理中は文脈をリセットできません");
+      throw httpError(
+        409,
+        "実行中・回答待ち・キュー待ち・圧縮中・設定変更中・停止処理中はコンテキストをクリアできません",
+      );
     }
     if (record.meta.handoffCleanup) throw httpError(409, HANDOFF_CLEANUP_PENDING_MESSAGE);
     if (record.meta.historyCleanup) throw httpError(409, HISTORY_CLEANUP_PENDING_MESSAGE);
     // 確認した時点から会話が進んでいたら、新しい発言まで文脈外にしてしまうため確認し直させる
     if ((historyTailOf(session) ?? "") !== expectHistoryTail) throw httpError(409, HISTORY_CHANGED_MESSAGE);
-    if (session.messages.length === 0) throw httpError(409, "モデルに渡る内容が無いためリセットできません");
+    if (session.messages.length === 0) throw httpError(409, "モデルに渡る内容が無いためクリアできません");
     const manager = session.sessionManager;
     const previousLeafId = manager?.getLeafId?.() ?? null;
     // 保存が確定するまで会話を進めさせない。失敗したときは境界を取り除いて、表示・実行・再起動後を揃える

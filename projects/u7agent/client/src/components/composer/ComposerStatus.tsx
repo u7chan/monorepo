@@ -3,7 +3,6 @@ import { useElapsedMs } from "../../hooks/useElapsedMs";
 import { pendingAskUserQuestionCount } from "../../lib/askUser";
 import { RESUMED_RUN_ACTIVITY } from "../../lib/chatActivity";
 import { cn } from "../../lib/cn";
-import { compactionBusy } from "../../lib/composerSettings";
 import { elapsedBeatIndex, formatElapsed, isElapsedTier, runElapsedMs } from "../../lib/elapsed";
 import {
   liveToolDisplayPlan,
@@ -15,8 +14,8 @@ import {
 import { liveThoughtSnippet } from "../../lib/liveThinking";
 import { answerWaitQueueReason } from "../../lib/queueWait";
 import {
-  blockedButtonsNotice,
   retryableRunError,
+  retryBlockedNotice,
   RUN_RETRY_LABEL,
   RUN_RETRY_LABEL_SINGLE_COLUMN,
   RUN_RETRY_NOTE,
@@ -24,7 +23,7 @@ import {
 } from "../../lib/runRetry";
 import { contextGauge } from "../../lib/usageFormat";
 import type { ContextUsage, RunStatus, ToolCall } from "../../types";
-import { CompactIcon, ResetContextIcon, RunSpinnerIcon } from "../icons";
+import { RunSpinnerIcon } from "../icons";
 import { ReloadButton } from "../ReloadButton";
 import { ContextGauge } from "./ContextGauge";
 
@@ -130,7 +129,7 @@ function useLiveToolView(view: LiveToolStatusView | undefined): LiveToolStatusVi
 }
 
 /**
- * 入力欄の上の状態行。入口・ゲージ・圧縮は 1 組で右端へ寄せ、幅が足りないときだけ組ごと折り返す
+ * 入力欄の上の状態行。入口とゲージは 1 組で右端へ寄せ、幅が足りないときだけ組ごと折り返す
  * (別々に置くと活動テキストが 1 文字幅まで潰れる。docs/ui-layout.md)。説明は下の行へ出す。
  */
 export function ComposerStatus({
@@ -145,11 +144,6 @@ export function ComposerStatus({
   modelSlot,
   networkSlot,
   githubSlot,
-  onCompact,
-  compactDisabled = false,
-  compactDisabledReason,
-  onResetContext,
-  resetContextDisabled = false,
   singleColumn = false,
   runStatus = "idle",
   runError,
@@ -168,7 +162,7 @@ export function ComposerStatus({
    * 実行中の thinking 末尾 (live 専用。SSE `status.thinking`)。状態行の上の固定領域に出す
    */
   thinkingText?: string;
-  /** 送信の通信中。状態行が「送信中…」を出すため、圧縮と再実行の理由行は出さない */
+  /** 送信の通信中。状態行が「送信中…」を出すため、再実行の理由行は出さない */
   sending?: boolean;
   /** 実行中 / 圧縮中だけ渡す (活動行の経過時間の起点) */
   runningSince?: number;
@@ -183,14 +177,6 @@ export function ComposerStatus({
   networkSlot?: ReactNode;
   /** 「GitHub への PR 作成」の切替。使えない環境では出さない */
   githubSlot?: ReactNode;
-  /** 手動圧縮。セッションがあるときだけ渡す (未対応ランタイムはサーバーが 501 を返す) */
-  onCompact?: () => void;
-  compactDisabled?: boolean;
-  /** 押せない理由。状態行の下に 1 行で出し、aria-describedby の参照先にもする */
-  compactDisabledReason?: string;
-  /** 文脈のリセット。履歴は残したまま、以降の会話をモデルへ渡さなくする。圧縮の隣に置く */
-  onResetContext?: () => void;
-  resetContextDisabled?: boolean;
   /** 幅の狭いレイアウト。再実行カードのボタンを全幅にし、ゲージを短くする */
   singleColumn?: boolean;
   /** 実行中ツールの表示条件と、エラー時の再実行カードの条件 (`runStatus === "error"`) に使う */
@@ -205,7 +191,7 @@ export function ComposerStatus({
   /** 再実行。固定文言を通常の送信経路で送る */
   onRetry?: () => void;
   retryDisabled?: boolean;
-  /** 再実行を押せない理由。圧縮と同じ 1 行にまとめて出す */
+  /** 再実行を押せない理由。状態行の下に 1 行で出す */
   retryDisabledReason?: string;
 }) {
   const reasonId = useId();
@@ -239,28 +225,11 @@ export function ComposerStatus({
   // 領域の高さは thinking の有無で変えず、罫線だけを出す (空の枠が引用の帯に見えるため)
   const thought = liveThoughtSnippet(thinkingText ?? "");
   // カードだけの状態でも描画する (activity は空にして文言をカードへ移す)
-  if (
-    !showActivity &&
-    notice === undefined &&
-    !gauge &&
-    !modelSlot &&
-    onCompact === undefined &&
-    onResetContext === undefined &&
-    !showRetry
-  )
-    return null;
-  // 押せない理由は状態行の下に 1 行で出す (押せない間の説明を hover だけに閉じると、タッチ端末で読めない)
-  const compactBlocked = onCompact !== undefined && compactDisabled && compactDisabledReason !== undefined;
-  const retryBlocked = showRetry && retryDisabled && retryDisabledReason !== undefined;
-  // 実行中・待機中・圧縮中・送信中は状態行が実行状態を示すため、押せない理由の行を出さない
-  // (出し入れで composer の高さを動かさない)
-  const compactReasonVisible = compactBlocked && !compactionBusy(runStatus) && !sending;
-  const retryReasonVisible = retryBlocked && !sending;
-  // 無効な操作と実際の理由だけを並べる (再実行だけが無効なときに圧縮の文言を出さない)
-  const blockedNotice = blockedButtonsNotice({
-    compact: compactReasonVisible ? compactDisabledReason : undefined,
-    retry: retryReasonVisible ? retryDisabledReason : undefined,
-  });
+  if (!showActivity && notice === undefined && !gauge && !modelSlot && !showRetry) return null;
+  // 押せない理由は状態行の下に 1 行で出す (hover だけに閉じるとタッチ端末で読めない)。送信中は状態行が
+  // 理由を示すため出さない (出し入れで composer の高さを動かさない)
+  const retryReasonVisible = showRetry && retryDisabled && retryDisabledReason !== undefined && !sending;
+  const blockedNotice = retryReasonVisible ? retryBlockedNotice(retryDisabledReason) : undefined;
 
   return (
     <>
@@ -340,29 +309,6 @@ export function ComposerStatus({
           {networkSlot}
           {githubSlot}
           {gauge ? <ContextGauge gauge={gauge} singleColumn={singleColumn} /> : null}
-          {onCompact === undefined ? null : (
-            <button
-              type="button"
-              onClick={onCompact}
-              disabled={compactDisabled}
-              aria-label="会話を圧縮"
-              aria-describedby={compactReasonVisible ? reasonId : undefined}
-              className="composer-status-icon"
-            >
-              <CompactIcon />
-            </button>
-          )}
-          {onResetContext === undefined ? null : (
-            <button
-              type="button"
-              onClick={onResetContext}
-              disabled={resetContextDisabled}
-              aria-label="文脈をリセット"
-              className="composer-status-icon"
-            >
-              <ResetContextIcon />
-            </button>
-          )}
         </div>
       </div>
       {queueReason === undefined && blockedNotice === undefined && notice === undefined ? null : (
@@ -376,7 +322,7 @@ export function ComposerStatus({
           )}
           {queueReason === undefined ? null : <p className="m-0 min-w-0 break-words">{queueReason}</p>}
           {blockedNotice === undefined ? null : (
-            // aria-describedby (圧縮・再実行ボタン) の参照先は押せない理由だけに残す
+            // aria-describedby (再実行ボタン) の参照先は押せない理由だけに残す
             <p id={reasonId} className="m-0 min-w-0 break-words">
               {blockedNotice}
             </p>

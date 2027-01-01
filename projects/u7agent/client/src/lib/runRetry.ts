@@ -65,15 +65,7 @@ export function runRetryBlockedReason(input: {
   return undefined;
 }
 
-/**
- * 状態行の下へ出す押せない理由の 1 行。無効な操作の名前は実際に無効なボタンから組み、理由は
- * 重複させない (1 行にまとめるのは狭い画面で説明が入力欄を押し出さないため)。
- */
-export function blockedButtonsNotice(input: { compact?: string; retry?: string }): string | undefined {
-  const { compact, retry } = input;
-  if (compact === undefined && retry === undefined) return undefined;
-  const target =
-    compact !== undefined && retry !== undefined ? "圧縮も再実行も" : compact !== undefined ? "圧縮" : "再実行";
-  const reasons = [...new Set([compact, retry].filter((reason): reason is string => reason !== undefined))];
-  return `今は${target}できません（${reasons.join("、")}）`;
+/** 状態行の下へ出す、再実行を押せない理由の 1 行 */
+export function retryBlockedNotice(reason: string): string {
+  return `今は再実行できません（${reason}）`;
 }

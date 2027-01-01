@@ -25,18 +25,18 @@ function compaction(overrides: Partial<CompactionInfo> = {}): CompactionInfo {
 test("区切りは reason を区別して圧縮前トークンと一緒に出す", () => {
   assert.equal(
     compactionDividerLabel(compaction({ reason: "threshold" })),
-    "ここで会話を圧縮しました（自動: 68k tokens から）",
+    "ここでコンテキストを圧縮しました（自動: 68k tokens から）",
   );
   assert.equal(
     compactionDividerLabel(compaction({ reason: "manual", tokensBefore: 4200 })),
-    "ここで会話を圧縮しました（手動: 4.2k tokens から）",
+    "ここでコンテキストを圧縮しました（手動: 4.2k tokens から）",
   );
   assert.equal(
     compactionDividerLabel(compaction({ reason: "overflow", tokensBefore: 1_200_000 })),
-    "ここで会話を圧縮しました（上限超過: 1.2M tokens から）",
+    "ここでコンテキストを圧縮しました（上限超過: 1.2M tokens から）",
   );
   // reason は compaction_end を受けた BFF のプロセスでしか分からないため、無ければ tokens だけ出す
-  assert.equal(compactionDividerLabel(compaction()), "ここで会話を圧縮しました（68k tokens から）");
+  assert.equal(compactionDividerLabel(compaction()), "ここでコンテキストを圧縮しました（68k tokens から）");
 });
 
 test("reason のラベルは manual / threshold / overflow を区別する", () => {
@@ -82,7 +82,7 @@ test("手動圧縮の確認は、戻せないことと課金を押した時点�
   const body = request.body?.join("\n") ?? "";
 
   assert.equal(request.kind, "confirm");
-  assert.equal(request.title, "会話を圧縮");
+  assert.equal(request.title, "コンテキストを圧縮");
   assert.equal(request.confirmLabel, "圧縮する");
   assert.ok(request.danger, "取り消せない操作は danger にする");
   assert.ok(body.includes("元のメッセージは GUI から戻せません"), "不可逆性を示す");

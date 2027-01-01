@@ -46,6 +46,11 @@ export function popoverLeft(anchor: Pick<DOMRect, "left">, width: number, viewpo
   return clamp(anchor.left, POPOVER_MARGIN, Math.max(POPOVER_MARGIN, viewportWidth - width - POPOVER_MARGIN));
 }
 
+/** ポップアップの左端を、欄の右端にそろえる場合。左端で収まらなければ viewport の内側へ寄せる */
+export function popoverRightAlignedLeft(anchor: Pick<DOMRect, "right">, width: number, viewportWidth: number): number {
+  return popoverLeft({ left: anchor.right - width }, width, viewportWidth);
+}
+
 /** ポップアップの上端。`height` は高さの上限を当てた後に測った実際の高さ */
 export function popoverTop(anchor: PopoverAnchor, height: number, above: boolean, viewportHeight: number): number {
   const top = above ? anchor.top - POPOVER_GAP - height : anchor.bottom + POPOVER_GAP;

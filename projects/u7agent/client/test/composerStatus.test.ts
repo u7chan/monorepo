@@ -170,14 +170,15 @@ test("描画: 回答待ちとキューが揃わなければ待機の理由を出
   assert.ok(!ended.includes("回答しても"), "回答できない終端では出さない");
 });
 
-test("描画: モデル / Effort の入口をゲージの左、圧縮ボタンの手前に置く", () => {
-  const html = render({ activity: "", context, modelSlot: slot(), onCompact: () => {} });
+test("描画: モデル / Effort の入口をゲージの左に置き、会話への操作は状態行に出さない", () => {
+  const html = render({ activity: "", context, modelSlot: slot() });
 
   const slotIndex = html.indexOf("GLM-5.3 Flash");
-  const gaugeIndex = html.indexOf("Context");
-  const compactIndex = html.indexOf('aria-label="会話を圧縮"');
-  assert.ok(slotIndex >= 0 && gaugeIndex > slotIndex, "ゲージより左に置く");
-  assert.ok(compactIndex > gaugeIndex, "ゲージと圧縮ボタンの並びは変えない");
+  assert.ok(slotIndex >= 0 && html.indexOf("Context") > slotIndex, "ゲージより左に置く");
+  assert.ok(
+    !html.includes("コンテキストを圧縮") && !html.includes("コンテキストをクリア"),
+    "操作は「＋」メニューが持つ",
+  );
 });
 
 test("描画: 活動もコンテキストも無くても、入口があれば行を出す", () => {
@@ -383,80 +384,6 @@ test("描画: 圧縮中の経過時間は前の run の回答待ちを引かな�
   assert.match(html, />1m 1[01]s</, "圧縮の起点からの経過をそのまま出す");
 });
 
-// --- 手動圧縮の導線 ---
-
-test("描画: セッションがあると Context ゲージの右に圧縮ボタンを出す", () => {
-  const html = render({
-    activity: "",
-    context,
-    modelSlot: slot(),
-    onCompact: () => {},
-  });
-
-  const gaugeIndex = html.indexOf('aria-label="コンテキスト使用量"');
-  const compactIndex = html.indexOf('aria-label="会話を圧縮"');
-  assert.ok(gaugeIndex >= 0 && compactIndex > gaugeIndex, "モデル名 + ゲージと同じ組の右端に置く");
-  assert.ok(html.includes("composer-status-icon"), "36px の .icon-button ではなく状態行用の小さい variant");
-  assert.ok(!html.includes('aria-label="会話を圧縮" title='), "アイコンだけのボタンは aria-label で名前を伝える");
-  // 押す前に読ませる補足は置かない。不可逆性と課金は押した時点の確認 (window.confirm) が示す
-  assert.ok(!html.includes("圧縮の注意"), "注意を開く専用のボタンを並べない");
-  assert.ok(!html.includes("元のメッセージは GUI から戻せません"), "状態行に注意書きを出さない");
-  assert.ok(!html.includes("aria-describedby"), "押せるときは補足の文を持たない");
-  assert.ok(!html.includes("disabled"), "idle では押せる");
-});
-
-test("描画: ゲージが無くても (SDK 未対応) セッションがあれば圧縮ボタンを出す", () => {
-  const html = render({ activity: "", modelSlot: slot(), onCompact: () => {} });
-
-  assert.ok(!html.includes("Context"), "ゲージは出さない");
-  assert.ok(html.includes('aria-label="会話を圧縮"'));
-});
-
-test("描画: 未作成チャット (onCompact なし) では圧縮ボタンも押せない理由も出さない", () => {
-  const html = render({ activity: "", context, modelSlot: slot() });
-
-  assert.ok(!html.includes("会話を圧縮"));
-  assert.ok(!html.includes("今は圧縮できません"));
-});
-
-test("描画: 押せないときは disabled にし、理由を状態行の下に可視の 1 行で出す", () => {
-  const html = render({
-    activity: "会話を整理中…",
-    context,
-    modelSlot: slot(),
-    onCompact: () => {},
-    compactDisabled: true,
-    compactDisabledReason: "設定の変更中",
-  });
-
-  assert.ok(html.includes('disabled=""'));
-  // 理由は hover や読み上げだけに閉じず、画面上に出す (設定の変更中など活動テキストが理由を示さない状態がある)
-  const paragraph = /<p id="[^"]+" class="([^"]*)">今は圧縮できません（設定の変更中）<\/p>/.exec(html);
-  assert.ok(paragraph, "理由の文を状態行の下に出す");
-  assert.ok(!paragraph[1].includes("sr-only"), "読み上げ専用にしない (タッチ端末でも読める)");
-  // 小さい文字で右寄せにする体裁は、待機の理由と共有する説明の行が持つ
-  const notice = /<div class="([^"]*)"><p[^>]*>今は圧縮できません/.exec(html);
-  assert.ok(notice, "理由を説明の行へ入れる");
-  assert.ok(notice[1].includes("text-2xs") && notice[1].includes("text-right"), "小さい文字で押した行の下へ寄せる");
-  const described = /aria-describedby="([^"]+)"/.exec(html)?.[1];
-  assert.ok(described, "押せない理由を読み上げへ渡す");
-  assert.ok(html.includes(`id="${described}"`), "describedby の参照先が存在する");
-});
-
-test("描画: 実行中は状態行が理由を兼ね、圧縮の理由行で高さを動かさない", () => {
-  const html = render({
-    activity: "実行中…",
-    runStatus: "running",
-    modelSlot: slot(),
-    onCompact: () => {},
-    compactDisabled: true,
-    compactDisabledReason: "実行中",
-  });
-
-  assert.ok(html.includes('disabled=""'), "圧縮ボタンは引き続き無効");
-  assert.equal(html.includes("今は圧縮できません"), false, "実行中の理由行を出さない");
-});
-
 // --- 最終失敗の再実行カード ---
 
 const failure = {
@@ -536,12 +463,11 @@ test("描画: カードだけでも描画する (activity が空でも早期 ret
   assert.ok(html.includes("再実行"));
 });
 
-test("描画: 再実行が押せないときは理由を 1 行で出し、圧縮の文言を流用しない", () => {
+test("描画: 再実行が押せないときは理由を 1 行で出し", () => {
   const html = render({
     activity: "",
     modelSlot: slot(),
     context,
-    onCompact: () => {},
     runStatus: "error",
     runError: failure,
     onRetry: () => {},
@@ -553,7 +479,6 @@ test("描画: 再実行が押せないときは理由を 1 行で出し、圧縮
   const paragraph = /<p id="([^"]+)" class="[^"]*">([^<]*)<\/p>/.exec(html);
   assert.ok(paragraph, "押せない理由を状態行の下に 1 行で出す");
   assert.equal(paragraph[2], "今は再実行できません（添付のアップロード中）");
-  assert.ok(!html.includes("今は圧縮できません"), "再実行だけが無効なときに圧縮を押せないと誤案内しない");
   assert.ok(html.includes(`aria-describedby="${paragraph[1]}"`), "理由を読み上げへ渡す");
   assert.ok(!html.includes('aria-label="再実行"'), "押せるときと同じく可視のラベルで名前を伝える");
 });
@@ -594,25 +519,6 @@ test("描画: 送信中は状態行が理由を兼ね、再実行の理由行も
   assert.ok(paragraph, "送信中を抜けたら理由行を出す");
   assert.equal(paragraph[2], "今は再実行できません（設定の変更中）");
   assert.ok(settled.includes(`aria-describedby="${paragraph[1]}"`), "理由を読み上げへ渡す");
-});
-
-test("描画: 圧縮と再実行が同時に無効なときも理由の行は 1 つにまとめる", () => {
-  const html = render({
-    activity: "",
-    modelSlot: slot(),
-    context,
-    onCompact: () => {},
-    compactDisabled: true,
-    compactDisabledReason: "送信中",
-    runStatus: "error",
-    runError: failure,
-    onRetry: () => {},
-    retryDisabled: true,
-    retryDisabledReason: "送信中",
-  });
-
-  assert.equal((html.match(/<p id=/g) ?? []).length, 1, "理由の行を増やさない");
-  assert.ok(html.includes("今は圧縮も再実行もできません（送信中）"));
 });
 
 test("描画: 操作の結果 (取り消しの失敗理由) を状態行の下に残し、活動文言と並べて出す", () => {
@@ -690,53 +596,6 @@ test("描画: 固定領域は thinking の有無・phase で開閉せず、常�
     runTools: { t1: runningTool("t1", "bash", "ls") },
   });
   assert.ok(tool.includes("live-thought"), "tool に移っても領域を残す");
-});
-
-test("描画: 送信中は状態行が理由を兼ね、圧縮の理由行で高さを動かさない", () => {
-  const html = render({
-    activity: "送信中…",
-    modelSlot: slot(),
-    onCompact: () => {},
-    compactDisabled: true,
-    compactDisabledReason: "送信中",
-    runStatus: "idle",
-    sending: true,
-  });
-
-  assert.ok(html.includes('disabled=""'), "圧縮ボタンは引き続き無効");
-  assert.equal(html.includes("今は圧縮できません"), false, "送信中の理由行を出さない");
-
-  // 応答待ちを抜ければ、押せない理由を説明の行に出す
-  const settled = render({
-    activity: "",
-    modelSlot: slot(),
-    onCompact: () => {},
-    compactDisabled: true,
-    compactDisabledReason: "設定の変更中",
-    sending: false,
-  });
-  assert.ok(settled.includes("今は圧縮できません（設定の変更中）"));
-});
-
-test("描画: 文脈のリセットは圧縮の隣に別の名前で置き、押せないときは disabled にする", () => {
-  const enabled = render({ activity: "", context, modelSlot: slot(), onCompact: () => {}, onResetContext: () => {} });
-
-  const compactIndex = enabled.indexOf('aria-label="会話を圧縮"');
-  const resetIndex = enabled.indexOf('aria-label="文脈をリセット"');
-  assert.ok(compactIndex >= 0 && resetIndex > compactIndex, "圧縮ボタンの隣 (右) に置く");
-  assert.equal(enabled.match(/composer-status-icon/g)?.length, 2, "圧縮と同じ状態行用の小さい variant");
-  assert.ok(!enabled.includes("disabled"), "押せるときは disabled にしない");
-
-  const blocked = render({
-    activity: "",
-    context,
-    modelSlot: slot(),
-    onResetContext: () => {},
-    resetContextDisabled: true,
-  });
-  assert.ok(blocked.includes('aria-label="文脈をリセット"'));
-  assert.ok(blocked.includes("disabled"));
-  assert.ok(!blocked.includes("会話を圧縮"), "圧縮の入口が無くてもリセットは単独で出せる");
 });
 
 test("描画: singleColumn のゲージは割合だけを行に出し、内訳を押して開く面へ移す", () => {

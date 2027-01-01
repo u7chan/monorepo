@@ -13,24 +13,24 @@ test("確認は履歴・要約・課金・取り消し・ファイルと添付�
   const body = (request.body ?? []).join("");
 
   assert.equal(request.kind, "confirm");
-  assert.equal(request.confirmLabel, "リセットする");
+  assert.equal(request.confirmLabel, "クリアする");
   assert.equal(request.danger, undefined);
   assert.match(body, /画面に残ります/);
   assert.match(body, /圧縮した要約も渡さなくなります/);
   assert.match(body, /モデルの利用は発生しません/);
   assert.match(body, /元に戻す操作はありません/);
   assert.match(body, /作業フォルダのファイルと添付はそのまま残ります/);
-  assert.match(body, /リセット後の入力欄で、別のエージェントを選び直せます/);
+  assert.match(body, /クリア後の入力欄で、別のエージェントを選び直せます/);
 });
 
 test("境界の文言は、上の会話がモデルへ渡らないことを言葉で示す", () => {
-  assert.equal(CONTEXT_RESET_LABEL, "ここから新しい文脈（上の会話はモデルに渡りません）");
+  assert.equal(CONTEXT_RESET_LABEL, "ここから新しいコンテキスト（上の会話はモデルに渡りません）");
 });
 
 test("状態タグは要約済みと除外に加えて、文脈外を区別し、有効な発言には付けない", () => {
   assert.equal(contextTagOf("summarized"), "要約済み");
   assert.equal(contextTagOf("excluded"), "除外");
-  assert.equal(contextTagOf("reset"), "文脈外");
+  assert.equal(contextTagOf("reset"), "コンテキスト外");
   assert.equal(contextTagOf("active"), undefined);
   assert.equal(contextTagOf(undefined), undefined);
   assert.match(contextTagTitle("reset"), /要約も残りません/);

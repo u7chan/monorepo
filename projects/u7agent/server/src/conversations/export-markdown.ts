@@ -358,7 +358,7 @@ function renderAssistant(
 }
 
 function excludedNote(): string {
-  return "> ⚠️ この応答は失敗した試行として取り消され、モデルの文脈からは除外されています。";
+  return "> ⚠️ この応答は失敗した試行として取り消され、モデルのコンテキストからは除外されています。";
 }
 
 function contextNote(context: BranchMessage["context"]): string {
@@ -368,7 +368,7 @@ function contextNote(context: BranchMessage["context"]): string {
 }
 
 function resetNote(): string {
-  return "> ⚠️ この発言は文脈のリセットより前のもので、モデルには渡されていません。";
+  return "> ⚠️ この発言はコンテキストのクリアより前のもので、モデルには渡されていません。";
 }
 
 function renderMetaBlock(input: ConversationExportInput): string {
@@ -418,7 +418,9 @@ export function renderConversationExport(input: ConversationExportInput): Conver
     for (const entry of branch) {
       if (isContextResetEntry(entry)) {
         sections.push(
-          ["---", "_ここで文脈をリセットしました。これより上の履歴はモデルに渡されていません。_", "---"].join("\n\n"),
+          ["---", "_ここでコンテキストをクリアしました。これより上の履歴はモデルに渡されていません。_", "---"].join(
+            "\n\n",
+          ),
         );
         continue;
       }

@@ -50,15 +50,15 @@ test("skillPickerLayout は上に入らないときだけ下へ倒し、空き�
   assert.equal(skillPickerLayout({ top: 10, bottom: 14 }, { width: 390, height: 20 }).maxHeight, 0);
 });
 
-test("skillPickerLeft は欄の左端にそろえ、右端ではみ出す分だけ左へ寄せる", () => {
-  assert.equal(skillPickerLeft({ left: 300 }, SKILL_PICKER_WIDTH, DESKTOP.width), 300);
+test("skillPickerLeft は「＋」の右端にそろえ、左端ではみ出す分だけ右へ寄せる", () => {
+  assert.equal(skillPickerLeft({ right: 1100 }, SKILL_PICKER_WIDTH, DESKTOP.width), 1100 - SKILL_PICKER_WIDTH);
+  assert.equal(skillPickerLeft({ right: 300 }, SKILL_PICKER_WIDTH, DESKTOP.width), 8, "左端は余白の内側へ寄せる");
   assert.equal(
-    skillPickerLeft({ left: 1300 }, SKILL_PICKER_WIDTH, DESKTOP.width),
+    skillPickerLeft({ right: DESKTOP.width }, SKILL_PICKER_WIDTH, DESKTOP.width),
     DESKTOP.width - SKILL_PICKER_WIDTH - 8,
+    "右端も余白を残す",
   );
-  assert.equal(skillPickerLeft({ left: 0 }, SKILL_PICKER_WIDTH, DESKTOP.width), 8, "左端は余白の内側へ clamp する");
-  // singleColumn では幅いっぱい近くになるため、余白の左端へ寄る
-  assert.equal(skillPickerLeft({ left: 340 }, skillPickerWidth(SINGLE_COLUMN.width), SINGLE_COLUMN.width), 8);
+  assert.equal(skillPickerLeft({ right: 340 }, skillPickerWidth(SINGLE_COLUMN.width), SINGLE_COLUMN.width), 8);
 });
 
 test("skillPickerTop は上に開くとき欄の上端から高さぶん戻し、viewport の内側へ clamp する", () => {
@@ -68,7 +68,7 @@ test("skillPickerTop は上に開くとき欄の上端から高さぶん戻し�
   assert.equal(skillPickerTop({ top: 700, bottom: 728 }, 900, true, DESKTOP.height), 8);
 });
 
-test("popover は常時 mount し、トリガーと dialog の関係を属性で持つ", () => {
+test("popover は常時 mount し、閉じていても dialog として一覧を持つ", () => {
   const states: SessionSkillsState[] = [
     { status: "loading" },
     { status: "unavailable" },
@@ -99,6 +99,7 @@ test("popover は常時 mount し、トリガーと dialog の関係を属性で
         rootCwd: "/workspace",
         singleColumn: false,
         open: false,
+        anchorRef: { current: null },
         onOpenChange: () => {},
         onSelect: () => {},
         onReload: () => {},
@@ -107,8 +108,6 @@ test("popover は常時 mount し、トリガーと dialog の関係を属性で
     // 本体は閉じていても DOM に居る (React の条件付き mount と native の開閉を二重管理しない)
     assert.ok(closed.includes('popover="auto"'), "popover を常時 mount していない");
     assert.ok(closed.includes('role="dialog"'), "ポップアップが dialog でない");
-    assert.ok(closed.includes('aria-expanded="false"'), "トリガーの開閉状態が出ていない");
-    assert.ok(closed.includes('aria-haspopup="dialog"'), "トリガーが開くものの種別を出していない");
     // 一覧があるときだけ、選択で入るコマンドと場所 (title) を出す
     const hasList = state.status === "ready" && state.skills.length > 0;
     assert.equal(
@@ -136,6 +135,7 @@ test("popover は常時 mount し、トリガーと dialog の関係を属性で
         rootCwd: "/workspace",
         singleColumn: false,
         open: true,
+        anchorRef: { current: null },
         onOpenChange: () => {},
         onSelect: () => {},
         onReload: () => {},
@@ -166,6 +166,7 @@ test("popover は常時 mount し、トリガーと dialog の関係を属性で
       rootCwd: "/workspace",
       singleColumn: false,
       open: true,
+      anchorRef: { current: null },
       onOpenChange: () => {},
       onSelect: () => {},
       onReload: () => {},
@@ -209,6 +210,7 @@ test("GitHub 同期のスキルも、リポジトリ名の見出しで最初か�
       rootCwd: "/workspace",
       singleColumn: false,
       open: true,
+      anchorRef: { current: null },
       onOpenChange: () => {},
       onSelect: () => {},
       onReload: () => {},
@@ -252,6 +254,7 @@ test("使われない行は出さず、優先される行の注意書きだけ�
       rootCwd: "/workspace",
       singleColumn: false,
       open: true,
+      anchorRef: { current: null },
       onOpenChange: () => {},
       onSelect: () => {},
       onReload: () => {},
@@ -286,6 +289,7 @@ test("singleColumn は開いたときだけ全画面の dialog を出し、焦�
         rootCwd: "/workspace",
         singleColumn: true,
         open,
+        anchorRef: { current: null },
         onOpenChange: () => {},
         onSelect: () => {},
         onReload: () => {},
