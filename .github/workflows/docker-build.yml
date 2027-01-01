@@ -99,6 +99,30 @@ jobs:
           event_name: ${{ github.event_name }}
           ref_input: ${{ github.event.inputs.ref }}
 
+      - name: Set up Docker Buildx
+        if: env.BUILD_PROJECT != ''
+        uses: docker/setup-buildx-action@v4.4.1
+
+      # `docker buildx build` を shell から呼ぶと GHA キャッシュ用の環境変数が見えないため引き継ぐ
+      - name: Expose Actions cache runtime for Buildx
+        if: env.BUILD_PROJECT != ''
+        uses: actions/github-script@v9.0.0
+        with:
+          script: |
+            const keys = [
+              'ACTIONS_CACHE_URL',
+              'ACTIONS_RESULTS_URL',
+              'ACTIONS_RUNTIME_URL',
+              'ACTIONS_RUNTIME_TOKEN',
+              'ACTIONS_CACHE_SERVICE_V2',
+            ];
+            for (const key of keys) {
+              const value = process.env[key];
+              if (!value) continue;
+              if (key === 'ACTIONS_RUNTIME_TOKEN') core.setSecret(value);
+              core.exportVariable(key, value);
+            }
+
       - name: Build Docker Images
         id: build_images
         if: env.BUILD_PROJECT != ''
@@ -106,6 +130,8 @@ jobs:
         with:
           stage: final
           image_tags: ${{ steps.set-image-tag.outputs.image_tags }}
+          # 手動実行は任意の ref をビルドし得るため main のキャッシュを上書きしない
+          cache_mode: ${{ github.event_name == 'push' && 'readwrite' || 'read' }}
 
       - name: Show Docker Images
         if: env.BUILD_PROJECT != ''

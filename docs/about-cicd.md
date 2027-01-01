@@ -98,7 +98,7 @@ gh api repos/<owner>/<repository>/actions/permissions/fork-pr-contributor-approv
 7. 各プロジェクトを `stage=test` でビルドする
 8. 各プロジェクトを `stage=final` でビルドする
 
-どちらのビルドも `--output type=cacheonly` で実行し、イメージは書き出しません。
+どちらのビルドも `--output type=cacheonly` で実行し、イメージは書き出しません。ビルドには Docker Buildx を使い、`main` の CD が保存した GitHub Actions キャッシュ（`type=gha,scope=<project>-final`）を参照のみ（`cache_mode: read`）で利用します。
 
 `projects/u7agent` が変わった PR では、server のテストを別ジョブ（`u7agent-server-test`）で 3 分割して並列に実行します。`test` ステージのビルドには `CHECK_SCRIPT=check:without-server-test` を渡し、同じテストを二重に実行しません。引数を渡さない `docker build --target test` は全テストを実行します。CD は `final` ステージのみをビルドし、`test` ステージは実行しません。
 
@@ -123,7 +123,7 @@ gh api repos/<owner>/<repository>/actions/permissions/fork-pr-contributor-approv
 1. ジョブ開始時点の最新 `main` を checkout する（push の SHA には固定しない）
 2. push の `before`〜`after` の差分から変更プロジェクトを検出する。直前の CD が成功していなければ、最後に成功した CD のコミットから `after` までの差分を使う。範囲の途中で取り消した変更も含める
 3. `final` ステージがあるプロジェクトだけを選ぶ
-4. checkout した最新 `main` から `final` ステージを `latest` と `sha-<short sha>` タグでビルドする
+4. checkout した最新 `main` から `final` ステージを `latest` と `sha-<short sha>` タグでビルドする（自動実行では Docker Buildx の GitHub Actions キャッシュ `type=gha,scope=<project>-final` を参照・保存し、手動実行では参照のみ行う）
 5. `ghcr.io/<owner>/<repository>/<project>:latest` と `:sha-<short sha>` へ送信する
 6. 送信したプロジェクトを対象に、古いイメージの削除を依頼する
 
@@ -186,7 +186,7 @@ GHCR への送信後、`cleanup-docker-images` アクションが `repository_di
 | `get-changed-projects` | `changed_dirs.txt`、任意の `required-stage` | `build_projects.txt`、`BUILD_PROJECT` |
 | `prepare-manual-build-inputs` | `projects` | 検証済みの `build_projects.txt`、`BUILD_PROJECT` |
 | `set-image-tag` | イベント名、手動実行の ref | `image_tag`、`image_tags`、`commit_sha` |
-| `build-docker-images` | `stage`、`image_tags`、任意の `build_args` と `output` | ビルド済み Docker イメージ（`output: type=cacheonly` では書き出さない） |
+| `build-docker-images` | `stage`、`image_tags`、任意の `build_args`・`output`・`cache_mode` | ビルド済み Docker イメージ（`output: type=cacheonly` では書き出さない） |
 | `push-docker-images` | 認証情報、`image_tags` | GHCR イメージ、`project_names_csv` |
 | `cleanup-docker-images` | `project-names-csv` | 削除処理を始める `repository_dispatch` |
 

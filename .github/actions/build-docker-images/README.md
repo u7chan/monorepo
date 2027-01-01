@@ -19,8 +19,9 @@
 | `image_tags` | スペース区切りのイメージタグ | No | `latest` |
 | `build_args` | 全プロジェクトのビルドへ渡す `KEY=VALUE`（スペース区切り） | No | - |
 | `output` | `docker build` の `--output`。`type=cacheonly` ならイメージを書き出さず検証だけ行う | No | - |
+| `cache_mode` | Buildx の GitHub Actions キャッシュ（`type=gha`）設定。空（無効）、`read`（参照のみ）、`readwrite`（参照と保存） | No | - |
 
-自動実行の CD は `latest` と `sha-<short sha>` を渡し、1 回のビルドで複数の `-t` を付与します。
+自動実行の CD は `latest` と `sha-<short sha>` を渡し、1 回のビルドで複数の `-t` を付与します。`cache_mode` を指定したときは `docker buildx build` を使い、`output` が空なら `--load` を付与して後続の `docker push` からイメージを参照できるようにします。
 
 ## 使用例
 

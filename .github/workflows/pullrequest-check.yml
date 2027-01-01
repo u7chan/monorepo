@@ -84,6 +84,30 @@ jobs:
       - name: Get Changed Projects
         uses: ./.github/actions/get-changed-projects
 
+      - name: Set up Docker Buildx
+        if: env.BUILD_PROJECT != ''
+        uses: docker/setup-buildx-action@v4.4.1
+
+      # `docker buildx build` を shell から呼ぶと GHA キャッシュ用の環境変数が見えないため引き継ぐ
+      - name: Expose Actions cache runtime for Buildx
+        if: env.BUILD_PROJECT != ''
+        uses: actions/github-script@v9.0.0
+        with:
+          script: |
+            const keys = [
+              'ACTIONS_CACHE_URL',
+              'ACTIONS_RESULTS_URL',
+              'ACTIONS_RUNTIME_URL',
+              'ACTIONS_RUNTIME_TOKEN',
+              'ACTIONS_CACHE_SERVICE_V2',
+            ];
+            for (const key of keys) {
+              const value = process.env[key];
+              if (!value) continue;
+              if (key === 'ACTIONS_RUNTIME_TOKEN') core.setSecret(value);
+              core.exportVariable(key, value);
+            }
+
       # PR ではイメージを使わず、ビルドが通ることだけを確かめる。書き出しは u7agent で 2 回合わせて
       # 約 50 秒かかるため省く（レイヤーのキャッシュは残るので、final は test の結果を再利用する）。
       # build_args は test と final で同じ値にする。違うと final のビルドで test を最初から実行し直す。
@@ -95,6 +119,7 @@ jobs:
           image_tags: ci-test
           build_args: ${{ env.CI_BUILD_ARGS }}
           output: type=cacheonly
+          cache_mode: read
 
       # final は配布するイメージなので、マージ後の CD まで壊れていることに気づけないと直す PR が
       # 別途必要になる。final からしか参照しないステージ（usage-portal の claude-cli など）もあるため、
@@ -107,6 +132,7 @@ jobs:
           image_tags: ci-final
           build_args: ${{ env.CI_BUILD_ARGS }}
           output: type=cacheonly
+          cache_mode: read
 
   # u7agent の server テストは CI 時間の半分近くを占め、CPU を使い切っていて同じランナーでは並列数を
   # 上げても縮まないため、ランナーを分ける。test ステージ側は CI_BUILD_ARGS でこのテストを省く。
@@ -165,9 +191,31 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4.4.1
+
+      - name: Expose Actions cache runtime for Buildx
+        uses: actions/github-script@v9.0.0
+        with:
+          script: |
+            const keys = [
+              'ACTIONS_CACHE_URL',
+              'ACTIONS_RESULTS_URL',
+              'ACTIONS_RUNTIME_URL',
+              'ACTIONS_RUNTIME_TOKEN',
+              'ACTIONS_CACHE_SERVICE_V2',
+            ];
+            for (const key of keys) {
+              const value = process.env[key];
+              if (!value) continue;
+              if (key === 'ACTIONS_RUNTIME_TOKEN') core.setSecret(value);
+              core.exportVariable(key, value);
+            }
+
       - name: Run server tests (shard ${{ matrix.shard }}/${{ strategy.job-total }})
         env:
           SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
         run: |
-          docker build --target server-test --build-arg SERVER_TEST_SHARD="$SHARD" \
+          docker buildx build --target server-test --build-arg SERVER_TEST_SHARD="$SHARD" \
+            --cache-from type=gha,scope=u7agent-final \
             --output type=cacheonly projects/u7agent

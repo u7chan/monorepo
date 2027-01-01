@@ -136,6 +136,33 @@ assert_contains "変数を展開せずに渡す" '--build-arg LABEL=$HOME' "$DOC
 assert_contains "コマンド置換を実行せずに渡す" '--build-arg CMD=$(id)' "$DOCKER_LOG"
 assert_contains "glob を展開せずに渡す" '--build-arg GLOB=*' "$DOCKER_LOG"
 assert_contains "アクション経由で出力先を渡す" "--output type=cacheonly" "$DOCKER_LOG"
+assert_eq "cache_mode 未指定なら従来の docker build を使う" "1" "$(grep -c '^docker build ' "$DOCKER_LOG")"
+
+echo ""
+echo "=== Buildx GHA キャッシュのテスト ==="
+
+: > "$DOCKER_LOG"
+bash "$SCRIPT" "test" "ci-test" "" "type=cacheonly" "read" > "$WORK_DIR/script.log" 2>&1
+
+assert_eq "read 時は docker buildx build を使う" "1" "$(grep -c '^docker buildx build ' "$DOCKER_LOG")"
+assert_contains "read 時はプロジェクト別の cache-from を渡す" "--cache-from type=gha,scope=example-final" "$DOCKER_LOG"
+assert_eq "read 時は cache-to を付けない" "0" "$(grep -c -- '--cache-to' "$DOCKER_LOG" || true)"
+assert_contains "output 指定時は --output を渡す" "--output type=cacheonly" "$DOCKER_LOG"
+assert_eq "output 指定時は --load を付けない" "0" "$(grep -c -- '--load' "$DOCKER_LOG" || true)"
+
+: > "$DOCKER_LOG"
+bash "$SCRIPT" "final" "latest sha-abc1234" "" "" "readwrite" > "$WORK_DIR/script.log" 2>&1
+
+assert_eq "readwrite 時は docker buildx build を使う" "1" "$(grep -c '^docker buildx build ' "$DOCKER_LOG")"
+assert_contains "readwrite 時は cache-from を渡す" "--cache-from type=gha,scope=example-final" "$DOCKER_LOG"
+assert_contains "readwrite 時は mode=max と ignore-error=true で cache-to を渡す" "--cache-to type=gha,mode=max,scope=example-final,ignore-error=true" "$DOCKER_LOG"
+assert_contains "output 未指定の buildx 時は --load を付ける" "--load" "$DOCKER_LOG"
+
+: > "$DOCKER_LOG"
+rc=0
+bash "$SCRIPT" "final" "latest" "" "" "invalid" > "$WORK_DIR/script.log" 2>&1 || rc=$?
+assert_eq "不正な cache_mode は失敗する" "1" "$rc"
+assert_eq "不正な cache_mode では docker を呼ばない" "0" "$(wc -l < "$DOCKER_LOG" | tr -d ' ')"
 
 echo ""
 echo "=== Results ==="

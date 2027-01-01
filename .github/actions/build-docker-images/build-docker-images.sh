@@ -12,6 +12,8 @@ IMAGE_TAGS="${2:-latest}"
 EXTRA_BUILD_ARGS="${3:-}"
 # 空なら従来どおりイメージを書き出す。検証だけなら type=cacheonly で書き出しを省く。
 OUTPUT="${4:-}"
+# 空なら従来の docker build。read / readwrite なら docker buildx build で GHA キャッシュを使う。
+CACHE_MODE="${5:-}"
 
 # ステージパラメータのチェック
 if [[ -z "$STAGE" ]]; then
@@ -24,8 +26,21 @@ if [[ -z "$IMAGE_TAGS" ]]; then
   exit 1
 fi
 
+if [[ -n "$CACHE_MODE" && "$CACHE_MODE" != "read" && "$CACHE_MODE" != "readwrite" ]]; then
+  echo "Error: Invalid cache_mode '$CACHE_MODE'. Expected 'read', 'readwrite', or empty."
+  exit 1
+fi
+
 echo "> Building Docker images for stage: $STAGE"
 echo "> Docker image tags: $IMAGE_TAGS"
+if [[ -n "$CACHE_MODE" ]]; then
+  echo "> Buildx GHA cache mode: $CACHE_MODE"
+fi
+
+DOCKER_BUILD_CMD=(docker build)
+if [[ -n "$CACHE_MODE" ]]; then
+  DOCKER_BUILD_CMD=(docker buildx build)
+fi
 
 BUILD_OPTIONS=()
 read -ra EXTRA_BUILD_ARG_LIST <<< "$EXTRA_BUILD_ARGS"
@@ -34,6 +49,9 @@ for build_arg in "${EXTRA_BUILD_ARG_LIST[@]}"; do
 done
 if [[ -n "$OUTPUT" ]]; then
   BUILD_OPTIONS+=(--output "$OUTPUT")
+elif [[ -n "$CACHE_MODE" ]]; then
+  # docker-container ドライバは --load がないと後続の docker push からイメージを参照できない
+  BUILD_OPTIONS+=(--load)
 fi
 
 # build_projects.txt ファイルが存在するかチェック
@@ -112,15 +130,24 @@ build_project() {
     (cd "$project" && chmod +x "$PREBUILD_SCRIPT_NAME" && "./$PREBUILD_SCRIPT_NAME") || return 1
   fi
 
+  local project_build_options=("${BUILD_OPTIONS[@]}")
+  if [[ "$CACHE_MODE" == "read" || "$CACHE_MODE" == "readwrite" ]]; then
+    project_build_options+=(--cache-from "type=gha,scope=${project_name}-final")
+  fi
+  if [[ "$CACHE_MODE" == "readwrite" ]]; then
+    # キャッシュ保存失敗で配信ビルド自体を落とさないため ignore-error=true を付ける
+    project_build_options+=(--cache-to "type=gha,mode=max,scope=${project_name}-final,ignore-error=true")
+  fi
+
   # Dockerfile内に指定したステージが存在するかチェック
   if grep -q "$SEARCH_KEYWORD" "$DOCKER_FILE" 2>/dev/null; then
     echo "Found stage: $STAGE"
     echo "Building with target: $STAGE"
-    docker build --build-arg COMMIT_HASH="$COMMIT_HASH" "${BUILD_OPTIONS[@]}" "${TAG_ARGS[@]}" --target="$STAGE" "$project" || return 1
+    "${DOCKER_BUILD_CMD[@]}" --build-arg COMMIT_HASH="$COMMIT_HASH" "${project_build_options[@]}" "${TAG_ARGS[@]}" --target="$STAGE" "$project" || return 1
   else
     echo "Stage '$STAGE' not found in Dockerfile"
     echo "Building without target"
-    docker build --build-arg COMMIT_HASH="$COMMIT_HASH" "${BUILD_OPTIONS[@]}" "${TAG_ARGS[@]}" "$project" || return 1
+    "${DOCKER_BUILD_CMD[@]}" --build-arg COMMIT_HASH="$COMMIT_HASH" "${project_build_options[@]}" "${TAG_ARGS[@]}" "$project" || return 1
   fi
 
   for uri in "${GHCR_URIS[@]}"; do
