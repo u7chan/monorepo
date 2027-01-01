@@ -129,6 +129,31 @@ describe("buildSelfStatus", () => {
       update: null,
     });
   });
+
+  test("deployTarget が portal 以外なら portal イメージでも更新不可にする", () => {
+    expect(
+      buildSelfStatus(portalContainer({ name: "portfolio", deployTarget: "portfolio" }), TAGS),
+    ).toEqual({
+      canDeploy: false,
+      containerId: "000portal123456",
+      currentTag: "sha-old",
+      update: null,
+    });
+  });
+
+  test("イメージが portal 以外の monorepo プロジェクトなら更新不可にする", () => {
+    expect(
+      buildSelfStatus(
+        portalContainer({ image: "ghcr.io/u7chan/monorepo/portfolio:sha-old" }),
+        TAGS,
+      ),
+    ).toEqual({
+      canDeploy: false,
+      containerId: "000portal123456",
+      currentTag: "sha-old",
+      update: null,
+    });
+  });
 });
 
 describe("getSelfStatus", () => {
@@ -181,6 +206,33 @@ describe("getSelfStatus", () => {
 
     expect(response.status).toBe(500);
     expect(await response.json()).toMatchObject({ error: "Failed to fetch self status" });
+  });
+
+  test("deployTarget またはイメージが portal と一致しないときは更新不可を返しタグを取得しない", async () => {
+    let tagFetchCount = 0;
+    const cases = [
+      portalContainer({ name: "portfolio", deployTarget: "portfolio" }),
+      portalContainer({ image: "ghcr.io/u7chan/monorepo/portfolio:sha-old" }),
+    ];
+
+    for (const mismatched of cases) {
+      const response = await getSelfStatus(
+        new Request("http://portal.example/api/self"),
+        async () => mismatched,
+        async () => {
+          tagFetchCount += 1;
+          return TAGS;
+        },
+      );
+
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({
+        canDeploy: false,
+        update: null,
+      });
+    }
+
+    expect(tagFetchCount).toBe(0);
   });
 
   test("モックモードでは GitHub を呼ばずモックのタグで判定する", async () => {
@@ -278,6 +330,29 @@ describe("postSelfDeployment", () => {
     );
 
     expect(response.status).toBe(409);
+  });
+
+  test("deployTarget またはイメージが portal と一致しないときは 409 を返し dispatch しない", async () => {
+    const dispatched: Array<[string, string]> = [];
+    const cases = [
+      portalContainer({ name: "portfolio", deployTarget: "portfolio" }),
+      portalContainer({ image: "ghcr.io/u7chan/monorepo/portfolio:sha-old" }),
+    ];
+
+    for (const mismatched of cases) {
+      const response = await postSelfDeployment(
+        selfDeployRequest(JSON.stringify({ tag: "sha-new" })),
+        async () => mismatched,
+        async (target, tag) => {
+          dispatched.push([target, tag]);
+          return "https://github.com/u7chan/self-hosted-runner/actions/workflows/manual-deploy.yml";
+        },
+      );
+
+      expect(response.status).toBe(409);
+    }
+
+    expect(dispatched).toEqual([]);
   });
 
   test("デプロイ可能なら portal target で dispatch して 202 を返す", async () => {

@@ -7,6 +7,8 @@ import {
   getSelfDeployPhase,
   isSelfDeployApplied,
   parseSelfStatus,
+  scheduleSelfDeployStall,
+  startSelfStatusPolling,
   type SelfDeployPhase,
   type SelfDeployState,
 } from "../lib/selfUpdate";
@@ -37,7 +39,6 @@ export function useSelfUpdate(refreshInterval = DEFAULT_REFRESH_INTERVAL_MS): Se
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
-  const requestId = useRef(0);
   const deployRef = useRef<SelfDeployState | null>(null);
   deployRef.current = deploy;
 
@@ -47,57 +48,48 @@ export function useSelfUpdate(refreshInterval = DEFAULT_REFRESH_INTERVAL_MS): Se
       ? Math.min(SELF_DEPLOY_POLL_MS, refreshInterval)
       : refreshInterval;
 
-  const refresh = useCallback(async () => {
-    const id = requestId.current + 1;
-    requestId.current = id;
-
-    try {
-      const body = await requestJson(
-        "/api/self",
-        (statusCode) => `HTTP error! status: ${statusCode}`,
-        { parseOk: readJsonBody },
-      );
-
-      if (id !== requestId.current) {
-        return;
-      }
-
-      const parsed = parseSelfStatus(body);
-      if (!parsed) {
-        return;
-      }
-
-      setStatus(parsed);
-      const currentDeploy = deployRef.current;
-      if (
-        currentDeploy &&
-        currentDeploy.finishedAt === undefined &&
-        isSelfDeployApplied(currentDeploy, parsed)
-      ) {
-        const finishedAt = Date.now();
-        setDeploy({ ...currentDeploy, finishedAt });
-        setNow(finishedAt);
-      }
-    } catch (fetchError) {
-      // セルフデプロイによる再作成中は 502 や通信断が想定内。エラー表示せず次回ポーリングで復帰を待つ。
-      if (id === requestId.current && !deployRef.current) {
-        console.warn("Failed to fetch self status:", fetchError);
-      }
-    } finally {
-      if (id === requestId.current && deployRef.current) {
-        setNow(Date.now());
-      }
-    }
-  }, []);
+  useEffect(() => {
+    return startSelfStatusPolling({
+      intervalMs: pollInterval,
+      fetchStatus: async (signal) => {
+        const body = await requestJson(
+          "/api/self",
+          (statusCode) => `HTTP error! status: ${statusCode}`,
+          { init: { signal }, parseOk: readJsonBody },
+        );
+        return parseSelfStatus(body);
+      },
+      onStatus: (parsed) => {
+        setStatus(parsed);
+        const currentDeploy = deployRef.current;
+        if (
+          currentDeploy &&
+          currentDeploy.finishedAt === undefined &&
+          isSelfDeployApplied(currentDeploy, parsed)
+        ) {
+          const finishedAt = Date.now();
+          setDeploy({ ...currentDeploy, finishedAt });
+          setNow(finishedAt);
+        }
+      },
+      onError: (fetchError) => {
+        // セルフデプロイによる再作成中は 502 や通信断・タイムアウトが想定内。エラー表示せず次回ポーリングで復帰を待つ。
+        if (!deployRef.current) {
+          console.warn("Failed to fetch self status:", fetchError);
+        }
+      },
+    });
+  }, [pollInterval]);
 
   useEffect(() => {
-    void refresh();
-
-    if (pollInterval > 0) {
-      const timer = window.setInterval(() => void refresh(), pollInterval);
-      return () => window.clearInterval(timer);
+    if (!deploy || deploy.finishedAt !== undefined) {
+      return;
     }
-  }, [refresh, pollInterval]);
+
+    return scheduleSelfDeployStall(deploy, (stalledAt) => {
+      setNow(stalledAt);
+    });
+  }, [deploy]);
 
   const reloadNow = useCallback(() => {
     window.location.reload();

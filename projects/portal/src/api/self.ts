@@ -26,15 +26,18 @@ import { crossOriginResponse, deployErrorResponse } from "./responses";
 
 export type SelfContainerLoader = () => Promise<Container | undefined>;
 
+const SELF_DEPLOY_TARGET = "portal";
+const SELF_MONOREPO_PROJECT = "portal";
+
 function resolveSelfDeploySource(
   container: Container | undefined,
 ): { container: Container; deployTarget: string; source: ImageSource } | undefined {
-  if (!container || !container.canDeploy || !container.deployTarget) {
+  if (!container || !container.canDeploy || container.deployTarget !== SELF_DEPLOY_TARGET) {
     return undefined;
   }
 
   const source = deployableImageSource(container.image);
-  if (source?.kind !== "monorepo") {
+  if (source?.kind !== "monorepo" || source.project !== SELF_MONOREPO_PROJECT) {
     return undefined;
   }
 
