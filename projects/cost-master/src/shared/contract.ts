@@ -109,3 +109,18 @@ export type JudgmentChange = {
 export type JudgmentUpdate = JudgmentChange & { modelId: string };
 
 export type JudgmentApplied = { applied: true };
+
+/** `enabled.json` には残っているが、現在の `prices.json` に無いモデルの判断 */
+export type MissingJudgment = {
+  modelId: string;
+  enabled: boolean;
+  note: string | null;
+};
+
+/** 画面が「新規追加」と「マスタ外」を識別するための補助情報。`/api/models` の契約は変えない */
+export type CostMasterChanges = {
+  /** 直前の `prices.json.bak` に無く、現在の `prices.json` にある modelId（.bak が無い・読めないときは空） */
+  addedModelIds: string[];
+  /** `enabled.json` にあるが、現在の `prices.json` に無いモデル（modelId 順） */
+  missingJudgments: MissingJudgment[];
+};

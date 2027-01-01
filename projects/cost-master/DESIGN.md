@@ -49,7 +49,7 @@ cost-master の画面（`/`）の見た目の正。値は [src/client/styles.css
 - **Switch on** (`#15803d` / dark `#2c9a57`, `--cm-switch-on`): オンのスイッチの溝。Surface に対して 5.0:1 / 4.8:1。並ぶ数が多いので、ダークは Accent より暗くして単価より目立たせない。
 - **Switch off** (`#87918a` / dark `#6f7c74`, `--cm-switch-off`): オフのスイッチの溝。Surface に対して 3.3:1 / 4.0:1。
 - スイッチのつまみは両モードとも `#ffffff`。オンの溝に対して 5.0:1 / 3.6:1、オフの溝に対して 3.3:1 / 4.4:1。
-- **OK** (`#166534` / dark `#6ee7a0`, `--cm-ok`): 成功の通知。**OK soft** (`#e9f6ed` / dark `#173524`, `--cm-ok-soft`) の上で 6.4:1 / 8.7:1。
+- **OK** (`#166534` / dark `#6ee7a0`, `--cm-ok`): 成功の通知と「NEW」のバッジ。**OK soft** (`#e9f6ed` / dark `#173524`, `--cm-ok-soft`) の上で 6.4:1 / 8.7:1。
 - **Warn** (`#854d0e` / dark `#f3c969`, `--cm-warn`): 「出さない」のバッジ。**Warn soft** (`#fbf0d5` / dark `#3a2e12`, `--cm-warn-soft`) の上で 6.0:1 / 8.5:1。
 - **Error** (`#b42318` / dark `#ff9c91`, `--cm-error`): 失敗の通知。**Error soft** (`#fdeae7` / dark `#43201c`, `--cm-error-soft`) の上で 5.7:1 / 7.1:1。
 - 状態色の文字は、対になる soft の地の上にだけ置く。
@@ -107,7 +107,7 @@ cost-master の画面（`/`）の見た目の正。値は [src/client/styles.css
 - **Panel**: 地 Surface、枠 Line、角丸 `14px`、影なし。モデル一覧とマスタの更新に使う。
   `overflow: hidden` は中の固定表示を効かなくするので、`overflow: clip` で角を切る。
 - **Detail**: 開いたときだけ出す単価の内訳。地 Subtle、角丸 `9px`、`padding: 12px 14px`。
-- **Badge**: 角丸 `999px`、`padding: 1px 9px`。版は地 Subtle・文字 Muted、「出さない」は地 Warn soft・文字 Warn。
+- **Badge**: 角丸 `999px`、`padding: 1px 9px`。版と「マスタ外」は地 Subtle・文字 Muted、「出さない」は地 Warn soft・文字 Warn、「NEW」は地 OK soft・文字 OK（`12px` の `sparkle` アイコンを添える）。
 
 ### Inputs / Forms
 
@@ -172,6 +172,8 @@ cost-master の画面（`/`）の見た目の正。値は [src/client/styles.css
   1 行にし、解像度の小さい順に並べる
 - 名前の後ろに [メモ] を Caption / Muted の文字ボタンで置く。書いたメモは名前の下に Caption で出す
 - 一覧に出さないモデルは「出さない」のバッジを添え、名前と単価の色を Muted に落とす（`opacity` は使わない）
+- 直前の `prices.json.bak` に無かったモデルには「NEW」のバッジを添える（`.bak` が無い・読めないときは出さない）
+- 「出さない」絞り込み時は、現在の `prices.json` に無く `enabled.json` にのみ残るモデルを末尾の「価格マスタに無いモデル」節にまとめる（画像 / 音声の区別が無いため種類タブ共通）。単価は出さず、「出さない」「マスタ外」のバッジと [メモ]・スイッチを置く
 - 幅が足りないときは、内訳のボタンを提供元の下へ折り返す
 
 ## 5. Layout Principles

@@ -1,10 +1,47 @@
 import {
   isMasterFailure,
+  type CostMasterChanges,
   type CostMasterPayload,
   type JudgmentChange,
   type MasterFailure,
   type MasterKind,
 } from "../shared/contract";
+
+const EMPTY_CHANGES: CostMasterChanges = { addedModelIds: [], missingJudgments: [] };
+
+/**
+ * 「新規追加」と「マスタ外」の補助情報。取れなくても一覧の本体は使えるので空へ倒す
+ * （旧版サーバーとの入れ替え中も画面を壊さない）。
+ */
+export async function fetchChanges(signal: AbortSignal): Promise<CostMasterChanges> {
+  try {
+    const response = await fetch("/api/changes", { signal, headers: { Accept: "application/json" } });
+
+    if (!response.ok) {
+      return EMPTY_CHANGES;
+    }
+
+    const body = (await response.json()) as Partial<CostMasterChanges>;
+
+    return {
+      addedModelIds: Array.isArray(body.addedModelIds)
+        ? body.addedModelIds.filter((id): id is string => typeof id === "string")
+        : [],
+      missingJudgments: Array.isArray(body.missingJudgments)
+        ? body.missingJudgments.filter(
+            (row): row is CostMasterChanges["missingJudgments"][number] =>
+              typeof row === "object" &&
+              row !== null &&
+              typeof row.modelId === "string" &&
+              typeof row.enabled === "boolean" &&
+              (row.note === null || typeof row.note === "string"),
+          )
+        : [],
+    };
+  } catch {
+    return EMPTY_CHANGES;
+  }
+}
 
 export async function fetchModels(signal: AbortSignal): Promise<CostMasterPayload> {
   const response = await fetch("/api/models", { signal, headers: { Accept: "application/json" } });

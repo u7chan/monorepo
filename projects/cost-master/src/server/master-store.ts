@@ -13,6 +13,8 @@ export type MasterStore = {
   state: () => MasterState;
   /** 画面からのダウンロード用。読めなければ null */
   raw: (kind: MasterKind) => string | null;
+  /** 置き換え前の 1 世代バックアップ（`.bak`）。無ければ null */
+  previous: (kind: MasterKind) => string | null;
   /** 検証してから原子的に置き換え、直前の内容を 1 世代だけ残す */
   replace: (kind: MasterKind, text: string) => ReplaceResult;
 };
@@ -97,6 +99,10 @@ export function createMasterStore(input: {
 
     raw(kind: MasterKind): string | null {
       return readText(pathOf(kind));
+    },
+
+    previous(kind: MasterKind): string | null {
+      return readText(backupOf(kind));
     },
 
     replace(kind: MasterKind, text: string): ReplaceResult {

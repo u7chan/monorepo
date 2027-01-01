@@ -3,6 +3,7 @@ import {
   buildSections,
   countByKind,
   filterGroups,
+  filterMissingJudgments,
   groupByModel,
   judgmentsMarkdown,
   priceKey,
@@ -10,6 +11,7 @@ import {
   splitModelId,
   summarizePrices,
   withJudgment,
+  withMissingJudgment,
   type ModelSection,
 } from "../src/client/models";
 import type { CostModelPrice } from "../src/shared/contract";
@@ -358,6 +360,44 @@ describe("judgmentsMarkdown", () => {
     });
 
     expect(markdown).toContain("| a\\|b \\<img\\> \\\\ |");
+  });
+
+  test("価格マスタに無いモデルの判断とメモを別節に出す", () => {
+    const markdown = judgmentsMarkdown({ version: 6, fetchedAt, models: [price()] }, [
+      { modelId: "vendor/gone", enabled: false, note: "削除済み" },
+      { modelId: "vendor/enabled-only", enabled: true, note: null },
+    ]);
+
+    expect(markdown).toContain(
+      "## 価格マスタに無いモデル（1 件）\n\n| モデル | 判断 | メモ |\n| --- | --- | --- |\n| vendor/gone | 出さない | 削除済み |",
+    );
+    expect(markdown).not.toContain("vendor/enabled-only");
+  });
+});
+
+describe("filterMissingJudgments / withMissingJudgment", () => {
+  const missing = [
+    { modelId: "fish-audio/s1", enabled: false, note: "旧版" },
+    { modelId: "google/gemini-3-pro", enabled: true, note: null },
+  ];
+
+  test("非表示だけを検索条件で絞る", () => {
+    expect(filterMissingJudgments(missing, "").map((row) => row.modelId)).toEqual(["fish-audio/s1"]);
+    expect(filterMissingJudgments(missing, " FISH ").map((row) => row.modelId)).toEqual(["fish-audio/s1"]);
+    expect(filterMissingJudgments(missing, "openai")).toEqual([]);
+  });
+
+  test("送った項目だけを更新し、空のメモは null にする", () => {
+    expect(withMissingJudgment(missing, "fish-audio/s1", { note: "" })[0]).toEqual({
+      modelId: "fish-audio/s1",
+      enabled: false,
+      note: null,
+    });
+    expect(withMissingJudgment(missing, "fish-audio/s1", { enabled: true })[0]).toEqual({
+      modelId: "fish-audio/s1",
+      enabled: true,
+      note: "旧版",
+    });
   });
 });
 

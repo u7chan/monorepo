@@ -11,7 +11,7 @@ import {
   type JudgmentUpdate,
   type MasterFailure,
 } from "../shared/contract";
-import { parseJudgmentFile, planJudgment } from "./master";
+import { buildChanges, parseJudgmentFile, parsePriceFile, planJudgment } from "./master";
 import type { MasterStore } from "./master-store";
 
 /** 読めないときは 503 に倒す。理由は `/api/health` で返し、ファイルの中身は載せない */
@@ -67,6 +67,54 @@ export function createApp(deps: AppDeps) {
   });
 
   app.get("/api/health", (c) => c.json(healthOf(deps.master())));
+
+  // `/api/models` は u7agent 等が読むため形を変えず、UI 用の差分とマスタ外の判断は別口で返す
+  app.get("/api/changes", (c) => {
+    const state = deps.master();
+
+    if (!state.ok) {
+      return masterUnavailable(c);
+    }
+
+    const enabledText = deps.store.raw("enabled");
+
+    if (enabledText === null) {
+      return masterUnavailable(c);
+    }
+
+    let enabledValue: unknown;
+
+    try {
+      enabledValue = JSON.parse(enabledText) as unknown;
+    } catch {
+      return masterUnavailable(c);
+    }
+
+    const parsedJudgments = parseJudgmentFile(enabledValue);
+
+    if (!parsedJudgments.ok) {
+      return masterUnavailable(c);
+    }
+
+    const previousText = deps.store.previous("prices");
+    let previousPrices = null;
+
+    if (previousText !== null) {
+      try {
+        previousPrices = parsePriceFile(JSON.parse(previousText) as unknown);
+      } catch {
+        previousPrices = null;
+      }
+    }
+
+    return c.json(
+      buildChanges({
+        currentModelIds: new Set(state.payload.models.map((model) => model.modelId)),
+        previousPrices,
+        judgments: parsedJudgments.rows,
+      }),
+    );
+  });
 
   // 画面から編集して返すためのダウンロード。アップロードの前に現在値を取れるようにする
   app.get("/api/master/:kind", (c) => {
