@@ -434,18 +434,13 @@ export function ChatArea({
                 何から始めましょうか？
               </h2>
               {prompts.length > 0 ? (
-                <div
-                  className={cn(
-                    "mt-5 flex gap-2",
-                    singleColumn ? "mx-auto w-fit max-w-full flex-col" : "flex-wrap justify-center",
-                  )}
-                >
+                <div className="mt-5 flex flex-wrap justify-center gap-2">
                   {prompts.map((prompt) => (
                     <button
                       key={prompt.id}
                       type="button"
                       onClick={() => onSuggestion(prompt)}
-                      className="min-h-9 rounded-lg border border-line bg-raised px-3 text-xs text-ink-soft transition-colors hover:border-accent/50 hover:text-accent-text"
+                      className="min-h-9 min-w-14 rounded-lg border border-line bg-raised px-3 py-1.5 text-xs text-ink-soft transition-colors hover:border-accent/50 hover:text-accent-text"
                     >
                       {prompt.label}
                     </button>
