@@ -11,8 +11,6 @@ export type NavSheetProps = Omit<SidebarProps, "onClose"> & {
 // 起点が消えた場合の焦点復帰は docs/ui-layout.md#サイドバー を参照。
 const FOCUS_FALLBACK_SELECTORS = ['[data-nav-root="docked"] button', '[aria-label="ナビゲーションを開く"]'];
 
-const FOCUS_IN_DIALOG_SELECTORS = ["button:not([disabled])"];
-
 // 非表示の要素の focus() は成功しないため、移せたかを activeElement で確認する。
 function focusFirstAvailable(root: ParentNode, selectors: readonly string[]): void {
   for (const selector of selectors) {
@@ -37,10 +35,9 @@ export function NavSheet({ mode, onClose, ...sidebarProps }: NavSheetProps) {
     if (!dialog.open) {
       previousFocusRef.current = document.activeElement as HTMLElement | null;
       dialog.showModal();
-    } else if (!dialog.contains(document.activeElement)) {
-      // 直前の cleanup でフォーカスが背面へ戻されている (StrictMode)
-      dialog.focus();
     }
+    // 先頭のボタンに任せないのは、タップで開いても focus-visible の枠が出るブラウザがあるため
+    dialog.focus();
     return () => {
       const previous = previousFocusRef.current;
       if (previous?.isConnected) {
@@ -56,7 +53,7 @@ export function NavSheet({ mode, onClose, ...sidebarProps }: NavSheetProps) {
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog?.open || dialog.contains(document.activeElement)) return;
-    focusFirstAvailable(dialog, FOCUS_IN_DIALOG_SELECTORS);
+    dialog.focus();
   }, [mode]);
 
   // 幅を広げて docked へ戻ると App はドロワーを直接 unmount する (dialog の close が来ない)。待たせた操作を
@@ -108,7 +105,7 @@ export function NavSheet({ mode, onClose, ...sidebarProps }: NavSheetProps) {
       onClick={(event) => {
         if (event.target === dialogRef.current) requestClose();
       }}
-      className="nav-sheet m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden bg-transparent p-0"
+      className="nav-sheet m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden bg-transparent p-0 outline-none"
     >
       <div
         ref={panelRef}
