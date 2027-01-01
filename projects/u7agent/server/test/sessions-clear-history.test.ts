@@ -158,7 +158,7 @@ test("クリアは履歴だけを消し、会話の行・設定・時刻・HANDO
       assert.equal(result.sessionId, id);
       assert.equal(result.changed, true);
       assert.equal(result.cleanupPending, false);
-      assert.equal(result.title, "無題のセッション", "自動タイトルは空へ戻る");
+      assert.equal(result.title, "無題の会話", "自動タイトルは空へ戻る");
       assert.notEqual(result.historyGeneration, before.historyGeneration ?? "");
 
       // 履歴・生ログ・未送信・応答の実測は消え、元に戻せない
@@ -206,10 +206,10 @@ test("クリアは履歴だけを消し、会話の行・設定・時刻・HANDO
       assert.equal(after.thinkingLevel, before.thinkingLevel);
       assert.equal(after.historyGeneration, result.historyGeneration);
 
-      // 一覧の表示も「無題のセッション」へ戻る
+      // 一覧の表示も「無題の会話」へ戻る
       const list = await jsonBody(bff.app.request("/api/sessions"));
       const summary = list.sessions.find((item: { sessionId: string }) => item.sessionId === id);
-      assert.equal(summary.title, "無題のセッション");
+      assert.equal(summary.title, "無題の会話");
       assert.equal(summary.messageCount, 0);
       assert.equal(summary.historyCleanup, undefined);
 

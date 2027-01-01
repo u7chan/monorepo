@@ -28,7 +28,7 @@ export const INITIAL_RUNTIME_DEBUG_SERVE_STATE: RuntimeDebugServeState = {
 export function runtimeDebugServeStopConfirm(entry: RuntimeDebugServeEntry): ConfirmRequest {
   const owner = entry.owner;
   const notes = [
-    ...(owner ? [`起動元の会話: ${owner.title || "無題のセッション"}`] : []),
+    ...(owner ? [`起動元の会話: ${owner.title || "無題の会話"}`] : []),
     ...(entry.startedAt === null ? [] : [`起動時刻: ${messageFullTimeLabel(entry.startedAt)}`]),
   ];
   return {

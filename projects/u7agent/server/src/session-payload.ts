@@ -256,7 +256,7 @@ export function projectSessionSummary({
   return {
     sessionId: record.id,
     spaceId: record.meta.spaceId ?? "default",
-    title: record.title || "無題のセッション",
+    title: record.title || "無題の会話",
     titleSummary: titleSummaryOf({ origin: record.titleOrigin, attempt: record.titleAttempt }, masker),
     agentId: record.agentId,
     agentName: record.agent.name,

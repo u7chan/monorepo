@@ -133,7 +133,7 @@ export function RuntimeServiceCard({
                           if (status.owner) onOpenSession(status.owner.sessionId, status.owner.spaceId);
                         }}
                       >
-                        {status.owner.title || "無題のセッション"}
+                        {status.owner.title || "無題の会話"}
                       </a>
                     ) : (
                       "起動元不明"

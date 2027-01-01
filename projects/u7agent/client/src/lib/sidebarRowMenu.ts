@@ -141,7 +141,7 @@ export function sessionRowActions(options: SessionRowMenuOptions = {}): RowMenuA
     ...fork,
     ...exportAction,
     ...clearHistory,
-    { kind: "delete", label: "セッションを削除", danger: true },
+    { kind: "delete", label: "会話を削除", danger: true },
   ];
 }
 
@@ -156,8 +156,8 @@ export function sessionDeleteConfirmRequest(title: string, options: { canDeleteF
   const canDeleteFiles = options.canDeleteFiles === true;
   return {
     kind: "confirm",
-    title: "セッションを削除",
-    ...(title ? { subject: { label: "削除するセッション", value: title } } : {}),
+    title: "会話を削除",
+    ...(title ? { subject: { label: "削除する会話", value: title } } : {}),
     body: [
       canDeleteFiles
         ? "履歴を削除します。実行中の処理は停止されます。"
@@ -187,7 +187,7 @@ export function sessionRenameRequest(currentTitle: string): PromptRequest {
   return {
     kind: "prompt",
     title: "名前を変更",
-    body: ["セッションの新しい名前を入力してください。"],
+    body: ["会話の新しい名前を入力してください。"],
     label: "新しい名前",
     defaultValue: currentTitle,
     confirmLabel: "名前を変更",

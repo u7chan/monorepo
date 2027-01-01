@@ -774,7 +774,7 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
   const excludeNames = app.archiveSettings.settings?.excludeNames ?? [];
 
   // 会話が無いときだけ「新しい会話」と言い切る (一覧が未取得でも sessionId は確定している)
-  const barTitle = app.sessionId ? activeSession?.title || "無題のセッション" : "新しい会話";
+  const barTitle = app.sessionId ? activeSession?.title || "無題の会話" : "新しい会話";
   // 一覧の名前は次の取得まで古いことがある (交代の直後など)。開いている会話の値を先に使う
   const barAgentName =
     (app.sessionId ? app.chat.sessionAgentName : undefined) || activeSession?.agentName || app.selectedAgent?.name;

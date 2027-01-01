@@ -30,7 +30,7 @@
 - どちらも**列追加だけの加算移行**を恒久ルールとし、`DROP_TABLES` に入れない（[persistence.md](persistence.md#アプリデータsqlite)）。行が消えると Cloudflare 側の公開物を追跡・停止・削除できなくなるため。
 - `shared_contents` は `provider` と `providerAccount` と `remoteId` の組を一意にし、同じ公開先を 2 つの共有物が指さないようにする（`remoteId` が未作成の行は複数持てる）。
 - 公開の受付時に `provider` / `providerAccount` / `remoteId` / `publicUrl` を確定して保存する（script 名は id から、URL は script 名とアカウントの workers.dev サブドメインから決まり、以後変えない）。
-- 公開元の種類（`sourceKind`）を作成時に記録する。`sourcePath` がセッションの作業フォルダと等しいとき `session-root`、それ以外は `directory`。一覧の公開元は `session-root` を「セッションの作業フォルダ」と表示し、生のパスを出さない。
+- 公開元の種類（`sourceKind`）を作成時に記録する。`sourcePath` がセッションの作業フォルダと等しいとき `session-root`、それ以外は `directory`。一覧の公開元は `session-root` を「会話の作業フォルダ」と表示し、生のパスを出さない。
 - 公開先のアカウントを `providerAccount` に記録する。更新・停止・再公開・削除は記録したアカウントへ行い、現在の接続と一致しないときは provider を呼ばずに `409` で拒否する。資格情報の削除・再登録では `providerAccount` を消さない。
 - 公開済みの共有物がある状態で別のアカウントへ接続を切り替える要求は `409` にする。切り替えるには、旧アカウントで共有物を停止・削除してから登録し直す。
 

@@ -87,7 +87,7 @@ export function buildHandoffSection(input: HandoffMemoInput): HandoffMemoSection
   const recent = handoffRecentMessages(input.entries, input.masker);
   if (recent.length === 0) return undefined;
   const summary = handoffCompactionSummary(input.entries, input.masker);
-  const title = input.masker.mask(input.title).trim() || "無題のセッション";
+  const title = input.masker.mask(input.title).trim() || "無題の会話";
   // 操作 ID と日時は含めない (再試行でも同じ値になるようにする)。引き継ぎ先が変われば別の節になる
   const material = [input.fromAgent, input.toAgent, title, summary, ...recent.map(messageLine)].join("\n");
   const hash = createHash("sha256").update(material).digest("hex").slice(0, 16);

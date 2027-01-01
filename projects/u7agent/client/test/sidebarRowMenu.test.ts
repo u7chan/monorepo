@@ -63,7 +63,7 @@ test("出し分け: セッション行で必要な操作を返す", () => {
   assert.deepEqual(sessionRowActions(), [
     { kind: "pin", label: "ピン留め" },
     { kind: "rename", label: "名前を変更" },
-    { kind: "delete", label: "セッションを削除", danger: true },
+    { kind: "delete", label: "会話を削除", danger: true },
   ]);
   assert.equal(sessionRowActions({ pinned: true })[0]?.label, "ピン留めを解除");
   // 実行中・圧縮中・片付け中は無効にし、理由を説明行へ出す (項目ごと隠さない)
@@ -77,7 +77,7 @@ test("出し分け: セッション行で必要な操作を返す", () => {
       descriptionKind: "disclosure",
       disabled: true,
     },
-    { kind: "delete", label: "セッションを削除", danger: true },
+    { kind: "delete", label: "会話を削除", danger: true },
   ]);
   // 履歴のクリアは削除の手前に出し、止める理由を説明行へ出す (項目ごと隠さない)
   assert.deepEqual(sessionRowActions({ canClearHistory: true }), [
@@ -90,7 +90,7 @@ test("出し分け: セッション行で必要な操作を返す", () => {
       descriptionKind: "disclosure",
       disabled: false,
     },
-    { kind: "delete", label: "セッションを削除", danger: true },
+    { kind: "delete", label: "会話を削除", danger: true },
   ]);
   const blocked = sessionRowActions({ canClearHistory: true, clearHistoryBlockedReason: "実行中です" });
   assert.deepEqual(
@@ -144,8 +144,8 @@ test("説明の区分: 分類の無い説明は開示として扱う", () => {
 
 test("セッションの削除確認は対象のタイトルを出し、リネームは現在のタイトルを初期値にする", () => {
   const remove = sessionDeleteConfirmRequest("決済画面の検証");
-  assert.equal(remove.title, "セッションを削除");
-  assert.deepEqual(remove.subject, { label: "削除するセッション", value: "決済画面の検証" });
+  assert.equal(remove.title, "会話を削除");
+  assert.deepEqual(remove.subject, { label: "削除する会話", value: "決済画面の検証" });
   assert.equal(remove.confirmLabel, "削除する");
   assert.ok(remove.danger, "削除は danger にする");
   // 一覧が古くてタイトルが取れない行でも確認は出す (対象の行を省くだけ)
@@ -187,7 +187,7 @@ test("セッション行はピン状態を示し、⋯ に切替・改名・削�
   assert.equal(items.length, 3, "項目数が違う");
   const pin = html.indexOf("ピン留め");
   const rename = html.indexOf("名前を変更");
-  const remove = html.indexOf("セッションを削除");
+  const remove = html.indexOf("会話を削除");
   assert.ok(pin >= 0 && pin < rename && rename < remove, "並びが ピン留め → 名前を変更 → 削除 でない");
 
   const pinned = renderSessionRow({ pinned: true });
@@ -201,7 +201,7 @@ test("セッション行はピン状態を示し、⋯ に切替・改名・削�
   const withBell = renderSessionRow({ notify: true });
   assert.ok(withBell.includes('aria-label="通知オン"'), "通知のベルが行に残っていない");
   assert.ok(menuTrigger(withBell).includes('aria-label="テスト の操作"'));
-  assert.ok(menuTrigger(renderSessionRow({ title: "" })).includes('aria-label="無題のセッション の操作"'));
+  assert.ok(menuTrigger(renderSessionRow({ title: "" })).includes('aria-label="無題の会話 の操作"'));
 });
 
 test("引き継ぎの項目は操作の受け取りと揃った行だけに出て、無効な行は理由を出す", () => {

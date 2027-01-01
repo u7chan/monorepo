@@ -84,7 +84,7 @@ export function skillUsageCount(usage: SkillUsage | undefined, relativePath: str
 
 /** 一覧と詳細に出す集計の注記。何を数えていないかをここ 1 箇所で伝える */
 export const SKILL_USAGE_NOTE =
-  "ユーザー定義エージェントの定義から集計。既定の汎用アシスタントと既存セッションは対象外です。";
+  "ユーザー定義エージェントの定義から集計。既定の汎用アシスタントと既存の会話は対象外です。";
 
 /** カタログを取得できていない間の注記。0 人と断定しない */
 export const SKILL_USAGE_UNAVAILABLE_NOTE = "カタログを取得できていないため、使用中エージェント数を表示できません。";

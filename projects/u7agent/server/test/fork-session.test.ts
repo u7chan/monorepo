@@ -327,7 +327,7 @@ test("親の保存の失敗は 500 にし、読み直しへ進まない", async 
     const failed = fakePort({ saveError: "ENOSPC" });
     await assert.rejects(
       copyForkEntries(files, failed.port, { parent: record(), workdir: WORKDIR, boundaryId: "e1" }),
-      /セッションの保存に失敗しました: ENOSPC/,
+      /会話の保存に失敗しました: ENOSPC/,
     );
 
     const lingering = fakePort();
@@ -337,7 +337,7 @@ test("親の保存の失敗は 500 にし、読み直しへ進まない", async 
         workdir: WORKDIR,
         boundaryId: "e1",
       }),
-      /セッションの保存に失敗しました: EIO/,
+      /会話の保存に失敗しました: EIO/,
     );
   });
 });
@@ -382,7 +382,7 @@ test("子を書けなければ 500 にし、複製した実測と descriptor を
         entries: entries(1),
         workdir: WORKDIR,
       }),
-      /セッションの保存に失敗しました/,
+      /会話の保存に失敗しました/,
     );
     assert.deepEqual(calls, [`copyMetrics:${PARENT_ID}->${CHILD_ID}`, `deleteMetrics:${CHILD_ID}`]);
     assert.deepEqual(registered, []);

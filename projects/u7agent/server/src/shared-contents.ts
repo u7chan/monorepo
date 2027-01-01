@@ -88,7 +88,7 @@ const SCRIPT_PREFIX = "u7s-";
 
 export const SHARED_CONTENT_ACCOUNT_MISMATCH =
   "公開先の Cloudflare アカウントが現在の接続と一致しません。設定 → 共有 → 接続 を確認してください";
-export const SHARED_CONTENT_SESSION_REQUIRED = "セッションが削除されているため、この共有物は更新できません";
+export const SHARED_CONTENT_SESSION_REQUIRED = "会話が削除されているため、この共有物は更新できません";
 export const SHARED_CONTENT_SOURCE_REQUIRED = "公開するディレクトリが見つかりません";
 export const SHARED_CONTENT_SANDBOX_UNAVAILABLE = "サンドボックスが利用できないため公開できません";
 /** 公開の検証とプレビューの problems が同じ文言を使う (SPA の入口はルートの index.html だけ) */
@@ -1556,7 +1556,7 @@ export class SharedContentsService {
     const relative = this.#sourceRelativeToSession(sourcePath, sessionCwd);
     // 等値 (作業フォルダ自身の公開) は許す。外へ出る指定だけを拒否する
     if (relative.startsWith("..") || posix.isAbsolute(relative)) {
-      throw httpError(409, "公開元のディレクトリがセッションの作業フォルダ外へ移っています");
+      throw httpError(409, "公開元のディレクトリが会話の作業フォルダ外へ移っています");
     }
   }
 
@@ -1673,7 +1673,7 @@ export function resolveSharedContentSource(rootCwd: string, sessionCwd: string, 
     ? posix.relative(rootCwd, sessionCwd)
     : posix.normalize(sessionCwd).replace(/\/+$/, "");
   if (posix.isAbsolute(sessionRelative) || sessionRelative === ".." || sessionRelative.startsWith("../")) {
-    throw httpError(400, "セッションの作業フォルダがワークスペース外にあります");
+    throw httpError(400, "会話の作業フォルダがワークスペース外にあります");
   }
   const combined = posix.normalize(posix.join(sessionRelative, normalized)).replace(/\/+$/, "");
   if (

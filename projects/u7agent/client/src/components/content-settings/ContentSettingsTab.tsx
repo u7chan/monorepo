@@ -438,7 +438,7 @@ export function ContentSettingsTab({
 
         <section className="grid gap-1 border-t border-line pt-3 text-2xs leading-relaxed text-ink-muted">
           <p>
-            画像・音声・BGM は上部の [有効] で一括停止。<strong>既存のセッション</strong>にも即時反映。OFF
+            画像・音声・BGM は上部の [有効] で一括停止。<strong>既存の会話</strong>にも即時反映。OFF
             中に作った会話は再開後は新規会話が必要です（キー・選択は保持）。
           </p>
           <p>

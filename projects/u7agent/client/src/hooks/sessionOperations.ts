@@ -55,7 +55,7 @@ export async function renameSessionTitle(id: string, deps: RenameSessionDeps): P
     const result = await deps.rename(id, next);
     deps.applyTitle(result.sessionId, result.title);
   } catch (error) {
-    deps.dispatch({ type: "setActivity", text: `セッション名を変更できませんでした。${messageFor(error)}` });
+    deps.dispatch({ type: "setActivity", text: `会話の名前を変更できませんでした。${messageFor(error)}` });
   }
 }
 
@@ -88,7 +88,7 @@ export async function removeSession(id: string, deps: DeleteSessionDeps): Promis
     await deps.remove(id, { deleteFiles });
   } catch (error) {
     console.error(error);
-    deps.dispatch({ type: "setActivity", text: `セッションを削除できませんでした。${messageFor(error)}` });
+    deps.dispatch({ type: "setActivity", text: `会話を削除できませんでした。${messageFor(error)}` });
     definiteFailure = apiFailureStatus(error) !== undefined;
   }
   const list = await deps.refreshSessionsNow();

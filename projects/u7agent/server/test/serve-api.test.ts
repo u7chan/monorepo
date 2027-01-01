@@ -105,7 +105,7 @@ test("ランタイムは会話未選択でも全体の状態を取得し、所�
     await bff.app.request("/api/serve/start", jsonPost({ sessionId: first }));
     const status = await jsonBody(await bff.app.request("/api/serve/runtime/status"));
     assert.equal(RuntimeServeStatusSchema.safeParse(status).success, true);
-    assert.deepEqual(status.owner, { sessionId: first, title: "無題のセッション", spaceId: "default" });
+    assert.deepEqual(status.owner, { sessionId: first, title: "無題の会話", spaceId: "default" });
     assert.deepEqual(status.command, { cwd: "", command: "pnpm dev" });
     const conflict = await bff.app.request("/api/serve/runtime/stop", jsonPost({ generation: "stale" }));
     assert.equal(conflict.status, 409);
@@ -151,7 +151,7 @@ test("実行状況からの起動は別スペースの会話も起動し、実�
   assert.equal(started.status, 200);
   const status = await jsonBody(started);
   assert.equal(RuntimeServeStatusSchema.safeParse(status).success, true);
-  assert.deepEqual(status.owner, { sessionId: created.sessionId, title: "無題のセッション", spaceId: target.id });
+  assert.deepEqual(status.owner, { sessionId: created.sessionId, title: "無題の会話", spaceId: target.id });
   assert.deepEqual(status.command, { cwd: created.cwd, command: "pnpm dev" });
   assert.deepEqual(await jsonBody(await bff.app.request("/api/serve/runtime/status")), status);
 
@@ -220,7 +220,7 @@ test("起動元が他会話スペースのサービスはスペース削除を�
   assert.equal((await bff.app.request(`/api/sessions/${keepSession.sessionId}?spaceId=${keep.id}`)).status, 200);
   const runtime = await jsonBody(await bff.app.request("/api/serve/runtime/status"));
   assert.equal(runtime.reachable, true);
-  assert.deepEqual(runtime.owner, { sessionId: keepSession.sessionId, title: "無題のセッション", spaceId: keep.id });
+  assert.deepEqual(runtime.owner, { sessionId: keepSession.sessionId, title: "無題の会話", spaceId: keep.id });
 });
 
 test("スペース削除の稼働判定は状態のキャッシュを読まない", async (t) => {
@@ -279,7 +279,7 @@ test("他会話の所有者は 403、照合不一致は 409 にする", async ()
     const started = await jsonBody(await bff.app.request("/api/serve/start", jsonPost({ sessionId: first })));
     // 閲覧中の会話から見れば他会話が公開中 (起動の実績はあるので操作は出る)
     const seen = await jsonBody(await bff.app.request(`/api/serve/status?sessionId=${second}`));
-    assert.deepEqual(seen.owner, { kind: "other", title: "無題のセッション" });
+    assert.deepEqual(seen.owner, { kind: "other", title: "無題の会話" });
 
     const forbidden = await bff.app.request(
       "/api/serve/stop",
@@ -666,7 +666,7 @@ test("デバッグ一覧は起動元と起動時の値を返し、追跡外は�
       servers: [
         {
           port: started,
-          owner: { sessionId: first, title: "無題のセッション", spaceId: "default" },
+          owner: { sessionId: first, title: "無題の会話", spaceId: "default" },
           command: DEBUG_COMMAND,
           startedAt: sandbox.state.launchStartedAt,
         },

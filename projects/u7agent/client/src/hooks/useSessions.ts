@@ -47,7 +47,7 @@ import { runtimeStatusForError, type RuntimeStatus } from "./runtimeStatus";
 
 /** 開けなかった理由。サーバーの 409 は「どのファイルが壊れているか」を含む */
 function sessionOpenFailureText(error: unknown): string {
-  return error instanceof ApiError ? error.message : "セッションを開けませんでした";
+  return error instanceof ApiError ? error.message : "会話を開けませんでした";
 }
 
 export type UseSessionsParams = {

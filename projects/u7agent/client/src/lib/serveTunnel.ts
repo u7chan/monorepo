@@ -33,7 +33,7 @@ export const SERVE_TUNNEL_NOTICE_ITEMS: readonly string[] = [
 ];
 
 const UNKNOWN = "不明";
-const UNTITLED = "無題のセッション";
+const UNTITLED = "無題の会話";
 const START_FAILED = "共有を開始できませんでした。接続を確認して、もう一度お試しください。";
 const FAILED_FALLBACK = "共有を開始できませんでした。時間を置いてから再試行してください。";
 const END_TEXT = {

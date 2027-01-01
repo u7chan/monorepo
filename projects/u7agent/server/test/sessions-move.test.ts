@@ -380,7 +380,7 @@ test("allows the same space and keeps the scratch invariant", async () => {
       (await bff.store.resolve(id))!.workdir = ".u7agent/sessions/other";
       const nonScratch = await moveTo(bff, id, space);
       assert.equal(nonScratch.status, 400);
-      assert.match((await jsonBody(nonScratch)).error, /セッション専用の作業フォルダ/);
+      assert.match((await jsonBody(nonScratch)).error, /会話専用の作業フォルダ/);
     } finally {
       await bff.close();
     }
@@ -776,7 +776,7 @@ test("rejects a live record whose workdir is not the scratch path", async () => 
       await store.init();
       const record = await store.create({ spaceId: "space-0000000000000001" });
       record.workdir = ".u7agent/sessions/other";
-      await assert.rejects(store.move(record.id, "default"), /セッション専用の作業フォルダ/);
+      await assert.rejects(store.move(record.id, "default"), /会話専用の作業フォルダ/);
       assert.deepEqual(sandbox.moves, []);
     } finally {
       await store.close();

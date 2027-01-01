@@ -663,8 +663,7 @@ test("保存に失敗しても compaction と終端 resync を配り、同期 PO
 
   await assert.rejects(
     () => store.compact(record),
-    (error: StoreError) =>
-      error.statusCode === 500 && (error.message ?? "").startsWith("セッションの保存に失敗しました: "),
+    (error: StoreError) => error.statusCode === 500 && (error.message ?? "").startsWith("会話の保存に失敗しました: "),
   );
 
   assert.deepEqual(

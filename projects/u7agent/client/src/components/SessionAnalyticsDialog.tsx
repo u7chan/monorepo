@@ -369,7 +369,7 @@ export function SessionAnalyticsDialog({
       <header className="flex shrink-0 items-start justify-between gap-3 border-b border-line px-4 py-3.5">
         <div className="min-w-0">
           <h2 className="text-md font-semibold text-ink-strong">会話の分析</h2>
-          <p className="truncate text-1xs text-ink-soft">{title || "無題のセッション"}</p>
+          <p className="truncate text-1xs text-ink-soft">{title || "無題の会話"}</p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <ReloadButton onClick={() => void reload()} disabled={loading} className="singleColumn:min-h-11">

@@ -213,7 +213,7 @@ const HISTORY_CLEANUP_PENDING_MESSAGE =
   "前回の会話履歴の片付けが残っています。会話を開いてから、もう一度お試しください";
 /** クリアの確認より前に会話の状態が変わったときの共通文言 (クライアントは自動再試行しない) */
 const HISTORY_CHANGED_MESSAGE = "会話履歴が別の操作で変わりました。開き直してから、もう一度お試しください";
-const NO_UNTITLED_TITLE = "無題のセッション";
+const NO_UNTITLED_TITLE = "無題の会話";
 /** 旧形式の分岐などで作業フォルダ / 添付を共有している会話を、別のスペースへ運べない理由 */
 const SHARED_PLACEMENT_MESSAGE =
   "同じ作業フォルダまたは添付を共有している会話があるため、別のスペースへは引き継げません。" +
@@ -1313,7 +1313,7 @@ export class SessionStore {
       live.notify = notify;
       // 成否は今回の保存の戻り値で判定する (persistError は過去の不調を保持し得る)
       const failure = await this.persist(live, { jsonl: false });
-      if (failure !== undefined) throw httpError(500, `セッションの保存に失敗しました: ${failure}`);
+      if (failure !== undefined) throw httpError(500, `会話の保存に失敗しました: ${failure}`);
       return { sessionId: live.id, notify: live.notify };
     }
     return this.updateUnloadedMeta(
@@ -1348,7 +1348,7 @@ export class SessionStore {
         await this.persist(record, { jsonl: false });
       }
       this.emitResync(record);
-      throw httpError(500, `セッションの保存に失敗しました: ${this.masker.mask(failure)}`);
+      throw httpError(500, `会話の保存に失敗しました: ${this.masker.mask(failure)}`);
     }
     if (record.networkApproval === "auto") {
       for (const [toolCallId, pending] of record.questions) {
@@ -1376,7 +1376,7 @@ export class SessionStore {
         await this.persist(record, { jsonl: false });
       }
       this.emitResync(record);
-      throw httpError(500, `セッションの保存に失敗しました: ${this.masker.mask(failure)}`);
+      throw httpError(500, `会話の保存に失敗しました: ${this.masker.mask(failure)}`);
     }
     this.emitResync(record);
   }
@@ -1417,7 +1417,7 @@ export class SessionStore {
       try {
         await write;
       } catch (error) {
-        throw httpError(500, `セッションの保存に失敗しました: ${messageFor(error)}`);
+        throw httpError(500, `会話の保存に失敗しました: ${messageFor(error)}`);
       } finally {
         if (this.lifecycle.get(id) === write) this.lifecycle.delete(id);
       }
@@ -1448,7 +1448,7 @@ export class SessionStore {
         this.descriptors.set(id, live.meta);
         // 後続の通常保存が失敗した変更を引き継がないよう、旧値も直列化して確定する。
         await this.persist(live, { jsonl: false });
-        throw httpError(500, `セッションの保存に失敗しました: ${failure}`);
+        throw httpError(500, `会話の保存に失敗しました: ${failure}`);
       }
       return { sessionId: live.id, pinned: live.pinned };
     }
@@ -1478,7 +1478,7 @@ export class SessionStore {
       this.titleProgress.cancel(live);
       // 成否は今回の保存の戻り値で判定する (persistError は過去の不調を保持し得る)
       const failure = await this.persist(live, { jsonl: false });
-      if (failure !== undefined) throw httpError(500, `セッションの保存に失敗しました: ${failure}`);
+      if (failure !== undefined) throw httpError(500, `会話の保存に失敗しました: ${failure}`);
       return { sessionId: live.id, title: live.title };
     }
     return this.updateUnloadedMeta(
@@ -1659,7 +1659,7 @@ export class SessionStore {
     });
     if (failure !== undefined) {
       next.dispose?.();
-      throw httpError(500, `セッションの保存に失敗しました: ${this.masker.mask(failure)}`);
+      throw httpError(500, `会話の保存に失敗しました: ${this.masker.mask(failure)}`);
     }
     // 削除の予約中は meta を書かずに成功扱いで戻る。削除が中断しても食い違わないよう、書けたかどうかで決める
     const skipped = record.writer !== undefined && record.meta.agent !== resolved.agentInfo;
@@ -1994,7 +1994,7 @@ export class SessionStore {
       } else if (failure !== undefined) {
         this.emitResync(record);
         if (reverted) await this.persist(record);
-        throw httpError(500, `セッションの保存に失敗しました: ${this.masker.mask(failure)}`);
+        throw httpError(500, `会話の保存に失敗しました: ${this.masker.mask(failure)}`);
       }
       this.emitResync(record);
       // 置換の送信だけは、rewinding を解いてから同じ tick で開始する
@@ -2968,7 +2968,7 @@ export class SessionStore {
     if (!runCompact) throw httpError(501, "このランタイムは手動圧縮に対応していません");
     // 実効 busy は BFF の flag で見る。SDK の isIdle はキュー / 設定変更を知らないため併せて見る
     if (this.isBusy(record) || session.isStreaming || session.isIdle === false || record.changingSettings) {
-      throw httpError(409, "セッションが実行中のため圧縮できません");
+      throw httpError(409, "会話が実行中のため圧縮できません");
     }
     // 配信は直後の開始の resync に載せる
     this.applyModelDefinition(record);
@@ -3025,7 +3025,7 @@ export class SessionStore {
       if (saveError !== undefined) {
         const reason = this.masker.mask(saveError);
         saveFailure = {
-          error: httpError(500, `セッションの保存に失敗しました: ${reason}`),
+          error: httpError(500, `会話の保存に失敗しました: ${reason}`),
           text: `コンテキストを圧縮しましたが、保存に失敗しました: ${reason}`,
         };
       } else {
@@ -3167,7 +3167,7 @@ export class SessionStore {
         this.emitResync(record);
         // 取り除いた材料を meta にも戻す (失敗しても次の保存が record から書き直す)
         if (reverted) await this.persist(record, { jsonl: false });
-        throw httpError(500, `セッションの保存に失敗しました: ${this.masker.mask(failure)}`);
+        throw httpError(500, `会話の保存に失敗しました: ${this.masker.mask(failure)}`);
       }
       const agentRefreshed = await this.refreshAgentAfterReset(record);
       this.emitResync(record);
@@ -3473,7 +3473,7 @@ export class SessionStore {
     return {
       sessionId: meta.id,
       spaceId: meta.spaceId ?? "default",
-      title: meta.title || "無題のセッション",
+      title: meta.title || "無題の会話",
       titleSummary: titleSummaryOf(
         { origin: titleOriginOf(meta), attempt: settledTitleAttemptOf(meta.titleAttempt) },
         this.masker,
@@ -3501,9 +3501,9 @@ export class SessionStore {
   /** 一覧に出る会話のタイトル。未知の会話は undefined */
   titleOfId(id: string): string | undefined {
     const record = this.records.get(id);
-    if (record) return record.title || "無題のセッション";
+    if (record) return record.title || "無題の会話";
     const meta = this.descriptors.get(id);
-    return meta ? meta.title || "無題のセッション" : undefined;
+    return meta ? meta.title || "無題の会話" : undefined;
   }
 
   /**
@@ -3575,7 +3575,7 @@ export class SessionStore {
         if (plan.kind !== "ok") {
           const message =
             plan.kind === "missing"
-              ? "このセッションには削除できる作業フォルダがありません"
+              ? "この会話には削除できる作業フォルダがありません"
               : "他の会話と共有している作業フォルダまたは添付は削除できません";
           throw httpError(409, message);
         }
@@ -3737,7 +3737,7 @@ export class SessionStore {
     const target = spaceIdOf(targetSpaceId);
     const memo = options.memo === true;
     if (this.storeError) throw httpError(503, `会話ストアを利用できません: ${this.storeError}`);
-    if (!this.storeDir) throw httpError(503, "セッションの移動には会話ストアが必要です");
+    if (!this.storeDir) throw httpError(503, "会話の移動には会話ストアが必要です");
     if (!this.moveSandbox || !this.workspace || !this.handoffSandbox) {
       throw httpError(503, SANDBOX_SETUP_REQUIRED_MESSAGE);
     }
@@ -3759,10 +3759,10 @@ export class SessionStore {
       throw httpError(409, SHARED_PLACEMENT_MESSAGE);
     }
     if (moving && fromWorkdir !== this.scratchOf(id, fromSpace)) {
-      throw httpError(400, "移動できるのはセッション専用の作業フォルダだけです");
+      throw httpError(400, "移動できるのは会話専用の作業フォルダだけです");
     }
     if (live && (this.isBusy(live) || live.session.isStreaming || live.changingSettings)) {
-      throw httpError(409, "実行中・キュー中・設定変更中のセッションは引き継げません");
+      throw httpError(409, "実行中・キュー中・設定変更中の会話は引き継げません");
     }
 
     const storeDir = this.storeDir;
@@ -3837,7 +3837,7 @@ export class SessionStore {
     }
     return {
       sessionId: id,
-      title: updated.title || "無題のセッション",
+      title: updated.title || "無題の会話",
       spaceId: target,
       memo: prepared !== undefined,
       cleanupPending: result.cleanupPending,
@@ -4018,10 +4018,7 @@ export class SessionStore {
     if (live) {
       const awaiting = [...live.questions.values()].some((pending) => !pending.settled);
       if (this.isBusy(live) || live.session.isStreaming || live.changingSettings || live.stopping || awaiting) {
-        throw httpError(
-          409,
-          "実行中・回答待ち・キュー待ち・圧縮中・設定変更中・停止処理中のセッションは履歴を消せません",
-        );
+        throw httpError(409, "実行中・回答待ち・キュー待ち・圧縮中・設定変更中・停止処理中の会話は履歴を消せません");
       }
     }
     if ((meta.historyGeneration ?? "") !== expectHistoryGeneration) throw httpError(409, HISTORY_CHANGED_MESSAGE);
@@ -4120,7 +4117,7 @@ export class SessionStore {
     if (meta.handoffCleanup) throw httpError(409, HANDOFF_CLEANUP_PENDING_MESSAGE);
     // busy は引き継ぎと同じ条件。境界より後に受付された送信を子へ含めないため、ここで断る
     if (this.isBusy(parent) || parent.session.isStreaming || parent.changingSettings || parent.stopping) {
-      throw httpError(409, "実行中・キュー中・圧縮中・設定変更中のセッションは分岐できません");
+      throw httpError(409, "実行中・キュー中・圧縮中・設定変更中の会話は分岐できません");
     }
     // ここで境界を固定する。送信ルートはスキル展開を await してから postMessage するため、
     // lifecycle を押さえるだけでは境界を保証できない

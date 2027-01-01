@@ -91,7 +91,7 @@ test("無効のときはスイッチが切り、モデルへ返る固定文言�
   assert.match(html, /role="switch"[^>]*aria-checked="false"/);
   assert.ok(html.includes(">停止中<"), "停止中は warn のバッジで出す");
   assert.ok(html.includes(WEB_SEARCH_DISABLED_MESSAGE), "モデルへ返る文言をそのまま出す");
-  assert.ok(html.includes("既存のセッション"), "既存の会話にも効くことを書く");
+  assert.ok(html.includes("既存の会話"), "既存の会話にも効くことを書く");
   assert.ok(
     html.includes("テスト検索も実行できず、クエリは Exa（mcp.exa.ai）へ送信されません"),
     "無効時は送らない旨に切り替える",

@@ -11,7 +11,7 @@
 
 | 画面 | 役割 | 内容 |
 | --- | --- | --- |
-| 設定 → ランタイム（表示専用）。サービス（既定、`/settings/runtime`）/ 環境（`/settings/runtime/environment`）/ 診断（`/settings/runtime/diagnostics`）の 3 タブ | 公開サービスの操作と環境診断 | サービス: 公開中のサービスの確認・停止。環境: 接続状態 / 利用中のモデル / 外部連携 / 実行環境 / 利用可能なコマンド / SDK バージョン。診断: セッション診断 |
+| 設定 → ランタイム（表示専用）。サービス（既定、`/settings/runtime`）/ 環境（`/settings/runtime/environment`）/ 診断（`/settings/runtime/diagnostics`）の 3 タブ | 公開サービスの操作と環境診断 | サービス: 公開中のサービスの確認・停止。環境: 接続状態 / 利用中のモデル / 外部連携 / 実行環境 / 利用可能なコマンド / SDK バージョン。診断: 会話の診断 |
 | 設定 → モデル（編集可） | モデルを選ぶ（`/settings/models`。既定）/ プロバイダー（`/settings/models/providers`）の 2 タブ | モデル候補の選択とアプリ既定モデル / 既定 Effort、provider ごとの認証状態、APIキーの登録・上書き・削除、メモの保存、再同期、カタログの利用可能数。モデル一覧の重複表示は持たない |
 | 設定 → コンテンツ生成 | 画像（`/settings/content`）/ TTS（`/settings/content/speech`）/ BGM（`/settings/content/bgm`） | 共有APIキーと画像・TTSの選択、[BGM固定モデルの表示](bgm-generation.md)。タブの語彙の正は `client/src/lib/settingsNav.ts` |
 | 設定 → Web 検索（編集可）（`/settings/web-search`） | 検索の実行時設定 | `web_search` の実行時トグル・既定 provider・provider ごとの APIキー（[web-search.md](web-search.md#実行時トグル)） |

@@ -276,7 +276,7 @@ export function SharedContentRow({
           }}
           className="min-w-0 break-words text-accent underline underline-offset-2"
         >
-          {session.title || "無題のセッション"}
+          {session.title || "無題の会話"}
         </a>
       </MetaItem>,
     );
@@ -295,7 +295,7 @@ export function SharedContentRow({
     hints.push("状態が確定するまで停止だけできます。");
   }
   if (sessionMissing) {
-    hints.push("セッションが削除済みのため、更新だけ利用できません。");
+    hints.push("会話が削除済みのため、更新だけ利用できません。");
   }
 
   return (

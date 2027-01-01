@@ -360,7 +360,7 @@ test("アプリ全体の有効 / 無効とキーの状態は、タブを変え�
   // タブ固有の設定（本文の畳み）には持たない
   const html = render(contentSettings());
   assert.equal(html.includes("有効 / 無効"), false, "本文の設定へは戻さない");
-  assert.equal(html.includes("既存のセッション</strong>にも"), true, "効き方は本文の注記で読める");
+  assert.equal(html.includes("既存の会話</strong>にも"), true, "効き方は本文の注記で読める");
 });
 
 test("無効のときはスイッチを [無効] にし、モデルへ返る文言を帯の直下に出す", () => {
