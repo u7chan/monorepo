@@ -76,13 +76,12 @@ test("描画: マイクを使えないときは出さない", () => {
 });
 
 test("描画: 音声が待機なら主ボタンの出し分けは従来どおり", () => {
-  // What: マイクが並んでも、送るものが無い実行中の ■ の主スロット入りは変えない
+  // What: マイクが並んでも、入力が空の実行中の ■ への入替えは変えない
   const html = render({ voiceInputAvailable: true, stopVisible: true });
   const stop = html.indexOf('aria-label="停止');
   const mic = at(html, "音声入力を開始");
   assert.ok(stop >= 0, "停止を出す");
   assert.ok(mic < stop, "マイクを停止の左に置く");
-  assert.match(html.slice(html.lastIndexOf("<", stop), html.indexOf(">", stop)), /data-stop-slot="primary"/);
   assert.equal(at(html, "送信"), -1, "押せる操作が停止だけなら ↑ を残さない");
 });
 

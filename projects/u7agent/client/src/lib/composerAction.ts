@@ -1,13 +1,12 @@
 /**
- * 入力欄の主ボタン (送信 ↑ / 停止 ■) の出し分け。送れるものがあるときは ↑ を主に残し ■ を控えにする
- * (例外と保留時間の根拠は docs/ui-layout.md)。録音中は音声の操作を終えるまで主スロットを占有する。
+ * 入力欄の主ボタン (送信 ↑ / 停止 ■) の出し分け。1 スロットで兼用し、実行中で入力が空のときだけ ■ へ
+ * 切り替える (保留時間の根拠は docs/ui-layout.md)。録音中は音声の操作を終えるまで主スロットを占有する。
  */
 
-/** 入力欄の主スロットに出す操作。`send` = ↑ だけ / `stop` = ■ だけ / `sendAndStop` = ■ (控え) + ↑ */
+/** 入力欄の主スロットに出す操作。`send` = ↑ / `stop` = ■ / 音声の操作中 3 種 */
 export type ComposerAction =
   | "send"
   | "stop"
-  | "sendAndStop"
   /** マイク許可待ち・接続中。主 = 取消 */
   | "voiceCancel"
   /** 録音中。主 = 録音停止 ● */
@@ -18,42 +17,23 @@ export type ComposerAction =
 export type ComposerActionInput = {
   /** 実行中 / 圧縮中 / 待機キューあり (停止できる状態か) */
   stopVisible: boolean;
-  /** 本文 / 添付 / 定型チップのいずれかがあり、送れる状態か */
-  sendable: boolean;
-  /** 実行中以外の理由で送信が止まっているか (回答待ち / モデル未設定 / 添付のアップロード中) */
-  sendBlocked: boolean;
-  /** 送信直後の保留中か (入れ替えた位置を続けて押すと、実行と待機キューが落ちる) */
+  /** 本文 / 添付 (アップロード中・失敗を含む) / 定型チップのいずれかがあるか */
+  hasInput: boolean;
+  /** 送信・録音の終了直後の保留中か (入れ替えた位置の二度押しで停止へ届かせない) */
   stopPrimaryHeld: boolean;
-  /** 音声入力の状態。`idle` (音声が待機) のときだけ上の 4 つの規則を使う */
+  /** 音声入力の状態。`idle` (音声が待機) のときだけ送信 / 停止の規則を使う */
   voicePhase?: "idle" | "connecting" | "recording" | "finalizing";
 };
 
 export function composerAction({
   stopVisible,
-  sendable,
-  sendBlocked,
+  hasInput,
   stopPrimaryHeld,
   voicePhase = "idle",
 }: ComposerActionInput): ComposerAction {
-  // `voicePhase` が `idle` のときは、下の送信 / 停止の規則をそのまま使う (録音のために run と待機キューの
-  // 停止導線を落とさない)
   if (voicePhase === "connecting") return "voiceCancel";
   if (voicePhase === "recording") return "voiceStop";
   if (voicePhase === "finalizing") return "voiceFinalizing";
-  if (!stopVisible) return "send";
-  if (sendable || sendBlocked || stopPrimaryHeld) return "sendAndStop";
+  if (!stopVisible || hasInput || stopPrimaryHeld) return "send";
   return "stop";
-}
-
-/**
- * 既存の停止 ■ を副スロットへ出すか。音声の操作中も、run / 圧縮 / 待機キューが残っている間は
- * 押せる位置へ残す (主スロットは音声が使い、run を止めたいときの逃げ道を消さない)。
- */
-export function composerSecondaryStop(action: ComposerAction): boolean {
-  return action === "sendAndStop" || action === "voiceCancel" || action === "voiceStop" || action === "voiceFinalizing";
-}
-
-/** 主スロットが ■ (実行の停止) か。録音停止 ● と取り違えないよう、印を分けて持つ */
-export function composerPrimaryStop(action: ComposerAction): boolean {
-  return action === "stop";
 }

@@ -19,7 +19,7 @@ import { githubPublishRecovery, type ComposerSettings } from "../lib/composerSet
 import type { SessionSkillsState } from "../hooks/useSessionSkills";
 import { pastedImageFiles } from "../lib/clipboardImages";
 import { cn } from "../lib/cn";
-import { composerAction, composerPrimaryStop, composerSecondaryStop } from "../lib/composerAction";
+import { composerAction } from "../lib/composerAction";
 import { composerMenuSections, type ComposerMenuInput, type ComposerMenuKind } from "../lib/composerMenu";
 import { composerFocusAfterSend, hasCoarsePointer } from "../lib/composerFocus";
 import { shouldSubmitOnEnter } from "../lib/composerKeys";
@@ -565,13 +565,11 @@ export function Composer({
   const sendable = value.trim().length > 0 || hasAttachment || suggestion !== null;
   const action = composerAction({
     stopVisible,
-    sendable,
-    // アップロード中は「送るものがあるのに送れない」状態なので、停止を主スロットへ上げない
-    sendBlocked: Boolean(settings.sendBlockedReason) || attachmentsBusy,
+    // アップロード中や失敗した添付チップが残っている間も入力ありとみなし、送信側を保つ
+    hasInput: sendable || attachmentsBusy,
     stopPrimaryHeld: sendHold.held || voice.hold,
     voicePhase: voice.phase,
   });
-  const stopPrimary = composerPrimaryStop(action);
   const showMicrophone = voiceInputAvailable && !voice.busy;
   // 待機件数の正は直上ブロック。ボタンは破棄する範囲だけを示し、数を二重に出さない
   const stopButton = (
@@ -579,16 +577,10 @@ export function Composer({
       type="button"
       aria-label={queueDepth > 0 ? "停止（待機中の送信も破棄）" : "停止"}
       title={queueDepth > 0 ? "実行を中断し、待機中の送信も破棄します" : "実行を中断します"}
-      // 主 / 控えの別を印で出す (描画のテストを色の class に依存させないため)
-      data-stop-slot={stopPrimary ? "primary" : "secondary"}
       onClick={onStop}
       className={cn(
-        "grid shrink-0 cursor-pointer place-items-center rounded-full transition-colors",
-        // 円の大きさは送信と同じにする (入替えで位置と寸法が動くと、指が別の操作を拾う)。
-        // 主 / 控えの差は塗りと枠だけにする
-        stopPrimary
-          ? "bg-accent text-on-accent hover:brightness-110"
-          : "border border-line text-ink-soft hover:border-warn/50 hover:text-warn",
+        // 円の大きさは送信と同じにする (入替えで位置と寸法が動くと、指が別の操作を拾う)
+        "grid shrink-0 cursor-pointer place-items-center rounded-full bg-accent text-on-accent transition-colors hover:brightness-110",
         singleColumn ? "size-9" : "size-8",
       )}
     >
@@ -913,8 +905,7 @@ export function Composer({
                   onReload={onReloadSkills}
                 />
                 {showMicrophone ? <VoiceInputStartButton singleColumn={singleColumn} onClick={voice.start} /> : null}
-                {composerSecondaryStop(action) && stopVisible ? stopButton : null}
-                {stopPrimary ? (
+                {action === "stop" ? (
                   stopButton
                 ) : action === "voiceCancel" ? (
                   <VoiceInputCancelButton singleColumn={singleColumn} onClick={voice.cancel} />
