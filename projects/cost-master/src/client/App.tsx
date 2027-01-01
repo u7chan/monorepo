@@ -277,14 +277,18 @@ function headingOf(unit: CostUnit | null, kind: CostKind): { title: string; capt
     : UNIT_HEADING[unit];
 }
 
-function emptyMessage(view: ListView): string {
+function emptyMessage(view: ListView, hasPrices: boolean): string {
   if (view.query.trim() !== "") {
     return "条件に合うモデルがありません。";
   }
 
-  return view.onlyHidden
-    ? `一覧に出さない${KIND_LABEL[view.kind]}のモデルはありません。`
-    : `${KIND_LABEL[view.kind]}のモデルがありません。`;
+  if (view.onlyHidden) {
+    return `一覧に出さない${KIND_LABEL[view.kind]}のモデルはありません。`;
+  }
+
+  return hasPrices
+    ? `${KIND_LABEL[view.kind]}のモデルがありません。`
+    : "価格が宣言されているモデルがありません。prices.json をアップロードしてください。";
 }
 
 function ModelList({
@@ -307,14 +311,16 @@ function ModelList({
   onSaveNote: SaveNote;
 }) {
   const groups = groupByModel(payload.models);
+  const hiddenMissingCount = missingJudgments.filter((row) => !row.enabled).length;
 
-  if (groups.length === 0) {
+  // prices.json が空でも、非表示のマスタ外モデルが残っている間は操作できるようにツールバーを残す
+  if (groups.length === 0 && hiddenMissingCount === 0) {
     return <p class="panel empty">価格が宣言されているモデルがありません。prices.json をアップロードしてください。</p>;
   }
 
   const counts = countByKind(groups);
   const addedSet = new Set(addedModelIds);
-  const hiddenCount = groups.filter((group) => group.kind === view.kind && !group.enabled).length;
+  const hiddenCount = groups.filter((group) => group.kind === view.kind && !group.enabled).length + hiddenMissingCount;
   const sections = buildSections(filterGroups(groups, view), view.sort);
   const missing = view.onlyHidden ? filterMissingJudgments(missingJudgments, view.query) : [];
 
@@ -360,7 +366,9 @@ function ModelList({
           出さない {hiddenCount}
         </button>
       </div>
-      {sections.length === 0 && missing.length === 0 ? <p class="empty">{emptyMessage(view)}</p> : null}
+      {sections.length === 0 && missing.length === 0 ? (
+        <p class="empty">{emptyMessage(view, groups.length > 0)}</p>
+      ) : null}
       {sections.map(({ unit, entries }) => {
         const heading = headingOf(unit, view.kind);
         const id = `section-${unit ?? "name"}`;
