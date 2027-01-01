@@ -24,8 +24,16 @@ export type SlashItem =
   | ({ type: "command"; key: string } & SlashCommand)
   | { type: "skill"; key: string; name: string; label: string; description: string; disabled: false };
 
+export type SlashSection = {
+  key: string;
+  label: string;
+  github: boolean;
+  kind: "commands" | "skills";
+  items: SlashItem[];
+};
+
 export type SlashMenu = {
-  sections: { key: "commands" | "skills"; label: string; items: SlashItem[] }[];
+  sections: SlashSection[];
   items: SlashItem[];
   /** スキルを出せない理由や読込中の 1 行 */
   notice: { text: string; warn: boolean } | null;
@@ -73,29 +81,46 @@ function slashToken(value: string, caret: number, skills: ComposerMenuInput["ski
   return { query: token.slice(1), lead, after: rest.slice(token.length), leadingSkills: names };
 }
 
-function skillItems(token: SlashToken, input: ComposerMenuInput, recentSkills: readonly string[]): SlashItem[] {
+function skillSections(token: SlashToken, input: ComposerMenuInput, recentSkills: readonly string[]): SlashSection[] {
   if (input.skills.status !== "ready") return [];
   const query = normalizeQuery(token.query);
   // `/sk` のように `skill:` を打っている途中は、全件を残したまま名前の一致を上に出す
   const typingPrefix = SKILL_PREFIX.startsWith(query);
   const term = query.startsWith(SKILL_PREFIX) ? query.slice(SKILL_PREFIX.length) : query;
   const view = sessionSkillsView(input.skills.skills, typingPrefix ? "" : term, recentSkills);
-  const byName = new Map(view.groups.flatMap((group) => group.skills).map((skill) => [skill.name, skill]));
   const rank = (name: string) => {
     const lower = name.toLowerCase();
     return lower.startsWith(term) ? 0 : lower.includes(term) ? 1 : 2;
   };
-  return [...byName.values()]
-    .filter((skill) => !token.leadingSkills.includes(skill.name))
-    .sort((a, b) => rank(a.name) - rank(b.name))
-    .map((skill) => ({
+  const sections: { section: SlashSection; best: number }[] = [];
+  for (const group of view.groups) {
+    const sorted = group.skills
+      .filter((skill) => !token.leadingSkills.includes(skill.name))
+      .sort((a, b) => rank(a.name) - rank(b.name));
+    const top = sorted[0];
+    if (top === undefined) continue;
+    // 「最近使った」は元のセクションにも同じスキルが残るため、option の key / id を分ける
+    const keyPrefix = group.key === "recent" ? "recent:skill:" : "skill:";
+    const items: SlashItem[] = sorted.map((skill) => ({
       type: "skill",
-      key: `skill:${skill.name}`,
+      key: `${keyPrefix}${skill.name}`,
       name: skill.name,
       label: `/skill:${skill.name}`,
       description: skill.description,
       disabled: false,
     }));
+    sections.push({
+      section: {
+        key: `skills:${group.key}`,
+        label: group.label,
+        github: group.github,
+        kind: "skills",
+        items,
+      },
+      best: rank(top.name),
+    });
+  }
+  return sections.sort((a, b) => a.best - b.best).map(({ section }) => section);
 }
 
 /** 候補。出すものが無ければ null (Enter は通常の送信になる) */
@@ -114,13 +139,15 @@ export function slashMenu(
         .filter((command) => command.name.startsWith(`/${query}`) || matchesQuery(query, [command.label]))
         .map((command): SlashItem => ({ type: "command", key: command.name, ...command }))
     : [];
-  const skills = skillItems(token, input, recentSkills);
+  const skills = skillSections(token, input, recentSkills);
   const notice = query === "" || query.startsWith(SKILL_PREFIX) ? sessionSkillsNotice(input.skills) : null;
-  const items = [...commands, ...skills];
+  const sections: SlashSection[] = [];
+  if (commands.length > 0)
+    sections.push({ key: "commands", label: "コマンド", github: false, kind: "commands", items: commands });
+  if (skills.length > 0) sections.push(...skills);
+  else if (notice !== null) sections.push({ key: "skills", label: "スキル", github: false, kind: "skills", items: [] });
+  const items = sections.flatMap((section) => section.items);
   if (items.length === 0 && notice === null) return null;
-  const sections: SlashMenu["sections"] = [];
-  if (commands.length > 0) sections.push({ key: "commands", label: "コマンド", items: commands });
-  if (skills.length > 0 || notice !== null) sections.push({ key: "skills", label: "スキル", items: skills });
   return { sections, items, notice };
 }
 

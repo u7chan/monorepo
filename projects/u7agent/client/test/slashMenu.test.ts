@@ -1,11 +1,14 @@
-// 入力欄の `/` 補完。候補が出る位置・絞り込み・押せない理由・選択後の本文を固定する。
+// 入力欄の `/` 補完。候補が出る位置・セクション分け・絞り込み・押せない理由・選択後の本文を固定する。
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { SlashMenu } from "../src/components/composer/SlashMenu";
 import { CONTEXT_EMPTY_REASON, type ComposerMenuInput } from "../src/lib/composerMenu";
 import { completeSlashSkill, exactSlashCommand, slashCommands, slashMenu } from "../src/lib/slashMenu";
 import type { SessionSkillInfo } from "../src/types";
 
-const skill = (name: string, description = ""): SessionSkillInfo => ({
+const skill = (name: string, description = "", overrides: Partial<SessionSkillInfo> = {}): SessionSkillInfo => ({
   name,
   description,
   scope: "user",
@@ -15,6 +18,7 @@ const skill = (name: string, description = ""): SessionSkillInfo => ({
   shadowed: false,
   shadowedBy: null,
   shadows: [],
+  ...overrides,
 });
 
 const base: ComposerMenuInput = {
@@ -23,22 +27,56 @@ const base: ComposerMenuInput = {
   settings: { contextEmpty: false },
 };
 
+const sectioned: ComposerMenuInput = {
+  skills: {
+    status: "ready",
+    skills: [
+      skill("reviewer", "writer の結果を見る"),
+      skill("mobile-game", "ゲームを作る", { source: { repoId: 2, owner: "example", repo: "game-skills" } }),
+      skill("alpha", "アルファ", { source: { repoId: 1, owner: "acme", repo: "shared" } }),
+      skill("writer", "文章を書く", { scope: "builtin" }),
+    ],
+  },
+  inSession: true,
+  settings: { contextEmpty: false },
+};
+
 const keys = (value: string, input = base, caret = value.length, recent: string[] = []) =>
   slashMenu(value, caret, input, recent)?.items.map((item) => item.key) ?? null;
 
-test("先頭の / でコマンド、スキルの順に出す", () => {
-  const menu = slashMenu("/", 1, base);
+test("先頭の / でコマンドに続け、スキルを共通・GitHub 同期・組み込みに分けて出す", () => {
+  const menu = slashMenu("/", 1, sectioned);
   assert.deepEqual(
-    menu?.sections.map((section) => [section.label, section.items.map((item) => item.key)]),
+    menu?.sections.map((section) => [
+      section.label,
+      section.github,
+      section.kind,
+      section.items.map((item) => item.key),
+    ]),
     [
-      ["コマンド", ["/new", "/compact", "/clear"]],
-      ["スキル", ["skill:reviewer", "skill:writer"]],
+      ["コマンド", false, "commands", ["/new", "/compact", "/clear"]],
+      ["共通", false, "skills", ["skill:reviewer"]],
+      ["acme/shared", true, "skills", ["skill:alpha"]],
+      ["example/game-skills", true, "skills", ["skill:mobile-game"]],
+      ["組み込み", false, "skills", ["skill:writer"]],
     ],
   );
 });
 
-test("最近使ったスキルを重複なしで先に出す", () => {
-  assert.deepEqual(keys("/skill:", base, 7, ["writer"]), ["skill:writer", "skill:reviewer"]);
+test("最近使ったスキルを先頭セクションに出し、元のセクションにも重複しないキーで残す", () => {
+  const menu = slashMenu("/skill:", 7, sectioned, ["mobile-game"]);
+  assert.deepEqual(
+    menu?.sections.map((section) => [section.label, section.github, section.items.map((item) => item.key)]),
+    [
+      ["最近使った", false, ["recent:skill:mobile-game"]],
+      ["共通", false, ["skill:reviewer"]],
+      ["acme/shared", true, ["skill:alpha"]],
+      ["example/game-skills", true, ["skill:mobile-game"]],
+      ["組み込み", false, ["skill:writer"]],
+    ],
+  );
+  const allKeys = menu?.items.map((item) => item.key) ?? [];
+  assert.equal(new Set(allKeys).size, allKeys.length);
 });
 
 test("文中の / や、/ から離れたカーソルでは出さない", () => {
@@ -48,17 +86,33 @@ test("文中の / や、/ から離れたカーソルでは出さない", () => 
   assert.equal(keys("/home/user"), null);
 });
 
-test("skill: を省いても名前と説明で絞り込み、名前の一致を先に出す", () => {
+test("skill: を省いても名前・説明・リポジトリ名で絞り込み、名前の一致を先に出す", () => {
   assert.deepEqual(keys("/wri"), ["skill:writer", "skill:reviewer"]);
   assert.deepEqual(keys("/skill:rev"), ["skill:reviewer"]);
   assert.deepEqual(keys("/文章"), ["skill:writer"]);
   assert.deepEqual(keys("/圧縮"), ["/compact"]);
   assert.deepEqual(keys("/sk"), ["skill:reviewer", "skill:writer"]);
+  // 別セクションにある名前一致が、共通セクションの説明一致より先に出る
+  assert.deepEqual(
+    slashMenu("/wri", 4, sectioned, ["mobile-game"])?.sections.map((section) => [
+      section.label,
+      section.items.map((item) => item.key),
+    ]),
+    [
+      ["組み込み", ["skill:writer"]],
+      ["共通", ["skill:reviewer"]],
+    ],
+  );
+  assert.deepEqual(keys("/game-skills", sectioned), ["skill:mobile-game"]);
 });
 
-test("2 つ目以降の / と、後ろに本文がある / では、まだ並べていないスキルだけを出す", () => {
+test("2 つ目以降の / と、後ろに本文がある / では、まだ並べていないスキルだけを残し空のセクションは落とす", () => {
   assert.deepEqual(keys("/skill:writer /"), ["skill:reviewer"]);
   assert.deepEqual(keys("/ 本文", base, 1), ["skill:reviewer", "skill:writer"]);
+  assert.deepEqual(
+    slashMenu("/skill:alpha /", 14, sectioned)?.sections.map((section) => section.label),
+    ["共通", "example/game-skills", "組み込み"],
+  );
 });
 
 test("会話の作成前は /new だけ、空の文脈では理由つきで止める", () => {
@@ -78,12 +132,58 @@ test("会話の作成前は /new だけ、空の文脈では理由つきで止�
   assert.equal(blocked[1]?.description, CONTEXT_EMPTY_REASON);
 });
 
-test("スキルの取得中と失敗は、コマンドを残したまま知らせる", () => {
+test("スキルの取得中・失敗・再取得失敗は、コマンドや一覧を残したまま知らせる", () => {
   const loading = slashMenu("/", 1, { ...base, skills: { status: "loading" } });
   assert.equal(loading?.items.length, 3);
   assert.equal(loading?.notice?.warn, false);
   const failed = slashMenu("/skill:wri", 10, { ...base, skills: { status: "error", message: "503" } });
   assert.match(failed?.notice?.text ?? "", /503/);
+  const reloadFailed = slashMenu("/", 1, {
+    ...sectioned,
+    skills: {
+      status: "ready",
+      skills: sectioned.skills.status === "ready" ? sectioned.skills.skills : [],
+      reloadError: "502",
+    },
+  });
+  assert.match(reloadFailed?.notice?.text ?? "", /502/);
+  assert.equal(reloadFailed?.sections[1]?.label, "共通");
+});
+
+test("SlashMenu はセクション見出し・GitHub アイコン・件数・再取得失敗の注意を描画する", () => {
+  const menu = slashMenu(
+    "/",
+    1,
+    {
+      ...sectioned,
+      skills: {
+        status: "ready",
+        skills: sectioned.skills.status === "ready" ? sectioned.skills.skills : [],
+        reloadError: "502",
+      },
+    },
+    ["mobile-game"],
+  );
+  const markup = renderToStaticMarkup(
+    createElement(SlashMenu, {
+      menu,
+      listId: "slash-list",
+      activeKey: menu?.items[0]?.key,
+      expanded: false,
+      inputRef: { current: null },
+      onActivate: () => {},
+      onChoose: () => {},
+    }),
+  );
+  assert.ok(markup.includes('aria-label="最近使った"'));
+  assert.ok(markup.includes('aria-label="共通"'));
+  assert.ok(markup.includes('aria-label="example/game-skills"'));
+  assert.ok(markup.includes('aria-label="組み込み"'));
+  assert.ok(markup.includes("<svg"));
+  assert.ok(markup.includes("1 件"));
+  assert.ok(markup.includes("502"));
+  assert.ok(markup.includes('id="slash-list-recent:skill:mobile-game"'));
+  assert.ok(markup.includes('id="slash-list-skill:mobile-game"'));
 });
 
 test("本文がコマンドだけのときに限って実行の対象にする", () => {
