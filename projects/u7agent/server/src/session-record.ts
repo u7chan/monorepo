@@ -96,11 +96,12 @@ export type PendingQuestionKind =
   | "network_access"
   | "publish_content"
   | "github_pull_request"
-  | "github_comment";
+  | "github_comment"
+  | "github_review";
 
 /** GitHub へ書き込む承認。PIN を受ける専用の API だけで答えられる */
 export function isGithubApproval(kind: PendingQuestionKind): boolean {
-  return kind === "github_pull_request" || kind === "github_comment";
+  return kind === "github_pull_request" || kind === "github_comment" || kind === "github_review";
 }
 
 export interface PendingQuestion {

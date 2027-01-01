@@ -11,6 +11,7 @@ import type {
   MessageMetrics,
   GithubCommentCard,
   GithubPullRequestCard,
+  GithubReviewCard,
   PublishApproval,
   RunErrorCode,
   RunRetryState,
@@ -197,7 +198,15 @@ export type ChatState = {
 /** 待機の開始では質問とカードの中身、終了では回答と終わりの時刻だけが載る */
 type ToolQuestionPatch = Pick<
   ToolCall,
-  "id" | "questions" | "answers" | "publish" | "pullRequest" | "githubComment" | "waitStartedAt" | "waitEndedAt"
+  | "id"
+  | "questions"
+  | "answers"
+  | "publish"
+  | "pullRequest"
+  | "githubComment"
+  | "githubReview"
+  | "waitStartedAt"
+  | "waitEndedAt"
 >;
 
 export type ChatAction =
@@ -259,6 +268,7 @@ export type ChatAction =
       publish?: PublishApproval;
       pullRequest?: GithubPullRequestCard;
       githubComment?: GithubCommentCard;
+      githubReview?: GithubReviewCard;
     }
   /** 実行の途中で回答待ちに入る / 抜けるツールの差分 (SSE `tool_question`) */
   | ({ type: "toolQuestion" } & ToolQuestionPatch)

@@ -2829,8 +2829,12 @@ export class SessionStore {
     ...[sessionId, toolCallId, request, signal]: Parameters<GithubPullRequestSessions["askApproval"]>
   ): Promise<AskUserAnswer[]> {
     const { questions, card, diff, source, grant } = request;
-    const { expiresAt, publicationId } = "pullRequest" in card ? card.pullRequest : card.githubComment;
-    const kind = "pullRequest" in card ? "github_pull_request" : "github_comment";
+    const [kind, { expiresAt, publicationId }] =
+      "pullRequest" in card
+        ? (["github_pull_request", card.pullRequest] as const)
+        : "githubComment" in card
+          ? (["github_comment", card.githubComment] as const)
+          : (["github_review", card.githubReview] as const);
     const record = this.records.get(sessionId);
     if (!record) throw new Error(`Session not found: ${sessionId}`);
     if (record.githubGrant !== grant) throw new GithubApprovalEndedError("off");

@@ -65,6 +65,8 @@ const github: GithubCardActions = {
   retry: () => Promise.reject(new Error("unused")),
   commentState: () => Promise.reject(new Error("unused")),
   checkComments: () => Promise.reject(new Error("unused")),
+  reviewState: () => Promise.reject(new Error("unused")),
+  checkReview: () => Promise.reject(new Error("unused")),
 };
 const render = (card: ToolCard, answerable = true): string =>
   renderToStaticMarkup(

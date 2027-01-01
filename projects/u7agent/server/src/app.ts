@@ -546,6 +546,8 @@ function registerDomainRoutes<E extends Env, S extends Schema>(app: Hono<E, S>, 
     .post("/api/github/publications/:publicationId/check", sameOriginOnly, appData, githubPublishRoutes.check)
     .get("/api/github/comment-posts/:publicationId", appData, githubPublishRoutes.commentState)
     .post("/api/github/comment-posts/:publicationId/check", sameOriginOnly, appData, githubPublishRoutes.checkComments)
+    .get("/api/github/review-posts/:publicationId", appData, githubPublishRoutes.reviewState)
+    .post("/api/github/review-posts/:publicationId/check", sameOriginOnly, appData, githubPublishRoutes.checkReview)
     // ピン留めは SDK に触れないため、実行中・未ロードでも meta.json だけを更新できる
     .patch(
       "/api/sessions/:id/pin",

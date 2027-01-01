@@ -25,6 +25,7 @@ import type {
   AskUserAnswer,
   AskUserQuestion,
   GithubCommentCard,
+  GithubReviewCard,
   GithubPublicationState,
   GithubPullRequestCard,
 } from "./schema";
@@ -69,8 +70,11 @@ export class GithubApprovalEndedError extends Error {
   }
 }
 
-/** ツールごとのカード。承認の待機は、どちらも同じ仕組みで扱う */
-export type GithubApprovalCard = { pullRequest: GithubPullRequestCard } | { githubComment: GithubCommentCard };
+/** ツールごとのカード。承認の待機は、どれも同じ仕組みで扱う */
+export type GithubApprovalCard =
+  | { pullRequest: GithubPullRequestCard }
+  | { githubComment: GithubCommentCard }
+  | { githubReview: GithubReviewCard };
 
 export interface GithubApprovalRequest {
   questions: readonly AskUserQuestion[];

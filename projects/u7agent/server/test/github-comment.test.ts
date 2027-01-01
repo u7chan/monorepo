@@ -135,6 +135,7 @@ async function setup(t: TestContext) {
       publications: { recover: async () => {} } as never,
       reader: {} as never,
       comments: await openComments(),
+      reviews: { recover: async () => {} } as never,
     });
   let service = await openService();
   const privateKey = hub.credentials.privateKey.export({ type: "pkcs1", format: "pem" }).toString();

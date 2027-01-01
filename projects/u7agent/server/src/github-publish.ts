@@ -5,11 +5,12 @@
 import { httpError } from "./errors";
 import type { GithubCandidateSandbox } from "./github-candidate";
 import { commentStateOf, maskCommentState } from "./github-comment-card";
+import { maskReviewState, reviewStateOf } from "./github-review-card";
 import { maskPublicationState, publicationStateOf } from "./github-pull-request-card";
 import type { GithubPullRequestHost } from "./github-pull-request-tool";
 import type { GithubSettingsService } from "./github-settings";
 import type { GithubRelayClient } from "./github-relay/client";
-import type { GithubCommentPost, GithubPublication } from "./github-relay/protocol";
+import type { GithubCommentPost, GithubPublication, GithubReviewPost } from "./github-relay/protocol";
 import { networkAccessMode } from "./network-access";
 import type { SecretMasker } from "./redact";
 import type {
@@ -18,6 +19,7 @@ import type {
   GithubCommentPostState,
   GithubPublicationState,
   GithubRepositoriesResponse,
+  GithubReviewPostState,
 } from "./schema";
 import type { SessionRecord } from "./session-record";
 import type { SessionStore } from "./sessions";
@@ -111,6 +113,14 @@ export class GithubPublishService {
     return this.#maskedComments(await this.#relay().checkComments(id));
   }
 
+  async reviewState(id: string): Promise<GithubReviewPostState> {
+    return this.#maskedReview(await this.#relay().reviewPost(id));
+  }
+
+  async checkReview(id: string): Promise<GithubReviewPostState> {
+    return this.#maskedReview(await this.#relay().checkReview(id));
+  }
+
   /** ブランチだけが公開された状態から PR を作る。書き込むので、最初の承認と同じ条件を課す */
   async retry(record: SessionRecord, id: string, pin: string): Promise<GithubPublicationState> {
     const { githubGrant } = record;
@@ -144,6 +154,11 @@ export class GithubPublishService {
   #maskedComments(post: GithubCommentPost): GithubCommentPostState {
     const state = commentStateOf(post);
     return this.#options.masker ? maskCommentState(state, this.#options.masker) : state;
+  }
+
+  #maskedReview(post: GithubReviewPost): GithubReviewPostState {
+    const state = reviewStateOf(post);
+    return this.#options.masker ? maskReviewState(state, this.#options.masker) : state;
   }
 
   #masked(publication: GithubPublication): GithubPublicationState {

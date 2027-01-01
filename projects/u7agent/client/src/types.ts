@@ -130,6 +130,8 @@ export type {
   GithubPublicationState,
   GithubPullRequestCard,
   GithubRepositoriesResponse,
+  GithubReviewCard,
+  GithubReviewPostState,
   GithubSettingsResponse,
   SessionGithubPublishResponse,
   GitSettingsMutationResponse,

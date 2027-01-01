@@ -5,8 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
-import { httpError, messageFor } from "../errors";
-import { KeyedSerialLock } from "../serial-lock";
+import { httpError } from "../errors";
 import { GithubRefusal, type GithubApp } from "./github-app";
 import {
   GITHUB_COMMENT_LIMITS,
@@ -15,26 +14,26 @@ import {
   GithubRelayRejection,
   type GithubCommentPost,
 } from "./protocol";
+import {
+  canStillArrive,
+  createPostRecords,
+  LOOKUP_ATTEMPTS,
+  LOOKUP_DELAY_MS,
+  normalizedText,
+  NOT_FOUND,
+  openRecorded,
+  POST_BODY_LENGTH,
+  readOwnPosts,
+  UNCONFIRMED,
+} from "./post-records";
 import { publicMessage } from "./publications";
-import { openPullRequest, PAGE_SIZE } from "./reader";
-import { createRecordFiles } from "./record-files";
+import { openPullRequest } from "./reader";
 import { detectSecretContent } from "./secret-content";
 
-/** GitHub の上限 */
-const COMMENT_LENGTH = 65_536;
 const EXCERPT_LENGTH = 400;
-const PREPARED_TTL_MS = 60 * 60_000;
-const RETENTION_MS = 30 * 24 * 60 * 60_000;
-/** 応答を失った投稿が、GitHub 側で遅れて成立し得る時間 */
-const SETTLE_MS = 10 * 60_000;
-const LOOKUP_ATTEMPTS = 3;
-const STABLE_READS = 4;
-const LOOKUP_DELAY_MS = 2000;
 /** GitHub が、続けて書き込むときに空けるよう求めている間隔 */
 const POST_INTERVAL_MS = 1000;
 
-const UNCONFIRMED = "投稿できたかを確認できていません。時間をおいて確認し直してください";
-const NOT_FOUND = "GitHub に見つかりません。投稿されていないか、投稿の後に削除されています";
 const SKIPPED = "前の投稿で止まったため、投稿していません";
 
 type Item = GithubCommentPost["items"][number];
@@ -60,10 +59,8 @@ const ReviewCommentSchema = z.object({
   body: z.string(),
 });
 
-const normalized = (body: string) => body.replaceAll("\r\n", "\n").trim();
-
 const sameComment = (item: Item, other: { replyTo: string | null; body: string }) =>
-  (item.replyTo?.id ?? null) === other.replyTo && normalized(item.body) === normalized(other.body);
+  (item.replyTo?.id ?? null) === other.replyTo && normalizedText(item.body) === normalizedText(other.body);
 
 const isSettled = ({ stage, items }: GithubCommentPost) =>
   stage === "finished" && items.every(({ status }) => status !== "needs_check");
@@ -95,10 +92,10 @@ function parseBody(value: unknown) {
     throw new GithubRelayRejection("invalid_comment", `コメントは 1〜${count} 件、合計 ${totalLength} 文字までです`);
   }
   for (const [index, { body }] of comments.entries()) {
-    if (body.trim() === "" || body.length > COMMENT_LENGTH) {
+    if (body.trim() === "" || body.length > POST_BODY_LENGTH) {
       throw new GithubRelayRejection(
         "invalid_comment",
-        `${index + 1} 件目の本文が空か、${COMMENT_LENGTH} 文字を超えています`,
+        `${index + 1} 件目の本文が空か、${POST_BODY_LENGTH} 文字を超えています`,
       );
     }
     const secret = detectSecretContent(body);
@@ -125,38 +122,20 @@ export type GithubComments = Awaited<ReturnType<typeof createGithubComments>>;
 export async function createGithubComments(options: GithubCommentsOptions) {
   const { app } = options;
   const now = options.now ?? Date.now;
-  const files = createRecordFiles(options.dir, GithubCommentPostSchema);
-  const records = new Map<string, GithubCommentPost>();
-  /** 承認待ち。メモリにだけ持つ */
-  const prepared = new Map<string, GithubCommentPost>();
-  const locks = new KeyedSerialLock<string>();
-  /** 同じ PR への投稿を並べ、直前の重複の確認と投稿の間に別の投稿を挟まない */
-  const pullRequestLocks = new KeyedSerialLock<string>();
-
-  const unfinished: string[] = [];
-  for (const record of await files.load()) {
-    const post = interrupted(record);
-    records.set(post.id, post);
-    if (!isSettled(post)) unfinished.push(post.id);
-  }
-
-  const save = async (post: GithubCommentPost): Promise<GithubCommentPost> => {
-    const next = { ...post, updatedAt: new Date(now()).toISOString() };
-    records.set(next.id, next);
-    await files.save(next);
-    return next;
-  };
+  const posts = await createPostRecords<GithubCommentPost>({
+    dir: options.dir,
+    schema: GithubCommentPostSchema,
+    now,
+    isPrepared: ({ stage }) => stage === "prepared",
+    isSettled,
+    interrupted,
+    start: (post) => ({ ...post, stage: "posting" }),
+    publish: (post) => postAll(post),
+    reconcile: (post) => reconcile(post),
+  });
+  const { save } = posts;
   const change = (post: GithubCommentPost, index: number, next: Partial<Item>): Promise<GithubCommentPost> =>
     save({ ...post, items: post.items.map((item, at) => (at === index ? { ...item, ...next } : item)) });
-
-  const find = (id: string): GithubCommentPost => {
-    const record = records.get(id);
-    if (record) return record;
-    const waiting = prepared.get(id);
-    if (waiting && Date.parse(waiting.expiresAt) > now()) return waiting;
-    prepared.delete(id);
-    throw httpError(404, "投稿の内容がないか、期限が切れています");
-  };
 
   /** PR に付いている、この App のコメント。`items` の照合に要る種類だけを読む */
   const ownComments = async (
@@ -164,32 +143,15 @@ export async function createGithubComments(options: GithubCommentsOptions) {
     items: readonly Item[],
     signal?: AbortSignal,
   ): Promise<PostedComment[]> => {
-    const bot = `${await app.slug(signal)}[bot]`.toLowerCase();
     const { number } = pull.summary;
-    /** 読む間に 1 件消えるとページの境目がずれて別の 1 件が漏れるため、続けて同じ一覧になるまで使わない */
-    const read = async (path: string) => {
-      const readOnce = () => pull.readAll("投稿済みのコメントの確認", path, ListedSchema);
-      let list = await readOnce();
-      for (let reads = 1; list.length >= PAGE_SIZE; reads += 1) {
-        if (reads >= STABLE_READS) throw httpError(409, "読んでいる間にコメントが変わり続けたため、確認できません");
-        const previous = list;
-        list = await readOnce();
-        const same =
-          list.length === previous.length && list.every((item, at) => item.html_url === previous[at]!.html_url);
-        if (same) break;
-      }
-      return list;
-    };
-    const lists = await Promise.all([
+    const read = (path: string) => readOwnPosts(app, pull, path, ListedSchema, signal);
+    const [general, inline] = await Promise.all([
       items.some(({ replyTo }) => replyTo === null) ? read(`/issues/${number}/comments`) : [],
       items.some(({ replyTo }) => replyTo !== null) ? read(`/pulls/${number}/comments`) : [],
     ]);
-    const [general, inline] = lists.map((list) =>
-      list.filter(({ user }) => user?.type === "Bot" && user.login.toLowerCase() === bot),
-    );
     return [
-      ...general!.map(({ body, html_url }) => ({ replyTo: null, body: body ?? "", url: html_url })),
-      ...inline!.flatMap(({ body, html_url, in_reply_to_id }) =>
+      ...general.map(({ body, html_url }) => ({ replyTo: null, body: body ?? "", url: html_url })),
+      ...inline.flatMap(({ body, html_url, in_reply_to_id }) =>
         in_reply_to_id === undefined ? [] : [{ replyTo: String(in_reply_to_id), body: body ?? "", url: html_url }],
       ),
     ];
@@ -200,33 +162,21 @@ export async function createGithubComments(options: GithubCommentsOptions) {
     const item = post.items[index]!;
     const found = existing.find((other) => sameComment(item, other));
     if (found) return `同じ宛先に、同じ文章をすでに投稿しています（${found.url}）`;
-    const unclear = [...records.values()].some(
-      (other) =>
-        other.id !== post.id &&
-        other.repository.id === post.repository.id &&
-        other.pullRequest.number === post.pullRequest.number &&
-        other.items.some(
+    const unclear = posts
+      .othersOf(post)
+      .some(({ items }) =>
+        items.some(
           ({ status, body, replyTo }) =>
             status === "needs_check" && sameComment(item, { body, replyTo: replyTo?.id ?? null }),
         ),
-    );
+      );
     return unclear
       ? "同じ文章の前の投稿が、投稿できたかを確認できていません。先に GitHub で確かめてください"
       : undefined;
   };
 
-  const openFor = async ({ repository, pullRequest }: GithubCommentPost) => {
-    const { owner, repo, id } = repository;
-    const pull = await openPullRequest(app, { owner, repo, number: pullRequest.number });
-    // 移転の後に、同じ名前で別のリポジトリが作られていることがある
-    if (pull.repository.id !== id) {
-      throw httpError(409, "リポジトリが移動し、同じ名前の別のリポジトリになっています。GitHub で確かめてください");
-    }
-    return pull;
-  };
-
   const lookup = async (post: GithubCommentPost, item: Item): Promise<PostedComment | undefined> =>
-    (await ownComments(await openFor(post), [item])).find((other) => sameComment(item, other));
+    (await ownComments(await openRecorded(app, post), [item])).find((other) => sameComment(item, other));
 
   /** 1 件を投稿する。`halt` なら、残りも失敗するか状況が分からないので続けない */
   const postItem = async (post: GithubCommentPost, index: number, token: string) => {
@@ -263,7 +213,7 @@ export async function createGithubComments(options: GithubCommentsOptions) {
     let existing: PostedComment[];
     try {
       await app.requireRepository(post.repository);
-      existing = await ownComments(await openFor(post), post.items);
+      existing = await ownComments(await openRecorded(app, post), post.items);
       token = await app.repositoryToken(post.repository.id, { pull_requests: "write" });
     } catch (error) {
       const reason = publicMessage(error);
@@ -291,26 +241,25 @@ export async function createGithubComments(options: GithubCommentsOptions) {
 
   const reconcile = async (post: GithubCommentPost): Promise<GithubCommentPost> => {
     const unclear = post.items.filter(({ status }) => status === "needs_check");
-    const existing = await ownComments(await openFor(post), unclear);
+    const existing = await ownComments(await openRecorded(app, post), unclear);
     const items = post.items.map((item): Item => {
       if (item.status !== "needs_check") return item;
       const found = existing.find((other) => sameComment(item, other));
       if (found) return { ...item, status: "posted", url: found.url, error: null };
-      const settled = Date.parse(item.startedAt ?? post.updatedAt) <= now() - SETTLE_MS;
-      return settled ? { ...item, status: "not_posted", error: NOT_FOUND } : item;
+      return canStillArrive(item.startedAt ?? post.updatedAt, now())
+        ? item
+        : { ...item, status: "not_posted", error: NOT_FOUND };
     });
     return save({ ...post, items });
   };
 
-  const check = (id: string): Promise<GithubCommentPost> =>
-    locks.run(id, async () => {
-      const post = find(id);
-      return post.stage === "prepared" || isSettled(post) ? post : reconcile(post);
-    });
-
   return {
-    check,
-    get: find,
+    get: posts.get,
+    check: posts.check,
+    discard: posts.discard,
+    execute: posts.execute,
+    sweep: posts.sweep,
+    recover: posts.recover,
 
     /** 宛先と返信先を GitHub で確かめ、投稿する内容を固定する。GitHub へは何も書き込まない */
     async prepare(value: unknown, signal?: AbortSignal): Promise<GithubCommentPost> {
@@ -360,8 +309,7 @@ export async function createGithubComments(options: GithubCommentsOptions) {
         repository: { id: pull.repository.id, owner: pull.repository.owner, repo: pull.repository.repo },
         pullRequest: { number, url, title },
         items,
-        expiresAt: new Date(now() + PREPARED_TTL_MS).toISOString(),
-        updatedAt: new Date(now()).toISOString(),
+        ...posts.times(),
       };
       const existing = await ownComments(pull, items, signal);
       for (const [index, item] of items.entries()) {
@@ -371,53 +319,7 @@ export async function createGithubComments(options: GithubCommentsOptions) {
         const reason = repeated ? "同じ宛先に、同じ文章が 2 件あります" : duplicateOf(post, index, existing);
         if (reason) throw new GithubRelayRejection("duplicate", `${index + 1} 件目: ${reason}`);
       }
-      prepared.set(post.id, post);
-      return post;
-    },
-
-    /** 承認を待つ内容を捨てる。始めた投稿には効かない */
-    discard(id: string): void {
-      prepared.delete(id);
-    },
-
-    /** 承認された内容を投稿する。2 回目以降は、書き込まずに記録を返す */
-    execute(id: string): Promise<GithubCommentPost> {
-      return locks.run(id, async () => {
-        const post = find(id);
-        if (post.stage !== "prepared") return post;
-        const started: GithubCommentPost = { ...post, stage: "posting" };
-        prepared.delete(id);
-        records.set(id, started);
-        const key = `${post.repository.id}#${post.pullRequest.number}`;
-        try {
-          return await pullRequestLocks.run(key, () => postAll(started));
-        } catch (error) {
-          const stopped = interrupted(records.get(id) ?? started);
-          records.set(id, stopped);
-          await files.save(stopped).catch(() => {});
-          throw error;
-        }
-      });
-    },
-
-    async sweep(): Promise<void> {
-      for (const [id, { expiresAt }] of prepared) if (Date.parse(expiresAt) <= now()) prepared.delete(id);
-      for (const post of records.values()) {
-        if (!isSettled(post) || Date.parse(post.updatedAt) > now() - RETENTION_MS) continue;
-        records.delete(post.id);
-        await files.remove(post.id);
-      }
-    },
-
-    /** 途中で終わった投稿を照合する。GitHub へは書き込まない */
-    async recover(): Promise<void> {
-      for (const id of unfinished.splice(0)) {
-        await check(id).catch((error: unknown) => {
-          // 次に App を受け取ったときに、もう一度照合する
-          unfinished.push(id);
-          console.warn(`[u7agent-github-relay] 投稿の照合に失敗しました (${id}): ${messageFor(error)}`);
-        });
-      }
+      return posts.hold(post);
     },
   };
 }

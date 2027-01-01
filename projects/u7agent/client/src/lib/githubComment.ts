@@ -8,7 +8,7 @@ export const COMMENT_PUBLIC_NOTE =
 
 type ItemState = GithubCommentPostState["items"][number];
 
-const ENDED = {
+export const POST_ENDED = {
   off: "「GitHub 連携」がオフになったため終了",
   expired: "確認の期限が切れて終了",
   stopped: "停止したため終了",
@@ -23,7 +23,7 @@ export function commentRecordOf(
   const approval = card.answers?.find((answer) => answer.index === 0)?.approval;
   if (approval === false) return { label: "投稿をやめました（投稿していません）", tone: "neutral" };
   if (approval === undefined && state === undefined) {
-    const reason = comment.ended ? ENDED[comment.ended] : "回答なしで終了";
+    const reason = comment.ended ? POST_ENDED[comment.ended] : "回答なしで終了";
     return { label: `${reason}（投稿していません）`, tone: "neutral" };
   }
   const total = comment.comments.length;

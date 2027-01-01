@@ -57,6 +57,8 @@ const github: GithubCardActions = {
   check: unused,
   commentState: unused,
   checkComments: unused,
+  reviewState: unused,
+  checkReview: unused,
   retry: unused,
 };
 const render = (card: ToolCard, answerable = true): string =>

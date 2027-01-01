@@ -21,6 +21,7 @@ import { createGithubPublications } from "../src/github-relay/publications";
 import { resolvePushTarget } from "../src/github-relay/push-target";
 import { createGithubReader } from "../src/github-relay/reader";
 import { createGithubRemote } from "../src/github-relay/remote";
+import { createGithubReviews } from "../src/github-relay/reviews";
 import { createGithubRelayService, type GithubAppCredentialStore } from "../src/github-relay/service";
 import { createSecretMasker } from "../src/redact";
 import { createSandboxToolClient } from "../src/sandbox/client";
@@ -279,6 +280,7 @@ export async function fixture(
     publications,
     reader: createGithubReader(app),
     comments: await createGithubComments({ dir: join(workDir, "comment-posts"), app, now: () => clock }),
+    reviews: await createGithubReviews({ dir: join(workDir, "review-posts"), app, now: () => clock }),
   });
   const relay = createGithubRelayClient({
     baseUrl: "http://relay.test",

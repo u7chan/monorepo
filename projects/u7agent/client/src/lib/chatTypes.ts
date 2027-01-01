@@ -9,6 +9,7 @@ import type {
   MessageMetrics,
   GithubCommentCard,
   GithubPullRequestCard,
+  GithubReviewCard,
   PublishApproval,
   RunOutcome,
   SkillLoad,
@@ -38,6 +39,7 @@ export type ToolCard = {
   /** PR 作成の承認カードの中身。載る時点は `publish` と同じ */
   pullRequest?: GithubPullRequestCard;
   githubComment?: GithubCommentCard;
+  githubReview?: GithubReviewCard;
 };
 
 export type Bubble = {

@@ -32,7 +32,7 @@ const PullRequestSchema = z.object({
   base: z.object({ ref: z.string(), sha: z.string(), repo: z.object({ id: z.number(), private: z.boolean() }) }),
 });
 
-const FileSchema = z.object({
+export const PullRequestFileSchema = z.object({
   filename: z.string(),
   previous_filename: z.string().optional(),
   status: z.string(),
@@ -273,7 +273,7 @@ export function createGithubReader(app: PullRequestApp & Pick<GithubApp, "graphq
   return {
     async pullRequest(target) {
       const { pull, summary, readAll, confirm } = await openPullRequest(app, target);
-      const files = await readAll("変更ファイルの取得", `/pulls/${target.number}/files`, FileSchema);
+      const files = await readAll("変更ファイルの取得", `/pulls/${target.number}/files`, PullRequestFileSchema);
       let remaining = MAX_PATCH_CHARS;
       return confirm({
         ...summary,

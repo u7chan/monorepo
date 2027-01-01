@@ -5,6 +5,7 @@
 import { splitAttachedFiles } from "../attachments";
 import { formatJstDateTime } from "../jst";
 import { githubCommentOf, type GithubCommentRecord } from "../github-comment-card";
+import { githubReviewOf, type GithubReviewRecord } from "../github-review-card";
 import { githubPullRequestOf, type GithubPullRequestRecord } from "../github-pull-request-card";
 import { publishCardOf, type PublishCard } from "../publish-approval";
 import type { SecretMasker } from "../redact";
@@ -305,6 +306,8 @@ const COMMENT_STATUS = {
   needs_check: "投稿できたかを確認できていません",
 } as const;
 
+const quoted = (text: string): string[] => text.split(/\r?\n/).map((line) => `> ${line}`);
+
 /** コメント投稿の承認。投稿した全文は、承認した内容として残す */
 function renderComments({ githubComment, answers }: GithubCommentRecord): string {
   const { repository, pullRequest, comments, result } = githubComment;
@@ -319,11 +322,33 @@ function renderComments({ githubComment, answers }: GithubCommentRecord): string
         "",
         `**${index + 1}. ${target}**${state ? ` — ${COMMENT_STATUS[state.status]}${state.url ? ` ${state.url}` : ""}${state.error ? `（${state.error}）` : ""}` : ""}`,
         "",
-        ...body.split(/\r?\n/).map((line) => `> ${line}`),
+        ...quoted(body),
       ];
     }),
   ];
   return details("💬 コメント投稿の承認", lines.join("\n"));
+}
+
+/** レビュー投稿の承認。残す範囲はコメント投稿と同じ */
+function renderReview({ githubReview, answers }: GithubReviewRecord): string {
+  const { repository, pullRequest, commitOid, body, comments, result } = githubReview;
+  const approval = answers?.[0]?.approval;
+  const lines = [
+    `- **宛先:** ${repository} の PR #${pullRequest.number}（コミット \`${commitOid}\`）`,
+    `- **回答:** ${approval === undefined ? "（回答なしで終了）" : approval ? "投稿する" : "やめる"}`,
+    ...(result
+      ? [
+          `- **結果:** ${COMMENT_STATUS[result.status]}${result.url ? ` ${result.url}` : ""}${result.error ? `（${result.error}）` : ""}`,
+        ]
+      : []),
+    "",
+    ...quoted(body),
+    ...comments.flatMap(({ path, side, line, startLine, body: text }, index) => {
+      const range = `${side === "LEFT" ? "変更前" : "変更後"}の ${startLine === null ? "" : `${startLine}〜`}${line} 行`;
+      return ["", `**${index + 1}. \`${path}\` ${range}**`, "", ...quoted(text)];
+    }),
+  ];
+  return details("🔍 レビュー投稿の承認", lines.join("\n"));
 }
 
 function renderToolCall(
@@ -345,6 +370,8 @@ function renderToolCall(
   if (pullRequestCard) return renderPullRequest(pullRequestCard);
   const commentCard = githubCommentOf(name, result?.details, masker);
   if (commentCard) return renderComments(commentCard);
+  const reviewCard = githubReviewOf(name, result?.details, masker);
+  if (reviewCard) return renderReview(reviewCard);
   const skill = classifySkillRead(part.arguments, { cwd, toolName: name });
   if (skill) {
     const failed = result?.isError === true ? "（失敗）" : "";
