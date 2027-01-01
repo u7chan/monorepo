@@ -155,7 +155,7 @@ bash "$SCRIPT" "final" "latest sha-abc1234" "" "" "readwrite" > "$WORK_DIR/scrip
 
 assert_eq "readwrite 時は docker buildx build を使う" "1" "$(grep -c '^docker buildx build ' "$DOCKER_LOG")"
 assert_contains "readwrite 時は cache-from を渡す" "--cache-from type=gha,scope=example-final" "$DOCKER_LOG"
-assert_contains "readwrite 時は mode=max で cache-to を渡す" "--cache-to type=gha,mode=max,scope=example-final" "$DOCKER_LOG"
+assert_contains "readwrite 時は mode=max と ignore-error=true で cache-to を渡す" "--cache-to type=gha,mode=max,scope=example-final,ignore-error=true" "$DOCKER_LOG"
 assert_contains "output 未指定の buildx 時は --load を付ける" "--load" "$DOCKER_LOG"
 
 : > "$DOCKER_LOG"

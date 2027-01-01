@@ -135,7 +135,8 @@ build_project() {
     project_build_options+=(--cache-from "type=gha,scope=${project_name}-final")
   fi
   if [[ "$CACHE_MODE" == "readwrite" ]]; then
-    project_build_options+=(--cache-to "type=gha,mode=max,scope=${project_name}-final")
+    # キャッシュ保存失敗で配信ビルド自体を落とさないため ignore-error=true を付ける
+    project_build_options+=(--cache-to "type=gha,mode=max,scope=${project_name}-final,ignore-error=true")
   fi
 
   # Dockerfile内に指定したステージが存在するかチェック
