@@ -970,6 +970,7 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
               onCancelEdit={handleCancelEdit}
               onSend={handleComposerSend}
               onStop={handleStop}
+              onNewChat={() => handleNewChat()}
               onCompact={app.sessionId ? handleCompact : undefined}
               onResetContext={app.sessionId ? handleResetContext : undefined}
               onClearHistory={app.sessionId ? () => void app.clearHistory(app.sessionId) : undefined}

@@ -45,6 +45,7 @@ const props: ComposerProps = {
   onChangeNetworkApproval: () => {},
   onChangeGithubPublish: () => {},
   onChangeAgent: () => {},
+  onNewChat: () => {},
 };
 
 const render = (overrides: Partial<ComposerProps> = {}): string =>
