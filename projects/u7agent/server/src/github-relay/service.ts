@@ -64,11 +64,16 @@ export function createGithubRelayService(options: {
   });
 
   app.post("/v1/candidates", async (c) => {
+    const pullRequest = c.req.query("pullRequest");
+    if (pullRequest !== undefined && !/^[1-9]\d{0,8}$/.test(pullRequest)) {
+      return c.json({ error: "PR の番号の指定が不正です" }, 400);
+    }
     try {
       const created = await store.create({
         owner: c.req.query("owner") ?? "",
         repo: c.req.query("repo") ?? "",
         base: c.req.query("base"),
+        pullRequest: pullRequest === undefined ? undefined : Number(pullRequest),
         bundle: c.req.raw.body,
         signal: c.req.raw.signal,
       });

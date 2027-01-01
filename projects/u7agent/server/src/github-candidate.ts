@@ -9,6 +9,7 @@ import {
   GITHUB_RELAY_LIMITS,
   GithubRelayRejection,
   ONE_COMMIT_HINT,
+  PUSH_COMMIT_HINT,
   type GithubCandidate,
   type GithubCandidateCreated,
   type GithubPublication,
@@ -33,6 +34,8 @@ export interface PrepareGithubCandidateInput {
   /** 作業フォルダからのリポジトリの相対パス */
   directory: string;
   base?: string | undefined;
+  /** コミットを追加する、作成済みの PR の番号 */
+  pullRequest?: number | undefined;
   signal?: AbortSignal | undefined;
 }
 
@@ -55,11 +58,18 @@ const SANDBOX_REJECTIONS: Record<string, string> = {
   too_large: `コミットが大きすぎます（${GITHUB_RELAY_LIMITS.bundleBytes / 1024 ** 2} MiB まで）。PR を分けてください`,
 };
 
+const PUSH_REJECTIONS: Record<string, string> = {
+  ...SANDBOX_REJECTIONS,
+  merge_commit: `マージコミットは扱えません。${PUSH_COMMIT_HINT}`,
+  multiple_commits: PUSH_COMMIT_HINT,
+};
+
 function shellQuote(value: string): string {
   return `'${value.replaceAll("'", "'\\''")}'`;
 }
 
-function bundleScript(directory: string, tempDir: string): string {
+/** 追加では、作成時のコミットが手元で「GitHub にない」ように見えるため、件数を数えず親の照合を中継に任せる */
+function bundleScript(directory: string, tempDir: string, updating: boolean): string {
   return `
 export GIT_NO_LAZY_FETCH=1 GIT_NO_REPLACE_OBJECTS=1 GIT_OPTIONAL_LOCKS=0
 say() { printf '${RESULT_PREFIX}%s=%s\\n' "$1" "$2"; }
@@ -76,8 +86,7 @@ git rev-parse --verify --quiet 'HEAD^{commit}' >/dev/null 2>&1 || reject no_comm
 if [ -n "$(git for-each-ref --count=1 refs/remotes/origin 2>/dev/null)" ]; then
   ahead=$(git rev-list --count HEAD --not --remotes=origin 2>/dev/null)
   if [ "$ahead" = 0 ]; then reject no_commit; fi
-  if [ "$ahead" != 1 ]; then reject multiple_commits; fi
-fi
+${updating ? "" : '  if [ "$ahead" != 1 ]; then reject multiple_commits; fi\n'}fi
 set -- $(git rev-list --parents -n 1 HEAD 2>/dev/null)
 if [ $# -gt 2 ]; then reject merge_commit; fi
 if [ $# -lt 2 ]; then reject multiple_commits; fi
@@ -143,12 +152,14 @@ export async function prepareGithubPublication(input: {
 export async function prepareGithubCandidate(input: PrepareGithubCandidateInput): Promise<PreparedGithubCandidate> {
   const { sandbox, relay, cwd, signal } = input;
   if (input.directory.includes("\0")) throw httpError(400, "リポジトリのフォルダの指定が不正です");
+  const updating = input.pullRequest !== undefined;
+  const rejections = updating ? PUSH_REJECTIONS : SANDBOX_REJECTIONS;
   const tempDir = `.u7agent-bundle-${randomUUID()}`;
   const tempPath = [cwd.replace(/\/+$/, ""), tempDir].filter((part) => part !== "" && part !== ".").join("/");
 
   try {
     const result = await sandbox.execute("bash", {
-      params: { command: bundleScript(input.directory || ".", tempDir), timeout: SCRIPT_TIMEOUT_SECONDS },
+      params: { command: bundleScript(input.directory || ".", tempDir, updating), timeout: SCRIPT_TIMEOUT_SECONDS },
       cwd,
       networkAccess: false,
       signal,
@@ -156,8 +167,8 @@ export async function prepareGithubCandidate(input: PrepareGithubCandidateInput)
     const values = parseScriptOutput(result.content);
     const failure = values.get("error");
     if (failure !== undefined || !values.has("ok")) {
-      const code = failure !== undefined && Object.hasOwn(SANDBOX_REJECTIONS, failure) ? failure : "bundle_failed";
-      throw new GithubRelayRejection(code, SANDBOX_REJECTIONS[code]!);
+      const code = failure !== undefined && Object.hasOwn(rejections, failure) ? failure : "bundle_failed";
+      throw new GithubRelayRejection(code, rejections[code]!);
     }
     const target = parseGithubRemote(Buffer.from(values.get("origin") ?? "", "base64").toString("utf8"));
     if (!target) {
@@ -173,7 +184,13 @@ export async function prepareGithubCandidate(input: PrepareGithubCandidateInput)
       signal,
     });
     if (!bundle.body) throw httpError(502, "サンドボックスから bundle を受け取れませんでした");
-    const created = await relay.createCandidate({ ...target, base: input.base, bundle: bundle.body, signal });
+    const created = await relay.createCandidate({
+      ...target,
+      base: input.base,
+      pullRequest: input.pullRequest,
+      bundle: bundle.body,
+      signal,
+    });
     const { candidate } = created;
     if (containsRegisteredSecret(created, input.masker)) {
       await relay.deleteCandidate(candidate.id).catch(() => {});

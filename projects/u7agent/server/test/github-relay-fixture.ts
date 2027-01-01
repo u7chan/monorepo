@@ -17,6 +17,7 @@ import { createGitRunner, type GitResult, type GitRun, type RunGit } from "../sr
 import { createGithubApp } from "../src/github-relay/github-app";
 import { GITHUB_RELAY_LIMITS, GithubRelayRejection, type GithubRelayLimits } from "../src/github-relay/protocol";
 import { createGithubPublications } from "../src/github-relay/publications";
+import { resolvePushTarget } from "../src/github-relay/push-target";
 import { createGithubRemote } from "../src/github-relay/remote";
 import { createGithubRelayService, type GithubAppCredentialStore } from "../src/github-relay/service";
 import { createSecretMasker } from "../src/redact";
@@ -82,6 +83,8 @@ interface FakeRepository {
 
 interface FakePullRequest {
   number: number;
+  title?: string;
+  user?: { login: string; type: string };
   html_url: string;
   state: "open" | "closed";
   head: { ref: string; sha: string; repo: { id: number } };
@@ -161,15 +164,24 @@ export function createFakeGithub(options: { upstream: string; defaultBranch: str
         query.get("state") === "all" ? hub.pulls.filter((pull) => `owner:${pull.head.ref}` === query.get("head")) : [],
       );
     }
+    const single = /^GET \/repos\/owner\/repo\/pulls\/(\d+)$/.exec(request);
+    if (single) {
+      const pull = hub.pulls.find((item) => item.number === Number(single[1]));
+      if (!pull) return reply(404, { message: "Not Found" });
+      const { default_branch } = hub.repositories.find((item) => item.id === 42)!;
+      return reply(200, { ...pull, base: { ...pull.base, repo: { default_branch } } });
+    }
     assert.equal(request, "POST /repos/owner/repo/pulls");
     assert.equal(grant.permissions.pull_requests, "write");
-    const { head, base } = json as { head: string; base: string };
+    const { head, base, title } = json as { head: string; base: string; title: string };
     if (hub.pulls.some((pull) => pull.state === "open" && pull.head.ref === head)) {
       return reply(422, { message: "Validation Failed", errors: [{ message: "A pull request already exists" }] });
     }
     const number = hub.pulls.length + 1;
     const pull: FakePullRequest = {
       number,
+      title,
+      user: { login: "test-app[bot]", type: "Bot" },
       html_url: `https://github.com/owner/repo/pull/${number}`,
       state: "open",
       head: { ref: head, sha: git(options.upstream, "rev-parse", `refs/heads/${head}`), repo: { id: 42 } },
@@ -242,6 +254,7 @@ export async function fixture(
     },
     ...(limits ? { limits } : {}),
     ...(authorize ? { authorizeRepository: authorize } : {}),
+    resolvePushTarget: (repository, number, signal) => resolvePushTarget(app, repository, number, signal),
     remoteUrl: () => `file://${upstream}`,
     now: () => clock,
   });
@@ -282,7 +295,7 @@ export async function fixture(
     git(repo, "remote", "set-url", "origin", "https://github.com/owner/repo.git");
     return repo;
   };
-  const prepare = (directory = "repo", base?: string) =>
+  const prepare = (directory = "repo", base?: string, pullRequest?: number) =>
     prepareGithubCandidate({
       sandbox,
       relay,
@@ -290,10 +303,11 @@ export async function fixture(
       cwd: "chat",
       directory,
       base,
+      pullRequest,
     });
-  const rejects = async (code: string, directory?: string, base?: string): Promise<string> => {
+  const rejects = async (code: string, directory?: string, base?: string, pullRequest?: number): Promise<string> => {
     let message = "";
-    await assert.rejects(prepare(directory, base), (error: unknown) => {
+    await assert.rejects(prepare(directory, base, pullRequest), (error: unknown) => {
       assert.ok(error instanceof GithubRelayRejection, String(error));
       assert.equal(error.code, code, error.message);
       message = error.message;

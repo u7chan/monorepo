@@ -10,6 +10,8 @@ import {
   isUnsettledPublication,
   PULL_REQUEST_PUBLIC_NOTE,
   PULL_REQUEST_UNCOMMITTED_NOTE,
+  PUSH_DIFF_NOTE,
+  PUSH_PUBLIC_NOTE,
   pullRequestBaseNote,
   pullRequestBranchUrl,
   pullRequestRecordOf,
@@ -96,7 +98,7 @@ function Waiting({
 
   return (
     <section
-      aria-label="PR 作成の承認"
+      aria-label={pullRequest.target ? "PR への追加の承認" : "PR 作成の承認"}
       className={cn(
         "grid min-w-0 gap-0 overflow-hidden rounded-xl border bg-panel",
         sent ? "border-line" : "ask-user-waiting",
@@ -127,7 +129,9 @@ function Waiting({
             void send(() => github.approve(card.id, pullRequest.publicationId, pin));
         }}
       >
-        <p className="text-1xs break-words text-warn">{PULL_REQUEST_PUBLIC_NOTE}</p>
+        <p className="text-1xs break-words text-warn">
+          {pullRequest.target ? PUSH_PUBLIC_NOTE : PULL_REQUEST_PUBLIC_NOTE}
+        </p>
         <PinInput value={pin} disabled={busy} onChange={setPin} />
         <div className="flex flex-wrap items-center justify-end gap-2">
           <span aria-live="polite" className="min-w-0 flex-1 text-2xs break-words text-ink-faint">
@@ -154,7 +158,7 @@ function Waiting({
             disabled={busy || pin === "" || github === undefined}
             className="btn-primary px-3 singleColumn:min-h-11"
           >
-            PR を作る
+            {pullRequest.target ? "PR に追加" : "PR を作る"}
           </button>
         </div>
       </form>
@@ -207,7 +211,7 @@ function PullRequestRecordView({
 
   return (
     <section
-      aria-label="PR 作成の承認の記録"
+      aria-label={pullRequest.target ? "PR への追加の承認の記録" : "PR 作成の承認の記録"}
       className="grid min-w-0 gap-1.5 rounded-lg border border-line/70 bg-panel px-2.5 py-2"
     >
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-1xs" aria-live="polite">
@@ -216,7 +220,8 @@ function PullRequestRecordView({
         </span>
         <span className={cn("min-w-0 font-medium break-words", TONE[record.tone])}>{record.label}</span>
         <code className="min-w-0 text-2xs break-all text-ink-faint">
-          {visibleName(pullRequest.repository)} ← {visibleName(pullRequest.branch)}
+          {visibleName(pullRequest.repository)}
+          {pullRequest.target ? ` #${pullRequest.target.number}` : null} ← {visibleName(pullRequest.branch)}
         </code>
       </div>
       {record.detail === undefined ? null : (
@@ -278,7 +283,8 @@ function CardMark() {
 
 /** 宛先。ほかのどの項目よりも先に、大きく出す */
 function Destination({ pullRequest }: { pullRequest: GithubPullRequestCard }) {
-  const note = pullRequestBaseNote(pullRequest);
+  const { target } = pullRequest;
+  const note = target ? undefined : pullRequestBaseNote(pullRequest);
   return (
     <div className="grid min-w-0 gap-1">
       <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
@@ -292,7 +298,7 @@ function Destination({ pullRequest }: { pullRequest: GithubPullRequestCard }) {
             note === undefined ? "border-line bg-soft text-ink" : "border-warn/50 bg-soft text-warn",
           )}
         >
-          <bdi>{visibleName(pullRequest.base)}</bdi>
+          {target ? `PR #${target.number}` : <bdi>{visibleName(pullRequest.base)}</bdi>}
         </code>
         <span className="text-1xs text-ink-muted">へ</span>
       </p>
@@ -311,10 +317,16 @@ function Facts({ pullRequest }: { pullRequest: GithubPullRequestCard }) {
       <Fact label="PR の題名">
         <span className="font-medium">{visibleName(pullRequest.title)}</span>
       </Fact>
-      <Fact label="PR の本文">
-        {pullRequest.body === "" ? <span className="text-ink-muted">なし</span> : <LongText text={pullRequest.body} />}
-      </Fact>
-      <Fact label="作るブランチ">
+      {pullRequest.target ? null : (
+        <Fact label="PR の本文">
+          {pullRequest.body === "" ? (
+            <span className="text-ink-muted">なし</span>
+          ) : (
+            <LongText text={pullRequest.body} />
+          )}
+        </Fact>
+      )}
+      <Fact label={pullRequest.target ? "ブランチ" : "作るブランチ"}>
         <code className="break-all">{visibleName(pullRequest.branch)}</code>
       </Fact>
       <Fact label="コミット">
@@ -385,6 +397,7 @@ function ChangedFiles({
 
   return (
     <div className="grid min-w-0 gap-1.5 text-1xs">
+      {pullRequest.target ? <p className="text-ink-muted">{PUSH_DIFF_NOTE}</p> : null}
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
         <p className="text-ink-faint">
           変更ファイル {files.length} 件 <Counts additions={additions} deletions={deletions} />

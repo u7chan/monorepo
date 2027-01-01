@@ -14,6 +14,7 @@ import { createGithubApp } from "./github-app";
 import { resolveGithubRelayPort } from "./port";
 import { GITHUB_RELAY_LIMITS } from "./protocol";
 import { createGithubPublications } from "./publications";
+import { resolvePushTarget } from "./push-target";
 import { createGithubRemote } from "./remote";
 import { createGithubRelayService, type GithubAppCredentialStore } from "./service";
 
@@ -45,6 +46,7 @@ async function main() {
     workDir,
     git,
     authorizeRepository: (repository, signal) => github.requireRepository(repository, signal),
+    resolvePushTarget: (repository, number, signal) => resolvePushTarget(github, repository, number, signal),
   });
   const publications = await createGithubPublications({
     dir: join(workDir, "publications"),

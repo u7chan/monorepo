@@ -15,7 +15,7 @@ import {
 import { GITHUB_PULL_REQUEST_TOOL_NAME } from "./wait-total";
 
 /** モデルに書かせない。承認は PIN を受ける専用の API だけが成立させる */
-export const GITHUB_PULL_REQUEST_QUESTIONS: readonly AskUserQuestion[] = [
+const GITHUB_PULL_REQUEST_QUESTIONS: readonly AskUserQuestion[] = [
   {
     header: "PR 作成の承認",
     question: "この内容で GitHub に PR を作りますか？",
@@ -23,6 +23,19 @@ export const GITHUB_PULL_REQUEST_QUESTIONS: readonly AskUserQuestion[] = [
     options: [{ label: "PR を作る" }, { label: "やめる" }],
   },
 ];
+
+const GITHUB_PUSH_QUESTIONS: readonly AskUserQuestion[] = [
+  {
+    header: "PR への追加の承認",
+    question: "このコミットを、作成済みの PR に追加しますか？",
+    type: "choice",
+    options: [{ label: "PR に追加" }, { label: "やめる" }],
+  },
+];
+
+export function pullRequestQuestions({ target }: Pick<GithubPullRequestCard, "target">): readonly AskUserQuestion[] {
+  return target ? GITHUB_PUSH_QUESTIONS : GITHUB_PULL_REQUEST_QUESTIONS;
+}
 
 /** ツール結果の `details`。カードを出さずに断った結果は `pullRequest` を持たない */
 export interface GithubPullRequestDetails {
@@ -51,7 +64,7 @@ export function githubPullRequestOf(
     ...(approval === undefined ? {} : { approval }),
   }));
   return {
-    questions: [...GITHUB_PULL_REQUEST_QUESTIONS],
+    questions: [...pullRequestQuestions(parsed.data)],
     pullRequest: maskPullRequestCard(parsed.data, masker),
     ...(answers === undefined ? {} : { answers }),
   };
