@@ -24,6 +24,7 @@ export function AgentField({
   githubPublish,
   onOpenTools,
   openToolsRef,
+  applyDisabledReason,
 }: {
   agents: AgentDef[];
   agentId: string;
@@ -40,6 +41,8 @@ export function AgentField({
   onOpenTools?: () => void;
   /** 使えるツールの面を、別の操作 (PR 作成の理由) から開く */
   openToolsRef?: Ref<() => void>;
+  /** 今の定義を反映できない理由 (実行中など) */
+  applyDisabledReason?: string;
 }) {
   // カタログから消えたエージェントはプルダウンで表現できないため、スナップショットのラベルを残す
   const pickable =
@@ -63,7 +66,7 @@ export function AgentField({
           toolNames: sessionAgent.toolNames,
           current: definition ?? null,
           loading: sessionAgent.id === "",
-          ...(pickable ? { onApplyLatest: applyLatest } : {}),
+          ...(pickable ? { onApplyLatest: applyLatest, applyDisabledReason } : {}),
         }),
   };
   return sessionAgent !== undefined && !pickable ? (

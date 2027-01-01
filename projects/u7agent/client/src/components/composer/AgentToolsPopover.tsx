@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, useRef, type RefObject } from "react";
+import { memo, useCallback, useId, useMemo, useRef, type RefObject } from "react";
 import { usePopoverShell, type PopoverPlaceInput, type PopoverShell } from "../../hooks/usePopoverShell";
 import { cn } from "../../lib/cn";
 import { agentToolsView, type AgentToolGroup, type AgentToolsInput } from "../../lib/agentTools";
@@ -24,6 +24,7 @@ export type AgentToolsSource = AgentToolsInput & {
   loading?: boolean;
   /** 文脈が空の会話へ、今の定義を反映する */
   onApplyLatest?: () => void;
+  applyDisabledReason?: string;
 };
 
 export type AgentToolsShell = PopoverShell & { bodyRef: RefObject<HTMLDivElement | null> };
@@ -116,6 +117,7 @@ export function AgentToolsPopover({
             githubPublishAvailable={githubPublishAvailable}
             githubPublish={githubPublish}
             onApplyLatest={applyLatest}
+            applyDisabledReason={source.applyDisabledReason}
           />
         )}
       </div>
@@ -126,8 +128,10 @@ export function AgentToolsPopover({
 // 入力のたびに親が描画される。閉じている間も DOM に残る面なので、中身が同じなら作り直さない
 const AgentTools = memo(function AgentTools({
   onApplyLatest,
+  applyDisabledReason,
   ...input
-}: AgentToolsInput & Pick<AgentToolsSource, "onApplyLatest">) {
+}: AgentToolsInput & Pick<AgentToolsSource, "onApplyLatest" | "applyDisabledReason">) {
+  const reasonId = useId();
   const view = agentToolsView(input);
   return (
     <div className="grid gap-2.5 text-2xs leading-4 text-ink-muted singleColumn:text-xs singleColumn:leading-5">
@@ -137,9 +141,22 @@ const AgentTools = memo(function AgentTools({
         <div className="grid justify-items-start gap-1.5">
           <p className="m-0 text-warn-text">この会話に反映していない設定が {view.changedCount} 件あります</p>
           {onApplyLatest ? (
-            <button type="button" className="btn-quiet text-xs" onClick={onApplyLatest}>
-              {APPLY_LATEST_AGENT_LABEL}
-            </button>
+            <>
+              <button
+                type="button"
+                className="btn-quiet text-xs"
+                disabled={applyDisabledReason !== undefined}
+                aria-describedby={applyDisabledReason ? reasonId : undefined}
+                onClick={onApplyLatest}
+              >
+                {APPLY_LATEST_AGENT_LABEL}
+              </button>
+              {applyDisabledReason ? (
+                <p id={reasonId} className="m-0 text-warn-text">
+                  {applyDisabledReason}
+                </p>
+              ) : null}
+            </>
           ) : (
             <p className="m-0">コンテキストをクリアすると反映されます</p>
           )}

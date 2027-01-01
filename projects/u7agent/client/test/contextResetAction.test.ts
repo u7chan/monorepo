@@ -2,12 +2,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { resetContextChat } from "../src/hooks/sessionActions";
-import type { ChatAction } from "../src/lib/chatState";
-import type { SessionContextResetResponse } from "../src/types";
+import { chatReducer } from "../src/hooks/chatReducer";
+import { initialChatState, type ChatAction } from "../src/lib/chatState";
+import type { SessionContextResetResponse, SessionPayload } from "../src/types";
 
-async function activities(
+async function shown(
   reset: (ref: { current: string }) => Promise<Omit<SessionContextResetResponse, "sessionId" | "status">>,
-): Promise<string[]> {
+): Promise<string | undefined> {
   const sessionIdRef = { current: "s" };
   const actions: ChatAction[] = [];
   await resetContextChat(
@@ -18,23 +19,36 @@ async function activities(
     },
     "tail",
   );
-  return actions.flatMap((action) => (action.type === "setActivity" ? [action.text] : []));
+  const resync = {
+    type: "resync",
+    payload: {
+      sessionId: "s",
+      messages: [],
+      pendingSends: [],
+      status: "completed",
+      queueDepth: 0,
+      run: null,
+      lastSeq: 1,
+    } as unknown as SessionPayload,
+  };
+  const state = [...actions, resync as ChatAction].reduce(chatReducer, { ...initialChatState, sessionId: "s" });
+  return [state.activity, state.notice].filter(Boolean).join() || undefined;
 }
 
 test("クリアと設定の反映が両方済めば、応答では何も出さない", async () => {
-  assert.deepEqual(await activities(async () => ({})), []);
+  assert.equal(await shown(async () => ({})), undefined);
 });
 
-test("設定だけ反映できなかったときは、クリアの成立とやり直し方を伝える", async () => {
-  const [text] = await activities(async () => ({ agentRefreshFailed: true }));
+test("設定だけ反映できなかったときは、クリアの成立とやり直し方を、後から resync が届いても伝える", async () => {
+  const text = (await shown(async () => ({ agentRefreshFailed: true }))) ?? "";
   assert.match(text, /クリアしましたが/);
   assert.match(text, /エージェントを選び直す/);
 });
 
 test("待っている間に別の会話へ移ったら、前の会話の結果を出さない", async () => {
-  const moved = await activities(async (ref) => {
+  const moved = await shown(async (ref) => {
     ref.current = "other";
     return { agentRefreshFailed: true };
   });
-  assert.deepEqual(moved, []);
+  assert.equal(moved, undefined);
 });

@@ -227,6 +227,37 @@ test("反映を待っている間の送信は断り、終わると新しい定�
   await runTurn(store, record, "後の送信");
 });
 
+test("反映中に入った削除が中断しても、メモリと保存した定義が食い違わない", async (t) => {
+  for (const at of ["SDK の作成中", "meta の書き込み待ち"]) {
+    await t.test(at, async (t) => {
+      const { store, record, pi, meta, update } = await createFixture(t);
+      await runTurn(store, record, "質問");
+      update(LATEST);
+      const original = pi.createSession.bind(pi);
+      let deletion: Promise<boolean> | undefined;
+      const startDeletion = () => {
+        deletion = store.deleteSession(record.id, { expectSpaceId: "other" });
+      };
+      pi.createSession = async (input) => {
+        if (at === "SDK の作成中") startDeletion();
+        const created = await original(input);
+        // 呼び出し側が作成の結果を受け取り、保存を予約した後に削除を始める
+        if (at !== "SDK の作成中") setTimeout(startDeletion, 0);
+        return created;
+      };
+      const result = await resetContext(store, record);
+      pi.createSession = original;
+      if (!deletion) await waitFor(() => deletion !== undefined, 1000, "deletion");
+      assert.equal(await deletion, false, "別スペースの指定なので削除は中断する");
+
+      assert.deepEqual((await meta()).agent.toolNames, store.payload(record).agent?.toolNames);
+      assert.deepEqual(store.payload(record).messages, [], "クリアは成立している");
+      if (at === "SDK の作成中") assert.equal(result.agentRefreshFailed, true);
+      await runTurn(store, record, "続き");
+    });
+  }
+});
+
 test("会話履歴をクリアすると、開いていてもいなくても今の定義になり、Model / Effort は残る", async (t) => {
   for (const loaded of [true, false]) {
     await t.test(loaded ? "開いている会話" : "未ロードの会話", async (t) => {

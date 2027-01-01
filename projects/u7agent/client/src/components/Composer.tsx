@@ -815,6 +815,7 @@ export function Composer({
                 githubPublish={settings.githubPublish}
                 onOpenTools={onOpenAgentTools}
                 openToolsRef={openAgentToolsRef}
+                applyDisabledReason={settings.busyReason}
               />
               <input
                 ref={fileRef}

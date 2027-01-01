@@ -1647,7 +1647,7 @@ export class SessionStore {
     });
     const next = created.session as PiSessionLike;
     // 差し替えの間に削除・別世代への差し替えが起きたら、作った SDK を捨てて何も変えない
-    if (this.records.get(record.id) !== record) {
+    if (this.records.get(record.id) !== record || this.deleting.has(record.id)) {
       next.dispose?.();
       throw httpError(409, "会話の状態が変わったため操作できません。開き直してから、もう一度お試しください");
     }
@@ -1661,8 +1661,9 @@ export class SessionStore {
       next.dispose?.();
       throw httpError(500, `セッションの保存に失敗しました: ${this.masker.mask(failure)}`);
     }
-    // 書き込みの間に削除・別世代への差し替えが起きたら、作った SDK を捨てて何も変えない
-    if (this.records.get(record.id) !== record) {
+    // 削除の予約中は meta を書かずに成功扱いで戻る。削除が中断しても食い違わないよう、書けたかどうかで決める
+    const skipped = record.writer !== undefined && record.meta.agent !== resolved.agentInfo;
+    if (this.records.get(record.id) !== record || skipped) {
       next.dispose?.();
       throw httpError(409, "会話の状態が変わったため操作できません。開き直してから、もう一度お試しください");
     }
@@ -3187,7 +3188,6 @@ export class SessionStore {
       if (resolved) await this.replaceAgentSnapshot(record, resolved);
       return true;
     } catch (error) {
-      this.assertRecordLive(record, { allowResetting: true });
       console.warn(
         `[u7agent] agent refresh after context reset failed: ${record.id}: ${this.masker.mask(messageFor(error))}`,
       );

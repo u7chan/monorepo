@@ -66,3 +66,28 @@ test("セッション中のエージェント名は選び直せず使えるツ�
   assert.ok(!unknown.includes('aria-haspopup="listbox"'));
   assert.ok(unknown.includes("削除済み"));
 });
+
+test("空の会話に未反映の設定があれば反映でき、実行中は理由を出して押せなくする", () => {
+  const render = (applyDisabledReason?: string) =>
+    renderToStaticMarkup(
+      createElement(AgentField, {
+        agents,
+        agentId: "1",
+        singleColumn: false,
+        onChangeAgent: () => {},
+        toolCatalog: tools,
+        githubPublishAvailable: false,
+        githubPublish: undefined,
+        sessionAgent: { id: "1", name: "保存時の名前", toolNames: ["read"], settable: true },
+        applyDisabledReason,
+      }),
+    );
+  const button = (html: string) => html.match(/<button[^>]*>最新の設定を反映<\/button>/)?.[0] ?? "";
+  assert.ok(button(render()));
+  assert.doesNotMatch(button(render()), / disabled=/);
+  const busy = render("実行中のため使えません");
+  assert.match(button(busy), / disabled=/);
+  const reasonId = button(busy).match(/aria-describedby="([^"]+)"/)?.[1];
+  assert.ok(reasonId && busy.includes(`id="${reasonId}"`));
+  assert.ok(busy.includes("実行中のため使えません"));
+});
