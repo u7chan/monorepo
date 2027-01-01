@@ -44,6 +44,13 @@ export function useSettingsListWidth(store: DeviceSettingsStore<number | null>, 
     return () => observer.disconnect();
   }, [active]);
 
+  const syncCssWidth = useCallback((nextRequested: number | null) => {
+    const container = containerRef.current;
+    if (!container) return;
+    const nextWidth = settingsListWidth(nextRequested, container.clientWidth);
+    container.style.setProperty("--settings-list-width", `${nextWidth}px`);
+  }, []);
+
   const preview = useCallback((next: number) => {
     containerRef.current?.style.setProperty("--settings-list-width", `${next}px`);
   }, []);
@@ -52,14 +59,17 @@ export function useSettingsListWidth(store: DeviceSettingsStore<number | null>, 
     (next: number) => {
       setRequested(next);
       store.write(next);
+      // React の表示幅が前後で同じだと style を書き戻さず、preview の値が残るため直接反映する
+      syncCssWidth(next);
     },
-    [store],
+    [store, syncCssWidth],
   );
 
   const reset = useCallback(() => {
     setRequested(null);
     store.write(null);
-  }, [store]);
+    syncCssWidth(null);
+  }, [store, syncCssWidth]);
 
   return {
     containerRef,
