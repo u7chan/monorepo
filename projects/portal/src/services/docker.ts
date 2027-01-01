@@ -2,8 +2,8 @@
 
 import type { ContainerAction } from "../lib/containerState";
 import type { Container } from "../types/container";
-import { excludePortalContainers, parseContainerList } from "./dockerParser";
-import { applyMockDeploys, mockContainers, isMockMode } from "./mockData";
+import { excludePortalContainers, parseContainerList, parsePortalContainer } from "./dockerParser";
+import { applyMockDeploys, mockContainers, mockPortalContainer, isMockMode } from "./mockData";
 
 export type { ContainerAction };
 
@@ -38,6 +38,25 @@ export async function fetchContainers(all: boolean = false): Promise<Container[]
     return parseContainerList(result.text());
   } catch (error) {
     console.error("Failed to fetch containers:", error);
+    throw new Error(
+      `Docker command failed: ${error instanceof Error ? error.message : "Unknown error"}`,
+    );
+  }
+}
+
+/**
+ * portal 自身の稼働中コンテナ情報を取得（コンテナ外で動く開発時は undefined）
+ */
+export async function fetchSelfContainer(): Promise<Container | undefined> {
+  if (isMockMode()) {
+    return applyMockDeploys([mockPortalContainer])[0];
+  }
+
+  try {
+    const result = await Bun.$`docker ps --format json`;
+    return parsePortalContainer(result.text());
+  } catch (error) {
+    console.error("Failed to fetch self container:", error);
     throw new Error(
       `Docker command failed: ${error instanceof Error ? error.message : "Unknown error"}`,
     );

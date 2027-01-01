@@ -43,3 +43,29 @@ describe("/api/containers/:id/icon", () => {
     }
   });
 });
+
+describe("/api/self", () => {
+  test("GET でモックの portal 自身と新着情報を返す", async () => {
+    const previousMock = process.env.USE_MOCK_DATA;
+    process.env.USE_MOCK_DATA = "true";
+    try {
+      const response = await fetch(new URL("/api/self", server.url));
+
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({
+        canDeploy: true,
+        currentTag: "sha-0ff5c111",
+        update: {
+          latestTag: "sha-0ff5c144",
+          isNewer: true,
+        },
+      });
+    } finally {
+      if (previousMock === undefined) {
+        delete process.env.USE_MOCK_DATA;
+      } else {
+        process.env.USE_MOCK_DATA = previousMock;
+      }
+    }
+  });
+});

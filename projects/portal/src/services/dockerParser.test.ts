@@ -2,10 +2,12 @@ import { describe, expect, test } from "bun:test";
 import type { Container, DockerContainerRaw } from "../types/container";
 import {
   excludePortalContainers,
+  findPortalContainer,
   isPortalContainer,
   normalizeName,
   parseContainer,
   parseContainerList,
+  parsePortalContainer,
   parsePorts,
 } from "./dockerParser";
 
@@ -363,6 +365,71 @@ describe("parseContainerList", () => {
 
   test("出力が空なら空配列を返す", () => {
     expect(parseContainerList("", "ubuntu-host")).toEqual([]);
+  });
+});
+
+describe("findPortalContainer / parsePortalContainer", () => {
+  const base: Container = {
+    id: "111111111111",
+    name: "portal",
+    image: "ghcr.io/u7chan/monorepo/portal:sha-old",
+    state: "running",
+    status: "Up 1 hour",
+    ports: [],
+    deployTarget: "portal",
+    canDeploy: true,
+  };
+
+  test("HOSTNAME（コンテナ ID）に一致する個体を最優先で返す", () => {
+    const oldPortal: Container = { ...base, id: "111111111111", state: "running" };
+    const currentPortal: Container = {
+      ...base,
+      id: "abcdef123456",
+      image: "ghcr.io/u7chan/monorepo/portal:sha-new",
+    };
+
+    expect(findPortalContainer([oldPortal, currentPortal], "abcdef123456")).toEqual(currentPortal);
+  });
+
+  test("HOSTNAME がコンテナ ID でないときは稼働中の portal イメージを優先する", () => {
+    const exited: Container = { ...base, id: "111111111111", state: "exited" };
+    const running: Container = { ...base, id: "222222222222", state: "running" };
+
+    expect(findPortalContainer([exited, running], "ubuntu-host")).toEqual(running);
+  });
+
+  test("portal コンテナが無ければ undefined を返す", () => {
+    const other: Container = { ...base, name: "nginx", image: "nginx:alpine" };
+
+    expect(findPortalContainer([other], "ubuntu-host")).toBeUndefined();
+  });
+
+  test("docker ps の出力から portal 自身だけを取り出す", () => {
+    const output = [
+      JSON.stringify({
+        ID: "abcdef123456",
+        Names: "/portal",
+        Image: "ghcr.io/u7chan/monorepo/portal:sha-1234567",
+        State: "running",
+        Status: "Up 2 hours",
+        Ports: "0.0.0.0:3000->3000/tcp",
+        Labels: "com.docker.compose.project=portal",
+      }),
+      JSON.stringify({
+        ID: "999999999999",
+        Names: "/nginx",
+        Image: "nginx:latest",
+        State: "running",
+        Status: "Up 2 hours",
+        Ports: "",
+      }),
+    ].join("\n");
+
+    const portal = parsePortalContainer(output, "abcdef123456");
+
+    expect(portal?.id).toBe("abcdef123456");
+    expect(portal?.canDeploy).toBe(true);
+    expect(portal?.deployTarget).toBe("portal");
   });
 });
 

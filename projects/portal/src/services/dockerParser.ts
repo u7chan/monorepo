@@ -96,6 +96,27 @@ export function excludePortalContainers(
 }
 
 /**
+ * コンテナ一覧から portal 自身を取り出す。
+ *
+ * Why not: 最初に一致した要素だけで決めない。停止中の旧 portal コンテナが残っている環境でも、
+ * 自身の HOSTNAME（コンテナ ID）に一致する個体を最優先し、次に稼働中の個体を優先する。
+ */
+export function findPortalContainer(
+  containers: readonly Container[],
+  hostname: string = process.env.HOSTNAME ?? "",
+): Container | undefined {
+  if (CONTAINER_ID_HOSTNAME.test(hostname)) {
+    const byHostname = containers.find((container) => container.id.startsWith(hostname));
+    if (byHostname) {
+      return byHostname;
+    }
+  }
+
+  const portals = containers.filter((container) => isPortalContainer(container, hostname));
+  return portals.find((container) => container.state === "running") ?? portals[0];
+}
+
+/**
  * Dockerの生データをContainer型に変換
  */
 export function parseContainer(raw: DockerContainerRaw): Container {
@@ -134,13 +155,7 @@ export function parseContainer(raw: DockerContainerRaw): Container {
   };
 }
 
-/**
- * docker ps の JSON Lines 出力を Container に変換し、portal 自身を除く
- */
-export function parseContainerList(
-  output: string,
-  hostname: string = process.env.HOSTNAME ?? "",
-): Container[] {
+function parseRawContainerList(output: string): Container[] {
   const lines = output
     .trim()
     .split("\n")
@@ -156,5 +171,25 @@ export function parseContainerList(
     }
   }
 
-  return excludePortalContainers(containers, hostname);
+  return containers;
+}
+
+/**
+ * docker ps の JSON Lines 出力を Container に変換し、portal 自身を除く
+ */
+export function parseContainerList(
+  output: string,
+  hostname: string = process.env.HOSTNAME ?? "",
+): Container[] {
+  return excludePortalContainers(parseRawContainerList(output), hostname);
+}
+
+/**
+ * docker ps の JSON Lines 出力から portal 自身だけを取り出す
+ */
+export function parsePortalContainer(
+  output: string,
+  hostname: string = process.env.HOSTNAME ?? "",
+): Container | undefined {
+  return findPortalContainer(parseRawContainerList(output), hostname);
 }
