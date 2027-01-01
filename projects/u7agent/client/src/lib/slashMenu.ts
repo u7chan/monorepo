@@ -134,5 +134,7 @@ export function completeSlashSkill(
   const token = slashToken(value, caret, skills);
   if (token === null) return null;
   const head = `${token.lead}${skillCommandText(name)}`;
-  return { value: `${head}${token.after.trimStart()}`, caret: head.length };
+  // 改行だけでは続けて打つ引数が名前につながるため、空白で始まるときだけ既存の区切りを使う
+  const after = /^[ \t]/.test(token.after) ? token.after.slice(1) : token.after;
+  return { value: `${head}${after}`, caret: head.length };
 }

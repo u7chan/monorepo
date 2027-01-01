@@ -100,3 +100,11 @@ test("選んだスキルは打ちかけの / だけを置き換え、前のス�
     caret: 30,
   });
 });
+
+test("スキルを選んでも、後ろの本文の改行と字下げを保つ", () => {
+  assert.deepEqual(completeSlashSkill("/wri\n    code", 4, base.skills, "writer"), {
+    value: "/skill:writer \n    code",
+    caret: 14,
+  });
+  assert.equal(completeSlashSkill("/wri   code", 4, base.skills, "writer")?.value, "/skill:writer   code");
+});
