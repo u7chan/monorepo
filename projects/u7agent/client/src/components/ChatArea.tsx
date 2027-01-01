@@ -440,7 +440,7 @@ export function ChatArea({
                       key={prompt.id}
                       type="button"
                       onClick={() => onSuggestion(prompt)}
-                      className="min-h-9 min-w-14 rounded-lg border border-line bg-raised px-3 py-1.5 text-xs text-ink-soft transition-colors hover:border-accent/50 hover:text-accent-text"
+                      className="min-h-9 max-w-full min-w-14 rounded-lg border border-line bg-raised px-3 py-1.5 text-xs break-words text-ink-soft transition-colors hover:border-accent/50 hover:text-accent-text"
                     >
                       {prompt.label}
                     </button>
