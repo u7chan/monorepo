@@ -55,7 +55,7 @@ desktop / singleColumn とも**サイドバー先頭の切替からその場で�
 
 native `popover="auto"` のパネルは、見た目の出入りだけを `@layer components` の共通クラスで共有する。開閉の入口（トリガー / light dismiss / `Escape` / `Tab` での退出。一覧を選ぶピッカーはトリガーの矢印キーでも開く）とフォーカスは `client/src/hooks/usePopoverShell.ts` が持つ。位置と大きさは系統ごとの純関数が計算し、`popover.style` へ書くのも同じ hook（大きさの上限だけは、スクロールする内側へ当てる画面のために呼び出し側が書ける）。
 
-- **scale を使わない。** 開いた直後に `getBoundingClientRect()` から位置を決めるため、scale は rect の高さに乗って位置がずれる。translate は高さを変えないので計測に影響しない
+- **scale は、変形前の寸法で位置を決める系統だけで使う。** 既定の出入りは translate にする。開いた直後に `getBoundingClientRect()` の大きさから位置を決める系統では、scale が rect に乗って位置がずれる（translate は大きさを変えない）。scale で開く面は `offsetWidth` / `offsetHeight` で測り、広がる起点をトリガー側の角に合わせる（`client/src/hooks/useAgentPickerPopover.ts`）
 - **`display` に値を持つユーティリティを当てない。** UA の「閉じている間は `display: none`」が消え、パネルが常時見える
 - 開く側の初期フレームは `@starting-style` が持つ（要素が描画されていない間は遷移の前の値が無い）
 - `prefers-reduced-motion` では遷移だけを切る（機能は落とさない）

@@ -79,7 +79,7 @@ export function AgentPicker({
           popoverTargetAction="toggle"
           disabled={agents.length === 0}
           className={cn(
-            "peer cursor-pointer disabled:cursor-not-allowed disabled:opacity-55",
+            "peer cursor-pointer border-line-strong focus:border-focus disabled:cursor-not-allowed disabled:opacity-55",
             agentBoxClass(singleColumn),
           )}
         >
@@ -115,7 +115,7 @@ export function AgentPicker({
         {...picker.exitProps}
         id={pickerId}
         popover="auto"
-        className="popover-panel fixed inset-auto m-0 w-max overflow-visible rounded-lg border border-line bg-panel p-1 shadow-panel singleColumn:p-2"
+        className="popover-panel popover-panel-pop fixed inset-auto m-0 w-max overflow-visible rounded-lg border border-line bg-panel p-1 shadow-panel singleColumn:p-2"
       >
         <div ref={listRef} role="listbox" aria-labelledby={triggerId} className="scrollbar-thin overflow-y-auto">
           {agents.map((agent, index) => (

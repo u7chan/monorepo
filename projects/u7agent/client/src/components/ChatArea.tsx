@@ -427,17 +427,19 @@ export function ChatArea({
                 centerEmpty ? "pt-4" : singleColumn ? "pt-[8vh]" : "pt-[18vh]",
               )}
             >
-              <div className="mx-auto mb-4 w-fit">
+              <div className="mx-auto w-fit">
                 <AgentIcon icon={emptyAgentIcon} variant="hero" />
               </div>
-              <h2 className={cn("font-semibold text-ink-strong", singleColumn ? "text-lg" : "text-xl")}>
-                プロジェクトの相棒です
+              <h2 className={cn("mt-4 font-semibold text-ink-strong", singleColumn ? "text-lg" : "text-xl")}>
+                何から始めましょうか？
               </h2>
-              <p className="mt-2 text-1sm leading-relaxed text-ink-soft">
-                コードを読んだり、ファイルを編集したり、コマンドを実行できます。
-              </p>
               {prompts.length > 0 ? (
-                <div className="mt-5 flex flex-wrap justify-center gap-2">
+                <div
+                  className={cn(
+                    "mt-5 flex gap-2",
+                    singleColumn ? "mx-auto w-fit max-w-full flex-col" : "flex-wrap justify-center",
+                  )}
+                >
                   {prompts.map((prompt) => (
                     <button
                       key={prompt.id}
