@@ -182,6 +182,19 @@ export const mockContainers: Container[] = [
   },
 ];
 
+// portal 自身のモックデータ。一覧（mockContainers）には含めず、セルフ更新の確認にだけ使う。
+export const mockPortalContainer: Container = {
+  id: "000portal123456",
+  name: "portal",
+  image: "ghcr.io/u7chan/monorepo/portal:sha-0ff5c111",
+  state: "running",
+  status: "Up 2 days",
+  ports: [{ host: "0.0.0.0", publicPort: 3000, privatePort: 3000, protocol: "tcp" }],
+  deployTarget: "portal",
+  canDeploy: true,
+  created: "2024-01-18T11:00:00Z",
+};
+
 // デプロイ UI のモック用タグ。実環境では GitHub Packages から取得する。
 // 先頭が最新的で、u7agent は 1 つ前のビルドを稼働中にして New の表示を確認できるようにする。
 // 件数は、デプロイ欄が折りたたむ件数より多くして、古いビルドを開く操作も確認できるようにする。

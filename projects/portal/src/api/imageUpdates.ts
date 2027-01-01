@@ -72,7 +72,7 @@ export function createTagCache(
   };
 }
 
-const cachedTagOptions = createTagCache(listImageTagsForSource);
+export const cachedTagOptions = createTagCache(listImageTagsForSource);
 
 /** 新着判定の対象になるイメージ取得元。Deploy を出さないコンテナは対象外。 */
 function deployableSources(containers: readonly Container[]): ImageSource[] {
@@ -128,6 +128,35 @@ function isPrunedTag(
 }
 
 /**
+ * 単一コンテナの稼働中タグと取得済みタグ一覧から、新着ビルドを判定する。
+ */
+export function findContainerImageUpdate(
+  container: Container,
+  tags: readonly ImageTagOption[] | undefined,
+  now: number = Date.now(),
+): ImageTagOption | undefined {
+  if (!container.canDeploy) {
+    return undefined;
+  }
+
+  const source = deployableImageSource(container.image);
+  if (!source || hasImageDigest(container.image)) {
+    return undefined;
+  }
+
+  const currentTag = parseImageReference(container.image).tag;
+  if (!tags || !currentTag) {
+    return undefined;
+  }
+
+  // 外部リリースの一覧は安定版だけなので、載っていないことを「古くて消えた」とみなさない。
+  // プレリリースや可変タグは、一覧の最新版より新しい可能性がある。
+  return source.kind === "monorepo" && isPrunedTag(tags, currentTag, container, now)
+    ? findNewestImageTag(tags)
+    : findNewerImageTag(tags, currentTag);
+}
+
+/**
  * 取得済みのタグ一覧から、新着のあるコンテナだけを選ぶ。
  * タグが取れなかった project は空の一覧として渡され、印を出さない。
  */
@@ -139,32 +168,16 @@ export function collectImageUpdates(
   const updates: ImageUpdate[] = [];
 
   for (const container of containers) {
-    if (!container.canDeploy) {
-      continue;
-    }
-
     const source = deployableImageSource(container.image);
     if (!source) {
       continue;
     }
 
-    // digest を固定した参照は、タグを併記していても動いているビルドをタグで表さない。
-    if (hasImageDigest(container.image)) {
-      continue;
-    }
-
-    const tags = tagsBySource.get(imageSourceKey(source));
-    const currentTag = parseImageReference(container.image).tag;
-    if (!tags || !currentTag) {
-      continue;
-    }
-
-    // 外部リリースの一覧は安定版だけなので、載っていないことを「古くて消えた」とみなさない。
-    // プレリリースや可変タグは、一覧の最新版より新しい可能性がある。
-    const newer =
-      source.kind === "monorepo" && isPrunedTag(tags, currentTag, container, now)
-        ? findNewestImageTag(tags)
-        : findNewerImageTag(tags, currentTag);
+    const newer = findContainerImageUpdate(
+      container,
+      tagsBySource.get(imageSourceKey(source)),
+      now,
+    );
     if (!newer) {
       continue;
     }

@@ -7,6 +7,7 @@ import { ContainerList } from "./components/ContainerList";
 import { SettingsSheet } from "./components/SettingsSheet";
 import { useConfig } from "./hooks/useConfig";
 import { useScrollPast } from "./hooks/useScrollPast";
+import { useSelfUpdate } from "./hooks/useSelfUpdate";
 import { useTheme } from "./hooks/useTheme";
 
 // 設定シートの HTTPS リンクはブラウザから見た portal の入口。リクエストの Host からは
@@ -22,6 +23,7 @@ const TITLE_COLLAPSE_SCROLL = 36;
 export function App() {
   const { config } = useConfig();
   const { preference, setPreference } = useTheme();
+  const selfUpdate = useSelfUpdate();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const titleCollapsed = useScrollPast(TITLE_COLLAPSE_SCROLL);
 
@@ -31,6 +33,8 @@ export function App() {
         compact={titleCollapsed}
         settingsOpen={settingsOpen}
         onOpenSettings={() => setSettingsOpen(true)}
+        hasSelfUpdate={selfUpdate.hasNewUpdate}
+        selfUpdating={selfUpdate.isUpdating}
       />
 
       {/* 下端はスマホで浮かぶツールバーの分まで空ける */}
@@ -57,6 +61,7 @@ export function App() {
         isMockMode={config?.isMockMode ?? false}
         preference={preference}
         onPreferenceChange={setPreference}
+        selfUpdate={selfUpdate}
       />
     </div>
   );

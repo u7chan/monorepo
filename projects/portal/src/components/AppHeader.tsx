@@ -9,9 +9,23 @@ interface AppHeaderProps {
   compact: boolean;
   settingsOpen: boolean;
   onOpenSettings: () => void;
+  hasSelfUpdate?: boolean;
+  selfUpdating?: boolean;
 }
 
-export function AppHeader({ compact, settingsOpen, onOpenSettings }: AppHeaderProps) {
+export function AppHeader({
+  compact,
+  settingsOpen,
+  onOpenSettings,
+  hasSelfUpdate = false,
+  selfUpdating = false,
+}: AppHeaderProps) {
+  const settingsLabel = selfUpdating
+    ? "Settings (updating portal)"
+    : hasSelfUpdate
+      ? "Settings (update available)"
+      : "Settings";
+
   return (
     <header
       className={[
@@ -36,13 +50,22 @@ export function AppHeader({ compact, settingsOpen, onOpenSettings }: AppHeaderPr
 
         <button
           type="button"
-          aria-label="Settings"
+          aria-label={settingsLabel}
           aria-haspopup="dialog"
           aria-expanded={settingsOpen}
           onClick={onOpenSettings}
-          className="hit-area -mr-2 grid size-10 place-items-center rounded-full text-accent transition-colors duration-150 can-hover:hover:bg-fill active:bg-fill"
+          className="hit-area relative -mr-2 grid size-10 place-items-center rounded-full text-accent transition-colors duration-150 can-hover:hover:bg-fill active:bg-fill"
         >
           <SlidersIcon className="size-6" />
+          {(hasSelfUpdate || selfUpdating) && (
+            <span
+              aria-hidden="true"
+              className={[
+                "pointer-events-none absolute top-2 right-2 size-2 rounded-full bg-info ring-2 ring-canvas",
+                selfUpdating ? "animate-pulse" : "animate-pop-in",
+              ].join(" ")}
+            />
+          )}
         </button>
       </div>
     </header>

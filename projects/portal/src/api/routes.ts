@@ -4,6 +4,7 @@ import { getConfig } from "./config";
 import { getDeployOptions, postDeployment } from "./deployments";
 import { getHello, getHelloByName, putHello } from "./health";
 import { getImageUpdates } from "./imageUpdates";
+import { getSelfStatus, postSelfDeployment } from "./self";
 
 type ApiPath =
   | "/api/containers"
@@ -12,6 +13,8 @@ type ApiPath =
   | "/api/containers/:id/deploy-options"
   | "/api/deployments"
   | "/api/image-updates"
+  | "/api/self"
+  | "/api/self/deployments"
   | "/api/hello"
   | "/api/hello/:name"
   | "/api/config";
@@ -34,6 +37,12 @@ export const apiRoutes = {
   },
   "/api/image-updates": {
     GET: (req) => getImageUpdates(req),
+  },
+  "/api/self": {
+    GET: (req) => getSelfStatus(req),
+  },
+  "/api/self/deployments": {
+    POST: (req) => postSelfDeployment(req),
   },
   "/api/hello": {
     GET: getHello,

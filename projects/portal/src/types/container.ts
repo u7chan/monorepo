@@ -73,6 +73,27 @@ export interface DeployResponse {
 }
 
 /**
+ * portal 自身の更新先ビルド情報
+ */
+export interface SelfUpdateInfo {
+  latestTag: string;
+  createdAt?: string;
+  /** 稼働中のタグより新しいビルドであることが確定しているか（latest 稼働時は false） */
+  isNewer: boolean;
+}
+
+/**
+ * portal 自身の稼働・更新ステータス
+ */
+export interface SelfStatusResponse {
+  canDeploy: boolean;
+  containerId: string | null;
+  currentTag: string | null;
+  update: SelfUpdateInfo | null;
+  timestamp: string;
+}
+
+/**
  * Docker CLI JSON出力の生データ型
  */
 export interface DockerContainerRaw {
