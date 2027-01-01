@@ -85,15 +85,15 @@ export async function copyForkEntries(
   const failure = await port.saveParent(input.parent);
   await port.flushParent(input.parent);
   const saveError = failure ?? input.parent.persistError ?? input.parent.writer?.error;
-  if (saveError) throw httpError(500, `セッションの保存に失敗しました: ${saveError}`);
+  if (saveError) throw httpError(500, `会話の保存に失敗しました: ${saveError}`);
   if (port.isAborted()) throw httpError(404, "Session not found");
   const after = await readSessionFile(files.storeDir, input.parent.id);
   if (after.parsed.kind === "damaged") {
-    throw httpError(500, "セッションの保存に失敗しました: 会話の記録を読み直せません");
+    throw httpError(500, "会話の保存に失敗しました: 会話の記録を読み直せません");
   }
   const entries = after.parsed.kind === "ok" ? after.parsed.entries : [];
   const copied = copiedEntries(entries, input.boundaryId);
-  if (!copied) throw httpError(500, "セッションの保存に失敗しました: 分岐の境界が記録に見つかりません");
+  if (!copied) throw httpError(500, "会話の保存に失敗しました: 分岐の境界が記録に見つかりません");
   const legacy = input.legacyReplies;
   if (legacy === undefined) return copied;
   // 子のエージェントからは親の旧応答者を判別できないため、複製へ写す。
@@ -250,7 +250,7 @@ export async function writeForkedSession(
     });
   } catch (error) {
     port.deleteMetrics(input.id);
-    throw httpError(500, `セッションの保存に失敗しました: ${messageFor(error)}`);
+    throw httpError(500, `会話の保存に失敗しました: ${messageFor(error)}`);
   }
   port.registerChild(input.id, input.meta);
 }

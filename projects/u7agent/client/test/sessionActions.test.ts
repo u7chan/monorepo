@@ -812,7 +812,7 @@ test("compactChat の失敗は状態行に理由を出し、接続状態は通�
 test("compactChat の応答は、後から入った操作や終端 resync の後では適用しない", async () => {
   const { actions, statuses, deps } = compactDeps({
     compact: async () => {
-      throw apiFailure("セッションの保存に失敗しました", 500);
+      throw apiFailure("会話の保存に失敗しました", 500);
     },
   });
 

@@ -24,7 +24,7 @@ export function createPinnedToggleRunner(deps: PinnedToggleDeps): PinnedToggleRu
     if (!deps.isCurrentSpace(spaceId)) return;
     try {
       const result = await deps.request(sessionId, next);
-      if (result.sessionId !== sessionId) throw new Error("セッションの応答が一致しません");
+      if (result.sessionId !== sessionId) throw new Error("会話の応答が一致しません");
       confirmed.set(key, result.pinned);
       if (latest.get(key) === token && deps.isCurrentSpace(spaceId)) {
         deps.apply(sessionId, result.pinned, spaceId);

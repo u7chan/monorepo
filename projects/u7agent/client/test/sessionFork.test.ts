@@ -148,10 +148,10 @@ test("分岐 API は要求元のスペースを query に、エージェント�
 test("分岐 API の失敗はサーバーの理由と HTTP status を保つ", async (t) => {
   const api = createSpaceApi("space-a");
   t.mock.method(globalThis, "fetch", async () =>
-    Response.json({ error: "実行中・キュー中・圧縮中・設定変更中のセッションは分岐できません" }, { status: 409 }),
+    Response.json({ error: "実行中・キュー中・圧縮中・設定変更中の会話は分岐できません" }, { status: 409 }),
   );
   await assert.rejects(api.forkSession("session-a", {}), {
-    message: "実行中・キュー中・圧縮中・設定変更中のセッションは分岐できません",
+    message: "実行中・キュー中・圧縮中・設定変更中の会話は分岐できません",
     status: 409,
   });
 });

@@ -706,7 +706,7 @@ test("パス解決は root 外・絶対パス・セッション外を拒否す�
   for (const value of ["", "..", "../secret", "/etc", "a/../../b", "a\\b", "a/..", "./."]) {
     assert.throws(
       () => resolveSharedContentSource(ROOT, SESSION_CWD, value),
-      /ディレクトリ|パス|ワークスペース|セッション/,
+      /ディレクトリ|パス|ワークスペース|会話/,
       value,
     );
   }
@@ -2002,7 +2002,7 @@ test("セッションが削除されても停止 / 再公開 / 削除は通り�
     store.insertSharedContent(rowOf("id9"));
     await assert.rejects(
       () => service.publish("id9"),
-      (error: any) => error.statusCode === 409 && /セッション/.test(error.message),
+      (error: any) => error.statusCode === 409 && /会話が削除されている/.test(error.message),
     );
     assert.deepEqual(await service.stop("id9"), { id: "id9", status: "stopped" });
     await service.resume("id9");

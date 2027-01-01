@@ -78,7 +78,7 @@ export function SessionDiagnosticsCard({
   const [spaceFilter, setSpaceFilter] = useState<string>("all");
   const summary = sessions.find((item) => item.sessionId === target);
   const targetSpaceId = diagnosticsTargetSpaceId({ sessions, sessionId: target, currentSpaceId });
-  const selectedTitle = target ? summary?.title || "無題のセッション" : "";
+  const selectedTitle = target ? summary?.title || "無題の会話" : "";
   const spaceFilters = diagnosticsSpaceFilters({ sessions, spaces, currentSpaceId });
   const options: SelectMenuOption[] = diagnosticsTargetOptions({
     sessions,

@@ -127,7 +127,7 @@ test("確認の内容は起動元・作業ディレクトリ・コマンドを�
   const root = serveTunnelTargetRows({ title: "", cwd: "", command: "node server.js" });
   assert.deepEqual(
     root.map((row) => row.value),
-    ["無題のセッション", ".", "node server.js"],
+    ["無題の会話", ".", "node server.js"],
   );
 });
 

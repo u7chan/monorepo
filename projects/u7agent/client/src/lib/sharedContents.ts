@@ -53,7 +53,7 @@ export const SHARE_NAME_MAX_LENGTH = 100;
 
 /** 公開元の表示。root はセッション ID を含む生パスを出さない */
 export function sharedContentSourceLabel(item: Pick<SharedContentResponse, "sourceKind" | "sourcePath">): string {
-  return item.sourceKind === "session-root" ? "セッションの作業フォルダ" : item.sourcePath;
+  return item.sourceKind === "session-root" ? "会話の作業フォルダ" : item.sourcePath;
 }
 
 /**
@@ -411,9 +411,9 @@ export type SharedContentAction = {
 };
 
 /** セッションが消えた共有物で更新だけを止める理由。停止・再公開・削除はソースを見ないので通す */
-export const SHARED_CONTENT_SESSION_MISSING_NOTE = "セッションが削除されているため更新できません";
+export const SHARED_CONTENT_SESSION_MISSING_NOTE = "会話が削除されているため更新できません";
 /** 一覧に残すが、更新だけが使えないことを示す印 */
-export const SHARED_CONTENT_SESSION_DELETED_LABEL = "セッション（削除済み）";
+export const SHARED_CONTENT_SESSION_DELETED_LABEL = "会話（削除済み）";
 /**
  * 接続未登録の案内。操作を試す前に出すため、BFF の固定文言（表示にもそのまま使う）と同じ文を持つ。
  * 値の正は `server/src/cloudflare-settings.ts` の `SHARED_CONTENT_NO_CREDENTIALS`。

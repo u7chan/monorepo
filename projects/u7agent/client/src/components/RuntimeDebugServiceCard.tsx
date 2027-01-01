@@ -74,7 +74,7 @@ export function RuntimeDebugServiceCard({
                           if (entry.owner) onOpenSession(entry.owner.sessionId, entry.owner.spaceId);
                         }}
                       >
-                        {entry.owner.title || "無題のセッション"}
+                        {entry.owner.title || "無題の会話"}
                       </a>
                     ) : (
                       ownerFallback(entry.command)

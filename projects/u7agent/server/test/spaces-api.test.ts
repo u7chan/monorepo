@@ -166,7 +166,7 @@ test("既定と複数スペースの一覧・所属・cwd・添付は live / swe
   await f.restart();
   assert.ok(sessions.every((session) => !f.bff.store.get(session.sessionId)));
   await verify();
-  assert.equal(f.bff.store.titleOfId(sessions[1].sessionId), "無題のセッション");
+  assert.equal(f.bff.store.titleOfId(sessions[1].sessionId), "無題の会話");
 });
 
 test("並べ替えは正規化した順を保存し、既定スペースを先頭に固定する", async (t) => {

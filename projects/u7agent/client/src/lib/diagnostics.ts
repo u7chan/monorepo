@@ -29,7 +29,7 @@ export const CLIENT_EVENT_LIMIT = 200;
 export const DIAGNOSTICS_NOTE =
   "本文（メッセージ・質問 / 回答）は含みません。件数・状態・イベントの要約だけを持ちます。";
 
-export const DIAGNOSTICS_TITLE = "セッション診断";
+export const DIAGNOSTICS_TITLE = "会話の診断";
 export const DIAGNOSTICS_DESCRIPTION =
   "不具合の切り分け用に、会話の状態を 1 つの JSON にまとめて取り出せます。本文（メッセージ・質問 / 回答）は含みません。";
 export const DIAGNOSTICS_FETCH_FAILED = "診断情報を取得できませんでした";
@@ -615,7 +615,7 @@ export function diagnosticsTargetOptions({
   if (openSessionId && (filterSpaceId === null || filterSpaceId === openSpaceId)) {
     options.push({
       value: openSessionId,
-      label: openSession?.title || "無題のセッション",
+      label: openSession?.title || "無題の会話",
       // 所属名を説明に含め、固定見出しのままでもスペース名の検索に当たるようにする
       description: `${openSpaceName}（${DIAGNOSTICS_CLIENT_OPEN_BADGE}）`,
       group: DIAGNOSTICS_OPEN_GROUP,
@@ -631,7 +631,7 @@ export function diagnosticsTargetOptions({
     for (const session of items) {
       options.push({
         value: session.sessionId,
-        label: session.title || "無題のセッション",
+        label: session.title || "無題の会話",
         ...(session.agentName ? { description: session.agentName } : {}),
         group,
         groupKey: `space:${spaceId}`,

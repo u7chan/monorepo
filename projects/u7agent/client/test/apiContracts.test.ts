@@ -414,7 +414,7 @@ test("履歴のクリアは要求元のスペースを query に、確認時点�
   const api = createSpaceApi("space-a");
   const result = {
     sessionId: "session-a",
-    title: "無題のセッション",
+    title: "無題の会話",
     historyGeneration: "9f8e7d6c",
     changed: true,
     cleanupPending: false,
@@ -448,10 +448,10 @@ test("履歴のクリアの失敗 (古い履歴世代) はサーバーの理由�
 test("引き継ぎ API の失敗はサーバーの理由と HTTP status を保つ", async (t) => {
   const api = createSpaceApi("space-a");
   t.mock.method(globalThis, "fetch", async () =>
-    Response.json({ error: "実行中・キュー中・設定変更中のセッションは引き継げません" }, { status: 409 }),
+    Response.json({ error: "実行中・キュー中・設定変更中の会話は引き継げません" }, { status: 409 }),
   );
   await assert.rejects(api.handoffSession("session-a", { spaceId: "space-b", memo: false }), {
-    message: "実行中・キュー中・設定変更中のセッションは引き継げません",
+    message: "実行中・キュー中・設定変更中の会話は引き継げません",
     status: 409,
   });
 });

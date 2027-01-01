@@ -57,7 +57,7 @@ export function ActivityServiceRow({ view, stopping, error, compact = false, onS
                 href={sessionEntryHref(view.owner.sessionId, view.owner.spaceId)}
                 className="min-w-0 truncate text-accent underline underline-offset-2"
               >
-                {view.owner.title || "無題のセッション"}
+                {view.owner.title || "無題の会話"}
               </a>
             ) : null}
             {view.launching?.title ? <span className="min-w-0 truncate text-ink">{view.launching.title}</span> : null}

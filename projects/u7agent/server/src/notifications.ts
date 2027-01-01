@@ -407,7 +407,7 @@ export class NotificationService {
   }
 
   #sessionContent(input: SessionNotificationInput): NotificationContent {
-    const title = this.#mask(input.title) || "無題のセッション";
+    const title = this.#mask(input.title) || "無題の会話";
     const summary = [this.#mask(input.agentName), formatDuration(input.durationMs), `ツール ${input.toolCalls}件`]
       .filter(Boolean)
       .join(META_GAP);
@@ -427,9 +427,7 @@ export class NotificationService {
     const summary = [this.#mask(input.agentName), `質問 ${input.questionCount}件`].filter(Boolean).join(META_GAP);
     return {
       title:
-        input.question === undefined
-          ? "❓ 質問があります"
-          : `❓ 回答待ち  ${this.#mask(input.title) || "無題のセッション"}`,
+        input.question === undefined ? "❓ 質問があります" : `❓ 回答待ち  ${this.#mask(input.title) || "無題の会話"}`,
       lines: [summary, body].filter(Boolean),
       sessionId: input.sessionId,
       spaceId: spaceOfNotification(input.spaceId),

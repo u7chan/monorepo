@@ -54,8 +54,8 @@ GET /api/sessions/:id/history?limit=50&before=<itemId>
 ```json
 // request (?spaceId=<要求元>): historyGeneration は確認時点の payload の値 (旧データは "")
 { "historyGeneration": "a1b2c3d4" }
-// response (200): title は一覧と同じ正規化後 (自動 / AI タイトルは空に戻るため「無題のセッション」)
-{ "sessionId": "…", "title": "無題のセッション", "historyGeneration": "9f8e7d6c", "changed": true, "cleanupPending": false }
+// response (200): title は一覧と同じ正規化後 (自動 / AI タイトルは空に戻るため「無題の会話」)
+{ "sessionId": "…", "title": "無題の会話", "historyGeneration": "9f8e7d6c", "changed": true, "cleanupPending": false }
 ```
 
 - 消えるもの: メッセージ、ツールと質問 / 回答、圧縮要約、生ログ（`session.jsonl`）、配送対象から外れた未送信（`sends.json`）、応答と実行の実測（`assistant_metrics` / `run_metrics`）、BFF が残した旧履歴の一時ファイル。`messageCount` は 0、`titleRequest` / `titleAttempt` は消える。自動・AI タイトルは空へ戻り、手動タイトル（由来が無い旧タイトルを含む）は残る。
@@ -226,7 +226,7 @@ GET /api/sessions/:id/history?limit=50&before=<itemId>
 - 手順は検証（副作用なし）→ メモの材料と既存の `HANDOFF.md` を読んで上限・UTF-8・バイナリを判定（最終要素の symlink もここで拒む）→（別スペースなら移動）→ メモを書く（排他の中で読み直し、同じハッシュなら追記せず、追記後の全文を上限で判定する）→ meta を書く（確定点）→ dispose・書込み drain・履歴削除 → 購読を close。**meta の書換え前に失敗したら、移したものを逆順で戻す**（新規作成したメモは、サンドボックスの排他の中で内容が一致するときだけ削除し、既存への追記は戻さない）。
 - 確定後の履歴削除に失敗したときは 200 のまま `cleanupPending: true` を返す（meta には片付けの印が残る）。クライアントは移動先へ切り替えて状態行に警告を出し、次に開くときに削除から再試行する（それまで開く要求は 409）。`DELETE /api/sessions/:id` は可能で、一覧にも残る。片付けの間も `resync` で購読中のタブへ状態を配る。
 - メモの冪等化: 節の先頭行に材料のハッシュを書き、書込みの排他の中で先頭行だけを見て同じハッシュなら追記しない（再試行・再起動で二重にならない。操作 ID は再試行のたびに変わるため鍵にしない）。`HANDOFF.md` の書き込み API は [sandbox-api-files.md](sandbox-api-files.md#post-v1fileshandoff) を参照。
-- 引き継ぎ後の最初に受理した送信は、消費済み印の保存を**応答の前に**確かめる。進行中の保存は後続の送信 / 再送も共有して待ち、保存に失敗したときは 202 を返さず「セッションの保存に失敗しました: …」の 500 にする（未保存のまま成功を返すと、再起動でチップが戻る。[run-lifecycle.md](run-lifecycle.md#引き継ぎと復旧)）。
+- 引き継ぎ後の最初に受理した送信は、消費済み印の保存を**応答の前に**確かめる。進行中の保存は後続の送信 / 再送も共有して待ち、保存に失敗したときは 202 を返さず「会話の保存に失敗しました: …」の 500 にする（未保存のまま成功を返すと、再起動でチップが戻る。[run-lifecycle.md](run-lifecycle.md#引き継ぎと復旧)）。
 - 失敗の分類は移動と同じ（meta 書換え前は 400 / 409 / 500 / 502、サンドボックス未設定・永続化なし・アプリ DB 障害は 503。DB は `not_stored`）。
 
 ## `POST /api/sessions/:id/fork`

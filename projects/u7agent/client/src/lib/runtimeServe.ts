@@ -37,7 +37,7 @@ export function runtimeServeStopConfirm(status: RuntimeServeStatus): ConfirmRequ
     body: ["現在公開中のサーバーを停止します。会話やエージェントの実行は停止しません。"],
     subject: {
       label: "起動元の会話",
-      value: status.owner?.title || (status.owner ? "無題のセッション" : "起動元不明"),
+      value: status.owner?.title || (status.owner ? "無題の会話" : "起動元不明"),
     },
     ...(status.command ? { code: { label: "起動コマンド", value: status.command.command } } : {}),
     confirmLabel: "停止する",

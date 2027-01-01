@@ -68,7 +68,7 @@ test("renaming persists to meta and is returned through the list and payload", a
   await withStoreDir(async (dir) => {
     const bff = await openBff(dir);
     const created = await jsonBody(bff.app.request("/api/sessions", jsonPost({})));
-    // 新規作成の payload は未設定の title をそのまま返す (一覧の行だけが「無題のセッション」を補う)
+    // 新規作成の payload は未設定の title をそのまま返す (一覧の行だけが「無題の会話」を補う)
     assert.equal(created.title, "");
 
     const renamed = await bff.app.request(`/api/sessions/${created.sessionId}/title`, jsonPatch({ title: "  改名  " }));
@@ -147,7 +147,7 @@ test("empty titles are rejected and unknown sessions are 404", async () => {
       const missing = await bff.app.request("/api/sessions/deadbeef00/title", jsonPatch({ title: "x" }));
       assert.equal(missing.status, 404);
       // 失敗した要求でタイトルは変わらない
-      assert.equal((await jsonBody(bff.app.request("/api/sessions"))).sessions[0].title, "無題のセッション");
+      assert.equal((await jsonBody(bff.app.request("/api/sessions"))).sessions[0].title, "無題の会話");
     } finally {
       await bff.close();
     }

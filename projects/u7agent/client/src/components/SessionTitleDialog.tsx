@@ -150,7 +150,7 @@ export function SessionTitleDialog({
         <div className="grid gap-1">
           <span className="text-2xs font-semibold text-ink-soft">現在のタイトル</span>
           <div className="rounded-lg border border-line bg-raised px-3 py-2 text-sm break-words text-ink-strong">
-            {currentTitle || "無題のセッション"}
+            {currentTitle || "無題の会話"}
           </div>
         </div>
 

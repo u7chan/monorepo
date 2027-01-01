@@ -22,7 +22,7 @@ export function ThemePreview({ themeId }: { themeId: ThemeId }) {
       <div className="flex">
         {/* 左バー: 状態ドットと選択行で、テーマの差し色と面の重なりを見せる */}
         <div className="flex w-21 shrink-0 flex-col gap-0.5 border-r border-line bg-panel px-1 py-1.5">
-          <span className="px-1 text-3xs text-ink-ghost">Sessions</span>
+          <span className="px-1 text-3xs text-ink-ghost">Chats</span>
           <span className="flex items-center gap-1 rounded-sm bg-accent-wash px-1 py-0.5 text-3xs text-ink">
             <span className="size-1 rounded-full bg-accent" />
             テーマ追加

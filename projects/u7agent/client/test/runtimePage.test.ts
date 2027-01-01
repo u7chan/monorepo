@@ -58,7 +58,7 @@ test("既定タブは公開中のサービスだけを出す", () => {
   assert.ok(html.includes("再読み込み"), "再読み込みボタンを出す");
   assert.equal(html.includes("接続情報をコピー"), false, "コピーは環境タブに置く");
   assert.equal(html.includes("実行環境を取得しています。"), false, "環境タブの本文を出さない");
-  assert.equal(html.includes("セッション診断</h3>"), false, "診断カードを出さない");
+  assert.equal(html.includes("会話の診断</h3>"), false, "診断カードを出さない");
 });
 
 test("環境タブは接続状態・利用中のモデル・外部連携・実行環境・利用可能なコマンドをこの順で出す", () => {
@@ -92,7 +92,7 @@ test("環境タブは接続状態・利用中のモデル・外部連携・実�
   assert.ok(html.includes("disabled"), "取得が settled するまでボタンを処理中にする");
   assert.ok(html.includes("pi-coding-agent: 0.87.1"), "SDK バージョンは接続状態に残す");
   assert.equal(html.includes("公開中のサービス</h3>"), false, "サービスカードを出さない");
-  assert.equal(html.includes("セッション診断</h3>"), false, "診断カードを出さない");
+  assert.equal(html.includes("会話の診断</h3>"), false, "診断カードを出さない");
   assert.ok(!html.includes("モデル解決"), "モデル解決は health の診断ごと撤去した");
   assert.ok(!html.includes("PI_MODELS") && !html.includes("PI_MODEL"), "明示モデル / 許可リストの診断を出さない");
   assert.ok(!html.includes("whitelist"), "whitelist の語を出さない");
@@ -103,7 +103,7 @@ test("環境タブは接続状態・利用中のモデル・外部連携・実�
 test("診断タブはセッション診断カードを出し、面のツールバーには再読み込みだけを置く", () => {
   const html = renderPage(HEALTH, "diagnostics");
   assert.match(html, /<button[^>]*aria-selected="true"[^>]*>診断</, "選択中のタブを示す");
-  assert.ok(html.includes("セッション診断</h3>"), "セッション診断カードを出す");
+  assert.ok(html.includes("会話の診断</h3>"), "セッション診断カードを出す");
   assert.equal(html.includes('aria-label="接続情報をコピー"'), false, "面のツールバーにコピーを置かない");
   // カードのヘッダから移した再読み込みはツールバーに 1 つだけ。対象が未選択なので押せない
   assert.equal((html.match(/>再読み込み<\/button>/g) ?? []).length, 1, "再読み込みは面のツールバーに 1 つだけ");

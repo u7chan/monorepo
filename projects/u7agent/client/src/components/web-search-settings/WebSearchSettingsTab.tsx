@@ -120,7 +120,7 @@ export function WebSearchSettingsTab({
           <p className="text-2xs leading-relaxed text-ink-muted">
             OFF にすると <code>{WEB_SEARCH_TOOL_NAME}</code>{" "}
             は検索を行わず、固定の文言で失敗します。効くのは保存した瞬間からで、
-            <strong>既存のセッション</strong>にも次の呼び出しから効きます（会話の作り直しもデプロイも要りません）。
+            <strong>既存の会話</strong>にも次の呼び出しから効きます（会話の作り直しもデプロイも要りません）。
           </p>
           {enabled ? null : (
             <p className="rounded border border-line bg-base px-2 py-1.5 text-2xs leading-relaxed text-ink-muted">

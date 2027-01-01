@@ -146,9 +146,7 @@ test("改名の失敗は理由を状態行へ出し、一覧を書き換えな�
     dispatch,
   });
 
-  assert.deepEqual(actions, [
-    { type: "setActivity", text: "セッション名を変更できませんでした。保存できませんでした" },
-  ]);
+  assert.deepEqual(actions, [{ type: "setActivity", text: "会話の名前を変更できませんでした。保存できませんでした" }]);
 });
 
 // --- 削除 ---
@@ -188,7 +186,7 @@ test("削除は確認の後に投げ、一覧の先頭へ移る", async () => {
 
   await removeSession("s-1", deps);
 
-  assert.deepEqual((dialogs.requests[0] as ConfirmRequest).subject, { label: "削除するセッション", value: "消す会話" });
+  assert.deepEqual((dialogs.requests[0] as ConfirmRequest).subject, { label: "削除する会話", value: "消す会話" });
   assert.deepEqual(harness.removed, ["s-1"]);
   assert.deepEqual(harness.selected, ["s-2"], "現在のスペースの先頭へ移る");
   assert.equal(harness.newChatCount(), 0);
@@ -269,9 +267,7 @@ test("削除の応答が失敗しても一覧を取り直し、消えていれ�
   assert.equal(refreshed.length, 1, "成否に関わらず確かめる");
   assert.equal(logged.length, 1, "応答の失敗は握りつぶさずに残す");
   assert.deepEqual(harness.selected, ["s-2"]);
-  assert.deepEqual(harness.actions, [
-    { type: "setActivity", text: "セッションを削除できませんでした。応答が失われました" },
-  ]);
+  assert.deepEqual(harness.actions, [{ type: "setActivity", text: "会話を削除できませんでした。応答が失われました" }]);
 });
 
 test("削除の確定失敗は理由を状態行へ出し、対象が残っていれば選択を動かさない", async () => {
@@ -296,7 +292,7 @@ test("削除の確定失敗は理由を状態行へ出し、対象が残って�
   assert.deepEqual(harness.actions, [
     {
       type: "setActivity",
-      text: "セッションを削除できませんでした。公開中のサービスがあります。設定 → ランタイムから停止してから削除してください",
+      text: "会話を削除できませんでした。公開中のサービスがあります。設定 → ランタイムから停止してから削除してください",
     },
   ]);
   assert.deepEqual(harness.selected, [], "削除できていないので別の会話へ移らない");
@@ -322,9 +318,7 @@ test("削除の応答が失われても一覧に対象が残っていれば選�
   }
 
   assert.equal(logged.length, 1);
-  assert.deepEqual(harness.actions, [
-    { type: "setActivity", text: "セッションを削除できませんでした。通信が切れました" },
-  ]);
+  assert.deepEqual(harness.actions, [{ type: "setActivity", text: "会話を削除できませんでした。通信が切れました" }]);
   assert.deepEqual(harness.selected, []);
   assert.equal(harness.newChatCount(), 0);
 });

@@ -118,7 +118,7 @@ export function SessionRow({
                 </span>
               ) : null}
               <strong className={cn("truncate text-xs font-medium", active ? "text-ink-strong" : "text-ink")}>
-                {item.title || "無題のセッション"}
+                {item.title || "無題の会話"}
               </strong>
               {/* 分岐はタイトルを継承するため、一覧でも親と子を見分けられるようにする (行き来はチャット上部の
                   リンクが担う。ここは「分岐した会話」であることだけを示す) */}
@@ -161,7 +161,7 @@ export function SessionRow({
           </span>
         ) : null}
         <RowMenu
-          name={item.title || "無題のセッション"}
+          name={item.title || "無題の会話"}
           // 引き継ぎは受取りがある行に出し、実行中・圧縮中・片付け中は無効にして理由を説明行へ出す
           actions={sessionRowActions({
             pinned: item.pinned === true,

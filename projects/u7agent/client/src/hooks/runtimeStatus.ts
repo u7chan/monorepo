@@ -19,7 +19,7 @@ export const MODEL_UNSET_TEXT = "モデル未設定";
 export const AUTH_REQUIRED_GUIDE =
   "設定 → モデル でプロバイダーのAPIキーを登録してください（`.env` の環境変数で渡す場合はサーバーの再起動が必要です）。";
 
-const SANDBOX_REQUIRED_REASON = "BFF にサンドボックスの接続情報が無いため、セッション作成（送信）が 503 になります。";
+const SANDBOX_REQUIRED_REASON = "BFF にサンドボックスの接続情報が無いため、会話の作成（送信）が 503 になります。";
 
 /**
  * 実行環境の復旧手順。`.env` は BFF だけが読むため、サンドボックスへ渡す値まで示す

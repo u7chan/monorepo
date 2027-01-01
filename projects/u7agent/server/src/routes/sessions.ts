@@ -99,7 +99,7 @@ export function createSessionRoutes({
    */
   const awaitHandoffSave = async (saving: Promise<string | undefined> | undefined): Promise<void> => {
     const failure = await saving;
-    if (failure) throw httpError(500, `セッションの保存に失敗しました: ${failure}`);
+    if (failure) throw httpError(500, `会話の保存に失敗しました: ${failure}`);
   };
 
   /** セッションのスキル解決に渡す入力。ファイルスキルはサンドボックス未設定なら落とす */

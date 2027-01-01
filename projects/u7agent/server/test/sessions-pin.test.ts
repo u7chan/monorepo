@@ -248,7 +248,7 @@ test("pin storage failures return 500 for live and unloaded sessions", async () 
     await mkdir(livePath);
     const liveResponse = await live.app.request(`/api/sessions/${created.sessionId}/pin`, jsonPatch({ pinned: true }));
     assert.equal(liveResponse.status, 500, "live の保存失敗を成功にした");
-    assert.match((await jsonBody(liveResponse)).error, /セッションの保存に失敗しました/);
+    assert.match((await jsonBody(liveResponse)).error, /会話の保存に失敗しました/);
     assert.equal(live.store.records.get(created.sessionId)?.pinned, false, "失敗した値を live state に残した");
     await live.close();
   });
@@ -302,7 +302,7 @@ test("failed unloaded meta writes leave the previous list values visible", async
       ] as const) {
         const response = await offline.app.request(`/api/sessions/${sessionId}/${endpoint}`, jsonPatch(body));
         assert.equal(response.status, 500, endpoint);
-        assert.match((await jsonBody(response)).error, /^セッションの保存に失敗しました: /);
+        assert.match((await jsonBody(response)).error, /^会話の保存に失敗しました: /);
         assert.deepEqual(offline.store.list(), previous, endpoint);
       }
     } finally {
