@@ -1,6 +1,7 @@
 // PR の内容とコメントの読み取り。ツールから中継までを通し、GitHub は代役にする。
 import assert from "node:assert/strict";
 import test from "node:test";
+import { maskDiff } from "../src/github-diff-mask";
 import { createGithubReadToolDefinitions } from "../src/github-read-tool";
 import type { GithubPullRequestHost } from "../src/github-pull-request-tool";
 import { createGithubRelayClient } from "../src/github-relay/client";
@@ -283,6 +284,18 @@ test("hides registered values that a diff splits into lines", async () => {
   }
   github.comments = [comment(1, "value: alpha\nbeta\nend")];
   assert.doesNotMatch((await read("comments")).text, /alpha|beta/);
+});
+
+test("finds registered values in a diff whatever its line endings are", () => {
+  const masker = createSecretMasker([CRLF_SECRET]);
+  for (const [diff, expected] of [
+    ["@@ -0,0 +1,2 @@\n+prefix\ralpha\n+beta", "@@ -0,0 +1,2 @@\n+[REDACTED]\n+[REDACTED]"],
+    ["@@ -0,0 +1,2 @@\n+alpha\n+beta\rtail\n+end", "@@ -0,0 +1,2 @@\n+[REDACTED]\n+[REDACTED]\n+end"],
+    ["@@ -0,0 +1 @@\n+x\ralpha\rbeta\ry\n+end", "@@ -0,0 +1 @@\n+[REDACTED]\n+end"],
+    ["@@ -1,2 +0,0 @@\n-alpha\r\n-beta\r\n keep", "@@ -1,2 +0,0 @@\n-[REDACTED]\n-[REDACTED]\n keep"],
+  ] as const) {
+    assert.equal(maskDiff(diff, masker), expected, JSON.stringify(diff));
+  }
 });
 
 test("fails instead of returning only a part of the comments", async () => {

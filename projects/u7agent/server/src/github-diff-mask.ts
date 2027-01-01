@@ -23,11 +23,15 @@ function multilineSecrets(masker: SecretMasker): string[] {
     .filter((secret) => secret !== "");
 }
 
+/** 差分の 1 行の中身を改行で分けたもの。`owner` は元の差分の行 */
+type ContentLine = { text: string; owner: number };
+
 /** 変更前と変更後のそれぞれに戻して照合し、値に掛かる行を伏せる */
 export function maskDiff(diff: string, masker: SecretMasker): string {
-  const lines = toLf(diff).split("\n");
   const secrets = multilineSecrets(masker);
   if (secrets.length === 0) return maskText(diff, masker);
+  // 差分の行は LF だけで区切る。単独の CR は行の中身で、その後ろに差分の記号は付かない
+  const lines = diff.split("\n");
   const hidden = new Set<number>();
   // 値の途中で差分が切れると全体では一致しないため、値の 1 行分だけでも伏せる
   const fragments = new Set(
@@ -36,32 +40,37 @@ export function maskDiff(diff: string, masker: SecretMasker): string {
       .filter((line) => line.length >= MIN_SECRET_LENGTH),
   );
 
-  const scan = (side: readonly number[]) => {
-    const text = side.map((index) => lines[index]!.slice(1)).join("\n");
+  const scan = (side: readonly ContentLine[]) => {
+    const text = side.map((line) => line.text).join("\n");
     for (const secret of secrets) {
       for (let at = text.indexOf(secret); at !== -1; at = text.indexOf(secret, at + 1)) {
         const first = text.slice(0, at).split("\n").length - 1;
         const count = secret.split("\n").length;
-        for (const index of side.slice(first, first + count)) hidden.add(index);
+        for (const { owner } of side.slice(first, first + count)) hidden.add(owner);
       }
     }
   };
-  let before: number[] = [];
-  let after: number[] = [];
+  let before: ContentLine[] = [];
+  let after: ContentLine[] = [];
   const flush = () => {
     scan(before);
     scan(after);
     [before, after] = [[], []];
   };
-  for (const [index, line] of lines.entries()) {
+  for (const [owner, line] of lines.entries()) {
     if (line.startsWith("@@")) {
       flush();
       continue;
     }
     if (line.startsWith("\\")) continue;
-    if (!line.startsWith("+")) before.push(index);
-    if (!line.startsWith("-")) after.push(index);
-    if (fragments.has(line.slice(1).trim())) hidden.add(index);
+    const content = line
+      .slice(1)
+      .replace(/\r$/, "")
+      .split("\r")
+      .map((text) => ({ text, owner }));
+    if (!line.startsWith("+")) before.push(...content);
+    if (!line.startsWith("-")) after.push(...content);
+    if (content.some(({ text }) => fragments.has(text.trim()))) hidden.add(owner);
   }
   flush();
   return maskText(
