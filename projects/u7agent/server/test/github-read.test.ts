@@ -273,6 +273,8 @@ test("numbers the diff as github_review counts it, and never guesses a number", 
   const file = (patch: string) => ({ filename: "a.txt", status: "modified", additions: 1, deletions: 1, patch });
   github.files = [file("@@ -4,3 +9,3 @@ f()\n keep\n-old\n+new\n end")];
   assert.match((await read("pull_request")).text, /> R9 {2}keep\n> L5 -old\n> R10 \+new\n> R11 {2}end/);
+  github.files = [file("@@ -1,2 +1,2 @@\r\n-old\r\n+new\r\n end\r")];
+  assert.match((await read("pull_request")).text, /> L1 -old\n> R1 \+new\n> R2 {2}end$/, "CRLF のファイルにも付ける");
   github.files = [file("@@ -1 +1,2 @@\n+a\rb\n end")];
   const { text } = await read("pull_request");
   assert.match(text, /行番号は付けられません/, "改行の数え方がずれる差分に、違う番号を付けない");
@@ -306,6 +308,7 @@ test("finds registered values in a diff whatever its line endings are", () => {
     ["@@ -0,0 +1,2 @@\n+alpha\n+beta\rtail\n+end", "@@ -0,0 +1,2 @@\n+[REDACTED]\n+[REDACTED]\n+end"],
     ["@@ -0,0 +1 @@\n+x\ralpha\rbeta\ry\n+end", "@@ -0,0 +1 @@\n+[REDACTED]\n+end"],
     ["@@ -1,2 +0,0 @@\n-alpha\r\n-beta\r\n keep", "@@ -1,2 +0,0 @@\n-[REDACTED]\n-[REDACTED]\n keep"],
+    ["@@ -0,0 +1,2 @@\n+alpha\r\n+beta\r", "@@ -0,0 +1,2 @@\n+[REDACTED]\n+[REDACTED]"],
   ] as const) {
     assert.equal(maskDiff(diff, masker), expected, JSON.stringify(diff));
   }
