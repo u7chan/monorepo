@@ -82,7 +82,7 @@ meta の optional `spaceId` は欠落だけが `default`。保存値が不正な
 }
 ```
 
-- `promptSnapshot` は作成時のエージェントプロファイル（`agent` だけ）。定義を編集・削除しても復元後の実行内容を変えない（定義の変更を遡及させない）。文脈が空の間だけエージェントを交代でき、そのときは交代時点の定義で作り直す（[api-session-state.md](api-session-state.md#patch-apisessionsidagent)）。`agent` は system prompt へ入れる。形式の正は `server/src/session-prompt.ts` の `composePromptSnapshot` で、スキル本文はここへ固定せず、ファイル側の現行定義を `read` / `/skill:` が読む（[persistence.md](persistence.md#スキルの扱い)）。アプリ共通の system prompt は現行を使う（アプリ側の変更は全セッションに効く）。
+- `promptSnapshot` は作成時のエージェントプロファイル（`agent` だけ）。定義を編集・削除しても復元後の実行内容を変えない（定義の変更を遡及させない）。例外は文脈が空になるときで、コンテキストのクリア・履歴のクリア・空の間の交代は、その時点の定義で作り直す（[api-session-state.md](api-session-state.md#patch-apisessionsidagent)）。`agent` は system prompt へ入れる。形式の正は `server/src/session-prompt.ts` の `composePromptSnapshot` で、スキル本文はここへ固定せず、ファイル側の現行定義を `read` / `/skill:` が読む（[persistence.md](persistence.md#スキルの扱い)）。アプリ共通の system prompt は現行を使う（アプリ側の変更は全セッションに効く）。
 - カタログ撤去前の meta が持つ `agent.skillIds` / `agent.skills` / `promptSnapshot.skills` は読取境界で落とし、古いオブジェクトをそのまま persist しない。欠落した `promptSnapshot.skills` は新しい正常形として受け入れ、新しく保存する meta にカタログ専用キーを出さない（開き直して再保存しても復活しない）。過去に展開済みの本文や toolResult は履歴としてそのまま残る。
 - ファイルスキル（`.agents/skills`）は `promptSnapshot` に含めない。SDK の `skillsOverride` でセッション作成・復元のたびに注入し、セッションが持つのは発見一覧・説明・優先順位だけ。本文は `read` 時点のファイル内容になる（[persistence.md](persistence.md#スキルの扱い)）。
 - `title` は最初のメッセージで作り、GUI の ⋯「名前を変更」（`PATCH /api/sessions/:id/title`）で上書きできる（正規化は自動タイトルと同じで、空・空白だけは 400。改名後は以降のメッセージで作り直さない。[api-session-state.md](api-session-state.md#patch-apisessionsidtitle)）。由来（`titleOrigin`）と AI 要約の試行（`titleAttempt`）は任意フィールドで、欠落は「既存タイトル = 手動 / 未判定」として読む（[session-title.md](session-title.md)）。`titleRequest` は初回送信時に保存するマスク済みの依頼本文の先頭（600 文字上限）で、会話メニューからの再要約に使う。古い meta に無ければ最初の user メッセージから作る。`pinned` はサイドバーの固定状態で、古い meta に無い場合は false とする。GUI の ⋯ から SDK を開かず切り替え、タイトル・履歴・`lastUsedAt` は変えない。`lastUsedAt` / `messageCount` はラン終了時に更新する。`messageCount` は一覧 API と同じ表示メッセージ数（`user` と、テキストを持つ `assistant`）を数え、ツール呼び出しだけのターンは数えない。保存済みの値がこの定義と食い違う meta は、そのセッションを開いたときに書き戻す（[復元](#復元)）。
@@ -220,7 +220,7 @@ assistant 本文のインラインコードと Markdown リンクが指すファ
 | アイドル 1 時間の sweep | dispose して破棄 | 残す | 残す |
 | `DELETE /api/sessions/:id` | 停止 + dispose | 削除（`deleteFiles` なら専用の作業フォルダと添付もサンドボックスから削除） | 既定は残す |
 | 引き継ぎ（`POST /api/sessions/:id/move`） | dispose して破棄（未ロードは descriptor だけ） | `meta.json` の `spaceId`・エージェントのスナップショット・引き継ぎの記録を書換え、履歴は削除 | 別スペースなら移動先のパスへ移動（添付も。同一スペースはそのまま） |
-| 履歴のクリア（`POST /api/sessions/:id/history/clear`） | dispose して破棄（未ロードは descriptor だけ） | `meta.json` の `historyGeneration`・`historyCleanup`・タイトル / 試行・設定を書換え、履歴は削除 | 触らない |
+| 履歴のクリア（`POST /api/sessions/:id/history/clear`） | dispose して破棄（未ロードは descriptor だけ） | `meta.json` の `historyGeneration`・`historyCleanup`・タイトル / 試行・設定・エージェントの定義を書換え、履歴は削除 | 触らない |
 | BFF 再起動 | 消える | 残る → 起動時に一覧へ復元 | 残る |
 
 - id ごとの状態は、record の有無（未ロードは descriptor だけ）、`lifecycle`（同じ id の load / meta 更新 / ピン更新 / sweep / 引き継ぎ / 履歴クリア / 分岐を直列化する Promise チェーン）、削除予約中の集合 `deleting` で持つ。予約は最初の await より前に同期的に行う。

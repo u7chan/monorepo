@@ -20,6 +20,8 @@ test("確認は履歴・要約・課金・取り消し・ファイルと添付�
   assert.match(body, /モデルの利用は発生しません/);
   assert.match(body, /元に戻す操作はありません/);
   assert.match(body, /作業フォルダのファイルと添付はそのまま残ります/);
+  assert.match(body, /エージェントの設定（プロンプト・ツール・スキル）は最新の内容になります/);
+  assert.match(body, /モデルと Effort は変わりません/);
   assert.match(body, /クリア後の入力欄で、別のエージェントを選び直せます/);
 });
 

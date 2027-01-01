@@ -53,6 +53,14 @@ export function sessionSkillsSource(sessionId: string, agentId: string, sessionA
   return sessionId ? { kind: "session", sessionId, agentId: sessionAgentId } : { kind: "preview", agentId };
 }
 
+export function sessionAgentSkillsKey(agent: {
+  id: string;
+  commonSkillNames?: string[];
+  builtinSkillNames?: string[];
+}): string {
+  return JSON.stringify([agent.id, agent.commonSkillNames ?? null, agent.builtinSkillNames ?? null]);
+}
+
 /** 取得キー。これが変わるときだけ取り直す。セッション中はスナップショットのエージェントも含める */
 export function sessionSkillsSourceKey(source: SessionSkillsSource): string {
   return source.kind === "session" ? `session:${source.sessionId}:${source.agentId}` : `preview:${source.agentId}`;

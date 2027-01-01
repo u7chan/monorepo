@@ -4,7 +4,7 @@
  */
 import type { GithubPublicationState, GithubPullRequestCard } from "../types";
 import { createRequestGate } from "../hooks/requestGate";
-import type { GithubPublishBlocked } from "./composerSettings";
+import type { GithubPublishBlocked, GithubPublishRecovery } from "./composerSettings";
 import type { ToolCard } from "./chatTypes";
 import type { PublishTone } from "./publishApproval";
 
@@ -13,11 +13,24 @@ export const GITHUB_PUBLISH_NOTE =
   "オンにすると、エージェントが PR を提案できます。公開の前に毎回カードを出し、内容の確認と PIN の入力を求めます。通信モードが Auto でも省きません。";
 export const GITHUB_PUBLISH_BLOCKED_NOTES: Record<GithubPublishBlocked, string> = {
   agent: "このエージェントでは github_pull_request がオフです。エージェントの編集の「ツール」でオンにすると使えます。",
-  session:
-    "この会話は、github_pull_request がオフのときに始まりました。オンのエージェントで新しい会話を始めると使えます。",
+  session: "この会話は、github_pull_request がオフだったときの設定で動いています。今のエージェントの設定ではオンです。",
   "session-agent":
-    "このエージェントでは github_pull_request がオフです。エージェントの編集の「ツール」でオンにすると、新しい会話から使えます。",
+    "このエージェントでは github_pull_request がオフです。エージェントの編集の「ツール」でオンにすると、コンテキストをクリアした後か、新しい会話で使えます。",
+  "agent-missing":
+    "この会話では github_pull_request がオフで、エージェントが今の一覧にないため、設定を反映できません。オンのエージェントで新しい会話を始めると使えます。",
 };
+export const APPLY_LATEST_AGENT_LABEL = "最新の設定を反映";
+export const GITHUB_PUBLISH_RECOVERIES: Record<GithubPublishRecovery, { label: string; note: string }> = {
+  apply: {
+    label: APPLY_LATEST_AGENT_LABEL,
+    note: "最新の設定を反映すると、ここでオンにできます。",
+  },
+  reset: {
+    label: "コンテキストをクリア",
+    note: "コンテキストをクリアすると最新の設定が反映され、ここでオンにできます。画面の履歴と作業フォルダは残ります。",
+  },
+};
+export const GITHUB_PUBLISH_NO_RECOVERY_NOTE = "オンのエージェントで新しい会話を始めると使えます。";
 export const PULL_REQUEST_PUBLIC_NOTE =
   "「PR を作る」を押した時点で、この内容は GitHub に公開され、誰でも読めるようになります。始めた後は取り消せません。";
 export const PULL_REQUEST_UNCOMMITTED_NOTE =

@@ -1,4 +1,4 @@
-import type { Ref } from "react";
+import { useCallback, type Ref } from "react";
 import type { AgentDef, ToolCatalogEntry } from "../../types";
 import { AgentLabel } from "./AgentLabel";
 import { AgentPicker } from "./AgentPicker";
@@ -47,6 +47,10 @@ export function AgentField({
     sessionAgent.settable === true &&
     agents.some((agent) => agent.id === sessionAgent.id);
   const definition = agents.find((agent) => agent.id === (sessionAgent?.id ?? agentId));
+  const sessionAgentId = sessionAgent?.id;
+  const applyLatest = useCallback(() => {
+    if (sessionAgentId) onChangeAgent(sessionAgentId);
+  }, [onChangeAgent, sessionAgentId]);
   const tools = {
     tools: toolCatalog,
     githubPublishAvailable,
@@ -59,6 +63,7 @@ export function AgentField({
           toolNames: sessionAgent.toolNames,
           current: definition ?? null,
           loading: sessionAgent.id === "",
+          ...(pickable ? { onApplyLatest: applyLatest } : {}),
         }),
   };
   return sessionAgent !== undefined && !pickable ? (
@@ -77,6 +82,7 @@ export function AgentField({
       agentId={sessionAgent?.id ?? agentId}
       singleColumn={singleColumn}
       onChangeAgent={onChangeAgent}
+      reselectable={sessionAgent !== undefined}
       tools={agents.length > 0 ? tools : undefined}
       onOpenTools={onOpenTools}
       openToolsRef={openToolsRef}

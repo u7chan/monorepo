@@ -2,6 +2,7 @@
  * `clearHistory` のファイル・保存手順と巻戻し (予約・確定・配信順は SessionStore)。
  * 競合予約と状態所有は会話ストアに残し、ここからは port 経由のみで触る (docs/architecture.md「所有者は 1 つに保つ」)。
  */
+import { keepsGithubPublish } from "./agent-snapshot";
 import type { SessionRecord } from "./session-record";
 import { titleOriginOf } from "./session-title";
 import { removeSessionHistory, type SessionMeta } from "./session-store";
@@ -98,16 +99,20 @@ export async function cleanupHistoryClear(
 
 /**
  * 確定点で保存する meta。タイトルは手動のものだけ残し、消した履歴の要約の材料と試行は落とす。
- * 既存の引き継ぎメモは残し、未使用の参照チップだけを解除する (送信の受理と同じ印)。
+ * エージェントは今の定義があれば差し替える。既存の引き継ぎメモは残し、未使用の参照チップだけを解除する (送信の受理と同じ印)。
  */
 export function clearedSessionMeta(
   current: SessionMeta,
   inputs: { model?: string; thinkingLevel?: string },
   historyGeneration: string,
+  newerAgent?: { agentInfo: SessionMeta["agent"]; promptSnapshot: SessionMeta["promptSnapshot"] },
 ): SessionMeta {
   const keepTitle = titleOriginOf(current) === "manual";
   const updated: SessionMeta = {
     ...current,
+    ...(newerAgent
+      ? { agentId: newerAgent.agentInfo.id, agent: newerAgent.agentInfo, promptSnapshot: newerAgent.promptSnapshot }
+      : {}),
     messageCount: 0,
     historyGeneration,
     historyCleanup: true,
@@ -120,5 +125,6 @@ export function clearedSessionMeta(
   delete updated.titleRequest;
   delete updated.titleRequestStale;
   delete updated.titleAttempt;
+  if (!keepsGithubPublish(current.agent, updated.agent)) delete updated.githubPublish;
   return updated;
 }

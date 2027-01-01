@@ -33,7 +33,7 @@ export function historyClearBlockedReason(
 
 /**
  * 履歴のクリアの確認。消えるもの (メッセージ・未送信・自動タイトル) と消えないもの
- * (会話の URL・設定・作業フォルダのファイル・添付・既存のメモ) を実行前に示し、元に戻せないことを伝える。
+ * (会話の URL・作業フォルダのファイル・添付・既存のメモ) を実行前に示し、元に戻せないことを伝える。
  */
 export function sessionHistoryClearConfirmRequest(title: string): ConfirmRequest {
   return {
@@ -42,7 +42,8 @@ export function sessionHistoryClearConfirmRequest(title: string): ConfirmRequest
     ...(title ? { subject: { label: "対象の会話", value: title } } : {}),
     body: [
       "メッセージと未送信、圧縮の要約、自動で付いたタイトルを削除します。元に戻せません。",
-      "会話の URL・設定・ピン留め・通知はそのままで、同じ URL から空の履歴で再開できます。",
+      "会話の URL・ピン留め・通知はそのままで、同じ URL から空の履歴で再開できます。",
+      "エージェントの設定（プロンプト・ツール・スキル）は最新の内容になります。モデルと Effort は変わりません。",
       "作業フォルダのファイル・添付・HANDOFF.md は残ります。",
     ],
     confirmLabel: "履歴をクリア",

@@ -188,7 +188,7 @@ export function useU7Agent({ pendingSessionId }: UseU7AgentOptions = {}) {
   // プレビューし、カタログ (エージェント定義) の読み込みまでは取得先が確定しない
   const { state: sessionSkills, revalidate: revalidateSessionSkills } = useSessionSkills({
     sessionId,
-    sessionAgentId: chat.sessionAgentId ?? "",
+    sessionAgentKey: chat.sessionAgentSkillsKey ?? "",
     agentId,
     enabled: Boolean(sessionId) || Boolean(selectedAgent),
   });

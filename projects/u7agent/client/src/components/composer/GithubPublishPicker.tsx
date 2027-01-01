@@ -4,8 +4,14 @@ import { usePopoverShell, type PopoverPlaceInput } from "../../hooks/usePopoverS
 import { cn } from "../../lib/cn";
 import { useMessageCopy } from "../../hooks/useMessageCopy";
 import { messageFor } from "../../lib/errors";
-import type { GithubPublishBlocked } from "../../lib/composerSettings";
-import { GITHUB_PUBLISH_BLOCKED_NOTES, GITHUB_PUBLISH_LABEL, GITHUB_PUBLISH_NOTE } from "../../lib/githubPullRequest";
+import type { GithubPublishBlocked, GithubPublishRecovery } from "../../lib/composerSettings";
+import {
+  GITHUB_PUBLISH_BLOCKED_NOTES,
+  GITHUB_PUBLISH_LABEL,
+  GITHUB_PUBLISH_NOTE,
+  GITHUB_PUBLISH_NO_RECOVERY_NOTE,
+  GITHUB_PUBLISH_RECOVERIES,
+} from "../../lib/githubPullRequest";
 import {
   POPOVER_MARGIN,
   popoverAvailableHeight,
@@ -26,6 +32,9 @@ export function GithubPublishPicker({
   changing,
   onChange,
   blocked,
+  recovery,
+  recoveryDisabledReason,
+  onRecover,
   onShowTools,
   onEditAgent,
 }: {
@@ -35,6 +44,10 @@ export function GithubPublishPicker({
   onChange: (value: boolean) => void;
   /** ツールが外れている理由。渡すと切替を出さず、理由と直し方を出す */
   blocked?: GithubPublishBlocked;
+  /** この会話のまま使えるようにする操作。無ければ新しい会話を案内する */
+  recovery?: GithubPublishRecovery;
+  recoveryDisabledReason?: string;
+  onRecover: (recovery: GithubPublishRecovery) => void;
   onShowTools: () => void;
   onEditAgent?: () => void;
 }) {
@@ -85,6 +98,7 @@ export function GithubPublishPicker({
   }, [isOpen, pickerId, place, triggerRef]);
   const label = `${GITHUB_PUBLISH_LABEL}（${blocked ? "使えません" : value ? "オン" : "オフ"}）`;
   const noteId = `${pickerId}-note`;
+  const reasonId = `${pickerId}-reason`;
 
   return (
     <div className="contents" {...containerProps}>
@@ -122,9 +136,33 @@ export function GithubPublishPicker({
             <p className="m-0 text-ink">{GITHUB_PUBLISH_LABEL}は使えません</p>
             <p id={noteId} className="m-0 text-2xs leading-relaxed text-ink-muted singleColumn:text-xs">
               {GITHUB_PUBLISH_BLOCKED_NOTES[blocked]}
+              {blocked === "session"
+                ? recovery
+                  ? GITHUB_PUBLISH_RECOVERIES[recovery].note
+                  : GITHUB_PUBLISH_NO_RECOVERY_NOTE
+                : null}
             </p>
+            {recovery && recoveryDisabledReason ? (
+              <p id={reasonId} className="m-0 text-2xs text-warn-text singleColumn:text-xs">
+                {recoveryDisabledReason}
+              </p>
+            ) : null}
             <div className="flex flex-wrap gap-2">
-              {blocked !== "session" && onEditAgent ? (
+              {recovery ? (
+                <button
+                  type="button"
+                  className="btn-quiet text-xs"
+                  disabled={recoveryDisabledReason !== undefined}
+                  aria-describedby={recoveryDisabledReason ? reasonId : undefined}
+                  onClick={() => {
+                    closeBySelection();
+                    onRecover(recovery);
+                  }}
+                >
+                  {GITHUB_PUBLISH_RECOVERIES[recovery].label}
+                </button>
+              ) : null}
+              {(blocked === "agent" || blocked === "session-agent") && onEditAgent ? (
                 <button type="button" className="btn-quiet text-xs" onClick={onEditAgent}>
                   エージェントを編集
                 </button>

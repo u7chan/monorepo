@@ -14,7 +14,7 @@ import { useLatestRef } from "../hooks/useLatestRef";
 import { useStopPromotionHold } from "../hooks/useStopPromotionHold";
 import { useUnknownSkillNotice } from "../hooks/useUnknownSkillNotice";
 import type { Attachment } from "../lib/attachments";
-import type { ComposerSettings } from "../lib/composerSettings";
+import { githubPublishRecovery, type ComposerSettings } from "../lib/composerSettings";
 import type { SessionSkillsState } from "../hooks/useSessionSkills";
 import { pastedImageFiles } from "../lib/clipboardImages";
 import { cn } from "../lib/cn";
@@ -694,6 +694,16 @@ export function Composer({
                 <GithubPublishPicker
                   value={settings.githubPublish ?? false}
                   blocked={settings.githubPublishBlocked}
+                  recovery={githubPublishRecovery({
+                    blocked: settings.githubPublishBlocked,
+                    contextEmpty: settings.contextEmpty,
+                    agentSettable: sessionAgent?.settable,
+                  })}
+                  recoveryDisabledReason={settings.busyReason}
+                  onRecover={(recovery) => {
+                    if (recovery === "reset") onResetContext?.();
+                    else if (sessionAgent) onChangeAgent(sessionAgent.id);
+                  }}
                   onShowTools={() => openAgentToolsRef.current?.()}
                   onEditAgent={onEditAgent}
                   changing={githubPublishChanging}

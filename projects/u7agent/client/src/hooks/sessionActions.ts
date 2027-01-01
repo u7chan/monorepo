@@ -420,7 +420,7 @@ export type ResetContextChatDeps = {
 
 /**
  * 文脈のリセット。成功の表示は SSE の resync (境界の区切りと件数) が担い、応答では何も書き換えない。
- * 失敗の理由 (会話が進んでいた / 実行中など) だけを、操作した会話が開いたままのときに状態行へ出す。
+ * 失敗の理由 (会話が進んでいた / 実行中など) と、設定を反映できなかったことだけを、操作した会話が開いたままのときに状態行へ出す。
  */
 export async function resetContextChat(
   { sessionIdRef, reset, dispatch }: ResetContextChatDeps,
@@ -430,7 +430,13 @@ export async function resetContextChat(
   if (!id) return;
   beginUserOperation(dispatch);
   try {
-    await reset(id, { historyTail });
+    const { agentRefreshFailed } = await reset(id, { historyTail });
+    if (agentRefreshFailed && sessionIdRef.current === id) {
+      dispatch({
+        type: "setActivity",
+        text: "コンテキストをクリアしましたが、エージェントの最新の設定を反映できませんでした。入力欄でエージェントを選び直すと、もう一度反映します",
+      });
+    }
   } catch (error) {
     if (sessionIdRef.current !== id) return;
     dispatch({ type: "setActivity", text: `コンテキストをクリアできませんでした。${messageFor(error)}` });
