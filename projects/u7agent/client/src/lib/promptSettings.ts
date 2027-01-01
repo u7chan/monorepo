@@ -9,6 +9,10 @@ export const PROMPT_LABEL_MAX = 60;
 export const PROMPT_TEXT_MAX = 500;
 /** エージェント 1 体が参照できるマスタの上限 (マスタ全体には上限を掛けない) */
 export const AGENT_PROMPT_LIMIT = 6;
+/** 使用先チップを折りたたまずに出す上限。超えた分は件数で畳み、展開で全件見せる */
+export const PROMPT_USAGE_PREVIEW_LIMIT = 8;
+/** 削除できない理由に名前を並べる上限。件数が多いときに固定フッターが膨らむのを防ぐ */
+export const PROMPT_DELETE_REASON_NAME_LIMIT = 3;
 
 export const PROMPT_LIST_EMPTY_NOTE = "条件に合う定型プロンプトがありません。";
 export const BUILTIN_PROMPT_READONLY_NOTE =
@@ -113,17 +117,33 @@ export function promptRefreshFailure(
   return reasons.length > 0 ? reasons.join(" ") : undefined;
 }
 
-/** 使用先の 1 行 (エージェント名) */
+/** 使用先の 1 件 (エージェント名) */
 export function promptUsageLabel(usage: PromptUsage): string {
   return usage.agentName;
+}
+
+/** 使用先の表示スライス。上限を超える間は先頭だけ出し、残りの件数を返す */
+export function promptUsagePreview(
+  usedBy: readonly PromptUsage[],
+  expanded: boolean,
+): { visible: readonly PromptUsage[]; hiddenCount: number } {
+  if (expanded || usedBy.length <= PROMPT_USAGE_PREVIEW_LIMIT) {
+    return { visible: usedBy, hiddenCount: 0 };
+  }
+  return {
+    visible: usedBy.slice(0, PROMPT_USAGE_PREVIEW_LIMIT),
+    hiddenCount: usedBy.length - PROMPT_USAGE_PREVIEW_LIMIT,
+  };
 }
 
 /** 使用中の削除を止める理由。空なら削除できる */
 export function promptDeleteBlockedReason(prompt: PromptDef): string | undefined {
   if (prompt.kind === "builtin") return BUILTIN_PROMPT_READONLY_NOTE;
   if (prompt.usedBy.length === 0) return undefined;
-  const names = prompt.usedBy.map(promptUsageLabel).join("、");
-  return `${names} が使用中です。すべての紐づけを解除すると削除できます。`;
+  const shown = prompt.usedBy.slice(0, PROMPT_DELETE_REASON_NAME_LIMIT).map(promptUsageLabel).join("、");
+  const rest = prompt.usedBy.length - PROMPT_DELETE_REASON_NAME_LIMIT;
+  const subject = rest > 0 ? `${shown} ほか ${rest} 体` : shown;
+  return `${subject} が使用中です。すべての紐づけを解除すると削除できます。`;
 }
 
 /** 上限に達しているか (新規の追加を止める理由の判定) */
