@@ -1,9 +1,10 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { useFileSkills, type FileSkillsState } from "../hooks/useFileSkills";
 import { useFileSkillArchive } from "../hooks/useFileSkillArchive";
 import { useSkillSources } from "../hooks/useSkillSources";
 import { useWideLayout } from "../hooks/useLayoutMode";
 import { useListDetailPane } from "../hooks/useListDetailPane";
+import { useSettingsListWidth } from "../hooks/useSettingsListWidth";
 import {
   FILE_SKILL_ADD_LABEL,
   FILE_SKILL_CREATE_HEADING,
@@ -32,11 +33,13 @@ import {
   skillUnsyncConfirmRequest,
 } from "../lib/settingsConfirm";
 import { skillSourceName } from "../lib/skillSources";
+import { skillListWidthStore } from "../lib/settingsListWidth";
 import { skillUsageByPath, type SkillUsage } from "../lib/skillUsage";
 import type { CatalogResponse, FileSkillInfo, SkillSource } from "../types";
 import { useConfirm } from "./ConfirmProvider";
 import { DefinitionList } from "./DefinitionList";
 import { SettingsDetailHeader } from "./SettingsDetailHeader";
+import { SettingsListResizeHandle } from "./SettingsListResizeHandle";
 import { SettingsNoteRow } from "./SettingsNoteRow";
 import { SettingsPageLayout, type SettingsPageProps } from "./SettingsPageLayout";
 import { SelectMenu, type SelectMenuOption } from "./SelectMenu";
@@ -116,6 +119,7 @@ export function SkillSettingsPage({
 }: SkillSettingsPageProps) {
   const wide = useWideLayout();
   const split = !singleColumn && wide;
+  const listWidth = useSettingsListWidth(skillListWidthStore, split);
   const confirm = useConfirm();
   const [note, setNote] = useState<{ text: string; error: boolean }>({ text: MEMORY_NOTE, error: false });
   // スコープタブと検索は表示だけを絞る (個別の選択と詳細の対象は変えない)
@@ -595,9 +599,24 @@ export function SkillSettingsPage({
         note={split || pane.view === "list" ? note : undefined}
       >
         {split ? (
-          <div className="grid min-h-0 min-w-0 wide:grid-cols-[248px_minmax(0,1fr)]">
+          <div
+            ref={listWidth.containerRef}
+            style={{ "--settings-list-width": `${listWidth.width}px` } as CSSProperties}
+            className="relative grid min-h-0 min-w-0 wide:grid-cols-[var(--settings-list-width)_minmax(0,1fr)]"
+          >
             {list}
             {detail}
+            {listWidth.resizable ? (
+              <SettingsListResizeHandle
+                ariaLabel="スキル一覧の幅"
+                width={listWidth.width}
+                min={listWidth.min}
+                max={listWidth.max}
+                preview={listWidth.preview}
+                commit={listWidth.commit}
+                reset={listWidth.reset}
+              />
+            ) : null}
           </div>
         ) : (
           <div className="grid min-h-0 min-w-0 grid-rows-1">
