@@ -213,7 +213,7 @@ describe("checkCodex", () => {
   test("思考レベル off は reasoning を省略する", async () => {
     let captured: SimpleStreamOptions = {};
     const { runner } = createRunner({
-      config: { model: "gpt-5.3-codex-spark", thinking: "off" },
+      config: { model: "gpt-6-luna", thinking: "off" },
       codex: {
         status: 200,
         capture: (options) => {
