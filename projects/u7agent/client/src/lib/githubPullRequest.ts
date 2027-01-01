@@ -10,7 +10,7 @@ import type { PublishTone } from "./publishApproval";
 
 export const GITHUB_PUBLISH_LABEL = "GitHub への PR 作成";
 export const GITHUB_PUBLISH_NOTE =
-  "オンにすると、エージェントが PR を提案できます。公開の前に毎回カードを出し、内容の確認と PIN の入力を求めます。通信モードが Auto でも省きません。";
+  "オンにすると、エージェントが PR の作成と、作成した PR へのコミットの追加を提案できます。公開の前に毎回カードを出し、内容の確認と PIN の入力を求めます。通信モードが Auto でも省きません。";
 export const GITHUB_PUBLISH_BLOCKED_NOTES: Record<GithubPublishBlocked, string> = {
   agent: "このエージェントでは github_pull_request がオフです。エージェントの編集の「ツール」でオンにすると使えます。",
   session: "この会話は、github_pull_request がオフだったときの設定で動いています。今のエージェントの設定ではオンです。",
@@ -33,8 +33,10 @@ export const GITHUB_PUBLISH_RECOVERIES: Record<GithubPublishRecovery, { label: s
 export const GITHUB_PUBLISH_NO_RECOVERY_NOTE = "オンのエージェントで新しい会話を始めると使えます。";
 export const PULL_REQUEST_PUBLIC_NOTE =
   "「PR を作る」を押した時点で、この内容は GitHub に公開され、誰でも読めるようになります。始めた後は取り消せません。";
+export const PUSH_PUBLIC_NOTE =
+  "「PR に追加」を押した時点で、このコミットは GitHub に公開され、誰でも読めるようになります。始めた後は取り消せません。";
 export const PULL_REQUEST_UNCOMMITTED_NOTE =
-  "作業フォルダに、この PR に含まれない変更が残っています（コミットされていないファイルがあります）。";
+  "作業フォルダに、このコミットに含まれない変更が残っています（コミットされていないファイルがあります）。";
 
 export function pullRequestBaseNote({ base, defaultBranch }: GithubPullRequestCard): string | undefined {
   return base === defaultBranch ? undefined : `取り込み先は既定のブランチ（${defaultBranch}）ではありません`;
@@ -43,7 +45,7 @@ export function pullRequestBaseNote({ base, defaultBranch }: GithubPullRequestCa
 export type PullRequestRecord = { label: string; tone: PublishTone; detail?: string };
 
 const ENDED: Record<NonNullable<GithubPullRequestCard["ended"]>, string> = {
-  off: "PR の作成がオフになったため終了",
+  off: "GitHub への公開がオフになったため終了",
   expired: "確認の期限が切れて終了",
   stopped: "停止したため終了",
 };
@@ -59,6 +61,7 @@ export function pullRequestRecordOf(
     const reason = pullRequest.ended ? ENDED[pullRequest.ended] : "回答なしで終了";
     return { label: `${reason}（公開していません）`, tone: "neutral" };
   }
+  if (pullRequest.target) return pushRecordOf(approval, state);
   if (approval === false) return { label: "PR の作成をやめました（公開していません）", tone: "neutral" };
   const detail = state?.error ? { detail: state.error } : {};
   const running = card.phase === "running";
@@ -78,6 +81,21 @@ export function pullRequestRecordOf(
     case "pushing":
     case undefined:
       return { label: "ブランチを公開しています…（取り消せません）", tone: "neutral" };
+  }
+}
+
+function pushRecordOf(approval: boolean | undefined, state: GithubPublicationState | undefined): PullRequestRecord {
+  if (approval === false) return { label: "PR への追加をやめました（公開していません）", tone: "neutral" };
+  const detail = state?.error ? { detail: state.error } : {};
+  switch (state?.stage) {
+    case "completed":
+      return { label: "PR にコミットを追加しました", tone: "ok" };
+    case "failed":
+      return { label: "PR にコミットを追加できませんでした（公開していません）", tone: "danger", ...detail };
+    case "needs_check":
+      return { label: "コミットを追加できたかを確かめてください", tone: "warn", ...detail };
+    default:
+      return { label: "PR にコミットを追加しています…（取り消せません）", tone: "neutral" };
   }
 }
 

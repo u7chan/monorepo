@@ -127,6 +127,20 @@ test("never claims that nothing was published unless that is known", () => {
   assert.match(label(state({ stage: "completed" }), "done"), /作成しました/);
 });
 
+test("names the pull request a commit is added to, and never offers to create one", () => {
+  const target = { number: 7, url: "https://github.com/owner/repo/pull/7" };
+  const html = render(cardOf({ pullRequest: pullRequest({ target, body: "", base: "develop" }) }));
+  assert.match(html, /PR #7/);
+  assert.match(html, /PR に追加/);
+  assert.doesNotMatch(html, /PR を作る|PR の本文|既定のブランチ/);
+
+  const label = (result: GithubPublicationState) =>
+    pullRequestRecordOf({ answers: APPROVED, phase: "failed" }, pullRequest({ target, result })).label;
+  assert.match(label(state({ stage: "completed" })), /追加しました/);
+  assert.match(label(state({ stage: "failed", published: false })), /公開していません/);
+  assert.doesNotMatch(label(state({ stage: "needs_check" })), /公開していません/);
+});
+
 test("lets the user continue only a publication that has no pull request yet", () => {
   const pushed = state({ stage: "pushed", error: "PR を作成できていません", retryable: true });
   const html = render(cardOf({ phase: "failed", answers: APPROVED, pullRequest: pullRequest({ result: pushed }) }));

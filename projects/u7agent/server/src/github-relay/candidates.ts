@@ -19,10 +19,12 @@ import {
   GITHUB_RELAY_LIMITS,
   GithubRelayRejection,
   ONE_COMMIT_HINT,
+  PUSH_COMMIT_HINT,
   type GithubCandidate,
   type GithubCandidateCreated,
   type GithubRelayLimits,
 } from "./protocol";
+import type { ResolvedPushTarget } from "./push-target";
 
 /** これを超えたら、参照する候補が無いときに base を取り直す。gc は候補が参照中の履歴を消し得るので使わない */
 const MAX_BASE_PACKS = 50;
@@ -34,6 +36,8 @@ export interface GithubCandidateStoreOptions {
   limits?: Partial<GithubRelayLimits>;
   /** リポジトリを使ってよいかの確認。取得と検査の前に呼び、例外で断る */
   authorizeRepository?: (repository: GithubRepository, signal?: AbortSignal) => Promise<void>;
+  /** コミットを追加してよい PR かを確かめる。例外で断る */
+  resolvePushTarget: (repository: RepositoryRef, number: number, signal?: AbortSignal) => Promise<ResolvedPushTarget>;
   /** テストだけがローカルのリポジトリへ向ける */
   remoteUrl?: (repository: RepositoryRef) => string;
   now?: () => number;
@@ -44,6 +48,8 @@ export interface CreateCandidateInput {
   repo: string;
   /** 省略時はリポジトリの既定ブランチ */
   base?: string | undefined;
+  /** コミットを追加する、作成済みの PR の番号。`base` は使わない */
+  pullRequest?: number | undefined;
   bundle: ReadableStream<Uint8Array> | null;
   signal?: AbortSignal | undefined;
 }
@@ -261,9 +267,20 @@ export async function createGithubCandidateStore(options: GithubCandidateStoreOp
     }
     const repository = await github.repository(input.owner, input.repo, signal);
     await authorizeRepository?.(repository, signal);
-    const base = input.base ?? repository.defaultBranch;
+    const push =
+      input.pullRequest === undefined
+        ? undefined
+        : await options.resolvePushTarget(repository, input.pullRequest, signal);
+    const base = push?.branch ?? input.base ?? repository.defaultBranch;
     const { baseDir, baseOid } = await fetchBase(repository, base, join(dir, "base.git"), signal);
 
+    // 途中のコミットを見せずに公開しないよう、追加では PR の先頭の直後だけを受け付ける
+    if (push && header.parent !== baseOid) {
+      throw new GithubRelayRejection(
+        "not_one_commit",
+        `コミットの親が PR #${push.target.number} の先頭（ブランチ ${base}）ではありません。${PUSH_COMMIT_HINT}`,
+      );
+    }
     const ancestor = await git({
       repo: baseDir,
       args: ["merge-base", "--is-ancestor", header.parent, baseOid],
@@ -317,6 +334,7 @@ export async function createGithubCandidateStore(options: GithubCandidateStoreOp
       id,
       repository: { id: repository.id, owner: repository.owner, repo: repository.repo },
       base: { name: base, oid: baseOid },
+      ...(push ? { target: push.target } : {}),
       ...inspected,
       expiresAt: new Date(expiresAt).toISOString(),
     };

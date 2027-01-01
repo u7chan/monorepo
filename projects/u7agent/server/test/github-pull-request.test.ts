@@ -714,7 +714,14 @@ test("opens a pull request from a real clone through the real relay", gitOptions
     sessions: {
       githubGrantOf: () => grant,
       publishBlockOf: () => undefined,
-      askPullRequest: async (_session, _call, { pullRequest, diff }) => {
+      askPullRequest: async (_session, _call, { pullRequest, diff, questions }) => {
+        if (pullRequest.target) {
+          assert.equal(pullRequest.target.number, 1);
+          assert.match(questions[0]!.question, /作成済みの PR に追加/);
+          assert.match(diff, /\+THREE/);
+          assert.doesNotMatch(diff, /\+TWO/, "追加する差分だけを見せる");
+          return [{ index: 0, approval: true }];
+        }
         assert.equal(pullRequest.repository, "owner/repo");
         assert.match(diff, /\+TWO/);
         assert.deepEqual(f.hub.pulls, [], "承認の前は PR がない");
@@ -735,4 +742,13 @@ test("opens a pull request from a real clone through the real relay", gitOptions
   assert.match(result.content[0]!.text, /https:\/\/github\.com\/owner\/repo\/pull\/1/);
   const [pull] = f.hub.pulls;
   assert.equal(git(f.upstream, "show", `${pull!.head.ref}:a.txt`), "one\nTWO");
+
+  const missing = await run({ action: "push", directory: "repo" });
+  assert.equal(missing.isError, true);
+  commit(repo, { "a.txt": "one\nTWO\nTHREE\n" }, "fix: three");
+  const pushed = await run({ action: "push", directory: "repo", pullRequest: 1 });
+  assert.notEqual(pushed.isError, true, pushed.content[0]!.text);
+  assert.match(pushed.content[0]!.text, /PR にコミットを追加しました[^]*\/pull\/1/);
+  assert.equal(f.hub.pulls.length, 1);
+  assert.equal(git(f.upstream, "show", `${pull!.head.ref}:a.txt`), "one\nTWO\nTHREE");
 });

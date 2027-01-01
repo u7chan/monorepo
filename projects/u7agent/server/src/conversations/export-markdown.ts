@@ -279,20 +279,21 @@ function renderPublish({ publish, answers }: PublishCard): string {
 function renderPullRequest({ pullRequest, answers }: GithubPullRequestRecord): string {
   const { result } = pullRequest;
   const approval = answers?.[0]?.approval;
+  const { target } = pullRequest;
   const lines = [
-    `- **宛先:** ${pullRequest.repository} の \`${pullRequest.base}\``,
+    `- **宛先:** ${pullRequest.repository} の ${target ? `PR #${target.number}` : `\`${pullRequest.base}\``}`,
     `- **ブランチ:** \`${pullRequest.branch}\``,
     `- **題名:** ${pullRequest.title}`,
     `- **内容:** ${pullRequest.files.length} ファイル`,
-    `- **回答:** ${approval === undefined ? "（回答なしで終了）" : approval ? "PR を作る" : "やめる"}`,
+    `- **回答:** ${approval === undefined ? "（回答なしで終了）" : approval ? (target ? "PR に追加" : "PR を作る") : "やめる"}`,
   ];
   if (result?.pullRequest) lines.push(`- **URL:** ${result.pullRequest.url}`);
   if (result && result.stage !== "completed") {
     lines.push(
-      `- **結果:** ${result.stage === "failed" ? "PR を作成できませんでした" : "PR の作成を確認できていません"}${result.error === null ? "" : `（${result.error}）`}`,
+      `- **結果:** ${target ? "PR への追加" : "PR の作成"}${result.stage === "failed" ? "に失敗しました" : "を確認できていません"}${result.error === null ? "" : `（${result.error}）`}`,
     );
   }
-  return details("🔀 PR 作成の承認", lines.join("\n"));
+  return details(target ? "🔀 PR への追加の承認" : "🔀 PR 作成の承認", lines.join("\n"));
 }
 
 function renderToolCall(

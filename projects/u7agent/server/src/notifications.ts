@@ -96,7 +96,10 @@ const QUESTION_HEADINGS: Record<PendingQuestionKind, { withoutTitle: string; wit
   ask_user: { withoutTitle: "❓ 質問があります", withTitle: "❓ 回答待ち" },
   network_access: { withoutTitle: "🔐 外部通信の許可が必要です", withTitle: "🔐 通信の許可待ち" },
   publish_content: { withoutTitle: "🔐 公開の承認が必要です", withTitle: "🔐 公開の承認待ち" },
-  github_pull_request: { withoutTitle: "🔐 PR 作成の承認が必要です", withTitle: "🔐 PR 作成の承認待ち" },
+  github_pull_request: {
+    withoutTitle: "🔐 GitHub への公開の承認が必要です",
+    withTitle: "🔐 GitHub への公開の承認待ち",
+  },
 };
 
 /**

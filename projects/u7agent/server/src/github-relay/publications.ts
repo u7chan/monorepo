@@ -17,7 +17,8 @@ import {
   type GithubPublication,
   type GithubPullRequestText,
 } from "./protocol";
-import type { GithubRemote } from "./remote";
+import { RELAY_BRANCH_PREFIX, resolvePushTarget } from "./push-target";
+import { HEAD_MOVED, type GithubRemote } from "./remote";
 import { detectSecretContent } from "./secret-content";
 
 const RETENTION_MS = 30 * 24 * 60 * 60_000;
@@ -36,6 +37,10 @@ const PULL_REQUEST_UNCONFIRMED =
   "ブランチは公開済みですが、PR を作成できたかを確認できていません。確認し直すか、PR の作成をやり直してください（作成済みなら重複しません）";
 const RETRY_FAILED = "PR の作成を続けられませんでした。時間をおいてやり直してください";
 const BRANCH_ONLY = "ブランチは公開済みですが、PR を作成できていません。PR の作成だけをやり直せます";
+const NOTHING_PUSHED = "PR にコミットは追加されていません。もう一度追加するには、最初からやり直してください";
+const PUSH_UNCONFIRMED = "PR にコミットを追加できたかを確認できていません。時間をおいて確認し直してください";
+const PUSH_HEAD_DIFFERS =
+  "PR のブランチの先頭が、確認した内容と違います。コミットが追加されたかを GitHub で確かめてください";
 
 export interface GithubPublicationsOptions {
   dir: string;
@@ -71,13 +76,28 @@ function isSettled({ stage }: GithubPublication): boolean {
 /** 処理が途中で終わった記録を、書き込みの成否を決めつけない段階へ移す */
 function interrupted(record: GithubPublication): GithubPublication {
   if (record.stage === "pushing") {
-    return { ...record, stage: "needs_check", error: UNCONFIRMED };
+    return { ...record, stage: "needs_check", error: record.target ? PUSH_UNCONFIRMED : UNCONFIRMED };
   }
   if (record.stage === "creating_pull_request") {
     return { ...record, stage: "pushed", error: PULL_REQUEST_UNCONFIRMED };
   }
   if (record.stage === "pushed" && record.error === null) return { ...record, error: BRANCH_ONLY };
   return record;
+}
+
+function parseText(text: unknown): GithubPullRequestText {
+  const parsed = GithubPullRequestTextSchema.safeParse(text);
+  if (!parsed.success) {
+    throw new GithubRelayRejection(
+      "invalid_text",
+      "PR の題名は 1 行 256 文字まで、本文は 65,536 文字までで指定してください",
+    );
+  }
+  const secret = detectSecretContent(parsed.data.title) ?? detectSecretContent(parsed.data.body);
+  if (secret) {
+    throw new GithubRelayRejection("secret", `PR の題名か本文に${secret}らしい文字列があります。取り除いてください`);
+  }
+  return parsed.data;
 }
 
 export async function createGithubPublications(options: GithubPublicationsOptions) {
@@ -247,6 +267,44 @@ export async function createGithubPublications(options: GithubPublicationsOption
     return save(interrupted(writing));
   };
 
+  /** PR のブランチの先頭から、追加できたかを決める。自分の PR なので、同じコミットなら誰の push でも完了とする */
+  const settlePush = async (record: GithubPublication): Promise<GithubPublication> => {
+    const head = await remoteHead(record);
+    if (head === record.commitOid) return update(record, { stage: "completed", published: true, error: null });
+    if (head !== record.base.oid) return update(record, { stage: "needs_check", error: PUSH_HEAD_DIFFERS });
+    const settled = Date.parse(record.pushStartedAt ?? record.updatedAt) <= now() - PUSH_SETTLE_MS;
+    return update(
+      record,
+      settled ? { stage: "failed", error: NOTHING_PUSHED } : { stage: "needs_check", error: PUSH_UNCONFIRMED },
+    );
+  };
+
+  /** 作成済みの PR のブランチへ、確認したコミットを追加する */
+  const pushToPullRequest = async (
+    record: GithubPublication,
+    number: number,
+    repo: string,
+  ): Promise<GithubPublication> => {
+    const { repository, branch, commitOid, base } = record;
+    let writing: GithubPublication;
+    let token: string;
+    try {
+      await app.requireRepository(repository);
+      const current = await resolvePushTarget(app, repository, number);
+      if (current.branch !== branch || (await remoteHead(record)) !== base.oid) throw httpError(409, HEAD_MOVED);
+      token = await app.repositoryToken(repository.id, { contents: "write" });
+      writing = await update(record, { stage: "pushing", pushStartedAt: new Date(now()).toISOString() });
+    } catch (error) {
+      return update(record, { stage: "failed", error: publicMessage(error) });
+    }
+
+    const url = store.remoteUrl(repository);
+    const outcome = await remote.push({ url, repo, oid: commitOid, branch, token, expectedHead: base.oid });
+    if (outcome.state === "rejected") return update(writing, { stage: "failed", error: outcome.reason });
+    if (outcome.state === "updated") return update(writing, { stage: "completed", published: true });
+    return settlePush(writing).catch(() => save(interrupted(writing)));
+  };
+
   /** 途中で想定外の失敗をしても、処理中のまま残さない */
   const settle = async (id: string, task: () => Promise<GithubPublication>): Promise<GithubPublication> => {
     try {
@@ -262,6 +320,7 @@ export async function createGithubPublications(options: GithubPublicationsOption
   };
 
   const reconcile = async (record: GithubPublication): Promise<GithubPublication> => {
+    if (record.target) return settlePush(record);
     const { repository, branch } = record;
     const token = await app.repositoryToken(repository.id, { pull_requests: "read" });
     const existing = pickPullRequest(record, await app.findPullRequests({ token, repository, branch }));
@@ -288,23 +347,11 @@ export async function createGithubPublications(options: GithubPublicationsOption
 
     /** 候補に公開の内容を加えて固定する。GitHub へは何も書き込まない */
     async prepare(candidateId: string, text: unknown): Promise<GithubPublication> {
-      const parsed = GithubPullRequestTextSchema.safeParse(text);
-      if (!parsed.success) {
-        throw new GithubRelayRejection(
-          "invalid_text",
-          "PR の題名は 1 行 256 文字まで、本文は 65,536 文字までで指定してください",
-        );
-      }
-      const { title, body }: GithubPullRequestText = parsed.data;
-      const secret = detectSecretContent(title) ?? detectSecretContent(body);
-      if (secret) {
-        throw new GithubRelayRejection(
-          "secret",
-          `PR の題名か本文に${secret}らしい文字列があります。取り除いてください`,
-        );
-      }
       const candidate = await store.get(candidateId);
       if (!candidate) throw httpError(404, "候補がないか、期限が切れています");
+      const { target } = candidate;
+      // 追加では PR の題名と本文を変えないので、今の題名を表示にだけ使う
+      const { title, body } = target ? { title: target.title, body: "" } : parseText(text);
       if (prepared.has(candidateId) || records.has(candidateId)) {
         throw httpError(409, "この候補の公開の内容は、すでに固定されています");
       }
@@ -314,10 +361,11 @@ export async function createGithubPublications(options: GithubPublicationsOption
         repository: candidate.repository,
         base: candidate.base,
         commitOid: candidate.commit.oid,
-        branch: `u7agent/${randomBytes(8).toString("hex")}`,
+        ...(target ? { target } : {}),
+        branch: target ? candidate.base.name : `${RELAY_BRANCH_PREFIX}${randomBytes(8).toString("hex")}`,
         title,
         body,
-        pullRequest: null,
+        pullRequest: target ? { number: target.number, url: target.url } : null,
         error: null,
         published: false,
         pushStartedAt: null,
@@ -338,6 +386,7 @@ export async function createGithubPublications(options: GithubPublicationsOption
         records.set(id, record);
         try {
           return await settle(id, async () => {
+            if (record.target) return pushToPullRequest(record, record.target.number, claimed.repo);
             const pushed = await push(record, claimed.repo);
             return pushed.stage === "pushed" ? await openPullRequest(pushed) : pushed;
           });
@@ -352,7 +401,7 @@ export async function createGithubPublications(options: GithubPublicationsOption
       return locks.run(id, async () => {
         const record = await find(id);
         if (record.stage === "completed") return record;
-        if (record.stage !== "pushed" && record.stage !== "needs_check")
+        if (record.target || (record.stage !== "pushed" && record.stage !== "needs_check"))
           throw httpError(409, "PR の作成だけをやり直せる状態ではありません");
         return settle(id, () => openPullRequest(record));
       });

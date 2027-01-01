@@ -50,6 +50,8 @@ export const GithubPullRequestCardSchema = z.object({
   ),
   title: z.string(),
   body: z.string(),
+  /** 作成済みの PR への追加のときの宛先。`title` はその PR の今の題名で、`body` は空になる */
+  target: z.object({ number: z.number().int().positive(), url: z.string() }).optional(),
   /** 作業フォルダに、コミットに含まれない変更が残っている */
   uncommittedChanges: z.boolean(),
   expiresAt: z.number(),

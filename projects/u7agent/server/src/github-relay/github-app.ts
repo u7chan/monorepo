@@ -25,6 +25,17 @@ type Permissions = Partial<Record<"contents" | "pull_requests" | "metadata", "re
 
 export const PUBLISH_PERMISSIONS = { contents: "write", pull_requests: "write" } as const satisfies Permissions;
 
+/** コミットを追加してよいかの判定に使う、PR の今の状態 */
+export interface PullRequestDetail extends PullRequest {
+  title: string;
+  open: boolean;
+  branch: string;
+  /** fork が消えていれば null */
+  headRepositoryId: number | null;
+  /** App が作った PR か */
+  ownedByApp: boolean;
+}
+
 export interface PullRequest {
   number: number;
   url: string;
@@ -53,9 +64,15 @@ export interface GithubApp {
   /** App で選ばれた公開リポジトリで、確認したときの名前のままかを確かめる */
   requireRepository(repository: { id: number; owner: string; repo: string }, signal?: AbortSignal): Promise<void>;
   /** 1 リポジトリだけに使えるトークン */
-  repositoryToken(repositoryId: number, permissions: Permissions): Promise<string>;
+  repositoryToken(repositoryId: number, permissions: Permissions, signal?: AbortSignal): Promise<string>;
   /** ブランチから作られた PR。閉じたものを含む */
   findPullRequests(input: { token: string; repository: RepositoryRef; branch: string }): Promise<PullRequest[]>;
+  getPullRequest(input: {
+    token: string;
+    repository: RepositoryRef;
+    number: number;
+    signal?: AbortSignal | undefined;
+  }): Promise<PullRequestDetail>;
   createPullRequest(input: {
     token: string;
     repository: RepositoryRef;
@@ -93,6 +110,12 @@ const PullRequestSchema = z.object({
   html_url: z.string().startsWith("https://github.com/"),
   head: z.object({ ref: z.string(), sha: z.string(), repo: z.object({ id: z.number() }).nullable() }),
   base: z.object({ ref: z.string() }),
+});
+
+const PullRequestDetailSchema = PullRequestSchema.extend({
+  title: z.string(),
+  state: z.string(),
+  user: z.object({ login: z.string(), type: z.string() }).nullable(),
 });
 
 const ErrorSchema = z.object({
@@ -262,10 +285,11 @@ export function createGithubApp(options: {
     base: raw.base.ref,
   });
 
+  const slug = async (signal?: AbortSignal): Promise<string> =>
+    parse(GithubAppSlugSchema, await asApp("GitHub App の確認", "/app", { signal })).slug;
+
   return {
-    async slug(signal) {
-      return parse(GithubAppSlugSchema, await asApp("GitHub App の確認", "/app", { signal })).slug;
-    },
+    slug,
 
     async listRepositories(signal) {
       return (await installedRepositories(signal))
@@ -292,7 +316,8 @@ export function createGithubApp(options: {
       }
     },
 
-    repositoryToken: (repositoryId, permissions) => issueToken({ repository_ids: [repositoryId], permissions }),
+    repositoryToken: (repositoryId, permissions, signal) =>
+      issueToken({ repository_ids: [repositoryId], permissions }, signal),
 
     async findPullRequests({ token, repository, branch }) {
       const { id, owner, repo } = repository;
@@ -302,6 +327,26 @@ export function createGithubApp(options: {
       return parse(z.array(PullRequestSchema), found)
         .filter((item) => item.head.ref === branch && item.head.repo?.id === id)
         .map(pullRequest);
+    },
+
+    async getPullRequest({ token, repository, number, signal }) {
+      const path = `/repos/${repository.owner}/${repository.repo}/pulls/${number}`;
+      const found = await request("PR の確認", path, token, { signal }).catch((error: unknown) => {
+        if (error instanceof GithubRefusal && error.githubStatus === 404) {
+          throw httpError(404, `PR #${number} が ${repository.owner}/${repository.repo} にありません`);
+        }
+        throw error;
+      });
+      const raw = parse(PullRequestDetailSchema, found);
+      const bot = `${await slug(signal)}[bot]`.toLowerCase();
+      return {
+        ...pullRequest(raw),
+        title: raw.title,
+        open: raw.state === "open",
+        branch: raw.head.ref,
+        headRepositoryId: raw.head.repo?.id ?? null,
+        ownedByApp: raw.user?.type === "Bot" && raw.user.login.toLowerCase() === bot,
+      };
     },
 
     async createPullRequest({ token, repository, branch, base, title, body }) {

@@ -83,7 +83,7 @@ const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
   },
   {
     name: "github_pull_request",
-    description: "会話で作った変更を、ユーザーの承認を得て GitHub の PR にする",
+    description: "会話で作った変更を、ユーザーの承認を得て GitHub の PR にする・作成済みの PR に追加する",
     group: "app",
     gate: "githubPullRequest",
   },

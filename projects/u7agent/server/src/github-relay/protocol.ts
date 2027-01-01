@@ -57,11 +57,22 @@ export const GITHUB_RELAY_LIMITS: GithubRelayLimits = {
 
 const PersonSchema = z.object({ name: z.string(), email: z.string(), date: z.string() });
 
+/** コミットを追加する、作成済みの PR。`base` は PR の取り込み先 */
+export const GithubPushTargetSchema = z.object({
+  number: z.number().int().positive(),
+  url: z.string(),
+  title: z.string(),
+  base: z.string(),
+});
+
+export type GithubPushTarget = z.infer<typeof GithubPushTargetSchema>;
+
 export const GithubCandidateSchema = z.object({
   id: z.uuid(),
   repository: z.object({ id: z.number().int().positive(), owner: z.string(), repo: z.string() }),
-  /** `oid` は検査したときの base の先頭 */
+  /** `oid` は検査したときの先頭。作成済みの PR へ追加するときは、PR のブランチを指す */
   base: z.object({ name: z.string(), oid: z.string() }),
+  target: GithubPushTargetSchema.optional(),
   commit: z.object({
     oid: z.string(),
     parentOid: z.string(),
@@ -139,7 +150,7 @@ export type GithubPullRequestText = z.infer<typeof GithubPullRequestTextSchema>;
 
 /**
  * 公開状態: `prepared` (未書込) / `pushing`・`creating_pull_request` (書込中) / `pushed` (ブランチ公開済、PR は未作成か作成を確認できない)
- * / `completed` (PR 作成済) / `failed` (何も未公開) / `needs_check` (公開されたか判断できない)。
+ * / `completed` (PR 作成済。作成済みの PR への追加では push 済) / `failed` (何も未公開) / `needs_check` (公開されたか判断できない)。
  */
 export const GithubPublicationSchema = z.object({
   /** 候補の ID と同じ。1 つの候補は 1 回だけ公開できる */
@@ -147,6 +158,7 @@ export const GithubPublicationSchema = z.object({
   stage: z.enum(["prepared", "pushing", "pushed", "creating_pull_request", "completed", "failed", "needs_check"]),
   repository: GithubCandidateSchema.shape.repository,
   base: GithubCandidateSchema.shape.base,
+  target: GithubCandidateSchema.shape.target,
   commitOid: z.string(),
   branch: z.string(),
   title: z.string(),
@@ -174,6 +186,10 @@ export class GithubRelayRejection extends Error {
     this.name = "GithubRelayRejection";
   }
 }
+
+export const PUSH_COMMIT_HINT =
+  "作成済みの PR へは、1 回に 1 コミットだけ追加できます。`git fetch origin <PR のブランチ>` で PR の最新を取得し、" +
+  "`git rebase FETCH_HEAD` のあと `git reset --soft FETCH_HEAD` と `git commit` で、その上の 1 コミットにまとめてください";
 
 export const ONE_COMMIT_HINT =
   "1 つの PR は 1 コミットに限ります。取り込み先の最新を `git fetch origin <base>` で取得し、" +

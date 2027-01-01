@@ -40,14 +40,16 @@ export interface GithubRelayClient {
     owner: string;
     repo: string;
     base?: string | undefined;
+    /** コミットを追加する、作成済みの PR の番号 */
+    pullRequest?: number | undefined;
     bundle: ReadableStream<Uint8Array>;
     signal?: AbortSignal | undefined;
   }): Promise<GithubCandidateCreated>;
   deleteCandidate(id: string): Promise<void>;
   /** GitHub App で選ばれている公開リポジトリ */
   repositories(signal?: AbortSignal): Promise<GithubRelayRepository[]>;
-  /** 候補に PR の題名と本文を加えて固定する。書き込みはしない */
-  preparePublication(input: { candidateId: string } & GithubPullRequestText): Promise<GithubPublication>;
+  /** 候補に PR の題名と本文を加えて固定する。作成済みの PR への追加では省く。書き込みはしない */
+  preparePublication(input: { candidateId: string } & Partial<GithubPullRequestText>): Promise<GithubPublication>;
   publication(id: string): Promise<GithubPublication>;
   /** ユーザーが承認した後にだけ呼ぶ */
   executePublication(id: string): Promise<GithubPublication>;
@@ -138,9 +140,14 @@ export function createGithubRelayClient(options: {
       await syncApp(signal);
       return parse(GithubRelayAppCheckSchema, await request("/v1/app/check", {}, GITHUB_TIMEOUT_MS, signal));
     },
-    async createCandidate({ owner, repo, base, bundle, signal }) {
+    async createCandidate({ owner, repo, base, pullRequest, bundle, signal }) {
       await syncApp(signal);
-      const query = new URLSearchParams({ owner, repo, ...(base === undefined ? {} : { base }) });
+      const query = new URLSearchParams({
+        owner,
+        repo,
+        ...(base === undefined ? {} : { base }),
+        ...(pullRequest === undefined ? {} : { pullRequest: String(pullRequest) }),
+      });
       const text = await request(
         `/v1/candidates?${query}`,
         { method: "POST", body: bundle, duplex: "half" },

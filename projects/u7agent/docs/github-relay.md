@@ -1,6 +1,6 @@
 # GitHub 中継
 
-会話のコミットを受け取り、公開してよい内容かを検査して「候補」として固定し、承認された候補を GitHub へ push して PR を作る、BFF とは別のプロセス。実装は `server/src/github-relay/`、BFF 側の受け渡しは `server/src/github-candidate.ts`。別プロジェクトの `projects/u7agent-relay`（外部から会話へ投稿する中継）とは関係がない。
+会話のコミットを受け取り、公開してよい内容かを検査して「候補」として固定し、承認された候補を GitHub へ push して PR を作るか、作成済みの PR へ追加する、BFF とは別のプロセス。実装は `server/src/github-relay/`、BFF 側の受け渡しは `server/src/github-candidate.ts`。別プロジェクトの `projects/u7agent-relay`（外部から会話へ投稿する中継）とは関係がない。
 
 中継を起動しない配備では、会話にツールも切替も出ない。中継があり設定も有効なのに、エージェントのツールだけが外れているときは、切替を隠さず薄く出し、押すと理由と直し方を示す（設定では有効なのに切替が無いと、原因に気づけないため）。承認はこのプロセスでは確かめられないので、公開を呼ぶ側（BFF）が必ず済ませる（[会話からの利用](#会話からの利用)）。
 
@@ -19,13 +19,15 @@
 6. BFF が PR の題名と本文を登録済みの秘密値に照合して中継へ渡し、中継がブランチ名を決めて公開の内容を固定する。ここまで GitHub へは何も書き込まない
 7. 承認の後、中継が新しいブランチを push し、PR を作る
 
+作成済みの PR への追加は、3 と 6 と 7 だけが違う（[作成済みの PR への追加](#作成済みの-pr-への追加)）。
+
 サンドボックスでの確認は、早く分かりやすい理由を返すためのもので、信頼しない。`origin` も追跡ブランチもエージェントが書き換えられるため、判定は中継がやり直す。
 
 ## 検査の考え方
 
 **確認に使う内容と、公開される内容を一致させる。** 表示できないものは受け付けない。
 
-- 親が base の履歴にある 1 コミットだけを受け付ける。push すると途中のコミットも公開され、後のコミットで消したファイルも履歴から読めるため。親は base の最新でなくてよい
+- 親が base の履歴にある 1 コミットだけを受け付ける。push すると途中のコミットも公開され、後のコミットで消したファイルも履歴から読めるため。親は base の最新でなくてよい。作成済みの PR への追加では、親を PR の先頭に限る
 - 署名や独自ヘッダの付いたコミットは拒否する。差分にもメッセージにも出ないまま公開される
 - 差分は `.gitattributes` に左右されない形で作る。バイナリ、UTF-8 以外、Git LFS、submodule は拒否する
 - 秘密情報は、ファイル名（[共有と同じ規則](static-sharing-design.md#危険ファイルの検出)）と、よく知られた形式の値で判定する。値そのものは理由に含めない。形式の決まっていない値は検出できないので、公開前の確認を省略できない
@@ -44,7 +46,7 @@
 ## GitHub App
 
 - 非公開の App を 1 つ、自分のアカウントだけに入れて使う。webhook は使わない。権限は Contents と Pull requests の書き込みだけで、Workflows は付けない。使えるリポジトリは GitHub のインストール設定で選び、中継には許可リストを持たない
-- トークンは使うたびに発行し、保存しない。一覧には `metadata: read` だけ、照合には対象 1 リポジトリの `pull_requests: read` だけ、公開には対象 1 リポジトリの書き込みだけを付ける。App に余分な権限を付けても、発行するトークンには含めない
+- トークンは使うたびに発行し、保存しない。一覧には `metadata: read` だけ、照合には対象 1 リポジトリの `pull_requests: read` だけ、公開には対象 1 リポジトリの書き込みだけを付ける。作成済みの PR への追加では Contents の書き込みだけにする。App に余分な権限を付けても、発行するトークンには含めない
 - push のトークンは、git の引数ではなく環境変数で渡す。引数は他のプロセスから読める
 - GitHub の応答は、エラーの `message` だけを取り出して返す。App の未登録、鍵の誤り、未インストール、停止、権限不足、選ばれていないリポジトリは、別々の文言にする
 
@@ -75,8 +77,19 @@ node -e 'new (require("node:sqlite").DatabaseSync)(process.argv[1]).exec("UPDATE
 
 - 1 つの候補は 1 回だけ公開できる。2 回目以降の要求は、書き込まずに記録を返す
 - push の直前と PR 作成の直前に、App で選ばれていること、公開であること、リポジトリの ID と名前、base を確かめ直す。base が進んだだけなら続け、検査したときの base が履歴から消えていれば止める
-- push は新しいブランチの作成だけ。空の `--force-with-lease` で GitHub 側にも確かめさせる。同じコミットの既存ブランチがあると git は成功（終了コード 0）を返すため、`--porcelain` の結果で新規作成かを判定する
+- PR を作るときの push は、新しいブランチの作成だけ。空の `--force-with-lease` で GitHub 側にも確かめさせる。同じコミットの既存ブランチがあると git は成功（終了コード 0）を返すため、`--porcelain` の結果で新規作成かを判定する
 - PR 作成の前にブランチの、作成後に PR の head のコミットを照合する
+
+### 作成済みの PR への追加
+
+レビューへの対応などで、PR を出し直さずにコミットを足すためのもの。
+
+- 対象は、登録中の App が作った、同じリポジトリの `u7agent/` で始まるブランチの、開いている PR だけ。公開の記録は期限で消えるので使わず、GitHub の PR の情報で判定する。App を作り直すと、前の App の PR には追加できない
+- 1 回に 1 コミットを積む。履歴は書き換えない。そのため、base とのコンフリクトの解消（マージやリベース）はできない
+- 検査したときの PR の先頭を、push の直前と、`--force-with-lease` で GitHub 側にも確かめさせる。承認を待つ間に誰かが push していたら、書き込まずに止める
+- PR の題名と本文は変えない
+- 応答を失ったら、ブランチの先頭と照合する。確認したコミットなら完了とする（App 自身の PR なので、新規作成と違い、誰の push かは問わない）。元の先頭のままなら、遅れて成立し得る間は「要確認」にする。どちらでもなければ、判断せず「要確認」にする
+- 書き込みのやり直しは用意しない。追加されていないと分かれば、承認からやり直す
 
 ### 段階と復旧
 
@@ -93,7 +106,7 @@ GitHub へ書き込む前に段階をディスクへ同期する。段階の意�
 
 ## 会話からの利用
 
-エージェントは `github_pull_request` ツールで PR を求める。実装は `server/src/github-pull-request-tool.ts`（ツール）、`server/src/github-publish.ts`（画面から呼ぶ操作）、`server/src/sessions.ts`（オン / オフと承認の待機）、`client/src/components/chat/PullRequestCard.tsx`（カード）。
+エージェントは `github_pull_request` ツールで、PR の作成と、作成済みの PR への追加を求める。実装は `server/src/github-pull-request-tool.ts`（ツール）、`server/src/github-publish.ts`（画面から呼ぶ操作）、`server/src/sessions.ts`（オン / オフと承認の待機）、`client/src/components/chat/PullRequestCard.tsx`（カード）。
 
 ### 有効にする条件
 
@@ -141,7 +154,7 @@ GitHub へ書き込む前に段階をディスクへ同期する。段階の意�
 | メソッド | パス | 説明 |
 | --- | --- | --- |
 | GET | `/healthz` | 無認証。死活確認用 |
-| POST | `/v1/candidates?owner=&repo=&base=` | 本文は git bundle。`base` を省略すると既定ブランチ |
+| POST | `/v1/candidates?owner=&repo=&base=&pullRequest=` | 本文は git bundle。`base` を省略すると既定ブランチ。`pullRequest` を付けると、その PR への追加になり `base` は使わない |
 | GET | `/v1/candidates/:id` | 候補を返す。期限切れは 404 |
 | DELETE | `/v1/candidates/:id` | 候補を消す。無くても 204 |
 | GET | `/v1/app` | 登録中の App のハッシュ。未登録は `null` |
@@ -149,9 +162,9 @@ GitHub へ書き込む前に段階をディスクへ同期する。段階の意�
 | DELETE | `/v1/app` | App を忘れる |
 | GET | `/v1/app/check` | App の名前、使えるリポジトリ、足りない設定 |
 | GET | `/v1/repositories` | App で選ばれている公開リポジトリ |
-| POST | `/v1/publications` | `{ candidateId, title, body }`。公開の内容とブランチ名を固定する |
+| POST | `/v1/publications` | `{ candidateId, title, body }`。公開の内容とブランチ名を固定する。PR への追加では `title` と `body` を使わない |
 | GET | `/v1/publications/:id` | 公開の記録 |
-| POST | `/v1/publications/:id/execute` | push して PR を作る。**承認の後にだけ呼ぶ** |
+| POST | `/v1/publications/:id/execute` | push して PR を作るか、PR へ追加する。**承認の後にだけ呼ぶ** |
 | POST | `/v1/publications/:id/pull-request` | PR の作成だけをやり直す。`needs_check` からは、**利用者が確かめた後にだけ呼ぶ** |
 | POST | `/v1/publications/:id/check` | GitHub の状態と照合する。書き込みはしない |
 
