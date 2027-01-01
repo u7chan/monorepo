@@ -19,7 +19,9 @@ import { AgentIcon } from "../AgentIcon";
 import { PencilIcon } from "../icons";
 import { MarkdownCaptionProvider } from "../markdown/MarkdownImageRefs";
 import { AskUserCard } from "./AskUserCard";
-import { PullRequestApprovalCard, type GithubCardActions } from "./PullRequestCard";
+import { GithubCommentApprovalCard } from "./GithubCommentCard";
+import type { GithubCardActions } from "./GithubApprovalParts";
+import { PullRequestApprovalCard } from "./PullRequestCard";
 import { PublishApprovalCard, type PublishApprovalCardProps } from "./PublishApprovalCard";
 import { AttachedFiles } from "./AttachedFiles";
 import { CopyButton } from "./CopyButton";
@@ -225,6 +227,14 @@ export function MessageView({
         {cards.map((card) =>
           card.pullRequest !== undefined ? (
             <PullRequestApprovalCard
+              key={card.id}
+              card={card}
+              answerable={answerable === true && onAnswerQuestion !== undefined}
+              singleColumn={singleColumn}
+              {...(publishActions?.github === undefined ? {} : { github: publishActions.github })}
+            />
+          ) : card.githubComment !== undefined ? (
+            <GithubCommentApprovalCard
               key={card.id}
               card={card}
               answerable={answerable === true && onAnswerQuestion !== undefined}

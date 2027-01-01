@@ -2,7 +2,7 @@
  * エージェントの公開ツールの承認。質問文・カードの中身の検証とマスク・拒否の記録を持つ。
  * 公開対象の取得と照合は `shared-contents.ts`、待機は SessionStore が持つ (docs/static-sharing-design.md#エージェントからの公開)。
  */
-import { parseAskUserAnswers } from "./ask-user-tool";
+import { approvalAnswersOf } from "./ask-user-tool";
 import type { SecretMasker } from "./redact";
 import { PublishApprovalSchema, type AskUserAnswer, type AskUserQuestion, type PublishApproval } from "./schema";
 import { PUBLISH_STATIC_CONTENT_TOOL_NAME } from "./wait-total";
@@ -35,10 +35,7 @@ export function publishCardOf(toolName: string, details: unknown, masker: Secret
   if (toolName !== PUBLISH_STATIC_CONTENT_TOOL_NAME) return undefined;
   const parsed = PublishApprovalSchema.safeParse((details as PublishToolDetails | null | undefined)?.publish);
   if (!parsed.success) return undefined;
-  const answers = parseAskUserAnswers(details)?.map(({ index, approval }) => ({
-    index,
-    ...(approval === undefined ? {} : { approval }),
-  }));
+  const answers = approvalAnswersOf(details);
   return {
     questions: [...PUBLISH_APPROVAL_QUESTIONS],
     publish: maskPublishApproval(parsed.data, masker),

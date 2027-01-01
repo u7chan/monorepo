@@ -2,7 +2,7 @@
  * PR 作成の承認カード。質問文、記録からの復元、マスクを持つ。承認の待機は SessionStore、公開は
  * `github-pull-request-tool.ts` が持つ (docs/github-relay.md#会話からの利用)。
  */
-import { parseAskUserAnswers } from "./ask-user-tool";
+import { approvalAnswersOf } from "./ask-user-tool";
 import type { GithubPublication } from "./github-relay/protocol";
 import type { SecretMasker } from "./redact";
 import {
@@ -59,10 +59,7 @@ export function githubPullRequestOf(
     (details as GithubPullRequestDetails | null | undefined)?.pullRequest,
   );
   if (!parsed.success) return undefined;
-  const answers = parseAskUserAnswers(details)?.map(({ index, approval }) => ({
-    index,
-    ...(approval === undefined ? {} : { approval }),
-  }));
+  const answers = approvalAnswersOf(details);
   return {
     questions: [...pullRequestQuestions(parsed.data)],
     pullRequest: maskPullRequestCard(parsed.data, masker),

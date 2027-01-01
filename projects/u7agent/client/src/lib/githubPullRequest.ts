@@ -10,7 +10,7 @@ import type { PublishTone } from "./publishApproval";
 
 export const GITHUB_PUBLISH_LABEL = "GitHub 連携";
 export const GITHUB_PUBLISH_NOTE =
-  "オンにすると、エージェントが、選んだ公開リポジトリの PR とコメントを読み、PR の作成と、作成した PR へのコミットの追加を提案できます。公開の前には毎回カードを出し、内容の確認と PIN の入力を求めます。通信モードが Auto でも省きません。";
+  "オンにすると、エージェントが、選んだ公開リポジトリの PR とコメントを読み、PR の作成、作成した PR へのコミットの追加、コメントと返信の投稿を提案できます。公開の前には毎回カードを出し、内容の確認と PIN の入力を求めます。通信モードが Auto でも省きません。";
 export const GITHUB_PUBLISH_BLOCKED_NOTES: Record<GithubPublishBlocked, string> = {
   agent: "このエージェントでは GitHub のツールがすべてオフです。エージェントの編集の「ツール」でオンにすると使えます。",
   session:
@@ -110,16 +110,16 @@ export function isUnsettledPublication(state: GithubPublicationState | undefined
  * カードの状態の取り直し。表示したときの自動取得より後に操作を始めたら、遅れて届いた自動取得の応答は
  * 使わない（作成済みの表示が古い状態へ戻るため）
  */
-export function createPublicationUpdates(apply: (state: GithubPublicationState) => void) {
+export function createPublicationUpdates<T>(apply: (state: T) => void) {
   const begin = createRequestGate();
-  const update = async (load: () => Promise<GithubPublicationState>): Promise<void> => {
+  const update = async (load: () => Promise<T>): Promise<void> => {
     const isLatest = begin();
     const state = await load();
     if (isLatest()) apply(state);
   };
   return {
     /** 自動取得。失敗しても、残っている状態のまま見せる */
-    refresh: (load: () => Promise<GithubPublicationState>) => update(load).catch(() => {}),
+    refresh: (load: () => Promise<T>) => update(load).catch(() => {}),
     run: update,
   };
 }

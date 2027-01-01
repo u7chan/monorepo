@@ -10,7 +10,7 @@ function settleQuestion(pending: PendingQuestion, finish: () => void): void {
 }
 
 /** 待機中の候補への回答か。ツールの呼び出しの ID は別の実行で重なり得る */
-function pullRequestQuestionState(
+function githubApprovalState(
   pending: PendingQuestion | undefined,
   publicationId: string,
 ): "ok" | "missing" | "answered" {
@@ -96,6 +96,7 @@ import { runDurationMs } from "./run-metrics";
 import { askUserWaitTotalMs } from "./wait-total";
 import { withoutThinking } from "./live-thinking";
 import { KeyedSerialLock } from "./serial-lock";
+import { isGithubApproval } from "./session-record";
 import type {
   CreateSessionOptions,
   PendingQuestion,
@@ -1393,7 +1394,7 @@ export class SessionStore {
 
   private endGithubApprovals(record: SessionRecord, reason: GithubApprovalEndedError["reason"], id?: string): void {
     for (const [toolCallId, pending] of record.questions) {
-      if (pending.kind !== "github_pull_request" || pending.settled) continue;
+      if (!isGithubApproval(pending.kind) || pending.settled) continue;
       if (id !== undefined && id !== toolCallId) continue;
       record.questions.delete(toolCallId);
       settleQuestion(pending, () => pending.reject(new GithubApprovalEndedError(reason)));
@@ -2811,36 +2812,37 @@ export class SessionStore {
     return answered;
   }
 
-  /** `github_pull_request` ツールの実体のうち、会話のオン / オフと承認の待機 */
+  /** GitHub へ書き込むツールの実体のうち、会話のオン / オフと承認の待機 */
   githubPullRequestSessions(): GithubPullRequestSessions {
     return {
       githubGrantOf: (sessionId) => this.records.get(sessionId)?.githubGrant,
       publishBlockOf: (sessionId, source) => this.publishBlockOf(sessionId, source),
-      askPullRequest: (...args) => this.askPullRequest(...args),
-      updatePullRequest: (sessionId, toolCallId, pullRequest) => {
+      askApproval: (...args) => this.askGithubApproval(...args),
+      updateCard: (sessionId, toolCallId, card) => {
         const record = this.records.get(sessionId);
-        if (record) this.patchToolQuestion(record, toolCallId, { pullRequest });
+        if (record) this.patchToolQuestion(record, toolCallId, card);
       },
     };
   }
 
-  private async askPullRequest(
-    ...[sessionId, toolCallId, request, signal]: Parameters<GithubPullRequestSessions["askPullRequest"]>
+  private async askGithubApproval(
+    ...[sessionId, toolCallId, request, signal]: Parameters<GithubPullRequestSessions["askApproval"]>
   ): Promise<AskUserAnswer[]> {
-    const { questions, pullRequest, diff, source, grant } = request;
-    const { expiresAt, publicationId } = pullRequest;
+    const { questions, card, diff, source, grant } = request;
+    const { expiresAt, publicationId } = "pullRequest" in card ? card.pullRequest : card.githubComment;
+    const kind = "pullRequest" in card ? "github_pull_request" : "github_comment";
     const record = this.records.get(sessionId);
     if (!record) throw new Error(`Session not found: ${sessionId}`);
     if (record.githubGrant !== grant) throw new GithubApprovalEndedError("off");
     if (!this.isRunActive(sessionId)) throw new GithubApprovalEndedError("stopped");
-    const answered = this.askQuestion(record, toolCallId, [...questions], signal, "github_pull_request", {
+    const answered = this.askQuestion(record, toolCallId, [...questions], signal, kind, {
       publishSource: source,
       github: { publicationId, diff, expiresAt },
     });
     if (record.questions.has(toolCallId)) {
       this.patchToolQuestion(record, toolCallId, {
         questions: [...questions],
-        pullRequest,
+        ...card,
         waitStartedAt: Date.now(),
       });
       this.emit(record, "status", { state: "question", text: "回答を待っています…" });
@@ -2874,45 +2876,40 @@ export class SessionStore {
    * PIN での承認。照合を待つ間に承認が無効になっていないかを確かめ直し、受理までを同期に行う。
    * オフや停止と重なっても、先に成立したどちらか一方だけになる
    */
-  async approvePullRequest(
+  async approveGithub(
     record: SessionRecord,
     { toolCallId, publicationId }: { toolCallId: string; publicationId: string },
     verify: () => Promise<void>,
   ): Promise<"ok" | "missing" | "answered"> {
     this.assertRecordLive(record);
     const pending = record.questions.get(toolCallId);
-    const before = pullRequestQuestionState(pending, publicationId);
+    const before = githubApprovalState(pending, publicationId);
     if (pending === undefined || before !== "ok") return before;
     await verify();
     const current = record.questions.get(toolCallId);
     if (current !== pending || !this.isRunActive(record.id)) return "missing";
-    if (pullRequestQuestionState(pending, publicationId) !== "ok") return "answered";
+    if (githubApprovalState(pending, publicationId) !== "ok") return "answered";
     if (pending.github !== undefined && pending.github.expiresAt <= Date.now()) {
       this.endGithubApprovals(record, "expired", toolCallId);
       return "missing";
     }
-    this.answerPullRequest(record, toolCallId, pending, true);
+    this.answerGithub(record, toolCallId, pending, true);
     return "ok";
   }
 
   /** 「やめる」。PIN は求めないが、承認と同じく待機中の候補への回答だけを受ける */
-  declinePullRequest(
+  declineGithub(
     record: SessionRecord,
     { toolCallId, publicationId }: { toolCallId: string; publicationId: string },
   ): "ok" | "missing" | "answered" {
     this.assertRecordLive(record);
     const pending = record.questions.get(toolCallId);
-    const state = pullRequestQuestionState(pending, publicationId);
-    if (pending && state === "ok") this.answerPullRequest(record, toolCallId, pending, false);
+    const state = githubApprovalState(pending, publicationId);
+    if (pending && state === "ok") this.answerGithub(record, toolCallId, pending, false);
     return state;
   }
 
-  private answerPullRequest(
-    record: SessionRecord,
-    toolCallId: string,
-    pending: PendingQuestion,
-    approval: boolean,
-  ): void {
+  private answerGithub(record: SessionRecord, toolCallId: string, pending: PendingQuestion, approval: boolean): void {
     record.lastUsedAt = Date.now();
     const answers: AskUserAnswer[] = [{ index: 0, approval }];
     this.settlePublishQuestion(record, toolCallId, pending, answers);

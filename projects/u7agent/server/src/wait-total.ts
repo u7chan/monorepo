@@ -7,8 +7,13 @@ export const REQUEST_NETWORK_ACCESS_TOOL_NAME = "request_network_access";
 export const PUBLISH_STATIC_CONTENT_TOOL_NAME = "publish_static_content";
 export const GITHUB_PULL_REQUEST_TOOL_NAME = "github_pull_request";
 export const GITHUB_READ_TOOL_NAME = "github_read";
+export const GITHUB_COMMENT_TOOL_NAME = "github_comment";
 /** 会話の「GitHub 連携」の切替が効くツール */
-export const GITHUB_TOOL_NAMES: readonly string[] = [GITHUB_PULL_REQUEST_TOOL_NAME, GITHUB_READ_TOOL_NAME];
+export const GITHUB_TOOL_NAMES: readonly string[] = [
+  GITHUB_PULL_REQUEST_TOOL_NAME,
+  GITHUB_READ_TOOL_NAME,
+  GITHUB_COMMENT_TOOL_NAME,
+];
 
 type ToolInterval = {
   name: string;

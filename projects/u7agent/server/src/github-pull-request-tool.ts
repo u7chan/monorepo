@@ -2,10 +2,10 @@
  * BFF ローカルの `github_pull_request` ツール (1 コミットを承認後に PR 化するか、作成済みの PR へ追加する。docs/github-relay.md#会話からの利用)。
  * モデルが書くのはフォルダ・文面・取り込み先・PR 番号だけで、カードと公開には中継が固定した値を使う。
  */
-import { setTimeout as delay } from "node:timers/promises";
 import { Type, type Static } from "typebox";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { messageFor } from "./errors";
+import { runApproved } from "./github-approved-run";
 import { prepareGithubCandidate, prepareGithubPublication, type GithubCandidateSandbox } from "./github-candidate";
 import {
   maskPullRequestCard,
@@ -21,7 +21,13 @@ import {
   type GithubRelayRepository,
 } from "./github-relay/protocol";
 import type { SecretMasker } from "./redact";
-import type { AskUserAnswer, AskUserQuestion, GithubPublicationState, GithubPullRequestCard } from "./schema";
+import type {
+  AskUserAnswer,
+  AskUserQuestion,
+  GithubCommentCard,
+  GithubPublicationState,
+  GithubPullRequestCard,
+} from "./schema";
 import { GITHUB_PULL_REQUEST_TOOL_NAME } from "./wait-total";
 
 export { GITHUB_PULL_REQUEST_TOOL_NAME };
@@ -63,10 +69,13 @@ export class GithubApprovalEndedError extends Error {
   }
 }
 
-export interface PullRequestApprovalRequest {
+/** ツールごとのカード。承認の待機は、どちらも同じ仕組みで扱う */
+export type GithubApprovalCard = { pullRequest: GithubPullRequestCard } | { githubComment: GithubCommentCard };
+
+export interface GithubApprovalRequest {
   questions: readonly AskUserQuestion[];
-  pullRequest: GithubPullRequestCard;
-  diff: string;
+  card: GithubApprovalCard;
+  diff?: string;
   /** 断られた記録のキー */
   source: string;
   /** 準備を始めたときの `githubGrantOf` の値。変わっていれば、間にオフにされている */
@@ -79,13 +88,13 @@ export interface GithubPullRequestSessions {
   githubGrantOf(sessionId: string): object | undefined;
   publishBlockOf(sessionId: string, source: string): "denied" | "pending" | undefined;
   /** カードを出し、PIN での承認か「やめる」まで待つ。無効になったら `GithubApprovalEndedError` で reject する */
-  askPullRequest(
+  askApproval(
     sessionId: string,
     toolCallId: string,
-    request: PullRequestApprovalRequest,
+    request: GithubApprovalRequest,
     signal: AbortSignal | undefined,
   ): Promise<AskUserAnswer[]>;
-  updatePullRequest(sessionId: string, toolCallId: string, pullRequest: GithubPullRequestCard): void;
+  updateCard(sessionId: string, toolCallId: string, card: GithubApprovalCard): void;
 }
 
 export interface GithubPullRequestHost {
@@ -106,13 +115,9 @@ export function withGithubPullRequestTool(base: readonly string[], enabled: bool
   return enabled ? [...base, GITHUB_PULL_REQUEST_TOOL_NAME] : [...base];
 }
 
-const POLL_MS = 1500;
-/** 中継に続けて届かないとき、結果を「確認できていない」とするまでの回数 */
-const UNREACHABLE_LIMIT = 10;
-
 export const GITHUB_OFF_TEXT =
   "この会話では「GitHub 連携」がオフです。切り替えられるのはユーザーだけです。入力欄の上の GitHub のボタンからオンにするよう、ユーザーに頼んでください。";
-const BLOCKED_TEXT = {
+export const GITHUB_BLOCKED_TEXT = {
   denied: "このリポジトリへの公開はユーザーが断りました。ユーザーの新しい指示があるまで、求め直さないでください。",
   pending: "同じリポジトリの承認カードが回答待ちです。もう 1 枚は出していません。先のカードの回答を待ってください。",
 };
@@ -174,85 +179,48 @@ function resultText(state: GithubPublicationState, card: GithubPullRequestCard):
 }
 
 /** `pushed` は、理由が付くまでは PR の作成へ進む途中 */
-function inProgress({ stage, error }: GithubPublication): boolean {
-  return stage === "pushing" || stage === "creating_pull_request" || (stage === "pushed" && error === null);
-}
-
-/** 公開を指示した応答を失ったときの照合。まだ始まっていなければ取り消し、成否を決めつけない */
-async function confirmPublication(
-  relay: GithubPullRequestHost["relay"],
-  id: string,
-  reason: string,
-  pollMs: number,
-): Promise<GithubPublicationState> {
-  for (let failures = 0; failures < UNREACHABLE_LIMIT; await delay(pollMs)) {
-    let publication: GithubPublication;
-    try {
-      publication = await relay.publication(id);
-    } catch (error) {
-      // 未公開と言えるのは、公開の記録が無いときだけ
-      if ((error as { statusCode?: unknown }).statusCode === 404) {
-        const message = `${reason}。GitHub へは何も公開していません`;
-        return { stage: "failed", pullRequest: null, error: message, published: false, retryable: false };
-      }
-      failures += 1;
-      continue;
-    }
-    if (publication.stage !== "prepared") {
-      if (!inProgress(publication)) return publicationStateOf(publication);
-      failures = 0;
-      continue;
-    }
-    const cancelled = await relay.deleteCandidate(id).then(
-      () => true,
-      () => false,
-    );
-    failures = cancelled ? 0 : failures + 1;
-  }
-  const message = `${reason}。中継に届かず、公開できたかを確認できていません`;
-  return { stage: "needs_check", pullRequest: null, error: message, published: false, retryable: false };
+function phaseOf({ stage, error }: GithubPublication): "prepared" | "running" | "finished" {
+  if (stage === "prepared") return "prepared";
+  const running = stage === "pushing" || stage === "creating_pull_request" || (stage === "pushed" && error === null);
+  return running ? "running" : "finished";
 }
 
 /** 承認された内容を公開する。始めたら取り消せず、停止しても中継の処理は続く */
 async function publishApproved(
-  host: GithubPullRequestHost,
+  { relay, masker, pollMs }: GithubPullRequestHost,
   id: string,
   onProgress: (state: GithubPublicationState) => void,
   signal: AbortSignal | undefined,
 ): Promise<{ state: GithubPublicationState; detached: boolean }> {
-  const { relay, masker } = host;
-  const pollMs = host.pollMs ?? POLL_MS;
-  let state: GithubPublicationState = {
-    stage: "pushing",
+  const run = await runApproved({
+    execute: () => relay.executePublication(id),
+    read: () => relay.publication(id),
+    cancel: () => relay.deleteCandidate(id),
+    phaseOf,
+    onProgress: (publication) => onProgress(publicationStateOf(publication)),
+    masker,
+    signal,
+    pollMs,
+  });
+  const stateOf = (stage: GithubPublicationState["stage"], error: string | null = null): GithubPublicationState => ({
+    stage,
     pullRequest: null,
-    error: null,
+    error,
     published: false,
     retryable: false,
-  };
-  let detach = (): void => {};
-  const stopped = new Promise<"stopped">((resolve) => {
-    detach = () => resolve("stopped");
-    if (signal?.aborted) detach();
-    else signal?.addEventListener("abort", detach, { once: true });
   });
-  const finished = relay.executePublication(id).then(publicationStateOf, (error: unknown) =>
-    // 中断や切断では、要求が届いていないことも、処理が続いていることもある
-    confirmPublication(relay, id, masker.mask(messageFor(error)), pollMs),
-  );
-  try {
-    while (true) {
-      const next = await Promise.race([finished, stopped, delay(pollMs, "tick" as const)]);
-      if (next === "stopped") return { state, detached: true };
-      if (next !== "tick") return { state: next, detached: false };
-      const publication = await relay.publication(id).catch(() => undefined);
-      // 指示を送った直後は、中継が書き始めるまで `prepared` のまま見える
-      if (publication === undefined || publication.stage === "prepared") continue;
-      const current = publicationStateOf(publication);
-      if (current.stage !== state.stage) onProgress(current);
-      state = current;
-    }
-  } finally {
-    signal?.removeEventListener("abort", detach);
+  switch (run.outcome) {
+    case "finished":
+      return { state: publicationStateOf(run.value), detached: false };
+    case "detached":
+      return { state: run.value ? publicationStateOf(run.value) : stateOf("pushing"), detached: true };
+    case "not_started":
+      return { state: stateOf("failed", `${run.reason}。GitHub へは何も公開していません`), detached: false };
+    case "unknown":
+      return {
+        state: stateOf("needs_check", `${run.reason}。中継に届かず、公開できたかを確認できていません`),
+        detached: false,
+      };
   }
 }
 
@@ -328,13 +296,13 @@ export function createGithubPullRequestToolDefinitions(options: {
         masker,
       );
       const blocked = sessions.publishBlockOf(sessionId, source);
-      if (blocked) return toolResult(BLOCKED_TEXT[blocked], {}, true);
+      if (blocked) return toolResult(GITHUB_BLOCKED_TEXT[blocked], {}, true);
       let answers: AskUserAnswer[];
       try {
-        answers = await sessions.askPullRequest(
+        answers = await sessions.askApproval(
           sessionId,
           toolCallId,
-          { questions: pullRequestQuestions(card), pullRequest: card, diff: candidate.diff, source, grant },
+          { questions: pullRequestQuestions(card), card: { pullRequest: card }, diff: candidate.diff, source, grant },
           signal,
         );
       } catch (error) {
@@ -349,7 +317,7 @@ export function createGithubPullRequestToolDefinitions(options: {
         candidate.id,
         (result) => {
           card = maskPullRequestCard({ ...card, result }, masker);
-          sessions.updatePullRequest(sessionId, toolCallId, card);
+          sessions.updateCard(sessionId, toolCallId, { pullRequest: card });
         },
         signal,
       );

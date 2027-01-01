@@ -51,6 +51,7 @@ export function toolCardOf(call: ToolCall): ToolCard {
     ...(call.answers ? { answers: call.answers } : {}),
     ...(call.publish ? { publish: call.publish } : {}),
     ...(call.pullRequest ? { pullRequest: call.pullRequest } : {}),
+    ...(call.githubComment ? { githubComment: call.githubComment } : {}),
   };
 }
 

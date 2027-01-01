@@ -142,6 +142,7 @@ export function applySessionEvent(entry: EventEntry, deps: SessionStreamDeps): v
         ...(entry.data.answers ? { answers: entry.data.answers } : {}),
         ...(entry.data.publish ? { publish: entry.data.publish } : {}),
         ...(entry.data.pullRequest ? { pullRequest: entry.data.pullRequest } : {}),
+        ...(entry.data.githubComment ? { githubComment: entry.data.githubComment } : {}),
       });
       return;
     case "tool_question":

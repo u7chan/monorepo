@@ -495,6 +495,7 @@ test("承認の通知は種別を見出しで伝え、質問の件数を載せ�
     ["network_access", "🔐 外部通信の許可が必要です", "🔐 通信の許可待ち  会話名"],
     ["publish_content", "🔐 公開の承認が必要です", "🔐 公開の承認待ち  会話名"],
     ["github_pull_request", "🔐 GitHub への公開の承認が必要です", "🔐 GitHub への公開の承認待ち  会話名"],
+    ["github_comment", "🔐 GitHub への投稿の承認が必要です", "🔐 GitHub への投稿の承認待ち  会話名"],
   ] as const;
   try {
     service.save({ webhookUrl: WEBHOOK, enabled: true });

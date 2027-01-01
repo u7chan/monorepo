@@ -8,6 +8,7 @@ import { INVESTIGATE_TOOL_NAME } from "./investigate-tool";
 import { createLiveThinking } from "./live-thinking";
 import type { PiSessionEventListener, PiSessionLike, PiSessionMessageLike } from "./pi-runtime";
 import { assistantModelLabel, contextUsageOf, lastAssistantMessage, parseUsage } from "./pi-runtime";
+import { githubCommentOf } from "./github-comment-card";
 import { githubPullRequestOf } from "./github-pull-request-card";
 import { publishCardOf } from "./publish-approval";
 import { createStreamingSecretMasker, type SecretMasker } from "./redact";
@@ -401,8 +402,12 @@ export function createRunEventBridge(deps: RunEventBridgeDeps): RunEventBridge {
           const details = (event.result as { details?: unknown } | null | undefined)?.details;
           const publishCard = publishCardOf(event.toolName ?? "", details, masker);
           const pullRequestCard = githubPullRequestOf(event.toolName ?? "", details, masker);
+          const commentCard = githubCommentOf(event.toolName ?? "", details, masker);
           const answers =
-            publishCard?.answers ?? pullRequestCard?.answers ?? askUserAnswersOf(event.toolName ?? "", details, masker);
+            publishCard?.answers ??
+            pullRequestCard?.answers ??
+            commentCard?.answers ??
+            askUserAnswersOf(event.toolName ?? "", details, masker);
           if (tool) {
             tool.done = true;
             tool.isError = Boolean(event.isError);
@@ -411,6 +416,7 @@ export function createRunEventBridge(deps: RunEventBridgeDeps): RunEventBridge {
             if (answers) tool.answers = answers;
             if (publishCard) tool.publish = publishCard.publish;
             if (pullRequestCard) tool.pullRequest = pullRequestCard.pullRequest;
+            if (commentCard) tool.githubComment = commentCard.githubComment;
           }
           emit("tool_end", {
             id,
@@ -421,6 +427,7 @@ export function createRunEventBridge(deps: RunEventBridgeDeps): RunEventBridge {
             ...(answers ? { answers } : {}),
             ...(publishCard ? { publish: publishCard.publish } : {}),
             ...(pullRequestCard ? { pullRequest: pullRequestCard.pullRequest } : {}),
+            ...(commentCard ? { githubComment: commentCard.githubComment } : {}),
           });
           break;
         }

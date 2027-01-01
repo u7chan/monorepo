@@ -7,7 +7,7 @@ import { httpError } from "../errors";
 import type { GithubApp } from "./github-app";
 import type { GithubAuthor, GithubPullRequestComments, GithubPullRequestContent, GithubReviewThread } from "./protocol";
 
-const PAGE_SIZE = 100;
+export const PAGE_SIZE = 100;
 /** 1 件ずつコメントを抱えるので、GraphQL の点数の上限に収める */
 const THREAD_PAGE_SIZE = 50;
 const MAX_PAGES = 50;
@@ -173,69 +173,69 @@ function threadOf(raw: RawThread, comments: RawThread["comments"]["nodes"]): Git
   };
 }
 
-export function createGithubReader(
-  app: Pick<GithubApp, "listRepositories" | "requireRepository" | "repositoryToken" | "request" | "graphql">,
-): GithubReader {
-  const open = async ({ owner, repo, number, signal }: GithubReadTarget) => {
-    const repositories = await app.listRepositories(signal);
-    const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-    const repository = repositories.find((item) => same(item.owner, owner) && same(item.repo, repo));
-    if (!repository) {
-      const names = repositories.map((item) => `${item.owner}/${item.repo}`).join("、") || "なし";
-      throw httpError(
-        403,
-        `${owner}/${repo} は、GitHub App で選ばれた公開リポジトリではありません（使えるもの: ${names}）`,
-      );
+type PullRequestApp = Pick<GithubApp, "listRepositories" | "requireRepository" | "repositoryToken" | "request">;
+
+/** App で選ばれた公開リポジトリの PR を開き、読み取り専用のトークンで続きを読めるようにする */
+export async function openPullRequest(app: PullRequestApp, { owner, repo, number, signal }: GithubReadTarget) {
+  const repositories = await app.listRepositories(signal);
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+  const repository = repositories.find((item) => same(item.owner, owner) && same(item.repo, repo));
+  if (!repository) {
+    const names = repositories.map((item) => `${item.owner}/${item.repo}`).join("、") || "なし";
+    throw httpError(
+      403,
+      `${owner}/${repo} は、GitHub App で選ばれた公開リポジトリではありません（使えるもの: ${names}）`,
+    );
+  }
+  const token = await app.repositoryToken(repository.id, { pull_requests: "read" }, signal);
+  const root = `/repos/${repository.owner}/${repository.repo}`;
+  const notFound = `PR #${number} が ${repository.owner}/${repository.repo} にありません`;
+  const found = await app.request("PR の取得", `${root}/pulls/${number}`, token, { signal, notFound });
+  const pull = parse(PullRequestSchema, found);
+  const requirePublic = ({ base }: typeof pull) => {
+    if (base.repo.private || base.repo.id !== repository.id) {
+      throw httpError(403, `${repository.owner}/${repository.repo} は非公開のため使えません`);
     }
-    const token = await app.repositoryToken(repository.id, { pull_requests: "read" }, signal);
-    const root = `/repos/${repository.owner}/${repository.repo}`;
-    const notFound = `PR #${number} が ${repository.owner}/${repository.repo} にありません`;
-    const found = await app.request("PR の取得", `${root}/pulls/${number}`, token, { signal, notFound });
-    const pull = parse(PullRequestSchema, found);
-    const requirePublic = ({ base }: typeof pull) => {
-      if (base.repo.private || base.repo.id !== repository.id) {
-        throw httpError(403, `${repository.owner}/${repository.repo} は非公開のため使えません`);
-      }
-    };
-    requirePublic(pull);
-
-    const readAll = async <T>(action: string, path: string, schema: z.ZodType<T>): Promise<T[]> => {
-      const items: T[] = [];
-      for (let page = 1; page <= MAX_PAGES; page += 1) {
-        const query = `per_page=${PAGE_SIZE}&page=${page}`;
-        const batch = parse(z.array(schema), await app.request(action, `${root}${path}?${query}`, token, { signal }));
-        items.push(...batch);
-        if (batch.length < PAGE_SIZE) return items;
-      }
-      throw tooMany(action);
-    };
-    /** 読む間に非公開へ変わるか、PR が変わってページの境目がずれていれば、読んだものを渡さない */
-    const confirm = async <T>(content: T): Promise<T> => {
-      await app.requireRepository(repository, signal);
-      const now = parse(
-        PullRequestSchema,
-        await app.request("PR の取得", `${root}/pulls/${number}`, token, { signal, notFound }),
-      );
-      requirePublic(now);
-      const same =
-        now.head.sha === pull.head.sha && now.base.sha === pull.base.sha && now.updated_at === pull.updated_at;
-      if (!same) throw httpError(409, "読んでいる間に PR が更新されました。もう一度読んでください");
-      return content;
-    };
-    const summary = {
-      repository: `${repository.owner}/${repository.repo}`,
-      number: pull.number,
-      url: pull.html_url,
-      title: pull.title,
-      state: pull.merged ? ("merged" as const) : pull.state === "open" ? ("open" as const) : ("closed" as const),
-      draft: pull.draft === true,
-      author: authorOf(pull.user, pull.author_association),
-      headOid: pull.head.sha,
-      updatedAt: pull.updated_at,
-    };
-    return { repository, token, pull, summary, readAll, confirm };
   };
+  requirePublic(pull);
 
+  const readAll = async <T>(action: string, path: string, schema: z.ZodType<T>): Promise<T[]> => {
+    const items: T[] = [];
+    for (let page = 1; page <= MAX_PAGES; page += 1) {
+      const query = `per_page=${PAGE_SIZE}&page=${page}`;
+      const batch = parse(z.array(schema), await app.request(action, `${root}${path}?${query}`, token, { signal }));
+      items.push(...batch);
+      if (batch.length < PAGE_SIZE) return items;
+    }
+    throw tooMany(action);
+  };
+  /** 読む間に非公開へ変わるか、PR が変わってページの境目がずれていれば、読んだものを渡さない */
+  const confirm = async <T>(content: T): Promise<T> => {
+    await app.requireRepository(repository, signal);
+    const now = parse(
+      PullRequestSchema,
+      await app.request("PR の取得", `${root}/pulls/${number}`, token, { signal, notFound }),
+    );
+    requirePublic(now);
+    const same = now.head.sha === pull.head.sha && now.base.sha === pull.base.sha && now.updated_at === pull.updated_at;
+    if (!same) throw httpError(409, "読んでいる間に PR が更新されました。もう一度読んでください");
+    return content;
+  };
+  const summary = {
+    repository: `${repository.owner}/${repository.repo}`,
+    number: pull.number,
+    url: pull.html_url,
+    title: pull.title,
+    state: pull.merged ? ("merged" as const) : pull.state === "open" ? ("open" as const) : ("closed" as const),
+    draft: pull.draft === true,
+    author: authorOf(pull.user, pull.author_association),
+    headOid: pull.head.sha,
+    updatedAt: pull.updated_at,
+  };
+  return { repository, root, token, pull, summary, readAll, confirm };
+}
+
+export function createGithubReader(app: PullRequestApp & Pick<GithubApp, "graphql">): GithubReader {
   const readThreads = async (
     { owner, repo }: { owner: string; repo: string },
     number: number,
@@ -272,7 +272,7 @@ export function createGithubReader(
 
   return {
     async pullRequest(target) {
-      const { pull, summary, readAll, confirm } = await open(target);
+      const { pull, summary, readAll, confirm } = await openPullRequest(app, target);
       const files = await readAll("変更ファイルの取得", `/pulls/${target.number}/files`, FileSchema);
       let remaining = MAX_PATCH_CHARS;
       return confirm({
@@ -297,7 +297,7 @@ export function createGithubReader(
     },
 
     async comments(target) {
-      const { repository, token, summary, readAll, confirm } = await open(target);
+      const { repository, token, summary, readAll, confirm } = await openPullRequest(app, target);
       const { number, signal } = target;
       const [threads, comments, reviews] = await Promise.all([
         readThreads(repository, number, token, signal),

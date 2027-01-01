@@ -3,8 +3,6 @@
  * GitHub の状態と照合する。段階の意味は protocol.ts、復旧の考え方は docs/github-relay.md を正とする。
  */
 import { randomBytes } from "node:crypto";
-import { mkdir, open, readdir, readFile, rename, rm } from "node:fs/promises";
-import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { httpError, messageFor } from "../errors";
 import { KeyedSerialLock } from "../serial-lock";
@@ -18,6 +16,7 @@ import {
   type GithubPullRequestText,
 } from "./protocol";
 import { RELAY_BRANCH_PREFIX, resolvePushTarget } from "./push-target";
+import { createRecordFiles } from "./record-files";
 import { HEAD_MOVED, type GithubRemote } from "./remote";
 import { detectSecretContent } from "./secret-content";
 
@@ -101,61 +100,35 @@ function parseText(text: unknown): GithubPullRequestText {
 }
 
 export async function createGithubPublications(options: GithubPublicationsOptions) {
-  const { dir, store, app, remote } = options;
+  const { store, app, remote } = options;
+  const files = createRecordFiles(options.dir, GithubPublicationSchema);
   const now = options.now ?? Date.now;
   const records = new Map<string, GithubPublication>();
   /** 承認待ち。候補と同じくメモリにだけ持つ */
   const prepared = new Map<string, GithubPublication>();
   const locks = new KeyedSerialLock<string>();
-  const pathOf = (id: string) => join(dir, `${id}.json`);
 
   const save = async (record: GithubPublication): Promise<GithubPublication> => {
     const next = { ...record, updatedAt: new Date(now()).toISOString() };
     records.set(next.id, next);
-    const temporary = `${pathOf(next.id)}.tmp`;
-    const file = await open(temporary, "w", 0o600);
-    try {
-      await file.writeFile(`${JSON.stringify(next)}\n`);
-      await file.sync();
-    } finally {
-      await file.close();
-    }
-    await rename(temporary, pathOf(next.id));
-    // rename は、ディレクトリを同期するまで電源断で失われ得る
-    const parent = await open(dir, "r");
-    await parent.sync().finally(() => parent.close());
+    await files.save(next);
     return next;
   };
 
   const update = (record: GithubPublication, change: Partial<GithubPublication>) => save({ ...record, ...change });
 
-  const load = async (): Promise<string[]> => {
-    await mkdir(dir, { recursive: true, mode: 0o700 });
-    const unfinished: string[] = [];
-    for (const name of await readdir(dir)) {
-      if (name.endsWith(".tmp")) await rm(join(dir, name), { force: true });
-      if (!name.endsWith(".json")) continue;
-      const text = await readFile(join(dir, name), "utf8");
-      let record: GithubPublication;
-      try {
-        record = GithubPublicationSchema.parse(JSON.parse(text));
-      } catch {
-        console.error(`[u7agent-github-relay] 公開の記録を読めません: ${name}`);
-        continue;
-      }
-      records.set(record.id, interrupted(record));
-      if (!isSettled(record)) unfinished.push(record.id);
-    }
-    return unfinished;
-  };
-  const unfinished = await load();
+  const unfinished: string[] = [];
+  for (const record of await files.load()) {
+    records.set(record.id, interrupted(record));
+    if (!isSettled(record)) unfinished.push(record.id);
+  }
 
   const sweep = async (): Promise<void> => {
     for (const id of prepared.keys()) if (!(await store.get(id))) prepared.delete(id);
     for (const record of records.values()) {
       if (!isSettled(record) || Date.parse(record.updatedAt) > now() - RETENTION_MS) continue;
       records.delete(record.id);
-      await rm(pathOf(record.id), { force: true });
+      await files.remove(record.id);
     }
   };
 

@@ -9,6 +9,7 @@ import { serve } from "@hono/node-server";
 import { messageFor } from "../errors";
 import { probeLandlockStatus, landlockUnavailableMessage, resolveLandlockWrapper } from "../sandbox/landlock";
 import { createGithubCandidateStore } from "./candidates";
+import { createGithubComments } from "./comments";
 import { createGitRunner, restrictsReads } from "./git-runner";
 import { createGithubApp } from "./github-app";
 import { resolveGithubRelayPort } from "./port";
@@ -55,6 +56,7 @@ async function main() {
     app: github,
     remote: createGithubRemote({ git, workDir, timeoutMs: GITHUB_RELAY_LIMITS.pushMs }),
   });
+  const comments = await createGithubComments({ dir: join(workDir, "comment-posts"), app: github });
   const app = createGithubRelayService({
     token: process.env.PI_GITHUB_RELAY_TOKEN?.trim() ?? "",
     store,
@@ -62,6 +64,7 @@ async function main() {
     credentials,
     publications,
     reader: createGithubReader(github),
+    comments,
   });
   const server = serve({ fetch: app.fetch, port, hostname }, (info) => {
     console.log(`[u7agent-github-relay] http://${hostname}:${info.port}`);
@@ -71,6 +74,7 @@ async function main() {
       void store
         .sweep()
         .then(() => publications.sweep())
+        .then(() => comments.sweep())
         .catch(() => {}),
     SWEEP_INTERVAL_MS,
   );

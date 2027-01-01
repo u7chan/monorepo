@@ -1,4 +1,9 @@
-import { checkGithubPublication, getGithubPublication } from "../api/github";
+import {
+  checkGithubCommentPost,
+  checkGithubPublication,
+  getGithubCommentPost,
+  getGithubPublication,
+} from "../api/github";
 import { useCallback, useEffect, useEffectEvent, useReducer, useRef, useState, useMemo } from "react";
 import { getHealth } from "../api/runtime";
 import { useSpaceApi } from "../SpaceContext";
@@ -59,8 +64,8 @@ export type SendMessageOptions = {
 export function useU7Agent({ pendingSessionId }: UseU7AgentOptions = {}) {
   const {
     answerQuestion: answerQuestionApi,
-    approvePullRequest,
-    declinePullRequest,
+    approveGithub,
+    declineGithub,
     getPullRequestDiff,
     retryPullRequest,
     approveNetworkAccess: approveNetworkAccessApi,
@@ -405,20 +410,22 @@ export function useU7Agent({ pendingSessionId }: UseU7AgentOptions = {}) {
     [resyncSession, sessionIdRef],
   );
 
-  /** PR 作成の承認カードから呼ぶ操作。開いている会話に束縛する */
+  /** GitHub の承認カードから呼ぶ操作。開いている会話に束縛する */
   const githubCard = useMemo(
     () => ({
       sessionId,
       loadDiff: async (toolCallId: string, publicationId: string) =>
         (await getPullRequestDiff(sessionId, toolCallId, publicationId)).diff,
       approve: (toolCallId: string, publicationId: string, pin: string) =>
-        approvePullRequest(sessionId, toolCallId, { publicationId, pin }),
-      decline: (toolCallId: string, publicationId: string) => declinePullRequest(sessionId, toolCallId, publicationId),
+        approveGithub(sessionId, toolCallId, { publicationId, pin }),
+      decline: (toolCallId: string, publicationId: string) => declineGithub(sessionId, toolCallId, publicationId),
       state: getGithubPublication,
       check: checkGithubPublication,
+      commentState: getGithubCommentPost,
+      checkComments: checkGithubCommentPost,
       retry: (publicationId: string, pin: string) => retryPullRequest(sessionId, publicationId, pin),
     }),
-    [approvePullRequest, declinePullRequest, getPullRequestDiff, retryPullRequest, sessionId],
+    [approveGithub, declineGithub, getPullRequestDiff, retryPullRequest, sessionId],
   );
 
   /**

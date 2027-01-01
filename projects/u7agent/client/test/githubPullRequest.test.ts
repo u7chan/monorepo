@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { GithubCardActions } from "../src/components/chat/PullRequestCard";
+import type { GithubCardActions } from "../src/components/chat/GithubApprovalParts";
 import { chatReducer } from "../src/hooks/chatReducer";
 import { isOpenQuestionCard, pendingAskUserQuestionCount } from "../src/lib/askUser";
 import { initialChatState, type ChatState } from "../src/lib/chatState";
@@ -63,6 +63,8 @@ const github: GithubCardActions = {
   state: () => Promise.reject(new Error("unused")),
   check: () => Promise.reject(new Error("unused")),
   retry: () => Promise.reject(new Error("unused")),
+  commentState: () => Promise.reject(new Error("unused")),
+  checkComments: () => Promise.reject(new Error("unused")),
 };
 const render = (card: ToolCard, answerable = true): string =>
   renderToStaticMarkup(
@@ -225,7 +227,7 @@ test("makes invisible changes visible", () => {
 test("a late automatic refresh does not undo what the user just learned", async () => {
   const completed = state({ stage: "completed", pullRequest: { number: 1, url: "u" } });
   const shown: GithubPublicationState[] = [];
-  const updates = createPublicationUpdates((next) => shown.push(next));
+  const updates = createPublicationUpdates<GithubPublicationState>((next) => shown.push(next));
   let answer = (_next: GithubPublicationState): void => {};
   const refreshing = updates.refresh(() => new Promise((resolve) => (answer = resolve)));
   await updates.run(async () => completed);

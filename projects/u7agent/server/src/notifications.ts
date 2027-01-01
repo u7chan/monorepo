@@ -100,6 +100,10 @@ const QUESTION_HEADINGS: Record<PendingQuestionKind, { withoutTitle: string; wit
     withoutTitle: "🔐 GitHub への公開の承認が必要です",
     withTitle: "🔐 GitHub への公開の承認待ち",
   },
+  github_comment: {
+    withoutTitle: "🔐 GitHub への投稿の承認が必要です",
+    withTitle: "🔐 GitHub への投稿の承認待ち",
+  },
 };
 
 /**
