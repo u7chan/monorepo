@@ -36,7 +36,7 @@ export function NavSheet({ mode, onClose, ...sidebarProps }: NavSheetProps) {
       previousFocusRef.current = document.activeElement as HTMLElement | null;
       dialog.showModal();
     }
-    // 先頭のボタンに任せないのは、タップで開いても focus-visible の枠が出るブラウザがあるため
+    // 先頭のボタンに任せない理由は docs/ui-layout.md#サイドバー を参照。
     dialog.focus();
     return () => {
       const previous = previousFocusRef.current;
