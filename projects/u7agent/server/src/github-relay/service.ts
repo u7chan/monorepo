@@ -5,7 +5,9 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { Hono, type Context } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { readBodyText } from "../bounded-body";
+import { httpError } from "../errors";
 import { githubAppFingerprint, parseGithubAppKey, type GithubAppCredentials } from "../github-app-key";
+import { isGithubName } from "../skill-source";
 import type { GithubCandidateStore } from "./candidates";
 import type { GithubApp } from "./github-app";
 import {
@@ -14,12 +16,15 @@ import {
   GithubRelayRejection,
   type GithubRelayAppCheck,
 } from "./protocol";
+import type { GithubReader, GithubReadTarget } from "./reader";
 import { publicMessage, type GithubPublications } from "./publications";
 
 export interface GithubAppCredentialStore {
   current: GithubAppCredentials | undefined;
   fingerprint: string | null;
 }
+
+const PULL_REQUEST_NUMBER = /^[1-9]\d{0,8}$/;
 
 /** PR の本文の上限が、JSON のエスケープで膨らんでも収まる大きさ */
 const MAX_JSON_BYTES = 1024 * 1024;
@@ -45,8 +50,9 @@ export function createGithubRelayService(options: {
   app: Pick<GithubApp, "listRepositories" | "slug">;
   credentials: GithubAppCredentialStore;
   publications: GithubPublications;
+  reader: GithubReader;
 }): Hono {
-  const { token, store, publications, credentials } = options;
+  const { token, store, publications, credentials, reader } = options;
   if (token.trim().length < GITHUB_RELAY_TOKEN_MIN_LENGTH) {
     throw new Error(`PI_GITHUB_RELAY_TOKEN must be ${GITHUB_RELAY_TOKEN_MIN_LENGTH}+ chars`);
   }
@@ -65,7 +71,7 @@ export function createGithubRelayService(options: {
 
   app.post("/v1/candidates", async (c) => {
     const pullRequest = c.req.query("pullRequest");
-    if (pullRequest !== undefined && !/^[1-9]\d{0,8}$/.test(pullRequest)) {
+    if (pullRequest !== undefined && !PULL_REQUEST_NUMBER.test(pullRequest)) {
       return c.json({ error: "PR の番号の指定が不正です" }, 400);
     }
     try {
@@ -127,6 +133,17 @@ export function createGithubRelayService(options: {
   app.get("/v1/repositories", async (c) =>
     c.json({ repositories: await options.app.listRepositories(c.req.raw.signal) }),
   );
+
+  const readTarget = (c: Context): GithubReadTarget => {
+    const { owner = "", repo = "" } = c.req.query();
+    const number = c.req.param("number") ?? "";
+    if (!isGithubName(owner) || !isGithubName(repo) || !PULL_REQUEST_NUMBER.test(number)) {
+      throw httpError(400, "リポジトリか PR の番号の指定が不正です");
+    }
+    return { owner, repo, number: Number(number), signal: c.req.raw.signal };
+  };
+  app.get("/v1/pull-requests/:number", async (c) => c.json(await reader.pullRequest(readTarget(c))));
+  app.get("/v1/pull-requests/:number/comments", async (c) => c.json(await reader.comments(readTarget(c))));
 
   app.post("/v1/publications", async (c) => {
     const text = await readBodyText(c.req.raw.body?.getReader(), MAX_JSON_BYTES);

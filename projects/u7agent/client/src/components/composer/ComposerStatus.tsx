@@ -175,7 +175,7 @@ export function ComposerStatus({
   modelSlot?: ReactNode;
   /** 通信モードの切替。環境で固定されているときは出さない */
   networkSlot?: ReactNode;
-  /** 「GitHub への PR 作成」の切替。使えない環境では出さない */
+  /** 「GitHub 連携」の切替。使えない環境では出さない */
   githubSlot?: ReactNode;
   /** 幅の狭いレイアウト。再実行カードのボタンを全幅にし、ゲージを短くする */
   singleColumn?: boolean;

@@ -573,7 +573,7 @@ export function useSessions({
   );
 
   const [githubPublishChanging, setGithubPublishChanging] = useState(false);
-  /** 「GitHub への PR 作成」の切替。表示は resync の githubPublish に任せる */
+  /** 「GitHub 連携」の切替。表示は resync の githubPublish に任せる */
   const changeGithubPublish = useCallback(
     async (githubPublish: boolean): Promise<void> => {
       const id = sessionIdRef.current;

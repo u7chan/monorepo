@@ -110,8 +110,8 @@ const POLL_MS = 1500;
 /** 中継に続けて届かないとき、結果を「確認できていない」とするまでの回数 */
 const UNREACHABLE_LIMIT = 10;
 
-const OFF_TEXT =
-  "この会話では「GitHub への PR 作成」がオフです。切り替えられるのはユーザーだけです。入力欄の上の GitHub のボタンからオンにするよう、ユーザーに頼んでください。";
+export const GITHUB_OFF_TEXT =
+  "この会話では「GitHub 連携」がオフです。切り替えられるのはユーザーだけです。入力欄の上の GitHub のボタンからオンにするよう、ユーザーに頼んでください。";
 const BLOCKED_TEXT = {
   denied: "このリポジトリへの公開はユーザーが断りました。ユーザーの新しい指示があるまで、求め直さないでください。",
   pending: "同じリポジトリの承認カードが回答待ちです。もう 1 枚は出していません。先のカードの回答を待ってください。",
@@ -119,7 +119,7 @@ const BLOCKED_TEXT = {
 const DECLINED_TEXT =
   "ユーザーが公開をやめました。GitHub へは何も公開していません。ユーザーの新しい指示があるまで、求め直さないでください。";
 const ENDED_TEXT = {
-  off: "「GitHub への PR 作成」がオフになったため、承認待ちを終えました。GitHub へは何も公開していません。",
+  off: "「GitHub 連携」がオフになったため、承認待ちを終えました。GitHub へは何も公開していません。",
   expired:
     "承認の期限が切れました。GitHub へは何も公開していません。ユーザーに声をかけてから、もう一度呼び出してください。",
   stopped: "停止したため、GitHub へは何も公開していません。",
@@ -136,7 +136,7 @@ function toolResult(text: string, details: GithubPullRequestDetails = {}, isErro
 function statusText(repositories: readonly GithubRelayRepository[], identityConfigured: boolean): string {
   const names = repositories.map(({ owner, repo, defaultBranch }) => `- ${owner}/${repo}（既定: ${defaultBranch}）`);
   return [
-    "この会話では「GitHub への PR 作成」がオンです。",
+    "この会話では「GitHub 連携」がオンです。",
     names.length === 0
       ? "使えるリポジトリがありません。設定 → GitHub（/settings/github）の「リポジトリを選ぶ」で公開リポジトリを選ぶよう、ユーザーに伝えてください。"
       : `使えるリポジトリ（公開のみ）:\n${names.join("\n")}`,
@@ -152,7 +152,7 @@ function statusText(repositories: readonly GithubRelayRepository[], identityConf
 3. action "create" に、フォルダと PR の題名・本文を渡す。push は u7agent が行うので、\`git push\` はしない
 
 作成済みの PR への追加（レビューへの対応など）:
-1. 対象は、u7agent が作った、開いている PR だけ。PR を作り直さない
+1. 対象は、u7agent が作った、開いている PR だけ。PR を作り直さない。指摘は、github_read が使えれば action "comments" で読む
 2. PR のブランチの先頭に、変更を 1 コミットだけ積む。手元に無ければ clone し、\`git fetch origin <PR のブランチ>\` の後 \`FETCH_HEAD\` からブランチを切る。前のコミットは \`--amend\` や rebase で書き換えない
 3. action "push" に、フォルダと PR 番号 (\`pullRequest\`) を渡す。断られたときは: ${PUSH_COMMIT_HINT}`,
   ].join("\n\n");
@@ -379,7 +379,7 @@ export function createGithubPullRequestToolDefinitions(options: {
       const reason = host.blockedReason();
       if (reason !== undefined) return toolResult(`${reason}。ユーザーに伝えてください。`, {}, true);
       const grant = sessions.githubGrantOf(sessionId);
-      if (grant === undefined) return toolResult(OFF_TEXT, {}, params.action !== "status");
+      if (grant === undefined) return toolResult(GITHUB_OFF_TEXT, {}, params.action !== "status");
       try {
         if (params.action === "status") {
           return toolResult(masker.mask(statusText(await relay.repositories(signal), host.gitIdentityConfigured())));

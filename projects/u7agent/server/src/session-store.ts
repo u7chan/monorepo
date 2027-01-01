@@ -74,7 +74,7 @@ export interface SessionMeta {
   notify?: boolean;
   /** 会話の通信モード。自動のときだけ持ち、欠落 = 確認 */
   networkApproval?: "auto";
-  /** 「GitHub への PR 作成」。オンのときだけ持つ。分岐した会話へは引き継がない */
+  /** 「GitHub 連携」。オンのときだけ持つ。分岐した会話へは引き継がない */
   githubPublish?: true;
   /** サイドバーに固定するか (既定 false)。既存 meta では欠落するので optional のままにする */
   pinned?: boolean;

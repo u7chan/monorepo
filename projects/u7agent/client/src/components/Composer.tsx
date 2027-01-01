@@ -111,11 +111,11 @@ export type ComposerProps = {
   sessionAgent?: SessionAgent;
   /** ツールの一覧と、アプリ側の可否 (`GET /api/agents` の `tools`) */
   toolCatalog?: ToolCatalogEntry[];
-  /** 設定で「会話からの PR 作成」が使えるか (health の値) */
+  /** 設定で「会話からの GitHub 利用」が使えるか (health の値) */
   githubPublishAvailable?: boolean;
   /** 使えるツールの面を開いたとき。今の定義と可否を取り直す */
   onOpenAgentTools?: () => void;
-  /** 設定 → エージェントを開く (PR 作成のツールが外れているときの導線) */
+  /** 設定 → エージェントを開く (GitHub のツールが外れているときの導線) */
   onEditAgent?: () => void;
   mode: LayoutMode;
   /** 選択中 / 送信待ちの添付。アップロード中・失敗がある間は送信できない */

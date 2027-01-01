@@ -8,12 +8,16 @@ import { SerialLock } from "../serial-lock";
 import {
   GithubCandidateCreatedSchema,
   GithubPublicationSchema,
+  GithubPullRequestCommentsSchema,
+  GithubPullRequestContentSchema,
   GithubRelayAppCheckSchema,
   GithubRelayAppStateSchema,
   GithubRelayRejection,
   GithubRelayRepositorySchema,
   type GithubCandidateCreated,
   type GithubPublication,
+  type GithubPullRequestComments,
+  type GithubPullRequestContent,
   type GithubPullRequestText,
   type GithubRelayAppCheck,
   type GithubRelayRepository,
@@ -24,12 +28,21 @@ const CREATE_TIMEOUT_MS = 15 * 60_000;
 /** base の取得、push、GitHub API の呼び出しを含む。切れても中継の処理は続くので、`publication` で結果を確かめる */
 const PUBLISH_TIMEOUT_MS = 30 * 60_000;
 const GITHUB_TIMEOUT_MS = 2 * 60_000;
+/** 変更ファイルやコメントの全ページ */
+const READ_TIMEOUT_MS = 5 * 60_000;
 const REQUEST_TIMEOUT_MS = 15_000;
 /** 制御文字の多い本文は、JSON にすると数倍に膨らむ */
 const MAX_RESPONSE_BYTES = 64 * 1024 * 1024;
 
 /** BFF に登録された App。未登録なら null */
 export type GithubAppSource = () => { appId: string; privateKey: string } | null;
+
+export interface GithubReadInput {
+  owner: string;
+  repo: string;
+  number: number;
+  signal?: AbortSignal | undefined;
+}
 
 export interface GithubRelayClient {
   /** 登録された App を中継へ渡し、使えるかを GitHub で確かめる */
@@ -48,6 +61,8 @@ export interface GithubRelayClient {
   deleteCandidate(id: string): Promise<void>;
   /** GitHub App で選ばれている公開リポジトリ */
   repositories(signal?: AbortSignal): Promise<GithubRelayRepository[]>;
+  pullRequest(input: GithubReadInput): Promise<GithubPullRequestContent>;
+  pullRequestComments(input: GithubReadInput): Promise<GithubPullRequestComments>;
   /** 候補に PR の題名と本文を加えて固定する。作成済みの PR への追加では省く。書き込みはしない */
   preparePublication(input: { candidateId: string } & Partial<GithubPullRequestText>): Promise<GithubPublication>;
   publication(id: string): Promise<GithubPublication>;
@@ -134,8 +149,16 @@ export function createGithubRelayClient(options: {
     await request("/v1/app", init, REQUEST_TIMEOUT_MS, signal);
   };
 
+  const read = async ({ owner, repo, number, signal }: GithubReadInput, suffix = ""): Promise<string> => {
+    await syncApp(signal);
+    const query = new URLSearchParams({ owner, repo });
+    return request(`/v1/pull-requests/${number}${suffix}?${query}`, {}, READ_TIMEOUT_MS, signal);
+  };
+
   return {
     syncApp,
+    pullRequest: async (input) => parse(GithubPullRequestContentSchema, await read(input)),
+    pullRequestComments: async (input) => parse(GithubPullRequestCommentsSchema, await read(input, "/comments")),
     async checkApp(signal) {
       await syncApp(signal);
       return parse(GithubRelayAppCheckSchema, await request("/v1/app/check", {}, GITHUB_TIMEOUT_MS, signal));

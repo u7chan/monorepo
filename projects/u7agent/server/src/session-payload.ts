@@ -103,7 +103,7 @@ export function projectSessionPayload({
   rootCwd: string;
   /** この会話の egress の実効状態。承認は BFF のメモリだけにあり、exec のたびに同じ値を読む */
   networkAccess: SessionNetworkAccess;
-  /** 「GitHub への PR 作成」。エージェントがツールを使えない会話では undefined */
+  /** 「GitHub 連携」。エージェントがツールを使えない会話では undefined */
   githubPublish: boolean | undefined;
 }): SessionPayload {
   const { session } = record;

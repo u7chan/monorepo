@@ -26,7 +26,7 @@ import { CheckIcon, CopyIcon, GitHubIcon, RunSpinnerIcon } from "../icons";
 
 const PICKER_WIDTH = 300;
 
-/** 会話ごとの「GitHub への PR 作成」。切り替えられるのは画面の利用者だけで、既定はオフ。使えないときは理由を出す */
+/** 会話ごとの「GitHub 連携」。切り替えられるのは画面の利用者だけで、既定はオフ。使えないときは理由を出す */
 export function GithubPublishPicker({
   value,
   changing,
@@ -121,7 +121,7 @@ export function GithubPublishPicker({
           <GitHubIcon />
         </span>
         {/* 既定のオフは文字を省く。オンは色だけに頼らず文字でも示す */}
-        {value ? <span className="whitespace-nowrap">PR</span> : null}
+        {value ? <span className="whitespace-nowrap">オン</span> : null}
       </button>
       <div
         {...popoverProps}

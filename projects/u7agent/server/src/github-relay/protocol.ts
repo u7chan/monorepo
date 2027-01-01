@@ -175,6 +175,91 @@ export const GithubPublicationSchema = z.object({
 
 export type GithubPublication = z.infer<typeof GithubPublicationSchema>;
 
+const GithubAuthorSchema = z.object({
+  login: z.string(),
+  bot: z.boolean(),
+  /** リポジトリとの関係。`OWNER` / `MEMBER` / `COLLABORATOR` / `CONTRIBUTOR` / `NONE` など */
+  association: z.string(),
+});
+
+export type GithubAuthor = z.infer<typeof GithubAuthorSchema>;
+
+/** 読み取った PR の見出し。`updatedAt` と `headOid` で、続きを読む間の変化が分かる */
+const GithubPullRequestSummarySchema = z.object({
+  repository: z.string(),
+  number: z.number().int().positive(),
+  url: z.string(),
+  title: z.string(),
+  state: z.enum(["open", "closed", "merged"]),
+  draft: z.boolean(),
+  author: GithubAuthorSchema,
+  headOid: z.string(),
+  updatedAt: z.string(),
+});
+
+export const GithubPullRequestContentSchema = GithubPullRequestSummarySchema.extend({
+  body: z.string(),
+  base: z.object({ name: z.string(), oid: z.string() }),
+  /** `repository` は fork が消えていれば null */
+  head: z.object({ name: z.string(), repository: z.string().nullable() }),
+  /** GitHub が数えた件数。`files` より多ければ、一覧が GitHub の上限で切れている */
+  changedFiles: z.number().int(),
+  files: z.array(
+    z.object({
+      path: z.string(),
+      previousPath: z.string().nullable(),
+      status: z.string(),
+      additions: z.number().int(),
+      deletions: z.number().int(),
+      /** バイナリと大きすぎる差分は null */
+      patch: z.string().nullable(),
+    }),
+  ),
+});
+
+export type GithubPullRequestContent = z.infer<typeof GithubPullRequestContentSchema>;
+
+/** ID は 32 bit を超えるので文字列で持つ */
+const GithubCommentSchema = z.object({
+  id: z.string(),
+  url: z.string(),
+  author: GithubAuthorSchema,
+  body: z.string(),
+  createdAt: z.string(),
+});
+
+const GithubReviewThreadSchema = z.object({
+  path: z.string(),
+  /** 今の差分での行。古くなった指摘とファイル全体への指摘では null */
+  line: z.number().int().nullable(),
+  startLine: z.number().int().nullable(),
+  originalLine: z.number().int().nullable(),
+  originalStartLine: z.number().int().nullable(),
+  /** `LEFT` は変更前の行 */
+  side: z.string(),
+  resolved: z.boolean(),
+  outdated: z.boolean(),
+  diffHunk: z.string(),
+  /** 先頭が指摘で、残りは返信。返信は先頭の ID に付ける */
+  comments: z.array(GithubCommentSchema),
+});
+
+export type GithubReviewThread = z.infer<typeof GithubReviewThreadSchema>;
+
+export const GithubPullRequestCommentsSchema = GithubPullRequestSummarySchema.extend({
+  threads: z.array(GithubReviewThreadSchema),
+  comments: z.array(GithubCommentSchema),
+  reviews: z.array(
+    GithubCommentSchema.extend({
+      createdAt: z.string().nullable(),
+      state: z.string(),
+      commitOid: z.string().nullable(),
+    }),
+  ),
+});
+
+export type GithubPullRequestComments = z.infer<typeof GithubPullRequestCommentsSchema>;
+
 /** 送った内容を直せば通る拒否。`message` は理由と対処で、エージェントへそのまま返す */
 export class GithubRelayRejection extends Error {
   readonly statusCode = 422;

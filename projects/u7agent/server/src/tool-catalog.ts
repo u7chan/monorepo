@@ -23,7 +23,7 @@ export interface ToolAvailability {
   requestNetworkAccess: boolean;
   /** 静的成果物の公開を求められるか (サンドボックスの設定の有無。Cloudflare の資格情報は見ない) */
   publishStaticContent: boolean;
-  /** GitHub へ PR を作れるか (中継とサンドボックスの設定と通信ポリシー。設定画面のオン / オフは見ない) */
+  /** GitHub のツールを使えるか (中継とサンドボックスの設定と通信ポリシー。設定画面のオン / オフは見ない) */
   githubPullRequest: boolean;
   investigate: boolean;
 }
@@ -84,6 +84,12 @@ const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
   {
     name: "github_pull_request",
     description: "会話で作った変更を、ユーザーの承認を得て GitHub の PR にする・作成済みの PR に追加する",
+    group: "app",
+    gate: "githubPullRequest",
+  },
+  {
+    name: "github_read",
+    description: "GitHub の PR の内容・差分と、付いたコメントを読む（書き込みはしない）",
     group: "app",
     gate: "githubPullRequest",
   },

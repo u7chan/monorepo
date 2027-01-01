@@ -510,7 +510,7 @@ function registerDomainRoutes<E extends Env, S extends Schema>(app: Hono<E, S>, 
       ),
       (c) => sessionRoutes.updateNetworkApproval(c, c.req.valid("json")),
     )
-    // 「GitHub への PR 作成」。オフにすると承認待ちも無効になる
+    // 「GitHub 連携」。オフにすると承認待ちも無効になる
     .patch(
       "/api/sessions/:id/github-publish",
       sameOriginOnly,

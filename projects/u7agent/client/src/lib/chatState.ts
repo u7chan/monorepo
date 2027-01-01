@@ -115,7 +115,7 @@ export type ChatState = {
    * 判定に使い、payload を受ける前は undefined (救済の導線を出さない)。
    */
   networkAccess?: SessionNetworkAccess;
-  /** 「GitHub への PR 作成」。エージェントがツールを使えない会話では undefined */
+  /** 「GitHub 連携」。エージェントがツールを使えない会話では undefined */
   githubPublish?: boolean;
   supportsThinking: boolean;
   availableThinkingLevels: ThinkingLevel[];

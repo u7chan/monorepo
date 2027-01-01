@@ -10,8 +10,8 @@ export const GITHUB_PIN_SAVED_NOTE = "承認用の PIN を設定しました。"
 export const GITHUB_APP_SAVED_NOTE = "GitHub App を登録しました。使うリポジトリを選んでください。";
 export const GITHUB_APP_DELETED_NOTE = "GitHub App の登録を消しました。GitHub 側の App は残っています。";
 export const GITHUB_PUBLISH_ENABLED_NOTE =
-  "会話からの PR 作成を有効にしました。会話ごとに、入力欄の上のボタンでオンにします。";
-export const GITHUB_PUBLISH_DISABLED_NOTE = "会話からの PR 作成を止めました。承認待ちのカードも無効になりました。";
+  "会話からの GitHub 利用を有効にしました。会話ごとに、入力欄の上のボタンでオンにします。";
+export const GITHUB_PUBLISH_DISABLED_NOTE = "会話からの GitHub 利用を止めました。承認待ちのカードも無効になりました。";
 export const GITHUB_RELAY_MISSING_NOTE =
   "GitHub 中継が設定されていません。登録はできますが、接続の確認と PR の作成には中継の配備が要ります。";
 export const GITHUB_NOT_REGISTRABLE_NOTE =

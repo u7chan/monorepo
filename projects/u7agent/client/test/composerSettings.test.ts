@@ -362,7 +362,9 @@ test("offers the GitHub switch only where a pull request can be made, and starts
   assert.equal(value({ health: on }), false);
   assert.equal(value({ health: on, preselection: { githubPublish: true } }), true);
   assert.equal(value({ health: on, selectedAgent: agent({ toolNames: ["bash"] }) }), undefined);
-  assert.equal(value({ health: on, selectedAgent: agent({ toolNames: ["github_pull_request"] }) }), false);
+  for (const name of ["github_pull_request", "github_read"]) {
+    assert.equal(value({ health: on, selectedAgent: agent({ toolNames: [name] }) }), false, name);
+  }
   const { chat } = input();
   const inSession = { health: on, sessionId: "s", preselection: { githubPublish: true } };
   assert.equal(value({ ...inSession, chat: { ...chat, githubPublish: false } }), false);

@@ -3,7 +3,7 @@ import { MODEL_UNSET_GUIDE } from "./modelSettings";
 import { pendingAskUserQuestionCount } from "./askUser";
 import { sessionBusy } from "./sessionBusy";
 import type { DraftSelection } from "../hooks/preselection";
-import { GITHUB_PULL_REQUEST_TOOL_NAME } from "server/wait-total";
+import { GITHUB_TOOL_NAMES } from "server/wait-total";
 import type { AgentDef, Health, ModelOption, ModelRef, NetworkApproval, ThinkingLevel } from "../types";
 
 /** Effort の全段階 (使用モデルの候補を引けないときの表示に使う) */
@@ -61,7 +61,7 @@ export function effortChoices(levels: ThinkingLevel[], current?: string): Thinki
 }
 
 /**
- * PR 作成のツールが外れている理由。`agent` = これから始める会話でオフ、`session` = 会話ではオフだが今の定義ではオン、
+ * GitHub のツールがすべて外れている理由。`agent` = これから始める会話でオフ、`session` = 会話ではオフだが今の定義ではオン、
  * `session-agent` = 会話でも今の定義でもオフ、`agent-missing` = 会話ではオフで、今の定義が一覧に無い。
  */
 export type GithubPublishBlocked = "agent" | "session" | "session-agent" | "agent-missing";
@@ -80,7 +80,7 @@ export function githubPublishRecovery(input: {
 }
 
 const allowsGithub = (agent: AgentDef | undefined): boolean =>
-  agent?.toolNames?.includes(GITHUB_PULL_REQUEST_TOOL_NAME) ?? true;
+  agent?.toolNames?.some((name) => GITHUB_TOOL_NAMES.includes(name)) ?? true;
 
 /** 入力欄付近の Model / Effort ピッカーに渡す状態 */
 export type ComposerSettings = {
@@ -95,7 +95,7 @@ export type ComposerSettings = {
   thinkingLevels: ThinkingLevel[];
   /** 会話の通信モード。環境の設定で固定されているときは省略し、切替を出さない */
   networkApproval?: NetworkApproval;
-  /** 「GitHub への PR 作成」。使えない環境とエージェントでは省略し、切替を出さない */
+  /** 「GitHub 連携」。使えない環境とエージェントでは省略し、切替を出さない */
   githubPublish?: boolean;
   /** 環境では使えるのに、ツールが外れていて切替を出せない理由 */
   githubPublishBlocked?: GithubPublishBlocked;

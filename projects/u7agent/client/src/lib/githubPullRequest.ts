@@ -8,16 +8,17 @@ import type { GithubPublishBlocked, GithubPublishRecovery } from "./composerSett
 import type { ToolCard } from "./chatTypes";
 import type { PublishTone } from "./publishApproval";
 
-export const GITHUB_PUBLISH_LABEL = "GitHub への PR 作成";
+export const GITHUB_PUBLISH_LABEL = "GitHub 連携";
 export const GITHUB_PUBLISH_NOTE =
-  "オンにすると、エージェントが PR の作成と、作成した PR へのコミットの追加を提案できます。公開の前に毎回カードを出し、内容の確認と PIN の入力を求めます。通信モードが Auto でも省きません。";
+  "オンにすると、エージェントが、選んだ公開リポジトリの PR とコメントを読み、PR の作成と、作成した PR へのコミットの追加を提案できます。公開の前には毎回カードを出し、内容の確認と PIN の入力を求めます。通信モードが Auto でも省きません。";
 export const GITHUB_PUBLISH_BLOCKED_NOTES: Record<GithubPublishBlocked, string> = {
-  agent: "このエージェントでは github_pull_request がオフです。エージェントの編集の「ツール」でオンにすると使えます。",
-  session: "この会話は、github_pull_request がオフだったときの設定で動いています。今のエージェントの設定ではオンです。",
+  agent: "このエージェントでは GitHub のツールがすべてオフです。エージェントの編集の「ツール」でオンにすると使えます。",
+  session:
+    "この会話は、GitHub のツールがすべてオフだったときの設定で動いています。今のエージェントの設定ではオンです。",
   "session-agent":
-    "このエージェントでは github_pull_request がオフです。エージェントの編集の「ツール」でオンにすると、コンテキストをクリアした後か、新しい会話で使えます。",
+    "このエージェントでは GitHub のツールがすべてオフです。エージェントの編集の「ツール」でオンにすると、コンテキストをクリアした後か、新しい会話で使えます。",
   "agent-missing":
-    "この会話では github_pull_request がオフで、エージェントが今の一覧にないため、設定を反映できません。オンのエージェントで新しい会話を始めると使えます。",
+    "この会話では GitHub のツールがすべてオフで、エージェントが今の一覧にないため、設定を反映できません。オンのエージェントで新しい会話を始めると使えます。",
 };
 export const APPLY_LATEST_AGENT_LABEL = "最新の設定を反映";
 export const GITHUB_PUBLISH_RECOVERIES: Record<GithubPublishRecovery, { label: string; note: string }> = {

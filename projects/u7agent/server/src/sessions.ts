@@ -45,7 +45,7 @@ import {
 import type { AssistantMetricsRow, AssistantMetricsStore, CwdKeyStore, RunMetricsRow, RunMetricsStore } from "./app-db";
 import { busyError, httpError, messageFor, type HttpError } from "./errors";
 import { sandboxFailureStatus } from "./http";
-import { allowsGithubPullRequest, keepsGithubPublish, sameAgentSnapshot } from "./agent-snapshot";
+import { allowsGithub, keepsGithubPublish, sameAgentSnapshot } from "./agent-snapshot";
 import { allowsNaturalInvocation, type AgentCatalog } from "./agents";
 import { createInvestigateRunner, type InvestigateRunner } from "./investigate-runner";
 import type { InvestigateHost } from "./investigate-tool";
@@ -1360,7 +1360,7 @@ export class SessionStore {
     this.emitResync(record);
   }
 
-  /** 「GitHub への PR 作成」の切替。オフは承認待ちを無効にし、保存に失敗してもオフのままにする */
+  /** 「GitHub 連携」の切替。オフは承認待ちを無効にし、保存に失敗してもオフのままにする */
   async setGithubPublish(record: SessionRecord, enabled: boolean): Promise<void> {
     this.assertRecordLive(record);
     const opened = enabled && record.githubGrant === undefined;
@@ -3285,7 +3285,7 @@ export class SessionStore {
         approved: this.networkAccess.isApproved(record.id),
         ...(networkAccessMode() === "ask" ? { approval: record.networkApproval } : {}),
       },
-      githubPublish: allowsGithubPullRequest(record.agent) ? record.githubGrant !== undefined : undefined,
+      githubPublish: allowsGithub(record.agent) ? record.githubGrant !== undefined : undefined,
     });
   }
 

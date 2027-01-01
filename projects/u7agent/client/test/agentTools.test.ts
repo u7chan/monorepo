@@ -82,7 +82,9 @@ test("エージェントが一覧から消えても、会話が保持してい�
   assert.equal(result.changedCount, 0);
 });
 
-test("PR 作成は、設定で無効なら使えず、会話でオフなら使える側に手順を添える", () => {
+test("GitHub のツールは、設定で無効なら使えず、会話でオフなら使える側に手順を添える", () => {
+  const reading = [tool("github_read")];
+  assert.match(rowOf(view({ tools: reading, githubPublish: false }), "github_read")?.note ?? "", /GitHub アイコン/);
   const disabled = view({ githubPublishAvailable: false, githubPublish: undefined });
   assert.ok(usableNames(disabled, false).includes("github_pull_request"));
   assert.match(rowOf(disabled, "github_pull_request")?.note ?? "", /\/settings\/github/);

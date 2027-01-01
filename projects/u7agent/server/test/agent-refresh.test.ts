@@ -164,6 +164,18 @@ test("PR 作成が残る定義では、許可のオンをクリアの後も保�
   assert.equal((await meta()).githubPublish, true);
 });
 
+test("読み取りだけでも切り替えられ、GitHub のツールが増えた定義を反映するとオフに戻る", async (t) => {
+  const { store, record, update } = await createFixture(t, ["read", "github_read"]);
+  assert.equal(store.payload(record).githubPublish, false);
+  await store.setGithubPublish(record, true);
+  const apply = () => store.changeAgent(record, { agentId: record.agentId, expectSpaceId: SPACE });
+
+  update({ toolNames: ["github_read"] });
+  assert.equal((await apply()).githubPublish, true, "GitHub のツールが同じなら保つ");
+  update({ toolNames: ["github_read", GITHUB] });
+  assert.equal((await apply()).githubPublish, false, "増えたツールを勝手にオンにしない");
+});
+
 test("文脈が空の会話は、同じエージェントの選び直しで今の定義になる", async (t) => {
   const { store, record, pi, update } = await createFixture(t);
   update(LATEST);
