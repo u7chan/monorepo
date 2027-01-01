@@ -45,7 +45,7 @@ import {
 import type { AssistantMetricsRow, AssistantMetricsStore, CwdKeyStore, RunMetricsRow, RunMetricsStore } from "./app-db";
 import { busyError, httpError, messageFor, type HttpError } from "./errors";
 import { sandboxFailureStatus } from "./http";
-import { allowsGithub, keepsGithubPublish, sameAgentSnapshot } from "./agent-snapshot";
+import { allowsGithub, githubToolsOf, keepsGithubPublish, sameAgentSnapshot } from "./agent-snapshot";
 import { allowsNaturalInvocation, type AgentCatalog } from "./agents";
 import { createInvestigateRunner, type InvestigateRunner } from "./investigate-runner";
 import type { InvestigateHost } from "./investigate-tool";
@@ -768,7 +768,7 @@ export class SessionStore {
       ...(session.thinkingLevel ? { thinkingLevel: session.thinkingLevel } : {}),
       ...(notify ? { notify: true } : {}),
       ...(networkApproval === "auto" ? { networkApproval } : {}),
-      ...(githubPublish ? { githubPublish } : {}),
+      ...(githubPublish ? { githubPublish: githubToolsOf(agent) } : {}),
       ...(pinned ? { pinned: true } : {}),
       ...(titleAttempt ? { titleAttempt } : {}),
       ...(origin ? { titleOrigin: origin } : {}),
@@ -1104,7 +1104,7 @@ export class SessionStore {
       createdAt: current.createdAt,
       notify: current.notify === true,
       networkApproval: current.networkApproval ?? "ask",
-      githubPublish: current.githubPublish === true,
+      githubPublish: current.githubPublish !== undefined,
       pinned: current.pinned === true,
     });
     record.lastUsedAt = current.lastUsedAt;

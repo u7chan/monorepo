@@ -12,6 +12,7 @@ import { createFakeGithub } from "./github-relay-fixture";
 
 const TOKEN = "relay-token-0123456789abcdef";
 const SECRET = "registered-1\nregistered-2";
+const CRLF_SECRET = "alpha\r\nbeta\r\n";
 const AT = "2026-01-01T00:00:00Z";
 const person = (login: string, type = "User") => ({ login, type });
 
@@ -116,7 +117,7 @@ function setup() {
     blockedReason: () => state.blocked,
     relay,
     sessions: { githubGrantOf: () => state.grant },
-    masker: createSecretMasker([SECRET]),
+    masker: createSecretMasker([SECRET, CRLF_SECRET]),
   } as unknown as GithubPullRequestHost;
   const [tool] = createGithubReadToolDefinitions({ enabled: true, sessionId: "s", host });
   const read = async (action: string, params: object = {}) => {
@@ -192,13 +193,15 @@ test("continues a long result without losing a line", async () => {
   github.comments = [comment(1, [...lines, "😀".repeat(20_000)].join("\n"))];
   let collected = "";
   let offset: number | undefined = 1;
+  let version: string | undefined;
   let pages = 0;
   while (offset !== undefined) {
-    const { text, isError } = await read("comments", { offset });
+    const { text, isError } = await read("comments", { offset, ...(version === undefined ? {} : { version }) });
     assert.equal(isError, false, text);
     assert.ok(text.length < 35_000);
     collected += `${text}\n`;
-    const next: string | undefined = /続きは offset: (\d+)/.exec(text)?.[1];
+    const [, next, given]: (string | undefined)[] = /続きは offset: (\d+), version: "(\w+)"/.exec(text) ?? [];
+    version = given ?? version;
     offset = next === undefined ? undefined : Number(next);
     pages += 1;
   }
@@ -208,7 +211,12 @@ test("continues a long result without losing a line", async () => {
     lines.map((line) => line.split(" ")[0]),
   );
   assert.equal(collected.match(/😀/gu)?.length, 20_000);
-  assert.equal((await read("comments", { offset: 1_000_000 })).isError, true);
+  assert.match((await read("comments", { offset: 1_000_000, version })).text, /以下にしてください/);
+  assert.match((await read("comments", { offset: 2 })).text, /version を渡してください/);
+  github.comments.push(comment(2, "later"));
+  const changed = await read("comments", { offset: 2, version });
+  assert.equal(changed.isError, true);
+  assert.match(changed.text, /内容が変わりました/);
 });
 
 test("reads only public repositories selected in the App", async () => {
@@ -225,6 +233,56 @@ test("reads only public repositories selected in the App", async () => {
   github.pull.base.repo.private = true;
   assert.match((await read("pull_request")).text, /非公開/);
   assert.match((await read("comments", { pullRequest: 8 })).text, /PR #8 が owner\/repo にありません/);
+});
+
+test("discards what it read when the repository or the pull request changed meanwhile", async () => {
+  const changes: Array<[string, (context: ReturnType<typeof setup>) => void, RegExp]> = [
+    ["private", ({ github }) => (github.pull.base.repo.private = true), /非公開/],
+    ["hidden in the App", ({ hub }) => (hub.repositories[0]!.private = true), /非公開/],
+    ["deselected", ({ hub }) => (hub.repositories = [hub.repository(43, "other")]), /選ばれていません/],
+    ["pushed", ({ github }) => (github.pull.head.sha = "d".repeat(40)), /PR が更新されました/],
+    ["rebased", ({ github }) => (github.pull.base.sha = "d".repeat(40)), /PR が更新されました/],
+    ["commented", ({ github }) => (github.pull.updated_at = "2026-01-02T00:00:00Z"), /PR が更新されました/],
+  ];
+  for (const action of ["pull_request", "comments"]) {
+    for (const [name, change, expected] of changes) {
+      const context = setup();
+      const { github, read } = context;
+      // 最後の一覧を読んだ後に変える
+      const last = action === "comments" ? "reviews" : "files";
+      const items = github[last];
+      Object.defineProperty(github, last, {
+        get: () => {
+          change(context);
+          return items;
+        },
+      });
+      const { text, isError } = await read(action);
+      assert.equal(isError, true, `${action}: ${name}`);
+      assert.match(text, expected, `${action}: ${name}`);
+      assert.doesNotMatch(text, /本文|ONE/);
+    }
+  }
+});
+
+test("hides registered values that a diff splits into lines", async () => {
+  const { github, read } = setup();
+  const hunks = [
+    "@@ -1 +1,4 @@\n keep\n+alpha\n+beta\n+tail",
+    "@@ -1,3 +1,3 @@\n alpha\n-beta\n+visible\n keep",
+    "@@ -9 +9 @@\n-registered-1\n+x\n-registered-2",
+    "@@ -20 +20 @@\n+registered-2\n context",
+  ];
+  github.files = [{ filename: "a.txt", status: "modified", additions: 1, deletions: 1, patch: hunks.join("\n") }];
+  github.graphql = () => threads([thread("t", [{ ...threadComment(1, "body"), diffHunk: hunks[0] }])]);
+  for (const action of ["pull_request", "comments"]) {
+    const { text, isError } = await read(action);
+    assert.equal(isError, false, text);
+    assert.doesNotMatch(text, /alpha|beta|registered-/, action);
+    assert.match(text, /> {2}keep\n> \+\[REDACTED\]\n> \+\[REDACTED\]\n> \+tail/);
+  }
+  github.comments = [comment(1, "value: alpha\nbeta\nend")];
+  assert.doesNotMatch((await read("comments")).text, /alpha|beta/);
 });
 
 test("fails instead of returning only a part of the comments", async () => {

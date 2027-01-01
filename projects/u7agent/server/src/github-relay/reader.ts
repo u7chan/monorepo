@@ -174,7 +174,7 @@ function threadOf(raw: RawThread, comments: RawThread["comments"]["nodes"]): Git
 }
 
 export function createGithubReader(
-  app: Pick<GithubApp, "listRepositories" | "repositoryToken" | "request" | "graphql">,
+  app: Pick<GithubApp, "listRepositories" | "requireRepository" | "repositoryToken" | "request" | "graphql">,
 ): GithubReader {
   const open = async ({ owner, repo, number, signal }: GithubReadTarget) => {
     const repositories = await app.listRepositories(signal);
@@ -192,10 +192,12 @@ export function createGithubReader(
     const notFound = `PR #${number} が ${repository.owner}/${repository.repo} にありません`;
     const found = await app.request("PR の取得", `${root}/pulls/${number}`, token, { signal, notFound });
     const pull = parse(PullRequestSchema, found);
-    // 一覧を読んだ後に非公開へ変わっていれば、読んだものを渡さない
-    if (pull.base.repo.private || pull.base.repo.id !== repository.id) {
-      throw httpError(403, `${repository.owner}/${repository.repo} は非公開のため使えません`);
-    }
+    const requirePublic = ({ base }: typeof pull) => {
+      if (base.repo.private || base.repo.id !== repository.id) {
+        throw httpError(403, `${repository.owner}/${repository.repo} は非公開のため使えません`);
+      }
+    };
+    requirePublic(pull);
 
     const readAll = async <T>(action: string, path: string, schema: z.ZodType<T>): Promise<T[]> => {
       const items: T[] = [];
@@ -206,6 +208,19 @@ export function createGithubReader(
         if (batch.length < PAGE_SIZE) return items;
       }
       throw tooMany(action);
+    };
+    /** 読む間に非公開へ変わるか、PR が変わってページの境目がずれていれば、読んだものを渡さない */
+    const confirm = async <T>(content: T): Promise<T> => {
+      await app.requireRepository(repository, signal);
+      const now = parse(
+        PullRequestSchema,
+        await app.request("PR の取得", `${root}/pulls/${number}`, token, { signal, notFound }),
+      );
+      requirePublic(now);
+      const same =
+        now.head.sha === pull.head.sha && now.base.sha === pull.base.sha && now.updated_at === pull.updated_at;
+      if (!same) throw httpError(409, "読んでいる間に PR が更新されました。もう一度読んでください");
+      return content;
     };
     const summary = {
       repository: `${repository.owner}/${repository.repo}`,
@@ -218,7 +233,7 @@ export function createGithubReader(
       headOid: pull.head.sha,
       updatedAt: pull.updated_at,
     };
-    return { repository, token, pull, summary, readAll };
+    return { repository, token, pull, summary, readAll, confirm };
   };
 
   const readThreads = async (
@@ -257,10 +272,10 @@ export function createGithubReader(
 
   return {
     async pullRequest(target) {
-      const { pull, summary, readAll } = await open(target);
+      const { pull, summary, readAll, confirm } = await open(target);
       const files = await readAll("変更ファイルの取得", `/pulls/${target.number}/files`, FileSchema);
       let remaining = MAX_PATCH_CHARS;
-      return {
+      return confirm({
         ...summary,
         body: pull.body ?? "",
         base: { name: pull.base.ref, oid: pull.base.sha },
@@ -278,18 +293,18 @@ export function createGithubReader(
             patch: fits ? patch : null,
           };
         }),
-      };
+      });
     },
 
     async comments(target) {
-      const { repository, token, summary, readAll } = await open(target);
+      const { repository, token, summary, readAll, confirm } = await open(target);
       const { number, signal } = target;
       const [threads, comments, reviews] = await Promise.all([
         readThreads(repository, number, token, signal),
         readAll("全体コメントの取得", `/issues/${number}/comments`, IssueCommentSchema),
         readAll("レビューの取得", `/pulls/${number}/reviews`, ReviewSchema),
       ]);
-      return {
+      return confirm({
         ...summary,
         threads,
         comments: comments.map((item) => ({
@@ -308,7 +323,7 @@ export function createGithubReader(
           state: item.state,
           commitOid: item.commit_id ?? null,
         })),
-      };
+      });
     },
   };
 }

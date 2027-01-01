@@ -1,6 +1,6 @@
 // クリアと選び直しで、会話のエージェントを今の定義に揃える。Model / Effort と、許可していない操作は変えない。
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -50,7 +50,7 @@ async function createFixture(t: TestContext, toolNames: string[] = ["read"]) {
   const record = await store.create({ agentId: agent.id });
   const meta = async () => JSON.parse(await readFile(sessionMetaPath(record.id, storeDir), "utf8"));
   const update = (input: Parameters<typeof catalog.updateAgent>[1]) => catalog.updateAgent(agent.id, input);
-  return { store, record, catalog, agent, pi, open, meta, update };
+  return { store, record, catalog, agent, pi, open, meta, update, storeDir };
 }
 
 async function runTurn(store: SessionStore, record: SessionRecord, text: string): Promise<void> {
@@ -161,7 +161,7 @@ test("PR 作成が残る定義では、許可のオンをクリアの後も保�
   update({ systemPrompt: "新しい本文" });
   await resetContext(store, record);
   assert.equal(store.payload(record).githubPublish, true);
-  assert.equal((await meta()).githubPublish, true);
+  assert.deepEqual((await meta()).githubPublish, [GITHUB]);
 });
 
 test("読み取りだけでも切り替えられ、GitHub のツールが増えた定義を反映するとオフに戻る", async (t) => {
@@ -174,6 +174,29 @@ test("読み取りだけでも切り替えられ、GitHub のツールが増え�
   assert.equal((await apply()).githubPublish, true, "GitHub のツールが同じなら保つ");
   update({ toolNames: ["github_read", GITHUB] });
   assert.equal((await apply()).githubPublish, false, "増えたツールを勝手にオンにしない");
+});
+
+test("許可した後にアプリの更新で GitHub のツールが増えた会話は、次に開いたときオフに戻る", async (t) => {
+  const all = [GITHUB, "github_read"];
+  for (const [saved, toolNames, expected] of [
+    [true, undefined, false],
+    [true, [GITHUB], true],
+    [[GITHUB], undefined, false],
+    [all, undefined, true],
+    [["github_read"], all, false],
+    ["yes", [GITHUB], false],
+  ] as const) {
+    const { store, record, open, meta, storeDir } = await createFixture(t);
+    await runTurn(store, record, "質問");
+    await store.close();
+    const value = await meta();
+    const agent = { ...value.agent, toolNames };
+    await writeFile(sessionMetaPath(record.id, storeDir), JSON.stringify({ ...value, agent, githubPublish: saved }));
+    const restarted = await open();
+    const restored = await restarted.resolve(record.id);
+    assert.ok(restored);
+    assert.equal(restarted.payload(restored).githubPublish, expected, JSON.stringify([saved, toolNames]));
+  }
 });
 
 test("文脈が空の会話は、同じエージェントの選び直しで今の定義になる", async (t) => {

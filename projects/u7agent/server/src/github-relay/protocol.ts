@@ -184,7 +184,7 @@ const GithubAuthorSchema = z.object({
 
 export type GithubAuthor = z.infer<typeof GithubAuthorSchema>;
 
-/** 読み取った PR の見出し。`updatedAt` と `headOid` で、続きを読む間の変化が分かる */
+/** 読み取った PR の見出し */
 const GithubPullRequestSummarySchema = z.object({
   repository: z.string(),
   number: z.number().int().positive(),
