@@ -1,7 +1,7 @@
 /** 設定 → GitHub の文言と入力規則。保存の可否の正は server/src/github-settings.ts */
 import type { GithubSettingsResponse } from "../types";
 
-export const GITHUB_PIN_MIN_LENGTH = 6;
+export const GITHUB_PIN_LENGTH = 6;
 export const GITHUB_INSTALLATIONS_URL = "https://github.com/settings/installations";
 
 export const GITHUB_SETTINGS_NOTE = "GitHub App は、会話から PR を作るために使います。";
@@ -31,8 +31,18 @@ export function githubInstallUrl(slug: string | null | undefined): string {
   return slug ? `https://github.com/apps/${encodeURIComponent(slug)}/installations/new` : GITHUB_INSTALLATIONS_URL;
 }
 
+/** 入力や貼り付けから PIN の数字だけを取り出す。全角の数字も受ける */
+export function pinDigits(text: string): string {
+  return text
+    .normalize("NFKC")
+    .replace(/[^0-9]/g, "")
+    .slice(0, GITHUB_PIN_LENGTH);
+}
+
+export const isCompletePin = (pin: string): boolean => pin.length === GITHUB_PIN_LENGTH;
+
 export function newPinProblem(pin: string, repeated: string): string | undefined {
-  if (pin.length < GITHUB_PIN_MIN_LENGTH) return `PIN は ${GITHUB_PIN_MIN_LENGTH} 文字以上にしてください`;
+  if (!isCompletePin(pin)) return `PIN は数字 ${GITHUB_PIN_LENGTH} 桁にしてください`;
   return pin === repeated ? undefined : "確認用の PIN が一致しません";
 }
 

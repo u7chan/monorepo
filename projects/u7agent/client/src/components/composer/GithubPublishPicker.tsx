@@ -117,11 +117,13 @@ export function GithubPublishPicker({
           blocked ? "text-ink-ghost opacity-60" : value ? "text-accent-text" : "text-ink-faint",
         )}
       >
-        <span className="shrink-0 translate-y-px">
+        <span className="relative shrink-0 translate-y-px">
           <GitHubIcon />
+          {/* 色だけでは見分けられない人がいるため、オンは形でも示す */}
+          {value && !blocked ? (
+            <span aria-hidden className="absolute -top-0.5 -right-1 size-1.5 rounded-full bg-ok" />
+          ) : null}
         </span>
-        {/* 既定のオフは文字を省く。オンは色だけに頼らず文字でも示す */}
-        {value ? <span className="whitespace-nowrap">オン</span> : null}
       </button>
       <div
         {...popoverProps}

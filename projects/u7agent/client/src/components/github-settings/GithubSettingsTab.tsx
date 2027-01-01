@@ -3,16 +3,18 @@ import type { GithubSettings } from "../../hooks/useGithubSettings";
 import {
   GITHUB_APP_DELETE_CONFIRM,
   GITHUB_NOT_REGISTRABLE_NOTE,
-  GITHUB_PIN_MIN_LENGTH,
+  GITHUB_PIN_LENGTH,
   GITHUB_RELAY_MISSING_NOTE,
   githubPublishBlocked,
   githubInstallUrl,
   githubStatusBadge,
+  isCompletePin,
   newPinProblem,
 } from "../../lib/githubSettings";
 import type { GithubSettingsResponse } from "../../types";
 import { useConfirm } from "../ConfirmProvider";
 import { CheckIcon, DisclosureChevronIcon, ExternalLinkIcon, GitHubIcon, TrashIcon } from "../icons";
+import { PinInput } from "../PinInput";
 import { MetaChip } from "../model-settings/MetaChip";
 
 type Props = { settings: GithubSettingsResponse; github: GithubSettings };
@@ -41,31 +43,6 @@ function Fold({ summary, children }: { summary: string; children: ReactNode }) {
   );
 }
 
-function PinField({
-  label,
-  value,
-  isNew = false,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  isNew?: boolean;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <label className="grid gap-1">
-      <span className="text-2xs text-ink-faint">{label}</span>
-      <input
-        className="field text-xs"
-        type="password"
-        value={value}
-        autoComplete={isNew ? "new-password" : "off"}
-        onChange={(event) => onChange(event.currentTarget.value)}
-      />
-    </label>
-  );
-}
-
 /** PIN の設定と変更。最初の 1 回だけ、今の PIN を聞かない */
 function PinForm({ settings, github }: Props) {
   const [current, setCurrent] = useState("");
@@ -74,8 +51,10 @@ function PinForm({ settings, github }: Props) {
   const problem = newPinProblem(next, repeated);
   const busy = github.saving !== null;
   const submit = async () => {
-    if (!(await github.savePin(next, settings.pinSet ? current : undefined))) return;
+    const saved = await github.savePin(next, settings.pinSet ? current : undefined);
+    // 間違えた 6 桁が残ると、続けて打った数字が入らない
     setCurrent("");
+    if (!saved) return;
     setNext("");
     setRepeated("");
   };
@@ -87,10 +66,10 @@ function PinForm({ settings, github }: Props) {
         void submit();
       }}
     >
-      {settings.pinSet ? <PinField label="今の PIN" value={current} onChange={setCurrent} /> : null}
-      <PinField label={`新しい PIN（${GITHUB_PIN_MIN_LENGTH} 文字以上）`} value={next} isNew onChange={setNext} />
-      <PinField label="新しい PIN（確認）" value={repeated} isNew onChange={setRepeated} />
-      {problem && next !== "" && repeated !== "" ? (
+      {settings.pinSet ? <PinInput label="今の PIN" value={current} onChange={setCurrent} /> : null}
+      <PinInput label={`新しい PIN（数字 ${GITHUB_PIN_LENGTH} 桁）`} value={next} onChange={setNext} />
+      <PinInput label="新しい PIN（確認）" value={repeated} onChange={setRepeated} />
+      {problem && isCompletePin(next) && isCompletePin(repeated) ? (
         <p role="alert" className="text-2xs text-danger-text">
           {problem}
         </p>
@@ -98,7 +77,7 @@ function PinForm({ settings, github }: Props) {
       <button
         type="submit"
         className="btn-primary justify-self-start text-xs"
-        disabled={busy || problem !== undefined || (settings.pinSet && current === "")}
+        disabled={busy || problem !== undefined || (settings.pinSet && !isCompletePin(current))}
       >
         <CheckIcon />
         {settings.pinSet ? "PIN を変更" : "PIN を設定"}
@@ -113,29 +92,35 @@ function AppForms({ settings, github }: Props) {
   const [pin, setPin] = useState("");
   const [appId, setAppId] = useState("");
   const [privateKey, setPrivateKey] = useState("");
-  const locked = github.saving !== null || pin === "";
+  const locked = github.saving !== null || !isCompletePin(pin);
   const blocked = locked || !settings.registrable;
 
   const saveApp = async () => {
-    if (!(await github.saveApp(pin, appId.trim(), privateKey))) return;
+    const saved = await github.saveApp(pin, appId.trim(), privateKey);
     setPin("");
+    if (!saved) return;
     setAppId("");
     setPrivateKey("");
   };
   const remove = async () => {
     if (!(await confirm(GITHUB_APP_DELETE_CONFIRM))) return;
-    if (await github.removeApp(pin)) setPin("");
+    await github.removeApp(pin);
+    setPin("");
+  };
+  const createApp = async () => {
+    await github.createApp(pin);
+    setPin("");
   };
 
   return (
     <>
-      <PinField label="承認用の PIN" value={pin} onChange={setPin} />
+      <PinInput label="承認用の PIN" value={pin} onChange={setPin} />
       <div className="grid gap-1.5">
         <button
           type="button"
           className="btn-primary justify-self-start text-xs"
           disabled={blocked}
-          onClick={() => void github.createApp(pin)}
+          onClick={() => void createApp()}
         >
           <GitHubIcon />
           {settings.app ? "GitHub App を作り直す" : "GitHub App を作成"}
@@ -248,7 +233,8 @@ function PublishSwitch({ settings, github }: Props) {
   const blocked = githubPublishBlocked(settings);
   const busy = github.saving !== null;
   const enable = async () => {
-    if (await github.setPublish(true, pin)) setPin("");
+    await github.setPublish(true, pin);
+    setPin("");
   };
   return (
     <>
@@ -275,8 +261,12 @@ function PublishSwitch({ settings, github }: Props) {
             void enable();
           }}
         >
-          <PinField label="承認用の PIN" value={pin} onChange={setPin} />
-          <button type="submit" className="btn-primary justify-self-start text-xs" disabled={busy || pin === ""}>
+          <PinInput label="承認用の PIN" value={pin} onChange={setPin} />
+          <button
+            type="submit"
+            className="btn-primary justify-self-start text-xs"
+            disabled={busy || !isCompletePin(pin)}
+          >
             <CheckIcon />
             有効にする
           </button>
@@ -332,7 +322,8 @@ export function GithubSettingsTab({ settings, github }: Props) {
         >
           <p className="text-2xs leading-relaxed text-ink-muted">
             GitHub App の変更と、PR を作る前の承認で入力します。エージェントが代わりに承認できないようにするための PIN
-            なので、会話には書かないでください。忘れると、この画面からは解除できません。
+            なので、会話には書かず、123456
+            や誕生日のような推測しやすい番号は避けてください。忘れると、この画面からは解除できません。
           </p>
           {settings.pinSet ? (
             <Fold summary="PIN を変更する">

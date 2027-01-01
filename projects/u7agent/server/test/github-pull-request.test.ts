@@ -22,7 +22,7 @@ import { asPiBff, createStubPi, waitFor } from "./stub-pi";
 
 process.env[SECRET_MASTER_KEY_ENV] = TEST_MASTER_KEY;
 
-const PIN = "correct horse";
+const PIN = "246810";
 const TOOL = "github_pull_request";
 const PEM = generateKeyPairSync("rsa", { modulusLength: 2048 })
   .privateKey.export({ type: "pkcs1", format: "pem" })
@@ -488,7 +488,7 @@ test("needs the PIN to enable the feature but not to stop it", async (t) => {
   const available = async () => (await h.call("GET", "/api/health")).body.githubPublishAvailable;
   assert.equal(await available(), false, "既定では無効");
   assert.equal((await h.call("PUT", "/api/settings/github/publish", { enabled: true })).status, 403);
-  assert.equal((await h.call("PUT", "/api/settings/github/publish", { enabled: true, pin: "wrong" })).status, 403);
+  assert.equal((await h.call("PUT", "/api/settings/github/publish", { enabled: true, pin: "135791" })).status, 403);
   assert.equal(await available(), false);
   assert.equal((await h.call("PUT", "/api/settings/github/publish", { enabled: true, pin: PIN })).status, 200);
   assert.equal(await available(), true);
@@ -509,7 +509,7 @@ test("refuses approval without the right PIN, and never writes the PIN down", as
   for (const approval of [true, false]) {
     assert.equal((await h.answer(card, approval)).status, 400, "候補を指定しない回答は受け付けない");
   }
-  const wrong = await h.approve(card, "wrong-pin-value");
+  const wrong = await h.approve(card, "135791");
   assert.deepEqual([wrong.status, wrong.body.code], [403, "pin_invalid"]);
   const foreign = await h.call(
     "POST",
@@ -680,7 +680,7 @@ test("retries only the pull request from the card, with the PIN and the switch o
   h.relay.publications.set(id, unclear);
   const retry = (pin: string) =>
     h.call("POST", `/api/sessions/${h.sessionId}/github-publications/${id}/pull-request`, { pin });
-  assert.equal((await retry("wrong")).status, 403);
+  assert.equal((await retry("135791")).status, 403);
   await h.toggle(false);
   assert.equal((await retry(PIN)).status, 409);
   await h.toggle(true);
@@ -773,7 +773,7 @@ test("posts comments only after the PIN, and restores the card from the history"
     ],
   );
   assert.equal((await h.answer(card, true)).status, 400, "PIN を受けない API では承認できない");
-  assert.equal((await h.approve(card, "wrong-pin-value")).status, 403);
+  assert.equal((await h.approve(card, "135791")).status, 403);
   assert.equal(
     (await h.call("GET", `/api/sessions/${h.sessionId}/github-approvals/${card.id}/diff/${idOf(card)}`)).status,
     404,
