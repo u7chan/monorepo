@@ -430,10 +430,13 @@ export function ChatArea({
               <div className="mx-auto w-fit">
                 <AgentIcon icon={emptyAgentIcon} variant="hero" />
               </div>
+              <h2 className={cn("mt-4 font-semibold text-ink-strong", singleColumn ? "text-lg" : "text-xl")}>
+                何から始めましょうか？
+              </h2>
               {prompts.length > 0 ? (
                 <div
                   className={cn(
-                    "mt-6 flex gap-2",
+                    "mt-5 flex gap-2",
                     singleColumn ? "mx-auto w-fit max-w-full flex-col" : "flex-wrap justify-center",
                   )}
                 >
