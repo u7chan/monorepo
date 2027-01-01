@@ -35,7 +35,7 @@ pnpm dev   # サンドボックス + BFF + Vite をまとめて起動 → http:/
 - **会話の引き継ぎ**: 会話の行の ⋯ から、同じ会話のままエージェントや会話スペースを代えて続けられます。履歴は破棄し、タイトル・ピン・通知は維持します（[docs/run-lifecycle.md](docs/run-lifecycle.md#引き継ぎと復旧) / [docs/api-session-state.md](docs/api-session-state.md#post-apisessionsidmove)）
 - **引き継ぎのメモ**: 要点を作業フォルダ直下の `HANDOFF.md` に書き出せます。引き継ぎ直後の入力欄にはチップが出て、必要なときだけ参照させられます（[docs/run-lifecycle.md](docs/run-lifecycle.md#引き継ぎと復旧)）
 - **スキル**: ファイルスキル（`.agents/skills`）と組み込みスキルの 2 種類があり、入力欄から `/skill:<name>` で展開します（PC では `/` で候補を表示）（[docs/persistence.md](docs/persistence.md#スキルの扱い) / [docs/api-catalog.md](docs/api-catalog.md#ファイルスキルagentsskills)）
-- **通知（Discord / Web 通知）**: 会話ごとのトグルが On のとき、応答の先頭 200 文字を送ります。送信先は設定 → 通知で選び、片方だけでも両方でも使えます。Web 通知は端末ごとに有効にし、HTTPS（または localhost）が必要です。iPhone / iPad ではホーム画面に追加してから有効にします。応答が返らない質問待ちでも、設定 → 通知の「質問の通知」を On にしていれば、質問が発生したことと会話のリンクが届きます。会話の通知が Off の場合は本文なし、On の場合はタイトルと第 1 問も載ります（[docs/notifications.md](docs/notifications.md)）
+- **通知（Discord / Web 通知）**: 会話ごとのトグルが On のとき、応答の先頭 200 文字を送ります。送信先は設定 → 通知で選び、片方だけでも両方でも使えます。Web 通知は端末ごとに有効にし、HTTPS（または localhost）が必要です。iPhone / iPad ではホーム画面に追加してから有効にします。応答が返らない質問・承認待ちでも、設定 → 通知の「質問・承認の通知」を On にしていれば、用件の種類と会話のリンクが届きます。会話の通知が Off の場合は本文なし、On の場合はタイトルと第 1 問も載ります（[docs/notifications.md](docs/notifications.md)）
 
 ### ファイルと公開
 

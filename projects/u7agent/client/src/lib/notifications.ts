@@ -257,11 +257,34 @@ const PREVIEW_SESSION_ID = "a1b2c3d4e5";
 /** 見本の所属スペース。実通知は会話の所属 (既定スペースは default) を常に載せる */
 const PREVIEW_SPACE_ID = "space-a1b2c3d4e5f6a7b8";
 
-/** 質問通知の見本 (会話の通知が On の会話 = タイトルと第 1 問を載せる形) */
-const PREVIEW_QUESTION_LINES = [
-  "❓ 回答待ち  パンくずの折り返しを直す",
-  `実装担当${META_GAP}質問 2件`,
-  "どちらの方式で進めますか。",
+export type NotificationPreview = {
+  id: "completed" | "question" | "approval";
+  title: string;
+  meta: string;
+  body: string;
+  link?: string;
+};
+
+const COMPLETED_PREVIEW: NotificationPreview = {
+  id: "completed",
+  title: "✅ 完了  パンくずの折り返しを直す",
+  meta: `実装担当${META_GAP}4分12秒${META_GAP}ツール 12件`,
+  body: "テストが 3 件失敗しています。修正して再実行してください。",
+};
+
+const WAITING_PREVIEWS: NotificationPreview[] = [
+  {
+    id: "question",
+    title: "❓ 回答待ち  パンくずの折り返しを直す",
+    meta: `実装担当${META_GAP}質問 2件`,
+    body: "どちらの方式で進めますか。",
+  },
+  {
+    id: "approval",
+    title: "🔐 通信の許可待ち  パンくずの折り返しを直す",
+    meta: "実装担当",
+    body: "この会話で、外部への HTTPS 通信（443）をすべて許可しますか？\n接続先: github.com",
+  },
 ];
 
 /** プレビューのリンク行。ベース URL が空・不正なら undefined (サーバーもリンク行ごと出さない) */
@@ -275,14 +298,9 @@ export function previewLink(baseUrl: string): string | undefined {
   }
 }
 
-export function notificationPreviewLines(draft: NotificationDraft): string[] {
+/** 届く通知を 1 通ずつ返す。会話の通知が On の会話の形で、askUser が Off の下書きでは質問・承認を出さない */
+export function notificationPreviews(draft: NotificationDraft): NotificationPreview[] {
   const link = previewLink(draft.baseUrl);
-  return [
-    "✅ 完了  パンくずの折り返しを直す",
-    `実装担当${META_GAP}4分12秒${META_GAP}ツール 12件`,
-    "テストが 3 件失敗しています。修正して再実行してください。",
-    // 質問通知は全体トグルの askUser で送るかどうかが決まるため、Off の下書きでは見本も出さない
-    ...(draft.askUser ? PREVIEW_QUESTION_LINES : []),
-    ...(link ? [link] : []),
-  ];
+  const previews = [COMPLETED_PREVIEW, ...(draft.askUser ? WAITING_PREVIEWS : [])];
+  return link ? previews.map((preview) => ({ ...preview, link })) : previews;
 }

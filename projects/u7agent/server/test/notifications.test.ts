@@ -448,6 +448,7 @@ test("質問通知は本文なしなら見出しと件数だけ、本文あり�
     spaceId: "space-1111111111111111",
     title: "パンくずの折り返しを直す",
     agentName: "実装担当",
+    kind: "ask_user" as const,
     questionCount: 2,
   };
   try {
@@ -486,6 +487,31 @@ test("質問通知は本文なしなら見出しと件数だけ、本文あり�
   }
 });
 
+test("承認の通知は種別を見出しで伝え、質問の件数を載せない", async () => {
+  const { impl, calls } = fakeFetch(() => new Response(null, { status: 204 }));
+  const { db, service } = createService({ fetchImpl: impl });
+  const input = { sessionId: "a1b2c3d4e5", title: "会話名", agentName: "実装担当", questionCount: 1 };
+  const cases = [
+    ["network_access", "🔐 外部通信の許可が必要です", "🔐 通信の許可待ち  会話名"],
+    ["publish_content", "🔐 公開の承認が必要です", "🔐 公開の承認待ち  会話名"],
+    ["github_pull_request", "🔐 PR 作成の承認が必要です", "🔐 PR 作成の承認待ち  会話名"],
+  ] as const;
+  try {
+    service.save({ webhookUrl: WEBHOOK, enabled: true });
+    for (const [kind, withoutTitle, withTitle] of cases) {
+      calls.length = 0;
+      service.notifyQuestion({ ...input, kind });
+      await waitFor(() => calls.length === 1);
+      assert.deepEqual(payloadOf(calls[0]).embeds[0], { title: withoutTitle, description: "実装担当" });
+      service.notifyQuestion({ ...input, kind, question: "確認文" });
+      await waitFor(() => calls.length === 2);
+      assert.deepEqual(payloadOf(calls[1]).embeds[0], { title: withTitle, description: "実装担当\n確認文" });
+    }
+  } finally {
+    db.close();
+  }
+});
+
 test("質問通知も mask してから切り詰める", async () => {
   const { impl, calls } = fakeFetch(() => new Response(null, { status: 204 }));
   const { db, service } = createService({ fetchImpl: impl, masker: createSecretMasker(["SECRET-TOKEN"]) });
@@ -495,6 +521,7 @@ test("質問通知も mask してから切り詰める", async () => {
       sessionId: "a1b2c3d4e5",
       title: `題名 ${WEBHOOK}`,
       agentName: "実装担当",
+      kind: "ask_user" as const,
       questionCount: 1,
       question: `${WEBHOOK} ${"a".repeat(190)}SECRET-TOKEN${"b".repeat(50)}`,
     });
@@ -514,7 +541,14 @@ test("質問通知も mask してから切り詰める", async () => {
 test("質問通知は全体 OFF / askUser OFF / Webhook 未設定のどれでも送らない", async () => {
   const { impl, calls } = fakeFetch(() => new Response(null, { status: 204 }));
   const { db, service } = createService({ fetchImpl: impl });
-  const input = { sessionId: "a1", title: "t", agentName: "a", questionCount: 1, question: "q" };
+  const input = {
+    sessionId: "a1",
+    title: "t",
+    agentName: "a",
+    kind: "ask_user" as const,
+    questionCount: 1,
+    question: "q",
+  };
   try {
     service.notifyQuestion(input);
     service.save({ webhookUrl: WEBHOOK, enabled: false });

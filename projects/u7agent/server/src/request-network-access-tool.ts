@@ -24,6 +24,7 @@ export const REQUEST_NETWORK_ACCESS_GUIDELINES = [
 /** カードの見出し。質問文と選択肢はここで固定する (モデルに書かせない) */
 export const NETWORK_ACCESS_QUESTION_HEADER = "外部通信の許可";
 export const NETWORK_ACCESS_QUESTION = "この通信を許可しますか？";
+export const NETWORK_ACCESS_NOTIFICATION = "この会話で、外部への HTTPS 通信（443）をすべて許可しますか？";
 export const NETWORK_ACCESS_APPROVE_LABEL = "許可";
 export const NETWORK_ACCESS_DENY_LABEL = "拒否";
 
@@ -62,6 +63,12 @@ export function networkAccessQuestions(reason: string, host?: string): AskUserQu
       options: [{ label: NETWORK_ACCESS_APPROVE_LABEL }, { label: NETWORK_ACCESS_DENY_LABEL }],
     },
   ];
+}
+
+/** 通知の本文。許可は宛先を問わず 443 を開くため、接続先だけの許可に読める文にしない */
+export function networkAccessNotificationText({ question, host }: AskUserQuestion): string {
+  const [, ...detail] = question.split("\n\n");
+  return [NETWORK_ACCESS_NOTIFICATION, ...(host === undefined ? [] : [`接続先: ${host}`]), ...detail].join("\n");
 }
 
 /**

@@ -67,6 +67,7 @@ import {
   networkAccessOutcome,
   normalizeNetworkAccessHost,
   type NetworkAccessHost,
+  networkAccessNotificationText,
 } from "./request-network-access-tool";
 import { stripAttachedFiles } from "./attachments";
 import { compactionsOf, recordCompactionOutcome } from "./compaction-view";
@@ -2725,7 +2726,7 @@ export class SessionStore {
         return;
       }
       signal?.addEventListener("abort", onAbort, { once: true });
-      if (opensWaiting) this.notifyQuestion(record, questions);
+      if (opensWaiting) this.notifyQuestion(record, questions, kind);
     });
   }
 
@@ -4670,10 +4671,10 @@ export class SessionStore {
   }
 
   /**
-   * 質問通知。未 settle の待機が 0 -> 1 になる瞬間に 1 通だけ送り、登録と回答を待たせない。
+   * 質問・承認の通知。未 settle の待機が 0 -> 1 になる瞬間に 1 通だけ送り、登録と回答を待たせない。
    * 本文の有無は会話の通知 (`notify`) で決め、並行する 2 件目の呼び出しでは送らない (集約はしない)。
    */
-  private notifyQuestion(record: SessionRecord, questions: AskUserQuestion[]): void {
+  private notifyQuestion(record: SessionRecord, questions: AskUserQuestion[], kind: PendingQuestionKind): void {
     if (!this.notifications) return;
     const first = questions[0];
     if (!first) return;
@@ -4682,8 +4683,11 @@ export class SessionStore {
       spaceId: record.meta.spaceId,
       title: record.title,
       agentName: record.agent.name,
+      kind,
       questionCount: questions.length,
-      ...(record.notify ? { question: first.question } : {}),
+      ...(record.notify
+        ? { question: kind === "network_access" ? networkAccessNotificationText(first) : first.question }
+        : {}),
     });
   }
 

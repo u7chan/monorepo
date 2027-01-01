@@ -9,6 +9,7 @@ import { SECRET_MASTER_KEY_ENV } from "../src/secret-crypto";
 import { TEST_MASTER_KEY } from "./app-secret-fixture";
 import { createBffApp } from "../src/app";
 import type { SandboxWorkspaceClient } from "../src/sandbox/client";
+import { networkAccessQuestions } from "../src/request-network-access-tool";
 import { SessionNotifyResponseSchema } from "../src/schema";
 import { sessionMetaPath } from "../src/session-store";
 import { jsonBody, jsonPatch, jsonPost, jsonPut } from "./http-helpers";
@@ -490,6 +491,40 @@ test("会話の通知が Off の会話では質問通知にタイトルと質問
       ]);
       assert.equal(bff.store.answerQuestion(record!, "call-1", ASK_ANSWERS).status, "ok");
       await pending;
+    } finally {
+      await bff.close();
+    }
+  });
+});
+
+test("外部通信の承認は、会話の通知が On のときだけ接続先と理由を載せる", async () => {
+  await withStoreDir(async (dir) => {
+    const { impl, calls } = fakeFetch(() => new Response(null, { status: 204 }));
+    const bff = await openBff(dir, { notificationFetch: impl });
+    try {
+      await bff.app.request("/api/notifications", jsonPut({ webhookUrl: WEBHOOK, enabled: true }));
+      for (const notify of [false, true]) {
+        calls.length = 0;
+        const created = await jsonBody(bff.app.request("/api/sessions", jsonPost({ notify })));
+        const record = bff.store.records.get(created.sessionId);
+        const questions = networkAccessQuestions("リポジトリを取得します。", "github.com");
+        const pending = bff.store.networkAccessHost().ask(created.sessionId, "call-1", questions, undefined);
+        await waitFor(() => calls.length === 1, 1000, "承認の通知");
+        const embed = embedOf(calls[0]);
+        assert.match(embed.title, notify ? /^🔐 通信の許可待ち/ : /^🔐 外部通信の許可が必要です$/);
+        assert.deepEqual(
+          embed.description.split("\n").slice(1),
+          notify
+            ? [
+                "この会話で、外部への HTTPS 通信（443）をすべて許可しますか？",
+                "接続先: github.com",
+                "リポジトリを取得します。",
+              ]
+            : [],
+        );
+        assert.equal(bff.store.answerQuestion(record!, "call-1", [{ index: 0, approval: false }]).status, "ok");
+        await pending;
+      }
     } finally {
       await bff.close();
     }

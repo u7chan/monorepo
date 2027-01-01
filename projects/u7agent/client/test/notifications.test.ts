@@ -9,7 +9,7 @@ import {
   MISSING_LINK_NOTE,
   missingLinkNote,
   notificationHasFailure,
-  notificationPreviewLines,
+  notificationPreviews,
   notifyCannotEnable,
   notifyDeliverable,
   notifyUnavailableNote,
@@ -250,38 +250,31 @@ test("失敗文言は status と code から出し分け、URL と原文は使�
   });
 });
 
-test("プレビューは baseUrl があるときだけリンク行を足す", () => {
+test("プレビューは完了・質問・承認を 1 通ずつに分け、それぞれにリンクを載せる", () => {
   const base = draftFromSettings(SETTINGS);
-  assert.deepEqual(notificationPreviewLines(base).slice(0, 3), [
-    "✅ 完了  パンくずの折り返しを直す",
-    "実装担当\u20034分12秒\u2003ツール 12件",
-    "テストが 3 件失敗しています。修正して再実行してください。",
-  ]);
-  assert.equal(
-    notificationPreviewLines(base).at(-1),
-    "http://127.0.0.1:5173/s/a1b2c3d4e5?space=space-a1b2c3d4e5f6a7b8",
+  const link = "http://127.0.0.1:5173/s/a1b2c3d4e5?space=space-a1b2c3d4e5f6a7b8";
+  const previews = notificationPreviews(base);
+  assert.deepEqual(
+    previews.map(({ id, link: href }) => [id, href]),
+    [
+      ["completed", link],
+      ["question", link],
+      ["approval", link],
+    ],
   );
-  assert.equal(notificationPreviewLines({ ...base, baseUrl: "" }).length, 6);
-  // 不正な URL はリンク行を出さない (保存はサーバーが 400 で拒否する)
+  // 空・不正な URL はリンクを出さない (不正な値の保存はサーバーが 400 で拒否する)
   assert.equal(previewLink("not a url"), undefined);
-  assert.equal(notificationPreviewLines({ ...base, baseUrl: "not a url" }).length, 6);
+  for (const baseUrl of ["", "not a url"]) {
+    assert.ok(notificationPreviews({ ...base, baseUrl }).every((preview) => preview.link === undefined));
+  }
 });
 
-test("プレビューは質問通知の見本を askUser の下書きに追従させる", () => {
-  const base = draftFromSettings(SETTINGS);
-  const lines = notificationPreviewLines(base);
-  assert.deepEqual(lines.slice(3, 6), [
-    "❓ 回答待ち  パンくずの折り返しを直す",
-    "実装担当\u2003質問 2件",
-    "どちらの方式で進めますか。",
-  ]);
-  // 送らない設定では見本も出さない
-  assert.deepEqual(notificationPreviewLines({ ...base, askUser: false }), [
-    "✅ 完了  パンくずの折り返しを直す",
-    "実装担当\u20034分12秒\u2003ツール 12件",
-    "テストが 3 件失敗しています。修正して再実行してください。",
-    "http://127.0.0.1:5173/s/a1b2c3d4e5?space=space-a1b2c3d4e5f6a7b8",
-  ]);
+test("質問・承認の通知を Off にした下書きでは、完了の見本だけを出す", () => {
+  const draft = { ...draftFromSettings(SETTINGS), askUser: false };
+  assert.deepEqual(
+    notificationPreviews(draft).map(({ id }) => id),
+    ["completed"],
+  );
 });
 
 function result(input: Partial<NotificationResult> & { ok: boolean }): NotificationResult {
