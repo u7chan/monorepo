@@ -125,7 +125,7 @@ FROM test-base AS test
 ARG COMMIT_HASH=""
 ENV COMMIT_HASH=${COMMIT_HASH}
 # PR CI だけが `check:without-server-test` を渡す (server のテストは server-test ステージで走る)。
-# 既定を `check` にしておき、引数を渡さない CD とローカルでは全テストを省かない。
+# 既定を `check` にしておき、引数を渡さないローカルの `--target test` では全テストを省かない。
 ARG CHECK_SCRIPT="check"
 RUN pnpm "${CHECK_SCRIPT}"
 
@@ -193,7 +193,12 @@ RUN set -eux; \
     rm -rf /tmp/u7agent-browser-probe
 USER root
 
-FROM test AS builder
+# `test` から継承しない: CD の `final` ビルドで全テストが単一ランナーで再実行されるのを防ぐ。
+# PR CI は `test` と `final` の両方をビルドして検証する。
+FROM dependencies AS builder
+ARG COMMIT_HASH=""
+ENV COMMIT_HASH=${COMMIT_HASH}
+RUN pnpm build
 
 FROM manifests AS production-dependencies
 RUN pnpm install --frozen-lockfile --prod --ignore-scripts

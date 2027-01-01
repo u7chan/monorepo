@@ -100,7 +100,7 @@ gh api repos/<owner>/<repository>/actions/permissions/fork-pr-contributor-approv
 
 どちらのビルドも `--output type=cacheonly` で実行し、イメージは書き出しません。
 
-`projects/u7agent` が変わった PR では、server のテストを別ジョブ（`u7agent-server-test`）で 3 分割して並列に実行します。`test` ステージのビルドには `CHECK_SCRIPT=check:without-server-test` を渡し、同じテストを二重に実行しません。CD はこの引数を渡さないため、全テストを実行します。
+`projects/u7agent` が変わった PR では、server のテストを別ジョブ（`u7agent-server-test`）で 3 分割して並列に実行します。`test` ステージのビルドには `CHECK_SCRIPT=check:without-server-test` を渡し、同じテストを二重に実行しません。引数を渡さない `docker build --target test` は全テストを実行します。CD は `final` ステージのみをビルドし、`test` ステージは実行しません。
 
 ライセンスチェックの実行前に、必要なランタイムを対象に応じてセットアップします。Bun と uv はライセンスチェック対象があればセットアップし、pnpm は対象に `pnpm-lock.yaml` があるプロジェクトが含まれる場合だけ `pnpm/action-setup` でセットアップします。
 
