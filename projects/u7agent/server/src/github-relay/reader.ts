@@ -7,7 +7,7 @@ import { httpError } from "../errors";
 import type { GithubApp } from "./github-app";
 import type { GithubAuthor, GithubPullRequestComments, GithubPullRequestContent, GithubReviewThread } from "./protocol";
 
-const PAGE_SIZE = 100;
+export const PAGE_SIZE = 100;
 /** 1 件ずつコメントを抱えるので、GraphQL の点数の上限に収める */
 const THREAD_PAGE_SIZE = 50;
 const MAX_PAGES = 50;

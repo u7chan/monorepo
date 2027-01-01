@@ -58,6 +58,9 @@ async function setup(t: TestContext) {
     general: [] as StoredComment[],
     writes: [] as string[],
     private: false,
+    repositoryId: 42,
+    /** 一覧の 1 ページを返した後に割り込む */
+    afterPage: (_page: number): void => {},
     /** 投稿の要求に割り込む。`save` を呼べば GitHub には残る */
     onPost: (_index: number, save: () => Response): Response | Promise<Response> => save(),
   };
@@ -70,7 +73,7 @@ async function setup(t: TestContext) {
     const grant = hub.tokens.get(token);
     assert.deepEqual(grant, {
       permissions: { pull_requests: method === "GET" ? "read" : "write" },
-      repository_ids: [42],
+      repository_ids: [github.repositoryId],
     });
     const path = pathname.replace("/repos/owner/repo", "");
     if (method === "POST") {
@@ -94,7 +97,9 @@ async function setup(t: TestContext) {
     }
     const page = <T>(items: T[]) => {
       const [size, number] = [Number(searchParams.get("per_page")), Number(searchParams.get("page"))];
-      return Response.json(items.slice((number - 1) * size, number * size));
+      const response = Response.json(items.slice((number - 1) * size, number * size));
+      github.afterPage(number);
+      return response;
     };
     if (path === "/pulls/7") {
       return Response.json({
@@ -109,7 +114,7 @@ async function setup(t: TestContext) {
         updated_at: "2026-01-01T00:00:00Z",
         changed_files: 1,
         head: { ref: "topic", sha: "a".repeat(40), repo: null },
-        base: { ref: "main", sha: "b".repeat(40), repo: { id: 42, private: github.private } },
+        base: { ref: "main", sha: "b".repeat(40), repo: { id: github.repositoryId, private: github.private } },
       });
     }
     if (path === "/issues/7/comments") return page(github.general);
@@ -336,6 +341,43 @@ test("says it was not posted only after a late arrival is ruled out", async (t) 
   h.github.onPost = (_index, save) => save();
   h.github.writes = [];
   assert.deepEqual((await h.post([{ body: "まとめ" }])).statuses, ["posted"]);
+});
+
+test("keeps a comment unconfirmed when another repository took over the name", async (t) => {
+  const h = await setup(t);
+  h.github.onPost = unavailable;
+  const { card } = await h.post([{ body: "まとめ" }]);
+  h.github.onPost = (_index, save) => save();
+  h.github.repositoryId = 43;
+  h.hub.repositories = [h.hub.repository(43, "repo")];
+  h.github.general.push({ ...h.github.inline[0]!, id: 90, user: BOT, body: "まとめ" });
+  h.advance(11 * MINUTE);
+  const id = card!.publicationId;
+  await assert.rejects(h.relay.checkComments(id), /別のリポジトリ/);
+  assert.equal((await h.relay.commentPost(id)).items[0]!.status, "needs_check");
+});
+
+test("does not miss its comment when another one is deleted between pages", async (t) => {
+  const h = await setup(t);
+  for (let id = 101; id <= 200; id += 1) {
+    h.github.general.push({ ...h.github.inline[0]!, id, html_url: `${PULL}#issuecomment-${id}` });
+  }
+  h.github.onPost = (_index, save) => {
+    save();
+    let deleted = false;
+    h.github.afterPage = (page) => {
+      if (page === 1 && !deleted) h.github.general.shift();
+      deleted = true;
+    };
+    return unavailable();
+  };
+  assert.deepEqual((await h.post([{ body: "まとめ" }])).statuses, ["posted"]);
+
+  h.github.afterPage = (page) => {
+    if (page === 1) h.github.general.push({ ...h.github.general.shift()!, html_url: `${PULL}#${Math.random()}` });
+  };
+  const unstable = await h.post([{ body: "別の文章" }]);
+  assert.match(unstable.text, /変わり続けた/);
 });
 
 test("does not take someone else's identical comment for its own", async (t) => {

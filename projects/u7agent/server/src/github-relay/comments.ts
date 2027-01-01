@@ -16,7 +16,7 @@ import {
   type GithubCommentPost,
 } from "./protocol";
 import { publicMessage } from "./publications";
-import { openPullRequest } from "./reader";
+import { openPullRequest, PAGE_SIZE } from "./reader";
 import { createRecordFiles } from "./record-files";
 import { detectSecretContent } from "./secret-content";
 
@@ -28,6 +28,7 @@ const RETENTION_MS = 30 * 24 * 60 * 60_000;
 /** 応答を失った投稿が、GitHub 側で遅れて成立し得る時間 */
 const SETTLE_MS = 10 * 60_000;
 const LOOKUP_ATTEMPTS = 3;
+const STABLE_READS = 4;
 const LOOKUP_DELAY_MS = 2000;
 /** GitHub が、続けて書き込むときに空けるよう求めている間隔 */
 const POST_INTERVAL_MS = 1000;
@@ -165,7 +166,20 @@ export async function createGithubComments(options: GithubCommentsOptions) {
   ): Promise<PostedComment[]> => {
     const bot = `${await app.slug(signal)}[bot]`.toLowerCase();
     const { number } = pull.summary;
-    const read = (path: string) => pull.readAll("投稿済みのコメントの確認", path, ListedSchema);
+    /** 読む間に 1 件消えるとページの境目がずれて別の 1 件が漏れるため、続けて同じ一覧になるまで使わない */
+    const read = async (path: string) => {
+      const readOnce = () => pull.readAll("投稿済みのコメントの確認", path, ListedSchema);
+      let list = await readOnce();
+      for (let reads = 1; list.length >= PAGE_SIZE; reads += 1) {
+        if (reads >= STABLE_READS) throw httpError(409, "読んでいる間にコメントが変わり続けたため、確認できません");
+        const previous = list;
+        list = await readOnce();
+        const same =
+          list.length === previous.length && list.every((item, at) => item.html_url === previous[at]!.html_url);
+        if (same) break;
+      }
+      return list;
+    };
     const lists = await Promise.all([
       items.some(({ replyTo }) => replyTo === null) ? read(`/issues/${number}/comments`) : [],
       items.some(({ replyTo }) => replyTo !== null) ? read(`/pulls/${number}/comments`) : [],
@@ -201,8 +215,15 @@ export async function createGithubComments(options: GithubCommentsOptions) {
       : undefined;
   };
 
-  const openFor = ({ repository, pullRequest }: GithubCommentPost) =>
-    openPullRequest(app, { owner: repository.owner, repo: repository.repo, number: pullRequest.number });
+  const openFor = async ({ repository, pullRequest }: GithubCommentPost) => {
+    const { owner, repo, id } = repository;
+    const pull = await openPullRequest(app, { owner, repo, number: pullRequest.number });
+    // 移転の後に、同じ名前で別のリポジトリが作られていることがある
+    if (pull.repository.id !== id) {
+      throw httpError(409, "リポジトリが移動し、同じ名前の別のリポジトリになっています。GitHub で確かめてください");
+    }
+    return pull;
+  };
 
   const lookup = async (post: GithubCommentPost, item: Item): Promise<PostedComment | undefined> =>
     (await ownComments(await openFor(post), [item])).find((other) => sameComment(item, other));
