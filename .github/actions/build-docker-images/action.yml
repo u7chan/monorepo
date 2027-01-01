@@ -17,6 +17,10 @@ inputs:
     description: "Docker build --output option (e.g. type=cacheonly to verify without exporting an image)"
     required: false
     default: ""
+  cache_mode:
+    description: "GitHub Actions Buildx cache mode: empty (disabled), read, or readwrite"
+    required: false
+    default: ""
 
 runs:
   using: composite
@@ -29,6 +33,7 @@ runs:
         IMAGE_TAGS: ${{ inputs.image_tags }}
         BUILD_ARGS: ${{ inputs.build_args }}
         OUTPUT: ${{ inputs.output }}
+        CACHE_MODE: ${{ inputs.cache_mode }}
       run: |
         # 共通スクリプトを実行
-        "$GITHUB_ACTION_PATH/build-docker-images.sh" "$STAGE" "$IMAGE_TAGS" "$BUILD_ARGS" "$OUTPUT"
+        "$GITHUB_ACTION_PATH/build-docker-images.sh" "$STAGE" "$IMAGE_TAGS" "$BUILD_ARGS" "$OUTPUT" "$CACHE_MODE"
