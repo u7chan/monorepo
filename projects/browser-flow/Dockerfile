@@ -45,6 +45,20 @@ COPY . ./
 RUN bun run check && bun run build
 
 # -----------------------------------------------
+# builder stage
+#   - `test` から継承しない: CD の `final` ビルドで全テストが再実行されるのを防ぐ。
+#     PR CI は `test` と `final` の両方をビルドして検証する。
+# -----------------------------------------------
+FROM base AS builder
+
+RUN bun install --frozen-lockfile
+
+COPY tsconfig.json ./
+COPY src ./src
+
+RUN bun run build
+
+# -----------------------------------------------
 # final stage
 # -----------------------------------------------
 FROM browser AS final
@@ -60,7 +74,7 @@ ENV COMMIT_HASH=${COMMIT_HASH} \
 
 COPY tsconfig.json ./
 COPY src ./src
-COPY --from=test /app/static ./static
+COPY --from=builder /app/static ./static
 
 # keys は作らない: マウントを忘れても鍵を保存できてしまい、コンテナを作り直すと失う
 RUN install -d -o bun -g bun flows data
