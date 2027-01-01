@@ -18,14 +18,14 @@ const VARIANT_CLASS: Record<AgentIconVariant, string> = {
   list: cn("size-4 rounded-sm"),
   inline: cn("size-3.5 rounded-sm"),
   bubble: cn("rounded-lg", BOX_CHROME),
-  hero: cn("rounded-xl", BOX_CHROME),
+  hero: cn("rounded-3xl [&>svg]:size-10", BOX_CHROME),
   preview: cn("rounded-xl", BOX_CHROME),
 };
 
 /** 単独で置く箱の寸法 (list / inline は VARIANT_CLASS が持つ) */
 const BOX_CLASS: Partial<Record<AgentIconVariant, string>> = {
   bubble: cn("size-6.5"),
-  hero: cn("size-10.5"),
+  hero: cn("size-24"),
   preview: cn("size-12"),
 };
 

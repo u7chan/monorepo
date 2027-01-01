@@ -16,7 +16,7 @@ export const agentFrameClass = (singleColumn: boolean): string =>
 
 export const agentBoxClass = (singleColumn: boolean): string =>
   cn(
-    "field grid w-full border-transparent bg-transparent py-1 pr-8 pl-6.5 text-left hover:bg-ink/6",
+    "field grid w-full bg-transparent py-1 pr-8 pl-6.5 text-left hover:bg-ink/6",
     singleColumn ? "text-1sm" : "text-xs",
   );
 
@@ -25,4 +25,4 @@ export const agentBoxClass = (singleColumn: boolean): string =>
  * `border-0` で消すと 2px 縮んで最初の送信で行が動くため透明な色で消し、文字色は `text-ink` から落とす。
  */
 export const agentLabelBoxClass = (singleColumn: boolean): string =>
-  cn(agentBoxClass(singleColumn), "text-ink-soft transition-colors hover:text-ink");
+  cn(agentBoxClass(singleColumn), "border-transparent text-ink-soft transition-colors hover:text-ink");
