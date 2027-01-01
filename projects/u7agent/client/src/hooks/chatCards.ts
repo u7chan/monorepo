@@ -249,6 +249,9 @@ function mergeToolCards(first: readonly ToolCard[], second: readonly ToolCard[])
           ...(existing.pullRequest === undefined && card.pullRequest !== undefined
             ? { pullRequest: card.pullRequest }
             : {}),
+          ...(existing.githubComment === undefined && card.githubComment !== undefined
+            ? { githubComment: card.githubComment }
+            : {}),
         };
   }
   return merged;

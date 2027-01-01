@@ -28,7 +28,7 @@ import {
   UsageSchema,
 } from "./messages";
 import { ServeCommandSchema } from "./runtime";
-import { GithubPullRequestCardSchema } from "./github";
+import { GithubCommentCardSchema, GithubPullRequestCardSchema } from "./github";
 import { PublishApprovalSchema } from "./sharing";
 
 /**
@@ -405,6 +405,7 @@ export const EventDataSchemas = {
     /** 公開の承認カードの確定した中身 (結末を含む) */
     publish: PublishApprovalSchema.optional(),
     pullRequest: GithubPullRequestCardSchema.optional(),
+    githubComment: GithubCommentCardSchema.optional(),
     /** BFF がイベントの到着時刻で測った終了時刻。`run.toolCalls[].endedAt` と同じ値 */
     endedAt: z.number().optional(),
   }),
@@ -415,6 +416,7 @@ export const EventDataSchemas = {
     answers: true,
     publish: true,
     pullRequest: true,
+    githubComment: true,
     waitStartedAt: true,
     waitEndedAt: true,
   }),

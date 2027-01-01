@@ -9,6 +9,7 @@ import { httpError } from "../errors";
 import { githubAppFingerprint, parseGithubAppKey, type GithubAppCredentials } from "../github-app-key";
 import { isGithubName } from "../skill-source";
 import type { GithubCandidateStore } from "./candidates";
+import type { GithubComments } from "./comments";
 import type { GithubApp } from "./github-app";
 import {
   GITHUB_RELAY_TOKEN_MIN_LENGTH,
@@ -51,8 +52,9 @@ export function createGithubRelayService(options: {
   credentials: GithubAppCredentialStore;
   publications: GithubPublications;
   reader: GithubReader;
+  comments: GithubComments;
 }): Hono {
-  const { token, store, publications, credentials, reader } = options;
+  const { token, store, publications, credentials, reader, comments } = options;
   if (token.trim().length < GITHUB_RELAY_TOKEN_MIN_LENGTH) {
     throw new Error(`PI_GITHUB_RELAY_TOKEN must be ${GITHUB_RELAY_TOKEN_MIN_LENGTH}+ chars`);
   }
@@ -111,6 +113,7 @@ export function createGithubRelayService(options: {
     credentials.fingerprint = githubAppFingerprint(appId, pem);
     // 起動時には App が無く照合できないため、受け取ったときに行う
     void publications.recover();
+    void comments.recover();
     return c.json({ fingerprint: credentials.fingerprint });
   });
 
@@ -159,6 +162,19 @@ export function createGithubRelayService(options: {
     c.json(await publications.createPullRequest(c.req.param("id"))),
   );
   app.post("/v1/publications/:id/check", async (c) => c.json(await publications.check(c.req.param("id"))));
+
+  app.post("/v1/comment-posts", async (c) => {
+    const text = await readBodyText(c.req.raw.body?.getReader(), MAX_JSON_BYTES);
+    if (text === undefined) return c.json({ error: "要求が大きすぎます" }, 413);
+    return c.json(await comments.prepare(parseObject(text), c.req.raw.signal), 201);
+  });
+  app.get("/v1/comment-posts/:id", (c) => c.json(comments.get(c.req.param("id"))));
+  app.delete("/v1/comment-posts/:id", (c) => {
+    comments.discard(c.req.param("id"));
+    return c.body(null, 204);
+  });
+  app.post("/v1/comment-posts/:id/execute", async (c) => c.json(await comments.execute(c.req.param("id"))));
+  app.post("/v1/comment-posts/:id/check", async (c) => c.json(await comments.check(c.req.param("id"))));
 
   app.notFound((c) => c.json({ error: "Not found" }, 404));
   app.onError((error, c) => errorResponse(c, error));

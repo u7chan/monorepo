@@ -123,12 +123,16 @@ export function parseGithubRemote(url: string): { owner: string; repo: string } 
 }
 
 /** 伏せ字で表示される値が、原文のまま公開されるのを防ぐ */
+export function includesRegisteredSecret(texts: readonly string[], masker: SecretMasker): boolean {
+  return texts.some((text) => [text, text.replaceAll("\r\n", "\n")].some((form) => masker.mask(form) !== form));
+}
+
 function containsRegisteredSecret({ candidate, contents }: GithubCandidateCreated, masker: SecretMasker): boolean {
   const { commit, files, diff } = candidate;
   const people = [commit.author, commit.committer].flatMap((person) => [person.name, person.email]);
   // 複数行の値は差分の行頭記号や削除行で分断されるため、変更後の本文でも照合する
   const texts = [commit.message, diff, ...people, ...files.map((file) => file.path), ...contents];
-  return texts.some((text) => [text, text.replaceAll("\r\n", "\n")].some((form) => masker.mask(form) !== form));
+  return includesRegisteredSecret(texts, masker);
 }
 
 /** 候補に PR の題名と本文を加えて固定する。登録済みの秘密値は中継へ渡さず、ここで照合する */
@@ -140,7 +144,7 @@ export async function prepareGithubPublication(input: {
   body: string;
 }): Promise<GithubPublication> {
   const { relay, masker, candidateId, title, body } = input;
-  if ([title, body, body.replaceAll("\r\n", "\n")].some((text) => masker.mask(text) !== text)) {
+  if (includesRegisteredSecret([title, body], masker)) {
     throw new GithubRelayRejection(
       "secret",
       "u7agent に登録した秘密情報が、PR の題名か本文に含まれています。取り除いてください",

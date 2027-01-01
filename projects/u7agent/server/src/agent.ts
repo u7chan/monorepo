@@ -59,8 +59,9 @@ import {
   type SpeechGenerationResult,
 } from "./speech";
 import { createSpeechToolDefinitions, SPEECH_TOOL_NAME } from "./speech-tools";
+import { createGithubCommentToolDefinitions } from "./github-comment-tool";
 import { createGithubReadToolDefinitions } from "./github-read-tool";
-import { GITHUB_READ_TOOL_NAME } from "./wait-total";
+import { GITHUB_COMMENT_TOOL_NAME, GITHUB_READ_TOOL_NAME } from "./wait-total";
 import { createInvestigateToolDefinitions, INVESTIGATE_TOOL_NAME, type InvestigateHost } from "./investigate-tool";
 import { formatModelRef, modelLabel } from "./model-ref";
 import { resolveWorkspaceCwd } from "./workspace-cwd";
@@ -257,7 +258,7 @@ export interface PiBff {
    * publish_static_content ツールの実体を注入する。公開の実処理は共有のサービス、承認の待機は SessionStore が持つ
    */
   setPublishStaticContent(host: PublishStaticContentHost): void;
-  /** github_pull_request と github_read ツールの実体を注入する。中継と設定は bootstrap、承認の待機は SessionStore が持つ */
+  /** GitHub のツールの実体を注入する。中継と設定は bootstrap、承認の待機は SessionStore が持つ */
   setGithubPullRequest(host: GithubPullRequestHost): void;
   /**
    * investigate ツールの実体を注入する。子の生成と並列の所有は SessionStore 側の runner が持ち、
@@ -693,6 +694,13 @@ export async function createPiBff({ cwd = process.cwd() }: { cwd?: string } = {}
               ...hostToolDefinitions(hosts.githubPullRequest, (host) =>
                 createGithubReadToolDefinitions({
                   enabled: appTool(GITHUB_READ_TOOL_NAME),
+                  sessionId: ownerSessionId ?? sessionId,
+                  host,
+                }),
+              ),
+              ...hostToolDefinitions(hosts.githubPullRequest, (host) =>
+                createGithubCommentToolDefinitions({
+                  enabled: appTool(GITHUB_COMMENT_TOOL_NAME),
                   sessionId: ownerSessionId ?? sessionId,
                   host,
                 }),

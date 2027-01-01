@@ -124,6 +124,8 @@ export type {
   RuntimeServeStatus,
   GithubAppCheckResponse,
   GithubManifestResponse,
+  GithubCommentCard,
+  GithubCommentPostState,
   GithubDiffResponse,
   GithubPublicationState,
   GithubPullRequestCard,

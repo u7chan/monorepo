@@ -91,14 +91,24 @@ export interface QueuedSend {
  * 2 回目の回答を「回答済み」= 409 にする。掃除は次の run の startRun が行う。
  */
 /** 回答待ちの種別。承認の種別 (`ask_user` 以外) の回答だけが `approval` を持てる */
-export type PendingQuestionKind = "ask_user" | "network_access" | "publish_content" | "github_pull_request";
+export type PendingQuestionKind =
+  | "ask_user"
+  | "network_access"
+  | "publish_content"
+  | "github_pull_request"
+  | "github_comment";
+
+/** GitHub へ書き込む承認。PIN を受ける専用の API だけで答えられる */
+export function isGithubApproval(kind: PendingQuestionKind): boolean {
+  return kind === "github_pull_request" || kind === "github_comment";
+}
 
 export interface PendingQuestion {
   questions: AskUserQuestion[];
   /** 公開元 (正規化済み) か、PR の宛先のリポジトリ。拒否の記録のキーにする */
   publishSource?: string;
-  /** `github_pull_request` の差分と期限。画面が開いたときにだけ渡す */
-  github?: { publicationId: string; diff: string; expiresAt: number };
+  /** GitHub の承認の対象と期限。`diff` は PR だけが持ち、画面が開いたときにだけ渡す */
+  github?: { publicationId: string; diff?: string | undefined; expiresAt: number };
   /**
    * この待機が期待する回答の種別。承認だけが `approval` を受け付け、`ask_user` 側に
    * `approval` が来たら 400 にする (モデルのラベルや受信した answer から種別を推定しない)。

@@ -147,6 +147,7 @@ export function applyToolAction(state: ChatState, action: ToolChatAction): ChatS
                   ...(action.answers ? { answers: action.answers } : {}),
                   ...(action.publish ? { publish: action.publish } : {}),
                   ...(action.pullRequest ? { pullRequest: action.pullRequest } : {}),
+                  ...(action.githubComment ? { githubComment: action.githubComment } : {}),
                 },
               },
             };
@@ -167,6 +168,7 @@ export function applyToolAction(state: ChatState, action: ToolChatAction): ChatS
                       ...(action.answers ? { answers: action.answers } : {}),
                       ...(action.publish ? { publish: action.publish } : {}),
                       ...(action.pullRequest ? { pullRequest: action.pullRequest } : {}),
+                      ...(action.githubComment ? { githubComment: action.githubComment } : {}),
                     }
                   : card,
               ),

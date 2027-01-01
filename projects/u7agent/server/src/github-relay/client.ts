@@ -7,6 +7,7 @@ import { startRequestDeadline } from "../request-deadline";
 import { SerialLock } from "../serial-lock";
 import {
   GithubCandidateCreatedSchema,
+  GithubCommentPostSchema,
   GithubPublicationSchema,
   GithubPullRequestCommentsSchema,
   GithubPullRequestContentSchema,
@@ -15,6 +16,8 @@ import {
   GithubRelayRejection,
   GithubRelayRepositorySchema,
   type GithubCandidateCreated,
+  type GithubCommentPost,
+  type GithubCommentPostBody,
   type GithubPublication,
   type GithubPullRequestComments,
   type GithubPullRequestContent,
@@ -72,6 +75,15 @@ export interface GithubRelayClient {
   createPullRequest(id: string): Promise<GithubPublication>;
   /** GitHub の状態と照合する。書き込みはしない */
   checkPublication(id: string): Promise<GithubPublication>;
+  /** 宛先を確かめ、投稿する内容を固定する。書き込みはしない */
+  prepareComments(input: GithubCommentPostBody, signal?: AbortSignal): Promise<GithubCommentPost>;
+  commentPost(id: string): Promise<GithubCommentPost>;
+  /** 承認を待つ内容を捨てる。始めた投稿は止まらない */
+  discardComments(id: string): Promise<void>;
+  /** ユーザーが承認した後にだけ呼ぶ */
+  postComments(id: string): Promise<GithubCommentPost>;
+  /** GitHub の状態と照合する。書き込みはしない */
+  checkComments(id: string): Promise<GithubCommentPost>;
 }
 
 /** 未設定なら undefined。GitHub 連携を使えない配備として扱う */
@@ -135,6 +147,12 @@ export function createGithubRelayClient(options: {
     return parse(GithubPublicationSchema, await request(path, { method: action ? "POST" : "GET" }, timeoutMs));
   };
 
+  const commentPost = async (id: string, action = "", timeoutMs = REQUEST_TIMEOUT_MS): Promise<GithubCommentPost> => {
+    if (action) await syncApp();
+    const path = `/v1/comment-posts/${encodeURIComponent(id)}${action}`;
+    return parse(GithubCommentPostSchema, await request(path, { method: action ? "POST" : "GET" }, timeoutMs));
+  };
+
   /** 中継は App をメモリにだけ持つので、再起動や登録の変更に毎回追いつかせる */
   const syncLock = new SerialLock();
   // 並行させると、先に読んだ古い登録が後から中継へ書き戻される
@@ -195,6 +213,17 @@ export function createGithubRelayClient(options: {
     executePublication: (id) => publication(id, "/execute", PUBLISH_TIMEOUT_MS),
     createPullRequest: (id) => publication(id, "/pull-request", PUBLISH_TIMEOUT_MS),
     checkPublication: (id) => publication(id, "/check", GITHUB_TIMEOUT_MS),
+    async prepareComments(input, signal) {
+      await syncApp(signal);
+      const init = { method: "POST", body: JSON.stringify(input) };
+      return parse(GithubCommentPostSchema, await request("/v1/comment-posts", init, READ_TIMEOUT_MS, signal));
+    },
+    commentPost: (id) => commentPost(id),
+    async discardComments(id) {
+      await request(`/v1/comment-posts/${encodeURIComponent(id)}`, { method: "DELETE" }, REQUEST_TIMEOUT_MS);
+    },
+    postComments: (id) => commentPost(id, "/execute", PUBLISH_TIMEOUT_MS),
+    checkComments: (id) => commentPost(id, "/check", READ_TIMEOUT_MS),
   };
 }
 

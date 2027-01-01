@@ -200,7 +200,7 @@
 
 `networkAccess` は bash の外向き HTTPS の実効状態（`{ mode, approved, approval? }`）。`approval` は会話の通信モード（`ask` / `auto`）で、`mode` が `ask` のときだけ載る。`mode` は環境の `PI_SANDBOX_NETWORK_POLICY`（`allow` / `ask` / `deny`）、`approved` はこの会話の承認が立っているか。承認は BFF のメモリだけにあり、停止・会話削除・sweep で戻る。クライアントは拒否済みカードの「許可に変更」を `mode === "ask" && !approved` のときだけ出し、押した後の表示にもこの値を使う。詳細は [sandbox.md](sandbox.md#セッション単位の-egress-ポリシー承認) と [api-session-turns.md](api-session-turns.md#post-apisessionsidnetwork-accessapprove)。
 
-`githubPublish` は「GitHub 連携」のオン / オフ。エージェントのツールの許可リストに GitHub のツール（`github_pull_request` / `github_read`）が 1 つも無い会話では省略する。
+`githubPublish` は「GitHub 連携」のオン / オフ。エージェントのツールの許可リストに GitHub のツール（正は `server/src/wait-total.ts` の `GITHUB_TOOL_NAMES`）が 1 つも無い会話では省略する。
 
 JSONL が破損している（SDK が追記する entry type / message role を store が知らない、途中の行が壊れている等）セッションを開く要求は 409（store のパスを含む文言）で拒否する。原本は書き換えず、一覧にも残る（[session-files.md](session-files.md#会話の保存)）。開けなかったときのクライアントの移り先は [frontend.md](frontend.md#クライアントの-effect-契約) を参照。
 

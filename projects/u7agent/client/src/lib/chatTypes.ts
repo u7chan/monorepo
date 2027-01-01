@@ -7,6 +7,7 @@ import type {
   HistoryContextState,
   HistoryPage,
   MessageMetrics,
+  GithubCommentCard,
   GithubPullRequestCard,
   PublishApproval,
   RunOutcome,
@@ -36,6 +37,7 @@ export type ToolCard = {
   publish?: PublishApproval;
   /** PR 作成の承認カードの中身。載る時点は `publish` と同じ */
   pullRequest?: GithubPullRequestCard;
+  githubComment?: GithubCommentCard;
 };
 
 export type Bubble = {

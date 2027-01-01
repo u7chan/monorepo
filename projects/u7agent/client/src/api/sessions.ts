@@ -135,9 +135,9 @@ export function createSpaceApi(spaceId: string) {
           param: { id, toolCallId, publicationId },
         }),
       ),
-    approvePullRequest: (id: string, toolCallId: string, json: { publicationId: string; pin: string }) =>
+    approveGithub: (id: string, toolCallId: string, json: { publicationId: string; pin: string }) =>
       read<unknown>(session["github-approvals"][":toolCallId"].approve.$post({ param: { id, toolCallId }, json })),
-    declinePullRequest: (id: string, toolCallId: string, publicationId: string) =>
+    declineGithub: (id: string, toolCallId: string, publicationId: string) =>
       read<unknown>(
         session["github-approvals"][":toolCallId"].decline.$post({
           param: { id, toolCallId },

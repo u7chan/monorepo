@@ -105,6 +105,7 @@ function setup() {
     credentials,
     publications: { recover: async () => {} } as never,
     reader: createGithubReader(app),
+    comments: { recover: async () => {} } as never,
   });
   const privateKey = hub.credentials.privateKey.export({ type: "pkcs1", format: "pem" }).toString();
   const relay = createGithubRelayClient({

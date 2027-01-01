@@ -4,7 +4,7 @@
  */
 import { Type, type Static } from "typebox";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
-import type { PendingQuestionKind } from "./session-record";
+import { isGithubApproval, type PendingQuestionKind } from "./session-record";
 import {
   ASK_USER_DESCRIPTION_MAX,
   ASK_USER_HEADER_MAX,
@@ -169,6 +169,14 @@ export function parseAskUserAnswers(details: unknown): AskUserAnswer[] | undefin
   return answers;
 }
 
+/** 公開の承認の回答。可否だけを写す */
+export function approvalAnswersOf(details: unknown): AskUserAnswer[] | undefined {
+  return parseAskUserAnswers(details)?.map(({ index, approval }) => ({
+    index,
+    ...(approval === undefined ? {} : { approval }),
+  }));
+}
+
 /** 質問の上限検証。違反は人間が読める 1 文で返し、ツールはこれを throw する */
 export function validateAskUserQuestions(questions: readonly AskUserQuestion[]): string | undefined {
   if (questions.length < ASK_USER_QUESTIONS_MIN || questions.length > ASK_USER_QUESTIONS_MAX) {
@@ -209,7 +217,7 @@ export function validateAskUserAnswers(
   kind: PendingQuestionKind = "ask_user",
 ): string | undefined {
   // 候補の ID を受けないこの経路では、どの候補への回答かを確かめられない
-  if (kind === "github_pull_request") return "a pull request must be answered through its approval API";
+  if (isGithubApproval(kind)) return "a GitHub approval must be answered through its approval API";
   if (answers.length !== questions.length) return "answers must cover every question";
   const seen = new Set<number>();
   for (const answer of answers) {

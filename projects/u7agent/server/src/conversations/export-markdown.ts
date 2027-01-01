@@ -4,6 +4,7 @@
  */
 import { splitAttachedFiles } from "../attachments";
 import { formatJstDateTime } from "../jst";
+import { githubCommentOf, type GithubCommentRecord } from "../github-comment-card";
 import { githubPullRequestOf, type GithubPullRequestRecord } from "../github-pull-request-card";
 import { publishCardOf, type PublishCard } from "../publish-approval";
 import type { SecretMasker } from "../redact";
@@ -296,6 +297,35 @@ function renderPullRequest({ pullRequest, answers }: GithubPullRequestRecord): s
   return details(target ? "🔀 PR への追加の承認" : "🔀 PR 作成の承認", lines.join("\n"));
 }
 
+const COMMENT_STATUS = {
+  waiting: "未着手",
+  posting: "投稿中",
+  posted: "投稿済み",
+  not_posted: "投稿していません",
+  needs_check: "投稿できたかを確認できていません",
+} as const;
+
+/** コメント投稿の承認。投稿した全文は、承認した内容として残す */
+function renderComments({ githubComment, answers }: GithubCommentRecord): string {
+  const { repository, pullRequest, comments, result } = githubComment;
+  const approval = answers?.[0]?.approval;
+  const lines = [
+    `- **宛先:** ${repository} の PR #${pullRequest.number}`,
+    `- **回答:** ${approval === undefined ? "（回答なしで終了）" : approval ? "投稿する" : "やめる"}`,
+    ...comments.flatMap(({ body, replyTo }, index) => {
+      const state = result?.items[index];
+      const target = replyTo ? `\`${replyTo.path}\` の指摘（${replyTo.url}）への返信` : "全体コメント";
+      return [
+        "",
+        `**${index + 1}. ${target}**${state ? ` — ${COMMENT_STATUS[state.status]}${state.url ? ` ${state.url}` : ""}${state.error ? `（${state.error}）` : ""}` : ""}`,
+        "",
+        ...body.split(/\r?\n/).map((line) => `> ${line}`),
+      ];
+    }),
+  ];
+  return details("💬 コメント投稿の承認", lines.join("\n"));
+}
+
 function renderToolCall(
   part: Record<string, unknown>,
   results: Map<string, Record<string, unknown>>,
@@ -313,6 +343,8 @@ function renderToolCall(
   if (publishCard) return renderPublish(publishCard);
   const pullRequestCard = githubPullRequestOf(name, result?.details, masker);
   if (pullRequestCard) return renderPullRequest(pullRequestCard);
+  const commentCard = githubCommentOf(name, result?.details, masker);
+  if (commentCard) return renderComments(commentCard);
   const skill = classifySkillRead(part.arguments, { cwd, toolName: name });
   if (skill) {
     const failed = result?.isError === true ? "（失敗）" : "";

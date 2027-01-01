@@ -260,6 +260,70 @@ export const GithubPullRequestCommentsSchema = GithubPullRequestSummarySchema.ex
 
 export type GithubPullRequestComments = z.infer<typeof GithubPullRequestCommentsSchema>;
 
+export const GITHUB_COMMENT_LIMITS = { comments: 30, totalLength: 100_000 } as const;
+
+export const GithubCommentPostBodySchema = z.object({
+  owner: z.string(),
+  repo: z.string(),
+  number: z.number().int().positive().max(999_999_999),
+  comments: z.array(
+    z.object({
+      /** 返信するインラインコメントの ID。省くと PR 全体へのコメント */
+      replyTo: z
+        .string()
+        .regex(/^[1-9]\d{0,14}$/)
+        .optional(),
+      body: z.string(),
+    }),
+  ),
+});
+
+export type GithubCommentPostBody = z.infer<typeof GithubCommentPostBodySchema>;
+
+/** 返信先のスレッドの先頭 */
+export const GithubCommentTargetSchema = z.object({
+  id: z.string(),
+  url: z.string(),
+  author: z.string(),
+  path: z.string(),
+  /** ファイル全体への指摘では null */
+  line: z.number().int().nullable(),
+  excerpt: z.string(),
+});
+
+/**
+ * 1 件の状態: `waiting` (未着手) / `posting` (書込中) / `posted` / `not_posted` (投稿していない)
+ * / `needs_check` (投稿できたか判断できない)
+ */
+export const GithubCommentStateSchema = z.object({
+  status: z.enum(["waiting", "posting", "posted", "not_posted", "needs_check"]),
+  url: z.string().nullable(),
+  error: z.string().nullable(),
+});
+
+export type GithubCommentState = z.infer<typeof GithubCommentStateSchema>;
+
+/** 1 つの PR へまとめて投稿するコメント。固定してから 1 回だけ実行できる */
+export const GithubCommentPostSchema = z.object({
+  id: z.uuid(),
+  stage: z.enum(["prepared", "posting", "finished"]),
+  repository: GithubCandidateSchema.shape.repository,
+  pullRequest: z.object({ number: z.number().int().positive(), url: z.string(), title: z.string() }),
+  items: z.array(
+    GithubCommentStateSchema.extend({
+      body: z.string(),
+      replyTo: GithubCommentTargetSchema.nullable(),
+      /** GitHub への書き込みを始めた時刻 */
+      startedAt: z.string().nullable(),
+    }),
+  ),
+  /** 承認を待つ期限 */
+  expiresAt: z.string(),
+  updatedAt: z.string(),
+});
+
+export type GithubCommentPost = z.infer<typeof GithubCommentPostSchema>;
+
 /** 送った内容を直せば通る拒否。`message` は理由と対処で、エージェントへそのまま返す */
 export class GithubRelayRejection extends Error {
   readonly statusCode = 422;

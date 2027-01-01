@@ -13,6 +13,7 @@ import { httpError } from "../src/errors";
 import { prepareGithubCandidate } from "../src/github-candidate";
 import { createGithubCandidateStore } from "../src/github-relay/candidates";
 import { createGithubRelayClient, type GithubAppSource } from "../src/github-relay/client";
+import { createGithubComments } from "../src/github-relay/comments";
 import { createGitRunner, type GitResult, type GitRun, type RunGit } from "../src/github-relay/git-runner";
 import { createGithubApp } from "../src/github-relay/github-app";
 import { GITHUB_RELAY_LIMITS, GithubRelayRejection, type GithubRelayLimits } from "../src/github-relay/protocol";
@@ -277,6 +278,7 @@ export async function fixture(
     credentials,
     publications,
     reader: createGithubReader(app),
+    comments: await createGithubComments({ dir: join(workDir, "comment-posts"), app, now: () => clock }),
   });
   const relay = createGithubRelayClient({
     baseUrl: "http://relay.test",

@@ -1,19 +1,21 @@
 /**
- * 会話からの PR 作成のうち、画面から呼ぶ操作。可否の判定、PIN での承認、公開した後の確認とやり直しを持つ。
+ * 会話からの GitHub への書き込みのうち、画面から呼ぶ操作。可否の判定、PIN での承認、公開した後の確認とやり直しを持つ。
  * 契約は docs/github-relay.md#会話からの利用 を正とする。
  */
 import { httpError } from "./errors";
 import type { GithubCandidateSandbox } from "./github-candidate";
+import { commentStateOf, maskCommentState } from "./github-comment-card";
 import { maskPublicationState, publicationStateOf } from "./github-pull-request-card";
 import type { GithubPullRequestHost } from "./github-pull-request-tool";
 import type { GithubSettingsService } from "./github-settings";
 import type { GithubRelayClient } from "./github-relay/client";
-import type { GithubPublication } from "./github-relay/protocol";
+import type { GithubCommentPost, GithubPublication } from "./github-relay/protocol";
 import { networkAccessMode } from "./network-access";
 import type { SecretMasker } from "./redact";
 import type {
   ApproveGithubPullRequestBody,
   DeclineGithubPullRequestBody,
+  GithubCommentPostState,
   GithubPublicationState,
   GithubRepositoriesResponse,
 } from "./schema";
@@ -82,14 +84,14 @@ export class GithubPublishService {
     toolCallId: string,
     { publicationId, pin }: ApproveGithubPullRequestBody,
   ): Promise<void> {
-    const result = await this.#options.store.approvePullRequest(record, { toolCallId, publicationId }, () =>
+    const result = await this.#options.store.approveGithub(record, { toolCallId, publicationId }, () =>
       this.#options.settings.requirePin(pin),
     );
     requireAnswered(result);
   }
 
   decline(record: SessionRecord, toolCallId: string, { publicationId }: DeclineGithubPullRequestBody): void {
-    requireAnswered(this.#options.store.declinePullRequest(record, { toolCallId, publicationId }));
+    requireAnswered(this.#options.store.declineGithub(record, { toolCallId, publicationId }));
   }
 
   async state(id: string): Promise<GithubPublicationState> {
@@ -99,6 +101,14 @@ export class GithubPublishService {
   /** GitHub と照合する。書き込みはしないので PIN を求めない */
   async check(id: string): Promise<GithubPublicationState> {
     return this.#masked(await this.#relay().checkPublication(id));
+  }
+
+  async commentState(id: string): Promise<GithubCommentPostState> {
+    return this.#maskedComments(await this.#relay().commentPost(id));
+  }
+
+  async checkComments(id: string): Promise<GithubCommentPostState> {
+    return this.#maskedComments(await this.#relay().checkComments(id));
   }
 
   /** ブランチだけが公開された状態から PR を作る。書き込むので、最初の承認と同じ条件を課す */
@@ -129,6 +139,11 @@ export class GithubPublishService {
     const reason = this.#options.settings.publishBlockedReason();
     if (reason !== undefined) throw httpError(409, reason);
     if (!this.available()) throw httpError(409, "この環境では、会話から GitHub を使えません");
+  }
+
+  #maskedComments(post: GithubCommentPost): GithubCommentPostState {
+    const state = commentStateOf(post);
+    return this.#options.masker ? maskCommentState(state, this.#options.masker) : state;
   }
 
   #masked(publication: GithubPublication): GithubPublicationState {

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { GithubCommentStateSchema, GithubCommentTargetSchema } from "../github-relay/protocol";
 import { GithubPinBodySchema } from "./settings";
 
 const GithubPersonSchema = z.object({ name: z.string(), email: z.string() });
@@ -61,6 +62,28 @@ export const GithubPullRequestCardSchema = z.object({
   ended: z.enum(["off", "expired", "stopped"]).optional(),
 });
 export type GithubPullRequestCard = z.infer<typeof GithubPullRequestCardSchema>;
+
+/** 承認した後の投稿の状態。`items` はカードの `comments` と同じ順 */
+export const GithubCommentPostStateSchema = z.object({
+  finished: z.boolean(),
+  items: z.array(GithubCommentStateSchema),
+});
+export type GithubCommentPostState = z.infer<typeof GithubCommentPostStateSchema>;
+
+/** コメント投稿の承認カード。中継が固定した宛先と全文を載せる。持ち方は `GithubPullRequestCardSchema` と同じ */
+export const GithubCommentCardSchema = z.object({
+  /** 中継の投稿の ID */
+  publicationId: z.uuid(),
+  sessionId: z.string(),
+  repository: z.string(),
+  pullRequest: z.object({ number: z.number().int().positive(), url: z.string(), title: z.string() }),
+  /** `replyTo` が null のものは PR 全体へのコメント */
+  comments: z.array(z.object({ body: z.string(), replyTo: GithubCommentTargetSchema.nullable() })),
+  expiresAt: z.number(),
+  result: GithubCommentPostStateSchema.optional(),
+  ended: GithubPullRequestCardSchema.shape.ended,
+});
+export type GithubCommentCard = z.infer<typeof GithubCommentCardSchema>;
 
 /** 回答する候補も指定する。古いカードの要求を、入れ替わった別の候補への回答にしない */
 export const DeclineGithubPullRequestBodySchema = z.object({ publicationId: z.uuid() });
