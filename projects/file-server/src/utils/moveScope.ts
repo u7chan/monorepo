@@ -27,7 +27,10 @@ export function isPrivateHomeRoot(virtualPath: string): boolean {
   return parts[0] === "private" && parts.length === 2
 }
 
-export function isWithinVirtualPath(root: string, virtualPath: string): boolean {
+export function isWithinVirtualPath(
+  root: string,
+  virtualPath: string,
+): boolean {
   return virtualPath === root || virtualPath.startsWith(`${root}/`)
 }
 

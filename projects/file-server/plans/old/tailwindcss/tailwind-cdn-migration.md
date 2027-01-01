@@ -1,9 +1,11 @@
 # Tailwind CSS v4 CDN導入
 
 ## 概要
+
 現在インラインCSSで定義されているスタイルを、Tailwind CSS v4 CDNに置き換える。既存のデザインとレイアウトを維持しつつ、クラスベースのスタイリングに移行する。
 
 ## CDN
+
 ```
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -13,6 +15,7 @@
 ## 現行スタイルからの移行対応
 
 ### PageShellコンポーネントのスタイル置換
+
 現在のインラインCSSスタイルをTailwindクラスに変換：
 
 - **基本レイアウト**: `box-border`フォントファミリ、最大幅、余白、背景色
@@ -47,6 +50,7 @@
 ## 変換マッピング
 
 ### 基本スタイル
+
 - `* { box-sizing: border-box; }` → `box-border`クラス適用
 - `font-family` → `font-sans`クラス
 - `max-width: 1200px` → `max-w-7xl`
@@ -54,6 +58,7 @@
 - `padding: 20px` → `p-5`
 
 ### カラーパレット
+
 - 背景 `#f5f5f5` → `bg-gray-50`
 - 白背景 → `bg-white`
 - リンク色 `#0066cc` → `text-blue-600`
@@ -62,12 +67,14 @@
 - ホバー削除 `#a32929` → `hover:bg-red-700`
 
 ### コンポーネントスタイル
+
 - コンテナ: `bg-white p-5 rounded-lg shadow-sm`
 - ボタン: `px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 cursor-pointer`
 - 入力欄: `px-2 py-2 border border-gray-300 rounded`
 - エラー通知: `bg-red-50 text-red-700 p-4 rounded border-l-4 border-red-700`
 
 ## 注意点
+
 - 既存のhtmx機能に影響を与えないこと
 - レスポンシブデザインを維持すること
 - カスタムアニメーション（`slideIn`）はTailwindのアニメーションクラスで再現
@@ -75,6 +82,7 @@
 - 既存のクラス名との衝突を避ける
 
 ## 期待される成果
+
 - メンテナンス性の向上（クラスベーススタイリング）
 - 一貫したデザインシステム
 - 将来的なカスタマイズの容易さ

@@ -25,14 +25,14 @@ Bun + Hono + HTMX で構築されたWebベースのファイルサーバー/マ�
 
 ## 技術スタック
 
-| カテゴリ | 技術 |
-|---------|------|
-| ランタイム | [Bun](https://bun.sh) |
-| フレームワーク | [Hono](https://hono.dev) |
-| フロントエンド | [HTMX](https://htmx.org) + [Tailwind CSS](https://tailwindcss.com) v4 |
-| バリデーション | [Zod](https://zod.dev) |
-| 言語 | TypeScript + JSX |
-| リンター/フォーマッター | [Biome](https://biomejs.dev) |
+| カテゴリ                | 技術                                                                  |
+| ----------------------- | --------------------------------------------------------------------- |
+| ランタイム              | [Bun](https://bun.sh)                                                 |
+| フレームワーク          | [Hono](https://hono.dev)                                              |
+| フロントエンド          | [HTMX](https://htmx.org) + [Tailwind CSS](https://tailwindcss.com) v4 |
+| バリデーション          | [Zod](https://zod.dev)                                                |
+| 言語                    | TypeScript + JSX                                                      |
+| リンター/フォーマッター | [Biome](https://biomejs.dev)                                          |
 
 ## ディレクトリ構成
 
@@ -50,12 +50,12 @@ UPLOAD_DIR/
 
 ### バーチャルパスと実パスの対応
 
-| バーチャルパス | 説明 |
-|---|---|
-| `` (空) | ルート: synthetic `[public, private]` を返す |
-| `public/...` | `UPLOAD_DIR/public/...` に解決 |
-| `private/...` | auth 無効: `UPLOAD_DIR/private/...` に解決 / auth 有効: ロールに応じてスコープ制限 |
-| `private/<username>/...` | 当該ユーザーのみアクセス可（admin は全ユーザーにアクセス可） |
+| バーチャルパス           | 説明                                                                               |
+| ------------------------ | ---------------------------------------------------------------------------------- |
+| `` (空)                  | ルート: synthetic `[public, private]` を返す                                       |
+| `public/...`             | `UPLOAD_DIR/public/...` に解決                                                     |
+| `private/...`            | auth 無効: `UPLOAD_DIR/private/...` に解決 / auth 有効: ロールに応じてスコープ制限 |
+| `private/<username>/...` | 当該ユーザーのみアクセス可（admin は全ユーザーにアクセス可）                       |
 
 ### プロジェクト構成
 
@@ -117,16 +117,16 @@ tests/
 
 ### 外部公開配信（認証不要）
 
-| メソッド | パス | 説明 |
-|---------|------|------|
-| GET | `/public/*` | `UPLOAD_DIR/public/` のファイルを直接配信（HTML/XHTML/SVG を含む） |
+| メソッド | パス        | 説明                                                               |
+| -------- | ----------- | ------------------------------------------------------------------ |
+| GET      | `/public/*` | `UPLOAD_DIR/public/` のファイルを直接配信（HTML/XHTML/SVG を含む） |
 
 ### ファイルビューアにおける HTML/XHTML/SVG の挙動
 
-| スコープ | ソース表示 | レンダリング表示ボタン | ダウンロードボタン |
-|---------|-----------|----------------------|------------------|
-| `public/` | ✓ | ✓ `/public/...` を新しいタブで開く | ✓ |
-| `private/` | ✓ | ✓ サンドボックス化された `/file/preview/...` を新しいタブで開く | ✓ |
+| スコープ   | ソース表示 | レンダリング表示ボタン                                          | ダウンロードボタン |
+| ---------- | ---------- | --------------------------------------------------------------- | ------------------ |
+| `public/`  | ✓          | ✓ `/public/...` を新しいタブで開く                              | ✓                  |
+| `private/` | ✓          | ✓ サンドボックス化された `/file/preview/...` を新しいタブで開く | ✓                  |
 
 - HTML/XHTML/SVG はスコープによらずビューア内ではソース（テキスト）表示する。
 - レンダリング表示ボタンは新しいタブで開く。`public/` は実際の配信 URL（`/public/...`）、`private/` は `GET /file/preview/...` を経由する。
@@ -136,10 +136,10 @@ tests/
 
 ### ファイルビューアにおける Markdown の挙動
 
-| スコープ | ソース表示 / 編集 | プレビューボタン | ダウンロードボタン |
-|---------|------------------|------------------|------------------|
-| `public/` | ✓ | ✓ `/file/preview/...` を新しいタブで開く | ✓ |
-| `private/` | ✓ | ✓ `/file/preview/...` を新しいタブで開く | ✓ |
+| スコープ   | ソース表示 / 編集 | プレビューボタン                         | ダウンロードボタン |
+| ---------- | ----------------- | ---------------------------------------- | ------------------ |
+| `public/`  | ✓                 | ✓ `/file/preview/...` を新しいタブで開く | ✓                  |
+| `private/` | ✓                 | ✓ `/file/preview/...` を新しいタブで開く | ✓                  |
 
 - 対象は `text/markdown` / `text/x-markdown` と、拡張子 `.md` / `.markdown` / `.mdown` / `.mkd` / `.mkdn`。
 - ビューア内は従来どおりソース（テキスト）表示で、そのまま編集できる。プレビューは新しいタブで開く。
@@ -152,27 +152,27 @@ tests/
 
 ### REST API（認証必須 ※auth有効時）
 
-| メソッド | パス | 説明 |
-|---------|------|------|
-| GET | `/api/*` | バーチャルパスのファイル/ディレクトリ一覧取得 |
-| POST | `/api/upload` | ファイルアップロード（複数ファイル可、最大10件） |
-| POST | `/api/delete` | ファイル/ディレクトリ削除 |
-| POST | `/api/file` | 空ファイル作成 |
-| POST | `/api/mkdir` | ディレクトリ作成 |
-| POST | `/api/rename` | ファイル/ディレクトリのリネーム |
-| GET | `/api/move/picker` | 移動先ディレクトリピッカー（HTMX） |
-| POST | `/api/move` | ファイル/ディレクトリ移動（`public` ⇄ 自分の `private` のクロススコープ移動を含む） |
-| POST | `/api/update` | ファイル更新（テキスト編集保存） |
+| メソッド | パス               | 説明                                                                                |
+| -------- | ------------------ | ----------------------------------------------------------------------------------- |
+| GET      | `/api/*`           | バーチャルパスのファイル/ディレクトリ一覧取得                                       |
+| POST     | `/api/upload`      | ファイルアップロード（複数ファイル可、最大10件）                                    |
+| POST     | `/api/delete`      | ファイル/ディレクトリ削除                                                           |
+| POST     | `/api/file`        | 空ファイル作成                                                                      |
+| POST     | `/api/mkdir`       | ディレクトリ作成                                                                    |
+| POST     | `/api/rename`      | ファイル/ディレクトリのリネーム                                                     |
+| GET      | `/api/move/picker` | 移動先ディレクトリピッカー（HTMX）                                                  |
+| POST     | `/api/move`        | ファイル/ディレクトリ移動（`public` ⇄ 自分の `private` のクロススコープ移動を含む） |
+| POST     | `/api/update`      | ファイル更新（テキスト編集保存）                                                    |
 
 #### 移動（Move）
 
 `POST /api/move` は `public/` と `private/` をまたぐ移動を、操作者自身の private ホームとの間でのみ許可する。
 
-| 操作者 | クロススコープ移動で使える private 側 |
-|--------|--------------------------------------|
-| `user` | `private/<自分のusername>`（ホーム自身またはその配下） |
-| `admin` | `private/<自分のusername>`（他ユーザーのホームとの間は `CrossUser` で拒否） |
-| auth 無効（anonymous） | `private/` 全体（ユーザー境界がないため） |
+| 操作者                 | クロススコープ移動で使える private 側                                       |
+| ---------------------- | --------------------------------------------------------------------------- |
+| `user`                 | `private/<自分のusername>`（ホーム自身またはその配下）                      |
+| `admin`                | `private/<自分のusername>`（他ユーザーのホームとの間は `CrossUser` で拒否） |
+| auth 無効（anonymous） | `private/` 全体（ユーザー境界がないため）                                   |
 
 - 同一スコープ内の移動は従来どおり。admin の `private/alice` → `private/bob` のようなユーザー間移動も引き続き可能
 - `public` / `private` / `private/<username>` の根そのものはクロススコープ移動のソースにできない（`InvalidSource`）
@@ -185,9 +185,9 @@ tests/
 
 #### 読み出し（公開配信）
 
-| メソッド | パス | 説明 |
-|---------|------|------|
-| GET | `/public/<path>` | 認証不要。`UPLOAD_DIR/public/<path>` をそのまま配信（HTML/XHTML/SVG を含む） |
+| メソッド | パス             | 説明                                                                         |
+| -------- | ---------------- | ---------------------------------------------------------------------------- |
+| GET      | `/public/<path>` | 認証不要。`UPLOAD_DIR/public/<path>` をそのまま配信（HTML/XHTML/SVG を含む） |
 
 - `Content-Type` は拡張子から推定する（`mime-types`）。未知の拡張子は `application/octet-stream`
 - パスは URL セグメントごとに1回だけパーセントエンコードする（`100%.txt` → `/public/100%25.txt`）
@@ -205,9 +205,9 @@ tests/
 
 #### ヘルスチェック
 
-| メソッド | パス | 説明 |
-|---------|------|------|
-| GET | `/healthz` | 認証不要。`public/`・`private/` が読み書き実行可能なら `{"status":"ok"}`、不可なら 503 |
+| メソッド | パス       | 説明                                                                                   |
+| -------- | ---------- | -------------------------------------------------------------------------------------- |
+| GET      | `/healthz` | 認証不要。`public/`・`private/` が読み書き実行可能なら `{"status":"ok"}`、不可なら 503 |
 
 #### 名前空間と分離の限界
 
@@ -218,19 +218,19 @@ tests/
 
 ### HTMLルート
 
-| メソッド | パス | 説明 |
-|---------|------|------|
-| GET | `/` | ディレクトリブラウズ（メインUI） |
-| GET | `/browse` | ディレクトリ一覧（HTMX部分更新用） |
-| GET | `/file` | ファイルビューアー表示 |
-| GET | `/file/raw` | ファイルのプレビュー配信（HTML/XHTML/SVG は 403 ブロック） |
-| GET | `/file/preview/*` | HTML/XHTML/SVG のサンドボックスプレビューと Markdown のレンダリングプレビュー（新しいタブで開く） |
-| GET | `/file/download` | ファイルをダウンロード（`Content-Disposition: attachment`、全ファイル種別対応） |
-| GET | `/file/archive` | 表示中ディレクトリ配下を Zip でダウンロード |
-| GET | `/login` | ログイン画面 |
-| GET | `/favicon.ico` `/favicon.svg` `/apple-touch-icon.png` `/icons/*` `/manifest.webmanifest` | ファビコン・PWAアイコン・マニフェスト（認証不要） |
-| POST | `/login` | ログイン処理 |
-| POST | `/logout` | ログアウト処理 |
+| メソッド | パス                                                                                     | 説明                                                                                              |
+| -------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| GET      | `/`                                                                                      | ディレクトリブラウズ（メインUI）                                                                  |
+| GET      | `/browse`                                                                                | ディレクトリ一覧（HTMX部分更新用）                                                                |
+| GET      | `/file`                                                                                  | ファイルビューアー表示                                                                            |
+| GET      | `/file/raw`                                                                              | ファイルのプレビュー配信（HTML/XHTML/SVG は 403 ブロック）                                        |
+| GET      | `/file/preview/*`                                                                        | HTML/XHTML/SVG のサンドボックスプレビューと Markdown のレンダリングプレビュー（新しいタブで開く） |
+| GET      | `/file/download`                                                                         | ファイルをダウンロード（`Content-Disposition: attachment`、全ファイル種別対応）                   |
+| GET      | `/file/archive`                                                                          | 表示中ディレクトリ配下を Zip でダウンロード                                                       |
+| GET      | `/login`                                                                                 | ログイン画面                                                                                      |
+| GET      | `/favicon.ico` `/favicon.svg` `/apple-touch-icon.png` `/icons/*` `/manifest.webmanifest` | ファビコン・PWAアイコン・マニフェスト（認証不要）                                                 |
+| POST     | `/login`                                                                                 | ログイン処理                                                                                      |
+| POST     | `/logout`                                                                                | ログアウト処理                                                                                    |
 
 ## セットアップ
 
@@ -259,11 +259,11 @@ bun run hash-password 'your-password'
 
 ### 環境変数
 
-| 変数 | 説明 | デフォルト |
-|------|------|-----------|
-| `UPLOAD_DIR` | ファイル保存ルートディレクトリ | `./tmp` |
-| `AUTH_DIR` | 認証メタデータ保存ディレクトリ。設定時に認証有効 | 未設定 |
-| `INITIAL_ADMIN_PASSWORD` | 初回 bootstrap 時のみ使う `admin` パスワード。既存の有効な `admin` がいる場合は無視 | 未設定 |
+| 変数                     | 説明                                                                                | デフォルト |
+| ------------------------ | ----------------------------------------------------------------------------------- | ---------- |
+| `UPLOAD_DIR`             | ファイル保存ルートディレクトリ                                                      | `./tmp`    |
+| `AUTH_DIR`               | 認証メタデータ保存ディレクトリ。設定時に認証有効                                    | 未設定     |
+| `INITIAL_ADMIN_PASSWORD` | 初回 bootstrap 時のみ使う `admin` パスワード。既存の有効な `admin` がいる場合は無視 | 未設定     |
 
 `AUTH_DIR` を設定すると、初回起動時に次の2ファイルが自動作成される。
 
@@ -331,6 +331,7 @@ bun run hash-password 'alice-password'
 ```
 
 認証時のパスとスコープの対応:
+
 - `role: "user"`: `private/<username>/` のみアクセス可
 - `role: "admin"`: 全スコープにアクセス可
 
@@ -375,12 +376,12 @@ done
 
 APIパスも変更されている:
 
-| 旧パス | 新パス |
-|---|---|
-| `GET /api/` (一般ユーザー) | `GET /api/private/<username>/` |
-| `GET /api/` (admin) | `GET /api/private/` |
+| 旧パス                            | 新パス                                    |
+| --------------------------------- | ----------------------------------------- |
+| `GET /api/` (一般ユーザー)        | `GET /api/private/<username>/`            |
+| `GET /api/` (admin)               | `GET /api/private/`                       |
 | アップロード `path: "<username>"` | アップロード `path: "private/<username>"` |
-| アーカイブ `?path=<username>` | アーカイブ `?path=private/<username>` |
+| アーカイブ `?path=<username>`     | アーカイブ `?path=private/<username>`     |
 
 ## Docker
 

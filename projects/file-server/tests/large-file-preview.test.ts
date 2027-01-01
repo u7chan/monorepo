@@ -68,7 +68,9 @@ describe("GET /file - oversized text files", () => {
 
     const { text } = await getViewer(app, "private/big.log")
 
-    expect(text).toContain('href="/file/raw?path=private%2Fbig.log&amp;as=text"')
+    expect(text).toContain(
+      'href="/file/raw?path=private%2Fbig.log&amp;as=text"',
+    )
     expect(text).toContain("Open full text")
     expect(text).not.toContain('id="file-viewer-copy-button"')
     expect(text).not.toContain('title="Copy all"')
