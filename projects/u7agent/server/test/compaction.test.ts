@@ -441,7 +441,7 @@ test("手動圧縮は開始 resync → compaction → 終端 resync → status �
   assert.equal(end.type === "resync" ? end.data.status : undefined, "completed");
   assert.equal(end.type === "resync" ? end.data.compactionStartedAt : undefined, undefined, "終端では起点を落とす");
   assert.equal(end.type === "resync" ? end.data.compactions.length : 0, 1);
-  assert.equal(status.type === "status" ? status.data.text : "", "会話を圧縮しました（1回目）");
+  assert.equal(status.type === "status" ? status.data.text : "", "コンテキストを圧縮しました（1回目）");
 
   // 同期応答も終端と同じ状態を返し、排他は保存完了まで保持される
   assert.deepEqual(result, { sessionId: record.id, status: "completed" });
@@ -462,7 +462,7 @@ test("手動圧縮は開始 resync → compaction → 終端 resync → status �
 
 for (const [failure, status, text] of [
   ["too-small", 400, "まだ要約できる古い会話がありません"],
-  ["already", 409, "会話はすでに圧縮されています"],
+  ["already", 409, "コンテキストはすでに圧縮されています"],
 ] as const) {
   test(`手動圧縮の ${failure} は ${status} を返し、compaction を配らず終端 resync と status を配る`, async () => {
     const { store, record } = await createFixture(withManual({ failure }));
@@ -496,14 +496,14 @@ test("未知の失敗は詳細を配らず 500 に倒す", async () => {
 
   await assert.rejects(
     () => store.compact(record),
-    (error: StoreError) => error.statusCode === 500 && error.message === "会話の圧縮に失敗しました",
+    (error: StoreError) => error.statusCode === 500 && error.message === "コンテキストの圧縮に失敗しました",
   );
 
   assert.deepEqual(
     events.map((entry) => entry.type),
     ["resync", "resync", "status"],
   );
-  assert.equal(events[2].type === "status" ? events[2].data.text : "", "会話の圧縮に失敗しました");
+  assert.equal(events[2].type === "status" ? events[2].data.text : "", "コンテキストの圧縮に失敗しました");
 
   await store.close();
 });
@@ -644,7 +644,7 @@ test("保存待ちの間は送信・設定変更・二重圧縮・stop が割り
     "stop がキューを捨てるので pump は走らず、回収後の resync で閉じる",
   );
   const finished = events.at(-2);
-  assert.equal(finished?.type === "status" ? finished.data.text : "", "会話を圧縮しました（1回目）");
+  assert.equal(finished?.type === "status" ? finished.data.text : "", "コンテキストを圧縮しました（1回目）");
 
   await store.close();
 });
@@ -675,7 +675,7 @@ test("保存に失敗しても compaction と終端 resync を配り、同期 PO
   const status = events[3];
   assert.match(
     status.type === "status" ? status.data.text : "",
-    /^会話を圧縮しましたが、保存に失敗しました: /,
+    /^コンテキストを圧縮しましたが、保存に失敗しました: /,
     "別タブ (同期 POST を呼ばない購読者) にも保存失敗を配る",
   );
   assert.equal(store.payload(record).compactions.length, 1);

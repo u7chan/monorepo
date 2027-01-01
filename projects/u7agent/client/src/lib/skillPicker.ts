@@ -5,8 +5,8 @@
 
 import {
   popoverAvailableHeight,
-  popoverLeft,
   popoverOpensAbove,
+  popoverRightAlignedLeft,
   popoverTop,
   popoverWidth,
   type PopoverAnchor,
@@ -38,7 +38,7 @@ export function skillPickerLayout(
   return { above, maxHeight: Math.min(cap, popoverAvailableHeight(anchor, viewport.height, above)) };
 }
 
-/** ポップアップの左端 (共有計算の別名)。スキル一覧は説明を持つ幅広の面なので、上限だけが固有 */
-export const skillPickerLeft = popoverLeft;
+/** ポップアップの左端 (共有計算の別名)。右寄りの「＋」から開く幅広の面なので、右端をそろえる */
+export const skillPickerLeft = popoverRightAlignedLeft;
 /** ポップアップの上端 (共有計算の別名)。`height` は高さの上限を当てた後に測った実際の高さ */
 export const skillPickerTop = popoverTop;

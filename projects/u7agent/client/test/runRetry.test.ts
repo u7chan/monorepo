@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 
 import test from "node:test";
 import {
-  blockedButtonsNotice,
   retryableRunError,
+  retryBlockedNotice,
   runErrorFrom,
   runRetryBlockedReason,
   RUN_RETRY_LABEL,
@@ -78,23 +78,6 @@ test("音声の操作中は再実行を遮り、理由に音声を出す", () =>
   assert.equal(runRetryBlockedReason({ ...open, sending: true, voiceInput: "録音中" }), "送信中", "送信は先に見る");
 });
 
-test("押せない理由の行は無効な操作の名前を実際のものに揃える", () => {
-  assert.equal(blockedButtonsNotice({}), undefined);
-  assert.equal(blockedButtonsNotice({ compact: "実行中" }), "今は圧縮できません（実行中）");
-  assert.equal(
-    blockedButtonsNotice({ retry: "添付のアップロード中" }),
-    "今は再実行できません（添付のアップロード中）",
-    "再実行だけが無効なときに圧縮を押せないと誤案内しない",
-  );
-  assert.equal(
-    blockedButtonsNotice({ compact: "送信中", retry: "送信中" }),
-    "今は圧縮も再実行もできません（送信中）",
-    "同じ理由は 1 つに畳む",
-  );
-  assert.equal(
-    blockedButtonsNotice({ compact: "実行中", retry: "添付のアップロード中" }),
-    "今は圧縮も再実行もできません（実行中、添付のアップロード中）",
-  );
+test("再実行を押せない理由を 1 行の文にする", () => {
+  assert.equal(retryBlockedNotice("添付のアップロード中"), "今は再実行できません（添付のアップロード中）");
 });
-
-// --- 配線 ---

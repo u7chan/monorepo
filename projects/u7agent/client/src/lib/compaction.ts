@@ -17,7 +17,7 @@ const REASON_LABELS: Record<string, string> = {
 export function compactConfirmRequest(): ConfirmRequest {
   return {
     kind: "confirm",
-    title: "会話を圧縮",
+    title: "コンテキストを圧縮",
     body: ["元のメッセージは GUI から戻せません。要約の生成にモデルの利用料金がかかります。"],
     confirmLabel: "圧縮する",
     danger: true,
@@ -32,7 +32,7 @@ export function compactionReasonLabel(reason?: string): string | undefined {
 export function compactionDividerLabel(compaction: Pick<CompactionInfo, "reason" | "tokensBefore">): string {
   const from = `${formatTokens(compaction.tokensBefore)} tokens から`;
   const reason = compactionReasonLabel(compaction.reason);
-  return `ここで会話を圧縮しました（${reason ? `${reason}: ${from}` : from}）`;
+  return `ここでコンテキストを圧縮しました（${reason ? `${reason}: ${from}` : from}）`;
 }
 
 export function compactionSummaryHeading(compaction: CompactionInfo, index: number): string {

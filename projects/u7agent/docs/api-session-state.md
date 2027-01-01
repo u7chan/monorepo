@@ -35,7 +35,7 @@ GET /api/sessions/:id/history?limit=50&before=<itemId>
 - assistant item の `assistantId` は BFF が保存時に写した応答IDで、ライブの delta / ツールと同じ値。旧保存データではキーを省略する
 - assistant item の `agent` は応答時のエージェントの `id` と `name`。旧履歴は応答者を特定できる範囲で補い、特定できない場合はキーを省略する。
 - assistant item の `model` は生成元モデル（`provider/model`）。`null` はモデル情報なし（旧履歴 / provider が報告しない）、user item はキーを省略する。セッションの現在モデルで補わない（切替前の応答に別のモデルを付けない）
-- 文脈のリセットの境界は `{ "kind": "context-reset", "id", "at"? }` の item で、`at` は entry の時刻を読めたときだけ載る。境界より前のメッセージは `context: "reset"` になり、`summarized` / `excluded` より優先する。`messageCount` / `summarizedMessageCount` / `activeContextStartId` はリセット以降だけを数える（旧履歴を含めた件数は一覧の `messageCount`）。ページは最新の境界の id を `contextResetId` に載せる（無ければ省略）。契約は [compaction.md](compaction.md#文脈のリセット)
+- コンテキストのクリアの境界は `{ "kind": "context-reset", "id", "at"? }` の item で、`at` は entry の時刻を読めたときだけ載る。境界より前のメッセージは `context: "reset"` になり、`summarized` / `excluded` より優先する。`messageCount` / `summarizedMessageCount` / `activeContextStartId` はリセット以降だけを数える（旧履歴を含めた件数は一覧の `messageCount`）。ページは最新の境界の id を `contextResetId` に載せる（無ければ省略）。契約は [compaction.md](compaction.md#コンテキストのクリア)
 - item の `id` は SDK entry の id（id を持たない旧履歴だけ `legacy-<entry index>`）。`context` は `active`（現在も生の context にある）/ `summarized`（最新の compaction の `firstKeptEntryId` より手前）/ `excluded`（`context_edit` で外れた）で、判定は [compaction.md](compaction.md#全履歴の表示閲覧と段階読み込み) を正とする
 - user item には、その発言の送信ID `sendId`（送信応答と同じ値）と、発言を注入した実行の `runId` が載る。同じ実行に複数の送信が属するため、送信の識別には `sendId` を使う。実行時の対応表（SDK メッセージ → 送信ID / 実行ID）を先に引き、再起動後は JSONL の entry に写した注記（`u7agentSendId` / `u7agentRunId`。[session-files.md](session-files.md#sendsjson-と送信id--実行id-の注記)）から復元する。クライアントはこの値で自分の送信エコーを他クライアントの同一文面 item と区別し、`run_start` やページ適用で正しい item へ吸収する。対応が無い旧保存データの item だけが、文書化済みの本文正規形（+ 送信時点の位置 `since`）での縮退対象になる（[frontend.md](frontend.md)）。未送信（[api-session-turns.md](api-session-turns.md#delete-apisessionsidunsentsendid)）の item は存在しないため、同一文面の item が別 run で載っていても吸収されない
 - user item のうち、実行を開始した送信にだけ `runDurationMs` / `runOutcome` が載る（追加入力へは複製しない）。値は `run_end` と同じ定義（キュー待ちと回答待ち（`ask_user` と承認 `request_network_access` の実行区間、公開の承認の回答待ち）を含めず、`run_end.status` を終端の `completed` / `stopped` / `error` へ絞ったもの）で、そのターン最後の応答のメタ行（`Done 1m 20s`）に使う。BFF の再起動 / アイドル sweep の後もアプリ DB から読み戻す。終了の記録が無い実行では両方とも載らず、クライアントはセグメントごと出さない（[run-lifecycle.md](run-lifecycle.md#状態)）。
@@ -124,7 +124,7 @@ GET /api/sessions/:id/history?limit=50&before=<itemId>
 // response (200): セッションペイロード
 ```
 
-- **文脈が空**（`session.messages` が空）のときだけ。リセット / 履歴クリアの直後と、まだ送信していない会話が該当する。文脈が残っていれば 409 で、文脈をリセットしてからやり直させる。payload の `agentSettable` が可否の正で、クライアントは件数から自前で判定しない。
+- **文脈が空**（`session.messages` が空）のときだけ。コンテキストのクリア / 履歴クリアの直後と、まだ送信していない会話が該当する。文脈が残っていれば 409 で、コンテキストをクリアしてからやり直させる。payload の `agentSettable` が可否の正で、クライアントは件数から自前で判定しない。
 - 履歴・会話 ID / URL・タイトル・ピン・通知・作業フォルダ・添付・未送信・**Model / Effort** は変えない。エージェント定義の Model / Effort は作成時の初期値だけ、の原則を保つ。
 - 適用は新しいスナップショット（`agentId` / `agent` / `promptSnapshot` / スキルとツールの許可リスト）で SDK セッションを作り直す（復元と同じ経路）。リセット境界がブランチの root なので、作り直した SDK の文脈も空のまま。ツール・スキル・システムプロンプトは次の送信から新しい定義になる。
 - 同じ `agentId` は SDK を作り直さない no-op。ただし実行中・回答待ち・キュー待ち・圧縮中・停止処理中・片付け中・文脈ありの判定は先に通す（no-op で busy / 文脈ありを迂回させない）。no-op はイベントを発行せず、現在の payload を返す。

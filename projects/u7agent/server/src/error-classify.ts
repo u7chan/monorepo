@@ -99,7 +99,7 @@ export function runErrorAction(code: RunErrorCode): string | undefined {
       // 復旧は入力欄の上のモデル名で会話モデルを選び直す経路だけなので、そちらを名指しする。
       return "入力欄の上のモデル名から、この会話のモデルを選び直してください";
     case "context_overflow":
-      return "会話を圧縮するか、新しいチャットで短い入力から再実行してください";
+      return "コンテキストを圧縮するか、新しいチャットで短い入力から再実行してください";
     case "rate_limit":
       return "時間をおいて再実行してください";
     case "unknown":

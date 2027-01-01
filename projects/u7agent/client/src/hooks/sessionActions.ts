@@ -433,6 +433,6 @@ export async function resetContextChat(
     await reset(id, { historyTail });
   } catch (error) {
     if (sessionIdRef.current !== id) return;
-    dispatch({ type: "setActivity", text: `文脈をリセットできませんでした。${messageFor(error)}` });
+    dispatch({ type: "setActivity", text: `コンテキストをクリアできませんでした。${messageFor(error)}` });
   }
 }

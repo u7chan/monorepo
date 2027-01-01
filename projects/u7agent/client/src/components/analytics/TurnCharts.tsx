@@ -332,7 +332,7 @@ export function TurnCharts({
           <ChartRow
             frame={frame}
             viewport={viewport}
-            title="文脈の大きさ"
+            title="コンテキストの大きさ"
             note={
               contextWindow
                 ? `最大 ${formatTokens(maxContext)} / 現在のモデルの上限 ${formatTokens(contextWindow)}（${Math.round((maxContext / contextWindow) * 100)}%）`

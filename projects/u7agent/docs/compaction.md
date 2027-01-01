@@ -12,7 +12,7 @@ pi SDK はコンテキストが上限に近づくと会話を自動で compactio
 
 | 項目 | 仕様 |
 | --- | --- |
-| 区切り | 圧縮イベントごとに 1 行出す。例 `ここで会話を圧縮しました（自動: 68k tokens から）`。文言は `client/src/lib/compaction.ts` の純関数が持ち、singleColumn（portrait / landscape）でも出す |
+| 区切り | 圧縮イベントごとに 1 行出す。例 `ここでコンテキストを圧縮しました（自動: 68k tokens から）`。文言は `client/src/lib/compaction.ts` の純関数が持ち、singleColumn（portrait / landscape）でも出す |
 | 理由 | `manual` = 手動 / `threshold` = 自動 / `overflow` = 上限超過。区切りと要約一覧の両方で区別する |
 | 数値 | 区切りに出すのは `tokensBefore`（pi TUI と同じ）と、圧縮にかかった時間（`CompactionInfo.durationMs` を `formatDurationMs` で整形した値。summary の右端で `要約` の左に、ラベルを付けずに出す。測るのは手動 / 自動の両方で、失敗・中止のときは区切りごと出さないため載らない。ラベルを付けないのは区切りの文が何の時間かを説明しているため）。`estimatedTokensAfter` は推定値であり Context ゲージ（provider 実測）と食い違って見えるため出さない。DTO には保持する |
 | 要約 | 各区切りを折りたたみ（既定は畳む）にし、その圧縮の要約を「N回目」の通し番号付きで出す。過去の圧縮も発生位置で読める |
@@ -43,9 +43,9 @@ pi SDK はコンテキストが上限に近づくと会話を自動で compactio
 
 ### 押せる条件
 
-実効 busy（実行中・キュー待ち・圧縮中）・送信中・設定変更中は押せない。これに加えて、現行の文脈にモデルへ渡る内容が無いとき（文脈のリセット / 履歴クリアの直後）も押せない。空の文脈では `compact()` が必ず `Nothing to compact` になるため、確認ダイアログを出してから断るのではなくボタンごと無効にする。この間は理由の行を出さない（入力するまで続く状態なので状態行へ説明を常設せず、隣のリセットも同じ条件で薄くなる）。可否は payload の `canResetContext`（現行の文脈にモデルへ渡る内容があるか）の否定で判定し、クライアントはメッセージ件数から自前で判定しない。
+実効 busy（実行中・キュー待ち・圧縮中）・送信中・設定変更中は押せない。これに加えて、現行の文脈にモデルへ渡る内容が無いとき（コンテキストのクリア / 履歴クリアの直後）も押せない。空の文脈では `compact()` が必ず `Nothing to compact` になるため、確認ダイアログを出してから断るのではなくボタンごと無効にする。押せない理由は「＋」メニューの説明行に出す（状態行には常設せず、composer の高さを動かさない）。可否は payload の `canResetContext`（現行の文脈にモデルへ渡る内容があるか）の否定で判定し、クライアントはメッセージ件数から自前で判定しない。
 
-空でない文脈では、押せば成功するかは決まらない（下の表のとおり境界次第）。そこは従来どおり押した結果の理由（`まだ要約できる古い会話がありません` / `会話はすでに圧縮されています`）で示す。
+空でない文脈では、押せば成功するかは決まらない（下の表のとおり境界次第）。そこは従来どおり押した結果の理由（`まだ要約できる古い会話がありません` / `コンテキストはすでに圧縮されています`）で示す。
 
 ### 実行できるかどうかは総量では決まらない
 
@@ -89,7 +89,7 @@ SDK は `compaction_end` を `compact()` の解決**前**に同期で emit す�
 | 場面 | 順序 |
 | --- | --- |
 | 開始 | `resync` のみ（payload は `status: "compacting"` + `compactionStartedAt`）。client は resync の status から activity（`会話を整理中…`）と runStatus / 開始時刻を導出する（既存の running / queued / error / stopped と同じ流儀）。開始専用の `status` イベントは要らない |
-| 成功 | listener は entry を控えて `compaction` を配るだけ（resync は配らない）→ `await session.compact()`（SDK はこの時点で entry を `SessionManager.inMemory` へ append 済み）→ **排他（`compacting` と `compactionStartedAt`）は保存が終わるまで保持したまま** `await persist()`（BFF が JSONL を書く）→ 直後に `record.persistError` をローカル変数へ控える → フラグを解放 → 終端 `resync`（payload の status は実効状態。`compactionStartedAt` は載せない）→ `status`（保存結果で文言を分ける。`会話を圧縮しました（N回目）` / `会話を圧縮しましたが、保存に失敗しました: <マスク済みの理由>`）→ queue があれば 1 回だけ pump |
+| 成功 | listener は entry を控えて `compaction` を配るだけ（resync は配らない）→ `await session.compact()`（SDK はこの時点で entry を `SessionManager.inMemory` へ append 済み）→ **排他（`compacting` と `compactionStartedAt`）は保存が終わるまで保持したまま** `await persist()`（BFF が JSONL を書く）→ 直後に `record.persistError` をローカル変数へ控える → フラグを解放 → 終端 `resync`（payload の status は実効状態。`compactionStartedAt` は載せない）→ `status`（保存結果で文言を分ける。`コンテキストを圧縮しました（N回目）` / `コンテキストを圧縮しましたが、保存に失敗しました: <マスク済みの理由>`）→ queue があれば 1 回だけ pump |
 | 失敗・中止 | listener は何も配らない（履歴が変わらないので `compaction` を配らない）→ `finally` で解放 → **終端 `resync`**（compacting の解除を別タブ・復帰に伝えるため）→ `status`（理由）。entry が append されていないので `persist` は不要 |
 | 別タブ / reload / 再接続 | 初期 GET と `resync` の payload（`status` + `compactionStartedAt`）を正とする。同期 POST の応答だけに依存しない |
 
@@ -112,7 +112,7 @@ SDK 例外は完全一致で分類する。SDK の文言はそのまま配らず
 | SDK の例外 | HTTP | `status` の文言 |
 | --- | --- | --- |
 | `Nothing to compact (session too small)` | 400 | まだ要約できる古い会話がありません |
-| `Already compacted` | 409 | 会話はすでに圧縮されています |
+| `Already compacted` | 409 | コンテキストはすでに圧縮されています |
 | 中止（abort / `Compaction cancelled`） | 409 | 圧縮を中止しました |
 | 未知の例外 | 500 | 会話の圧縮に失敗しました |
 
@@ -121,28 +121,28 @@ SDK 例外は完全一致で分類する。SDK の文言はそのまま配らず
 保存失敗は「要約生成の失敗」ではなく「**圧縮済みだが保存失敗**」なので:
 
 - 同期 POST は `セッションの保存に失敗しました: <マスク済みの理由>` の 500 を返す
-- 終端 `status` は `会話を圧縮しましたが、保存に失敗しました: <マスク済みの理由>` を配り、同期 POST を呼んでいない別タブにも同じ内容を伝える
+- 終端 `status` は `コンテキストを圧縮しましたが、保存に失敗しました: <マスク済みの理由>` を配り、同期 POST を呼んでいない別タブにも同じ内容を伝える
 - health の `dirty` にも従来どおり出る
 
 受入条件は「保存に成功したときだけ reload 後も残る。失敗は 500 + dirty」。`setNotify` と同じく、API の成功応答を保存成功とみなさない（[session-files.md](session-files.md)）。
 
 圧縮にはリクエストの signal を繋がない（タブを閉じても継続し、再接続の resync で揃う）。
 
-## 文脈のリセット
+## コンテキストのクリア
 
-履歴を消さずに、以降の会話だけを新しい文脈にする。サイドバーの「会話履歴をクリア」（履歴ごと削除）と、圧縮（要約で置き換える）のどちらとも違い、**リセットより前の発言と要約はモデルへ渡さず、画面には残す**。ボタンは状態行の圧縮ボタンの隣に置き（アイコンだけなので、読み上げ名で圧縮と区別する）、押した時点で、要約も渡さなくなること・要約を作らないため課金されないこと・元に戻せないこと・ファイルと添付が残ることを伝えて確認する。Undo と slash コマンドは持たない（確認で足りる軽さにしたいが、取り消しの状態を持つほどの操作ではない）。
+履歴を消さずに、以降の会話だけを新しい文脈にする。サイドバーの「会話履歴をクリア」（履歴ごと削除）と、圧縮（要約で置き換える）のどちらとも違い、**クリアより前の発言と要約はモデルへ渡さず、画面には残す**。操作は入力欄の「＋」メニューで圧縮の隣に置き、3 つの違いを説明行で示す（[ui-layout.md](ui-layout.md#入力欄の主ボタン送信と停止)）。押した時点で、要約も渡さなくなること・要約を作らないため課金されないこと・元に戻せないこと・ファイルと添付が残ることを伝えて確認する。Undo と slash コマンドは持たない（確認で足りる軽さにしたいが、取り消しの状態を持つほどの操作ではない）。
 
 - **方式:** SDK のセッションの現行ブランチを新しい root から始め直し、その root にだけ境界の entry（`custom`）を置く。以前の entry は同じファイルに残る。モデルの入力は現行ブランチから組まれるため、旧本文も旧要約も旧ファイル操作の記録も入らない。`custom` entry 自体はモデルに渡らない。
 - **採らなかった案:** 各メッセージへ `context_edit` を追記する方式は、圧縮の要約を context から外せないため、次の圧縮の入力に旧要約が混ざる。投影用と SDK 用で entry 列を二重に持つ方式は、保存が SDK の entry 列をそのまま書くため、短い列で JSONL を書き直して履歴を失う契約を足してしまう。境界を持つ現方式は保存の契約も復元も変えない（再起動後も境界以降だけが context に戻る）。
-- **確認と競合:** 確認した時点の履歴末尾（payload の `historyTail`）を要求に載せ、排他を取った後にもサーバーが照合する。確認の間に会話が進んでいれば 409 で再確認させ、新しい発言まで文脈外にしない。実行中・キュー待ち・圧縮中・設定変更中・片付け中も 409。境界の保存が確定するまでは、スキル展開の待ちを含む送信・圧縮・設定変更も 409 にし、保存に失敗したときは境界とタイトルの材料の変更を取り除いて 500 を返す（表示・実行・再起動後の文脈がリセット前に揃う。圧縮のようにライブの結果を残さない）。境界は保存の直列化の中で適用するので、先行の保存だけが境界を書く経路は無い。
+- **確認と競合:** 確認した時点の履歴末尾（payload の `historyTail`）を要求に載せ、排他を取った後にもサーバーが照合する。確認の間に会話が進んでいれば 409 で再確認させ、新しい発言まで文脈外にしない。実行中・キュー待ち・圧縮中・設定変更中・片付け中も 409。境界の保存が確定するまでは、スキル展開の待ちを含む送信・圧縮・設定変更も 409 にし、保存に失敗したときは境界とタイトルの材料の変更を取り除いて 500 を返す（表示・実行・再起動後の文脈がクリア前に揃う。圧縮のようにライブの結果を残さない）。境界は保存の直列化の中で適用するので、先行の保存だけが境界を書く経路は無い。
 - **押せる条件:** 実行中・キュー待ち・圧縮中・送信中・設定変更中でなく、現行の文脈にモデルへ渡る内容（メッセージまたは要約）がある間だけ。可否は payload の `canResetContext` で、クライアントは件数から自前で判定しない。
-- **表示:** 境界に「ここから新しい文脈（上の会話はモデルに渡りません）」の区切りを出し、上の発言は薄暗く「文脈外」タグを付ける。「要約済み」と違い、要約が残らないことをタグで区別する。圧縮より前に読み込んだ古いページも、境界の位置から分類し直す（件数ではなく位置で決める。payload と履歴ページは最新の境界の id（`contextResetId`）を載せ、境界が変わった後は、リセット前に要求した古いページを適用しない）。Context ゲージはリセット前の値を引き継がない。0・推定・不明のどれになるかは SDK の値に従う。
-- **圧縮との関係:** 過去の圧縮の区切りと通算の回数は残る。現在有効な範囲（「要約済み」の判定）はリセット以降だけで決める。
-- **空文脈の間だけエージェントを選び直せる:** リセット直後はモデルへ渡る内容が無いため、同じ会話のまま別のエージェントへ交代できる（[api-session-state.md](api-session-state.md#patch-apisessionsidagent)）。確認ダイアログには選ばせず、リセット後の入力欄で選び直せることを伝える。交代するとプロンプト / ツール / スキルはその時点の定義で作り直され、次の送信から効く（モデル / Effort は変えない）
-- **変えないもの:** 会話の ID と URL、設定、作業フォルダのファイル、添付、使用量の履歴、タイトル。リセットの操作自体はエージェントも変えない（直後に別途交代できる）。タイトルは [session-title.md](session-title.md#文脈のリセットとの関係) のとおり、自動要約がまだ試行されていない会話に限り、リセット前の依頼を材料から外して次の依頼から要約させる。
+- **表示:** 境界に「ここから新しいコンテキスト（上の会話はモデルに渡りません）」の区切りを出し、上の発言は薄暗く「コンテキスト外」タグを付ける。「要約済み」と違い、要約が残らないことをタグで区別する。圧縮より前に読み込んだ古いページも、境界の位置から分類し直す（件数ではなく位置で決める。payload と履歴ページは最新の境界の id（`contextResetId`）を載せ、境界が変わった後は、クリア前に要求した古いページを適用しない）。Context ゲージはクリア前の値を引き継がない。0・推定・不明のどれになるかは SDK の値に従う。
+- **圧縮との関係:** 過去の圧縮の区切りと通算の回数は残る。現在有効な範囲（「要約済み」の判定）はクリア以降だけで決める。
+- **空文脈の間だけエージェントを選び直せる:** クリア直後はモデルへ渡る内容が無いため、同じ会話のまま別のエージェントへ交代できる（[api-session-state.md](api-session-state.md#patch-apisessionsidagent)）。確認ダイアログには選ばせず、クリア後の入力欄で選び直せることを伝える。交代するとプロンプト / ツール / スキルはその時点の定義で作り直され、次の送信から効く（モデル / Effort は変えない）
+- **変えないもの:** 会話の ID と URL、設定、作業フォルダのファイル、添付、使用量の履歴、タイトル。クリアの操作自体はエージェントも変えない（直後に別途交代できる）。タイトルは [session-title.md](session-title.md#コンテキストのクリアとの関係) のとおり、自動要約がまだ試行されていない会話に限り、クリア前の依頼を材料から外して次の依頼から要約させる。
 - **対象外:** 引き継ぎのメモ・エクスポートは明示操作で全履歴を使う既存の機能のままにする。
 
-DTO は [api-session-state.md](api-session-state.md#get-apisessionsidhistory)、API は [api-session-runtime.md](api-session-runtime.md#post-apisessionsidcontextreset)、保存は [persistence.md](persistence.md#文脈のリセットの保存) を正とする。
+DTO は [api-session-state.md](api-session-state.md#get-apisessionsidhistory)、API は [api-session-runtime.md](api-session-runtime.md#post-apisessionsidcontextreset)、保存は [persistence.md](persistence.md#コンテキストのクリアの保存) を正とする。
 
 ## 環境変数（検証用）
 
@@ -162,7 +162,7 @@ pnpm check   # lint → format:check → 型チェック → テスト → ク�
 
 - `server/test/compaction.test.ts` — auto / 手動の両方を通す。stub の `compact()` で `compaction_start` / `compaction_end` を発火させ、payload（要約の分離・`beforeMessageIndex`・複数回・`firstKeptEntryId` が metadata entry を指す場合・マスク）と SSE イベントを固定する。手動は開始 `resync` → `compaction` → 終端 `resync` → `status` の順序、400 / 409 / 500 の分類、二重 POST・`updateSettings`・`stop` との競合、保存待ちの割り込み、削除中 / close 中の抑止、永続化と保存失敗、キューと pump を固定する。実 API は呼ばない
 - `server/test/session-history.test.ts` — 全履歴の投影（`active` / `summarized` / `excluded`、複数回の compaction、`firstKeptEntryId` が metadata entry を指す場合、context_edit の除外、マスク）と、カーソル型ページネーション（重複・欠落なし、不明カーソルの 400、route の limit / 404）を固定する。実 API は呼ばない
-- `server/test/context-reset.test.ts` / `server/test/context-reset-sdk.test.ts` — 文脈のリセット。stub でストアの契約（履歴の保持・再起動後の復元・確認後の競合・保存失敗の巻き戻し・送信との排他・タイトルの材料・分岐）を、実 SDK + 偽プロバイダーで次の入力に旧本文と旧要約が出ないことと、境界を取り除けることを固定する
+- `server/test/context-reset.test.ts` / `server/test/context-reset-sdk.test.ts` — コンテキストのクリア。stub でストアの契約（履歴の保持・再起動後の復元・確認後の競合・保存失敗の巻き戻し・送信との排他・タイトルの材料・分岐）を、実 SDK + 偽プロバイダーで次の入力に旧本文と旧要約が出ないことと、境界を取り除けることを固定する
 - `server/test/compaction-cut.test.ts` — SDK 公開の `findCutPoint` / `estimateTokens` で、上表のカット可否を固定する（実 API は呼ばない）
 - `client/test/compaction.test.ts` — 区切り / 要約一覧のラベル整形と手動圧縮の確認文言を純関数として固定し、確認してから要求を出す順序をソース走査で固定する（DOM は使わない）
 - `client/test/chatToolReducer.test.ts` / `client/test/chatHistoryReducer.test.ts` / `client/test/chatQueueReducer.test.ts` / `client/test/chatRunReducer.test.ts` — `compaction` の取り込み、`resync` からの compacting / 開始時刻 / activity の導出と終端での解除、圧縮中の `queued`、run をまたぐ解除を固定する

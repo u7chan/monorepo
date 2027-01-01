@@ -195,7 +195,7 @@ function ContextDetails({ data }: { data: SessionAnalytics }) {
     <details className="overflow-hidden rounded-lg border border-line text-1xs">
       <summary className="disclosure-summary flex cursor-pointer items-center gap-1.5 px-3 py-2 font-semibold text-ink-strong transition-colors outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-focus focus-visible:ring-inset singleColumn:min-h-11">
         <DisclosureChevronIcon />
-        応答ごとの文脈の大きさ
+        応答ごとのコンテキストの大きさ
       </summary>
       <table className="w-full border-collapse tabular-nums">
         <thead>

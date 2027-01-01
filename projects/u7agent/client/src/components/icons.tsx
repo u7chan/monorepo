@@ -570,6 +570,23 @@ export function BoltIcon() {
   );
 }
 
+export function ClipIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="size-4"
+    >
+      <path d="M9.9 4.3 5.2 9a2.1 2.1 0 0 0 3 3l4.4-4.4a3.4 3.4 0 0 0-4.8-4.8L3.4 7.2a4.7 4.7 0 0 0 0 6.7" />
+    </svg>
+  );
+}
+
 /** チャットのスキル一覧 (入力補助)。行の印は「一覧」で示す (スキルの種類は文字で出る) */
 export function SkillListIcon() {
   return (

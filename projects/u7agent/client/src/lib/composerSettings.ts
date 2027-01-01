@@ -92,12 +92,10 @@ export type ComposerSettings = {
   disabled: boolean;
   /** 設定変更通信中は送信も待たせる */
   changing: boolean;
-  /** 手動圧縮ボタンを押せない (実効 busy / 送信中 / 設定変更中 / 文脈が空) */
-  compactDisabled: boolean;
-  /** 押せない理由。状態行の下に 1 行で出し (touch でも読める)、aria-describedby の参照先にもする */
-  compactDisabledReason?: string;
-  /** 文脈のリセットを押せない (圧縮と同じ実効 busy に加え、モデルに渡る内容が無いとき) */
-  resetContextDisabled?: boolean;
+  /** 圧縮・クリアを押せない理由 (実効 busy / 送信中 / 設定変更中)。「＋」メニューの説明行に出す */
+  busyReason?: string;
+  /** モデルに渡る内容が無い (圧縮もコンテキストのクリアも、押しても必ず断られる) */
+  contextEmpty?: boolean;
   /** 未作成チャットで有効なモデルが無いときの、送信しても作成できない理由 */
   sendBlockedReason?: string;
 };
@@ -127,16 +125,12 @@ export function compactionBusy(runStatus: string): boolean {
   return sessionBusy(runStatus);
 }
 
-/** 手動圧縮を押せない理由。順序は実際に遮っているもの (圧縮中 > 実行中 > 送信中 > 設定変更中) */
-function compactDisabledReason(input: {
-  runStatus: string;
-  sending: boolean;
-  settingsChanging: boolean;
-}): string | undefined {
-  if (input.runStatus === "compacting") return "圧縮中";
-  if (compactionBusy(input.runStatus)) return "実行中";
-  if (input.sending) return "送信中";
-  if (input.settingsChanging) return "設定の変更中";
+/** 会話への操作を押せない理由。順序は実際に遮っているもの (圧縮中 > 実行中 > 送信中 > 設定変更中) */
+function busyReason(input: { runStatus: string; sending: boolean; settingsChanging: boolean }): string | undefined {
+  if (input.runStatus === "compacting") return "圧縮中のため使えません";
+  if (compactionBusy(input.runStatus)) return "実行中のため使えません";
+  if (input.sending) return "送信中のため使えません";
+  if (input.settingsChanging) return "設定の変更中のため使えません";
   return undefined;
 }
 
@@ -215,12 +209,10 @@ export function deriveComposerSettings(input: ComposerSettingsInput): ComposerSe
     effortNotice: option ? undefined : "使用モデルに応じて補正されます",
     disabled: stopVisible || sending || settingsChanging,
     changing: settingsChanging,
-    // 送信の通信中も止める (送信と同時に押すと run の開始と競合する)。文脈が空なら SDK が必ず
-    // Nothing to compact で断るので先に止める。ゲージや推定値では止めない (可否は境界で決まる)
-    compactDisabled: compactionBusy(chat.runStatus) || sending || settingsChanging || !chat.canResetContext,
-    compactDisabledReason: compactDisabledReason({ runStatus: chat.runStatus, sending, settingsChanging }),
-    // 理由の行は圧縮と共有する (実行中などは同じ文言で足りる)。内容が無いときはどちらのボタンも無効になるだけ
-    resetContextDisabled: compactionBusy(chat.runStatus) || sending || settingsChanging || !chat.canResetContext,
+    // 送信の通信中も止める (送信と同時に押すと run の開始と競合する)。ゲージや推定値では止めない
+    // (圧縮の可否は境界で決まる)
+    busyReason: busyReason({ runStatus: chat.runStatus, sending, settingsChanging }),
+    contextEmpty: !chat.canResetContext,
     sendBlockedReason:
       pendingQuestions > 0
         ? `上の質問に回答してください（${pendingQuestions}件）`

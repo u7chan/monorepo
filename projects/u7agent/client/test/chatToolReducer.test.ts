@@ -261,7 +261,7 @@ test("compaction イベントは同じ entry を差し替えながら回数と�
   const state = chatReducer(initialChatState, { type: "resync", payload: runningPayload() });
   const first = chatReducer(state, { type: "compaction", compaction: COMPACTION, count: 1 });
   assert.deepEqual(first.compactions, [COMPACTION]);
-  assert.equal(first.activity, "会話を圧縮しました（1回目）");
+  assert.equal(first.activity, "コンテキストを圧縮しました（1回目）");
 
   // 再送・リプレイで同じ entry が来たら重複させず差し替える
   const updated = { ...COMPACTION, beforeMessageIndex: 0 };
@@ -277,7 +277,7 @@ test("compaction イベントは同じ entry を差し替えながら回数と�
     second.compactions.map((item) => item.summary),
     ["古い会話の要約", "2回目の要約"],
   );
-  assert.equal(second.activity, "会話を圧縮しました（2回目）");
+  assert.equal(second.activity, "コンテキストを圧縮しました（2回目）");
   // メッセージの置き換えは resync が担う (イベントだけでは履歴を消さない)
   assert.equal(second.bubbles.length, state.bubbles.length);
 });

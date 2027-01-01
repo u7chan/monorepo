@@ -30,7 +30,6 @@ const props: ComposerProps = {
     thinkingLevels: [],
     disabled: false,
     changing: false,
-    compactDisabled: false,
   },
   agents: [agent],
   agentId: agent.id,
