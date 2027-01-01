@@ -1,5 +1,5 @@
-// 入力欄の主ボタン (送信 / 停止) の描画契約。入れ替わる条件と、押せる位置・読み上げ名を react-dom/server で固定する。
-// 実際の見た目 (主スロットの塗り / 控えの枠) と、送信直後の保留時間は GUI 受入で見る。
+// 入力欄の主ボタン (送信 / 停止) の描画契約。1 スロットで入れ替わる条件と読み上げ名を react-dom/server で固定する。
+// 送信直後の保留時間は GUI 受入で見る。
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createElement } from "react";
@@ -61,9 +61,6 @@ const startTag = (html: string, index: number): string =>
 
 const stopAt = (html: string): number => html.indexOf('aria-label="停止');
 const sendAt = (html: string): number => html.indexOf('aria-label="送信"');
-/** 停止のボタンが主スロットか控えか (見た目の class ではなく印で見る) */
-const stopSlot = (html: string): string | null =>
-  /data-stop-slot="([a-z]+)"/.exec(startTag(html, stopAt(html)))?.[1] ?? null;
 /** 開始タグが disabled か (className の `disabled:` と取り違えない) */
 const isDisabled = (tag: string): boolean => /\sdisabled(?:="")?[\s>]/.test(tag);
 
@@ -76,7 +73,7 @@ const attachment = (status: Attachment["status"]): Attachment => ({
   path: ".u7agent/uploads/s1/notes.md",
 });
 
-test("描画: 実行中で送るものが無いとき、送信と入れ替えて停止を主スロットに出す", () => {
+test("描画: 実行中で入力が空のとき、送信と入れ替えて停止だけを主スロットに出す", () => {
   // What: 押せる操作が停止だけの状態で、↑ を残さない (残すと押しても何も起きない)。
   const html = render({ stopVisible: true });
   const stop = stopAt(html);
@@ -84,37 +81,34 @@ test("描画: 実行中で送るものが無いとき、送信と入れ替えて
   assert.ok(sendAt(html) < 0, "送信は出さない");
   const tag = startTag(html, stop);
   assert.ok(tag.includes('type="button"'), "送信として submit させない");
-  assert.equal(stopSlot(html), "primary", "主スロットの見た目にする");
   assert.ok(html.includes("実行を中断します"), "何が起きるかを title に持つ");
 });
 
-test("描画: 実行中でも送るものがあれば、送信を主に残して停止を控えとして並べる", () => {
-  // What: 実行中の送信は待機キューへ積む経路なので、下書きがある間も停止を押せる位置に残す。
+test("描画: 実行中でも入力があれば送信だけを出し、停止を並べない", () => {
+  // What: 1 スロットで兼用し、入力開始で停止ボタンが増えて行がずれないようにする。
   const html = render({ stopVisible: true, suggestion });
-  const stop = stopAt(html);
   const send = sendAt(html);
-  assert.ok(stop >= 0 && send >= 0, "停止と送信の両方を出す");
-  assert.ok(stop < send, "停止を送信の左へ並べる");
-  assert.equal(stopSlot(html), "secondary", "主スロットの塗りは送信へ譲る");
+  assert.ok(stopAt(html) < 0, "控えの停止は出さない");
+  assert.ok(send >= 0, "送信を出す");
   const sendTag = startTag(html, send);
   assert.ok(sendTag.includes('type="submit"'), "送信は submit のまま");
   assert.ok(!isDisabled(sendTag), "送れるものがあるので押せる");
   assert.ok(html.includes("待機キューに積んでから送信します"), "押したときの意味を送信の側に書く");
 });
 
-test("描画: 実行中でも添付（アップロード済み）があれば送信を主に残す", () => {
-  // What: 送れるものの判定は本文 / 添付 / 定型チップの 3 経路。添付だけの送信も待機キューへ積める。
+test("描画: 実行中でも添付（アップロード済み）があれば送信だけを出す", () => {
+  // What: 入力ありの判定は本文 / 添付 / 定型チップの 3 経路。添付だけの送信も待機キューへ積める。
   const html = render({ stopVisible: true, attachments: [attachment("done")] });
   const send = sendAt(html);
+  assert.ok(stopAt(html) < 0, "停止は出さない");
   assert.ok(send >= 0, "送信を出す");
   assert.ok(!isDisabled(startTag(html, send)), "添付があるので押せる");
-  assert.equal(stopSlot(html), "secondary", "停止は控えに残す");
 });
 
-test("描画: 添付のアップロード中は停止を主スロットへ上げない", () => {
-  // What: アップロードが終われば送れるようになる (送信のスロットを先に破壊操作へ渡さない)。
+test("描画: 添付のアップロード中は送信を無効のまま保ち、停止へ切り替えない", () => {
+  // What: 添付を追加した直後に停止へ戻さず、アップロード完了で送信へそのまま進めるようにする。
   const html = render({ stopVisible: true, attachments: [attachment("uploading")] });
-  assert.equal(stopSlot(html), "secondary", "停止は控えのまま");
+  assert.ok(stopAt(html) < 0, "停止は出さない");
   assert.ok(isDisabled(startTag(html, sendAt(html))), "送信はアップロードが終わるまで無効");
 });
 
@@ -125,18 +119,25 @@ test("描画: 実行中でなければ停止を出さない", () => {
   assert.ok(sendAt(html) >= 0, "送信は出す");
 });
 
-test("描画: 回答待ち (送信が止まっている) では停止を主スロットへ上げない", () => {
-  // What: 主スロットの下の理由が「上の質問に回答してください」なのに、その隣で破壊操作を主役にしない。
-  const html = render({
+test("描画: 回答待ちで入力が空なら停止を主スロットへ出し、入力があれば無効な送信を出す", () => {
+  // What: 控えの停止を持たないため、回答待ちでも空なら停止でき、入力があれば送信を止めたまま理由を示す。
+  const reason = "上の質問に回答してください（1件）";
+  const emptyHtml = render({
     stopVisible: true,
-    settings: { ...props.settings, sendBlockedReason: "上の質問に回答してください（1件）" },
+    settings: { ...props.settings, sendBlockedReason: reason },
   });
-  const stop = stopAt(html);
-  const send = sendAt(html);
-  assert.ok(stop >= 0, "停止は押せる位置に残す");
-  assert.ok(send >= 0, "送信のスロットは残す (理由を添える先を消さない)");
-  assert.equal(stopSlot(html), "secondary", "停止を主スロットの見た目にしない");
-  assert.ok(isDisabled(startTag(html, send)), "送信は無効のまま");
+  assert.ok(stopAt(emptyHtml) >= 0, "空なら停止を押せる");
+  assert.ok(sendAt(emptyHtml) < 0, "送信は出さない");
+  assert.ok(emptyHtml.includes(reason), "回答を促す理由は footnote に残る");
+
+  const withInputHtml = render({
+    stopVisible: true,
+    suggestion,
+    settings: { ...props.settings, sendBlockedReason: reason },
+  });
+  assert.ok(stopAt(withInputHtml) < 0, "入力がある間は停止を並べない");
+  assert.ok(isDisabled(startTag(withInputHtml, sendAt(withInputHtml))), "送信は無効のまま");
+  assert.ok(withInputHtml.includes(reason), "回答を促す理由は footnote に残る");
 });
 
 test("描画: 停止のラベルに待機件数を載せず、破棄する範囲だけを示す", () => {
