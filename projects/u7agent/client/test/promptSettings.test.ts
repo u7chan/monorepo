@@ -4,6 +4,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import test from "node:test";
 import {
   AGENT_PROMPT_LIMIT,
+  PROMPT_DELETE_REASON_NAME_LIMIT,
+  PROMPT_USAGE_PREVIEW_LIMIT,
   atPromptLimit,
   promptDraftChanged,
   promptDeleteBlockedReason,
@@ -15,6 +17,7 @@ import {
   promptPayloadOf,
   promptRefreshFailure,
   promptUsageLabel,
+  promptUsagePreview,
   syncPromptDraft,
   withPromptMoved,
   withPromptRemoved,
@@ -23,6 +26,7 @@ import {
 import { promptDeleteConfirmRequest } from "../src/lib/settingsConfirm";
 import type { CatalogResponse, PromptDef } from "../src/types";
 import { PromptSelector } from "../src/components/agent-settings/PromptSelector";
+import { PromptDetail } from "../src/components/prompt-settings/PromptDetail";
 import { PromptList } from "../src/components/prompt-settings/PromptList";
 import { createCatalogStore } from "../src/lib/catalogStore";
 
@@ -123,7 +127,7 @@ test("保存 / 削除の成立と再取得の失敗を混ぜず、失敗の理�
   );
 });
 
-test("使用先の表示と削除できない理由を区別する", () => {
+test("使用先の表示と削除できない理由を区別し、件数が多いときは折りたたむ", () => {
   assert.equal(promptUsageLabel({ agentId: "a1", agentName: "調査" }), "調査");
 
   const unused = prompt("p1");
@@ -133,6 +137,37 @@ test("使用先の表示と削除できない理由を区別する", () => {
   assert.match(promptDeleteBlockedReason(used) ?? "", /解除/);
   const builtin = prompt("p3", { kind: "builtin" });
   assert.match(promptDeleteBlockedReason(builtin) ?? "", /組み込み/);
+
+  const manyUsedBy = Array.from({ length: PROMPT_USAGE_PREVIEW_LIMIT + 4 }, (_, index) => ({
+    agentId: `a${index + 1}`,
+    agentName: `エージェント${index + 1}`,
+  }));
+  const collapsed = promptUsagePreview(manyUsedBy, false);
+  assert.equal(collapsed.visible.length, PROMPT_USAGE_PREVIEW_LIMIT);
+  assert.equal(collapsed.hiddenCount, 4);
+  const expanded = promptUsagePreview(manyUsedBy, true);
+  assert.equal(expanded.visible.length, manyUsedBy.length);
+  assert.equal(expanded.hiddenCount, 0);
+
+  const manyReason = promptDeleteBlockedReason(prompt("p4", { usedBy: manyUsedBy })) ?? "";
+  assert.match(manyReason, /エージェント1、エージェント2、エージェント3/);
+  assert.match(manyReason, new RegExp(`ほか ${manyUsedBy.length - PROMPT_DELETE_REASON_NAME_LIMIT} 体`));
+  assert.doesNotMatch(manyReason, /エージェント4/);
+
+  const detailHtml = renderToStaticMarkup(
+    createElement(PromptDetail, {
+      prompt: prompt("p4", { usedBy: manyUsedBy }),
+      draft: { label: "ラベル", prompt: "本文" },
+      onDraftChange: () => {},
+      onSave: () => {},
+      onDelete: () => {},
+      saving: false,
+    }),
+  );
+  assert.match(detailHtml, new RegExp(`${manyUsedBy.length} 体`));
+  assert.match(detailHtml, /他 4 体を表示/);
+  assert.match(detailHtml, /エージェント1/);
+  assert.doesNotMatch(detailHtml, /エージェント9/);
 });
 
 test("エージェントの参照は選択・解除・並べ替えの順序を保ち、上限で追加しない", () => {
