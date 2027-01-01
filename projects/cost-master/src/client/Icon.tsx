@@ -34,6 +34,9 @@ const PATHS = {
       <path d="M12 7.5v5M12 16h.01" />
     </>
   ),
+  sparkle: (
+    <path d="M12 3.5c.8 4.4 4.1 7.7 8.5 8.5-4.4.8-7.7 4.1-8.5 8.5-.8-4.4-4.1-7.7-8.5-8.5 4.4-.8 7.7-4.1 8.5-8.5Z" />
+  ),
 } satisfies Record<string, ComponentChildren>;
 
 export type IconName = keyof typeof PATHS;

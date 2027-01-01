@@ -32,6 +32,7 @@ function fakeStore(overrides: Partial<MasterStore> = {}): MasterStore {
     ensureSeed: () => {},
     state: () => ({ ok: true, payload: PAYLOAD }),
     raw: (kind) => (kind === "enabled" ? ENABLED_TEXT : null),
+    previous: () => null,
     replace: (_kind, text) =>
       text.includes("invalid") ? { ok: false, reason: "json" } : { ok: true, state: { ok: true, payload: PAYLOAD } },
     ...overrides,
@@ -380,5 +381,59 @@ describe("PUT /api/judgments", () => {
 
     expect(response.status).toBe(413);
     expect(await response.json()).toEqual({ error: "too_large" });
+  });
+});
+
+describe("GET /api/changes", () => {
+  const PREVIOUS_PRICES = JSON.stringify({
+    version: 3,
+    fetchedAt: 1_794_500_000_000,
+    models: [
+      { modelId: "vendor/old", kind: "image", billable: "output_image", unit: "image", variant: "", costUsd: 0.1 },
+    ],
+  });
+
+  test("直前の .bak と比べて増えたモデルと、価格マスタに無い判断を返す", async () => {
+    const enabled = JSON.stringify({
+      models: [
+        { modelId: "krea/krea-2-large", enabled: false, note: "残る" },
+        { modelId: "vendor/gone-b", enabled: false, note: "高価" },
+        { modelId: "vendor/gone-a", enabled: false },
+      ],
+    });
+    const store = fakeStore({ raw: () => enabled, previous: () => PREVIOUS_PRICES });
+    const response = await appOf({ ok: true, payload: PAYLOAD }, store).request("/api/changes");
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      addedModelIds: ["krea/krea-2-large"],
+      missingJudgments: [
+        { modelId: "vendor/gone-a", enabled: false, note: null },
+        { modelId: "vendor/gone-b", enabled: false, note: "高価" },
+      ],
+    });
+  });
+
+  test(".bak が無い・壊れている・旧語彙のときは addedModelIds を空にする", async () => {
+    const oldSchema = JSON.stringify({
+      version: 2,
+      fetchedAt: 1_794_400_000_000,
+      models: [{ modelId: "vendor/old", billable: "output_image", unit: "image", variant: "", costUsd: 0.1 }],
+    });
+
+    for (const previousText of [null, "{ not json", oldSchema]) {
+      const store = fakeStore({ raw: () => ENABLED_TEXT, previous: () => previousText });
+      const response = await appOf({ ok: true, payload: PAYLOAD }, store).request("/api/changes");
+
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ addedModelIds: [], missingJudgments: [] });
+    }
+  });
+
+  test("マスタまたは enabled.json が読めないときは 503", async () => {
+    expect((await appOf(UNAVAILABLE).request("/api/changes")).status).toBe(503);
+
+    const broken = fakeStore({ raw: () => "{ not json" });
+    expect((await appOf({ ok: true, payload: PAYLOAD }, broken).request("/api/changes")).status).toBe(503);
   });
 });

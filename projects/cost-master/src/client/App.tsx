@@ -6,14 +6,16 @@ import {
   type CostModelPrice,
   type CostUnit,
   type JudgmentChange,
+  type MissingJudgment,
 } from "../shared/contract";
 import { formatAmount, formatCost, formatFetchedAt, unitSuffix } from "../shared/format";
-import { fetchModels, masterDownloadUrl, updateJudgment, uploadMaster } from "./api";
+import { fetchChanges, fetchModels, masterDownloadUrl, updateJudgment, uploadMaster } from "./api";
 import { Icon, type IconName } from "./Icon";
 import {
   buildSections,
   countByKind,
   filterGroups,
+  filterMissingJudgments,
   groupByModel,
   judgmentsMarkdown,
   KIND_LABEL,
@@ -21,6 +23,7 @@ import {
   sideOf,
   splitModelId,
   withJudgment,
+  withMissingJudgment,
   type ListFilter,
   type ModelEntry,
   type ModelSort,
@@ -30,7 +33,12 @@ import {
 type LoadState =
   | { status: "loading" }
   | { status: "error"; message: string }
-  | { status: "ok"; payload: CostMasterPayload };
+  | {
+      status: "ok";
+      payload: CostMasterPayload;
+      addedModelIds: string[];
+      missingJudgments: MissingJudgment[];
+    };
 
 type ListView = ListFilter & { sort: ModelSort };
 
@@ -61,8 +69,15 @@ export function App() {
 
     setState({ status: "loading" });
 
-    fetchModels(controller.signal)
-      .then((payload) => setState({ status: "ok", payload }))
+    Promise.all([fetchModels(controller.signal), fetchChanges(controller.signal)])
+      .then(([payload, changes]) =>
+        setState({
+          status: "ok",
+          payload,
+          addedModelIds: changes.addedModelIds,
+          missingJudgments: changes.missingJudgments,
+        }),
+      )
       .catch((error: unknown) => {
         if (controller.signal.aborted) {
           return;
@@ -83,7 +98,14 @@ export function App() {
     }
 
     setState((current) =>
-      current.status === "ok" ? { status: "ok", payload: withJudgment(current.payload, modelId, change) } : current,
+      current.status === "ok"
+        ? {
+            status: "ok",
+            payload: withJudgment(current.payload, modelId, change),
+            addedModelIds: current.addedModelIds,
+            missingJudgments: withMissingJudgment(current.missingJudgments, modelId, change),
+          }
+        : current,
     );
 
     return null;
@@ -129,7 +151,11 @@ export function App() {
 
       {/* 閉じるたびに外すと、反映中の状態が消えて同じファイルを二重に送れてしまう */}
       <div id="master-panel" hidden={!panelOpen}>
-        <MasterPanel payload={state.status === "ok" ? state.payload : null} onSettled={onSettled} />
+        <MasterPanel
+          payload={state.status === "ok" ? state.payload : null}
+          missingJudgments={state.status === "ok" ? state.missingJudgments : []}
+          onSettled={onSettled}
+        />
       </div>
 
       {state.status === "loading" ? <ModelListSkeleton /> : null}
@@ -137,6 +163,8 @@ export function App() {
       {state.status === "ok" ? (
         <ModelList
           payload={state.payload}
+          addedModelIds={state.addedModelIds}
+          missingJudgments={state.missingJudgments}
           view={view}
           onViewChange={(change) => setView((current) => ({ ...current, ...change }))}
           pending={pending}
@@ -249,18 +277,24 @@ function headingOf(unit: CostUnit | null, kind: CostKind): { title: string; capt
     : UNIT_HEADING[unit];
 }
 
-function emptyMessage(view: ListView): string {
+function emptyMessage(view: ListView, hasPrices: boolean): string {
   if (view.query.trim() !== "") {
     return "条件に合うモデルがありません。";
   }
 
-  return view.onlyHidden
-    ? `一覧に出さない${KIND_LABEL[view.kind]}のモデルはありません。`
-    : `${KIND_LABEL[view.kind]}のモデルがありません。`;
+  if (view.onlyHidden) {
+    return `一覧に出さない${KIND_LABEL[view.kind]}のモデルはありません。`;
+  }
+
+  return hasPrices
+    ? `${KIND_LABEL[view.kind]}のモデルがありません。`
+    : "価格が宣言されているモデルがありません。prices.json をアップロードしてください。";
 }
 
 function ModelList({
   payload,
+  addedModelIds,
+  missingJudgments,
   view,
   onViewChange,
   pending,
@@ -268,6 +302,8 @@ function ModelList({
   onSaveNote,
 }: {
   payload: CostMasterPayload;
+  addedModelIds: readonly string[];
+  missingJudgments: readonly MissingJudgment[];
   view: ListView;
   onViewChange: (change: Partial<ListView>) => void;
   pending: string | null;
@@ -275,14 +311,18 @@ function ModelList({
   onSaveNote: SaveNote;
 }) {
   const groups = groupByModel(payload.models);
+  const hiddenMissingCount = missingJudgments.filter((row) => !row.enabled).length;
 
-  if (groups.length === 0) {
+  // prices.json が空でも、非表示のマスタ外モデルが残っている間は操作できるようにツールバーを残す
+  if (groups.length === 0 && hiddenMissingCount === 0) {
     return <p class="panel empty">価格が宣言されているモデルがありません。prices.json をアップロードしてください。</p>;
   }
 
   const counts = countByKind(groups);
-  const hiddenCount = groups.filter((group) => group.kind === view.kind && !group.enabled).length;
+  const addedSet = new Set(addedModelIds);
+  const hiddenCount = groups.filter((group) => group.kind === view.kind && !group.enabled).length + hiddenMissingCount;
   const sections = buildSections(filterGroups(groups, view), view.sort);
+  const missing = view.onlyHidden ? filterMissingJudgments(missingJudgments, view.query) : [];
 
   return (
     <div class="panel">
@@ -326,7 +366,9 @@ function ModelList({
           出さない {hiddenCount}
         </button>
       </div>
-      {sections.length === 0 ? <p class="empty">{emptyMessage(view)}</p> : null}
+      {sections.length === 0 && missing.length === 0 ? (
+        <p class="empty">{emptyMessage(view, groups.length > 0)}</p>
+      ) : null}
       {sections.map(({ unit, entries }) => {
         const heading = headingOf(unit, view.kind);
         const id = `section-${unit ?? "name"}`;
@@ -345,6 +387,7 @@ function ModelList({
                 <ModelRow
                   key={entry.group.modelId}
                   entry={entry}
+                  isNew={addedSet.has(entry.group.modelId)}
                   showUnit={unit === null}
                   busy={pending === entry.group.modelId}
                   onToggle={onToggle}
@@ -355,6 +398,28 @@ function ModelList({
           </section>
         );
       })}
+      {missing.length === 0 ? null : (
+        <section class="section" aria-labelledby="section-missing">
+          <div class="section-head">
+            <h2 id="section-missing">価格マスタに無いモデル（{missing.length} 件）</h2>
+            <span class="caption">現在の prices.json に無く、enabled.json にのみ残存（画像・音声共通）</span>
+            <span class="switch-label" aria-hidden="true">
+              一覧に出す
+            </span>
+          </div>
+          <ul class="group">
+            {missing.map((row) => (
+              <MissingModelRow
+                key={row.modelId}
+                row={row}
+                busy={pending === row.modelId}
+                onToggle={onToggle}
+                onSaveNote={onSaveNote}
+              />
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }
@@ -364,12 +429,14 @@ type SaveNote = (modelId: string, note: string) => Promise<string | null>;
 
 function ModelRow({
   entry: { group, summary },
+  isNew,
   showUnit,
   busy,
   onToggle,
   onSaveNote,
 }: {
   entry: ModelEntry;
+  isNew: boolean;
   showUnit: boolean;
   busy: boolean;
   onToggle: (modelId: string, enabled: boolean) => void;
@@ -391,6 +458,12 @@ function ModelRow({
     <li class={group.enabled ? "model" : "model is-off"}>
       <div class="model-name">
         <span class="model-title">{name}</span>
+        {isNew ? (
+          <span class="badge new">
+            <Icon name="sparkle" />
+            NEW
+          </span>
+        ) : null}
         {group.enabled ? null : <span class="badge warn">出さない</span>}
         <button
           class="more note-button"
@@ -451,6 +524,82 @@ function ModelRow({
         />
       ) : null}
       {open && count > 1 ? <PriceDetail lines={lines} lowest={lowest} /> : null}
+    </li>
+  );
+}
+
+function MissingModelRow({
+  row,
+  busy,
+  onToggle,
+  onSaveNote,
+}: {
+  row: MissingJudgment;
+  busy: boolean;
+  onToggle: (modelId: string, enabled: boolean) => void;
+  onSaveNote: SaveNote;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const noteButton = useRef<HTMLButtonElement>(null);
+  const closeNote = () => {
+    setEditing(false);
+    noteButton.current?.focus();
+  };
+  const { provider, name } = splitModelId(row.modelId);
+
+  return (
+    <li class="model is-off is-missing">
+      <div class="model-name">
+        <span class="model-title">{name}</span>
+        <span class="badge warn">出さない</span>
+        <span class="badge">マスタ外</span>
+        <button
+          class="more note-button"
+          type="button"
+          ref={noteButton}
+          aria-expanded={editing}
+          aria-disabled={saving}
+          aria-label={`${row.modelId} のメモを${row.note === null ? "書く" : "直す"}`}
+          onClick={() => {
+            if (!saving) {
+              setEditing(!editing);
+            }
+          }}
+        >
+          <Icon name="note" />
+          メモ
+        </button>
+        {row.note === null || editing ? null : <p class="caption model-note">{row.note}</p>}
+      </div>
+      <div class="model-facts">
+        <span class="model-provider">{provider}</span>
+      </div>
+      <span class="price" aria-hidden="true">
+        <span class="price-integer" />
+        <span class="price-fraction" />
+      </span>
+      <label class="toggle">
+        <input
+          class="switch"
+          type="checkbox"
+          role="switch"
+          checked={row.enabled}
+          disabled={busy}
+          aria-label={`${row.modelId} を一覧に出す`}
+          onChange={(event) => onToggle(row.modelId, event.currentTarget.checked)}
+        />
+      </label>
+      {editing ? (
+        <NoteEditor
+          modelId={row.modelId}
+          note={row.note ?? ""}
+          busy={saving}
+          onBusyChange={setSaving}
+          onSave={onSaveNote}
+          onClose={closeNote}
+        />
+      ) : null}
     </li>
   );
 }
@@ -583,9 +732,11 @@ function PriceDetail({ lines, lowest }: { lines: readonly PriceLine[]; lowest: C
 
 function MasterPanel({
   payload,
+  missingJudgments,
   onSettled,
 }: {
   payload: CostMasterPayload | null;
+  missingJudgments: readonly MissingJudgment[];
   onSettled: (applied: boolean) => void;
 }) {
   return (
@@ -606,7 +757,7 @@ function MasterPanel({
             disabled={payload === null}
             onClick={() => {
               if (payload !== null) {
-                downloadText("cost-master-judgments.md", judgmentsMarkdown(payload));
+                downloadText("cost-master-judgments.md", judgmentsMarkdown(payload, missingJudgments));
               }
             }}
           >

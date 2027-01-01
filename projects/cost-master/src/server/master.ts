@@ -4,10 +4,12 @@ import {
   isCostBillable,
   isCostKind,
   type CostKind,
+  type CostMasterChanges,
   type CostMasterPayload,
   type CostModelPrice,
   type CostUnit,
   type JudgmentChange,
+  type MissingJudgment,
 } from "../shared/contract";
 
 /** `src/server/data/prices.json` の 1 行。請求単位（billable）ごとに持つ */
@@ -350,6 +352,32 @@ function comparePrices(a: CostModelPrice, b: CostModelPrice): number {
 
 export function priceKey(row: Pick<PriceRow, "modelId" | "billable" | "unit" | "variant">): string {
   return `${row.modelId}\u0000${row.billable}\u0000${row.unit}\u0000${row.variant}`;
+}
+
+/** 直前の `prices.json.bak` との差分と、`prices.json` に無い判断を求める */
+export function buildChanges(input: {
+  currentModelIds: ReadonlySet<string>;
+  previousPrices: PriceParseResult | null;
+  judgments: ReadonlyMap<string, JudgmentRow>;
+}): CostMasterChanges {
+  const addedModelIds =
+    input.previousPrices === null ||
+    !input.previousPrices.ok ||
+    // 旧語彙の .bak を「前回は 0 件だった」と誤認して全モデルを NEW にしない
+    (input.previousPrices.rows.length === 0 && input.previousPrices.dropped.length > 0)
+      ? []
+      : addedSince(input.currentModelIds, new Set(input.previousPrices.rows.map((row) => row.modelId)));
+
+  const missingJudgments: MissingJudgment[] = [...input.judgments.values()]
+    .filter((row) => !input.currentModelIds.has(row.modelId))
+    .map((row) => ({ modelId: row.modelId, enabled: row.enabled, note: row.note ?? null }))
+    .sort((a, b) => (a.modelId < b.modelId ? -1 : a.modelId > b.modelId ? 1 : 0));
+
+  return { addedModelIds, missingJudgments };
+}
+
+function addedSince(currentIds: ReadonlySet<string>, previousIds: ReadonlySet<string>): string[] {
+  return [...currentIds].filter((id) => !previousIds.has(id)).sort();
 }
 
 function isCount(value: unknown): value is number {

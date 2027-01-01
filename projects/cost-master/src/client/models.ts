@@ -6,6 +6,7 @@ import {
   type CostSide,
   type CostUnit,
   type JudgmentChange,
+  type MissingJudgment,
 } from "../shared/contract";
 import { formatCost, formatFetchedAt } from "../shared/format";
 
@@ -289,22 +290,60 @@ export function withJudgment(payload: CostMasterPayload, modelId: string, change
   };
 }
 
+export function filterMissingJudgments(missing: readonly MissingJudgment[], query: string): MissingJudgment[] {
+  const needle = query.trim().toLowerCase();
+
+  return missing.filter((row) => !row.enabled && row.modelId.toLowerCase().includes(needle));
+}
+
+export function withMissingJudgment(
+  missing: readonly MissingJudgment[],
+  modelId: string,
+  change: JudgmentChange,
+): MissingJudgment[] {
+  return missing.map((row) =>
+    row.modelId === modelId
+      ? {
+          ...row,
+          enabled: change.enabled ?? row.enabled,
+          note: change.note === undefined ? row.note : change.note || null,
+        }
+      : row,
+  );
+}
+
 export const KIND_LABEL: Record<CostKind, string> = { image: "画像", speech: "音声" };
 
 /** 人が読むための書き出し。取り込みには使わない */
-export function judgmentsMarkdown(payload: CostMasterPayload): string {
+export function judgmentsMarkdown(
+  payload: CostMasterPayload,
+  missingJudgments: readonly MissingJudgment[] = [],
+): string {
   const entries = buildSections(groupByModel(payload.models), "name").flatMap((section) => section.entries);
   const hidden = entries.filter(({ group }) => !group.enabled);
   const noted = entries.filter(({ group }) => group.enabled && group.note !== null);
+  const missing = missingJudgments.filter((row) => !row.enabled || row.note !== null);
 
   return [
     "# コストマスタの判断",
     `価格の取得: ${formatFetchedAt(payload.fetchedAt)}（v${payload.version}）`,
     ...markdownSection("出さないモデル", hidden),
     ...(noted.length === 0 ? [] : markdownSection("メモのある「出す」モデル", noted)),
+    ...(missing.length === 0 ? [] : missingMarkdownSection(missing)),
   ]
     .join("\n\n")
     .concat("\n");
+}
+
+function missingMarkdownSection(missing: readonly MissingJudgment[]): string[] {
+  const rows = missing.map(
+    (row) => `| ${[row.modelId, row.enabled ? "出す" : "出さない", row.note ?? ""].map(markdownCell).join(" | ")} |`,
+  );
+
+  return [
+    `## 価格マスタに無いモデル（${missing.length} 件）`,
+    ["| モデル | 判断 | メモ |", "| --- | --- | --- |", ...rows].join("\n"),
+  ];
 }
 
 function markdownSection(title: string, entries: readonly ModelEntry[]): string[] {

@@ -182,6 +182,8 @@ describe("replace", () => {
     expect(result.ok).toBe(true);
     expect(readFileSync(join(dir, "enabled.json"), "utf8")).toBe(`${ENABLED_HIDDEN}\n`);
     expect(readFileSync(join(dir, "enabled.json.bak"), "utf8")).toBe(JSON.stringify({ models: [] }));
+    expect(store.previous("enabled")).toBe(JSON.stringify({ models: [] }));
+    expect(store.previous("prices")).toBeNull();
     expect(result.ok && result.state.ok && result.state.payload.models.some((model) => !model.enabled)).toBe(true);
   });
 

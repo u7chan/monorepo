@@ -87,6 +87,19 @@ bun run start # bun src/server.ts
 
 `/api/models` の 503 本文は `{"error":"master_unavailable"}` のまま（u7agent の扱いを変えない）。
 
+`GET /api/changes` — 画面の補助情報（`/api/models` の契約は変えない）。
+
+```json
+{
+  "addedModelIds": ["sourceful/riverflow-v2.7-pro"],
+  "missingJudgments": [{ "modelId": "fish-audio/s1", "enabled": false, "note": null }]
+}
+```
+
+- `addedModelIds`: 直前の `prices.json.bak` に無く、現在の `prices.json` にあるモデル id（`.bak` が無い・読めないときは空）
+- `missingJudgments`: `enabled.json` にあるが現在の `prices.json` に無いモデル。「出さない」絞り込み時は下部の「価格マスタに無いモデル」節にまとめて表示し、[メモ] とスイッチも操作できる（Markdown 書き出しにも別節として入る）
+- 読めないときは `/api/models` と同じく `503 { "error": "master_unavailable" }`
+
 `GET /api/master/{prices,enabled}` — 現在のファイルをそのままダウンロード。画面にあるのは `prices` だけで、`enabled` は復旧用に API だけを残す。
 
 `PUT /api/master/{prices,enabled}` — raw JSON をそのまま置き換える。`Content-Type: application/json`、1 MiB まで。
