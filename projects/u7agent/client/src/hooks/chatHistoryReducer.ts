@@ -15,6 +15,7 @@ import { hasVisibleText } from "../lib/chatText";
 import { isToolHostBubble } from "../lib/chatTypes";
 import type { Bubble } from "../lib/chatTypes";
 import { skillLoadIdsOf } from "../lib/skillLoad";
+import { sessionAgentSkillsKey } from "../lib/sessionSkills";
 import { retryableRunError, runErrorFrom } from "../lib/runRetry";
 import { runOutcomeOf } from "../lib/turnEnd";
 import type { AssistantMeta, ChatMessage, HistoryPage, PendingSend, RunOutcome, ToolCall } from "../types";
@@ -1082,6 +1083,7 @@ export function applyHistoryAction(state: ChatState, action: HistoryChatAction):
         sessionAgentId: payload.agent?.id,
         sessionAgentName: payload.agent?.name,
         sessionAgentToolNames: payload.agent?.toolNames,
+        sessionAgentSkillsKey: payload.agent && sessionAgentSkillsKey(payload.agent),
         // 引き継ぎの状態も payload だけを正とする (引き継ぎが無ければキーが無い)
         handoff: payload.handoff,
         // egress の承認状態も payload だけを正とする

@@ -1,7 +1,8 @@
-import { memo, useCallback, useRef, type RefObject } from "react";
+import { memo, useCallback, useId, useMemo, useRef, type RefObject } from "react";
 import { usePopoverShell, type PopoverPlaceInput, type PopoverShell } from "../../hooks/usePopoverShell";
 import { cn } from "../../lib/cn";
 import { agentToolsView, type AgentToolGroup, type AgentToolsInput } from "../../lib/agentTools";
+import { APPLY_LATEST_AGENT_LABEL } from "../../lib/githubPullRequest";
 import {
   POPOVER_MARGIN,
   popoverAvailableHeight,
@@ -21,6 +22,9 @@ export type AgentToolsSource = AgentToolsInput & {
   agentName: string;
   /** 会話の定義がまだ届いていない */
   loading?: boolean;
+  /** 文脈が空の会話へ、今の定義を反映する */
+  onApplyLatest?: () => void;
+  applyDisabledReason?: string;
 };
 
 export type AgentToolsShell = PopoverShell & { bodyRef: RefObject<HTMLDivElement | null> };
@@ -65,7 +69,7 @@ export function useAgentToolsShell(
   return { ...shell, bodyRef };
 }
 
-/** 見るだけの面。ツールの設定はエージェントの編集画面だけが変える */
+/** ツールの設定はエージェントの編集画面だけが変える。ここでできるのは、その設定を会話へ反映することだけ */
 export function AgentToolsPopover({
   id,
   shell,
@@ -75,7 +79,18 @@ export function AgentToolsPopover({
   shell: AgentToolsShell;
   source: AgentToolsSource;
 }) {
-  const { tools, toolNames, current, githubPublishAvailable, githubPublish, title, agentName, loading } = source;
+  const { tools, toolNames, current, githubPublishAvailable, githubPublish, title, agentName, loading, onApplyLatest } =
+    source;
+  const { closeBySelection } = shell;
+  const applyLatest = useMemo(
+    () =>
+      onApplyLatest &&
+      (() => {
+        closeBySelection();
+        onApplyLatest();
+      }),
+    [closeBySelection, onApplyLatest],
+  );
   return (
     <div
       ref={shell.popoverProps.ref}
@@ -101,6 +116,8 @@ export function AgentToolsPopover({
             current={current}
             githubPublishAvailable={githubPublishAvailable}
             githubPublish={githubPublish}
+            onApplyLatest={applyLatest}
+            applyDisabledReason={source.applyDisabledReason}
           />
         )}
       </div>
@@ -109,16 +126,40 @@ export function AgentToolsPopover({
 }
 
 // 入力のたびに親が描画される。閉じている間も DOM に残る面なので、中身が同じなら作り直さない
-const AgentTools = memo(function AgentTools(input: AgentToolsInput) {
+const AgentTools = memo(function AgentTools({
+  onApplyLatest,
+  applyDisabledReason,
+  ...input
+}: AgentToolsInput & Pick<AgentToolsSource, "onApplyLatest" | "applyDisabledReason">) {
+  const reasonId = useId();
   const view = agentToolsView(input);
   return (
     <div className="grid gap-2.5 text-2xs leading-4 text-ink-muted singleColumn:text-xs singleColumn:leading-5">
       <p className="m-0">{view.allowance}</p>
       {view.agentMissing ? <p className="m-0 text-warn-text">このエージェントは今の一覧にありません</p> : null}
       {view.changedCount > 0 ? (
-        <div>
-          <p className="m-0 text-warn-text">開始後に設定が {view.changedCount} 件変わっています</p>
-          <p className="m-0">新しい会話から反映されます</p>
+        <div className="grid justify-items-start gap-1.5">
+          <p className="m-0 text-warn-text">この会話に反映していない設定が {view.changedCount} 件あります</p>
+          {onApplyLatest ? (
+            <>
+              <button
+                type="button"
+                className="btn-quiet text-xs"
+                disabled={applyDisabledReason !== undefined}
+                aria-describedby={applyDisabledReason ? reasonId : undefined}
+                onClick={onApplyLatest}
+              >
+                {APPLY_LATEST_AGENT_LABEL}
+              </button>
+              {applyDisabledReason ? (
+                <p id={reasonId} className="m-0 text-warn-text">
+                  {applyDisabledReason}
+                </p>
+              ) : null}
+            </>
+          ) : (
+            <p className="m-0">コンテキストをクリアすると反映されます</p>
+          )}
         </div>
       ) : null}
       {view.groups.map((group) => (

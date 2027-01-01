@@ -362,6 +362,8 @@ export type ResetSessionContextBody = z.infer<typeof ResetSessionContextBodySche
 export const SessionContextResetResponseSchema = z.object({
   sessionId: z.string(),
   status: RunStatusSchema,
+  /** クリアは確定したが、エージェントの今の定義は反映できなかった (以前の定義のまま) */
+  agentRefreshFailed: z.literal(true).optional(),
 });
 export type SessionContextResetResponse = z.infer<typeof SessionContextResetResponseSchema>;
 /**

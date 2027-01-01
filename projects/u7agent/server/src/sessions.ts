@@ -45,6 +45,7 @@ import {
 import type { AssistantMetricsRow, AssistantMetricsStore, CwdKeyStore, RunMetricsRow, RunMetricsStore } from "./app-db";
 import { busyError, httpError, messageFor, type HttpError } from "./errors";
 import { sandboxFailureStatus } from "./http";
+import { allowsGithubPullRequest, keepsGithubPublish, sameAgentSnapshot } from "./agent-snapshot";
 import { allowsNaturalInvocation, type AgentCatalog } from "./agents";
 import { createInvestigateRunner, type InvestigateRunner } from "./investigate-runner";
 import type { InvestigateHost } from "./investigate-tool";
@@ -52,11 +53,7 @@ import { validateAskUserAnswers, type AskUserHost } from "./ask-user-tool";
 import { PublishDenials } from "./publish-approval";
 import type { PublishApprovalSessions } from "./publish-static-content-tool";
 import type { GithubPullRequestDetails } from "./github-pull-request-card";
-import {
-  GITHUB_PULL_REQUEST_TOOL_NAME,
-  GithubApprovalEndedError,
-  type GithubPullRequestSessions,
-} from "./github-pull-request-tool";
+import { GithubApprovalEndedError, type GithubPullRequestSessions } from "./github-pull-request-tool";
 import {
   NetworkAccessApprovals,
   approvalOf,
@@ -1609,12 +1606,23 @@ export class SessionStore {
         "コンテキストが残っているためエージェントを交代できません。コンテキストをクリアしてからやり直してください",
       );
     }
-    // 変更不要でも、上の拒否条件は同じように返す (no-op で busy / 文脈ありを迂回させない)。
+    // 同じ定義なら変更不要だが、上の拒否条件は同じように返す (no-op で busy / 文脈ありを迂回させない)。
     // イベントは発行せず、現在の payload をそのまま返す
-    if (resolved.agentInfo.id === record.agentId) return this.payload(record);
+    if (sameAgentSnapshot(record, { agent: resolved.agentInfo, promptSnapshot: resolved.promptSnapshot })) {
+      return this.payload(record);
+    }
+    await this.replaceAgentSnapshot(record, resolved);
+    return this.emitResync(record);
+  }
+
+  /** 文脈が空の SDK セッションを `resolved` の定義で作り直す。排他と配信は呼び出し側が持つ */
+  private async replaceAgentSnapshot(
+    record: SessionRecord,
+    resolved: ReturnType<typeof resolveAgentSkills>,
+  ): Promise<void> {
     const pi = this.pi;
     if (!pi) throw httpError(503, "ランタイムを利用できません");
-    const previous = { session };
+    const { session } = record;
     await this.recordWrites.drain(record);
     const entries = entriesOf(session);
     const created = await pi.createSession({
@@ -1639,7 +1647,7 @@ export class SessionStore {
     });
     const next = created.session as PiSessionLike;
     // 差し替えの間に削除・別世代への差し替えが起きたら、作った SDK を捨てて何も変えない
-    if (this.records.get(record.id) !== record) {
+    if (this.records.get(record.id) !== record || this.deleting.has(record.id)) {
       next.dispose?.();
       throw httpError(409, "会話の状態が変わったため操作できません。開き直してから、もう一度お試しください");
     }
@@ -1653,19 +1661,37 @@ export class SessionStore {
       next.dispose?.();
       throw httpError(500, `セッションの保存に失敗しました: ${this.masker.mask(failure)}`);
     }
-    // 書き込みの間に削除・別世代への差し替えが起きたら、作った SDK を捨てて何も変えない
-    if (this.records.get(record.id) !== record) {
+    // 削除の予約中は meta を書かずに成功扱いで戻る。削除が中断しても食い違わないよう、書けたかどうかで決める
+    const skipped = record.writer !== undefined && record.meta.agent !== resolved.agentInfo;
+    if (this.records.get(record.id) !== record || skipped) {
       next.dispose?.();
       throw httpError(409, "会話の状態が変わったため操作できません。開き直してから、もう一度お試しください");
     }
     record.session = next;
-    record.agentId = resolved.agentInfo.id;
-    record.agent = resolved.agentInfo;
-    record.promptSnapshot = resolved.promptSnapshot;
-    record.agentGeneration += 1;
-    previous.session.dispose?.();
+    this.adoptAgentSnapshot(record, resolved);
+    session.dispose?.();
     this.applyModelDefinition(record, created.requestedThinkingLevel);
-    return this.emitResync(record);
+  }
+
+  private adoptAgentSnapshot(
+    record: SessionRecord,
+    { agentInfo, promptSnapshot }: Pick<ReturnType<typeof resolveAgentSkills>, "agentInfo" | "promptSnapshot">,
+  ): void {
+    if (!keepsGithubPublish(record.agent, agentInfo)) delete record.githubGrant;
+    record.agentId = agentInfo.id;
+    record.agent = agentInfo;
+    record.promptSnapshot = promptSnapshot;
+    record.agentGeneration += 1;
+  }
+
+  /** 会話のエージェントの今の定義。同じ内容か、カタログから消えていれば undefined (今のスナップショットを保つ) */
+  private newerAgentOf(
+    current: Pick<SessionMeta, "agentId" | "agent" | "promptSnapshot">,
+  ): ReturnType<typeof resolveAgentSkills> | undefined {
+    if (!current.agentId || !this.catalog.getAgent(current.agentId)) return undefined;
+    const resolved = resolveAgentSkills(this.catalog, current.agentId);
+    const latest = { agent: resolved.agentInfo, promptSnapshot: resolved.promptSnapshot };
+    return sameAgentSnapshot(current, latest) ? undefined : resolved;
   }
 
   syncModelDefinitions(): void {
@@ -3143,10 +3169,29 @@ export class SessionStore {
         if (reverted) await this.persist(record, { jsonl: false });
         throw httpError(500, `セッションの保存に失敗しました: ${this.masker.mask(failure)}`);
       }
+      const agentRefreshed = await this.refreshAgentAfterReset(record);
       this.emitResync(record);
-      return { sessionId: record.id, status: this.statusOf(record) };
+      return {
+        sessionId: record.id,
+        status: this.statusOf(record),
+        ...(agentRefreshed ? {} : { agentRefreshFailed: true }),
+      };
     } finally {
       record.resettingContext = false;
+    }
+  }
+
+  /** 境界は確定済みなので、反映だけの失敗では戻さない。文脈は空のままで、交代の操作からやり直せる */
+  private async refreshAgentAfterReset(record: SessionRecord): Promise<boolean> {
+    try {
+      const resolved = this.newerAgentOf(record);
+      if (resolved) await this.replaceAgentSnapshot(record, resolved);
+      return true;
+    } catch (error) {
+      console.warn(
+        `[u7agent] agent refresh after context reset failed: ${record.id}: ${this.masker.mask(messageFor(error))}`,
+      );
+      return false;
     }
   }
 
@@ -3239,12 +3284,8 @@ export class SessionStore {
         approved: this.networkAccess.isApproved(record.id),
         ...(networkAccessMode() === "ask" ? { approval: record.networkApproval } : {}),
       },
-      githubPublish: this.usesGithubTool(record) ? record.githubGrant !== undefined : undefined,
+      githubPublish: allowsGithubPullRequest(record.agent) ? record.githubGrant !== undefined : undefined,
     });
-  }
-
-  private usesGithubTool({ agent }: SessionRecord): boolean {
-    return agent.toolNames === undefined || agent.toolNames.includes(GITHUB_PULL_REQUEST_TOOL_NAME);
   }
 
   compactionsOf(record: SessionRecord): CompactionInfo[] {
@@ -3881,13 +3922,16 @@ export class SessionStore {
     const restored = live ? this.effectiveInputsOf(live) : await this.clearedInputsOf(meta);
     const port = this.historyClearPort(id, live, storeDir);
     // 確定: 書込みを止めて drain し、最新の meta で組み直してから書く
+    let newerAgent: ReturnType<typeof resolveAgentSkills> | undefined;
     const confirmed = await confirmHistoryClear(port, {
       live,
       buildMeta: (current) => {
         this.assertHistoryClearable(current, live, expectHistoryGeneration, expectSpaceId);
         const inputs = live ? this.effectiveInputsOf(live) : restored;
-        if (!this.hasHistoryToClear(current, live)) return undefined;
-        return clearedSessionMeta(current, inputs, randomBytes(4).toString("hex"));
+        newerAgent = this.newerAgentOf(current);
+        // 空の会話でも、定義が古ければ反映のために確定する
+        if (!newerAgent && !this.hasHistoryToClear(current, live)) return undefined;
+        return clearedSessionMeta(current, inputs, randomBytes(4).toString("hex"), newerAgent);
       },
     });
     if (confirmed.kind === "missing") return undefined;
@@ -3908,6 +3952,7 @@ export class SessionStore {
       delete live.titleRequest;
       // 旧世代の AI 要約は取り消す (以後の結果・使用量は適用しない)
       this.titleProgress.cancel(live);
+      if (newerAgent) this.adoptAgentSnapshot(live, newerAgent);
       this.emitHistoryCleared(live, confirmed.meta);
     }
     // 片付け: dispose して書込みを止め、旧履歴と実測を消して片付けの印を落とす

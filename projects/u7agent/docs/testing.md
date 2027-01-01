@@ -99,9 +99,17 @@ GUI は一時ストア / stub pi で、desktop と singleColumn の両方を確�
 - [ ] 別タブで開いたままコンテキストをクリアすると、そのタブにも境界が出る。F5・BFF 再起動の後も境界以降だけが文脈になる
 - [ ] 圧縮済みの会話でコンテキストをクリアしても、過去の圧縮の区切りは残る
 
+## クリアでのエージェント定義の反映の受入
+
+自動検証は `server/test/agent-refresh.test.ts`（クリアと選び直しでの反映・Model / Effort の維持・削除済みエージェント・PR 作成の許可・反映だけの失敗・反映中の送信）と `client/test/composerSettings.test.ts`（PR 作成が使えない理由と案内する操作）で行う。GUI は一時ストア / stub pi で、desktop と singleColumn の両方を確認する。
+
+- [ ] `github_pull_request` がオフのエージェントで会話した後にオンにすると、入力欄の GitHub アイコンから「コンテキストをクリア」の確認が開く。実行すると履歴を残したまま切替が出て、既定はオフ
+- [ ] 文脈が空のときは、同じ場所とツールの一覧に「最新の設定を反映」が出る。押すと確認なしで反映される
+- [ ] 実行中は「コンテキストをクリア」を押せず、理由が出る
+
 ## エージェントの交代の受入
 
-自動検証は `server/test/agent-change.test.ts`（文脈が残っている間の 409・未知 ID の 400・コンテキストのクリア後の交代・同一 ID の no-op・モデル / Effort と履歴の維持・再起動後のスナップショット）と `client/test/agentLabel.test.ts`（プルダウンの出し分け）、`client/test/settingsChange.test.ts`（切替後の古い応答を捨てる）、`client/test/chatHistoryReducer.test.ts`（payload の可否）で行う。GUI は一時ストア / stub pi で、desktop と singleColumn の両方を確認する。
+自動検証は `server/test/agent-change.test.ts`（文脈が残っている間の 409・未知 ID の 400・コンテキストのクリア後の交代・定義が同じときの no-op・モデル / Effort と履歴の維持・再起動後のスナップショット）と `client/test/agentLabel.test.ts`（プルダウンの出し分け）、`client/test/settingsChange.test.ts`（切替後の古い応答を捨てる）、`client/test/chatHistoryReducer.test.ts`（payload の可否）で行う。GUI は一時ストア / stub pi で、desktop と singleColumn の両方を確認する。
 
 - [ ] コンテキストをクリアすると、入力欄のエージェント名がプルダウンに戻る。選び直すと状態行に交代が出て、次の送信から新しいエージェントになる
 - [ ] 交代しても履歴・タイトル・モデル / Effort・作業フォルダのファイルは変わらない

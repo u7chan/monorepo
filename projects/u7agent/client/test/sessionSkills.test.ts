@@ -17,6 +17,7 @@ import {
   sessionSkillLocation,
   sessionSkillsView,
   sessionSkillsNotice,
+  sessionAgentSkillsKey,
   sessionSkillsSource,
   sessionSkillsSourceKey,
   sessionSkillWarning,
@@ -204,6 +205,14 @@ test("sessionSkillsSourceKey は取得先が変わるときだけ変わる", () 
   assert.notEqual(key("", "a1"), key("", "a2"));
   // セッションの確定 (新規チャット → 送信後) でセッション基準へ切り替える
   assert.notEqual(key("", "a1"), key("s1", "a1", "snap-1"));
+});
+
+test("同じエージェントでも、会話のスキルの許可が変われば一覧を取り直す", () => {
+  const key = sessionAgentSkillsKey;
+  assert.equal(key({ id: "a" }), key({ id: "a" }));
+  assert.notEqual(key({ id: "a", commonSkillNames: ["x"] }), key({ id: "a", commonSkillNames: ["y"] }));
+  assert.notEqual(key({ id: "a" }), key({ id: "a", builtinSkillNames: [] }), "未指定とすべてオフは別");
+  assert.notEqual(key({ id: "a", commonSkillNames: ["x"] }), key({ id: "a", builtinSkillNames: ["x"] }));
 });
 
 /**

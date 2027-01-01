@@ -595,7 +595,7 @@ export function useSessions({
 
   /** エージェントの交代。文脈が空の間だけサーバーが受け付け、履歴とモデル / Effort は変えない */
   const changeSessionAgent = useCallback(
-    async (agentId: string): Promise<void> => {
+    async (agentId: string, doneText = "エージェントを交代しました"): Promise<void> => {
       const id = sessionIdRef.current;
       if (!id) return;
       setSettingsChanging(true);
@@ -607,7 +607,7 @@ export function useSessions({
           recover: getSession,
           applyPayload: applySnapshot,
           onSuccess: () => {
-            dispatch({ type: "setActivity", text: "エージェントを交代しました" });
+            dispatch({ type: "setActivity", text: doneText });
           },
           onError: (error) => {
             if (error instanceof ApiError && error.status === 409) {

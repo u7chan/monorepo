@@ -45,6 +45,8 @@ test("確認は対象の会話と、消えるもの / 残るものを示す", ()
   assert.match(body, /自動で付いたタイトル/);
   assert.match(body, /元に戻せません/);
   assert.match(body, /同じ URL/);
+  assert.match(body, /エージェントの設定（プロンプト・ツール・スキル）は最新の内容になります/);
+  assert.match(body, /モデルと Effort は変わりません/);
   assert.match(body, /作業フォルダのファイル・添付・HANDOFF\.md は残ります/);
   // 一覧が古くてタイトルが取れない行でも確認は出す
   assert.equal(sessionHistoryClearConfirmRequest("").subject, undefined);

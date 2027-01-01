@@ -4,6 +4,7 @@ import {
   ALL_THINKING_LEVELS,
   clampEffortLevel,
   deriveComposerSettings,
+  githubPublishRecovery,
   effortChoices,
   effortLabel,
   type ComposerSettingsInput,
@@ -390,6 +391,20 @@ test("tells why the GitHub switch is missing when only the tool is off", () => {
   assert.equal(inSession(off, { githubPublish: false }), undefined, "切替のオフは、外れている扱いにしない");
   assert.equal(inSession(off), "session-agent");
   assert.equal(inSession(allowed), "session");
-  assert.equal(inSession(undefined), "session", "定義が一覧から消えた会話");
+  assert.equal(inSession(undefined), "agent-missing", "定義が一覧から消えた会話");
   assert.equal(inSession(off, { sessionAgentId: undefined }), undefined, "会話の定義が届くまでは出さない");
+});
+
+test("offers a way to use the GitHub tool in the same session only when the latest agent allows it", () => {
+  const recovery = githubPublishRecovery;
+  assert.equal(recovery({ blocked: "session", contextEmpty: false, agentSettable: false }), "reset");
+  assert.equal(recovery({ blocked: "session", contextEmpty: true, agentSettable: true }), "apply");
+  assert.equal(
+    recovery({ blocked: "session", contextEmpty: true, agentSettable: false }),
+    undefined,
+    "クリアも反映もできない会話では、必ず断られる操作を出さない",
+  );
+  for (const blocked of ["agent", "session-agent", "agent-missing", undefined] as const) {
+    assert.equal(recovery({ blocked, contextEmpty: false, agentSettable: true }), undefined);
+  }
 });

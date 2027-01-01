@@ -18,6 +18,7 @@ export function AgentPicker({
   agentId,
   singleColumn,
   onChangeAgent,
+  reselectable = false,
   tools,
   onOpenTools,
   openToolsRef,
@@ -26,6 +27,8 @@ export function AgentPicker({
   agentId: string;
   singleColumn: boolean;
   onChangeAgent: (agentId: string) => void;
+  /** 選択中のエージェントを選び直したときも伝える。文脈が空の会話へ、今の定義を反映する */
+  reselectable?: boolean;
   /** 選択中のエージェントで使えるツール。渡すと一覧の下に入口を出す */
   tools?: AgentToolsSource;
   onOpenTools?: () => void;
@@ -58,7 +61,7 @@ export function AgentPicker({
   };
 
   const selectAgent = (next: string) => {
-    if (next !== agentId) onChangeAgent(next);
+    if (reselectable || next !== agentId) onChangeAgent(next);
     picker.close();
   };
 

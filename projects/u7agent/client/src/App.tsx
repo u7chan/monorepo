@@ -542,12 +542,16 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
   const handleAgentChange = useCallback(
     (agentId: string) => {
       if (app.sessionId) {
-        void app.changeSessionAgent(agentId);
+        if (agentId === app.chat.sessionAgentId) {
+          void app.changeSessionAgent(agentId, "エージェントの設定を最新にしました");
+        } else {
+          void app.changeSessionAgent(agentId);
+        }
         return;
       }
       handleNewChat(agentId);
     },
-    [app.changeSessionAgent, app.sessionId, handleNewChat],
+    [app.changeSessionAgent, app.chat.sessionAgentId, app.sessionId, handleNewChat],
   );
 
   // 専用ダイアログ (AI要約 / 分岐 / 引き継ぎ) の対象と、退場してから画面を移す順序

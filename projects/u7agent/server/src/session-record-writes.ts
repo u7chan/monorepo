@@ -2,6 +2,7 @@
  * 会話レコードの保存経路 (meta / JSONL / 送信対応)。書込順と失敗時処理が仕様のため 1 オブジェクトに閉じる。
  * SessionStore から受け取るのは保存先と現役判定のみ。
  */
+import { keepsGithubPublish } from "./agent-snapshot";
 import { workspaceAbs } from "./app-paths";
 import { messageFor } from "./errors";
 import { modelLabel } from "./model-ref";
@@ -79,7 +80,7 @@ export class SessionRecordWrites {
     else delete meta.notify;
     if (record.networkApproval === "auto") meta.networkApproval = "auto";
     else delete meta.networkApproval;
-    if (record.githubGrant) meta.githubPublish = true;
+    if (record.githubGrant && keepsGithubPublish(record.agent, meta.agent)) meta.githubPublish = true;
     else delete meta.githubPublish;
     if (record.pinned) meta.pinned = true;
     else delete meta.pinned;

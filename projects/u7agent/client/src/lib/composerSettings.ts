@@ -61,10 +61,23 @@ export function effortChoices(levels: ThinkingLevel[], current?: string): Thinki
 }
 
 /**
- * PR 作成のツールが外れている理由。`agent` = これから始める会話のエージェントでオフ、`session` = 会話を始めた時点で
- * オフ (今の定義ではオンか、定義が無い)、`session-agent` = 会話でも今の定義でもオフ。
+ * PR 作成のツールが外れている理由。`agent` = これから始める会話でオフ、`session` = 会話ではオフだが今の定義ではオン、
+ * `session-agent` = 会話でも今の定義でもオフ、`agent-missing` = 会話ではオフで、今の定義が一覧に無い。
  */
-export type GithubPublishBlocked = "agent" | "session" | "session-agent";
+export type GithubPublishBlocked = "agent" | "session" | "session-agent" | "agent-missing";
+
+/** 今の定義ではオンの会話で、使えるようにする操作。`apply` は空の文脈への反映、`reset` はコンテキストのクリア */
+export type GithubPublishRecovery = "apply" | "reset";
+
+export function githubPublishRecovery(input: {
+  blocked: GithubPublishBlocked | undefined;
+  contextEmpty: boolean | undefined;
+  agentSettable: boolean | undefined;
+}): GithubPublishRecovery | undefined {
+  if (input.blocked !== "session") return undefined;
+  if (input.agentSettable) return "apply";
+  return input.contextEmpty ? undefined : "reset";
+}
 
 const allowsGithub = (agent: AgentDef | undefined): boolean =>
   agent?.toolNames?.includes(GITHUB_PULL_REQUEST_TOOL_NAME) ?? true;
@@ -184,6 +197,7 @@ export function deriveComposerSettings(input: ComposerSettingsInput): ComposerSe
     if (!inSession) return "agent";
     // 会話の定義が届くまでは、外れているのか分からない
     if (chat.sessionAgentId === undefined) return undefined;
+    if (sessionAgent === undefined) return "agent-missing";
     return allowsGithub(sessionAgent) ? "session" : "session-agent";
   })();
 
