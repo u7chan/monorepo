@@ -12,6 +12,7 @@ import { useComposerExpansion } from "../hooks/useComposerExpansion";
 import { useComposerVoiceDraft } from "../hooks/useComposerVoiceDraft";
 import { useLatestRef } from "../hooks/useLatestRef";
 import { useStopPromotionHold } from "../hooks/useStopPromotionHold";
+import { useSlashMenu } from "../hooks/useSlashMenu";
 import { useUnknownSkillNotice } from "../hooks/useUnknownSkillNotice";
 import type { Attachment } from "../lib/attachments";
 import { githubPublishRecovery, type ComposerSettings } from "../lib/composerSettings";
@@ -19,7 +20,7 @@ import type { SessionSkillsState } from "../hooks/useSessionSkills";
 import { pastedImageFiles } from "../lib/clipboardImages";
 import { cn } from "../lib/cn";
 import { composerAction, composerPrimaryStop, composerSecondaryStop } from "../lib/composerAction";
-import { composerMenuSections, type ComposerMenuKind } from "../lib/composerMenu";
+import { composerMenuSections, type ComposerMenuInput, type ComposerMenuKind } from "../lib/composerMenu";
 import { composerFocusAfterSend, hasCoarsePointer } from "../lib/composerFocus";
 import { shouldSubmitOnEnter } from "../lib/composerKeys";
 import { submitComposer } from "../lib/composerSubmit";
@@ -29,6 +30,7 @@ import type { QueuedSend } from "../lib/queueWait";
 import { runRetryBlockedReason, type RunErrorInfo } from "../lib/runRetry";
 import { recentSkillsStore, usedSkillNames } from "../lib/recentSkills";
 import { insertSkillCommand, knownSkillOf } from "../lib/sessionSkills";
+import type { SlashCommandKind } from "../lib/slashMenu";
 import { shouldClearSuggestionOnBackspace } from "../lib/suggestion";
 import type {
   AgentDef,
@@ -51,6 +53,7 @@ import { GithubPublishPicker } from "./composer/GithubPublishPicker";
 import { NetworkApprovalPicker } from "./composer/NetworkApprovalPicker";
 import { QueuedSends } from "./composer/QueuedSends";
 import { SkillPicker } from "./composer/SkillPicker";
+import { SlashMenu, slashOptionId } from "./composer/SlashMenu";
 import { SuggestionChip } from "./composer/SuggestionChip";
 import {
   VoiceInputCancelButton,
@@ -84,6 +87,7 @@ export type ComposerProps = {
   onCancelQueued?: (runId: string) => Promise<void>;
   context?: ContextUsage;
   settings: ComposerSettings;
+  onNewChat: () => void;
   /** 手動圧縮。会話への操作はセッションがあるときだけ渡す (未作成チャットでは導線を出さない) */
   onCompact?: () => void;
   onResetContext?: () => void;
@@ -214,6 +218,7 @@ export function Composer({
   onChangeGithubPublish,
   githubPublishChanging = false,
   onChangeAgent,
+  onNewChat,
   onCompact,
   onResetContext,
   onClearHistory,
@@ -368,7 +373,40 @@ export function Composer({
     [onReloadSkills],
   );
 
+  const menuInput: ComposerMenuInput = {
+    skills,
+    inSession: onCompact !== undefined,
+    settings,
+    clearHistoryBlockedReason,
+  };
+  const reloadForSlash = useCallback(() => {
+    setRecentSkills(recentSkillsStore.read());
+    onReloadSkills();
+  }, [onReloadSkills]);
+  const slash = useSlashMenu({
+    inputRef,
+    value,
+    input: menuInput,
+    recentSkills,
+    enabled: !singleColumn && visible && !voice.busy,
+    onOpen: reloadForSlash,
+    onReplace: (next, caret) => {
+      applyValue(next);
+      slash.noteCaret(caret);
+      requestAnimationFrame(() => inputRef.current?.setSelectionRange(caret, caret));
+    },
+    onCommand: (kind) => {
+      const handlers: Record<SlashCommandKind, (() => void) | undefined> = {
+        new: onNewChat,
+        compact: onCompact,
+        "reset-context": onResetContext,
+      };
+      handlers[kind]?.();
+    },
+  });
+
   const submit = () => {
+    if (slash.runExact()) return;
     // 音声の操作中・終了直後の保留中は入口で止める（Enter / submit / 送信ボタンが同じ経路へ合流する）
     const sent = submitComposer(
       {
@@ -498,6 +536,7 @@ export function Composer({
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (slash.handleKeyDown(event)) return;
     const { isComposing, keyCode } = event.nativeEvent;
     const { selectionStart, selectionEnd } = event.currentTarget;
     if (
@@ -780,11 +819,35 @@ export function Composer({
                         : "max-h-45 min-h-6 py-1",
                   )}
                   enterKeyHint={singleColumn ? "enter" : "send"}
+                  aria-autocomplete={slash.menu ? "list" : undefined}
+                  aria-controls={slash.menu ? slash.listId : undefined}
+                  aria-activedescendant={
+                    slash.menu && slash.activeKey !== undefined
+                      ? slashOptionId(slash.listId, slash.activeKey)
+                      : undefined
+                  }
+                  onFocus={() => slash.setFocused(true)}
+                  onBlur={() => slash.setFocused(false)}
+                  onSelect={(event) => {
+                    const { selectionStart, selectionEnd } = event.currentTarget;
+                    slash.noteCaret(selectionStart === selectionEnd ? selectionEnd : null);
+                  }}
                   onChange={(event) => {
+                    slash.noteTyping();
+                    slash.noteCaret(event.currentTarget.selectionEnd);
                     unknownSkill.noteTyping(event.currentTarget.selectionEnd);
                     applyValue(event.currentTarget.value);
                   }}
                   onKeyDown={handleKeyDown}
+                />
+                <SlashMenu
+                  menu={slash.menu}
+                  listId={slash.listId}
+                  activeKey={slash.activeKey}
+                  expanded={expandedUi}
+                  inputRef={inputRef}
+                  onActivate={slash.setActiveKey}
+                  onChoose={slash.choose}
                 />
                 <button
                   type="button"
@@ -833,12 +896,7 @@ export function Composer({
               />
               <div className={cn("ml-auto flex shrink-0 items-center", singleColumn ? "gap-1.5" : "gap-2.5")}>
                 <ComposerMenu
-                  sections={composerMenuSections({
-                    skills,
-                    inSession: onCompact !== undefined,
-                    settings,
-                    clearHistoryBlockedReason,
-                  })}
+                  sections={composerMenuSections(menuInput)}
                   singleColumn={singleColumn}
                   anchorRef={menuAnchorRef}
                   onSelect={selectMenu}
