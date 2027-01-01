@@ -64,6 +64,12 @@ export function networkAccessQuestions(reason: string, host?: string): AskUserQu
   ];
 }
 
+/** 通知の本文。カードと違い接続先のチップを添えられないため、質問文にホスト名を入れる */
+export function networkAccessNotificationText({ question, host }: AskUserQuestion): string {
+  const [heading, ...detail] = question.split("\n\n");
+  return [host === undefined ? heading : `${host} への通信を許可しますか？`, ...detail].join("\n");
+}
+
 /**
  * モデルの引数 (または保存された args) から質問を導出する。`reason` が文字列でない形は壊れた引数として
  * undefined を返し、DTO には載せない。`reason` の省略は空文字として扱う (説明の無い承認要求を許す)。

@@ -1,5 +1,5 @@
 import type { Notifications } from "../hooks/useNotifications";
-import { notificationPreviewLines, testAvailable, testNeedsSave } from "../lib/notifications";
+import { notificationPreviews, testAvailable, testNeedsSave } from "../lib/notifications";
 import { RELOAD_ABOVE_NOTE, UNSAVED_RELOAD_NOTE } from "../lib/settingsNotes";
 import { CheckIcon } from "./icons";
 import { DiscordCard } from "./notifications/DiscordCard";
@@ -86,7 +86,7 @@ export function NotificationSettingsPage({
               />
               <LinkCard value={draft.baseUrl} onChange={(baseUrl) => setDraft({ baseUrl })} />
               <QuestionCard askUser={draft.askUser} onChangeAskUser={(askUser) => setDraft({ askUser })} />
-              <MessageCard previewLines={notificationPreviewLines(draft)} />
+              <MessageCard previews={notificationPreviews(draft)} />
             </>
           ) : (
             <div className="grid justify-items-start gap-2 rounded-lg border border-line bg-soft p-3 text-xs text-ink-muted">

@@ -143,7 +143,7 @@ test("片方の送信先が失敗しても、もう片方へ届き結果も混�
 test("質問の通知を Off にすると、Web 通知でも質問は送らない", async () => {
   const { service, calls, register } = setup();
   register("a");
-  const question = { sessionId: "s1", title: "会話", agentName: "担当", questionCount: 1 };
+  const question = { sessionId: "s1", title: "会話", agentName: "担当", kind: "ask_user" as const, questionCount: 1 };
   service.save({ askUser: false });
   service.notifyQuestion(question);
   await settle();

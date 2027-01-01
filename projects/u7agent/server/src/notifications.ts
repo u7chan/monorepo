@@ -15,6 +15,7 @@ import {
 import { httpError, messageFor } from "./http";
 import { createSecretMasker, REDACTED, type SecretMasker } from "./redact";
 import { truncate } from "./session-projection";
+import type { PendingQuestionKind } from "./session-record";
 import { spaceIdOf } from "./spaces";
 import type { AppSecretCipher } from "./secret-crypto";
 import type { NotificationResult, NotificationsResponse, UpdateNotificationsBody } from "./schema";
@@ -77,17 +78,26 @@ export interface SessionNotificationInput {
   toolCalls: number;
 }
 
-/** 質問通知の中身 (マスク前の生値) */
+/** 質問・承認の通知の中身 (マスク前の生値) */
 export interface QuestionNotificationInput {
   sessionId: string;
   /** 会話の所属スペース。未指定・不正は通知層が既定として扱う (通知を失わない) */
   spaceId?: string;
   title: string;
   agentName: string;
+  kind: PendingQuestionKind;
   questionCount: number;
   /** 最初の質問の本文。会話の通知が Off のときは undefined (タイトルも載せない) */
   question?: string;
 }
+
+/** 待機の種別ごとの見出し。`withoutTitle` は会話の通知が Off のときに単独で出す */
+const QUESTION_HEADINGS: Record<PendingQuestionKind, { withoutTitle: string; withTitle: string }> = {
+  ask_user: { withoutTitle: "❓ 質問があります", withTitle: "❓ 回答待ち" },
+  network_access: { withoutTitle: "🔐 外部通信の許可が必要です", withTitle: "🔐 通信の許可待ち" },
+  publish_content: { withoutTitle: "🔐 公開の承認が必要です", withTitle: "🔐 公開の承認待ち" },
+  github_pull_request: { withoutTitle: "🔐 PR 作成の承認が必要です", withTitle: "🔐 PR 作成の承認待ち" },
+};
 
 /**
  * Discord の正規の宛先だけを許可する (SSRF / リダイレクト対策)。host 固定・パスは 2 セグメントで、
@@ -362,7 +372,7 @@ export class NotificationService {
     this.#deliver(() => this.#sessionContent(input));
   }
 
-  /** 質問通知。fire-and-forget で、例外は送信先ごとに握る (質問の登録・回答を止めない) */
+  /** 質問・承認の通知。fire-and-forget で、例外は送信先ごとに握る (質問の登録・回答を止めない) */
   notifyQuestion(input: QuestionNotificationInput): void {
     this.#deliver((settings) => (settings.askUser ? this.#questionContent(input) : undefined));
   }
@@ -424,10 +434,15 @@ export class NotificationService {
   #questionContent(input: QuestionNotificationInput): NotificationContent {
     // 会話の通知が Off の会話ではタイトルも質問文も載せず、何が起きたかとリンクだけを送る
     const body = input.question === undefined ? "" : truncate(this.#mask(input.question), NOTIFICATION_BODY_MAX);
-    const summary = [this.#mask(input.agentName), `質問 ${input.questionCount}件`].filter(Boolean).join(META_GAP);
+    const summary = [this.#mask(input.agentName), input.kind === "ask_user" ? `質問 ${input.questionCount}件` : ""]
+      .filter(Boolean)
+      .join(META_GAP);
+    const heading = QUESTION_HEADINGS[input.kind];
     return {
       title:
-        input.question === undefined ? "❓ 質問があります" : `❓ 回答待ち  ${this.#mask(input.title) || "無題の会話"}`,
+        input.question === undefined
+          ? heading.withoutTitle
+          : `${heading.withTitle}  ${this.#mask(input.title) || "無題の会話"}`,
       lines: [summary, body].filter(Boolean),
       sessionId: input.sessionId,
       spaceId: spaceOfNotification(input.spaceId),

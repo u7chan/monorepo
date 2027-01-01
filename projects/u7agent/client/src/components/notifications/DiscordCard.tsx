@@ -89,7 +89,7 @@ export function DiscordCard({
           </p>
         ) : null}
         <p className="text-2xs leading-relaxed text-ink-ghost">
-          会話の通知を Off にしても、質問の通知（本文なし）は届きます。会話の通知を On にすると、会話のタイトル・
+          会話の通知を Off にしても、質問・承認の通知（本文なし）は届きます。会話の通知を On にすると、会話のタイトル・
           エージェント名・応答本文の先頭 200 文字が Discord へ送られます。機微な会話では会話の通知を Off
           にしてください。
         </p>
