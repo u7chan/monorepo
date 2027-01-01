@@ -654,23 +654,20 @@ export const GithubSettingsResponseSchema = z.object({
 export type GithubSettingsResponse = z.infer<typeof GithubSettingsResponseSchema>;
 export type GithubSettingsErrorCode = "pin_unset" | "pin_invalid" | "pin_locked";
 
-export const GITHUB_PIN_MIN_LENGTH = 6;
-const GithubPinSchema = z.string().min(GITHUB_PIN_MIN_LENGTH).max(128);
-/** 照合に使う PIN。長さは設定するときだけ決まりを課す */
-const GithubPinInputSchema = z.string().min(1).max(128);
+const GithubPinSchema = z.string().regex(/^[0-9]{6}$/);
 export const SetGithubPinBodySchema = z.object({
   /** 2 回目以降は必須 */
-  currentPin: GithubPinInputSchema.optional(),
+  currentPin: GithubPinSchema.optional(),
   newPin: GithubPinSchema,
 });
 export type SetGithubPinBody = z.infer<typeof SetGithubPinBodySchema>;
-export const GithubPinBodySchema = z.object({ pin: GithubPinInputSchema });
+export const GithubPinBodySchema = z.object({ pin: GithubPinSchema });
 export type GithubPinBody = z.infer<typeof GithubPinBodySchema>;
 /** 有効にするときだけ PIN が要る。止めるのは誰でもよい */
-export const PutGithubPublishBodySchema = z.object({ enabled: z.boolean(), pin: GithubPinInputSchema.optional() });
+export const PutGithubPublishBodySchema = z.object({ enabled: z.boolean(), pin: GithubPinSchema.optional() });
 export type PutGithubPublishBody = z.infer<typeof PutGithubPublishBodySchema>;
 export const PutGithubAppBodySchema = z.object({
-  pin: GithubPinInputSchema,
+  pin: GithubPinSchema,
   appId: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/),
   privateKey: z
     .string()

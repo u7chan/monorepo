@@ -3,10 +3,12 @@ import { useState, type ReactNode } from "react";
 import type { ToolCard } from "../../lib/chatTypes";
 import { cn } from "../../lib/cn";
 import { messageFor } from "../../lib/errors";
+import { isCompletePin } from "../../lib/githubSettings";
 import type { PublishTone } from "../../lib/publishApproval";
 import { visibleText } from "../../lib/visibleName";
 import type { GithubCommentPostState, GithubPublicationState } from "../../types";
 import { DisclosureChevronIcon, ExternalLinkIcon, GitHubIcon, WarningIcon } from "../icons";
+import { PinInput } from "../PinInput";
 
 /** 開いている会話に束縛した GitHub の操作。失敗は例外で返す */
 export type GithubCardActions = {
@@ -28,6 +30,8 @@ export type GithubCardProps = {
   singleColumn: boolean;
   github?: GithubCardActions;
 };
+
+export const APPROVAL_PIN_LABEL = "承認用の PIN（会話には残りません）";
 
 export const TONE: Record<PublishTone, string> = {
   neutral: "text-ink-muted",
@@ -103,11 +107,11 @@ export function WaitingApproval({
         className={cn("grid min-w-0 gap-2.5 border-t border-line/60", padding)}
         onSubmit={(event) => {
           event.preventDefault();
-          if (github !== undefined && pin !== "") void send(() => github.approve(card.id, publicationId, pin));
+          if (github !== undefined && isCompletePin(pin)) void send(() => github.approve(card.id, publicationId, pin));
         }}
       >
         <p className="text-1xs break-words text-warn">{publicNote}</p>
-        <PinInput value={pin} disabled={busy} onChange={setPin} />
+        <PinInput label={APPROVAL_PIN_LABEL} value={pin} disabled={busy} onChange={setPin} />
         <div className="flex flex-wrap items-center justify-end gap-2">
           <span aria-live="polite" className="min-w-0 flex-1 text-2xs break-words text-ink-faint">
             {error !== undefined ? (
@@ -130,7 +134,7 @@ export function WaitingApproval({
           </button>
           <button
             type="submit"
-            disabled={busy || pin === "" || github === undefined}
+            disabled={busy || !isCompletePin(pin) || github === undefined}
             className="btn-primary px-3 singleColumn:min-h-11"
           >
             {approveLabel}
@@ -152,30 +156,6 @@ function CardMark() {
 /** Markdown は表示しない。リンクや隠れた記法も、公開される文字のまま見せる */
 export function LongText({ text }: { text: string }) {
   return <p className="max-h-60 scrollbar-thin overflow-y-auto break-words whitespace-pre-wrap">{visibleText(text)}</p>;
-}
-
-export function PinInput({
-  value,
-  disabled,
-  onChange,
-}: {
-  value: string;
-  disabled: boolean;
-  onChange: (pin: string) => void;
-}) {
-  return (
-    <label className="grid min-w-0 gap-1">
-      <span className="text-2xs text-ink-faint">承認用の PIN（会話には残りません）</span>
-      <input
-        className="field text-xs singleColumn:min-h-11"
-        type="password"
-        value={value}
-        disabled={disabled}
-        autoComplete="off"
-        onChange={(event) => onChange(event.currentTarget.value)}
-      />
-    </label>
-  );
 }
 
 export function Warning({ children }: { children: ReactNode }) {

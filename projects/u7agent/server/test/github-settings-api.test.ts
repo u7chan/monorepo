@@ -18,7 +18,7 @@ import { asPiBff, createStubPi } from "./stub-pi";
 
 process.env[SECRET_MASTER_KEY_ENV] = TEST_MASTER_KEY;
 
-const PIN = "correct horse";
+const PIN = "246810";
 const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const PEM = privateKey.export({ type: "pkcs1", format: "pem" }).toString().trim();
 const PEM_LINE = PEM.split("\n")[3]!;
@@ -191,19 +191,21 @@ test("explains what to do when GitHub created the App but its key was lost", asy
 test("every change needs the PIN, and only the first PIN can be set freely", async (t) => {
   const f = await openSettings(t);
   assert.equal((await f.call("PUT", "/app", { ...app, pin: PIN })).body.code, "pin_unset");
-  assert.equal((await f.call("PUT", "/pin", { newPin: "short" })).status, 400);
+  for (const newPin of ["12345", "1234567", "12345a", "１２３４５６"]) {
+    assert.equal((await f.call("PUT", "/pin", { newPin })).status, 400, newPin);
+  }
   assert.equal((await f.call("PUT", "/pin", { newPin: PIN })).status, 200);
 
-  const wrong = { pin: "wrong-pin" };
-  assert.equal((await f.call("PUT", "/pin", { newPin: "another-pin" })).body.code, "pin_invalid");
+  const wrong = { pin: "135791" };
+  assert.equal((await f.call("PUT", "/pin", { newPin: "975310" })).body.code, "pin_invalid");
   assert.equal((await f.call("PUT", "/app", { ...app, ...wrong })).status, 403);
   assert.equal((await f.call("POST", "/manifest", wrong)).status, 403);
   assert.equal((await f.settings()).app, null);
 
   assert.equal((await f.call("PUT", "/app", { ...app, pin: PIN })).status, 200);
   assert.equal((await f.call("POST", "/app/delete", wrong)).status, 403);
-  assert.equal((await f.call("PUT", "/pin", { currentPin: PIN, newPin: "another-pin" })).status, 200);
-  assert.equal((await f.call("POST", "/app/delete", { pin: "another-pin" })).status, 200);
+  assert.equal((await f.call("PUT", "/pin", { currentPin: PIN, newPin: "975310" })).status, 200);
+  assert.equal((await f.call("POST", "/app/delete", { pin: "975310" })).status, 200);
   const after = await f.settings();
   assert.equal(after.app, null);
   assert.equal(after.pinSet, true);
@@ -261,7 +263,7 @@ test("keeps the registration encrypted across restarts and hands it to the relay
   assert.equal((await reopened.settings()).keyAvailable, true);
   assert.equal((await reopened.call("POST", "/check")).status, 200);
   assert.deepEqual(reopened.relay.app, app);
-  assert.equal((await reopened.call("POST", "/app/delete", { pin: "wrong-pin" })).status, 403);
+  assert.equal((await reopened.call("POST", "/app/delete", { pin: "135791" })).status, 403);
 });
 
 test("the check names the App, its repositories, and what is still missing", async (t) => {

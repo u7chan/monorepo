@@ -180,7 +180,7 @@
 | メソッド | パス | 説明 |
 | --- | --- | --- |
 | GET | `/api/settings/github` | 登録の状態。秘密鍵と PIN は返さず、復号も外部通信もしない |
-| PUT | `/api/settings/github/pin` | `{ newPin, currentPin? }`。2 回目以降は `currentPin` が要る |
+| PUT | `/api/settings/github/pin` | `{ newPin, currentPin? }`。2 回目以降は `currentPin` が要る。PIN はどの API でも数字 6 桁で、形が違えば 400 |
 | PUT | `/api/settings/github/app` | `{ pin, appId, privateKey }`。作成済みの App を登録する |
 | POST | `/api/settings/github/app/delete` | `{ pin }`。登録を消す。GitHub 側の App は残る |
 | POST | `/api/settings/github/manifest` | `{ pin }`。GitHub へ送るフォームの `action` と `manifest` を返す |

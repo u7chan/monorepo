@@ -3,6 +3,7 @@ import type { ToolCard } from "../../lib/chatTypes";
 import { isPendingAskUserCard } from "../../lib/askUser";
 import { cn } from "../../lib/cn";
 import { messageFor } from "../../lib/errors";
+import { isCompletePin } from "../../lib/githubSettings";
 import {
   createPublicationUpdates,
   diffLineKinds,
@@ -22,12 +23,13 @@ import {
 import { visibleLine, visibleName } from "../../lib/visibleName";
 import type { GithubPublicationState, GithubPullRequestCard } from "../../types";
 import { DisclosureChevronIcon, GitHubIcon } from "../icons";
+import { PinInput } from "../PinInput";
 import {
   Disclosure,
   Fact,
   LongText,
   OutLink,
-  PinInput,
+  APPROVAL_PIN_LABEL,
   TONE,
   WaitingApproval,
   Warning,
@@ -150,10 +152,10 @@ function PullRequestRecordView({
           className="grid min-w-0 gap-2 border-t border-line/60 pt-2"
           onSubmit={(event) => {
             event.preventDefault();
-            if (pin !== "") void run(() => github.retry(publicationId, pin));
+            if (isCompletePin(pin)) void run(() => github.retry(publicationId, pin));
           }}
         >
-          {retryable ? <PinInput value={pin} disabled={busy} onChange={setPin} /> : null}
+          {retryable ? <PinInput label={APPROVAL_PIN_LABEL} value={pin} disabled={busy} onChange={setPin} /> : null}
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
@@ -164,7 +166,11 @@ function PullRequestRecordView({
               状態を確かめる
             </button>
             {retryable ? (
-              <button type="submit" disabled={busy || pin === ""} className="btn-primary px-2.5 singleColumn:min-h-11">
+              <button
+                type="submit"
+                disabled={busy || !isCompletePin(pin)}
+                className="btn-primary px-2.5 singleColumn:min-h-11"
+              >
                 PR の作成を続ける
               </button>
             ) : null}
