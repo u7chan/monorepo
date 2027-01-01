@@ -51,8 +51,10 @@ function PinForm({ settings, github }: Props) {
   const problem = newPinProblem(next, repeated);
   const busy = github.saving !== null;
   const submit = async () => {
-    if (!(await github.savePin(next, settings.pinSet ? current : undefined))) return;
+    const saved = await github.savePin(next, settings.pinSet ? current : undefined);
+    // 間違えた 6 桁が残ると、続けて打った数字が入らない
     setCurrent("");
+    if (!saved) return;
     setNext("");
     setRepeated("");
   };
@@ -94,14 +96,20 @@ function AppForms({ settings, github }: Props) {
   const blocked = locked || !settings.registrable;
 
   const saveApp = async () => {
-    if (!(await github.saveApp(pin, appId.trim(), privateKey))) return;
+    const saved = await github.saveApp(pin, appId.trim(), privateKey);
     setPin("");
+    if (!saved) return;
     setAppId("");
     setPrivateKey("");
   };
   const remove = async () => {
     if (!(await confirm(GITHUB_APP_DELETE_CONFIRM))) return;
-    if (await github.removeApp(pin)) setPin("");
+    await github.removeApp(pin);
+    setPin("");
+  };
+  const createApp = async () => {
+    await github.createApp(pin);
+    setPin("");
   };
 
   return (
@@ -112,7 +120,7 @@ function AppForms({ settings, github }: Props) {
           type="button"
           className="btn-primary justify-self-start text-xs"
           disabled={blocked}
-          onClick={() => void github.createApp(pin)}
+          onClick={() => void createApp()}
         >
           <GitHubIcon />
           {settings.app ? "GitHub App を作り直す" : "GitHub App を作成"}
@@ -225,7 +233,8 @@ function PublishSwitch({ settings, github }: Props) {
   const blocked = githubPublishBlocked(settings);
   const busy = github.saving !== null;
   const enable = async () => {
-    if (await github.setPublish(true, pin)) setPin("");
+    await github.setPublish(true, pin);
+    setPin("");
   };
   return (
     <>
