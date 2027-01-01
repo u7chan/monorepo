@@ -20,7 +20,7 @@ export function MessageCard({ previews }: MessageCardProps) {
           >
             <p className="font-semibold break-words text-ink-strong">{title}</p>
             <p className="text-2xs break-words text-ink-muted">{meta}</p>
-            <p className="break-words text-ink-soft">{body}</p>
+            <p className="break-words whitespace-pre-line text-ink-soft">{body}</p>
             {link ? <p className="text-2xs break-all text-accent-text">{link}</p> : null}
           </li>
         ))}

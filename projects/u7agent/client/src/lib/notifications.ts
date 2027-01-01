@@ -283,7 +283,7 @@ const WAITING_PREVIEWS: NotificationPreview[] = [
     id: "approval",
     title: "🔐 通信の許可待ち  パンくずの折り返しを直す",
     meta: "実装担当",
-    body: "github.com への通信を許可しますか？",
+    body: "この会話で、外部への HTTPS 通信（443）をすべて許可しますか？\n接続先: github.com",
   },
 ];
 

@@ -514,7 +514,13 @@ test("外部通信の承認は、会話の通知が On のときだけ接続先�
         assert.match(embed.title, notify ? /^🔐 通信の許可待ち/ : /^🔐 外部通信の許可が必要です$/);
         assert.deepEqual(
           embed.description.split("\n").slice(1),
-          notify ? ["github.com への通信を許可しますか？", "リポジトリを取得します。"] : [],
+          notify
+            ? [
+                "この会話で、外部への HTTPS 通信（443）をすべて許可しますか？",
+                "接続先: github.com",
+                "リポジトリを取得します。",
+              ]
+            : [],
         );
         assert.equal(bff.store.answerQuestion(record!, "call-1", [{ index: 0, approval: false }]).status, "ok");
         await pending;
