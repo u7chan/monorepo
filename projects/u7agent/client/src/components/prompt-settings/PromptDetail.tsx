@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { PromptDef } from "../../types";
 import {
   BUILTIN_PROMPT_READONLY_NOTE,
@@ -41,11 +41,17 @@ export function PromptDetail({
   const error = promptDraftError(draft);
   // 使用中 / 組み込みは削除できない。理由は押せないボタンの隣に出す (押してから 409 で知らない)
   const deleteBlockedReason = prompt === undefined ? undefined : promptDeleteBlockedReason(prompt);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const promptId = prompt?.id;
+  // 別のマスタへ切り替えたときだけ詳細本文のスクロールを先頭へ戻す (同じ本文の編集中は位置を保つ)
+  useEffect(() => {
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+  }, [promptId]);
   const usedBy = prompt?.usedBy ?? [];
   const [usageExpanded, setUsageExpanded] = useState(false);
-  const [usagePromptId, setUsagePromptId] = useState<string | undefined>(prompt?.id);
-  if (usagePromptId !== prompt?.id) {
-    setUsagePromptId(prompt?.id);
+  const [usagePromptId, setUsagePromptId] = useState<string | undefined>(promptId);
+  if (usagePromptId !== promptId) {
+    setUsagePromptId(promptId);
     if (usageExpanded) setUsageExpanded(false);
   }
   const usagePreview = promptUsagePreview(usedBy, usageExpanded);
@@ -102,7 +108,10 @@ export function PromptDetail({
     <section className="flex min-h-0 min-w-0 flex-1 flex-col">
       <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
         {/* 詳細本文のスクロールはここ 1 本にまとめる。余白は内側に置き、flex スクロール末尾の潰れを避ける */}
-        <div className="flex min-h-0 flex-1 scrollbar-thin flex-col overflow-x-hidden overflow-y-auto px-4">
+        <div
+          ref={scrollRef}
+          className="flex min-h-0 flex-1 scrollbar-thin flex-col overflow-x-hidden overflow-y-auto px-4"
+        >
           <div className="mx-auto flex w-full max-w-3xl shrink-0 grow flex-col gap-3 py-3">
             {builtin ? (
               <div className="grid shrink-0 gap-2 rounded-lg border border-line bg-soft px-2.5 py-2">
