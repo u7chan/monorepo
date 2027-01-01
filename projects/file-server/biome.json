@@ -25,6 +25,12 @@
       "semicolons": "asNeeded"
     }
   },
+  "overrides": [
+    {
+      "includes": [".claude/skills/**/SKILL.md", "plans/*.md"],
+      "formatter": { "enabled": false }
+    }
+  ],
   "assist": {
     "enabled": true,
     "actions": {
