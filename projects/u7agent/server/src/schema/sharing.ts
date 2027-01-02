@@ -20,6 +20,8 @@ export const SharedContentThumbnailSchema = z.object({
   width: z.number().int().positive(),
   height: z.number().int().positive(),
   bytes: z.number().int().nonnegative(),
+  /** 公開の成功後に自動で撮った画像。`partial` は外部への通信を拒否していて、公開先と見た目が違い得る。null は利用者が保存した画像 */
+  capture: z.enum(["full", "partial"]).nullable(),
 });
 export type SharedContentThumbnail = z.infer<typeof SharedContentThumbnailSchema>;
 /** PUT /api/shared-contents/:id/thumbnail の応答。差し替えた行のメタをその場で返す */
@@ -49,6 +51,8 @@ export const SharedContentResponseSchema = z.object({
   lastError: z.string().nullable(),
   /** 未設定は null。公開状態とは独立で、公開の操作を妨げない */
   thumbnail: SharedContentThumbnailSchema.nullable(),
+  /** 自動撮影の待機中か撮影中。終わると `thumbnail` が変わり得る（失敗したら変わらない） */
+  thumbnailCapturing: z.boolean(),
   /** 次の更新で使う追加除外（配信中の版とは限らない）。null は保存値の破損で、設定し直すまで更新できない */
   extraExcludeNames: z.array(z.string()).nullable(),
   /** 次の更新でも検出を解除するパス。null は保存値の破損で、設定し直すまで更新できない */

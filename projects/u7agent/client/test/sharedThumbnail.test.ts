@@ -9,6 +9,7 @@ import {
   clampThumbnailCrop,
   panThumbnailCrop,
   sharedContentThumbnailUrl,
+  thumbnailAutoNote,
   thumbnailCaptureNote,
   thumbnailCropRect,
   thumbnailDropPick,
@@ -26,6 +27,7 @@ const thumbnail = (updatedAt: number): SharedContentThumbnail => ({
   width: 800,
   height: 500,
   bytes: 1000,
+  capture: null,
 });
 
 const item = (overrides: Partial<SharedContentResponse> = {}): SharedContentResponse => ({
@@ -43,6 +45,7 @@ const item = (overrides: Partial<SharedContentResponse> = {}): SharedContentResp
   stoppedAt: null,
   lastError: null,
   thumbnail: null,
+  thumbnailCapturing: false,
   extraExcludeNames: [],
   releasedPaths: [],
   autoExcluded: null,
@@ -53,6 +56,14 @@ test("撮影の説明: 今の内容であることを常に伝え、外部を読
   assert.match(thumbnailCaptureNote(false), /今の内容/);
   assert.doesNotMatch(thumbnailCaptureNote(false), /外部/);
   assert.match(thumbnailCaptureNote(true), /今の内容.*外部/);
+});
+
+test("冒頭の説明: 更新で撮り直す画像か、自分で設定して変わらない画像かを伝え分ける", () => {
+  assert.doesNotMatch(thumbnailAutoNote(null), /自動で撮った|変わりません/);
+  assert.match(thumbnailAutoNote(thumbnail(1)), /更新しても変わりません/);
+  assert.match(thumbnailAutoNote({ ...thumbnail(1), capture: "full" }), /自動で撮った/);
+  assert.doesNotMatch(thumbnailAutoNote({ ...thumbnail(1), capture: "full" }), /外部/);
+  assert.match(thumbnailAutoNote({ ...thumbnail(1), capture: "partial" }), /自動で撮った.*外部/);
 });
 
 test("枠: 画像に内接する 16:10 で、横幅が足りない画像は幅が基準になる", () => {
@@ -168,6 +179,12 @@ test("一覧の差し替えは版を巻き戻さず、解除は未設定へ倒�
   assert.equal(cleared[0]?.thumbnail, null);
   // 対象外の行はそのまま
   assert.deepEqual(cleared[1], other);
+});
+
+test("手元への反映: 保存か解除で自動撮影は取り消されるので、撮影中の表示も終える", () => {
+  const capturing = [item({ thumbnailCapturing: true })];
+  assert.equal(withSharedContentThumbnail(capturing, "abc123", thumbnail(20))[0]?.thumbnailCapturing, false);
+  assert.equal(withSharedContentThumbnail(capturing, "abc123", null)[0]?.thumbnailCapturing, false);
 });
 
 test("ドロップ: 最初の 1 枚だけを使い、残りは捨てた枚数として返す", () => {

@@ -239,7 +239,13 @@ test("起動時の再照合で、行の無いファイルを消し、実体の�
     // 行が指さない古い版（差し替えの途中で落ちた残骸）
     await writeFile(join(thumbnailDir, "old.1.png"), png({ width: 800, height: 500 }));
     seed("old");
-    bff.appDb.sharedContents.updateSharedContentThumbnail("old", { updatedAt: 2, width: 800, height: 500, bytes: 10 });
+    bff.appDb.sharedContents.updateSharedContentThumbnail("old", {
+      updatedAt: 2,
+      width: 800,
+      height: 500,
+      bytes: 10,
+      capture: null,
+    });
     await writeFile(join(thumbnailDir, "old.2.png"), png({ width: 800, height: 500 }));
     // 実体が無い行
     seed("ghost");
@@ -248,6 +254,7 @@ test("起動時の再照合で、行の無いファイルを消し、実体の�
       width: 800,
       height: 500,
       bytes: 10,
+      capture: null,
     });
 
     await bff.sharedContents.reconcileThumbnails();

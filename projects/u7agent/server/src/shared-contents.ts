@@ -6,6 +6,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { createWriteStream } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { setTimeout as delay } from "node:timers/promises";
 import { basename, dirname, join, posix } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -151,6 +152,11 @@ export const SHARED_CONTENT_THUMBNAIL_NONE = "サムネイルが設定されて�
 /** 配信に失敗したとき。再読み込みで直る一過性の失敗と、実体の不在を区別しない */
 export const SHARED_CONTENT_THUMBNAIL_READ_ERROR = "サムネイルを読み取れませんでした";
 export const SHARED_CONTENT_THUMBNAIL_STORE_ERROR = "サムネイルを保存できませんでした";
+
+/** ブラウザの枠が空かないときに、自動撮影を諦めるまでの回数 */
+const AUTO_CAPTURE_ATTEMPTS = 6;
+/** サンドボックスが応答しなくなっても、後の撮影を塞がない */
+const AUTO_CAPTURE_TIMEOUT_MS = 90_000;
 
 export const SHARED_CONTENT_CAPTURE_BUSY = "別の撮影か、ブラウザの処理が進行中です。少し待ってからやり直してください";
 export const SHARED_CONTENT_CAPTURE_OUTDATED =
@@ -330,6 +336,8 @@ export interface SharedContentsOptions {
   capabilities?: SandboxCapabilityClient | null;
   /** サムネイルの撮影。未設定は撮影だけを 503 にする */
   pageCapture?: SandboxPageCaptureClient | null;
+  /** ブラウザの枠が埋まっていた自動撮影をやり直すまでの時間 */
+  captureRetryMs?: number;
   credentials: Pick<CloudflareSettingsService, "credential">;
   createCloudflare: (credential: CloudflareCredential) => CloudflareAssetsApi;
   rootCwd: string;
@@ -360,7 +368,11 @@ export class SharedContentsService {
   #planSandbox: SandboxDownloadPlanClient | null;
   #capabilities: SandboxCapabilityClient | null;
   #pageCapture: SandboxPageCaptureClient | null;
-  #capturing = false;
+  /** 待機中を含む撮影の数 */
+  #captures = 0;
+  #captureTail: Promise<void> = Promise.resolve();
+  #autoCaptures = new Map<string, AbortController>();
+  #captureRetryMs: number;
   #credentials: Pick<CloudflareSettingsService, "credential">;
   #createCloudflare: (credential: CloudflareCredential) => CloudflareAssetsApi;
   #rootCwd: string;
@@ -385,6 +397,7 @@ export class SharedContentsService {
     this.#planSandbox = options.planSandbox ?? null;
     this.#capabilities = options.capabilities ?? null;
     this.#pageCapture = options.pageCapture ?? null;
+    this.#captureRetryMs = options.captureRetryMs ?? 10_000;
     this.#credentials = options.credentials;
     this.#createCloudflare = options.createCloudflare;
     this.#rootCwd = options.rootCwd;
@@ -399,7 +412,7 @@ export class SharedContentsService {
 
   list(sessionId?: string): SharedContentResponse[] {
     try {
-      return this.#store.listSharedContents(sessionId).map(toResponse);
+      return this.#store.listSharedContents(sessionId).map((row) => this.#toResponse(row));
     } catch {
       throw httpError(503, SHARED_CONTENT_READ_ERROR);
     }
@@ -413,7 +426,7 @@ export class SharedContentsService {
       throw httpError(503, SHARED_CONTENT_READ_ERROR);
     }
     if (!row) throw httpError(404, "Shared content not found");
-    return toResponse(row);
+    return this.#toResponse(row);
   }
 
   /**
@@ -423,23 +436,32 @@ export class SharedContentsService {
   rename(id: string, input: RenameSharedContentBody): SharedContentResponse {
     const row = this.#requireRow(id);
     const name = parseSharedContentName(input.name);
-    if (name === row.name) return toResponse(row);
+    if (name === row.name) return this.#toResponse(row);
     try {
       this.#store.updateSharedContentName(id, name);
     } catch {
       throw httpError(503, SHARED_CONTENT_STORE_ERROR);
     }
-    return toResponse({ ...row, name });
+    return this.#toResponse({ ...row, name });
+  }
+
+  #toResponse(row: SharedContentRow): SharedContentResponse {
+    return toResponse(row, this.#autoCaptures.has(row.id));
   }
 
   /**
    * サムネイル差替 (公開中でも可)。版は単調増加で別ファイルに書き、
    * 行更新に失敗したら追加版だけを消して既存画像を残す。
    */
-  async setThumbnail(id: string, bytes: Uint8Array): Promise<SharedContentThumbnail> {
+  async setThumbnail(
+    id: string,
+    bytes: Uint8Array,
+    auto?: { externalBlocked: boolean; signal: AbortSignal },
+  ): Promise<SharedContentThumbnail> {
     return this.#mutateThumbnail(id, async () => {
       const store = this.#requireThumbnails(SHARED_CONTENT_THUMBNAIL_STORE_ERROR);
       const row = this.#requireRow(id);
+      if (auto?.signal.aborted) throw new SharedContentCancelledError();
       if (bytes.byteLength > SHARED_THUMBNAIL_MAX_BYTES) throw httpError(413, SHARED_CONTENT_THUMBNAIL_TOO_LARGE);
       const inspected = inspectSharedThumbnailPng(bytes);
       if (!inspected) throw httpError(422, SHARED_CONTENT_THUMBNAIL_INVALID);
@@ -452,11 +474,17 @@ export class SharedContentsService {
         width: inspected.width,
         height: inspected.height,
         bytes: bytes.byteLength,
+        capture: auto ? (auto.externalBlocked ? "partial" : "full") : null,
       };
       try {
         await store.write(id, updatedAt, bytes);
       } catch {
         throw httpError(503, SHARED_CONTENT_THUMBNAIL_STORE_ERROR);
+      }
+      // 次の版の公開はこのロックを取らずに取り消すので、書き込みを待つ間にも起きる
+      if (auto?.signal.aborted) {
+        await store.remove(id, updatedAt).catch(() => {});
+        throw new SharedContentCancelledError();
       }
       let stored: boolean;
       try {
@@ -471,6 +499,7 @@ export class SharedContentsService {
         await store.remove(id, updatedAt).catch(() => {});
         throw httpError(404, "Shared content not found");
       }
+      if (!auto) this.#cancelAutoCapture(id);
       // 行が新しい版を指したので、古い実体を片付ける（失敗しても孤児として再照合が回収する）
       if (previous) await store.remove(id, previous.updatedAt).catch(() => {});
       return thumbnail;
@@ -492,23 +521,94 @@ export class SharedContentsService {
       excludeNames: this.#excludeLayers(row.sourcePath, requireExtraExcludeNames(row)).names,
       releasedPaths: requireReleasedPaths(row),
     };
-    if (this.#capturing) throw httpError(409, SHARED_CONTENT_CAPTURE_BUSY);
-    this.#capturing = true;
-    try {
-      if (!(await this.#sandboxCapabilities()).includes(SANDBOX_PAGE_CAPTURE_CAPABILITY)) {
-        throw httpError(503, SHARED_CONTENT_CAPTURE_OUTDATED);
-      }
-      const staged = await this.#stage(row.sourcePath, scope, { signal });
+    if (this.#captures > 0) throw httpError(409, SHARED_CONTENT_CAPTURE_BUSY);
+    return this.#enqueueCapture(async () => {
       try {
-        const entries = staged.assets.map(({ path, file }) => ({ name: path, source: file }));
-        return await sandbox.capturePage(createZipStream(entries), signal);
-      } finally {
-        await staged.dispose();
+        if (!(await this.#sandboxCapabilities()).includes(SANDBOX_PAGE_CAPTURE_CAPABILITY)) {
+          throw httpError(503, SHARED_CONTENT_CAPTURE_OUTDATED);
+        }
+        const staged = await this.#stage(row.sourcePath, scope, { signal });
+        try {
+          return await sandbox.capturePage(zipOf(staged), signal);
+        } finally {
+          await staged.dispose();
+        }
+      } catch (error) {
+        throw captureErrorFor(error);
       }
-    } catch (error) {
-      throw captureErrorFor(error);
-    } finally {
-      this.#capturing = false;
+    });
+  }
+
+  /** サンドボックスが受ける撮影は 1 件ずつなので、自動撮影は順番を待つ */
+  #enqueueCapture<T>(task: () => Promise<T>): Promise<T> {
+    this.#captures += 1;
+    const run = this.#captureTail.then(task).finally(() => {
+      this.#captures -= 1;
+    });
+    this.#captureTail = run.then(
+      () => {},
+      () => {},
+    );
+    return run;
+  }
+
+  /**
+   * 公開に成功した成果物そのものを撮り、サムネイルに保存する。成果物の後始末を引き受けたら true を返す。
+   * 公開の結果にも `lastError` にも影響させず、失敗したら以前の画像を残す。
+   */
+  #startAutoCapture(id: string, staged: StagedArtifact): boolean {
+    const sandbox = this.#pageCapture;
+    if (!sandbox || !this.#thumbnails) return false;
+    try {
+      if (!this.#store.getSharedContent(id)?.thumbnailAutoCapture) return false;
+    } catch {
+      return false;
+    }
+    this.#cancelAutoCapture(id);
+    const controller = new AbortController();
+    const { signal } = controller;
+    this.#autoCaptures.set(id, controller);
+    void this.#enqueueCapture(() => this.#autoCapture(id, staged, sandbox, signal))
+      .catch((error) => {
+        if (signal.aborted || error instanceof SharedContentCancelledError) return;
+        console.warn(`[u7agent] shared content thumbnail capture failed: ${this.#maskError(messageFor(error))}`);
+      })
+      .finally(async () => {
+        if (this.#autoCaptures.get(id) === controller) this.#autoCaptures.delete(id);
+        await staged.dispose();
+      });
+    return true;
+  }
+
+  /** 撮っている間に利用者が画像を変えるか次の版を公開したら、古い結果で上書きしない */
+  #cancelAutoCapture(id: string): void {
+    this.#autoCaptures.get(id)?.abort();
+    this.#autoCaptures.delete(id);
+  }
+
+  async #autoCapture(
+    id: string,
+    staged: StagedArtifact,
+    sandbox: SandboxPageCaptureClient,
+    signal: AbortSignal,
+  ): Promise<void> {
+    signal.throwIfAborted();
+    if (!(await this.#sandboxCapabilities()).includes(SANDBOX_PAGE_CAPTURE_CAPABILITY)) {
+      throw new Error(SHARED_CONTENT_CAPTURE_OUTDATED);
+    }
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        const { image, externalBlocked } = await sandbox.capturePage(
+          zipOf(staged),
+          AbortSignal.any([signal, AbortSignal.timeout(AUTO_CAPTURE_TIMEOUT_MS)]),
+        );
+        await this.setThumbnail(id, image, { externalBlocked, signal });
+        return;
+      } catch (error) {
+        // 429 は会話が同じブラウザの枠を使っているだけなので、空くのを待つ
+        if (errorStatus(error) !== 429 || attempt === AUTO_CAPTURE_ATTEMPTS) throw error;
+        await delay(this.#captureRetryMs, undefined, { signal });
+      }
     }
   }
 
@@ -548,6 +648,7 @@ export class SharedContentsService {
         if (statusCodeOf(error) !== undefined) throw error;
         throw httpError(503, SHARED_CONTENT_STORE_ERROR);
       }
+      this.#cancelAutoCapture(id);
       // 行は未設定になった。消せなくても孤児として起動時の再照合が回収する
       if (row.thumbnail) await store.remove(id, row.thumbnail.updatedAt).catch(() => {});
     });
@@ -1013,6 +1114,7 @@ export class SharedContentsService {
       } catch {
         throw httpError(503, SHARED_CONTENT_STORE_ERROR);
       }
+      this.#cancelAutoCapture(id);
       // 行が消えたあとの片付け。失敗しても孤児として起動時の再照合が回収する
       await this.#thumbnails?.removeAll(id).catch(() => {});
     });
@@ -1217,6 +1319,7 @@ export class SharedContentsService {
           lastError: null,
           autoExcluded: { ...autoExcluded, confirmed: true },
         });
+        if (this.#startAutoCapture(row.id, staged)) staged = undefined;
       } catch (error) {
         // 公開は成功している。状態を保存できなくても「進行中」のまま放置せず、照会して結果不明を残す
         console.warn(`[u7agent] shared content state save failed: ${this.#maskError(messageFor(error))}`);
@@ -1915,6 +2018,10 @@ function sourceErrorFor(error: unknown): SharedContentSourceError {
   return new SharedContentSourceError("公開する成果物を取得できませんでした");
 }
 
+function zipOf(staged: StagedArtifact): ReadableStream<Uint8Array> {
+  return createZipStream(staged.assets.map(({ path, file }) => ({ name: path, source: file })));
+}
+
 function captureErrorFor(error: unknown): Error {
   if (error instanceof SharedContentSourceError) return httpError(409, error.message);
   if (statusCodeOf(error) !== undefined) return error as Error;
@@ -1962,7 +2069,7 @@ function cloudflareFailureMessage(error: unknown): string {
   return error instanceof CloudflareApiError ? error.message : "Cloudflare に接続できませんでした";
 }
 
-function toResponse(row: SharedContentRow): SharedContentResponse {
+function toResponse(row: SharedContentRow, thumbnailCapturing: boolean): SharedContentResponse {
   return {
     id: row.id,
     sessionId: row.sessionId,
@@ -1979,6 +2086,7 @@ function toResponse(row: SharedContentRow): SharedContentResponse {
     stoppedAt: row.stoppedAt,
     lastError: row.lastError,
     thumbnail: row.thumbnail ?? null,
+    thumbnailCapturing,
     extraExcludeNames: row.extraExcludeNames === null ? null : [...(row.extraExcludeNames ?? [])],
     releasedPaths: row.releasedPaths === null ? null : [...(row.releasedPaths ?? [])],
     autoExcluded: row.autoExcluded ?? null,

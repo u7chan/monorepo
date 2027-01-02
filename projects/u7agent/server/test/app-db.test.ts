@@ -2881,6 +2881,7 @@ test("migrates a v23 db additively and adds the sharing tables", () => {
       "thumbnailWidth",
       "thumbnailHeight",
       "thumbnailBytes",
+      "thumbnailCapture",
       "extraExcludeNames",
       "releasedPaths",
       "autoExcluded",
@@ -3040,6 +3041,52 @@ test("migrates a v52 db additively and round-trips shared_contents.extraExcludeN
       );
       broken.close();
     }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// v60 までの画像はすべて利用者が保存したもの。自動撮影の対象は、一度も画像を持たなかった行だけになる。
+test("migrates a v60 db so that only shares without a thumbnail history are captured automatically", () => {
+  const dir = tempStoreDir();
+  const row = {
+    sessionId: "s1",
+    name: "x",
+    sourcePath: "projects/app/dist",
+    provider: "cloudflare",
+    providerAccount: "acc-a",
+    publicUrl: null,
+    status: "published" as const,
+    createdAt: 1,
+    updatedAt: 1,
+    publishedAt: 1,
+    stoppedAt: null,
+    lastError: null,
+  };
+  const thumbnail = { updatedAt: 5, width: 800, height: 500, bytes: 10, capture: null };
+  try {
+    const seed = AppDb.open({ storeDir: dir });
+    for (const id of ["never", "manual", "removed"]) {
+      seed.sharedContents.insertSharedContent({ ...row, id, remoteId: id });
+      if (id !== "never") seed.sharedContents.updateSharedContentThumbnail(id, thumbnail);
+    }
+    seed.sharedContents.updateSharedContentThumbnail("removed", null);
+    seed.close();
+    const raw = new DatabaseSync(join(dir, APP_DB_FILENAME));
+    raw.exec("ALTER TABLE shared_contents DROP COLUMN thumbnailCapture");
+    raw.exec("PRAGMA user_version = 60");
+    raw.close();
+
+    const db = AppDb.open({ storeDir: dir });
+    const auto = (id: string) => db.sharedContents.getSharedContent(id)?.thumbnailAutoCapture;
+    assert.deepEqual([auto("never"), auto("manual"), auto("removed")], [true, false, false]);
+    assert.deepEqual(db.sharedContents.getSharedContent("manual")?.thumbnail, thumbnail);
+    db.sharedContents.updateSharedContentThumbnail("never", { ...thumbnail, capture: "partial" });
+    assert.equal(db.sharedContents.getSharedContent("never")?.thumbnail?.capture, "partial");
+    // 実体だけが失われた行は、次の公開で撮り直せる
+    db.sharedContents.clearSharedContentThumbnail("never", 5);
+    assert.equal(auto("never"), true);
+    db.close();
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
