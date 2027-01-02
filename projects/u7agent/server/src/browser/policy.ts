@@ -58,22 +58,30 @@ export function isAllowedUrl(rawUrl: string, onlyPort?: number): boolean {
   return isLoopbackHost(url.hostname);
 }
 
-function handleRequest(route: Route, onlyPort: number | undefined): Promise<void> | void {
-  if (isAllowedUrl(route.request().url(), onlyPort)) return route.continue();
+export interface ReachPolicyOptions {
+  onlyPort?: number | undefined;
+  onDeny?: ((url: string) => void) | undefined;
+}
+
+function handleRequest(route: Route, { onlyPort, onDeny }: ReachPolicyOptions): Promise<void> | void {
+  const url = route.request().url();
+  if (isAllowedUrl(url, onlyPort)) return route.continue();
+  onDeny?.(url);
   return route.abort("blockedbyclient");
 }
 
-function handleWebSocket(route: WebSocketRoute, onlyPort: number | undefined): void {
+function handleWebSocket(route: WebSocketRoute, { onlyPort, onDeny }: ReachPolicyOptions): void {
   if (isAllowedUrl(route.url(), onlyPort)) {
     route.connectToServer();
     return;
   }
+  onDeny?.(route.url());
   // connectToServer を呼ばない場合は page 側で開いたままになるため、拒否を伝わる形で閉じる
   route.close({ code: 1008, reason: REACH_DENIED_MESSAGE });
 }
 
 /** context 単位で張る (page ごとではなく、popup を含む context 全体へ効かせる) */
-export async function installReachPolicy(context: BrowserContext, onlyPort?: number): Promise<void> {
-  await context.route("**", (route) => handleRequest(route, onlyPort));
-  await context.routeWebSocket("**", (route) => handleWebSocket(route, onlyPort));
+export async function installReachPolicy(context: BrowserContext, options: ReachPolicyOptions = {}): Promise<void> {
+  await context.route("**", (route) => handleRequest(route, options));
+  await context.routeWebSocket("**", (route) => handleWebSocket(route, options));
 }

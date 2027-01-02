@@ -131,7 +131,7 @@ def add_net_rule(ruleset_fd, port):
         fail("cannot allow port %d: %s" % (port, errno_message()))
 
 
-def add_rule(ruleset_fd, path, create, abi, read=False, write=True):
+def add_rule(ruleset_fd, path, create, abi, read=False, write=True, no_follow=False):
     if create:
         # 無ければ作ってよいと宣言された root だけを mkdir する (要求由来のパスは作らない)
         try:
@@ -139,17 +139,20 @@ def add_rule(ruleset_fd, path, create, abi, read=False, write=True):
         except OSError as error:
             fail("cannot create %s: %s" % (path, error.strerror or error))
     try:
-        stats = os.stat(path)
+        stats = os.stat(path, follow_symlinks=not no_follow)
     except OSError as error:
         if error.errno == errno.ENOENT and not create:
             # Landlock は実在するパスにしか rule を付けられない。無い root は黙って落とす
             return
         fail("cannot stat %s: %s" % (path, error.strerror or error))
     try:
-        path_fd = os.open(path, os.O_PATH | os.O_CLOEXEC)
+        path_fd = os.open(path, os.O_PATH | os.O_CLOEXEC | (os.O_NOFOLLOW if no_follow else 0))
     except OSError as error:
         fail("cannot open %s: %s" % (path, error.strerror or error))
     try:
+        # O_PATH は symlink 自身も開けるため、確認は開いた後の fd で行う (確認後の差し替えも防ぐ)
+        if no_follow and not stat_module.S_ISDIR(os.fstat(path_fd).st_mode):
+            fail("%s is not a real directory" % path)
         access = (allowed_access(stats, abi) if write else 0) | (read_access(stats) if read else 0)
         rule = PathBeneathAttr(access, path_fd)
         if libc.syscall(SYS_ADD_RULE, ruleset_fd, RULE_PATH_BENEATH, ctypes.byref(rule), 0) < 0:
@@ -274,7 +277,14 @@ def main(argv):
     if ruleset_fd < 0:
         fail("cannot create a landlock ruleset: %s" % errno_message())
     for rule in rules:
-        add_rule(ruleset_fd, rule["path"], rule.get("create") is True, abi, read=read_roots is not None)
+        add_rule(
+            ruleset_fd,
+            rule["path"],
+            rule.get("create") is True,
+            abi,
+            read=read_roots is not None,
+            no_follow=rule.get("noFollow") is True,
+        )
     for root in read_roots or ():
         add_rule(ruleset_fd, root, False, abi, read=True, write=False)
     for port in net_ports or ():

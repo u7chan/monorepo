@@ -10,6 +10,8 @@ import { dirname, join, resolve, sep } from "node:path";
 export interface LandlockWriteRoot {
   path: string;
   create?: boolean;
+  /** 実体のディレクトリでなければ実行しない。会話から symlink に差し替えられる場所に付ける */
+  noFollow?: boolean;
 }
 
 /**

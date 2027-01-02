@@ -42,6 +42,10 @@ export interface OpenBrowserSessionOptions {
   viewport?: { width: number; height: number };
   /** 通信先をこの呼び出しの `ports.fixture` だけに絞る。信頼しないページを開く撮影が使う */
   onlyFixture?: boolean;
+  /** HOME / TMPDIR の置き場。既定は会話の bash からも書ける `/tmp` の下 */
+  tempRoot?: string;
+  /** proxy と route のどちらかで通信を拒否するたびに呼ぶ */
+  onDeny?: (target: string) => void;
   log?: (message: string) => void;
 }
 
@@ -92,18 +96,24 @@ export async function openBrowserSession(options: OpenBrowserSessionOptions = {}
 
   try {
     // 自分の起動時刻を読めない (/proc が無い) ときに、掃除で他人の領域を消さないよう自分の領域を先に作る
-    dirs = await createCallDirs();
+    dirs = await createCallDirs({ root: options.tempRoot });
     // Playwright は profile を os.tmpdir() 配下へ作るため、起動前に TMPDIR を差し替える
     process.env.HOME = dirs.home;
     process.env.TMPDIR = dirs.tmp;
-    const stale = await cleanupStaleCallDirs({ log });
+    const stale = await cleanupStaleCallDirs({ root: options.tempRoot, log });
     if (stale.length > 0) log(`終了済みの一時領域を回収しました (${stale.length} 件)`);
     // 上限に達していたらブラウザを起動せずに落とす (資源の入場制御)
     slot = await acquireConcurrencySlot({ log });
     // 枠の番号から待受ポートを決める。レンジ内の空き探索をしないのは、閉じた検証用ポートを
     // 同じ呼び出しの fixture が取り直すのを構造で防ぐため (ports.ts)
     ports = browserPortsForSlot(slot.index);
-    proxy = await startDenyAllProxy({ port: ports.proxy, onDeny: (target) => denials.push(target) });
+    proxy = await startDenyAllProxy({
+      port: ports.proxy,
+      onDeny: (target) => {
+        denials.push(target);
+        options.onDeny?.(target);
+      },
+    });
     timer = setTimeout(() => {
       timedOut = true;
       log(`期限 (${deadlineMs} ms) を超えたため中断します`);
@@ -117,7 +127,7 @@ export async function openBrowserSession(options: OpenBrowserSessionOptions = {}
     browser = await launching;
     launching = undefined;
     context = await browser.newContext({ viewport, serviceWorkers: "block" });
-    await installReachPolicy(context, onlyPort);
+    await installReachPolicy(context, { onlyPort, onDeny: options.onDeny });
     if (timedOut) throw new CallDeadlineError(deadlineMs);
     const page = await context.newPage();
     return {

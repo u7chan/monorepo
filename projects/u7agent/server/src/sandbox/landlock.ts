@@ -76,7 +76,11 @@ export function landlockRulesEnv(input: {
   return {
     U7AGENT_LANDLOCK_SHELL: input.shell,
     U7AGENT_LANDLOCK_RULES: JSON.stringify(
-      input.roots.map((root) => ({ path: root.path, create: root.create === true })),
+      input.roots.map((root) => ({
+        path: root.path,
+        create: root.create === true,
+        ...(root.noFollow ? { noFollow: true } : {}),
+      })),
     ),
     U7AGENT_LANDLOCK_NET_PORTS: input.allowedPorts ?? LANDLOCK_ALLOWED_PORTS,
     U7AGENT_LANDLOCK_MIN_ABI: String(LANDLOCK_MIN_ABI),

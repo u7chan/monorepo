@@ -71,7 +71,12 @@ export function createPageCapture(options: PageCaptureOptions) {
       try {
         const work = await mkdtemp(join(owner.tmp, "capture-"));
         const site = await extractSite(body, work, options.limits);
-        return await runCapture(site, signal, (options.resolveLandlockExec ?? resolveLandlockWrapper)());
+        return await runCapture(
+          site,
+          join(work, "run"),
+          signal,
+          (options.resolveLandlockExec ?? resolveLandlockWrapper)(),
+        );
       } finally {
         await rm(owner.root, { recursive: true, force: true });
       }
@@ -149,7 +154,12 @@ async function captureReadRoots(site: string): Promise<string[]> {
   ];
 }
 
-async function runCapture(site: string, signal: AbortSignal, landlockExec: string | undefined): Promise<PageCapture> {
+async function runCapture(
+  site: string,
+  tempRoot: string,
+  signal: AbortSignal,
+  landlockExec: string | undefined,
+): Promise<PageCapture> {
   const shell = resolveTrustedExecutable("bash", RUNTIME_PROBE_PATH_DIRS);
   if (!shell || !landlockExec) throw captureError("unrestricted");
   const readRoots = await captureReadRoots(site);
@@ -157,7 +167,7 @@ async function runCapture(site: string, signal: AbortSignal, landlockExec: strin
   const output = await new Promise<string>((resolveOutput, reject) => {
     const child = spawn(
       landlockExec,
-      ["--norc", "-c", 'exec "$@"', "capture", process.execPath, "--import", "tsx", CAPTURE_ENTRY, site],
+      ["--norc", "-c", 'exec "$@"', "capture", process.execPath, "--import", "tsx", CAPTURE_ENTRY, site, tempRoot],
       {
         cwd: SERVER_ROOT,
         detached: true,
@@ -167,7 +177,13 @@ async function runCapture(site: string, signal: AbortSignal, landlockExec: strin
           PLAYWRIGHT_BROWSERS_PATH: resolveBrowsersPath(),
           ...landlockRulesEnv({
             shell,
-            roots: [{ path: BROWSER_TEMP_ROOT, create: true }, { path: "/dev/null" }, { path: "/dev/shm" }],
+            // 同時実行の枠だけは u7agent-browser と共有する。会話から差し替えられるので symlink を辿らない
+            roots: [
+              { path: tempRoot, create: true },
+              { path: BROWSER_TEMP_ROOT, create: true, noFollow: true },
+              { path: "/dev/null" },
+              { path: "/dev/shm" },
+            ],
             readRoots,
             allowedPorts: `${BROWSER_PORT_RANGE_START}-${BROWSER_PORT_RANGE_END}`,
           }),

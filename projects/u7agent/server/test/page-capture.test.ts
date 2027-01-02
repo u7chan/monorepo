@@ -1,15 +1,25 @@
 // 共有物の撮影。実ブラウザを Landlock 下で動かし、撮れること・外へ出られないこと・後始末を検証する。
 // ページと秘密値はすべて架空のもので、外部へは通信しない。
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { createSocket } from "node:dgram";
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { resolveSiteFile } from "../src/browser/static-site";
-import { resolveLandlockWrapper } from "../src/sandbox/landlock";
+import { landlockRulesEnv, resolveLandlockWrapper } from "../src/sandbox/landlock";
 import { SANDBOX_EXTERNAL_BLOCKED_HEADER } from "../src/sandbox/protocol";
 import { createSandboxService } from "../src/sandbox/service";
 import { createZipStream } from "../src/sandbox/zip";
@@ -103,6 +113,55 @@ test("ページが別の場所へ移動したら、移動先を撮らずに 422 
   const response = await capture({ "index.html": `<script>location.href = "http://192.0.2.1/"</script>` });
   assert.equal(response.status, 422);
   assert.deepEqual(leftovers(), []);
+});
+
+test("外部への WebSocket だけを拒否したときも、外部を読み込めなかったと伝える", { skip: SKIP }, async (t) => {
+  const { capture } = setup(t);
+  const response = await capture({ "index.html": `<h1>x</h1><script>new WebSocket("ws://192.0.2.1/")</script>` });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get(SANDBOX_EXTERNAL_BLOCKED_HEADER), "true");
+});
+
+test(
+  "スクリプトが固まって読み込みが終わらないページは、失敗ではなく時間切れの 504 を返す",
+  { skip: SKIP },
+  async (t) => {
+    const { capture, leftovers } = setup(t);
+    assert.equal((await capture({ "index.html": "<script>while (true) {}</script>" })).status, 504);
+    assert.deepEqual(leftovers(), []);
+  },
+);
+
+test("noFollow の書き込み root が symlink なら、リンク先を許可せずに実行を止める", { skip: SKIP }, (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "u7agent-capture-link-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(join(dir, "real"));
+  symlinkSync(join(dir, "real"), join(dir, "link"));
+  symlinkSync(join(dir, "nowhere"), join(dir, "dangling"));
+  const run = (name: string, noFollow: boolean) =>
+    spawnSync(WRAPPER!, ["--norc", "-c", "echo ran"], {
+      encoding: "utf8",
+      env: {
+        PATH: process.env.PATH,
+        ...landlockRulesEnv({ shell: "/bin/bash", roots: [{ path: join(dir, name), create: true, noFollow }] }),
+      },
+    }).stdout;
+  assert.equal(run("real", true), "ran\n");
+  assert.equal(run("link", false), "ran\n");
+  assert.equal(run("link", true), "");
+  assert.equal(run("dangling", true), "");
+});
+
+test("会話の bash から書ける場所は、同時実行の枠だけを symlink を辿らない指定で渡す", { skip: SKIP }, async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "u7agent-capture-rules-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const spy = join(dir, "wrapper");
+  writeFileSync(spy, `#!/bin/bash\nprintf %s "$U7AGENT_LANDLOCK_RULES" > ${join(dir, "rules")}\n`, { mode: 0o755 });
+  const { capture } = setup(t, () => spy);
+  await capture({ "index.html": "x" });
+  const rules = JSON.parse(readFileSync(join(dir, "rules"), "utf8")) as { path: string; noFollow?: boolean }[];
+  const shared = rules.filter((rule) => rule.path.startsWith("/tmp"));
+  assert.deepEqual(shared, [{ path: "/tmp/u7agent-browser", create: true, noFollow: true }]);
 });
 
 test("読み取りを制限できないラッパーでは、ページを開かずに 503 を返す", { skip: SKIP }, async (t) => {
