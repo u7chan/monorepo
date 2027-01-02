@@ -58,6 +58,8 @@ export interface PopoverShellOptions {
    * (⋯ ボタンなど、矢印に反応しないトリガーの操作を増やさない)
    */
   openOnArrowKeys?: boolean;
+  /** 同じトリガーの上に出る別の面が開いているか。開いている間の押下は、その面を閉じるだけにして開かない */
+  isCompanionOpen?: () => boolean;
   /** 開閉の通知 (標準の close も含む)。親が開閉を持つ画面向け */
   onOpenChange?: (open: boolean) => void;
 }
@@ -136,19 +138,22 @@ export type PopoverShell = {
  * 配置の書き込みを 1 か所にまとめる (位置は系統ごとの純関数。`place` の identity は呼び出し側で固定)。
  */
 export function usePopoverShell(place: PopoverPlace, margin: number, options: PopoverShellOptions = {}): PopoverShell {
-  const { reposition, exitOnBlur, size, openFocus, openOnArrowKeys, onOpenChange } = options;
+  const { reposition, exitOnBlur, size, openFocus, openOnArrowKeys, isCompanionOpen, onOpenChange } = options;
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const popoverRef = useRef<HTMLElement | null>(null);
   const itemsRef = useRef<(HTMLButtonElement | null)[]>([]);
   const [isOpen, setIsOpen] = useState(false);
   // 任意の callback は最新を使う。依存に入れると、呼び出し側が毎描画で新しい関数を渡すたびに
   // scroll / resize の購読を張り直すことになる (identity を固定する負担を呼び出し側へ返さない)
-  const optionalRef = useRef({ reposition, exitOnBlur, size, openFocus, onOpenChange });
-  optionalRef.current = { reposition, exitOnBlur, size, openFocus, onOpenChange };
+  const optionalRef = useRef({ reposition, exitOnBlur, size, openFocus, isCompanionOpen, onOpenChange });
+  optionalRef.current = { reposition, exitOnBlur, size, openFocus, isCompanionOpen, onOpenChange };
   const hasReposition = reposition !== undefined;
   // トリガーの mousedown は click より先にフォーカスを奪う。その focusout で閉じると直後の click が
   // 開き直してトグルが効かないため、トリガーを押している間だけ focusout での終了を保留する
   const pressingTriggerRef = useRef(false);
+  // タッチの focusout は pointerup の後に届き、WebKit では移動先も null なので、上の保留だけでは click の前に
+  // 閉じる。押した時点で開いていたかを click まで控え、開き直さない
+  const openAtPressRef = useRef(false);
 
   const placeNow = useCallback(() => {
     const popover = popoverRef.current;
@@ -263,10 +268,13 @@ export function usePopoverShell(place: PopoverPlace, margin: number, options: Po
       const popover = popoverRef.current;
       if (popover === null) return;
       pressingTriggerRef.current = false;
+      // キーボードの click (detail が 0) は pointerdown を伴わないので、控えた値を使わない
+      const openAtPress = event.detail > 0 && openAtPressRef.current;
+      openAtPressRef.current = false;
       // popoverTarget はトリガー自身の押下を light dismiss の対象外にするためだけに付ける。既定の
       // activation behavior は同じトグルを二重に走らせるので止め、開閉を showPopover / hidePopover に寄せる
       event.preventDefault();
-      if (popover.matches(":popover-open")) {
+      if (openAtPress || popover.matches(":popover-open")) {
         popover.hidePopover();
         return;
       }
@@ -359,6 +367,8 @@ export function usePopoverShell(place: PopoverPlace, margin: number, options: Po
 
   const pressTrigger = useCallback(() => {
     pressingTriggerRef.current = true;
+    openAtPressRef.current =
+      popoverRef.current?.matches(":popover-open") === true || optionalRef.current.isCompanionOpen?.() === true;
   }, []);
   const releaseTrigger = useCallback(() => {
     pressingTriggerRef.current = false;
