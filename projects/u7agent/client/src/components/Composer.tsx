@@ -743,6 +743,7 @@ export function Composer({
               )
             }
             singleColumn={singleColumn}
+            expanded={expandedUi}
             runStatus={runStatus}
             runError={runError}
             notice={shownNotice}

@@ -145,6 +145,7 @@ export function ComposerStatus({
   networkSlot,
   githubSlot,
   singleColumn = false,
+  expanded = false,
   runStatus = "idle",
   runError,
   notice,
@@ -179,6 +180,8 @@ export function ComposerStatus({
   githubSlot?: ReactNode;
   /** 幅の狭いレイアウト。再実行カードのボタンを全幅にし、ゲージを短くする */
   singleColumn?: boolean;
+  /** 入力欄の拡大中。thinking が空の間は固定領域を置かない */
+  expanded?: boolean;
   /** 実行中ツールの表示条件と、エラー時の再実行カードの条件 (`runStatus === "error"`) に使う */
   runStatus?: RunStatus;
   /** 最後に失敗したランの分類コードと文言。runEnd / resync から保持したもの */
@@ -222,7 +225,7 @@ export function ComposerStatus({
   // 再実行カードは時間をおけば回復し得る失敗だけに出す (停止・成功・キュー待ちでは出さない)
   const card = retryableRunError(runStatus, runError);
   const showRetry = card !== undefined && onRetry !== undefined;
-  // 領域の高さは thinking の有無で変えず、罫線だけを出す (空の枠が引用の帯に見えるため)
+  // 領域の高さは (拡大中を除き) thinking の有無で変えず、罫線だけを出す (空の枠が引用の帯に見えるため)
   const thought = liveThoughtSnippet(thinkingText ?? "");
   // カードだけの状態でも描画する (activity は空にして文言をカードへ移す)
   if (!showActivity && notice === undefined && !gauge && !modelSlot && !showRetry) return null;
@@ -261,19 +264,21 @@ export function ComposerStatus({
           </ReloadButton>
         </div>
       ) : null}
-      {/* 実行中の thinking の末尾。状態行の上に 2 行を常時確保する (docs/ui-layout.md) */}
-      <div
-        className={cn(
-          "live-thought mb-1.5 pl-2.5 text-1xs leading-relaxed break-words whitespace-pre-line text-ink-soft",
-          // 罫線は空の箱を見せないため text があるときだけ。forced-colors でも透明な罫線が
-          // 色を付け直されないよう、太さごと外す (余白は常に同じで高さは変えない)
-          thought === "" ? null : "border-l-2 border-line-strong",
-        )}
-        title={thinkingText}
-        aria-hidden="true"
-      >
-        <span>{thought}</span>
-      </div>
+      {/* 実行中の thinking の末尾。状態行の上に 2 行を確保し、拡大中だけ空なら省く (docs/ui-layout.md) */}
+      {expanded && thought === "" ? null : (
+        <div
+          className={cn(
+            "live-thought mb-1.5 pl-2.5 text-1xs leading-relaxed break-words whitespace-pre-line text-ink-soft",
+            // 罫線は空の箱を見せないため text があるときだけ。forced-colors でも透明な罫線が
+            // 色を付け直されないよう、太さごと外す (余白は常に同じで高さは変えない)
+            thought === "" ? null : "border-l-2 border-line-strong",
+          )}
+          title={thinkingText}
+          aria-hidden="true"
+        >
+          <span>{thought}</span>
+        </div>
+      )}
       <div className="flex min-h-5.25 flex-wrap items-center justify-end gap-x-2 gap-y-0.5 px-1 pb-1.5 text-1xs text-ink-muted">
         {elapsed === null ? null : <RunSpinnerIcon tone="focus" />}
         {showActivity ? (
