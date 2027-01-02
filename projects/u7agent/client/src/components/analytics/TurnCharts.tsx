@@ -102,10 +102,10 @@ function ChartRow({
   return (
     <div>
       <div
-        className="sticky left-0 grid w-(--analytics-viewport) gap-1 pb-1"
+        className="sticky left-0 grid w-(--analytics-viewport) grid-cols-1 gap-1 pb-1"
         style={{ "--analytics-viewport": `${viewport}px` } as CSSProperties}
       >
-        <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
           <h3 className="text-xs font-semibold text-ink-strong">{title}</h3>
           {note ? <div className="text-2xs text-ink-soft">{note}</div> : null}
         </div>

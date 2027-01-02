@@ -23,7 +23,7 @@ function Stat({ label, value, note, lead = false }: { label: string; value: stri
   return (
     <div
       className={cn(
-        "grid content-start gap-0.5 rounded-lg border border-line bg-soft px-3 py-2",
+        "grid min-w-0 grid-cols-1 content-start gap-0.5 rounded-lg border border-line bg-soft px-3 py-2",
         lead && "max-sm:col-span-2",
       )}
     >
@@ -65,29 +65,34 @@ function TurnDetail({
     { label: "費用", value: costText(turn.costUsd) },
   ];
   return (
-    <section aria-label="選択中のターン" className="grid gap-2 rounded-lg border border-line bg-soft p-3">
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          aria-label="前のターン"
-          disabled={index === 0}
-          onClick={() => onMove(index - 1)}
-          className="btn-quiet size-8 shrink-0 p-0 singleColumn:size-11"
-        >
-          <ChevronLeftIcon />
-        </button>
-        <button
-          type="button"
-          aria-label="次のターン"
-          disabled={index === count - 1}
-          onClick={() => onMove(index + 1)}
-          className="btn-quiet size-8 shrink-0 p-0 singleColumn:size-11"
-        >
-          <span className="rotate-180">
+    <section
+      aria-label="選択中のターン"
+      className="grid min-w-0 grid-cols-1 gap-2 rounded-lg border border-line bg-soft p-3"
+    >
+      <div className="flex min-w-0 flex-wrap items-center gap-2 sm:flex-nowrap">
+        <div className="flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            aria-label="前のターン"
+            disabled={index === 0}
+            onClick={() => onMove(index - 1)}
+            className="btn-quiet size-8 shrink-0 p-0 singleColumn:size-11"
+          >
             <ChevronLeftIcon />
-          </span>
-        </button>
-        <div className="min-w-0 flex-1">
+          </button>
+          <button
+            type="button"
+            aria-label="次のターン"
+            disabled={index === count - 1}
+            onClick={() => onMove(index + 1)}
+            className="btn-quiet size-8 shrink-0 p-0 singleColumn:size-11"
+          >
+            <span className="rotate-180">
+              <ChevronLeftIcon />
+            </span>
+          </button>
+        </div>
+        <div className="order-last w-full min-w-0 sm:order-none sm:w-auto sm:flex-1">
           <p className="text-2xs text-ink-soft">
             ターン {index + 1} / {count}・{TURN_STATE_LABEL[turn.state]}
             {turn.at === undefined ? "" : `・${messageTimeLabel(turn.at)}`}
@@ -96,7 +101,7 @@ function TurnDetail({
             {turnTitle(turn)}
           </p>
         </div>
-        <button type="button" onClick={onJump} className="btn-quiet shrink-0 singleColumn:min-h-11">
+        <button type="button" onClick={onJump} className="btn-quiet ml-auto shrink-0 sm:ml-0 singleColumn:min-h-11">
           発言へ移動
         </button>
       </div>
@@ -283,7 +288,7 @@ export function SessionAnalyticsView({
       <TurnCharts data={data} active={active} onHover={setHovered} onSelect={setSelected} />
       <TurnTable turns={turns} selected={current} onJump={(index) => onJump(turns[index])} />
       <ContextDetails data={data} />
-      <ul className="grid list-disc gap-0.5 pl-4 text-2xs leading-relaxed text-ink-soft">
+      <ul className="grid list-disc grid-cols-1 gap-0.5 pl-4 text-2xs leading-relaxed text-ink-soft">
         <li>作業時間は、実行の開始から終了までです。回答待ちとキュー待ちは含みません。</li>
         <li>
           トークンと費用は、会話の応答だけの合計です。圧縮の要約・調査の子エージェント・タイトルの生成・画像や音声の生成は含みません。
@@ -387,7 +392,7 @@ export function SessionAnalyticsDialog({
         </div>
       </header>
       {/* スクロールする枠と並びの grid を分ける。同じ要素だと、横スクロールを持つ行の高さが潰れる */}
-      <div className="min-h-0 flex-1 scrollbar-thin overflow-y-auto">
+      <div className="min-h-0 flex-1 scrollbar-thin overflow-x-hidden overflow-y-auto">
         <div className="grid grid-cols-1 gap-4 px-4 py-3.5">
           {error ? (
             <p role="alert" className="text-xs break-words text-danger-text">
