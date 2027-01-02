@@ -1,5 +1,5 @@
 // assistant 応答の TTFT と tok/s 計測。本文・思考・ツール引数のうち最初に届いた空でない差分の
-// 時刻を TTFT に使い、空の差分では記録しないことを固定する。
+// 時刻を TTFT に使い、空の差分と一括配信の toolcall_delta では記録しないことを固定する。
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { PiSessionEvent, PiSessionLike, PiSessionMessageLike } from "../src/pi-runtime";
@@ -14,6 +14,12 @@ const USAGE_50: Usage = {
   cacheWrite: 0,
   totalTokens: 150,
   cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+};
+
+const USAGE_500: Usage = {
+  ...USAGE_50,
+  output: 500,
+  totalTokens: 600,
 };
 
 interface MetricsHarness {
@@ -107,8 +113,9 @@ test("空の差分が先に届いても記録せず、最初の空でない差�
   h.bridge.listener(update("thinking_delta", ""));
   h.bridge.listener(update("text_delta", ""));
   t.mock.timers.tick(600);
-  h.bridge.listener(update("toolcall_delta", '{"path":"a.txt"}'));
+  h.bridge.listener(update("toolcall_delta", '{"path":'));
   t.mock.timers.tick(500);
+  h.bridge.listener(update("toolcall_delta", '"a.txt"}'));
   const message = finishAssistant(h.bridge, USAGE_50);
 
   // What: 空の差分 (400ms) ではなく最初の空でない差分 (1000ms) を TTFT にする
@@ -136,20 +143,41 @@ test("空の差分だけの応答では TTFT を残さず、応答全体の時�
   assert.equal(Object.hasOwn(metrics ?? {}, "ttftMs"), false);
 });
 
-test("差分が 1 件だけで生成区間が 0 のときは応答全体の時間で tok/s を割る", (t) => {
+test("ツール引数差分が 1 件だけ、または一括の塊で届く応答では応答全体の時間で tok/s を割る", (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: 1_000 });
   const h = createHarness();
+
+  // 差分 1 件で message_end が同時刻
   h.bridge.listener({ type: "message_start", message: { role: "assistant" } });
   t.mock.timers.tick(1_000);
   h.bridge.listener(update("toolcall_delta", '{"path":"a.txt"}'));
-  const message = finishAssistant(h.bridge, USAGE_50);
+  const sameTick = finishAssistant(h.bridge, USAGE_50);
+  assert.deepEqual(h.messageMetrics.get(sameTick), { durationMs: 1_000, tokensPerSecond: 50 });
+  assert.equal(Object.hasOwn(h.messageMetrics.get(sameTick) ?? {}, "ttftMs"), false);
 
-  // What: 生成区間が 0 (ttftMs === durationMs) なら全体の 1000ms で 50 tok を割る
-  assert.deepEqual(h.messageMetrics.get(message), {
-    durationMs: 1_000,
-    ttftMs: 1_000,
-    tokensPerSecond: 50,
-  });
+  // 引数を一括で送るプロバイダで、差分と message_end が数 ms ずれる場合
+  h.bridge.listener({ type: "message_start", message: { role: "assistant" } });
+  t.mock.timers.tick(5_000);
+  h.bridge.listener(update("toolcall_start"));
+  h.bridge.listener(update("toolcall_delta", '{"path":"a.txt"}'));
+  h.bridge.listener(update("toolcall_end"));
+  t.mock.timers.tick(2);
+  const delayedEnd = finishAssistant(h.bridge, USAGE_500);
+  const delayedMetrics = h.messageMetrics.get(delayedEnd);
+  assert.deepEqual(delayedMetrics, { durationMs: 5_002, tokensPerSecond: (500 * 1_000) / 5_002 });
+  assert.equal(Object.hasOwn(delayedMetrics ?? {}, "ttftMs"), false);
+
+  // 並列ツール呼び出しが同じ塊 (数 ms 以内) で複数届いた場合も一括とみなす
+  h.bridge.listener({ type: "message_start", message: { role: "assistant" } });
+  t.mock.timers.tick(5_000);
+  h.bridge.listener(update("toolcall_delta", '{"path":"a.txt"}'));
+  t.mock.timers.tick(2);
+  h.bridge.listener(update("toolcall_delta", '{"path":"b.txt"}'));
+  t.mock.timers.tick(2);
+  const parallelBatch = finishAssistant(h.bridge, USAGE_500);
+  const parallelMetrics = h.messageMetrics.get(parallelBatch);
+  assert.deepEqual(parallelMetrics, { durationMs: 5_004, tokensPerSecond: (500 * 1_000) / 5_004 });
+  assert.equal(Object.hasOwn(parallelMetrics ?? {}, "ttftMs"), false);
 });
 
 test("思考の後にツール引数が届く応答では最初の思考差分の時刻を維持する", (t) => {
@@ -208,8 +236,9 @@ test("最初に届いた空でない差分が本文の応答と usage 無しの�
   // usage が無い応答ではツール引数差分があっても tok/s を出さない
   h.bridge.listener({ type: "message_start", message: { role: "assistant" } });
   t.mock.timers.tick(500);
-  h.bridge.listener(update("toolcall_delta", '{"path":"a.txt"}'));
+  h.bridge.listener(update("toolcall_delta", '{"path":'));
   t.mock.timers.tick(500);
+  h.bridge.listener(update("toolcall_delta", '"a.txt"}'));
   const withoutUsage = finishAssistant(h.bridge);
   const metrics = h.messageMetrics.get(withoutUsage);
   assert.deepEqual(metrics, { durationMs: 1_000, ttftMs: 500 });
