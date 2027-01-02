@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { cn } from "../../lib/cn";
 
 /**
@@ -5,6 +6,7 @@ import { cn } from "../../lib/cn";
  * チェックボックス + label に分けると、行のどこを押せば切り替わるかが見た目で決まらない。
  */
 export function SwitchRow({
+  icon,
   name,
   description,
   badge,
@@ -15,6 +17,8 @@ export function SwitchRow({
   onToggle,
   toggleLabel,
 }: {
+  /** 名前の左に出す装飾 */
+  icon?: ReactNode;
   name: string;
   description: string;
   /** 名前の右に出す補足 (版 / 「自動起動なし」など) */
@@ -43,6 +47,7 @@ export function SwitchRow({
         checked ? "text-ink" : "text-ink-muted",
       )}
     >
+      {icon}
       <span className="grid min-w-0 flex-1 gap-0.5">
         <span className="flex min-w-0 items-baseline gap-1.5">
           <span className={cn("min-w-0 truncate text-xs", monoName && "font-mono")}>{name}</span>

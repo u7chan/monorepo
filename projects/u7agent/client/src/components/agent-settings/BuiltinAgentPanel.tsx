@@ -17,6 +17,7 @@ import {
   NATURAL_INVOCATION_FILE_SCOPE_LABEL,
 } from "./InvocationModeRow";
 import { BUILTIN_SECTION_LABEL } from "./SkillSelector";
+import { ToolIcon } from "../ToolIcon";
 import { SkillGroup, SkillRow } from "./SkillRow";
 
 /** 見出しの右に出す断り。スイッチを出さない理由をここで伝える */
@@ -179,6 +180,7 @@ export function BuiltinAgentPanel({
                       {entry.tools.map((tool) => (
                         <SkillRow
                           key={tool.name}
+                          icon={<ToolIcon name={tool.name} />}
                           name={tool.name}
                           description={tool.description}
                           monoName
