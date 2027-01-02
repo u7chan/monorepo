@@ -147,6 +147,12 @@ export function createRunEventBridge(deps: RunEventBridgeDeps): RunEventBridge {
   // 応答時間は assistant メッセージごとにリセットする
   let assistantStartedAt: number | undefined;
   let firstTokenAt: number | undefined;
+  // 名前や ID だけの空の toolcall_delta など、中身が無い差分では TTFT を確定しない
+  const markFirstToken = (delta: string | undefined): void => {
+    if (firstTokenAt === undefined && typeof delta === "string" && delta.length > 0) {
+      firstTokenAt = Date.now();
+    }
+  };
   // 本文の書き出しを状態行へ知らせたか。数字は止めない (止めるのは回答待ちの時だけ) ので、
   // ラベルだけをフェーズへ合わせる。ツール実行を挟んだターンでは次の本文で再び知らせる
   let writingNotified = false;
@@ -291,7 +297,7 @@ export function createRunEventBridge(deps: RunEventBridgeDeps): RunEventBridge {
             // 本文が始まったら thinking の末尾は用済み (phase の移行は最初の delta で知らせる)
             liveThinking.clear();
           } else if (assistantEvent?.type === "text_delta") {
-            firstTokenAt ??= Date.now();
+            markFirstToken(assistantEvent.delta);
             if (!writingNotified) {
               writingNotified = true;
               emitStatus("writing", "応答を書いています…");
@@ -301,11 +307,12 @@ export function createRunEventBridge(deps: RunEventBridgeDeps): RunEventBridge {
             // ブロックごとに masker を作り直す (前のブロックの保留バッファを引き継がない)
             beginThinking();
           } else if (assistantEvent?.type === "thinking_delta") {
-            // 思考だけが先に流れるモデルでも TTFT を測れる
-            firstTokenAt ??= Date.now();
+            markFirstToken(assistantEvent.delta);
             // `thinking_start` を配らないプロバイダでも、最初の delta で phase を thinking へ戻す
             if (phase.state !== "thinking") beginThinking();
             liveThinking.push(assistantEvent.delta ?? "");
+          } else if (assistantEvent?.type === "toolcall_delta") {
+            markFirstToken(assistantEvent.delta);
           } else if (assistantEvent?.type === "thinking_end") {
             // 保留末尾は公開しない。flush() は既知の秘密値の前方一致で途絶えた断片を返し得る
             liveThinking.clear();
