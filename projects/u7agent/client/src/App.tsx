@@ -885,7 +885,7 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
               ) : null}
               {app.chat.plan && app.chat.sessionId === app.sessionId ? (
                 <div className="px-6 pb-3 singleColumn:px-3 singleColumn:pt-2">
-                  <PlanNotice key={app.sessionId} plan={app.chat.plan} status={app.chat.runStatus} />
+                  <PlanNotice key={app.sessionId} plan={app.chat.plan} status={app.chat.planRunStatus} />
                 </div>
               ) : null}
               <VersionMismatchBanner visible={app.versionMismatch} onReload={() => window.location.reload()} />

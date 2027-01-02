@@ -91,6 +91,7 @@ test("クリアの resync から旧履歴の値 (メッセージ・圧縮・未�
     assistantMeta: [{ assistantId: "a" }],
     compactions: [{ id: "c", summary: "旧要約", firstKeptEntryId: "m", tokensBefore: 1 }],
     context: { tokens: 10, contextWindow: 100, percent: 10 },
+    plan: { runId: "r", updatedAt: 0, items: [{ text: "旧計画", status: "completed" }] },
   } as unknown as SessionPayload;
   const cleared = withoutOldHistory(payload);
   assert.deepEqual(cleared.messages, []);
@@ -101,6 +102,7 @@ test("クリアの resync から旧履歴の値 (メッセージ・圧縮・未�
   assert.equal(cleared.status, "idle");
   assert.equal(cleared.assistantMeta, undefined);
   assert.equal(cleared.context, undefined);
+  assert.equal(cleared.plan, undefined);
   // 会話の識別子と新しい履歴世代は残す
   assert.equal(cleared.sessionId, "s-1");
   assert.equal(cleared.historyGeneration, "h");

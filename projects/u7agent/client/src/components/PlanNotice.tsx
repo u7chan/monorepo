@@ -87,8 +87,11 @@ export function PlanNotice({ plan, status }: { plan: Plan; status: RunStatus }) 
                     <span
                       className={cn(
                         "min-w-0 flex-1 break-words",
-                        active ? "font-semibold text-ink-strong" : "text-ink-soft",
-                        item.status === "completed" && "text-ink-muted",
+                        active
+                          ? "font-semibold text-ink-strong"
+                          : item.status === "completed"
+                            ? "text-ink-muted"
+                            : "text-ink-soft",
                       )}
                     >
                       {item.text}

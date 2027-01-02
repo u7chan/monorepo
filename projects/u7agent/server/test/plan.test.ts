@@ -206,6 +206,21 @@ test("送り直しは破棄した枝の計画を残さず、文脈リセット�
   assert.equal(store.payload(record).plan, undefined);
 });
 
+test("履歴のクリアを配る resync に、消した計画を載せない", async (t) => {
+  const { store, record } = await createFixture(t, [[{ text: "調べる", status: "completed" }]]);
+  await runTurn(store, record, PLANNED);
+  const before = store.payload(record);
+  assert.ok(before.plan);
+  const seq = record.seq;
+  await store.clearHistory(record.id, {
+    expectHistoryGeneration: before.historyGeneration,
+    expectSpaceId: "default",
+  });
+  const resyncs = record.events.filter((entry) => entry.seq > seq && entry.type === "resync");
+  assert.equal(resyncs.length, 1);
+  assert.equal((resyncs[0].data as { plan?: Plan }).plan, undefined);
+});
+
 test("エージェントがツールを外している会話では、履歴に計画があっても出さない", async (t) => {
   const { store, record } = await createFixture(t, [[{ text: "調べる", status: "in_progress" }]]);
   await runTurn(store, record, PLANNED);

@@ -76,3 +76,28 @@ test("開閉のボタンは閉じた状態から始まり、完了数と現在�
   assert.match(html, /停止/);
   assert.doesNotMatch(html, /自己申告/, "閉じている間は中身を出さない");
 });
+
+test("実行の結末はライブの終了と再読み込みで同じになり、終わった後の圧縮でも残る", () => {
+  const planned = chatReducer(chatReducer(initialChatState, runStart("run-1")), toolEnd(planFor()));
+  assert.equal(planned.planRunStatus, "running");
+  const payload = (status: string, runStatus: string) =>
+    ({
+      type: "resync",
+      payload: {
+        sessionId: "s",
+        status,
+        messages: [],
+        pendingSends: [],
+        plan: planFor(),
+        run: { id: "run-1", status: runStatus, startedAt: T0, tools: [] },
+      } as unknown as SessionPayload,
+    }) as const;
+  for (const status of ["completed", "stopped", "error"] as const) {
+    const ended = chatReducer(planned, { type: "runEnd", runId: "run-1", status, queueDepth: 0, durationMs: 1 });
+    assert.equal(ended.planRunStatus, status);
+    assert.equal(chatReducer(ended, payload(status, status)).planRunStatus, status);
+    assert.equal(chatReducer(ended, payload("compacting", status)).planRunStatus, status);
+    assert.equal(chatReducer(ended, runStart("run-2")).planRunStatus, "running");
+  }
+  assert.equal(chatReducer(planned, payload("compacting", "running")).planRunStatus, "running");
+});

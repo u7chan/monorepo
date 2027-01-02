@@ -4143,6 +4143,7 @@ export class SessionStore {
     // 旧履歴から作った値は載せない (履歴はクリア後に取り直す)
     delete cleared.assistantMeta;
     delete cleared.context;
+    delete cleared.plan;
     this.emit(record, "resync", cleared);
   }
 
