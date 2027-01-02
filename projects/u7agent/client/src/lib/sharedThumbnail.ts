@@ -156,6 +156,19 @@ export function thumbnailKeyStep(
  */
 export const THUMBNAIL_DROP_EXTRA_NOTE = "一度に設定できる画像は 1 枚です。最初の 1 枚を読み込みました";
 
+/** ダイアログの冒頭の説明。今の画像が、次の公開や更新で変わるかを伝える */
+export function thumbnailAutoNote(thumbnail: SharedContentThumbnail | null): string {
+  if (thumbnail === null) return "一覧に出す代表画像です。16:10 に切り抜いて保存します。";
+  if (thumbnail.capture === null) {
+    return "一覧に出す代表画像です。自分で設定した画像なので、公開した内容を更新しても変わりません。";
+  }
+  const base =
+    "公開したときに自動で撮った画像です。更新すると撮り直します。画像を保存するか外すと、自動では撮らなくなります。";
+  return thumbnail.capture === "partial"
+    ? `${base}外部のフォントや画像などは読み込まないため、実際の見た目と違うことがあります。`
+    : base;
+}
+
 /** 撮った画像に添える説明。公開中の版を撮ったと読ませない */
 export function thumbnailCaptureNote(externalBlocked: boolean): string {
   const base = "公開元フォルダの今の内容を撮りました。公開中の内容とは違うことがあります。";

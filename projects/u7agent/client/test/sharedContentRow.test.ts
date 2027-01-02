@@ -32,6 +32,7 @@ const item = (overrides: Partial<SharedContentResponse> = {}): SharedContentResp
   stoppedAt: null,
   lastError: null,
   thumbnail: null,
+  thumbnailCapturing: false,
   extraExcludeNames: [],
   releasedPaths: [],
   autoExcluded: null,

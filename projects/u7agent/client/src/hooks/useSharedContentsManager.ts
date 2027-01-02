@@ -292,7 +292,9 @@ export function useSharedContentsManager() {
     [loadList],
   );
 
-  const publishing = !state.bulkStop?.running && sharedContentsPolling(state.items, acceptedPublishing);
+  const publishing =
+    !state.bulkStop?.running &&
+    (sharedContentsPolling(state.items, acceptedPublishing) || state.items.some((item) => item.thumbnailCapturing));
   useEffect(() => {
     if (!publishing) return;
     const timer = setInterval(() => {

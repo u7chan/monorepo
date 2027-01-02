@@ -3,6 +3,7 @@ import { cn } from "../../lib/cn";
 import { sharedContentThumbnailUrl } from "../../lib/sharedThumbnail";
 import type { SharedContentResponse } from "../../types";
 import { ImageIcon, UploadIcon } from "../icons";
+import { LoadingMark } from "../LoadingMark";
 
 export type SharedContentThumbnailProps = {
   item: SharedContentResponse;
@@ -27,7 +28,8 @@ export function SharedContentThumbnail({
   onDropFiles,
 }: SharedContentThumbnailProps) {
   const thumbnail = item.thumbnail;
-  const label = thumbnail === null ? `${item.name} のサムネイルを設定` : `${item.name} のサムネイルを変更`;
+  const action = thumbnail === null ? `${item.name} のサムネイルを設定` : `${item.name} のサムネイルを変更`;
+  const label = item.thumbnailCapturing ? `${action}（自動で撮影中）` : action;
   const { active, handlers } = useFileDropTarget({ onFiles: onDropFiles, disabled });
 
   return (
@@ -68,6 +70,16 @@ export function SharedContentThumbnail({
             <UploadIcon />
             ここにドロップ
           </span>
+        </span>
+      ) : item.thumbnailCapturing ? (
+        <span
+          className={cn(
+            "flex flex-col items-center gap-0.5 text-2xs text-ink-muted",
+            thumbnail !== null && "absolute inset-0 justify-center bg-base/70",
+          )}
+        >
+          <LoadingMark />
+          撮影中
         </span>
       ) : thumbnail === null ? (
         <span className="flex flex-col items-center gap-0.5 text-2xs">

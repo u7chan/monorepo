@@ -36,6 +36,8 @@ export interface SharedContentThumbnailRow {
   width: number;
   height: number;
   bytes: number;
+  /** 自動で撮った画像の印。null は利用者が保存した画像 */
+  capture: "full" | "partial" | null;
 }
 
 /**
@@ -71,6 +73,8 @@ export interface SharedContentRow {
    * 差し替えがキャッシュから出なくなる）。未設定のまま一度も保存していなければ null
    */
   thumbnailVersion?: number | null;
+  /** 公開の成功後に自動で撮ってよいか。利用者が画像を保存するか外した行では false */
+  thumbnailAutoCapture?: boolean;
   /** 次の更新で使う追加除外。null は保存値の破損（更新とプレビューだけを拒否する）、省略は追加なし */
   extraExcludeNames?: readonly string[] | null;
   /** 危険ファイルの検出を解除したパス (公開元からの相対)。null は保存値の破損、省略は解除なし */
@@ -110,10 +114,15 @@ function sharedContentOf(row: Row): SharedContentRow {
     lastError: optionalText(row.lastError) ?? null,
     thumbnail: sharedContentThumbnailOf(row),
     thumbnailVersion: sharedContentThumbnailVersionOf(row),
+    thumbnailAutoCapture: sharedContentThumbnailVersionOf(row) === null || thumbnailCaptureOf(row) !== null,
     extraExcludeNames: parseStoredExtraExcludeNames(row.extraExcludeNames),
     releasedPaths: parseStoredReleasedPaths(row.releasedPaths),
     autoExcluded: parseStoredAutoExcluded(row.autoExcluded),
   };
+}
+
+function thumbnailCaptureOf(row: Row): SharedContentThumbnailRow["capture"] {
+  return row.thumbnailCapture === "full" || row.thumbnailCapture === "partial" ? row.thumbnailCapture : null;
 }
 
 /** 4 列が揃っている行だけをサムネイルありとして読む (手編集や途中の移行で半端な行を作らない) */
@@ -129,7 +138,7 @@ function sharedContentThumbnailOf(row: Row): SharedContentThumbnailRow | null {
   const bytes = optionalNumber(row.thumbnailBytes);
   if (updatedAt === null || width === null || height === null || bytes === null) return null;
   if (width <= 0 || height <= 0 || bytes <= 0) return null;
-  return { updatedAt, width, height, bytes };
+  return { updatedAt, width, height, bytes, capture: thumbnailCaptureOf(row) };
 }
 
 /** 空の一覧は NULL で持つ (既存行と同じ「なし」に揃える) */
@@ -264,7 +273,7 @@ export class SharedContentRepository {
           db
             .prepare(
               `UPDATE shared_contents
-                  SET thumbnailWidth = NULL, thumbnailHeight = NULL, thumbnailBytes = NULL
+                  SET thumbnailWidth = NULL, thumbnailHeight = NULL, thumbnailBytes = NULL, thumbnailCapture = NULL
                 WHERE id = ?`,
             )
             .run(id).changes > 0
@@ -274,10 +283,12 @@ export class SharedContentRepository {
         db
           .prepare(
             `UPDATE shared_contents
-                SET thumbnailUpdatedAt = ?, thumbnailWidth = ?, thumbnailHeight = ?, thumbnailBytes = ?
+                SET thumbnailUpdatedAt = ?, thumbnailWidth = ?, thumbnailHeight = ?, thumbnailBytes = ?,
+                    thumbnailCapture = ?
               WHERE id = ?`,
           )
-          .run(thumbnail.updatedAt, thumbnail.width, thumbnail.height, thumbnail.bytes, id).changes > 0
+          .run(thumbnail.updatedAt, thumbnail.width, thumbnail.height, thumbnail.bytes, thumbnail.capture, id).changes >
+        0
       );
     });
   }

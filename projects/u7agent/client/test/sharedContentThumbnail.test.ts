@@ -24,6 +24,7 @@ const item = (overrides: Partial<SharedContentResponse> = {}): SharedContentResp
   stoppedAt: null,
   lastError: null,
   thumbnail: null,
+  thumbnailCapturing: false,
   extraExcludeNames: [],
   releasedPaths: [],
   autoExcluded: null,
@@ -49,8 +50,26 @@ test("未設定: 画像を出さず、設定の入口になるボタンを置く
   assert.equal(html.includes("<img"), false);
 });
 
+test("自動撮影中: 画像の有無によらず撮影中と示し、選ぶ入口は残す", () => {
+  const first = render(item({ thumbnailCapturing: true }));
+  assert.ok(first.includes("撮影中"));
+  assert.equal(first.includes("画像を設定</span>"), false);
+  assert.ok(first.includes('aria-label="dist のサムネイルを設定（自動で撮影中）"'));
+  assert.equal(first.includes("disabled="), false);
+  const again = render(
+    item({
+      thumbnailCapturing: true,
+      thumbnail: { updatedAt: 5, width: 800, height: 500, bytes: 10, capture: "full" },
+    }),
+  );
+  assert.ok(again.includes("撮影中"));
+  assert.ok(again.includes("?v=5"));
+});
+
 test("設定済み: 版付き URL の画像を出し、押すと変更の入口になる", () => {
-  const html = render(item({ thumbnail: { updatedAt: 1_700_000_000_000, width: 800, height: 500, bytes: 1000 } }));
+  const html = render(
+    item({ thumbnail: { updatedAt: 1_700_000_000_000, width: 800, height: 500, bytes: 1000, capture: null } }),
+  );
   assert.ok(html.includes('aria-label="dist のサムネイルを変更"'));
   assert.ok(html.includes(`src="/api/shared-contents/abc123/thumbnail?v=1700000000000"`));
   assert.ok(html.includes('width="800"'));
@@ -61,9 +80,12 @@ test("設定済み: 版付き URL の画像を出し、押すと変更の入口�
 
 test("一括停止の実行中は押せない（未設定の入口も含む）", () => {
   assert.ok(render(item(), { disabled: true }).includes("disabled"));
-  const withThumbnail = render(item({ thumbnail: { updatedAt: 5, width: 800, height: 500, bytes: 10 } }), {
-    disabled: true,
-  });
+  const withThumbnail = render(
+    item({ thumbnail: { updatedAt: 5, width: 800, height: 500, bytes: 10, capture: null } }),
+    {
+      disabled: true,
+    },
+  );
   assert.ok(withThumbnail.includes("disabled"));
 });
 

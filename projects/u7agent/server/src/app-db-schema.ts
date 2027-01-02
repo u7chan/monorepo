@@ -10,7 +10,7 @@ import { DEFAULT_GIT_IDENTITY } from "./git-identity";
 import { AGENT_PROMPT_LIMIT, AGENT_UPLOADED_ICONS_MAX, PROMPT_LABEL_MAX, PROMPT_TEXT_MAX } from "./schema";
 
 /** テーブル定義を変えたら上げる。新規作成と加算移行はこの版へ揃え、未知の版は作り直す */
-export const APP_DB_SCHEMA_VERSION = 60;
+export const APP_DB_SCHEMA_VERSION = 61;
 
 // 既存 DB のテーブル再構築を避けるため旧 mention 列は残し、現行アプリからは参照しない。
 /**
@@ -434,6 +434,7 @@ CREATE TABLE IF NOT EXISTS shared_contents (
   thumbnailWidth INTEGER,
   thumbnailHeight INTEGER,
   thumbnailBytes INTEGER,
+  thumbnailCapture TEXT,
   extraExcludeNames TEXT,
   releasedPaths TEXT,
   autoExcluded TEXT
@@ -1008,6 +1009,8 @@ export class AppDbSchema {
       this.#addColumnIfMissing("shared_contents", "thumbnailWidth", "INTEGER");
       this.#addColumnIfMissing("shared_contents", "thumbnailHeight", "INTEGER");
       this.#addColumnIfMissing("shared_contents", "thumbnailBytes", "INTEGER");
+      // v60 -> v61: 自動で撮った画像の印。既存の画像と、外した状態は NULL = 利用者の設定として読む
+      this.#addColumnIfMissing("shared_contents", "thumbnailCapture", "TEXT");
       // v52 -> v53: 共有物ごとの追加除外 (JSON 配列)。既存行は NULL = 追加なしとして読む
       this.#addColumnIfMissing("shared_contents", "extraExcludeNames", "TEXT");
       // v53 -> v54: 危険ファイルの検出。既存行は NULL = 解除なし / 検出の記録なしとして読む

@@ -9,6 +9,7 @@ import {
   panThumbnailCrop,
   sharedContentThumbnailUrl,
   THUMBNAIL_DROP_EXTRA_NOTE,
+  thumbnailAutoNote,
   thumbnailCaptureNote,
   thumbnailKeyStep,
   thumbnailMaxZoom,
@@ -173,9 +174,7 @@ export function SharedThumbnailDialog({
         </header>
 
         <div className="grid min-h-0 content-start gap-3 overflow-y-auto px-4 py-3.5">
-          <p className="text-2xs leading-relaxed text-ink-faint">
-            共有物の代表画像です。公開している内容と自動では一致しません。16:10 に切り抜いて保存します。
-          </p>
+          <p className="text-2xs leading-relaxed text-ink-faint">{thumbnailAutoNote(item.thumbnail)}</p>
 
           {source === null ? (
             current === null ? (

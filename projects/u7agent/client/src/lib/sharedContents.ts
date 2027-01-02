@@ -669,7 +669,7 @@ export function sharedContentThumbnailClearConfirm(item: SharedContentResponse):
     title: "サムネイルを外す",
     subject: { label: "共有物", value: item.name },
     body: ["この共有物のサムネイルを外します。共有物と公開 URL は残ります。"],
-    notes: ["外した画像は元に戻せません。設定し直すときは画像を選び直します。"],
+    notes: ["外した画像は元に戻せません。公開や更新のときに自動で撮ることもなくなります。"],
     confirmLabel: "外す",
     danger: true,
   };

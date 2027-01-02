@@ -77,6 +77,21 @@ test(
   },
 );
 
+test("圧縮が効かないページも、縮小して保存できる大きさに収める", { skip: SKIP }, async (t) => {
+  const { capture } = setup(t);
+  const response = await capture({
+    "index.html": `<!doctype html><style>body{margin:0}</style><canvas width="1280" height="800"></canvas><script>
+const context = document.querySelector("canvas").getContext("2d");
+const image = context.createImageData(1280, 800);
+for (let i = 0; i < image.data.length; i += 1) image.data[i] = i % 4 === 3 ? 255 : Math.random() * 256;
+context.putImageData(image, 0, 0);
+</script>`,
+  });
+  assert.equal(response.status, 200);
+  const image = new Uint8Array(await response.arrayBuffer());
+  assert.deepEqual(inspectSharedThumbnailPng(image), { width: 960, height: 600 });
+});
+
 test("ページは自分の配信元のほかへ、ほかのループバックと UDP も含めて届かない", { skip: SKIP }, async (t) => {
   const { capture } = setup(t);
   const hits: string[] = [];

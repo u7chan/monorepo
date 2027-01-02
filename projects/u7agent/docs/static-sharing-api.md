@@ -53,7 +53,7 @@
 
 ### サムネイル
 
-一覧・詳細の `thumbnail` は `{ updatedAt, width, height, bytes }` か `null` で、実体は含まない（一覧の取得が画像を読まない）。`updatedAt` は配信 URL の版で、クライアントは `?v=<updatedAt>` を付ける。
+一覧・詳細の `thumbnail` は `{ updatedAt, width, height, bytes, capture }` か `null` で、実体は含まない（一覧の取得が画像を読まない）。`updatedAt` は配信 URL の版で、クライアントは `?v=<updatedAt>` を付ける。`capture` は自動で撮った画像の印で、`partial` は外部への通信を拒否したこと、`null` は利用者が保存した画像を表す。`thumbnailCapturing` は自動撮影の待機中か撮影中を表し、`false` に戻ったときに `thumbnail` が変わっていなければ撮影は失敗か中止で終わっている。
 
 - `PUT` は本文を raw の PNG として受ける（`Content-Type: image/png` 必須）。`bodyGuard` の 64 KiB 上限より前に登録し、実受信バイト数を数えて 2 MiB で打ち切る。宣言された `Content-Length` だけを信じない
 - サーバーは署名・チャンク長・CRC・`IEND`・後続バイトの不在、IHDR のビット深度 / インターリース / 寸法（`width * 5 === height * 8`、320〜1600）、`IDAT` の展開長を見る。メタデータのチャンク（`tEXt` / `zTXt` / `iTXt` / `eXIf`）は 422 で拒否する
@@ -101,7 +101,7 @@
 
 公開は BFF のバックグラウンドジョブで、受付は応答だけを返す。`publishing` 中の状態遷移を伴う別の変更は `409`（表示名の変更だけは受け付ける）。受付の失敗（セッションなし 404、ソースなし / 資格情報なし / アカウント不一致 / 状態不一致 409、DB・sandbox 503、Cloudflare の受付失敗 502）は 202 を返さない。
 
-一覧・詳細の DTO は `{ id, sessionId, name, sourcePath, provider, status, publicUrl, createdAt, updatedAt, publishedAt, stoppedAt, lastError, thumbnail, extraExcludeNames, releasedPaths, autoExcluded }`。`lastError` は利用者に見せられる分類済みの文言だけを入れ、provider のレスポンス本文やトークンを含めない。`remoteId` / `providerAccount` は通常の UI に出さない。
+一覧・詳細の DTO は `{ id, sessionId, name, sourcePath, provider, status, publicUrl, createdAt, updatedAt, publishedAt, stoppedAt, lastError, thumbnail, thumbnailCapturing, extraExcludeNames, releasedPaths, autoExcluded }`。`lastError` は利用者に見せられる分類済みの文言だけを入れ、provider のレスポンス本文やトークンを含めない。`remoteId` / `providerAccount` は通常の UI に出さない。
 
 状態遷移:
 

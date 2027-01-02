@@ -3,11 +3,13 @@
  * ページは信頼しないので、読み取りが制限されていなければ開かない。
  */
 import { readdir } from "node:fs/promises";
+import type { Page } from "playwright-core";
 import { ConcurrencyLimitError } from "./concurrency";
 import {
   CAPTURE_DEADLINE_MS,
   CAPTURE_MAX_IMAGE_BYTES,
   CAPTURE_READY_TIMEOUT_MS,
+  CAPTURE_REDUCED_SCALE,
   CAPTURE_SETTLE_MS,
   CAPTURE_VIEWPORT,
   type CaptureFailure,
@@ -31,6 +33,16 @@ async function assertReadsRestricted(): Promise<void> {
   if (readable) throw new CaptureError("unrestricted");
 }
 
+/** Playwright の screenshot は縮小できないため、CDP を直接使う */
+async function shootReduced(page: Page): Promise<Buffer> {
+  const session = await page.context().newCDPSession(page);
+  const { data } = await session.send("Page.captureScreenshot", {
+    format: "png",
+    clip: { x: 0, y: 0, ...CAPTURE_VIEWPORT, scale: CAPTURE_REDUCED_SCALE },
+  });
+  return Buffer.from(data, "base64");
+}
+
 async function shoot({ page }: BrowserSession, url: string): Promise<Buffer> {
   const response = await page.goto(url, { waitUntil: "domcontentloaded", timeout: CAPTURE_READY_TIMEOUT_MS });
   // 読み込みが終わり切らないページも、その時点の見た目で撮る
@@ -38,7 +50,8 @@ async function shoot({ page }: BrowserSession, url: string): Promise<Buffer> {
   await page.waitForTimeout(CAPTURE_SETTLE_MS);
   if (!page.url().startsWith(url)) throw new CaptureError("left_site");
   if (response?.ok() !== true) throw new CaptureError("failed");
-  const image = await page.screenshot({ type: "png", animations: "disabled" });
+  let image = await page.screenshot({ type: "png", animations: "disabled" });
+  if (image.byteLength > CAPTURE_MAX_IMAGE_BYTES) image = await shootReduced(page);
   if (image.byteLength > CAPTURE_MAX_IMAGE_BYTES) throw new CaptureError("failed");
   return image;
 }
