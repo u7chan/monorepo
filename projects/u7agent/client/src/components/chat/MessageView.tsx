@@ -20,6 +20,7 @@ import { PencilIcon } from "../icons";
 import { MarkdownCaptionProvider } from "../markdown/MarkdownImageRefs";
 import { AskUserCard } from "./AskUserCard";
 import { GithubCommentApprovalCard } from "./GithubCommentCard";
+import { GithubIssueApprovalCard } from "./GithubIssueCard";
 import { GithubReviewApprovalCard } from "./GithubReviewCard";
 import type { GithubCardActions } from "./GithubApprovalParts";
 import { PullRequestApprovalCard } from "./PullRequestCard";
@@ -244,6 +245,14 @@ export function MessageView({
             />
           ) : card.githubReview !== undefined ? (
             <GithubReviewApprovalCard
+              key={card.id}
+              card={card}
+              answerable={answerable === true && onAnswerQuestion !== undefined}
+              singleColumn={singleColumn}
+              {...(publishActions?.github === undefined ? {} : { github: publishActions.github })}
+            />
+          ) : card.githubIssue !== undefined ? (
+            <GithubIssueApprovalCard
               key={card.id}
               card={card}
               answerable={answerable === true && onAnswerQuestion !== undefined}

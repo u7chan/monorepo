@@ -87,6 +87,7 @@ const TOOL_ICONS: ReadonlyMap<string, ReactNode> = new Map<string, ReactNode>([
   ["github_read", <GitHubIcon />],
   ["github_comment", <GitHubIcon />],
   ["github_review", <GitHubIcon />],
+  ["github_issue", <GitHubIcon />],
   [
     "investigate",
     <Glyph>

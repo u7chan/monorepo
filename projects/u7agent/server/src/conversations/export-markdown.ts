@@ -5,6 +5,7 @@
 import { splitAttachedFiles } from "../attachments";
 import { formatJstDateTime } from "../jst";
 import { githubCommentOf, type GithubCommentRecord } from "../github-comment-card";
+import { githubIssueOf, type GithubIssueRecord } from "../github-issue-card";
 import { githubReviewOf, type GithubReviewRecord } from "../github-review-card";
 import { githubPullRequestOf, type GithubPullRequestRecord } from "../github-pull-request-card";
 import { publishCardOf, type PublishCard } from "../publish-approval";
@@ -313,7 +314,7 @@ function renderComments({ githubComment, answers }: GithubCommentRecord): string
   const { repository, pullRequest, comments, result } = githubComment;
   const approval = answers?.[0]?.approval;
   const lines = [
-    `- **宛先:** ${repository} の PR #${pullRequest.number}`,
+    `- **宛先:** ${repository} の ${pullRequest.issue ? "Issue" : "PR"} #${pullRequest.number}`,
     `- **回答:** ${approval === undefined ? "（回答なしで終了）" : approval ? "投稿する" : "やめる"}`,
     ...comments.flatMap(({ body, replyTo }, index) => {
       const state = result?.items[index];
@@ -351,6 +352,43 @@ function renderReview({ githubReview, answers }: GithubReviewRecord): string {
   return details("🔍 レビュー投稿の承認", lines.join("\n"));
 }
 
+const ISSUE_STATE = {
+  open: "開いている",
+  completed: "完了として閉じる",
+  not_planned: "対応しないとして閉じる",
+  duplicate: "重複として閉じている",
+} as const;
+
+/** Issue の起票と更新の承認。更新は、変えた項目だけを残す */
+function renderIssue({ githubIssue, answers }: GithubIssueRecord): string {
+  const { repository, issue, title, body, labels, state, before, result } = githubIssue;
+  const approval = answers?.[0]?.approval;
+  const names = (list: readonly string[]) => list.join("、") || "なし";
+  const change = (from: string | undefined, to: string) => (from === undefined ? to : `${from} → ${to}`);
+  const lines = [
+    `- **宛先:** ${repository} の ${issue ? `Issue #${issue.number}（${issue.url}）` : "新しい Issue"}`,
+    ...(title === null ? [] : [`- **題名:** ${change(before?.title, title)}`]),
+    ...(labels === null ? [] : [`- **ラベル:** ${change(before ? names(before.labels) : undefined, names(labels))}`]),
+    ...(state === null ? [] : [`- **状態:** ${ISSUE_STATE[state]}`]),
+    `- **回答:** ${approval === undefined ? "（回答なしで終了）" : approval ? (issue ? "更新する" : "起票する") : "やめる"}`,
+    ...(result
+      ? [
+          `- **結果:** ${ISSUE_STATUS[result.status]}${result.url ? ` ${result.url}` : ""}${result.error ? `（${result.error}）` : ""}`,
+        ]
+      : []),
+    ...(body === null ? [] : ["", `**${before ? "更新後の本文" : "本文"}**`, "", ...quoted(body)]),
+  ];
+  return details(issue ? "📝 Issue 更新の承認" : "📝 Issue 起票の承認", lines.join("\n"));
+}
+
+const ISSUE_STATUS = {
+  ...COMMENT_STATUS,
+  posting: "書き込み中",
+  posted: "書き込み済み",
+  not_posted: "書き込んでいません",
+  needs_check: "書き込めたかを確認できていません",
+} as const;
+
 function renderToolCall(
   part: Record<string, unknown>,
   results: Map<string, Record<string, unknown>>,
@@ -372,6 +410,8 @@ function renderToolCall(
   if (commentCard) return renderComments(commentCard);
   const reviewCard = githubReviewOf(name, result?.details, masker);
   if (reviewCard) return renderReview(reviewCard);
+  const issueCard = githubIssueOf(name, result?.details, masker);
+  if (issueCard) return renderIssue(issueCard);
   const skill = classifySkillRead(part.arguments, { cwd, toolName: name });
   if (skill) {
     const failed = result?.isError === true ? "（失敗）" : "";

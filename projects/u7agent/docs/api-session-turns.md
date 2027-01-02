@@ -114,7 +114,7 @@ References are relative to /workspace/.agents/skills/reviewer.
 
 `publish_static_content`（[ask-user.md](ask-user.md#公開の承認publish_static_content)）のカードは、固定の `questions` と `answers`（`approval` だけ）に加えて `ToolCall.publish` を持つ。形の正は `server/src/schema/sharing.ts` の `PublishApprovalSchema`。
 
-`github_pull_request` のカードは、同じく固定の `questions` と `answers` に加えて `ToolCall.pullRequest` を持つ。`github_comment` のカードは、代わりに `ToolCall.githubComment`、`github_review` のカードは `ToolCall.githubReview` を持つ。形の正は `server/src/schema/github.ts`、振る舞いは [github-relay.md](github-relay.md#承認) を正とする。
+`github_pull_request` のカードは、同じく固定の `questions` と `answers` に加えて `ToolCall.pullRequest` を持つ。`github_comment` のカードは、代わりに `ToolCall.githubComment`、`github_review` のカードは `ToolCall.githubReview`、`github_issue` のカードは `ToolCall.githubIssue` を持つ。形の正は `server/src/schema/github.ts`、振る舞いは [github-relay.md](github-relay.md#承認) を正とする。
 
 | メソッド | パス | 説明 |
 | --- | --- | --- |
@@ -128,6 +128,8 @@ References are relative to /workspace/.agents/skills/reviewer.
 | POST | `/api/github/comment-posts/:publicationId/check` | 投稿を GitHub と照合する。書き込みはしない |
 | GET | `/api/github/review-posts/:publicationId` | レビューの投稿の状態。中継の記録を読むだけ |
 | POST | `/api/github/review-posts/:publicationId/check` | レビューを GitHub と照合する。書き込みはしない |
+| GET | `/api/github/issue-posts/:publicationId` | Issue の起票・更新の状態。中継の記録を読むだけ |
+| POST | `/api/github/issue-posts/:publicationId/check` | Issue の起票・更新を GitHub と照合する。書き込みはしない |
 | GET | `/api/github/repositories` | 使えるリポジトリ |
 
 PIN の失敗の `code` は [設定の API](api-settings.md#github-の設定) と同じ。

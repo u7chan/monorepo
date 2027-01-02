@@ -11,7 +11,9 @@ import { isGithubName } from "../skill-source";
 import type { GithubCandidateStore } from "./candidates";
 import type { GithubComments } from "./comments";
 import type { GithubApp } from "./github-app";
+import type { GithubIssues } from "./issues";
 import {
+  GITHUB_ISSUE_SEARCH_LIMITS,
   GITHUB_RELAY_TOKEN_MIN_LENGTH,
   GithubRelayAppBodySchema,
   GithubRelayRejection,
@@ -49,12 +51,13 @@ function errorResponse(c: Context, error: unknown): Response {
 export function createGithubRelayService(options: {
   token: string;
   store: GithubCandidateStore;
-  app: Pick<GithubApp, "listRepositories" | "slug">;
+  app: Pick<GithubApp, "canUseIssues" | "listRepositories" | "slug">;
   credentials: GithubAppCredentialStore;
   publications: GithubPublications;
   reader: GithubReader;
   comments: GithubComments;
   reviews: GithubReviews;
+  issues: GithubIssues;
 }): Hono {
   const { token, store, publications, credentials, reader } = options;
   if (token.trim().length < GITHUB_RELAY_TOKEN_MIN_LENGTH) {
@@ -117,6 +120,7 @@ export function createGithubRelayService(options: {
     void publications.recover();
     void options.comments.recover();
     void options.reviews.recover();
+    void options.issues.recover();
     return c.json({ fingerprint: credentials.fingerprint });
   });
 
@@ -130,8 +134,13 @@ export function createGithubRelayService(options: {
     const { signal } = c.req.raw;
     const slug = await options.app.slug(signal);
     const result: GithubRelayAppCheck = await options.app.listRepositories(signal).then(
-      (repositories) => ({ slug, repositories, problem: null }),
-      (error: unknown) => ({ slug, repositories: [], problem: publicMessage(error) }),
+      async (repositories) => ({
+        slug,
+        repositories,
+        problem: null,
+        issues: await options.app.canUseIssues(signal),
+      }),
+      (error: unknown) => ({ slug, repositories: [], problem: publicMessage(error), issues: false }),
     );
     return c.json(result);
   });
@@ -144,12 +153,30 @@ export function createGithubRelayService(options: {
     const { owner = "", repo = "" } = c.req.query();
     const number = c.req.param("number") ?? "";
     if (!isGithubName(owner) || !isGithubName(repo) || !PULL_REQUEST_NUMBER.test(number)) {
-      throw httpError(400, "リポジトリか PR の番号の指定が不正です");
+      throw httpError(400, "リポジトリか番号の指定が不正です");
     }
     return { owner, repo, number: Number(number), signal: c.req.raw.signal };
   };
   app.get("/v1/pull-requests/:number", async (c) => c.json(await reader.pullRequest(readTarget(c))));
   app.get("/v1/pull-requests/:number/comments", async (c) => c.json(await reader.comments(readTarget(c))));
+
+  app.get("/v1/issues/:number", async (c) => c.json(await reader.issue(readTarget(c))));
+  app.get("/v1/issues", async (c) => {
+    const { owner = "", repo = "", query = "", state = "open" } = c.req.query();
+    const labels = c.req.queries("label") ?? [];
+    const limits = GITHUB_ISSUE_SEARCH_LIMITS;
+    if (!isGithubName(owner) || !isGithubName(repo) || (state !== "open" && state !== "closed" && state !== "all")) {
+      throw httpError(400, "リポジトリか状態の指定が不正です");
+    }
+    if (
+      query.length > limits.queryLength ||
+      labels.length > limits.labels ||
+      labels.some((label) => label.length > 50)
+    ) {
+      throw httpError(400, `検索する語は ${limits.queryLength} 文字、ラベルは ${limits.labels} 件までです`);
+    }
+    return c.json(await reader.searchIssues({ owner, repo, query, state, labels, signal: c.req.raw.signal }));
+  });
 
   app.post("/v1/publications", async (c) => {
     const text = await readBodyText(c.req.raw.body?.getReader(), MAX_JSON_BYTES);
@@ -169,6 +196,7 @@ export function createGithubRelayService(options: {
   for (const [root, posts] of [
     ["/v1/comment-posts", options.comments],
     ["/v1/review-posts", options.reviews],
+    ["/v1/issue-posts", options.issues],
   ] as const) {
     app.post(root, async (c) => {
       const text = await readBodyText(c.req.raw.body?.getReader(), MAX_JSON_BYTES);

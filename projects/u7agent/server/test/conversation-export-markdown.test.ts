@@ -255,3 +255,48 @@ test("公開の承認は、公開元・回答・結末だけを書き出し、�
   assert.match(markdown, /https:\/\/u7s-abc\.demo\.workers\.dev\//);
   assert.equal(markdown.includes(SECRET), false);
 });
+
+test("Issue の更新の承認は、変えた項目と結末を、登録済みの値を伏せて残す", () => {
+  const url = "https://github.com/owner/repo/issues/7";
+  const githubIssue = {
+    publicationId: "00000000-0000-4000-8000-000000000001",
+    sessionId: "s",
+    repository: "owner/repo",
+    issue: { number: 7, url, title: "前の題名", issue: true },
+    title: "新しい題名",
+    body: `新しい本文 ${SECRET}`,
+    labels: null,
+    state: "completed",
+    before: { title: "前の題名", body: "前の本文", labels: ["bug"], state: "open", updatedAt: "x" },
+    expiresAt: 1,
+    result: { status: "posted", url, error: null },
+  };
+  const entries: SessionEntryLike[] = [
+    user("1", null, "閉じて"),
+    assistant("2", "1", [{ type: "toolCall", id: "t", name: "github_issue", arguments: {} }]),
+    {
+      type: "message",
+      id: "3",
+      parentId: "2",
+      timestamp: "t",
+      message: {
+        role: "toolResult",
+        toolCallId: "t",
+        content: [],
+        details: { githubIssue, answers: [{ index: 0, approval: true }] },
+        timestamp: 3,
+      },
+    },
+  ];
+  const text = JSON.stringify(render(entries));
+  for (const part of [
+    "Issue #7",
+    "前の題名 → 新しい題名",
+    "完了として閉じる",
+    "新しい本文 [REDACTED]",
+    "書き込み済み",
+  ]) {
+    assert.ok(text.includes(part), part);
+  }
+  assert.ok(!text.includes("ラベル") && !text.includes(SECRET));
+});

@@ -5,18 +5,20 @@
 import { httpError } from "./errors";
 import type { GithubCandidateSandbox } from "./github-candidate";
 import { commentStateOf, maskCommentState } from "./github-comment-card";
+import { issueStateOf, maskIssueState } from "./github-issue-card";
 import { maskReviewState, reviewStateOf } from "./github-review-card";
 import { maskPublicationState, publicationStateOf } from "./github-pull-request-card";
 import type { GithubPullRequestHost } from "./github-pull-request-tool";
 import type { GithubSettingsService } from "./github-settings";
 import type { GithubRelayClient } from "./github-relay/client";
-import type { GithubCommentPost, GithubPublication, GithubReviewPost } from "./github-relay/protocol";
+import type { GithubCommentPost, GithubIssuePost, GithubPublication, GithubReviewPost } from "./github-relay/protocol";
 import { networkAccessMode } from "./network-access";
 import type { SecretMasker } from "./redact";
 import type {
   ApproveGithubPullRequestBody,
   DeclineGithubPullRequestBody,
   GithubCommentPostState,
+  GithubIssuePostState,
   GithubPublicationState,
   GithubRepositoriesResponse,
   GithubReviewPostState,
@@ -121,6 +123,14 @@ export class GithubPublishService {
     return this.#maskedReview(await this.#relay().checkReview(id));
   }
 
+  async issueState(id: string): Promise<GithubIssuePostState> {
+    return this.#maskedIssue(await this.#relay().issuePost(id));
+  }
+
+  async checkIssue(id: string): Promise<GithubIssuePostState> {
+    return this.#maskedIssue(await this.#relay().checkIssue(id));
+  }
+
   /** ブランチだけが公開された状態から PR を作る。書き込むので、最初の承認と同じ条件を課す */
   async retry(record: SessionRecord, id: string, pin: string): Promise<GithubPublicationState> {
     const { githubGrant } = record;
@@ -159,6 +169,11 @@ export class GithubPublishService {
   #maskedReview(post: GithubReviewPost): GithubReviewPostState {
     const state = reviewStateOf(post);
     return this.#options.masker ? maskReviewState(state, this.#options.masker) : state;
+  }
+
+  #maskedIssue(post: GithubIssuePost): GithubIssuePostState {
+    const state = issueStateOf(post);
+    return this.#options.masker ? maskIssueState(state, this.#options.masker) : state;
   }
 
   #masked(publication: GithubPublication): GithubPublicationState {

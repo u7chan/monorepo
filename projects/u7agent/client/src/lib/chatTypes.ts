@@ -10,6 +10,7 @@ import type {
   GithubCommentCard,
   GithubPullRequestCard,
   GithubReviewCard,
+  GithubIssueCard,
   PublishApproval,
   RunOutcome,
   SkillLoad,
@@ -40,6 +41,7 @@ export type ToolCard = {
   pullRequest?: GithubPullRequestCard;
   githubComment?: GithubCommentCard;
   githubReview?: GithubReviewCard;
+  githubIssue?: GithubIssueCard;
 };
 
 export type Bubble = {

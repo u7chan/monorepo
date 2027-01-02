@@ -21,6 +21,7 @@ import { createGithubPublications } from "../src/github-relay/publications";
 import { resolvePushTarget } from "../src/github-relay/push-target";
 import { createGithubReader } from "../src/github-relay/reader";
 import { createGithubRemote } from "../src/github-relay/remote";
+import { createGithubIssues } from "../src/github-relay/issues";
 import { createGithubReviews } from "../src/github-relay/reviews";
 import { createGithubRelayService, type GithubAppCredentialStore } from "../src/github-relay/service";
 import { createSecretMasker } from "../src/redact";
@@ -74,7 +75,7 @@ export function commit(repo: string, files: Record<string, string | Buffer>, mes
   return git(repo, "rev-parse", "HEAD");
 }
 
-const PERMISSIONS = { contents: "write", pull_requests: "write", metadata: "read" };
+const PERMISSIONS = { contents: "write", pull_requests: "write", issues: "write", metadata: "read" };
 
 interface FakeRepository {
   id: number;
@@ -281,6 +282,7 @@ export async function fixture(
     reader: createGithubReader(app),
     comments: await createGithubComments({ dir: join(workDir, "comment-posts"), app, now: () => clock }),
     reviews: await createGithubReviews({ dir: join(workDir, "review-posts"), app, now: () => clock }),
+    issues: await createGithubIssues({ dir: join(workDir, "issue-posts"), app, now: () => clock }),
   });
   const relay = createGithubRelayClient({
     baseUrl: "http://relay.test",

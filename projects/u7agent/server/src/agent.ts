@@ -60,9 +60,15 @@ import {
 } from "./speech";
 import { createSpeechToolDefinitions, SPEECH_TOOL_NAME } from "./speech-tools";
 import { createGithubCommentToolDefinitions } from "./github-comment-tool";
+import { createGithubIssueToolDefinitions } from "./github-issue-tool";
 import { createGithubReviewToolDefinitions } from "./github-review-tool";
 import { createGithubReadToolDefinitions } from "./github-read-tool";
-import { GITHUB_COMMENT_TOOL_NAME, GITHUB_READ_TOOL_NAME, GITHUB_REVIEW_TOOL_NAME } from "./wait-total";
+import {
+  GITHUB_COMMENT_TOOL_NAME,
+  GITHUB_ISSUE_TOOL_NAME,
+  GITHUB_READ_TOOL_NAME,
+  GITHUB_REVIEW_TOOL_NAME,
+} from "./wait-total";
 import { createInvestigateToolDefinitions, INVESTIGATE_TOOL_NAME, type InvestigateHost } from "./investigate-tool";
 import { formatModelRef, modelLabel } from "./model-ref";
 import { resolveWorkspaceCwd } from "./workspace-cwd";
@@ -709,6 +715,13 @@ export async function createPiBff({ cwd = process.cwd() }: { cwd?: string } = {}
               ...hostToolDefinitions(hosts.githubPullRequest, (host) =>
                 createGithubReviewToolDefinitions({
                   enabled: appTool(GITHUB_REVIEW_TOOL_NAME),
+                  sessionId: ownerSessionId ?? sessionId,
+                  host,
+                }),
+              ),
+              ...hostToolDefinitions(hosts.githubPullRequest, (host) =>
+                createGithubIssueToolDefinitions({
+                  enabled: appTool(GITHUB_ISSUE_TOOL_NAME),
                   sessionId: ownerSessionId ?? sessionId,
                   host,
                 }),

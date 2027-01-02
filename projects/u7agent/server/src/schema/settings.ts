@@ -689,6 +689,8 @@ export const GithubAppCheckResponseSchema = z.object({
   repositories: z.array(z.string()),
   /** インストールや権限の問題。App 自体は認証できている */
   problem: z.string().nullable(),
+  /** Issue を操作する権限があるか。無くても、ほかの機能は使える */
+  issues: z.boolean(),
 });
 export type GithubAppCheckResponse = z.infer<typeof GithubAppCheckResponseSchema>;
 /**

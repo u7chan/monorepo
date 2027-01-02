@@ -12,6 +12,7 @@ import { createGithubCandidateStore } from "./candidates";
 import { createGithubComments } from "./comments";
 import { createGitRunner, restrictsReads } from "./git-runner";
 import { createGithubApp } from "./github-app";
+import { createGithubIssues } from "./issues";
 import { resolveGithubRelayPort } from "./port";
 import { GITHUB_RELAY_LIMITS } from "./protocol";
 import { createGithubPublications } from "./publications";
@@ -59,6 +60,7 @@ async function main() {
   });
   const comments = await createGithubComments({ dir: join(workDir, "comment-posts"), app: github });
   const reviews = await createGithubReviews({ dir: join(workDir, "review-posts"), app: github });
+  const issues = await createGithubIssues({ dir: join(workDir, "issue-posts"), app: github });
   const app = createGithubRelayService({
     token: process.env.PI_GITHUB_RELAY_TOKEN?.trim() ?? "",
     store,
@@ -68,6 +70,7 @@ async function main() {
     reader: createGithubReader(github),
     comments,
     reviews,
+    issues,
   });
   const server = serve({ fetch: app.fetch, port, hostname }, (info) => {
     console.log(`[u7agent-github-relay] http://${hostname}:${info.port}`);
@@ -79,6 +82,7 @@ async function main() {
         .then(() => publications.sweep())
         .then(() => comments.sweep())
         .then(() => reviews.sweep())
+        .then(() => issues.sweep())
         .catch(() => {}),
     SWEEP_INTERVAL_MS,
   );

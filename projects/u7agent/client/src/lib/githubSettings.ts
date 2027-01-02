@@ -31,6 +31,11 @@ export function githubInstallUrl(slug: string | null | undefined): string {
   return slug ? `https://github.com/apps/${encodeURIComponent(slug)}/installations/new` : GITHUB_INSTALLATIONS_URL;
 }
 
+/** 登録済みの App に権限を足す画面。App は個人のアカウントに作る */
+export function githubPermissionsUrl(slug: string): string {
+  return `https://github.com/settings/apps/${encodeURIComponent(slug)}/permissions`;
+}
+
 /** 入力や貼り付けから PIN の数字だけを取り出す。全角の数字も受ける */
 export function pinDigits(text: string): string {
   return text

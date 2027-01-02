@@ -7,6 +7,7 @@ import {
   GITHUB_RELAY_MISSING_NOTE,
   githubPublishBlocked,
   githubInstallUrl,
+  githubPermissionsUrl,
   githubStatusBadge,
   isCompletePin,
   newPinProblem,
@@ -220,6 +221,26 @@ function Connection({ settings, github }: Props) {
               </ul>
             </>
           )
+        ) : null}
+        {checked && !checked.problem && !checked.issues ? (
+          <div className="grid gap-1.5 border-t border-line pt-2">
+            <p className="text-warn-text">
+              Issue を操作する権限がありません。PR の機能はこのまま使えます。Issue も使うには、次の 2 つが必要です。
+            </p>
+            <ol className="grid list-decimal gap-0.5 pl-4">
+              <li>「権限を開く」の Repository permissions で、Issues を Read and write にして保存する</li>
+              <li>「リポジトリを選ぶ」で使うアカウントを開き、権限の変更（Review request）を承認する</li>
+            </ol>
+            <a
+              className="btn-quiet justify-self-start text-xs"
+              href={githubPermissionsUrl(checked.slug)}
+              target="_blank"
+              rel="noreferrer"
+            >
+              権限を開く
+              <ExternalLinkIcon />
+            </a>
+          </div>
         ) : null}
         {checked ? null : <p>使えるのは、GitHub の画面で選んだ公開リポジトリだけです。</p>}
       </div>

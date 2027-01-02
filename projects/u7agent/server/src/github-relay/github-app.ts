@@ -21,7 +21,10 @@ const MAX_PAGES = 100;
 const JWT_LIFETIME_SECONDS = 9 * 60;
 const JWT_BACKDATE_SECONDS = 60;
 
-type Permissions = Partial<Record<"contents" | "pull_requests" | "metadata", "read" | "write">>;
+type Permissions = Partial<Record<"contents" | "pull_requests" | "issues" | "metadata", "read" | "write">>;
+
+/** 無くても、Issue 以外の機能は使えるようにする */
+const ISSUES_MISSING = "GitHub App に Issues の権限がないため、Issue を操作できません。";
 
 export const PUBLISH_PERMISSIONS = { contents: "write", pull_requests: "write" } as const satisfies Permissions;
 
@@ -79,6 +82,8 @@ export interface GithubApp {
   ): Promise<unknown>;
   /** App の URL 用の名前。インストールされていなくても取れる */
   slug(signal?: AbortSignal): Promise<string>;
+  /** Issue を読み書きする権限が、インストール先で許可されているか */
+  canUseIssues(signal?: AbortSignal): Promise<boolean>;
   /** App で選ばれている公開リポジトリ */
   listRepositories(signal?: AbortSignal): Promise<GithubRelayRepository[]>;
   /** App で選ばれた公開リポジトリで、確認したときの名前のままかを確かめる */
@@ -276,7 +281,7 @@ export function createGithubApp(options: {
     }
   };
 
-  const installationId = async (signal?: AbortSignal): Promise<number> => {
+  const requireInstallation = async (signal?: AbortSignal): Promise<z.infer<typeof InstallationSchema>> => {
     const installations = parse(
       z.array(InstallationSchema),
       await asApp("GitHub App の確認", "/app/installations?per_page=2", { signal }),
@@ -295,11 +300,21 @@ export function createGithubApp(options: {
     if (missing) {
       throw httpError(409, "GitHub App の権限が足りません。Contents と Pull requests の書き込みを許可してください");
     }
-    return installation.id;
+    return installation;
   };
 
-  const issueToken = async (body: object, signal?: AbortSignal): Promise<string> => {
-    const id = await installationId(signal);
+  const issueToken = async (
+    body: { permissions: Permissions; repository_ids?: number[] },
+    signal?: AbortSignal,
+  ): Promise<string> => {
+    const { id, permissions } = await requireInstallation(signal);
+    if (body.permissions.issues && permissions.issues !== "write") {
+      throw httpError(
+        409,
+        `${ISSUES_MISSING}https://github.com/settings/apps/${await slug(signal)}/permissions の Repository permissions で ` +
+          "Issues を Read and write にして保存し、GitHub から届く権限の変更をインストール先で承認してください",
+      );
+    }
     const issued = await asApp("GitHub の一時トークンの発行", `/app/installations/${id}/access_tokens`, {
       method: "POST",
       json: body,
@@ -309,7 +324,7 @@ export function createGithubApp(options: {
   };
 
   const installedRepositories = async (signal?: AbortSignal) => {
-    const token = await issueToken({ permissions: { metadata: "read" } satisfies Permissions }, signal);
+    const token = await issueToken({ permissions: { metadata: "read" } }, signal);
     const repositories = [];
     for (let page = 1; page <= MAX_PAGES; page += 1) {
       const path = `/installation/repositories?per_page=${PAGE_SIZE}&page=${page}`;
@@ -337,6 +352,8 @@ export function createGithubApp(options: {
     request,
     graphql,
     slug,
+
+    canUseIssues: async (signal) => (await requireInstallation(signal)).permissions.issues === "write",
 
     async listRepositories(signal) {
       return (await installedRepositories(signal))

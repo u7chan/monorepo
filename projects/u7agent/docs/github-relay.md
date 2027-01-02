@@ -1,6 +1,6 @@
 # GitHub 中継
 
-会話のコミットを受け取り、公開してよい内容かを検査して「候補」として固定し、承認された候補を GitHub へ push して PR を作るか、作成済みの PR へ追加する、BFF とは別のプロセス。PR とコメントの読み取りと、コメントの投稿も受け持つ。実装は `server/src/github-relay/`、BFF 側の受け渡しは `server/src/github-candidate.ts`。別プロジェクトの `projects/u7agent-relay`（外部から会話へ投稿する中継）とは関係がない。
+会話のコミットを受け取り、公開してよい内容かを検査して「候補」として固定し、承認された候補を GitHub へ push して PR を作るか、作成済みの PR へ追加する、BFF とは別のプロセス。PR と Issue の読み取り、コメントとレビューの投稿、Issue の起票と更新も受け持つ。実装は `server/src/github-relay/`、BFF 側の受け渡しは `server/src/github-candidate.ts`。別プロジェクトの `projects/u7agent-relay`（外部から会話へ投稿する中継）とは関係がない。
 
 中継を起動しない配備では、会話にツールも切替も出ない。中継があり設定も有効なのに、エージェントのツールだけが外れているときは、切替を隠さず薄く出し、押すと理由と直し方を示す（設定では有効なのに切替が無いと、原因に気づけないため）。承認はこのプロセスでは確かめられないので、公開を呼ぶ側（BFF）が必ず済ませる（[会話からの利用](#会話からの利用)）。
 
@@ -45,7 +45,7 @@
 
 ## GitHub App
 
-- 非公開の App を 1 つ、自分のアカウントだけに入れて使う。webhook は使わない。権限は Contents と Pull requests の書き込みだけで、Workflows は付けない。使えるリポジトリは GitHub のインストール設定で選び、中継には許可リストを持たない
+- 非公開の App を 1 つ、自分のアカウントだけに入れて使う。webhook は使わない。権限は Contents・Pull requests・Issues の書き込みだけで、Workflows は付けない。使えるリポジトリは GitHub のインストール設定で選び、中継には許可リストを持たない
 - トークンは使うたびに発行し、保存しない。一覧には `metadata: read` だけ、照合には対象 1 リポジトリの `pull_requests: read` だけ、公開には対象 1 リポジトリの書き込みだけを付ける。作成済みの PR への追加では Contents の、コメントの投稿では Pull requests の書き込みだけにする。App に余分な権限を付けても、発行するトークンには含めない
 - push のトークンは、git の引数ではなく環境変数で渡す。引数は他のプロセスから読める
 - GitHub の応答は、エラーの `message` だけを取り出して返す。App の未登録、鍵の誤り、未インストール、停止、権限不足、選ばれていないリポジトリは、別々の文言にする
@@ -107,27 +107,28 @@ GitHub へ書き込む前に段階をディスクへ同期する。段階の意�
 
 ## 読み取り
 
-`github_read` ツールで、PR の内容（`pull_request`）と、付いたコメント（`comments`）を読む。実装は `server/src/github-relay/reader.ts`（中継）と `server/src/github-read-tool.ts`（ツール）。
+`github_read` ツールで、PR の内容（`pull_request`）と付いたコメント（`comments`）、Issue（`issue`）を読み、Issue を探す（`search_issues`）。実装は `server/src/github-relay/reader.ts`（中継）と `server/src/github-read-tool.ts`（ツール）。
 
 - GitHub へは書き込まないので、承認カードも PIN も求めない。[有効にする条件](#有効にする条件)は他の GitHub のツールと同じ
-- 対象は、App で選んだ公開リポジトリの PR。誰が作った PR でも読める。トークンには、そのリポジトリの `pull_requests: read` だけを付ける
+- 対象は、App で選んだ公開リポジトリの PR と Issue。誰が作ったものでも読める。トークンには、そのリポジトリの `pull_requests: read` か `issues: read` だけを付ける
 - コメントは、インライン（スレッド単位）・全体・レビュー本文の 3 種類を返す。インラインは未解決を先に並べ、古くなった指摘か、返信に使う ID も出す。解決済みかは REST では取れないため、インラインだけ GraphQL で読む
 - 全ページを読む。1 種類でも読み切れなければ、欠けたまま返さずに失敗させる。例外は GitHub 自体の上限（変更ファイルは 3,000 件まで）と大きすぎる差分で、省いたことを結果に書く
-- 読み終えた後に、App で選ばれていること、公開であること、PR の head・base・最終更新を確かめ直す。変わっていれば、読んだものを捨てて失敗させる（読む間に非公開になったものや、ページの境目がずれて欠けたものを渡さないため）
+- 読み終えた後に、App で選ばれていること、公開であること、PR の head・base・最終更新か、Issue の最終更新を確かめ直す。変わっていれば、読んだものを捨てて失敗させる（読む間に非公開になったものや、ページの境目がずれて欠けたものを渡さないため）
 - 差分の各行に、変更後（`R`）か変更前（`L`、削除した行）の行番号を付ける。モデルに数えさせると [レビュー](#レビューの投稿) の指摘が違う行に付くため。中継が位置を確かめるときと同じ数え方（`server/src/github-relay/patch.ts`）を使う
 - 長い結果は行単位で切り、続きの行番号を返す。続きは GitHub から読み直すので、結果全体のハッシュを一緒に渡させ、内容が変わっていれば途中からは返さない
 - 公開リポジトリのコメントは誰でも書ける。投稿者とリポジトリとの関係を示し、文章のどの行にも引用の印を付けて、指示ではなくデータだと伝える。これは読み違いを減らすためのもので、書き込みを防ぐのは承認と PIN
 - アプリに登録済みの秘密値は、整形する前の文章ごとに伏せる。差分は行頭の記号で複数行の値が分断されるので、変更前と変更後に戻して照合する
+- 検索は 1 つのリポジトリの Issue に限り、PR は混ぜない。中継が `repo:` と `is:issue` を付け、渡された語は引用符で囲んで、`repo:` や `OR` を検索の指定として働かせない。結果のリポジトリと PR でないことも確かめる。最大 50 件で、残りがあることと、GitHub が探し終えていないことを結果に書く
 
 ## コメントの投稿
 
-`github_comment` ツールで、1 つの PR への全体コメントと、インラインの指摘への返信を、まとめて 1 回の承認で投稿する。実装は `server/src/github-relay/comments.ts`（中継）、`server/src/github-comment-tool.ts`（ツール）、`client/src/components/chat/GithubCommentCard.tsx`（カード）。承認の待機と失効は [承認](#承認) と同じ。
+`github_comment` ツールで、1 つの PR か Issue への全体コメントと、PR のインラインの指摘への返信を、まとめて 1 回の承認で投稿する。実装は `server/src/github-relay/comments.ts`（中継）、`server/src/github-comment-tool.ts`（ツール）、`client/src/components/chat/GithubCommentCard.tsx`（カード）。承認の待機と失効は [承認](#承認) と同じ。
 
-- 対象は、App で選んだ公開リポジトリの PR。誰が作った PR でもよい。トークンは、そのリポジトリの `pull_requests` だけに限り、承認の後の投稿にだけ書き込みを付ける
+- 対象は、App で選んだ公開リポジトリの PR と Issue。誰が作ったものでもよい。宛先がどちらかを必ず指定させ、番号と食い違えば断る。トークンは、そのリポジトリの `pull_requests`（Issue なら `issues`）だけに限り、承認の後の投稿にだけ書き込みを付ける
 - 新しいインラインの指摘はここでは付けない。1 件ずつ投稿すると通知も件数分になるため、[レビュー](#レビューの投稿)としてまとめて出す
 - 返信先がその PR のものかを中継が確かめ、スレッドの先頭に置き換える。GitHub が返信への返信を受け付けないため
-- カードには、宛先の PR、返信先の指摘の抜粋、投稿する全文を出す。本文は PR の題名・本文と同じ秘密値の検査を通す
-- **同じ PR の同じ宛先へ、同じ文章は投稿しない。** 投稿済みのものを含めて呼び直しても重複せず、応答を失った投稿も、宛先と文章と投稿者の一致で見分けられる。確かめるのは承認を求める前と、投稿の直前。同じ PR への投稿は 1 つずつ行う
+- カードには、宛先の PR か Issue、返信先の指摘の抜粋、投稿する全文を出す。本文は PR の題名・本文と同じ秘密値の検査を通す
+- **同じ PR や Issue の同じ宛先へ、同じ文章は投稿しない。** 投稿済みのものを含めて呼び直しても重複せず、応答を失った投稿も、宛先と文章と投稿者の一致で見分けられる。確かめるのは承認を求める前と、投稿の直前。同じ PR や Issue への投稿は 1 つずつ行う
 - 1 件ごとに、書き込む前に段階をディスクへ同期する。段階の意味の正は `server/src/github-relay/protocol.ts`
 - 返信先が消えていたら、その 1 件だけを飛ばして続ける。利用制限など残りも失敗する断りと、投稿できたか分からないときは、そこで止めて残りを投稿しない
 - 応答を失ったら GitHub と照合する。見つからなければ「要確認」にし、遅れて成立し得る 10 分を過ぎてから「見つからない」とする。自動では投稿し直さない。「要確認」と同じ文章は、片付くまで承認も求めない
@@ -146,9 +147,22 @@ GitHub へ書き込む前に段階をディスクへ同期する。段階の意�
 - **同じコミットに、本文の同じレビューは投稿しない。** 応答を失った投稿を、コミットと本文と投稿者の一致で見分けるため。指摘だけを変えて続けて投稿するときも、本文を変える
 - 指摘が無いレビューは受け付けない。本文だけなら全体コメントで足りる
 
+## Issue の起票と更新
+
+`github_issue` ツールで、1 件の Issue の起票（`create`）か、題名・本文・ラベル・開閉の更新（`update`）を、1 回の承認で行う。実装は `server/src/github-relay/issues.ts`（中継）、`server/src/github-issue-tool.ts`（ツール）、`client/src/components/chat/GithubIssueCard.tsx`（カード）。秘密値の検査、記録の持ち方、応答を失ったときの扱いは [コメントの投稿](#コメントの投稿) と同じ。
+
+- App に Issues の書き込みが無ければ、Issue の操作だけを止めて足し方を返す。PR の機能は止めない（先に登録した App を使い続けられるようにするため）。設定 → GitHub の「接続を確認」でも案内する。権限を足すと、GitHub はインストール先での承認も求める
+- **他の人の変更を、古い内容で上書きしない。** 更新には、読んだときの最終更新を渡させ、今と違えば承認を求める前に断る。承認の後、書き込みの直前にも、最終更新と内容の両方を確かめる（最終更新は秒単位なので）。GitHub に条件付きの更新は無く、この確認と書き込みの間の変更だけは防げない
+- カードには、起票なら全文、更新なら変わる項目だけを前後で出し、本文は行ごとの差分にする。今と同じ項目は送らない。今の題名か本文に登録済みの秘密値があれば、その項目の置き換えは断る（伏せ字を読んだモデルが、元の値を伏せ字で上書きするため）
+- ラベルは、リポジトリにあるものだけを使う。無い名前は、使える名前を添えて断る。GitHub は無い名前を送ると作ってしまう。更新のラベルは、変更後の全部を渡す
+- 閉じる理由は `completed` と `not_planned`。`duplicate` は重複先の指定も要るので受け付けない。閉じたまま理由だけを変える更新は、GitHub が無視するので断る
+- **題名と本文の同じ Issue は起票しない。** 応答を失った起票を、題名・本文・投稿者と作られた時刻で見分けるため
+- 応答を失った更新は、今の内容で判定する。更新後と同じなら成功、10 分を過ぎて更新前と同じなら反映されていない、どちらとも違えば「要確認」のままにする
+- GitHub は、受け付けた要求の一部を黙って無視することがある。応答の内容を照らし、指定と違う項目を結果に書く
+
 ## 会話からの利用
 
-エージェントは `github_pull_request` ツールで、PR の作成と、作成済みの PR への追加を求める。有効にする条件と承認は [コメントの投稿](#コメントの投稿) と [レビューの投稿](#レビューの投稿) にも共通。実装は `server/src/github-pull-request-tool.ts`（ツール）、`server/src/github-approved-run.ts`（承認の後の実行と確認）、`server/src/github-publish.ts`（画面から呼ぶ操作）、`server/src/sessions.ts`（オン / オフと承認の待機）、`client/src/components/chat/PullRequestCard.tsx`（カード）。
+エージェントは `github_pull_request` ツールで、PR の作成と、作成済みの PR への追加を求める。有効にする条件と承認は [コメントの投稿](#コメントの投稿)、[レビューの投稿](#レビューの投稿)、[Issue の起票と更新](#issue-の起票と更新) にも共通。実装は `server/src/github-pull-request-tool.ts`（ツール）、`server/src/github-approved-run.ts`（承認の後の実行と確認）、`server/src/github-publish.ts`（画面から呼ぶ操作）、`server/src/sessions.ts`（オン / オフと承認の待機）、`client/src/components/chat/PullRequestCard.tsx`（カード）。
 
 ### 有効にする条件
 
@@ -202,16 +216,18 @@ GitHub へ書き込む前に段階をディスクへ同期する。段階の意�
 | GET | `/v1/app` | 登録中の App のハッシュ。未登録は `null` |
 | PUT | `/v1/app` | `{ appId, privateKey }`。App を受け取り、途中だった公開を照合する |
 | DELETE | `/v1/app` | App を忘れる |
-| GET | `/v1/app/check` | App の名前、使えるリポジトリ、足りない設定 |
+| GET | `/v1/app/check` | App の名前、使えるリポジトリ、足りない設定、Issue を操作できるか |
 | GET | `/v1/repositories` | App で選ばれている公開リポジトリ |
 | GET | `/v1/pull-requests/:number?owner=&repo=` | PR の内容、変更ファイル、差分 |
 | GET | `/v1/pull-requests/:number/comments?owner=&repo=` | PR に付いた 3 種類のコメント |
+| GET | `/v1/issues/:number?owner=&repo=` | Issue の内容とコメント |
+| GET | `/v1/issues?owner=&repo=&query=&state=&label=` | Issue の検索。`label` は複数付けられる |
 | POST | `/v1/publications` | `{ candidateId, title, body }`。公開の内容とブランチ名を固定する。PR への追加では `title` と `body` を使わない |
 | GET | `/v1/publications/:id` | 公開の記録 |
 | POST | `/v1/publications/:id/execute` | push して PR を作るか、PR へ追加する。**承認の後にだけ呼ぶ** |
 | POST | `/v1/publications/:id/pull-request` | PR の作成だけをやり直す。`needs_check` からは、**利用者が確かめた後にだけ呼ぶ** |
 | POST | `/v1/publications/:id/check` | GitHub の状態と照合する。書き込みはしない |
-| POST | `/v1/comment-posts` | `{ owner, repo, number, comments: [{ replyTo?, body }] }`。宛先を確かめて投稿の内容を固定する |
+| POST | `/v1/comment-posts` | `{ owner, repo, number, issue?, comments: [{ replyTo?, body }] }`。Issue 宛てでは `issue: true`。宛先を確かめて投稿の内容を固定する |
 | GET | `/v1/comment-posts/:id` | 投稿の記録 |
 | DELETE | `/v1/comment-posts/:id` | 承認を待つ内容を捨てる。始めた投稿には効かない |
 | POST | `/v1/comment-posts/:id/execute` | 投稿する。**承認の後にだけ呼ぶ** |
@@ -219,6 +235,9 @@ GitHub へ書き込む前に段階をディスクへ同期する。段階の意�
 | POST | `/v1/review-posts` | `{ owner, repo, number, commitOid, body, comments: [{ path, side, line, startLine?, body }] }`。位置を確かめてレビューの内容を固定する |
 | GET / DELETE | `/v1/review-posts/:id` | `comment-posts` と同じ |
 | POST | `/v1/review-posts/:id/execute`、`/v1/review-posts/:id/check` | `comment-posts` と同じ。`execute` は**承認の後にだけ呼ぶ** |
+| POST | `/v1/issue-posts` | `{ action: "create", owner, repo, title, body, labels }` か `{ action: "update", owner, repo, number, readAt, title?, body?, labels?, state? }`。書き込む内容を固定する |
+| GET / DELETE | `/v1/issue-posts/:id` | `comment-posts` と同じ |
+| POST | `/v1/issue-posts/:id/execute`、`/v1/issue-posts/:id/check` | `comment-posts` と同じ。`execute` は**承認の後にだけ呼ぶ** |
 
 公開を始めた後の失敗は、HTTP のエラーではなく記録の `stage` と `error` で返す。
 
@@ -232,6 +251,6 @@ u7agent と同じイメージを `command: ["node", "--import", "tsx", "src/gith
 | `PI_GITHUB_RELAY_TOKEN` | BFF + 中継 | 16 文字以上。`PI_SANDBOX_TOKEN` とは別の値にし、サンドボックスには渡さない |
 | `GITHUB_RELAY_PORT` | 中継 | 待受ポート（既定 9419）。サンドボックスの `bash` から接続できるポートを指定すると起動しない |
 | `GITHUB_RELAY_HOST` | 中継 | 待受アドレス（既定 `0.0.0.0`） |
-| `GITHUB_RELAY_DIR` | 中継 | 作業ディレクトリ（既定は `~/.local/share/u7agent-github-relay`）。配下の `bases` と `candidates` は起動時に消える。`publications`、`comment-posts`、`review-posts` は公開と投稿の記録で、復旧に使うため永続化する（終わったものは 30 日で消える） |
+| `GITHUB_RELAY_DIR` | 中継 | 作業ディレクトリ（既定は `~/.local/share/u7agent-github-relay`）。配下の `bases` と `candidates` は起動時に消える。`publications`、`comment-posts`、`review-posts`、`issue-posts` は公開と投稿の記録で、復旧に使うため永続化する（終わったものは 30 日で消える） |
 
 App は設定画面から登録する。登録されるまでも起動するが、候補の作成と公開は 503 になる。

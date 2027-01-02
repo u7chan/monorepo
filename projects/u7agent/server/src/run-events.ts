@@ -9,6 +9,7 @@ import { createLiveThinking } from "./live-thinking";
 import type { PiSessionEventListener, PiSessionLike, PiSessionMessageLike } from "./pi-runtime";
 import { assistantModelLabel, contextUsageOf, lastAssistantMessage, parseUsage } from "./pi-runtime";
 import { githubCommentOf } from "./github-comment-card";
+import { githubIssueOf } from "./github-issue-card";
 import { githubReviewOf } from "./github-review-card";
 import { githubPullRequestOf } from "./github-pull-request-card";
 import { publishCardOf } from "./publish-approval";
@@ -405,11 +406,13 @@ export function createRunEventBridge(deps: RunEventBridgeDeps): RunEventBridge {
           const pullRequestCard = githubPullRequestOf(event.toolName ?? "", details, masker);
           const commentCard = githubCommentOf(event.toolName ?? "", details, masker);
           const reviewCard = githubReviewOf(event.toolName ?? "", details, masker);
+          const issueCard = githubIssueOf(event.toolName ?? "", details, masker);
           const answers =
             publishCard?.answers ??
             pullRequestCard?.answers ??
             commentCard?.answers ??
             reviewCard?.answers ??
+            issueCard?.answers ??
             askUserAnswersOf(event.toolName ?? "", details, masker);
           if (tool) {
             tool.done = true;
@@ -421,6 +424,7 @@ export function createRunEventBridge(deps: RunEventBridgeDeps): RunEventBridge {
             if (pullRequestCard) tool.pullRequest = pullRequestCard.pullRequest;
             if (commentCard) tool.githubComment = commentCard.githubComment;
             if (reviewCard) tool.githubReview = reviewCard.githubReview;
+            if (issueCard) tool.githubIssue = issueCard.githubIssue;
           }
           emit("tool_end", {
             id,
@@ -433,6 +437,7 @@ export function createRunEventBridge(deps: RunEventBridgeDeps): RunEventBridge {
             ...(pullRequestCard ? { pullRequest: pullRequestCard.pullRequest } : {}),
             ...(commentCard ? { githubComment: commentCard.githubComment } : {}),
             ...(reviewCard ? { githubReview: reviewCard.githubReview } : {}),
+            ...(issueCard ? { githubIssue: issueCard.githubIssue } : {}),
           });
           break;
         }

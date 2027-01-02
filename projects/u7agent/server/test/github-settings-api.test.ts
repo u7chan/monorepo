@@ -44,7 +44,7 @@ function fakeRelay() {
       }
       assert.equal(pathname, "/v1/app/check");
       const repositories = relay.problem ? [] : [{ id: 1, owner: "owner", repo: "repo", defaultBranch: "main" }];
-      return Response.json({ slug: "my-app", repositories, problem: relay.problem });
+      return Response.json({ slug: "my-app", repositories, problem: relay.problem, issues: false });
     }) as typeof fetch,
   };
   return relay;
@@ -131,7 +131,12 @@ test("creates an App through GitHub and registers it without anyone copying the 
   const manifest = JSON.parse(started.manifest) as Record<string, unknown>;
   assert.equal(manifest.redirect_url, "http://localhost/settings/github");
   assert.equal(manifest.public, false);
-  assert.deepEqual(manifest.default_permissions, { contents: "write", pull_requests: "write", metadata: "read" });
+  assert.deepEqual(manifest.default_permissions, {
+    contents: "write",
+    pull_requests: "write",
+    issues: "write",
+    metadata: "read",
+  });
   assert.equal("hook_attributes" in manifest, false);
 
   const state = action.searchParams.get("state")!;
@@ -273,6 +278,7 @@ test("the check names the App, its repositories, and what is still missing", asy
     slug: "my-app",
     repositories: ["owner/repo"],
     problem: null,
+    issues: false,
   });
   assert.equal((await f.settings()).app?.slug, "my-app");
   f.relay.problem = "GitHub App がインストールされていません";

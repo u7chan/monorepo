@@ -1,7 +1,9 @@
 import {
   checkGithubCommentPost,
   checkGithubPublication,
+  checkGithubIssuePost,
   checkGithubReviewPost,
+  getGithubIssuePost,
   getGithubCommentPost,
   getGithubPublication,
   getGithubReviewPost,
@@ -427,6 +429,8 @@ export function useU7Agent({ pendingSessionId }: UseU7AgentOptions = {}) {
       checkComments: checkGithubCommentPost,
       reviewState: getGithubReviewPost,
       checkReview: checkGithubReviewPost,
+      issueState: getGithubIssuePost,
+      checkIssue: checkGithubIssuePost,
       retry: (publicationId: string, pin: string) => retryPullRequest(sessionId, publicationId, pin),
     }),
     [approveGithub, declineGithub, getPullRequestDiff, retryPullRequest, sessionId],

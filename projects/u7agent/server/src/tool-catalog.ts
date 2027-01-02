@@ -89,13 +89,13 @@ const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
   },
   {
     name: "github_read",
-    description: "GitHub の PR の内容・差分と、付いたコメントを読む（書き込みはしない）",
+    description: "GitHub の PR と Issue の内容・差分・コメントを読み、Issue を探す（書き込みはしない）",
     group: "app",
     gate: "githubPullRequest",
   },
   {
     name: "github_comment",
-    description: "ユーザーの承認を得て、GitHub の PR にコメントと、指摘への返信を投稿する",
+    description: "ユーザーの承認を得て、GitHub の PR と Issue にコメントと、PR の指摘への返信を投稿する",
     group: "app",
     gate: "githubPullRequest",
   },
@@ -103,6 +103,12 @@ const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     name: "github_review",
     description:
       "ユーザーの承認を得て、GitHub の PR に、行ごとの指摘を付けたレビューを投稿する（承認や変更の要求はしない）",
+    group: "app",
+    gate: "githubPullRequest",
+  },
+  {
+    name: "github_issue",
+    description: "ユーザーの承認を得て、GitHub の Issue を起票・更新する（題名・本文・ラベル・開閉）",
     group: "app",
     gate: "githubPullRequest",
   },

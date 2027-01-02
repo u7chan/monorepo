@@ -25,6 +25,7 @@ import type {
   AskUserAnswer,
   AskUserQuestion,
   GithubCommentCard,
+  GithubIssueCard,
   GithubReviewCard,
   GithubPublicationState,
   GithubPullRequestCard,
@@ -74,7 +75,8 @@ export class GithubApprovalEndedError extends Error {
 export type GithubApprovalCard =
   | { pullRequest: GithubPullRequestCard }
   | { githubComment: GithubCommentCard }
-  | { githubReview: GithubReviewCard };
+  | { githubReview: GithubReviewCard }
+  | { githubIssue: GithubIssueCard };
 
 export interface GithubApprovalRequest {
   questions: readonly AskUserQuestion[];

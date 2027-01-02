@@ -462,6 +462,7 @@ test("gives the relay the registered App again after a restart or a change", opt
     slug: "test-app",
     repositories: [{ id: 42, owner: "owner", repo: "repo", defaultBranch: "main" }],
     problem: null,
+    issues: true,
   });
 
   f.hub.installations = [];
