@@ -108,6 +108,8 @@ export interface RunEventBridge {
 
 /** thinking phase の活動ラベル。開始 / 再開 / ターン待ちで同じ文言を使う */
 const THINKING_PHASE_TEXT = "考え中…";
+// 引数を一括で送るプロバイダ (Google 等) の toolcall_delta を逐次配信と区別する下限
+const MIN_TOOLCALL_DELTA_SPAN_MS = 10;
 
 export function createRunEventBridge(deps: RunEventBridgeDeps): RunEventBridge {
   const {
@@ -147,6 +149,23 @@ export function createRunEventBridge(deps: RunEventBridgeDeps): RunEventBridge {
   // 応答時間は assistant メッセージごとにリセットする
   let assistantStartedAt: number | undefined;
   let firstTokenAt: number | undefined;
+  let firstTokenKind: "text" | "thinking" | "toolcall" | undefined;
+  let lastTokenAt: number | undefined;
+  const resetTokenTiming = (): void => {
+    firstTokenAt = undefined;
+    firstTokenKind = undefined;
+    lastTokenAt = undefined;
+  };
+  // 名前や ID だけの空の toolcall_delta など、中身が無い差分では TTFT を確定しない
+  const recordTokenDelta = (kind: "text" | "thinking" | "toolcall", delta: string | undefined): void => {
+    if (typeof delta !== "string" || delta.length === 0) return;
+    const now = Date.now();
+    if (firstTokenAt === undefined) {
+      firstTokenAt = now;
+      firstTokenKind = kind;
+    }
+    lastTokenAt = now;
+  };
   // 本文の書き出しを状態行へ知らせたか。数字は止めない (止めるのは回答待ちの時だけ) ので、
   // ラベルだけをフェーズへ合わせる。ツール実行を挟んだターンでは次の本文で再び知らせる
   let writingNotified = false;
@@ -221,7 +240,7 @@ export function createRunEventBridge(deps: RunEventBridgeDeps): RunEventBridge {
     currentAssistantText = "";
     deltaMasker = createStreamingSecretMasker(masker);
     assistantStartedAt = undefined;
-    firstTokenAt = undefined;
+    resetTokenTiming();
   };
 
   const finalize = (): void => {
@@ -278,7 +297,7 @@ export function createRunEventBridge(deps: RunEventBridgeDeps): RunEventBridge {
             currentAssistantId = nextAssistantId();
             currentAssistantText = "";
             assistantStartedAt = Date.now();
-            firstTokenAt = undefined;
+            resetTokenTiming();
             writingNotified = false;
             deltaMasker = createStreamingSecretMasker(masker);
             // 待機が終わって次の試行の本文が始まった時点を再実行の観測点にする (auto_retry_end は使わない)
@@ -291,7 +310,7 @@ export function createRunEventBridge(deps: RunEventBridgeDeps): RunEventBridge {
             // 本文が始まったら thinking の末尾は用済み (phase の移行は最初の delta で知らせる)
             liveThinking.clear();
           } else if (assistantEvent?.type === "text_delta") {
-            firstTokenAt ??= Date.now();
+            recordTokenDelta("text", assistantEvent.delta);
             if (!writingNotified) {
               writingNotified = true;
               emitStatus("writing", "応答を書いています…");
@@ -301,11 +320,12 @@ export function createRunEventBridge(deps: RunEventBridgeDeps): RunEventBridge {
             // ブロックごとに masker を作り直す (前のブロックの保留バッファを引き継がない)
             beginThinking();
           } else if (assistantEvent?.type === "thinking_delta") {
-            // 思考だけが先に流れるモデルでも TTFT を測れる
-            firstTokenAt ??= Date.now();
+            recordTokenDelta("thinking", assistantEvent.delta);
             // `thinking_start` を配らないプロバイダでも、最初の delta で phase を thinking へ戻す
             if (phase.state !== "thinking") beginThinking();
             liveThinking.push(assistantEvent.delta ?? "");
+          } else if (assistantEvent?.type === "toolcall_delta") {
+            recordTokenDelta("toolcall", assistantEvent.delta);
           } else if (assistantEvent?.type === "thinking_end") {
             // 保留末尾は公開しない。flush() は既知の秘密値の前方一致で途絶えた断片を返し得る
             liveThinking.clear();
@@ -323,13 +343,20 @@ export function createRunEventBridge(deps: RunEventBridgeDeps): RunEventBridge {
             settleAssistantText((event.message as { content?: unknown }).content);
             const usage = parseUsage(event.message.usage);
             const endedAt = Date.now();
+            // 最初の差分が toolcall で、後続差分との時間差が下限未満なら一括配信とみなし TTFT を残さない
+            const isBatchedToolCall =
+              firstTokenKind === "toolcall" &&
+              firstTokenAt !== undefined &&
+              (lastTokenAt ?? firstTokenAt) - firstTokenAt < MIN_TOOLCALL_DELTA_SPAN_MS;
+            const effectiveFirstTokenAt = isBatchedToolCall ? undefined : firstTokenAt;
             // live は到着時刻を入口の形へ揃えるだけにして、計算の規則は 1 箇所に閉じ込める
             const metrics =
               assistantStartedAt === undefined
                 ? undefined
                 : computeMessageMetrics({
                     durationMs: endedAt - assistantStartedAt,
-                    ttftMs: firstTokenAt === undefined ? undefined : firstTokenAt - assistantStartedAt,
+                    ttftMs:
+                      effectiveFirstTokenAt === undefined ? undefined : effectiveFirstTokenAt - assistantStartedAt,
                     outputTokens: usage?.output,
                   });
             if (metrics) messageMetrics.set(event.message, metrics);
@@ -347,7 +374,7 @@ export function createRunEventBridge(deps: RunEventBridgeDeps): RunEventBridge {
             const model = assistantModelLabel(event.message) ?? null;
             emit("assistant_end", { assistantId: currentAssistantId, model });
             assistantStartedAt = undefined;
-            firstTokenAt = undefined;
+            resetTokenTiming();
           }
           break;
         case "tool_execution_start": {

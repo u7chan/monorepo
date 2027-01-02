@@ -212,7 +212,7 @@ JSONL が破損している（SDK が追記する entry type / message role を 
 
 `messages[].usage` は SDK の `AssistantMessage.usage` をそのまま通したもの（`cost` はプロバイダが報告した請求額（`totalFromProvider`）を優先し、無い場合は pi-ai の `calculateCost`。料金表が無いモデルは 0）。`cacheWrite1h` / `reasoning` は報告するプロバイダだけが返す。プロバイダが usage を報告しないときはキーを省略し、0 に置き換えない（受け手は数字を出さない）。
 
-`messages[].metrics` は応答時間のメタ。`durationMs` は応答の所要時間、`ttftMs` は最初の text / thinking delta まで（delta が無ければ省略）、`tokensPerSecond` は `output` を最初の delta からの時間で割った値（スパンが 0 以下なら `durationMs`、それも 0 なら省略）。ツールループで assistant メッセージが複数あるときはメッセージごとに付く。
+`messages[].metrics` は応答時間のメタ。`durationMs` は応答の所要時間、`ttftMs` は最初の空でない text / thinking / toolcall delta まで（無ければ省略。最初の差分が toolcall で、後続の差分が時間をおいて続かない一括配信の応答も省略）、`tokensPerSecond` は `output` を最初の空でない delta からの時間で割った値（`ttftMs` が無いときやスパンが 0 以下なら `durationMs`、それも 0 なら省略）。ツールループで assistant メッセージが複数あるときはメッセージごとに付く。
 
 由来は `source` が持つ。解決順は「BFF がメモリ上で計測した値 → アプリ DB に保存した実測（`assistant_metrics`）→ SDK が履歴に記録した `durationMs` からの導出 → 無し」で、この順序は `server/src/session-projection.ts` の解決関数だけが持つ。`source` の省略は `measured` として扱い、`recorded` のときだけ表示側が概算の印を付ける（正は `client/src/lib/usageFormat.ts`）。
 
