@@ -58,12 +58,15 @@ export function SkillRow({
  * (すべて外す / 使用に戻す) を置く。`divider` は前のグループとの境目を出すかどうか。
  */
 export function SkillGroup({
+  icon,
   label,
   countText,
   actions,
   divider = false,
   children,
 }: {
+  /** 見出しの左に出す装飾 */
+  icon?: ReactNode;
   label: string;
   /** 見出しの右に出す件数 (「使用 2 / 全 3」など) */
   countText: string;
@@ -72,9 +75,10 @@ export function SkillGroup({
   children: ReactNode;
 }) {
   return (
-    <div className={cn("grid gap-1", divider && "border-t border-line pt-2")}>
+    <section aria-label={label} className={cn("grid min-w-0 gap-1", divider && "border-t border-line pt-2")}>
       <div className="flex items-baseline justify-between gap-2 text-2xs font-semibold text-ink-soft">
         <span className="flex min-w-0 items-baseline gap-1.5">
+          {icon ? <span className="shrink-0 self-center">{icon}</span> : null}
           <span className="truncate">{label}</span>
           <span className="shrink-0 font-normal">{countText}</span>
         </span>
@@ -83,6 +87,6 @@ export function SkillGroup({
         ) : null}
       </div>
       <div className="grid gap-1">{children}</div>
-    </div>
+    </section>
   );
 }

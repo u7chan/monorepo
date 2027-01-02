@@ -96,6 +96,17 @@ export function groupSkillsBySource(
   return groups;
 }
 
+/** 手動の共通スキルと、リポジトリ名順の同期スキルに分ける (並びはチャットのスキル一覧と同じ) */
+export function splitSkillsBySource(skills: readonly FileSkillInfo[]): {
+  manual: FileSkillInfo[];
+  repos: SkillRepoGroup[];
+} {
+  return {
+    manual: skills.filter((skill) => !skill.source),
+    repos: groupSkillsBySource(skills, []).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)),
+  };
+}
+
 export const shortCommit = (commit: string): string => commit.slice(0, 7);
 
 export function skillSourceSummary(preview: SkillSourcePreview): string {
