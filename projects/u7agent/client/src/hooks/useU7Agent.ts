@@ -1,8 +1,10 @@
 import {
   checkGithubCommentPost,
   checkGithubPublication,
+  checkGithubReviewPost,
   getGithubCommentPost,
   getGithubPublication,
+  getGithubReviewPost,
 } from "../api/github";
 import { useCallback, useEffect, useEffectEvent, useReducer, useRef, useState, useMemo } from "react";
 import { getHealth } from "../api/runtime";
@@ -423,6 +425,8 @@ export function useU7Agent({ pendingSessionId }: UseU7AgentOptions = {}) {
       check: checkGithubPublication,
       commentState: getGithubCommentPost,
       checkComments: checkGithubCommentPost,
+      reviewState: getGithubReviewPost,
+      checkReview: checkGithubReviewPost,
       retry: (publicationId: string, pin: string) => retryPullRequest(sessionId, publicationId, pin),
     }),
     [approveGithub, declineGithub, getPullRequestDiff, retryPullRequest, sessionId],

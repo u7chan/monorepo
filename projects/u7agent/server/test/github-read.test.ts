@@ -106,6 +106,7 @@ function setup() {
     publications: { recover: async () => {} } as never,
     reader: createGithubReader(app),
     comments: { recover: async () => {} } as never,
+    reviews: { recover: async () => {} } as never,
   });
   const privateKey = hub.credentials.privateKey.export({ type: "pkcs1", format: "pem" }).toString();
   const relay = createGithubRelayClient({
@@ -141,7 +142,7 @@ test("reads a pull request with its diff, and says what GitHub left out", async 
   github.pull.changed_files = 5;
   const { text, isError } = await read("pull_request");
   assert.equal(isError, false, text);
-  for (const part of [/題名/, /> 本文/, /@author（CONTRIBUTOR）/, /fork\/repo/, /> \+ONE/, /a{40}/]) {
+  for (const part of [/題名/, /> 本文/, /@author（CONTRIBUTOR）/, /fork\/repo/, /> L1 -one\n> R1 \+ONE/, /a{40}/]) {
     assert.match(text, part);
   }
   assert.match(text, /"logo\.png"\n（差分の本文はありません/);
@@ -267,6 +268,19 @@ test("discards what it read when the repository or the pull request changed mean
   }
 });
 
+test("numbers the diff as github_review counts it, and never guesses a number", async () => {
+  const { github, read } = setup();
+  const file = (patch: string) => ({ filename: "a.txt", status: "modified", additions: 1, deletions: 1, patch });
+  github.files = [file("@@ -4,3 +9,3 @@ f()\n keep\n-old\n+new\n end")];
+  assert.match((await read("pull_request")).text, /> R9 {2}keep\n> L5 -old\n> R10 \+new\n> R11 {2}end/);
+  github.files = [file("@@ -1,2 +1,2 @@\r\n-old\r\n+new\r\n end\r")];
+  assert.match((await read("pull_request")).text, /> L1 -old\n> R1 \+new\n> R2 {2}end$/, "CRLF のファイルにも付ける");
+  github.files = [file("@@ -1 +1,2 @@\n+a\rb\n end")];
+  const { text } = await read("pull_request");
+  assert.match(text, /行番号は付けられません/, "改行の数え方がずれる差分に、違う番号を付けない");
+  assert.doesNotMatch(text, /> R\d/);
+});
+
 test("hides registered values that a diff splits into lines", async () => {
   const { github, read } = setup();
   const hunks = [
@@ -281,7 +295,7 @@ test("hides registered values that a diff splits into lines", async () => {
     const { text, isError } = await read(action);
     assert.equal(isError, false, text);
     assert.doesNotMatch(text, /alpha|beta|registered-/, action);
-    assert.match(text, /> {2}keep\n> \+\[REDACTED\]\n> \+\[REDACTED\]\n> \+tail/);
+    assert.match(text, /> (R1 )? keep\n> (R2 )?\+\[REDACTED\]\n> (R3 )?\+\[REDACTED\]\n> (R4 )?\+tail/);
   }
   github.comments = [comment(1, "value: alpha\nbeta\nend")];
   assert.doesNotMatch((await read("comments")).text, /alpha|beta/);
@@ -294,6 +308,7 @@ test("finds registered values in a diff whatever its line endings are", () => {
     ["@@ -0,0 +1,2 @@\n+alpha\n+beta\rtail\n+end", "@@ -0,0 +1,2 @@\n+[REDACTED]\n+[REDACTED]\n+end"],
     ["@@ -0,0 +1 @@\n+x\ralpha\rbeta\ry\n+end", "@@ -0,0 +1 @@\n+[REDACTED]\n+end"],
     ["@@ -1,2 +0,0 @@\n-alpha\r\n-beta\r\n keep", "@@ -1,2 +0,0 @@\n-[REDACTED]\n-[REDACTED]\n keep"],
+    ["@@ -0,0 +1,2 @@\n+alpha\r\n+beta\r", "@@ -0,0 +1,2 @@\n+[REDACTED]\n+[REDACTED]"],
   ] as const) {
     assert.equal(maskDiff(diff, masker), expected, JSON.stringify(diff));
   }

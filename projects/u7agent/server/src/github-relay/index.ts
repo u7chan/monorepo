@@ -18,6 +18,7 @@ import { createGithubPublications } from "./publications";
 import { resolvePushTarget } from "./push-target";
 import { createGithubReader } from "./reader";
 import { createGithubRemote } from "./remote";
+import { createGithubReviews } from "./reviews";
 import { createGithubRelayService, type GithubAppCredentialStore } from "./service";
 
 const SWEEP_INTERVAL_MS = 60_000;
@@ -57,6 +58,7 @@ async function main() {
     remote: createGithubRemote({ git, workDir, timeoutMs: GITHUB_RELAY_LIMITS.pushMs }),
   });
   const comments = await createGithubComments({ dir: join(workDir, "comment-posts"), app: github });
+  const reviews = await createGithubReviews({ dir: join(workDir, "review-posts"), app: github });
   const app = createGithubRelayService({
     token: process.env.PI_GITHUB_RELAY_TOKEN?.trim() ?? "",
     store,
@@ -65,6 +67,7 @@ async function main() {
     publications,
     reader: createGithubReader(github),
     comments,
+    reviews,
   });
   const server = serve({ fetch: app.fetch, port, hostname }, (info) => {
     console.log(`[u7agent-github-relay] http://${hostname}:${info.port}`);
@@ -75,6 +78,7 @@ async function main() {
         .sweep()
         .then(() => publications.sweep())
         .then(() => comments.sweep())
+        .then(() => reviews.sweep())
         .catch(() => {}),
     SWEEP_INTERVAL_MS,
   );

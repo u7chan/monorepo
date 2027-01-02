@@ -324,6 +324,60 @@ export const GithubCommentPostSchema = z.object({
 
 export type GithubCommentPost = z.infer<typeof GithubCommentPostSchema>;
 
+export const GITHUB_REVIEW_LIMITS = { comments: 50, totalLength: 100_000 } as const;
+
+const ReviewLineSchema = z.number().int().positive().max(999_999_999);
+
+export const GithubReviewPostBodySchema = z.object({
+  owner: z.string(),
+  repo: z.string(),
+  number: z.number().int().positive().max(999_999_999),
+  /** レビューした PR の先頭。今の先頭と違えば断る */
+  commitOid: z.string().regex(/^[0-9a-f]{40}$/),
+  body: z.string(),
+  comments: z.array(
+    z.object({
+      path: z.string(),
+      /** `LEFT` は変更前、`RIGHT` は変更後の行番号 */
+      side: z.enum(["LEFT", "RIGHT"]),
+      line: ReviewLineSchema,
+      /** 複数行への指摘の最初の行。`line` は最後の行になる */
+      startLine: ReviewLineSchema.optional(),
+      body: z.string(),
+    }),
+  ),
+});
+
+export type GithubReviewPostBody = z.infer<typeof GithubReviewPostBodySchema>;
+
+/** 位置を確かめた指摘 */
+export const GithubReviewCommentSchema = z.object({
+  path: z.string(),
+  side: z.enum(["LEFT", "RIGHT"]),
+  line: z.number().int(),
+  /** 1 行だけの指摘では null */
+  startLine: z.number().int().nullable(),
+  /** 対象の行。差分の記号を行頭に残す */
+  excerpt: z.string(),
+  body: z.string(),
+});
+
+/** 1 つのレビュー。全体で 1 回の書き込みなので、状態も 1 つ。`waiting` は承認待ち */
+export const GithubReviewPostSchema = GithubCommentStateSchema.extend({
+  id: z.uuid(),
+  repository: GithubCandidateSchema.shape.repository,
+  pullRequest: GithubCommentPostSchema.shape.pullRequest,
+  commitOid: z.string(),
+  body: z.string(),
+  comments: z.array(GithubReviewCommentSchema),
+  /** GitHub への書き込みを始めた時刻 */
+  startedAt: z.string().nullable(),
+  expiresAt: z.string(),
+  updatedAt: z.string(),
+});
+
+export type GithubReviewPost = z.infer<typeof GithubReviewPostSchema>;
+
 /** 送った内容を直せば通る拒否。`message` は理由と対処で、エージェントへそのまま返す */
 export class GithubRelayRejection extends Error {
   readonly statusCode = 422;

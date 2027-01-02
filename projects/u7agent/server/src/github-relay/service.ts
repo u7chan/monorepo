@@ -17,6 +17,7 @@ import {
   GithubRelayRejection,
   type GithubRelayAppCheck,
 } from "./protocol";
+import type { GithubReviews } from "./reviews";
 import type { GithubReader, GithubReadTarget } from "./reader";
 import { publicMessage, type GithubPublications } from "./publications";
 
@@ -53,8 +54,9 @@ export function createGithubRelayService(options: {
   publications: GithubPublications;
   reader: GithubReader;
   comments: GithubComments;
+  reviews: GithubReviews;
 }): Hono {
-  const { token, store, publications, credentials, reader, comments } = options;
+  const { token, store, publications, credentials, reader } = options;
   if (token.trim().length < GITHUB_RELAY_TOKEN_MIN_LENGTH) {
     throw new Error(`PI_GITHUB_RELAY_TOKEN must be ${GITHUB_RELAY_TOKEN_MIN_LENGTH}+ chars`);
   }
@@ -113,7 +115,8 @@ export function createGithubRelayService(options: {
     credentials.fingerprint = githubAppFingerprint(appId, pem);
     // 起動時には App が無く照合できないため、受け取ったときに行う
     void publications.recover();
-    void comments.recover();
+    void options.comments.recover();
+    void options.reviews.recover();
     return c.json({ fingerprint: credentials.fingerprint });
   });
 
@@ -163,18 +166,23 @@ export function createGithubRelayService(options: {
   );
   app.post("/v1/publications/:id/check", async (c) => c.json(await publications.check(c.req.param("id"))));
 
-  app.post("/v1/comment-posts", async (c) => {
-    const text = await readBodyText(c.req.raw.body?.getReader(), MAX_JSON_BYTES);
-    if (text === undefined) return c.json({ error: "要求が大きすぎます" }, 413);
-    return c.json(await comments.prepare(parseObject(text), c.req.raw.signal), 201);
-  });
-  app.get("/v1/comment-posts/:id", (c) => c.json(comments.get(c.req.param("id"))));
-  app.delete("/v1/comment-posts/:id", (c) => {
-    comments.discard(c.req.param("id"));
-    return c.body(null, 204);
-  });
-  app.post("/v1/comment-posts/:id/execute", async (c) => c.json(await comments.execute(c.req.param("id"))));
-  app.post("/v1/comment-posts/:id/check", async (c) => c.json(await comments.check(c.req.param("id"))));
+  for (const [root, posts] of [
+    ["/v1/comment-posts", options.comments],
+    ["/v1/review-posts", options.reviews],
+  ] as const) {
+    app.post(root, async (c) => {
+      const text = await readBodyText(c.req.raw.body?.getReader(), MAX_JSON_BYTES);
+      if (text === undefined) return c.json({ error: "要求が大きすぎます" }, 413);
+      return c.json(await posts.prepare(parseObject(text), c.req.raw.signal), 201);
+    });
+    app.get(`${root}/:id`, (c) => c.json(posts.get(c.req.param("id") ?? "")));
+    app.delete(`${root}/:id`, (c) => {
+      posts.discard(c.req.param("id") ?? "");
+      return c.body(null, 204);
+    });
+    app.post(`${root}/:id/execute`, async (c) => c.json(await posts.execute(c.req.param("id") ?? "")));
+    app.post(`${root}/:id/check`, async (c) => c.json(await posts.check(c.req.param("id") ?? "")));
+  }
 
   app.notFound((c) => c.json({ error: "Not found" }, 404));
   app.onError((error, c) => errorResponse(c, error));

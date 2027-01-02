@@ -14,6 +14,7 @@ import type {
   GithubPullRequestContent,
   GithubReviewThread,
 } from "./github-relay/protocol";
+import { patchLines } from "./github-relay/patch";
 import type { SecretMasker } from "./redact";
 import { isGithubName } from "./skill-source";
 import { GITHUB_READ_TOOL_NAME } from "./wait-total";
@@ -97,7 +98,20 @@ function summaryLines(pull: GithubPullRequestContent | GithubPullRequestComments
   ];
 }
 
-function pullRequestLines(pull: GithubPullRequestContent): string[] {
+/** `github_review` がそのまま使える行番号を付ける。`patch` は伏せた後、`original` は伏せる前の差分 */
+function diffLines(patch: string, original: string): string[] {
+  const numbers = patchLines(original);
+  const lines = patch.split("\n");
+  // 伏せるときに単独の CR が改行へ変わると行がずれる。違う番号を付けるより、付けない
+  if (lines.length !== numbers.length) return ["（行番号は付けられません）", ...quote(patch)];
+  return lines.flatMap((text, index) => {
+    const { old, new: next } = numbers[index]!;
+    const label = next !== null ? `R${next} ` : old !== null ? `L${old} ` : "";
+    return quote(`${label}${text}`);
+  });
+}
+
+function pullRequestLines(pull: GithubPullRequestContent, original: GithubPullRequestContent): string[] {
   const head = pull.head.repository === null ? "（fork は削除済み）" : `（${inline(pull.head.repository)}）`;
   const missing = pull.changedFiles - pull.files.length;
   return [
@@ -117,14 +131,15 @@ function pullRequestLines(pull: GithubPullRequestContent): string[] {
     ...(missing > 0 ? [`注意: GitHub の上限により、残り ${missing} 件は一覧にも差分にも出ていません。`] : []),
     "",
     "## 差分",
-    ...pull.files.flatMap((file) => [
+    "行頭の R は変更後、L は変更前（削除した行）の行番号です。",
+    ...pull.files.flatMap((file, index) => [
       `### ${inline(file.path)}`,
       ...(file.patch === null
         ? [
             "（差分の本文はありません。内容の変更がないか、バイナリか、大きすぎます。" +
               `必要なら \`git fetch origin pull/${pull.number}/head\` で確かめてください）`,
           ]
-        : quote(file.patch)),
+        : diffLines(file.patch, original.files[index]!.patch ?? "")),
     ]),
   ];
 }
@@ -243,11 +258,13 @@ export function createGithubReadToolDefinitions(options: {
       }
       try {
         const input = { owner, repo, number: params.pullRequest, signal };
-        const pull =
-          params.action === "comments"
-            ? maskDeep(await relay.pullRequestComments(input), masker)
-            : maskDeep(await relay.pullRequest(input), masker);
-        const lines = "threads" in pull ? commentLines(pull) : pullRequestLines(pull);
+        let lines: string[];
+        if (params.action === "comments") {
+          lines = commentLines(maskDeep(await relay.pullRequestComments(input), masker));
+        } else {
+          const original = await relay.pullRequest(input);
+          lines = pullRequestLines(maskDeep(original, masker), original);
+        }
         return pageOf(lines, params.offset ?? 1, params.version);
       } catch (error) {
         if (signal?.aborted) return toolResult("停止したため、読み取りをやめました。", true);

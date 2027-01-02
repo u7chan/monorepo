@@ -99,6 +99,13 @@ const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     group: "app",
     gate: "githubPullRequest",
   },
+  {
+    name: "github_review",
+    description:
+      "ユーザーの承認を得て、GitHub の PR に、行ごとの指摘を付けたレビューを投稿する（承認や変更の要求はしない）",
+    group: "app",
+    gate: "githubPullRequest",
+  },
   { name: "investigate", description: "調査を子エージェントへ委譲する", group: "app", gate: "investigate" },
 ];
 

@@ -27,7 +27,9 @@ function multilineSecrets(masker: SecretMasker): string[] {
 type ContentLine = { text: string; owner: number };
 
 /** 変更前と変更後のそれぞれに戻して照合し、値に掛かる行を伏せる */
-export function maskDiff(diff: string, masker: SecretMasker): string {
+export function maskDiff(source: string, masker: SecretMasker): string {
+  // GitHub の差分は末尾に改行が無い。CRLF のファイルの最終行に残る CR を改行に変えると、行が 1 つ増える
+  const diff = source.replaceAll(/\r(?=\n|$)/g, "");
   const secrets = multilineSecrets(masker);
   if (secrets.length === 0) return maskText(diff, masker);
   // 差分の行は LF だけで区切る。単独の CR は行の中身で、その後ろに差分の記号は付かない
@@ -65,7 +67,6 @@ export function maskDiff(diff: string, masker: SecretMasker): string {
     if (line.startsWith("\\")) continue;
     const content = line
       .slice(1)
-      .replace(/\r$/, "")
       .split("\r")
       .map((text) => ({ text, owner }));
     if (!line.startsWith("+")) before.push(...content);

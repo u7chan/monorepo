@@ -4,13 +4,19 @@
  */
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { withAskUserTool } from "./ask-user-tool";
-import { ASK_USER_TOOL_NAME, GITHUB_COMMENT_TOOL_NAME, GITHUB_READ_TOOL_NAME } from "./wait-total";
+import {
+  ASK_USER_TOOL_NAME,
+  GITHUB_COMMENT_TOOL_NAME,
+  GITHUB_READ_TOOL_NAME,
+  GITHUB_REVIEW_TOOL_NAME,
+} from "./wait-total";
 import { BGM_TOOL_NAME } from "./bgm-tools";
 import { IMAGE_TOOL_NAME, sessionToolNames } from "./image-tools";
 import { INVESTIGATE_TOOL_NAME, withInvestigateTool } from "./investigate-tool";
 import { GITHUB_PULL_REQUEST_TOOL_NAME, withGithubPullRequestTool } from "./github-pull-request-tool";
 import { withGithubCommentTool } from "./github-comment-tool";
 import { withGithubReadTool } from "./github-read-tool";
+import { withGithubReviewTool } from "./github-review-tool";
 import { PUBLISH_STATIC_CONTENT_TOOL_NAME, withPublishStaticContentTool } from "./publish-static-content-tool";
 import { REQUEST_NETWORK_ACCESS_TOOL_NAME, withRequestNetworkAccessTool } from "./request-network-access-tool";
 import { SERVE_TOOL_NAME, withServeTool } from "./serve-tool";
@@ -53,6 +59,7 @@ const APP_TOOL_NAMES = [
   GITHUB_PULL_REQUEST_TOOL_NAME,
   GITHUB_READ_TOOL_NAME,
   GITHUB_COMMENT_TOOL_NAME,
+  GITHUB_REVIEW_TOOL_NAME,
   INVESTIGATE_TOOL_NAME,
 ] as const;
 
@@ -93,34 +100,37 @@ export function sessionToolPlan(input: {
     sandbox,
     enabled,
     names: withInvestigateTool(
-      withGithubCommentTool(
-        withGithubReadTool(
-          withGithubPullRequestTool(
-            withPublishStaticContentTool(
-              withRequestNetworkAccessTool(
-                withAskUserTool(
-                  withWebSearchTool(
-                    withServeTool(
-                      sessionToolNames(sandbox, {
-                        image: enabled.has(IMAGE_TOOL_NAME),
-                        speech: enabled.has(SPEECH_TOOL_NAME),
-                        bgm: enabled.has(BGM_TOOL_NAME),
-                      }),
-                      enabled.has(SERVE_TOOL_NAME),
+      withGithubReviewTool(
+        withGithubCommentTool(
+          withGithubReadTool(
+            withGithubPullRequestTool(
+              withPublishStaticContentTool(
+                withRequestNetworkAccessTool(
+                  withAskUserTool(
+                    withWebSearchTool(
+                      withServeTool(
+                        sessionToolNames(sandbox, {
+                          image: enabled.has(IMAGE_TOOL_NAME),
+                          speech: enabled.has(SPEECH_TOOL_NAME),
+                          bgm: enabled.has(BGM_TOOL_NAME),
+                        }),
+                        enabled.has(SERVE_TOOL_NAME),
+                      ),
+                      enabled.has(WEB_SEARCH_TOOL_NAME),
                     ),
-                    enabled.has(WEB_SEARCH_TOOL_NAME),
+                    enabled.has(ASK_USER_TOOL_NAME),
                   ),
-                  enabled.has(ASK_USER_TOOL_NAME),
+                  enabled.has(REQUEST_NETWORK_ACCESS_TOOL_NAME),
                 ),
-                enabled.has(REQUEST_NETWORK_ACCESS_TOOL_NAME),
+                enabled.has(PUBLISH_STATIC_CONTENT_TOOL_NAME),
               ),
-              enabled.has(PUBLISH_STATIC_CONTENT_TOOL_NAME),
+              enabled.has(GITHUB_PULL_REQUEST_TOOL_NAME),
             ),
-            enabled.has(GITHUB_PULL_REQUEST_TOOL_NAME),
+            enabled.has(GITHUB_READ_TOOL_NAME),
           ),
-          enabled.has(GITHUB_READ_TOOL_NAME),
+          enabled.has(GITHUB_COMMENT_TOOL_NAME),
         ),
-        enabled.has(GITHUB_COMMENT_TOOL_NAME),
+        enabled.has(GITHUB_REVIEW_TOOL_NAME),
       ),
       enabled.has(INVESTIGATE_TOOL_NAME),
     ),

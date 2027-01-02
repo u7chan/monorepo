@@ -177,7 +177,7 @@ test("読み取りだけでも切り替えられ、GitHub のツールが増え�
 });
 
 test("許可した後にアプリの更新で GitHub のツールが増えた会話は、次に開いたときオフに戻る", async (t) => {
-  const all = [GITHUB, "github_read", "github_comment"];
+  const all = [GITHUB, "github_read", "github_comment", "github_review"];
   for (const [saved, toolNames, expected] of [
     [true, undefined, false],
     [true, [GITHUB], true],

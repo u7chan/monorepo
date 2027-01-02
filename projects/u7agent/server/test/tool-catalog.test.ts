@@ -6,7 +6,12 @@ import test from "node:test";
 import { hostToolDefinitions, investigationTools, sessionToolPlan, type SessionToolPlan } from "../src/tool-plan";
 import { ASK_USER_TOOL_NAME } from "../src/wait-total";
 import { IMAGE_TOOL_NAME } from "../src/image-tools";
-import { GITHUB_PULL_REQUEST_TOOL_NAME, GITHUB_COMMENT_TOOL_NAME, GITHUB_READ_TOOL_NAME } from "../src/wait-total";
+import {
+  GITHUB_PULL_REQUEST_TOOL_NAME,
+  GITHUB_COMMENT_TOOL_NAME,
+  GITHUB_READ_TOOL_NAME,
+  GITHUB_REVIEW_TOOL_NAME,
+} from "../src/wait-total";
 import { INVESTIGATE_TOOL_NAME } from "../src/investigate-tool";
 import { REQUEST_NETWORK_ACCESS_TOOL_NAME } from "../src/request-network-access-tool";
 import { PUBLISH_STATIC_CONTENT_TOOL_NAME } from "../src/publish-static-content-tool";
@@ -45,6 +50,7 @@ const APP_TOOL_NAMES = [
   GITHUB_PULL_REQUEST_TOOL_NAME,
   GITHUB_READ_TOOL_NAME,
   GITHUB_COMMENT_TOOL_NAME,
+  GITHUB_REVIEW_TOOL_NAME,
   INVESTIGATE_TOOL_NAME,
 ];
 
@@ -61,6 +67,7 @@ const REGISTERED_APP_NAMES = [
   GITHUB_PULL_REQUEST_TOOL_NAME,
   GITHUB_READ_TOOL_NAME,
   GITHUB_COMMENT_TOOL_NAME,
+  GITHUB_REVIEW_TOOL_NAME,
   INVESTIGATE_TOOL_NAME,
 ];
 
@@ -73,7 +80,7 @@ function entry(name: string, availability: ToolAvailability = OPEN) {
 /** 意図的に全 OFF にした組み合わせは、アプリ側の理由コードとして出る */
 test("レジストリは作業ツールとアプリのツールを種別つきで並べる", () => {
   const catalog = toolCatalog(OPEN);
-  assert.equal(catalog.length, 18);
+  assert.equal(catalog.length, 19);
   assert.deepEqual(
     catalog.filter((tool) => tool.group === "sandbox").map((tool) => tool.name),
     ALL_SANDBOX_TOOLS,
@@ -164,6 +171,7 @@ test("アプリのツールはキー・認証・実行時トグル・実体の�
     [GITHUB_PULL_REQUEST_TOOL_NAME, { githubPullRequest: false }],
     [GITHUB_READ_TOOL_NAME, { githubPullRequest: false }],
     [GITHUB_COMMENT_TOOL_NAME, { githubPullRequest: false }],
+    [GITHUB_REVIEW_TOOL_NAME, { githubPullRequest: false }],
     [INVESTIGATE_TOOL_NAME, { investigate: false }],
   ] as const) {
     const tool = entry(name, { ...OPEN, ...patch });

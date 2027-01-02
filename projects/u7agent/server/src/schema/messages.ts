@@ -10,7 +10,7 @@ import {
   RunOutcomeSchema,
   RunStatusSchema,
 } from "./common";
-import { GithubCommentCardSchema, GithubPullRequestCardSchema } from "./github";
+import { GithubCommentCardSchema, GithubPullRequestCardSchema, GithubReviewCardSchema } from "./github";
 import { PublishApprovalSchema } from "./sharing";
 
 export const SkillLoadSchema = z.object({
@@ -50,6 +50,7 @@ export const ToolCallSchema = z.object({
   pullRequest: GithubPullRequestCardSchema.optional(),
   /** コメント投稿の承認カードの中身。載る時点は `publish` と同じ */
   githubComment: GithubCommentCardSchema.optional(),
+  githubReview: GithubReviewCardSchema.optional(),
   /**
    * 回答待ちの区間。実行の途中で待機に入るツールだけが持ち、所要時間からはこの区間だけを引く
    * (無いときは実行区間の全体が回答待ち)

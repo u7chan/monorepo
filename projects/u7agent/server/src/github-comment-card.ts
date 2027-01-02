@@ -24,25 +24,22 @@ export const GITHUB_COMMENT_QUESTIONS: readonly AskUserQuestion[] = [
   },
 ];
 
-/** ツール結果の `details`。カードを出さずに断った結果は `githubComment` を持たない */
-export interface GithubCommentDetails {
-  githubComment?: GithubCommentCard;
-  answers?: AskUserAnswer[];
-}
-
 export interface GithubCommentRecord {
   questions: AskUserQuestion[];
   githubComment: GithubCommentCard;
   answers?: AskUserAnswer[];
 }
 
+/** カードを出さずに断った結果の `details` は `githubComment` を持たない */
 export function githubCommentOf(
   toolName: string,
   details: unknown,
   masker: SecretMasker,
 ): GithubCommentRecord | undefined {
   if (toolName !== GITHUB_COMMENT_TOOL_NAME) return undefined;
-  const parsed = GithubCommentCardSchema.safeParse((details as GithubCommentDetails | null | undefined)?.githubComment);
+  const parsed = GithubCommentCardSchema.safeParse(
+    (details as { githubComment?: unknown } | null | undefined)?.githubComment,
+  );
   if (!parsed.success) return undefined;
   const answers = approvalAnswersOf(details);
   return {
@@ -90,12 +87,12 @@ export function maskCommentState(state: GithubCommentPostState, masker: SecretMa
   };
 }
 
-const NOT_STARTED =
+export const POST_NOT_STARTED =
   "投稿が始まったかを確認できていません。時間をおいて、もう一度状態を確かめてください。始まらないまま期限が切れれば、投稿されません";
 
 /** 承認の後の記録。`prepared` のままなら、投稿の指示が中継に届いたかが分からない */
 export function commentStateOf(post: GithubCommentPost): GithubCommentPostState {
-  if (post.stage === "prepared") return uniformCommentState(post.items.length, "needs_check", NOT_STARTED);
+  if (post.stage === "prepared") return uniformCommentState(post.items.length, "needs_check", POST_NOT_STARTED);
   return {
     finished: post.stage === "finished",
     items: post.items.map(({ status, url, error }) => ({ status, url, error })),
@@ -104,8 +101,8 @@ export function commentStateOf(post: GithubCommentPost): GithubCommentPostState 
 
 export function uniformCommentState(
   count: number,
-  status: "not_posted" | "needs_check",
-  error: string,
+  status: "waiting" | "not_posted" | "needs_check",
+  error: string | null,
 ): GithubCommentPostState {
-  return { finished: true, items: Array.from({ length: count }, () => ({ status, url: null, error })) };
+  return { finished: status !== "waiting", items: Array.from({ length: count }, () => ({ status, url: null, error })) };
 }

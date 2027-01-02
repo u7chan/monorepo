@@ -1,4 +1,9 @@
-import type { GithubCommentPostState, GithubPublicationState, GithubRepositoriesResponse } from "../types";
+import type {
+  GithubCommentPostState,
+  GithubPublicationState,
+  GithubRepositoriesResponse,
+  GithubReviewPostState,
+} from "../types";
 import { client, read } from "./http";
 
 /** 会話からの PR 作成のうち、会話を指定しない操作。会話ごとの操作は api/sessions.ts が持つ */
@@ -22,3 +27,11 @@ export const getGithubCommentPost = (publicationId: string) =>
 
 export const checkGithubCommentPost = (publicationId: string) =>
   read<GithubCommentPostState>(commentPost.check.$post({ param: { publicationId } }));
+
+const reviewPost = client.api.github["review-posts"][":publicationId"];
+
+export const getGithubReviewPost = (publicationId: string) =>
+  read<GithubReviewPostState>(reviewPost.$get({ param: { publicationId } }));
+
+export const checkGithubReviewPost = (publicationId: string) =>
+  read<GithubReviewPostState>(reviewPost.check.$post({ param: { publicationId } }));

@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { GithubCommentStateSchema, GithubCommentTargetSchema } from "../github-relay/protocol";
+import {
+  GithubCommentStateSchema,
+  GithubCommentTargetSchema,
+  GithubReviewCommentSchema,
+} from "../github-relay/protocol";
 import { GithubPinBodySchema } from "./settings";
 
 const GithubPersonSchema = z.object({ name: z.string(), email: z.string() });
@@ -84,6 +88,26 @@ export const GithubCommentCardSchema = z.object({
   ended: GithubPullRequestCardSchema.shape.ended,
 });
 export type GithubCommentCard = z.infer<typeof GithubCommentCardSchema>;
+
+/** 承認した後のレビューの状態。全体で 1 回の書き込みなので、指摘ごとには持たない */
+export const GithubReviewPostStateSchema = GithubCommentStateSchema;
+export type GithubReviewPostState = z.infer<typeof GithubReviewPostStateSchema>;
+
+/** レビュー投稿の承認カード。持ち方は `GithubCommentCardSchema` と同じ */
+export const GithubReviewCardSchema = z.object({
+  publicationId: z.uuid(),
+  sessionId: z.string(),
+  repository: z.string(),
+  pullRequest: GithubCommentCardSchema.shape.pullRequest,
+  /** レビューしたコミット */
+  commitOid: z.string(),
+  body: z.string(),
+  comments: z.array(GithubReviewCommentSchema),
+  expiresAt: z.number(),
+  result: GithubReviewPostStateSchema.optional(),
+  ended: GithubPullRequestCardSchema.shape.ended,
+});
+export type GithubReviewCard = z.infer<typeof GithubReviewCardSchema>;
 
 /** 回答する候補も指定する。古いカードの要求を、入れ替わった別の候補への回答にしない */
 export const DeclineGithubPullRequestBodySchema = z.object({ publicationId: z.uuid() });

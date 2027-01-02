@@ -1,12 +1,13 @@
-/** GitHub へ書き込む承認カードの共通部分。PR の作成とコメントの投稿で使う */
-import { useState, type ReactNode } from "react";
+/** GitHub へ書き込む承認カードの共通部分。PR の作成、コメントとレビューの投稿で使う */
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ToolCard } from "../../lib/chatTypes";
 import { cn } from "../../lib/cn";
 import { messageFor } from "../../lib/errors";
+import { createPublicationUpdates } from "../../lib/githubPullRequest";
 import { isCompletePin } from "../../lib/githubSettings";
 import type { PublishTone } from "../../lib/publishApproval";
-import { visibleText } from "../../lib/visibleName";
-import type { GithubCommentPostState, GithubPublicationState } from "../../types";
+import { visibleName, visibleText } from "../../lib/visibleName";
+import type { GithubCommentPostState, GithubPublicationState, GithubReviewPostState } from "../../types";
 import { DisclosureChevronIcon, ExternalLinkIcon, GitHubIcon, WarningIcon } from "../icons";
 import { PinInput } from "../PinInput";
 
@@ -20,6 +21,8 @@ export type GithubCardActions = {
   check: (publicationId: string) => Promise<GithubPublicationState>;
   commentState: (publicationId: string) => Promise<GithubCommentPostState>;
   checkComments: (publicationId: string) => Promise<GithubCommentPostState>;
+  reviewState: (publicationId: string) => Promise<GithubReviewPostState>;
+  checkReview: (publicationId: string) => Promise<GithubReviewPostState>;
   retry: (publicationId: string, pin: string) => Promise<GithubPublicationState>;
 };
 
@@ -142,6 +145,122 @@ export function WaitingApproval({
         </div>
       </form>
     </section>
+  );
+}
+
+type PostFacts<S> = {
+  publicationId: string;
+  repository: string;
+  pullRequest: { number: number; url: string; title: string };
+  result?: S | undefined;
+};
+
+/** PR へ文章を投稿した（しなかった）記録。途中で終わっていれば、中継の記録を読み直す */
+export function PostRecord<S>({
+  card,
+  post,
+  label,
+  summary,
+  recordOf,
+  isUnsettled,
+  load,
+  check,
+  outcome,
+  children,
+}: {
+  card: ToolCard;
+  post: PostFacts<S>;
+  label: string;
+  summary: string;
+  recordOf: (state: S | undefined) => { label: string; tone: PublishTone };
+  isUnsettled: (state: S | undefined) => boolean;
+  load: ((publicationId: string) => Promise<S>) | undefined;
+  check: ((publicationId: string) => Promise<S>) | undefined;
+  /** 開かなくても見せる結果 */
+  outcome?: (state: S) => ReactNode;
+  children: (state: S | undefined) => ReactNode;
+}) {
+  const [latest, setLatest] = useState<{ value: S }>();
+  const [updates] = useState(() => createPublicationUpdates<S>((value) => setLatest({ value })));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const running = card.phase === "running";
+  const state = running ? post.result : (latest?.value ?? post.result);
+  const record = recordOf(state);
+  const { publicationId } = post;
+
+  // 会話に残るのはツールが終わった時点の状態。停止の後に進んだ分は、表示したときに 1 回だけ確かめる
+  const refreshed = useRef(false);
+  const stale = !running && load !== undefined && isUnsettled(post.result);
+  useEffect(() => {
+    if (!stale || load === undefined || refreshed.current) return;
+    refreshed.current = true;
+    void updates.refresh(() => load(publicationId));
+  }, [load, publicationId, stale, updates]);
+
+  const runCheck = async (): Promise<void> => {
+    if (busy || check === undefined) return;
+    setBusy(true);
+    setError(undefined);
+    try {
+      await updates.run(() => check(publicationId));
+    } catch (reason) {
+      setError(messageFor(reason));
+    }
+    setBusy(false);
+  };
+
+  return (
+    <section aria-label={label} className="grid min-w-0 gap-1.5 rounded-lg border border-line/70 bg-panel px-2.5 py-2">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-1xs" aria-live="polite">
+        <span className={cn("shrink-0", TONE[record.tone])}>
+          <GitHubIcon />
+        </span>
+        <span className={cn("min-w-0 font-medium break-words", TONE[record.tone])}>{record.label}</span>
+        <code className="min-w-0 text-2xs break-all text-ink-faint">
+          {visibleName(post.repository)} #{post.pullRequest.number}
+        </code>
+      </div>
+      <OutLink href={post.pullRequest.url}>{post.pullRequest.url}</OutLink>
+      {state === undefined ? null : outcome?.(state)}
+      {!running && check !== undefined && isUnsettled(state) ? (
+        <div className="grid min-w-0 gap-2 border-t border-line/60 pt-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void runCheck()}
+              className="btn-quiet px-2.5 singleColumn:min-h-11"
+            >
+              状態を確かめる
+            </button>
+            {busy ? <span className="text-2xs text-ink-faint">GitHub に確かめています…</span> : null}
+          </div>
+          {error === undefined ? null : (
+            <p role="alert" className="text-2xs break-words text-danger-text">
+              {error}
+            </p>
+          )}
+        </div>
+      ) : null}
+      <Disclosure summary={summary}>{children(state)}</Disclosure>
+    </section>
+  );
+}
+
+export function PostDestination({ post }: { post: PostFacts<unknown> }) {
+  return (
+    <div className="grid min-w-0 gap-1">
+      <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="min-w-0 text-sm font-semibold break-all text-ink-strong">{visibleName(post.repository)}</span>
+        <span className="text-1xs text-ink-muted">の</span>
+        <code className="min-w-0 rounded-sm border border-line bg-soft px-1.5 text-1sm font-semibold break-all text-ink">
+          PR #{post.pullRequest.number}
+        </code>
+        <span className="text-1xs text-ink-muted">へ</span>
+      </p>
+      <p className="min-w-0 text-1xs break-words text-ink-muted">{visibleName(post.pullRequest.title)}</p>
+    </div>
   );
 }
 

@@ -15,6 +15,7 @@ import {
   GithubRelayAppStateSchema,
   GithubRelayRejection,
   GithubRelayRepositorySchema,
+  GithubReviewPostSchema,
   type GithubCandidateCreated,
   type GithubCommentPost,
   type GithubCommentPostBody,
@@ -24,6 +25,8 @@ import {
   type GithubPullRequestText,
   type GithubRelayAppCheck,
   type GithubRelayRepository,
+  type GithubReviewPost,
+  type GithubReviewPostBody,
 } from "./protocol";
 
 /** 検査の待ち行列と base の取得を含む、1 件の期限 */
@@ -84,6 +87,12 @@ export interface GithubRelayClient {
   postComments(id: string): Promise<GithubCommentPost>;
   /** GitHub の状態と照合する。書き込みはしない */
   checkComments(id: string): Promise<GithubCommentPost>;
+  /** 指摘の位置を差分で確かめ、レビューの内容を固定する。以下はコメントの投稿と同じ */
+  prepareReview(input: GithubReviewPostBody, signal?: AbortSignal): Promise<GithubReviewPost>;
+  reviewPost(id: string): Promise<GithubReviewPost>;
+  discardReview(id: string): Promise<void>;
+  postReview(id: string): Promise<GithubReviewPost>;
+  checkReview(id: string): Promise<GithubReviewPost>;
 }
 
 /** 未設定なら undefined。GitHub 連携を使えない配備として扱う */
@@ -147,11 +156,31 @@ export function createGithubRelayClient(options: {
     return parse(GithubPublicationSchema, await request(path, { method: action ? "POST" : "GET" }, timeoutMs));
   };
 
-  const commentPost = async (id: string, action = "", timeoutMs = REQUEST_TIMEOUT_MS): Promise<GithubCommentPost> => {
-    if (action) await syncApp();
-    const path = `/v1/comment-posts/${encodeURIComponent(id)}${action}`;
-    return parse(GithubCommentPostSchema, await request(path, { method: action ? "POST" : "GET" }, timeoutMs));
+  /** 承認を求めてから投稿するもの。コメントとレビューで同じ口を持つ */
+  const postsAt = <T>(root: string, schema: z.ZodType<T>) => {
+    const at = async (id: string, action = "", timeoutMs = REQUEST_TIMEOUT_MS): Promise<T> => {
+      if (action) await syncApp();
+      const path = `${root}/${encodeURIComponent(id)}${action}`;
+      return parse(schema, await request(path, { method: action ? "POST" : "GET" }, timeoutMs));
+    };
+    return {
+      async prepare(input: object, signal?: AbortSignal): Promise<T> {
+        await syncApp(signal);
+        return parse(
+          schema,
+          await request(root, { method: "POST", body: JSON.stringify(input) }, READ_TIMEOUT_MS, signal),
+        );
+      },
+      read: (id: string) => at(id),
+      async discard(id: string): Promise<void> {
+        await request(`${root}/${encodeURIComponent(id)}`, { method: "DELETE" }, REQUEST_TIMEOUT_MS);
+      },
+      execute: (id: string) => at(id, "/execute", PUBLISH_TIMEOUT_MS),
+      check: (id: string) => at(id, "/check", READ_TIMEOUT_MS),
+    };
   };
+  const comments = postsAt("/v1/comment-posts", GithubCommentPostSchema);
+  const reviews = postsAt("/v1/review-posts", GithubReviewPostSchema);
 
   /** 中継は App をメモリにだけ持つので、再起動や登録の変更に毎回追いつかせる */
   const syncLock = new SerialLock();
@@ -213,17 +242,16 @@ export function createGithubRelayClient(options: {
     executePublication: (id) => publication(id, "/execute", PUBLISH_TIMEOUT_MS),
     createPullRequest: (id) => publication(id, "/pull-request", PUBLISH_TIMEOUT_MS),
     checkPublication: (id) => publication(id, "/check", GITHUB_TIMEOUT_MS),
-    async prepareComments(input, signal) {
-      await syncApp(signal);
-      const init = { method: "POST", body: JSON.stringify(input) };
-      return parse(GithubCommentPostSchema, await request("/v1/comment-posts", init, READ_TIMEOUT_MS, signal));
-    },
-    commentPost: (id) => commentPost(id),
-    async discardComments(id) {
-      await request(`/v1/comment-posts/${encodeURIComponent(id)}`, { method: "DELETE" }, REQUEST_TIMEOUT_MS);
-    },
-    postComments: (id) => commentPost(id, "/execute", PUBLISH_TIMEOUT_MS),
-    checkComments: (id) => commentPost(id, "/check", READ_TIMEOUT_MS),
+    prepareComments: comments.prepare,
+    commentPost: comments.read,
+    discardComments: comments.discard,
+    postComments: comments.execute,
+    checkComments: comments.check,
+    prepareReview: reviews.prepare,
+    reviewPost: reviews.read,
+    discardReview: reviews.discard,
+    postReview: reviews.execute,
+    checkReview: reviews.check,
   };
 }
 
