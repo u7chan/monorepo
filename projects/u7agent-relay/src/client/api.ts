@@ -22,6 +22,9 @@ export type KeyView = {
   createdAt: number;
   lastUsedAt: number | null;
   revokedAt: number | null;
+  iconUrl?: string;
+  iconUploaded: boolean;
+  iconUploadError: string | null;
 };
 
 export type RunStatus = "running" | "awaiting_answer" | "completed" | "stopped" | "error";
@@ -132,11 +135,26 @@ export function checkConnection(id: string): Promise<CheckResult> {
   return request(`/api/connections/${id}/check`, { method: "POST" }) as Promise<CheckResult>;
 }
 
-export function createKey(name: string, connectionId: string): Promise<{ key: KeyView; token: string }> {
-  return request("/api/keys", { method: "POST", body: JSON.stringify({ name, connectionId }) }) as Promise<{
+export function createKey(
+  name: string,
+  connectionId: string,
+  icon: string | null,
+): Promise<{ key: KeyView; token: string }> {
+  return request("/api/keys", { method: "POST", body: JSON.stringify({ name, connectionId, icon }) }) as Promise<{
     key: KeyView;
     token: string;
   }>;
+}
+
+/** syncError は u7agent への反映の結果。保存そのものの失敗は例外になる。 */
+type IconResult = { key: KeyView; syncError: string | null };
+
+export function updateKeyIcon(id: string, icon: string | null): Promise<IconResult> {
+  return request(`/api/keys/${id}`, { method: "PATCH", body: JSON.stringify({ icon }) }) as Promise<IconResult>;
+}
+
+export function reuploadKeyIcon(id: string): Promise<IconResult> {
+  return request(`/api/keys/${id}/icon/reupload`, { method: "POST" }) as Promise<IconResult>;
 }
 
 export function revokeKey(id: string): Promise<unknown> {
@@ -163,6 +181,9 @@ const ERROR_MESSAGES: Record<string, string> = {
   session_url_immutable: "会話を変えるには、新しい接続先を登録してキーを発行し直してください。",
   connection_not_found: "接続先が見つかりません。",
   key_not_found: "API キーが見つかりません。",
+  invalid_icon: "画像の形式が正しくありません。",
+  icon_too_large: "画像が大きすぎます。",
+  icon_not_found: "アイコンが登録されていません。",
   run_not_found: "実行が見つかりません。",
   session_busy: "会話が実行中か、送信待ちがあります。完了してから再試行してください。",
   json_required: "Content-Type: application/json が必要です。",
@@ -176,6 +197,12 @@ const ERROR_MESSAGES: Record<string, string> = {
   unauthorized: "ログインが必要です。",
   network_error: "通信に失敗しました。もう一度試してください。",
 };
+
+export function uploadErrorText(code: string | null): string {
+  const reason = code === null ? "" : ` ${ERROR_MESSAGES[code] ?? ""}(${code})`;
+
+  return `アイコンが u7agent に反映されていません。${reason}`;
+}
 
 export function describeError(error: unknown): string {
   if (error instanceof ApiError) {

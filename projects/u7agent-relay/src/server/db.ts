@@ -24,6 +24,15 @@ export type ApiKeyRecord = {
   createdAt: number;
   lastUsedAt: number | null;
   revokedAt: number | null;
+  /** 画像本体は載せない。一覧のたびに全キー分を読まないため、本体は getKeyIcon で取る。 */
+  icon: KeyIconState | null;
+};
+
+export type KeyIconState = {
+  updatedAt: number;
+  /** 最後の反映が成功したか。まだ試していないときは false で、lastError は null。 */
+  uploaded: boolean;
+  lastError: string | null;
 };
 
 export type RunStatus = "running" | "awaiting_answer" | "completed" | "stopped" | "error";
@@ -81,6 +90,14 @@ const SCHEMA = `
 
   CREATE INDEX IF NOT EXISTS api_keys_connection ON api_keys (connection_id);
 
+  CREATE TABLE IF NOT EXISTS key_icons (
+    key_id TEXT PRIMARY KEY REFERENCES api_keys (id) ON DELETE CASCADE,
+    icon TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    last_attempt_ok INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT
+  );
+
   CREATE TABLE IF NOT EXISTS runs (
     run_id TEXT PRIMARY KEY,
     connection_id TEXT NOT NULL REFERENCES connections (id) ON DELETE CASCADE,
@@ -125,6 +142,9 @@ type KeyRow = {
   created_at: number;
   last_used_at: number | null;
   revoked_at: number | null;
+  icon_updated_at: number | null;
+  icon_attempt_ok: number | null;
+  icon_error: string | null;
 };
 
 type RunRow = {
@@ -143,6 +163,11 @@ type RunAssetRow = {
   path: string;
   kind: string;
 };
+
+const KEY_SELECT = `
+  SELECT api_keys.*, key_icons.updated_at AS icon_updated_at,
+         key_icons.last_attempt_ok AS icon_attempt_ok, key_icons.last_error AS icon_error
+  FROM api_keys LEFT JOIN key_icons ON key_icons.key_id = api_keys.id`;
 
 const RUN_STATUSES = new Set<RunStatus>(["running", "awaiting_answer", "completed", "stopped", "error"]);
 const ASSET_KINDS = new Set<AssetKind>(["image", "audio", "html", "text"]);
@@ -169,6 +194,10 @@ function toKey(row: KeyRow): ApiKeyRecord {
     createdAt: row.created_at,
     lastUsedAt: row.last_used_at,
     revokedAt: row.revoked_at,
+    icon:
+      row.icon_updated_at === null
+        ? null
+        : { updatedAt: row.icon_updated_at, uploaded: row.icon_attempt_ok === 1, lastError: row.icon_error },
   };
 }
 
@@ -213,14 +242,14 @@ export function createStore(database: Database) {
   );
   const deleteConnectionQuery = database.query("DELETE FROM connections WHERE id = ?");
 
-  const listKeysQuery = database.query<KeyRow, []>("SELECT * FROM api_keys ORDER BY created_at DESC");
-  const getKeyQuery = database.query<KeyRow, [string]>("SELECT * FROM api_keys WHERE id = ?");
-  const findKeyQuery = database.query<KeyRow, [string]>("SELECT * FROM api_keys WHERE hash = ?");
+  const listKeysQuery = database.query<KeyRow, []>(`${KEY_SELECT} ORDER BY api_keys.created_at DESC`);
+  const getKeyQuery = database.query<KeyRow, [string]>(`${KEY_SELECT} WHERE api_keys.id = ?`);
+  const findKeyQuery = database.query<KeyRow, [string]>(`${KEY_SELECT} WHERE api_keys.hash = ?`);
   const isActiveKeyQuery = database.query<{ ok: number }, [string, string]>(
     "SELECT 1 AS ok FROM api_keys WHERE id = ? AND connection_id = ? AND revoked_at IS NULL",
   );
   const findActiveKeyQuery = database.query<KeyRow, [string]>(
-    "SELECT * FROM api_keys WHERE hash = ? AND revoked_at IS NULL",
+    `${KEY_SELECT} WHERE api_keys.hash = ? AND api_keys.revoked_at IS NULL`,
   );
   const insertKeyQuery = database.query(
     `INSERT INTO api_keys (id, connection_id, name, prefix, hash, created_at)
@@ -231,6 +260,18 @@ export function createStore(database: Database) {
   const deleteKeyQuery = database.query("DELETE FROM api_keys WHERE id = ?");
   const countKeysQuery = database.query<{ count: number }, [string]>(
     "SELECT COUNT(*) AS count FROM api_keys WHERE connection_id = ?",
+  );
+
+  const getKeyIconQuery = database.query<{ icon: string }, [string]>("SELECT icon FROM key_icons WHERE key_id = ?");
+  const setKeyIconQuery = database.query(
+    `INSERT INTO key_icons (key_id, icon, updated_at) VALUES (?, ?, ?)
+     ON CONFLICT (key_id) DO UPDATE SET
+       icon = excluded.icon, updated_at = excluded.updated_at, last_attempt_ok = 0, last_error = NULL`,
+  );
+  const deleteKeyIconQuery = database.query("DELETE FROM key_icons WHERE key_id = ?");
+  // 送信中に差し替えられた画像へ、古い画像の結果を書かない。
+  const recordKeyIconAttemptQuery = database.query(
+    "UPDATE key_icons SET last_attempt_ok = ?, last_error = ? WHERE key_id = ? AND icon = ?",
   );
 
   const insertRunQuery = database.query(
@@ -370,7 +411,7 @@ export function createStore(database: Database) {
       return row ? toKey(row) : null;
     },
 
-    insertKey(record: Omit<ApiKeyRecord, "lastUsedAt" | "revokedAt">): void {
+    insertKey(record: Omit<ApiKeyRecord, "lastUsedAt" | "revokedAt" | "icon">): void {
       insertKeyQuery.run(record.id, record.connectionId, record.name, record.prefix, record.hash, record.createdAt);
     },
 
@@ -390,6 +431,22 @@ export function createStore(database: Database) {
 
     deleteKey(id: string): boolean {
       return deleteKeyQuery.run(id).changes > 0;
+    },
+
+    getKeyIcon(keyId: string): string | null {
+      return getKeyIconQuery.get(keyId)?.icon ?? null;
+    },
+
+    setKeyIcon(keyId: string, icon: string, now: number): void {
+      setKeyIconQuery.run(keyId, icon, now);
+    },
+
+    deleteKeyIcon(keyId: string): void {
+      deleteKeyIconQuery.run(keyId);
+    },
+
+    recordKeyIconAttempt(keyId: string, icon: string, error: string | null): void {
+      recordKeyIconAttemptQuery.run(error === null ? 1 : 0, error, keyId, icon);
     },
 
     countKeys(connectionId: string): number {

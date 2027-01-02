@@ -103,6 +103,11 @@ export function safeSessionUrl(origin: string, sessionId: string, spaceId: strin
   }
 }
 
+/** 送信元のアイコンは会話にもスペースにも属さない。origin だけを使う。 */
+export function sourceIconApi(target: ConnectionTarget, id: string): string {
+  return new URL(`/api/source-icons/${encodeURIComponent(id)}`, target.origin).href;
+}
+
 /** u7agent のファイル API は root 相対の `path` だけを受け取る。spaceId は使わない。 */
 export function fileUrls(target: ConnectionTarget, rootRelativePath: string): FileUrls {
   const query = `path=${encodeURIComponent(rootRelativePath)}`;

@@ -24,6 +24,7 @@ u7agent の会話へ外部クライアントから投稿し、最終応答と生
 - `src/server/files.ts` が生成物のダウンロード。cwd 配下の `stat` 再確認、Range / status の写像、サイズ上限、同時実行の制限を持つ。
 - `src/server/run-reconciler.ts` が 30 秒ごとに実行中 / 回答待ちの上流状態を取り込み、90 日を過ぎた履歴を削除する。クライアントの返信取得に依存させない。
 - `src/server/upstream.ts` が u7agent の API 呼び出し。応答の `sessionId` / `spaceId` が接続先と一致しなければ 502 にする。
+- `src/server/key-icons.ts` がキーのアイコンの検証・保存と、u7agent への反映。反映はキーごとに直列化し、失敗は閉じた code で `key_icons` に残す。キーの操作は失敗させない。
 - `src/server/targets.ts` が会話 URL の解釈と API URL の組み立て。上流は HTTPS だけを受け付ける。
 - `src/client/assets/favicon.svg` がアイコンの原本。変えたら同じ場所の PNG / ICO も書き出し直す（`apple-touch-icon` と `icon-maskable-512` は角丸なしの全面塗り）。`index.html` のリンク先は Bun が配信し、manifest 内のアイコンは `src/server/icons.ts` が `/icons/*` で返す。
 - 認証状態とデータは `DATA_DIR` 配下（`pin-hash` / `session-key` / `relay.sqlite`）。PIN は Argon2id、セッションは HMAC 署名 cookie。

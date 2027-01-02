@@ -492,10 +492,6 @@ const AGENT_PROMPTS_TABLE = `CREATE TABLE IF NOT EXISTS agent_prompts (
   UNIQUE (agentId, position)
 );`;
 
-/**
- * エージェント設定でアップロードしたアイコンのアプリ共通ストック。
- * エージェント側の `agents.icon` は独立したコピーを持つため、ストックを削除しても既存エージェントは壊れない。
- */
 /** 投稿の送信元のアイコン (docs/source-icons.md)。消えても送信元が自動で再登録しないため `DROP_TABLES` に入れない */
 const SOURCE_ICONS_TABLE = `
 CREATE TABLE IF NOT EXISTS source_icons (
@@ -507,6 +503,10 @@ CREATE TABLE IF NOT EXISTS source_icons (
 );
 `;
 
+/**
+ * エージェント設定でアップロードしたアイコンのアプリ共通ストック。
+ * エージェント側の `agents.icon` は独立したコピーを持つため、ストックを削除しても既存エージェントは壊れない。
+ */
 const AGENT_ICONS_TABLE = `CREATE TABLE IF NOT EXISTS agent_icons (
   id TEXT PRIMARY KEY,
   dataUrl TEXT NOT NULL UNIQUE,

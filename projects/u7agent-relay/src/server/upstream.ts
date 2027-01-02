@@ -1,9 +1,18 @@
 import { UpstreamError } from "./errors";
-import { SESSION_ID_PATTERN, SPACE_ID_PATTERN, fileUrls, sessionUrls, type ConnectionTarget } from "./targets";
+import {
+  SESSION_ID_PATTERN,
+  SPACE_ID_PATTERN,
+  fileUrls,
+  sessionUrls,
+  sourceIconApi,
+  type ConnectionTarget,
+} from "./targets";
 
 const RUN_ID_PATTERN = /^[0-9a-f]{16}$/;
 /** ファイル取得はヘッダーまでだけを待つ。本文はクライアントの切断で止める。 */
 const FILE_HEADER_TIMEOUT_MS = 10_000;
+/** 管理画面の操作が反映を待つので、投稿や照会より短く切る。 */
+const ICON_TIMEOUT_MS = 3_000;
 
 export type UpstreamRun = {
   id: string;
@@ -31,14 +40,19 @@ export type UpstreamSession = {
 
 export type UpstreamStat = { status: number; path?: string };
 
+/** u7agent の画面で投稿の送信元を見分けるための自己申告。認可には使われない。 */
+export type MessageSource = { kind: "relay"; id: string; label: string };
+
 export type UpstreamAccepted = { queued: true } | { queued: false; runId: string };
 
 export type FetchLike = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
 export type UpstreamClient = {
   readSession: (target: ConnectionTarget) => Promise<UpstreamSession>;
-  postMessage: (target: ConnectionTarget, text: string) => Promise<UpstreamAccepted>;
+  postMessage: (target: ConnectionTarget, text: string, source: MessageSource) => Promise<UpstreamAccepted>;
   createSession: (origin: string, spaceId: string) => Promise<ConnectionTarget>;
+  putSourceIcon: (target: ConnectionTarget, id: string, body: { icon: string; label: string }) => Promise<void>;
+  deleteSourceIcon: (target: ConnectionTarget, id: string) => Promise<void>;
   /** 実在確認と realpath の root 相対パス。400 / 404 は status で返す。 */
   statFile: (target: ConnectionTarget, rootRelativePath: string, signal?: AbortSignal) => Promise<UpstreamStat>;
   fetchRaw: (
@@ -51,14 +65,15 @@ export type UpstreamClient = {
 };
 
 export function createUpstreamClient(
-  options: { fetchImpl?: FetchLike; timeoutMs?: number; fileHeaderTimeoutMs?: number } = {},
+  options: { fetchImpl?: FetchLike; timeoutMs?: number; fileHeaderTimeoutMs?: number; iconTimeoutMs?: number } = {},
 ): UpstreamClient {
   const fetchImpl = options.fetchImpl ?? fetch;
   const timeoutMs = options.timeoutMs ?? 8_000;
   const fileHeaderTimeoutMs = options.fileHeaderTimeoutMs ?? FILE_HEADER_TIMEOUT_MS;
+  const iconTimeoutMs = options.iconTimeoutMs ?? ICON_TIMEOUT_MS;
 
-  async function request(url: string, init: RequestInit): Promise<unknown> {
-    const signal = AbortSignal.timeout(timeoutMs);
+  async function request(url: string, init: RequestInit, limitMs = timeoutMs): Promise<unknown> {
+    const signal = AbortSignal.timeout(limitMs);
 
     let response: Response;
 
@@ -79,6 +94,15 @@ export function createUpstreamClient(
     } catch {
       // ヘッダー後の本文読み取りでも期限は続く。旧中継と同じく期限切れは 504 にそろえる。
       throw timeoutOr(signal, "upstream_invalid");
+    }
+  }
+
+  async function requestIcon(target: ConnectionTarget, id: string, init: RequestInit): Promise<void> {
+    const payload = await request(sourceIconApi(target, id), init, iconTimeoutMs);
+
+    // この API を持たない上流が別の JSON を 200 で返しても、反映済みと扱わない。
+    if (typeof payload !== "object" || payload === null || (payload as { ok?: unknown }).ok !== true) {
+      throw new UpstreamError(502, "upstream_invalid");
     }
   }
 
@@ -129,11 +153,11 @@ export function createUpstreamClient(
       return assertSession(payload, target);
     },
 
-    async postMessage(target, text) {
+    async postMessage(target, text, source) {
       const payload = await request(sessionUrls(target).messagesApi, {
         method: "POST",
         headers: { Accept: "application/json", "Content-Type": "application/json" },
-        body: JSON.stringify({ text }),
+        body: JSON.stringify({ text, source }),
       });
 
       if (typeof payload !== "object" || payload === null) {
@@ -157,6 +181,18 @@ export function createUpstreamClient(
       }
 
       return { queued: false, runId: accepted.runId };
+    },
+
+    async putSourceIcon(target, id, body) {
+      await requestIcon(target, id, {
+        method: "PUT",
+        headers: { Accept: "application/json", "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    },
+
+    async deleteSourceIcon(target, id) {
+      await requestIcon(target, id, { method: "DELETE", headers: { Accept: "application/json" } });
     },
 
     async statFile(target, rootRelativePath, signal) {

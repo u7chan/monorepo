@@ -11,6 +11,7 @@ import type { Store } from "./db";
 import { AdminError, UpstreamError } from "./errors";
 import type { FilesService } from "./files";
 import { createIconRoutes } from "./icons";
+import { parseIcon, type KeyIconService } from "./key-icons";
 import { readBearer } from "./keys";
 import { createMcpHandler } from "./mcp";
 import { createRateLimiter, type RateLimiter } from "./rate-limit";
@@ -20,7 +21,7 @@ import { clearSessionCookie, sessionCookie } from "./session";
 
 /** 中継する本文の上限。上流の 20,000 文字に余白を足した JSON が収まる大きさ。 */
 const MAX_MESSAGE_BYTES = 64 * 1024;
-/** 管理画面の入力は名前と URL だけ。 */
+/** 管理画面の入力は名前・URL と、8 KiB の画像の data URL（約 11 KiB）。 */
 const MAX_ADMIN_BODY_BYTES = 16 * 1024;
 /** 6 桁 PIN の JSON には十分で、これ以上は壊れた入力として扱う。 */
 const MAX_AUTH_BODY_BYTES = 1024;
@@ -44,6 +45,7 @@ export type AppDeps = {
   files: FilesService;
   connections: ConnectionService;
   keys: KeyService;
+  icons: KeyIconService;
   version: string;
   now?: () => number;
   rateLimiter?: RateLimiter;
@@ -288,7 +290,7 @@ export function createApp(deps: AppDeps) {
     },
   );
 
-  app.delete("/api/connections/:id", requireSession, (c) => c.json(deps.connections.remove(idParam(c))));
+  app.delete("/api/connections/:id", requireSession, async (c) => c.json(await deps.connections.remove(idParam(c))));
 
   app.post("/api/connections/:id/check", requireSession, async (c) => c.json(await deps.connections.check(idParam(c))));
 
@@ -300,15 +302,55 @@ export function createApp(deps: AppDeps) {
     }
 
     const connectionId = typeof body.connectionId === "string" ? body.connectionId : "";
+    // 画像の不備は発行の前に断る。発行した後だと、平文のキーを返せないまま行だけが残る。
+    const icon = body.icon === undefined || body.icon === null ? null : parseIcon(body.icon);
     const result = deps.keys.create({ name: parseName(body.name), connectionId });
 
-    return c.json(result, 201);
+    if (icon !== null) {
+      await deps.icons.set(result.key.id, icon);
+    }
+
+    return c.json({ token: result.token, key: deps.keys.view(result.key.id) ?? result.key }, 201);
+  });
+
+  app.patch(
+    "/api/keys/:id",
+    requireSession,
+    bodyLimit({ maxSize: MAX_ADMIN_BODY_BYTES, onError: tooLarge }),
+    async (c) => {
+      const body = await readJsonObject(c);
+
+      if (!body || Object.keys(body).length !== 1 || body.icon === undefined) {
+        return c.json({ error: "invalid_request" as const }, 400);
+      }
+
+      const id = idParam(c);
+      const syncError =
+        body.icon === null ? await deps.icons.clear(id) : await deps.icons.set(id, parseIcon(body.icon));
+
+      return c.json({ key: deps.keys.view(id), syncError });
+    },
+  );
+
+  app.get("/api/keys/:id/icon", requireSession, (c) => {
+    const icon = deps.icons.read(idParam(c));
+
+    return icon
+      ? c.body(new Uint8Array(icon.bytes), 200, { "Content-Type": icon.mime })
+      : c.json({ error: "icon_not_found" as const }, 404);
+  });
+
+  app.post("/api/keys/:id/icon/reupload", requireSession, async (c) => {
+    const id = idParam(c);
+    const syncError = await deps.icons.reupload(id);
+
+    return c.json({ key: deps.keys.view(id), syncError });
   });
 
   app.post("/api/keys/:id/revoke", requireSession, (c) => c.json({ key: deps.keys.revoke(idParam(c)) }));
 
-  app.delete("/api/keys/:id", requireSession, (c) => {
-    deps.keys.remove(idParam(c));
+  app.delete("/api/keys/:id", requireSession, async (c) => {
+    await deps.keys.remove(idParam(c));
 
     return c.body(null, 204);
   });

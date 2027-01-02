@@ -5,6 +5,7 @@ import { createConnectionService, createKeyService } from "./server/connections"
 import { loadConfig } from "./server/config";
 import { createStore, openDatabase } from "./server/db";
 import { createFilesService } from "./server/files";
+import { createKeyIconService } from "./server/key-icons";
 import { createRelay } from "./server/relay";
 import { createRunReconciler } from "./server/run-reconciler";
 import { createUpstreamClient } from "./server/upstream";
@@ -29,8 +30,9 @@ const prunedRuns = store.pruneRuns(Date.now() - 90 * 24 * 60 * 60 * 1000);
 const upstream = createUpstreamClient();
 const relay = createRelay({ store, upstream, now: Date.now });
 const files = createFilesService({ store, upstream, now: Date.now });
-const connections = createConnectionService({ store, upstream, now: Date.now });
-const keys = createKeyService({ store, now: Date.now });
+const icons = createKeyIconService({ store, upstream, now: Date.now });
+const connections = createConnectionService({ store, upstream, icons, now: Date.now });
+const keys = createKeyService({ store, icons, now: Date.now });
 const reconciler = createRunReconciler({
   store,
   upstream,
@@ -45,6 +47,7 @@ const app = createApp({
   files,
   connections,
   keys,
+  icons,
   version: config.version,
   trustProxy: config.trustProxy,
   cookieSecure: config.cookieSecure,
