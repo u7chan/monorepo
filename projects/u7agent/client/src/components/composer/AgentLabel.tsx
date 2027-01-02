@@ -2,7 +2,7 @@ import { useId, useImperativeHandle, type Ref } from "react";
 import { cn } from "../../lib/cn";
 import type { AgentDef } from "../../types";
 import { AgentIcon } from "../AgentIcon";
-import { AgentToolsPopover, useAgentToolsShell, type AgentToolsSource } from "./AgentToolsPopover";
+import { AgentToolsPanel, useAgentToolsShell, type AgentToolsSource } from "./AgentToolsPopover";
 import { agentFrameClass, agentLabelBoxClass } from "./fieldStyles";
 
 /**
@@ -27,7 +27,7 @@ export function AgentLabel({
   openToolsRef?: Ref<() => void>;
 }) {
   const panelId = useId();
-  const shell = useAgentToolsShell(onOpenTools);
+  const shell = useAgentToolsShell(onOpenTools, singleColumn);
   useImperativeHandle(openToolsRef, () => shell.open, [shell.open]);
   const label = `${name}が使えるツールを見る`;
   return (
@@ -35,13 +35,10 @@ export function AgentLabel({
       <span className={agentFrameClass(singleColumn)}>
         <button
           type="button"
-          {...shell.triggerProps}
+          {...shell.triggerProps(panelId)}
           aria-haspopup="dialog"
-          aria-controls={panelId}
           aria-label={label}
           title={label}
-          popoverTarget={panelId}
-          popoverTargetAction="toggle"
           className={cn("cursor-pointer", agentLabelBoxClass(singleColumn))}
         >
           {/* sizer は AgentPicker と同じ (最長の候補名で幅が決まる)。入れ替わりで欄の幅を変えない */}
@@ -56,7 +53,7 @@ export function AgentLabel({
           <AgentIcon icon={icon} variant="inline" />
         </span>
       </span>
-      <AgentToolsPopover id={panelId} shell={shell} source={tools} />
+      <AgentToolsPanel id={panelId} shell={shell} source={tools} />
     </>
   );
 }

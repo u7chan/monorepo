@@ -42,7 +42,7 @@ export type ModalDialogProps = {
   busy?: boolean;
   /**
    * 背景 (dialog 自身) のクリック。中央モーダルは既定で背景クリックを使わない (docs/ui-layout.md)。
-   * 全画面の拡大表示だけが閉じる導線として使う
+   * 失う下書きが無い面 (拡大表示・使えるツール) だけが閉じる導線として使う
    */
   onBackgroundClick?: () => void;
   handleRef: RefObject<ModalDialogHandle | null>;
