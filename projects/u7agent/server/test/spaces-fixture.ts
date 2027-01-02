@@ -2,6 +2,7 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { serve } from "@hono/node-server";
 import { createBffApp } from "../src/app";
+import { createPlanToolDefinitions } from "../src/plan-tool";
 import { createSandboxToolClientFromEnv } from "../src/sandbox/client";
 import type { AskUserAnswer } from "../src/schema";
 import { asPiBff, createStubPi, type StubAskUserRequest } from "./stub-pi";
@@ -73,6 +74,39 @@ const markdownStreamBody = [
   "$$",
 ].join("\n");
 const markdownStreamChunks = markdownStreamBody.match(/[\s\S]{1,24}/g) ?? [];
+const planSteps = [
+  "既存のエクスポート処理と呼び出し元を調べる",
+  "CSV の列と文字コードを決める",
+  "変換処理を実装する",
+  "ダウンロードのメニューに CSV を追加する",
+  "引用符・改行・空の値を含むテストを追加する",
+  "型チェックと全テストを実行する",
+];
+// 2 番目は「進行中」を経ずに完了させ、時間を測れない項目を再現する
+const planCalls = [0, 2, 3, 4, 5, 6].map((done) => ({
+  name: "update_plan",
+  args: {
+    items: planSteps.map((text, index) => ({
+      text,
+      status: index < done ? "completed" : index === done ? "in_progress" : "pending",
+    })),
+  },
+  execute: async (toolCallId: string, args: unknown, sessionId: string) => {
+    const [definition] = createPlanToolDefinitions({
+      enabled: true,
+      sessionId,
+      masker: pi.secretMasker,
+      host: bff.store.planHost(),
+    });
+    return definition.execute(toolCallId, args as never, undefined, undefined, undefined as never);
+  },
+}));
+const planScenario = {
+  prompt: "計画して",
+  calls: planCalls,
+  reply: "CSV のエクスポートを追加しました。",
+  callDelayMs: Number(process.env.U7AGENT_FIXTURE_PLAN_DELAY_MS) || 2500,
+};
 const pi = Object.assign(
   createStubPi({
     chunkDelayMs: 150,
@@ -105,16 +139,19 @@ const pi = Object.assign(
       result: "結論: 索引は docs/README.md、契約は docs/subagent.md にあります",
     },
     // ライブのツール履歴ターン集約受入用: 「応答ごとツール」でツールごとに本文なし応答を 1 通ずつ積む
-    bodylessToolRounds: {
-      prompt: "応答ごとツール",
-      calls: [
-        { name: "read", args: { path: "client/src/hooks/chatReducer.ts" }, result: "チャット状態の reducer" },
-        { name: "bash", args: { command: "pnpm -C client test:unit" }, result: "テストは成功しました" },
-        { name: "grep", args: { command: "grep -rn TurnHost client/src" }, result: "一致はありませんでした" },
-      ],
-      reply: "3 つのツールを順に実行しました。結果は上のツール履歴にまとまっています。",
-      callDelayMs: 600,
-    },
+    bodylessToolRounds: [
+      {
+        prompt: "応答ごとツール",
+        calls: [
+          { name: "read", args: { path: "client/src/hooks/chatReducer.ts" }, result: "チャット状態の reducer" },
+          { name: "bash", args: { command: "pnpm -C client test:unit" }, result: "テストは成功しました" },
+          { name: "grep", args: { command: "grep -rn TurnHost client/src" }, result: "一致はありませんでした" },
+        ],
+        reply: "3 つのツールを順に実行しました。結果は上のツール履歴にまとまっています。",
+        callDelayMs: 600,
+      },
+      planScenario,
+    ],
     toolBurst: [
       {
         prompt: "BGMバッジ",

@@ -148,3 +148,22 @@ test("ライブの tool_start / tool_end も履歴と同じ文字列を配る", 
   assert.equal(started?.args, "./lib/engine/physics2d.js");
   assert.equal(ended?.output, `Successfully replaced 1 block(s) in ${CWD}/lib/engine/physics2d.js`);
 });
+
+test("toolArgsSummary は計画の更新を完了数と進行中の項目で示し、秘密値を隠す", () => {
+  const args = {
+    items: [
+      { text: "調べる", status: "completed" },
+      { text: "実装する", status: "in_progress" },
+      { text: "試す", status: "pending" },
+    ],
+  };
+  assert.equal(toolArgsSummary(args, masker, CWD, "update_plan"), "1/3 実装する");
+  assert.equal(
+    toolArgsSummary({ items: [null, { text: "x", status: "completed" }] }, masker, CWD, "update_plan"),
+    "1/2",
+  );
+  assert.equal(toolArgsSummary(args, masker, CWD, "other"), JSON.stringify(args), "ほかのツールの items は畳まない");
+  const secret = createSecretMasker(["plan-secret-value-123456"]);
+  const leaking = { items: [{ text: "plan-secret-value-123456 を使う", status: "in_progress" }] };
+  assert.doesNotMatch(toolArgsSummary(leaking, secret, CWD, "update_plan"), /plan-secret-value/);
+});

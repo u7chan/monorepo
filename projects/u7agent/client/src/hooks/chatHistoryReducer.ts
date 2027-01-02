@@ -789,6 +789,8 @@ export function applyHistoryAction(state: ChatState, action: HistoryChatAction):
         compactions: [],
         context: undefined,
         historyTail: undefined,
+        plan: undefined,
+        planRunStatus: "idle",
         canResetContext: false,
         agentSettable: false,
       };
@@ -1102,6 +1104,8 @@ export function applyHistoryAction(state: ChatState, action: HistoryChatAction):
         availableThinkingLevels: payload.availableThinkingLevels ?? [],
         context: payload.context,
         historyTail: payload.historyTail,
+        plan: payload.plan,
+        planRunStatus: payload.run?.status ?? "idle",
         canResetContext: payload.canResetContext === true,
         agentSettable: payload.agentSettable === true,
         compactions: payload.compactions ?? [],

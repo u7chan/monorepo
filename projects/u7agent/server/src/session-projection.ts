@@ -2,6 +2,7 @@
  * pi の message / tool 構造を表示用の DTO テキストへ写す純関数群。
  * 秘密値のマスクは切り詰めより先に行う (逆順だと上限の境界でキーの末尾が欠け、大部分が生のまま残る)。
  */
+import { UPDATE_PLAN_TOOL_NAME } from "./plan-tool";
 import { basename, dirname, resolve } from "node:path";
 import { APP_DIR_REL } from "./app-paths";
 import { deriveAskUserQuestions, parseAskUserAnswers } from "./ask-user-tool";
@@ -72,9 +73,20 @@ export function cwdRelativePath(path: string, cwd: string): string {
   return rest.startsWith("/") ? `./${rest.replace(/^\/+/, "")}` : path;
 }
 
-export function toolArgsSummary(args: unknown, masker: SecretMasker, cwd: string): string {
+/** 計画は毎回全件が届くため、JSON のまま出すと状態行と履歴がどの更新でも同じ見た目になる */
+function planArgsSummary(items: unknown[]): string {
+  const rows = items.map((item) => (item ?? {}) as { text?: unknown; status?: unknown });
+  const done = rows.filter((row) => row.status === "completed").length;
+  const active = rows.find((row) => row.status === "in_progress")?.text;
+  return `${done}/${rows.length}${typeof active === "string" ? ` ${active}` : ""}`;
+}
+
+export function toolArgsSummary(args: unknown, masker: SecretMasker, cwd: string, toolName?: string): string {
   if (!args || typeof args !== "object") return "";
   const record = args as Record<string, unknown>;
+  if (toolName === UPDATE_PLAN_TOOL_NAME && Array.isArray(record.items)) {
+    return truncate(masker.mask(planArgsSummary(record.items)), ARGS_TEXT_MAX);
+  }
   if (typeof record.command === "string") {
     return `$ ${truncate(masker.mask(record.command), ARGS_TEXT_MAX)}`;
   }
@@ -448,7 +460,7 @@ function toolCallsOf(
       id: call.id,
       ...(assistantId === undefined ? {} : { assistantId }),
       name: call.name,
-      args: toolArgsSummary(call.arguments, masker, cwd),
+      args: toolArgsSummary(call.arguments, masker, cwd, call.name),
       isError: result.isError === true,
       done: true,
       output: toolResultSummary(result, masker),

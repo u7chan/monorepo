@@ -126,6 +126,7 @@ export function applyToolAction(state: ChatState, action: ToolChatAction): ChatS
     }
 
     case "toolEnd": {
+      if (action.plan) state = { ...state, plan: action.plan };
       // run 側を更新してから補完する (ページ取得がツール完了前に走っていても done / failed に揃う)
       const call = state.runTools[action.id];
       const withRun =

@@ -24,6 +24,7 @@ import type {
   SessionTitleSummary,
   SkillLoad,
   ThinkingLevel,
+  Plan,
   ToolCall,
   Usage,
 } from "../types";
@@ -130,6 +131,10 @@ export type ChatState = {
   canResetContext: boolean;
   /** 文脈が空か (サーバーが判定した「エージェントを選び直せる」) */
   agentSettable: boolean;
+  /** 直近の実行の計画。正は payload で、ライブは成功した更新が丸ごと置き換える */
+  plan?: Plan;
+  /** 計画を出した実行の状態。`runStatus` は完了を idle へ畳み、圧縮中も変わるため、結末の表示には使えない */
+  planRunStatus: RunStatus;
   compactions: CompactionInfo[];
   pendingUsage?: Usage;
   pendingMetrics?: MessageMetrics;
@@ -281,6 +286,7 @@ export type ChatAction =
       githubComment?: GithubCommentCard;
       githubReview?: GithubReviewCard;
       githubIssue?: GithubIssueCard;
+      plan?: Plan;
     }
   /** 実行の途中で回答待ちに入る / 抜けるツールの差分 (SSE `tool_question`) */
   | ({ type: "toolQuestion" } & ToolQuestionPatch)
@@ -386,6 +392,8 @@ export const initialChatState: ChatState = {
   historyTail: undefined,
   canResetContext: false,
   agentSettable: false,
+  plan: undefined,
+  planRunStatus: "idle",
   compactions: [],
   pendingUsage: undefined,
   pendingMetrics: undefined,

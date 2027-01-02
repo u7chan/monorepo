@@ -965,6 +965,8 @@ async function startPublishing(input: {
     });
   // ask_user の待機は run 状態と同じ SessionStore が持つ。ツール定義はこのホストへ委譲する
   runtime.setAskUser(store.askUserHost());
+  // 計画の正は会話の履歴なので、対象の run と導出も SessionStore が持つ
+  runtime.setPlan(store.planHost());
   // egress の承認も同じ SessionStore が持つ (メモリのみ、abort / 削除で未承認へ戻す)
   runtime.setNetworkAccess(store.networkAccessHost());
   // investigate の子 runner も SessionStore が持つ。子は record に載せず、親 run の signal で止める

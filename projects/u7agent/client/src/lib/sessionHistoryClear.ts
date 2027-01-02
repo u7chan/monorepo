@@ -78,5 +78,6 @@ export function withoutOldHistory(payload: SessionPayload): SessionPayload {
   };
   delete next.assistantMeta;
   delete next.context;
+  delete next.plan;
   return next;
 }

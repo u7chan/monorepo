@@ -208,7 +208,7 @@ export interface StubSessionOptions {
   /**
    * ツール 1 件につき本文を持たない応答を 1 通積むターン (ライブのツール履歴のターン集約の受入用)
    */
-  bodylessToolRounds?: StubBodylessToolRounds;
+  bodylessToolRounds?: StubBodylessToolRounds | StubBodylessToolRounds[];
   /**
    * prompt が user message を履歴へ積む前に失敗する (認証エラー等)。BFF は user entry の無いまま
    * error で終端するため、受理済みの送信が未送信として残る経路を再現できる
@@ -512,7 +512,7 @@ export interface StubToolBurstCall {
   /** true で失敗したカードにする (結果本文のない throw の再現。バッジが出ないことの受入に使う) */
   isError?: boolean;
   /** 実物のツール定義を実行し、その details を結果に使う。throw は失敗した結果になる (`bodylessToolRounds` だけが読む) */
-  execute?: (toolCallId: string, args: unknown) => Promise<{ details?: unknown }>;
+  execute?: (toolCallId: string, args: unknown, sessionId: string) => Promise<{ details?: unknown }>;
 }
 
 type StubToolBurstEvent = {
@@ -1017,8 +1017,8 @@ export function createStubSession(options: StubSessionOptions = {}): StubSession
           return;
         }
         // ツール 1 件につき本文を持たない応答 1 通を積む (ライブのツール履歴のターン集約の受入用)
-        const rounds = options.bodylessToolRounds;
-        if (rounds && text.includes(rounds.prompt)) {
+        const rounds = [options.bodylessToolRounds ?? []].flat().find((item) => text.includes(item.prompt));
+        if (rounds) {
           promptSeq += 1;
           for (const [index, call] of rounds.calls.entries()) {
             const toolCallId = `call-rounds-${promptSeq}-${index + 1}`;
@@ -1045,7 +1045,9 @@ export function createStubSession(options: StubSessionOptions = {}): StubSession
             session.emit({ type: "tool_execution_start", toolCallId, toolName, args });
             await sleep(rounds.callDelayMs ?? chunkDelayMs);
             if (session.abortRequested) break;
-            const executed = await call.execute?.(toolCallId, args).catch((error: Error) => ({ error: error.message }));
+            const executed = await call
+              .execute?.(toolCallId, args, session.sessionId)
+              .catch((error: Error) => ({ error: error.message }));
             const failed = executed !== undefined && "error" in executed;
             const isError = failed || (call.isError ?? false);
             const details = failed ? {} : executed?.details;
@@ -1538,7 +1540,7 @@ export interface StubPiOptions {
   /** 連続するツール呼び出しの live 受入 (StubSessionOptions と同じ) */
   toolBurst?: StubToolBurst | StubToolBurst[];
   /** ツールごとに本文なしの応答を積むターン (StubSessionOptions と同じ) */
-  bodylessToolRounds?: StubBodylessToolRounds;
+  bodylessToolRounds?: StubBodylessToolRounds | StubBodylessToolRounds[];
   /** prompt が user message を積む前に失敗する (StubSessionOptions と同じ) */
   promptFailureBeforeUser?: string;
   /** `promptFailureBeforeUser` を失敗させる回数 (StubSessionOptions と同じ) */

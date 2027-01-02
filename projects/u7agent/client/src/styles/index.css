@@ -37,6 +37,7 @@
    * (24rem) を引いた高さまで詰める。1.25rem の下限は 1 行を必ず見せるための床で、これを下回る高さでは
    * 状態行・入力欄を残す側を優先する (行を詰めると `取り消し` に届かない)。 */
   --queued-sends-max-height: max(1.25rem, min(35dvh, calc(100dvh - 24rem - var(--safe-bottom))));
+  --plan-list-max-height: min(38dvh, 20rem);
 
   /* メッセージ出現用 (旧 @keyframes rise 相当) */
   --animate-rise: rise 180ms ease-out;
