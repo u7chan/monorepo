@@ -368,7 +368,7 @@ export function createRunEventBridge(deps: RunEventBridgeDeps): RunEventBridge {
             id,
             ...(currentAssistantId === undefined ? {} : { assistantId: currentAssistantId }),
             name: event.toolName ?? "",
-            args: toolArgsSummary(event.args, masker, cwd),
+            args: toolArgsSummary(event.args, masker, cwd, event.toolName),
             isError: false,
             done: false,
             output: "",

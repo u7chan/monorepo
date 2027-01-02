@@ -209,6 +209,8 @@ export type {
   TitleSummaryTestResponse,
   UpdateTitleSummaryBody,
   ToolCall,
+  Plan,
+  PlanItem,
   ToolCatalogEntry,
   ToolGroup,
   ToolUnavailableReason,

@@ -260,6 +260,8 @@ export function applyRunAction(state: ChatState, action: RunChatAction): ChatSta
         runTools: {},
         runStatus: "running",
         runStartedAt: action.startedAt,
+        // 計画が有効なのは 1 回の実行の間だけ
+        plan: state.plan?.runId === action.runId ? state.plan : undefined,
         // 圧縮の終端では run_start より先に終端 resync が届く (回復時も残さない)
         compactionStartedAt: undefined,
         activity: "実行を開始しました",
