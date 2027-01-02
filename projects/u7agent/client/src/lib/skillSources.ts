@@ -45,6 +45,8 @@ export const skillSourceName = (source: { owner: string; repo: string }): string
 
 /** 一覧のリポジトリ見出し。`source` は同期元の一覧を取得できていないとき undefined になる */
 export type SkillRepoGroup = {
+  /** 改名や再作成で同じ名前の同期元が並び得るので、識別は name ではなくこちらで行う */
+  repoId: number;
   owner: string;
   repo: string;
   name: string;
@@ -71,6 +73,7 @@ export function groupSkillsBySource(
   for (const source of sources) {
     seen.add(source.repoId);
     groups.push({
+      repoId: source.repoId,
       owner: source.owner,
       repo: source.repo,
       name: skillSourceName(source),
@@ -85,6 +88,7 @@ export function groupSkillsBySource(
     seen.add(source.repoId);
     const rows = byRepo.get(source.repoId) ?? [];
     groups.push({
+      repoId: source.repoId,
       owner: source.owner,
       repo: source.repo,
       name: skillSourceName(source),
@@ -94,6 +98,17 @@ export function groupSkillsBySource(
     });
   }
   return groups;
+}
+
+/** 手動の共通スキルと、リポジトリ名順の同期スキルに分ける (並びはチャットのスキル一覧と同じ) */
+export function splitSkillsBySource(skills: readonly FileSkillInfo[]): {
+  manual: FileSkillInfo[];
+  repos: SkillRepoGroup[];
+} {
+  return {
+    manual: skills.filter((skill) => !skill.source),
+    repos: groupSkillsBySource(skills, []).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)),
+  };
 }
 
 export const shortCommit = (commit: string): string => commit.slice(0, 7);

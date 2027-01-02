@@ -182,6 +182,14 @@ test("グループの「すべて外す」は対象グループの visible 名�
   // 明示リストでは一覧に無い保存名を落とさない
   const explicit = withSkillGroupDisabled({ ...base, commonSkillNames: ["alpha", "gone"] }, "common", SKILL_VISIBLE);
   assert.deepEqual(explicit.commonSkillNames, ["gone"]);
+  // 共通側の一部 (リポジトリ 1 つ分) だけを外すと、残りの共通は ON のまま明示リストになる
+  const repoOff = withSkillGroupDisabled(
+    base,
+    "common",
+    { common: ["alpha", "github:1/alpha", "github:2/beta"], builtin: [] },
+    ["github:1/alpha"],
+  );
+  assert.deepEqual(repoOff.commonSkillNames, ["alpha", "github:2/beta"]);
 
   // ツールは 1 本。未指定から作業ツールを全 OFF にしてもアプリのツールは ON のまま残る
   const sandboxOff = withToolGroupDisabled(base, "sandbox", TOOL_GROUPS, ["read", "bash", "web_search", "serve"]);

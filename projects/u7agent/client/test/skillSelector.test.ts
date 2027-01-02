@@ -31,6 +31,7 @@ import {
   FILE_SKILL_RELOAD_ARIA_LABEL,
   FILE_SKILL_RELOAD_LABEL,
 } from "../src/lib/fileSkills";
+import { splitSkillsBySource } from "../src/lib/skillSources";
 import type { BuiltinSkillInfo, FileSkillInfo } from "../src/types";
 
 function commonSkill(name: string, overrides: Partial<FileSkillInfo> = {}): FileSkillInfo {
@@ -297,4 +298,60 @@ test("読み込み中は共通スキルの行を出さず、状態だけを出�
   const html = renderSelector({ builtinSkills: [], fileSkills: { status: "loading" } });
   assert.ok(html.includes(FILE_SKILL_LOADING_NOTE));
   assert.deepEqual(skillSwitches(html), []);
+});
+
+test("GitHub 同期のスキルはリポジトリごとの見出しに分け、件数も見出しごとに数える", () => {
+  const source = (repoId: number, repo: string) => ({ repoId, owner: "example", repo });
+  const synced = (name: string, repoId: number, repo: string) =>
+    commonSkill(name, { path: `/synced/${repoId}/${name}/SKILL.md`, source: source(repoId, repo) });
+  const html = renderSelector({
+    builtinSkills: [],
+    fileSkills: {
+      status: "ready",
+      skills: [synced("alpha", 2, "zeta"), commonSkill("alpha"), synced("beta", 1, "eta"), synced("gamma", 2, "zeta")],
+    },
+    commonSkillNames: ["alpha", "github:2/gamma"],
+  });
+  assert.deepEqual(skillSwitches(html), [
+    { label: "共通スキル alpha を使う", checked: true },
+    { label: "example/eta のスキル beta を使う", checked: false },
+    { label: "example/zeta のスキル alpha を使う", checked: false },
+    { label: "example/zeta のスキル gamma を使う", checked: true },
+  ]);
+  const sections = [...html.matchAll(/<section aria-label="([^"]*)"[\s\S]*?<\/section>/g)].map((match) => [
+    match[1],
+    match[0].match(/使用 \d+ \/ 全 \d+/)?.[0],
+    match[0].includes(ALLOWLIST_DISABLE_GROUP_LABEL),
+  ]);
+  assert.deepEqual(sections.slice(1), [
+    [COMMON_SKILL_SECTION_LABEL, "使用 1 / 全 1", true],
+    ["example/eta", "使用 0 / 全 1", false],
+    ["example/zeta", "使用 1 / 全 2", true],
+  ]);
+});
+
+test("手動の共通スキルが無く同期スキルだけのときは、空の「共通」を出さない", () => {
+  const html = renderSelector({
+    builtinSkills: [],
+    fileSkills: {
+      status: "ready",
+      skills: [commonSkill("alpha", { source: { repoId: 1, owner: "example", repo: "eta" } })],
+    },
+  });
+  assert.ok(html.includes('aria-label="example/eta"'));
+  assert.ok(!html.includes(`aria-label="${COMMON_SKILL_SECTION_LABEL}"`));
+});
+
+test("同じ名前で ID の違う同期元は、別の見出しのまま並べる", () => {
+  const { repos } = splitSkillsBySource([
+    commonSkill("alpha", { source: { repoId: 1, owner: "example", repo: "eta" } }),
+    commonSkill("beta", { source: { repoId: 2, owner: "example", repo: "eta" } }),
+  ]);
+  assert.deepEqual(
+    repos.map((repo) => [repo.repoId, repo.name, repo.skills.map((skill) => skill.name)]),
+    [
+      [1, "example/eta", ["alpha"]],
+      [2, "example/eta", ["beta"]],
+    ],
+  );
 });

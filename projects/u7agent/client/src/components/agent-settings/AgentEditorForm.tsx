@@ -182,21 +182,22 @@ export function withAllToolsReset(form: AgentForm): AgentForm {
 }
 
 /**
- * スキルのグループ単位「すべて外す」。対象グループの visible 名だけを除き、
- * 一覧に無い保存名と他グループ (組み込み ⇄ 共通) は残す。
+ * スキルのグループ単位「すべて外す」。`targetNames` (共通側はリポジトリ単位でも呼ぶ) だけを除き、
+ * 一覧に無い保存名と他グループは残す。
  */
 export function withSkillGroupDisabled(
   form: AgentForm,
   group: "builtin" | "common",
   visible: { common: readonly string[]; builtin: readonly string[] },
+  targetNames: readonly string[] = visible[group],
 ): AgentForm {
   if (group === "builtin") {
     return {
       ...form,
-      builtinSkillNames: disableGroup(form.builtinSkillNames, visible.builtin, visible.builtin),
+      builtinSkillNames: disableGroup(form.builtinSkillNames, targetNames, visible.builtin),
     };
   }
-  return { ...form, commonSkillNames: disableGroup(form.commonSkillNames, visible.common, visible.common) };
+  return { ...form, commonSkillNames: disableGroup(form.commonSkillNames, targetNames, visible.common) };
 }
 
 /**
@@ -587,12 +588,14 @@ export function AgentEditorForm({
                   onToggleCommonSkill={(name, checked) =>
                     setForm((prev) => withCommonSkillToggled(prev, name, checked, visibleCommonNames))
                   }
-                  onDisableCommonSkills={() =>
+                  onDisableCommonSkills={(names) =>
                     setForm((prev) =>
-                      withSkillGroupDisabled(prev, "common", {
-                        common: visibleCommonNames,
-                        builtin: visibleBuiltinNames,
-                      }),
+                      withSkillGroupDisabled(
+                        prev,
+                        "common",
+                        { common: visibleCommonNames, builtin: visibleBuiltinNames },
+                        names,
+                      ),
                     )
                   }
                   builtinSkillNames={form.builtinSkillNames}

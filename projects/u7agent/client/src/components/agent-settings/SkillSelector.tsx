@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { commonSkillKey, parseGithubSkillRef } from "server/skill-source";
 import type { FileSkillsState } from "../../hooks/useFileSkills";
 import { allowlistCount, allowlistCountLabel, isNameAllowed } from "../../lib/agentAllowlist";
@@ -19,9 +19,10 @@ import {
   groupFileSkills,
 } from "../../lib/fileSkills";
 import { RELOAD_ABOVE_NOTE } from "../../lib/settingsNotes";
-import { skillSourceName } from "../../lib/skillSources";
+import { skillSourceName, splitSkillsBySource } from "../../lib/skillSources";
 import { filterBySearch } from "../../lib/settingsSearch";
 import type { BuiltinSkillInfo, FileSkillInfo } from "../../types";
+import { GitHubIcon } from "../icons";
 import { ReloadButton } from "../ReloadButton";
 import { SettingsSearchField } from "../SettingsSearchField";
 import {
@@ -78,7 +79,7 @@ function missingOf(names: string[] | null | undefined, visible: readonly string[
 }
 
 /**
- * エージェント編集のスキルタブ。1 枚のパネルに「組み込み → 共通」の順で積む。検索は表示だけを絞り、
+ * エージェント編集のスキルタブ。1 枚のパネルに「組み込み → 共通 → リポジトリごとの GitHub 同期」の順で積む。検索は表示だけを絞り、
  * 切替と一括操作の母集合・件数は未絞込の visible 行で数える。
  */
 export function SkillSelector({
@@ -107,7 +108,8 @@ export function SkillSelector({
   builtinSkillNames?: string[] | null;
   onToggleCommonSkill: (name: string, checked: boolean) => void;
   onToggleBuiltinSkill: (name: string, checked: boolean) => void;
-  onDisableCommonSkills: () => void;
+  /** 渡した行 (手動の共通 / リポジトリ 1 つ分) だけを外す */
+  onDisableCommonSkills: (names: string[]) => void;
   onDisableBuiltinSkills: () => void;
   /** 明示リストを null へ戻す (既定 = 全可視) */
   onResetSkills: () => void;
@@ -131,25 +133,69 @@ export function SkillSelector({
   const missingCommonNames = missingOf(commonSkillNames, commonVisible);
   const missingBuiltinNames = missingOf(builtinSkillNames, builtinVisible);
 
-  const commonRows = filterBySearch(commonSkills, query, (skill) => [skill.name, skill.description]);
+  const { manual, repos } = splitSkillsBySource(commonSkills);
+
   const builtinRows = filterBySearch(builtinSkills, query, (skill: BuiltinSkillInfo) => [
     skill.name,
     skill.description,
   ]);
-  const commonRow = (skill: FileSkillInfo) => (
-    <SwitchRow
-      key={skill.path}
-      name={skill.name}
-      description={skill.description || ""}
-      checked={isNameAllowed(commonSkillNames, commonVisible, commonSkillKey(skill))}
-      onToggle={(checked) => onToggleCommonSkill(commonSkillKey(skill), checked)}
-      // 同名の組み込みと共通行が並ぶので、読み上げ名にスコープを付ける (表示は変えない)
-      toggleLabel={`${COMMON_SKILL_SECTION_LABEL}スキル ${skill.name} を使う`}
-      // モデルが自分からは起動しないというスキル側の性質。外すスイッチとは別物なので語を分ける
-      badge={skill.disableModelInvocation ? "自動起動なし" : undefined}
-      hint={skill.source ? `GitHub: ${skillSourceName(skill.source)}` : undefined}
-    />
-  );
+  const commonGroup = ({
+    key,
+    label,
+    icon,
+    skills,
+    toggleScope,
+  }: {
+    key: string;
+    label: string;
+    icon?: ReactNode;
+    skills: FileSkillInfo[];
+    /** 同名の行が別グループにも並ぶので、読み上げ名で区別する (表示は変えない) */
+    toggleScope: string;
+  }) => {
+    const names = skills.map(commonSkillKey);
+    const count = allowlistCount(commonSkillNames, names);
+    const rows = filterBySearch(skills, query, (skill) => [
+      skill.name,
+      skill.description,
+      ...(skill.source ? [skillSourceName(skill.source)] : []),
+    ]);
+    return (
+      <SkillGroup
+        key={key}
+        divider
+        icon={icon}
+        label={label}
+        countText={allowlistCountLabel(count)}
+        actions={
+          count.used > 0 ? (
+            <button type="button" className="link-quiet" onClick={() => onDisableCommonSkills(names)}>
+              {ALLOWLIST_DISABLE_GROUP_LABEL}
+            </button>
+          ) : undefined
+        }
+      >
+        {skills.length === 0 ? (
+          <p className="px-2.5 text-2xs leading-4 text-ink-faint">{FILE_SKILL_EMPTY_NOTE}</p>
+        ) : rows.length === 0 ? (
+          <p className="px-2.5 text-2xs leading-4 text-ink-faint">{ALLOWLIST_SEARCH_EMPTY_NOTE}</p>
+        ) : (
+          rows.map((skill) => (
+            <SwitchRow
+              key={skill.path}
+              name={skill.name}
+              description={skill.description || ""}
+              checked={isNameAllowed(commonSkillNames, commonVisible, commonSkillKey(skill))}
+              onToggle={(checked) => onToggleCommonSkill(commonSkillKey(skill), checked)}
+              toggleLabel={`${toggleScope} ${skill.name} を使う`}
+              // モデルが自分からは起動しないというスキル側の性質。外すスイッチとは別物なので語を分ける
+              badge={skill.disableModelInvocation ? "自動起動なし" : undefined}
+            />
+          ))
+        )}
+      </SkillGroup>
+    );
+  };
 
   return (
     <div className="grid min-w-0 content-start gap-2.5">
@@ -235,26 +281,25 @@ export function SkillSelector({
           ) : null}
         </div>
         {fileSkills.status === "ready" ? (
-          <SkillGroup
-            divider
-            label={COMMON_SKILL_SECTION_LABEL}
-            countText={allowlistCountLabel(commonCount)}
-            actions={
-              commonCount.used > 0 ? (
-                <button type="button" className="link-quiet" onClick={onDisableCommonSkills}>
-                  {ALLOWLIST_DISABLE_GROUP_LABEL}
-                </button>
-              ) : undefined
-            }
-          >
-            {commonSkills.length === 0 ? (
-              <p className="px-2.5 text-2xs leading-4 text-ink-faint">{FILE_SKILL_EMPTY_NOTE}</p>
-            ) : commonRows.length === 0 ? (
-              <p className="px-2.5 text-2xs leading-4 text-ink-faint">{ALLOWLIST_SEARCH_EMPTY_NOTE}</p>
-            ) : (
-              commonRows.map(commonRow)
+          <>
+            {manual.length > 0 || repos.length === 0
+              ? commonGroup({
+                  key: "manual",
+                  label: COMMON_SKILL_SECTION_LABEL,
+                  skills: manual,
+                  toggleScope: `${COMMON_SKILL_SECTION_LABEL}スキル`,
+                })
+              : null}
+            {repos.map((repo) =>
+              commonGroup({
+                key: `github:${repo.repoId}`,
+                label: repo.name,
+                icon: <GitHubIcon />,
+                skills: repo.skills,
+                toggleScope: `${repo.name} のスキル`,
+              }),
             )}
-          </SkillGroup>
+          </>
         ) : null}
         {fileSkills.status === "ready" ? (
           <>

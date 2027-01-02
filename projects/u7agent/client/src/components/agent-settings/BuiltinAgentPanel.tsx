@@ -7,10 +7,11 @@ import {
   FILE_SKILL_LOADING_NOTE,
   groupFileSkills,
 } from "../../lib/fileSkills";
-import { skillSourceName } from "../../lib/skillSources";
+import { splitSkillsBySource } from "../../lib/skillSources";
 import { TOOL_CATALOG_UNAVAILABLE_NOTE, TOOL_GROUP_LABELS, groupTools, unavailableToolNote } from "../../lib/tools";
-import type { AgentDef, BuiltinSkillInfo, ToolCatalogEntry } from "../../types";
+import type { AgentDef, BuiltinSkillInfo, FileSkillInfo, ToolCatalogEntry } from "../../types";
 import { AgentIcon } from "../AgentIcon";
+import { GitHubIcon } from "../icons";
 import {
   InvocationModeRow,
   NATURAL_INVOCATION_BUILTIN_SCOPE_LABEL,
@@ -58,6 +59,7 @@ export function BuiltinAgentPanel({
 }) {
   // 一覧 API は共通 (user) と組み込みだけを返すので、組み込みを除いた側がそのまま共通スキル
   const commonSkills = fileSkills.status === "ready" ? groupFileSkills(fileSkills.skills).common : [];
+  const { manual, repos } = splitSkillsBySource(commonSkills);
   // 同名の共通スキルに負けた組み込みは SDK へ渡らない (server/src/file-skills.ts の overridden)。
   // 上書きは一覧を取れたときだけ分かるので、未取得の間は registry の全件を使用中として出す
   const overriddenBuiltins = new Set(
@@ -68,6 +70,15 @@ export function BuiltinAgentPanel({
       : [],
   );
   const usedBuiltinCount = builtinSkills.filter((skill) => !overriddenBuiltins.has(skill.name)).length;
+  const commonRow = (skill: FileSkillInfo) => (
+    <SkillRow
+      key={skill.path}
+      name={skill.name}
+      description={skill.description || ""}
+      // モデルが自分からは起動しないというスキル側の性質。外す設定が無いので状態だけを出す
+      badge={skill.disableModelInvocation ? "自動起動なし" : undefined}
+    />
+  );
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 scrollbar-thin overflow-x-hidden overflow-y-auto px-4 py-3">
@@ -118,25 +129,33 @@ export function BuiltinAgentPanel({
                   </p>
                 ) : null}
                 {fileSkills.status === "ready" ? (
-                  <SkillGroup
-                    label={FILE_SKILL_GROUP_LABEL}
-                    countText={`使用 ${commonSkills.length} / 全 ${commonSkills.length}`}
-                  >
-                    {commonSkills.length === 0 ? (
-                      <p className="px-2.5 text-2xs leading-4 break-words text-ink-faint">{FILE_SKILL_EMPTY_NOTE}</p>
-                    ) : (
-                      commonSkills.map((skill) => (
-                        <SkillRow
-                          key={skill.path}
-                          name={skill.name}
-                          description={skill.description || ""}
-                          // モデルが自分からは起動しないというスキル側の性質。外す設定が無いので状態だけを出す
-                          badge={skill.disableModelInvocation ? "自動起動なし" : undefined}
-                          hint={skill.source ? `GitHub: ${skillSourceName(skill.source)}` : undefined}
-                        />
-                      ))
-                    )}
-                  </SkillGroup>
+                  <>
+                    {manual.length > 0 || repos.length === 0 ? (
+                      <SkillGroup
+                        label={FILE_SKILL_GROUP_LABEL}
+                        countText={`使用 ${manual.length} / 全 ${manual.length}`}
+                      >
+                        {manual.length === 0 ? (
+                          <p className="px-2.5 text-2xs leading-4 break-words text-ink-faint">
+                            {FILE_SKILL_EMPTY_NOTE}
+                          </p>
+                        ) : (
+                          manual.map(commonRow)
+                        )}
+                      </SkillGroup>
+                    ) : null}
+                    {repos.map((repo, index) => (
+                      <SkillGroup
+                        key={repo.repoId}
+                        divider={manual.length > 0 || index > 0}
+                        icon={<GitHubIcon />}
+                        label={repo.name}
+                        countText={`使用 ${repo.skills.length} / 全 ${repo.skills.length}`}
+                      >
+                        {repo.skills.map(commonRow)}
+                      </SkillGroup>
+                    ))}
+                  </>
                 ) : null}
                 {builtinSkills.length > 0 ? (
                   <SkillGroup
