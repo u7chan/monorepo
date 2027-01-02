@@ -2221,9 +2221,6 @@
     color: var(--c-ink-faint);
     transition: transform 150ms ease;
   }
-  .sidebar-category-toggle[aria-expanded="true"] .disclosure-chevron {
-    transform: rotate(90deg);
-  }
   details[open] > summary .disclosure-chevron {
     transform: rotate(90deg);
   }
@@ -2340,24 +2337,18 @@
     }
   }
 
-  /* サイドバーの見出しの配下リスト。行は高さの遷移のため DOM に残るので、開いた瞬間は高さだけが
-   * 動いて内容が硬く見える。少し遅らせて薄く出し (遅延は開く側だけ)、上へ逃がした分を入れ物のクリップで
-   * 隠す。値を含む理由は docs/ui-layout.md が正。 */
-  .sidebar-category-content {
-    opacity: 0;
-    transform: translateY(-4px);
-    transition:
-      opacity 130ms ease-out,
-      transform 130ms ease-out;
+  .sidebar-sessions {
+    animation: sidebar-sessions-in 130ms ease-out;
   }
-  .tree-fold[data-open="true"] .sidebar-category-content {
-    opacity: 1;
-    transform: translateY(0);
-    transition-delay: 50ms;
+  @keyframes sidebar-sessions-in {
+    from {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
   }
   @media (prefers-reduced-motion: reduce) {
-    .sidebar-category-content {
-      transition: none;
+    .sidebar-sessions {
+      animation: none;
     }
   }
 
