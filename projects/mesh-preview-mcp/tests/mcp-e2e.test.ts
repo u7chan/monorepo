@@ -455,6 +455,52 @@ describe("mesh-preview-mcp Streamable HTTP E2E", () => {
     expect(zoomMeta.cameras[0].position[2]).toBeGreaterThan(1.5)
   })
 
+  test("回転したパーツの寸法は実形状に一致し、床下警告・干渉の誤検知も起きない", async () => {
+    const loadRes = await client.callTool({
+      name: "scene_load",
+      arguments: {
+        source: {
+          kind: "primitives",
+          items: [
+            {
+              name: "rotated_sphere",
+              shape: "sphere",
+              radius: 0.5,
+              transform: { position: [0, 0.5, 0], rotationDeg: [45, 0, 45] },
+            },
+            {
+              name: "neighbor_box",
+              shape: "box",
+              size: [1, 1, 1],
+              transform: { position: [1.1, 0.5, 0] },
+            },
+          ],
+        },
+      },
+    })
+    expect(loadRes.isError).toBeFalsy()
+    const loaded = getTextJson(loadRes.content as ContentBlock[])
+    const sphere = loaded.nodes.find(
+      (n: { name: string }) => n.name === "rotated_sphere",
+    )
+    for (const extent of sphere.size) expect(extent).toBeCloseTo(1, 1)
+    expect(loaded.bounds.size[0]).toBeCloseTo(2.1, 1)
+    expect(loaded.warnings).toEqual([])
+
+    const inspectRes = await client.callTool({
+      name: "inspect_geometry",
+      arguments: {
+        sceneId: loaded.sceneId,
+        checks: ["bounds", "scale", "intersections"],
+      },
+    })
+    expect(inspectRes.isError).toBeFalsy()
+    const { checks } = getTextJson(inspectRes.content as ContentBlock[])
+    expect(checks.bounds.size[0]).toBeCloseTo(2.1, 1)
+    expect(checks.scale.belowGroundY).toBe(false)
+    expect(checks.intersections).toEqual([])
+  })
+
   test("インライン頂点メッシュの backface 描画と inspect_geometry のパーツ干渉検知", async () => {
     const loadRes = await client.callTool({
       name: "scene_load",

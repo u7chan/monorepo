@@ -7,6 +7,7 @@ import type {
   SceneSummary,
   Vec3,
 } from "../../shared/types"
+import { computeWorldBounds } from "./bounds"
 
 function round4(n: number): number {
   return Math.round(n * 10_000) / 10_000
@@ -54,7 +55,7 @@ export function buildSceneSummary(
   appliedUpAxis: "y" | "z",
 ): SceneSummary {
   root.updateMatrixWorld(true)
-  const totalBox = new THREE.Box3().setFromObject(root)
+  const totalBox = computeWorldBounds(root)
   const bounds = boxToBoundsInfo(totalBox)
 
   let nodeCount = 0
@@ -72,7 +73,7 @@ export function buildSceneSummary(
       const tc = meshTriangleCount(obj)
       vertexCount += vc
       triangleCount += tc
-      const b = new THREE.Box3().setFromObject(obj)
+      const b = computeWorldBounds(obj)
       const bi = boxToBoundsInfo(b)
       nodes.push({
         name: obj.name || `mesh_${meshCount - 1}`,
@@ -141,7 +142,7 @@ export function runGeometryInspection(params: {
     if (obj instanceof THREE.Mesh) meshes.push(obj)
   })
 
-  const targetBox = new THREE.Box3().setFromObject(targetRoot)
+  const targetBox = computeWorldBounds(targetRoot)
   const targetBounds = boxToBoundsInfo(targetBox)
   const result: InspectResult = {
     summary,
@@ -257,7 +258,7 @@ export function runGeometryInspection(params: {
         }
       }
 
-      const meshBox = new THREE.Box3().setFromObject(mesh)
+      const meshBox = computeWorldBounds(mesh)
       const meshCenter = new THREE.Vector3()
       meshBox.getCenter(meshCenter)
 
@@ -316,7 +317,7 @@ export function runGeometryInspection(params: {
   if (checkSet.has("intersections")) {
     const boxes = meshes.map((m) => ({
       name: m.name || "unnamed",
-      box: new THREE.Box3().setFromObject(m),
+      box: computeWorldBounds(m),
     }))
     const eps = Math.max(1e-5, Math.max(...targetBounds.size) * 1e-4)
     const intersections: NonNullable<InspectResult["checks"]["intersections"]> =

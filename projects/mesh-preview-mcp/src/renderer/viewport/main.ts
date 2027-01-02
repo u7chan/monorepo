@@ -10,6 +10,7 @@ import type {
   ViewportRenderJob,
   ViewportRenderOutput,
 } from "../../shared/types"
+import { computeWorldBounds } from "./bounds"
 import { createCameraForView } from "./camera"
 import { createGroundGrid, drawPanelHud, formatGridStep } from "./hud"
 import { buildSceneSummary, runGeometryInspection } from "./inspect"
@@ -174,8 +175,7 @@ async function handleRender(
       applyRenderMode(compareRoot, job.renderMode, job.overlays.highlightNodes)
     }
 
-    const unionBounds = new THREE.Box3().setFromObject(mainRoot)
-    if (compareRoot) unionBounds.expandByObject(compareRoot)
+    const unionBounds = computeWorldBounds(mainRoot, compareRoot)
 
     let gridStepText: string | undefined
     if (job.overlays.grid) {

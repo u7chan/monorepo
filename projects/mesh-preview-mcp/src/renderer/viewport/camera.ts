@@ -6,6 +6,7 @@ import type {
   ResolvedCameraInfo,
   Vec3,
 } from "../../shared/types"
+import { computeWorldBounds } from "./bounds"
 
 const ORTHO_PRESETS = new Set<CameraPreset>([
   "front",
@@ -45,21 +46,14 @@ function resolveTargetBounds(
   compareRoot: THREE.Object3D | undefined,
   focusNode: string | undefined,
 ): THREE.Box3 {
-  const box = new THREE.Box3()
-  if (focusNode) {
-    const targetObj = sceneRoot.getObjectByName(focusNode)
-    if (!targetObj) {
-      throw new Error(`focusNode "${focusNode}" が見つかりません。`)
-    }
-    box.expandByObject(targetObj)
-    if (compareRoot) {
-      const compareTarget = compareRoot.getObjectByName(focusNode)
-      if (compareTarget) box.expandByObject(compareTarget)
-    }
-  } else {
-    box.expandByObject(sceneRoot)
-    if (compareRoot) box.expandByObject(compareRoot)
+  const targetObj = focusNode ? sceneRoot.getObjectByName(focusNode) : sceneRoot
+  if (!targetObj) {
+    throw new Error(`focusNode "${focusNode}" が見つかりません。`)
   }
+  const compareTarget = focusNode
+    ? compareRoot?.getObjectByName(focusNode)
+    : compareRoot
+  const box = computeWorldBounds(targetObj, compareTarget)
 
   if (box.isEmpty()) {
     box.set(
