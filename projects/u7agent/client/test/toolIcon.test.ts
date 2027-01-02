@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import test from "node:test";
+import { REQUEST_NETWORK_ACCESS_TOOL_NAME } from "server/wait-total";
 import { toolCatalog } from "../../server/src/tool-catalog";
 import { ToolCallList } from "../src/components/chat/ToolHistory";
 import { ToolIcon, hasToolIcon } from "../src/components/ToolIcon";
@@ -20,19 +21,21 @@ const catalog = toolCatalog({
   githubPullRequest: true,
   investigate: true,
 });
+// 設定の一覧には載らないが、承認を求めずに断った呼び出しは履歴の行になる
+const names = [...catalog.map((tool) => tool.name), REQUEST_NETWORK_ACCESS_TOOL_NAME];
 const icon = (name: string) => renderToStaticMarkup(createElement(ToolIcon, { name }));
 const svg = (name: string) => icon(name).match(/<svg.*<\/svg>/)?.[0];
 
 test("アプリが扱うすべてのツールに専用のアイコンがある", () => {
   assert.deepEqual(
-    catalog.map((tool) => tool.name).filter((name) => !hasToolIcon(name)),
+    names.filter((name) => !hasToolIcon(name)),
     [],
   );
 });
 
 test("GitHub のツールは同じマークで、ほかのツールとは違う", () => {
-  const github = catalog.filter((tool) => tool.name.startsWith("github_")).map((tool) => svg(tool.name));
-  const others = catalog.filter((tool) => !tool.name.startsWith("github_")).map((tool) => svg(tool.name));
+  const github = names.filter((name) => name.startsWith("github_")).map(svg);
+  const others = names.filter((name) => !name.startsWith("github_")).map(svg);
   assert.equal(new Set(github).size, 1);
   assert.equal(new Set(others).size, others.length, "種類の違うツールは見分けられる");
   assert.ok(!others.includes(github[0]));

@@ -1,6 +1,16 @@
 import type { ReactNode } from "react";
 import { SpeechKindIcon } from "./generationKindIcons";
-import { FileIcon, FolderIcon, GitHubIcon, GlobeIcon, ImageIcon, MusicIcon, PencilIcon, SearchIcon } from "./icons";
+import {
+  FileIcon,
+  FolderIcon,
+  GitHubIcon,
+  GlobeIcon,
+  ImageIcon,
+  LockIcon,
+  MusicIcon,
+  PencilIcon,
+  SearchIcon,
+} from "./icons";
 
 function Glyph({ children }: { children: ReactNode }) {
   return (
@@ -47,6 +57,7 @@ const TOOL_ICONS: ReadonlyMap<string, ReactNode> = new Map<string, ReactNode>([
   ],
   ["ls", <FolderIcon />],
   ["web_search", <GlobeIcon />],
+  ["request_network_access", <LockIcon />],
   ["generate_image", <ImageIcon />],
   ["generate_speech", <SpeechKindIcon />],
   ["generate_bgm", <MusicIcon />],
