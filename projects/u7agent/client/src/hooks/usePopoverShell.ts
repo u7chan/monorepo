@@ -218,7 +218,11 @@ export function usePopoverShell(place: PopoverPlace, margin: number, options: Po
       const previous = popoverRef.current;
       if (previous) previous.removeEventListener("toggle", onToggle);
       popoverRef.current = element;
-      if (element === null) return;
+      if (element === null) {
+        // 開いたまま外れると toggle が届かず、開いている間の購読が残る
+        setIsOpen(false);
+        return;
+      }
       element.addEventListener("toggle", onToggle);
       setIsOpen(element.matches(":popover-open"));
     },

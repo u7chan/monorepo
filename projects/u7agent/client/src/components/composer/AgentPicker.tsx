@@ -6,7 +6,7 @@ import { usePopoverShell } from "../../hooks/usePopoverShell";
 import type { AgentDef } from "../../types";
 import { AgentIcon } from "../AgentIcon";
 import { MenuItem } from "../MenuItem";
-import { AgentToolsPopover, useAgentToolsShell, type AgentToolsSource } from "./AgentToolsPopover";
+import { AgentToolsPanel, useAgentToolsShell, type AgentToolsSource } from "./AgentToolsPopover";
 import { agentBoxClass, agentFrameClass } from "./fieldStyles";
 
 /**
@@ -17,6 +17,7 @@ export function AgentPicker({
   agents,
   agentId,
   singleColumn,
+  visible = true,
   onChangeAgent,
   reselectable = false,
   tools,
@@ -26,6 +27,7 @@ export function AgentPicker({
   agents: AgentDef[];
   agentId: string;
   singleColumn: boolean;
+  visible?: boolean;
   onChangeAgent: (agentId: string) => void;
   /** 選択中のエージェントを選び直したときも伝える。文脈が空の会話へ、今の定義を反映する */
   reselectable?: boolean;
@@ -53,7 +55,11 @@ export function AgentPicker({
   });
 
   const toolsId = `${pickerId}-tools`;
-  const toolsShell = useAgentToolsShell(onOpenTools, picker.triggerProps.ref);
+  const toolsShell = useAgentToolsShell(
+    onOpenTools,
+    { singleColumn, sheetEnabled: visible && tools !== undefined },
+    picker.triggerProps.ref,
+  );
   useImperativeHandle(openToolsRef, () => toolsShell.open, [toolsShell.open]);
   const showTools = () => {
     // 先に閉じて焦点をトリガーへ戻す。ツールの面を閉じたとき、native の復帰先がトリガーになる
@@ -142,7 +148,7 @@ export function AgentPicker({
           </div>
         ) : null}
       </div>
-      {tools ? <AgentToolsPopover id={toolsId} shell={toolsShell} source={tools} /> : null}
+      {tools ? <AgentToolsPanel id={toolsId} shell={toolsShell} source={tools} /> : null}
     </>
   );
 }

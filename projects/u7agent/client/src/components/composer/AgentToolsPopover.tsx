@@ -1,4 +1,4 @@
-import { memo, useCallback, useId, useMemo, useRef, type RefObject } from "react";
+import { memo, useCallback, useId, useMemo, useRef, useState, type ComponentProps, type RefObject } from "react";
 import { usePopoverShell, type PopoverPlaceInput, type PopoverShell } from "../../hooks/usePopoverShell";
 import { cn } from "../../lib/cn";
 import { agentToolsView, type AgentToolGroup, type AgentToolsInput } from "../../lib/agentTools";
@@ -11,6 +11,8 @@ import {
   popoverTop,
   popoverWidth,
 } from "../../lib/popoverPlacement";
+import { CloseIcon } from "../icons";
+import { ModalDialog, type ModalDialogHandle } from "../ModalDialog";
 import { ToolIcon } from "../ToolIcon";
 
 const PANEL_WIDTH = 460;
@@ -28,11 +30,28 @@ export type AgentToolsSource = AgentToolsInput & {
   applyDisabledReason?: string;
 };
 
-export type AgentToolsShell = PopoverShell & { bodyRef: RefObject<HTMLDivElement | null> };
+export type AgentToolsShell = {
+  popover: PopoverShell;
+  bodyRef: RefObject<HTMLDivElement | null>;
+  singleColumn: boolean;
+  sheetOpen: boolean;
+  closeSheet: () => void;
+  /** 面の id を受けて、開くトリガーの配線を返す */
+  triggerProps: (panelId: string) => ComponentProps<"button">;
+  open: () => void;
+};
 
 /** `anchorRef` は、別のポップオーバー (エージェントの選択) が持つトリガーから開くときに渡す */
 export function useAgentToolsShell(
   onOpen: (() => void) | undefined,
+  {
+    singleColumn,
+    sheetEnabled,
+  }: {
+    singleColumn: boolean;
+    /** シートを出せるか。チャットが隠れている間と、出すツールが無い間は false */
+    sheetEnabled: boolean;
+  },
   anchorRef?: RefObject<HTMLElement | null>,
 ): AgentToolsShell {
   const bodyRef = useRef<HTMLDivElement | null>(null);
@@ -58,7 +77,7 @@ export function useAgentToolsShell(
     },
     [anchorRef],
   );
-  const shell = usePopoverShell(place, POPOVER_MARGIN, {
+  const popover = usePopoverShell(place, POPOVER_MARGIN, {
     reposition: ({ place: placeNow }) => placeNow(),
     exitOnBlur: ({ close }) => close(),
     size,
@@ -67,11 +86,36 @@ export function useAgentToolsShell(
       if (open) onOpen?.();
     },
   });
-  return { ...shell, bodyRef };
+  const [sheetOpen, setSheetOpen] = useState(false);
+  // 残すと、隠れたチャットの modal が遷移先の操作を塞ぎ、条件が戻ったときは操作なしで開く
+  if (sheetOpen && !(singleColumn && sheetEnabled)) setSheetOpen(false);
+  const openSheet = useCallback(() => {
+    if (!sheetEnabled) return;
+    setSheetOpen(true);
+    onOpen?.();
+  }, [onOpen, sheetEnabled]);
+  const closeSheet = useCallback(() => setSheetOpen(false), []);
+  return {
+    popover,
+    bodyRef,
+    singleColumn,
+    sheetOpen,
+    closeSheet,
+    triggerProps: (panelId) =>
+      singleColumn
+        ? { ref: popover.triggerProps.ref, "aria-expanded": sheetOpen, onClick: openSheet }
+        : {
+            ...popover.triggerProps,
+            "aria-controls": panelId,
+            popoverTarget: panelId,
+            popoverTargetAction: "toggle",
+          },
+    open: singleColumn ? openSheet : popover.open,
+  };
 }
 
 /** ツールの設定はエージェントの編集画面だけが変える。ここでできるのは、その設定を会話へ反映することだけ */
-export function AgentToolsPopover({
+export function AgentToolsPanel({
   id,
   shell,
   source,
@@ -80,49 +124,95 @@ export function AgentToolsPopover({
   shell: AgentToolsShell;
   source: AgentToolsSource;
 }) {
-  const { tools, toolNames, current, githubPublishAvailable, githubPublish, title, agentName, loading, onApplyLatest } =
-    source;
-  const { closeBySelection } = shell;
+  if (!shell.singleColumn) return <AgentToolsPopover id={id} shell={shell} source={source} />;
+  return shell.sheetOpen ? <AgentToolsSheet source={source} onClose={shell.closeSheet} /> : null;
+}
+
+function AgentToolsPopover({ id, shell, source }: { id: string; shell: AgentToolsShell; source: AgentToolsSource }) {
+  const { popover, bodyRef } = shell;
+  return (
+    <div
+      ref={popover.popoverProps.ref}
+      {...popover.exitProps}
+      // popoverProps の onKeyDown は矢印キーを項目の移動に使う。ここは項目が無く、スクロールに残す
+      onKeyDown={popover.containerProps.onKeyDown}
+      id={id}
+      popover="auto"
+      role="dialog"
+      aria-label={`${source.title}（${source.agentName}）`}
+      className="popover-panel fixed inset-auto m-0 flex-col overflow-hidden rounded-lg border border-line bg-panel text-left shadow-panel open:flex"
+    >
+      <div ref={bodyRef} tabIndex={-1} className="min-h-0 scrollbar-thin overflow-y-auto p-3 outline-none">
+        <p className="m-0 text-xs font-semibold text-ink-strong">{source.title}</p>
+        <AgentToolsBody source={source} onBeforeApply={popover.closeBySelection} />
+      </div>
+    </div>
+  );
+}
+
+function AgentToolsSheet({ source, onClose }: { source: AgentToolsSource; onClose: () => void }) {
+  const handleRef = useRef<ModalDialogHandle | null>(null);
+  const requestClose = useCallback(() => handleRef.current?.requestClose(), []);
+  return (
+    <ModalDialog
+      label={`${source.title}（${source.agentName}）`}
+      frame="sheet"
+      className="flex flex-col"
+      handleRef={handleRef}
+      onClosed={onClose}
+      onBackgroundClick={requestClose}
+    >
+      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-line py-2 pr-2 pl-4">
+        <div className="min-w-0">
+          <h2 className="text-sm font-semibold text-ink-strong">{source.title}</h2>
+          {source.agentName ? <p className="truncate text-xs text-ink-muted">{source.agentName}</p> : null}
+        </div>
+        <button
+          type="button"
+          onClick={requestClose}
+          aria-label="閉じる"
+          title="閉じる"
+          className="btn-quiet size-11 shrink-0 p-0"
+        >
+          <CloseIcon />
+        </button>
+      </header>
+      <div className="min-h-0 scrollbar-thin overflow-y-auto overscroll-contain px-4 pt-2 pb-4">
+        <AgentToolsBody source={source} onBeforeApply={requestClose} />
+      </div>
+    </ModalDialog>
+  );
+}
+
+function AgentToolsBody({ source, onBeforeApply }: { source: AgentToolsSource; onBeforeApply: () => void }) {
+  const { tools, toolNames, current, githubPublishAvailable, githubPublish, loading, onApplyLatest } = source;
   const applyLatest = useMemo(
     () =>
       onApplyLatest &&
       (() => {
-        closeBySelection();
+        onBeforeApply();
         onApplyLatest();
       }),
-    [closeBySelection, onApplyLatest],
+    [onBeforeApply, onApplyLatest],
   );
+  if (loading) {
+    return <p className="m-0 pt-1 text-2xs text-ink-muted singleColumn:text-xs">読み込んでいます…</p>;
+  }
+  if (tools.length === 0) {
+    return (
+      <p className="m-0 pt-1 text-2xs text-warn-text singleColumn:text-xs">ツールの一覧を取得できませんでした。</p>
+    );
+  }
   return (
-    <div
-      ref={shell.popoverProps.ref}
-      {...shell.exitProps}
-      // popoverProps の onKeyDown は矢印キーを項目の移動に使う。ここは項目が無く、スクロールに残す
-      onKeyDown={shell.containerProps.onKeyDown}
-      id={id}
-      popover="auto"
-      role="dialog"
-      aria-label={`${title}（${agentName}）`}
-      className="popover-panel fixed inset-auto m-0 flex-col overflow-hidden rounded-lg border border-line bg-panel text-left shadow-panel open:flex"
-    >
-      <div ref={shell.bodyRef} tabIndex={-1} className="min-h-0 scrollbar-thin overflow-y-auto p-3 outline-none">
-        <p className="m-0 text-xs font-semibold text-ink-strong singleColumn:text-sm">{title}</p>
-        {loading ? (
-          <p className="m-0 pt-1 text-2xs text-ink-muted singleColumn:text-xs">読み込んでいます…</p>
-        ) : tools.length === 0 ? (
-          <p className="m-0 pt-1 text-2xs text-warn-text singleColumn:text-xs">ツールの一覧を取得できませんでした。</p>
-        ) : (
-          <AgentTools
-            tools={tools}
-            toolNames={toolNames}
-            current={current}
-            githubPublishAvailable={githubPublishAvailable}
-            githubPublish={githubPublish}
-            onApplyLatest={applyLatest}
-            applyDisabledReason={source.applyDisabledReason}
-          />
-        )}
-      </div>
-    </div>
+    <AgentTools
+      tools={tools}
+      toolNames={toolNames}
+      current={current}
+      githubPublishAvailable={githubPublishAvailable}
+      githubPublish={githubPublish}
+      onApplyLatest={applyLatest}
+      applyDisabledReason={source.applyDisabledReason}
+    />
   );
 }
 
@@ -145,7 +235,7 @@ const AgentTools = memo(function AgentTools({
             <>
               <button
                 type="button"
-                className="btn-quiet text-xs"
+                className="btn-quiet text-xs singleColumn:min-h-11"
                 disabled={applyDisabledReason !== undefined}
                 aria-describedby={applyDisabledReason ? reasonId : undefined}
                 onClick={onApplyLatest}
@@ -179,7 +269,7 @@ const AgentTools = memo(function AgentTools({
 function ToolRows({ label, usableCount, rows }: AgentToolGroup) {
   return (
     <section aria-label={label} className="grid gap-1.5 border-t border-line/60 pt-2.5">
-      <div className="flex items-baseline gap-2">
+      <div className="flex items-baseline gap-2 singleColumn:sticky singleColumn:top-0 singleColumn:bg-panel singleColumn:py-1.5">
         <h3 className="m-0 text-2xs font-semibold text-ink-soft singleColumn:text-xs">{label}</h3>
         <span>
           使える {usableCount} / 全 {rows.length}
@@ -188,7 +278,9 @@ function ToolRows({ label, usableCount, rows }: AgentToolGroup) {
       <ul className="m-0 grid list-none gap-1.5 p-0">
         {rows.map((row) => (
           <li key={row.name} className="flex min-w-0 items-start gap-2">
-            <ToolIcon name={row.name} />
+            <span className="flex h-4 shrink-0 items-center singleColumn:h-5">
+              <ToolIcon name={row.name} />
+            </span>
             <span className="min-w-0 flex-1">
               <span className="flex min-w-0 flex-wrap items-center gap-x-1.5">
                 <span className={cn("font-mono break-all", row.usable ? "text-ink" : "text-ink-muted")}>

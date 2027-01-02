@@ -91,3 +91,22 @@ test("空の会話に未反映の設定があれば反映でき、実行中は�
   assert.ok(reasonId && busy.includes(`id="${reasonId}"`));
   assert.ok(busy.includes("実行中のため使えません"));
 });
+
+test("singleColumn ではツールの面を閉じた状態で始め、ポップオーバーを置かない", () => {
+  const html = renderToStaticMarkup(
+    createElement(AgentField, {
+      agents,
+      agentId: "1",
+      singleColumn: true,
+      onChangeAgent: () => {},
+      toolCatalog: tools,
+      githubPublishAvailable: false,
+      githubPublish: undefined,
+      sessionAgent: { id: "1", name: "保存時の名前", toolNames: ["read"] },
+    }),
+  );
+  const trigger = html.match(/<button[^>]*aria-haspopup="dialog"[^>]*>/)?.[0] ?? "";
+  assert.match(trigger, /aria-expanded="false"/);
+  assert.doesNotMatch(trigger, /popovertarget/i);
+  assert.ok(!html.includes("/ 全 "));
+});

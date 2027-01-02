@@ -42,13 +42,18 @@ export type ModalDialogProps = {
   busy?: boolean;
   /**
    * 背景 (dialog 自身) のクリック。中央モーダルは既定で背景クリックを使わない (docs/ui-layout.md)。
-   * 全画面の拡大表示だけが閉じる導線として使う
+   * 失う下書きが無い面 (拡大表示・使えるツール) だけが閉じる導線として使う
    */
   onBackgroundClick?: () => void;
   handleRef: RefObject<ModalDialogHandle | null>;
   ariaBusy?: boolean;
   children: ReactNode;
 };
+
+function isOutside(element: HTMLElement, { clientX, clientY }: { clientX: number; clientY: number }): boolean {
+  const rect = element.getBoundingClientRect();
+  return clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom;
+}
 
 /** 起点が消えたときの戻し先。ConfirmProvider 等の別ツリーでも起点側の親モーダルを拾う */
 export function resolveFallbackFocus(dialog: HTMLElement, previous: Element | null): HTMLElement | null {
@@ -203,7 +208,9 @@ export function ModalDialog({
       onClickCapture={stopWhileClosing}
       onSubmitCapture={stopWhileClosing}
       onClick={(event) => {
-        if (event.target === event.currentTarget) onBackgroundClick?.();
+        if (event.target !== event.currentTarget) return;
+        // 安全領域の余白と枠も target は dialog になる。画像の拡大だけは、全画面の dialog 自身が背景を兼ねる
+        if (frame === "image" || isOutside(event.currentTarget, event)) onBackgroundClick?.();
       }}
       className={cn("modal-dialog", FRAME_CLASS[frame], className)}
     >
