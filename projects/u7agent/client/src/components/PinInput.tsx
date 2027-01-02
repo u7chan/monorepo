@@ -25,7 +25,7 @@ export function PinInput({
             className={cn(
               "grid h-11 min-w-0 place-items-center rounded-lg border border-line bg-raised transition-colors",
               at === active &&
-                "group-focus-within:border-focus group-focus-within:ring-1 group-focus-within:ring-focus",
+                "group-focus-within:border-focus group-focus-within:ring-1 group-focus-within:ring-focus group-focus-within:ring-inset",
             )}
           >
             {at < value.length ? <span className="size-2.5 rounded-full bg-ink" /> : null}

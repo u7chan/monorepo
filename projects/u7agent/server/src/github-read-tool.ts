@@ -119,7 +119,7 @@ const inline = (text: string) => JSON.stringify(text.replaceAll(/[\u0085\u2028\u
 
 const authorText = ({ login, bot, association }: GithubAuthor) => `@${login}（${bot ? "Bot, " : ""}${association}）`;
 
-const STATE_TEXT = { open: "開いている", closed: "閉じた（マージされていない）", merged: "マージ済み" } as const;
+const STATE_TEXT = { open: "Open", closed: "閉じた（マージされていない）", merged: "マージ済み" } as const;
 
 function summaryLines(pull: GithubPullRequestContent | GithubPullRequestComments): string[] {
   return [
@@ -232,10 +232,10 @@ function commentLines(pull: GithubPullRequestComments): string[] {
 }
 
 const ISSUE_STATE_TEXT = {
-  open: "開いている",
-  completed: "閉じた（完了）",
-  not_planned: "閉じた（対応しない）",
-  duplicate: "閉じた（重複）",
+  open: "Open",
+  completed: "Done",
+  not_planned: "Not planned",
+  duplicate: "Duplicate",
 } as const;
 
 const labelText = (labels: readonly string[]) => labels.map(inline).join("、") || "なし";

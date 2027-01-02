@@ -10,10 +10,10 @@ export const issuePublicNote = (action: string) =>
 export const issueActionOf = ({ issue }: Pick<GithubIssueCard, "issue">) => (issue ? "更新" : "起票");
 
 const STATE_LABEL = {
-  open: "開いている",
-  completed: "閉じた（完了）",
-  not_planned: "閉じた（対応しない）",
-  duplicate: "閉じた（重複）",
+  open: "Open",
+  completed: "Done",
+  not_planned: "Not planned",
+  duplicate: "Duplicate",
 } as const;
 
 export const issueStateLabel = (state: keyof typeof STATE_LABEL) => STATE_LABEL[state];

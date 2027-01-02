@@ -65,7 +65,7 @@ test("shows the whole new issue, or only what changes in an existing one, before
   }
   assert.match(create, /type="password"/);
   const update = render(cardOf(updated()));
-  for (const text of ["Issue #7", "今の題名", "− old", "＋ new", "開いている", "閉じた（完了）", "更新する"]) {
+  for (const text of ["Issue #7", "今の題名", "− old", "＋ new", "Open", "Done", "更新する"]) {
     assert.ok(update.includes(text), text);
   }
   assert.match(update, />-b</);

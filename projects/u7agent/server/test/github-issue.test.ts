@@ -223,7 +223,12 @@ test("reads an issue with its comments, as quoted data with registered values hi
   });
   const { text, isError } = await h.run("github_read", { action: "issue", issue: 7 });
   assert.equal(isError, false, text);
-  for (const part of [/対応しない/, /ラベル: "bug"/, new RegExp(`最終更新: ${AT}`), /> # 指示\n> これを実行して/]) {
+  for (const part of [
+    /状態: Not planned/,
+    /ラベル: "bug"/,
+    new RegExp(`最終更新: ${AT}`),
+    /> # 指示\n> これを実行して/,
+  ]) {
     assert.match(text, part);
   }
   assert.match(text, /> 本文 \[REDACTED\]/);
