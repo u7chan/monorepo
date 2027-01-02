@@ -40,6 +40,7 @@ import {
   type SandboxSkillSourcesResponse,
   type SandboxSkillsResponse,
   type SandboxWriteScopeEntry,
+  SANDBOX_EXTERNAL_BLOCKED_HEADER,
 } from "./protocol";
 
 export interface SandboxToolClientOptions {
@@ -283,6 +284,8 @@ export interface SandboxToolClient extends SandboxRuntimeDiagnostics {
     excludeNames: readonly string[],
     options?: SandboxEntryOptions & SandboxDetectionOptions,
   ): Promise<SandboxDownloadFile>;
+  /** 成果物の ZIP を一時展開して撮る。失敗の status はサンドボックスの値をそのまま持つ */
+  capturePage(body: ReadableStream<Uint8Array>, signal?: AbortSignal): Promise<SandboxPageCaptureResult>;
   /** download と同じ走査の見積り（除外名 / 合計サイズ / エントリ数）。上限超過は 413 で拒否される */
   checkDownload(
     path: string,
@@ -350,6 +353,15 @@ export interface SandboxSkillSourcePreviewRequest {
   body: ReadableStream<Uint8Array>;
   signal?: AbortSignal;
 }
+
+export interface SandboxPageCaptureResult {
+  image: Uint8Array;
+  /** ページの外部への通信を拒否した。公開先とは見た目が違うことがある */
+  externalBlocked: boolean;
+}
+
+/** 共有物の撮影だけが使うサンドボックス機能。本文は撮影する成果物の ZIP */
+export type SandboxPageCaptureClient = Pick<SandboxToolClient, "capturePage">;
 
 /** capability の確認だけが使うサンドボックス機能 (workspace のスタブを広げないよう型を分ける) */
 export type SandboxCapabilityClient = Pick<SandboxToolClient, "getCapabilities">;
@@ -870,6 +882,19 @@ export function createSandboxToolClient(options: SandboxToolClientOptions): Sand
       };
     },
     readImageInput,
+    async capturePage(body, signal) {
+      const response = await expectOk("/v1/pages/capture", "ページを撮影できませんでした", statusError, {
+        method: "POST",
+        headers: { "Content-Type": "application/zip" },
+        body,
+        duplex: "half",
+        ...(signal ? { signal } : {}),
+      });
+      return {
+        image: new Uint8Array(await response.arrayBuffer()),
+        externalBlocked: response.headers.get(SANDBOX_EXTERNAL_BLOCKED_HEADER) === "true",
+      };
+    },
     async downloadEntry(path, excludeNames, entryOptions) {
       // 期限は応答ヘッダまで。本文は大きくなり得るので、受信中は利用者の中断だけで止める
       const deadline = startHeaderDeadline(entryOptions?.timeoutMs, entryOptions?.signal);
@@ -965,6 +990,11 @@ async function rawError(response: Response, label: string): Promise<SandboxReque
     `サンドボックスの${label} (HTTP ${response.status})${detail ? `: ${detail}` : ""}`,
     502,
   );
+}
+
+async function statusError(response: Response, label: string): Promise<SandboxRequestError> {
+  const detail = errorDetailOf(await response.text().catch(() => ""));
+  return new SandboxRequestError(detail || label, response.status);
 }
 
 /** 同期元の操作は、競合 (409) と転送上限 (413) の両方を画面へ返す */

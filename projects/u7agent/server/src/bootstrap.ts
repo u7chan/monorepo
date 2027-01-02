@@ -51,6 +51,7 @@ import type {
   SandboxCapabilityClient,
   SandboxCopyClient,
   SandboxDownloadPlanClient,
+  SandboxPageCaptureClient,
   SandboxHandoffClient,
   SandboxMoveClient,
   SandboxRuntimeDiagnostics,
@@ -211,6 +212,8 @@ export type CreateBffAppOptions = {
    * null (workspace 差替テスト等) では `.u7agent` 読み書き操作が 503 になる。
    */
   capabilitySandbox?: SandboxCapabilityClient | null;
+  /** サムネイルの撮影に使うサンドボックス。既定は本体と同じ接続 */
+  captureSandbox?: SandboxPageCaptureClient | null;
   /** プローブ先のホスト。未指定は PI_SANDBOX_URL のホスト (同一ホストのサンドボックス) */
   serveHost?: string;
   /**
@@ -979,6 +982,7 @@ async function startPublishing(input: {
     workspace,
     planSandbox: previewSandbox,
     capabilities: capabilitySandbox,
+    pageCapture: opts.captureSandbox !== undefined ? opts.captureSandbox : (sandboxClient ?? null),
     credentials: cloudflareSettings,
     createCloudflare,
     rootCwd: cwd,

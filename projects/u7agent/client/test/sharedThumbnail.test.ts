@@ -9,6 +9,7 @@ import {
   clampThumbnailCrop,
   panThumbnailCrop,
   sharedContentThumbnailUrl,
+  thumbnailCaptureNote,
   thumbnailCropRect,
   thumbnailDropPick,
   thumbnailFrame,
@@ -46,6 +47,12 @@ const item = (overrides: Partial<SharedContentResponse> = {}): SharedContentResp
   releasedPaths: [],
   autoExcluded: null,
   ...overrides,
+});
+
+test("撮影の説明: 今の内容であることを常に伝え、外部を読み込めなかったときだけ見た目の違いを足す", () => {
+  assert.match(thumbnailCaptureNote(false), /今の内容/);
+  assert.doesNotMatch(thumbnailCaptureNote(false), /外部/);
+  assert.match(thumbnailCaptureNote(true), /今の内容.*外部/);
 });
 
 test("枠: 画像に内接する 16:10 で、横幅が足りない画像は幅が基準になる", () => {

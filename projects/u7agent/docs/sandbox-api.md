@@ -23,6 +23,7 @@ BFF が作業用ツール（`read` / `bash` / `edit` / `write` / `grep` / `find`
 | POST | `/v1/files/move` | エントリ（ファイル / ディレクトリ）を別の親へ移動。`{ from, to }` |
 | GET | `/v1/files/preview` | UTF-8テキストの取得。`?path=<root 相対>`。上限・応答は [api-files.md](api-files.md#テキストプレビュー) を参照 |
 | GET | `/v1/files/raw` | 画像 + 音声の生配信。`?path=<root 相対>`。応答ヘッダは [api-files.md](api-files.md#画像配信raw) を参照 |
+| POST | `/v1/pages/capture` | 成果物の ZIP を受け取り、撮った PNG を返す。capability は `page-capture-v1`（[browser.md](browser.md#共有物の撮影)） |
 | GET | `/v1/files/download` | 通常ファイルは生バイト、ディレクトリは ZIP（ストリーム）。`?path=<root 相対>&exclude=<名前>`（繰り返し可） |
 | GET | `/v1/files/download/check` | ダウンロードの見積り（JSON）。除外 / 上限の判定は download と同じ（`exclude` も共通） |
 | GET | `/v1/files/download/plan` | 見積りに公開前プレビュー用の一覧を足した計画（JSON）。走査と上限は download と同じ |

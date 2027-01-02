@@ -18,6 +18,7 @@
 | `PATCH` | `/api/shared-contents/:id` | 表示名の変更（200、変更後の DTO） |
 | `PUT` | `/api/shared-contents/:id/thumbnail` | サムネイルの PNG を raw で保存（200、`{ thumbnail }`） |
 | `GET` | `/api/shared-contents/:id/thumbnail` | 保存済みのサムネイル（PNG） |
+| `POST` | `/api/shared-contents/:id/thumbnail/capture` | 公開元を撮った PNG を返す（200）。保存はしない |
 | `DELETE` | `/api/shared-contents/:id/thumbnail` | サムネイルだけを外す（204） |
 | `DELETE` | `/api/shared-contents/:id` | 削除（204） |
 | `GET` | `/api/settings/cloudflare` | 登録状態（トークンは返さない） |
@@ -61,6 +62,8 @@
 - 保存の結果が不明な失敗（中継の 502 など）は「保存していない」と断定せず、クライアントは一覧を取り直して確定状態へ寄せる。`state: "not_stored"` の失敗だけを確定した不受理として扱う
 - 成功は 200 で `{ thumbnail }`。失敗は 413 / 415 / 422 / 404 / 409（同じ共有物のサムネイル操作が進行中）/ 503（実体の置き場が無い）。本文の検証失敗と 413 / 415 / 422 には `state: "not_stored"` を付ける
 - `GET` は `Content-Type: image/png` / `Content-Length` / `nosniff` と `Cache-Control: private, max-age=31536000, immutable` を返す。未設定・実体の不在は 404。実体が無い行は未設定として扱い、一覧や公開の操作を止めない
+- `POST .../capture` は公開元フォルダの今の内容を撮り、PNG を `no-store` で返す。共有物の行もサムネイルも変えない。`X-U7agent-External-Blocked: true` は、ページの外部への通信を拒否したことを表す
+- 撮影の失敗は 404（id 不明）/ 409（会話かソースが無い、内容の検査に失敗、別の撮影が進行中）/ 422（ページが別の場所へ移動した）/ 502 / 503（サンドボックスが未設定か非対応）/ 504（時間切れ）
 - `DELETE` は未設定でも 204（結果不明の再試行で 404 にしない）。共有物の削除では実体も片付け、失敗しても孤児として起動時の再照合が回収する
 - サムネイルは公開処理のロックに乗らない。公開中（`publishing`）でも保存・差し替え・解除を受け付ける
 

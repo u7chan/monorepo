@@ -96,6 +96,20 @@ export const putSharedContentThumbnail = (id: string, bytes: Uint8Array) =>
     }),
   );
 
+/** 公開元の今の内容を撮る。保存はされないので、切り抜いてから `putSharedContentThumbnail` で送る */
+export const captureSharedContentThumbnail = async (
+  id: string,
+  signal: AbortSignal,
+): Promise<{ file: File; externalBlocked: boolean }> => {
+  const res = await ensureOk(
+    fetch(`/api/shared-contents/${encodeURIComponent(id)}/thumbnail/capture`, { method: "POST", signal }),
+  );
+  return {
+    file: new File([await res.blob()], "capture.png", { type: "image/png" }),
+    externalBlocked: res.headers.get("X-U7agent-External-Blocked") === "true",
+  };
+};
+
 /** サムネイルだけを外す。未設定でも成功する（204） */
 export const deleteSharedContentThumbnail = async (id: string): Promise<void> => {
   await ensureOk(client.api["shared-contents"][":id"].thumbnail.$delete({ param: { id } }));

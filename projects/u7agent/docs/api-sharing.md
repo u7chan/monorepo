@@ -141,6 +141,7 @@
 | PATCH | `/api/shared-contents/:id` | 表示名の変更（200、変更後の DTO）。URL・状態・時刻は変えない |
 | PUT | `/api/shared-contents/:id/thumbnail` | サムネイルの PNG を raw で保存（200、`{ thumbnail }`）。形式・寸法・容量を満たさない本文は保存しない |
 | GET | `/api/shared-contents/:id/thumbnail` | 保存済みのサムネイル（PNG）。未設定は 404 |
+| POST | `/api/shared-contents/:id/thumbnail/capture` | 公開元を撮った PNG を返す（200）。保存はしない |
 | DELETE | `/api/shared-contents/:id/thumbnail` | サムネイルだけを外す（204）。未設定でも 204 |
 | DELETE | `/api/shared-contents/:id` | 削除（204）。provider 側の削除が成功してから行を消す |
 

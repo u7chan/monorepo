@@ -932,6 +932,8 @@ function registerDomainRoutes<E extends Env, S extends Schema>(app: Hono<E, S>, 
     .post("/api/shared-contents/:id/resume", appDataMutation, sharedContentRoutes.resume)
     .delete("/api/shared-contents/:id", appDataMutation, sharedContentRoutes.remove)
     .get("/api/shared-contents/:id/thumbnail", appData, sharedContentRoutes.thumbnail)
+    // 撮影は何も保存しないため appDataMutation を使わない (state: "not_stored" を返さない)
+    .post("/api/shared-contents/:id/thumbnail/capture", appData, sharedContentRoutes.captureThumbnail)
     .delete("/api/shared-contents/:id/thumbnail", appDataMutation, sharedContentRoutes.removeThumbnail)
     .post("/api/settings/content/catalog/refresh", appData, (c) => contentSettingsRoutes.refreshCatalog(c))
     .get("/api/settings/web-search", appData, webSearchSettingsRoutes.list)
