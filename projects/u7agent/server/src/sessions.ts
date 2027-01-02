@@ -72,6 +72,7 @@ import {
 import { stripAttachedFiles } from "./attachments";
 import { compactionsOf, recordCompactionOutcome } from "./compaction-view";
 import { projectSessionDiagnostics } from "./diagnostics";
+import { projectContextBreakdown } from "./context-breakdown";
 import { projectSessionAnalytics } from "./session-analytics";
 import { projectHistoryPage } from "./history-projection";
 import type { NotificationService } from "./notifications";
@@ -183,6 +184,7 @@ import type {
   RunStatus,
   SessionCompactionResult,
   SessionContextResetResponse,
+  ContextBreakdown,
   SessionAnalytics,
   SessionDiagnostics,
   SessionHistoryClearResponse,
@@ -3369,6 +3371,10 @@ export class SessionStore {
       contextWindow: contextUsageOf(record.session)?.contextWindow,
       masker: this.masker,
     });
+  }
+
+  contextBreakdown(record: SessionRecord): ContextBreakdown {
+    return projectContextBreakdown(record.session, this.masker);
   }
 
   summary(record: SessionRecord, shared?: ReadonlySet<string>): SessionSummary {

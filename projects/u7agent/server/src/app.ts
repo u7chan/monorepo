@@ -611,6 +611,7 @@ function registerDomainRoutes<E extends Env, S extends Schema>(app: Hono<E, S>, 
     // 全履歴のカーソルページ。`:id` より深いパスのため順序に依存しないが、:id の近くに置く
     .get("/api/sessions/:id/history", appData, sessionRoutes.history)
     .get("/api/sessions/:id/analytics", appData, sessionRoutes.analytics)
+    .get("/api/sessions/:id/context", appData, sessionRoutes.contextBreakdown)
     // 切り分け用のダンプ。SDK に触れず、mask 済みのイベントと状態の要約を返す
     .get("/api/sessions/:id/diagnostics", appData, sessionRoutes.diagnostics)
     // 生ログ (session.jsonl。mask 前) のダウンロード。履歴を持たない会話は 404

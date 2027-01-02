@@ -5,6 +5,7 @@ import type {
   ApproveNetworkAccessResponse,
   AskUserAnswer,
   CancelQueuedResult,
+  ContextBreakdown,
   DiscardUnsentResult,
   HistoryPage,
   ModelRef,
@@ -196,6 +197,7 @@ export function createSpaceApi(spaceId: string) {
       ),
     getSessionSkills: (id: string) => read<SessionSkillsResponse>(session.skills.$get({ param: { id } })),
     getSessionAnalytics: (id: string) => read<SessionAnalytics>(session.analytics.$get({ param: { id } })),
+    getSessionContext: (id: string) => read<ContextBreakdown>(session.context.$get({ param: { id } })),
     /** 切り分け用のダンプ。本文は含まれず、mask 済みのイベント要約を返す */
     getSessionDiagnostics: (id: string) => read<SessionDiagnostics>(session.diagnostics.$get({ param: { id } })),
     /**

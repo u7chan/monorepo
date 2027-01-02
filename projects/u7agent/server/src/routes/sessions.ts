@@ -183,6 +183,12 @@ export function createSessionRoutes({
       return c.json(store.analytics(record));
     },
 
+    contextBreakdown: async (c: Context) => {
+      const record = await resolveRecord(c);
+      if (!record) return c.json({ error: "Session not found" }, 404);
+      return c.json(store.contextBreakdown(record));
+    },
+
     updateSettings: async (c: Context, body: UpdateSessionSettingsBody) => {
       const record = await resolveRecord(c);
       if (!record) return c.json({ error: "Session not found" }, 404);

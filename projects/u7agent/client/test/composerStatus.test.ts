@@ -122,7 +122,7 @@ test("描画: 回答待ちで待機キューがあるとき、回答してもす
   assert.ok(reason > liveEnd, "活動ラベルと同じ span に置かない (折り返しを奪い合わない)");
   // 状態行 (ゲージ) を先に出しておく。無いまま indexOf を比較すると常に真になり、
   // 理由を状態行の中へ戻す退行を検知できない
-  const gauge = html.indexOf('role="progressbar"');
+  const gauge = html.indexOf("コンテキスト使用量");
   assert.ok(gauge >= 0, "ゲージを出す (下の比較の前提)");
   assert.ok(reason > gauge, "状態行より後ろ = 行の外に出す");
 

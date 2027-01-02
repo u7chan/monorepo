@@ -14,6 +14,17 @@ export function formatTokens(count: number): string {
   return `${Math.round(count / 1_000_000)}M`;
 }
 
+/** 桁をそろえて縦に並べる表記。0 と区別できるよう、丸めると 0 になる値は `<0.1k` にする */
+export function formatKiloTokens(count: number): string {
+  return count > 0 && count < 50 ? "<0.1k" : `${(count / 1000).toFixed(1)}k`;
+}
+
+export function formatShare(part: number, whole: number): string {
+  if (part <= 0 || whole <= 0) return "0%";
+  const percent = (part / whole) * 100;
+  return percent < 1 ? "<1%" : `${Math.round(percent)}%`;
+}
+
 export function formatDurationMs(ms: number): string {
   if (ms < 1000) return `${Math.round(ms)}ms`;
   if (ms < 60_000) return `${(ms / 1000).toFixed(1)}s`;

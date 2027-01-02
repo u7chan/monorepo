@@ -644,3 +644,27 @@ test("Effort を指定しない作成の途中で指定を変えても、アプ�
     held.release();
     assert.equal((await send(await creating)).reasoning_effort, "medium");
   }));
+
+test("文脈の内訳の文面は、実際にモデルへ送った system とツール定義に一致する", async () => {
+  await withReasoningBff(async ({ createSession, send, call }) => {
+    const id = await createSession();
+    const body = (await send(id)) as {
+      messages: { role: string; content: string }[];
+      tools: { function: { name: string; description: string } }[];
+    };
+    const { groups } = await call("GET", `/api/sessions/${id}/context`);
+    const items = (group: string) => groups.find((entry: any) => entry.id === group).items;
+    const sent = body.messages.find((message) => message.role === "system" || message.role === "developer");
+    for (const item of items("system").slice(0, -1)) assert.ok(sent?.content.includes(item.text), item.label);
+    assert.deepEqual(
+      items("tools")
+        .map((item: any) => item.label)
+        .sort(),
+      body.tools.map((tool) => tool.function.name).sort(),
+    );
+    assert.deepEqual(
+      items("conversation").map((item: any) => item.label),
+      ["あなたの発言", "応答・思考・ツールの呼び出し"],
+    );
+  });
+});

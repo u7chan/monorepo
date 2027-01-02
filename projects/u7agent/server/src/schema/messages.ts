@@ -185,6 +185,27 @@ export const ContextUsageSchema = z.object({
   percent: z.number().nullable(),
 });
 export type ContextUsage = z.infer<typeof ContextUsageSchema>;
+export const ContextBreakdownItemSchema = z.object({
+  label: z.string(),
+  tokens: z.number(),
+  /** モデルへ渡している文面 (マスク済み)。チャットで読める会話とツールの実行結果には付けない */
+  text: z.string().optional(),
+});
+export type ContextBreakdownItem = z.infer<typeof ContextBreakdownItemSchema>;
+export const ContextBreakdownGroupSchema = z.object({
+  id: z.enum(["system", "tools", "skills", "conversation", "toolResults"]),
+  tokens: z.number(),
+  /** ツール / Skill の個数 (`items` は前置きなど個数に数えない行も持つ) */
+  count: z.number().optional(),
+  items: z.array(ContextBreakdownItemSchema),
+});
+export type ContextBreakdownGroup = z.infer<typeof ContextBreakdownGroupSchema>;
+/** `GET /api/sessions/:id/context` の応答。`groups` は推定で、`context.tokens` があるときは和をそれに合わせる */
+export const ContextBreakdownSchema = z.object({
+  context: ContextUsageSchema.optional(),
+  groups: z.array(ContextBreakdownGroupSchema),
+});
+export type ContextBreakdown = z.infer<typeof ContextBreakdownSchema>;
 /** pi SDK の compaction_end が返す理由。entry には保存されないため DTO 側で合成する。 */
 export const CompactionReasonSchema = z.enum(["manual", "threshold", "overflow"]);
 export type CompactionReason = z.infer<typeof CompactionReasonSchema>;
