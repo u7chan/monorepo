@@ -150,13 +150,16 @@ describe("MCP 入口", () => {
     const harness = await setup(upstream.fetchImpl);
 
     try {
-      const { token } = seedConnection(harness);
+      const { token, keyId } = seedConnection(harness);
       const client = await connect(harness, token);
 
       const submitted = await client.callTool({ name: "submit_task", arguments: { text: "  調べて  " } });
 
       expect(payload(submitted)).toEqual({ runId: RUN_ID });
-      expect(upstream.calls[1]?.body).toBe(JSON.stringify({ text: "調べて" }));
+      expect(JSON.parse(upstream.calls[1]?.body ?? "")).toEqual({
+        text: "調べて",
+        source: { kind: "relay", id: keyId, label: "検証用 キー" },
+      });
 
       upstream.setSession({
         sessionId: SESSION_ID,

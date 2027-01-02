@@ -7,6 +7,7 @@ import { createAuthService } from "../src/server/auth";
 import { createConnectionService, createKeyService } from "../src/server/connections";
 import { createStore, openDatabase } from "../src/server/db";
 import { createFilesService } from "../src/server/files";
+import { createKeyIconService } from "../src/server/key-icons";
 import { createRelay } from "../src/server/relay";
 import { createUpstreamClient, type FetchLike } from "../src/server/upstream";
 
@@ -44,8 +45,9 @@ export function createHarness(
   });
   const relay = createRelay({ store, upstream, now: () => NOW });
   const files = createFilesService({ store, upstream, now: () => NOW, ...options.filesOptions });
-  const connections = createConnectionService({ store, upstream, now: () => NOW });
-  const keys = createKeyService({ store, now: () => NOW });
+  const icons = createKeyIconService({ store, upstream, now: () => NOW });
+  const connections = createConnectionService({ store, upstream, icons, now: () => NOW });
+  const keys = createKeyService({ store, icons, now: () => NOW });
 
   const app = createApp({
     auth,
@@ -54,6 +56,7 @@ export function createHarness(
     files,
     connections,
     keys,
+    icons,
     version: "test",
     now: () => NOW,
     ...(options.trustProxy ? { trustProxy: true } : { clientKey: () => "test-client" }),
@@ -68,6 +71,7 @@ export function createHarness(
     upstream,
     connections,
     keys,
+    icons,
     dataDir,
     cleanup() {
       database.close();

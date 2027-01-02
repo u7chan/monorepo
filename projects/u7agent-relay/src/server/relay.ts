@@ -80,11 +80,13 @@ export function createRelay(options: { store: Store; upstream: UpstreamClient; n
         }
 
         // 上流の GET を待つ間にキーが失効・削除されることがある。POST の直前に有効性を確かめる。
-        if (!store.isKeyActiveForConnection(keyId, connection.id)) {
+        const key = store.isKeyActiveForConnection(keyId, connection.id) ? store.getKey(keyId) : null;
+
+        if (!key) {
           throw new AdminError(401, "unauthorized");
         }
 
-        const accepted = await upstream.postMessage(connection, body);
+        const accepted = await upstream.postMessage(connection, body, { kind: "relay", id: key.id, label: key.name });
         const urls = sessionUrls(connection);
 
         // 上流のキューに積まれた投稿は実行 ID を持たない。呼び出し側は会話を開いて確認する。

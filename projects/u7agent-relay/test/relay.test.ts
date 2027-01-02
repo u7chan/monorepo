@@ -130,7 +130,7 @@ describe("中継 API", () => {
     const harness = await setup(upstream.fetchImpl);
 
     try {
-      const { token } = seedConnection(harness);
+      const { token, keyId } = seedConnection(harness);
 
       const posted = await harness.app.request("/v1/messages", {
         method: "POST",
@@ -144,7 +144,10 @@ describe("中継 API", () => {
       expect(upstream.calls[1]?.url).toBe(
         `https://agent.example.com/api/sessions/${SESSION_ID}/messages?spaceId=${SPACE_ID}`,
       );
-      expect(upstream.calls[1]?.body).toBe(JSON.stringify({ text: "調べて" }));
+      expect(JSON.parse(upstream.calls[1]?.body ?? "")).toEqual({
+        text: "調べて",
+        source: { kind: "relay", id: keyId, label: "検証用 キー" },
+      });
 
       upstream.setSession({
         sessionId: SESSION_ID,

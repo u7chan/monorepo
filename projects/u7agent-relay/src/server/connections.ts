@@ -1,5 +1,6 @@
 import type { ApiKeyRecord, ConnectionRecord, Store } from "./db";
 import { AdminError } from "./errors";
+import type { KeyIconService } from "./key-icons";
 import { createToken, hashToken, tokenPrefix } from "./keys";
 import { parseOrigin, parseSessionUrl, parseSpaceId, type ConnectionTarget } from "./targets";
 import type { UpstreamClient } from "./upstream";
@@ -33,8 +34,13 @@ export type ConnectionView = {
 
 export type ConnectionService = ReturnType<typeof createConnectionService>;
 
-export function createConnectionService(options: { store: Store; upstream: UpstreamClient; now: () => number }) {
-  const { store, upstream, now } = options;
+export function createConnectionService(options: {
+  store: Store;
+  upstream: UpstreamClient;
+  icons: KeyIconService;
+  now: () => number;
+}) {
+  const { store, upstream, icons, now } = options;
 
   function view(connection: ConnectionRecord): ConnectionView {
     return {
@@ -117,14 +123,19 @@ export function createConnectionService(options: { store: Store; upstream: Upstr
       return updated;
     },
 
-    remove(id: string): { deletedKeys: number } {
-      if (!store.getConnection(id)) {
+    async remove(id: string): Promise<{ deletedKeys: number }> {
+      const connection = store.getConnection(id);
+
+      if (!connection) {
         throw new AdminError(404, "connection_not_found");
       }
 
       const deletedKeys = store.countKeys(id);
 
+      const iconKeys = store.listKeys().filter((key) => key.connectionId === id && key.icon !== null);
+
       store.deleteConnection(id);
+      await Promise.all(iconKeys.map((key) => icons.sync(key.id, connection)));
 
       return { deletedKeys };
     },
@@ -163,12 +174,17 @@ export type KeyView = {
   createdAt: number;
   lastUsedAt: number | null;
   revokedAt: number | null;
+  /** 中継自身のパス。画像の差し替えで変わる値を付け、表示中の画像も読み直させる。 */
+  iconUrl?: string;
+  /** 最後の反映が成功したか。アイコンが無いキーは反映するものが無いので true。 */
+  iconUploaded: boolean;
+  iconUploadError: string | null;
 };
 
 export type KeyService = ReturnType<typeof createKeyService>;
 
-export function createKeyService(options: { store: Store; now: () => number }) {
-  const { store, now } = options;
+export function createKeyService(options: { store: Store; icons: KeyIconService; now: () => number }) {
+  const { store, icons, now } = options;
 
   function toView(key: ApiKeyRecord): KeyView {
     return {
@@ -179,6 +195,9 @@ export function createKeyService(options: { store: Store; now: () => number }) {
       createdAt: key.createdAt,
       lastUsedAt: key.lastUsedAt,
       revokedAt: key.revokedAt,
+      ...(key.icon ? { iconUrl: `/api/keys/${key.id}/icon?v=${key.icon.updatedAt}` } : {}),
+      iconUploaded: key.icon?.uploaded ?? true,
+      iconUploadError: key.icon?.lastError ?? null,
     };
   }
 
@@ -192,6 +211,8 @@ export function createKeyService(options: { store: Store; now: () => number }) {
     list(): KeyView[] {
       return store.listKeys().map(toView);
     },
+
+    view,
 
     /** 平文は返り値のときだけ。保存するのは SHA-256 で、画面を閉じたら再表示できない。 */
     create(input: { name: string; connectionId: string }): { key: KeyView; token: string } {
@@ -241,12 +262,20 @@ export function createKeyService(options: { store: Store; now: () => number }) {
       return revoked;
     },
 
-    remove(id: string): void {
-      if (!store.getKey(id)) {
+    async remove(id: string): Promise<void> {
+      const key = store.getKey(id);
+
+      if (!key) {
         throw new AdminError(404, "key_not_found");
       }
 
+      const connection = store.getConnection(key.connectionId);
+
       store.deleteKey(id);
+
+      if (key.icon && connection) {
+        await icons.sync(id, connection);
+      }
     },
   };
 }

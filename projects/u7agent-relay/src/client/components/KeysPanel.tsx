@@ -4,12 +4,13 @@ import { formatDateTime, formatRelative } from "../format";
 import { useAction } from "../use-action";
 import { ConfirmDialog, Dialog, FormError } from "./Dialog";
 import { Icon } from "./Icon";
+import { IconDialog, IconField, KeyAvatar } from "./KeyIcon";
 import { PanelHead } from "./PanelHead";
 
 type OpenDialog =
   | { type: "create" }
   | { type: "token"; name: string; token: string }
-  | { type: "revoke" | "delete"; key: KeyView };
+  | { type: "revoke" | "delete" | "icon"; key: KeyView };
 
 export function KeysPanel(props: {
   connections: ConnectionView[];
@@ -59,9 +60,12 @@ export function KeysPanel(props: {
         <ul class="list">
           {props.keys.map((key) => (
             <li key={key.id} class={key.revokedAt === null ? "item" : "item inactive"}>
-              <div class="item-main">
-                <h2>{key.name}</h2>
-                <p class="sub">{formatDateTime(key.createdAt)} に発行</p>
+              <div class="item-main with-avatar">
+                <KeyAvatar src={key.iconUrl} />
+                <div>
+                  <h2>{key.name}</h2>
+                  <p class="sub">{formatDateTime(key.createdAt)} に発行</p>
+                </div>
               </div>
               <dl class="facts">
                 <div>
@@ -79,8 +83,13 @@ export function KeysPanel(props: {
               </dl>
               <div class="item-status">
                 {key.revokedAt === null ? <span class="badge ok">有効</span> : <span class="badge neutral">失効</span>}
+                {key.iconUploaded ? null : <span class="badge warn">アイコン未反映</span>}
               </div>
               <div class="item-actions">
+                <button class="button" type="button" onClick={() => setDialog({ type: "icon", key })}>
+                  <Icon name="image" />
+                  アイコン
+                </button>
                 {key.revokedAt === null ? (
                   <button class="button" type="button" onClick={() => setDialog({ type: "revoke", key })}>
                     <Icon name="block" />
@@ -111,6 +120,9 @@ export function KeysPanel(props: {
       ) : null}
       {dialog?.type === "token" ? (
         <TokenDialog key="token" name={dialog.name} token={dialog.token} onClose={close} />
+      ) : null}
+      {dialog?.type === "icon" ? (
+        <IconDialog key="icon" target={dialog.key} onClose={close} onDone={finish} onError={props.onError} />
       ) : null}
       {dialog?.type === "revoke" ? (
         <ConfirmDialog
@@ -151,13 +163,14 @@ function CreateDialog(props: {
   onError: (error: unknown) => void;
 }) {
   const [name, setName] = useState("");
+  const [icon, setIcon] = useState<string | null>(null);
   const [connectionId, setConnectionId] = useState(props.connections[0]?.id ?? "");
   const { busy, error, run } = useAction(props.onError);
 
   const submit = (event: Event) => {
     event.preventDefault();
     void run(async () => {
-      const result = await createKey(name, connectionId);
+      const result = await createKey(name, connectionId, icon);
       props.onCreated(result.key.name, result.token);
     });
   };
@@ -186,6 +199,7 @@ function CreateDialog(props: {
           </select>
           <small>発行したキーの接続先は後から変えられません。</small>
         </label>
+        <IconField value={icon} disabled={busy} onChange={setIcon} />
         <FormError message={error} />
         <div class="dialog-actions">
           <button class="button" type="button" disabled={busy} onClick={props.onClose}>

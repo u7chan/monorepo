@@ -45,6 +45,19 @@ const PATHS = {
     </>
   ),
   check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
+  user: (
+    <>
+      <circle cx="12" cy="8.5" r="3.5" />
+      <path d="M5 20a7 7 0 0 1 14 0" />
+    </>
+  ),
+  image: (
+    <>
+      <rect x="4" y="4" width="16" height="16" rx="2.5" />
+      <circle cx="9" cy="9.5" r="1.5" />
+      <path d="m5 17 4.5-4 3 2.5L16 12l4 3.5" />
+    </>
+  ),
   chevron: <path d="m6 9 6 6 6-6" />,
 } satisfies Record<string, ComponentChildren>;
 

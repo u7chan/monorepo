@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { createUpstreamClient, type FetchLike } from "../src/server/upstream";
 
 const TARGET = { origin: "https://agent.example.com", sessionId: "0123456789", spaceId: "default" };
+const SOURCE = { kind: "relay", id: "ab12cd34", label: "Muse" } as const;
 const RUN_ID = "fedcba9876543210";
 
 function respond(body: unknown, status = 200): typeof fetch {
@@ -54,7 +55,7 @@ describe("upstream", () => {
       fetchImpl: respond({ sessionId: "aaaaaaaaaa", queued: false, runId: RUN_ID }, 202),
     });
 
-    await expect(upstream.postMessage(TARGET, "hello")).rejects.toMatchObject({
+    await expect(upstream.postMessage(TARGET, "hello", SOURCE)).rejects.toMatchObject({
       status: 502,
       code: "upstream_mismatch",
     });
@@ -65,7 +66,7 @@ describe("upstream", () => {
       fetchImpl: respond({ sessionId: "aaaaaaaaaa", queued: true }, 202),
     });
 
-    await expect(upstream.postMessage(TARGET, "hello")).rejects.toMatchObject({
+    await expect(upstream.postMessage(TARGET, "hello", SOURCE)).rejects.toMatchObject({
       status: 502,
       code: "upstream_mismatch",
     });
