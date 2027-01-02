@@ -1,0 +1,128 @@
+import { describe, expect, test } from "bun:test"
+import {
+  AssetStoreError,
+  createAssetStore,
+  detectModelFormat,
+} from "../src/store/assetStore"
+import { createSceneStore, SceneStoreError } from "../src/store/sceneStore"
+import { createSamplePyramidGlb } from "./helpers"
+
+describe("AssetStore", () => {
+  test("GLB マジックバイトと拡張子から形式を判定できる", () => {
+    const glb = createSamplePyramidGlb()
+    expect(detectModelFormat(glb)).toBe("glb")
+    expect(
+      detectModelFormat(new TextEncoder().encode("v 0 0 0\n"), "a.obj"),
+    ).toBe("obj")
+    expect(detectModelFormat(new TextEncoder().encode("solid foo\n"))).toBe(
+      "stl",
+    )
+  })
+
+  test("サイズ上限超過・LRU 退避・TTL 期限切れが機能する", () => {
+    let clock = 1_000
+    const store = createAssetStore({
+      maxAssetBytes: 100,
+      maxStoreBytes: 150,
+      ttlMs: 500,
+      now: () => clock,
+    })
+
+    const small = new TextEncoder().encode(
+      "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n",
+    )
+    const a1 = store.put(small, { filename: "a.obj" })
+    expect(store.get(a1.assetId)?.format).toBe("obj")
+
+    // 上限超過
+    expect(() =>
+      store.put(new Uint8Array(120), { filename: "big.glb" }),
+    ).toThrow(AssetStoreError)
+
+    // LRU 退避 (合計 150B を超えるように 80B を2つ入れる)
+    const p1 = new TextEncoder().encode(`# ${"a".repeat(75)}\nv 0 0 0`)
+    const p2 = new TextEncoder().encode(`# ${"b".repeat(75)}\nv 0 0 0`)
+    const b1 = store.put(p1, { filename: "p1.obj" })
+    const b2 = store.put(p2, { filename: "p2.obj" })
+    expect(store.get(b1.assetId)).toBeUndefined()
+    expect(store.get(b2.assetId)).toBeDefined()
+
+    // TTL 期限切れ
+    clock += 600
+    expect(store.get(b2.assetId)).toBeUndefined()
+    expect(store.stats().count).toBe(0)
+  })
+})
+
+describe("SceneStore", () => {
+  function makeStores() {
+    const assetStore = createAssetStore({
+      maxAssetBytes: 1024 * 1024,
+      maxStoreBytes: 4 * 1024 * 1024,
+      ttlMs: 60_000,
+    })
+    const sceneStore = createSceneStore({
+      assetStore,
+      allowedAssetRoots: [],
+      maxBase64Bytes: 1024,
+      maxInlineVertices: 10,
+      maxRevisions: 3,
+      ttlMs: 60_000,
+    })
+    return { assetStore, sceneStore }
+  }
+
+  test("リビジョンリングバッファと未コミット時のロールバックが機能する", () => {
+    const { sceneStore } = makeStores()
+    const loaded = sceneStore.load({
+      source: {
+        kind: "primitives",
+        items: [{ name: "box1", shape: "box" }],
+      },
+    })
+    expect(loaded.revision).toBe(1)
+
+    // preparePatch を commit しなければリビジョンは進まない
+    const prepared = sceneStore.preparePatch(loaded.sceneId, [
+      { op: "set_transform", name: "box1", position: [1, 0, 0] },
+    ])
+    expect(prepared.nextRevision).toBe(2)
+    expect(sceneStore.resolveRevision(loaded.sceneId).revision).toBe(1)
+
+    // 3 回パッチをコミットすると maxRevisions=3 により rev1 が押し出される
+    sceneStore.patch(loaded.sceneId, [
+      { op: "set_transform", name: "box1", position: [1, 0, 0] },
+    ])
+    sceneStore.patch(loaded.sceneId, [
+      { op: "set_transform", name: "box1", position: [2, 0, 0] },
+    ])
+    const rev4 = sceneStore.patch(loaded.sceneId, [
+      { op: "set_transform", name: "box1", position: [3, 0, 0] },
+    ])
+    expect(rev4.revision).toBe(4)
+    expect(
+      sceneStore.resolveRevision(loaded.sceneId).availableRevisions,
+    ).toEqual([2, 3, 4])
+    expect(() => sceneStore.resolveRevision(loaded.sceneId, 1)).toThrow(
+      SceneStoreError,
+    )
+  })
+
+  test("local_file の既定無効と頂点インデックス範囲外を拒否する", () => {
+    const { sceneStore } = makeStores()
+
+    expect(() =>
+      sceneStore.resolveOneShot({ kind: "local_file", path: "/etc/passwd" }),
+    ).toThrow(SceneStoreError)
+
+    expect(() =>
+      sceneStore.resolveOneShot({
+        kind: "mesh",
+        mesh: {
+          positions: [0, 0, 0, 1, 0, 0, 0, 1, 0],
+          indices: [0, 1, 5],
+        },
+      }),
+    ).toThrow(SceneStoreError)
+  })
+})
