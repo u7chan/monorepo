@@ -154,6 +154,7 @@ test("runtime info は git-config-v1 と準備結果を返す", { skip: !CAN_RUN
     "no-follow-parents-v1",
     "copy-dir-v1",
     "dangerous-files-v1",
+    "page-capture-v1",
   ]);
   assert.equal(info.gitConfig.state, "ready");
   assert.equal(info.gitConfig.path, join(home, ".config/u7agent", GIT_CONFIG_FILENAME));

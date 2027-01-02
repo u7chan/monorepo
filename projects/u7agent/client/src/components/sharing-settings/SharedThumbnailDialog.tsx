@@ -9,6 +9,7 @@ import {
   panThumbnailCrop,
   sharedContentThumbnailUrl,
   THUMBNAIL_DROP_EXTRA_NOTE,
+  thumbnailCaptureNote,
   thumbnailKeyStep,
   thumbnailMaxZoom,
   THUMBNAIL_ASPECT,
@@ -21,7 +22,7 @@ import {
   type ThumbnailSource,
 } from "../../lib/sharedThumbnailFile";
 import type { SharedContentResponse } from "../../types";
-import { ImageIcon } from "../icons";
+import { GlobeIcon, ImageIcon } from "../icons";
 import { LoadingMark } from "../LoadingMark";
 
 /**
@@ -38,6 +39,8 @@ export type SharedThumbnailDialogProps = {
   onClose: () => void;
   /** 保存。失敗した理由は BFF の固定文言をそのまま返し、ダイアログ内に出す */
   onSave: (bytes: Uint8Array) => Promise<{ ok: boolean; message?: string }>;
+  /** 公開元を撮る。保存はせず、選んだ画像と同じ切り抜きへ渡す */
+  onCapture: (signal: AbortSignal) => Promise<{ file: File; externalBlocked: boolean }>;
   onClear: () => Promise<{ ok: boolean; message?: string }>;
 };
 
@@ -45,7 +48,14 @@ export type SharedThumbnailDialogProps = {
  * サムネイルを選び 16:10 で切り抜いて保存するダイアログ。位置はドラッグ / タッチ / 矢印キー、倍率は
  * スライダーか +/- で調整する。未保存で閉じれば既存の画像は変わらない (ドロップもこの面へ合流)。
  */
-export function SharedThumbnailDialog({ item, dropped, onClose, onSave, onClear }: SharedThumbnailDialogProps) {
+export function SharedThumbnailDialog({
+  item,
+  dropped,
+  onClose,
+  onSave,
+  onCapture,
+  onClear,
+}: SharedThumbnailDialogProps) {
   const confirm = useConfirm();
   const shellRef = useRef<ModalDialogHandle | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -53,14 +63,16 @@ export function SharedThumbnailDialog({ item, dropped, onClose, onSave, onClear 
   const closeRef = useRef<HTMLButtonElement>(null);
   const [source, setSource] = useState<ThumbnailSource | null>(null);
   const [crop, setCrop] = useState<ThumbnailCrop>(INITIAL_THUMBNAIL_CROP);
-  const [busy, setBusy] = useState<"reading" | "saving" | "clearing" | null>(null);
+  const [busy, setBusy] = useState<"reading" | "capturing" | "saving" | "clearing" | null>(null);
   const [error, setError] = useState<string | undefined>(undefined);
   // 落とした画像を 1 枚だけ使った理由。選び直したら消す
   const [notice, setNotice] = useState<string | undefined>(undefined);
+  const captureRef = useRef<AbortController | null>(null);
   const dragRef = useRef<{ x: number; y: number; crop: ThumbnailCrop } | null>(null);
 
   useEffect(() => {
     closeRef.current?.focus();
+    return () => captureRef.current?.abort();
   }, []);
 
   // デコードしたビットマップは明示的に解放する（2 MiB 上限でも元画像は大きいことがある）
@@ -88,6 +100,23 @@ export function SharedThumbnailDialog({ item, dropped, onClose, onSave, onClear 
       setNotice(note);
     } catch (pickError) {
       setError(messageFor(pickError));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const capture = async () => {
+    if (busy !== null) return;
+    const controller = new AbortController();
+    captureRef.current = controller;
+    setError(undefined);
+    setNotice(undefined);
+    setBusy("capturing");
+    try {
+      const { file, externalBlocked } = await onCapture(controller.signal);
+      if (!controller.signal.aborted) await pick(file, thumbnailCaptureNote(externalBlocked));
+    } catch (captureError) {
+      if (!controller.signal.aborted) setError(messageFor(captureError));
     } finally {
       setBusy(null);
     }
@@ -256,10 +285,21 @@ export function SharedThumbnailDialog({ item, dropped, onClose, onSave, onClear 
               <ImageIcon />
               {source === null ? (current === null ? "画像を選ぶ" : "画像を変える") : "別の画像を選ぶ"}
             </button>
-            {busy === "reading" ? (
-              <span className="flex items-center gap-1.5 text-2xs text-ink-muted">
+            <button
+              type="button"
+              onClick={() => {
+                void capture();
+              }}
+              disabled={busy !== null}
+              className="btn-quiet singleColumn:min-h-11"
+            >
+              <GlobeIcon />
+              公開元から撮る
+            </button>
+            {busy === "reading" || busy === "capturing" ? (
+              <span role="status" className="flex items-center gap-1.5 text-2xs text-ink-muted">
                 <LoadingMark />
-                読み込んでいます。
+                {busy === "capturing" ? "撮影しています。" : "読み込んでいます。"}
               </span>
             ) : null}
           </div>

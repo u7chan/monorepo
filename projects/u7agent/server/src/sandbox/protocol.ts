@@ -161,6 +161,12 @@ export const SANDBOX_COPY_DIR_CAPABILITY = "copy-dir-v1";
  */
 export const SANDBOX_DANGEROUS_FILES_CAPABILITY = "dangerous-files-v1";
 
+/** `POST /v1/pages/capture` を受け付ける capability 名 */
+export const SANDBOX_PAGE_CAPTURE_CAPABILITY = "page-capture-v1";
+
+/** 撮影の応答で、ページの外部への通信を拒否したかを表すヘッダ。本文は PNG だけにする */
+export const SANDBOX_EXTERNAL_BLOCKED_HEADER = "x-u7agent-external-blocked";
+
 /** サンドボックスが返す capability の全体。`/healthz` と `/v1/runtime/info` が同じ一覧を返す */
 export const SANDBOX_CAPABILITIES: readonly string[] = [
   SANDBOX_GIT_CONFIG_CAPABILITY,
@@ -168,6 +174,7 @@ export const SANDBOX_CAPABILITIES: readonly string[] = [
   SANDBOX_NO_FOLLOW_PARENTS_CAPABILITY,
   SANDBOX_COPY_DIR_CAPABILITY,
   SANDBOX_DANGEROUS_FILES_CAPABILITY,
+  SANDBOX_PAGE_CAPTURE_CAPABILITY,
 ];
 
 /** bash 実行ごとに受け取る identity。両方揃っているものだけを受け付ける */

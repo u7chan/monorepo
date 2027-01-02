@@ -21,7 +21,7 @@ import { createZipStream } from "../src/sandbox/zip";
 import type { EventEntry, SessionPayload, ToolCall } from "../src/schema";
 import { SECRET_KEY_BYTES, SECRET_MASTER_KEY_ENV } from "../src/secret-crypto";
 import type { SharedContentRow } from "../src/shared-content-repository";
-import { contentTypeFor } from "../src/shared-contents";
+import { contentTypeFor } from "../src/static-asset-types";
 import type { PiSessionEvent, PiSessionEventListener, PiSessionLike } from "../src/sessions";
 import { jsonBody, jsonPost, jsonPut } from "./http-helpers";
 import { createSessionAt } from "./session-at";

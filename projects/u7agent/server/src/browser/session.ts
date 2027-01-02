@@ -40,6 +40,8 @@ export interface BrowserSession {
 export interface OpenBrowserSessionOptions {
   deadlineMs?: number;
   viewport?: { width: number; height: number };
+  /** 通信先をこの呼び出しの `ports.fixture` だけに絞る。信頼しないページを開く撮影が使う */
+  onlyFixture?: boolean;
   log?: (message: string) => void;
 }
 
@@ -109,11 +111,13 @@ export async function openBrowserSession(options: OpenBrowserSessionOptions = {}
     }, deadlineMs);
     timer.unref();
 
-    launching = chromium.launch({ headless: true, args: browserArguments(proxy.server), timeout: deadlineMs });
+    const onlyPort = options.onlyFixture ? ports.fixture : undefined;
+    const args = browserArguments(proxy.server, onlyPort);
+    launching = chromium.launch({ headless: true, args, timeout: deadlineMs });
     browser = await launching;
     launching = undefined;
     context = await browser.newContext({ viewport, serviceWorkers: "block" });
-    await installReachPolicy(context);
+    await installReachPolicy(context, onlyPort);
     if (timedOut) throw new CallDeadlineError(deadlineMs);
     const page = await context.newPage();
     return {

@@ -42,6 +42,21 @@ test("isAllowedUrl はループバックの別名と外部を拒否する", () =
   }
 });
 
+test("ポートを絞ると、ほかのループバックと表記違いも拒否する", () => {
+  assert.equal(isAllowedUrl("http://127.0.0.1:18101/a", 18101), true);
+  for (const url of [
+    "http://127.0.0.1:8080/",
+    "http://localhost:18101/",
+    "http://127.0.0.1/",
+    "https://example.com/",
+  ]) {
+    assert.equal(isAllowedUrl(url, 18101), false, url);
+  }
+  assert.ok(
+    browserArguments("http://127.0.0.1:18100", 18101).includes("--proxy-bypass-list=<-loopback>;127.0.0.1:18101"),
+  );
+});
+
 test("isAllowedUrl は通信ではない scheme を外部到達として扱わない", () => {
   for (const url of ["data:text/html,ok", "about:blank", "blob:http://127.0.0.1/id", "file:///etc/hostname"]) {
     assert.equal(isAllowedUrl(url), true, url);

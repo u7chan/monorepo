@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { captureSharedContentThumbnail } from "../../api/shared";
 import { useConfirm, usePrompt } from "../ConfirmProvider";
 import { useMessageCopy } from "../../hooks/useMessageCopy";
 import type { SharedContentsManager } from "../../hooks/useSharedContentsManager";
@@ -251,6 +252,7 @@ export function SharedContentsTab({
           dropped={thumbnailEdit?.dropped ?? null}
           onClose={() => setThumbnailEdit(null)}
           onSave={(bytes) => contents.setThumbnail(thumbnailTarget.id, bytes)}
+          onCapture={(signal) => captureSharedContentThumbnail(thumbnailTarget.id, signal)}
           onClear={() => contents.clearThumbnail(thumbnailTarget.id)}
         />
       )}

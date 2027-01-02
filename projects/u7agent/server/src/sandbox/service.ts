@@ -43,6 +43,7 @@ import { createWorkspaceDirectory, relativeToRoot, resolveWorkspaceDirectory } f
 import { GIT_INFO_TIMEOUT_MS, readWorkspaceGitInfo } from "./git-info";
 import { readHandoffFile, rollbackHandoffText, writeHandoffText } from "./handoff-file";
 import { openedFilePath, readScopedImageInput } from "./image-input";
+import { createPageCapture } from "./page-capture";
 import { scanListenerRange, scanListeners } from "./process-scan";
 import {
   DRY_RUN_QUERY_ERROR,
@@ -54,6 +55,7 @@ import {
   parseTrueOnlyQuery,
   RECURSIVE_QUERY_ERROR,
   SANDBOX_CAPABILITIES,
+  SANDBOX_EXTERNAL_BLOCKED_HEADER,
   SANDBOX_MAX_HANDOFF_BYTES,
   SANDBOX_MAX_LISTENER_RANGE_PORTS,
   SANDBOX_MAX_UPLOAD_BYTES,
@@ -174,6 +176,11 @@ export function createSandboxService(options: SandboxServiceOptions): SandboxSer
   };
   const tools = createToolExecution(rootCwd, gitPath, options, skillCrud.gate);
   const skillSources = createSkillSourceStore(skillCrud);
+  const capturePage = createPageCapture({
+    limits: archiveLimits,
+    homeDir: options.homeDir,
+    resolveLandlockExec: options.resolveLandlockExec,
+  });
 
   const app = new Hono();
 
@@ -656,6 +663,18 @@ export function createSandboxService(options: SandboxServiceOptions): SandboxSer
         }),
       );
       return c.json(uploaded, 201);
+    } catch (error) {
+      return routeError(c, error, 500);
+    }
+  });
+
+  app.post("/v1/pages/capture", async (c) => {
+    try {
+      const { image, externalBlocked } = await capturePage(c.req.raw.body, c.req.raw.signal);
+      return c.body(new Uint8Array(image), 200, {
+        "Content-Type": "image/png",
+        [SANDBOX_EXTERNAL_BLOCKED_HEADER]: String(externalBlocked),
+      });
     } catch (error) {
       return routeError(c, error, 500);
     }

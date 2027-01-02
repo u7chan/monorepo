@@ -114,6 +114,24 @@ export function createSharedContentRoutes({ sharedContents }: { sharedContents: 
       }
     },
 
+    /** 公開元を撮った PNG を返すだけで、何も保存しない。見た目が公開先と違い得ることはヘッダで伝える */
+    captureThumbnail: async (c: Context) => {
+      try {
+        const { image, externalBlocked } = await sharedContents.captureThumbnail(
+          c.req.param("id") ?? "",
+          c.req.raw.signal,
+        );
+        return c.body(new Uint8Array(image), 200, {
+          "Content-Type": SHARED_THUMBNAIL_MIME,
+          "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff",
+          "X-U7agent-External-Blocked": String(externalBlocked),
+        });
+      } catch (error) {
+        return readFailure(c, error);
+      }
+    },
+
     /** サムネイルだけを外す。未設定でも 204（結果不明の再試行で 404 にしない） */
     removeThumbnail: async (c: Context) => {
       try {

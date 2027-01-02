@@ -1,0 +1,83 @@
+/**
+ * 共有する成果物の撮影プロセス (docs/browser.md#共有物の撮影)。引数のフォルダを配信して撮り、結果を JSON で stdout へ返す。
+ * ページは信頼しないので、読み取りが制限されていなければ開かない。
+ */
+import { readdir } from "node:fs/promises";
+import { ConcurrencyLimitError } from "./concurrency";
+import {
+  CAPTURE_DEADLINE_MS,
+  CAPTURE_MAX_IMAGE_BYTES,
+  CAPTURE_READY_TIMEOUT_MS,
+  CAPTURE_SETTLE_MS,
+  CAPTURE_VIEWPORT,
+  type CaptureFailure,
+  type CaptureOutput,
+} from "./capture-protocol";
+import { isAllowedUrl } from "./policy";
+import { openBrowserSession, type BrowserSession } from "./session";
+import { serveStaticSite } from "./static-site";
+
+class CaptureError extends Error {
+  constructor(readonly reason: CaptureFailure) {
+    super(reason);
+    this.name = "CaptureError";
+  }
+}
+
+async function assertReadsRestricted(): Promise<void> {
+  const readable = await readdir("/").then(
+    () => true,
+    () => false,
+  );
+  if (readable) throw new CaptureError("unrestricted");
+}
+
+async function shoot(session: BrowserSession, url: string): Promise<CaptureOutput> {
+  const { page, context, ports } = session;
+  let externalBlocked = false;
+  context.on("request", (request) => {
+    if (!isAllowedUrl(request.url(), ports.fixture)) externalBlocked = true;
+  });
+  const response = await page.goto(url, { waitUntil: "domcontentloaded", timeout: CAPTURE_READY_TIMEOUT_MS });
+  // 読み込みが終わり切らないページも、その時点の見た目で撮る
+  await page.waitForLoadState("load", { timeout: CAPTURE_READY_TIMEOUT_MS }).catch(() => {});
+  await page.waitForTimeout(CAPTURE_SETTLE_MS);
+  if (!page.url().startsWith(url)) throw new CaptureError("left_site");
+  if (response?.ok() !== true) throw new CaptureError("failed");
+  const image = await page.screenshot({ type: "png", animations: "disabled" });
+  if (image.byteLength > CAPTURE_MAX_IMAGE_BYTES) throw new CaptureError("failed");
+  return { image: image.toString("base64"), externalBlocked: externalBlocked || session.denials.length > 0 };
+}
+
+async function capture(dir: string): Promise<CaptureOutput> {
+  await assertReadsRestricted();
+  const session = await openBrowserSession({
+    deadlineMs: CAPTURE_DEADLINE_MS,
+    viewport: CAPTURE_VIEWPORT,
+    onlyFixture: true,
+  });
+  try {
+    const site = await serveStaticSite(dir, session.ports.fixture);
+    try {
+      return await shoot(session, site.url);
+    } finally {
+      await site.close();
+    }
+  } catch (error) {
+    throw session.timedOut ? new CaptureError("timeout") : error;
+  } finally {
+    await session.close();
+  }
+}
+
+function failureOf(error: unknown): CaptureFailure {
+  if (error instanceof CaptureError) return error.reason;
+  if (error instanceof ConcurrencyLimitError) return "busy";
+  process.stderr.write(`u7agent-capture: ${error instanceof Error ? error.message : String(error)}\n`);
+  return "failed";
+}
+
+const output: CaptureOutput | { error: CaptureFailure } = await capture(process.argv[2] ?? "").catch((error) => ({
+  error: failureOf(error),
+}));
+process.stdout.write(JSON.stringify(output), () => process.exit(0));

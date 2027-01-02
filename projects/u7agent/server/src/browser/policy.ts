@@ -21,8 +21,20 @@ export const BROWSER_ARGUMENTS = [
 
 export const REACH_DENIED_MESSAGE = "u7agent-browser: ループバック以外への通信は拒否します";
 
-/** ブラウザへ渡す起動引数。proxy の設定値と、常に付ける引数を 1 か所で組み立てる */
-export function browserArguments(proxyServer: string): string[] {
+/**
+ * ブラウザへ渡す起動引数。`onlyPort` を渡すと、ほかのループバックも含めて `127.0.0.1:<onlyPort>` 以外を通さない。
+ */
+export function browserArguments(proxyServer: string, onlyPort?: number): string[] {
+  if (onlyPort !== undefined) {
+    return [
+      `--proxy-server=${proxyServer}`,
+      `--proxy-bypass-list=<-loopback>;127.0.0.1:${onlyPort}`,
+      // WebRTC の UDP と名前解決は proxy も Landlock も通らない
+      "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+      "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1",
+      ...BROWSER_ARGUMENTS,
+    ];
+  }
   return [`--proxy-server=${proxyServer}`, `--proxy-bypass-list=${PROXY_BYPASS_LIST}`, ...BROWSER_ARGUMENTS];
 }
 
@@ -34,7 +46,7 @@ export function isLoopbackHost(host: string): boolean {
  * ループバック以外への通信を拒否する。`data:` をはじめネットワーク以外の scheme は外部到達ではないため対象外。
  * 解釈できない URL は拒否側へ倒す。
  */
-export function isAllowedUrl(rawUrl: string): boolean {
+export function isAllowedUrl(rawUrl: string, onlyPort?: number): boolean {
   let url: URL;
   try {
     url = new URL(rawUrl);
@@ -42,16 +54,17 @@ export function isAllowedUrl(rawUrl: string): boolean {
     return false;
   }
   if (!["http:", "https:", "ws:", "wss:"].includes(url.protocol)) return true;
+  if (onlyPort !== undefined) return url.hostname === "127.0.0.1" && url.port === String(onlyPort);
   return isLoopbackHost(url.hostname);
 }
 
-function handleRequest(route: Route): Promise<void> | void {
-  if (isAllowedUrl(route.request().url())) return route.continue();
+function handleRequest(route: Route, onlyPort: number | undefined): Promise<void> | void {
+  if (isAllowedUrl(route.request().url(), onlyPort)) return route.continue();
   return route.abort("blockedbyclient");
 }
 
-function handleWebSocket(route: WebSocketRoute): void {
-  if (isAllowedUrl(route.url())) {
+function handleWebSocket(route: WebSocketRoute, onlyPort: number | undefined): void {
+  if (isAllowedUrl(route.url(), onlyPort)) {
     route.connectToServer();
     return;
   }
@@ -60,7 +73,7 @@ function handleWebSocket(route: WebSocketRoute): void {
 }
 
 /** context 単位で張る (page ごとではなく、popup を含む context 全体へ効かせる) */
-export async function installReachPolicy(context: BrowserContext): Promise<void> {
-  await context.route("**", handleRequest);
-  await context.routeWebSocket("**", handleWebSocket);
+export async function installReachPolicy(context: BrowserContext, onlyPort?: number): Promise<void> {
+  await context.route("**", (route) => handleRequest(route, onlyPort));
+  await context.routeWebSocket("**", (route) => handleWebSocket(route, onlyPort));
 }

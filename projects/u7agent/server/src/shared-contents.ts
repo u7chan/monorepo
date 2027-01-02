@@ -26,11 +26,14 @@ import type {
   SandboxCapabilityClient,
   SandboxDetectionOptions,
   SandboxDownloadPlanClient,
+  SandboxPageCaptureClient,
+  SandboxPageCaptureResult,
   SandboxWorkspaceClient,
 } from "./sandbox/client";
 import {
   ARCHIVE_EXCLUDE_TOO_MANY_ERROR,
   SANDBOX_DANGEROUS_FILES_CAPABILITY,
+  SANDBOX_PAGE_CAPTURE_CAPABILITY,
   SANDBOX_NO_FOLLOW_PARENTS_CAPABILITY,
   type SandboxDownloadPlan,
 } from "./sandbox/protocol";
@@ -54,6 +57,8 @@ import {
   type SharedThumbnailEntry,
   type SharedThumbnailStore,
 } from "./shared-thumbnails";
+import { contentTypeFor } from "./static-asset-types";
+import { createZipStream } from "./sandbox/zip";
 import {
   effectiveSharedContentExcludeNames,
   layerSharedContentExcludeNames,
@@ -146,6 +151,16 @@ export const SHARED_CONTENT_THUMBNAIL_NONE = "サムネイルが設定されて�
 /** 配信に失敗したとき。再読み込みで直る一過性の失敗と、実体の不在を区別しない */
 export const SHARED_CONTENT_THUMBNAIL_READ_ERROR = "サムネイルを読み取れませんでした";
 export const SHARED_CONTENT_THUMBNAIL_STORE_ERROR = "サムネイルを保存できませんでした";
+
+export const SHARED_CONTENT_CAPTURE_BUSY = "別の撮影か、ブラウザの処理が進行中です。少し待ってからやり直してください";
+export const SHARED_CONTENT_CAPTURE_OUTDATED =
+  "サンドボックスが古いか機能を確認できないため、撮影できません。サンドボックスを更新してください";
+export const SHARED_CONTENT_CAPTURE_SESSION_REQUIRED =
+  "公開元の会話が見つからないため撮影できません。画像を選んでください";
+export const SHARED_CONTENT_CAPTURE_LEFT_SITE =
+  "ページが別の場所へ移動したため撮影できませんでした。画像を選んでください";
+export const SHARED_CONTENT_CAPTURE_TIMEOUT = "撮影が時間内に終わりませんでした。やり直すか、画像を選んでください";
+export const SHARED_CONTENT_CAPTURE_FAILED = "公開元を撮影できませんでした。やり直すか、画像を選んでください";
 
 /** ソースの検証・取得で止まったことを表す。message は利用者向けの固定文言だけ */
 class SharedContentSourceError extends Error {
@@ -313,6 +328,8 @@ export interface SharedContentsOptions {
   planSandbox?: SandboxDownloadPlanClient | null;
   /** 走査中の検出に対応するかの確認に使う。未設定は未対応として扱い、公開時の判定だけで落とす */
   capabilities?: SandboxCapabilityClient | null;
+  /** サムネイルの撮影。未設定は撮影だけを 503 にする */
+  pageCapture?: SandboxPageCaptureClient | null;
   credentials: Pick<CloudflareSettingsService, "credential">;
   createCloudflare: (credential: CloudflareCredential) => CloudflareAssetsApi;
   rootCwd: string;
@@ -342,6 +359,8 @@ export class SharedContentsService {
   #workspace: SandboxWorkspaceClient | null;
   #planSandbox: SandboxDownloadPlanClient | null;
   #capabilities: SandboxCapabilityClient | null;
+  #pageCapture: SandboxPageCaptureClient | null;
+  #capturing = false;
   #credentials: Pick<CloudflareSettingsService, "credential">;
   #createCloudflare: (credential: CloudflareCredential) => CloudflareAssetsApi;
   #rootCwd: string;
@@ -365,6 +384,7 @@ export class SharedContentsService {
     this.#workspace = options.workspace;
     this.#planSandbox = options.planSandbox ?? null;
     this.#capabilities = options.capabilities ?? null;
+    this.#pageCapture = options.pageCapture ?? null;
     this.#credentials = options.credentials;
     this.#createCloudflare = options.createCloudflare;
     this.#rootCwd = options.rootCwd;
@@ -455,6 +475,41 @@ export class SharedContentsService {
       if (previous) await store.remove(id, previous.updatedAt).catch(() => {});
       return thumbnail;
     });
+  }
+
+  /**
+   * 公開元の今の内容を、公開と同じ除外と検査に通してから撮る。保存はせず、利用者が確かめてから `setThumbnail` で行う。
+   * 成果物を外へ出さないので、会話の実行中も受け付ける。
+   */
+  async captureThumbnail(id: string, signal: AbortSignal): Promise<SandboxPageCaptureResult> {
+    const row = this.#requireRow(id);
+    const sandbox = this.#pageCapture;
+    if (!sandbox) throw httpError(503, SHARED_CONTENT_SANDBOX_UNAVAILABLE);
+    const sessionCwd = this.#sessions.workdirOfId(row.sessionId);
+    if (!sessionCwd) throw httpError(409, SHARED_CONTENT_CAPTURE_SESSION_REQUIRED);
+    this.#assertSourceUnderSession(row.sourcePath, sessionCwd);
+    const scope = {
+      excludeNames: this.#excludeLayers(row.sourcePath, requireExtraExcludeNames(row)).names,
+      releasedPaths: requireReleasedPaths(row),
+    };
+    if (this.#capturing) throw httpError(409, SHARED_CONTENT_CAPTURE_BUSY);
+    this.#capturing = true;
+    try {
+      if (!(await this.#sandboxCapabilities()).includes(SANDBOX_PAGE_CAPTURE_CAPABILITY)) {
+        throw httpError(503, SHARED_CONTENT_CAPTURE_OUTDATED);
+      }
+      const staged = await this.#stage(row.sourcePath, scope, { signal });
+      try {
+        const entries = staged.assets.map(({ path, file }) => ({ name: path, source: file }));
+        return await sandbox.capturePage(createZipStream(entries), signal);
+      } finally {
+        await staged.dispose();
+      }
+    } catch (error) {
+      throw captureErrorFor(error);
+    } finally {
+      this.#capturing = false;
+    }
   }
 
   /** 保存済みのサムネイル。行のメタが無い、または実体が無いときは 404 */
@@ -1835,42 +1890,6 @@ function containsSecret(content: Buffer, secrets: readonly string[]): boolean {
   return false;
 }
 
-const MIME_TYPES: Record<string, string> = {
-  html: "text/html; charset=utf-8",
-  htm: "text/html; charset=utf-8",
-  css: "text/css; charset=utf-8",
-  js: "text/javascript; charset=utf-8",
-  mjs: "text/javascript; charset=utf-8",
-  json: "application/json; charset=utf-8",
-  txt: "text/plain; charset=utf-8",
-  xml: "application/xml; charset=utf-8",
-  svg: "image/svg+xml",
-  png: "image/png",
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  gif: "image/gif",
-  webp: "image/webp",
-  avif: "image/avif",
-  ico: "image/x-icon",
-  woff: "font/woff",
-  woff2: "font/woff2",
-  ttf: "font/ttf",
-  otf: "font/otf",
-  wasm: "application/wasm",
-  mp4: "video/mp4",
-  webm: "video/webm",
-  mp3: "audio/mpeg",
-  wav: "audio/wav",
-  ogg: "audio/ogg",
-  pdf: "application/pdf",
-  map: "application/json; charset=utf-8",
-};
-
-export function contentTypeFor(path: string): string {
-  const extension = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
-  return MIME_TYPES[extension] ?? "application/octet-stream";
-}
-
 function errorStatus(error: unknown): number | undefined {
   if (!isRecordLike(error)) return undefined;
   if (typeof error.status === "number") return error.status;
@@ -1894,6 +1913,16 @@ function sourceErrorFor(error: unknown): SharedContentSourceError {
   if (status === 404) return new SharedContentSourceError(SHARED_CONTENT_SOURCE_REQUIRED);
   if (status === 413) return new SharedContentSourceError("公開するファイルの合計が大きすぎます（最大 100 MiB）");
   return new SharedContentSourceError("公開する成果物を取得できませんでした");
+}
+
+function captureErrorFor(error: unknown): Error {
+  if (error instanceof SharedContentSourceError) return httpError(409, error.message);
+  if (statusCodeOf(error) !== undefined) return error as Error;
+  const status = errorStatus(error);
+  if (status === 429) return httpError(409, SHARED_CONTENT_CAPTURE_BUSY);
+  if (status === 422) return httpError(422, SHARED_CONTENT_CAPTURE_LEFT_SITE);
+  if (status === 504) return httpError(504, SHARED_CONTENT_CAPTURE_TIMEOUT);
+  return httpError(502, SHARED_CONTENT_CAPTURE_FAILED);
 }
 
 function zipErrorFor(error: unknown): SharedContentSourceError {

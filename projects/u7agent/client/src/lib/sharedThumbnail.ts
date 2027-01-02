@@ -156,6 +156,14 @@ export function thumbnailKeyStep(
  */
 export const THUMBNAIL_DROP_EXTRA_NOTE = "一度に設定できる画像は 1 枚です。最初の 1 枚を読み込みました";
 
+/** 撮った画像に添える説明。公開中の版を撮ったと読ませない */
+export function thumbnailCaptureNote(externalBlocked: boolean): string {
+  const base = "公開元フォルダの今の内容を撮りました。公開中の内容とは違うことがあります。";
+  return externalBlocked
+    ? `${base}外部のフォントや画像などは読み込まないため、実際の見た目とも違うことがあります。`
+    : base;
+}
+
 /**
  * ドロップされたファイルから、サムネイルに使う 1 枚を選ぶ。枠は 1 枚しか持てないので、増えた分は
  * 捨てた枚数として返し、画面が理由を出せるようにする（黙って落とさない）。
