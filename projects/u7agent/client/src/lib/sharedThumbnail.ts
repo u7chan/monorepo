@@ -215,8 +215,8 @@ export function withSharedContentThumbnail(
 ): SharedContentResponse[] {
   return items.map((item) => {
     if (item.id !== id) return item;
-    if (thumbnail === null) return { ...item, thumbnail: null };
+    if (thumbnail === null) return { ...item, thumbnail: null, thumbnailCapturing: false };
     if (item.thumbnail !== null && item.thumbnail.updatedAt > thumbnail.updatedAt) return item;
-    return { ...item, thumbnail };
+    return { ...item, thumbnail, thumbnailCapturing: false };
   });
 }

@@ -23,7 +23,12 @@ type Capture = SandboxPageCaptureClient["capturePage"];
 
 function setup(
   t: test.TestContext,
-  options: { capture?: Capture; publishAssets?: CloudflareAssetsApi["publishAssets"]; capabilities?: string[] } = {},
+  options: {
+    capture?: Capture;
+    publishAssets?: CloudflareAssetsApi["publishAssets"];
+    capabilities?: string[];
+    onWrite?: () => Promise<void>;
+  } = {},
 ) {
   const root = mkdtempSync(join(tmpdir(), "u7agent-auto-capture-"));
   const [tempRoot, storeDir, images] = ["tmp", "store", "images"].map((name) => join(root, name)) as [
@@ -33,6 +38,7 @@ function setup(
   ];
   for (const dir of [tempRoot, storeDir, images]) mkdirSync(dir);
   const db = AppDb.open({ storeDir });
+  const store = createSharedThumbnailStore(images);
   let page = "v1";
   const captured: string[][] = [];
   const env = {
@@ -75,7 +81,13 @@ function setup(
     maskError: (text) => text,
     secretValues: () => [],
     exclusions: { effectiveNames: () => [] },
-    thumbnails: createSharedThumbnailStore(images),
+    thumbnails: {
+      ...store,
+      write: async (...args) => {
+        await store.write(...args);
+        await options.onWrite?.();
+      },
+    },
     tempRoot,
   });
   t.after(() => {
@@ -188,6 +200,40 @@ test("撮影中に次の版を公開したら、古い版の撮影をやめて�
   await gate.started(2);
   gate.calls[1]!.release();
   assert.equal((await settled(id)).thumbnail?.capture, "partial");
+});
+
+test("保存の書き込み中に次の版を公開したら、古い版の画像を残さない", async (t) => {
+  let writing: () => void = () => {};
+  let resume: () => void = () => {};
+  const started = new Promise<void>((resolve) => (writing = resolve));
+  const gate = new Promise<void>((resolve) => (resume = resolve));
+  const { env, settled, create, update, images } = setup(t, {
+    onWrite: () => {
+      writing();
+      return gate;
+    },
+  });
+  const id = await create();
+  await started;
+  env.capture = async () => {
+    throw new SandboxRequestError("internal detail", 502);
+  };
+  await update(id);
+  resume();
+  assert.equal((await settled(id)).thumbnail, null);
+  assert.deepEqual(images(), []);
+});
+
+test("画像が付く前に外した共有物も、更新で撮らない", async (t) => {
+  const gate = gated();
+  const { service, settled, create, update } = setup(t, { capture: gate.capture });
+  const id = await create();
+  await gate.started(1);
+  await service.removeThumbnail(id);
+  await update(id);
+  assert.equal(service.get(id).thumbnailCapturing, false);
+  assert.equal((await settled(id)).thumbnail, null);
+  assert.equal(gate.calls.length, 1);
 });
 
 test("続けて公開したものは 1 件ずつ撮り、その間の手動の撮影は待たせずに断る", async (t) => {

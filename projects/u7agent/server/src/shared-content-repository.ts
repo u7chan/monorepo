@@ -266,14 +266,15 @@ export class SharedContentRepository {
    */
   updateSharedContentThumbnail(id: string, thumbnail: SharedContentThumbnailRow | null): boolean {
     // 解除でも版 (`thumbnailUpdatedAt`) は残す。次に保存するときの起点が消えると、同じ版が
-    // 再利用されて `?v=` とファイル名が衝突する
+    // 再利用されて `?v=` とファイル名が衝突する。版が無い行にも付け、自動撮影の対象から外す
     return this.db.query((db) => {
       if (thumbnail === null) {
         return (
           db
             .prepare(
               `UPDATE shared_contents
-                  SET thumbnailWidth = NULL, thumbnailHeight = NULL, thumbnailBytes = NULL, thumbnailCapture = NULL
+                  SET thumbnailUpdatedAt = COALESCE(thumbnailUpdatedAt, 1),
+                      thumbnailWidth = NULL, thumbnailHeight = NULL, thumbnailBytes = NULL, thumbnailCapture = NULL
                 WHERE id = ?`,
             )
             .run(id).changes > 0

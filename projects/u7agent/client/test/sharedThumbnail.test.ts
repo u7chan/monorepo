@@ -181,6 +181,12 @@ test("一覧の差し替えは版を巻き戻さず、解除は未設定へ倒�
   assert.deepEqual(cleared[1], other);
 });
 
+test("手元への反映: 保存か解除で自動撮影は取り消されるので、撮影中の表示も終える", () => {
+  const capturing = [item({ thumbnailCapturing: true })];
+  assert.equal(withSharedContentThumbnail(capturing, "abc123", thumbnail(20))[0]?.thumbnailCapturing, false);
+  assert.equal(withSharedContentThumbnail(capturing, "abc123", null)[0]?.thumbnailCapturing, false);
+});
+
 test("ドロップ: 最初の 1 枚だけを使い、残りは捨てた枚数として返す", () => {
   // 枠は 1 枚しか持てない。空のドロップでは何も開かない
   assert.equal(thumbnailDropPick([]), undefined);

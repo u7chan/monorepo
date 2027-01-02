@@ -481,6 +481,11 @@ export class SharedContentsService {
       } catch {
         throw httpError(503, SHARED_CONTENT_THUMBNAIL_STORE_ERROR);
       }
+      // 次の版の公開はこのロックを取らずに取り消すので、書き込みを待つ間にも起きる
+      if (auto?.signal.aborted) {
+        await store.remove(id, updatedAt).catch(() => {});
+        throw new SharedContentCancelledError();
+      }
       let stored: boolean;
       try {
         stored = this.#store.updateSharedContentThumbnail(id, thumbnail);
