@@ -35,6 +35,7 @@ import { shouldClearSuggestionOnBackspace } from "../lib/suggestion";
 import type {
   AgentDef,
   AgentSuggestion,
+  ContextBreakdown,
   ContextUsage,
   ModelRef,
   NetworkApproval,
@@ -86,6 +87,8 @@ export type ComposerProps = {
   /** 待機中の 1 件の取り消し。応答まで押した行を無効化する */
   onCancelQueued?: (runId: string) => Promise<void>;
   context?: ContextUsage;
+  /** Context ゲージの内訳。identity が会話を表す (変わったら取り直す) */
+  loadContextBreakdown?: () => Promise<ContextBreakdown>;
   settings: ComposerSettings;
   onNewChat: () => void;
   /** 手動圧縮。会話への操作はセッションがあるときだけ渡す (未作成チャットでは導線を出さない) */
@@ -185,6 +188,7 @@ export function Composer({
   stopVisible,
   queueDepth,
   context,
+  loadContextBreakdown,
   settings,
   agents,
   agentId,
@@ -700,6 +704,7 @@ export function Composer({
             runTools={runTools}
             queueDepth={queueDepth}
             context={context}
+            loadContextBreakdown={loadContextBreakdown}
             modelSlot={
               <ModelEffortPicker
                 settings={settings}

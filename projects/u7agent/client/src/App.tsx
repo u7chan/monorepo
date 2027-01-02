@@ -117,6 +117,12 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
   // 会話の選択は app.sessionId が正で、`/s/<id>` はそれを映す鏡 (URL へ書く条件は lib/route.ts の sessionPath)
   const { route, navigate, syncSessionPath, lastSettingsSection } = useRoute(space.selected.id);
   const app = useU7Agent({ pendingSessionId: route.view === "chat" ? route.sessionId : undefined });
+  const contextApi = space.api;
+  const contextSessionId = app.sessionId;
+  const loadContextBreakdown = useMemo(
+    () => (contextSessionId ? () => contextApi.getSessionContext(contextSessionId) : undefined),
+    [contextApi, contextSessionId],
+  );
   // 確定した選択を URL へ映す唯一の Effect。書く条件は lib/route.ts の純関数が持ち、
   // 依存は primitive だけにする (route 全体だと新しい object の set でループする)
   const urlSessionId = route.view === "chat" ? route.sessionId : undefined;
@@ -959,6 +965,7 @@ export default function App({ handoffNote = null, onHandoffNote, onHandoffNoteSh
               stopVisible={app.stopVisible}
               queueDepth={app.chat.queueDepth}
               context={app.chat.context}
+              loadContextBreakdown={loadContextBreakdown}
               settings={app.composerSettings}
               agents={app.agents}
               agentId={app.agentId}

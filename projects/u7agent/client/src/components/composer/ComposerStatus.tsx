@@ -22,7 +22,7 @@ import {
   type RunErrorInfo,
 } from "../../lib/runRetry";
 import { contextGauge } from "../../lib/usageFormat";
-import type { ContextUsage, RunStatus, ToolCall } from "../../types";
+import type { ContextBreakdown, ContextUsage, RunStatus, ToolCall } from "../../types";
 import { RunSpinnerIcon } from "../icons";
 import { ReloadButton } from "../ReloadButton";
 import { ContextGauge } from "./ContextGauge";
@@ -141,6 +141,7 @@ export function ComposerStatus({
   runTools = {},
   queueDepth = 0,
   context,
+  loadContextBreakdown,
   modelSlot,
   networkSlot,
   githubSlot,
@@ -172,6 +173,8 @@ export function ComposerStatus({
   /** サーバーの待機キュー件数 (status payload と同じ値)。回答待ちの理由を出すかの根拠 */
   queueDepth?: number;
   context?: ContextUsage;
+  /** ゲージを押したときに内訳を取る。渡さないときは合計だけを出す */
+  loadContextBreakdown?: () => Promise<ContextBreakdown>;
   /** モデル / Effort の入口 (ModelEffortPicker)。モデルが未解決でも行を残し、無いときだけ行を出さない */
   modelSlot?: ReactNode;
   /** 通信モードの切替。環境で固定されているときは出さない */
@@ -313,7 +316,14 @@ export function ComposerStatus({
           {modelSlot}
           {networkSlot}
           {githubSlot}
-          {gauge ? <ContextGauge gauge={gauge} singleColumn={singleColumn} /> : null}
+          {gauge ? (
+            <ContextGauge
+              gauge={gauge}
+              context={context}
+              singleColumn={singleColumn}
+              loadBreakdown={loadContextBreakdown}
+            />
+          ) : null}
         </div>
       </div>
       {queueReason === undefined && blockedNotice === undefined && notice === undefined ? null : (
