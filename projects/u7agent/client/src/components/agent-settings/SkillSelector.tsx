@@ -292,7 +292,7 @@ export function SkillSelector({
               : null}
             {repos.map((repo) =>
               commonGroup({
-                key: repo.name,
+                key: `github:${repo.repoId}`,
                 label: repo.name,
                 icon: <GitHubIcon />,
                 skills: repo.skills,

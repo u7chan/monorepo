@@ -138,7 +138,7 @@ export function FileSkillList({
           </SkillGroup>
         ) : null}
         {repoSections.map(({ group, rows }) => (
-          <SkillSourceSection key={group.name} group={group} onSync={onSync} onUnsync={onUnsync}>
+          <SkillSourceSection key={group.repoId} group={group} onSync={onSync} onUnsync={onUnsync}>
             {rows.map(row)}
           </SkillSourceSection>
         ))}

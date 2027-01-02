@@ -31,6 +31,7 @@ import {
   FILE_SKILL_RELOAD_ARIA_LABEL,
   FILE_SKILL_RELOAD_LABEL,
 } from "../src/lib/fileSkills";
+import { splitSkillsBySource } from "../src/lib/skillSources";
 import type { BuiltinSkillInfo, FileSkillInfo } from "../src/types";
 
 function commonSkill(name: string, overrides: Partial<FileSkillInfo> = {}): FileSkillInfo {
@@ -339,4 +340,18 @@ test("手動の共通スキルが無く同期スキルだけのときは、空�
   });
   assert.ok(html.includes('aria-label="example/eta"'));
   assert.ok(!html.includes(`aria-label="${COMMON_SKILL_SECTION_LABEL}"`));
+});
+
+test("同じ名前で ID の違う同期元は、別の見出しのまま並べる", () => {
+  const { repos } = splitSkillsBySource([
+    commonSkill("alpha", { source: { repoId: 1, owner: "example", repo: "eta" } }),
+    commonSkill("beta", { source: { repoId: 2, owner: "example", repo: "eta" } }),
+  ]);
+  assert.deepEqual(
+    repos.map((repo) => [repo.repoId, repo.name, repo.skills.map((skill) => skill.name)]),
+    [
+      [1, "example/eta", ["alpha"]],
+      [2, "example/eta", ["beta"]],
+    ],
+  );
 });

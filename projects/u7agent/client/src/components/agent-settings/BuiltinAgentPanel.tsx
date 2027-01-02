@@ -146,7 +146,7 @@ export function BuiltinAgentPanel({
                     ) : null}
                     {repos.map((repo, index) => (
                       <SkillGroup
-                        key={repo.name}
+                        key={repo.repoId}
                         divider={manual.length > 0 || index > 0}
                         icon={<GitHubIcon />}
                         label={repo.name}
