@@ -95,6 +95,8 @@ import { classifyRunError, composeRunError, retryWaitingText } from "./error-cla
 import { computeMessageMetrics, createRunEventBridge, type RunSettlement } from "./run-events";
 import { runDurationMs } from "./run-metrics";
 import { askUserWaitTotalMs } from "./wait-total";
+import type { PlanHost } from "./plan-tool";
+import { latestPlanOf } from "./session-plan";
 import { withoutThinking } from "./live-thinking";
 import { KeyedSerialLock } from "./serial-lock";
 import { isGithubApproval } from "./session-record";
@@ -2648,6 +2650,20 @@ export class SessionStore {
         const record = this.records.get(sessionId);
         if (!record) return Promise.reject(new Error(`Session not found: ${sessionId}`));
         return this.askQuestion(record, toolCallId, questions, signal);
+      },
+    };
+  }
+
+  /** `update_plan` の実体。計画は会話の履歴から導出し、record には重ねて持たない */
+  planHost(): PlanHost {
+    return {
+      activeRunId: (sessionId) => {
+        const run = this.records.get(sessionId)?.run;
+        return run?.status === "running" ? run.id : undefined;
+      },
+      latestPlan: (sessionId) => {
+        const record = this.records.get(sessionId);
+        return record && latestPlanOf(record);
       },
     };
   }

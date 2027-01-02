@@ -73,6 +73,7 @@ import { createInvestigateToolDefinitions, INVESTIGATE_TOOL_NAME, type Investiga
 import { formatModelRef, modelLabel } from "./model-ref";
 import { resolveWorkspaceCwd } from "./workspace-cwd";
 import { appendSystemPrompt, composePromptSnapshot, investigationSystemPrompt } from "./session-prompt";
+import { UPDATE_PLAN_TOOL_NAME, createPlanToolDefinitions, type PlanHost } from "./plan-tool";
 import { compactionSettingsFromEnv, createSessionResourceLoader, createSessionSettings } from "./session-settings";
 import { createServeToolDefinitions, SERVE_TOOL_NAME, type ServeToolHost } from "./serve-tool";
 import { createSandboxToolClientFromEnv } from "./sandbox/client";
@@ -260,6 +261,8 @@ export interface PiBff {
    * ask_user ツールの実体を注入する。待機の所有は SessionStore が持ち、ツールはここの ask を await する
    */
   setAskUser(host: AskUserHost): void;
+  /** 計画の正は会話の履歴なので、実体は SessionStore が持つ */
+  setPlan(host: PlanHost): void;
   setNetworkAccess(host: NetworkAccessHost): void;
   /**
    * publish_static_content ツールの実体を注入する。公開の実処理は共有のサービス、承認の待機は SessionStore が持つ
@@ -293,6 +296,8 @@ interface PiBffHosts {
   serve: ServeToolHost | null;
   /** 待機の所有者は SessionStore。未注入なら ask_user を公開しない */
   askUser: AskUserHost | null;
+  /** 計画の対象の run と履歴の所有者は SessionStore。未注入なら update_plan を公開しない */
+  plan: PlanHost | null;
   /** 子の生成と並列の所有者は SessionStore 側の runner。未注入なら investigate を公開しない */
   investigate: InvestigateHost | null;
   /** egress ポリシー。未注入なら承認ツールを公開しない */
@@ -351,6 +356,7 @@ export async function createPiBff({ cwd = process.cwd() }: { cwd?: string } = {}
   const hosts: PiBffHosts = {
     serve: null,
     askUser: null,
+    plan: null,
     investigate: null,
     networkAccess: null,
     publishStaticContent: null,
@@ -436,6 +442,7 @@ export async function createPiBff({ cwd = process.cwd() }: { cwd?: string } = {}
       webSearch: hosts.webSearch.readEnabled(),
       serve: hosts.serve?.configured === true,
       askUser: hosts.askUser !== null,
+      updatePlan: hosts.plan !== null,
       requestNetworkAccess: hosts.networkAccess !== null,
       publishStaticContent: hosts.publishStaticContent?.configured === true,
       githubPullRequest: hosts.githubPullRequest?.configured() === true,
@@ -529,6 +536,7 @@ export async function createPiBff({ cwd = process.cwd() }: { cwd?: string } = {}
           allowNaturalInvocationBuiltin: naturalInvocationBuiltin,
           ...(allowNaturalInvocationFile === undefined ? {} : { allowNaturalInvocationFile }),
         });
+    const planSessionId = ownerSessionId ?? sessionId;
     const resourceLoader = createSessionResourceLoader({
       cwd: sessionCwd,
       agentDir,
@@ -550,6 +558,9 @@ export async function createPiBff({ cwd = process.cwd() }: { cwd?: string } = {}
       ].filter(Boolean),
       fileSkills: fileSkills.skills,
       injectSkills: !investigation,
+      ...(planSessionId !== undefined && !investigation && appTool(UPDATE_PLAN_TOOL_NAME)
+        ? { activePlanRunId: () => hosts.plan?.activeRunId(planSessionId) }
+        : {}),
     });
     await resourceLoader.reload();
 
@@ -671,6 +682,14 @@ export async function createPiBff({ cwd = process.cwd() }: { cwd?: string } = {}
                 createAskUserToolDefinitions({
                   enabled: appTool(ASK_USER_TOOL_NAME),
                   sessionId: ownerSessionId ?? sessionId,
+                  host,
+                }),
+              ),
+              ...hostToolDefinitions(hosts.plan, (host) =>
+                createPlanToolDefinitions({
+                  enabled: appTool(UPDATE_PLAN_TOOL_NAME),
+                  sessionId: planSessionId,
+                  masker: secretMasker,
                   host,
                 }),
               ),
@@ -810,6 +829,9 @@ export async function createPiBff({ cwd = process.cwd() }: { cwd?: string } = {}
     },
     setAskUser(host) {
       hosts.askUser = host;
+    },
+    setPlan(host) {
+      hosts.plan = host;
     },
     setNetworkAccess(host) {
       hosts.networkAccess = host;

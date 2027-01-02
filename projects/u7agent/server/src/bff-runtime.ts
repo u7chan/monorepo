@@ -35,6 +35,7 @@ export type BffRuntime = {
   setSessionEnv: PiBff["setSessionEnv"];
   setServe: PiBff["setServe"];
   setAskUser: PiBff["setAskUser"];
+  setPlan: PiBff["setPlan"];
   setNetworkAccess: PiBff["setNetworkAccess"];
   setPublishStaticContent: PiBff["setPublishStaticContent"];
   setGithubPullRequest: PiBff["setGithubPullRequest"];
@@ -84,6 +85,7 @@ export function createBffRuntime(pi: PiBff | null): BffRuntime {
     setSessionEnv: (source) => pi?.setSessionEnv(source),
     setServe: (host) => pi?.setServe(host),
     setAskUser: (host) => pi?.setAskUser(host),
+    setPlan: (host) => pi?.setPlan(host),
     setNetworkAccess: (host) => pi?.setNetworkAccess(host),
     setPublishStaticContent: (host) => pi?.setPublishStaticContent(host),
     setGithubPullRequest: (host) => pi?.setGithubPullRequest(host),

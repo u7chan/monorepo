@@ -19,6 +19,7 @@ import { withGithubCommentTool } from "./github-comment-tool";
 import { withGithubReadTool } from "./github-read-tool";
 import { withGithubIssueTool } from "./github-issue-tool";
 import { withGithubReviewTool } from "./github-review-tool";
+import { UPDATE_PLAN_TOOL_NAME, withPlanTool } from "./plan-tool";
 import { PUBLISH_STATIC_CONTENT_TOOL_NAME, withPublishStaticContentTool } from "./publish-static-content-tool";
 import { REQUEST_NETWORK_ACCESS_TOOL_NAME, withRequestNetworkAccessTool } from "./request-network-access-tool";
 import { SERVE_TOOL_NAME, withServeTool } from "./serve-tool";
@@ -57,6 +58,7 @@ const APP_TOOL_NAMES = [
   BGM_TOOL_NAME,
   SERVE_TOOL_NAME,
   ASK_USER_TOOL_NAME,
+  UPDATE_PLAN_TOOL_NAME,
   PUBLISH_STATIC_CONTENT_TOOL_NAME,
   GITHUB_PULL_REQUEST_TOOL_NAME,
   GITHUB_READ_TOOL_NAME,
@@ -110,19 +112,22 @@ export function sessionToolPlan(input: {
               withGithubPullRequestTool(
                 withPublishStaticContentTool(
                   withRequestNetworkAccessTool(
-                    withAskUserTool(
-                      withWebSearchTool(
-                        withServeTool(
-                          sessionToolNames(sandbox, {
-                            image: enabled.has(IMAGE_TOOL_NAME),
-                            speech: enabled.has(SPEECH_TOOL_NAME),
-                            bgm: enabled.has(BGM_TOOL_NAME),
-                          }),
-                          enabled.has(SERVE_TOOL_NAME),
+                    withPlanTool(
+                      withAskUserTool(
+                        withWebSearchTool(
+                          withServeTool(
+                            sessionToolNames(sandbox, {
+                              image: enabled.has(IMAGE_TOOL_NAME),
+                              speech: enabled.has(SPEECH_TOOL_NAME),
+                              bgm: enabled.has(BGM_TOOL_NAME),
+                            }),
+                            enabled.has(SERVE_TOOL_NAME),
+                          ),
+                          enabled.has(WEB_SEARCH_TOOL_NAME),
                         ),
-                        enabled.has(WEB_SEARCH_TOOL_NAME),
+                        enabled.has(ASK_USER_TOOL_NAME),
                       ),
-                      enabled.has(ASK_USER_TOOL_NAME),
+                      enabled.has(UPDATE_PLAN_TOOL_NAME),
                     ),
                     enabled.has(REQUEST_NETWORK_ACCESS_TOOL_NAME),
                   ),
