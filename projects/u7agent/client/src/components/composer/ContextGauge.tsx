@@ -146,7 +146,7 @@ export function ContextGauge({
             <GaugeFill fill={gauge.fill} />
           </div>
           {loadBreakdown === undefined ? null : breakdown.data ? (
-            <ContextBreakdownView breakdown={breakdown.data} />
+            <ContextBreakdownView breakdown={breakdown.data} open={isOpen} />
           ) : breakdown.failed ? null : (
             <p className="m-0 pt-3 text-2xs text-ink-muted">内訳を読み込んでいます…</p>
           )}

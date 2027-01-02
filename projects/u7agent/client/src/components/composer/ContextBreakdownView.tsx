@@ -36,7 +36,7 @@ const HOVER_CLOSE_MS = 200;
 type Preview = { source: HTMLButtonElement; label: string; text: string; pinned: boolean };
 
 /** 項目の文面のカード。パネルの DOM の中に置くので、native popover の入れ子として扱われ、開いてもパネルは閉じない */
-function useTextPreview() {
+function useTextPreview(panelOpen: boolean) {
   const cardRef = useRef<HTMLDivElement | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -64,6 +64,11 @@ function useTextPreview() {
     if (cardRef.current?.matches(":popover-open")) cardRef.current.hidePopover();
   }, [cancel]);
 
+  // 閉じたパネルの中でカードが開くと、見えないまま top layer に残って次の Escape を消費する
+  useEffect(() => {
+    if (!panelOpen) close();
+  }, [close, panelOpen]);
+
   return {
     cardRef,
     preview,
@@ -75,7 +80,7 @@ function useTextPreview() {
     },
     hover: (next: Omit<Preview, "pinned">) => {
       cancel();
-      if (preview?.pinned) return;
+      if (!panelOpen || preview?.pinned) return;
       timer.current = window.setTimeout(() => setPreview({ ...next, pinned: false }), HOVER_OPEN_MS);
     },
     leave: () => {
@@ -90,13 +95,13 @@ function useTextPreview() {
   };
 }
 
-export function ContextBreakdownView({ breakdown }: { breakdown: ContextBreakdown }) {
+export function ContextBreakdownView({ breakdown, open }: { breakdown: ContextBreakdown; open: boolean }) {
   const { context, groups } = breakdown;
   const used = groups.reduce((sum, group) => sum + group.tokens, 0);
   const free = context?.tokens == null ? undefined : Math.max(0, context.contextWindow - context.tokens);
   const [focused, setFocused] = useState<ContextBreakdownGroup["id"] | null>(null);
   const titleId = useId();
-  const card = useTextPreview();
+  const card = useTextPreview(open);
   const { preview } = card;
 
   return (
@@ -125,7 +130,7 @@ export function ContextBreakdownView({ breakdown }: { breakdown: ContextBreakdow
           onPointerLeave={() => setFocused(null)}
           onToggle={card.close}
         >
-          <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 text-xs text-ink singleColumn:min-h-11">
+          <summary className="disclosure-summary flex min-h-9 cursor-pointer items-center gap-2 text-xs text-ink outline-none focus-visible:ring-1 focus-visible:ring-focus focus-visible:ring-inset singleColumn:min-h-11">
             <span aria-hidden="true" className={cn("size-2.5 shrink-0 rounded-xs", GROUP_COLORS[group.id])} />
             <span className="min-w-0 flex-1">
               {GROUP_LABELS[group.id]}

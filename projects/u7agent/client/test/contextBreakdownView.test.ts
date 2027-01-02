@@ -18,7 +18,7 @@ const breakdown = (tokens: number | null): ContextBreakdown => ({
   ],
 });
 const render = (value: ContextBreakdown): string =>
-  renderToStaticMarkup(createElement(ContextBreakdownView, { breakdown: value }));
+  renderToStaticMarkup(createElement(ContextBreakdownView, { breakdown: value, open: true }));
 
 test("トークン数は桁をそろえた k で表し、0 と極小値を区別する", () => {
   assert.deepEqual([0, 20, 290, 1260, 255_500].map(formatKiloTokens), ["0.0k", "<0.1k", "0.3k", "1.3k", "255.5k"]);
