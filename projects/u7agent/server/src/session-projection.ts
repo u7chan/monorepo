@@ -12,6 +12,7 @@ import {
   notAskedNetworkAccess,
 } from "./request-network-access-tool";
 import { githubCommentOf } from "./github-comment-card";
+import { githubIssueOf } from "./github-issue-card";
 import { githubReviewOf } from "./github-review-card";
 import { githubPullRequestOf } from "./github-pull-request-card";
 import { publishCardOf } from "./publish-approval";
@@ -455,6 +456,7 @@ function toolCallsOf(
       ...githubPullRequestOf(call.name, result.details, masker),
       ...githubCommentOf(call.name, result.details, masker),
       ...githubReviewOf(call.name, result.details, masker),
+      ...githubIssueOf(call.name, result.details, masker),
     });
   }
   return calls;

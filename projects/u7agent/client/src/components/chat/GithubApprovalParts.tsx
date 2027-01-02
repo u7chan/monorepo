@@ -1,4 +1,4 @@
-/** GitHub へ書き込む承認カードの共通部分。PR の作成、コメントとレビューの投稿で使う */
+/** GitHub へ書き込む承認カードの共通部分。PR の作成、コメントとレビューの投稿、Issue の起票と更新で使う */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ToolCard } from "../../lib/chatTypes";
 import { cn } from "../../lib/cn";
@@ -7,7 +7,12 @@ import { createPublicationUpdates } from "../../lib/githubPullRequest";
 import { isCompletePin } from "../../lib/githubSettings";
 import type { PublishTone } from "../../lib/publishApproval";
 import { visibleName, visibleText } from "../../lib/visibleName";
-import type { GithubCommentPostState, GithubPublicationState, GithubReviewPostState } from "../../types";
+import type {
+  GithubCommentPostState,
+  GithubIssuePostState,
+  GithubPublicationState,
+  GithubReviewPostState,
+} from "../../types";
 import { DisclosureChevronIcon, ExternalLinkIcon, GitHubIcon, WarningIcon } from "../icons";
 import { PinInput } from "../PinInput";
 
@@ -23,6 +28,8 @@ export type GithubCardActions = {
   checkComments: (publicationId: string) => Promise<GithubCommentPostState>;
   reviewState: (publicationId: string) => Promise<GithubReviewPostState>;
   checkReview: (publicationId: string) => Promise<GithubReviewPostState>;
+  issueState: (publicationId: string) => Promise<GithubIssuePostState>;
+  checkIssue: (publicationId: string) => Promise<GithubIssuePostState>;
   retry: (publicationId: string, pin: string) => Promise<GithubPublicationState>;
 };
 
@@ -148,14 +155,20 @@ export function WaitingApproval({
   );
 }
 
+type PostTarget = { number: number; url: string; title: string; issue?: true | undefined };
+
 type PostFacts<S> = {
   publicationId: string;
   repository: string;
-  pullRequest: { number: number; url: string; title: string };
+  pullRequest?: PostTarget;
+  /** null は、これから起票する Issue */
+  issue?: PostTarget | null;
   result?: S | undefined;
 };
 
-/** PR へ文章を投稿した（しなかった）記録。途中で終わっていれば、中継の記録を読み直す */
+const targetOf = ({ pullRequest, issue }: PostFacts<unknown>) => pullRequest ?? issue ?? undefined;
+
+/** PR か Issue へ文章を投稿した（しなかった）記録。途中で終わっていれば、中継の記録を読み直す */
 export function PostRecord<S>({
   card,
   post,
@@ -188,6 +201,7 @@ export function PostRecord<S>({
   const state = running ? post.result : (latest?.value ?? post.result);
   const record = recordOf(state);
   const { publicationId } = post;
+  const target = targetOf(post);
 
   // 会話に残るのはツールが終わった時点の状態。停止の後に進んだ分は、表示したときに 1 回だけ確かめる
   const refreshed = useRef(false);
@@ -218,10 +232,11 @@ export function PostRecord<S>({
         </span>
         <span className={cn("min-w-0 font-medium break-words", TONE[record.tone])}>{record.label}</span>
         <code className="min-w-0 text-2xs break-all text-ink-faint">
-          {visibleName(post.repository)} #{post.pullRequest.number}
+          {visibleName(post.repository)}
+          {target ? ` #${target.number}` : null}
         </code>
       </div>
-      <OutLink href={post.pullRequest.url}>{post.pullRequest.url}</OutLink>
+      {target ? <OutLink href={target.url}>{target.url}</OutLink> : null}
       {state === undefined ? null : outcome?.(state)}
       {!running && check !== undefined && isUnsettled(state) ? (
         <div className="grid min-w-0 gap-2 border-t border-line/60 pt-2">
@@ -249,17 +264,18 @@ export function PostRecord<S>({
 }
 
 export function PostDestination({ post }: { post: PostFacts<unknown> }) {
+  const target = targetOf(post);
   return (
     <div className="grid min-w-0 gap-1">
       <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         <span className="min-w-0 text-sm font-semibold break-all text-ink-strong">{visibleName(post.repository)}</span>
         <span className="text-1xs text-ink-muted">の</span>
         <code className="min-w-0 rounded-sm border border-line bg-soft px-1.5 text-1sm font-semibold break-all text-ink">
-          PR #{post.pullRequest.number}
+          {target ? `${target.issue ? "Issue" : "PR"} #${target.number}` : "新しい Issue"}
         </code>
         <span className="text-1xs text-ink-muted">へ</span>
       </p>
-      <p className="min-w-0 text-1xs break-words text-ink-muted">{visibleName(post.pullRequest.title)}</p>
+      {target ? <p className="min-w-0 text-1xs break-words text-ink-muted">{visibleName(target.title)}</p> : null}
     </div>
   );
 }

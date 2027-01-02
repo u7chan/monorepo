@@ -218,7 +218,7 @@ export class GithubSettingsService {
         url: APP_HOMEPAGE,
         redirect_url: `${input.origin}/settings/github`,
         public: false,
-        default_permissions: { contents: "write", pull_requests: "write", metadata: "read" },
+        default_permissions: { contents: "write", pull_requests: "write", issues: "write", metadata: "read" },
       };
       return { action: `https://github.com/settings/apps/new?state=${state}`, manifest: JSON.stringify(manifest) };
     });
@@ -249,10 +249,10 @@ export class GithubSettingsService {
     if (!relay) throw httpError(409, "GitHub 中継が設定されていません");
     if (!this.#app) throw httpError(409, "GitHub App が登録されていません");
     const { appId } = this.#app;
-    const { slug, repositories, problem } = await relay.checkApp(signal);
+    const { slug, repositories, problem, issues } = await relay.checkApp(signal);
     // 確認の間に登録が変わっていたら、別の App の名前を書かない
     if (this.#app?.appId === appId && db.readGithubSettings().app?.slug !== slug) db.saveGithubAppSlug(slug);
-    return { slug, problem, repositories: repositories.map(({ owner, repo }) => `${owner}/${repo}`) };
+    return { slug, problem, issues, repositories: repositories.map(({ owner, repo }) => `${owner}/${repo}`) };
   }
 
   #registrable(): boolean {

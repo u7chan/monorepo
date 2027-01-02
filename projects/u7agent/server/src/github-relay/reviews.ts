@@ -114,6 +114,9 @@ const sameReview = (
   other: { body?: string | null | undefined; commitOid: string | null | undefined },
 ) => other.commitOid === post.commitOid && normalizedText(other.body ?? "") === normalizedText(post.body);
 
+const openReviewed = (app: GithubApp, post: GithubReviewPost) =>
+  openRecorded(post, (repository) => openPullRequest(app, { ...repository, number: post.pullRequest.number }));
+
 export interface GithubReviewsOptions {
   dir: string;
   app: GithubApp;
@@ -177,7 +180,7 @@ export async function createGithubReviews(options: GithubReviewsOptions) {
     let token: string;
     try {
       await app.requireRepository(started.repository);
-      const pull = await openRecorded(app, started);
+      const pull = await openReviewed(app, started);
       const blocked = await blockOf(pull, started);
       if (blocked) return await notPosted(blocked);
       token = await app.repositoryToken(started.repository.id, { pull_requests: "write" });
@@ -209,7 +212,7 @@ export async function createGithubReviews(options: GithubReviewsOptions) {
     }
     for (let attempt = 0; attempt < LOOKUP_ATTEMPTS; attempt += 1) {
       if (attempt > 0) await delay(options.lookupDelayMs ?? LOOKUP_DELAY_MS);
-      const found = await openRecorded(app, post)
+      const found = await openReviewed(app, post)
         .then((pull) => findPosted(pull, post))
         .catch(() => undefined);
       if (found) return save({ ...post, status: "posted", url: found.html_url });
@@ -218,7 +221,7 @@ export async function createGithubReviews(options: GithubReviewsOptions) {
   };
 
   const reconcile = async (post: GithubReviewPost): Promise<GithubReviewPost> => {
-    const found = await findPosted(await openRecorded(app, post), post);
+    const found = await findPosted(await openReviewed(app, post), post);
     if (found) return save({ ...post, status: "posted", url: found.html_url, error: null });
     if (canStillArrive(post.startedAt ?? post.updatedAt, now())) return post;
     return save({ ...post, status: "not_posted", error: NOT_FOUND });

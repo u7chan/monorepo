@@ -4,6 +4,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { httpError } from "./errors";
+import { maskText, toLf } from "./github-diff-mask";
 import type { GithubRelayClient } from "./github-relay/client";
 import {
   GITHUB_RELAY_LIMITS,
@@ -124,7 +125,7 @@ export function parseGithubRemote(url: string): { owner: string; repo: string } 
 
 /** 伏せ字で表示される値が、原文のまま公開されるのを防ぐ */
 export function includesRegisteredSecret(texts: readonly string[], masker: SecretMasker): boolean {
-  return texts.some((text) => [text, text.replaceAll("\r\n", "\n")].some((form) => masker.mask(form) !== form));
+  return texts.some((text) => maskText(text, masker) !== toLf(text));
 }
 
 function containsRegisteredSecret({ candidate, contents }: GithubCandidateCreated, masker: SecretMasker): boolean {

@@ -9,11 +9,14 @@ import test, { type TestContext } from "node:test";
 import { createBffApp } from "../src/app";
 import { githubAppFingerprint } from "../src/github-app-key";
 import { createGithubCommentToolDefinitions } from "../src/github-comment-tool";
+import { createGithubIssueToolDefinitions } from "../src/github-issue-tool";
 import { createGithubReviewToolDefinitions } from "../src/github-review-tool";
 import { createGithubPullRequestToolDefinitions, type GithubPullRequestHost } from "../src/github-pull-request-tool";
 import type {
   GithubCommentPost,
   GithubPublication,
+  GithubIssuePost,
+  GithubIssuePostBody,
   GithubReviewPost,
   GithubReviewPostBody,
 } from "../src/github-relay/protocol";
@@ -102,7 +105,14 @@ class ToolSession {
   };
 
   async #call(args: ToolParams): Promise<void> {
-    const name = args.action === "post" ? "github_comment" : args.action === "submit" ? "github_review" : TOOL;
+    const name =
+      args.action === "post"
+        ? "github_comment"
+        : args.action === "submit"
+          ? "github_review"
+          : args.title === "Issue の題名"
+            ? "github_issue"
+            : TOOL;
     const toolCallId = `${this.sessionId}-call-${(this.#seq += 1)}`;
     this.#push({
       role: "assistant",
@@ -140,6 +150,7 @@ function fakeRelay() {
     publications: new Map<string, GithubPublication>(),
     posts: new Map<string, GithubCommentPost>(),
     reviews: new Map<string, GithubReviewPost>(),
+    issues: new Map<string, GithubIssuePost>(),
     /** 投稿の結果。途中の段階を書いてから返す */
     post: async (post: GithubCommentPost): Promise<GithubCommentPost> => ({
       ...post,
@@ -290,6 +301,39 @@ function fakeRelay() {
         relay.reviews.set(postId, posted);
         return Response.json(posted);
       }
+      if (kind === "issue-posts") {
+        if (postId === "") {
+          const input = JSON.parse(String(init!.body)) as GithubIssuePostBody & { action: "create" };
+          const issue: GithubIssuePost = {
+            id: randomUUID(),
+            repository,
+            issue: null,
+            title: input.title,
+            body: input.body,
+            labels: input.labels,
+            state: null,
+            before: null,
+            status: "waiting",
+            url: null,
+            error: null,
+            startedAt: null,
+            expiresAt: new Date(Date.now() + relay.ttlMs).toISOString(),
+            updatedAt: new Date().toISOString(),
+          };
+          relay.issues.set(issue.id, issue);
+          return Response.json(issue, { status: 201 });
+        }
+        if (method === "DELETE") {
+          relay.issues.delete(postId);
+          return new Response(null, { status: 204 });
+        }
+        const issue = relay.issues.get(postId)!;
+        if (postAction !== "execute") return Response.json(issue);
+        relay.writes.push("issue");
+        const posted: GithubIssuePost = { ...issue, status: "posted", url: "https://github.com/owner/repo/issues/9" };
+        relay.issues.set(postId, posted);
+        return Response.json(posted);
+      }
       const change = (id: string, next: Partial<GithubPublication>) => {
         const value = { ...relay.publications.get(id)!, ...next };
         relay.publications.set(id, value);
@@ -319,7 +363,8 @@ function fakeRelay() {
   return relay;
 }
 
-const idOf = (card: ToolCall) => (card.pullRequest ?? card.githubComment ?? card.githubReview)!.publicationId;
+const idOf = (card: ToolCall) =>
+  (card.pullRequest ?? card.githubComment ?? card.githubReview ?? card.githubIssue)!.publicationId;
 const encode = (text: string) => Buffer.from(text).toString("base64");
 
 async function setup(t: TestContext, options: { enabled?: boolean; on?: boolean; networkPolicy?: string } = {}) {
@@ -340,6 +385,7 @@ async function setup(t: TestContext, options: { enabled?: boolean; on?: boolean;
         assert.ok(host, "bootstrap がツールの実体を注入する");
         if (name === "github_comment")
           return createGithubCommentToolDefinitions({ enabled: true, sessionId, host })[0]!;
+        if (name === "github_issue") return createGithubIssueToolDefinitions({ enabled: true, sessionId, host })[0]!;
         if (name === "github_review") return createGithubReviewToolDefinitions({ enabled: true, sessionId, host })[0]!;
         return createGithubPullRequestToolDefinitions({ enabled: true, sessionId, cwd: "projects/app", host })[0]!;
       });
@@ -426,7 +472,7 @@ async function setup(t: TestContext, options: { enabled?: boolean; on?: boolean;
       const waiting = () => [...opened.bff.store.records.get(sessionId)!.questions.values()].some((q) => !q.settled);
       await waitFor(waiting, 3000, "approval card");
       const found = (await h.payload()).run?.toolCalls.find(
-        (item) => (item.pullRequest ?? item.githubComment ?? item.githubReview) && !item.answers,
+        (item) => (item.pullRequest ?? item.githubComment ?? item.githubReview ?? item.githubIssue) && !item.answers,
       );
       assert.ok(found, "回答待ちのカードが payload に載る");
       return found;
@@ -452,7 +498,7 @@ async function setup(t: TestContext, options: { enabled?: boolean; on?: boolean;
     /** 終わった後のカード。履歴から復元したもの */
     record: async () => {
       const tools = (await h.payload()).messages.flatMap((message) => message.tools ?? []);
-      return tools.findLast((item) => item.pullRequest ?? item.githubComment ?? item.githubReview)!;
+      return tools.findLast((item) => item.pullRequest ?? item.githubComment ?? item.githubReview ?? item.githubIssue)!;
     },
     restart: async () => {
       await opened.bff.close();
@@ -862,6 +908,35 @@ test("posts a review only after the PIN, and restores the card from the history"
   assert.equal(record.answers?.[0]?.approval, true);
   assert.equal(record.githubReview?.result?.status, "posted");
   assert.equal((await h.call("GET", `/api/github/review-posts/${idOf(card)}`)).body.status, "posted");
+});
+
+test("opens an issue only after the PIN, and restores the card from the history", async (t) => {
+  const h = await setup(t);
+  const issue: ToolParams = {
+    action: "create",
+    repository: "owner/repo",
+    title: "Issue の題名",
+    body: "Issue の本文",
+    labels: ["bug"],
+  };
+  await h.send(issue);
+  assert.equal((await h.decline(await h.card())).status, 200);
+  await h.settled();
+  assert.equal(h.relay.issues.size, 0, "断った内容を残さない");
+
+  await h.send(issue);
+  const card = await h.card();
+  assert.match(card.questions![0]!.question, /起票しますか/);
+  assert.equal((await h.answer(card, true)).status, 400, "PIN を受けない API では承認できない");
+  assert.equal((await h.approve(card, "135791")).status, 403);
+  assert.deepEqual(h.relay.writes, []);
+  assert.equal((await h.approve(card)).status, 200);
+  assert.equal((await h.settled()).isError, false);
+  assert.deepEqual(h.relay.writes, ["issue"]);
+  const record = await h.record();
+  assert.equal(record.githubIssue?.title, "Issue の題名");
+  assert.equal(record.githubIssue?.result?.status, "posted");
+  assert.equal((await h.call("GET", `/api/github/issue-posts/${idOf(card)}`)).body.status, "posted");
 });
 
 test("posts nothing once the approval of comments is declined, ended or expired", async (t) => {

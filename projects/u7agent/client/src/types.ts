@@ -126,6 +126,8 @@ export type {
   GithubManifestResponse,
   GithubCommentCard,
   GithubCommentPostState,
+  GithubIssueCard,
+  GithubIssuePostState,
   GithubDiffResponse,
   GithubPublicationState,
   GithubPullRequestCard,

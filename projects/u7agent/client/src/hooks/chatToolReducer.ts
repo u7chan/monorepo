@@ -149,6 +149,7 @@ export function applyToolAction(state: ChatState, action: ToolChatAction): ChatS
                   ...(action.pullRequest ? { pullRequest: action.pullRequest } : {}),
                   ...(action.githubComment ? { githubComment: action.githubComment } : {}),
                   ...(action.githubReview ? { githubReview: action.githubReview } : {}),
+                  ...(action.githubIssue ? { githubIssue: action.githubIssue } : {}),
                 },
               },
             };
@@ -171,6 +172,7 @@ export function applyToolAction(state: ChatState, action: ToolChatAction): ChatS
                       ...(action.pullRequest ? { pullRequest: action.pullRequest } : {}),
                       ...(action.githubComment ? { githubComment: action.githubComment } : {}),
                       ...(action.githubReview ? { githubReview: action.githubReview } : {}),
+                      ...(action.githubIssue ? { githubIssue: action.githubIssue } : {}),
                     }
                   : card,
               ),

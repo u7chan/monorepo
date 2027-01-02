@@ -114,6 +114,7 @@ async function setup(t: TestContext) {
       reader: {} as never,
       comments: { recover: async () => {} } as never,
       reviews: await createGithubReviews({ dir, app, now: () => clock, lookupDelayMs: 1 }),
+      issues: { recover: async () => {} } as never,
     });
   let service = await openService();
   const privateKey = hub.credentials.privateKey.export({ type: "pkcs1", format: "pem" }).toString();

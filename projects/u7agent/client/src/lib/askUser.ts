@@ -98,9 +98,11 @@ export function isPendingAskUserCard(card: ToolCard): boolean {
 
 /** 公開の承認か。中身は実行の途中で載り、回答の後も公開が終わるまで実行が続く */
 export function hasPublishFacts(
-  card: Pick<ToolCard, "publish" | "pullRequest" | "githubComment" | "githubReview">,
+  card: Pick<ToolCard, "publish" | "pullRequest" | "githubComment" | "githubReview" | "githubIssue">,
 ): boolean {
-  return (card.publish ?? card.pullRequest ?? card.githubComment ?? card.githubReview) !== undefined;
+  return (
+    (card.publish ?? card.pullRequest ?? card.githubComment ?? card.githubReview ?? card.githubIssue) !== undefined
+  );
 }
 
 /**

@@ -62,7 +62,8 @@ function CommentList({ comment, state }: { comment: GithubCommentCard; state?: G
           <li key={index} className="grid min-w-0 gap-1.5 rounded-md border border-line/70 px-2.5 py-2">
             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
               <span className="font-medium text-ink">
-                {index + 1}. {replyTo ? "指摘への返信" : "PR 全体へのコメント"}
+                {index + 1}.{" "}
+                {replyTo ? "指摘への返信" : comment.pullRequest.issue ? "Issue へのコメント" : "PR 全体へのコメント"}
               </span>
               {status ? <span className={cn("text-2xs", TONE[status.tone])}>{status.label}</span> : null}
             </div>

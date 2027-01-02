@@ -6,7 +6,7 @@ import type { z } from "zod";
 import { httpError, messageFor } from "../errors";
 import { KeyedSerialLock } from "../serial-lock";
 import type { GithubApp } from "./github-app";
-import { openPullRequest, PAGE_SIZE } from "./reader";
+import { PAGE_SIZE, type OpenRepository } from "./reader";
 import { createRecordFiles } from "./record-files";
 
 /** GitHub の上限 */
@@ -22,12 +22,12 @@ const STABLE_READS = 4;
 export const UNCONFIRMED = "投稿できたかを確認できていません。時間をおいて確認し直してください";
 export const NOT_FOUND = "GitHub に見つかりません。投稿されていないか、投稿の後に削除されています";
 
-type PullRequest = Awaited<ReturnType<typeof openPullRequest>>;
-
 interface PostRecord {
   id: string;
   repository: { id: number; owner: string; repo: string };
-  pullRequest: { number: number };
+  pullRequest?: { number: number };
+  /** 起票では null */
+  issue?: { number: number } | null;
   expiresAt: string;
   updatedAt: string;
 }
@@ -36,29 +36,35 @@ export const normalizedText = (text: string) => text.replaceAll("\r\n", "\n").tr
 
 export const canStillArrive = (startedAt: string, now: number) => Date.parse(startedAt) > now - SETTLE_MS;
 
-export async function openRecorded(app: GithubApp, { repository, pullRequest }: PostRecord): Promise<PullRequest> {
-  const { owner, repo, id } = repository;
-  const pull = await openPullRequest(app, { owner, repo, number: pullRequest.number });
+/** 同じ宛先への投稿をまとめる鍵。Issue と PR は番号を分け合うので区別しない */
+const destinationOf = ({ repository, pullRequest, issue }: PostRecord) =>
+  `${repository.id}#${(pullRequest ?? issue)?.number ?? "new"}`;
+
+export async function openRecorded<T extends OpenRepository>(
+  { repository: { owner, repo, id } }: PostRecord,
+  open: (repository: { owner: string; repo: string }) => Promise<T>,
+): Promise<T> {
+  const opened = await open({ owner, repo });
   // 移転の後に、同じ名前で別のリポジトリが作られていることがある
-  if (pull.repository.id !== id) {
+  if (opened.repository.id !== id) {
     throw httpError(409, "リポジトリが移動し、同じ名前の別のリポジトリになっています。GitHub で確かめてください");
   }
-  return pull;
+  return opened;
 }
 
 /** この App が投稿したもの。読む間に 1 件消えるとページの境目がずれて漏れるため、続けて同じ一覧になるまで使わない */
 export async function readOwnPosts<T extends { html_url: string; user: { login: string; type: string } | null }>(
   app: GithubApp,
-  pull: PullRequest,
+  { readAll }: Pick<OpenRepository, "readAll">,
   path: string,
   schema: z.ZodType<T>,
   signal?: AbortSignal,
 ): Promise<T[]> {
   const bot = `${await app.slug(signal)}[bot]`.toLowerCase();
-  const readOnce = () => pull.readAll("投稿済みのコメントの確認", path, schema);
+  const readOnce = () => readAll("投稿済みのものの確認", path, schema);
   let list = await readOnce();
   for (let reads = 1; list.length >= PAGE_SIZE; reads += 1) {
-    if (reads >= STABLE_READS) throw httpError(409, "読んでいる間にコメントが変わり続けたため、確認できません");
+    if (reads >= STABLE_READS) throw httpError(409, "読んでいる間に一覧が変わり続けたため、確認できません");
     const previous = list;
     list = await readOnce();
     const same = list.length === previous.length && list.every((item, at) => item.html_url === previous[at]!.html_url);
@@ -91,8 +97,8 @@ export async function createPostRecords<T extends PostRecord>(options: PostRecor
   const records = new Map<string, T>();
   const prepared = new Map<string, T>();
   const locks = new KeyedSerialLock<string>();
-  /** 同じ PR への投稿を並べ、直前の重複の確認と投稿の間に別の投稿を挟まない */
-  const pullRequestLocks = new KeyedSerialLock<string>();
+  /** 同じ宛先への投稿を並べ、直前の重複の確認と投稿の間に別の投稿を挟まない */
+  const destinationLocks = new KeyedSerialLock<string>();
 
   const unfinished: string[] = [];
   for (const record of await files.load()) {
@@ -127,14 +133,9 @@ export async function createPostRecords<T extends PostRecord>(options: PostRecor
       return next;
     },
 
-    /** 同じ PR へ、これまでに始めた別の投稿 */
+    /** 同じ宛先へ、これまでに始めた別の投稿 */
     othersOf: (post: T): T[] =>
-      [...records.values()].filter(
-        (other) =>
-          other.id !== post.id &&
-          other.repository.id === post.repository.id &&
-          other.pullRequest.number === post.pullRequest.number,
-      ),
+      [...records.values()].filter((other) => other.id !== post.id && destinationOf(other) === destinationOf(post)),
 
     times: () => ({
       expiresAt: new Date(now() + PREPARED_TTL_MS).toISOString(),
@@ -160,9 +161,8 @@ export async function createPostRecords<T extends PostRecord>(options: PostRecor
         const started = options.start(post);
         prepared.delete(id);
         records.set(id, started);
-        const key = `${post.repository.id}#${post.pullRequest.number}`;
         try {
-          return await pullRequestLocks.run(key, () => options.publish(started));
+          return await destinationLocks.run(destinationOf(post), () => options.publish(started));
         } catch (error) {
           const stopped = interrupted(records.get(id) ?? started);
           records.set(id, stopped);

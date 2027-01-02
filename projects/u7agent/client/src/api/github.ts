@@ -1,5 +1,6 @@
 import type {
   GithubCommentPostState,
+  GithubIssuePostState,
   GithubPublicationState,
   GithubRepositoriesResponse,
   GithubReviewPostState,
@@ -35,3 +36,11 @@ export const getGithubReviewPost = (publicationId: string) =>
 
 export const checkGithubReviewPost = (publicationId: string) =>
   read<GithubReviewPostState>(reviewPost.check.$post({ param: { publicationId } }));
+
+const issuePost = client.api.github["issue-posts"][":publicationId"];
+
+export const getGithubIssuePost = (publicationId: string) =>
+  read<GithubIssuePostState>(issuePost.$get({ param: { publicationId } }));
+
+export const checkGithubIssuePost = (publicationId: string) =>
+  read<GithubIssuePostState>(issuePost.check.$post({ param: { publicationId } }));

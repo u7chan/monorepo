@@ -8,6 +8,9 @@ import { SerialLock } from "../serial-lock";
 import {
   GithubCandidateCreatedSchema,
   GithubCommentPostSchema,
+  GithubIssueContentSchema,
+  GithubIssuePostSchema,
+  GithubIssueSearchSchema,
   GithubPublicationSchema,
   GithubPullRequestCommentsSchema,
   GithubPullRequestContentSchema,
@@ -19,6 +22,10 @@ import {
   type GithubCandidateCreated,
   type GithubCommentPost,
   type GithubCommentPostBody,
+  type GithubIssueContent,
+  type GithubIssuePost,
+  type GithubIssuePostBody,
+  type GithubIssueSearch,
   type GithubPublication,
   type GithubPullRequestComments,
   type GithubPullRequestContent,
@@ -50,6 +57,15 @@ export interface GithubReadInput {
   signal?: AbortSignal | undefined;
 }
 
+export interface GithubIssueSearchInput {
+  owner: string;
+  repo: string;
+  query: string;
+  state: "open" | "closed" | "all";
+  labels: string[];
+  signal?: AbortSignal | undefined;
+}
+
 export interface GithubRelayClient {
   /** 登録された App を中継へ渡し、使えるかを GitHub で確かめる */
   checkApp(signal?: AbortSignal): Promise<GithubRelayAppCheck>;
@@ -69,6 +85,9 @@ export interface GithubRelayClient {
   repositories(signal?: AbortSignal): Promise<GithubRelayRepository[]>;
   pullRequest(input: GithubReadInput): Promise<GithubPullRequestContent>;
   pullRequestComments(input: GithubReadInput): Promise<GithubPullRequestComments>;
+  issue(input: GithubReadInput): Promise<GithubIssueContent>;
+  /** 1 つのリポジトリの中だけを探す。PR は含まない */
+  searchIssues(input: GithubIssueSearchInput): Promise<GithubIssueSearch>;
   /** 候補に PR の題名と本文を加えて固定する。作成済みの PR への追加では省く。書き込みはしない */
   preparePublication(input: { candidateId: string } & Partial<GithubPullRequestText>): Promise<GithubPublication>;
   publication(id: string): Promise<GithubPublication>;
@@ -93,6 +112,12 @@ export interface GithubRelayClient {
   discardReview(id: string): Promise<void>;
   postReview(id: string): Promise<GithubReviewPost>;
   checkReview(id: string): Promise<GithubReviewPost>;
+  /** Issue の起票か更新の内容を固定する。以下はコメントの投稿と同じ */
+  prepareIssue(input: GithubIssuePostBody, signal?: AbortSignal): Promise<GithubIssuePost>;
+  issuePost(id: string): Promise<GithubIssuePost>;
+  discardIssue(id: string): Promise<void>;
+  postIssue(id: string): Promise<GithubIssuePost>;
+  checkIssue(id: string): Promise<GithubIssuePost>;
 }
 
 /** 未設定なら undefined。GitHub 連携を使えない配備として扱う */
@@ -156,7 +181,7 @@ export function createGithubRelayClient(options: {
     return parse(GithubPublicationSchema, await request(path, { method: action ? "POST" : "GET" }, timeoutMs));
   };
 
-  /** 承認を求めてから投稿するもの。コメントとレビューで同じ口を持つ */
+  /** 承認を求めてから投稿するもの。コメント・レビュー・Issue で同じ口を持つ */
   const postsAt = <T>(root: string, schema: z.ZodType<T>) => {
     const at = async (id: string, action = "", timeoutMs = REQUEST_TIMEOUT_MS): Promise<T> => {
       if (action) await syncApp();
@@ -181,6 +206,7 @@ export function createGithubRelayClient(options: {
   };
   const comments = postsAt("/v1/comment-posts", GithubCommentPostSchema);
   const reviews = postsAt("/v1/review-posts", GithubReviewPostSchema);
+  const issues = postsAt("/v1/issue-posts", GithubIssuePostSchema);
 
   /** 中継は App をメモリにだけ持つので、再起動や登録の変更に毎回追いつかせる */
   const syncLock = new SerialLock();
@@ -196,16 +222,24 @@ export function createGithubRelayClient(options: {
     await request("/v1/app", init, REQUEST_TIMEOUT_MS, signal);
   };
 
-  const read = async ({ owner, repo, number, signal }: GithubReadInput, suffix = ""): Promise<string> => {
+  const read = async (path: string, { owner, repo, number, signal }: GithubReadInput): Promise<string> => {
     await syncApp(signal);
     const query = new URLSearchParams({ owner, repo });
-    return request(`/v1/pull-requests/${number}${suffix}?${query}`, {}, READ_TIMEOUT_MS, signal);
+    return request(`/v1/${path.replace(":number", String(number))}?${query}`, {}, READ_TIMEOUT_MS, signal);
   };
 
   return {
     syncApp,
-    pullRequest: async (input) => parse(GithubPullRequestContentSchema, await read(input)),
-    pullRequestComments: async (input) => parse(GithubPullRequestCommentsSchema, await read(input, "/comments")),
+    pullRequest: async (input) => parse(GithubPullRequestContentSchema, await read("pull-requests/:number", input)),
+    pullRequestComments: async (input) =>
+      parse(GithubPullRequestCommentsSchema, await read("pull-requests/:number/comments", input)),
+    issue: async (input) => parse(GithubIssueContentSchema, await read("issues/:number", input)),
+    async searchIssues({ owner, repo, query, state, labels, signal }) {
+      await syncApp(signal);
+      const params = new URLSearchParams({ owner, repo, query, state });
+      for (const label of labels) params.append("label", label);
+      return parse(GithubIssueSearchSchema, await request(`/v1/issues?${params}`, {}, GITHUB_TIMEOUT_MS, signal));
+    },
     async checkApp(signal) {
       await syncApp(signal);
       return parse(GithubRelayAppCheckSchema, await request("/v1/app/check", {}, GITHUB_TIMEOUT_MS, signal));
@@ -252,6 +286,11 @@ export function createGithubRelayClient(options: {
     discardReview: reviews.discard,
     postReview: reviews.execute,
     checkReview: reviews.check,
+    prepareIssue: issues.prepare,
+    issuePost: issues.read,
+    discardIssue: issues.discard,
+    postIssue: issues.execute,
+    checkIssue: issues.check,
   };
 }
 

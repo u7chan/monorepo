@@ -12,6 +12,7 @@ import type {
   GithubCommentCard,
   GithubPullRequestCard,
   GithubReviewCard,
+  GithubIssueCard,
   PublishApproval,
   RunErrorCode,
   RunRetryState,
@@ -205,6 +206,7 @@ type ToolQuestionPatch = Pick<
   | "pullRequest"
   | "githubComment"
   | "githubReview"
+  | "githubIssue"
   | "waitStartedAt"
   | "waitEndedAt"
 >;
@@ -269,6 +271,7 @@ export type ChatAction =
       pullRequest?: GithubPullRequestCard;
       githubComment?: GithubCommentCard;
       githubReview?: GithubReviewCard;
+      githubIssue?: GithubIssueCard;
     }
   /** 実行の途中で回答待ちに入る / 抜けるツールの差分 (SSE `tool_question`) */
   | ({ type: "toolQuestion" } & ToolQuestionPatch)

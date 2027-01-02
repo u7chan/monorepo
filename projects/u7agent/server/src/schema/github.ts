@@ -2,6 +2,8 @@ import { z } from "zod";
 import {
   GithubCommentStateSchema,
   GithubCommentTargetSchema,
+  GithubIssuePostSchema,
+  GithubPostTargetSchema,
   GithubReviewCommentSchema,
 } from "../github-relay/protocol";
 import { GithubPinBodySchema } from "./settings";
@@ -80,8 +82,9 @@ export const GithubCommentCardSchema = z.object({
   publicationId: z.uuid(),
   sessionId: z.string(),
   repository: z.string(),
-  pullRequest: z.object({ number: z.number().int().positive(), url: z.string(), title: z.string() }),
-  /** `replyTo` が null のものは PR 全体へのコメント */
+  /** 投稿先。`issue` が付いていれば、PR ではなく Issue */
+  pullRequest: GithubPostTargetSchema,
+  /** `replyTo` が null のものは PR か Issue 全体へのコメント */
   comments: z.array(z.object({ body: z.string(), replyTo: GithubCommentTargetSchema.nullable() })),
   expiresAt: z.number(),
   result: GithubCommentPostStateSchema.optional(),
@@ -108,6 +111,28 @@ export const GithubReviewCardSchema = z.object({
   ended: GithubPullRequestCardSchema.shape.ended,
 });
 export type GithubReviewCard = z.infer<typeof GithubReviewCardSchema>;
+
+/** 承認した後の Issue の状態。1 回の書き込みなので、レビューと同じ形 */
+export const GithubIssuePostStateSchema = GithubCommentStateSchema;
+export type GithubIssuePostState = z.infer<typeof GithubIssuePostStateSchema>;
+
+/** Issue の起票と更新の承認カード。`issue` と `before` が null なら起票。変えない項目は null */
+export const GithubIssueCardSchema = GithubIssuePostSchema.pick({
+  issue: true,
+  title: true,
+  body: true,
+  labels: true,
+  state: true,
+  before: true,
+}).extend({
+  publicationId: z.uuid(),
+  sessionId: z.string(),
+  repository: z.string(),
+  expiresAt: z.number(),
+  result: GithubIssuePostStateSchema.optional(),
+  ended: GithubPullRequestCardSchema.shape.ended,
+});
+export type GithubIssueCard = z.infer<typeof GithubIssueCardSchema>;
 
 /** 回答する候補も指定する。古いカードの要求を、入れ替わった別の候補への回答にしない */
 export const DeclineGithubPullRequestBodySchema = z.object({ publicationId: z.uuid() });

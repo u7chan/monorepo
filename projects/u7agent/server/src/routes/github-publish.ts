@@ -68,6 +68,8 @@ export function createGithubPublishRoutes({
     checkComments: (c: Context) => respond(c, () => githubPublish.checkComments(publicationId(c))),
     reviewState: (c: Context) => respond(c, () => githubPublish.reviewState(publicationId(c))),
     checkReview: (c: Context) => respond(c, () => githubPublish.checkReview(publicationId(c))),
+    issueState: (c: Context) => respond(c, () => githubPublish.issueState(publicationId(c))),
+    checkIssue: (c: Context) => respond(c, () => githubPublish.checkIssue(publicationId(c))),
     retry: (c: Context, { pin }: GithubPinBody) =>
       withRecord(c, (record) => githubPublish.retry(record, publicationId(c), pin)),
   };

@@ -1,5 +1,5 @@
 /**
- * PR へのコメントと返信の投稿と、その記録。同じ宛先に同じ文章を 2 回投稿しないことを前提に、応答を失った
+ * PR と Issue へのコメントと、PR の指摘への返信の投稿と、その記録。同じ宛先に同じ文章を 2 回投稿しないことを前提に、応答を失った
  * 投稿を文章で照合する。考え方は docs/github-relay.md#コメントの投稿 を正とする。
  */
 import { randomUUID } from "node:crypto";
@@ -27,7 +27,7 @@ import {
   UNCONFIRMED,
 } from "./post-records";
 import { publicMessage } from "./publications";
-import { openPullRequest } from "./reader";
+import { openIssue, openPullRequest, type GithubReadTarget, type OpenRepository } from "./reader";
 import { detectSecretContent } from "./secret-content";
 
 const EXCERPT_LENGTH = 400;
@@ -59,6 +59,19 @@ const ReviewCommentSchema = z.object({
   body: z.string(),
 });
 
+type Destination = OpenRepository & { summary: { number: number; url: string; title: string } };
+
+const openDestination = (
+  app: GithubApp,
+  { issue, ...target }: GithubReadTarget & { issue?: true | undefined },
+): Promise<Destination> => (issue ? openIssue(app, target) : openPullRequest(app, target));
+
+const openPosted = (app: GithubApp, post: GithubCommentPost) =>
+  openRecorded(post, (repository) => {
+    const { number, issue } = post.pullRequest;
+    return openDestination(app, { ...repository, number, issue });
+  });
+
 const sameComment = (item: Item, other: { replyTo: string | null; body: string }) =>
   (item.replyTo?.id ?? null) === other.replyTo && normalizedText(item.body) === normalizedText(other.body);
 
@@ -83,9 +96,18 @@ function excerptOf(body: string): string {
 function parseBody(value: unknown) {
   const parsed = GithubCommentPostBodySchema.safeParse(value);
   if (!parsed.success) {
-    throw new GithubRelayRejection("invalid_comment", "リポジトリ、PR の番号、返信先の ID のどれかの指定が不正です");
+    throw new GithubRelayRejection(
+      "invalid_comment",
+      "リポジトリ、PR か Issue の番号、返信先の ID のどれかの指定が不正です",
+    );
   }
-  const { comments } = parsed.data;
+  const { comments, issue } = parsed.data;
+  if (issue && comments.some(({ replyTo }) => replyTo !== undefined)) {
+    throw new GithubRelayRejection(
+      "invalid_comment",
+      "Issue のコメントには返信先を付けられません。replyTo を省いてください",
+    );
+  }
   const total = comments.reduce((sum, { body }) => sum + body.length, 0);
   const { comments: count, totalLength } = GITHUB_COMMENT_LIMITS;
   if (comments.length === 0 || comments.length > count || total > totalLength) {
@@ -137,9 +159,9 @@ export async function createGithubComments(options: GithubCommentsOptions) {
   const change = (post: GithubCommentPost, index: number, next: Partial<Item>): Promise<GithubCommentPost> =>
     save({ ...post, items: post.items.map((item, at) => (at === index ? { ...item, ...next } : item)) });
 
-  /** PR に付いている、この App のコメント。`items` の照合に要る種類だけを読む */
+  /** 宛先に付いている、この App のコメント。`items` の照合に要る種類だけを読む */
   const ownComments = async (
-    pull: Awaited<ReturnType<typeof openPullRequest>>,
+    pull: Destination,
     items: readonly Item[],
     signal?: AbortSignal,
   ): Promise<PostedComment[]> => {
@@ -176,7 +198,7 @@ export async function createGithubComments(options: GithubCommentsOptions) {
   };
 
   const lookup = async (post: GithubCommentPost, item: Item): Promise<PostedComment | undefined> =>
-    (await ownComments(await openRecorded(app, post), [item])).find((other) => sameComment(item, other));
+    (await ownComments(await openPosted(app, post), [item])).find((other) => sameComment(item, other));
 
   /** 1 件を投稿する。`halt` なら、残りも失敗するか状況が分からないので続けない */
   const postItem = async (post: GithubCommentPost, index: number, token: string) => {
@@ -213,8 +235,11 @@ export async function createGithubComments(options: GithubCommentsOptions) {
     let existing: PostedComment[];
     try {
       await app.requireRepository(post.repository);
-      existing = await ownComments(await openRecorded(app, post), post.items);
-      token = await app.repositoryToken(post.repository.id, { pull_requests: "write" });
+      existing = await ownComments(await openPosted(app, post), post.items);
+      token = await app.repositoryToken(
+        post.repository.id,
+        post.pullRequest.issue ? { issues: "write" } : { pull_requests: "write" },
+      );
     } catch (error) {
       const reason = publicMessage(error);
       return save({
@@ -241,7 +266,7 @@ export async function createGithubComments(options: GithubCommentsOptions) {
 
   const reconcile = async (post: GithubCommentPost): Promise<GithubCommentPost> => {
     const unclear = post.items.filter(({ status }) => status === "needs_check");
-    const existing = await ownComments(await openRecorded(app, post), unclear);
+    const existing = await ownComments(await openPosted(app, post), unclear);
     const items = post.items.map((item): Item => {
       if (item.status !== "needs_check") return item;
       const found = existing.find((other) => sameComment(item, other));
@@ -263,8 +288,8 @@ export async function createGithubComments(options: GithubCommentsOptions) {
 
     /** 宛先と返信先を GitHub で確かめ、投稿する内容を固定する。GitHub へは何も書き込まない */
     async prepare(value: unknown, signal?: AbortSignal): Promise<GithubCommentPost> {
-      const { owner, repo, number, comments } = parseBody(value);
-      const pull = await openPullRequest(app, { owner, repo, number, signal });
+      const { owner, repo, number, issue, comments } = parseBody(value);
+      const pull = await openDestination(app, { owner, repo, number, issue, signal });
       const readTarget = async (id: string) => {
         const notFound =
           `返信先 ${id} は、この PR のインラインコメントにありません。` +
@@ -307,7 +332,7 @@ export async function createGithubComments(options: GithubCommentsOptions) {
         id: randomUUID(),
         stage: "prepared",
         repository: { id: pull.repository.id, owner: pull.repository.owner, repo: pull.repository.repo },
-        pullRequest: { number, url, title },
+        pullRequest: { number, url, title, ...(issue ? { issue } : {}) },
         items,
         ...posts.times(),
       };

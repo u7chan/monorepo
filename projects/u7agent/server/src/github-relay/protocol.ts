@@ -128,6 +128,8 @@ export const GithubRelayAppCheckSchema = z.object({
   repositories: z.array(GithubRelayRepositorySchema),
   /** インストールや権限の問題。App 自体は認証できている */
   problem: z.string().nullable(),
+  /** Issue を操作できるか。できなくても、ほかの機能は使える */
+  issues: z.boolean(),
 });
 
 export type GithubRelayAppCheck = z.infer<typeof GithubRelayAppCheckSchema>;
@@ -260,12 +262,62 @@ export const GithubPullRequestCommentsSchema = GithubPullRequestSummarySchema.ex
 
 export type GithubPullRequestComments = z.infer<typeof GithubPullRequestCommentsSchema>;
 
+/** Issue の状態。閉じた理由まで含める。GitHub に理由の記録が無ければ `completed` とみなす */
+export const GithubIssueStateSchema = z.enum(["open", "completed", "not_planned", "duplicate"]);
+
+export type GithubIssueState = z.infer<typeof GithubIssueStateSchema>;
+
+const GithubIssueSummarySchema = z.object({
+  number: z.number().int().positive(),
+  url: z.string(),
+  title: z.string(),
+  state: GithubIssueStateSchema,
+  labels: z.array(z.string()),
+  author: GithubAuthorSchema,
+  updatedAt: z.string(),
+});
+
+export const GithubIssueContentSchema = GithubIssueSummarySchema.extend({
+  repository: z.string(),
+  body: z.string(),
+  locked: z.boolean(),
+  createdAt: z.string(),
+  comments: z.array(GithubCommentSchema),
+});
+
+export type GithubIssueContent = z.infer<typeof GithubIssueContentSchema>;
+
+export const GITHUB_ISSUE_SEARCH_LIMITS = { results: 50, queryLength: 150, labels: 5 } as const;
+
+export const GithubIssueSearchSchema = z.object({
+  repository: z.string(),
+  /** GitHub が数えた件数。`issues` より多ければ、残りは返していない */
+  total: z.number().int(),
+  /** GitHub が時間切れで、探し終えていない */
+  incomplete: z.boolean(),
+  issues: z.array(GithubIssueSummarySchema.extend({ comments: z.number().int() })),
+});
+
+export type GithubIssueSearch = z.infer<typeof GithubIssueSearchSchema>;
+
+/** 投稿先。Issue と PR は同じ番号の並びにあり、`issue` が無いものは PR */
+export const GithubPostTargetSchema = z.object({
+  number: z.number().int().positive(),
+  url: z.string(),
+  title: z.string(),
+  issue: z.literal(true).optional(),
+});
+
+export type GithubPostTarget = z.infer<typeof GithubPostTargetSchema>;
+
 export const GITHUB_COMMENT_LIMITS = { comments: 30, totalLength: 100_000 } as const;
 
 export const GithubCommentPostBodySchema = z.object({
   owner: z.string(),
   repo: z.string(),
   number: z.number().int().positive().max(999_999_999),
+  /** `number` が Issue の番号 */
+  issue: z.literal(true).optional(),
   comments: z.array(
     z.object({
       /** 返信するインラインコメントの ID。省くと PR 全体へのコメント */
@@ -303,12 +355,13 @@ export const GithubCommentStateSchema = z.object({
 
 export type GithubCommentState = z.infer<typeof GithubCommentStateSchema>;
 
-/** 1 つの PR へまとめて投稿するコメント。固定してから 1 回だけ実行できる */
+/** 1 つの PR か Issue へまとめて投稿するコメント。固定してから 1 回だけ実行できる */
 export const GithubCommentPostSchema = z.object({
   id: z.uuid(),
   stage: z.enum(["prepared", "posting", "finished"]),
   repository: GithubCandidateSchema.shape.repository,
-  pullRequest: z.object({ number: z.number().int().positive(), url: z.string(), title: z.string() }),
+  /** Issue へのコメントでも、この名前で持つ。変えると、保存済みの記録とカードを読めなくなる */
+  pullRequest: GithubPostTargetSchema,
   items: z.array(
     GithubCommentStateSchema.extend({
       body: z.string(),
@@ -377,6 +430,63 @@ export const GithubReviewPostSchema = GithubCommentStateSchema.extend({
 });
 
 export type GithubReviewPost = z.infer<typeof GithubReviewPostSchema>;
+
+/** 閉じた理由のうち、投稿で指定できるもの。`duplicate` は重複先の指定も要るので受け付けない */
+const IssueStateInputSchema = z.enum(["open", "completed", "not_planned"]);
+
+const IssueRepositorySchema = z.object({ owner: z.string(), repo: z.string() });
+
+export const GithubIssuePostBodySchema = z.discriminatedUnion("action", [
+  IssueRepositorySchema.extend({
+    action: z.literal("create"),
+    title: GithubPullRequestTextSchema.shape.title,
+    body: GithubPullRequestTextSchema.shape.body,
+    labels: z.array(z.string()).max(100),
+  }),
+  IssueRepositorySchema.extend({
+    action: z.literal("update"),
+    number: z.number().int().positive().max(999_999_999),
+    /** 読んだときの最終更新。今と違えば、古い内容での上書きになるので断る */
+    readAt: z.string(),
+    /** 以下は、省くと変えない */
+    title: GithubPullRequestTextSchema.shape.title.optional(),
+    body: GithubPullRequestTextSchema.shape.body.optional(),
+    /** 変更後の全部 */
+    labels: z.array(z.string()).max(100).optional(),
+    state: IssueStateInputSchema.optional(),
+  }),
+]);
+
+export type GithubIssuePostBody = z.infer<typeof GithubIssuePostBodySchema>;
+
+/** Issue の起票か更新。1 回の書き込みなので、状態も 1 つ。`waiting` は承認待ち */
+export const GithubIssuePostSchema = GithubCommentStateSchema.extend({
+  id: z.uuid(),
+  repository: GithubCandidateSchema.shape.repository,
+  /** 更新する Issue。起票では null */
+  issue: GithubPostTargetSchema.nullable(),
+  /** 書き込む項目。更新で変えないものは null */
+  title: z.string().nullable(),
+  body: z.string().nullable(),
+  labels: z.array(z.string()).nullable(),
+  state: IssueStateInputSchema.nullable(),
+  /** 更新する前の内容。起票では null */
+  before: z
+    .object({
+      title: z.string(),
+      body: z.string(),
+      labels: z.array(z.string()),
+      state: GithubIssueStateSchema,
+      updatedAt: z.string(),
+    })
+    .nullable(),
+  /** GitHub への書き込みを始めた時刻 */
+  startedAt: z.string().nullable(),
+  expiresAt: z.string(),
+  updatedAt: z.string(),
+});
+
+export type GithubIssuePost = z.infer<typeof GithubIssuePostSchema>;
 
 /** 送った内容を直せば通る拒否。`message` は理由と対処で、エージェントへそのまま返す */
 export class GithubRelayRejection extends Error {

@@ -255,6 +255,9 @@ function mergeToolCards(first: readonly ToolCard[], second: readonly ToolCard[])
           ...(existing.githubReview === undefined && card.githubReview !== undefined
             ? { githubReview: card.githubReview }
             : {}),
+          ...(existing.githubIssue === undefined && card.githubIssue !== undefined
+            ? { githubIssue: card.githubIssue }
+            : {}),
         };
   }
   return merged;
