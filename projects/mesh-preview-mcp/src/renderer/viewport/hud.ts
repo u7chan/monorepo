@@ -178,7 +178,6 @@ export function drawPanelHud(params: {
         label: "Z",
       },
     ]
-    // 奥側の軸から先に描いて手前を上書きする
     axes.sort((a, b) => a.vec.z - b.vec.z)
 
     ctx.font = `700 ${Math.max(10, Math.round(gizmoRadius * 0.48))}px ui-monospace, monospace`

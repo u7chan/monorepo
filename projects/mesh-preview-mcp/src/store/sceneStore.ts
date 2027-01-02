@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { readFileSync, realpathSync } from "node:fs"
+import { readFileSync, realpathSync, statSync } from "node:fs"
 import { resolve, sep } from "node:path"
 import type {
   PatchOp,
@@ -37,6 +37,7 @@ export type SceneRecord = {
 export type SceneStoreOptions = {
   assetStore: AssetStore
   allowedAssetRoots: string[]
+  maxAssetBytes?: number
   maxBase64Bytes: number
   maxInlineVertices: number
   maxRevisions: number
@@ -83,7 +84,9 @@ function assertAllowedLocalPath(
 export function createSceneStore(options: SceneStoreOptions) {
   const now = options.now ?? (() => Date.now())
   const maxScenes = options.maxScenes ?? 100
+  const maxAssetBytes = options.maxAssetBytes ?? 20 * 1024 * 1024
   const scenes = new Map<string, SceneRecord>()
+  const locks = new Map<string, Promise<unknown>>()
 
   function pruneExpired() {
     const current = now()
@@ -159,6 +162,17 @@ export function createSceneStore(options: SceneStoreOptions) {
           source.path,
           options.allowedAssetRoots,
         )
+        const stat = statSync(realPath)
+        if (!stat.isFile()) {
+          throw new SceneStoreError(
+            `local_file には通常ファイルを指定してください: ${source.path}`,
+          )
+        }
+        if (stat.size > maxAssetBytes) {
+          throw new SceneStoreError(
+            `ファイルサイズ (${stat.size} bytes) が上限 (${maxAssetBytes} bytes) を超えています: ${source.path}`,
+          )
+        }
         const bytes = new Uint8Array(readFileSync(realPath))
         const format = detectModelFormat(bytes, realPath, source.format)
         return {
@@ -226,6 +240,19 @@ export function createSceneStore(options: SceneStoreOptions) {
   }
 
   return {
+    async runExclusive<T>(sceneId: string, task: () => Promise<T>): Promise<T> {
+      const prev = locks.get(sceneId) ?? Promise.resolve()
+      const current = prev.catch(() => {}).then(task)
+      locks.set(sceneId, current)
+      try {
+        return await current
+      } finally {
+        if (locks.get(sceneId) === current) {
+          locks.delete(sceneId)
+        }
+      }
+    },
+
     prepareLoad(params: {
       sceneId?: string
       source: SceneSource
@@ -241,6 +268,7 @@ export function createSceneStore(options: SceneStoreOptions) {
       const resolvedBase = resolveSource(params.source)
       const upAxis = params.upAxis ?? "auto"
       const existing = params.sceneId ? scenes.get(params.sceneId) : undefined
+      const expectedRevision = existing?.latestRevision
       const sceneId =
         existing?.sceneId ??
         params.sceneId ??
@@ -258,12 +286,27 @@ export function createSceneStore(options: SceneStoreOptions) {
           unitLabel,
         },
         commit: () => {
+          pruneExpired()
+          const current = scenes.get(sceneId)
           if (existing) {
-            existing.upAxis = upAxis
+            if (
+              current !== existing ||
+              current.latestRevision !== expectedRevision
+            ) {
+              throw new SceneStoreError(
+                `Scene "${sceneId}" は読み込み待機中に更新または退避されました。再試行してください。`,
+              )
+            }
+            current.upAxis = upAxis
             if (params.unitLabel !== undefined)
-              existing.unitLabel = params.unitLabel
-            const rev = pushRevision(existing, params.source, [])
-            return { sceneId: existing.sceneId, revision: rev.revision }
+              current.unitLabel = params.unitLabel
+            const rev = pushRevision(current, params.source, [])
+            return { sceneId: current.sceneId, revision: rev.revision }
+          }
+          if (current) {
+            throw new SceneStoreError(
+              `Scene "${sceneId}" は読み込み待機中に別リクエストで作成されました。再試行してください。`,
+            )
           }
           evictOldestIfNeeded()
           const record: SceneRecord = {
@@ -351,9 +394,21 @@ export function createSceneStore(options: SceneStoreOptions) {
         payload,
         previousPayload,
         commit: () => {
-          const rev = pushRevision(record, baseSource, combinedOps)
+          pruneExpired()
+          const current = scenes.get(sceneId)
+          if (current !== record) {
+            throw new SceneStoreError(
+              `Scene "${sceneId}" は更新中に期限切れまたは退避されました。scene_load からやり直してください。`,
+            )
+          }
+          if (current.latestRevision !== prev.revision) {
+            throw new SceneStoreError(
+              `Scene "${sceneId}" が並行更新されました (expected rev ${prev.revision}, actual rev ${current.latestRevision})。再試行してください。`,
+            )
+          }
+          const rev = pushRevision(current, baseSource, combinedOps)
           return {
-            sceneId: record.sceneId,
+            sceneId: current.sceneId,
             revision: rev.revision,
             previousRevision: prev.revision,
           }

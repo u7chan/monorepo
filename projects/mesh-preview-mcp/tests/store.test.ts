@@ -1,4 +1,7 @@
 import { describe, expect, test } from "bun:test"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import {
   AssetStoreError,
   createAssetStore,
@@ -34,12 +37,10 @@ describe("AssetStore", () => {
     const a1 = store.put(small, { filename: "a.obj" })
     expect(store.get(a1.assetId)?.format).toBe("obj")
 
-    // 上限超過
     expect(() =>
       store.put(new Uint8Array(120), { filename: "big.glb" }),
     ).toThrow(AssetStoreError)
 
-    // LRU 退避 (合計 150B を超えるように 80B を2つ入れる)
     const p1 = new TextEncoder().encode(`# ${"a".repeat(75)}\nv 0 0 0`)
     const p2 = new TextEncoder().encode(`# ${"b".repeat(75)}\nv 0 0 0`)
     const b1 = store.put(p1, { filename: "p1.obj" })
@@ -47,7 +48,6 @@ describe("AssetStore", () => {
     expect(store.get(b1.assetId)).toBeUndefined()
     expect(store.get(b2.assetId)).toBeDefined()
 
-    // TTL 期限切れ
     clock += 600
     expect(store.get(b2.assetId)).toBeUndefined()
     expect(store.stats().count).toBe(0)
@@ -55,19 +55,26 @@ describe("AssetStore", () => {
 })
 
 describe("SceneStore", () => {
-  function makeStores() {
+  function makeStores(overrides?: {
+    allowedAssetRoots?: string[]
+    maxAssetBytes?: number
+    ttlMs?: number
+    now?: () => number
+  }) {
     const assetStore = createAssetStore({
-      maxAssetBytes: 1024 * 1024,
+      maxAssetBytes: overrides?.maxAssetBytes ?? 1024 * 1024,
       maxStoreBytes: 4 * 1024 * 1024,
       ttlMs: 60_000,
     })
     const sceneStore = createSceneStore({
       assetStore,
-      allowedAssetRoots: [],
+      allowedAssetRoots: overrides?.allowedAssetRoots ?? [],
+      maxAssetBytes: overrides?.maxAssetBytes ?? 1024 * 1024,
       maxBase64Bytes: 1024,
       maxInlineVertices: 10,
       maxRevisions: 3,
-      ttlMs: 60_000,
+      ttlMs: overrides?.ttlMs ?? 60_000,
+      now: overrides?.now,
     })
     return { assetStore, sceneStore }
   }
@@ -82,14 +89,12 @@ describe("SceneStore", () => {
     })
     expect(loaded.revision).toBe(1)
 
-    // preparePatch を commit しなければリビジョンは進まない
     const prepared = sceneStore.preparePatch(loaded.sceneId, [
       { op: "set_transform", name: "box1", position: [1, 0, 0] },
     ])
     expect(prepared.nextRevision).toBe(2)
     expect(sceneStore.resolveRevision(loaded.sceneId).revision).toBe(1)
 
-    // 3 回パッチをコミットすると maxRevisions=3 により rev1 が押し出される
     sceneStore.patch(loaded.sceneId, [
       { op: "set_transform", name: "box1", position: [1, 0, 0] },
     ])
@@ -108,7 +113,33 @@ describe("SceneStore", () => {
     )
   })
 
-  test("local_file の既定無効と頂点インデックス範囲外を拒否する", () => {
+  test("並行更新や期限切れ後の古い preparePatch.commit() を拒否する", () => {
+    let clock = 1_000
+    const { sceneStore } = makeStores({ ttlMs: 500, now: () => clock })
+    const loaded = sceneStore.load({
+      source: {
+        kind: "primitives",
+        items: [{ name: "box1", shape: "box" }],
+      },
+    })
+
+    const p1 = sceneStore.preparePatch(loaded.sceneId, [
+      { op: "set_transform", name: "box1", position: [1, 0, 0] },
+    ])
+    const p2 = sceneStore.preparePatch(loaded.sceneId, [
+      { op: "set_transform", name: "box1", position: [2, 0, 0] },
+    ])
+    p1.commit()
+    expect(() => p2.commit()).toThrow(SceneStoreError)
+
+    const p3 = sceneStore.preparePatch(loaded.sceneId, [
+      { op: "set_transform", name: "box1", position: [3, 0, 0] },
+    ])
+    clock += 600
+    expect(() => p3.commit()).toThrow(SceneStoreError)
+  })
+
+  test("local_file の既定無効・ディレクトリ拒否・サイズ上限チェック・頂点範囲外検証が機能する", () => {
     const { sceneStore } = makeStores()
 
     expect(() =>
@@ -124,5 +155,24 @@ describe("SceneStore", () => {
         },
       }),
     ).toThrow(SceneStoreError)
+
+    const dir = mkdtempSync(join(tmpdir(), "mesh-preview-test-"))
+    try {
+      const largeFile = join(dir, "huge.obj")
+      writeFileSync(largeFile, "v 0 0 0\n".repeat(40))
+      const { sceneStore: localStore } = makeStores({
+        allowedAssetRoots: [dir],
+        maxAssetBytes: 100,
+      })
+
+      expect(() =>
+        localStore.resolveOneShot({ kind: "local_file", path: dir }),
+      ).toThrow(SceneStoreError)
+      expect(() =>
+        localStore.resolveOneShot({ kind: "local_file", path: largeFile }),
+      ).toThrow(SceneStoreError)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

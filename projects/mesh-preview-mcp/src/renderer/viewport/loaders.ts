@@ -16,6 +16,20 @@ const DEFAULT_PALETTE = [
   0x5b8def, 0x4ecdc4, 0xf7b267, 0x9b89b3, 0x70c1b3, 0xf28482,
 ]
 
+const TEXTURE_KEYS = [
+  "map",
+  "normalMap",
+  "roughnessMap",
+  "metalnessMap",
+  "aoMap",
+  "emissiveMap",
+  "alphaMap",
+  "bumpMap",
+  "displacementMap",
+  "envMap",
+  "lightMap",
+] as const
+
 function base64ToUint8Array(base64: string): Uint8Array<ArrayBuffer> {
   const binary = atob(base64)
   const buffer = new ArrayBuffer(binary.length)
@@ -24,6 +38,60 @@ function base64ToUint8Array(base64: string): Uint8Array<ArrayBuffer> {
     bytes[i] = binary.charCodeAt(i)
   }
   return bytes
+}
+
+function collectMaterialTextures(
+  mat: THREE.Material,
+  target: Set<THREE.Texture>,
+) {
+  const record = mat as unknown as Record<string, unknown>
+  for (const key of TEXTURE_KEYS) {
+    const value = record[key]
+    if (value instanceof THREE.Texture) {
+      target.add(value)
+    }
+  }
+}
+
+export function disposeUnusedMaterials(
+  root: THREE.Object3D,
+  candidates: Iterable<THREE.Material>,
+) {
+  const activeMaterials = new Set<THREE.Material>()
+  const activeTextures = new Set<THREE.Texture>()
+
+  root.traverse((obj) => {
+    if (!(
+      obj instanceof THREE.Mesh ||
+      obj instanceof THREE.Line ||
+      obj instanceof THREE.LineSegments ||
+      obj instanceof THREE.Points
+    )) {
+      return
+    }
+    const mats = Array.isArray(obj.material)
+      ? obj.material
+      : obj.material
+        ? [obj.material]
+        : []
+    for (const mat of mats) {
+      activeMaterials.add(mat)
+      collectMaterialTextures(mat, activeTextures)
+    }
+  })
+
+  const texturesToDispose = new Set<THREE.Texture>()
+  const uniqueCandidates = new Set(candidates)
+  for (const mat of uniqueCandidates) {
+    if (activeMaterials.has(mat)) continue
+    collectMaterialTextures(mat, texturesToDispose)
+    mat.dispose()
+  }
+  for (const tex of texturesToDispose) {
+    if (!activeTextures.has(tex)) {
+      tex.dispose()
+    }
+  }
 }
 
 function applyTransform(obj: THREE.Object3D, transform?: TransformSpec) {
@@ -348,11 +416,13 @@ async function applyPatchOp(root: THREE.Group, op: ResolvedPatchOp) {
     }
     case "set_material": {
       const target = findNodeOrThrow(root, op.name)
+      const previousMaterials: THREE.Material[] = []
       target.traverse((child) => {
         if (!(child instanceof THREE.Mesh)) return
         const materials = Array.isArray(child.material)
           ? child.material
           : [child.material]
+        previousMaterials.push(...materials)
         const updated = materials.map((mat) => {
           const cloned =
             mat instanceof THREE.MeshStandardMaterial
@@ -369,6 +439,7 @@ async function applyPatchOp(root: THREE.Group, op: ResolvedPatchOp) {
         })
         child.material = updated.length === 1 ? updated[0]! : updated
       })
+      disposeUnusedMaterials(root, previousMaterials)
       return
     }
   }
@@ -408,36 +479,44 @@ export async function buildSceneGraph(
   const appliedUpAxis = resolveUpAxis(payload)
   const contentRoot = new THREE.Group()
   contentRoot.name = "__scene_content__"
-
-  const baseObject = await loadResolvedSource(payload.baseSource)
-  contentRoot.add(baseObject)
-  ensureMeshNames(contentRoot)
-
-  for (const op of payload.ops) {
-    await applyPatchOp(contentRoot, op)
-    ensureMeshNames(contentRoot)
-  }
-
   const root = new THREE.Group()
   root.name = "__scene_root__"
-  if (appliedUpAxis === "z") {
-    contentRoot.rotation.x = -Math.PI / 2
-  }
   root.add(contentRoot)
-  root.updateMatrixWorld(true)
 
-  const totalTriangles = countTriangles(root)
-  if (totalTriangles > maxTriangles) {
+  try {
+    const baseObject = await loadResolvedSource(payload.baseSource)
+    contentRoot.add(baseObject)
+    ensureMeshNames(contentRoot)
+
+    for (const op of payload.ops) {
+      await applyPatchOp(contentRoot, op)
+      ensureMeshNames(contentRoot)
+    }
+
+    if (appliedUpAxis === "z") {
+      contentRoot.rotation.x = -Math.PI / 2
+    }
+    root.updateMatrixWorld(true)
+
+    const totalTriangles = countTriangles(root)
+    if (totalTriangles > maxTriangles) {
+      throw new Error(
+        `総三角形数 (${totalTriangles}) が上限 (${maxTriangles}) を超えています。`,
+      )
+    }
+
+    return { root, appliedUpAxis }
+  } catch (error) {
     disposeObject3D(root)
-    throw new Error(
-      `総三角形数 (${totalTriangles}) が上限 (${maxTriangles}) を超えています。`,
-    )
+    throw error
   }
-
-  return { root, appliedUpAxis }
 }
 
 export function disposeObject3D(root: THREE.Object3D) {
+  const geometries = new Set<THREE.BufferGeometry>()
+  const materials = new Set<THREE.Material>()
+  const textures = new Set<THREE.Texture>()
+
   root.traverse((obj) => {
     if (
       obj instanceof THREE.Mesh ||
@@ -445,22 +524,20 @@ export function disposeObject3D(root: THREE.Object3D) {
       obj instanceof THREE.LineSegments ||
       obj instanceof THREE.Points
     ) {
-      obj.geometry?.dispose()
-      const materials = Array.isArray(obj.material)
+      if (obj.geometry) geometries.add(obj.geometry)
+      const mats = Array.isArray(obj.material)
         ? obj.material
         : obj.material
           ? [obj.material]
           : []
-      for (const mat of materials) {
-        if ("map" in mat && mat.map instanceof THREE.Texture) mat.map.dispose()
-        if ("normalMap" in mat && mat.normalMap instanceof THREE.Texture)
-          mat.normalMap.dispose()
-        if ("roughnessMap" in mat && mat.roughnessMap instanceof THREE.Texture)
-          mat.roughnessMap.dispose()
-        if ("metalnessMap" in mat && mat.metalnessMap instanceof THREE.Texture)
-          mat.metalnessMap.dispose()
-        mat.dispose()
+      for (const mat of mats) {
+        materials.add(mat)
+        collectMaterialTextures(mat, textures)
       }
     }
   })
+
+  for (const geom of geometries) geom.dispose()
+  for (const mat of materials) mat.dispose()
+  for (const tex of textures) tex.dispose()
 }

@@ -34,7 +34,6 @@ export function detectModelFormat(
   if (lower.endsWith(".obj")) return "obj"
   if (lower.endsWith(".stl")) return "stl"
 
-  // glTF binary magic: "glTF" (0x67 0x6C 0x54 0x46)
   if (
     bytes.length >= 4 &&
     bytes[0] === 0x67 &&
@@ -131,7 +130,6 @@ export function createAssetStore(options: AssetStoreOptions) {
       pruneExpired()
       const entry = assets.get(assetId)
       if (!entry) return undefined
-      // LRU のため参照時に末尾へ移動して期限を延長する
       assets.delete(assetId)
       entry.expiresAt = now() + options.ttlMs
       assets.set(assetId, entry)

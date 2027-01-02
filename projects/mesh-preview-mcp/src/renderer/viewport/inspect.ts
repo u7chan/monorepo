@@ -184,7 +184,8 @@ export function runGeometryInspection(params: {
   if (checkSet.has("degenerate")) {
     let degenerateTriangleCount = 0
     const affectedNodes = new Set<string>()
-    const areaEps = Math.max(1e-12, Math.max(...targetBounds.size) ** 2 * 1e-12)
+    const maxExtent = Math.max(...targetBounds.size)
+    const areaEps = maxExtent > 0 ? maxExtent * maxExtent * 1e-10 : 1e-12
     const a = new THREE.Vector3()
     const b = new THREE.Vector3()
     const c = new THREE.Vector3()
@@ -201,13 +202,14 @@ export function runGeometryInspection(params: {
         const i0 = idx ? idx.getX(t * 3) : t * 3
         const i1 = idx ? idx.getX(t * 3 + 1) : t * 3 + 1
         const i2 = idx ? idx.getX(t * 3 + 2) : t * 3 + 2
-        a.fromBufferAttribute(pos, i0)
-        b.fromBufferAttribute(pos, i1)
-        c.fromBufferAttribute(pos, i2)
+        a.fromBufferAttribute(pos, i0).applyMatrix4(mesh.matrixWorld)
+        b.fromBufferAttribute(pos, i1).applyMatrix4(mesh.matrixWorld)
+        c.fromBufferAttribute(pos, i2).applyMatrix4(mesh.matrixWorld)
         ab.subVectors(b, a)
         ac.subVectors(c, a)
         cross.crossVectors(ab, ac)
-        if (cross.lengthSq() * 0.25 <= areaEps) {
+        const area = cross.length() * 0.5
+        if (area <= areaEps) {
           degenerateTriangleCount++
           affectedNodes.add(mesh.name || "unnamed")
         }
@@ -225,6 +227,9 @@ export function runGeometryInspection(params: {
     let invalidNormalCount = 0
     let totalCheckedFaces = 0
     let inwardFaces = 0
+    const maxExtent = Math.max(...targetBounds.size)
+    const faceNormalEps = maxExtent > 0 ? maxExtent * maxExtent * 1e-10 : 1e-12
+    const centerDistEps = maxExtent > 0 ? maxExtent * 1e-7 : 1e-12
 
     const a = new THREE.Vector3()
     const b = new THREE.Vector3()
@@ -268,14 +273,14 @@ export function runGeometryInspection(params: {
         ab.subVectors(b, a)
         ac.subVectors(c, a)
         faceNormal.crossVectors(ab, ac)
-        if (faceNormal.lengthSq() < 1e-12) continue
+        if (faceNormal.length() <= faceNormalEps) continue
         faceCenter
           .copy(a)
           .add(b)
           .add(c)
           .multiplyScalar(1 / 3)
           .sub(meshCenter)
-        if (faceCenter.lengthSq() < 1e-12) continue
+        if (faceCenter.length() <= centerDistEps) continue
         totalCheckedFaces++
         if (faceNormal.dot(faceCenter) < 0) inwardFaces++
       }

@@ -1,12 +1,16 @@
 import { timingSafeEqual } from "node:crypto"
-import { createMcpHonoApp } from "@modelcontextprotocol/hono"
+import {
+  createMcpHonoApp,
+  hostHeaderValidation,
+  originValidation,
+} from "@modelcontextprotocol/hono"
 import {
   createMcpHandler,
   localhostAllowedHostnames,
   localhostAllowedOrigins,
   McpServer,
 } from "@modelcontextprotocol/server"
-import type { Context } from "hono"
+import { type Context, Hono } from "hono"
 import type { AppConfig } from "./config"
 import type { RendererPool } from "./renderer/pool"
 import type { ModelFormat } from "./shared/types"
@@ -22,6 +26,7 @@ export type CreateAppOptions = {
 }
 
 const VALID_FORMATS = new Set<ModelFormat>(["glb", "gltf", "obj", "stl"])
+const MULTIPART_OVERHEAD_BYTES = 1024 * 1024
 
 function parseFormat(raw: string | undefined): ModelFormat | undefined {
   if (!raw) return undefined
@@ -42,12 +47,52 @@ function isTokenValid(expected: string, header: string | undefined): boolean {
   return timingSafeEqual(a, b)
 }
 
+async function readBodyWithLimit(
+  request: Request,
+  maxBytes: number,
+): Promise<Uint8Array> {
+  if (!request.body) {
+    return new Uint8Array(0)
+  }
+  const reader = request.body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      total += value.byteLength
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {})
+        throw new AssetStoreError(
+          `リクエストサイズ (${total} bytes 超) が上限 (${maxBytes} bytes) を超えています。`,
+          413,
+        )
+      }
+      chunks.push(value)
+    }
+  } finally {
+    reader.releaseLock()
+  }
+
+  const combined = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    combined.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return combined
+}
+
 export function createApp({
   config,
   assetStore,
   sceneStore,
   renderer,
 }: CreateAppOptions) {
+  const allowedHosts = [...localhostAllowedHostnames(), ...config.allowedHosts]
+  const allowedOrigins = [...localhostAllowedOrigins(), ...config.allowedHosts]
+
   const handler = createMcpHandler(
     () => {
       const server = new McpServer({
@@ -65,10 +110,19 @@ export function createApp({
     { responseMode: "sse" },
   )
 
-  const app = createMcpHonoApp({
-    allowedHosts: [...localhostAllowedHostnames(), ...config.allowedHosts],
-    allowedOrigins: [...localhostAllowedOrigins(), ...config.allowedHosts],
+  // createMcpHonoApp の JSON パーサ (4 MiB 上限) が /api/assets の大きい .gltf を拒否しないよう /mcp 専用に分離する
+  const mcpApp = createMcpHonoApp({
+    allowedHosts,
+    allowedOrigins,
   })
+  // Context を省くと推論された型に parsedBody がなく、型エラーになる
+  mcpApp.all("/", (c: Context) =>
+    handler.fetch(c.req.raw, { parsedBody: c.get("parsedBody") }),
+  )
+
+  const app = new Hono()
+  app.use("*", hostHeaderValidation(allowedHosts))
+  app.use("*", originValidation(allowedOrigins))
 
   if (config.apiToken) {
     const token = config.apiToken
@@ -95,26 +149,44 @@ export function createApp({
     }),
   )
 
-  // Context を省くと推論された型に parsedBody がなく、型エラーになる
-  app.all("/mcp", (c: Context) =>
-    handler.fetch(c.req.raw, { parsedBody: c.get("parsedBody") }),
-  )
+  app.route("/mcp", mcpApp)
 
   app.post("/api/assets", async (c) => {
     try {
       const contentType = c.req.header("content-type") ?? ""
+      const isMultipart = contentType.includes("multipart/form-data")
+      const contentLengthHeader = c.req.header("content-length")
+      if (contentLengthHeader) {
+        const contentLength = Number.parseInt(contentLengthHeader, 10)
+        const limit = isMultipart
+          ? config.maxAssetBytes + MULTIPART_OVERHEAD_BYTES
+          : config.maxAssetBytes
+        if (Number.isFinite(contentLength) && contentLength > limit) {
+          throw new AssetStoreError(
+            `ファイルサイズ (${contentLength} bytes) が上限 (${config.maxAssetBytes} bytes) を超えています。`,
+            413,
+          )
+        }
+      }
+
       let bytes: Uint8Array
       let filename =
         c.req.header("x-filename") ?? c.req.query("filename") ?? undefined
       let format = parseFormat(c.req.query("format"))
 
-      if (contentType.includes("multipart/form-data")) {
+      if (isMultipart) {
         const form = await c.req.formData()
         const file = form.get("file")
         if (!(file instanceof File)) {
           return c.json(
             { error: 'multipart/form-data に "file" フィールドが必要です。' },
             400,
+          )
+        }
+        if (file.size > config.maxAssetBytes) {
+          throw new AssetStoreError(
+            `ファイルサイズ (${file.size} bytes) が上限 (${config.maxAssetBytes} bytes) を超えています。`,
+            413,
           )
         }
         bytes = new Uint8Array(await file.arrayBuffer())
@@ -124,8 +196,7 @@ export function createApp({
           format = parseFormat(formFormat)
         }
       } else {
-        const ab = await c.req.arrayBuffer()
-        bytes = new Uint8Array(ab)
+        bytes = await readBodyWithLimit(c.req.raw, config.maxAssetBytes)
       }
 
       const stored = assetStore.put(bytes, { filename, format })

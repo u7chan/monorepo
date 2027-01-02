@@ -15,6 +15,7 @@ const assetStore = createAssetStore({
 const sceneStore = createSceneStore({
   assetStore,
   allowedAssetRoots: config.allowedAssetRoots,
+  maxAssetBytes: config.maxAssetBytes,
   maxBase64Bytes: config.maxBase64Bytes,
   maxInlineVertices: config.maxInlineVertices,
   maxRevisions: config.maxRevisions,

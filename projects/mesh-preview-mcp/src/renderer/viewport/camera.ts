@@ -135,10 +135,14 @@ export function createCameraForView(params: {
   let label = view.label ?? ""
 
   const halfFovRad = THREE.MathUtils.degToRad(fovDeg / 2)
+  const aspectFactor = aspect < 1 ? 1 / aspect : 1
+  const baseFitDistance =
+    (radius / Math.sin(halfFovRad)) * (1 + padding) * aspectFactor
+  // 正投影では zoom でカメラ距離を縮めると高倍率時にバウンディング球内へ入り near クリップされる
   const fitDistance =
-    (radius / Math.sin(halfFovRad)) *
-    ((1 + padding) / zoom) *
-    (aspect < 1 ? 1 / aspect : 1)
+    projection === "orthographic"
+      ? Math.max(radius * 2.5, baseFitDistance)
+      : baseFitDistance / zoom
 
   if (view.kind === "preset") {
     const presetInfo = PRESET_VECTORS[view.preset]
@@ -172,7 +176,7 @@ export function createCameraForView(params: {
 
   let camera: THREE.PerspectiveCamera | THREE.OrthographicCamera
   if (projection === "orthographic") {
-    const halfHeight = (radius * (1 + padding)) / zoom
+    const halfHeight = ((radius * (1 + padding)) / zoom) * aspectFactor
     const halfWidth = halfHeight * aspect
     camera = new THREE.OrthographicCamera(
       -halfWidth,

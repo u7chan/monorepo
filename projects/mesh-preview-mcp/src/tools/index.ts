@@ -31,7 +31,6 @@ function errorMessageOf(error: unknown): string {
     return error.message
   }
   if (error instanceof Error) {
-    // Playwright の page.evaluate エラー接頭辞を簡潔に整形
     return error.message.replace(/^page\.evaluate:\s*(Error:\s*)?/, "").trim()
   }
   return String(error)
@@ -62,7 +61,7 @@ export function registerTools(
       inputSchema: sceneLoadInputSchema,
     },
     async (input) => {
-      try {
+      const execute = async () => {
         const prepared = sceneStore.prepareLoad({
           sceneId: input.sceneId,
           source: input.source,
@@ -81,8 +80,15 @@ export function registerTools(
           ...inspected.summary,
         }
         return {
-          content: [{ type: "text", text: JSON.stringify(body, null, 2) }],
+          content: [
+            { type: "text" as const, text: JSON.stringify(body, null, 2) },
+          ],
         }
+      }
+      try {
+        return input.sceneId
+          ? await sceneStore.runExclusive(input.sceneId, execute)
+          : await execute()
       } catch (error) {
         return toolError("シーンの読み込みに失敗しました", error)
       }
@@ -98,50 +104,54 @@ export function registerTools(
     },
     async (input) => {
       try {
-        const prepared = sceneStore.preparePatch(input.sceneId, input.ops)
-        const [prevInspected, nextInspected] = await Promise.all([
-          renderer.inspect({
-            scene: prepared.previousPayload,
-            checks: ["bounds"],
-            maxTriangles,
-          }),
-          renderer.inspect({
-            scene: prepared.payload,
-            checks: ["bounds", "scale"],
-            maxTriangles,
-          }),
-        ])
-        const committed = prepared.commit()
-        const bboxSizeDelta: Vec3 = [
-          round4(
-            nextInspected.summary.bounds.size[0] -
-              prevInspected.summary.bounds.size[0],
-          ),
-          round4(
-            nextInspected.summary.bounds.size[1] -
-              prevInspected.summary.bounds.size[1],
-          ),
-          round4(
-            nextInspected.summary.bounds.size[2] -
-              prevInspected.summary.bounds.size[2],
-          ),
-        ]
-        const body = {
-          sceneId: committed.sceneId,
-          revision: committed.revision,
-          previousRevision: committed.previousRevision,
-          bboxSizeDelta,
-          vertexCountDelta:
-            nextInspected.summary.stats.vertexCount -
-            prevInspected.summary.stats.vertexCount,
-          triangleCountDelta:
-            nextInspected.summary.stats.triangleCount -
-            prevInspected.summary.stats.triangleCount,
-          ...nextInspected.summary,
-        }
-        return {
-          content: [{ type: "text", text: JSON.stringify(body, null, 2) }],
-        }
+        return await sceneStore.runExclusive(input.sceneId, async () => {
+          const prepared = sceneStore.preparePatch(input.sceneId, input.ops)
+          const [prevInspected, nextInspected] = await Promise.all([
+            renderer.inspect({
+              scene: prepared.previousPayload,
+              checks: ["bounds"],
+              maxTriangles,
+            }),
+            renderer.inspect({
+              scene: prepared.payload,
+              checks: ["bounds", "scale"],
+              maxTriangles,
+            }),
+          ])
+          const committed = prepared.commit()
+          const bboxSizeDelta: Vec3 = [
+            round4(
+              nextInspected.summary.bounds.size[0] -
+                prevInspected.summary.bounds.size[0],
+            ),
+            round4(
+              nextInspected.summary.bounds.size[1] -
+                prevInspected.summary.bounds.size[1],
+            ),
+            round4(
+              nextInspected.summary.bounds.size[2] -
+                prevInspected.summary.bounds.size[2],
+            ),
+          ]
+          const body = {
+            sceneId: committed.sceneId,
+            revision: committed.revision,
+            previousRevision: committed.previousRevision,
+            bboxSizeDelta,
+            vertexCountDelta:
+              nextInspected.summary.stats.vertexCount -
+              prevInspected.summary.stats.vertexCount,
+            triangleCountDelta:
+              nextInspected.summary.stats.triangleCount -
+              prevInspected.summary.stats.triangleCount,
+            ...nextInspected.summary,
+          }
+          return {
+            content: [
+              { type: "text" as const, text: JSON.stringify(body, null, 2) },
+            ],
+          }
+        })
       } catch (error) {
         return toolError("シーンの差分適用に失敗しました", error)
       }

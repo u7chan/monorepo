@@ -1,5 +1,6 @@
 import * as THREE from "three"
 import type { RenderMode } from "../../shared/types"
+import { disposeObject3D, disposeUnusedMaterials } from "./loaders"
 
 function isHighlighted(
   obj: THREE.Object3D,
@@ -13,12 +14,46 @@ function isHighlighted(
   return false
 }
 
-function collectMeshes(root: THREE.Object3D): THREE.Mesh[] {
+function collectBaseMeshes(root: THREE.Object3D): THREE.Mesh[] {
   const meshes: THREE.Mesh[] = []
   root.traverse((obj) => {
-    if (obj instanceof THREE.Mesh) meshes.push(obj)
+    if (obj instanceof THREE.Mesh && !obj.userData.__renderModeOverlay) {
+      meshes.push(obj)
+    }
   })
   return meshes
+}
+
+function clearRenderModeOverlays(root: THREE.Object3D) {
+  const overlays: THREE.Object3D[] = []
+  root.traverse((obj) => {
+    if (obj.userData.__renderModeOverlay) {
+      overlays.push(obj)
+    }
+  })
+  for (const overlay of overlays) {
+    overlay.parent?.remove(overlay)
+    // 親メッシュの BufferGeometry を共有する backface オーバーレイはジオメトリを破棄しない
+    if (overlay.userData.__sharedGeometry) {
+      const mats =
+        overlay instanceof THREE.Mesh || overlay instanceof THREE.LineSegments
+          ? Array.isArray(overlay.material)
+            ? overlay.material
+            : [overlay.material]
+          : []
+      for (const mat of mats) mat.dispose()
+    } else {
+      disposeObject3D(overlay)
+    }
+  }
+}
+
+function recordPreviousMaterials(
+  mesh: THREE.Mesh,
+  bucket: Set<THREE.Material>,
+) {
+  const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
+  for (const mat of mats) bucket.add(mat)
 }
 
 export function applyRenderMode(
@@ -26,8 +61,10 @@ export function applyRenderMode(
   mode: RenderMode,
   highlightNodes: string[] = [],
 ) {
+  clearRenderModeOverlays(root)
   const highlightSet = new Set(highlightNodes)
-  const meshes = collectMeshes(root)
+  const meshes = collectBaseMeshes(root)
+  const previousMaterials = new Set<THREE.Material>()
 
   for (const mesh of meshes) {
     const highlighted =
@@ -36,16 +73,17 @@ export function applyRenderMode(
     switch (mode) {
       case "pbr": {
         if (highlighted) {
-          const edgeGeom = new THREE.EdgesGeometry(mesh.geometry, 15)
           const edgeLines = new THREE.LineSegments(
-            edgeGeom,
+            new THREE.EdgesGeometry(mesh.geometry, 15),
             new THREE.LineBasicMaterial({ color: 0xf59e0b }),
           )
+          edgeLines.userData.__renderModeOverlay = true
           mesh.add(edgeLines)
         }
         break
       }
       case "clay": {
+        recordPreviousMaterials(mesh, previousMaterials)
         mesh.material = new THREE.MeshStandardMaterial({
           color: highlighted ? 0xf59e0b : 0xd6dce5,
           roughness: 0.78,
@@ -54,6 +92,7 @@ export function applyRenderMode(
         break
       }
       case "wireframe": {
+        recordPreviousMaterials(mesh, previousMaterials)
         mesh.material = new THREE.MeshStandardMaterial({
           color: highlighted ? 0xfde68a : 0xe2e8f0,
           roughness: 0.85,
@@ -62,18 +101,18 @@ export function applyRenderMode(
           polygonOffsetFactor: 1,
           polygonOffsetUnits: 1,
         })
-        const wireGeom = new THREE.WireframeGeometry(mesh.geometry)
         const wire = new THREE.LineSegments(
-          wireGeom,
+          new THREE.WireframeGeometry(mesh.geometry),
           new THREE.LineBasicMaterial({
             color: highlighted ? 0xb45309 : 0x1e293b,
           }),
         )
+        wire.userData.__renderModeOverlay = true
         mesh.add(wire)
         break
       }
       case "backface": {
-        // 表面は落ち着いたグレー、裏面だけを鮮明な赤で重ね描きして法線反転を一目で見抜く
+        recordPreviousMaterials(mesh, previousMaterials)
         mesh.material = new THREE.MeshStandardMaterial({
           color: highlighted ? 0xf59e0b : 0xcbd5e1,
           roughness: 0.75,
@@ -88,16 +127,20 @@ export function applyRenderMode(
           }),
         )
         backOverlay.name = "__backface_overlay__"
+        backOverlay.userData.__renderModeOverlay = true
+        backOverlay.userData.__sharedGeometry = true
         mesh.add(backOverlay)
         break
       }
       case "normals": {
+        recordPreviousMaterials(mesh, previousMaterials)
         mesh.material = new THREE.MeshNormalMaterial({
           side: THREE.DoubleSide,
         })
         break
       }
       case "xray": {
+        recordPreviousMaterials(mesh, previousMaterials)
         mesh.material = new THREE.MeshStandardMaterial({
           color: highlighted ? 0xf59e0b : 0x60a5fa,
           opacity: highlighted ? 0.45 : 0.25,
@@ -107,25 +150,31 @@ export function applyRenderMode(
           metalness: 0.1,
           side: THREE.DoubleSide,
         })
-        const edgeGeom = new THREE.EdgesGeometry(mesh.geometry, 20)
         const edges = new THREE.LineSegments(
-          edgeGeom,
+          new THREE.EdgesGeometry(mesh.geometry, 20),
           new THREE.LineBasicMaterial({
             color: highlighted ? 0xd97706 : 0x1d4ed8,
             opacity: 0.75,
             transparent: true,
           }),
         )
+        edges.userData.__renderModeOverlay = true
         mesh.add(edges)
         break
       }
     }
   }
+
+  disposeUnusedMaterials(root, previousMaterials)
 }
 
 export function applyGhostDiffMaterial(root: THREE.Object3D) {
-  const meshes = collectMeshes(root)
+  clearRenderModeOverlays(root)
+  const meshes = collectBaseMeshes(root)
+  const previousMaterials = new Set<THREE.Material>()
+
   for (const mesh of meshes) {
+    recordPreviousMaterials(mesh, previousMaterials)
     mesh.material = new THREE.MeshBasicMaterial({
       color: 0xf43f5e,
       opacity: 0.16,
@@ -145,6 +194,9 @@ export function applyGhostDiffMaterial(root: THREE.Object3D) {
       }),
     )
     edges.renderOrder = 999
+    edges.userData.__renderModeOverlay = true
     mesh.add(edges)
   }
+
+  disposeUnusedMaterials(root, previousMaterials)
 }

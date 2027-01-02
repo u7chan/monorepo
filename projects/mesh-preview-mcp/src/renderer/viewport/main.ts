@@ -145,32 +145,32 @@ function round4(n: number): number {
 async function handleRender(
   job: ViewportRenderJob,
 ): Promise<ViewportRenderOutput> {
-  const { root: mainRoot, appliedUpAxis } = await buildSceneGraph(
-    job.scene,
-    job.maxTriangles,
-  )
-  const mainSummary = buildSceneSummary(mainRoot, appliedUpAxis)
-
-  let compareRoot: THREE.Group | undefined
-  let compareSummary: ReturnType<typeof buildSceneSummary> | undefined
-  if (job.compareScene) {
-    const builtCompare = await buildSceneGraph(
-      job.compareScene,
-      job.maxTriangles,
-    )
-    compareRoot = builtCompare.root
-    compareSummary = buildSceneSummary(compareRoot, builtCompare.appliedUpAxis)
-  }
-
   const studioScene = createStudioScene(job.background)
   const extras: THREE.Object3D[] = []
+  let mainRoot: THREE.Group | undefined
+  let compareRoot: THREE.Group | undefined
 
   try {
-    applyRenderMode(mainRoot, job.renderMode, job.overlays.highlightNodes)
+    const builtMain = await buildSceneGraph(job.scene, job.maxTriangles)
+    mainRoot = builtMain.root
+    const mainSummary = buildSceneSummary(mainRoot, builtMain.appliedUpAxis)
 
-    if (compareRoot && job.diffMode === "ghost_overlay") {
-      applyGhostDiffMaterial(compareRoot)
-    } else if (compareRoot) {
+    let compareSummary: ReturnType<typeof buildSceneSummary> | undefined
+    if (job.compareScene) {
+      const builtCompare = await buildSceneGraph(
+        job.compareScene,
+        job.maxTriangles,
+      )
+      compareRoot = builtCompare.root
+      compareSummary = buildSceneSummary(
+        compareRoot,
+        builtCompare.appliedUpAxis,
+      )
+    }
+
+    applyRenderMode(mainRoot, job.renderMode, job.overlays.highlightNodes)
+    if (compareRoot) {
+      // ghost_overlay でも pixel diff 計測時は同一シェーディングで比較するため先に renderMode を揃える
       applyRenderMode(compareRoot, job.renderMode, job.overlays.highlightNodes)
     }
 
@@ -194,7 +194,6 @@ async function handleRender(
     const isSideBySide = Boolean(compareRoot && job.diffMode === "side_by_side")
     const isGhostDiff = Boolean(compareRoot && job.diffMode === "ghost_overlay")
 
-    // 単一ビューとシートでセル寸法を決定
     const viewCount = job.views.length
     const isSheet = job.layout === "sheet" && viewCount > 1
     const { cols, rows } = isSheet
@@ -204,7 +203,6 @@ async function handleRender(
     let tileW = job.image.width
     let tileH = job.image.height
     if (isSideBySide) {
-      // side_by_side では 1 ビューが左右 2 パネル並ぶ
       tileW = Math.max(256, Math.round(tileW * 1.5))
     }
     if (isSheet) {
@@ -225,127 +223,152 @@ async function handleRender(
     const cameras: ResolvedCameraInfo[] = []
     const diffRatios: number[] = []
 
-    for (const view of job.views) {
-      if (isSideBySide && compareRoot) {
-        const halfW = Math.floor(tileW / 2)
-        const aspect = halfW / tileH
-        const { camera, info } = createCameraForView({
+    if (isGhostDiff && compareRoot) {
+      const preparedViews = job.views.map((view) =>
+        createCameraForView({
           view,
-          aspect,
-          sceneRoot: mainRoot,
+          aspect: tileW / tileH,
+          sceneRoot: mainRoot!,
           compareRoot,
-        })
-        cameras.push(info)
+        }),
+      )
 
-        // BEFORE
+      for (const { camera } of preparedViews) {
         studioScene.add(compareRoot)
-        const beforeCanvas = renderToCanvas2D(studioScene, camera, halfW, tileH)
+        const beforeOnly = renderToCanvas2D(studioScene, camera, tileW, tileH)
         studioScene.remove(compareRoot)
 
-        // AFTER
         studioScene.add(mainRoot)
-        const afterCanvas = renderToCanvas2D(studioScene, camera, halfW, tileH)
+        const afterOnly = renderToCanvas2D(studioScene, camera, tileW, tileH)
         studioScene.remove(mainRoot)
 
         diffRatios.push(
           computePixelDiffRatio(
-            readRgbaPixels(beforeCanvas),
-            readRgbaPixels(afterCanvas),
+            readRgbaPixels(beforeOnly),
+            readRgbaPixels(afterOnly),
           ),
         )
+      }
 
-        const pairCanvas = document.createElement("canvas")
-        pairCanvas.width = halfW * 2
-        pairCanvas.height = tileH
-        const ctx = pairCanvas.getContext("2d")!
-        ctx.drawImage(beforeCanvas, 0, 0)
-        ctx.drawImage(afterCanvas, halfW, 0)
+      applyGhostDiffMaterial(compareRoot)
+      studioScene.add(mainRoot)
+      studioScene.add(compareRoot)
 
-        ctx.strokeStyle = job.background === "dark" ? "#475569" : "#94a3b8"
-        ctx.lineWidth = 2
-        ctx.beginPath()
-        ctx.moveTo(halfW, 0)
-        ctx.lineTo(halfW, tileH)
-        ctx.stroke()
-
+      for (const { camera, info } of preparedViews) {
+        cameras.push(info)
+        const combined = renderToCanvas2D(studioScene, camera, tileW, tileH)
+        const ctx = combined.getContext("2d")!
         drawPanelHud({
           ctx,
           x: 0,
           y: 0,
-          width: halfW,
+          width: tileW,
           height: tileH,
           camera,
-          label: `BEFORE · ${info.label}`,
+          label: `DIFF · ${info.label}`,
           projection: info.projection,
           gridStepText,
           showAxes: job.overlays.axes,
           showLabel: job.overlays.labels,
           background: job.background,
         })
-        drawPanelHud({
-          ctx,
-          x: halfW,
-          y: 0,
-          width: halfW,
-          height: tileH,
-          camera,
-          label: `AFTER · ${info.label}`,
-          projection: info.projection,
-          gridStepText,
-          showAxes: job.overlays.axes,
-          showLabel: job.overlays.labels,
-          background: job.background,
-        })
+        renderedPanels.push({ canvas: combined, label: info.label })
+      }
 
-        renderedPanels.push({ canvas: pairCanvas, label: info.label })
-      } else {
-        const aspect = tileW / tileH
-        const { camera, info } = createCameraForView({
-          view,
-          aspect,
-          sceneRoot: mainRoot,
-          compareRoot,
-        })
-        cameras.push(info)
+      studioScene.remove(compareRoot)
+      studioScene.remove(mainRoot)
+    } else {
+      for (const view of job.views) {
+        if (isSideBySide && compareRoot) {
+          const halfW = Math.floor(tileW / 2)
+          const aspect = halfW / tileH
+          const { camera, info } = createCameraForView({
+            view,
+            aspect,
+            sceneRoot: mainRoot,
+            compareRoot,
+          })
+          cameras.push(info)
 
-        if (isGhostDiff && compareRoot) {
-          // 変化ピクセル割合を測るため BEFORE のみと AFTER のみも軽量比較
           studioScene.add(compareRoot)
-          const beforeOnly = renderToCanvas2D(studioScene, camera, tileW, tileH)
+          const beforeCanvas = renderToCanvas2D(
+            studioScene,
+            camera,
+            halfW,
+            tileH,
+          )
           studioScene.remove(compareRoot)
 
           studioScene.add(mainRoot)
-          const afterOnly = renderToCanvas2D(studioScene, camera, tileW, tileH)
+          const afterCanvas = renderToCanvas2D(
+            studioScene,
+            camera,
+            halfW,
+            tileH,
+          )
+          studioScene.remove(mainRoot)
 
           diffRatios.push(
             computePixelDiffRatio(
-              readRgbaPixels(beforeOnly),
-              readRgbaPixels(afterOnly),
+              readRgbaPixels(beforeCanvas),
+              readRgbaPixels(afterCanvas),
             ),
           )
 
-          studioScene.add(compareRoot)
-          const combined = renderToCanvas2D(studioScene, camera, tileW, tileH)
-          studioScene.remove(compareRoot)
-          studioScene.remove(mainRoot)
+          const pairCanvas = document.createElement("canvas")
+          pairCanvas.width = halfW * 2
+          pairCanvas.height = tileH
+          const ctx = pairCanvas.getContext("2d")!
+          ctx.drawImage(beforeCanvas, 0, 0)
+          ctx.drawImage(afterCanvas, halfW, 0)
 
-          const ctx = combined.getContext("2d")!
+          ctx.strokeStyle = job.background === "dark" ? "#475569" : "#94a3b8"
+          ctx.lineWidth = 2
+          ctx.beginPath()
+          ctx.moveTo(halfW, 0)
+          ctx.lineTo(halfW, tileH)
+          ctx.stroke()
+
           drawPanelHud({
             ctx,
             x: 0,
             y: 0,
-            width: tileW,
+            width: halfW,
             height: tileH,
             camera,
-            label: `DIFF · ${info.label}`,
+            label: `BEFORE · ${info.label}`,
             projection: info.projection,
             gridStepText,
             showAxes: job.overlays.axes,
             showLabel: job.overlays.labels,
             background: job.background,
           })
-          renderedPanels.push({ canvas: combined, label: info.label })
+          drawPanelHud({
+            ctx,
+            x: halfW,
+            y: 0,
+            width: halfW,
+            height: tileH,
+            camera,
+            label: `AFTER · ${info.label}`,
+            projection: info.projection,
+            gridStepText,
+            showAxes: job.overlays.axes,
+            showLabel: job.overlays.labels,
+            background: job.background,
+          })
+
+          renderedPanels.push({ canvas: pairCanvas, label: info.label })
         } else {
+          const aspect = tileW / tileH
+          const { camera, info } = createCameraForView({
+            view,
+            aspect,
+            sceneRoot: mainRoot,
+            compareRoot,
+          })
+          cameras.push(info)
+
           studioScene.add(mainRoot)
           const panel = renderToCanvas2D(studioScene, camera, tileW, tileH)
           studioScene.remove(mainRoot)
@@ -458,7 +481,7 @@ async function handleRender(
       diff: diffMeta,
     }
   } finally {
-    disposeObject3D(mainRoot)
+    if (mainRoot) disposeObject3D(mainRoot)
     if (compareRoot) disposeObject3D(compareRoot)
     for (const extra of extras) {
       studioScene.remove(extra)

@@ -29,7 +29,11 @@ function getImages(content: ContentBlock[]): ImageContentBlock[] {
 }
 
 describe("mesh-preview-mcp Streamable HTTP E2E", () => {
-  const config = loadConfig({ HOST: "127.0.0.1", PORT: "0" })
+  const config = loadConfig({
+    HOST: "127.0.0.1",
+    PORT: "0",
+    MAX_ASSET_BYTES: String(6 * 1024 * 1024),
+  })
   const assetStore = createAssetStore({
     maxAssetBytes: config.maxAssetBytes,
     maxStoreBytes: config.maxStoreBytes,
@@ -38,6 +42,7 @@ describe("mesh-preview-mcp Streamable HTTP E2E", () => {
   const sceneStore = createSceneStore({
     assetStore,
     allowedAssetRoots: [],
+    maxAssetBytes: config.maxAssetBytes,
     maxBase64Bytes: config.maxBase64Bytes,
     maxInlineVertices: config.maxInlineVertices,
     maxRevisions: config.maxRevisions,
@@ -91,8 +96,34 @@ describe("mesh-preview-mcp Streamable HTTP E2E", () => {
     ])
   })
 
+  test("POST /api/assets は 4 MiB 超の JSON .gltf を受理し、上限超ボディは 413 で拒否する", async () => {
+    const pad = " ".repeat(4_500_000)
+    const gltfBody = `{"asset":{"version":"2.0"}${pad}}`
+    const okRes = await fetch(`${baseUrl}/api/assets?filename=large.gltf`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: gltfBody,
+    })
+    expect(okRes.status).toBe(201)
+    const uploaded = (await okRes.json()) as {
+      assetId: string
+      format: string
+    }
+    expect(uploaded.format).toBe("gltf")
+    await fetch(`${baseUrl}/api/assets/${uploaded.assetId}`, {
+      method: "DELETE",
+    })
+
+    const tooLarge = new Uint8Array(config.maxAssetBytes + 1024)
+    const rejectRes = await fetch(`${baseUrl}/api/assets?filename=huge.glb`, {
+      method: "POST",
+      headers: { "content-type": "application/octet-stream" },
+      body: tooLarge,
+    })
+    expect(rejectRes.status).toBe(413)
+  })
+
   test("GLB アップロード → scene_load → 4面シート描画 → scene_patch → 差分プレビューの一連フロー", async () => {
-    // 1. POST /api/assets で GLB を登録
     const glb = createSamplePyramidGlb()
     const form = new FormData()
     form.append(
@@ -113,7 +144,6 @@ describe("mesh-preview-mcp Streamable HTTP E2E", () => {
     expect(uploaded.format).toBe("glb")
     expect(uploaded.bytes).toBe(glb.byteLength)
 
-    // 2. scene_load
     const loadRes = await client.callTool({
       name: "scene_load",
       arguments: {
@@ -130,7 +160,6 @@ describe("mesh-preview-mcp Streamable HTTP E2E", () => {
       "pyramid_body",
     )
 
-    // 3. render_preview (sheet_4)
     const sheetRes = await client.callTool({
       name: "render_preview",
       arguments: {
@@ -144,7 +173,6 @@ describe("mesh-preview-mcp Streamable HTTP E2E", () => {
     expect(sheetImages.length).toBe(1)
     expect(sheetImages[0]?.mimeType).toBe("image/webp")
     const webpBytes = Buffer.from(sheetImages[0]!.data, "base64")
-    // RIFF....WEBP マジックバイト検証
     expect(webpBytes.subarray(0, 4).toString("ascii")).toBe("RIFF")
     expect(webpBytes.subarray(8, 12).toString("ascii")).toBe("WEBP")
 
@@ -155,7 +183,20 @@ describe("mesh-preview-mcp Streamable HTTP E2E", () => {
       sheetMeta.cameras.every((c: { clipped: boolean }) => !c.clipped),
     ).toBe(true)
 
-    // 4. scene_patch で頂点(index 4: apex)を引き上げ、パーツ追加
+    // 同一シーン比較では ghost_overlay の changedPixelRatio が 0 になる
+    const sameDiffRes = await client.callTool({
+      name: "render_preview",
+      arguments: {
+        sceneId: loaded.sceneId,
+        viewBundle: "single_iso",
+        diffWith: { revision: 1, mode: "ghost_overlay" },
+        image: { format: "png", width: 256, height: 256 },
+      },
+    })
+    expect(sameDiffRes.isError).toBeFalsy()
+    const sameDiffMeta = getTextJson(sameDiffRes.content as ContentBlock[])
+    expect(sameDiffMeta.diff.changedPixelRatio).toBe(0)
+
     const patchRes = await client.callTool({
       name: "scene_patch",
       arguments: {
@@ -191,7 +232,6 @@ describe("mesh-preview-mcp Streamable HTTP E2E", () => {
     expect(patched.previousRevision).toBe(1)
     expect(patched.bboxSizeDelta[1]).toBeGreaterThan(0.9)
 
-    // 5. 存在しないノードへのパッチはエラーになりリビジョンが進まない
     const badPatch = await client.callTool({
       name: "scene_patch",
       arguments: {
@@ -201,7 +241,6 @@ describe("mesh-preview-mcp Streamable HTTP E2E", () => {
     })
     expect(badPatch.isError).toBe(true)
 
-    // 6. 差分プレビュー (ghost_overlay & side_by_side)
     const ghostRes = await client.callTool({
       name: "render_preview",
       arguments: {
@@ -230,15 +269,193 @@ describe("mesh-preview-mcp Streamable HTTP E2E", () => {
     expect(sbsMeta.diff.mode).toBe("side_by_side")
     expect(sbsMeta.diff.changedPixelRatio).toBeGreaterThan(0.01)
 
-    // 7. DELETE /api/assets/:id
     const delRes = await fetch(`${baseUrl}/api/assets/${uploaded.assetId}`, {
       method: "DELETE",
     })
     expect(delRes.status).toBe(200)
   })
 
-  test("インライン頂点メッシュの backface 描画と inspect_geometry の異常検知", async () => {
-    // 退化三角形とパーツ干渉を含むシーンを作成
+  test("同一 sceneId への並行 scene_patch が直列化されて両方の変更が保持される", async () => {
+    const loadRes = await client.callTool({
+      name: "scene_load",
+      arguments: {
+        source: {
+          kind: "primitives",
+          items: [{ name: "base_box", shape: "box" }],
+        },
+      },
+    })
+    const { sceneId } = getTextJson(loadRes.content as ContentBlock[])
+
+    const [r1, r2] = await Promise.all([
+      client.callTool({
+        name: "scene_patch",
+        arguments: {
+          sceneId,
+          ops: [
+            {
+              op: "upsert_node",
+              name: "addon_a",
+              source: {
+                kind: "primitives",
+                items: [{ name: "mesh_a", shape: "sphere", radius: 0.2 }],
+              },
+              transform: { position: [1, 0, 0] },
+            },
+          ],
+        },
+      }),
+      client.callTool({
+        name: "scene_patch",
+        arguments: {
+          sceneId,
+          ops: [
+            {
+              op: "upsert_node",
+              name: "addon_b",
+              source: {
+                kind: "primitives",
+                items: [{ name: "mesh_b", shape: "cone", radius: 0.2 }],
+              },
+              transform: { position: [-1, 0, 0] },
+            },
+          ],
+        },
+      }),
+    ])
+    expect(r1.isError).toBeFalsy()
+    expect(r2.isError).toBeFalsy()
+
+    const inspectRes = await client.callTool({
+      name: "inspect_geometry",
+      arguments: { sceneId },
+    })
+    const inspected = getTextJson(inspectRes.content as ContentBlock[])
+    const nodeNames = inspected.summary.nodes.map(
+      (n: { name: string }) => n.name,
+    )
+    expect(nodeNames).toContain("mesh_a")
+    expect(nodeNames).toContain("mesh_b")
+    expect(inspected.revision).toBe(3)
+  })
+
+  test("inspect_geometry のスケール・ワールド変換対応と正投影カメラの縦長/高倍率対応", async () => {
+    // 1. 小スケール球・拡大球は退化誤検知しない
+    const normalSpheres = await client.callTool({
+      name: "scene_load",
+      arguments: {
+        source: {
+          kind: "primitives",
+          items: [
+            { name: "tiny_sphere", shape: "sphere", radius: 0.01 },
+            {
+              name: "scaled_sphere",
+              shape: "sphere",
+              radius: 0.05,
+              transform: { position: [0, 0, 0], scale: 100 },
+            },
+          ],
+        },
+      },
+    })
+    const normalId = getTextJson(
+      normalSpheres.content as ContentBlock[],
+    ).sceneId
+    const tinyInspect = await client.callTool({
+      name: "inspect_geometry",
+      arguments: {
+        sceneId: normalId,
+        nodeName: "tiny_sphere",
+        checks: ["degenerate", "normals"],
+      },
+    })
+    const tinyData = getTextJson(tinyInspect.content as ContentBlock[])
+    expect(tinyData.checks.degenerate.degenerateTriangleCount).toBe(0)
+    expect(tinyData.checks.normals.inwardFacingEstimateRatio).toBe(0)
+
+    const scaledInspect = await client.callTool({
+      name: "inspect_geometry",
+      arguments: {
+        sceneId: normalId,
+        nodeName: "scaled_sphere",
+        checks: ["degenerate"],
+      },
+    })
+    expect(
+      getTextJson(scaledInspect.content as ContentBlock[]).checks.degenerate
+        .degenerateTriangleCount,
+    ).toBe(0)
+
+    // 2. scale: [1, 0, 1] で潰したボックスはワールド空間で退化三角形として検知される
+    const flatBox = await client.callTool({
+      name: "scene_load",
+      arguments: {
+        source: {
+          kind: "primitives",
+          items: [
+            {
+              name: "flat_box",
+              shape: "box",
+              size: [1, 1, 1],
+              transform: { scale: [1, 0, 1] },
+            },
+          ],
+        },
+      },
+    })
+    const flatInspect = await client.callTool({
+      name: "inspect_geometry",
+      arguments: {
+        sceneId: getTextJson(flatBox.content as ContentBlock[]).sceneId,
+        checks: ["degenerate"],
+      },
+    })
+    expect(
+      getTextJson(flatInspect.content as ContentBlock[]).checks.degenerate
+        .degenerateTriangleCount,
+    ).toBeGreaterThan(0)
+
+    // 3. 正投影の縦長(side_by_side)見切れ防止 & 高 zoom 時のバウンディング球外配置
+    const wideBoxRes = await client.callTool({
+      name: "render_preview",
+      arguments: {
+        source: {
+          kind: "primitives",
+          items: [{ name: "wide_box", shape: "box", size: [4, 1, 1] }],
+        },
+        diffWith: {
+          source: {
+            kind: "primitives",
+            items: [{ name: "wide_box", shape: "box", size: [4, 1, 1] }],
+          },
+          mode: "side_by_side",
+        },
+        views: [{ kind: "preset", preset: "front" }],
+        image: { format: "png", width: 512, height: 512 },
+      },
+    })
+    expect(wideBoxRes.isError).toBeFalsy()
+    const wideMeta = getTextJson(wideBoxRes.content as ContentBlock[])
+    expect(wideMeta.cameras[0].clipped).toBe(false)
+
+    const zoomRes = await client.callTool({
+      name: "render_preview",
+      arguments: {
+        source: {
+          kind: "primitives",
+          items: [{ name: "unit_box", shape: "box", size: [1, 1, 1] }],
+        },
+        views: [{ kind: "preset", preset: "front", zoom: 5 }],
+        image: { format: "png", width: 256, height: 256 },
+      },
+    })
+    expect(zoomRes.isError).toBeFalsy()
+    const zoomMeta = getTextJson(zoomRes.content as ContentBlock[])
+    expect(zoomMeta.cameras[0].projection).toBe("orthographic")
+    expect(zoomMeta.cameras[0].position[2]).toBeGreaterThan(1.5)
+  })
+
+  test("インライン頂点メッシュの backface 描画と inspect_geometry のパーツ干渉検知", async () => {
     const loadRes = await client.callTool({
       name: "scene_load",
       arguments: {
@@ -273,7 +490,6 @@ describe("mesh-preview-mcp Streamable HTTP E2E", () => {
     expect(inspected.checks.intersections.length).toBe(1)
     expect(inspected.checks.intersections[0].overlapSize[0]).toBeCloseTo(0.6, 2)
 
-    // ワンショットのインライン頂点 + backface モード描画
     const oneshotRes = await client.callTool({
       name: "render_preview",
       arguments: {
@@ -282,7 +498,7 @@ describe("mesh-preview-mcp Streamable HTTP E2E", () => {
           mesh: {
             name: "single_tri",
             positions: [0, 0, 0, 1, 0, 0, 0.5, 1, 0],
-            indices: [0, 2, 1], // 裏向き三角形
+            indices: [0, 2, 1],
           },
         },
         views: [{ kind: "preset", preset: "front" }],

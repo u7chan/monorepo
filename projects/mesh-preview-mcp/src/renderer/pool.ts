@@ -80,6 +80,7 @@ export function createRendererPool(options: RendererPoolOptions = {}) {
     resolve(projectRoot, "src/renderer/viewport/main.ts")
 
   let browser: Browser | null = null
+  let browserLaunchPromise: Promise<Browser> | null = null
   let bundleSource: string | null = null
   let workers: WorkerState[] = []
   let initPromise: Promise<void> | null = null
@@ -88,54 +89,88 @@ export function createRendererPool(options: RendererPoolOptions = {}) {
   const queue: QueuedTask<unknown>[] = []
 
   async function ensureBrowser(): Promise<Browser> {
+    if (closed) {
+      throw new RendererError("Renderer pool は既に停止しています。")
+    }
     if (browser?.isConnected()) return browser
-    browser = await chromium.launch({
-      headless: true,
-      args: [
-        "--use-gl=angle",
-        "--use-angle=swiftshader",
-        "--enable-unsafe-swiftshader",
-        "--ignore-gpu-blocklist",
-        "--disable-dev-shm-usage",
-      ],
-    })
-    return browser
+    if (browserLaunchPromise) return browserLaunchPromise
+
+    const launching = chromium
+      .launch({
+        headless: true,
+        args: [
+          "--use-gl=angle",
+          "--use-angle=swiftshader",
+          "--enable-unsafe-swiftshader",
+          "--ignore-gpu-blocklist",
+          "--disable-dev-shm-usage",
+        ],
+      })
+      .then(async (launched) => {
+        if (closed) {
+          await launched.close().catch(() => {})
+          throw new RendererError("Renderer pool は既に停止しています。")
+        }
+        browser = launched
+        return launched
+      })
+      .finally(() => {
+        if (browserLaunchPromise === launching) {
+          browserLaunchPromise = null
+        }
+      })
+
+    browserLaunchPromise = launching
+    return launching
   }
 
   async function createWorkerPage(b: Browser, js: string): Promise<Page> {
-    const page = await b.newPage({ viewport: { width: 1024, height: 1024 } })
-    await page.route("**/*", async (route) => {
-      const url = route.request().url()
-      if (url === `${VIEWPORT_ORIGIN}/` || url === VIEWPORT_ORIGIN) {
-        await route.fulfill({
-          status: 200,
-          contentType: "text/html; charset=utf-8",
-          body: VIEWPORT_HTML,
-        })
-        return
-      }
-      if (url === `${VIEWPORT_ORIGIN}/viewport.js`) {
-        await route.fulfill({
-          status: 200,
-          contentType: "application/javascript; charset=utf-8",
-          body: js,
-        })
-        return
-      }
-      await route.abort()
-    })
-
-    await page.goto(`${VIEWPORT_ORIGIN}/`, { waitUntil: "load" })
-    const ok = await page.evaluate(() =>
-      Boolean(window.__MESH_PREVIEW__?.ping().ok),
-    )
-    if (!ok) {
-      await page.close().catch(() => {})
-      throw new RendererError(
-        "Viewport 初期化に失敗しました (__MESH_PREVIEW__ 未定義)",
-      )
+    if (closed) {
+      throw new RendererError("Renderer pool は既に停止しています。")
     }
-    return page
+    const page = await b.newPage({ viewport: { width: 1024, height: 1024 } })
+    try {
+      if (closed) {
+        throw new RendererError("Renderer pool は既に停止しています。")
+      }
+      await page.route("**/*", async (route) => {
+        const url = route.request().url()
+        if (url === `${VIEWPORT_ORIGIN}/` || url === VIEWPORT_ORIGIN) {
+          await route.fulfill({
+            status: 200,
+            contentType: "text/html; charset=utf-8",
+            body: VIEWPORT_HTML,
+          })
+          return
+        }
+        if (url === `${VIEWPORT_ORIGIN}/viewport.js`) {
+          await route.fulfill({
+            status: 200,
+            contentType: "application/javascript; charset=utf-8",
+            body: js,
+          })
+          return
+        }
+        await route.abort()
+      })
+
+      await page.goto(`${VIEWPORT_ORIGIN}/`, { waitUntil: "load" })
+      if (closed) {
+        throw new RendererError("Renderer pool は既に停止しています。")
+      }
+      const ok = await page.evaluate(() =>
+        Boolean(window.__MESH_PREVIEW__?.ping().ok),
+      )
+      if (!ok) {
+        throw new RendererError(
+          "Viewport 初期化に失敗しました (__MESH_PREVIEW__ 未定義)",
+        )
+      }
+      return page
+    } catch (error) {
+      await page.close().catch(() => {})
+      throw error
+    }
   }
 
   async function ensureInitialized() {
@@ -152,6 +187,10 @@ export function createRendererPool(options: RendererPoolOptions = {}) {
       const b = await ensureBrowser()
       while (workers.length < concurrency) {
         const page = await createWorkerPage(b, bundleSource)
+        if (closed) {
+          await page.close().catch(() => {})
+          throw new RendererError("Renderer pool は既に停止しています。")
+        }
         workers.push({ page, renderCount: 0, busy: false })
       }
     })().finally(() => {
@@ -168,7 +207,12 @@ export function createRendererPool(options: RendererPoolOptions = {}) {
     if (!bundleSource) {
       bundleSource = await loadViewportBundle(bundlePath, entryPath)
     }
-    worker.page = await createWorkerPage(b, bundleSource)
+    const nextPage = await createWorkerPage(b, bundleSource)
+    if (closed) {
+      await nextPage.close().catch(() => {})
+      return
+    }
+    worker.page = nextPage
     worker.renderCount = 0
   }
 
@@ -296,6 +340,8 @@ export function createRendererPool(options: RendererPoolOptions = {}) {
         const pending = queue.shift()
         pending?.reject(new RendererError("Renderer pool が停止しました。"))
       }
+      await browserLaunchPromise?.catch(() => {})
+      await initPromise?.catch(() => {})
       for (const w of workers) {
         await w.page.close().catch(() => {})
       }
