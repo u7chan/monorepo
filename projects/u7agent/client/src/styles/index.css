@@ -2248,7 +2248,7 @@
     }
   }
 
-  /* 折りたたみの高さの遷移 (ファイルツリーのディレクトリと、サイドバーの見出し)。details と違って
+  /* 折りたたみの高さの遷移 (ファイルツリーのディレクトリなど)。details と違って
    * 開閉の状態は React が持ち、このクラスは高さの遷移だけを担う。grid の行を 0fr → 1fr へ動かし、子を
    * min-height / overflow で潰すので、`interpolate-size` を使う details::details-content と違って値の幅
    * (auto 等) に依らず、閉じた枝を DOM に残したまま畳める。閉じた枝を行から外す (inert) のは

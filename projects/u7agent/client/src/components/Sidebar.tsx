@@ -127,7 +127,7 @@ export function Sidebar({
   return (
     <aside
       // docked と sheet は App が排他で描く (同時に立たない)。data-nav-root は NavSheet の focus 復帰が
-      // docked 側を選ぶための印で、開閉 state を mount 時に読むこの形は排他が前提 (崩れると片側に反映されない)
+      // docked 側を選ぶための印で、タブの選択を mount 時に読むこの形は排他が前提 (崩れると片側に反映されない)
       data-nav-root={sheet ? "sheet" : "docked"}
       className={cn(
         // relative は幅のハンドル (absolute inset-y-0 right-0) の基準。docked は <aside> 自身が
