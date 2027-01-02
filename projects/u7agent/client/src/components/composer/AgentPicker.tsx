@@ -48,6 +48,7 @@ export function AgentPicker({
     exitOnBlur: ({ close }) => close(),
     size: sizePicker,
     openOnArrowKeys: true,
+    isCompanionOpen: () => toolsShell.isOpen,
     openFocus: (items) => items[Math.min(Math.max(selectedIndex, 0), items.length - 1)] ?? null,
   });
 
