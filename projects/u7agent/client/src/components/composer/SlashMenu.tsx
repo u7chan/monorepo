@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { cn } from "../../lib/cn";
 import { POPOVER_GAP, popoverLeft } from "../../lib/popoverPlacement";
 import { skillPickerLayout, skillPickerWidth } from "../../lib/skillPicker";
@@ -34,6 +34,31 @@ export function SlashMenu({
   const [shown, setShown] = useState(menu);
   if (menu !== null && menu !== shown) setShown(menu);
 
+  const place = useCallback(() => {
+    const panel = panelRef.current;
+    const input = inputRef.current;
+    const form = input?.form;
+    if (!panel || !input || !form) return;
+    const inputRect = input.getBoundingClientRect();
+    const firstLine = Number.parseFloat(getComputedStyle(input).lineHeight) || 0;
+    const box = form.getBoundingClientRect();
+    const anchor = expanded ? { top: inputRect.top, bottom: inputRect.top + firstLine + POPOVER_GAP } : box;
+    const viewport = { width: document.documentElement.clientWidth, height: document.documentElement.clientHeight };
+    const { above, maxHeight } = skillPickerLayout(anchor, viewport);
+    const width = Math.min(skillPickerWidth(viewport.width), box.width);
+    panel.style.width = `${width}px`;
+    panel.style.maxHeight = `${maxHeight}px`;
+    panel.style.left = `${popoverLeft(box, width, viewport.width)}px`;
+    // 上に開くときは下端で固定し、絞り込みで高さが変わっても入力欄から離さない
+    panel.style.top = above ? "auto" : `${anchor.bottom + POPOVER_GAP}px`;
+    panel.style.bottom = above ? `${viewport.height - anchor.top + POPOVER_GAP}px` : "auto";
+  }, [expanded, inputRef]);
+
+  // 拡大中は thinking の出入りで入力欄が動くため、開いている間は commit のたびに置き直す
+  useLayoutEffect(() => {
+    if (open) place();
+  });
+
   useLayoutEffect(() => {
     const panel = panelRef.current;
     if (panel === null) return;
@@ -41,29 +66,10 @@ export function SlashMenu({
       if (panel.matches(":popover-open")) panel.hidePopover();
       return;
     }
-    const place = () => {
-      const input = inputRef.current;
-      const form = input?.form;
-      if (!input || !form) return;
-      const inputRect = input.getBoundingClientRect();
-      const firstLine = Number.parseFloat(getComputedStyle(input).lineHeight) || 0;
-      const box = form.getBoundingClientRect();
-      const anchor = expanded ? { top: inputRect.top, bottom: inputRect.top + firstLine + POPOVER_GAP } : box;
-      const viewport = { width: document.documentElement.clientWidth, height: document.documentElement.clientHeight };
-      const { above, maxHeight } = skillPickerLayout(anchor, viewport);
-      const width = Math.min(skillPickerWidth(viewport.width), box.width);
-      panel.style.width = `${width}px`;
-      panel.style.maxHeight = `${maxHeight}px`;
-      panel.style.left = `${popoverLeft(box, width, viewport.width)}px`;
-      // 上に開くときは下端で固定し、絞り込みで高さが変わっても入力欄から離さない
-      panel.style.top = above ? "auto" : `${anchor.bottom + POPOVER_GAP}px`;
-      panel.style.bottom = above ? `${viewport.height - anchor.top + POPOVER_GAP}px` : "auto";
-    };
-    place();
     if (!panel.matches(":popover-open")) panel.showPopover();
     window.addEventListener("resize", place);
     return () => window.removeEventListener("resize", place);
-  }, [expanded, inputRef, menu, open]);
+  }, [open, place]);
 
   const first = shown?.items[0]?.key;
   useEffect(() => {

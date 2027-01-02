@@ -598,6 +598,18 @@ test("描画: 固定領域は thinking の有無・phase で開閉せず、常�
   assert.ok(tool.includes("live-thought"), "tool に移っても領域を残す");
 });
 
+test("描画: 入力欄の拡大中は、thinking が空なら固定領域を出さず、届いている間だけ出す", () => {
+  for (const thinkingText of [undefined, "", " \n "]) {
+    const empty = render({ activity: "考え中…", modelSlot: slot(), expanded: true, thinkingText });
+    assert.equal(empty.includes("live-thought"), false, "空の領域を残さない");
+    assert.ok(empty.includes("GLM-5.3 Flash"), "状態行は残す");
+  }
+
+  const filled = render({ activity: "考え中…", expanded: true, thinkingText: "思考" });
+  assert.ok(filled.includes("live-thought"), "thinking が届けば領域を出す");
+  assert.ok(filled.includes("<span>思考</span>"), "末尾を表示する");
+});
+
 test("描画: singleColumn のゲージは割合だけを行に出し、内訳を押して開く面へ移す", () => {
   const html = render({ activity: "", context, modelSlot: slot(), singleColumn: true });
   const [row = "", panel = ""] = html.split('role="dialog"');
