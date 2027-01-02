@@ -10,7 +10,7 @@ export function sortSessions(sessions: readonly SessionSummary[]): SessionSummar
   );
 }
 
-/** 並べ替えずに入力をその順で 2 つへ分ける (一覧は区切りを挟んで描く)。順序の正は sortSessions */
+/** 並べ替えずに入力をその順で 2 つへ分ける (サイドバーはタブで分けて描く)。順序の正は sortSessions */
 export function splitByPinned(sessions: SessionSummary[]): { pinned: SessionSummary[]; rest: SessionSummary[] } {
   const pinned: SessionSummary[] = [];
   const rest: SessionSummary[] = [];

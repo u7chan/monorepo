@@ -4,7 +4,7 @@
  */
 
 /**
- * localStorage の代わりに使う最小の口。保存を消さない store (カテゴリの開閉など) もあるため、
+ * localStorage の代わりに使う最小の口。保存を消さない store (サイドバーのタブなど) もあるため、
  * removeItem は「未設定へ戻す」操作を持つ store の保存先だけが持つ。
  */
 export type DeviceSettingsStorage = Pick<Storage, "getItem" | "setItem"> & Partial<Pick<Storage, "removeItem">>;

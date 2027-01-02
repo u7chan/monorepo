@@ -4,9 +4,9 @@ import type { SidebarResize } from "../hooks/useSidebarWidth";
 import type { U7Agent } from "../hooks/useU7Agent";
 import { cn } from "../lib/cn";
 import { type SettingsSection, type SidebarMode } from "../lib/settingsNav";
-import { sortSessions } from "../lib/sessionList";
-import { sidebarSectionsStore, type SidebarSectionId } from "../lib/sidebarSections";
-import { CloseIcon, DisclosureChevronIcon, GearIcon, PlusIcon } from "./icons";
+import { sortSessions, splitByPinned } from "../lib/sessionList";
+import { SIDEBAR_TABS, sidebarTabStore, type SidebarTab } from "../lib/sidebarTab";
+import { CloseIcon, GearIcon, PlusIcon } from "./icons";
 import { ActivityEntry, type ActivityEntryProps } from "./ActivityEntry";
 import { MenuItem } from "./MenuItem";
 import { SessionList } from "./sidebar/SessionList";
@@ -76,6 +76,8 @@ export type SidebarProps = Omit<
   resize?: SidebarResize;
 };
 
+const TAB_LABEL: Record<SidebarTab, string> = { chats: "Chats", pinned: "Pinned" };
+
 export function Sidebar({
   mode,
   onSelectMode,
@@ -110,22 +112,22 @@ export function Sidebar({
     deleteSession,
     togglePinned,
   } = props;
-  const [expandedSections, setExpandedSections] = useState<SidebarSectionId[]>(() => sidebarSectionsStore.read());
-  const sorted = sortSessions(sessions);
-
-  const chatsOpen = expandedSections.includes("unassigned");
+  const [tab, setTab] = useState<SidebarTab>(() => sidebarTabStore.read());
+  const { pinned, rest } = splitByPinned(sortSessions(sessions));
+  const visible = tab === "pinned" ? pinned : rest;
+  const chatsEmptyText = pinned.length > 0 ? "ピン留め以外の会話はありません" : "会話はまだありません";
+  const emptyText = tab === "pinned" ? "ピン留めした会話はありません" : chatsEmptyText;
 
   // 書き込みは Effect ではなくクリック時に済ませる
-  const toggleChats = () => {
-    const next: SidebarSectionId[] = chatsOpen ? [] : ["unassigned"];
-    setExpandedSections(next);
-    sidebarSectionsStore.write(next);
+  const selectTab = (next: SidebarTab) => {
+    setTab(next);
+    sidebarTabStore.write(next);
   };
 
   return (
     <aside
       // docked と sheet は App が排他で描く (同時に立たない)。data-nav-root は NavSheet の focus 復帰が
-      // docked 側を選ぶための印で、開閉 state を mount 時に読むこの形は排他が前提 (崩れると片側に反映されない)
+      // docked 側を選ぶための印で、タブの選択を mount 時に読むこの形は排他が前提 (崩れると片側に反映されない)
       data-nav-root={sheet ? "sheet" : "docked"}
       className={cn(
         // relative は幅のハンドル (absolute inset-y-0 right-0) の基準。docked は <aside> 自身が
@@ -183,51 +185,62 @@ export function Sidebar({
             <span>新しい会話</span>
           </button>
 
-          {/* 一覧のスクロール領域の外に置く (Chats を畳んでも入口は動かない) */}
+          {/* 一覧のスクロール領域の外に置く (スクロールしても入口は動かない) */}
           {activity ? <ActivityEntry {...activity} /> : null}
 
-          {/* pr-2 は overlay scrollbar のサム避け。ガターが確保されない環境 (iOS / Android / macOS) では
-              scrollbar-gutter が幅を取らず、2px だとサムが行の右端に重なる。::-webkit-scrollbar と同じ 8px */}
-          <div className="scrollbar-stable grid min-h-0 flex-1 scroll-pt-8.5 scrollbar-thin content-start gap-4 overflow-y-auto pr-2">
-            <section className="grid min-w-0">
-              <div className="sticky top-0 z-10 flex min-w-0 items-center bg-panel">
+          {/* 下限を切ると低い画面で一覧が 0px に潰れるため、足りない分は <aside> 自身のスクロールに逃がす */}
+          <div className="flex min-h-40 flex-1 flex-col gap-1.5">
+            <div role="tablist" aria-label="会話の一覧" className="flex shrink-0 border-b border-line">
+              {SIDEBAR_TABS.map((item) => (
                 <button
+                  key={item}
+                  id={`sidebar-tab-${item}`}
                   type="button"
-                  aria-expanded={chatsOpen}
-                  aria-controls="sidebar-unassigned-content"
-                  onClick={toggleChats}
-                  className="sidebar-category-toggle flex min-h-8.5 min-w-0 shrink-0 grow basis-auto items-center gap-2 rounded-md px-2.5 text-left outline-none focus-visible:ring-1 focus-visible:ring-focus focus-visible:ring-inset"
+                  role="tab"
+                  aria-selected={tab === item}
+                  aria-controls="sidebar-sessions"
+                  onClick={() => selectTab(item)}
+                  className={cn(
+                    "tab-item flex min-w-0 flex-1 items-center justify-center gap-1.5 singleColumn:min-h-11",
+                    tab === item && "tab-item-active",
+                  )}
                 >
-                  <DisclosureChevronIcon />
-                  <span className="shrink-0 text-2xs font-semibold text-ink-soft">Chats</span>
+                  {TAB_LABEL[item]}
+                  {item === "pinned" && pinned.length > 0 ? (
+                    <span className="text-3xs text-ink-faint tabular-nums">{pinned.length}</span>
+                  ) : null}
                 </button>
-              </div>
-              <div id="sidebar-unassigned-content" className="tree-fold" data-open={chatsOpen} inert={!chatsOpen}>
-                <div>
-                  <div className="sidebar-category-content mt-1 grid gap-2">
-                    {sorted.length === 0 ? (
-                      <div className="rounded-lg px-1 py-1 text-1xs text-ink-faint">会話はまだありません</div>
-                    ) : (
-                      <SessionList
-                        sessions={sorted}
-                        agents={agents}
-                        sessionId={sessionId}
-                        onSelect={selectSession}
-                        onRename={renameSession}
-                        onDelete={deleteSession}
-                        onTogglePin={togglePinned}
-                        onHandoff={handoffSession}
-                        onFork={forkSession}
-                        {...(onExportSession ? { onExport: onExportSession } : {})}
-                        {...(clearHistory ? { onClearHistory: clearHistory } : {})}
-                        {...(onOpenTitleSummary ? { onOpenTitleSummary } : {})}
-                        {...(onOpenAnalytics ? { onOpenAnalytics } : {})}
-                      />
-                    )}
-                  </div>
-                </div>
-              </div>
-            </section>
+              ))}
+            </div>
+            {/* key でタブごとに作り直し、前のタブのスクロール位置を持ち越さない。pr-2 は overlay scrollbar の
+                サム避けで、ガターを取らない環境 (iOS / Android / macOS) でもサムを行に重ねない */}
+            <div
+              key={tab}
+              id="sidebar-sessions"
+              role="tabpanel"
+              aria-labelledby={`sidebar-tab-${tab}`}
+              className="sidebar-sessions scrollbar-stable min-h-0 flex-1 scrollbar-thin overflow-y-auto pr-2"
+            >
+              {visible.length === 0 ? (
+                <div className="rounded-lg px-1 py-1 text-1xs text-ink-faint">{emptyText}</div>
+              ) : (
+                <SessionList
+                  sessions={visible}
+                  agents={agents}
+                  sessionId={sessionId}
+                  onSelect={selectSession}
+                  onRename={renameSession}
+                  onDelete={deleteSession}
+                  onTogglePin={togglePinned}
+                  onHandoff={handoffSession}
+                  onFork={forkSession}
+                  {...(onExportSession ? { onExport: onExportSession } : {})}
+                  {...(clearHistory ? { onClearHistory: clearHistory } : {})}
+                  {...(onOpenTitleSummary ? { onOpenTitleSummary } : {})}
+                  {...(onOpenAnalytics ? { onOpenAnalytics } : {})}
+                />
+              )}
+            </div>
           </div>
         </>
       )}

@@ -1,11 +1,6 @@
-import { splitByPinned } from "../../lib/sessionList";
 import type { AgentDef, SessionSummary } from "../../types";
 import { SessionRow } from "./SessionRow";
 
-/**
- * サイドバーのセッション行の一覧。並び順はピン留めが先なので、
- * ピン留めのかたまりを小見出しと区切り線で他と分ける (行のピンのアイコンだけでは境目が読めない)。
- */
 export function SessionList({
   sessions,
   agents,
@@ -41,8 +36,6 @@ export function SessionList({
   /** 会話の分析。未指定の一覧は項目を出さない */
   onOpenAnalytics?: (sessionId: string) => void;
 }) {
-  const { pinned, rest } = splitByPinned(sessions);
-
   const renderRow = (item: SessionSummary) => (
     <SessionRow
       key={item.sessionId}
@@ -62,17 +55,5 @@ export function SessionList({
     />
   );
 
-  return (
-    <div className="grid gap-0.5">
-      {/* 見出しは装飾。ピン留め中かどうかは行の読み上げ名 (role="img" の「ピン留め中」) が伝える */}
-      {pinned.length > 0 ? (
-        <div className="mt-0.5 flex items-center gap-1.5 px-1.5 text-3xs font-semibold text-ink-soft" aria-hidden>
-          ピン留め
-        </div>
-      ) : null}
-      {pinned.map(renderRow)}
-      {pinned.length > 0 && rest.length > 0 ? <div className="my-0.5 border-t border-line" aria-hidden /> : null}
-      {rest.map(renderRow)}
-    </div>
-  );
+  return <div className="grid gap-0.5">{sessions.map(renderRow)}</div>;
 }
