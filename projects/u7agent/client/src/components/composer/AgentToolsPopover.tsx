@@ -44,7 +44,14 @@ export type AgentToolsShell = {
 /** `anchorRef` は、別のポップオーバー (エージェントの選択) が持つトリガーから開くときに渡す */
 export function useAgentToolsShell(
   onOpen: (() => void) | undefined,
-  singleColumn: boolean,
+  {
+    singleColumn,
+    sheetEnabled,
+  }: {
+    singleColumn: boolean;
+    /** シートを出せるか。チャットが隠れている間と、出すツールが無い間は false */
+    sheetEnabled: boolean;
+  },
   anchorRef?: RefObject<HTMLElement | null>,
 ): AgentToolsShell {
   const bodyRef = useRef<HTMLDivElement | null>(null);
@@ -80,12 +87,13 @@ export function useAgentToolsShell(
     },
   });
   const [sheetOpen, setSheetOpen] = useState(false);
-  // desktop へ広げたときに残すと、狭め直しただけでシートが開く
-  if (!singleColumn && sheetOpen) setSheetOpen(false);
+  // 残すと、隠れたチャットの modal が遷移先の操作を塞ぎ、条件が戻ったときは操作なしで開く
+  if (sheetOpen && !(singleColumn && sheetEnabled)) setSheetOpen(false);
   const openSheet = useCallback(() => {
+    if (!sheetEnabled) return;
     setSheetOpen(true);
     onOpen?.();
-  }, [onOpen]);
+  }, [onOpen, sheetEnabled]);
   const closeSheet = useCallback(() => setSheetOpen(false), []);
   return {
     popover,

@@ -17,6 +17,7 @@ export function AgentField({
   agents,
   agentId,
   singleColumn,
+  visible = true,
   sessionAgent,
   onChangeAgent,
   toolCatalog,
@@ -29,6 +30,8 @@ export function AgentField({
   agents: AgentDef[];
   agentId: string;
   singleColumn: boolean;
+  /** チャットが見えているか (設定ページなどの間は false) */
+  visible?: boolean;
   /**
    * セッションを開いているときの表示 (作成時のスナップショット)。文脈が空の間は `settable` にして、
    * 未作成チャットと同じプルダウンで選び直せるようにする
@@ -75,6 +78,7 @@ export function AgentField({
       name={sessionAgent.name}
       icon={sessionAgent.icon}
       singleColumn={singleColumn}
+      visible={visible}
       tools={tools}
       onOpenTools={onOpenTools}
       openToolsRef={openToolsRef}
@@ -84,6 +88,7 @@ export function AgentField({
       agents={agents}
       agentId={sessionAgent?.id ?? agentId}
       singleColumn={singleColumn}
+      visible={visible}
       onChangeAgent={onChangeAgent}
       reselectable={sessionAgent !== undefined}
       tools={agents.length > 0 ? tools : undefined}

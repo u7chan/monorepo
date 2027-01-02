@@ -14,6 +14,7 @@ export function AgentLabel({
   name,
   icon,
   singleColumn,
+  visible,
   tools,
   onOpenTools,
   openToolsRef,
@@ -22,12 +23,13 @@ export function AgentLabel({
   name: string;
   icon?: string;
   singleColumn: boolean;
+  visible: boolean;
   tools: AgentToolsSource;
   onOpenTools?: () => void;
   openToolsRef?: Ref<() => void>;
 }) {
   const panelId = useId();
-  const shell = useAgentToolsShell(onOpenTools, singleColumn);
+  const shell = useAgentToolsShell(onOpenTools, { singleColumn, sheetEnabled: visible });
   useImperativeHandle(openToolsRef, () => shell.open, [shell.open]);
   const label = `${name}が使えるツールを見る`;
   return (

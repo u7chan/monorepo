@@ -863,6 +863,7 @@ export function Composer({
                 agents={agents}
                 agentId={agentId}
                 singleColumn={singleColumn}
+                visible={visible}
                 sessionAgent={sessionAgent}
                 onChangeAgent={onChangeAgent}
                 toolCatalog={toolCatalog}

@@ -50,6 +50,11 @@ export type ModalDialogProps = {
   children: ReactNode;
 };
 
+function isOutside(element: HTMLElement, { clientX, clientY }: { clientX: number; clientY: number }): boolean {
+  const rect = element.getBoundingClientRect();
+  return clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom;
+}
+
 /** 起点が消えたときの戻し先。ConfirmProvider 等の別ツリーでも起点側の親モーダルを拾う */
 export function resolveFallbackFocus(dialog: HTMLElement, previous: Element | null): HTMLElement | null {
   const fromPrevious = previous?.closest<HTMLElement>("dialog[open]") ?? null;
@@ -203,7 +208,9 @@ export function ModalDialog({
       onClickCapture={stopWhileClosing}
       onSubmitCapture={stopWhileClosing}
       onClick={(event) => {
-        if (event.target === event.currentTarget) onBackgroundClick?.();
+        if (event.target !== event.currentTarget) return;
+        // 安全領域の余白と枠も target は dialog になる。画像の拡大だけは、全画面の dialog 自身が背景を兼ねる
+        if (frame === "image" || isOutside(event.currentTarget, event)) onBackgroundClick?.();
       }}
       className={cn("modal-dialog", FRAME_CLASS[frame], className)}
     >
