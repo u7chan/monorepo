@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Bubble, ToolCard } from "../../lib/chatTypes";
 import { finishOnAnimationEnd } from "../../lib/animationEnd";
 import { splitAttachedFiles } from "../../lib/attachments";
@@ -7,6 +7,7 @@ import { cn } from "../../lib/cn";
 import { contextTagOf, contextTagTitle } from "../../lib/contextReset";
 import { selectCopyTarget } from "../../lib/copyToClipboard";
 import { MESSAGE_MEASURE_CLASS } from "../../lib/messageColumn";
+import { messageSourceName, sourceIconUrl } from "../../lib/messageSource";
 import { messageFullTimeLabel, messageTimeLabel } from "../../lib/messageTime";
 import { skillCommandForm, splitSkillBlocks } from "../../lib/skillBlock";
 import { hasPublishFacts, isApprovalCard } from "../../lib/askUser";
@@ -69,6 +70,13 @@ function UserIcon() {
       <path d="M2.75 13.5c.9-2.35 2.85-3.75 5.25-3.75s4.35 1.4 5.25 3.75" />
     </svg>
   );
+}
+
+/** 送信元の画像。未登録 (404) や読み込みの失敗では人のアイコンへ戻す */
+function SourceIcon({ src }: { src?: string }) {
+  const [failed, setFailed] = useState(false);
+  if (src === undefined || failed) return <UserIcon />;
+  return <img src={src} alt="" className="size-full rounded-lg object-contain" onError={() => setFailed(true)} />;
 }
 
 export function MessageView({
@@ -166,6 +174,8 @@ export function MessageView({
   turnEnd?: TurnEnd;
 }) {
   const isUser = bubble.role === "user";
+  const source = isUser ? bubble.source : undefined;
+  const sourceIconSrc = sourceIconUrl(source);
   // 要約で置き換わった / context_edit で外れた発言は薄暗くし、理由をタグでも示す
   // (色だけに依存せず、最新の有効範囲の境界は ContextBoundary が担う)
   const contextTag = contextTagOf(bubble.context);
@@ -303,7 +313,7 @@ export function MessageView({
             queueStarted ? "queue-ring-start" : "",
           )}
         >
-          <UserIcon />
+          <SourceIcon key={sourceIconSrc} src={sourceIconSrc} />
         </div>
       ) : (
         <AgentIcon icon={agentIcon} variant="bubble" singleColumn={singleColumn} />
@@ -323,7 +333,21 @@ export function MessageView({
             isUser ? "justify-end" : "",
           )}
         >
-          <span>{isUser ? "あなた" : agentName || "アシスタント"}</span>
+          {source === undefined ? (
+            <span>{isUser ? "あなた" : agentName || "アシスタント"}</span>
+          ) : (
+            <>
+              <span title={messageSourceName(source)} className="max-w-40 truncate">
+                {messageSourceName(source)}
+              </span>
+              <span
+                title="リレー経由で届いた投稿です"
+                className="rounded-sm border border-line px-1 text-3xs font-normal text-ink-muted"
+              >
+                リレー
+              </span>
+            </>
+          )}
           {!isUser && bubble.model !== undefined ? (
             <span
               // 完全な識別子は tooltip にだけ出す (表示は現在のカタログの名前。引けなければ provider/id)

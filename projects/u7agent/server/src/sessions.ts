@@ -89,6 +89,7 @@ import {
   type PiSessionLike,
   type PiSessionMessageLike,
 } from "./pi-runtime";
+import { maskedSource } from "./message-source";
 import { createSecretMasker, type SecretMasker } from "./redact";
 import { classifyRunError, composeRunError, retryWaitingText } from "./error-classify";
 import { computeMessageMetrics, createRunEventBridge, type RunSettlement } from "./run-events";
@@ -110,7 +111,7 @@ import type {
 } from "./session-record";
 import { historyTailOf, projectSessionPayload, projectSessionSummary } from "./session-payload";
 import { batchesSteering, sdkQueueLength, takenSendIdsOf } from "./session-steering";
-import { RunOutcomeSchema, type RunOutcome } from "./schema";
+import { RunOutcomeSchema, type MessageSource, type RunOutcome } from "./schema";
 import {
   normalizeTitleText,
   TITLE_MAX,
@@ -1891,7 +1892,12 @@ export class SessionStore {
     record: SessionRecord,
     replaceSendId: string,
     text: string,
-    options: { titleSource?: string; recognizedSkillCount?: number; expectAgentGeneration?: number } = {},
+    options: {
+      titleSource?: string;
+      source?: MessageSource;
+      recognizedSkillCount?: number;
+      expectAgentGeneration?: number;
+    } = {},
   ): Promise<PostMessageResultInternal> {
     this.assertRecordLive(record);
     const manager = record.session.sessionManager;
@@ -1924,7 +1930,12 @@ export class SessionStore {
     record: SessionRecord,
     replaceSendId: string,
     text: string,
-    options: { titleSource?: string; recognizedSkillCount?: number; expectAgentGeneration?: number },
+    options: {
+      titleSource?: string;
+      source?: MessageSource;
+      recognizedSkillCount?: number;
+      expectAgentGeneration?: number;
+    },
   ): Promise<PostMessageResultInternal> {
     this.assertRecordLive(record);
     const { session } = record;
@@ -2041,6 +2052,7 @@ export class SessionStore {
     options: {
       titleSource?: string;
       sendId?: string;
+      source?: MessageSource;
       /** 送信本文の先頭で実際に展開できたスキル数。タイトルから外す参照の数 */
       recognizedSkillCount?: number;
       /** `/skill:` の展開前に読んだ世代。展開中に交代していたら受理しない */
@@ -2093,9 +2105,10 @@ export class SessionStore {
     // 送信IDはキュー受付 / 即時開始のどちらでも先に振る。エントリ保存前に落ちた送信を「未送信」として
     // 残す記録にも同じ id を使うため、startRun に渡す前にここで確定させる
     const sendId = options.sendId ?? randomBytes(8).toString("hex");
+    const { source } = options;
 
     if (waiting) {
-      this.rememberUnsent(record, sendId, text);
+      this.rememberUnsent(record, { sendId, source, text });
       // 再送で前回の実行への割当が残っていても、待機に戻した時点で外す (次の実行で割り当て直す)
       const pending = record.unsentSends.find((item) => item.sendId === sendId);
       if (pending?.runId !== undefined) {
@@ -2103,7 +2116,7 @@ export class SessionStore {
         record.sendsDirty = true;
         this.recordWrites.writeSends(record);
       }
-      const entry: QueuedSend = { sendId, text, at: Date.now() };
+      const entry: QueuedSend = { sendId, ...(source === undefined ? {} : { source }), text, at: Date.now() };
       record.queue.push(entry);
       // 実行が無くても古い配送待ちが残っていれば、新規送信が追い越さないよう先頭から開始する
       if (!runActive) this.pump(record);
@@ -2112,6 +2125,7 @@ export class SessionStore {
         position: record.queue.findIndex((item) => item.sendId === sendId) + 1,
         queueDepth: record.queue.length,
         sendId,
+        ...maskedSource(source, this.masker),
         prompt: this.masker.mask(text),
       });
       // 実行中の最初の user が注入済みなら、そのまま steering として SDK へ渡す
@@ -2121,8 +2135,8 @@ export class SessionStore {
 
     // 実行IDは開始前に振り、受理記録へ一緒に書く (未送信の記録を 2 回書かない)
     const runId = randomBytes(8).toString("hex");
-    this.rememberUnsent(record, sendId, text, runId);
-    const run = this.startRun(record, text, sendId, { runId });
+    this.rememberUnsent(record, { sendId, runId, source, text });
+    const run = this.startRun(record, text, sendId, { runId, source });
     return { queued: false, queueDepth: 0, sendId, runId: run.id, ...this.consumeHandoff(record) };
   }
 
@@ -2147,7 +2161,7 @@ export class SessionStore {
         ...(runId === undefined ? {} : { runId }),
       };
     }
-    const result = this.postMessage(record, send.text, { sendId });
+    const result = this.postMessage(record, send.text, { sendId, source: send.source });
     // 別タブの未送信表示を更新する。即時開始の run_start は run id を配るが、キュー受付の `queued` は配らない
     this.emitResync(record);
     return result;
@@ -2456,14 +2470,22 @@ export class SessionStore {
     this.inputGenerations.set(record.id, this.inputGeneration(record.id) + 1);
     if (!run.initialInjected) {
       run.initialInjected = true;
-      record.userMessageSends.set(message, { sendId: run.initialSendId, runId: run.id });
+      record.userMessageSends.set(message, {
+        sendId: run.initialSendId,
+        runId: run.id,
+        ...(run.initialSource === undefined ? {} : { source: run.initialSource }),
+      });
       record.injectedSends.add(run.initialSendId);
       this.assignSendRun(record, run.initialSendId, run.id);
     } else {
       const steering = this.steeringOf(record);
       // 対応の取れない user (拡張など) に送信IDを捏造しない
       if (steering === undefined) return;
-      record.userMessageSends.set(message, { sendId: steering.sendId, runId: run.id });
+      record.userMessageSends.set(message, {
+        sendId: steering.sendId,
+        runId: run.id,
+        ...(steering.source === undefined ? {} : { source: steering.source }),
+      });
       record.injectedSends.add(steering.sendId);
       this.assignSendRun(record, steering.sendId, run.id);
       delete steering.handedOff;
@@ -2527,12 +2549,19 @@ export class SessionStore {
   }
 
   /** 受理した送信を「未送信」として控える (同じ送信IDの再送では重ねない) */
-  private rememberUnsent(record: SessionRecord, sendId: string, text: string, runId?: string): void {
+  private rememberUnsent(record: SessionRecord, send: Omit<UnsentSend, "at">): void {
     // 永続化なしは再起動を跨がないため記録を持たない (未開始のキュー破棄は queue_cleared の
     // sendIds がクライアントへ直接伝える)
     if (!record.writer || !this.storeDir) return;
+    const { sendId, runId, source, text } = send;
     if (record.unsentSends.some((item) => item.sendId === sendId)) return;
-    record.unsentSends.push({ sendId, ...(runId === undefined ? {} : { runId }), text, at: Date.now() });
+    record.unsentSends.push({
+      sendId,
+      ...(runId === undefined ? {} : { runId }),
+      ...(source === undefined ? {} : { source }),
+      text,
+      at: Date.now(),
+    });
     record.sendsDirty = true;
     this.recordWrites.writeSends(record);
   }
@@ -4430,7 +4459,7 @@ export class SessionStore {
     record: SessionRecord,
     text: string,
     sendId: string,
-    { runId, sentAt }: { runId?: string; sentAt?: number } = {},
+    { runId, sentAt, source }: { runId?: string; sentAt?: number; source?: MessageSource } = {},
   ): RunState {
     // 配信は run を立てた後にする (先に配ると、受理した送信が「未送信」として届く)
     const redefined = this.applyModelDefinition(record);
@@ -4438,6 +4467,7 @@ export class SessionStore {
     const run: RunState = {
       id: runId ?? randomBytes(8).toString("hex"),
       initialSendId: sendId,
+      ...(source === undefined ? {} : { initialSource: source }),
       // ログ・SSE 用に保持するプロンプトはマスクする (モデルへ渡す text はユーザー入力そのまま)。
       prompt: this.masker.mask(text),
       status: "running",
@@ -4460,6 +4490,7 @@ export class SessionStore {
     this.emit(record, "run_start", {
       runId: run.id,
       initialSendId: run.initialSendId,
+      ...maskedSource(run.initialSource, this.masker),
       prompt: run.prompt,
       startedAt: run.startedAt,
     });
@@ -4711,7 +4742,7 @@ export class SessionStore {
     const next = record.queue.shift();
     if (next === undefined) return;
     record.lastUsedAt = Date.now();
-    this.startRun(record, next.text, next.sendId, { sentAt: next.at });
+    this.startRun(record, next.text, next.sendId, { sentAt: next.at, source: next.source });
   }
 
   emit<T extends SSEEventType>(record: SessionRecord, type: T, data: SSEEventData[T]): EventEntry {

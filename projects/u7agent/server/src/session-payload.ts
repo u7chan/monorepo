@@ -4,6 +4,7 @@
  */
 import { workspaceAbs } from "./app-paths";
 import { compactionsOf } from "./compaction-view";
+import { maskedSource } from "./message-source";
 import { formatModelRef } from "./model-ref";
 import { branchEntriesOf, contextUsageOf, latestResetIdOf } from "./pi-runtime";
 import { runDurationMs } from "./run-metrics";
@@ -73,6 +74,7 @@ export function pendingSendsOf(record: SessionRecord, masker: SecretMasker): Pen
     return {
       sendId: item.sendId,
       ...(item.runId === undefined ? {} : { runId: item.runId }),
+      ...maskedSource(item.source, masker),
       text: masker.mask(item.text),
       at: item.at,
       state,

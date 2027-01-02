@@ -3,12 +3,13 @@
  * item 列挙・ターン結末・ツール結果索引は全履歴を走査し、メッセージの文字列化 (マスク・切詰) は選んだページの範囲に絞る。
  */
 import { compactionsFromEntries } from "./compaction-view";
+import { maskedSource } from "./message-source";
 import type { PiSessionEntryLike, PiSessionLike } from "./pi-runtime";
 import { historyEntriesOf, isContextResetEntry, latestResetIdOf, latestResetIndexOf } from "./pi-runtime";
 import type { SecretMasker } from "./redact";
 import type { AssistantAgent, ChatMessage, HistoryContextState, HistoryItem, HistoryPage, TurnEnd } from "./schema";
 import type { SessionRecord } from "./session-record";
-import { ASSISTANT_AGENT_FIELD, ASSISTANT_ID_FIELD, storedAssistantAgent } from "./session-store";
+import { ASSISTANT_AGENT_FIELD, ASSISTANT_ID_FIELD, storedAssistantAgent, type EntrySendIds } from "./session-store";
 import {
   displayableMessageSet,
   isDisplayableMessage,
@@ -166,10 +167,7 @@ function lowerBound(entryIndexByMessage: number[], entryIndex: number): number {
 
 /** 送信IDと実行IDは、リロードや別タブの resync でもエコーと entry を対応付けるために写す。
  * 実行時の対応表は再起動で消えるため、保存済み entry はストアの対応 (entrySends) から復元する */
-function sendIdsOf(
-  descriptor: MessageItemDescriptor,
-  record: SessionRecord,
-): { sendId: string; runId?: string } | undefined {
+function sendIdsOf(descriptor: MessageItemDescriptor, record: SessionRecord): EntrySendIds | undefined {
   if (descriptor.message.role !== "user") return undefined;
   return record.userMessageSends.get(descriptor.message) ?? record.entrySends.get(descriptor.id);
 }
@@ -308,6 +306,7 @@ function projectItems({
       id: descriptor.id,
       context: descriptor.context,
       ...(send !== undefined ? { sendId: send.sendId } : {}),
+      ...maskedSource(send?.source, masker),
       ...(assistantId !== undefined ? { assistantId } : {}),
       ...(agent !== undefined ? { agent } : {}),
       ...(send?.runId !== undefined ? { runId: send.runId } : {}),

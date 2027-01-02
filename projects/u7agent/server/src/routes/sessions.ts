@@ -7,6 +7,7 @@ import { rawLogFileName } from "../diagnostics";
 import { workspaceAbs } from "../app-paths";
 import { httpError, messageFor, sandboxFailure, sandboxNotConfigured } from "../http";
 import { HISTORY_PAGE_LIMIT_MAX, type HistoryPageResult } from "../history-projection";
+import { normalizeMessageSource } from "../message-source";
 import { isValidEntryName } from "../sandbox/protocol";
 import { SandboxRequestError, type SandboxWorkspaceClient } from "../sandbox/client";
 import { allowsNaturalInvocation } from "../agents";
@@ -430,6 +431,7 @@ export function createSessionRoutes({
       // タイトルは展開前の本文から作る (展開後だと `<skill …>` が混ざる)。規則は docs/session-title.md
       const postOptions = {
         titleSource,
+        source: normalizeMessageSource(body.source),
         recognizedSkillCount: recognizedTitleSkillCount({
           titleSource,
           sentText: text,

@@ -12,6 +12,7 @@ import type {
   EventEntry,
   MessageMetrics,
   ModelRef,
+  MessageSource,
   RunErrorCode,
   RunOutcome,
   RunRetryState,
@@ -21,13 +22,14 @@ import type {
   ToolTiming,
 } from "./schema";
 import type { PiSessionLike } from "./pi-runtime";
-import type { SessionMeta, SessionFileWriter, PromptSnapshot, UnsentSend } from "./session-store";
+import type { EntrySendIds, SessionMeta, SessionFileWriter, PromptSnapshot, UnsentSend } from "./session-store";
 import type { TitleAttempt, TitleOrigin } from "./session-title";
 
 export interface RunState {
   id: string;
   /** この実行を開始した送信のID。所要時間・結末はこの送信にだけ写す */
   initialSendId: string;
+  initialSource?: MessageSource;
   /** 開始送信の user 注入を観測したか。観測するまで steering は SDK へ渡さない */
   initialInjected?: boolean;
   prompt: string;
@@ -73,6 +75,7 @@ export interface SessionSubscriber {
 export interface QueuedSend {
   /** 受付ごとに振る送信ID。同じ本文でも別IDとし、再送では変えない */
   sendId: string;
+  source?: MessageSource;
   text: string;
   at: number;
   /** 実行へ割り当て済みなら実行ID (未注入・手動圧縮待ちは undefined) */
@@ -190,7 +193,7 @@ export interface SessionRecord {
    * SDK の user メッセージ -> それを送信した送信IDと実行ID。履歴 item に写し、クライアントが
    * 自分の送信エコーを他クライアントの同一文面 entry と取り違えないようにする
    */
-  userMessageSends: WeakMap<object, { sendId: string; runId?: string }>;
+  userMessageSends: WeakMap<object, EntrySendIds>;
   /**
    * SDK の assistant メッセージ -> 実行内で一意な応答ID。live の delta / ツールと、保存する
    * JSONL entry / 履歴 item を同じ ID で対応付ける
@@ -201,7 +204,7 @@ export interface SessionRecord {
    * 保存済み user entry の id -> 送信IDと実行ID。実行時の `userMessageSends` は再起動で消えるため、
    * JSONL へ書いた entry の対応を復元して履歴に使う。旧保存データは 1送信=1実行として補完する
    */
-  entrySends: Map<string, { sendId: string; runId?: string }>;
+  entrySends: Map<string, EntrySendIds>;
   /**
    * 実行を開始した送信のID (run id -> sendId)。所要時間・結末を開始送信だけに写すために使う。
    * `runOutcomes` と同じくアプリ DB から復元する

@@ -8,6 +8,7 @@ import {
   rebuildToolBubbleIds,
   toolCardOf,
 } from "../lib/chatHistory";
+import { sameMessageSource } from "../lib/messageSource";
 import type { HistoryMergeResult } from "../lib/chatHistory";
 import { ASK_USER_WAITING_TEXT, pendingAskUserQuestionCount } from "../lib/askUser";
 import { RESUMED_RUN_ACTIVITY } from "../lib/chatActivity";
@@ -533,6 +534,7 @@ export function historyToBubbles(
       ...(message.assistantId !== undefined ? { assistantId: message.assistantId } : {}),
       ...(message.sendId !== undefined ? { sendId: message.sendId } : {}),
       ...(message.runId !== undefined ? { runId: message.runId } : {}),
+      ...(message.source !== undefined ? { source: message.source } : {}),
       tools,
       skillLoads: message.skillLoads ?? [],
       at: message.at,
@@ -662,6 +664,7 @@ function applyPendingSends(
         bubble.role === "user" &&
         bubble.sendId === undefined &&
         bubble.unsent !== true &&
+        sameMessageSource(bubble.source, send.source) &&
         canonicalUserText(bubble.text) === canonicalUserText(send.text),
     );
     if (adopted !== -1) {
@@ -688,6 +691,7 @@ function applyPendingSends(
         skillLoads: [],
         at: send.at,
         sendId: send.sendId,
+        ...(send.source === undefined ? {} : { source: send.source }),
         ...(send.runId === undefined ? {} : { runId: send.runId }),
         unsent: true,
       });
@@ -703,6 +707,7 @@ function applyPendingSends(
       skillLoads: [],
       at: send.at,
       sendId: send.sendId,
+      ...(send.source === undefined ? {} : { source: send.source }),
       accepted: true,
       ...sendStateOf(send),
     });
@@ -892,7 +897,11 @@ export function applyHistoryAction(state: ChatState, action: HistoryChatAction):
                   break;
                 }
               }
-              if (lastUser !== -1 && canonicalUserText(rebuilt[lastUser].text) === canonicalUserText(liveBubble.text)) {
+              if (
+                lastUser !== -1 &&
+                sameMessageSource(rebuilt[lastUser].source, liveBubble.source) &&
+                canonicalUserText(rebuilt[lastUser].text) === canonicalUserText(liveBubble.text)
+              ) {
                 const liveIndex = state.bubbles.findIndex((bubble) => bubble.id === liveBubble.id);
                 const liveNext = state.bubbles.slice(liveIndex + 1).find((bubble) => bubble.role === "assistant");
                 const baseNext = rebuilt.slice(lastUser + 1).find((bubble) => bubble.role === "assistant");

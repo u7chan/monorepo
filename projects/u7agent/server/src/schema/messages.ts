@@ -199,6 +199,15 @@ export const CompactionInfoSchema = z.object({
 export type CompactionInfo = z.infer<typeof CompactionInfoSchema>;
 export const AssistantAgentSchema = z.object({ id: z.string().min(1), name: z.string().min(1) });
 export type AssistantAgent = z.infer<typeof AssistantAgentSchema>;
+/** 外部クライアントの投稿の送信元。自己申告なので表示にだけ使う (docs/source-icons.md) */
+export const MessageSourceSchema = z.object({
+  kind: z.literal("relay"),
+  id: z.string().optional(),
+  label: z.string().optional(),
+});
+export type MessageSource = z.infer<typeof MessageSourceSchema>;
+export const PutSourceIconBodySchema = z.object({ icon: z.string(), label: z.string().optional() });
+export type PutSourceIconBody = z.infer<typeof PutSourceIconBodySchema>;
 export const ChatMessageSchema = z.object({
   role: z.enum(["user", "assistant"]),
   text: z.string(),
@@ -215,6 +224,8 @@ export const ChatMessageSchema = z.object({
   sendId: z.string().optional(),
   /** user メッセージを注入した run の id */
   runId: z.string().optional(),
+  /** リレー経由の user メッセージだけが持つ。省略は画面からの送信か、記録の無い履歴 */
+  source: MessageSourceSchema.optional(),
   /** SDK が持つメッセージの作成時刻 (epoch ms)。時刻を持たない履歴ではキーを省略する */
   at: z.number().optional(),
   /** プロバイダが報告した使用量。数値なのでマスク不要。未報告ならキーを省略する (0 と区別する) */
@@ -298,6 +309,7 @@ export const PendingSendSchema = z.object({
   sendId: z.string(),
   /** 実行へ割り当て済みなら実行ID (手動圧縮中など未割当の送信では省略する) */
   runId: z.string().optional(),
+  source: MessageSourceSchema.optional(),
   text: z.string(),
   at: z.number(),
   /** 取消の対象は `queued` だけ。`steering` / `running` は取消・再送・破棄を受け付けない */

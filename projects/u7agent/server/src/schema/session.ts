@@ -16,6 +16,7 @@ import {
   CompactionInfoSchema,
   ContextUsageSchema,
   MessageMetricsSchema,
+  MessageSourceSchema,
   NetworkAccessModeSchema,
   PendingSendSchema,
   ResyncReasonSchema,
@@ -274,6 +275,8 @@ export const PostMessageBodySchema = z.object({
   resendSendId: z.string().optional(),
   /** 送信済みメッセージの送り直し。最後の user メッセージだけを対象にし、本文は今回の text を使う */
   replaceSendId: z.string().optional(),
+  /** 送信元。表示専用の値の不備で投稿を 400 にしないよう、形は受理後に `normalizeMessageSource` が見る */
+  source: z.unknown().optional(),
 });
 export type PostMessageBody = z.infer<typeof PostMessageBodySchema>;
 /**
@@ -386,6 +389,7 @@ export const EventDataSchemas = {
     runId: z.string(),
     /** この実行を開始した送信のID */
     initialSendId: z.string(),
+    source: MessageSourceSchema.optional(),
     prompt: z.string(),
     startedAt: z.number(),
   }),
@@ -440,6 +444,7 @@ export const EventDataSchemas = {
     queueDepth: z.number(),
     /** 待機した送信のID。応答が届く前でも、この値で自分の待機を特定できる */
     sendId: z.string(),
+    source: MessageSourceSchema.optional(),
     prompt: z.string(),
   }),
   // 停止で破棄した待機メッセージの送信ID。クライアントが「未送信」へ切り替えるために使う

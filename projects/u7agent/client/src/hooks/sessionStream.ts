@@ -103,6 +103,7 @@ export function applySessionEvent(entry: EventEntry, deps: SessionStreamDeps): v
         type: "runStart",
         runId: entry.data.runId,
         initialSendId: entry.data.initialSendId,
+        ...(entry.data.source === undefined ? {} : { source: entry.data.source }),
         prompt: entry.data.prompt,
         at: entry.at,
         startedAt: entry.data.startedAt,
