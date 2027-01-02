@@ -289,13 +289,7 @@ test("Issue の更新の承認は、変えた項目と結末を、登録済み�
     },
   ];
   const text = JSON.stringify(render(entries));
-  for (const part of [
-    "Issue #7",
-    "前の題名 → 新しい題名",
-    "完了として閉じる",
-    "新しい本文 [REDACTED]",
-    "書き込み済み",
-  ]) {
+  for (const part of ["Issue #7", "前の題名 → 新しい題名", "**状態:** Done", "新しい本文 [REDACTED]", "書き込み済み"]) {
     assert.ok(text.includes(part), part);
   }
   assert.ok(!text.includes("ラベル") && !text.includes(SECRET));

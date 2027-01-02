@@ -353,10 +353,10 @@ function renderReview({ githubReview, answers }: GithubReviewRecord): string {
 }
 
 const ISSUE_STATE = {
-  open: "開いている",
-  completed: "完了として閉じる",
-  not_planned: "対応しないとして閉じる",
-  duplicate: "重複として閉じている",
+  open: "Open",
+  completed: "Done",
+  not_planned: "Not planned",
+  duplicate: "Duplicate",
 } as const;
 
 /** Issue の起票と更新の承認。更新は、変えた項目だけを残す */

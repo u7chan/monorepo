@@ -10,7 +10,7 @@ import type { PublishTone } from "./publishApproval";
 
 export const GITHUB_PUBLISH_LABEL = "GitHub 連携";
 export const GITHUB_PUBLISH_NOTE =
-  "オンにすると、エージェントが、選んだ公開リポジトリの PR と Issue を読み、PR の作成、作成した PR へのコミットの追加、コメントと返信の投稿、行ごとの指摘を付けたレビューの投稿、Issue の起票と更新を提案できます。公開の前には毎回カードを出し、内容の確認と PIN の入力を求めます。通信モードが Auto でも省きません。";
+  "選んだ公開リポジトリの PR と Issue を読み書きできます。書き込みの前には、毎回、内容の確認と PIN の入力を求めます。";
 export const GITHUB_PUBLISH_BLOCKED_NOTES: Record<GithubPublishBlocked, string> = {
   agent: "このエージェントでは GitHub のツールがすべてオフです。エージェントの編集の「ツール」でオンにすると使えます。",
   session:
