@@ -20,6 +20,7 @@ import { createFakeGithub } from "./github-relay-fixture";
 
 const TOKEN = "relay-token-0123456789abcdef";
 const SECRET = "registered-secret-value";
+const CRLF_SECRET = "first secret line\r\nsecond secret line";
 const AT = "2026-01-01T00:00:00Z";
 const MINUTE = 60_000;
 const BOT = { login: "test-app[bot]", type: "Bot" };
@@ -156,7 +157,7 @@ async function setup(t: TestContext) {
     configured: () => true,
     blockedReason: () => undefined,
     relay,
-    masker: createSecretMasker([SECRET]),
+    masker: createSecretMasker([SECRET, CRLF_SECRET]),
     pollMs: 5,
     sessions: {
       githubGrantOf: () => grant,
@@ -320,6 +321,12 @@ test("refuses, before asking, what cannot or must not be written", async (t) => 
   await refused(/理由だけを変える/, h.update({ state: "not_planned" }));
   h.github.issues[0]!.body = `token ${SECRET}`;
   await refused(/伏せ字で上書きしない/, h.update({ body: "token [REDACTED]" }));
+  for (const lineBreak of ["\n", "\r\n", "\r"]) {
+    const value = CRLF_SECRET.replace("\r\n", lineBreak);
+    await refused(/登録した秘密情報/, h.create({ body: `a\n${value}` }));
+    h.github.issues[0]!.body = `a\n${value}`;
+    await refused(/伏せ字で上書きしない/, h.update({ body: "a\n[REDACTED]" }));
+  }
   assert.deepEqual(h.state.cards, []);
   assert.deepEqual(h.github.writes, []);
 });

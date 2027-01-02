@@ -4,7 +4,7 @@
  */
 import { MIN_SECRET_LENGTH, REDACTED, type SecretMasker } from "./redact";
 
-const toLf = (text: string) => text.replaceAll(/\r\n?/g, "\n");
+export const toLf = (text: string) => text.replaceAll(/\r\n?/g, "\n");
 
 /** 改行を LF に揃え、CRLF で登録した値も伏せる */
 export function maskText(text: string, masker: SecretMasker): string {
