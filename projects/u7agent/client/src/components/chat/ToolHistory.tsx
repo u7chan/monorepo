@@ -9,6 +9,7 @@ import { toolDurationMs, toolTimeTotalMs } from "../../lib/toolTiming";
 import { formatDurationMs } from "../../lib/usageFormat";
 import { webSearchProviderOf } from "../../lib/webSearchInfo";
 import { DisclosureChevronIcon } from "../icons";
+import { ToolIcon } from "../ToolIcon";
 import { CopyButton } from "./CopyButton";
 
 // 位相ラベルの幅を固定する。位相で文字幅が変わると (実測 実行中 27 / エラー 25.3px) 右隣の実行時間と
@@ -106,11 +107,19 @@ function ToolCallRow({
           card.phase === "failed" ? "border-danger/50" : "border-line/70",
         )}
       >
-        <summary className="disclosure-summary flex min-w-0 cursor-pointer items-center gap-2 rounded-lg px-2 py-2 transition-colors outline-none hover:bg-soft/40 focus-visible:ring-1 focus-visible:ring-focus focus-visible:ring-inset">
+        <summary
+          className={cn(
+            "disclosure-summary flex min-w-0 cursor-pointer items-center rounded-lg px-2 py-2 transition-colors outline-none hover:bg-soft/40 focus-visible:ring-1 focus-visible:ring-focus focus-visible:ring-inset",
+            singleColumn ? "gap-1.5" : "gap-2",
+          )}
+        >
           <DisclosureChevronIcon />
-          <span className="w-6 shrink-0 font-sans text-3xs text-ink-ghost tabular-nums">
+          <span
+            className={cn("shrink-0 font-sans text-3xs text-ink-ghost tabular-nums", singleColumn ? "min-w-4" : "w-6")}
+          >
             {String(index + 1).padStart(2, "0")}
           </span>
+          <ToolIcon name={card.name} />
           {generation === undefined ? null : (
             <ToolChip
               attribute="data-generation-chip"

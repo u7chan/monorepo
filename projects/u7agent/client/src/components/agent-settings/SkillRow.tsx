@@ -6,6 +6,7 @@ import { cn } from "../../lib/cn";
  * (ビルトインの閲覧ビューも編集フォームと同じ行で見せる)。
  */
 export function SkillRow({
+  icon,
   name,
   description,
   control,
@@ -13,6 +14,8 @@ export function SkillRow({
   hint,
   monoName = false,
 }: {
+  /** 名前の左に出す装飾 */
+  icon?: ReactNode;
   name: string;
   description: string;
   /** チェックボックスなど。無い行は読み取り専用になる */
@@ -27,6 +30,7 @@ export function SkillRow({
   const row = (
     <>
       {control}
+      {icon}
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-baseline gap-1.5">
           <span className={cn("min-w-0 text-xs text-ink", monoName && "font-mono", "truncate")}>{name}</span>

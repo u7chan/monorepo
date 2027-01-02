@@ -11,6 +11,7 @@ import {
   popoverTop,
   popoverWidth,
 } from "../../lib/popoverPlacement";
+import { ToolIcon } from "../ToolIcon";
 
 const PANEL_WIDTH = 460;
 /** 会話を隠しきらない高さ。続きは中でスクロールする */
@@ -186,16 +187,21 @@ function ToolRows({ label, usableCount, rows }: AgentToolGroup) {
       </div>
       <ul className="m-0 grid list-none gap-1.5 p-0">
         {rows.map((row) => (
-          <li key={row.name} className="min-w-0">
-            <span className="flex min-w-0 flex-wrap items-center gap-x-1.5">
-              <span className={cn("font-mono break-all", row.usable ? "text-ink" : "text-ink-muted")}>{row.name}</span>
-              {row.usable ? null : (
-                <span className="shrink-0 rounded border border-line px-1.5 text-2xs leading-4">使えない</span>
-              )}
-              {row.change ? <ChangeBadge change={row.change} /> : null}
+          <li key={row.name} className="flex min-w-0 items-start gap-2">
+            <ToolIcon name={row.name} />
+            <span className="min-w-0 flex-1">
+              <span className="flex min-w-0 flex-wrap items-center gap-x-1.5">
+                <span className={cn("font-mono break-all", row.usable ? "text-ink" : "text-ink-muted")}>
+                  {row.name}
+                </span>
+                {row.usable ? null : (
+                  <span className="shrink-0 rounded border border-line px-1.5 text-2xs leading-4">使えない</span>
+                )}
+                {row.change ? <ChangeBadge change={row.change} /> : null}
+              </span>
+              <span className="block">{row.description}</span>
+              {row.note ? <span className="block text-warn-text">{row.note}</span> : null}
             </span>
-            <span className="block">{row.description}</span>
-            {row.note ? <span className="block text-warn-text">{row.note}</span> : null}
           </li>
         ))}
       </ul>

@@ -20,6 +20,7 @@ import {
 import { filterBySearch } from "../../lib/settingsSearch";
 import type { ToolCatalogEntry, ToolGroup } from "../../types";
 import { SettingsSearchField } from "../SettingsSearchField";
+import { ToolIcon } from "../ToolIcon";
 import { SkillGroup } from "./SkillRow";
 import { SwitchRow } from "./SwitchRow";
 
@@ -107,6 +108,7 @@ export function ToolSelector({
                     return (
                       <SwitchRow
                         key={tool.name}
+                        icon={<ToolIcon name={tool.name} />}
                         name={tool.name}
                         description={tool.description}
                         monoName
