@@ -7,6 +7,7 @@ import {
   type ResourceDiagnostic,
   type Skill,
 } from "@earendil-works/pi-coding-agent";
+import { createPlanContextExtension } from "./plan-tool";
 import type { SecretMasker } from "./redact";
 import { createSecretRedactionExtension } from "./secret-guard";
 
@@ -74,6 +75,8 @@ export interface SessionResourceLoaderInput {
   fileSkills?: Skill[];
   /** 子セッションは索引を渡さない (発見もしない)。既定 true */
   injectSkills?: boolean;
+  /** 計画ツールを公開したセッションだけが渡す。圧縮で落ちた計画を補う対象の run を引く */
+  activePlanRunId?: () => string | undefined;
 }
 
 /**
@@ -92,7 +95,10 @@ export function createSessionResourceLoader(input: SessionResourceLoaderInput): 
     noPromptTemplates: true,
     noThemes: true,
     noContextFiles: true,
-    extensionFactories: [createSecretRedactionExtension(input.secretMasker)],
+    extensionFactories: [
+      createSecretRedactionExtension(input.secretMasker),
+      ...(input.activePlanRunId ? [createPlanContextExtension(input.activePlanRunId)] : []),
+    ],
     appendSystemPrompt: input.appendSystemPrompt,
     ...(input.injectSkills === false
       ? {}

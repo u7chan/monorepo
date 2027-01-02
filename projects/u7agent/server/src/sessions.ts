@@ -95,6 +95,8 @@ import { classifyRunError, composeRunError, retryWaitingText } from "./error-cla
 import { computeMessageMetrics, createRunEventBridge, type RunSettlement } from "./run-events";
 import { runDurationMs } from "./run-metrics";
 import { askUserWaitTotalMs } from "./wait-total";
+import type { PlanHost } from "./plan-tool";
+import { latestPlanOf } from "./session-plan";
 import { withoutThinking } from "./live-thinking";
 import { KeyedSerialLock } from "./serial-lock";
 import { isGithubApproval } from "./session-record";
@@ -2652,6 +2654,20 @@ export class SessionStore {
     };
   }
 
+  /** `update_plan` の実体。計画は会話の履歴から導出し、record には重ねて持たない */
+  planHost(): PlanHost {
+    return {
+      activeRunId: (sessionId) => {
+        const run = this.records.get(sessionId)?.run;
+        return run?.status === "running" ? run.id : undefined;
+      },
+      latestPlan: (sessionId) => {
+        const record = this.records.get(sessionId);
+        return record && latestPlanOf(record);
+      },
+    };
+  }
+
   /**
    * egress ポリシーの実体。モードは env から毎回読み (既定 `allow`)、承認はこのストアのメモリに置く。
    * 承認の key は SDK のセッション id なので、investigate の子は親と別の id を持ち承認を継承しない。
@@ -4127,6 +4143,7 @@ export class SessionStore {
     // 旧履歴から作った値は載せない (履歴はクリア後に取り直す)
     delete cleared.assistantMeta;
     delete cleared.context;
+    delete cleared.plan;
     this.emit(record, "resync", cleared);
   }
 

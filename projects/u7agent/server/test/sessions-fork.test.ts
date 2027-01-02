@@ -301,6 +301,38 @@ test("分岐は親の末尾までの履歴と圧縮を複製し、再起動後�
   });
 });
 
+test("分岐した会話は、複製した計画を過去の記録として出し、次の run で終える", async () => {
+  await withPaths(async (paths) => {
+    let store: Harness["store"] | undefined;
+    const plan = (sessionId: () => string) => ({
+      name: "update_plan",
+      args: { items: [{ text: "調べる", status: "in_progress" }] },
+      execute: async () => {
+        const runId = store?.planHost().activeRunId(sessionId());
+        return { details: { plan: { runId, updatedAt: 1, items: [{ text: "調べる", status: "in_progress" }] } } };
+      },
+    });
+    let id = "";
+    const pi = createStubPi({ bodylessToolRounds: { prompt: "計画して", calls: [plan(() => id)], reply: "途中です" } });
+    const { bff } = await openBff(paths, { pi });
+    store = bff.store;
+    try {
+      id = (await createSession(bff)).sessionId as string;
+      await sendText(bff, id, "計画して");
+      const parent = await jsonBody(bff.app.request(`/api/sessions/${id}`));
+      assert.equal(parent.plan.items[0].text, "調べる");
+
+      const child = (await (await fork(bff, id)).json()) as any;
+      assert.deepEqual(child.plan, parent.plan);
+      await sendText(bff, child.sessionId, "別の依頼");
+      assert.equal((await jsonBody(bff.app.request(`/api/sessions/${child.sessionId}`))).plan, undefined);
+      assert.deepEqual((await jsonBody(bff.app.request(`/api/sessions/${id}`))).plan, parent.plan);
+    } finally {
+      await bff.close();
+    }
+  });
+});
+
 test("破損した親の JSONL では分岐せず、親の記録を書き換えない", async () => {
   await withPaths(async (paths) => {
     const { bff } = await openBff(paths);

@@ -7,6 +7,7 @@ import { compactionsOf } from "./compaction-view";
 import { maskedSource } from "./message-source";
 import { formatModelRef } from "./model-ref";
 import { branchEntriesOf, contextUsageOf, latestResetIdOf } from "./pi-runtime";
+import { sessionPlanOf } from "./session-plan";
 import { runDurationMs } from "./run-metrics";
 import type { SecretMasker } from "./redact";
 import type { SessionRecord } from "./session-record";
@@ -114,6 +115,7 @@ export function projectSessionPayload({
   const context = contextUsageOf(session);
   const historyTail = historyTailOf(session);
   const contextResetId = latestResetIdOf(session);
+  const plan = sessionPlanOf(record, masker);
   const legacyAgent = legacyAssistantAgentOf(record);
   const messages = projectMessages(
     session,
@@ -205,6 +207,7 @@ export function projectSessionPayload({
     ...(context ? { context } : {}),
     ...(historyTail !== undefined ? { historyTail } : {}),
     ...(contextResetId !== undefined ? { contextResetId } : {}),
+    ...(plan ? { plan } : {}),
     canResetContext: session.messages.length > 0,
     agentSettable: session.messages.length === 0,
     networkAccess,

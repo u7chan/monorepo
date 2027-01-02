@@ -19,6 +19,7 @@ import {
   MessageSourceSchema,
   NetworkAccessModeSchema,
   PendingSendSchema,
+  PlanSchema,
   ResyncReasonSchema,
   RunErrorCodeSchema,
   RunPayloadSchema,
@@ -114,6 +115,8 @@ export const SessionPayloadSchema = z.object({
   contextResetId: z.string().optional(),
   /** いま文脈をリセットできるか (モデルに渡る内容が残っているか)。実行中などの理由はクライアントが足す */
   canResetContext: z.boolean().optional(),
+  /** 直近の run の計画。計画の無い run と、計画を出した run より後の run では載らない */
+  plan: PlanSchema.optional(),
   /**
    * いまエージェントを選び直せるか (文脈が空か)。リセット / 履歴クリアの直後と、まだ送信していない会話で
    * true になる。実行中などの理由はクライアントが足す
@@ -417,6 +420,8 @@ export const EventDataSchemas = {
     githubComment: GithubCommentCardSchema.optional(),
     githubReview: GithubReviewCardSchema.optional(),
     githubIssue: GithubIssueCardSchema.optional(),
+    /** 成功した `update_plan` の計画。payload の `plan` を置き換える */
+    plan: PlanSchema.optional(),
     /** BFF がイベントの到着時刻で測った終了時刻。`run.toolCalls[].endedAt` と同じ値 */
     endedAt: z.number().optional(),
   }),

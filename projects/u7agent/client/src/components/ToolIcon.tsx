@@ -77,6 +77,13 @@ const TOOL_ICONS: ReadonlyMap<string, ReactNode> = new Map<string, ReactNode>([
     </Glyph>,
   ],
   [
+    "update_plan",
+    <Glyph>
+      <path d="m2.25 4 1.25 1.25L5.75 3M2.25 8.5 3.5 9.75 5.75 7.5" />
+      <path d="M8.25 4.25h5.5M8.25 8.75h5.5M8.25 13h5.5M3 13h1.5" />
+    </Glyph>,
+  ],
+  [
     "publish_static_content",
     <Glyph>
       <path d="M5 12H4.25a2.75 2.75 0 0 1-.4-5.47 4.25 4.25 0 0 1 8.2-.53A3 3 0 0 1 11.75 12H11" />

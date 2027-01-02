@@ -16,6 +16,7 @@ const catalog = toolCatalog({
   webSearch: true,
   serve: true,
   askUser: true,
+  updatePlan: true,
   requestNetworkAccess: true,
   publishStaticContent: true,
   githubPullRequest: true,

@@ -34,6 +34,7 @@ const SETTERS = [
   "setSessionEnv",
   "setServe",
   "setAskUser",
+  "setPlan",
   "setNetworkAccess",
   "setInvestigate",
 ] as const;

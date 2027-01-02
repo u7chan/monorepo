@@ -12,6 +12,7 @@ import { githubCommentOf } from "./github-comment-card";
 import { githubIssueOf } from "./github-issue-card";
 import { githubReviewOf } from "./github-review-card";
 import { githubPullRequestOf } from "./github-pull-request-card";
+import { planOf } from "./plan-tool";
 import { publishCardOf } from "./publish-approval";
 import { createStreamingSecretMasker, type SecretMasker } from "./redact";
 import type { CompactionMeta } from "./session-record";
@@ -367,7 +368,7 @@ export function createRunEventBridge(deps: RunEventBridgeDeps): RunEventBridge {
             id,
             ...(currentAssistantId === undefined ? {} : { assistantId: currentAssistantId }),
             name: event.toolName ?? "",
-            args: toolArgsSummary(event.args, masker, cwd),
+            args: toolArgsSummary(event.args, masker, cwd, event.toolName),
             isError: false,
             done: false,
             output: "",
@@ -414,6 +415,7 @@ export function createRunEventBridge(deps: RunEventBridgeDeps): RunEventBridge {
             reviewCard?.answers ??
             issueCard?.answers ??
             askUserAnswersOf(event.toolName ?? "", details, masker);
+          const plan = event.isError ? undefined : planOf(event.toolName ?? "", details, masker);
           if (tool) {
             tool.done = true;
             tool.isError = Boolean(event.isError);
@@ -425,6 +427,7 @@ export function createRunEventBridge(deps: RunEventBridgeDeps): RunEventBridge {
             if (commentCard) tool.githubComment = commentCard.githubComment;
             if (reviewCard) tool.githubReview = reviewCard.githubReview;
             if (issueCard) tool.githubIssue = issueCard.githubIssue;
+            if (plan) tool.plan = plan;
           }
           emit("tool_end", {
             id,
@@ -438,6 +441,7 @@ export function createRunEventBridge(deps: RunEventBridgeDeps): RunEventBridge {
             ...(commentCard ? { githubComment: commentCard.githubComment } : {}),
             ...(reviewCard ? { githubReview: reviewCard.githubReview } : {}),
             ...(issueCard ? { githubIssue: issueCard.githubIssue } : {}),
+            ...(plan ? { plan } : {}),
           });
           break;
         }

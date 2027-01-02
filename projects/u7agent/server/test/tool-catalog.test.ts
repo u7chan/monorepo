@@ -17,6 +17,7 @@ import { INVESTIGATE_TOOL_NAME } from "../src/investigate-tool";
 import { REQUEST_NETWORK_ACCESS_TOOL_NAME } from "../src/request-network-access-tool";
 import { PUBLISH_STATIC_CONTENT_TOOL_NAME } from "../src/publish-static-content-tool";
 import { REMOTE_TOOL_NAMES } from "../src/sandbox/remote-tools";
+import { UPDATE_PLAN_TOOL_NAME } from "../src/plan-tool";
 import { SERVE_TOOL_NAME } from "../src/serve-tool";
 import { SPEECH_TOOL_NAME } from "../src/speech-tools";
 import { BGM_TOOL_NAME } from "../src/bgm-tools";
@@ -33,6 +34,7 @@ const OPEN: ToolAvailability = {
   webSearch: true,
   serve: true,
   askUser: true,
+  updatePlan: true,
   requestNetworkAccess: true,
   publishStaticContent: true,
   githubPullRequest: true,
@@ -47,6 +49,7 @@ const APP_TOOL_NAMES = [
   BGM_TOOL_NAME,
   SERVE_TOOL_NAME,
   ASK_USER_TOOL_NAME,
+  UPDATE_PLAN_TOOL_NAME,
   PUBLISH_STATIC_CONTENT_TOOL_NAME,
   GITHUB_PULL_REQUEST_TOOL_NAME,
   GITHUB_READ_TOOL_NAME,
@@ -64,6 +67,7 @@ const REGISTERED_APP_NAMES = [
   SERVE_TOOL_NAME,
   WEB_SEARCH_TOOL_NAME,
   ASK_USER_TOOL_NAME,
+  UPDATE_PLAN_TOOL_NAME,
   REQUEST_NETWORK_ACCESS_TOOL_NAME,
   PUBLISH_STATIC_CONTENT_TOOL_NAME,
   GITHUB_PULL_REQUEST_TOOL_NAME,
@@ -83,7 +87,7 @@ function entry(name: string, availability: ToolAvailability = OPEN) {
 /** 意図的に全 OFF にした組み合わせは、アプリ側の理由コードとして出る */
 test("レジストリは作業ツールとアプリのツールを種別つきで並べる", () => {
   const catalog = toolCatalog(OPEN);
-  assert.equal(catalog.length, 20);
+  assert.equal(catalog.length, 21);
   assert.deepEqual(
     catalog.filter((tool) => tool.group === "sandbox").map((tool) => tool.name),
     ALL_SANDBOX_TOOLS,
@@ -170,6 +174,7 @@ test("アプリのツールはキー・認証・実行時トグル・実体の�
     [WEB_SEARCH_TOOL_NAME, { webSearch: false }],
     [SERVE_TOOL_NAME, { serve: false }],
     [ASK_USER_TOOL_NAME, { askUser: false }],
+    [UPDATE_PLAN_TOOL_NAME, { updatePlan: false }],
     [PUBLISH_STATIC_CONTENT_TOOL_NAME, { publishStaticContent: false }],
     [GITHUB_PULL_REQUEST_TOOL_NAME, { githubPullRequest: false }],
     [GITHUB_READ_TOOL_NAME, { githubPullRequest: false }],

@@ -29,6 +29,22 @@ export const SkillLoadSchema = z.object({
   isError: z.boolean().optional(),
 });
 export type SkillLoad = z.infer<typeof SkillLoadSchema>;
+/** `update_plan` の項目。時刻はサーバーが更新を受けた時刻 (epoch ms) */
+export const PlanItemSchema = z.object({
+  text: z.string(),
+  status: z.enum(["pending", "in_progress", "completed"]),
+  /** 「進行中」を経ずに完了した項目は持たない (所要時間を測れない) */
+  startedAt: z.number().optional(),
+  completedAt: z.number().optional(),
+});
+export type PlanItem = z.infer<typeof PlanItemSchema>;
+/** モデルの自己申告の計画。有効なのは `runId` の実行の間だけ */
+export const PlanSchema = z.object({
+  runId: z.string(),
+  updatedAt: z.number(),
+  items: z.array(PlanItemSchema),
+});
+export type Plan = z.infer<typeof PlanSchema>;
 export const ToolCallSchema = z.object({
   id: z.string(),
   /** このツールを要求した assistant 応答のID (旧データは載らない) */
@@ -63,6 +79,8 @@ export const ToolCallSchema = z.object({
    */
   waitStartedAt: z.number().optional(),
   waitEndedAt: z.number().optional(),
+  /** 成功した `update_plan` の計画。ライブだけが持ち、履歴には載らない */
+  plan: PlanSchema.optional(),
 });
 export type ToolCall = z.infer<typeof ToolCallSchema>;
 /** ツール実行 1 件の開始 / 終了 (BFF 計測)。run を跨いでセッションに控え、履歴の投影へ写す */

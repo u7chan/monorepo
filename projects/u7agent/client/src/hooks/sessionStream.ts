@@ -146,6 +146,7 @@ export function applySessionEvent(entry: EventEntry, deps: SessionStreamDeps): v
         ...(entry.data.githubComment ? { githubComment: entry.data.githubComment } : {}),
         ...(entry.data.githubReview ? { githubReview: entry.data.githubReview } : {}),
         ...(entry.data.githubIssue ? { githubIssue: entry.data.githubIssue } : {}),
+        ...(entry.data.plan ? { plan: entry.data.plan } : {}),
       });
       return;
     case "tool_question":
