@@ -88,6 +88,7 @@ export type {
   ModelPrice,
   ImageParameterValues,
   MessageMetrics,
+  MessageSource,
   ModelCatalogRefreshResponse,
   ModelMutationResponse,
   ModelOption,

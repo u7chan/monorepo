@@ -22,11 +22,13 @@ import { CURRENT_SESSION_VERSION, getAgentDir } from "@earendil-works/pi-coding-
 import { restoredGithubPublish } from "./agent-snapshot";
 import { SESSION_DIR_REL, assertSessionId, isSessionId, sessionWorkdirRel } from "./app-paths";
 import { messageFor } from "./errors";
+import { normalizeMessageSource } from "./message-source";
 import {
   AssistantAgentSchema,
   TitleAttemptSchema,
   type AgentPayloadInfo,
   type AssistantAgent,
+  type MessageSource,
   type TitleAttempt,
   type TitleOrigin,
 } from "./schema";
@@ -375,6 +377,7 @@ export interface UnsentSend {
   sendId: string;
   /** 実行へ割り当て済みなら実行ID。手動圧縮待ちなど未割当の送信では省略する */
   runId?: string;
+  source?: MessageSource;
   /** モデルへ渡す本文そのもの (再送に使う。payload へ出すときはマスクする) */
   text: string;
   at: number;
@@ -384,6 +387,7 @@ export interface UnsentSend {
 export interface EntrySendIds {
   sendId: string;
   runId?: string;
+  source?: MessageSource;
 }
 
 /**
@@ -397,6 +401,7 @@ export interface SessionSends {
 /** user message entry へ写す送信ID / 実行ID のフィールド名 (SDK は未知フィールドをそのまま保持する) */
 export const SEND_ID_FIELD = "u7agentSendId";
 export const RUN_ID_FIELD = "u7agentRunId";
+export const SOURCE_FIELD = "u7agentSource";
 /** assistant message entry へ写す応答IDのフィールド名 (同じ応答の delta / 履歴 / ツールを対応付ける) */
 export const ASSISTANT_ID_FIELD = "u7agentAssistantId";
 export const ASSISTANT_AGENT_FIELD = "u7agentAssistantAgent";
@@ -436,10 +441,12 @@ function parseSessionSends(value: unknown): SessionSends {
       const sendId = typeof item.sendId === "string" && item.sendId !== "" ? item.sendId : undefined;
       const runId = typeof item.runId === "string" && item.runId !== "" ? item.runId : undefined;
       if (sendId === undefined && runId === undefined) continue;
+      const source = normalizeMessageSource(item.source);
       unsent.push({
         // 旧記録は run id を送信IDとして読む (再送・破棄の対象を指定できるようにする)
         sendId: sendId ?? (runId as string),
         ...(runId === undefined ? {} : { runId }),
+        ...(source === undefined ? {} : { source }),
         text: item.text,
         at: item.at,
       });
@@ -475,7 +482,12 @@ export function entrySendsFromJsonl(entries: SessionEntryLike[]): Map<string, En
     const send = typeof sendId === "string" && sendId !== "" ? sendId : undefined;
     const run = typeof runId === "string" && runId !== "" ? runId : undefined;
     if (send === undefined && run === undefined) continue;
-    sends.set(entry.id, { sendId: send ?? (run as string), ...(run === undefined ? {} : { runId: run }) });
+    const source = normalizeMessageSource(entry[SOURCE_FIELD]);
+    sends.set(entry.id, {
+      sendId: send ?? (run as string),
+      ...(run === undefined ? {} : { runId: run }),
+      ...(source === undefined ? {} : { source }),
+    });
   }
   return sends;
 }

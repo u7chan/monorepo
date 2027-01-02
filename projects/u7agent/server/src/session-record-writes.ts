@@ -15,6 +15,7 @@ import {
   ASSISTANT_ID_FIELD,
   RUN_ID_FIELD,
   SEND_ID_FIELD,
+  SOURCE_FIELD,
   sessionHeaderOf,
   writeSessionMeta,
   type SessionEntryLike,
@@ -297,6 +298,7 @@ export class SessionRecordWrites {
         ...entry,
         [SEND_ID_FIELD]: send.sendId,
         ...(send.runId === undefined ? {} : { [RUN_ID_FIELD]: send.runId }),
+        ...(send.source === undefined ? {} : { [SOURCE_FIELD]: send.source }),
       };
     });
   }

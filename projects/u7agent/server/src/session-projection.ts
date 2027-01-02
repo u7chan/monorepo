@@ -18,6 +18,7 @@ import { githubPullRequestOf } from "./github-pull-request-card";
 import { publishCardOf } from "./publish-approval";
 import { SKILL_FILE_NAME } from "./builtin-skills";
 import type { PiSessionLike } from "./pi-runtime";
+import { maskedSource } from "./message-source";
 import { computeMessageMetrics } from "./message-metrics";
 import { assistantModelLabel, historyEntriesOf, latestResetIndexOf, parseUsage } from "./pi-runtime";
 import type { SecretMasker } from "./redact";
@@ -33,6 +34,7 @@ import type {
   ToolTiming,
 } from "./schema";
 import type { SessionRecord } from "./session-record";
+import type { EntrySendIds } from "./session-store";
 
 const SUMMARY_TEXT_MAX = 900;
 const ARGS_TEXT_MAX = 260;
@@ -264,7 +266,7 @@ export interface MessageProjectionContext {
   /** 応答ID -> DB に保存した実測 (メモリ実測の無い再起動後だけ引ける) */
   savedMetrics?: ReadonlyMap<string, MessageMetrics>;
   /** SDK の user メッセージ -> 送信ID / 実行ID */
-  userSends?: WeakMap<object, { sendId: string; runId?: string }>;
+  userSends?: WeakMap<object, EntrySendIds>;
   masker: SecretMasker;
   cwd: string;
 }
@@ -278,7 +280,7 @@ export function messageProjectionContext(
   /** toolCallId -> BFF 計測の実行時間 (履歴の投影にだけ使う)。省略時は実行時間を載せない */
   toolTimings: ReadonlyMap<string, ToolTiming> = new Map(),
   assistantIds?: WeakMap<object, string>,
-  userSends?: WeakMap<object, { sendId: string; runId?: string }>,
+  userSends?: WeakMap<object, EntrySendIds>,
   savedMetrics?: ReadonlyMap<string, MessageMetrics>,
 ): MessageProjectionContext {
   const { errors, results } = toolResultsOf(messages);
@@ -350,6 +352,7 @@ export function projectMessagesRange(
           ? {
               sendId: userSends.get(message)?.sendId,
               ...(userSends.get(message)?.runId === undefined ? {} : { runId: userSends.get(message)?.runId }),
+              ...maskedSource(userSends.get(message)?.source, masker),
             }
           : {}),
         stopReason: message.role === "assistant" ? message.stopReason : undefined,
@@ -381,7 +384,7 @@ export function projectMessages(
   cwd: string,
   toolTimings: ReadonlyMap<string, ToolTiming> = new Map(),
   assistantIds?: WeakMap<object, string>,
-  userSends?: WeakMap<object, { sendId: string; runId?: string }>,
+  userSends?: WeakMap<object, EntrySendIds>,
   savedMetrics?: ReadonlyMap<string, MessageMetrics>,
   assistantAgentOf?: (message: object) => AssistantAgent | undefined,
 ): ChatMessage[] {

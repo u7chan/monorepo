@@ -14,13 +14,13 @@ SSE（`text/event-stream`）でイベントを購読。カーソルは `Last-Eve
 
 | イベント | data |
 | --- | --- |
-| `run_start` | `{ runId, initialSendId, prompt, startedAt }`（`startedAt` は payload の `run.startedAt` と同じ値。`initialSendId` は実行を開始した送信のID） |
+| `run_start` | `{ runId, initialSendId, source?, prompt, startedAt }`（`startedAt` は payload の `run.startedAt` と同じ値。`initialSendId` は実行を開始した送信のID） |
 | `text` | `{ delta, assistantId }`（`assistantId` はこの delta が属する応答） |
 | `tool_start` / `tool_end` | `{ id, assistantId?, name, args, skill?, questions?, startedAt }` / `{ id, name, isError, output, answers?, publish?, endedAt? }`（`skill` は `run.toolCalls[].skill` と同じスキル読み込み。結果が無い時点なので `isError` は載らない。`questions` / `answers` は ask_user のときだけ載り、`run.toolCalls` と `messages[].tools` と同じ値。`startedAt` / `endedAt` は BFF 計測のツール実行の開始 / 終了で、`run.toolCalls` / `messages[].tools` と同じ値。開始を観測しなかったツールは `endedAt` を載せない） |
 | `tool_question` | `{ id, questions?, publish?, pullRequest?, answers?, waitStartedAt?, waitEndedAt? }`（実行の途中で回答待ちに入る / 抜けるツールの差分。公開の承認（[ask-user.md](ask-user.md#公開の承認publish_static_content)）だけが使い、PR の作成では公開の段階が進むたびにも配る。載っている項目だけを `run.toolCalls` の同じ ID へ重ねる） |
 | `tool_progress` | `{ id, text }`（`investigate` の子の進捗。`id` は `tool_start` / `tool_end` と同じ toolCallId で、ライブの `ToolCall.progress` だけを更新する。payload には載らない live 専用） |
 | `status` | `{ state, text, thinking? }`（`thinking` / `writing`（本文の書き出し）/ `tool` / `question`（回答待ち）/ `compacting` / `retry` / `warning` / など。手動圧縮の終端では成功 / 失敗の文言を配る。自動再試行の文言は `run_retry` の構造化情報からクライアントが導出する。`thinking` は live 専用の thinking 末尾で、`state === "thinking"` のときだけ載る。値は差分ではなく、mask 済みのスナップショット（最大 1200 code point）。500ms で間引き、最初の delta と phase の変化は間引かない。`thinking` を省いた status は末尾のクリアを表す） |
-| `queued` | `{ position, queueDepth, sendId, prompt }`（`sendId` は待機した送信） |
+| `queued` | `{ position, queueDepth, sendId, source?, prompt }`（`sendId` は待機した送信。`source` は [source-icons.md](source-icons.md)） |
 | `queue_cleared` | `{ sendIds }`（停止で回収した送信のID。クライアントは該当する送信を「未送信」へ切り替える。回収した送信が無いときはイベントを配らない） |
 | `run_retry` | `{ retry, totalRetryCount, serverNow }`（自動再試行の開始 / 再実行開始 / 解除。`retry` は payload の `run.retry` と同じ形で、解除時は `null`） |
 | `run_end` | `{ runId, status, durationMs, error, errorCode?, messageCount, historyTail?, queueDepth, totalRetryCount?, context? }`（同じ SDK 実行で 1 回だけ。`runId` は retry / steering で変わらない）（`messageCount` はコンテキストのクリアより前を含む、一覧 API と同じ表示メッセージ数。`historyTail` は終端で確定した履歴の末尾 entry の id（payload と同じ値）で、クライアントはターンが進んだ後のコンテキストのクリアの確認に使う。`durationMs` は BFF 計測のラン全体の所要時間で、キュー待ちと回答待ち（`ask_user` と承認 `request_network_access` の実行区間）は含めず `startRun()` から `finish()` までを測る。完了 / 停止 / エラーのいずれでも載り、クライアントは同じ値と `status` をその run の user パブルへ写してターン最後の応答のメタ行（`Done 1m 20s`）に残す（履歴経路は `history` の `turnEnd` と `runDurationMs` / `runOutcome` が正）。状態行には活動の語（`完了`）だけを残し、時間は会話側と二重に出さない。`errorCode` は `status === "error"` のときだけ載る最終失敗の分類コードで、`error` と組になる） |

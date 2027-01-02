@@ -27,6 +27,7 @@ import type {
   Space,
   UploadedAgentIcon,
 } from "./schema";
+import type { SourceIconRow } from "./source-icons";
 import type { SpeechAudioFormat } from "./speech";
 import { SharedContentRepository } from "./shared-content-repository";
 
@@ -2296,6 +2297,43 @@ export class AppDb {
   deleteAgent(id: string): boolean {
     // 参照 (agent_prompts) は外部キーの ON DELETE CASCADE で一緒に消え、マスタは残る
     return this.#query((db) => db.prepare("DELETE FROM agents WHERE id = ?").run(id).changes > 0);
+  }
+
+  getSourceIcon(id: string): SourceIconRow | undefined {
+    const row = this.#query(
+      (db) =>
+        db.prepare("SELECT id, label, mime, data, updatedAt FROM source_icons WHERE id = ?").get(id) as Row | undefined,
+    );
+    const data = optionalBlob(row?.data);
+    if (row === undefined || data === null) return undefined;
+    return {
+      id: text(row.id),
+      label: optionalText(row.label) ?? null,
+      mime: text(row.mime),
+      data,
+      updatedAt: Number(row.updatedAt),
+    };
+  }
+
+  countSourceIcons(): number {
+    const row = this.#query((db) => db.prepare("SELECT COUNT(*) AS count FROM source_icons").get() as Row);
+    return Number(row.count);
+  }
+
+  upsertSourceIcon(row: SourceIconRow): void {
+    this.#query((db) =>
+      db
+        .prepare(
+          `INSERT INTO source_icons (id, label, mime, data, updatedAt) VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT (id) DO UPDATE SET
+             label = excluded.label, mime = excluded.mime, data = excluded.data, updatedAt = excluded.updatedAt`,
+        )
+        .run(row.id, row.label, row.mime, row.data, row.updatedAt),
+    );
+  }
+
+  deleteSourceIcon(id: string): void {
+    this.#query((db) => db.prepare("DELETE FROM source_icons WHERE id = ?").run(id));
   }
 
   /** 新しく追加したアイコンを先頭に出す (同値は rowid 降順で安定させる) */

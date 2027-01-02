@@ -110,6 +110,7 @@ meta の optional `spaceId` は欠落だけが `default`。保存値が不正な
 - 2 つのフィールドは BFF が JSONL へ書くときだけ付ける追加フィールド。SDK は未知のフィールドを
   そのまま保持し（`parseSessionEntryLine` は `JSON.parse` だけ）、store の検証も未知キーを無視する
   ため、pi SDK 形式は壊れない。`session.jsonl` の読み書きは従来どおり BFF だけが行う
+- リレー経由の送信は、user entry の `u7agentSource` と `unsent[].source` に送信元も持つ（[source-icons.md](source-icons.md#保存と復元)）
 - assistant entry の `u7agentAssistantId` は、その応答の delta / ツール / 履歴 item を対応付ける ID。旧保存データには無く、クライアントはその場合だけ本文のフォールバックを使う。
 - 履歴 item の `sendId` / `runId`（[api-session-state.md](api-session-state.md#get-apisessionsidhistory)）は、
   実行中はメモリの対応表（SDK メッセージ → 送信ID / 実行ID）、復元後はこの注記から引く。

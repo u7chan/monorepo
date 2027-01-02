@@ -3,7 +3,8 @@ import { canonicalUserText, fallbackEchoTarget, rebuildToolBubbleIds } from "../
 import type { Bubble, CompactionMarker } from "../lib/chatTypes";
 import { retryableRunError, runErrorFrom } from "../lib/runRetry";
 import { runOutcomeOf } from "../lib/turnEnd";
-import type { RunStatus } from "../types";
+import { sameMessageSource } from "../lib/messageSource";
+import type { MessageSource, RunStatus } from "../types";
 import type { ChatAction, ChatState } from "../lib/chatState";
 import {
   QUEUE_CLEARED,
@@ -64,6 +65,7 @@ function insertRunUser(
   at: number | undefined,
   runId: string | undefined,
   initialSendId: string | undefined,
+  source: MessageSource | undefined,
 ): ChatState {
   const bubble: Bubble = {
     id: state.nextId,
@@ -74,6 +76,7 @@ function insertRunUser(
     at,
     ...(runId === undefined ? {} : { runId }),
     ...(initialSendId === undefined ? {} : { sendId: initialSendId }),
+    ...(source === undefined ? {} : { source }),
   };
   let insertAt = state.bubbles.length;
   const prefix = runId === undefined ? undefined : `${runId}:`;
@@ -195,7 +198,11 @@ export function applyRunAction(state: ChatState, action: RunChatAction): ChatSta
             ? base.pendingEchoIds.findIndex((id) => base.bubbles.find((item) => item.id === id)?.runId === action.runId)
             : base.pendingEchoIds.findIndex((id) => {
                 const bubble = base.bubbles.find((item) => item.id === id);
-                return bubble !== undefined && canonicalUserText(bubble.text) === promptBody;
+                return (
+                  bubble !== undefined &&
+                  sameMessageSource(bubble.source, action.source) &&
+                  canonicalUserText(bubble.text) === promptBody
+                );
               });
       const echo = echoIndex === -1 ? undefined : base.bubbles.find((b) => b.id === base.pendingEchoIds[echoIndex]);
       // 対応が取れた 1 件だけ待ち行列から外す。run id 不明の旧経路は送信順に届く前提を保つ
@@ -222,10 +229,15 @@ export function applyRunAction(state: ChatState, action: RunChatAction): ChatSta
       } else {
         // 待ち行列のエコーが本文の正規形で一致するなら、自分の run_start が応答より先に届いた場合なので
         // 二重に足さない (別クライアントの同一文面はページの item を正とする)
-        const known =
-          base.bubbles.some((bubble) => bubble.role === "user" && bubble.text === action.prompt) ||
-          base.bubbles.some((bubble) => pending.has(bubble.id) && canonicalUserText(bubble.text) === promptBody);
-        next = known ? base : insertRunUser(base, action.prompt, action.at, action.runId, action.initialSendId);
+        const known = base.bubbles.some(
+          (bubble) =>
+            sameMessageSource(bubble.source, action.source) &&
+            ((bubble.role === "user" && bubble.text === action.prompt) ||
+              (pending.has(bubble.id) && canonicalUserText(bubble.text) === promptBody)),
+        );
+        next = known
+          ? base
+          : insertRunUser(base, action.prompt, action.at, action.runId, action.initialSendId, action.source);
       }
       // 前の run のツールだけの host は確定履歴の item 境界へ揃えて確定する (本文 item が来ないまま
       // run_end を取りこぼしていても、次の run のカードを前のターンの host へ混ぜない)

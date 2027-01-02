@@ -6,6 +6,7 @@ import { splitAttachedFiles } from "./attachments";
 import { isOpenQuestionCard } from "./askUser";
 import { hasVisibleText } from "./chatText";
 import type { Bubble, CompactionMarker, ToolCard } from "./chatTypes";
+import { sameMessageSource } from "./messageSource";
 import { skillCommandForm } from "./skillBlock";
 import type { HistoryItem, HistoryPage, ToolCall } from "../types";
 
@@ -75,6 +76,7 @@ function bubbleOfItem(
     context: item.context,
     ...(item.sendId !== undefined ? { sendId: item.sendId } : {}),
     ...(item.runId !== undefined ? { runId: item.runId } : {}),
+    ...(item.source !== undefined ? { source: item.source } : {}),
     ...(item.turnEnd !== undefined ? { turnEnd: item.turnEnd } : {}),
     ...(item.runDurationMs !== undefined ? { runDurationMs: item.runDurationMs } : {}),
     ...(item.runOutcome !== undefined ? { runOutcome: item.runOutcome } : {}),
@@ -237,6 +239,7 @@ function matchesLive(
   // 未送信 / 受理済み (まだ entry になっていない送信) は本文の縮退に使わない。別クライアントの
   // 同一文面 entry へ黙って吸収させず、自分の run の entry が現れたときだけ runId 一致で置き換える
   if (bubble.unsent || bubble.accepted) return false;
+  if (!sameMessageSource(bubble.source, item.source)) return false;
   // 本文を持たないライブのバブル (ツールだけの host) は、空 / 空白だけの本文の一致だけで別ターンの item へ
   // 対応付けしない。本文 item の同一性は assistantId / run id でしか判定しない
   if (!hasVisibleText(bubble.text) || !hasVisibleText(item.text)) return false;
@@ -326,6 +329,7 @@ export function fallbackEchoTarget(bubbles: Bubble[], markers: CompactionMarker[
     const bubble = bubbles[index];
     if (bubble.entryId === undefined || bubble.role !== "user") continue;
     if (bubble.runId !== undefined) continue;
+    if (!sameMessageSource(bubble.source, echo.source)) continue;
     if (!after.has(bubble.entryId)) continue;
     if (canonicalUserText(bubble.text) !== text) continue;
     return bubble;

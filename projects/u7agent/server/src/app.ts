@@ -22,6 +22,8 @@ import { createFileRoutes } from "./routes/files";
 import { createHealthRoutes } from "./routes/health";
 import { createCloudflareSettingsRoutes } from "./routes/cloudflare";
 import { createSharedContentRoutes } from "./routes/shared-contents";
+import { createSourceIconRoutes } from "./routes/source-icons";
+import { createSourceIconsService } from "./source-icons";
 import { createSharedContentExclusionsRoutes } from "./routes/shared-content-exclusions";
 import { createContentSettingsRoutes } from "./routes/content";
 import { createNotificationRoutes } from "./routes/notifications";
@@ -103,6 +105,7 @@ import {
   GithubPinBodySchema,
   PutGithubAppBodySchema,
   PutGithubPublishBodySchema,
+  PutSourceIconBodySchema,
   SetGithubPinBodySchema,
   WebSearchTestBodySchema,
   UpdateProviderMemoBodySchema,
@@ -322,6 +325,7 @@ function registerDomainRoutes<E extends Env, S extends Schema>(app: Hono<E, S>, 
     modelSettingsRoutes,
     contentSettingsRoutes,
     cloudflareSettingsRoutes,
+    sourceIconRoutes,
     sharedContentRoutes,
     sharedContentExclusionsRoutes,
     webSearchSettingsRoutes,
@@ -394,6 +398,14 @@ function registerDomainRoutes<E extends Env, S extends Schema>(app: Hono<E, S>, 
       (c) => catalogRoutes.createUploadedIcon(c, c.req.valid("json")),
     )
     .delete("/api/agents/icons/:id", appDataMutation, catalogRoutes.removeUploadedIcon)
+    .get("/api/source-icons/:id", appData, sourceIconRoutes.get)
+    .put(
+      "/api/source-icons/:id",
+      appDataMutation,
+      jsonBodyValidator(PutSourceIconBodySchema, requestBodyValidationHook),
+      (c) => sourceIconRoutes.put(c, c.req.valid("json")),
+    )
+    .delete("/api/source-icons/:id", appDataMutation, sourceIconRoutes.remove)
     .patch("/api/agents/:id", appData, jsonBodyValidator(UpdateAgentBodySchema, requestBodyValidationHook), (c) =>
       catalogRoutes.updateAgent(c, c.req.valid("json")),
     )
@@ -1196,6 +1208,7 @@ function createBffRoutes(context: Awaited<ReturnType<typeof createBffContext>>, 
   const contentSettingsRoutes = createContentSettingsRoutes({ contentSettings, contentTrials });
   const cloudflareSettingsRoutes = createCloudflareSettingsRoutes({ cloudflareSettings, cloudflareConnection });
   const sharedContentRoutes = createSharedContentRoutes({ sharedContents });
+  const sourceIconRoutes = createSourceIconRoutes({ sourceIcons: createSourceIconsService(appDb) });
   const sharedContentExclusionsRoutes = createSharedContentExclusionsRoutes({ sharedContentExclusions });
   const webSearchSettingsRoutes = createWebSearchSettingsRoutes({ webSearchSettings, test: webSearchTest });
   // 音声入力はキーが write-only。中継は raw の SDP を受けるため raw 本文の段で登録する
@@ -1249,6 +1262,7 @@ function createBffRoutes(context: Awaited<ReturnType<typeof createBffContext>>, 
     modelSettingsRoutes,
     contentSettingsRoutes,
     cloudflareSettingsRoutes,
+    sourceIconRoutes,
     sharedContentRoutes,
     sharedContentExclusionsRoutes,
     webSearchSettingsRoutes,

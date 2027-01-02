@@ -9,6 +9,7 @@ import type {
   ContextUsage,
   HistoryPage,
   MessageMetrics,
+  MessageSource,
   GithubCommentCard,
   GithubPullRequestCard,
   GithubReviewCard,
@@ -226,7 +227,15 @@ export type ChatAction =
   | { type: "historyLoading"; loading: boolean }
   /** 履歴 API の 404 (未知ルート / セッション消滅)。payload.messages ベースの表示へ戻す */
   | { type: "historyUnsupported"; payload?: SessionPayload }
-  | { type: "runStart"; runId?: string; initialSendId?: string; prompt: string; at: number; startedAt: number }
+  | {
+      type: "runStart";
+      runId?: string;
+      initialSendId?: string;
+      source?: MessageSource;
+      prompt: string;
+      at: number;
+      startedAt: number;
+    }
   | { type: "localUser"; text: string; at: number }
   /**
    * 送信応答。未対応付けの最古のエコーへ送信IDを結び付け、実行へ割り当て済みなら run id も写す

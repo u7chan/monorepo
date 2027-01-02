@@ -10,7 +10,7 @@ import { DEFAULT_GIT_IDENTITY } from "./git-identity";
 import { AGENT_PROMPT_LIMIT, AGENT_UPLOADED_ICONS_MAX, PROMPT_LABEL_MAX, PROMPT_TEXT_MAX } from "./schema";
 
 /** テーブル定義を変えたら上げる。新規作成と加算移行はこの版へ揃え、未知の版は作り直す */
-export const APP_DB_SCHEMA_VERSION = 61;
+export const APP_DB_SCHEMA_VERSION = 62;
 
 // 既存 DB のテーブル再構築を避けるため旧 mention 列は残し、現行アプリからは参照しない。
 /**
@@ -496,6 +496,17 @@ const AGENT_PROMPTS_TABLE = `CREATE TABLE IF NOT EXISTS agent_prompts (
  * エージェント設定でアップロードしたアイコンのアプリ共通ストック。
  * エージェント側の `agents.icon` は独立したコピーを持つため、ストックを削除しても既存エージェントは壊れない。
  */
+/** 投稿の送信元のアイコン (docs/source-icons.md)。消えても送信元が自動で再登録しないため `DROP_TABLES` に入れない */
+const SOURCE_ICONS_TABLE = `
+CREATE TABLE IF NOT EXISTS source_icons (
+  id        TEXT PRIMARY KEY,
+  label     TEXT,
+  mime      TEXT NOT NULL,
+  data      BLOB NOT NULL,
+  updatedAt INTEGER NOT NULL
+);
+`;
+
 const AGENT_ICONS_TABLE = `CREATE TABLE IF NOT EXISTS agent_icons (
   id TEXT PRIMARY KEY,
   dataUrl TEXT NOT NULL UNIQUE,
@@ -534,6 +545,7 @@ CREATE TABLE agents (
 ${PROMPTS_TABLE}
 ${AGENT_PROMPTS_TABLE}
 ${AGENT_ICONS_TABLE}
+${SOURCE_ICONS_TABLE}
 ${NOTIFICATION_SETTINGS_TABLE}
 ${PUSH_KEYS_TABLE}
 ${PUSH_SUBSCRIPTIONS_TABLE}
@@ -596,7 +608,7 @@ DROP TABLE IF EXISTS title_summary_settings;
 DROP TABLE IF EXISTS git_settings;
 DROP TABLE IF EXISTS assistant_metrics;
 `;
-// content_trials / content_key_epoch / secrets / voice_input_settings / github_settings / run_metrics / spaces / shared_contents / cloudflare_settings / shared_content_settings は非対象 (docs/secrets.md / docs/static-sharing-design.md)。
+// source_icons / content_trials / content_key_epoch / secrets / voice_input_settings / github_settings / run_metrics / spaces / shared_contents / cloudflare_settings / shared_content_settings は非対象 (docs/secrets.md / docs/static-sharing-design.md)。
 // assistant_metrics (JSONL から再構築可) と speech_formats (形式違い 400 が 1 往復増えるだけ) は派生データなので含む。列追加は migrate() のみで既存行を書き換えない。
 
 /** 接続の入口。`AppDb` が持つ 1 本の接続・トランザクション・秘密値の境界を借りる */
@@ -913,6 +925,7 @@ export class AppDbSchema {
       // v37 -> v38: 試行ジョブの履歴と、キー削除でも消えないキー世代
       this.#db.query((db) => db.exec(CONTENT_KEY_EPOCH_TABLE));
       this.#db.query((db) => db.exec(CONTENT_TRIALS_TABLE));
+      this.#db.query((db) => db.exec(SOURCE_ICONS_TABLE));
       // v41 -> v42: 試行の生成元。既存行は NULL で、読むときに openrouter へ寄せる
       this.#addColumnIfMissing("content_trials", "provider", "TEXT");
       // v38 -> v39: 試行の成果物のメタデータ。既存行は `charged = 0` / 成果物なしで読む

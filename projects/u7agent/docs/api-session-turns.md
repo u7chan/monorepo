@@ -17,11 +17,14 @@
 { "resendSendId": "…" }
 // request (送信済みメッセージの送り直し。最後の user メッセージだけ)
 { "text": "完成版の本文", "replaceSendId": "…" }
+// request (リレー経由の投稿)
+{ "text": "外部からの依頼", "source": { "kind": "relay", "id": "ab12cd34", "label": "Muse" } }
 // response (202)
 { "sessionId": "…", "status": "running", "queued": false, "queueDepth": 0, "sendId": "…", "runId": "…" }
 ```
 
 - `attachments` は root 相対のパスで、そのセッションの保存先（[session-files.md](session-files.md#スペースごとの配置)）配下だけを許可する（`./` は正規化、`..`・絶対パス・ディレクトリ自体・別セッションの保存先は 400）。最大 10 件、文字列以外は 400。
+- `source` は外部クライアントの投稿の送信元で、表示にだけ使う。不正な項目は 400 にせず落とす。契約は [source-icons.md](source-icons.md)
 - `text` は空でも添付があれば送れる（本文も添付も無いときだけ 400）。
 - `resendSendId` は payload の `pendingSends` の `sendId` を指定する。本文はストアに保存済みの生テキストを使い、同じ送信IDで実行し直す（表示用のマスク済み本文を送り直さない）。実行へ割り当て直すときは新しい `runId` になる。配送中 / 実行中 / 注入済みの送信IDへの二重の再送は重ねず、現在の状態を返す。記録が無い（保存済み / 破棄済み）送信IDは 409。受理の記録はそのままで、user entry が保存された時点で未送信から外れる。受付後は `resync` を 1 件配り、別タブの未送信表示を更新する（キュー受付の `queued` は `sendId` を載せる）
 - `replaceSendId` は現在のブランチの最後の user メッセージを指す送信IDで、本文は今回の `text` を使う。`resendSendId` とは排他（同時指定は 400）。対象が最後でない・見つからない・実行中・回答待ち・キュー待ち・圧縮中・設定変更中・停止処理中・片付け中は 409。置換は同じ保存で会話を分岐し（`u7agent:message-rewind` の marker を残す）、`meta.historyGeneration` を更新して `resync` を 1 件配ってから通常の送信を始める。旧枝は表示・履歴・エクスポートから消えるが `session.jsonl` には残り、生ログには残る。ツール副作用・課金・通知・承認は戻らない。契約の詳細は [run-lifecycle.md](run-lifecycle.md#送信の送り直し)

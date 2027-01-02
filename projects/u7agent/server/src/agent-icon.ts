@@ -13,13 +13,10 @@ const ICON_SIGNATURES: Record<string, (bytes: Buffer) => boolean> = {
     bytes.subarray(0, 4).toString("latin1") === "RIFF" && bytes.subarray(8, 12).toString("latin1") === "WEBP",
 };
 
-/**
- * アップロード画像の data URL だけを検証する (preset ID は受理しない)。
- * text() の trim / slice は base64 を壊すため通さない。
- */
-export function validateUploadedIconDataUrl(value: unknown): string {
+/** アップロード画像の data URL だけを受理する。text() の trim / slice は base64 を壊すため通さない */
+export function decodeIconDataUrl(value: unknown, maxBytes: number): { mime: string; bytes: Buffer } {
   const match = typeof value === "string" ? ICON_DATA_URL.exec(value) : null;
-  if (typeof value !== "string" || !match) {
+  if (!match) {
     throw httpError(400, "Icon must be a webp or png data URL");
   }
   const bytes = Buffer.from(match[2], "base64");
@@ -27,13 +24,18 @@ export function validateUploadedIconDataUrl(value: unknown): string {
   if (bytes.length === 0 || bytes.toString("base64") !== match[2]) {
     throw httpError(400, "Icon must be valid base64");
   }
-  if (bytes.length > ICON_MAX_BYTES) {
-    throw httpError(400, `Icon must be at most ${ICON_MAX_BYTES / 1024} KiB`);
+  if (bytes.length > maxBytes) {
+    throw httpError(400, `Icon must be at most ${maxBytes / 1024} KiB`);
   }
   if (!ICON_SIGNATURES[match[1]](bytes)) {
     throw httpError(400, `Icon must contain a ${match[1]} image`);
   }
-  return value;
+  return { mime: `image/${match[1]}`, bytes };
+}
+
+export function validateUploadedIconDataUrl(value: unknown): string {
+  decodeIconDataUrl(value, ICON_MAX_BYTES);
+  return value as string;
 }
 
 /** 移行などで例外にせず有効なアップロード画像か判定する */

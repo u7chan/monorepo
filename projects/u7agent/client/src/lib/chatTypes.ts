@@ -7,6 +7,7 @@ import type {
   HistoryContextState,
   HistoryPage,
   MessageMetrics,
+  MessageSource,
   GithubCommentCard,
   GithubPullRequestCard,
   GithubReviewCard,
@@ -86,6 +87,8 @@ export type Bubble = {
    * 同じ run に複数の送信が属するため、送信の識別には使わない
    */
   runId?: string;
+  /** リレー経由の投稿だけが持つ。画面からの送信は省略する */
+  source?: MessageSource;
   /**
    * run が終わったターンの所要時間と結末。履歴 item の `turnEnd` と、`run_end` を写した user
    * バブルの `runDurationMs` / `runOutcome` が源で、ターン終端の行と文言の唯一の根拠。
